@@ -1,9 +1,6 @@
 //! The recent window: the facts of the last [`WINDOW`] finalized blocks, folded in a page at a
-//! time, and the transaction rows the list on screen shows, read for the range it shows.
+//! time, and a transaction as a row of any page holds it.
 use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
-use std::cell::{Cell, OnceCell};
-use std::ops::Range;
 use view::prelude::*;
 
 use crate::{WINDOW, decode};
@@ -19,7 +16,7 @@ pub struct BlockRow {
     pub txs: usize,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TxRow {
     pub hash: [u8; 32],
     pub height: u64,
@@ -32,8 +29,7 @@ pub struct TxRow {
     pub target: String,
     pub size: u32,
     pub payload: Option<Vec<u8>>,
-    pub(crate) op: OnceCell<Description>,
-    pub(crate) asked: Cell<bool>,
+    pub(crate) op: Option<Description>,
     pub applied: Option<bool>,
     /// how its run ended, where the node kept its receipt
     pub receipt: Option<Receipt>,
@@ -42,11 +38,17 @@ pub struct TxRow {
 impl TxRow {
     /// The op as its program described it, once the host has answered.
     pub fn op(&self) -> Option<&Description> {
-        self.op.get()
+        self.op.as_ref()
+    }
+
+    /// Keeps the op as described, in place of the bytes it was described from.
+    pub(crate) fn say(&mut self, op: Description) {
+        self.op = Some(op);
+        self.payload = None;
     }
 
     pub fn title(&self) -> String {
-        match (self.op.get(), &self.payload) {
+        match (&self.op, &self.payload) {
             (Some(op), _) => op.title.clone(),
             (None, Some(_)) => String::new(),
             (None, None) => decode::sized(&self.target, u64::from(self.size)),
@@ -58,71 +60,6 @@ impl TxRow {
             height: self.height,
             position: self.index,
         }
-    }
-}
-
-#[derive(Serialize, Deserialize)]
-struct StoredTx<'a> {
-    hash: [u8; 32],
-    height: u64,
-    index: u32,
-    time: u64,
-    signer: Cow<'a, [u8]>,
-    anchor: u64,
-    target: Cow<'a, str>,
-    size: u32,
-    op: Option<Description>,
-    payload: Option<Cow<'a, [u8]>>,
-    receipt: Cow<'a, Option<Receipt>>,
-    #[serde(default)]
-    applied: Option<bool>,
-}
-
-impl Serialize for TxRow {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let (op, payload) = match self.op.get() {
-            Some(op) => (Some(op.clone()), None),
-            None => (None, self.payload.as_deref().map(Cow::Borrowed)),
-        };
-        StoredTx {
-            hash: self.hash,
-            height: self.height,
-            index: self.index,
-            time: self.time,
-            signer: Cow::Borrowed(&self.signer),
-            anchor: self.anchor,
-            target: Cow::Borrowed(&self.target),
-            size: self.size,
-            op,
-            payload,
-            receipt: Cow::Borrowed(&self.receipt),
-            applied: self.applied,
-        }
-        .serialize(s)
-    }
-}
-
-impl<'de> Deserialize<'de> for TxRow {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let stored = StoredTx::deserialize(d)?;
-        let applied = stored
-            .applied
-            .or_else(|| applied(stored.receipt.as_ref().as_ref()));
-        Ok(TxRow {
-            hash: stored.hash,
-            height: stored.height,
-            index: stored.index,
-            time: stored.time,
-            signer: stored.signer.into_owned(),
-            anchor: stored.anchor,
-            target: stored.target.into_owned(),
-            size: stored.size,
-            payload: stored.payload.map(Cow::into_owned),
-            op: stored.op.map(Into::into).unwrap_or_default(),
-            asked: Default::default(),
-            applied,
-            receipt: stored.receipt.into_owned(),
-        })
     }
 }
 
@@ -166,8 +103,7 @@ pub(crate) fn located(located: Located) -> TxRow {
         target: tx.target,
         size: tx.size,
         payload: tx.payload,
-        op: Default::default(),
-        asked: Default::default(),
+        op: None,
         applied: applied(tx.receipt.as_ref()),
         receipt: tx.receipt,
     }
@@ -184,8 +120,7 @@ pub(crate) fn summary_row(summary: TxSummary) -> TxRow {
         target: summary.target,
         size: summary.size,
         payload: None,
-        op: Default::default(),
-        asked: Default::default(),
+        op: None,
         applied: summary.applied,
         receipt: None,
     }
@@ -211,8 +146,7 @@ impl Chain {
         self.blocks.last().map(|block| block.height)
     }
 
-    /// Now, as the chain tells it: the newest block's time.
-    pub fn now(&self) -> u64 {
+    pub(crate) fn now(&self) -> u64 {
         self.blocks.first().map_or(0, |block| block.time)
     }
 
@@ -273,74 +207,6 @@ impl Chain {
             }
         }
         self.blocks.truncate(WINDOW);
-    }
-}
-
-/// A transaction list a page shows, newest first.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum TxList {
-    /// One block's transactions, `count` of them.
-    Block { height: u64, count: usize },
-    /// Every transaction in the window.
-    Window,
-    /// The window's transactions sent to one program, read on a page at a time.
-    To(String),
-}
-
-/// The rows of the list on screen: those of the ranges its last frame lowered, or for a list
-/// read on by cursor, every page read so far.
-#[derive(Default)]
-pub struct Shown {
-    pub(crate) list: Option<TxList>,
-    pub(crate) rows: Vec<TxRow>,
-    pub(crate) read: bool,
-    pub(crate) next: Option<TxPlace>,
-    pub(crate) seen: Range<usize>,
-    pub(crate) wanted: Vec<Range<usize>>,
-    pub(crate) reads: Vec<TxRange>,
-    pub(crate) failed: Option<String>,
-}
-
-impl Shown {
-    pub(crate) fn of(&self, list: &TxList) -> bool {
-        self.list.as_ref() == Some(list)
-    }
-
-    pub(crate) fn ended(&self) -> bool {
-        self.read && self.next.is_none()
-    }
-
-    pub(crate) fn at(&self, place: TxPlace) -> Option<&TxRow> {
-        let found = self
-            .rows
-            .binary_search_by(|row| place.cmp(&row.place()))
-            .ok()?;
-        self.rows.get(found)
-    }
-
-    pub(crate) fn landed(&mut self, ask: &TxRange) -> bool {
-        let reading = self.reads.len();
-        self.reads.retain(|asked| asked != ask);
-        self.reads.len() < reading
-    }
-
-    pub(crate) fn merge(
-        &mut self,
-        rows: impl Iterator<Item = TxRow>,
-        spans: &[(TxPlace, TxPlace)],
-    ) {
-        for row in rows {
-            let place = row.place();
-            if let Err(at) = self.rows.binary_search_by(|held| place.cmp(&held.place())) {
-                self.rows.insert(at, row);
-            }
-        }
-        self.rows.retain(|row| {
-            let place = row.place();
-            spans
-                .iter()
-                .any(|(newest, oldest)| *oldest <= place && place <= *newest)
-        });
     }
 }
 

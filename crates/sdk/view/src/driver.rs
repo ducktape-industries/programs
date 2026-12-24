@@ -15,6 +15,15 @@ pub(crate) struct Driver<V: View> {
     pub(crate) looks: u64,
     pub(crate) spent: Spent,
     older_host: OlderHost,
+    pane: Pane,
+    drew_unseen: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pane {
+    Drawn,
+    Rests,
+    Returns,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -90,7 +99,7 @@ impl<V: View> Driver<V> {
             };
             dress(&mut value);
             value.attach(&mut window, &mut cx);
-            *entity.value.borrow_mut() = Some(value);
+            *entity.held.value.borrow_mut() = Some(value);
         });
         let keeps_closed = V::CAPABILITIES.contains(&crate::methods::Capability::Store);
         Self {
@@ -101,6 +110,8 @@ impl<V: View> Driver<V> {
             looks: 0,
             spent: Spent::default(),
             older_host: OlderHost::new(keeps_closed),
+            pane: Pane::Drawn,
+            drew_unseen: false,
         }
     }
     pub fn entity(&self) -> Entity<V> {
@@ -126,13 +137,13 @@ impl<V: View> Driver<V> {
     fn put_back(&mut self, frame: wire::Frame) {
         let mut patches = frame.patches;
         if let Some(root) = frame.root {
-            crate::memo::without_pictures(self.last_root.insert(root));
+            crate::memo::sent_whole(self.last_root.insert(root));
         } else if !patches.is_empty() {
             let kept = self
                 .last_root
                 .as_mut()
                 .expect("a patch frame has a tree to patch");
-            crate::memo::without_sent_pictures(kept, &mut patches);
+            crate::memo::sent(kept, &mut patches);
             put_back(kept, patches);
         }
     }
@@ -302,13 +313,13 @@ impl<V: View> Driver<V> {
             } => {
                 self.app
                     .set_global(Theme::from_host(dark, &colours, strong));
-                self.app.notify();
+                self.told_of_its_window();
                 None
             }
             wire::Event::Pointer { touch } => {
                 if self.app.inner.touch.replace(touch) != touch {
                     self.app.inner.memos.borrow_mut().forget();
-                    self.app.notify();
+                    self.told_of_its_window();
                 }
                 None
             }
@@ -324,14 +335,14 @@ impl<V: View> Driver<V> {
                 self.app.inner.viewport.set(viewport);
                 if self.app.inner.rem.replace(rem) != rem {
                     self.app.inner.memos.borrow_mut().forget();
-                    self.app.notify();
+                    self.told_of_its_window();
                 }
                 None
             }
             wire::Event::Offset { minutes } => {
                 crate::design::set_utc_offset(minutes);
                 self.app.inner.memos.borrow_mut().forget();
-                self.app.notify();
+                self.told_of_its_window();
                 None
             }
             wire::Event::Response { id, result, done } => {
@@ -377,7 +388,15 @@ impl<V: View> Driver<V> {
             wire::Event::Locale { tags } => {
                 self.app.inner.locale.replace(tags);
                 self.app.inner.memos.borrow_mut().forget();
-                self.app.notify();
+                self.told_of_its_window();
+                None
+            }
+            wire::Event::Drawn { drawn } => {
+                self.pane = match (drawn, self.pane) {
+                    (false, _) => Pane::Rests,
+                    (true, Pane::Drawn) => Pane::Drawn,
+                    (true, Pane::Rests | Pane::Returns) => Pane::Returns,
+                };
                 None
             }
             wire::Event::Media { handler, state } => self.route(handler, &state),
@@ -402,6 +421,11 @@ impl<V: View> Driver<V> {
         }
     }
 
+    fn told_of_its_window(&mut self) {
+        let root = self.entity.id;
+        self.app.update(|app| app.notified(root));
+    }
+
     fn tooltip(&mut self, request: u32, character_index: Option<u32>) {
         let slots = self.app.inner.slots.clone();
         let mut window = self.app.window();
@@ -413,9 +437,11 @@ impl<V: View> Driver<V> {
             &mut self.app,
         );
         if let Some(content) = built {
+            self.app.inner.drawing.begin();
             let content = content.map(|view| {
                 Box::new(Lowering::within_tooltip(&mut window, &mut self.app, request).lower(view))
             });
+            self.app.inner.drawing.end();
             slots::tooltip_response(
                 &slots,
                 wire::TooltipResponse {
@@ -434,10 +460,12 @@ impl<V: View> Driver<V> {
             return Vec::new();
         }
         let row = crate::design::size::ROW.to_pixels(inner.rem.get());
-        let stands =
-            inner.measured.answers_stand(size) && inner.uniform_lists.cover(size.height, row);
+        let drawn = self.last_root.is_some();
+        let stands = drawn
+            && inner.measured.answers_stand(size)
+            && inner.uniform_lists.cover(size.height, row);
         if !stands {
-            self.app.notify();
+            self.told_of_its_window();
         }
         if inner.dirty.get() {
             inner.memos.borrow_mut().resized(size);
@@ -455,9 +483,20 @@ impl<V: View> Driver<V> {
     }
 
     fn frame(&mut self) -> wire::Frame {
-        let mut patches = self.resized();
-        let render = self.app.inner.dirty.replace(false) || self.last_root.is_none();
+        let unseen = self.app.inner.draws_unseen.get();
+        let drew_unseen = std::mem::replace(&mut self.drew_unseen, unseen);
+        let draws = self.pane != Pane::Rests || unseen || drew_unseen || self.last_root.is_none();
+        let mut patches = match draws {
+            true => self.resized(),
+            false => Vec::new(),
+        };
+        let render = draws && (self.app.inner.dirty.replace(false) || self.last_root.is_none());
+        self.app.inner.still.set(self.pane != Pane::Drawn);
         let mut root = render.then(|| self.render_root());
+        self.app.inner.still.set(false);
+        if self.pane == Pane::Returns {
+            self.pane = Pane::Drawn;
+        }
         let hits = std::mem::take(&mut self.app.inner.memos.borrow_mut().hits);
         let behind = match hits.is_empty() {
             true => None,
@@ -467,9 +506,11 @@ impl<V: View> Driver<V> {
             &self.app.inner.slots,
             root.as_ref().or(self.last_root.as_ref()),
             behind,
+            draws,
         );
-        self.busy |= self.app.inner.dirty.get() || executor::ready(&self.app.inner.tasks.borrow());
-        let checks = self.app.inner.memo_checks.get();
+        self.busy |= (draws && self.app.inner.dirty.get())
+            || executor::ready(&self.app.inner.tasks.borrow());
+        let checks = self.app.inner.drawing.checks();
         let mut lost = false;
         let unchanged = match (&mut root, &mut self.last_root) {
             (None, _) => patches.is_empty(),
@@ -565,6 +606,9 @@ impl<V: View> Driver<V> {
         self.app.inner.measured.open();
         let (entity, spent, older_host) = (&self.entity, &mut self.spent, &self.older_host);
         let draws_older_host = older_host.draws();
+        #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
+        let undrawn = entity.read(|view| encode_snapshot_for_notify_check::<V>(view));
+        self.app.inner.drawing.begin();
         let root = self.app.update(|app| {
             let mut window = app.window();
             let started = Clock::now();
@@ -573,7 +617,7 @@ impl<V: View> Driver<V> {
                     app,
                     entity: entity.clone(),
                 };
-                let mut view = entity.value.borrow_mut();
+                let mut view = entity.held.value.borrow_mut();
                 view.as_mut()
                     .expect("entity initialized")
                     .render(&mut window, &mut cx)
@@ -596,6 +640,14 @@ impl<V: View> Driver<V> {
             spent.lowered += lowering.lowered();
             spent.lower += started.elapsed();
             root
+        });
+        self.app.inner.drawing.end();
+        #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
+        entity.read(|view| {
+            assert!(
+                undrawn == encode_snapshot_for_notify_check::<V>(view),
+                "drawing the view changed its state: a render only reads it"
+            );
         });
         slots::end_frame(&self.app.inner.slots);
         let (measured, size) = (&self.app.inner.measured, self.app.inner.viewport.get());
@@ -650,7 +702,9 @@ impl<V: View> Driver<V> {
     fn route<E: 'static>(&mut self, handler: u32, event: &E) -> Option<Callback<V>> {
         let slots = self.app.inner.slots.clone();
         let mut window = self.app.window();
-        slots::run_route(&slots, handler, event, &mut window, &mut self.app);
+        self.app.update(|app| {
+            slots::run_route(&slots, handler, event, &mut window, app);
+        });
         None
     }
 

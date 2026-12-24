@@ -119,7 +119,9 @@ fn naming(form: &Form, cx: Cx, k: &Kit) -> Option<impl IntoElement> {
     let input = Input::new("files/write/name", &form.name, label).w_full();
     let input = match form.write.takes_text() {
         true => input,
-        false => input.on_submit(cx.listener(|view: &mut Files, _: &(), _, cx| view.submit(cx))),
+        false => input.on_submit(
+            cx.listener(|view: &mut Files, _: &(), _, cx| view.with_form(Form::submit, cx)),
+        ),
     };
     Some(
         design::field(input, &k.ladder, &k.theme)
@@ -204,7 +206,7 @@ fn picked(form: &Form, k: &Kit) -> Option<Div> {
 }
 
 fn message(form: &Form, cx: Cx, k: &Kit) -> impl IntoElement {
-    let submit = cx.listener(|view: &mut Files, _: &(), _, cx| view.submit(cx));
+    let submit = cx.listener(|view: &mut Files, _: &(), _, cx| view.with_form(Form::submit, cx));
     let input = Input::new("files/write/message", &form.message, words::MESSAGE)
         .w_full()
         .placeholder(form.placeholder())
@@ -214,7 +216,8 @@ fn message(form: &Form, cx: Cx, k: &Kit) -> impl IntoElement {
 
 fn verbs(form: &Form, cx: Cx, k: &Kit) -> Div {
     let cancel = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.close_sheet(cx));
-    let commit = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.submit(cx));
+    let commit =
+        cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.with_form(Form::submit, cx));
     let verb = words::commit(form.sending, form.progress());
     design::form_verbs(
         design::button(

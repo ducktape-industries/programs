@@ -2,10 +2,9 @@
 //! manages and what it signed lately. Expo `app/(tabs)/members/[number].tsx`
 //! (board 91). What the reader may do about it is `trust`'s, as the desk's is.
 //!
-//! Reads the roster, the account's valset standing, its recent activity
-//! (`Members::activity`), and the session's reader, chain and signing key.
-//! Writes the page stack only: Back, and a manager or an agent opened over
-//! this page (`Members::open`). Open DM and Explorer leave through the
+//! Reads the member (`Member`) and the session's reader, chain and signing
+//! key. Writes the page stack only: Back, and a manager or an agent opened
+//! over this page (`Members::open`). Open DM and Explorer leave through the
 //! host's links.
 use identity_contract::Face;
 use view::design::{self, Ladder, Nav, space};
@@ -14,7 +13,8 @@ use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
 use super::parts::{name_line, quiet, waiting};
-use crate::activity::Signed;
+use crate::activity::{Recent, Signed};
+use crate::member::Member;
 use crate::{
     Device, Group, Members, Row, Told, explorer_account, explorer_block, name_or_number, opens,
     spoken, standing_badge, valset_badge, words,
@@ -22,15 +22,17 @@ use crate::{
 
 pub(super) fn page(
     view: &Members,
-    number: u64,
+    member: &Entity<Member>,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     let back = cx.listener(|view, _: &ClickEvent, _, cx| view.step_back(cx));
-    let Some(row) = view.selected_row() else {
-        return missing(view, number, back, cx, ladder, theme);
+    let read = member.get();
+    let Some(row) = read.row() else {
+        return missing(view, &read, back, cx, ladder, theme);
     };
+    let number = read.number;
     let explorer = explorer_account(number);
     let open_explorer = opens(explorer.clone());
     let mut body = div()
@@ -43,17 +45,23 @@ pub(super) fn page(
         .pb(space::BLOCK)
         .child(head(view, row, cx, ladder, theme))
         .children(bio(row, ladder))
-        .child(crate::status::section(view, cx, ladder, theme))
-        .child(actions(view, row, explorer, cx, ladder, theme))
+        .child(crate::status::section(view, member, ladder, theme))
+        .child(actions(view, row, explorer, ladder, theme))
         .children(
             crate::trust::told(view, row, ladder, theme)
                 .map(|told| told.px(space::BLOCK).pb(space::LG)),
         )
         .children(devices(view, row, ladder, theme));
-    body = body.children(manages(view, cx, ladder, theme));
-    body = body.children(crate::owned::policies(view, cx, ladder, theme));
+    body = body.children(manages(view, member, cx, ladder, theme));
+    body = body.children(crate::owned::policies(
+        view,
+        &read.policies,
+        cx,
+        ladder,
+        theme,
+    ));
     if !row.devices.is_empty() {
-        body = body.children(activity(view, ladder, theme));
+        body = body.children(activity(&read.activity, ladder, theme));
     }
     if row.group() == Group::Agents {
         let note = words::managed_where(row.harnessed);
@@ -81,13 +89,14 @@ pub(super) fn page(
 
 fn missing(
     view: &Members,
-    number: u64,
+    read: &Member,
     back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let body = match &*view.account {
+    let number = read.number;
+    let body = match &*read.account {
         Loadable::Failed(refusal) => crate::refused(refusal, cx, ladder, theme).into_any_element(),
         Loadable::Ready(_) | Loadable::Reloading(..) => design::empty_state(
             "members-no-account",
@@ -131,11 +140,7 @@ fn head(
         .gap(space::LG)
         .p(space::BLOCK)
         .pb(space::LG)
-        .child(design::face(
-            view.wearer(row, cx),
-            ladder.avatar_detail,
-            theme,
-        ))
+        .child(design::face(view.wearer(row), ladder.avatar_detail, theme))
         .child(
             div()
                 .flex_1()
@@ -169,8 +174,8 @@ fn account_line(
     match row.manager() {
         Some(manager) => {
             let who = name_or_number(view.names(), manager);
-            let open = cx.listener(move |view, _: &ClickEvent, _, cx| view.open(manager, cx));
             let who = (who, spoken(view.names(), manager));
+            let open = cx.listener(move |view, _: &ClickEvent, _, cx| view.open(manager, cx));
             line.child(format!("{what} · {} ", words::MANAGED_BY))
                 .child(inline_link("members-manager", who, open, ladder, theme))
                 .child(format!(" · {devices}"))
@@ -203,14 +208,7 @@ fn bio(row: &Row, ladder: &Ladder) -> Option<Stateful<Div>> {
     )
 }
 
-fn actions(
-    view: &Members,
-    row: &Row,
-    explorer: String,
-    cx: &mut Context<Members>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Div {
+fn actions(view: &Members, row: &Row, explorer: String, ladder: &Ladder, theme: &Theme) -> Div {
     let dm = view.dm_link(row);
     div()
         .flex()
@@ -221,7 +219,7 @@ fn actions(
         .children(
             dm.map(|link| small_button("members-open-dm", words::OPEN_DM, link, ladder, theme)),
         )
-        .children(crate::trust::verbs(view, row, cx, ladder, theme))
+        .children(crate::trust::verbs(view, row, ladder, theme))
         .child(small_button(
             "members-explorer",
             words::EXPLORER,
@@ -285,26 +283,29 @@ fn device_row(
 
 fn manages(
     view: &Members,
+    member: &Entity<Member>,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    let Some(managed) = view.managed.as_ref().filter(|list| !list.rows().is_empty()) else {
+    let read = member.get();
+    let managed = &read.managed;
+    if managed.rows().is_empty() {
         return Vec::new();
-    };
+    }
     let agents: Vec<&Face> = managed.rows().iter().collect();
     let head = design::section_head("members-manages", words::MANAGES, ladder, theme)
         .child(crate::known(&agents, managed.goes_on()));
     let mut shown = vec![head.into_any_element()];
     for (id, agent) in view::keyed(agents, |agent| format!("members-manages-{}", agent.number)) {
-        let wearer = view.wearer(agent, cx);
+        let wearer = view.wearer(agent);
         shown.push(managed_row(id, agent, wearer, cx, ladder, theme));
     }
     shown.extend(crate::owned::more(
         "members-manages-more",
         managed.goes_on(),
-        crate::managed_slot,
-        cx,
+        member,
+        crate::member::managed_slot,
         ladder,
         theme,
     ));
@@ -344,9 +345,9 @@ fn managed_row(
     row.into_any_element()
 }
 
-fn activity(view: &Members, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+fn activity(recent: &Loadable<Recent>, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
     let head = design::section_head("members-activity", words::RECENT_ACTIVITY, ladder, theme);
-    let body = match &view.activity {
+    let body = match recent {
         Loadable::Idle | Loadable::Loading(_) => vec![waiting(
             "members-activity-loading",
             words::READING_ACTIVITY,

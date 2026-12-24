@@ -83,7 +83,10 @@ no node older than that proof (core change 1108). The view sends JoinThrough
 each time a person enters a call, one they were in already included. A view
 replaced while a person is in a call puts them on its first screen, where
 Return takes them back in. A node key the view cannot read is a join that did
-not go through, and the screen says so.
+not go through, and the screen says so. An op the node leaves in doubt is waited
+out: the view goes on, or says why not, as the block that carried it says, and
+what it says of a call goes with that call. Of two links opened one after the
+other, the later is where the person goes, whichever is read first.
 
 A linked network's guest is not covered: the word that carries them is their
 own network's validator's, not a sign in. Where that validator's node is older

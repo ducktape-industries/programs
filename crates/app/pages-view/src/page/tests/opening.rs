@@ -1,0 +1,401 @@
+//! A page asked for, gone or read again while another stands on the screen, and what was asked of the
+//! program as it ended.
+use pages::{BlockEdit, Op};
+use view::methods::{ChainHeads, ChainTx, Head, Located, NamedChanges, Outcome, Receipt, Tx};
+
+use super::left::{CHAIN, Chain, NOTES, PLANS, Send, at_plans, goes_to, seated};
+use super::*;
+
+type Asked = view::methods::Query<pages::Pages>;
+
+fn follows(cx: &mut TestAppContext, routes: &view::testing::StreamSender<HostRoute>, page: PageId) {
+    routes.send(page.to_string());
+    cx.run_until_parked();
+}
+
+fn finds(cx: &mut TestAppContext) {
+    cx.simulate_focus("pages-block-0");
+    cx.simulate_key_down("pages-block-0", "ctrl-f");
+    cx.run_until_parked();
+}
+
+fn is_finding(cx: &TestAppContext) -> bool {
+    cx.find(crate::find::FIELD).is_some()
+}
+
+fn hears_the_chain(cx: &TestAppContext) -> view::testing::StreamSender<ChainHeads> {
+    let _ = cx.host().stream::<NamedChanges>();
+    cx.host().handle::<ChainTx>(|_| Ok(None));
+    cx.host().stream::<ChainHeads>()
+}
+
+fn goes_in_doubt(cx: &TestAppContext) {
+    cx.host().handle::<Send>(|_| {
+        Ok(Submitted::InDoubt {
+            frame: FRAME,
+            until: UNTIL,
+        })
+    });
+}
+
+fn a_block_carried_it(cx: &TestAppContext) {
+    let receipt = Receipt {
+        program: pages::PROGRAM.into(),
+        outcome: Outcome::Applied { output: Vec::new() },
+        events: Vec::new(),
+        nested: Vec::new(),
+    };
+    let tx = Tx {
+        hash: FRAME,
+        receipt: Some(receipt),
+        ..Tx::default()
+    };
+    let located = Located {
+        tx,
+        ..Located::default()
+    };
+    cx.host()
+        .handle::<ChainTx>(move |_| Ok(Some(located.clone())));
+}
+
+fn past_the_last_block(cx: &mut TestAppContext, heads: &view::testing::StreamSender<ChainHeads>) {
+    heads.send(Head {
+        height: UNTIL + 1,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_page_stays_whole_until_the_one_asked_for_is_read_and_none_of_it_goes_on_with_that_one() {
+    let (mut cx, pages, chain) = at_plans();
+    let routes = cx.host().stream::<HostRoute>();
+    finds(&mut cx);
+    assert!(is_finding(&cx));
+    cx.host().never::<Asked>();
+    follows(&mut cx, &routes, NOTES);
+    assert_eq!(shown(&mut cx, &pages).1, Some(PLANS));
+    assert!(is_finding(&cx), "the page on the screen is as it was");
+    chain.answers(&cx.host());
+    cx.host().answer_held::<Asked>();
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx, &pages).1, Some(NOTES));
+    assert!(!is_finding(&cx), "what was looked for was the other page's");
+}
+
+#[test]
+fn going_back_to_the_page_on_the_screen_lets_go_of_the_one_still_being_read() {
+    let (mut cx, pages, chain) = at_plans();
+    let routes = cx.host().stream::<HostRoute>();
+    cx.host().never::<Asked>();
+    follows(&mut cx, &routes, NOTES);
+    follows(&mut cx, &routes, PLANS);
+    chain.answers(&cx.host());
+    cx.host().answer_held::<Asked>();
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx, &pages), (None, Some(PLANS)));
+}
+
+#[test]
+fn a_page_someone_else_deleted_is_said_to_be_gone_where_it_is_open() {
+    let (mut cx, _, chain) = at_plans();
+    let node = cx.host().stand::<pages::Pages>();
+    chain.0.borrow_mut().remove(&PLANS);
+    node.moved();
+    cx.run_until_parked();
+    assert!(cx.has_text(words::GONE), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_deletion_in_doubt_waits_for_its_end_and_closes_the_page_only_if_it_was_deleted() {
+    for is_carried in [true, false] {
+        let (mut cx, pages, chain) = at_plans();
+        let node = cx.host().stand::<pages::Pages>();
+        let heads = hears_the_chain(&cx);
+        goes_in_doubt(&cx);
+        cx.simulate_click("pages-remove");
+        cx.run_until_parked();
+        cx.simulate_click("pages-remove-confirm");
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, Some(PLANS)));
+        assert!(cx.find("pages-remove-cancel").is_none(), "it is on its way");
+        if is_carried {
+            chain.0.borrow_mut().remove(&PLANS);
+            node.moved();
+            cx.run_until_parked();
+            assert_eq!(shown(&mut cx, &pages), (None, Some(PLANS)), "her own");
+            a_block_carried_it(&cx);
+        }
+        past_the_last_block(&mut cx, &heads);
+        let (note, open) = shown(&mut cx, &pages);
+        assert_eq!(note.as_deref() == Some(words::PAGE_DELETED), is_carried);
+        assert_eq!(open, (!is_carried).then_some(PLANS));
+        assert!(note.is_some(), "how it ended is said");
+        assert!(cx.find("pages-remove-confirm").is_none());
+    }
+}
+
+#[test]
+fn a_page_someone_else_deleted_first_is_said_to_be_gone_once_ones_own_deletion_is_refused() {
+    let (mut cx, _, chain) = at_plans();
+    let node = cx.host().stand::<pages::Pages>();
+    cx.simulate_click("pages-remove");
+    cx.run_until_parked();
+    cx.simulate_click("pages-remove-confirm");
+    cx.run_until_parked();
+    chain.0.borrow_mut().remove(&PLANS);
+    node.moved();
+    cx.run_until_parked();
+    assert!(
+        !cx.has_text(words::GONE),
+        "how her own ends is not known yet"
+    );
+    cx.host().refuse::<Send>("not_found", "there is no page 3");
+    cx.host().answer_held::<Send>();
+    cx.run_until_parked();
+    assert!(cx.has_text(words::GONE), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_deletion_on_its_way_is_not_asked_for_again_on_coming_back_to_the_page() {
+    let (mut cx, pages, _) = at_plans();
+    cx.simulate_click("pages-remove");
+    cx.run_until_parked();
+    cx.simulate_click("pages-remove-confirm");
+    cx.run_until_parked();
+    goes_to(&mut cx, &pages, NOTES);
+    assert!(
+        cx.find("pages-remove-confirm").is_none(),
+        "of the page left"
+    );
+    goes_to(&mut cx, &pages, PLANS);
+    assert!(cx.find("pages-remove-confirm").is_some());
+    assert!(cx.find("pages-remove-cancel").is_none(), "it is on its way");
+}
+
+#[test]
+fn a_page_put_where_its_reader_may_not_read_says_so_where_it_is_open() {
+    let (mut cx, pages, _) = at_plans();
+    let node = cx.host().stand::<pages::Pages>();
+    let why = "page 3 is in account 18's Personal Workspace";
+    cx.host()
+        .handle::<Asked>(move |_| Err(view::host::Error::new("unauthorized", why)));
+    node.moved();
+    cx.run_until_parked();
+    let (note, open) = shown(&mut cx, &pages);
+    let note = note.unwrap_or_default();
+    assert!(note.contains("Personal Workspace"), "{note}");
+    assert_eq!(open, Some(PLANS), "what she read stays with her");
+}
+
+#[test]
+fn a_page_whose_making_was_in_doubt_opens_once_a_block_carried_it_and_is_said_when_none_did() {
+    for is_carried in [true, false] {
+        let mut cx = TestAppContext::new();
+        let landed = Rc::new(Cell::new(false));
+        answer(&cx, landed.clone());
+        let heads = hears_the_chain(&cx);
+        goes_in_doubt(&cx);
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        for _ in 0..2 {
+            cx.update(&pages, |view, _, cx| view.new_page(Place::Shared, cx));
+            cx.run_until_parked();
+        }
+        let sent = cx.host().requests::<Send>();
+        assert_eq!(sent.len(), 1, "one page is made for two presses");
+        assert_eq!(shown(&mut cx, &pages), (None, None));
+        if is_carried {
+            landed.set(true);
+            a_block_carried_it(&cx);
+        }
+        past_the_last_block(&mut cx, &heads);
+        let (note, open) = shown(&mut cx, &pages);
+        assert_eq!(open, is_carried.then_some(7));
+        assert_eq!(note.is_none(), is_carried, "{note:?}");
+    }
+}
+
+#[test]
+fn a_page_made_after_its_maker_went_elsewhere_does_not_take_her_screen() {
+    let (mut cx, pages, chain) = at_plans();
+    let routes = cx.host().stream::<HostRoute>();
+    cx.update(&pages, |view, _, cx| view.new_page(Place::Shared, cx));
+    cx.run_until_parked();
+    follows(&mut cx, &routes, NOTES);
+    chain.takes_edits_of(&cx.host(), 15);
+    cx.host().answer_held::<Send>();
+    cx.run_until_parked();
+    assert_eq!(chain.0.borrow().len(), 3, "the page is made");
+    assert_eq!(shown(&mut cx, &pages), (None, Some(NOTES)));
+}
+
+fn pictured(chain: &Chain, path: &str) {
+    chain.carry(
+        15,
+        Op::Edit {
+            page: PLANS,
+            tag: 1,
+            edits: vec![BlockEdit::Insert {
+                block: 5,
+                parent: None,
+                after: Some(pages::TITLE),
+                kind: pages::Kind::Image { url: path.into() },
+                text: "a canvas".into(),
+                marks: Vec::new(),
+            }],
+        },
+    );
+}
+
+fn holds_the_picture(cx: &TestAppContext, object: [u8; 32]) {
+    let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+    png.extend(13u32.to_be_bytes());
+    png.extend(b"IHDR");
+    png.extend(2296u32.to_be_bytes());
+    png.extend(1488u32.to_be_bytes());
+    let host = cx.host();
+    host.handle::<view::methods::BlobGet>(move |_| Ok(Some(png.clone())));
+    host.handle::<view::methods::Query<files::Files>>(move |query| match query {
+        files::Query::Stat { path, .. } => Ok(files::Reply::Stat {
+            snapshot: None,
+            entry: Some(files::EntryInfo {
+                path,
+                node: files::Node::File {
+                    file: files::BlobId::Sha256(object),
+                    size: 3,
+                    exec: false,
+                },
+                meta: Default::default(),
+            }),
+        }),
+        files::Query::Spans { .. } => Ok(files::Reply::Spans(Some(files::Spans {
+            size: 3,
+            meta: Default::default(),
+            spans: vec![files::Span {
+                blob: files::BlobId::Sha256(object),
+                from: 0,
+                len: 3,
+            }],
+        }))),
+        _ => Err(view::host::malformed("not asked in this test".to_owned())),
+    });
+}
+
+fn drawn_from(cx: &TestAppContext) -> Option<Vec<String>> {
+    match cx.find("pages-image-5")? {
+        view::wire::Node::Image {
+            data: Some(view::wire::ImageData::Blobs(blobs)),
+            ..
+        } => Some(blobs.clone()),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_picture_that_could_not_be_read_is_drawn_as_its_file_lands_and_again_as_it_is_replaced() {
+    let (mut cx, _, chain) = at_plans();
+    let host = cx.host();
+    let (page, file) = (host.stand::<pages::Pages>(), host.stand::<files::Files>());
+    host.handle::<view::methods::Query<files::Files>>(|_| {
+        Err(view::host::Error::new("not_found", "no file is there yet"))
+    });
+    pictured(&chain, "/shared/design/a.png");
+    page.moved();
+    cx.run_until_parked();
+    assert_eq!(drawn_from(&cx), None);
+    for object in [[6; 32], [9; 32]] {
+        holds_the_picture(&cx, object);
+        file.moved();
+        cx.run_until_parked();
+        let named = format!("sha256:{}", abi::hex(&object[..]));
+        assert_eq!(drawn_from(&cx), Some(vec![named]));
+    }
+}
+
+#[test]
+fn another_account_on_the_page_begins_with_none_of_what_the_last_one_had_open() {
+    let (mut cx, pages, _) = at_plans();
+    let session = cx.host().stream::<HostSession>();
+    goes_to(&mut cx, &pages, PLANS);
+    finds(&mut cx);
+    session.send(Session {
+        connected: true,
+        chain_id: CHAIN.to_owned(),
+        account: Some(16),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    assert!(!is_finding(&cx));
+}
+
+#[test]
+fn a_page_still_being_read_for_one_account_is_read_anew_for_the_next() {
+    let (mut cx, pages, chain) = at_plans();
+    let routes = cx.host().stream::<HostRoute>();
+    let session = cx.host().stream::<HostSession>();
+    cx.host().never::<Asked>();
+    follows(&mut cx, &routes, NOTES);
+    let reads = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Asked>();
+        let of_notes = |query: &&Query| matches!(query, Query::Page { page: NOTES });
+        asked.iter().filter(of_notes).count()
+    };
+    let as_the_first = reads(&cx);
+    session.send(seated(16));
+    cx.run_until_parked();
+    assert_eq!(reads(&cx), as_the_first + 1);
+    chain.answers(&cx.host());
+    cx.host().answer_held::<Asked>();
+    cx.run_until_parked();
+    assert_eq!(pages.read(Pages::open_key), Some((Some(16), NOTES)));
+}
+
+#[test]
+fn what_history_could_not_read_says_why() {
+    const WHY: &str = "The node is gone";
+    let mut cx = TestAppContext::new();
+    let version = pages::Version {
+        n: 1,
+        seq: 5,
+        by: 18,
+        height: 5,
+        note: String::new(),
+        marks: Vec::new(),
+    };
+    answer(&cx, Rc::new(Cell::new(true)));
+    cx.host().handle::<Asked>(move |query| match query {
+        Query::Runs { .. } => Ok(Reply::Runs(answered(vec![ran(9)]))),
+        Query::Versions { .. } => Ok(Reply::Versions(answered(vec![version.clone()]))),
+        Query::Shapes { .. } | Query::Frozen { .. } => {
+            Err(view::host::Error::new("unavailable", WHY))
+        }
+        _ => Err(view::host::malformed("not asked in this test".to_owned())),
+    });
+    let pages = cx.open::<Pages>();
+    cx.simulate_resize(1800., 1000.);
+    cx.run_until_parked();
+    cx.update(&pages, |view, _, cx| {
+        view.me = Some(15);
+        let sync = crate::sync::Sync::of(PLANS, 9, crate::sync::Tree::of(vec![title()]));
+        view.doc = Some(crate::doc::Doc::of(made_page(PLANS), sync, 100));
+        view.show_history(cx);
+    });
+    cx.run_until_parked();
+    let says_why = |cx: &TestAppContext| cx.texts().iter().any(|text| text.contains(WHY));
+    assert!(!says_why(&cx), "{:?}", cx.texts());
+    let presses = |cx: &mut TestAppContext, id: &str| {
+        cx.simulate_click(id);
+        cx.run_until_parked();
+    };
+    for (opens, closes) in [
+        ("pages-version-1-since", "pages-version-1-since"),
+        ("pages-version-1-view", "pages-version-back"),
+        ("pages-run-9-open", "pages-run-9-open"),
+    ] {
+        presses(&mut cx, opens);
+        assert!(says_why(&cx), "{opens}: {:?}", cx.texts());
+        presses(&mut cx, closes);
+        assert!(!says_why(&cx), "{opens}: {:?}", cx.texts());
+    }
+}

@@ -59,7 +59,7 @@ impl Conversation {
             return;
         }
         let held = pages.rows().len();
-        pages.show(held..held + 1, cx);
+        pages.show(held..held + 1);
         cx.notify();
     }
 

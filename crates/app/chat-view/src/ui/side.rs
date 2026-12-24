@@ -129,7 +129,7 @@ pub fn details(
                 .children(members(chat, false, cx, theme)),
         ),
         false => pane
-            .children(crate::policies::room_row(chat, cx, ladder, theme))
+            .children(crate::policies::room_row(chat, ladder, theme))
             .children(crate::ui::channel_meta::sections(chat, cx, theme, ladder))
             .child(notices)
             .children(seal_section(chat, cx, theme, ladder))

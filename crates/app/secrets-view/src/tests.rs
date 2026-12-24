@@ -1,11 +1,16 @@
 //! The secrets view against a fake host: a value sealed to the vault's node opens there as
-//! (secrets, value), an ask routed from its notice sends its owner to approvals, and the routes it
-//! opens.
+//! (secrets, value), an ask routed from its notice sends its owner to approvals, and what is typed,
+//! read or being sent for one secret or one account never reaches another.
+use std::cell::Cell;
+use std::rc::Rc;
+
 use secrets::{
     Access, AskEntry, AskRow, AskState, For, PageResponse, Query, RefRow, Reply, SecretKind,
     SecretRow, To, ValueStanding,
 };
-use view::methods::{HostNavigate, HostRoute, Navigation, Session};
+use view::methods::{
+    HostNavigate, HostRandom, HostRoute, Navigation, Session, StoreSecretGet, StoreSecretSet,
+};
 use view::prelude::{Query as Asked, Submit};
 use view::testing::TestAppContext;
 
@@ -48,6 +53,12 @@ fn a_notice_opens_its_ask_and_the_rest_open_the_list() {
     assert_eq!(route_of("/ask/7"), Route::Ask(7));
     assert_eq!(route_of(""), Route::List);
     assert_eq!(route_of("ask/x"), Route::List);
+    assert_eq!(route_of("secret/x/github"), Route::List);
+    let slashed = Route::Secret {
+        owner: ORTHORY,
+        name: "ci/deploy key".into(),
+    };
+    assert_eq!(route_of(&slashed.path()), slashed);
 }
 
 fn device_ask() -> AskEntry {
@@ -75,13 +86,13 @@ fn page<T>(items: Vec<T>) -> PageResponse<T> {
     }
 }
 
-fn github() -> RefRow {
+fn secret(name: &str) -> RefRow {
     RefRow {
         owner: ORTHORY,
-        name: "github".into(),
+        name: name.into(),
         secret: SecretRow {
             kind: SecretKind::Value,
-            label: "The release token".into(),
+            label: format!("The {name} token"),
             access: Access::default(),
             created: 1,
         },
@@ -90,35 +101,67 @@ fn github() -> RefRow {
 
 fn answer(query: Query) -> Result<Reply, view::prelude::Error> {
     Ok(match query {
-        Query::Refs { .. } => Reply::Refs(page(vec![github()])),
-        Query::Ref { .. } => Reply::Ref(Some(github().secret)),
+        Query::Refs { .. } => Reply::Refs(page(vec![secret("aws"), secret("github")])),
+        Query::Ref { name, .. } => Reply::Ref(Some(secret(&name).secret)),
+        Query::Vault => Reply::Vault(Some(vault().to_vec())),
         Query::Value { .. } => Reply::Value(ValueStanding {
             held: None,
             waiting: None,
             untaken: None,
         }),
-        Query::Asks { .. } | Query::OpenAsks { .. } => Reply::Asks(page(vec![device_ask()])),
+        Query::AsksOf { .. } => Reply::Asks(page(Vec::new())),
+        Query::OpenAsks { .. } => Reply::Asks(page(vec![device_ask()])),
         other => panic!("unexpected secrets query: {other:?}"),
     })
 }
 
-fn routed(route: &str) -> TestAppContext {
-    let mut cx = TestAppContext::new();
+fn hosting(
+    answer: impl FnMut(Query) -> Result<Reply, view::prelude::Error> + 'static,
+) -> TestAppContext {
+    let cx = TestAppContext::new();
     cx.host().handle::<Asked<secrets::Secrets>>(answer);
     cx.host().handle::<Asked<identity::Identity>>(|query| {
         identity::mock::found(&[], &query).ok_or_else(|| panic!("unexpected {query:?}"))
     });
     cx.host()
-        .handle::<view::methods::HostRandom>(|count| Ok(vec![4; count as usize]));
-    cx.open::<Secrets>();
+        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
+    cx.host()
+        .handle::<Submit<secrets::Secrets>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx
+}
+
+fn seat(cx: &mut TestAppContext, account: u64) {
+    told(cx, Some(account));
+}
+
+fn told(cx: &mut TestAppContext, account: Option<u64>) {
     cx.host().stream::<HostSession>().send(Session {
-        account: Some(ORTHORY),
+        account,
         chain_id: "duckpond-725bcad1".into(),
         ..Session::default()
     });
+    cx.run_until_parked();
+}
+
+fn opened(mut cx: TestAppContext, route: &str) -> TestAppContext {
+    cx.open::<Secrets>();
+    seat(&mut cx, ORTHORY);
     cx.host().stream::<HostRoute>().send(route.into());
     cx.run_until_parked();
     cx
+}
+
+fn routed(route: &str) -> TestAppContext {
+    opened(hosting(answer), route)
+}
+
+fn press(cx: &mut TestAppContext, name: &str) {
+    cx.simulate_click(name);
+    cx.run_until_parked();
+}
+
+fn sent(cx: &TestAppContext) -> Vec<secrets::Op> {
+    cx.host().requests::<Submit<secrets::Secrets>>()
 }
 
 #[test]
@@ -177,39 +220,20 @@ fn an_ask_that_is_gone_says_so() {
 
 #[test]
 fn a_value_put_again_for_a_lost_ask_is_sealed_to_the_vault() {
-    let mut cx = TestAppContext::new();
-    cx.host().handle::<Asked<secrets::Secrets>>(|query| {
-        Ok(match query {
-            Query::Refs { .. } => Reply::Refs(page(Vec::new())),
-            Query::Asks { .. } | Query::OpenAsks { .. } => {
-                let mut lost = device_ask();
-                lost.ask.state = AskState::WaitingValue;
-                Reply::Asks(page(vec![lost]))
-            }
-            Query::Vault => Reply::Vault(Some(vault().to_vec())),
-            other => panic!("unexpected secrets query: {other:?}"),
-        })
-    });
-    cx.host().handle::<Asked<identity::Identity>>(|query| {
-        identity::mock::found(&[], &query).ok_or_else(|| panic!("unexpected {query:?}"))
-    });
-    cx.host()
-        .handle::<view::methods::HostRandom>(|count| Ok(vec![4; count as usize]));
-    cx.host()
-        .handle::<Submit<secrets::Secrets>>(|_| Ok(view::testing::applied(Vec::new())));
-    cx.open::<Secrets>();
-    cx.host().stream::<HostSession>().send(Session {
-        account: Some(ORTHORY),
-        chain_id: "duckpond-725bcad1".into(),
-        ..Session::default()
-    });
-    cx.host().stream::<HostRoute>().send("ask/7".into());
-    cx.run_until_parked();
+    let lost = |query: Query| match query {
+        Query::OpenAsks { .. } => {
+            let mut lost = device_ask();
+            lost.ask.state = AskState::WaitingValue;
+            Ok(Reply::Asks(page(vec![lost])))
+        }
+        query => answer(query),
+    };
+    let mut cx = opened(hosting(lost), "ask/7");
     assert!(cx.has_text("Put github again"), "{:?}", cx.texts());
     cx.simulate_input("secret-value", "ghp_token");
     cx.simulate_click("secret-put");
     cx.run_until_parked();
-    let sent = cx.host().requests::<Submit<secrets::Secrets>>();
+    let sent = sent(&cx);
     let [secrets::Op::Store { name, node, sealed }] = sent.as_slice() else {
         panic!("{sent:?}");
     };
@@ -236,4 +260,234 @@ fn an_ask_is_a_place_of_the_windows_history_and_the_list_is_returned_to() {
     cx.host().stream::<HostReturn>().send(b"ask/7".to_vec());
     cx.run_until_parked();
     assert_eq!(last(&cx), Some(Navigation::Replace(b"ask/7".to_vec())));
+}
+
+#[test]
+fn a_typed_value_is_never_put_for_another_secret() {
+    let mut cx = routed("");
+    press(&mut cx, "secret-github");
+    press(&mut cx, "secret-put-new");
+    cx.simulate_input("secret-value", "ghp_token");
+    press(&mut cx, "secret-aws");
+    press(&mut cx, "secret-put-new");
+    press(&mut cx, "secret-put");
+    assert!(sent(&cx).is_empty(), "nothing was typed for aws");
+    cx.simulate_input("secret-value", "aws_token");
+    press(&mut cx, "secret-put");
+    let sent = sent(&cx);
+    let [secrets::Op::Store { name, sealed, .. }] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    let plain = abi::encode(&(secrets::PROGRAM.to_owned(), b"aws_token".to_vec()));
+    assert_eq!(name, "aws");
+    assert_eq!(delivery::open_as_node(&VAULT_SEED, sealed).unwrap(), plain);
+}
+
+#[test]
+fn a_secret_is_a_place_of_the_windows_history_and_another_accounts_opens_the_list() {
+    let mut cx = routed("");
+    let last = |cx: &TestAppContext| cx.host().requests::<HostNavigate>().pop();
+    press(&mut cx, "secret-github");
+    let place = b"secret/15/github".to_vec();
+    assert_eq!(last(&cx), Some(Navigation::Visit(place)));
+    seat(&mut cx, CHIEF);
+    assert_eq!(last(&cx), Some(Navigation::Replace(Vec::new())));
+    assert!(cx.find("secret-detail").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_last_accounts_secrets_are_gone_before_the_next_ones_are_read() {
+    let mut cx = routed("");
+    assert!(cx.has_text("github"));
+    cx.host().never::<Asked<secrets::Secrets>>();
+    seat(&mut cx, CHIEF);
+    assert!(!cx.has_text("github"), "{:?}", cx.texts());
+    assert!(cx.has_text(words::READING));
+}
+
+#[test]
+fn a_value_one_account_was_putting_is_not_sent_by_the_next() {
+    let mut cx = routed("secret/15/github");
+    press(&mut cx, "secret-put-new");
+    cx.simulate_input("secret-value", "ghp_token");
+    cx.host().never::<HostRandom>();
+    press(&mut cx, "secret-put");
+    seat(&mut cx, CHIEF);
+    cx.host()
+        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
+    cx.host().answer_held::<HostRandom>();
+    cx.run_until_parked();
+    assert!(sent(&cx).is_empty());
+}
+
+#[test]
+fn a_typed_value_waits_for_its_account_to_be_told_again() {
+    let mut cx = routed("secret/15/github");
+    press(&mut cx, "secret-put-new");
+    cx.simulate_input("secret-value", "ghp_token");
+    told(&mut cx, None);
+    assert!(cx.has_text(words::SIGNED_OUT), "{:?}", cx.texts());
+    assert!(cx.find("secret-detail").is_none());
+    seat(&mut cx, ORTHORY);
+    press(&mut cx, "secret-put");
+    assert_eq!(sent(&cx).len(), 1, "{:?}", cx.texts());
+}
+
+#[test]
+fn a_link_opened_before_an_account_is_told_opens_its_secret_once_one_is() {
+    let mut cx = hosting(answer);
+    cx.open::<Secrets>();
+    told(&mut cx, None);
+    cx.host()
+        .stream::<HostRoute>()
+        .send("secret/15/github".into());
+    cx.run_until_parked();
+    seat(&mut cx, ORTHORY);
+    assert!(cx.find("secret-detail").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_refusal_that_lands_on_another_secret_names_the_one_it_is_of() {
+    let mut cx = routed("secret/15/github");
+    press(&mut cx, "secret-put-new");
+    cx.simulate_input("secret-value", "ghp_token");
+    cx.host().never::<Submit<secrets::Secrets>>();
+    press(&mut cx, "secret-put");
+    press(&mut cx, "secret-aws");
+    cx.host()
+        .handle::<Submit<secrets::Secrets>>(|_| Err(Error::new("invalid_input", "too long")));
+    cx.host().answer_held::<Submit<secrets::Secrets>>();
+    cx.run_until_parked();
+    let said = cx.texts().into_iter().find(|text| text.contains("oo long"));
+    assert!(
+        said.as_ref()
+            .is_some_and(|said| said.starts_with("github: ")),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_secret_made_after_its_form_was_left_takes_no_form_opened_since() {
+    let mut cx = routed("");
+    press(&mut cx, "secret-new");
+    cx.simulate_input("secret-new-name", "npm");
+    cx.host().never::<Submit<secrets::Secrets>>();
+    press(&mut cx, "secret-make");
+    press(&mut cx, "secret-aws");
+    press(&mut cx, "secret-new");
+    cx.simulate_input("secret-new-name", "pypi");
+    cx.host()
+        .handle::<Submit<secrets::Secrets>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().answer_held::<Submit<secrets::Secrets>>();
+    cx.run_until_parked();
+    assert_eq!(cx.field_text("secret-new-name").as_deref(), Some("pypi"));
+    assert!(cx.has_text("The aws token"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_list_that_is_refused_and_a_secret_that_is_gone_say_so() {
+    let refused = |query: Query| match query {
+        Query::Refs { .. } => Err(Error::new("unauthorized", "not yours to read")),
+        query => answer(query),
+    };
+    let cx = opened(hosting(refused), "");
+    assert!(cx.has_text(words::UNREAD), "{:?}", cx.texts());
+    assert!(cx.has_text("not yours to read"), "{:?}", cx.texts());
+    let gone = |query: Query| match query {
+        Query::Ref { .. } => Ok(Reply::Ref(None)),
+        query => answer(query),
+    };
+    let cx = opened(hosting(gone), "secret/15/github");
+    assert!(cx.has_text(words::NO_SECRET), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_device_whose_key_store_refuses_still_shows_the_secrets() {
+    let cx = hosting(answer);
+    cx.host().refuse::<StoreSecretGet>("unavailable", "locked");
+    let cx = opened(cx, "secret/15/github");
+    assert!(cx.has_text("The github token"), "{:?}", cx.texts());
+    let said = words::unread(words::HERE_UNREAD, "locked");
+    assert!(cx.has_text(&said), "{:?}", cx.texts());
+    assert!(cx.find("secret-ask-here").is_none());
+}
+
+#[test]
+fn secrets_past_the_first_page_are_read_when_asked_for() {
+    let paged = |query: Query| match query {
+        Query::Refs { page: asked, .. } => Ok(Reply::Refs(match asked.after {
+            None => PageResponse {
+                next: Some(vec![1]),
+                ..page(vec![secret("aws")])
+            },
+            Some(_) => page(vec![secret("github")]),
+        })),
+        query => answer(query),
+    };
+    let mut cx = opened(hosting(paged), "");
+    assert!(cx.find("secret-github").is_none());
+    assert!(cx.has_text(words::PICK), "{:?}", cx.texts());
+    press(&mut cx, "secrets-more");
+    assert!(cx.find("secret-aws").is_some());
+    assert!(cx.find("secret-github").is_some());
+    assert!(cx.find("secrets-more").is_none());
+}
+
+#[test]
+fn with_none_open_the_pane_says_there_are_none_only_of_an_empty_list() {
+    let cx = routed("");
+    assert!(cx.find("secret-aws").is_some());
+    assert!(cx.has_text(words::PICK), "{:?}", cx.texts());
+    assert!(!cx.has_text(words::NONE_YET), "{:?}", cx.texts());
+
+    let none = |query: Query| match query {
+        Query::Refs { .. } => Ok(Reply::Refs(page(Vec::new()))),
+        query => answer(query),
+    };
+    let cx = opened(hosting(none), "");
+    assert!(cx.has_text(words::NONE_YET), "{:?}", cx.texts());
+    assert!(!cx.has_text(words::PICK), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_ask_of_this_device_past_the_first_page_is_not_offered_again() {
+    let device = [9u8; 32];
+    let here = move |query: Query| match query {
+        Query::AsksOf { page: asked, .. } => Ok(Reply::Asks(match asked.after {
+            None => PageResponse {
+                next: Some(vec![1]),
+                ..page(Vec::new())
+            },
+            Some(_) => {
+                let mut mine = device_ask();
+                mine.ask.to = To::Device {
+                    recipient: sealing::recipient(&device),
+                };
+                page(vec![mine])
+            }
+        })),
+        query => answer(query),
+    };
+    let cx = hosting(here);
+    cx.host()
+        .handle::<StoreSecretGet>(move |_| Ok(Some(abi::encode(&device))));
+    let cx = opened(cx, "secret/15/github");
+    assert!(cx.has_text(words::ASKED_HERE), "{:?}", cx.texts());
+    assert!(cx.find("secret-ask-here").is_none());
+}
+
+#[test]
+fn reading_makes_no_device_key_and_asking_does() {
+    let kept = Rc::new(Cell::new(0));
+    let cx = hosting(answer);
+    let made = kept.clone();
+    cx.host().handle::<StoreSecretSet>(move |_| {
+        made.set(made.get() + 1);
+        Ok(())
+    });
+    let mut cx = opened(cx, "secret/15/github");
+    assert_eq!(kept.get(), 0);
+    press(&mut cx, "secret-ask-here");
+    assert_eq!(kept.get(), 1);
+    assert!(matches!(sent(&cx).as_slice(), [secrets::Op::Ask { .. }]));
 }

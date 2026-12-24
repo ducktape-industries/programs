@@ -56,7 +56,7 @@ pub(super) fn screen(
                 .role(Role::Status)
                 .aria_live(view::accesskit::Live::Polite)
                 .child(design::face(
-                    view.accounts.faces().of(door.caller, cx),
+                    view.accounts.faces().of(door.caller),
                     FACE,
                     theme,
                 ))

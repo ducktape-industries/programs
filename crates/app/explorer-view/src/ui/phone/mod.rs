@@ -42,9 +42,9 @@ pub(crate) fn render(view: &Explorer, cx: Cx) -> AnyElement {
         theme: *cx.global::<Theme>(),
         ladder: design::TOUCH,
         depth: view.pages.depth(),
-        rem: px(view.rem),
+        rem: cx.rem_size(),
     };
-    let gone = match &view.note {
+    let gone = match &view.here.note {
         Some(note @ Note::Unlinked(_)) => Some(unlinked::unlinked(note, cx, k)),
         Some(
             note @ Note::NoSuchHash {
@@ -69,11 +69,13 @@ pub(crate) fn render(view: &Explorer, cx: Cx) -> AnyElement {
         | Route::Accounts
         | Route::Programs => explorer::root(view, cx, k),
     });
-    let sheet = match &view.sheet {
+    let sheet = match &view.here.sheet {
         Some(Sheet::Add) => Some(programs::add_sheet(view, cx, k)),
         Some(Sheet::Program(name)) => programs::program_sheet(view, name, cx, k),
-        None if view.sending.is_some() => send::sheet(view, cx, k),
-        None => form::sheet(view, cx, k),
+        None => match view.sending() {
+            Some(sending) => Some(send::sheet(view, &sending.get(), cx, k)),
+            None => form::sheet(view, cx, k),
+        },
     };
     let drawn = sheet.is_some();
     let back = (drawn || lost || view.visits.pops(view.pages.depth())).then(|| {

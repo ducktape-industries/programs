@@ -1,7 +1,7 @@
 mod common;
 use common::story::*;
 use common::*;
-use forge::{ReviewDraft, Verdict};
+use forge::{MergeWay, ReviewDraft, Verdict};
 
 fn setup() -> (Rig, Story) {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
@@ -115,6 +115,29 @@ fn both_merge_apis_require_an_open_change_and_an_approved_source() {
         );
         rig.execute(&merge(&story, raw, Some(1))).unwrap();
     }
+}
+
+#[test]
+fn a_change_stands_blocked_until_the_review_its_merge_asks_for() {
+    let (mut rig, story) = setup();
+    assert!(merge_standing(&rig, 1).review_required);
+    let why = merge_blocked(&rig, 1);
+    assert!(why.contains("merges only reviewed changes"), "{why}");
+    submit(
+        &mut rig,
+        &story,
+        b"reviewer",
+        Verdict::Approve,
+        Some(story.root.clone()),
+    );
+    assert_eq!(
+        merge_standing(&rig, 1).way,
+        MergeWay::Merge {
+            expected_into: story.root.clone(),
+            expected_from: story.feature.clone(),
+            result: story.feature.clone(),
+        }
+    );
 }
 
 #[test]

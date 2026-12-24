@@ -54,7 +54,7 @@ fn a_post_whose_seal_was_not_read_stays_on_the_device_until_it_is() {
     cx.run_until_parked();
     assert_eq!(posts(&talk), 0, "nothing leaves before the seal is known");
     let attempt = view.read(|chat| {
-        let post = &chat.drafts[&a_draft().key()].waiting[0];
+        let post = &chat.drafts.get(&a_draft().key()).unwrap().waiting[0];
         let failed = crate::delivery::Stage::Failed(words::SEAL_UNREAD.to_owned());
         assert_eq!(post.stage, failed);
         post.attempt()
@@ -119,7 +119,7 @@ fn a_file_picked_before_the_seal_is_known_is_not_put() {
     assert!(cx.host().requests::<OpPut>().is_empty());
     assert_eq!(cx.host().requests::<FileRelease>(), [vec![3]]);
     view.read(|chat| {
-        let draft = &chat.drafts[&a_draft().key()];
+        let draft = &chat.drafts.get(&a_draft().key()).unwrap();
         assert_eq!(draft.note, words::SEAL_UNREAD);
         assert!(draft.attachments.is_empty());
     });
@@ -218,13 +218,15 @@ fn an_older_builds_draft_of_a_place_not_on_screen_comes_back_when_it_opens() {
     }
     .key();
     cx.update(&view, |chat, _, cx| {
-        let draft = chat.drafts.remove(&a_draft().key()).expect("a draft");
-        let mut fields = serde_json::to_value(&draft).unwrap();
+        let draft = chat.drafts.get(&a_draft().key()).expect("a draft");
+        let mut fields = serde_json::to_value(&*draft).unwrap();
+        drop(draft);
         for newer in ["open_to_all", "place", "record", "is_recorded"] {
             fields.as_object_mut().unwrap().remove(newer);
         }
         let older = serde_json::from_value(fields).unwrap();
-        chat.drafts.insert(key.clone(), older);
+        chat.drafts.clear();
+        chat.drafts.entry(&key, cx).becomes(older);
         cx.notify();
     });
     cx.run_until_parked();

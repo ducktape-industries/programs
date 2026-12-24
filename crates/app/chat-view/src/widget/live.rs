@@ -1,6 +1,6 @@
 //! A widget's data path: its file read and parsed, its source program's schema read from that
-//! program's code, the query asked and the reply read as JSON, again on each block of the source
-//! program, and of files for the file itself.
+//! program's code, the query asked and the reply read as JSON. Every question of it stands, so it
+//! reads again as an answer it was read from moves: no other file's commit, no other row's block.
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -27,8 +27,6 @@ pub(crate) struct Widgets {
     pub(crate) folded: BTreeSet<String>,
     // the desktop's side pane is open
     pub(crate) side: bool,
-    // the chain's newest block time (ms), which `|ago` counts from
-    pub(crate) now: Option<u64>,
     // the sections the reader folded or opened against the file's `fold`,
     // by file and value
     pub(crate) flipped: BTreeSet<(String, String)>,
@@ -138,7 +136,7 @@ impl Chat {
             self.details = None;
             self.close_thread_beside(cx);
         }
-        self.settle(crate::settle::Moved::PLACE, cx);
+        cx.notify();
     }
 
     pub(crate) fn fold_widget(&mut self) {
@@ -158,10 +156,9 @@ impl Chat {
         }
     }
 
-    // The chain's newest block time: a frame when the minute turns and a
+    // The chain's newest block time moved: a frame when the minute turns and a
     // shown `|ago` reads otherwise than it did as the minute last turned.
     pub(crate) fn widgets_ticked(&mut self, time: u64, cx: &mut Context<Self>) {
-        self.widgets.now = Some(time);
         let ticked = self.widgets.ticked;
         if ticked.is_some_and(|ticked| ticked / MINUTE == time / MINUTE) {
             return;

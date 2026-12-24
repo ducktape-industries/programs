@@ -1,6 +1,8 @@
 //! What a page's blocks do as they are edited: each change the host tells, the keys and menus a
 //! block runs, the block in hand, the blocks selected and moved, and the page's pictures
 //! and links.
+use std::collections::BTreeSet;
+
 use view::accounts::{Found, Names, Principal};
 use view::methods::{ClipboardRead, ClipboardWrite};
 use view::prelude::*;
@@ -12,9 +14,9 @@ use crate::doc::{Caret, field_id};
 use crate::find::Place;
 use crate::focus::Focus;
 use crate::inline::Inline;
-use crate::pointer::Pointer;
-use crate::store;
-use crate::{Menu, MenuKind, Pages, Selection, Side, words};
+use crate::open_page::Picture;
+use crate::pointer::{Pointer, Selection};
+use crate::{Menu, MenuKind, Pages, Side, words};
 
 impl Pages {
     pub(crate) fn changed(
@@ -27,25 +29,29 @@ impl Pages {
         let answers = (self.doc.as_ref())
             .and_then(|doc| doc.row(id))
             .is_some_and(|row| row.asked.is_some());
-        if !answers & !self.pointer.across() {
-            self.focus.types_in(id, id);
-            self.selected.clear();
+        if !answers & !self.open_page.pointer.across() {
+            self.open_page.focus.types_in(id, id);
+            self.open_page.selected.clear();
         }
         let Some(doc) = &mut self.doc else { return };
         let (moved, ask) = doc.changed(id, change);
-        self.pending.extend(ask);
+        self.open_page.pending.extend(ask);
         if moved {
-            self.struck.remove(&id);
+            self.open_page.struck.remove(&id);
             self.edited(cx);
         }
         if let Some((caret, commands)) = self.doc.as_mut().and_then(|doc| doc.shortcut(id, change))
         {
             self.land(caret, commands, window);
-            self.menu = None;
+            self.open_page.menu = None;
             return cx.notify();
         }
         self.typed(id, change);
-        self.link_under = link_under(change).map(|url| (id, url));
+        let under = link_under(change).map(|url| (id, url));
+        if self.open_page.link_under != under {
+            self.open_page.link_under = under;
+            self.settle_labels(cx);
+        }
         cx.notify();
     }
 
@@ -57,7 +63,7 @@ impl Pages {
         cx: &mut Context<Self>,
     ) {
         let block = self.line_block(Place::Cell(id, line, column));
-        self.focus.types_in(id, block);
+        self.open_page.focus.types_in(id, block);
         let moved = self
             .doc
             .as_mut()
@@ -72,11 +78,11 @@ impl Pages {
         let caret = change.cursor.start as usize;
         let composing = change.preedit.is_some();
         let text = &change.text;
-        if let Some(menu) = &mut self.menu {
+        if let Some(menu) = &mut self.open_page.menu {
             let still = (menu.row == id) & (caret > menu.from) & (menu.from <= text.len());
             let query_changed = change.edit.is_some();
             match (still, query_changed) {
-                (false, _) => self.menu = None,
+                (false, _) => self.open_page.menu = None,
                 (true, true) => menu.highlight.restart(),
                 (true, false) => {}
             }
@@ -96,7 +102,7 @@ impl Pages {
             _ => None,
         };
         if let Some((kind, len)) = kind.filter(|_| !composing) {
-            self.menu = Some(Menu {
+            self.open_page.menu = Some(Menu {
                 row: id,
                 kind,
                 from: caret - len,
@@ -171,10 +177,12 @@ impl Pages {
                 return cx.notify();
             }
             Act::Paste => {
-                let ask = cx.host().ask::<ClipboardRead>(());
+                let (ask, here) = (cx.host().ask::<ClipboardRead>(()), self.open_key());
                 cx.land(ask, move |view, clip, cx| {
                     let Ok(clip) = clip else { return };
-                    view.pasted(id, selection, clip.text, cx);
+                    if view.open_key() == here {
+                        view.pasted(id, selection, clip.text, cx);
+                    }
                 })
                 .detach();
                 return;
@@ -187,13 +195,13 @@ impl Pages {
                 return;
             }
             Act::Comment => {
-                self.menu = None;
+                self.open_page.menu = None;
                 return self.open_comments(id, cx);
             }
-            Act::Escape if self.talk.open == Some(id) => return self.close_comments(cx),
+            Act::Escape if self.open_page.talk.open == Some(id) => return self.close_comments(cx),
             Act::Escape => {
-                self.menu = None;
-                self.selected = Selection::new(id, id, vec![id]);
+                self.open_page.menu = None;
+                self.open_page.selected = Selection::new(id, id, vec![id]);
                 self.focus_off("pages-paper", window);
                 return cx.notify();
             }
@@ -204,22 +212,23 @@ impl Pages {
                 };
                 let choices = self.menu_choices().len();
                 let rows = mention_view::menu_rows(std::iter::repeat_n(None, choices));
-                if let Some(menu) = &mut self.menu {
+                if let Some(menu) = &mut self.open_page.menu {
                     menu.highlight.step(step, &rows);
                 }
                 return cx.notify();
             }
             Act::MenuPick => {
                 let choices = self.menu_choices().len();
-                let picked = (self.menu.as_ref()).and_then(|menu| menu.highlight.picked(choices));
+                let picked =
+                    (self.open_page.menu.as_ref()).and_then(|menu| menu.highlight.picked(choices));
                 let Some(index) = picked else {
-                    self.menu = None;
+                    self.open_page.menu = None;
                     return cx.notify();
                 };
                 return self.pick(index, window, cx);
             }
             Act::MenuClose => {
-                self.menu = None;
+                self.open_page.menu = None;
                 return cx.notify();
             }
         };
@@ -227,7 +236,7 @@ impl Pages {
             self.edited(cx);
             self.land(caret, commands, window);
         }
-        self.menu = None;
+        self.open_page.menu = None;
         cx.notify();
     }
 
@@ -245,10 +254,11 @@ impl Pages {
             let names = names.clone();
             return self.paste(id, range, &text, &names, cx);
         }
-        let host = cx.host();
+        let (host, here) = (cx.host(), self.open_key());
         let read = async move { view::accounts::named(&host, mentioned).await };
         cx.land(read, move |view, names, cx| {
-            let row = view.doc.as_ref().and_then(|doc| doc.row(id));
+            let open = view.doc.as_ref().filter(|doc| Some(doc.key()) == here);
+            let row = open.and_then(|doc| doc.row(id));
             let Some(range) = row.map(|row| row.field.selection()) else {
                 return;
             };
@@ -274,16 +284,20 @@ impl Pages {
         let Some(doc) = &mut self.doc else { return };
         if let Some((caret, commands)) = doc.paste(id, range, text, &names) {
             self.edited(cx);
-            self.focus = Focus::on(Some(caret.row));
-            self.pending.extend(commands);
-            self.pending_focus = Some(caret.row);
+            self.open_page.focus = Focus::on(Some(caret.row));
+            self.open_page.pending.extend(commands);
+            self.open_page.pending_focus = Some(caret.row);
         }
         cx.notify();
     }
 
     pub(crate) fn menu_keys(&self, row: u64) -> crate::keys::MenuKeys {
         use crate::keys::MenuKeys;
-        let open_here = self.menu.as_ref().is_some_and(|menu| menu.row == row);
+        let open_here = self
+            .open_page
+            .menu
+            .as_ref()
+            .is_some_and(|menu| menu.row == row);
         if !open_here {
             return MenuKeys::Shut;
         }
@@ -294,7 +308,7 @@ impl Pages {
     }
 
     fn menu_asked(&self) -> Option<(&Menu, String)> {
-        let menu = self.menu.as_ref()?;
+        let menu = self.open_page.menu.as_ref()?;
         let row = self.doc.as_ref().and_then(|doc| doc.row(menu.row))?;
         let text = row.field.text();
         let caret = row.field.selection().start;
@@ -375,7 +389,9 @@ impl Pages {
 
     pub(crate) fn pick(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let choice = self.menu_choices().into_iter().nth(index);
-        let Some(menu) = self.menu.take() else { return };
+        let Some(menu) = self.open_page.menu.take() else {
+            return;
+        };
         cx.notify();
         let Some(choice) = choice else { return };
         let chain = self.chain.clone();
@@ -489,7 +505,7 @@ impl Pages {
         let Some(doc) = &mut self.doc else { return };
         doc.turn_into(id, kind);
         self.edited(cx);
-        self.menu = None;
+        self.open_page.menu = None;
         cx.notify();
     }
 
@@ -499,7 +515,9 @@ impl Pages {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(id) = self.focus.row() else { return };
+        let Some(id) = self.open_page.focus.row() else {
+            return;
+        };
         let act = match mark {
             Mark::Link(_) => crate::keys::Act::Link,
             mark => crate::keys::Act::Mark(mark),
@@ -510,17 +528,17 @@ impl Pages {
 
     pub(crate) fn copy_selected(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        if self.selected.is_empty() {
+        if self.open_page.selected.is_empty() {
             return;
         }
         cx.host()
-            .notify::<ClipboardWrite>(doc.copy(self.selected.ids()));
+            .notify::<ClipboardWrite>(doc.copy(self.open_page.selected.ids()));
     }
 
     pub(crate) fn delete_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = &mut self.doc else { return };
         let mut landing = None;
-        for id in self.selected.take() {
+        for id in self.open_page.selected.take() {
             landing = doc.remove_row(id);
         }
         self.edited(cx);
@@ -532,7 +550,7 @@ impl Pages {
 
     pub(crate) fn move_selected(&mut self, down: bool, cx: &mut Context<Self>) {
         let Some(doc) = &mut self.doc else { return };
-        if doc.shift(self.selected.ids(), down) {
+        if doc.shift(self.open_page.selected.ids(), down) {
             self.edited(cx);
             cx.notify();
         }
@@ -540,7 +558,10 @@ impl Pages {
 
     pub(crate) fn select_more(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        let (Some(anchor), Some(head)) = (self.selected.anchor(), self.selected.head()) else {
+        let (Some(anchor), Some(head)) = (
+            self.open_page.selected.anchor(),
+            self.open_page.selected.head(),
+        ) else {
             return;
         };
         let next = match down {
@@ -559,12 +580,16 @@ impl Pages {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let anchor = self.selected.anchor().or(self.focus.row());
+        let anchor = self
+            .open_page
+            .selected
+            .anchor()
+            .or(self.open_page.focus.row());
         self.press_lands(row, cx);
-        let (pointer, span) = self.pointer.press(row, shift, anchor);
-        self.pointer = pointer;
-        if self.in_hand != row {
-            self.in_hand = row;
+        let (pointer, span) = self.open_page.pointer.press(row, shift, anchor);
+        self.open_page.pointer = pointer;
+        if self.open_page.in_hand != row {
+            self.open_page.in_hand = row;
             cx.notify();
         }
         if let Some((from, to)) = span {
@@ -574,6 +599,7 @@ impl Pages {
 
     pub(crate) fn clicked(&mut self, row: u64, opens: bool, cx: &mut Context<Self>) {
         let under = self
+            .open_page
             .link_under
             .clone()
             .filter(|(at, _)| opens & (*at == row));
@@ -589,8 +615,8 @@ impl Pages {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (pointer, span) = self.pointer.moved(row, held);
-        self.pointer = pointer;
+        let (pointer, span) = self.open_page.pointer.moved(row, held);
+        self.open_page.pointer = pointer;
         if let Some((from, to)) = span {
             self.select_span(from, to, window, cx);
         }
@@ -599,11 +625,11 @@ impl Pages {
     fn select_span(&mut self, from: u64, to: u64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
         let span = Selection::new(from, to, doc.span(from, to));
-        if span == self.selected {
+        if span == self.open_page.selected {
             return;
         }
-        self.selected = span;
-        self.menu = None;
+        self.open_page.selected = span;
+        self.open_page.menu = None;
         self.focus_off("pages-paper", window);
         cx.notify();
     }
@@ -629,12 +655,12 @@ impl Pages {
     }
 
     pub(crate) fn drag_column(&mut self, begun: Sizing, moved: f32, cx: &mut Context<Self>) {
-        self.pointer = Pointer::Up;
-        let sizing = match self.sizing.take() {
+        self.open_page.pointer = Pointer::Up;
+        let sizing = match self.open_page.sizing.take() {
             Some(sizing) if sizing.drags(&begun) => sizing,
             _ => begun,
         };
-        self.sizing = Some(Sizing {
+        self.open_page.sizing = Some(Sizing {
             moved: sizing.moved + moved,
             ..sizing
         });
@@ -642,7 +668,7 @@ impl Pages {
     }
 
     pub(crate) fn release_column(&mut self, cx: &mut Context<Self>) {
-        let Some(sizing) = self.sizing.take() else {
+        let Some(sizing) = self.open_page.sizing.take() else {
             return;
         };
         if let Some(doc) = &mut self.doc {
@@ -674,6 +700,7 @@ impl Pages {
     pub(crate) fn add_block(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = &mut self.doc else { return };
         let after = self
+            .open_page
             .focus
             .row()
             .or_else(|| doc.rows.last().map(|row| row.id));
@@ -681,7 +708,7 @@ impl Pages {
         let Some(new) = doc.add_after(after, Kind::Paragraph) else {
             return;
         };
-        self.menu = Some(Menu {
+        self.open_page.menu = Some(Menu {
             row: new,
             kind: MenuKind::TurnInto,
             from: 0,
@@ -692,10 +719,12 @@ impl Pages {
     }
 
     pub(crate) fn turn_into_menu(&mut self, cx: &mut Context<Self>) {
-        let Some(row) = self.focus.row() else { return };
+        let Some(row) = self.open_page.focus.row() else {
+            return;
+        };
         let caret = (self.doc.as_ref().and_then(|doc| doc.row(row)))
             .map_or(0, |row| row.field.selection().start);
-        self.menu = Some(Menu {
+        self.open_page.menu = Some(Menu {
             row,
             kind: MenuKind::TurnInto,
             from: caret,
@@ -705,7 +734,7 @@ impl Pages {
     }
 
     pub(crate) fn show_side(&mut self, side: Side, cx: &mut Context<Self>) {
-        self.talk.cancel_jump();
+        self.open_page.talk.cancel_jump();
         self.side = match self.side == side {
             true => Side::None,
             false => side,
@@ -715,28 +744,23 @@ impl Pages {
 
     pub(crate) fn settle_pictures(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        let wanted: Vec<String> = doc
-            .order()
-            .into_iter()
+        let wanted: BTreeSet<String> = (doc.order().into_iter())
             .filter_map(|id| match &doc.row(id)?.block.kind {
                 Kind::Image { url } => picture_path(url),
                 _ => None,
             })
-            .filter(|path| !self.pictures.contains_key(path))
             .collect();
+        let pictures = &mut self.open_page.pictures;
+        pictures.retain(|path, _| wanted.contains(path));
         for path in wanted {
-            self.pictures.insert(path.clone(), Loadable::Idle);
-            let read = store::picture(cx.host(), path.clone());
-            cx.land(read, move |view, picture, cx| {
-                view.pictures.insert(path, Loadable::from(picture));
-                cx.notify();
-            })
-            .detach();
+            pictures
+                .entry(path)
+                .or_insert_with_key(|path| Picture::read(path.clone(), cx));
         }
     }
 
     pub(crate) fn follow(&mut self, url: String, cx: &mut Context<Self>) {
-        match link_target(&url, &self.talk.stored()) {
+        match link_target(&url, &self.stored()) {
             Some(target) => self.go(target, cx),
             None => cx.host().open_link(&url),
         }
@@ -745,7 +769,7 @@ impl Pages {
     pub(crate) fn embed_open(&self, row: u64, link: &str) -> bool {
         let page = self.doc.as_ref().map(|doc| doc.page.id);
         let chosen = page.and_then(|page| self.embeds.get(&(page, row)).copied());
-        chosen.unwrap_or_else(|| crate::blocks::opens_at_first(link, &self.talk.stored()))
+        chosen.unwrap_or_else(|| crate::blocks::opens_at_first(link, &self.stored()))
     }
 
     pub(crate) fn toggle_embed(&mut self, row: u64, link: &str, cx: &mut Context<Self>) {
@@ -769,18 +793,16 @@ impl Pages {
             .is_some_and(|doc| doc.page.id == landing.target.page());
         match here {
             true => {
+                self.opening = None;
                 self.landed(landing);
                 self.arrive(landing.target, cx);
             }
-            false => {
-                self.landing = Some(landing);
-                self.visit(landing.target.page(), cx);
-            }
+            false => self.visit(landing.target.page(), Some(landing), cx),
         }
     }
 
     pub(crate) fn arrive(&mut self, target: Target, cx: &mut Context<Self>) {
-        self.talk.cancel_jump();
+        self.open_page.talk.cancel_jump();
         match target {
             Target::Page(_) => {}
             Target::Block(_, block) => self.reveal_block(block),
@@ -792,13 +814,13 @@ impl Pages {
             Target::Version(_, n) => {
                 self.side = Side::History;
                 self.open_history(cx);
-                if self.history.since != Some(n) {
+                if self.open_page.history.since != Some(n) {
                     self.compare_with(n, cx);
                 }
             }
             Target::Run(_, run) => {
                 self.side = Side::History;
-                self.history.expanded = Some(run);
+                self.open_page.history.expanded = Some(run);
                 self.open_history(cx);
             }
         }

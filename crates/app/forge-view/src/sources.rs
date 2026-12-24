@@ -1,9 +1,10 @@
 //! The files and diffs forge-view shows a line per row, as the host keeps them parsed
-//! (`code.open`): each opened the first time a render draws it, closed once a render no longer does.
-use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+//! (`code.open`). Which rows show only the draw knows: it notes a text it lacks, the host is asked
+//! once the draw is done, and what a page had open is closed as the reader leaves it.
+use std::collections::BTreeMap;
 
-use view::methods::{CodeClose, CodeOpen, CodeSource};
+use view::design::wanted::Wanted;
+use view::methods::{CodeClose, CodeOpen, CodeSource, refusal};
 use view::prelude::*;
 
 use crate::Forge;
@@ -17,12 +18,14 @@ pub(crate) struct SourceText {
 enum Source {
     Opening,
     Open(u32),
+    /// The host would not take it: its lines stay plain.
+    Refused,
 }
 
 #[derive(Default)]
 pub(crate) struct CodeSources {
-    sources: RefCell<BTreeMap<String, Source>>,
-    drawn: RefCell<BTreeSet<String>>,
+    sources: BTreeMap<String, Source>,
+    missing: Wanted<BTreeMap<String, CodeSource>>,
 }
 
 impl CodeSources {
@@ -31,62 +34,74 @@ impl CodeSources {
         key: &str,
         language: &str,
         text: impl FnOnce() -> String,
-        cx: &mut Context<Forge>,
     ) -> Option<u32> {
-        self.drawn.borrow_mut().insert(key.to_owned());
-        if let Some(source) = self.sources.borrow().get(key) {
-            return match source {
-                Source::Opening => None,
-                Source::Open(handle) => Some(*handle),
-            };
+        match self.sources.get(key) {
+            Some(Source::Open(handle)) => return Some(*handle),
+            Some(Source::Opening | Source::Refused) => return None,
+            None => {}
         }
-        self.sources
-            .borrow_mut()
-            .insert(key.to_owned(), Source::Opening);
-        let host = cx.host();
-        let asked = CodeSource {
-            text: text(),
-            language: language.to_owned(),
-        };
-        let key = key.to_owned();
-        cx.land(
-            async move { host.ask::<CodeOpen>(asked).await },
-            move |forge, opened, cx| {
-                if let Ok(handle) = opened {
-                    forge.code_sources.opened(key, handle, cx);
-                }
-            },
-        )
-        .detach();
+        self.missing.note(|missing| {
+            let is_news = !missing.contains_key(key);
+            if is_news {
+                let language = language.to_owned();
+                let text = text();
+                missing.insert(key.to_owned(), CodeSource { text, language });
+            }
+            is_news
+        });
         None
     }
 
-    fn opened(&self, key: String, handle: u32, cx: &mut Context<Forge>) {
-        let waited = matches!(self.sources.borrow().get(&key), Some(Source::Opening));
-        match waited {
-            true => {
-                self.sources.borrow_mut().insert(key, Source::Open(handle));
+    fn open(&mut self, key: String, source: CodeSource, cx: &mut Context<Forge>) {
+        if self.sources.contains_key(&key) {
+            return;
+        }
+        self.sources.insert(key.clone(), Source::Opening);
+        let opened = cx.host().ask::<CodeOpen>(source);
+        cx.land(opened, move |forge, opened, cx| {
+            forge.code_sources.opened(key, opened, cx);
+        })
+        .detach();
+    }
+
+    fn opened(&mut self, key: String, opened: Result<u32, Error>, cx: &mut Context<Forge>) {
+        let waited = self.sources.get_mut(&key);
+        let waited = waited.filter(|source| matches!(source, Source::Opening));
+        match (waited, opened) {
+            (Some(source), Ok(handle)) => {
+                *source = Source::Open(handle);
                 cx.notify();
             }
-            false => close(handle, cx),
+            (None, Ok(handle)) => close(handle, cx),
+            (waited, Err(refused)) => {
+                if let Some(source) = waited {
+                    *source = Source::Refused;
+                }
+                if refused.code != refusal::UNKNOWN_REQUEST {
+                    cx.log_refused("a file's colours", &refused);
+                }
+            }
         }
     }
 
-    pub(crate) fn sweep(&self, cx: &mut Context<Forge>) {
-        let drawn = std::mem::take(&mut *self.drawn.borrow_mut());
-        let gone: Vec<String> = self
-            .sources
-            .borrow()
-            .keys()
-            .filter(|key| !drawn.contains(*key))
-            .cloned()
-            .collect();
-        for key in gone {
-            let removed = self.sources.borrow_mut().remove(&key);
-            if let Some(Source::Open(handle)) = removed {
+    pub(crate) fn close_all(&mut self, cx: &mut Context<Forge>) {
+        for source in std::mem::take(&mut self.sources).into_values() {
+            if let Source::Open(handle) = source {
                 close(handle, cx);
             }
         }
+    }
+}
+
+impl Forge {
+    pub(crate) fn follow_code(&mut self, cx: &mut Context<Self>) {
+        type Missing = BTreeMap<String, CodeSource>;
+        cx.heed(&self.code_sources.missing, |forge, missing: Missing, cx| {
+            for (key, source) in missing {
+                forge.code_sources.open(key, source, cx);
+            }
+        })
+        .detach();
     }
 }
 

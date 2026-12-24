@@ -1105,6 +1105,41 @@
       }
     ],
     [
+      "Listed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "refused",
+                "Option<String>"
+              ],
+              [
+                "roles",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MoveReached",
       {
         "enum": {
@@ -3772,6 +3807,11 @@
               40,
               "Ported",
               "Query__Ported"
+            ],
+            [
+              41,
+              "Links",
+              "Query__Links"
             ]
           ]
         }
@@ -4002,6 +4042,25 @@
                 "name",
                 "String"
               ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Links",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "after",
                 "Option<u64>"
@@ -4653,6 +4712,11 @@
               38,
               "Ported",
               "Reply__Ported"
+            ],
+            [
+              39,
+              "Links",
+              "Reply__Links"
             ]
           ]
         }
@@ -4856,6 +4920,25 @@
               [
                 "links",
                 "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Links",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "links",
+                "Vec<Listed>"
               ],
               [
                 "next",
@@ -6234,6 +6317,19 @@
       {
         "sequence": {
           "elements": "Host",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Listed>",
+      {
+        "sequence": {
+          "elements": "Listed",
           "length_range": {
             "end": 4294967295,
             "start": 0

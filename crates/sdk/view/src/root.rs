@@ -681,10 +681,36 @@ impl<V: 'static> Context<'_, V> {
         work: impl Future<Output = Result<T, Error>> + 'static,
         land: impl FnOnce(&mut V, Result<T, Error>, &mut Context<V>) + 'static,
     ) -> Task<()> {
+        self.hear(work, land)
+    }
+
+    /// [`land`](Context::land) for work that answers something else than a
+    /// `Result`: how a sent op ended ([`Host::ended`](crate::Host::ended)).
+    pub fn hear<T: 'static>(
+        &mut self,
+        work: impl Future<Output = T> + 'static,
+        each: impl FnOnce(&mut V, T, &mut Context<V>) + 'static,
+    ) -> Task<()> {
         self.spawn(async move |this, cx| {
-            let result = work.await;
-            let _ = this.update(cx, |view, cx| land(view, result, cx));
+            let answer = work.await;
+            let _ = this.update(cx, |view, cx| each(view, answer, cx));
         })
+    }
+
+    /// [`hear`](Context::hear) for work that ends whether or not anything still holds this entity:
+    /// it stands until `each` has run and what that emitted was heard, so a form closed while it
+    /// commits still says on its page how the commit ended. Nothing cancels the wait.
+    pub fn see_out<T: 'static>(
+        &mut self,
+        work: impl Future<Output = T> + 'static,
+        each: impl FnOnce(&mut V, T, &mut Context<V>) + 'static,
+    ) {
+        let held = self.entity();
+        let seen_out = self.hear(work, move |view, answer, cx| {
+            each(view, answer, cx);
+            cx.defer(move |_| drop(held));
+        });
+        seen_out.detach();
     }
 }
 

@@ -128,9 +128,7 @@ impl Conversation {
     pub(crate) fn threaded(&self, pane: Pane, seq: u64) -> bool {
         match pane {
             Pane::Thread(_) => true,
-            Pane::Timeline => {
-                (self.room.as_ref()).is_some_and(|room| room.threads.contains_key(&seq))
-            }
+            Pane::Timeline => (self.room.as_ref()).is_some_and(|room| room.threads.contains(seq)),
         }
     }
 

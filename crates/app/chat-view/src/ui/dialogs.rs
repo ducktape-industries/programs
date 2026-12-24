@@ -382,7 +382,7 @@ fn choices_list(
         .flex_col()
         .gap_1()
         .children(choices.iter().enumerate().map(|(index, choice)| {
-            let wearer = chat.faces().by(&choice.peer, cx);
+            let wearer = chat.faces().by(&choice.peer);
             choice_row(choice, (index, index == at), &items, wearer, theme, ladder)
         }));
     div()

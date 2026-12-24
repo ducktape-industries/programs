@@ -95,6 +95,18 @@ pub enum Abreast {
     Refused,
 }
 
+/// All a view asks of its settings beside their values.
+#[derive(PartialEq)]
+struct Tells {
+    abreast: Abreast,
+    keys: Option<*const Keys>,
+    has_joined: bool,
+    settled: bool,
+    lost: bool,
+    starting: bool,
+    started_again: bool,
+}
+
 struct Turn {
     first: bool,
     start: Option<Start>,
@@ -203,6 +215,18 @@ impl Shared {
         match !self.has_joined() && self.values.through() > 0 {
             true => Abreast::Receiving,
             false => Abreast::InStep,
+        }
+    }
+
+    fn tells(&self) -> Tells {
+        Tells {
+            abreast: self.abreast(),
+            keys: self.row_keys().map(|keys| Rc::as_ptr(&keys)),
+            has_joined: self.has_joined(),
+            settled: self.settled,
+            lost: self.lost,
+            starting: self.starting(),
+            started_again: self.started_again,
         }
     }
 
@@ -432,7 +456,7 @@ impl Shared {
         view: &mut V,
         before: &BTreeMap<String, Value>,
         cx: &mut Context<V>,
-    ) {
+    ) -> bool {
         let now = view.shared().visible();
         let keys: BTreeSet<&String> = before.keys().chain(now.keys()).collect();
         let changed: Vec<String> = keys
@@ -440,9 +464,11 @@ impl Shared {
             .filter(|key| before.get(*key) != now.get(*key))
             .cloned()
             .collect();
-        if !changed.is_empty() {
+        let has_changed = !changed.is_empty();
+        if has_changed {
             view.shared_changed(changed, cx);
         }
+        has_changed
     }
 
     fn kick<V: Sharing>(view: &mut V, cx: &mut Context<V>) {
@@ -491,6 +517,8 @@ impl Shared {
         if shared.opening != opening {
             return;
         }
+        let told = shared.tells();
+        let mut has_changed = false;
         shared.passing = false;
         if start.is_some() {
             shared.starting = None;
@@ -545,7 +573,7 @@ impl Shared {
                         !has_no_answer
                     }
                 };
-                Self::tell_changed(view, &before, cx);
+                has_changed = Self::tell_changed(view, &before, cx);
                 if settled {
                     view.shared().settled = true;
                     view.shared_settled(cx);
@@ -553,7 +581,9 @@ impl Shared {
             }
             Err(error) => cx.log_refused("keeping shared settings", &error),
         }
-        cx.notify();
+        if has_changed | (view.shared().tells() != told) {
+            cx.notify();
+        }
         if view.shared().again {
             Self::kick(view, cx);
         }

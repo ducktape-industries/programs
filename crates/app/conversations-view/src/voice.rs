@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use conversations_contract::message::Attachment;
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
-use view::{Level, MicHandle, Playback, Taken};
+use view::{EntityMut, Level, MicHandle, Playback, Taken};
 
 use crate::attach::{FileKey, Unread};
 use crate::composer::{Attaching, Draft, Send, Target, Upload, attachments};
@@ -137,12 +137,12 @@ impl Saying {
     }
 }
 
-/// The newest saying's number and its microphone, and the voice being heard.
+/// The newest saying's number and its microphone.
 #[derive(Default)]
 pub(crate) struct Voices {
     pub(crate) said: u64,
     pub(crate) mic: MicHandle,
-    pub(crate) listening: Option<Listening>,
+    is_held: bool,
 }
 
 pub(crate) struct Listening {
@@ -168,8 +168,8 @@ impl Heard {
     }
 }
 
-pub(crate) enum Carried<'a> {
-    Known(&'a Voice),
+pub(crate) enum Carried {
+    Known(Voice),
     Reading,
 }
 
@@ -221,80 +221,95 @@ impl Conversation {
     }
 
     pub(crate) fn microphone_is_held(&self) -> bool {
-        self.drafts.values().any(Draft::is_said_into)
+        self.voices.is_held
     }
 
-    fn said_into(&mut self, said: u64) -> Option<&mut Draft> {
+    pub(crate) fn settle_microphone(&mut self, cx: &mut Context<Self>) {
+        let is_held = self.drafts.values().any(|draft| draft.is_said_into());
+        if self.voices.is_held != is_held {
+            self.voices.is_held = is_held;
+            cx.notify();
+        }
+    }
+
+    fn said_into(&self, said: u64) -> Option<EntityMut<'_, Draft>> {
         let is_the_newest = said == self.voices.said;
-        (self.drafts.values_mut()).find(|draft| is_the_newest && draft.is_said_into())
+        let mut drafts = self.drafts.entities().map(|(_, draft)| draft);
+        let draft = drafts.find(|draft| is_the_newest && draft.get().is_said_into())?;
+        Some(draft.as_mut())
     }
 
     pub(crate) fn say_a_voice(&mut self, target: Target, cx: &mut Context<Self>) {
         let may = self.takes_voices(&target) && !self.microphone_is_held();
-        let Some(draft) = self.drafts.get_mut(&target.key()).filter(|_| may) else {
+        let Some(mut draft) = self.drafts.get_mut(&target.key()).filter(|_| may) else {
             return;
         };
         draft.saying = Some(Saying {
             into: target,
             stage: Stage::Opening,
         });
+        drop(draft);
         self.voices.said += 1;
+        self.voices.is_held = true;
         self.voices.mic = MicHandle::new();
         self.voices.mic.take();
-        self.silence();
+        self.files_mut().silence();
         cx.notify();
     }
 
-    pub(crate) fn stop_saying(&mut self, key: &str, cx: &mut Context<Self>) {
-        if let Some(draft) = self.drafts.get_mut(key) {
+    pub(crate) fn stop_saying(&self, key: &str) {
+        if let Some(mut draft) = self.drafts.get_mut(key) {
             draft.end_the_take(&self.voices.mic);
         }
-        cx.notify();
     }
 
-    pub(crate) fn unsay(&mut self, key: &str, cx: &mut Context<Self>) {
-        if let Some(draft) = self.drafts.get_mut(key) {
+    pub(crate) fn unsay(&self, key: &str) {
+        if let Some(mut draft) = self.drafts.get_mut(key) {
             draft.saying = None;
             draft.give_back_what_waits();
         }
-        cx.notify();
     }
 
-    pub(crate) fn settle_voices(&mut self, shown: &[String]) {
+    pub(crate) fn settle_voices(&mut self, shown: &[String], cx: &mut Context<Self>) {
         let mic = &self.voices.mic;
-        let left = (self.drafts.iter_mut()).filter(|(key, _)| !shown.contains(key));
+        let left = (self.drafts.entities()).filter(|(key, _)| !shown.contains(key));
         for (_, draft) in left {
-            draft.picked = None;
-            draft.end_the_take(mic);
-            draft.saying = (draft.saying.take())
-                .filter(|saying| matches!(saying.stage, Stage::Recording(_) | Stage::Ending(_)));
+            draft.update(cx, |draft, _| {
+                draft.picked = None;
+                draft.end_the_take(mic);
+                draft.saying = (draft.saying.take()).filter(|saying| {
+                    matches!(saying.stage, Stage::Recording(_) | Stage::Ending(_))
+                });
+            });
         }
     }
 
     pub(crate) fn send_what_is_said(&mut self, target: Target, send: Send, cx: &mut Context<Self>) {
-        let Some(draft) = self.drafts.get_mut(&target.key()) else {
+        let Some(mut draft) = self.drafts.get_mut(&target.key()) else {
             return;
         };
         if draft.sends_a_voice() {
             draft.queued = Some((send, target));
             draft.end_the_take(&self.voices.mic);
-            return cx.notify();
+            return;
         }
         if draft.queued.is_none() {
             draft.saying = None;
         }
+        drop(draft);
         self.post_now(target, send, cx);
     }
 
-    pub(crate) fn voice_level(&mut self, said: u64, level: Level, cx: &mut Context<Self>) {
-        let saying = self.said_into(said).and_then(|draft| draft.saying.as_mut());
+    pub(crate) fn voice_level(&self, said: u64, level: Level) {
+        let Some(mut draft) = self.said_into(said) else {
+            return;
+        };
         if let Some(Saying {
             stage: Stage::Recording(levels),
             ..
-        }) = saying
+        }) = &mut draft.saying
         {
             levels.push(level.into());
-            cx.notify();
         }
     }
 
@@ -304,20 +319,25 @@ impl Conversation {
         state: &MediaState,
         cx: &mut Context<Self>,
     ) {
-        let Some(saying) = self.said_into(said).and_then(|draft| draft.saying.as_mut()) else {
+        let Some(mut draft) = self.said_into(said) else {
+            return;
+        };
+        let Some(saying) = &mut draft.saying else {
             return;
         };
         let records = state.playback == Playback::Recording;
         let trouble = Refusal::of(state);
         let still_opening = trouble.is_none() && state.taken.is_none();
-        match (&saying.stage, records) {
-            (Stage::Opening, true) => {
-                saying.stage = Stage::Recording(Vec::new());
-                cx.notify();
-            }
-            (Stage::Opening, false) if still_opening => {}
-            (Stage::Refused(_), _) | (_, true) => {}
-            (_, false) => self.take_ended(said, state.taken.as_ref(), trouble, cx),
+        let begins = records && matches!(saying.stage, Stage::Opening);
+        let goes_on = records || matches!(saying.stage, Stage::Refused(_));
+        let is_opening = still_opening && matches!(saying.stage, Stage::Opening);
+        if begins {
+            saying.stage = Stage::Recording(Vec::new());
+            return;
+        }
+        drop(draft);
+        if !goes_on && !is_opening {
+            self.take_ended(said, state.taken.as_ref(), trouble, cx);
         }
     }
 
@@ -328,8 +348,7 @@ impl Conversation {
         trouble: Option<Refusal>,
         cx: &mut Context<Self>,
     ) {
-        cx.notify();
-        let Some(draft) = self.said_into(said) else {
+        let Some(mut draft) = self.said_into(said) else {
             return;
         };
         let Some(Saying { into, stage }) = draft.saying.take() else {
@@ -348,6 +367,7 @@ impl Conversation {
         if let Some(refusal) = trouble.filter(|_| draft.queued.is_none()) {
             draft.note = refusal.why;
         }
+        drop(draft);
         let levels = match &stage {
             Stage::Recording(levels) | Stage::Ending(levels) => levels.as_slice(),
             Stage::Opening | Stage::Refused(_) => &[],
@@ -363,14 +383,15 @@ impl Conversation {
     pub(crate) fn post_what_waited(&mut self, key: &str, cx: &mut Context<Self>) {
         let draft = self.drafts.get_mut(key);
         let waited = draft.filter(|draft| draft.saying.is_none());
-        if let Some((send, target)) = waited.and_then(|draft| draft.queued.take()) {
+        let waited = waited.and_then(|mut draft| draft.queued.take());
+        if let Some((send, target)) = waited {
             self.post_now(target, send, cx);
         }
     }
 
     pub(crate) fn put_again(&mut self, target: &Target, id: u64, cx: &mut Context<Self>) {
-        let draft = self.drafts.get_mut(&target.key());
-        let file = draft.and_then(|draft| draft.file_mut(id));
+        let mut draft = self.drafts.get_mut(&target.key());
+        let file = draft.as_mut().and_then(|draft| draft.file_mut(id));
         let Some(file) = file.filter(|file| file.can_go_again()) else {
             return;
         };
@@ -379,135 +400,64 @@ impl Conversation {
         };
         file.upload = Upload::Putting { sent: 0 };
         let size = file.size;
+        drop(draft);
         self.put(target, id, handle, size, cx);
         self.advance(target, cx);
-        cx.notify();
     }
 
-    pub(crate) fn carried_voice(&self, file: &Attachment) -> Option<Carried<'_>> {
+    pub(crate) fn carried_voice(&self, file: &Attachment) -> Option<Carried> {
         if !self.host_plays_voices {
             return None;
         }
-        let key = (file.path.clone(), file.snapshot);
-        if let Some(shown) = self.shown_files.get(&key) {
-            return shown.voice.as_ref().map(Carried::Known);
+        let files = self.files();
+        if let Some(shown) = files.shown(file) {
+            return shown.voice.clone().map(Carried::Known);
         }
         if let Some(voice) = self.voice_on_its_way(file) {
             return Some(Carried::Known(voice));
         }
-        let unread = self.unread_files.get(&key).map(|(_, unread)| *unread);
-        let reads = matches!(unread, None | Some(Unread::Reading));
+        let reads = matches!(files.unread(file), None | Some(Unread::Reading));
         (reads && file.name == NAME).then_some(Carried::Reading)
     }
 
-    pub(crate) fn voice_in<'a>(&'a self, file: &'a Attaching) -> Option<&'a Voice> {
+    pub(crate) fn voice_in(&self, file: &Attaching) -> Option<Voice> {
         let as_sent = || {
-            let landed = file.landed()?;
-            let key = (landed.path.clone(), landed.snapshot);
-            self.shown_files.get(&key)?.voice.as_ref()
+            let files = self.files();
+            files.shown(file.landed()?)?.voice.clone()
         };
-        file.voice.as_ref().or_else(as_sent)
+        file.voice.clone().or_else(as_sent)
     }
 
-    fn voice_on_its_way(&self, file: &Attachment) -> Option<&Voice> {
+    fn voice_on_its_way(&self, file: &Attachment) -> Option<Voice> {
         if !attachments::is_on_its_way(file) {
             return None;
         }
-        let posts = self.drafts.values().flat_map(|draft| &draft.waiting);
-        let mut voices = posts.flat_map(|post| {
-            let key = post.target.key();
-            (post.files.iter()).map(move |file| (attachments::on_its_way(&key, file), &file.voice))
+        let mut drafts = self.drafts.values();
+        let voice = drafts.find_map(|draft| {
+            let mut files = (draft.waiting.iter()).flat_map(|post| {
+                let key = post.target.key();
+                (post.files.iter()).map(move |its| (attachments::on_its_way(&key, its).path, its))
+            });
+            let (_, its) = files.find(|(path, _)| *path == file.path)?;
+            Some(its.voice.clone())
         });
-        let (_, voice) = voices.find(|(its, _)| its.path == file.path)?;
-        voice.as_ref()
+        voice.flatten()
     }
 
     pub(crate) fn voice_seen(&self, file: &Attachment) -> Option<Seen> {
         let carried = self.carried_voice(file)?;
+        let files = self.files();
         Some(Seen {
             known: matches!(carried, Carried::Known(_)),
             can_listen: self.can_listen(file),
-            listened: self.listened(file),
-            refused: self.voice_refused(file).map(str::to_owned),
+            listened: files.listened(file),
+            refused: files.sound_refused(file).map(str::to_owned),
         })
     }
 
     pub(crate) fn can_listen(&self, file: &Attachment) -> bool {
-        let shown = self.shown_files.get(&(file.path.clone(), file.snapshot));
-        let held = shown.is_some_and(|shown| shown.chunks.is_some());
+        let held = (self.files().shown(file)).is_some_and(|shown| shown.chunks.is_some());
         held && self.host_plays_voices && !self.microphone_is_held()
-    }
-
-    pub(crate) fn listened(&self, file: &Attachment) -> Option<(bool, Heard)> {
-        let listening = self.voices.listening.as_ref();
-        listening
-            .filter(|listening| listening.key.0 == file.path && listening.key.1 == file.snapshot)
-            .map(|listening| (listening.paused, listening.heard))
-    }
-
-    pub(crate) fn voice_refused(&self, file: &Attachment) -> Option<&str> {
-        let (key, why) = self.sound_refused.as_ref()?;
-        (key.0 == file.path && key.1 == file.snapshot).then_some(why.as_str())
-    }
-
-    pub(crate) fn silence(&mut self) {
-        self.playing = None;
-        self.watching = None;
-        self.voices.listening = None;
-    }
-
-    pub(crate) fn listen(&mut self, file: &Attachment, cx: &mut Context<Self>) {
-        cx.notify();
-        let key = (file.path.clone(), file.snapshot);
-        let listening = self.voices.listening.as_mut();
-        if let Some(listening) = listening.filter(|listening| listening.key == key) {
-            listening.paused = !listening.paused;
-            if let (false, Heard::Held(at)) = (listening.paused, listening.heard) {
-                listening.heard = Heard::Going(at);
-            }
-            return;
-        }
-        let shown = self.shown_files.get(&key);
-        let Some(blobs) = shown.and_then(|shown| shown.chunks.clone()) else {
-            return;
-        };
-        self.silence();
-        self.sound_refused = None;
-        self.voices.listening = Some(Listening {
-            key,
-            file: VideoFile {
-                name: file.name.clone(),
-                lengths: files_contract::chunk_lengths(file.size, blobs.len()),
-                blobs,
-            },
-            paused: false,
-            heard: Heard::Waiting,
-        });
-    }
-
-    pub(crate) fn voice_told(&mut self, key: &FileKey, state: &MediaState, cx: &mut Context<Self>) {
-        let listening = self.voices.listening.as_mut();
-        let Some(listening) = listening.filter(|listening| listening.key == *key) else {
-            return;
-        };
-        let refused = match &state.status {
-            MediaStatus::Starting => return,
-            MediaStatus::Live => {
-                listening.heard = match listening.paused {
-                    true => Heard::Held(state.at_ms),
-                    false => Heard::Going(state.at_ms),
-                };
-                return cx.notify();
-            }
-            MediaStatus::Gone => None,
-            _ => Some(match state.detail.is_empty() {
-                true => words::VOICE_FAILED.to_owned(),
-                false => state.detail.clone(),
-            }),
-        };
-        self.voices.listening = None;
-        self.sound_refused = refused.map(|why| (key.clone(), why));
-        cx.notify();
     }
 }
 

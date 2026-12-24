@@ -1,4 +1,7 @@
 //! Every word Pages shows, in one place.
+use view::design;
+use view::host::Ended;
+
 pub(crate) const NAME: &str = "Pages";
 pub(crate) const PAGES: &str = "Pages";
 pub(crate) const NEW_PAGE: &str = "New page";
@@ -59,12 +62,18 @@ pub(crate) const GONE: &str = "This page no longer exists";
 pub(crate) const NEVER_LANDED: &str = "The last edit never reached the network";
 pub(crate) const MAY_HAVE_LANDED: &str =
     "Someone changed the same words before it was known whether yours were saved, so look first";
-pub(crate) const MAKE_IN_DOUBT: &str =
-    "No answer from the node yet: the page may still appear in the list";
 
 pub(crate) fn left_unsaved(title: &str, why: &str) -> String {
     let why = why.trim_end_matches('.');
     format!("{title} was not saved: {why}. Open it to find what you wrote and save it again.")
+}
+
+/// Why what was asked of a program was not done, or that nobody can tell.
+pub(crate) fn not_done(ended: &Ended) -> Option<String> {
+    match ended {
+        Ended::Refused(refusal) | Ended::Unsent(refusal) => Some(design::sentence(refusal)),
+        ended => design::ended(ended),
+    }
 }
 
 pub(crate) const OPEN_PAGE: &str = "Open page";
@@ -82,9 +91,6 @@ pub(crate) const DELETE_ASK: &str =
 pub(crate) const DELETE: &str = "Delete";
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const PAGE_DELETED: &str = "The page was deleted";
-pub(crate) const REMOVE_IN_DOUBT: &str =
-    "No answer from the node yet: the page may still be deleted";
-pub(crate) const MOVE_IN_DOUBT: &str = "No answer from the node yet: the page may still move";
 pub(crate) const BLOCK: &str = "Block";
 pub(crate) const WRITE_AT_END: &str = "Write at the end of the page";
 

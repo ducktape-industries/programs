@@ -221,6 +221,11 @@ fn only_crosspond_runs_a_foreign_account_and_its_card_is_read_only() {
         bio: Some("hello".into()),
     };
     assert_eq!(refused(&store, &itself, profile).code, code::WRONG_STATE);
+    let avatar = Op::SetAvatar {
+        account: eddy,
+        avatar: None,
+    };
+    assert_eq!(refused(&store, &itself, avatar).code, code::WRONG_STATE);
 }
 
 #[test]
@@ -481,6 +486,26 @@ fn shown(store: &MockHost, avatar: Option<BlobId>, bio: &str) -> Result<u64, ::p
         bio: Some(bio.into()),
     };
     run(store, &signed(store, ALICE), op)
+}
+
+#[test]
+fn a_picture_set_alone_is_held_and_let_go_and_leaves_the_bio() {
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    let face = picture(&store, b"alice at the pond");
+    shown(&store, None, "hi").unwrap();
+    let set = |avatar| {
+        let op = Op::SetAvatar { account: 1, avatar };
+        run(&store, &signed(&store, ALICE), op)
+    };
+    for avatar in [Some(face), Some(face), None] {
+        set(avatar).unwrap();
+        assert_eq!(picture_on_line(&store, 1), avatar);
+        let card = get(&store, 1).card;
+        assert_eq!((card.avatar, card.bio.as_deref()), (avatar, Some("hi")));
+    }
+    let unread = set(Some(BlobId::Sha256([9; 32]))).unwrap_err();
+    assert_eq!(unread.code, code::NOT_FOUND);
 }
 
 #[test]

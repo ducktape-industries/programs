@@ -224,11 +224,13 @@ fn the_list_asks_each_agent_once_and_a_write_asks_none() {
     let changes = cx.host().stand::<harness::Harness>();
     cx.run_until_parked();
     assert!(cx.has_text("1 open · 1 closed"), "{:?}", cx.texts());
-    let names = chat::Query::Names {
-        ids: vec!["deploys".into(), "general".into()],
+    let named = |room: &str| chat::Query::Names {
+        ids: vec![room.into()],
     };
-    let asked = cx.host().requests::<Query<chat::Chat>>();
-    assert_eq!(asked.last(), Some(&names), "{asked:?}");
+    assert_eq!(
+        cx.host().requests::<Query<chat::Chat>>(),
+        [named("general"), named("deploys")]
+    );
     let (cold, cards) = (roster_reads(&cx), cards_read(&cx));
     shared.borrow_mut().threads[0].closed = true;
     changes.moved();
@@ -386,6 +388,22 @@ fn a_renamed_agent_and_a_renamed_room_are_heard() {
     for gone in ["Scout", "#general"] {
         assert!(!cards_in(&cx, gone), "{gone}: {:?}", cx.texts());
     }
+}
+
+#[test]
+fn a_room_renamed_is_heard_though_nothing_else_moved() {
+    let (mut cx, shared) = seated(Net::default(), EDDY);
+    cx.run_until_parked();
+    assert!(cards_in(&cx, "#general"), "{:?}", cx.texts());
+    for (_, name) in &mut shared.borrow_mut().rooms {
+        if name == "general" {
+            *name = "lobby".into();
+        }
+    }
+    cx.host().stand::<chat::Chat>().moved();
+    cx.run_until_parked();
+    assert!(cards_in(&cx, "#lobby"), "{:?}", cx.texts());
+    assert!(!cards_in(&cx, "#general"), "{:?}", cx.texts());
 }
 
 #[test]

@@ -1,5 +1,5 @@
-//! Fenced blocks in a small view that keeps each drawn one until its revision moves, as the views of
-//! a document do.
+//! Fenced blocks in a small view that keeps each drawn one until what it drew from moves, as the
+//! views of a document do.
 mod diagrams;
 mod documents;
 mod screens;
@@ -44,6 +44,10 @@ struct Document {
 impl View for Document {
     const NAME: &'static str = "Document";
     const CAPABILITIES: &'static [Capability] = &[Capability::Text];
+
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.fences = Fences::new(cx);
+    }
 }
 
 impl Render for Document {
@@ -51,7 +55,7 @@ impl Render for Document {
         let blocks: Vec<Block> = self.blocks.clone();
         let drawn = blocks.into_iter().enumerate().map(|(at, block)| {
             let key = format!("fence-{at}");
-            let seen = (block.clone(), self.fences.revision_under(&key));
+            let seen = block.clone();
             let id = ElementId::Name(format!("{key}-kept").into());
             cx.memo(id.clone(), seen, move |document: &mut Document, _, cx| {
                 let theme = *cx.global::<view::Theme>();

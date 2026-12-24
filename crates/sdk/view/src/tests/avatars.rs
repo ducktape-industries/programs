@@ -21,12 +21,12 @@ impl View for Faces {
     ];
     fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
-            portraits: Some(cx.new(|_| Portraits::default())),
+            portraits: Some(cx.new(Portraits::new)),
         }
     }
 }
 impl Render for Faces {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::default();
         let faces = [("ada", 1), ("bo", 1), ("cy", 2), ("di", 3)].map(|(name, blob)| {
             let card = Card {
@@ -34,7 +34,7 @@ impl Render for Faces {
                 name: name.into(),
                 avatar: Some(BlobId::Sha256([blob; 32])),
             };
-            let wearer = card.worn(self.portraits.as_ref(), cx);
+            let wearer = card.worn(self.portraits.as_ref());
             let face = design::face(wearer, px(32.), &theme);
             div().id(name).child(face)
         });

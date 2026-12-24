@@ -200,6 +200,13 @@ pub enum Op {
         description = "The next page of what ownership's rows from earlier builds need. An upgrade starts it and ownership books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
+    #[tool_op(description = "Change a policy the sender owns by what is to change: its name where one is given, the parties to add to the ones it lists and the ones to remove. Everyone else it lists stays as they are now, so nothing you read earlier is sent back. A party listed already, or gone already, changes nothing; one in both add and remove stays. A policy that lets its Owner alone write comes to list what is added. One that lets Anyone write lets every party write already and goes on doing so: Edit narrows it. A built-in policy (Open, Only me) never changes.", example = crate::examples::amend)]
+    Amend {
+        policy: PolicyId,
+        name: Option<String>,
+        add: Vec<Party>,
+        remove: Vec<Party>,
+    },
 }
 
 // What ownership tells a program that watches its own keys, after the bytes its `Watch` named.
@@ -448,6 +455,7 @@ fn op_variants_only_append() {
             "Watch",
             "NameOwners",
             "CarryOn",
+            "Amend",
         ]
     );
 }

@@ -180,7 +180,7 @@ async fn under(host: Host, above: PageId, after: Option<Vec<u8>>) -> Result<Page
 
 impl Pages {
     pub(crate) fn settle_side(&mut self, cx: Cx) {
-        let shows = self.doc.is_none() & self.reading.is_none();
+        let shows = self.doc.is_none() & self.opening.is_none();
         if !shows {
             return;
         }
@@ -218,7 +218,7 @@ impl Pages {
         }
         let shows_none = |level: &&mut Level| level.rows().is_empty() & level.goes_on();
         for level in self.places.levels_mut().filter(shows_none) {
-            level.show(0..1, cx);
+            level.show(0..1);
         }
     }
 }

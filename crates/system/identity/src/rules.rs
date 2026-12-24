@@ -1231,13 +1231,15 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
     match op {
         Op::SetName { account, .. }
         | Op::SetProfile { account, .. }
+        | Op::SetAvatar { account, .. }
         | Op::SetStatus { account, .. }
         | Op::SetLook { account, .. }
         | Op::Suspend { account }
         | Op::Resume { account }
         | Op::Revoke { account }
         | Op::SetScript { account, .. }
-        | Op::SetOwnership { account, .. } => vec![Need::write(account_key(*account))],
+        | Op::SetOwnership { account, .. }
+        | Op::AnswerParty { account, .. } => vec![Need::write(account_key(*account))],
         Op::RevokeMany { accounts } => accounts
             .iter()
             .map(|account| Need::write(account_key(*account)))
@@ -1384,17 +1386,32 @@ pub(crate) fn set_profile(
     bio: Option<String>,
 ) -> Result<(), Error> {
     let mut account = card_editable(ctx, number)?;
-    if account.card.avatar != avatar {
-        match avatar {
-            Some(picture) => ctx.blob_hold_on(picture, picture_line(number))?,
-            None => ctx.blob_release_lines(picture_line(number)),
-        }
-    }
-    account.card.avatar = avatar;
+    set_picture(ctx, &mut account, avatar)?;
     account.card.bio = bio
         .map(|bio| bio.trim().to_owned())
         .filter(|bio| !bio.is_empty());
     save(ctx, account)
+}
+
+pub(crate) fn set_avatar(
+    ctx: &ExecCtx,
+    number: AccountNumber,
+    avatar: Option<BlobId>,
+) -> Result<(), Error> {
+    let mut account = card_editable(ctx, number)?;
+    set_picture(ctx, &mut account, avatar)?;
+    save(ctx, account)
+}
+
+fn set_picture(ctx: &ExecCtx, account: &mut Account, avatar: Option<BlobId>) -> Result<(), Error> {
+    if account.card.avatar != avatar {
+        match avatar {
+            Some(picture) => ctx.blob_hold_on(picture, picture_line(account.number))?,
+            None => ctx.blob_release_lines(picture_line(account.number)),
+        }
+    }
+    account.card.avatar = avatar;
+    Ok(())
 }
 
 pub(crate) fn set_look(
@@ -1635,6 +1652,30 @@ pub(crate) fn set_ownership(
         number,
         ownership.settled(Some(&Party::Account(manager))),
     );
+    Ok(())
+}
+
+pub(crate) fn answer_party(
+    ctx: &ExecCtx,
+    number: AccountNumber,
+    party: Party,
+    answered: bool,
+) -> Result<(), Error> {
+    let Control::Program { manager, .. } = editable(ctx, number)?.control else {
+        return Err(not_managed(number));
+    };
+    let mut listed = match narrowed_to(ctx, number)?.unwrap_or(Ownership::Anyone) {
+        Ownership::Anyone => return Ok(()),
+        Ownership::Owner => Vec::new(),
+        Ownership::Listed(parties) => parties,
+    };
+    let party = NAMES.party_now(ctx, party)?;
+    listed.retain(|held| *held != party);
+    if answered {
+        listed.push(party);
+    }
+    let settled = Ownership::Listed(listed).settled(Some(&Party::Account(manager)));
+    answer(ctx, number, settled);
     Ok(())
 }
 

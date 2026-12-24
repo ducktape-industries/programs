@@ -314,6 +314,11 @@
               21,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              22,
+              "Amend",
+              "Op__Amend"
             ]
           ]
         }
@@ -328,6 +333,33 @@
               [
                 "items",
                 "Vec<Adopted>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Amend",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "policy",
+                "u64"
+              ],
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "add",
+                "Vec<Party>"
+              ],
+              [
+                "remove",
+                "Vec<Party>"
               ]
             ]
           }

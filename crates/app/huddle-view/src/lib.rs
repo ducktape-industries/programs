@@ -185,9 +185,9 @@ pub struct Huddle {
     /// asked into.
     #[serde(skip)]
     pub(crate) door: Option<AtTheDoor>,
-    /// The call whose link was opened, read before it is answered.
+    /// On the way into a call by a link or to a person. Dropped, nothing of it lands.
     #[serde(skip)]
-    pub(crate) arriving: Option<String>,
+    pub(crate) arriving: Option<call::Arrival>,
     /// The call's link was copied, and nothing was pressed since: Copy
     /// link says so.
     #[serde(skip)]
@@ -287,6 +287,8 @@ impl View for Huddle {
         })
         .detach();
         cx.host().notify::<HostTitle>(words::HUDDLE.into());
+        cx.observe_self(|view, _, cx| cx.set_draws_unseen(view.on_a_call()))
+            .detach();
         cx.follow::<HostPlacement>((), |view, placement, cx| match placement {
             Ok(placement) => {
                 if view.placement != placement {

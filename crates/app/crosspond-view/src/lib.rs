@@ -1,31 +1,33 @@
-//! Crosspond: this network's links to other networks, each link's owed packets and receipts, its
-//! ports and their holder, read from crosspond while the view is open.
+//! Crosspond: this network's links to other networks, the open link's owed packets and receipts, the
+//! ports and their holder. The list and the holder are read here; what one link shows is `link.rs`'s.
 mod crossing;
+mod link;
 #[cfg(test)]
 mod tests;
 mod ui;
 
+use crosspond_contract::{Holder, LinkId, Listed, ask};
 use serde::{Deserialize, Serialize};
+use view::Paged;
 use view::accounts::Accounts;
+use view::host::Page;
 use view::methods::{ChainHeads, HostSession};
 use view::prelude::*;
 
-pub use crossing::Crossing;
+use link::OpenLink;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Links {
     #[serde(skip)]
-    pub(crate) accounts: Accounts,
+    accounts: Accounts,
     #[serde(skip)]
-    pub(crate) crossing: Reread<Crossing>,
+    holder: Reread<Holder>,
     #[serde(skip)]
-    pub(crate) link: Option<crosspond_contract::LinkId>,
+    links: Option<Paged<Listed, Links>>,
     #[serde(skip)]
-    pub(crate) packet: Option<crossing::OpenPacket>,
+    open: Option<Entity<OpenLink>>,
     #[serde(skip)]
-    pub(crate) queue_whole: bool,
-    #[serde(skip)]
-    pub(crate) tip_time: Option<u64>,
+    tip_time: Option<u64>,
 }
 
 impl View for Links {
@@ -44,27 +46,106 @@ impl View for Links {
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow::<HostSession>((), |links, session, cx| match session {
-            Ok(_) => links.read_crossing(cx),
+            Ok(_) => links.read(cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
         cx.follow::<ChainHeads>((), |links, head, cx| match head {
             Ok(head) => {
-                let oldest = |links: &Links| {
-                    let crossing = links.crossing.ready()?;
-                    crossing.oldest(links.tip_time)
-                };
-                let drawn = oldest(links);
+                let drawn = links.oldest_owed();
                 links.tip_time = Some(head.time);
-                if oldest(links) != drawn {
+                if links.oldest_owed() != drawn {
                     cx.notify();
                 }
             }
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
-        self.read_crossing(cx);
+        self.read(cx);
     }
+}
+
+impl Links {
+    fn read(&mut self, cx: &mut Context<Self>) {
+        link::ask_if_refused(&mut self.holder);
+        cx.stand(
+            self,
+            |links| &mut links.holder,
+            ask::Holder,
+            |holder| holder,
+            |_, _| {},
+        );
+        match &mut self.links {
+            Some(links) => {
+                if links.failed().or(links.refused()).is_some() {
+                    links.reread(cx);
+                }
+            }
+            None => {
+                let links = Paged::new(
+                    |reading, after| listed(reading.host(), after),
+                    |links: &mut Self| links.links.as_mut(),
+                    cx,
+                );
+                self.links = Some(links.on_moved(Self::open_first));
+            }
+        }
+        if let Some(open) = &self.open {
+            open.update(cx, OpenLink::read);
+        }
+    }
+
+    fn open_first(&mut self, cx: &mut Context<Self>) {
+        if self.open.is_some() {
+            return;
+        }
+        let listed = self.links.as_ref().map_or(&[][..], |links| links.rows());
+        let first = listed.iter().find(|link| !link.closed).or(listed.first());
+        if let Some(link) = first.map(|first| first.link) {
+            self.pick_link(link, cx);
+        }
+    }
+
+    fn pick_link(&mut self, link: LinkId, cx: &mut Context<Self>) {
+        let is_open = self.open_link() == Some(link);
+        if is_open {
+            return self.in_open(cx, OpenLink::close_packet);
+        }
+        self.open = Some(cx.new(|cx| OpenLink::open(link, cx)));
+        cx.notify();
+    }
+
+    fn open_link(&self) -> Option<LinkId> {
+        self.open.as_ref().map(|open| open.get().link)
+    }
+
+    fn oldest_owed(&self) -> Option<String> {
+        self.open.as_ref()?.get().oldest(self.tip_time)
+    }
+
+    fn in_open(
+        &self,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut OpenLink, &mut Context<OpenLink>),
+    ) {
+        if let Some(open) = &self.open {
+            open.update(cx, change);
+        }
+    }
+
+    fn more_links(&mut self, cx: &mut Context<Self>) {
+        if let Some(links) = &mut self.links {
+            links.more(cx);
+            cx.notify();
+        }
+    }
+}
+
+async fn listed(host: Host, after: Option<Vec<u8>>) -> Result<Page<Listed>, Error> {
+    let after = after.and_then(|at| at.try_into().ok());
+    let after = after.map(LinkId::from_be_bytes);
+    let (links, next) = host.query(ask::Links { after, limit: None }).await?;
+    Ok((links, next.map(|link| link.to_be_bytes().to_vec())))
 }
 
 impl Render for Links {

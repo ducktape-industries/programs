@@ -1,55 +1,63 @@
-//! The labels of the bare duck:// links forge's documents draw: what a frame draws records its
-//! links, and the next render asks their programs for their labels (`view::labels`).
+//! The labels of the bare duck:// links forge's documents draw. Which links a page draws only its
+//! draw knows: it notes the ones not asked for, and their programs are asked once it is done
+//! (`view::labels`), for as long as the reader stays on the page.
+use std::collections::BTreeSet;
+
+use view::design::wanted::Wanted;
+use view::labels::Labels;
 use view::prelude::*;
 
 use crate::Forge;
 
-impl Forge {
-    pub(crate) fn labelled(&self, blocks: &[markdown::Block]) -> Vec<markdown::Block> {
-        self.drawn_links
-            .borrow_mut()
-            .extend(markdown::labels::bare_links(blocks));
-        markdown::labels::labelled(blocks, &|link| self.labels.label(link).map(str::to_owned))
-    }
-
-    pub(crate) fn settle_labels(&mut self, cx: &mut Context<Self>) {
-        self.shown_links = self.drawn_links.take();
-        let chain = self.session.chain_id.clone();
-        let one_read_for_every_link = self.shown_links.len() as u64;
-        self.labels.show(
-            &chain,
-            self.shown_links.iter().cloned().collect::<Vec<_>>(),
-            one_read_for_every_link,
-            cx,
-            |forge: &mut Forge| &mut forge.labels,
-        );
-    }
-
-    pub(crate) fn drew_other_links(&self) -> bool {
-        *self.drawn_links.borrow() != self.shown_links
-    }
+#[derive(Default)]
+pub(crate) struct Linked {
+    labels: Labels,
+    asked: BTreeSet<String>,
+    missing: Wanted<BTreeSet<String>>,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+impl Forge {
+    pub(crate) fn labelled(&self, blocks: &[markdown::Block]) -> Vec<markdown::Block> {
+        let Linked {
+            labels,
+            asked,
+            missing,
+        } = &self.linked;
+        missing.note(|missing| {
+            let noted = missing.len();
+            let links = markdown::labels::bare_links(blocks).into_iter();
+            missing.extend(links.filter(|link| !asked.contains(link)));
+            missing.len() > noted
+        });
+        markdown::labels::labelled(blocks, &|link| labels.label(link).map(str::to_owned))
+    }
 
-    #[test]
-    fn a_frame_records_the_bare_links_it_drew_until_the_next_render_asks_for_them() {
-        let mut forge = Forge::default();
-        let page = "duck://net-1/@o/pages/42";
-        let blocks = markdown::parse(&format!(
-            "see {page} and [the room](duck://net-1/chat/general)"
-        ));
-        let drawn = forge.labelled(&blocks);
-        assert_eq!(drawn, blocks, "no label yet: drawn as written");
-        assert!(forge.drew_other_links());
-        forge.shown_links = forge.drawn_links.take();
-        assert_eq!(forge.shown_links.iter().collect::<Vec<_>>(), vec![page]);
-        forge.labelled(&blocks);
-        assert!(
-            !forge.drew_other_links(),
-            "the same links again ask nothing new"
+    pub(crate) fn follow_links(&mut self, cx: &mut Context<Self>) {
+        cx.heed(
+            &self.linked.missing,
+            |forge, links: BTreeSet<String>, cx| {
+                forge.linked.asked.extend(links);
+                forge.ask_labels(cx);
+            },
+        )
+        .detach();
+    }
+
+    pub(crate) fn leave_links(&mut self, cx: &mut Context<Self>) {
+        self.linked.asked.clear();
+        self.ask_labels(cx);
+    }
+
+    pub(crate) fn ask_labels(&mut self, cx: &mut Context<Self>) {
+        let chain = self.session.chain_id.clone();
+        let Linked { labels, asked, .. } = &mut self.linked;
+        let one_read_for_every_link = asked.len() as u64;
+        labels.show(
+            &chain,
+            asked.iter().cloned(),
+            one_read_for_every_link,
+            cx,
+            |forge: &mut Forge| &mut forge.linked.labels,
         );
     }
 }

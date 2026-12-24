@@ -116,7 +116,7 @@ pointer. Pick the ladder once per render, then hand it to every piece.
 | `design::strip(composite, &ladder, &theme)` of `design::tab(..)`s | A bar of tabs under a page head. |
 | `design::disc_button(id, glyph, name, side, click, &ladder, &theme)` | A round button in ink around a glyph, as the one that plays a voice; it takes a press as wide as a finger's whatever its side, and with no `click` it stands grey. |
 | `design::dense(row)` | A dense list's row (a chat message, a diff line) keeps its own height; the sweep lets it through. |
-| `design::sentence(&refusal)`, `design::failure(&answer)` | What a refusal and a write that did not land say, in the same words on every page. |
+| `design::sentence(&refusal)`, `design::failure(&answer)`, `design::ended(&ended)` | What a refusal, a write that did not land as the host answers it, and one that ended without landing say, in the same words on every page. |
 | `design::away(&chain, korean)` | The title and note a page with nothing to show says while no node is reached (`host::unreached(&refusal)`), as the app's own shell says them. |
 
 A phone puts its own controls in a screen's title row: `···` at its end, and
@@ -152,7 +152,14 @@ Three patterns the views share:
   that holds none. A view tells them apart by what it shows: its slot stays
   `Idle` until the first session item, and a read for no account answers an
   empty list. What a session change means is each view's (chat reopens,
-  settings resets a form), so the view compares and decides.
+  settings resets a form), so the view compares and decides. No account is
+  nobody else, only an account not told yet: `view::Whose`, kept beside the
+  session, says when another account or another network is here, and words
+  typed, a write on its way and what it came to go then. A view that keeps
+  typed words in its snapshot keeps their `Whose` there too, or the first
+  account seated after the app starts again is taken for theirs. A key that
+  locks, or moves to another, starts the view again (Keeping things on the
+  device), so no running view hears it.
 - **A program's type in the state.** The snapshot is serde; a program's
   type may derive borsh only (identity's `Account` holds abi types that do).
   A view keeps a row struct of what the screen shows, folds the program's
@@ -163,6 +170,10 @@ Three patterns the views share:
   answer to a closure that clears the form or keeps the program's reason.
   The view keeps the task (`Option<Task<()>>` under `#[serde(skip)]`) for as
   long as the button reads busy.
+  An answer in doubt is not an end. `host.ended(P::NAME, answer)` tells once
+  how the op ended, waiting one in doubt out until the block that carried it
+  says or none can carry it, and only an op `Refused`, `Unsent` or `Lost` is
+  offered again: one that ended `Unknown` may have run.
 
 ## What is gpui and what is ours
 
@@ -520,13 +531,13 @@ implements `program::Interface`, so a view links no program's code:
 `Query<P>`, `Submit<P>` and `Changes<P>` are its three methods, and
 `P::NAME` is the target they carry. A `Changes<P>` item is the block's
 `Change`: its height and the keys it wrote (`None` is a reopened link, or the
-view back on screen or its app back in front). The keys are the program's own:
+app back in front). The keys are the program's own:
 no view reads what they mean, and what a view shows it hears by the answers it
 asked for ("What changed"). `Changes<P>` is for a view that only needs to know
-that a block of `P` passed. The host follows
-the node only for a view on screen, a notifier always, of an app in front;
-off screen or behind another app a view hears no blocks, and nothing is
-asked of the node for its `Changes<P>`, its standing questions or `ChainHeads`. Every refusal is the program SDK's `Error`
+that a block of `P` passed. The host follows the node for every open view of an app in front, drawn
+or not, and for a notifier always; behind another app, as a phone's app may be, a view hears no
+blocks, and nothing is asked of the node for its `Changes<P>`, its standing questions or
+`ChainHeads`. Every refusal is the program SDK's `Error`
 (`code` token, `message`), one type end to end: a program's codes are
 `error::code`, the host's own are `methods::refusal`. `Loadable<T>` + `cx.load`
 (`src/root.rs`) hold an ask's states and snapshot `Loading`
@@ -606,9 +617,9 @@ in words on the colour that account's own pattern is drawn in.
 Who an account is comes from one place, `accounts::Accounts`, which asks identity for the accounts a
 view draws and no others. A view keeps one (`#[serde(skip)]`), makes it first in `attach` with
 `Accounts::follow(cx, |view| &mut view.accounts)`, and draws from it: `names()` is what each is called
-and `faces().of(account, cx)` its `Wearer`. Drawing one not read yet is what asks for it, up to 20 in
+and `faces().of(account)` its `Wearer`. Drawing one not read yet is what asks for it, up to 20 in
 one question, and each question stands, so a name or a picture that changes is drawn again by itself.
-`faces().stirring(account, stirs, cx)` answers a `Worn`: the same face, what the view says its agent
+`faces().stirring(account, stirs)` answers a `Worn`: the same face, what the view says its agent
 is at, and the pictures the account shows for that, whose bytes are read only for a face that says it.
 The view declares `Capability::Program`; one that declares `Capability::Store` too draws the names it
 last read at once, before identity answers.
@@ -875,6 +886,36 @@ times it called it, and at no other time but its first frame, a host that
 lost its tree and a new size that moved what it measured. The view decides:
 nothing in the SDK notifies on its behalf for something only the view can judge.
 
+A draw reads the state and does nothing else. `render`, a list's rows and a tooltip's build may run
+at any time and any number of times, so what they show must already be in the state: it goes in where
+the input, the answer or the block that moved it is heard. A `cx.notify()` made in a draw is dropped,
+as gpui drops it. A debug build, which every test is, fails at one, at a question, a store write or
+any other word to the host, a task started, a global set, a widget command, an event sent, and at a
+draw that leaves the view's serialized state otherwise than it found it (`src/drawing.rs`).
+
+- What follows from the state as a whole (the words not sent yet, where the view stands, the
+  questions an open screen asks) is brought in line in `cx.observe_self(|view, window, cx| ..)`, taken in
+  `attach`: it runs as it is taken and after each update that notified, once, before the draw. What
+  one input moves belongs in that input's own handler.
+- The title and the place the app shows are said with `cx.set_title(..)` and `cx.set_showing(..)`,
+  which tell the app only what differs from what it was last told.
+- While the host draws the view's pane no more (another pane fills the window, a phone shows another
+  page) the view is not drawn, and everything else goes on: it hears its answers, keeps its state,
+  runs `cx.observe_self` and says its title and place. The host tells the SDK (`Event::Drawn`) and
+  the view is told nothing, since there is nothing for it to do: a `cx.notify()` made meanwhile is
+  kept, and the view draws once, from the state it holds, as the pane is drawn again. That draw
+  plays nothing: what came or moved while nobody watched stands. So what must go on in a pane nobody
+  sees never sits in a draw. `TestAppContext::simulate_drawn` says it in a test.
+- One thing cannot go on without a draw: a microphone, a camera, a voice or a followed picture opens
+  as the tree first holds it. A view that may place one with nobody there (a call it is in, a door it
+  waits at) says `cx.set_draws_unseen(true)` in `cx.observe_self` for as long as that lasts, and is
+  drawn as if it were seen. Told `false`, it is drawn once more, so what it opened goes with it.
+- What only the draw can find missing (a face on screen, a row a list was scrolled to) the draw
+  notes: `Wanted::note` (`design::wanted`), and `cx.heed(&wanted, |view, wants, cx| ..)` hears it
+  once the draw is done, as gpui's `use_asset` starts a load for the element that lacks it.
+  `Faces` and `Paged::show` do this. A read that comes upon something beside its own answer (what
+  chat calls the room an agent works in) notes it the same way, so it is heard whichever read it was.
+
 The rule: a block, a stream's item or an answer notifies only when something
 the view shows moved by it. An open view nobody touches does no work for a
 block that wrote elsewhere, or for a read that lands what is already there.
@@ -940,8 +981,17 @@ with no test sending it one.
   work.await; this.update(cx, |view, cx| ..) })` in one line. `.detach()` the
   task it returns, or keep it beside what it reads: a newer one stored in its
   place cancels the older.
+- `cx.hear(work, |view, answer, cx| ..)` is `cx.land` for work that answers no `Result`, which is
+  how a sent op ended: `cx.hear(async move { host.ended(P::NAME, sent.await).await }, ..)`.
+- `cx.see_out(work, |part, answer, cx| ..)` is `cx.hear` for work that ends though its part was let
+  go of meanwhile, such as a commit whose form was closed: the part stands until the answer landed
+  and what it emitted was heard. It returns no task, since nothing cancels it.
+- The theme, the text size, a touch screen, the reader's offset, the languages they read and a window
+  that moves what a draw measured (`cx.measure`, a list's rows), or that is told before there was a
+  draw, notify the view, so what follows from them follows in `cx.observe_self` too.
 - A list the host scrolls renders when it needs rows it does not hold.
-- A `Paged` notifies its view, and runs its `on_moved`, when a page lands, and
+- A `Paged` reads its next page after a draw whose list reached past the rows it holds
+  (`paged.show(range)` in the list's processor). It notifies its view, and runs its `on_moved`, when a page lands, and
   when an answer it follows lands rows that differ from the ones held or a refusal.
 
 Native tests catch the one-way mistake: a change to the view's serialized
@@ -973,8 +1023,8 @@ bytes differ. A program declares nothing for this, and moving a table changes no
   only when `shows(&view)` differs across the landing, a refusal's and a first `Loading`'s included.
   The slot is `#[serde(skip)]`: the test host fails a saved field that moves with no `cx.notify()`.
 - `cx.stand(self, |view| &mut view.slot, ask, |reply| shown, then)` is the slot of one question. It
-  may be called from a render or from its own `then`: the question the slot holds is not asked again,
-  another one takes its place, and what is shown stays until the new answer lands. After
+  may be called from `cx.observe_self` or from its own `then`: the question the slot holds is not asked
+  again, another one takes its place, and what is shown stays until the new answer lands. After
   `slot.ask_anew()` it asks the same question again, and `then` runs though the answer did not move:
   so a view knows it has read what an op of its own wrote. A question the
   program refused is asked again by itself, as below; a person's Retry asks at once, and blanks the
@@ -987,7 +1037,8 @@ bytes differ. A program declares nothing for this, and moving a table changes no
   is that question.
 - `slot.rest()` lets go of what stands and keeps what is shown, for what a view hides itself (a
   closed pane); the next read of it asks again. A read still out when the slot is told lands what it
-  read, and nothing is followed after it. A view wholly off screen needs none of this.
+  read, and nothing is followed after it. A pane the host does not draw needs none of this: what
+  stands goes on standing, and only the drawing rests.
 - A view that starts from its state asks its questions anew, and each is answered at once as the view
   last heard it, a slot it keeps `#[serde(skip)]` included: with no node in reach it shows what it
   showed. The node's answer moves only what differs, and from the first one on nothing remembered
@@ -1078,7 +1129,7 @@ starts follows the host after a redeploy. The snapshot is the view's own serde
 as named MessagePack (`src/snapshot.rs`), taken whenever the host asks,
 mid-work too: a `Task` does not cross, so `attach` asks again for what the
 state says it wants (`Loadable` snapshots a read in flight as one to read
-again), and a task or a mark that only spins is `#[serde(skip)]`. What a person typed or drew is the
+again; a field the snapshot of an older build lacks starts as `Default` has it, and the rest stands; the struct of a child entity it carries says `#[serde(default)]` for the same), and a task or a mark that only spins is `#[serde(skip)]`. What a person typed or drew is the
 view's until the chain has it (What a person wrote, below). Derive `Default`/`Serialize`/`Deserialize`
 and keep `Task`s out of the state (`Loadable` does). A program's type that
 derives only borsh goes in the state as its bytes:
@@ -1129,14 +1180,15 @@ them may drop the words or the reason they were refused.
   it are from before the view kept records: they stand where the store has none for the same thing,
   and give way where it has some, which were written since. So `Writes::written` may say more once
   the writer or a room is known, and the old words it then shows are not taken for new ones.
-  `Records::settle` belongs in `render`, after what was typed has reached `written`: the store's
-  answer is weighed there, so what is typed in the tick it lands in counts.
+  `Records::follow(cx)` in `attach` keeps them so: it weighs what is written after each update, and
+  the store's answer once everything its tick brought is heard, so what is typed in that tick counts.
 - **`Slots`, for what the view sends by itself**: a page being edited, a drawing. Two panes that
   both held it would both send it, so a thing lies in the slot of the one pane that sends it, whose
   turn (`store.turn`) that pane holds. Once the pane is gone its turn passes, and the pane that gets
   it goes on with what is there (`Sends::go_on_with`). What is recorded stays out of the snapshot
   (`Sends::recorded`), so no two places hold the same words. A host without turns, as a browser is,
-  keeps no slot: there the words live in the snapshot alone.
+  keeps no slot: there the words live in the snapshot alone. `Slots::follow(cx)` in `attach` records
+  what stands after each update.
 
 A view uses one of the two, since both keep their records under `unsent/<account>/`. A record
 outlives the code that wrote it, so its shape changes as the snapshot's does, only by what an older
@@ -1153,21 +1205,35 @@ and only then lets the host answer; another opens the view anew over the same st
 
 ## Child entities
 
-A view composes as a gpui view does, and one of the six does it.
-`cx.new(|cx| Sidebar::new(cx))` builds a child entity from any `'static`
-state, with no `View` of its own; a child that implements `Render` is a
-child element (`.child(self.sidebar.clone())`) or a tooltip's content.
-`entity.update(cx, |sidebar, cx| ..)` runs on it from a listener, another
-entity or a task, and its `cx.notify()` renders the view. `cx.emit(event)`
-tells what `cx.subscribe(&child, ..)`s, and `cx.observe(&child, ..)` hears
-its notify, for as long as the `Subscription` is kept. The snapshot is the
-root's serde alone: keep a child `#[serde(skip)]` in an `Option`, beside its
-subscriptions, and build both in `attach`, so a restore builds them again.
-A child is not a `View`: it logs with `cx.host().log(..)`. A child's root
-`on_back` is the view's Back while the child is drawn: the frame carries the
-deepest drawn one at its root, over its parents', so a child with somewhere
-to go back to takes the phone's Back and one at its own root leaves it to
-its parent (`tests/child_back.rs`).
+A view composes as a gpui view does, and one of the six does it. A part of a screen that has state
+of its own (a composer, a thread, a dialog, a list and its reads) is an entity: `cx.new(|cx|
+Sidebar::new(cx))` builds one from any `'static` state, with no `View` of its own. It owns that
+state and the reads that fill it, and each fact has the one owner; another part that needs it holds
+the owner's `Entity`, reads it, and hears it move. One that implements `Render` is a child element
+(`.child(self.sidebar.clone())`) or a tooltip's content.
+
+- `cx.notify()` in a part draws that part again and nothing beside it. What is drawn is kept until
+  the part, a part drawn inside it, or an entity its render read (`entity.read(..)`) notifies, so a
+  part never goes stale over what another one holds. Data handed to a part is state too: hand it in
+  `part.update(cx, ..)`, where the part notifies if it differs, never from a render.
+- State parted into entities needs no element of its own: `cx.part(id, |view, window, cx| ..)` draws
+  a part of the screen from any of the view's methods and keeps it until the view, or an entity the
+  part read (`entity.read(..)`, `entity.get()`) or drew, notifies. A draft in an entity of its own
+  that only the composer's part reads costs the composer alone at each key.
+- `entity.update(cx, |sidebar, cx| ..)` runs on a part from a listener, another part or a task.
+  `cx.emit(event)` tells what `cx.subscribe(&part, ..)`s, and `cx.observe(&part, ..)` hears that it
+  notified, once per update however many times it did, for as long as the `Subscription` is kept.
+  An entity's hearers go with its last handle.
+- A text field notifies the part that drew it.
+- The snapshot is the root's serde. An `Entity<T>` whose `T` is serde goes in it by value and comes
+  back a new entity, so what a part must keep across a redeploy is in the part. Keep one that holds
+  nothing to keep `#[serde(skip)]` in an `Option`. Subscriptions and tasks are taken in `attach`
+  either way, for a part as for the view.
+- A part logs with `cx.host().log(..)`. Its root `on_back` is the view's Back while it is drawn: the
+  frame carries the deepest drawn one at its root, over its parents', so a part with somewhere to go
+  back to takes the phone's Back and one at its own root leaves it to its parent
+  (`tests/child_back.rs`).
+
 `tests/gpui_entities.rs` is the whole of it.
 
 ## Keeping a subtree
@@ -1182,22 +1248,25 @@ among its siblings, the element it builds has an id (or is a list row), and
 `deps` hold everything the build reads. A field in `deps` goes as
 `field.detached()`: a `TextField` is a handle, so a clone is the same field
 and always equals itself, while a detached copy holds its whole state by
-value, revision included. A child entity drawn
-`AnyView::from(entity).cached()` is kept while it, and every entity drawn
-inside it, has not notified (gpui's `cached`); its render must read only its
-own state and what it observes. Everything a subtree may read lowers every
-memo again: a global (the theme), the text size, the device, the reader's
+value, revision included. An entity `build` reads needs no dep: the memo is
+lowered again once that entity notifies, as a child entity is. A row that shows
+one thing of the many an entity holds (one file of a room's) names it in `deps`
+and says `.by_deps_of(&files)`: that entity moving for another row leaves it, and
+any other it reads still lowers it. Everything else
+a subtree may read lowers every memo again: a global (the theme), the text size, the device, the reader's
 offset, a resync, and a frame sent whole. What a build measures
 (`cx.measure`) needs no dep: a new size lowers the memos whose answers it moved
 and keeps the rest; an answer measured outside and used in `build` is a dep. A
-memo holding a list is lowered
-every frame (its rows are the list's state now); memos inside the list's
-rows are kept. Picture bytes and routes stay the host's and the kept
+memo holding a list is kept while the list shows the rows it was lowered with,
+and lowered again once it is scrolled past them or its state moves. Picture bytes and routes stay the host's and the kept
 subtree's. In a debug build every reuse is lowered again and held to what
 was kept, failing with the memo's id where they differ: a missing dep is a
 failing test, not a stale screen (`TestAppContext::memo_checks(false)` sees
 what a release build does, and a test that counts `TickReport::lowered`
-turns it off). A kept subtree is neither copied nor diffed: the frame holds its node's
+turns it off; `memos_lowered_for` names each subtree a frame lowered and why).
+What was typed in a `quiet` field is no such difference: the host holds those
+words already.
+A kept subtree is neither copied nor diffed: the frame holds its node's
 shell, and the last tree's node takes its place. `src/tests/memo.rs` is
 the whole of it.
 
@@ -1229,7 +1298,7 @@ band over a check that goes on in forge-view's bar).
 | Words take the place of others, and may wrap | `design::rolled_line(said, before, delay_ms)`, with `before` from a `design::Moves`: the new words push the old ones up and out. It is as tall as its words, so words that wrap stay whole. |
 | An agent is at work, or has just finished | `design::rimmed(id, face, size, rim, &theme)`: a line round its face that breathes while it thinks, goes round while it runs something, stands broken where a person's answer is waited for, and closes on a check once the work the reader watched is over. `design::goes_round(ring, tone)` is the going round alone, for a row that tells of one step under way. |
 | An agent reads what is drawn | `design::reads_over(id, tone)`, the first child of a `relative()` box: a soft light passes over it. It says that it is read, never where. |
-| An agent has no work, is called to some, is at it, waits for a person, has just finished or is stuck | `design::stirring(worn, size, &theme)` in place of `design::face`, `worn` from `faces().stirring(account, stirs, cx)`: the view says what the agent is at (`design::Stirs`) and which picture shows that is decided here alone. An agent shows the picture it was given for it (`looks` of its identity `Face`, whose bytes are read once a face's `stirs` is known), its avatar for a look it has none for, and the avatar until every one of its looks has come. One with no picture at all wears the duck, which has a look for each. Asleep nods off first if the reader watched it stop, and finished is glad for a moment and then falls asleep. At work it is startled awake or swells once as it is called, and then the duck blinks and an agent of its own pictures goes between its two at work: a repeat fades and cannot flash, so the second picture steps past above the face and lies on it at the last step of each round. In a list `design::nods_off_in_turn(row)` has the first few go down one after another and leaves the rest asleep, since a doze holds many times what a sleeping face does, and `design::snores(after_ms, size, &theme)` over a face lets three z's rise once. Say it only where the view knows whether the agent is at work. |
+| An agent has no work, is called to some, is at it, waits for a person, has just finished or is stuck | `design::stirring(worn, size, &theme)` in place of `design::face`, `worn` from `faces().stirring(account, stirs)`: the view says what the agent is at (`design::Stirs`) and which picture shows that is decided here alone. An agent shows the picture it was given for it (`looks` of its identity `Face`, whose bytes are read once a face's `stirs` is known), its avatar for a look it has none for, and the avatar until every one of its looks has come. One with no picture at all wears the duck, which has a look for each. Asleep nods off first if the reader watched it stop, and finished is glad for a moment and then falls asleep. At work it is startled awake or swells once as it is called, and then the duck blinks and an agent of its own pictures goes between its two at work: a repeat fades and cannot flash, so the second picture steps past above the face and lies on it at the last step of each round. In a list `design::nods_off_in_turn(row)` has the first few go down one after another and leaves the rest asleep, since a doze holds many times what a sleeping face does, and `design::snores(after_ms, size, &theme)` over a face lets three z's rise once. Say it only where the view knows whether the agent is at work. |
 | Something goes from one place to another | `design::flies(across, carried)`, drawn where it lands: it comes along an arc and is gone; what took it stands in `design::bumps(delay_ms, ..)`. |
 | What a link names comes to stand another way | `moved: Some(LinkMoved { .. })` in the `design::LinkStanding` its card is given: the line turns over from the old words to the new and the card is washed once in the new state's tone. The view says when, with `design::Moves` over what the card stands as. |
 | A step of a job waits, runs and ends | `design::step(id, label, step, was, &ladder, &theme)`, with `was` from a `design::Moves` of the steps: an empty ring, an arc that goes round it, a ring that closes with a check. The arc keeps its length while the step runs, since nobody knows how far it has come. A step that failed is not one of these: it takes a still mark. |
@@ -1241,7 +1310,12 @@ band over a check that goes on in forge-view's bar).
 | A number belongs to a part that grows | `design::counted(id, said, role, timing)` counts up to the words said, keeping what stands around the figure (`$`, `h`, `%`). |
 | A chart's data has not come | `design::chart_to_come(id, title, reads, &ladder, &theme)` stands where the chart will, as tall, and breathes; the `design::chart` of the same `id` fades in there. |
 | A picture goes up | `design::covered(sent, was, &theme)` over the picture, with `was` from a `design::Moves` of how much of it was up: a ring fills as its bytes go, and once it is kept the cover leaves and a check pops. A picture that was up when it was first shown has nothing over it. |
-| A part has to know whether it stood on screen | `design::Stood`: `stood.until(cx)` says whether the last render drew it too. |
+| A part has to know whether it stood on screen | `design::Stood`: `stood.until(cx)` says whether the last render drew it too. The first draw of a pane the host drew again says no. |
+
+Each of these that remembers what was drawn (`Arrivals`, `Opening`, `Moves`, `Once`, `Stood`) belongs
+to the one part of the screen that asks it. A part kept between two of its draws was on screen in
+every render between them, so what it asks has stood (`tests/parts.rs`); one state asked by two parts
+kept apart would forget the other's rows.
 
 A ground that only clears is painted once for each shade it passes through (`design::a_step_a_shade`): an
 eased curve would paint the pane at the display's rate until the ground is gone, and show nothing more.

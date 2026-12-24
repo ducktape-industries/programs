@@ -72,6 +72,66 @@ fn a_conversation_shows_what_fills_its_context_and_opens_its_largest_frame() {
 }
 
 #[test]
+fn the_context_is_asked_once_a_turn_and_only_while_its_panel_is_open() {
+    let net = Net {
+        contexts: vec![(7, report())],
+        ..Net::default()
+    };
+    let (mut cx, shared) = seated(net, EDDY);
+    let changes = cx.host().stand::<harness::Harness>();
+    let asked = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Query<harness::Harness>>();
+        let of_context = |query: &&harness::Query| matches!(query, harness::Query::Context { .. });
+        asked.iter().filter(of_context).count()
+    };
+    let toggled = |cx: &mut TestAppContext| {
+        cx.simulate_click("thread-context-toggle");
+        cx.run_until_parked();
+        asked(cx)
+    };
+    for key in ["agent-12", "agent-tab-conversations", "thread-7"] {
+        cx.simulate_click(key);
+        cx.run_until_parked();
+    }
+    assert_eq!(asked(&cx), 0);
+    for step in ["opens", "closes", "opens again", "closes again"] {
+        assert_eq!(toggled(&mut cx), 1, "it {step} with no turn between");
+    }
+    shared.borrow_mut().threads[0].seen += 1;
+    changes.moved();
+    cx.run_until_parked();
+    assert_eq!(asked(&cx), 1, "nobody looks at it");
+    assert_eq!(toggled(&mut cx), 2);
+    assert!(cx.has_text("Context · 50.0k"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_context_that_was_refused_is_asked_for_as_its_panel_opens_again() {
+    let net = Net {
+        contexts: vec![(7, report())],
+        refuses: Some(|query: &harness::Query| matches!(query, harness::Query::Context { .. })),
+        ..Net::default()
+    };
+    let (mut cx, shared) = seated(net, EDDY);
+    for key in [
+        "agent-12",
+        "agent-tab-conversations",
+        "thread-7",
+        "thread-context-toggle",
+    ] {
+        cx.simulate_click(key);
+        cx.run_until_parked();
+    }
+    assert!(!cx.has_text("Context · 50.0k"), "{:?}", cx.texts());
+    shared.borrow_mut().refuses = None;
+    for _ in ["closes", "opens"] {
+        cx.simulate_click("thread-context-toggle");
+        cx.run_until_parked();
+    }
+    assert!(cx.has_text("Context · 50.0k"), "{:?}", cx.texts());
+}
+
+#[test]
 fn conversation_panes_reflow_with_the_panel_open() {
     use view::{Styled, div};
 

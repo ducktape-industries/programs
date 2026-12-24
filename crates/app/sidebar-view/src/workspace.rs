@@ -6,12 +6,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use borsh::{BorshDeserialize, BorshSerialize};
 use hierarchy_contract::{Child, Filing, Parent, Placed, Spot as Place};
 use serde::{Deserialize, Serialize};
+use view::Task;
 use view::design::Lands;
 use view::methods::Submit;
 use view::prelude::*;
 
+use crate::carried::Holding;
 use crate::resources::{self, Line, Picked};
-use crate::{Holding, Longer, Mode, Node, Sidebar, shape};
+use crate::{Longer, Mode, Node, Sidebar, fits, shape};
 
 /// What a level sits under: the top, a folder or an entry of the shared hierarchy, the reader's
 /// direct rooms, or what a program registered that is filed nowhere.
@@ -160,6 +162,40 @@ pub(crate) struct Moved {
     unread: Option<BTreeSet<Holder>>,
 }
 
+/// What the sidebar holds of the hierarchy: each level it reads, the lines let go and not yet read
+/// there, each act begun and not yet answered, and what the network refused of them, kept until
+/// it is pressed away or the next act begins.
+#[derive(Default)]
+pub(crate) struct Workspace {
+    pub(crate) levels: BTreeMap<Holder, Held>,
+    pub(crate) refused: Vec<String>,
+    pub(crate) out: BTreeMap<u64, Task<()>>,
+    begun: u64,
+    moved: Vec<Moved>,
+}
+
+impl Workspace {
+    fn level(&mut self, holder: &Holder) -> &mut Held {
+        self.levels.entry(holder.clone()).or_default()
+    }
+
+    pub(crate) fn begins(&mut self) -> u64 {
+        self.begun += 1;
+        self.begun
+    }
+
+    pub(crate) fn begun_again(self) -> Workspace {
+        Workspace {
+            levels: BTreeMap::new(),
+            ..self
+        }
+    }
+
+    pub(crate) fn refusal_heard(&mut self) {
+        self.refused.drain(..self.refused.len().min(1));
+    }
+}
+
 /// The address hierarchy files a program's item under: the chain-less duck:// path in ducklink's
 /// one spelling.
 pub(crate) fn address(program: &str, item: &str) -> Option<String> {
@@ -197,7 +233,7 @@ impl Sidebar {
         match self.mode {
             Mode::Workspace => {
                 self.wanted_under(&Holder::Top, &mut wanted);
-                if self.account.is_some() {
+                if self.reader.account.is_some() {
                     self.wanted_under(&Holder::Direct, &mut wanted);
                 }
             }
@@ -213,11 +249,12 @@ impl Sidebar {
                 }
             }
         }
-        self.levels.retain(|holder, _| wanted.contains(holder));
+        (self.workspace.levels).retain(|holder, _| wanted.contains(holder));
         self.moves_read();
         for holder in wanted {
-            let limit = self.limit_of(&holder);
-            self.stand_level(holder, limit, cx);
+            self.stand_level(holder.clone(), cx);
+            self.stand_holds(holder.clone(), cx);
+            self.stand_kept(holder, cx);
         }
     }
 
@@ -239,10 +276,10 @@ impl Sidebar {
         if wanted_already {
             return;
         }
-        let Some(rows) = self.levels.get(holder).and_then(Held::shown) else {
+        let Some(rows) = self.workspace.levels.get(holder).and_then(Held::shown) else {
             return;
         };
-        let let_go_here = (self.moved.iter()).filter(|moved| moved.into == *holder);
+        let let_go_here = (self.workspace.moved.iter()).filter(|moved| moved.into == *holder);
         for row in (rows.page.items.iter()).chain(let_go_here.map(|moved| &moved.row)) {
             let inner = as_holder(row);
             if self.opened.contains(&inner) {
@@ -253,7 +290,7 @@ impl Sidebar {
 
     fn drawn_under(&self) -> DrawnUnder {
         let mut latest: BTreeMap<Holder, (u64, &Holder)> = BTreeMap::new();
-        for (holder, level) in &self.levels {
+        for (holder, level) in &self.workspace.levels {
             let Some(rows) = level.shown() else {
                 continue;
             };
@@ -270,7 +307,7 @@ impl Sidebar {
         let mut drawn_under: DrawnUnder = (latest.into_iter())
             .map(|(child, (_, holder))| (child, holder.clone()))
             .collect();
-        for moved in &self.moved {
+        for moved in &self.workspace.moved {
             drawn_under.insert(as_holder(&moved.row), moved.into.clone());
         }
         drawn_under
@@ -285,7 +322,8 @@ impl Sidebar {
         let mut drawn: Vec<&Row> = (rows.page.items.iter())
             .filter(|row| drawn_under.get(&as_holder(row)) == Some(holder))
             .collect();
-        for moved in self.moved.iter().filter(|moved| moved.into == *holder) {
+        let let_go_here = (self.workspace.moved.iter()).filter(|moved| moved.into == *holder);
+        for moved in let_go_here {
             let row = as_holder(&moved.row);
             drawn.retain(|drawn| as_holder(drawn) != row);
             let beside = |sibling: &Child| drawn.iter().position(|row| as_child(row) == *sibling);
@@ -320,11 +358,11 @@ impl Sidebar {
             (Landing::Ungrouped, _) => return None,
         };
         let from = self.drawn_under().remove(&child)?;
-        let holds = match (&row, self.levels.get(&from)) {
+        let holds = match (&row, self.workspace.levels.get(&from)) {
             (Row::Entry(address), Some(level)) => level.holds(address),
             _ => false,
         };
-        self.moved.retain(|moved| as_holder(&moved.row) != child);
+        (self.workspace.moved).retain(|moved| as_holder(&moved.row) != child);
         let moved = Moved {
             row,
             holds,
@@ -332,22 +370,24 @@ impl Sidebar {
             place,
             unread: None,
         };
-        self.moved.push(moved.clone());
+        self.workspace.moved.push(moved.clone());
         Some(moved)
     }
 
-    fn move_answered(&mut self, sent: &Moved, applied: bool, cx: &mut Context<Self>) {
-        let Some(at) = self.moved.iter().position(|moved| moved == sent) else {
+    fn move_answered(&mut self, sent: &Moved, applied: bool) {
+        let Some(at) = self.workspace.moved.iter().position(|moved| moved == sent) else {
             return;
         };
         if !applied {
-            self.moved.remove(at);
+            self.workspace.moved.remove(at);
             return;
         }
         let touched = self.levels_touched(sent);
-        self.moved[at].unread = Some(touched.clone());
+        self.workspace.moved[at].unread = Some(touched.clone());
         for holder in touched {
-            self.read_anew(holder, cx);
+            if let Some(level) = self.workspace.levels.get_mut(&holder) {
+                level.rows.ask_anew();
+            }
         }
         self.moves_read();
     }
@@ -360,43 +400,28 @@ impl Sidebar {
                 .flatten()
                 .any(|row| as_holder(row) == child)
         };
-        (self.levels.iter())
+        (self.workspace.levels.iter())
             .filter(|(holder, level)| (**holder == moved.into) | lists_it(level))
             .map(|(holder, _)| holder.clone())
             .collect()
     }
 
-    fn read_anew(&mut self, holder: Holder, cx: &mut Context<Self>) {
-        let limit = self.limit_of(&holder);
-        if let Some(level) = self.levels.get_mut(&holder) {
-            level.rows.ask_anew();
-            self.stand_level(holder, limit, cx);
-        }
-    }
-
     fn moves_read(&mut self) {
-        let levels = &self.levels;
-        self.moved.retain(|moved| {
+        let levels = &self.workspace.levels;
+        self.workspace.moved.retain(|moved| {
             let unread = moved.unread.as_ref();
             unread.is_none_or(|unread| unread.iter().any(|holder| levels.contains_key(holder)))
         });
     }
 
-    fn limit_of(&self, holder: &Holder) -> u32 {
-        let fits = self.fits.max(1);
-        self.levels
-            .get(holder)
-            .map_or(fits, |level| level.limit.max(fits))
-    }
-
-    fn level_ask(&self, holder: &Holder) -> Option<LevelAsk> {
+    fn level_ask(&self, holder: &Holder, limit: u32) -> Option<LevelAsk> {
         let page = hierarchy_contract::PageRequest {
             after: None,
-            limit: Some(u64::from(self.limit_of(holder))),
+            limit: Some(u64::from(limit)),
         };
         let ask = match holder {
             Holder::Direct => {
-                let account = self.account?;
+                let account = self.reader.account?;
                 LevelAsk::Direct(hierarchy_contract::ask::Personal { account, page })
             }
             Holder::Ungrouped(program) => LevelAsk::Ungrouped(hierarchy_contract::ask::Ungrouped {
@@ -411,30 +436,32 @@ impl Sidebar {
         Some(ask)
     }
 
-    pub(crate) fn stand_level(&mut self, holder: Holder, limit: u32, cx: &mut Context<Self>) {
-        self.levels.entry(holder.clone()).or_default().limit = limit;
-        let Some(ask) = self.level_ask(&holder) else {
+    fn stand_level(&mut self, holder: Holder, cx: &mut Context<Self>) {
+        let level = self.workspace.level(&holder);
+        level.limit = level.limit.max(fits(cx));
+        let limit = level.limit;
+        let Some(ask) = self.level_ask(&holder, limit) else {
             return;
         };
         let (at, landed) = (holder.clone(), holder);
         match ask {
             LevelAsk::Tree(ask) => cx.stand(
                 self,
-                move |view| &mut view.levels.entry(at.clone()).or_default().rows,
+                move |view| &mut view.workspace.level(&at).rows,
                 ask,
                 move |page| Rows::of(page, limit),
                 move |view, cx| view.level_landed(&landed, cx),
             ),
             LevelAsk::Direct(ask) => cx.stand(
                 self,
-                move |view| &mut view.levels.entry(at.clone()).or_default().rows,
+                move |view| &mut view.workspace.level(&at).rows,
                 ask,
                 move |page| Rows::listed(page, limit),
                 move |view, cx| view.level_landed(&landed, cx),
             ),
             LevelAsk::Ungrouped(ask) => cx.stand(
                 self,
-                move |view| &mut view.levels.entry(at.clone()).or_default().rows,
+                move |view| &mut view.workspace.level(&at).rows,
                 ask,
                 move |page| Rows::listed(page, limit),
                 move |view, cx| view.level_landed(&landed, cx),
@@ -442,37 +469,28 @@ impl Sidebar {
         }
     }
 
-    pub(crate) fn stand_again(&mut self, holder: &Holder, cx: &mut Context<Self>) {
-        let Some(level) = self.levels.get_mut(holder) else {
-            return;
-        };
-        level.ask_afresh();
-        let limit = level.limit;
-        self.stand_level(holder.clone(), limit, cx);
+    pub(crate) fn stand_again(&mut self, holder: &Holder) {
+        if let Some(level) = self.workspace.levels.get_mut(holder) {
+            level.ask_afresh();
+        }
     }
 
     fn level_landed(&mut self, holder: &Holder, cx: &mut Context<Self>) {
-        let level = self.levels.get(holder).map(|level| &level.rows);
-        if level.is_some_and(|rows| rows.ready().is_some() & rows.refused().is_none()) {
-            for unread in self
-                .moved
-                .iter_mut()
-                .filter_map(|moved| moved.unread.as_mut())
-            {
-                unread.remove(holder);
-            }
+        let level = self.workspace.levels.get(holder).map(|level| &level.rows);
+        let was_read = level.is_some_and(|rows| rows.ready().is_some() & rows.refused().is_none());
+        if !was_read {
+            return;
+        }
+        let unread = (self.workspace.moved.iter_mut()).filter_map(|moved| moved.unread.as_mut());
+        for unread in unread {
+            unread.remove(holder);
         }
         self.moves_read();
-        self.stand_holds(holder.clone(), cx);
-        self.stand_kept(holder.clone(), cx);
-        self.follow_workspace(cx);
-        self.ask_titles(cx);
-        self.offer_findable(cx);
         cx.notify();
     }
 
     fn holds_ask(&self, holder: &Holder) -> Option<hierarchy_contract::ask::Holds> {
-        let addresses = self.levels.get(holder)?.shown()?.entries();
+        let addresses = self.workspace.levels.get(holder)?.shown()?.entries();
         (!addresses.is_empty()).then_some(hierarchy_contract::ask::Holds { addresses })
     }
 
@@ -482,7 +500,7 @@ impl Sidebar {
         };
         cx.stand(
             self,
-            move |view| &mut view.levels.entry(holder.clone()).or_default().holds,
+            move |view| &mut view.workspace.level(&holder).holds,
             ask,
             |holds| holds,
             |_, _| {},
@@ -494,7 +512,8 @@ impl Sidebar {
         if !top {
             return None;
         }
-        let children: Vec<Child> = (self.levels.get(holder)?.shown()?.page.items.iter())
+        let rows = self.workspace.levels.get(holder)?.shown()?;
+        let children: Vec<Child> = (rows.page.items.iter())
             .filter_map(|row| match row {
                 Row::Folder(folder) => Some(Child::Folder(folder.id)),
                 Row::Entry(_) => None,
@@ -509,7 +528,7 @@ impl Sidebar {
         };
         cx.stand(
             self,
-            move |view| &mut view.levels.entry(holder.clone()).or_default().kept,
+            move |view| &mut view.workspace.level(&holder).kept,
             ask,
             |kept| kept,
             |_, _| {},
@@ -517,7 +536,7 @@ impl Sidebar {
     }
 
     fn kept_folder(&self, folder: u64) -> bool {
-        let top = self.levels.get(&Holder::Top);
+        let top = self.workspace.levels.get(&Holder::Top);
         let kept = top.and_then(|level| level.kept.ready());
         (kept.into_iter().flatten())
             .any(|(child, owner)| (*child == Child::Folder(folder)) & owner.is_some())
@@ -545,7 +564,6 @@ impl Sidebar {
     pub(crate) fn toggle_held(&mut self, holder: Holder, cx: &mut Context<Self>) {
         let unfolded = !self.opened.contains(&holder);
         self.fold_held(holder, unfolded, cx);
-        cx.notify();
     }
 
     pub(crate) fn fold_held(
@@ -561,19 +579,19 @@ impl Sidebar {
         if changed {
             self.carrying.rest();
             shape::keep_held(&cx.store(), &holder, unfolded);
-            self.follow_workspace(cx);
+            cx.notify();
         }
         changed
     }
 
     pub(crate) fn workspace_lines(&self) -> Vec<(usize, Line)> {
         let mut lines = Vec::new();
-        if let Some(refused) = &self.refused {
+        if let Some(refused) = self.workspace.refused.first() {
             lines.push((0, Line::Refused(refused.clone())));
         }
         let drawn_under = self.drawn_under();
         self.held_lines(&Holder::Top, 0, &drawn_under, &mut lines);
-        if self.account.is_some() {
+        if self.reader.account.is_some() {
             lines.push((0, Line::Head("direct", "Direct Messages")));
             self.held_lines(&Holder::Direct, 0, &drawn_under, &mut lines);
         }
@@ -613,7 +631,7 @@ impl Sidebar {
         lines: &mut Vec<(usize, Line)>,
     ) {
         let holder = Holder::Ungrouped(program.to_owned());
-        if !(self.levels.get(&holder)).is_some_and(Held::lists) {
+        if !(self.workspace.levels.get(&holder)).is_some_and(Held::lists) {
             return;
         }
         let unfolded = (self.unfolded).contains(&Node::Ungrouped(program.to_owned()));
@@ -631,7 +649,8 @@ impl Sidebar {
         let Some(at) = address(&item.program, &item.item) else {
             return false;
         };
-        let level = self.levels.get(&Holder::Ungrouped(item.program.clone()));
+        let ungrouped = Holder::Ungrouped(item.program.clone());
+        let level = self.workspace.levels.get(&ungrouped);
         let rows = level.and_then(Held::shown);
         rows.is_some_and(|rows| rows.entries().contains(&at))
     }
@@ -643,7 +662,7 @@ impl Sidebar {
         drawn_under: &DrawnUnder,
         lines: &mut Vec<(usize, Line)>,
     ) {
-        let level = self.levels.get(holder);
+        let level = self.workspace.levels.get(holder);
         let shown = level.and_then(Held::shown);
         let refusal = level.and_then(Held::refused);
         let refused = refusal.map(|why| Line::Held(holder.clone(), why.to_string()));
@@ -687,7 +706,7 @@ impl Sidebar {
     }
 
     fn naming_line(&self, holder: &Holder, depth: usize, lines: &mut Vec<(usize, Line)>) {
-        let names_here = (self.naming.as_ref()).is_some_and(|naming| naming.new_in(holder));
+        let names_here = (self.over.naming()).is_some_and(|naming| naming.new_in(holder));
         if names_here {
             lines.push((depth, Line::Naming));
         }
@@ -710,8 +729,8 @@ impl Sidebar {
         }
         let title = (self.entry_titles.get(&named).cloned()).unwrap_or_else(|| item.clone());
         let inner = Holder::Entry(address.to_owned());
-        let held_before_it_moved =
-            (self.moved.iter()).any(|moved| moved.holds & (as_holder(&moved.row) == inner));
+        let held_before_it_moved = (self.workspace.moved.iter())
+            .any(|moved| moved.holds & (as_holder(&moved.row) == inner));
         let holds = level.holds(address) | held_before_it_moved;
         let unfolded = holds & self.opened.contains(&inner);
         lines.push((
@@ -732,7 +751,7 @@ impl Sidebar {
     }
 
     pub(crate) fn workspace_entries(&self) -> Vec<(String, String)> {
-        (self.levels.values())
+        (self.workspace.levels.values())
             .filter_map(Held::shown)
             .flat_map(Rows::entries)
             .filter_map(|address| resource(&address))
@@ -751,16 +770,20 @@ impl Sidebar {
     }
 
     fn send(&mut self, op: hierarchy_contract::Op, moves: Option<Moved>, cx: &mut Context<Self>) {
-        self.refused = None;
+        self.workspace.refused.clear();
+        let begun = self.workspace.begins();
         let asked = cx.host().ask::<Submit<hierarchy_contract::Contract>>(op);
-        cx.land(asked, move |view, sent, cx| {
-            view.refused = view::design::failure(&sent);
+        let sending = cx.land(asked, move |view, sent, cx| {
+            view.workspace.out.remove(&begun);
+            let refused = view::design::failure(&sent);
             if let Some(moved) = &moves {
-                view.move_answered(moved, view.refused.is_none(), cx);
+                view.move_answered(moved, refused.is_none());
             }
+            let news = refused.filter(|refused| !view.workspace.refused.contains(refused));
+            view.workspace.refused.extend(news);
             cx.notify();
-        })
-        .detach();
+        });
+        self.workspace.out.insert(begun, sending);
     }
 
     pub(crate) fn lands_in_the_tree(
@@ -835,7 +858,7 @@ impl Sidebar {
 
     /// What a level is drawn to hold, in order, and whether that is all of it.
     fn siblings(&self, level: &Holder, drawn_under: &DrawnUnder) -> Option<(Vec<Child>, bool)> {
-        let rows = self.levels.get(level).and_then(Held::shown)?;
+        let rows = self.workspace.levels.get(level).and_then(Held::shown)?;
         let drawn = self.rows_drawn_in(level, rows, drawn_under);
         let children = drawn.into_iter().map(as_child).collect();
         Some((children, rows.page.next.is_none()))

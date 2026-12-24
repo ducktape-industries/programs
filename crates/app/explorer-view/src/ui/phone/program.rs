@@ -7,11 +7,11 @@
 //! (`manifest`), the window; writes the route and the clipboard (Copy).
 use view::design::space;
 use view::prelude::*;
-use view::wire::manifest::Manifest;
 use view::{Div, Stateful};
 
 use crate::decode::{bytes_preview, plural};
-use crate::state::{Declared, blob_ref};
+use crate::program::{Declared, OpenProgram};
+use crate::state::blob_ref;
 use crate::words;
 use crate::{Cx, Explorer, Network, Route};
 
@@ -67,13 +67,15 @@ fn detail(
     k: &Look,
 ) -> AnyElement {
     let listed = view.runs(name).is_none();
+    let page = view.program_page(name).map(Entity::get);
+    let page = page.as_deref();
     scroller("explorer-page")
         .children(standing(network, name, k))
-        .children(capabilities(view, listed, cx, k))
+        .children(capabilities(page, listed, cx, k))
         .child(section("explorer-about-header", "About", None, k))
-        .children(about(view, network, name, code, cx, k))
+        .children(about(view, page, network, name, code, cx, k))
         .children(scheduled(view, network, name, k))
-        .children((!listed).then(|| super::send::row(name, cx, k)))
+        .children((!listed).then(|| super::send::row(cx, k)))
         .children((!listed).then(|| transactions(name, cx, k)))
         .into_any_element()
 }
@@ -98,16 +100,8 @@ fn standing(network: &Network, name: &str, k: &Look) -> Option<Div> {
     )
 }
 
-fn view_manifest(view: &Explorer) -> Option<&Manifest> {
-    view.manifest
-        .ready()
-        .and_then(Option::as_ref)
-        .and_then(|blob| blob.view.as_ref())
-        .and_then(|carried| carried.manifest.as_ref())
-}
-
-fn capabilities(view: &Explorer, listed: bool, cx: Cx, k: &Look) -> Vec<AnyElement> {
-    let count = view_manifest(view).map(|manifest| {
+fn capabilities(page: Option<&OpenProgram>, listed: bool, cx: Cx, k: &Look) -> Vec<AnyElement> {
+    let count = page.and_then(OpenProgram::manifest).map(|manifest| {
         aside(plural(
             manifest.capabilities.len() as u64,
             "capability",
@@ -115,7 +109,8 @@ fn capabilities(view: &Explorer, listed: bool, cx: Cx, k: &Look) -> Vec<AnyEleme
         ))
     });
     let head = section("explorer-capabilities-header", "Capabilities", count, k);
-    let rows = match view.declared(listed) {
+    let declared = page.map_or(Declared::Reading, |page| page.declared(listed));
+    let rows = match declared {
         Declared::Reading => vec![super::parts::waiting(
             "explorer-manifest-loading",
             words::READING_CODE,
@@ -144,14 +139,15 @@ fn capabilities(view: &Explorer, listed: bool, cx: Cx, k: &Look) -> Vec<AnyEleme
 
 fn about(
     view: &Explorer,
+    page: Option<&OpenProgram>,
     network: &Network,
     name: &str,
     code: &abi::BlobId,
     cx: Cx,
     k: &Look,
 ) -> Vec<AnyElement> {
-    let blob = view.manifest.ready().and_then(Option::as_ref);
-    let declared = view_manifest(view);
+    let blob = page.and_then(OpenProgram::blob);
+    let declared = page.and_then(OpenProgram::manifest);
     let entry = view.runs(name);
     let mut rows = vec![key_value(
         "explorer-field-code",

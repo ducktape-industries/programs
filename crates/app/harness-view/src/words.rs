@@ -13,7 +13,7 @@ use view::prelude::*;
 use working_view::Waits;
 
 use crate::places::Opening;
-use crate::read::{Card, Detail, Rooms, Transcript, Wait};
+use crate::read::{Card, Detail, RoomNames, Transcript, Wait};
 use crate::waits::newest_words;
 use crate::{Agents, State, agent_state, thread_state};
 
@@ -21,7 +21,7 @@ use crate::{Agents, State, agent_state, thread_state};
 #[derive(Clone, Copy)]
 pub(crate) struct Called<'a> {
     pub names: &'a Names,
-    pub rooms: &'a Rooms,
+    pub rooms: &'a RoomNames,
 }
 
 impl Called<'_> {
@@ -30,7 +30,7 @@ impl Called<'_> {
     }
 
     pub fn room(self, channel: &str) -> Option<String> {
-        self.rooms.borrow().get(channel).cloned()
+        self.rooms.get(channel).cloned()
     }
 }
 
@@ -194,12 +194,52 @@ pub(crate) fn quoted(topic: &str) -> String {
     format!("“{topic}”")
 }
 
+/// What an agent's words take of one of its conversations, whose row moves at every frame it writes.
+fn drawn_of(said: &Spoken) -> impl PartialEq + '_ {
+    let Spoken { thread, topic } = said;
+    let since = design::clock(thread.last_time);
+    let doing = asking(thread.asking);
+    (thread.id, &thread.place, thread.closed, doing, since, topic)
+}
+
+fn drawn(card: &Card, now: u64) -> impl PartialEq + '_ {
+    let Card {
+        name,
+        setup,
+        open,
+        closed,
+        last_time,
+        newest,
+        asking,
+        failing,
+        serving,
+        waits,
+        note,
+    } = card;
+    let moved = last_time.map(|then| design::ago(now, then));
+    let spoken = (
+        newest.as_ref().map(drawn_of),
+        asking.iter().map(drawn_of).collect::<Vec<_>>(),
+    );
+    let counts = (open, closed, serving);
+    (name, note, setup, counts, moved, spoken, failing, waits)
+}
+
+/// Whether every screen draws an agent the same by either card.
+pub(crate) fn draws_alike(held: &Card, card: &Card, now: u64) -> bool {
+    drawn(held, now) == drawn(card, now)
+}
+
 pub(crate) fn last_moved(card: &Card) -> Option<u64> {
     card.last_time
 }
 
 pub(crate) fn ago(now: u64, then: u64) -> String {
     format!("{} ago", design::ago(now, then))
+}
+
+pub(crate) fn read_otherwise(now: u64, later: u64, then: u64) -> bool {
+    design::ago(now, then) != design::ago(later, then)
 }
 
 pub(crate) fn mentions(text: &str, called: Called) -> String {
@@ -397,9 +437,8 @@ pub(crate) fn read_at(configured: &Configured) -> String {
     }
 }
 
-pub(crate) fn model_more(setup: &AgentSetup, card: Option<&Card>) -> Option<String> {
+pub(crate) fn model_more(setup: &AgentSetup, serving: usize) -> Option<String> {
     let reached = setup.configured.reached()?;
-    let serving = card.and_then(|card| card.serving).unwrap_or_default();
     let ready = design::plural(serving as u64, "account", "accounts");
     Some(format!(" · {} · {ready} ready", reached.provider))
 }
@@ -585,7 +624,9 @@ pub(crate) fn conversation_state(shown: &Transcript, serving: Option<usize>) -> 
 }
 
 pub(crate) fn serving_of(view: &Agents, agent: u64) -> Option<usize> {
-    view.roster.ready()?.card(agent)?.serving
+    let roll = view.roll();
+    let card = roll.roster.ready()?.card(agent)?;
+    card.serving
 }
 
 pub(crate) fn status(shown: &Transcript, serving: Option<usize>) -> Status {

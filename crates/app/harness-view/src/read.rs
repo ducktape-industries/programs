@@ -1,7 +1,6 @@
 //! Every read the screens make: the roster (harness's cards, each agent's name, the rooms
 //! its conversations sit in), one agent in full (who writes, topics, tallies, bound
 //! conversations), one transcript as far as its list shows it, the models and services.
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::RangeInclusive;
 use std::rc::Rc;
@@ -15,11 +14,13 @@ use harness_contract::{
 use identity_contract::{Ownership, PageRequest};
 use policy_view::link;
 use view::accounts::{Names, Principal};
+use view::design::wanted::Wanted;
 use view::host::Page;
 use view::prelude::*;
 
 use crate::places::Opening;
 use crate::stats::Failing;
+use crate::words::draws_alike;
 
 const SESSIONS: u64 = 20;
 
@@ -30,16 +31,57 @@ pub(crate) fn page(after: Option<Vec<u8>>) -> PageRequest {
     }
 }
 
-#[derive(PartialEq)]
-pub(crate) struct Roster {
-    pub agents: Vec<Card>,
-    pub rooms: RoomNames,
-    // the newest head's time, in milliseconds: now, as the chain tells it
-    pub now: u64,
-    pub model_ready: bool,
+/// The agents there are, what each is called and whose model asks go unanswered: read at once for
+/// all of them.
+#[derive(Clone, PartialEq)]
+pub(crate) struct Index {
+    pub agents: Vec<Seated>,
+    pub failing: Vec<Failing>,
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct Seated {
+    pub agent: u64,
+    pub name: String,
+    pub note: Option<&'static str>,
 }
 
 #[derive(PartialEq)]
+pub(crate) struct Roster {
+    agents: Vec<Rc<Card>>,
+    pub groups: Groups,
+    reader: Option<u64>,
+    pub model_ready: bool,
+}
+
+/// The agents as the list parts them, each in the order it lists them.
+#[derive(Default, PartialEq)]
+pub(crate) struct Groups {
+    pub mine: Vec<Rc<Card>>,
+    pub others: Vec<Rc<Card>>,
+    pub revoked: Vec<Rc<Card>>,
+}
+
+impl Groups {
+    fn of(agents: &[Rc<Card>], reader: Option<u64>) -> Groups {
+        let mut groups = Groups::default();
+        for card in agents {
+            let is_revoked = card.setup.standing == identity_contract::Standing::Revoked;
+            let is_mine = Some(card.setup.manager) == reader;
+            let group = match (is_revoked, is_mine) {
+                (true, _) => &mut groups.revoked,
+                (false, true) => &mut groups.mine,
+                (false, false) => &mut groups.others,
+            };
+            group.push(card.clone());
+        }
+        groups
+    }
+}
+
+/// One agent. A read of it leaves blank what is read for all of them at once: its name and note,
+/// its failures, and how many accounts serve it.
+#[derive(Clone, PartialEq)]
 pub(crate) struct Card {
     pub name: String,
     pub setup: AgentSetup,
@@ -57,9 +99,53 @@ pub(crate) struct Card {
     pub note: Option<&'static str>,
 }
 
+impl Card {
+    /// The provider it asks, where harness runs it with one.
+    pub fn asks(&self) -> Option<&str> {
+        match &self.setup.configured {
+            Configured::Provided { provider, .. } => Some(provider),
+            _ => None,
+        }
+    }
+}
+
 impl Roster {
+    pub fn of(agents: Vec<Rc<Card>>, reader: Option<u64>, model_ready: bool) -> Roster {
+        Roster {
+            groups: Groups::of(&agents, reader),
+            agents,
+            reader,
+            model_ready,
+        }
+    }
+
+    /// Holds `card` in the place of the one it lists of that agent, and says whether that agent is
+    /// drawn otherwise by it: `None` where it lists none.
+    pub fn takes(&mut self, card: Rc<Card>, now: u64) -> Option<bool> {
+        let agent = card.setup.agent;
+        let mut agents = self.agents.iter_mut();
+        let held = agents.find(|held| held.setup.agent == agent)?;
+        let is_drawn_otherwise = !draws_alike(held, &card, now);
+        *held = card;
+        self.groups = Groups::of(&self.agents, self.reader);
+        Some(is_drawn_otherwise)
+    }
+
+    pub fn read_by(&mut self, reader: Option<u64>) {
+        self.reader = reader;
+        self.groups = Groups::of(&self.agents, reader);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.agents.is_empty()
+    }
+
+    pub fn cards(&self) -> impl Iterator<Item = &Card> {
+        self.agents.iter().map(Rc::as_ref)
+    }
+
     pub fn card(&self, agent: u64) -> Option<&Card> {
-        self.agents.iter().find(|card| card.setup.agent == agent)
+        self.cards().find(|card| card.setup.agent == agent)
     }
 }
 
@@ -69,14 +155,23 @@ pub(crate) async fn setup(host: &Host, agent: u64) -> Result<Option<AgentSetup>,
 
 // what a list or a conversation shows of an agent: its setup without its system prompt, which
 // only the agent's own screen reads (`setup`)
-async fn card(host: &Host, thread: u64) -> Result<Option<AgentSetup>, Error> {
+async fn setup_of(host: &Host, thread: u64) -> Result<Option<AgentSetup>, Error> {
     host.query(harness_contract::ask::ThreadCard { thread })
         .await
 }
 
 pub(crate) type RoomNames = BTreeMap<String, String>;
 
-pub(crate) type Rooms = Rc<RefCell<RoomNames>>;
+/// The names every read of chat came upon: `Agents::hear_rooms` alone hears them, whichever read
+/// it was and whether or not the rest of its answer moved.
+pub(crate) type Rooms = Wanted<RoomNames>;
+
+fn say_rooms(rooms: &Rooms, names: RoomNames) {
+    rooms.note(|said| {
+        said.extend(names);
+        true
+    });
+}
 
 pub(crate) fn room_of(place: Place) -> Option<String> {
     match place {
@@ -109,7 +204,7 @@ pub(crate) async fn name_rooms(
         ids: ids.into_iter().collect(),
     };
     let names: RoomNames = host.query(asked).await?.into_iter().collect();
-    rooms.borrow_mut().extend(names.clone());
+    say_rooms(rooms, names.clone());
     Ok(names)
 }
 
@@ -125,53 +220,35 @@ pub(crate) async fn rooms_named(
         .await?;
     let named = found.items.iter();
     let named = named.map(|room| (room.id.clone(), room.name.clone()));
-    rooms.borrow_mut().extend(named);
+    say_rooms(&rooms, named.collect());
     Ok((found.items, found.next))
 }
 
-pub(crate) async fn roster(host: Host, rooms: Rooms, now: u64) -> Result<Roster, Error> {
+pub(crate) async fn index(host: Host, rooms: Rooms) -> Result<Index, Error> {
     let agents = host.query_all(|after| harness_contract::ask::Agents { page: page(after) });
-    let failing = crate::stats::failing_now(&host);
-    let (agents, failing) = futures::try_join!(agents, failing)?;
+    let (agents, failing) = futures::try_join!(agents, crate::stats::failing_now(&host))?;
     let names = view::accounts::named(&host, agents.iter().copied()).await?;
-    let cards = agents.into_iter().map(|agent| {
-        let failing = (failing.iter())
-            .filter(|failing| failing.agent == agent)
-            .cloned()
-            .collect();
-        drawn(&host, agent, &names, failing)
+    name_rooms(&host, &rooms, failing.iter().filter_map(Failing::place)).await?;
+    let agents = agents.into_iter().map(|agent| {
+        let account = Principal::Account(agent);
+        Seated {
+            agent,
+            name: names.member(&account),
+            note: names.kind(&account).and_then(design::note),
+        }
     });
-    let cards = futures::future::try_join_all(cards).await?;
-    let agents: Vec<Card> = cards.into_iter().flatten().collect();
-    let model_ready = !agents.is_empty() || model_ready(&host).await?;
-    let spoken = agents
-        .iter()
-        .flat_map(|card| card.newest.iter().chain(&card.asking))
-        .filter_map(|said| Place::of_key(&said.thread.place));
-    let waited = agents
-        .iter()
-        .filter_map(|card| waited_at(&card.waits.newest.as_ref()?.event));
-    let failing = failing.iter().filter_map(Failing::place);
-    let named = name_rooms(&host, &rooms, spoken.chain(waited).chain(failing)).await?;
-    Ok(Roster {
-        agents,
-        rooms: named,
-        now,
-        model_ready,
+    Ok(Index {
+        agents: agents.collect(),
+        failing,
     })
 }
 
-async fn model_ready(host: &Host) -> Result<bool, Error> {
-    let providers = providers(host.clone()).await?;
+pub(crate) async fn model_ready(host: Host) -> Result<bool, Error> {
+    let providers = providers(host).await?;
     Ok(providers.iter().any(|held| held.serving > 0))
 }
 
-async fn drawn(
-    host: &Host,
-    agent: u64,
-    names: &Names,
-    failing: Vec<Failing>,
-) -> Result<Option<Card>, Error> {
+pub(crate) async fn card(host: Host, rooms: Rooms, agent: u64) -> Result<Option<Card>, Error> {
     let (setup, doing, opened, waits) = futures::try_join!(
         host.query(harness_contract::ask::Card { agent }),
         host.query(harness_contract::ask::Conversing { agent }),
@@ -181,32 +258,31 @@ async fn drawn(
     let Some(setup) = setup else {
         return Ok(None);
     };
-    let serving = async {
-        match &setup.configured {
-            Configured::Provided { provider, .. } => served(host, provider).await.map(Some),
-            _ => Ok(None),
-        }
-    };
     let newest = async {
         match doing.newest {
-            Some(thread) => spoken(host, thread).await,
+            Some(thread) => spoken(&host, thread).await,
             None => Ok(None),
         }
     };
-    let asking = doing.asking.iter().map(|thread| spoken(host, *thread));
+    let asking = doing.asking.iter().map(|thread| spoken(&host, *thread));
     let asking = futures::future::try_join_all(asking);
-    let (serving, newest, asking) = futures::try_join!(serving, newest, asking)?;
-    let account = Principal::Account(agent);
+    let (newest, asking) = futures::try_join!(newest, asking)?;
+    let asking: Vec<Spoken> = asking.into_iter().flatten().collect();
+    let spoken = newest.iter().chain(&asking);
+    let spoken = spoken.filter_map(|said| Place::of_key(&said.thread.place));
+    let waited = waits.newest.as_ref();
+    let waited = waited.and_then(|newest| waited_at(&newest.event));
+    name_rooms(&host, &rooms, spoken.chain(waited)).await?;
     Ok(Some(Card {
-        name: names.member(&account),
-        note: names.kind(&account).and_then(design::note),
+        name: String::new(),
+        note: None,
+        failing: Vec::new(),
+        serving: None,
         open: doing.open,
         closed: opened.saturating_sub(doing.open),
         last_time: doing.last_time,
         newest,
-        asking: asking.into_iter().flatten().collect(),
-        failing,
-        serving,
+        asking,
         waits,
         setup,
     }))
@@ -254,22 +330,21 @@ async fn config_file(host: &Host, path: &str, at: Option<BlobId>) -> Result<Opti
 
 pub(crate) async fn held_accounts(host: &Host) -> Result<Vec<model_contract::Held>, Error> {
     let pool = |after| model_contract::ask::Accounts { page: page(after) };
-    let read = host.query_all(pool).await;
+    none_without_model(host.query_all(pool).await)
+}
+
+/// A network that runs no model holds no account of any provider.
+fn none_without_model<T: Default>(read: Result<T, Error>) -> Result<T, Error> {
     match read {
-        Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Ok(Vec::new()),
+        Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Ok(T::default()),
         read => read,
     }
 }
 
-/// How many of `service`'s accounts model holds ready on a node it is placed on.
-async fn served(host: &Host, service: &str) -> Result<usize, Error> {
-    let asked = model_contract::ask::Ready {
-        provider: service.to_owned(),
-    };
-    match host.query(asked).await {
-        Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Ok(0),
-        ready => Ok(ready? as usize),
-    }
+/// How many of `provider`'s accounts model holds ready on a node it is placed on.
+pub(crate) async fn served(host: Host, provider: String) -> Result<usize, Error> {
+    let asked = model_contract::ask::Ready { provider };
+    Ok(none_without_model(host.query(asked).await)? as usize)
 }
 
 /// The line `thread`'s agent last set with `thread_topic`, if it set one.
@@ -326,7 +401,6 @@ pub(crate) struct Detail {
     pub more: bool,
     /// where its current conversation's place opens
     pub opening: Option<Opening>,
-    pub rooms: RoomNames,
 }
 
 /// Which of an agent's conversations its list shows: its open or its closed ones, and how many
@@ -403,13 +477,8 @@ async fn sessions(host: &Host, shown: Shown) -> Result<(Vec<SessionRow>, bool), 
     Ok((listed.collect(), numbers.next.is_some()))
 }
 
-pub(crate) async fn detail(
-    host: Host,
-    agent: u64,
-    reader: Option<u64>,
-    rooms: Rooms,
-    shown: Shown,
-) -> Result<Detail, Error> {
+pub(crate) async fn detail(host: Host, rooms: Rooms, shown: Shown) -> Result<Detail, Error> {
+    let Shown { agent, reader, .. } = shown;
     let setup = setup(&host, agent);
     let ownership = host.query(identity_contract::ask::Answers { account: agent });
     let tools = host.query(harness_contract::ask::Tools);
@@ -452,7 +521,7 @@ pub(crate) async fn detail(
         channel: id.clone(),
     });
     let names = name_rooms(&host, &rooms, places.chain(listened));
-    let (config_writers, may_start, opening, rooms) =
+    let (config_writers, may_start, opening, _) =
         futures::try_join!(config_writers, may_start, opening, names)?;
     let mut detail = Detail {
         setup,
@@ -469,7 +538,6 @@ pub(crate) async fn detail(
         closed: shown.closed,
         more,
         opening,
-        rooms,
     };
     detail.lists(rows);
     Ok(detail)
@@ -478,7 +546,7 @@ pub(crate) async fn detail(
 #[derive(PartialEq)]
 pub(crate) struct Transcript {
     pub thread: ThreadRow,
-    pub frames: Vec<Frame>,
+    pub frames: Vec<Rc<Frame>>,
     pub from: u64,
     // when the conversation's first frame was written: when it opened
     pub first: Option<u64>,
@@ -486,10 +554,6 @@ pub(crate) struct Transcript {
     /// the frames left out of the model's view, which it reads in parts
     pub withheld: Vec<WithheldFrame>,
     pub setup: Option<AgentSetup>,
-    pub partial: Option<Partial>,
-    pub reply: u64,
-    /// Whether the reply forming was read since this opened: what it held then was not written now.
-    pub is_followed: bool,
     pub topic: Option<String>,
     pub tally: Tally,
     pub waits: Option<Vec<Wait>>,
@@ -520,7 +584,13 @@ impl Transcript {
         self.next() > self.thread.frames
     }
 
-    pub fn joined(&mut self, mut read: Vec<Frame>) {
+    pub fn frame(&self, seq: u64) -> Option<&Rc<Frame>> {
+        let at = seq.checked_sub(self.from)?;
+        self.frames.get(at as usize)
+    }
+
+    pub fn joined(&mut self, read: Vec<Frame>) {
+        let mut read: Vec<Rc<Frame>> = read.into_iter().map(Rc::new).collect();
         let (Some(first), Some(last)) = (read.first(), read.last()) else {
             return;
         };
@@ -555,9 +625,6 @@ impl Transcript {
             held: parts.held,
             withheld: parts.withheld,
             setup: parts.setup,
-            partial: None,
-            reply: 0,
-            is_followed: false,
             topic: parts.topic,
             tally: parts.tally,
             waits: None,
@@ -581,29 +648,6 @@ impl Transcript {
         self.armed = parts.armed;
         self.opening = parts.opening;
         self.failing = parts.failing;
-    }
-
-    pub fn seen(&self) -> Option<harness_contract::PieceAt> {
-        let partial = self.partial.as_ref()?;
-        let seq = partial.next_seq.checked_sub(1)?;
-        Some(harness_contract::PieceAt {
-            reply: self.reply,
-            seq,
-        })
-    }
-
-    pub fn drafted(&mut self, drafted: Option<Drafted>) {
-        let Some(drafted) = drafted else {
-            self.partial = None;
-            return;
-        };
-        let held = self
-            .partial
-            .as_ref()
-            .filter(|_| self.reply == drafted.reply);
-        let grown = harness_contract::grown_partial(held, &drafted.head, &drafted.pieces);
-        self.partial = Some(grown);
-        self.reply = drafted.reply;
     }
 
     fn opened(&mut self) {
@@ -662,7 +706,7 @@ pub(crate) async fn parts(
         withheld(&host, id),
         topic(&host, id),
         tally(&host, id),
-        card(&host, id),
+        setup_of(&host, id),
         armed(&host, id),
         host.query(harness_contract::ask::FinalError { thread: id }),
     )?;
@@ -770,7 +814,7 @@ pub(crate) async fn providers(host: Host) -> Result<Vec<Provided>, Error> {
         }
     }
     for provided in &mut providers {
-        provided.serving = served(&host, &provided.provider).await?;
+        provided.serving = served(host.clone(), provided.provider.clone()).await?;
     }
     providers.sort_by(|a, b| a.provider.cmp(&b.provider));
     Ok(providers)
@@ -793,15 +837,14 @@ pub(crate) async fn called_at(
     rooms: Rooms,
     agent: u64,
     place: &str,
-) -> Result<Names, Error> {
+) -> Result<(Names, RoomNames), Error> {
     let place = Place::of_key(place);
     let channel = place.clone().and_then(room_of);
     let peers = channel.as_deref().and_then(chat_contract::dm_peers);
     let peers = peers.into_iter().flat_map(|(a, b)| [a, b]);
     let names = view::accounts::named(&host, peers.chain([agent]));
     let rooms = name_rooms(&host, &rooms, place);
-    let (names, _) = futures::try_join!(names, rooms)?;
-    Ok(names)
+    futures::try_join!(names, rooms)
 }
 
 /// The thread at `place`: the open one, else the last one there.
@@ -848,10 +891,7 @@ async fn open_calls(
         delivery: delivery.clone(),
         page: page(after),
     });
-    match read.await {
-        Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Ok(Vec::new()),
-        read => read,
-    }
+    none_without_model(read.await)
 }
 
 #[derive(Clone, PartialEq)]

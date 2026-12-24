@@ -129,7 +129,6 @@ fn a_dms_details_show_its_two_people_and_nothing_to_reshape() {
     let seat_both = |cx: &mut TestAppContext| {
         cx.update(&view, |chat, _, cx| {
             chat.room.as_mut().unwrap().members = Loadable::Ready(vec![seat(7), seat(8)]).into();
-            chat.settle(crate::settle::Moved::ALL, cx);
             cx.notify();
         });
         cx.run_until_parked();
@@ -251,7 +250,6 @@ fn the_window_is_named_for_the_open_room() {
     let (mut cx, view) = opened();
     assert_eq!(cx.host().requests::<HostTitle>(), ["", "#General"]);
     cx.update(&view, |chat, _, cx| {
-        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         chat.choose("dm-7-10".into(), cx);
     });

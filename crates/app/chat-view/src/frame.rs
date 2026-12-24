@@ -17,10 +17,15 @@ use crate::delivered::{Outcome, Screen, Waiting};
 use crate::posting::Sent;
 use crate::{Chat, words};
 
+pub(crate) struct HeldPost {
+    ask: u64,
+    post: PostAsk,
+}
+
 #[derive(Default)]
 pub(crate) struct Frames {
     pub(crate) opens: BTreeMap<String, Vec<(u64, Vec<u64>)>>,
-    pub(crate) posts: BTreeMap<String, Vec<(u64, PostAsk)>>,
+    pub(crate) posts: BTreeMap<String, Vec<HeldPost>>,
     pub(crate) room_stood: Option<String>,
     pub(crate) thread_stood: Option<(String, u64)>,
 }
@@ -136,9 +141,13 @@ impl Chat {
         self.seals.moved.get(id).copied().unwrap_or(0)
     }
 
-    pub(crate) fn rooms_moved(&mut self, cx: &mut Context<Self>) {
-        self.rooms_named += 1;
-        cx.notify();
+    pub(crate) fn settle_rooms_named(&mut self, cx: &mut Context<Self>) {
+        let rooms = self.named_rooms().rooms;
+        if self.rooms_told != rooms {
+            self.rooms_told = rooms;
+            self.rooms_named += 1;
+            cx.notify();
+        }
     }
 
     pub(crate) fn read_active(&mut self, cx: &mut Context<Self>) {
@@ -159,11 +168,8 @@ impl Chat {
                     return cx.log_refused("when each channel was last spoken in", &refusal);
                 }
             };
-            let before = chat.named_rooms();
             chat.active = spoken;
-            if chat.named_rooms() != before {
-                chat.rooms_moved(cx);
-            }
+            chat.settle_rooms_named(cx);
         }));
     }
 
@@ -409,18 +415,23 @@ impl Chat {
             return self.open_kept(ask, id, seqs, cx);
         };
         let host = cx.host();
-        let asked = seqs.clone();
+        let (asked, whose) = (seqs.clone(), self.whose.clone());
         let read = async move { crate::sealing::shown(&host, &seal, &seqs).await };
-        cx.land(read, move |chat, read, cx| match read {
-            Ok((rows, behind)) => {
-                if behind {
-                    chat.read_seal(id, cx);
-                }
-                answer(cx.host(), ask, frame::encode(&SealedOpened { rows }), cx);
+        cx.land(read, move |chat, read, cx| {
+            if chat.whose != whose {
+                return chat.open_asked(ask, id, asked, cx);
             }
-            Err(refusal) => {
-                cx.log_refused("sealed messages", &refusal);
-                answer(cx.host(), ask, frame::encode(&unopened(&asked)), cx);
+            match read {
+                Ok((rows, behind)) => {
+                    if behind {
+                        chat.read_seal(id, cx);
+                    }
+                    answer(cx.host(), ask, frame::encode(&SealedOpened { rows }), cx);
+                }
+                Err(refusal) => {
+                    cx.log_refused("sealed messages", &refusal);
+                    answer(cx.host(), ask, frame::encode(&unopened(&asked)), cx);
+                }
             }
         })
         .detach();
@@ -432,9 +443,12 @@ impl Chat {
             return self.open_once_sealed(ask, id, seqs, cx);
         };
         let (host, slot) = (cx.host(), self.seals.slot.clone());
-        let (channel, asked) = (id.clone(), seqs.clone());
+        let (channel, asked, whose) = (id.clone(), seqs.clone(), self.whose.clone());
         let read = async move { crate::sealing::kept(&host, &slot, &channel, me, &asked).await };
         cx.land(read, move |chat, kept, cx| {
+            if chat.whose != whose {
+                return chat.open_asked(ask, id, seqs, cx);
+            }
             let kept = kept.unwrap_or_else(|refusal| {
                 cx.log_refused("kept messages", &refusal);
                 BTreeMap::new()
@@ -474,8 +488,8 @@ impl Chat {
             self.open_asked(ask, id.to_owned(), seqs, cx);
         }
         let posts = self.frames.posts.remove(id).unwrap_or_default();
-        for (ask, post) in posts {
-            self.post_asked(ask, post, false, cx);
+        for held in posts {
+            self.post_asked(held.ask, held.post, false, cx);
         }
     }
 
@@ -486,9 +500,31 @@ impl Chat {
         }
     }
 
+    // What waited on a seal as the reader changed: no row opens by the last one's, and a post waits on
+    // only for its writer.
+    pub(crate) fn waits_replaced(&mut self, somebody_else: bool, cx: &mut Context<Self>) {
+        let opens: Vec<String> = self.frames.opens.keys().cloned().collect();
+        for id in opens {
+            self.seal_unread(&id, cx);
+        }
+        if !somebody_else {
+            let rooms: Vec<String> = self.frames.posts.keys().cloned().collect();
+            for room in rooms {
+                self.await_seal(room, cx);
+            }
+            return;
+        }
+        let refused = frame::encode(&Posted::Refused(words::HELD_FOR_ANOTHER.to_owned()));
+        for held in std::mem::take(&mut self.frames.posts)
+            .into_values()
+            .flatten()
+        {
+            answer(cx.host(), held.ask, refused.clone(), cx);
+        }
+    }
+
     fn post_asked(&mut self, ask: u64, post: PostAsk, pressed: bool, cx: &mut Context<Self>) {
-        let channel = place_of(&post.at);
-        let route = self.route(&channel, pressed);
+        let route = self.route(&place_of(&post.at), pressed);
         let op = conversations_contract::Op::Post {
             at: post.at.clone(),
             message_id: post.message_id.clone(),
@@ -496,30 +532,47 @@ impl Chat {
             in_timeline: post.in_timeline,
         };
         let host = cx.host();
+        let whose = self.whose.clone();
         let sent = async move { Ok::<_, Error>(crate::posting::deliver(&host, &route, op).await) };
         cx.land(sent, move |chat, delivered, cx| {
-            let sent = delivered.map(|delivered| {
-                if let Some((me, kept)) = delivered.kept {
-                    chat.device_kept(me, kept, cx);
+            let sent = match delivered {
+                Ok(delivered) => {
+                    if let Some((me, kept)) = delivered.kept {
+                        chat.device_kept(me, kept, cx);
+                    }
+                    delivered.sent
                 }
-                delivered.sent
-            });
-            let posted = match sent {
-                Ok(Sent::Landed) => Posted::Taken,
-                Ok(Sent::Held(said)) => {
-                    chat.notice = said;
-                    chat.frames
-                        .posts
-                        .entry(channel)
-                        .or_default()
-                        .push((ask, post));
-                    return cx.notify();
-                }
-                Ok(Sent::Refused(said)) => Posted::Refused(said),
-                Err(refusal) => Posted::Refused(design::sentence(&refusal)),
+                Err(refusal) => Sent::Refused(design::sentence(&refusal)),
             };
-            answer(cx.host(), ask, frame::encode(&posted), cx);
+            chat.post_landed(&whose, (ask, post), sent, cx);
         })
         .detach();
+    }
+
+    // How a post ended, and whose it was as it was handed over. One held waits under its own room's
+    // seal, whichever room is open by now, until somebody else is here.
+    pub(crate) fn post_landed(
+        &mut self,
+        whose: &view::Whose,
+        (ask, post): (u64, PostAsk),
+        sent: Sent,
+        cx: &mut Context<Self>,
+    ) {
+        let posted = match sent {
+            Sent::Landed => Posted::Taken,
+            Sent::Refused(said) => Posted::Refused(said),
+            Sent::Held(_) if self.whose != *whose => {
+                Posted::Refused(words::HELD_FOR_ANOTHER.to_owned())
+            }
+            Sent::Held(said) => {
+                self.notice = said;
+                let room = place_of(&post.at);
+                let held = self.frames.posts.entry(room.clone()).or_default();
+                held.push(HeldPost { ask, post });
+                self.await_seal(room, cx);
+                return cx.notify();
+            }
+        };
+        answer(cx.host(), ask, frame::encode(&posted), cx);
     }
 }

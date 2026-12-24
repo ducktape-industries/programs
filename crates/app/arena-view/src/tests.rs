@@ -1,5 +1,6 @@
 use super::*;
 use arena::game::{GOAL, Game, Rush, VALUE};
+use arena_contract::Reply;
 use view::testing::TestAppContext;
 
 fn answers(cx: &mut TestAppContext, court: Court, failure: Option<abi::session::Failure>) {
@@ -273,4 +274,91 @@ fn a_failed_court_says_why_and_try_again_opens_it_once_more() {
         assert_eq!(cx.host().requests::<Submit<Arena>>().len(), 1);
         assert!(cx.host().requests::<SessionWatch>().is_empty());
     }
+}
+
+fn at_the_court(court: Court) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    let _ = cx.host().stand::<Arena>();
+    answers(&mut cx, court, None);
+    cx.open::<Pulse>();
+    sit(&mut cx, 23, "http://10.0.0.7:9000");
+    cx
+}
+
+fn sit(cx: &mut TestAppContext, account: u64, endpoint: &str) {
+    told(cx, Some(account), endpoint);
+}
+
+fn told(cx: &mut TestAppContext, account: Option<u64>, endpoint: &str) {
+    cx.host().stream::<HostSession>().send(Session {
+        connected: true,
+        account,
+        endpoint: endpoint.into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+}
+
+fn says(cx: &TestAppContext, words: &str) -> bool {
+    cx.texts().iter().any(|line| line.contains(words))
+}
+
+#[test]
+fn reaching_the_network_through_another_node_keeps_the_public_court() {
+    let mut cx = at_the_court(Court::Ready);
+    cx.simulate_click("Join public");
+    cx.run_until_parked();
+    sit(&mut cx, 23, "http://10.0.0.9:9000");
+    assert!(cx.find("leave").is_some(), "{:?}", cx.texts());
+    assert_eq!(cx.host().requests::<SessionWatch>(), [ROOM]);
+    sit(&mut cx, 24, "http://10.0.0.9:9000");
+    assert!(cx.find("leave").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_open_refused_after_the_court_moved_is_told_and_never_to_the_next_pilot() {
+    for is_next in [false, true] {
+        let mut cx = at_the_court(Court::Closed);
+        cx.host().never::<Submit<Arena>>();
+        cx.simulate_click("Open court");
+        cx.run_until_parked();
+        assert!(says(&cx, "Opening the court"), "{:?}", cx.texts());
+        answers(&mut cx, Court::Opening, None);
+        cx.host().stand::<Arena>().moved();
+        cx.run_until_parked();
+        if is_next {
+            sit(&mut cx, 24, "http://10.0.0.7:9000");
+        }
+        cx.host()
+            .refuse::<Submit<Arena>>("refused", "no room for another court");
+        cx.host().answer_held::<Submit<Arena>>();
+        cx.run_until_parked();
+        told(&mut cx, None, "http://10.0.0.7:9000");
+        let is_told = says(&cx, "o room for another court");
+        assert_eq!(is_told, !is_next, "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn an_open_in_doubt_is_under_way_until_a_block_tells() {
+    let mut cx = at_the_court(Court::Closed);
+    let heads = cx.host().stream::<ChainHeads>();
+    let _wrote = cx.host().stream::<NamedChanges>();
+    cx.host().handle::<ChainTx>(|_| Ok(None));
+    cx.host().handle::<Submit<Arena>>(|_| {
+        Ok(Submitted::InDoubt {
+            frame: [7; 32],
+            until: 5,
+        })
+    });
+    cx.simulate_click("Open court");
+    cx.run_until_parked();
+    assert!(says(&cx, "Opening the court"), "{:?}", cx.texts());
+    heads.send(Head {
+        height: 6,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    assert!(!says(&cx, "Opening the court"), "{:?}", cx.texts());
+    assert!(cx.find("play").is_some(), "{:?}", cx.texts());
 }

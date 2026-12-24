@@ -1,0 +1,442 @@
+//! The files the messages and drafts of a conversation carry, each read once and kept until another
+//! account reads, and the one sound, video or voice that plays. One entity: a file that is read, or
+//! a second of a voice that plays, moves what draws files and nothing else.
+use std::cell::Ref;
+use std::collections::{BTreeMap, BTreeSet};
+
+use conversations_contract::message::Attachment;
+use view::file_preview::{Preview, Shows, of_type};
+use view::prelude::*;
+use view::{Entity, EntityMut};
+
+use super::{FileKey, Located, Picture, Place, Shown, Tile, Unread, Watching, chunks, key_of};
+use crate::voice::{Heard, Listening};
+use crate::{Conversation, words};
+
+pub(crate) struct Playing {
+    pub(crate) key: FileKey,
+    _asked: Task<()>,
+}
+
+/// A file's read ended with what it holds.
+pub(crate) struct Landed;
+
+impl EventEmitter<Landed> for Files {}
+
+#[derive(Default)]
+pub(crate) struct Files {
+    /// What the host draws of a file, once it said so: nothing is read before.
+    pub(crate) shows: Option<Shows>,
+    pub(crate) host_plays_videos: bool,
+    pub(crate) host_shrinks_pictures: bool,
+    pub(crate) shown: BTreeMap<FileKey, Shown>,
+    unread: BTreeMap<FileKey, (Attachment, Unread)>,
+    follows: BTreeMap<FileKey, Task<()>>,
+    reads: BTreeMap<FileKey, Task<()>>,
+    pub(crate) playing: Option<Playing>,
+    pub(crate) watching: Option<Watching>,
+    pub(crate) listening: Option<Listening>,
+    pub(crate) sound_refused: Option<(FileKey, String)>,
+    pub(crate) watch_refused: BTreeMap<FileKey, String>,
+}
+
+impl Conversation {
+    /// A file that is read may say a proposal's words, or turn out to be a site its message links.
+    pub(crate) fn hold_files(&mut self, cx: &mut Context<Self>) {
+        let files = cx.new(|_| Files::default());
+        cx.subscribe(&files, |chat, _, _: &Landed, cx| {
+            chat.settle_previews(cx);
+            chat.settle_proposals(cx);
+        })
+        .detach();
+        self.files = Some(files);
+    }
+
+    pub(crate) fn files_held(&self) -> &Entity<Files> {
+        self.files.as_ref().expect("held since the view attached")
+    }
+
+    pub(crate) fn files(&self) -> Ref<'_, Files> {
+        self.files_held().get()
+    }
+
+    /// What the host draws of the files `draft` carries. One that carries none reads none, so its
+    /// composer is not drawn again as a message's picture lands.
+    pub(crate) fn shows_of(&self, draft: &crate::composer::Draft) -> Shows {
+        match draft.attachments.is_empty() {
+            true => Shows::default(),
+            false => self.files().shows.unwrap_or_default(),
+        }
+    }
+
+    pub(crate) fn files_mut(&self) -> EntityMut<'_, Files> {
+        self.files_held().as_mut()
+    }
+}
+
+impl Files {
+    pub(crate) fn shown(&self, file: &Attachment) -> Option<&Shown> {
+        self.shown.get(&key_of(file))
+    }
+
+    pub(crate) fn unread(&self, file: &Attachment) -> Option<Unread> {
+        self.unread.get(&key_of(file)).map(|(_, unread)| *unread)
+    }
+
+    pub(crate) fn chunks(&self, file: &Attachment) -> Option<Vec<[u8; 32]>> {
+        self.shown(file)?.chunks.clone()
+    }
+
+    pub(crate) fn picture(&self, file: &Attachment) -> Option<Picture> {
+        self.shown(file)?.picture.clone()
+    }
+
+    /// The blobs a picture's colours are read of, once its file is read; none of a file that holds
+    /// no picture.
+    pub(crate) fn picture_blobs(&self, file: &Attachment) -> Option<Option<Vec<[u8; 32]>>> {
+        match (self.unread(file), self.shown(file)) {
+            (Some(Unread::Reading), _) | (None, None) => None,
+            (Some(Unread::Absent | Unread::Failed), _) => Some(None),
+            (None, Some(shown)) => Some((shown.picture.as_ref()).and(shown.chunks.clone())),
+        }
+    }
+
+    pub(crate) fn holds_a_site(&self, file: &Attachment) -> bool {
+        self.shown(file).is_some_and(|shown| shown.site)
+    }
+
+    pub(crate) fn plays_video(&self, file: &Attachment) -> bool {
+        super::plays_video(file, self.shows.unwrap_or_default(), self.host_plays_videos)
+    }
+
+    pub(crate) fn tile(&self, file: &Attachment) -> Tile {
+        if let Some(picture) = self.picture(file) {
+            return Tile::Picture(picture);
+        }
+        if let Some(poster) = self.poster(file, Place::Card) {
+            return Tile::Video(poster.file);
+        }
+        match (self.unread(file), self.shown(file)) {
+            (Some(Unread::Absent), _) => Tile::Missing,
+            (Some(Unread::Failed), _) => Tile::Failed,
+            (Some(Unread::Reading), _) => Tile::Opening,
+            (None, None) => Tile::Opening,
+            (None, Some(_)) => Tile::NoPicture,
+        }
+    }
+
+    /// Holds the files `wanted` names, in its order: one no longer wanted ends its read, and one
+    /// that is new begins its own.
+    pub(crate) fn hold(&mut self, wanted: &[&Attachment], cx: &mut Context<Self>) {
+        let mut held: BTreeSet<FileKey> = BTreeSet::new();
+        let mut new: Vec<Attachment> = Vec::new();
+        for file in wanted {
+            let key = key_of(file);
+            let known = self.shown.contains_key(&key) || self.unread.contains_key(&key);
+            if held.insert(key) && !known {
+                new.push((*file).clone());
+            }
+        }
+        let gone: Vec<FileKey> = (self.unread.keys())
+            .filter(|key| !held.contains(key))
+            .cloned()
+            .collect();
+        if gone.is_empty() && new.is_empty() {
+            return;
+        }
+        for key in gone {
+            self.drop_read(&key);
+        }
+        for file in new {
+            self.read(file, cx);
+        }
+        cx.notify();
+    }
+
+    fn drop_read(&mut self, key: &FileKey) {
+        self.follows.remove(key);
+        self.reads.remove(key);
+        self.unread.remove(key);
+        self.shown.remove(key);
+    }
+
+    pub(crate) fn forget(&mut self) {
+        self.follows.clear();
+        self.reads.clear();
+        self.unread.clear();
+        self.shown.clear();
+    }
+
+    pub(crate) fn retry(&mut self, cx: &mut Context<Self>) {
+        let failed: Vec<Attachment> = (self.unread.values())
+            .filter(|(_, unread)| *unread == Unread::Failed)
+            .map(|(file, _)| file.clone())
+            .collect();
+        if failed.is_empty() {
+            return;
+        }
+        for file in failed {
+            self.drop_read(&key_of(&file));
+            self.read(file, cx);
+        }
+        cx.notify();
+    }
+
+    fn read(&mut self, file: Attachment, cx: &mut Context<Self>) {
+        let key = key_of(&file);
+        let (once, sought) = (cx.host(), file.clone());
+        self.unread.insert(key.clone(), (file, Unread::Reading));
+        let at = key.clone();
+        let follow = cx.keep(
+            move |_, reading| super::locate(reading.host(), once.clone(), sought.clone()),
+            move |files, located, cx| files.located(at.clone(), located, cx),
+        );
+        self.follows.insert(key, follow);
+    }
+
+    fn located(
+        &mut self,
+        key: FileKey,
+        located: Result<Option<Located>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(shows) = self.shows else {
+            return;
+        };
+        let Some((file, unread)) = self.unread.get_mut(&key) else {
+            return;
+        };
+        let was = *unread;
+        *unread = match &located {
+            Ok(Some(_)) => Unread::Reading,
+            Ok(None) => Unread::Absent,
+            Err(_) => Unread::Failed,
+        };
+        if *unread != was {
+            cx.notify();
+        }
+        let Ok(Some(located)) = located else {
+            self.reads.remove(&key);
+            return;
+        };
+        let is_a_picture = of_type(&file.content_type, &file.name, shows) == Preview::Picture;
+        let read = super::read_attachment(cx.host(), file.clone(), located.clone(), shows);
+        if is_a_picture {
+            let shown = self.shown.entry(key.clone()).or_default();
+            shown.chunks = Some(chunks(&located.blobs));
+            cx.notify();
+        }
+        let at = key.clone();
+        let read = cx.land(read, move |files, read, cx| {
+            cx.notify();
+            files.reads.remove(&at);
+            match read {
+                Ok(shown) => {
+                    files.follows.remove(&at);
+                    files.unread.remove(&at);
+                    files.shown.insert(at, shown);
+                    cx.emit(Landed);
+                }
+                Err(_) => {
+                    if let Some((_, unread)) = files.unread.get_mut(&at) {
+                        *unread = Unread::Failed;
+                    }
+                }
+            }
+        });
+        self.reads.insert(key, read);
+    }
+
+    pub(crate) fn silence(&mut self) {
+        self.playing = None;
+        self.watching = None;
+        self.listening = None;
+    }
+
+    pub(crate) fn play_sound(&mut self, file: &Attachment, cx: &mut Context<Self>) {
+        let Some(blobs) = self.chunks(file) else {
+            return;
+        };
+        let ask = cx.host().ask::<SoundPlay>(SaveFile {
+            name: file.name.clone(),
+            blobs,
+        });
+        let key = key_of(file);
+        let played = key.clone();
+        let asked = cx.land(ask, move |files, answer, cx| {
+            files.playing = None;
+            if let Err(refusal) = answer {
+                files.sound_refused = Some((played, design::sentence(&refusal)));
+            }
+            cx.notify();
+        });
+        self.silence();
+        self.sound_refused = None;
+        self.playing = Some(Playing { key, _asked: asked });
+        cx.notify();
+    }
+
+    pub(crate) fn stop_sound(&mut self, cx: &mut Context<Self>) {
+        self.playing = None;
+        cx.notify();
+    }
+
+    pub(crate) fn plays(&self, file: &Attachment) -> bool {
+        let key = key_of(file);
+        (self.playing.as_ref()).is_some_and(|playing| playing.key == key)
+    }
+
+    pub(crate) fn sound_refused(&self, file: &Attachment) -> Option<&str> {
+        let (key, why) = self.sound_refused.as_ref()?;
+        (*key == key_of(file)).then_some(why.as_str())
+    }
+
+    pub(crate) fn watching_at(&self, key: &FileKey, at: Place) -> Option<&Watching> {
+        (self.watching.as_ref()).filter(|watching| watching.key == *key && watching.at == at)
+    }
+
+    /// The still of a video that nobody plays there and that was not refused.
+    pub(crate) fn poster(&self, file: &Attachment, at: Place) -> Option<Watching> {
+        let refused = self.watch_refused.contains_key(&key_of(file));
+        let stands = self.plays_video(file) && !refused;
+        stands.then(|| self.unwatched(file, at)).flatten()
+    }
+
+    fn unwatched(&self, file: &Attachment, at: Place) -> Option<Watching> {
+        Some(Watching {
+            key: key_of(file),
+            file: self.streamed(file)?,
+            paused: true,
+            at,
+        })
+    }
+
+    fn streamed(&self, file: &Attachment) -> Option<VideoFile> {
+        let blobs = self.chunks(file)?;
+        Some(VideoFile {
+            name: file.name.clone(),
+            lengths: files_contract::chunk_lengths(file.size, blobs.len()),
+            blobs,
+        })
+    }
+
+    pub(crate) fn watch_video(&mut self, file: &Attachment, at: Place, cx: &mut Context<Self>) {
+        let Some(unwatched) = self.unwatched(file, at) else {
+            return;
+        };
+        self.silence();
+        self.watch_refused.remove(&unwatched.key);
+        self.watching = Some(Watching {
+            paused: false,
+            ..unwatched
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn pause_or_resume_video(&mut self, cx: &mut Context<Self>) {
+        if let Some(watching) = self.watching.as_mut() {
+            watching.paused = !watching.paused;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn stop_video(&mut self, cx: &mut Context<Self>) {
+        self.watching = None;
+        cx.notify();
+    }
+
+    pub(crate) fn watches_in_the_gallery(&self) -> bool {
+        (self.watching.as_ref()).is_some_and(|watching| watching.at == Place::Gallery)
+    }
+
+    pub(crate) fn video_state(
+        &mut self,
+        key: &FileKey,
+        at: Place,
+        state: &MediaState,
+        cx: &mut Context<Self>,
+    ) {
+        let watched_here = self.watching_at(key, at).is_some();
+        let refused = match &state.status {
+            MediaStatus::Starting | MediaStatus::Live => return,
+            MediaStatus::Gone => None,
+            MediaStatus::Unsupported => Some(words::VIDEO_UNSUPPORTED.to_owned()),
+            MediaStatus::Failed
+            | MediaStatus::Denied
+            | MediaStatus::Busy
+            | MediaStatus::NoDevice => Some(match state.detail.is_empty() {
+                true => words::VIDEO_FAILED.to_owned(),
+                false => state.detail.clone(),
+            }),
+        };
+        match refused {
+            Some(sentence) => {
+                self.watch_refused.insert(key.clone(), sentence);
+            }
+            None if watched_here => {
+                self.watch_refused.remove(key);
+            }
+            None => return,
+        }
+        if watched_here {
+            self.watching = None;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn listened(&self, file: &Attachment) -> Option<(bool, Heard)> {
+        let key = key_of(file);
+        (self.listening.as_ref())
+            .filter(|listening| listening.key == key)
+            .map(|listening| (listening.paused, listening.heard))
+    }
+
+    pub(crate) fn listen(&mut self, file: &Attachment, cx: &mut Context<Self>) {
+        let key = key_of(file);
+        let listening = self.listening.as_mut();
+        if let Some(listening) = listening.filter(|listening| listening.key == key) {
+            listening.paused = !listening.paused;
+            if let (false, Heard::Held(at)) = (listening.paused, listening.heard) {
+                listening.heard = Heard::Going(at);
+            }
+            return cx.notify();
+        }
+        let Some(file) = self.streamed(file) else {
+            return;
+        };
+        self.silence();
+        self.sound_refused = None;
+        self.listening = Some(Listening {
+            key,
+            file,
+            paused: false,
+            heard: Heard::Waiting,
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn voice_told(&mut self, key: &FileKey, state: &MediaState, cx: &mut Context<Self>) {
+        let listening = self.listening.as_mut();
+        let Some(listening) = listening.filter(|listening| listening.key == *key) else {
+            return;
+        };
+        let refused = match &state.status {
+            MediaStatus::Starting => return,
+            MediaStatus::Live => {
+                listening.heard = match listening.paused {
+                    true => Heard::Held(state.at_ms),
+                    false => Heard::Going(state.at_ms),
+                };
+                return cx.notify();
+            }
+            MediaStatus::Gone => None,
+            _ => Some(match state.detail.is_empty() {
+                true => words::VOICE_FAILED.to_owned(),
+                false => state.detail.clone(),
+            }),
+        };
+        self.listening = None;
+        self.sound_refused = refused.map(|why| (key.clone(), why));
+        cx.notify();
+    }
+}

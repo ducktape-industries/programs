@@ -61,6 +61,26 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Edit policy · {name}"),
             vec![policy(id), field("write", writers(write))],
         ),
+        Op::Amend {
+            policy: id,
+            name,
+            add,
+            remove,
+        } => {
+            let title = match name {
+                Some(name) => format!("Change policy · {name}"),
+                None => "Change policy".to_owned(),
+            };
+            let parties = |parties: &[Party]| Value::List(parties.iter().map(party).collect());
+            (
+                title,
+                vec![
+                    policy(id),
+                    field("add", parties(add)),
+                    field("remove", parties(remove)),
+                ],
+            )
+        }
         Op::Retire { policy: id } => ("Remove policy".into(), vec![policy(id)]),
         Op::Switch { from, to } => (
             "Switch a policy's items".into(),

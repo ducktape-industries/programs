@@ -3,6 +3,7 @@
 use conversations_contract::Op;
 use conversations_sealed::{Readers, Sent, Words};
 use mls_view::mls_keys;
+use view::Ended;
 use view::prelude::*;
 
 use crate::words;
@@ -71,17 +72,18 @@ impl conversations_sealed::Client for Rooms {
     }
 
     async fn submit(host: &Host, op: Op) -> Sent {
-        let asked = host
+        let answer = host
             .ask::<Submit<::conversations_contract::Contract>>(op)
             .await;
-        match asked {
-            Ok(Submitted::Applied { .. }) => Sent::Taken,
-            Ok(Submitted::Refused { refusal, .. }) => Sent::Refused(refusal),
-            Ok(Submitted::InDoubt { .. }) => Sent::Unknown(Error::new(
+        match host.ended(::conversations_contract::PROGRAM, answer).await {
+            Ended::Applied(_) => Sent::Taken,
+            Ended::Refused(refusal) => Sent::Refused(refusal),
+            Ended::Unsent(error) => Sent::Unknown(error),
+            Ended::Lost => Sent::Unknown(Error::new("wrong_state", words::NO_BLOCK)),
+            Ended::Unknown => Sent::Unknown(Error::new(
                 view::methods::refusal::NODE_FAILED,
                 "no answer came back",
             )),
-            Err(fault) => Sent::Unknown(fault),
         }
     }
 
@@ -98,3 +100,101 @@ impl conversations_sealed::Client for Rooms {
 pub(crate) type Mls = conversations_sealed::Sealed<Rooms>;
 pub(crate) type Held = mls_view::Held<Mls>;
 pub(crate) type Slot = mls_view::Slot<Mls>;
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use conversations_sealed::Client;
+    use serde::{Deserialize, Serialize};
+    use view::testing::TestAppContext;
+
+    use super::*;
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Sender {}
+
+    impl View for Sender {
+        const NAME: &'static str = "Sender";
+        const CAPABILITIES: &'static [Capability] =
+            &[Capability::Chain, Capability::Program, Capability::Op];
+    }
+
+    impl Render for Sender {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    fn carried(outcome: Outcome) -> Located {
+        Located {
+            tx: Tx {
+                receipt: Some(Receipt {
+                    program: ::conversations_contract::PROGRAM.into(),
+                    outcome,
+                    events: Vec::new(),
+                    nested: Vec::new(),
+                }),
+                ..Tx::default()
+            },
+            ..Located::default()
+        }
+    }
+
+    fn sent_in_doubt(found: Option<Located>) -> String {
+        let mut cx = TestAppContext::new();
+        let _ = cx.host().stream::<ChainHeads>();
+        let _ = cx.host().stream::<NamedChanges>();
+        cx.host().handle::<ChainTx>(|_| Ok(None));
+        cx.host()
+            .handle::<Submit<::conversations_contract::Contract>>(|_| {
+                Ok(Submitted::InDoubt {
+                    frame: [3; 32],
+                    until: 9,
+                })
+            });
+        let sender = cx.open::<Sender>();
+        let told = Rc::new(RefCell::new(None));
+        let heard = told.clone();
+        cx.update(&sender, |_, _, cx| {
+            let host = cx.host();
+            cx.spawn(async move |_, _| {
+                let op = Op::PublishKeyPackages {
+                    program: chat_contract::PROGRAM.into(),
+                    key_packages: Vec::new(),
+                    last_resort: None,
+                };
+                let sent = match Rooms::submit(&host, op).await {
+                    Sent::Taken => "taken".to_owned(),
+                    Sent::Refused(refusal) => format!("refused: {}", refusal.message),
+                    Sent::Unknown(error) => format!("unknown: {}", error.message),
+                };
+                heard.replace(Some(sent));
+            })
+            .detach();
+        });
+        cx.run_until_parked();
+        assert_eq!(*told.borrow(), None, "a block may yet carry it");
+        cx.host().handle::<ChainTx>(move |_| Ok(found.clone()));
+        let head = Head {
+            height: 10,
+            ..Head::default()
+        };
+        cx.host().stream::<ChainHeads>().send(head);
+        cx.run_until_parked();
+        told.take().expect("how it ended is told")
+    }
+
+    #[test]
+    fn a_sealed_op_in_doubt_ends_as_the_block_that_carried_it_says() {
+        let applied = Outcome::Applied { output: Vec::new() };
+        let refusal = Error::new("wrong_state", "the room is archived");
+        assert_eq!(sent_in_doubt(Some(carried(applied))), "taken");
+        assert_eq!(
+            sent_in_doubt(Some(carried(Outcome::Rejected(refusal)))),
+            "refused: the room is archived"
+        );
+        assert_eq!(sent_in_doubt(None), format!("unknown: {}", words::NO_BLOCK));
+    }
+}

@@ -18,7 +18,7 @@ fn scope(chat: &Chat, count: Option<usize>) -> Scope<'_> {
         me: chat.my_account(),
         names: Some(chat.names()),
         count,
-        now: chat.widgets.now,
+        now: chat.block_time,
         room: chat.room.as_ref().map(|room| room.id.as_str()),
     }
 }

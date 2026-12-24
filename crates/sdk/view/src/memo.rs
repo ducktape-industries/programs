@@ -1,6 +1,5 @@
-//! Subtrees lowered once and kept while what they read stays the same:
-//! [`memo`] for any element, [`AnyView::cached`](crate::AnyView::cached) for
-//! a child entity that did not notify.
+//! Subtrees lowered once and kept while what they read stays the same: [`memo`] for any element, and
+//! every child entity that did not notify.
 use std::any::Any;
 use std::collections::HashMap;
 
@@ -24,7 +23,39 @@ pub struct Memo {
     pub(crate) id: MemoId,
     pub(crate) deps: Box<dyn Any>,
     pub(crate) same: fn(&dyn Any, &dyn Any) -> bool,
+    pub(crate) by_deps: Vec<u64>,
     pub(crate) build: Build,
+}
+
+impl Memo {
+    /// Its deps hold what `build` takes of `entity`, so `entity` notifying for something else leaves
+    /// it: a row that shows one file of the many an entity holds. What else `build` reads counts.
+    pub fn by_deps_of<T>(mut self, entity: &crate::Entity<T>) -> Self {
+        self.by_deps.push(entity.id);
+        self
+    }
+}
+
+/// Why a frame lowered a subtree anew.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Why {
+    New,
+    Deps,
+    Moved(&'static str),
+    Rows,
+    Routes,
+}
+
+impl std::fmt::Display for Why {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::New => f.write_str("new"),
+            Self::Deps => f.write_str("its deps moved"),
+            Self::Moved(entity) => write!(f, "{entity} moved"),
+            Self::Rows => f.write_str("its list's rows moved"),
+            Self::Routes => f.write_str("its routes are gone"),
+        }
+    }
 }
 
 // `build`'s element, kept under `id` among its siblings while `deps`
@@ -41,6 +72,7 @@ pub fn memo<D: PartialEq + 'static, E: IntoElement>(
         id: MemoId::Named(crate::element::wire_id(id.into())),
         deps: Box::new(deps),
         same: same::<D>,
+        by_deps: Vec::new(),
         build: Box::new(move |window, app| build(window, app).into_any_element()),
     }
 }
@@ -101,6 +133,11 @@ pub(crate) struct Entry {
     pub reads: Vec<Read>,
 }
 
+pub(crate) struct Lowered {
+    pub render: u64,
+    pub seen: u64,
+}
+
 pub(crate) struct Hit {
     pub path: Vec<wire::ElementIdWire>,
     pub id: MemoId,
@@ -111,13 +148,18 @@ pub(crate) struct Hit {
 pub(crate) struct Cache {
     pub entries: HashMap<Key, Entry>,
     pub frame: u64,
-    // Each entity's count of notifies, its own and those of every entity
-    // drawn inside it, and the entity each was last drawn inside: what a
-    // cached view is kept by.
+    // Each entity's count of its own notifies, what a subtree that read it
+    // is kept by.
+    pub notifies: HashMap<u64, u64>,
+    // The same with those of every entity drawn inside it, and the entity
+    // each was last drawn inside: what a child entity is kept by.
     pub versions: HashMap<u64, u64>,
     pub parents: HashMap<u64, u64>,
+    // The render each subtree on screen was last lowered in, and the last
+    // frame that drew it, kept while `entries` are forgotten.
+    pub lowered: HashMap<Key, Lowered>,
     // The memos the frame lowered anew, in the order it reached them.
-    pub anew: Vec<MemoId>,
+    pub anew: Vec<(MemoId, Why)>,
     // The memos the frame kept, standing in its tree as their shells.
     pub hits: Vec<Hit>,
     // The memos the frame kept, in the order it reached them, after its hits are placed.
@@ -137,6 +179,30 @@ impl Cache {
     pub fn end_frame(&mut self) {
         let frame = self.frame;
         self.entries.retain(|_, entry| entry.seen == frame);
+        self.lowered.retain(|_, lowered| lowered.seen == frame);
+    }
+
+    // The render `key`'s subtree was last lowered in, where it stood on
+    // screen in every frame since.
+    pub fn lowers(&mut self, key: Key, render: u64) -> Option<u64> {
+        let seen = self.frame;
+        let last = self.lowered.insert(key, Lowered { render, seen })?;
+        (last.seen + 1 >= seen).then_some(last.render)
+    }
+
+    // The frame draws what it kept under `key`, and what lies in it.
+    pub fn keeps(&mut self, key: &Key, within: &[Key]) {
+        let frame = self.frame;
+        for key in within {
+            if let Some(entry) = self.entries.get_mut(key) {
+                entry.seen = frame;
+            }
+        }
+        for key in within.iter().chain([key]) {
+            if let Some(lowered) = self.lowered.get_mut(key) {
+                lowered.seen = frame;
+            }
+        }
     }
 
     // Something any subtree may read changed: every one lowers again.
@@ -146,10 +212,11 @@ impl Cache {
 
     pub fn resized(&mut self, size: gpui::Size<gpui::Pixels>) {
         self.entries
-            .retain(|_, entry| entry.reads.iter().all(|read| read.stands(size)));
+            .retain(|_, entry| entry.reads.iter().all(|read| read.stands_at(size)));
     }
 
     pub fn notified(&mut self, entity: u64) {
+        *self.notifies.entry(entity).or_default() += 1;
         let mut at = Some(entity);
         let mut walked = 0;
         while let Some(entity) = at {
@@ -162,34 +229,48 @@ impl Cache {
         }
     }
 
+    pub fn release(&mut self, gone: &[u64]) {
+        self.notifies.retain(|entity, _| !gone.contains(entity));
+        self.versions.retain(|entity, _| !gone.contains(entity));
+        self.parents
+            .retain(|child, parent| !gone.contains(child) && !gone.contains(parent));
+    }
+
+    pub fn notifies(&self, entity: u64) -> u64 {
+        self.notifies.get(&entity).copied().unwrap_or_default()
+    }
+
     pub fn version(&self, entity: u64) -> u64 {
         self.versions.get(&entity).copied().unwrap_or_default()
     }
 }
 
-fn without_picture(node: &mut wire::Node) {
+// What crosses to the host once is not kept: a picture's bytes, and what a list was told to do.
+fn without_sent(node: &mut wire::Node) {
     match node {
         wire::Node::Svg {
             source: wire::SvgSource::Data { bytes, .. },
             ..
         } => *bytes = None,
         wire::Node::Image { data, .. } => *data = None,
+        wire::Node::List { commands, .. } => commands.clear(),
+        wire::Node::UniformList { scroll_request, .. } => *scroll_request = None,
         _ => {}
     }
 }
 
-pub(crate) fn without_pictures(node: &mut wire::Node) {
-    node.for_each_mut(&mut without_picture);
+pub(crate) fn sent_whole(node: &mut wire::Node) {
+    node.for_each_mut(&mut without_sent);
 }
 
-pub(crate) fn without_sent_pictures(kept: &mut wire::Node, sent: &mut [wire::Patch]) {
+pub(crate) fn sent(kept: &mut wire::Node, sent: &mut [wire::Patch]) {
     for patch in sent {
         match patch {
             wire::Patch::Replace { node, .. } | wire::Patch::Insert { node, .. } => {
-                without_pictures(node)
+                sent_whole(node)
             }
             wire::Patch::Props { path, .. } => {
-                without_picture(at_mut(kept, path).expect("a node just sent"))
+                without_sent(at_mut(kept, path).expect("a node just sent"))
             }
             wire::Patch::Remove { .. } | wire::Patch::Move { .. } => {}
         }
@@ -217,7 +298,7 @@ pub(crate) fn shell(node: &mut wire::Node) -> wire::Node {
             shell
         }
     };
-    without_pictures(&mut shell);
+    sent_whole(&mut shell);
     shell
 }
 
@@ -304,11 +385,52 @@ fn found(
     found
 }
 
+// A quiet field draws nothing for what is typed in it: the host holds those words already, so a
+// kept field that shows an older revision of the same document is no part drawn too late.
+fn take_what_was_typed(kept: &mut wire::Node, now: &wire::Node) {
+    if let (
+        wire::Node::Field {
+            value,
+            cursor,
+            generation,
+            revision,
+            tokens,
+            marks,
+            conceal,
+            ..
+        },
+        wire::Node::Field {
+            value: typed,
+            cursor: typed_cursor,
+            generation: typed_in,
+            revision: typed_at,
+            tokens: typed_tokens,
+            marks: typed_marks,
+            conceal: typed_conceal,
+            ..
+        },
+    ) = (&mut *kept, now)
+        && generation == typed_in
+        && *revision < *typed_at
+    {
+        value.clone_from(typed);
+        *cursor = *typed_cursor;
+        *revision = *typed_at;
+        tokens.clone_from(typed_tokens);
+        marks.clone_from(typed_marks);
+        conceal.clone_from(typed_conceal);
+    }
+    for (kept, now) in kept.children_mut().iter_mut().zip(now.children()) {
+        take_what_was_typed(kept, now);
+    }
+}
+
 fn check(hit: &Hit, kept: &wire::Node) {
     let Some(now) = &hit.check else {
         return;
     };
     let (mut was, mut now) = (kept.clone(), now.clone());
+    take_what_was_typed(&mut was, &now);
     let patches = wire::diff(&mut was, &mut now);
     assert!(
         patches.is_empty(),

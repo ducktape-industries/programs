@@ -40,8 +40,8 @@ impl Conversation {
             self.noted.asked_at = self.noted.given;
             self.noted.asked.clear();
         }
-        let messages: BTreeSet<String> = (self.panes().into_iter())
-            .flat_map(|pane| self.shown(pane))
+        let messages: BTreeSet<String> = (self.on_screen().iter())
+            .flat_map(|shown| shown.rows())
             .map(|row| row.message_id.clone())
             .filter(|id| !self.noted.asked.contains(id))
             .collect();

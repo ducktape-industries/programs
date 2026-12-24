@@ -203,7 +203,7 @@ fn a_network_with_no_owners_named_says_who_names_them() {
 }
 
 #[test]
-fn leaving_the_seat_or_cancelling_drops_the_pending_upload() {
+fn another_network_or_cancelling_drops_the_pending_upload() {
     for leave in [true, false] {
         let mut cx = opened(true, true);
         let host = cx.host();
@@ -212,7 +212,10 @@ fn leaving_the_seat_or_cancelling_drops_the_pending_upload() {
         cx.run_until_parked();
         assert!(put.subscribed());
         if leave {
-            host.stream::<HostSession>().send(Session::default());
+            host.stream::<HostSession>().send(Session {
+                chain_id: "other#87654321".into(),
+                ..Session::default()
+            });
         } else {
             cx.simulate_click("cancel");
         }
@@ -221,6 +224,28 @@ fn leaving_the_seat_or_cancelling_drops_the_pending_upload() {
         assert!(host.requests::<Submit<Profile>>().is_empty());
         assert_eq!(cx.find("change").is_some(), !leave);
     }
+}
+
+#[test]
+fn an_upload_goes_on_while_its_account_is_not_told() {
+    let mut cx = opened(true, true);
+    let host = cx.host();
+    let put = host.stream::<OpPut>();
+    cx.simulate_click("change");
+    cx.run_until_parked();
+    for account in [None, Some(1)] {
+        host.stream::<HostSession>().send(Session {
+            connected: true,
+            chain_id: "lab#12345678".into(),
+            account,
+            ..Session::default()
+        });
+        cx.run_until_parked();
+    }
+    assert!(put.subscribed());
+    put.send(Putting::Held(vec![[8; 32]]));
+    cx.run_until_parked();
+    assert_eq!(host.requests::<Submit<Profile>>().len(), 1);
 }
 
 #[test]
@@ -239,4 +264,43 @@ fn a_refused_write_never_claims_the_program_took_custody() {
     cx.run_until_parked();
     assert!(cx.find("change").is_none());
     assert!(cx.find("remove").is_none());
+}
+
+#[test]
+fn a_save_in_doubt_is_under_way_until_a_block_tells() {
+    let mut cx = opened(true, true);
+    let host = cx.host();
+    let heads = host.stream::<ChainHeads>();
+    let _wrote = host.stream::<NamedChanges>();
+    host.handle::<ChainTx>(|_| Ok(None));
+    host.handle::<Submit<Profile>>(|_| {
+        Ok(Submitted::InDoubt {
+            frame: [7; 32],
+            until: 5,
+        })
+    });
+    cx.simulate_click("remove");
+    cx.run_until_parked();
+    assert!(cx.has_text("Saving"), "{:?}", cx.texts());
+    assert!(cx.find("remove").is_none());
+    heads.send(Head {
+        height: 6,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    assert!(!cx.has_text("Saving"), "{:?}", cx.texts());
+    assert!(cx.find("remove").is_some());
+}
+
+#[test]
+fn a_session_the_host_refuses_leaves_a_save_under_way() {
+    let mut cx = opened(true, true);
+    let host = cx.host();
+    host.never::<Submit<Profile>>();
+    cx.simulate_click("remove");
+    cx.run_until_parked();
+    host.stream::<HostSession>()
+        .refuse("lost", "the host went away");
+    cx.run_until_parked();
+    assert!(cx.has_text("Saving"), "{:?}", cx.texts());
 }

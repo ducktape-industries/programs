@@ -1,164 +1,139 @@
 //! What Members shows of the ownership program, for both trees: the policies an account or a
 //! group owns, a group's manager and members, and one policy's page, each listing read a page at
 //! a time as far as Show more reaches.
-use ownership_contract::{PageRequest, Party, Policy, PolicyId};
+use ownership_contract::{Group, PageRequest, Party, Policy, PolicyId, ask};
 use policy_view::page::{self, PolicyPage};
 use view::accounts::Names;
 use view::design::{self, Kind, Ladder, Nav, space};
-use view::host::Error;
 use view::prelude::*;
-use view::{Div, Paged, Stateful};
+use view::{Div, Paged, Reading, Stateful};
 
 use crate::{Members, Page, name_or_number, spoken, words};
 
-// The ownership reads of the page on top, made again whenever another page comes on top.
-#[derive(Default)]
-pub(crate) struct Owned {
-    shown: Option<Page>,
-    policies: Option<Paged<Policy, Members>>,
-    group: Reread<Option<ownership_contract::Group>>,
-    members: Option<Paged<u64, Members>>,
-    policy: PolicyPage<Members>,
+pub(crate) struct Policies {
+    listed: Paged<Policy, Policies>,
 }
 
-fn policy_page(view: &mut Members) -> &mut PolicyPage<Members> {
-    &mut view.owned.policy
+fn listed(policies: &mut Policies) -> Option<&mut Paged<Policy, Policies>> {
+    Some(&mut policies.listed)
 }
 
-impl Members {
-    pub(crate) fn show_owned(&mut self, cx: &mut Context<Self>) {
-        let top = *self.pages.top();
-        if self.owned.shown == Some(top) {
-            return;
-        }
-        self.owned = Owned {
-            shown: Some(top),
-            ..Owned::default()
-        };
-        match top {
-            Page::Roster => {}
-            Page::Member(number) => {
-                self.owned.policies = Some(owned_policies(Party::Account(number), cx));
-            }
-            Page::Group(group) => {
-                self.owned.policies = Some(owned_policies(Party::Group(group), cx));
-                self.owned.members = Some(group_members(group, cx));
-                self.read_group(group, cx);
-            }
-            Page::Policy(id) => page::open(self, policy_page, page::Shows::Policy(id), cx),
-        }
+impl Policies {
+    pub(crate) fn of(owner: Party, cx: &mut App) -> Entity<Self> {
+        cx.new(|cx| Self {
+            listed: Paged::new(
+                move |reading, after| {
+                    let reply = reading.host().query(ask::Policies {
+                        owner: owner.clone(),
+                        page: PageRequest { after, limit: None },
+                    });
+                    async move { reply.await.map(|page| (page.items, page.next)) }
+                },
+                listed,
+                cx,
+            ),
+        })
     }
 
-    fn read_group(&mut self, group: u64, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.owned.group,
-            |_, reading| read_group(reading.host(), group),
-            move |view, cx| view.read_group(group, cx),
+    pub(crate) fn ask(&mut self, cx: &mut Context<Self>) {
+        self.listed.reread(cx);
+    }
+
+    pub(crate) fn rest(&mut self) {
+        self.listed.rest();
+    }
+}
+
+pub(crate) struct OpenGroup {
+    id: u64,
+    group: Reread<Option<Group>>,
+    members: Paged<u64, OpenGroup>,
+    policies: Entity<Policies>,
+}
+
+fn members(group: &mut OpenGroup) -> Option<&mut Paged<u64, OpenGroup>> {
+    Some(&mut group.members)
+}
+
+impl OpenGroup {
+    fn open(id: u64, cx: &mut Context<Self>) -> Self {
+        let ask_members = move |reading: &Reading, after| {
+            let reply = reading.host().query(ask::Members {
+                group: id,
+                page: PageRequest { after, limit: None },
+            });
+            async move { reply.await.map(|page| (page.items, page.next)) }
+        };
+        let mut open = Self {
+            id,
+            group: Reread::default(),
+            members: Paged::new(ask_members, members, cx),
+            policies: Policies::of(Party::Group(id), cx),
+        };
+        cx.stand(
+            &mut open,
+            |open| &mut open.group,
+            ask::Group { id },
+            |group| group,
+            |_, _| {},
         );
-    }
-
-    pub(crate) fn open_page(&mut self, page: Page, cx: &mut Context<Self>) {
-        if *self.pages.top() == page {
-            return;
-        }
-        self.pages.push(page);
-        self.moved(cx);
+        open
     }
 }
 
-fn owned_policies(owner: Party, cx: &mut Context<Members>) -> Paged<Policy, Members> {
-    Paged::new(
-        move |reading, after| {
-            let reply = reading.host().query(ownership_contract::ask::Policies {
-                owner: owner.clone(),
-                page: PageRequest { after, limit: None },
-            });
-            async move { reply.await.map(|page| (page.items, page.next)) }
-        },
-        owned_policies_slot,
-        cx,
-    )
+// The page of the ownership program on top, made anew as it comes on top.
+#[derive(Default)]
+pub(crate) enum Owned {
+    #[default]
+    Nothing,
+    Group(Entity<OpenGroup>),
+    Policy(PolicyId, Entity<PolicyPage>),
 }
 
-fn owned_policies_slot(view: &mut Members) -> Option<&mut Paged<Policy, Members>> {
-    view.owned.policies.as_mut()
-}
-
-fn group_members(group: u64, cx: &mut Context<Members>) -> Paged<u64, Members> {
-    Paged::new(
-        move |reading, after| {
-            let reply = reading.host().query(ownership_contract::ask::Members {
-                group,
-                page: PageRequest { after, limit: None },
-            });
-            async move { reply.await.map(|page| (page.items, page.next)) }
-        },
-        group_members_slot,
-        cx,
-    )
-}
-
-fn group_members_slot(view: &mut Members) -> Option<&mut Paged<u64, Members>> {
-    view.owned.members.as_mut()
-}
-
-async fn read_group(host: Host, id: u64) -> Result<Option<ownership_contract::Group>, Error> {
-    host.query(ownership_contract::ask::Group { id }).await
-}
-
-// A listing as far as it is read: its rows, whether it goes on, and what stands in their place.
-struct Listing<T> {
-    rows: Vec<T>,
-    goes_on: bool,
-    instead: Option<String>,
-    reading: bool,
-}
-
-fn listing<T: Clone>(paged: &Option<Paged<T, Members>>, reading: &'static str) -> Listing<T> {
-    let Some(paged) = paged else {
-        return Listing {
-            rows: Vec::new(),
-            goes_on: false,
-            instead: Some(reading.to_owned()),
-            reading: true,
-        };
-    };
-    let (instead, reads) = match (paged.failed(), paged.is_loading()) {
-        (Some(refusal), _) => (Some(design::sentence(refusal)), false),
-        (None, true) => (Some(reading.to_owned()), true),
-        (None, false) => (None, false),
-    };
-    Listing {
-        rows: paged.rows().to_vec(),
-        goes_on: paged.goes_on(),
-        instead,
-        reading: reads,
-    }
-}
-
-impl<T> Listing<T> {
-    fn count(&self) -> String {
-        match self.goes_on {
-            true => format!("{}+", self.rows.len()),
-            false => self.rows.len().to_string(),
+impl Owned {
+    pub(crate) fn open(top: Page, cx: &mut App) -> Self {
+        match top {
+            Page::Roster | Page::Member(_) => Owned::Nothing,
+            Page::Group(id) => Owned::Group(cx.new(|cx| OpenGroup::open(id, cx))),
+            Page::Policy(id) => Owned::Policy(id, PolicyPage::open(page::Shows::Policy(id), cx)),
         }
     }
 }
 
-pub(crate) fn more<T: PartialEq + 'static>(
+// What stands in place of a listing's rows while none is held.
+fn instead<T: 'static, V: 'static>(
+    id: &'static str,
+    listing: &Paged<T, V>,
+    is_reading: &'static str,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    match listing.failed() {
+        Some(refusal) => Some(quiet(id, design::sentence(refusal), theme)),
+        None => listing.is_loading().then(|| reading(id, is_reading, theme)),
+    }
+}
+
+fn count<T: 'static, V: 'static>(listing: &Paged<T, V>) -> String {
+    let more = if listing.goes_on() { "+" } else { "" };
+    format!("{}{more}", listing.rows().len())
+}
+
+pub(crate) fn more<V: 'static, T: PartialEq + 'static>(
     id: &'static str,
     goes_on: bool,
-    slot: fn(&mut Members) -> Option<&mut Paged<T, Members>>,
-    cx: &mut Context<Members>,
+    listing: &Entity<V>,
+    slot: fn(&mut V) -> Option<&mut Paged<T, V>>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<AnyElement> {
-    let press = cx.listener(move |view: &mut Members, _: &ClickEvent, _, cx| {
-        if let Some(paged) = slot(view) {
-            paged.more(cx);
-        }
-    });
+    let listing = listing.clone();
+    let press = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+        listing.update(cx, |view, cx| {
+            if let Some(paged) = slot(view) {
+                paged.more(cx);
+            }
+        });
+    };
     goes_on.then(|| more_button(id, press, ladder, theme))
 }
 
@@ -198,21 +173,17 @@ fn reading(id: &'static str, text: impl Into<SharedString>, theme: &Theme) -> An
 
 pub(crate) fn policy_rows(
     view: &Members,
+    policies: &Entity<Policies>,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> (String, Vec<AnyElement>) {
-    let listing = listing(&view.owned.policies, words::READING_POLICIES);
-    if let Some(instead) = &listing.instead {
-        return (
-            String::new(),
-            vec![match listing.reading {
-                true => reading("members-policies-reading", instead.clone(), theme),
-                false => quiet("members-policies-reading", instead.clone(), theme),
-            }],
-        );
+    let read = policies.get();
+    let id = "members-policies-reading";
+    if let Some(instead) = instead(id, &read.listed, words::READING_POLICIES, theme) {
+        return (String::new(), vec![instead]);
     }
-    if listing.rows.is_empty() {
+    if read.listed.rows().is_empty() {
         return (
             "0".to_owned(),
             vec![quiet("members-no-policies", words::NO_POLICIES, theme)],
@@ -220,20 +191,19 @@ pub(crate) fn policy_rows(
     }
     let names = view.names();
     let reader = view.me.map(Party::Account);
-    let mut rows: Vec<AnyElement> = listing
-        .rows
-        .iter()
+    let owned = read.listed.rows().iter();
+    let mut rows: Vec<AnyElement> = owned
         .map(|policy| policy_row(policy, names, reader.as_ref(), cx, ladder, theme))
         .collect();
     rows.extend(more(
         "members-policies-more",
-        listing.goes_on,
-        owned_policies_slot,
-        cx,
+        read.listed.goes_on(),
+        policies,
+        listed,
         ladder,
         theme,
     ));
-    (listing.count(), rows)
+    (count(&read.listed), rows)
 }
 
 fn policy_row(
@@ -293,11 +263,12 @@ fn section(
 
 pub(crate) fn policies(
     view: &Members,
+    policies: &Entity<Policies>,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    let (count, rows) = policy_rows(view, cx, ladder, theme);
+    let (count, rows) = policy_rows(view, policies, cx, ladder, theme);
     section(
         "members-policies",
         words::POLICIES,
@@ -321,30 +292,31 @@ fn body(id: &'static str) -> Stateful<Div> {
 
 pub(crate) fn group_page(
     view: &Members,
-    group: u64,
+    open: &Entity<OpenGroup>,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     let back = cx.listener(|view, _: &ClickEvent, _, cx| view.step_back(cx));
-    let found = view.owned.group.ready().cloned().flatten();
-    let title = found
-        .as_ref()
-        .map_or_else(|| words::group_title(group), |found| found.name.clone());
-    let about = match (&*view.owned.group, &found) {
-        (_, Some(found)) => manager(view, &found.manager, cx, ladder, theme),
-        (Loadable::Failed(refusal), None) => {
-            quiet("members-group-reading", design::sentence(refusal), theme)
+    let read = open.get();
+    let found = read.group.ready().and_then(Option::as_ref);
+    let title = found.map_or_else(|| words::group_title(read.id), |found| found.name.clone());
+    let about = match &*read.group {
+        Loadable::Ready(Some(found)) | Loadable::Reloading(Some(found), _) => {
+            manager(view, &found.manager, cx, ladder, theme)
         }
-        (Loadable::Ready(_) | Loadable::Reloading(..), None) => {
+        Loadable::Ready(None) | Loadable::Reloading(None, _) => {
             quiet("members-no-group", words::NO_GROUP, theme)
         }
-        (Loadable::Idle | Loadable::Loading(_), None) => {
+        Loadable::Failed(refusal) => {
+            quiet("members-group-reading", design::sentence(refusal), theme)
+        }
+        Loadable::Idle | Loadable::Loading(_) => {
             reading("members-group-reading", words::READING_GROUP, theme)
         }
     };
-    let (policies_count, policies) = policy_rows(view, cx, ladder, theme);
-    let (members_count, people) = member_rows(view, cx, ladder, theme);
+    let (policies_count, policies) = policy_rows(view, &read.policies, cx, ladder, theme);
+    let (members_count, people) = member_rows(view, open, cx, ladder, theme);
     let column = body("members-group")
         .child(about)
         .children(section(
@@ -370,7 +342,7 @@ pub(crate) fn group_page(
         ladder,
         theme,
     )
-    .caption(words::group_title(group))
+    .caption(words::group_title(read.id))
     .child(column)
     .into_any_element()
 }
@@ -414,30 +386,25 @@ fn manager(
 
 fn member_rows(
     view: &Members,
+    open: &Entity<OpenGroup>,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> (String, Vec<AnyElement>) {
-    let listing = listing(&view.owned.members, words::READING_GROUP);
-    if let Some(instead) = &listing.instead {
-        return (
-            String::new(),
-            vec![match listing.reading {
-                true => reading("members-group-members-reading", instead.clone(), theme),
-                false => quiet("members-group-members-reading", instead.clone(), theme),
-            }],
-        );
+    let read = open.get();
+    let id = "members-group-members-reading";
+    if let Some(instead) = instead(id, &read.members, words::READING_GROUP, theme) {
+        return (String::new(), vec![instead]);
     }
-    if listing.rows.is_empty() {
+    if read.members.rows().is_empty() {
         return (
             "0".to_owned(),
             vec![quiet("members-group-empty", words::NO_GROUP_MEMBERS, theme)],
         );
     }
     let names = view.names();
-    let mut rows: Vec<AnyElement> = listing
-        .rows
-        .iter()
+    let people = read.members.rows().iter();
+    let mut rows: Vec<AnyElement> = people
         .map(|&number| {
             let name = name_or_number(names, number);
             design::pressed(
@@ -464,37 +431,28 @@ fn member_rows(
         .collect();
     rows.extend(more(
         "members-group-members-more",
-        listing.goes_on,
-        group_members_slot,
-        cx,
+        read.members.goes_on(),
+        open,
+        members,
         ladder,
         theme,
     ));
-    (listing.count(), rows)
+    (count(&read.members), rows)
 }
 
 pub(crate) fn policy_page_of(
     view: &Members,
     id: PolicyId,
+    policy: &Entity<PolicyPage>,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     let back = cx.listener(|view, _: &ClickEvent, _, cx| view.step_back(cx));
-    let title = view
-        .owned
-        .policy
-        .title()
-        .unwrap_or_else(|| words::policy_title(id));
-    let column = body("members-policy").child(page::render(
-        &view.owned.policy,
-        "members-policy",
-        &view.chain,
-        policy_page,
-        cx,
-        ladder,
-        theme,
-    ));
+    let title = policy.get().title();
+    let title = title.unwrap_or_else(|| words::policy_title(id));
+    let shown = page::render(policy, "members-policy", &view.chain, ladder, theme);
+    let column = body("members-policy").child(shown);
     design::page(
         "members-policy-page",
         title,

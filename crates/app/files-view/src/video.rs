@@ -8,10 +8,42 @@ use view::wire::NodeKind;
 
 use crate::{Files, words};
 
-/// The video playing on the file's page, by its content.
-pub(crate) struct Watching {
-    pub(crate) content: BlobId,
-    pub(crate) paused: bool,
+struct Watching {
+    content: BlobId,
+    paused: bool,
+}
+
+/// The video of a file's page, each by its content: the one playing and the one the host refused.
+#[derive(Default)]
+pub(crate) struct Video {
+    pub(crate) is_drawn_here: bool,
+    watching: Option<Watching>,
+    refused: Option<(BlobId, String)>,
+}
+
+impl Video {
+    pub(crate) fn paused(&self, content: BlobId) -> Option<bool> {
+        let watching = self.watching.as_ref()?;
+        (watching.content == content).then_some(watching.paused)
+    }
+
+    pub(crate) fn refusal(&self, content: BlobId) -> Option<String> {
+        let (refused, sentence) = self.refused.as_ref()?;
+        (*refused == content).then(|| sentence.clone())
+    }
+
+    fn press(&mut self, content: BlobId) {
+        let paused = self.paused(content).is_some_and(|paused| !paused);
+        let _ = (self.refused).take_if(|(refused, _)| *refused == content);
+        self.watching = Some(Watching { content, paused });
+    }
+
+    fn end(&mut self, content: BlobId, refused: Option<String>) {
+        let _ = (self.watching).take_if(|watching| watching.content == content);
+        if let Some(sentence) = refused {
+            self.refused = Some((content, sentence));
+        }
+    }
 }
 
 impl Files {
@@ -20,7 +52,7 @@ impl Files {
         cx.spawn(async move |this, cx| {
             let hosted = hosted.await;
             let _ = this.update(cx, |view, cx| {
-                view.host_draws_videos = hosted
+                view.video.is_drawn_here = hosted
                     .as_ref()
                     .is_some_and(|hosted| hosted.draws(NodeKind::Video));
                 let shows = Shows::of(hosted.as_ref());
@@ -35,14 +67,7 @@ impl Files {
     }
 
     pub(crate) fn press_video(&mut self, content: BlobId, cx: &mut Context<Self>) {
-        let pressed_again =
-            (self.watching.as_ref()).is_some_and(|watching| watching.content == content);
-        let paused = match &self.watching {
-            Some(watching) if pressed_again => !watching.paused,
-            _ => false,
-        };
-        let _ = (self.watch_refused).take_if(|(refused, _)| *refused == content);
-        self.watching = Some(Watching { content, paused });
+        self.video.press(content);
         cx.notify();
     }
 
@@ -64,14 +89,7 @@ impl Files {
                 false => state.detail.clone(),
             }),
         };
-        let watched_here =
-            (self.watching.as_ref()).is_some_and(|watching| watching.content == content);
-        if watched_here {
-            self.watching = None;
-        }
-        if let Some(sentence) = refused {
-            self.watch_refused = Some((content, sentence));
-        }
+        self.video.end(content, refused);
         cx.notify();
     }
 }

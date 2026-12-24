@@ -1,12 +1,13 @@
-//! Desktop conversation: status, waiting input and timeline beside the selected detail.
-use view::FontWeight;
+//! Desktop conversation: status, waiting input and timeline beside the selected detail, each of
+//! which draws apart.
 use view::design::Ladder;
 use view::design::{space, text};
 use view::prelude::*;
+use view::{Div, FontWeight, Stateful};
 
 use super::{
     back, caption, closed_badge, current_badge, meter, no_node, opened, panel, state_badge,
-    thread_gone, timeline, toggler, waiting,
+    thread_to_come, timeline, toggler,
 };
 use crate::read::Transcript;
 use crate::waits::armed_words;
@@ -16,53 +17,52 @@ use crate::words::{
 };
 use crate::{Agents, Arm};
 
-pub(super) fn render(
+const SCREEN: &str = "thread-shown";
+
+pub(super) fn render(id: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let (theme, ladder) = (*theme, *ladder);
+    let screen = cx.part(SCREEN, move |view, _, cx| {
+        drawn(view, id, cx, &theme, &ladder)
+    });
+    screen.into_any_element()
+}
+
+fn drawn(
     view: &Agents,
     id: u64,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
-    let shown = view.transcript.ready().and_then(Option::as_ref);
-    let label = match shown {
-        Some(shown) => view.agent_name(shown.thread.agent),
-        None => "Agents".to_owned(),
-    };
+) -> Stateful<Div> {
+    let agent = view.transcript().map(|shown| shown.thread.agent);
+    let label = agent.map_or_else(|| "Agents".to_owned(), |agent| view.agent_name(agent));
     let back = back("thread-back", label, cx, theme, ladder);
-    let body = match (
-        waiting("thread", &view.transcript, cx, theme, ladder),
-        shown,
-    ) {
-        (Some(waiting), _) => waiting,
-        (None, None) => thread_gone(id, theme, ladder).into_any_element(),
-        (None, Some(shown)) => {
-            let transcript = thread(view, shown, cx, theme, ladder);
-            let detail = super::payload::body(view, cx, theme, ladder).or_else(|| {
-                opened(view, crate::context::OPEN, false)
-                    .then(|| super::context::panel(view, cx, theme, ladder))
-            });
-            div()
-                .flex_1()
-                .min_h_0()
-                .min_w_0()
-                .flex()
-                .gap(space::BLOCK)
-                .child(transcript)
-                .children(detail.map(|detail| {
-                    div()
-                        .id("payload-panel")
-                        .flex_1()
-                        .max_w(rems(24.))
-                        .min_w_0()
-                        .overflow_y_scroll()
-                        .border_l_1()
-                        .border_color(theme.border)
-                        .child(div().p(space::LG).child(detail))
-                }))
-                .into_any_element()
-        }
-    };
+    let body = thread_to_come(view, id, cx, theme, ladder).unwrap_or_else(|| {
+        let context = opened(view, crate::context::OPEN, false);
+        let payload = super::payload::body(view, cx, theme, ladder);
+        let beside = payload.or_else(|| context.then(|| super::context::panel(cx, theme, ladder)));
+        div()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .flex()
+            .gap(space::BLOCK)
+            .child(timeline::conversation(summary, cx, theme, ladder))
+            .children(beside.map(|beside| {
+                div()
+                    .id("payload-panel")
+                    .flex_1()
+                    .max_w(rems(24.))
+                    .min_w_0()
+                    .overflow_y_scroll()
+                    .border_l_1()
+                    .border_color(theme.border)
+                    .child(div().p(space::LG).child(beside))
+            }))
+            .into_any_element()
+    });
     div()
+        .id(SCREEN)
         .flex_1()
         .min_h(px(0.))
         .flex()
@@ -70,16 +70,15 @@ pub(super) fn render(
         .gap(space::BLOCK)
         .child(div().flex().child(back))
         .child(body)
-        .into_any_element()
 }
 
-fn thread(
+fn summary(
     view: &Agents,
     shown: &Transcript,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
+) -> Div {
     let called = view.called();
     let row = &shown.thread;
     let id = row.id;
@@ -162,7 +161,7 @@ fn thread(
         );
     let reached = shown.reach();
     let serving = crate::words::serving_of(view, shown.thread.agent);
-    let summary = div()
+    div()
         .flex()
         .flex_col()
         .gap(space::BLOCK)
@@ -178,8 +177,7 @@ fn thread(
                     .child(div().font_weight(FontWeight::MEDIUM).child(problem))
             })
         }))
-        .children(held(shown, called, theme));
-    timeline::conversation(summary, view, shown, cx, theme, ladder)
+        .children(held(shown, called, theme))
 }
 
 fn strip(
@@ -220,7 +218,7 @@ fn strip(
         },
         ladder,
         theme,
-        cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.toggle_context(cx)),
+        toggler(crate::context::OPEN.into(), cx),
     )
     .kind(design::Kind::Quiet);
     let line = div()

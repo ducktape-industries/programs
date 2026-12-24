@@ -1,7 +1,6 @@
 //! Another member's pane: what the connected node hears of it (how far its vote is from the tip,
 //! the path to it, the payload each way), the vote on it, and why its disk and history aren't here.
 use view::design::{Kind, Ladder};
-use view::methods::traffic::{PeerObservation, PeerPath};
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -11,14 +10,22 @@ use crate::row::Status;
 use crate::words::{self, bytes};
 use crate::{Nodes, voting};
 
-pub(super) fn render(
+pub(super) fn render(node: Node, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
+    let (ladder, theme) = (*ladder, *theme);
+    cx.part("nodes-peer", move |view, _, cx| {
+        drawn(view, &node, &ladder, &theme, cx)
+    })
+}
+
+fn drawn(
     view: &Nodes,
     node: &Node,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
-    let cells = view.cells(node);
+    let (tip, peers) = (view.tip(), view.peers());
+    let cells = tip.cells(node);
     let signed = match (node.validator, cells.signed) {
         (false, _) => design::figure(
             "nodes-peer-signed",
@@ -49,17 +56,17 @@ pub(super) fn render(
             ladder,
             theme,
         )
-        .note(view.unheard().map_or("no vote seen", words::unheard)),
+        .note(tip.unheard().map_or("no vote seen", words::unheard)),
     };
     let path = design::figure(
         "nodes-peer-path",
         words::PATH,
-        path(view, &node.key).unwrap_or_else(|| words::NO_VALUE.to_owned()),
+        (peers.path(&node.key)).unwrap_or_else(|| words::NO_VALUE.to_owned()),
         ladder,
         theme,
     )
     .note("as this node reaches it");
-    let counts = payload(view, &node.key);
+    let counts = peers.payload(&node.key);
     let side = |id: &'static str, label: &'static str, value: Option<u64>| {
         design::figure(
             id,
@@ -86,13 +93,14 @@ pub(super) fn render(
 }
 
 pub(super) fn head(view: &Nodes, node: &Node, ladder: &Ladder, theme: &Theme) -> Div {
-    let cells = view.cells(node);
-    let this = view.is_this(node);
+    let tip = view.tip();
+    let cells = tip.cells(node);
+    let this = tip.is_this(node);
     let status = match node.validator {
         true => design::status(
             "nodes-pane-status",
             cells.status.word(),
-            parts::tone(&cells.status, view.answering()),
+            parts::tone(&cells.status, tip.answering()),
             theme,
         ),
         false => design::status(
@@ -157,41 +165,4 @@ pub(super) fn motions(
             .pt(design::space::XS)
             .children(presses),
     )
-}
-
-pub(crate) fn path(view: &Nodes, key: &[u8]) -> Option<String> {
-    let page = view.traffic.page.ready()?;
-    let row = page.peers.rows.iter().find(|row| row.status.key == key)?;
-    Some(path_words(row))
-}
-
-pub(super) fn path_words(row: &PeerObservation) -> String {
-    match (&row.paths, row.local) {
-        (_, true) => words::THIS_NODE.to_owned(),
-        (None, false) => "unknown".to_owned(),
-        (Some(paths), false) if paths.is_empty() => "not connected".to_owned(),
-        (Some(paths), false) => paths
-            .iter()
-            .map(|path| match path {
-                PeerPath::Direct => "direct",
-                PeerPath::Relayed => "relayed",
-            })
-            .collect::<Vec<_>>()
-            .join(" and "),
-    }
-}
-
-pub(super) fn payload(view: &Nodes, key: &[u8]) -> Option<(u64, u64)> {
-    let page = view.traffic.page.ready()?;
-    let every_lane_read = page.halo.next.is_none() && view.traffic.ask.halo_after.is_none();
-    if !every_lane_read {
-        return None;
-    }
-    let rows = page.halo.rows.iter().filter(|row| row.key.peer == key);
-    Some(rows.fold((0, 0), |(out, into), row| {
-        (
-            out + row.counts.bytes_sent,
-            into + row.counts.bytes_received,
-        )
-    }))
 }

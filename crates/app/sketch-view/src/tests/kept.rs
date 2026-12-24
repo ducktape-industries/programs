@@ -7,14 +7,14 @@ use view::methods::{StoreTurn, refusal};
 
 /// Board 7 as the network holds it; every other board is empty.
 #[derive(Default)]
-struct Node {
-    packets: Vec<Packet>,
+pub(super) struct Node {
+    pub(super) packets: Vec<Packet>,
     cursor: Cursor,
 }
-type Held = Rc<RefCell<Node>>;
+pub(super) type Held = Rc<RefCell<Node>>;
 
 impl Node {
-    fn answer(&self, query: Read) -> Reply {
+    pub(super) fn answer(&self, query: Read) -> Reply {
         let here = |board: u64| if board == 7 { &self.packets[..] } else { &[] };
         let boards = |items| {
             Reply::Boards(PageResponse {
@@ -79,7 +79,7 @@ fn receipt(change: u64) -> Receipt {
     }
 }
 
-fn handled(held: &Held) -> TestAppContext {
+pub(super) fn handled(held: &Held) -> TestAppContext {
     let cx = TestAppContext::new();
     cx.host()
         .handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
@@ -97,7 +97,7 @@ fn handled(held: &Held) -> TestAppContext {
     cx
 }
 
-fn seat(cx: &mut TestAppContext, account: u64) {
+pub(super) fn seat(cx: &mut TestAppContext, account: u64) {
     cx.host().stream::<HostSession>().send(Identity {
         account: Some(account),
         chain_id: "duckpond-725bcad1".into(),
@@ -106,12 +106,12 @@ fn seat(cx: &mut TestAppContext, account: u64) {
     cx.run_until_parked();
 }
 
-fn go(cx: &mut TestAppContext, route: &str) {
+pub(super) fn go(cx: &mut TestAppContext, route: &str) {
     cx.host().stream::<HostRoute>().send(route.into());
     cx.run_until_parked();
 }
 
-fn framed(cx: &mut TestAppContext) {
+pub(super) fn framed(cx: &mut TestAppContext) {
     cx.host().stream::<FrameGiven>().send(Framed {
         given: view::Given::default().to_bytes(),
         hears: true,
@@ -120,7 +120,7 @@ fn framed(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-fn on_board(held: &Held) -> TestAppContext {
+pub(super) fn on_board(held: &Held) -> TestAppContext {
     let mut cx = handled(held);
     cx.open::<Sketches>();
     go(&mut cx, "7");
@@ -129,7 +129,7 @@ fn on_board(held: &Held) -> TestAppContext {
     cx
 }
 
-fn draw(cx: &mut TestAppContext) {
+pub(super) fn draw(cx: &mut TestAppContext) {
     cx.simulate_focus("paper");
     cx.simulate_key_down("paper", "r");
     cx.simulate_mouse_down(
@@ -150,11 +150,11 @@ fn draw(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-fn sent(cx: &TestAppContext) -> Vec<sketch::Op> {
+pub(super) fn sent(cx: &TestAppContext) -> Vec<sketch::Op> {
     cx.host().requests::<Submit<sketch::Sketch>>()
 }
 
-fn request(op: &sketch::Op) -> String {
+pub(super) fn request(op: &sketch::Op) -> String {
     match op {
         sketch::Op::Create { request, .. }
         | sketch::Op::Edit { request, .. }
@@ -170,7 +170,7 @@ fn reversals(cx: &TestAppContext) -> Vec<Reversal> {
     sent(cx).into_iter().filter_map(action).collect()
 }
 
-fn says(cx: &TestAppContext, words: &str) -> bool {
+pub(super) fn says(cx: &TestAppContext, words: &str) -> bool {
     cx.texts().iter().any(|text| text.contains(words))
 }
 

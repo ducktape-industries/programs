@@ -14,10 +14,11 @@ use view::methods::HostRandom;
 use view::prelude::*;
 use view::{Running, Task};
 
-use crate::desk::ROW;
+use crate::Sidebar;
 use crate::groups::group_name;
-use crate::model::{self, OPEN, OpenItem, Rows, Writes};
-use crate::{Sidebar, Target};
+use crate::menu::Target;
+use crate::model::{OPEN, OpenItem, Rows, Writes};
+use crate::sharing::ROW;
 use notifications_contract::Filed;
 
 pub(crate) const TIDIER: &str = "desk/tidier";
@@ -339,13 +340,12 @@ struct Awaited {
 pub(crate) struct Tidy {
     pub(crate) quickchat: Running,
     pub(crate) refused: Option<(u64, String)>,
-    pub(crate) agents: Vec<harness_contract::AskableAgent>,
+    agents: Option<Vec<harness_contract::AskableAgent>>,
     pub(crate) agents_refused: Option<String>,
-    pub(crate) reading_agents: Option<Task<()>>,
+    reading_agents: Option<Task<()>>,
     asking: Option<Task<()>>,
     reading: Option<(Awaited, Task<()>)>,
     pub(crate) in_doubt: bool,
-    pub(crate) undoable: bool,
 }
 
 impl Sidebar {
@@ -374,19 +374,16 @@ impl Sidebar {
         let asked_in = self.tidying().and_then(|tidying| tidying.quickchat);
         let held = asked_in.or_else(|| self.tidied().and_then(|tidied| tidied.quickchat));
         held.is_some_and(|quickchat| {
-            let key = self
-                .rows
-                .key(quickchat_contract::PROGRAM, &quickchat.to_string());
-            self.rows.key(&filed.program, &filed.item) == key
+            let key = (self.desk.rows).key(quickchat_contract::PROGRAM, &quickchat.to_string());
+            self.desk.rows.key(&filed.program, &filed.item) == key
         })
     }
 
-    pub(crate) fn settle_undo(&mut self) {
-        let applied = self.tidied().map(|tidied| tidied.end);
-        self.tidy.undoable = match applied {
-            Some(End::Applied(undo)) => undo.stands(&self.rows),
-            _ => false,
-        };
+    pub(crate) fn undoable(&self) -> Option<Undo> {
+        match self.tidied()?.end {
+            End::Applied(undo) if undo.stands(&self.desk.rows) => Some(undo),
+            End::Applied(_) | End::Unread(_) | End::Said(_) => None,
+        }
     }
 
     pub(crate) fn agent_name(&self, agent: u64) -> String {
@@ -394,8 +391,17 @@ impl Sidebar {
         name.map_or_else(|| format!("Agent {agent}"), str::to_owned)
     }
 
+    pub(crate) fn tidiers(&self) -> &[harness_contract::AskableAgent] {
+        self.tidy.agents.as_deref().unwrap_or_default()
+    }
+
+    pub(crate) fn waits_for_its_tidiers(&self) -> bool {
+        let none_read = self.tidy.agents.is_none() & self.tidy.agents_refused.is_none();
+        self.tidy.reading_agents.is_some() | (none_read & self.whose.account().is_some())
+    }
+
     pub(crate) fn tidies(&self) -> bool {
-        (self.rows.clears() | self.tidying().is_some()) & self.tidy.quickchat.runs()
+        (self.desk.rows.clears() | self.tidying().is_some()) & self.tidy.quickchat.runs()
     }
 
     pub(crate) fn tidy_word(&self) -> &'static str {
@@ -406,7 +412,8 @@ impl Sidebar {
     }
 
     pub(crate) fn tidy_says(&self) -> Option<(String, bool)> {
-        let stands = self.tidy.quickchat.runs() | self.tidy.undoable;
+        let undoable = self.undoable().is_some();
+        let stands = self.tidy.quickchat.runs() | undoable;
         if !stands {
             return None;
         }
@@ -424,7 +431,7 @@ impl Sidebar {
                 match tidied.end {
                     End::Applied(undo) => {
                         let removed = undo.removed;
-                        match self.tidy.undoable {
+                        match undoable {
                             true => (format!("Tidied by {agent} · {removed} removed"), true),
                             false => return None,
                         }
@@ -463,7 +470,7 @@ impl Sidebar {
     }
 
     pub(crate) fn tidier_picked(&mut self, at: usize, then_tidy: bool, cx: &mut Context<Self>) {
-        let Some(agent) = self.tidy.agents.get(at).map(|picked| picked.agent) else {
+        let Some(agent) = self.tidiers().get(at).map(|picked| picked.agent) else {
             return;
         };
         self.edit_tidy(
@@ -476,36 +483,33 @@ impl Sidebar {
     }
 
     pub(crate) fn undo_tidy(&mut self, cx: &mut Context<Self>) {
-        let applied = self.tidied().map(|tidied| tidied.end);
-        let Some(End::Applied(undo)) = applied else {
-            return;
-        };
-        if !self.tidy.undoable {
-            return;
+        if let Some(undo) = self.undoable() {
+            self.write_with(undo.writes(), vec![(TIDIED.to_owned(), None)], cx);
         }
-        self.write_with(undo.writes(), vec![(TIDIED.to_owned(), None)], cx);
-        cx.notify();
     }
 
-    pub(crate) fn tidy_shared(&mut self, cx: &mut Context<Self>) {
-        if self.tidied().is_some() {
+    pub(crate) fn tidy_shared(&mut self) {
+        let tidying = self.tidying().is_some();
+        if tidying | self.tidied().is_some() {
             self.tidy.refused = None;
         }
-        match self.tidying() {
-            None => {
-                self.tidy.reading = None;
-                self.tidy.in_doubt = false;
-            }
-            Some(_) => {
-                self.tidy.refused = None;
-                self.read_tidy(cx);
-            }
+        if !tidying {
+            self.tidy.reading = None;
+            self.tidy.in_doubt = false;
         }
-        cx.notify();
+    }
+
+    pub(crate) fn read_tidiers_shown(&mut self, cx: &mut Context<Self>) {
+        let shows =
+            (self.over.menu()).is_some_and(|menu| matches!(menu.target, Target::Tidier { .. }));
+        let is_out = self.tidy.reading_agents.is_some();
+        if shows & !is_out & self.waits_for_its_tidiers() {
+            self.read_tidiers(cx);
+        }
     }
 
     pub(crate) fn read_tidiers(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = self.account else {
+        let Some(account) = self.reader.account else {
             return;
         };
         let host = cx.host();
@@ -528,7 +532,7 @@ impl Sidebar {
             view.tidy.reading_agents = None;
             view.tidy.agents_refused = None;
             match read {
-                Ok(agents) => view.tidy.agents = agents,
+                Ok(agents) => view.tidy.agents = Some(agents),
                 Err(refusal) => {
                     cx.log_refused("the agents that may tidy Desk", &refusal);
                     view.tidy.agents_refused = Some(design::sentence(&refusal));
@@ -543,7 +547,7 @@ impl Sidebar {
         if asking {
             return;
         }
-        let sent: Vec<String> = (self.rows.unstarred().into_iter())
+        let sent: Vec<String> = (self.desk.rows.unstarred().into_iter())
             .map(|(key, _)| key.clone())
             .collect();
         if sent.is_empty() {
@@ -569,11 +573,6 @@ impl Sidebar {
             cx.notify();
         }));
         cx.notify();
-    }
-
-    fn tidies_here(&self) -> bool {
-        let files_here = model::filer(&self.windows) == Some(self.windows.here);
-        self.loaded & files_here
     }
 
     fn tidy_asked_in(
@@ -608,7 +607,7 @@ impl Sidebar {
             .map(|key| {
                 let link =
                     item_of(key).and_then(|(program, item)| self.listed_link(&program, &item));
-                let group = self.rows.open.get(key).and_then(|row| row.group.clone());
+                let group = (self.desk.rows.open.get(key)).and_then(|row| row.group.clone());
                 (link.unwrap_or_default(), group)
             })
             .collect();
@@ -636,21 +635,18 @@ impl Sidebar {
         }
         match asked.unwrap_or_else(|refused| Asked::Refused(design::sentence(&refused))) {
             Asked::Opened(quickchat) => self.tidy_opened(ask, quickchat, cx),
-            Asked::InDoubt => {
-                self.tidy.in_doubt = true;
-                self.read_tidy(cx);
-            }
+            Asked::InDoubt => self.tidy.in_doubt = true,
             Asked::Refused(why) => self.refuse_tidy(tidying.agent, why, cx),
         }
         cx.notify();
     }
 
     pub(crate) fn read_tidy(&mut self, cx: &mut Context<Self>) {
-        let Some((tidying, account)) = self.tidying().zip(self.account) else {
+        let Some((tidying, account)) = self.tidying().zip(self.reader.account) else {
             return;
         };
         let asked = self.tidy.asking.is_none();
-        if !(asked & self.tidies_here()) {
+        if !(asked & self.desk_ready() & self.files_here()) {
             return;
         }
         let awaited = Awaited {
@@ -707,10 +703,10 @@ impl Sidebar {
     }
 
     fn apply_tidy(&mut self, tidying: &Tidying, answer: &Answer, cx: &mut Context<Self>) {
-        let writes = self.rows.tidied(&tidying.sent, answer);
-        let undo = Undo::of(&self.rows, &writes);
+        let writes = self.desk.rows.tidied(&tidying.sent, answer);
+        let undo = Undo::of(&self.desk.rows, &writes);
         let closed: Vec<OpenItem> = (writes.dropped.iter())
-            .filter_map(|key| self.rows.open.get(key).cloned())
+            .filter_map(|key| self.desk.rows.open.get(key).cloned())
             .collect();
         let tidied = Tidied {
             agent: tidying.agent,

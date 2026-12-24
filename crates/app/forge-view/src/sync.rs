@@ -21,6 +21,7 @@ pub(crate) fn repos_query() -> Query {
 
 impl Forge {
     pub(crate) fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
+        let somebody_else = self.whose.changes(&next);
         let signer = &next.signer;
         let kept = (!signer.is_empty()).then(|| format!("reader/{signer}/settled"));
         self.fences.screens().keep_at(kept, cx);
@@ -33,6 +34,7 @@ impl Forge {
         if left_a_network {
             self.follow_accounts(cx);
         }
+        self.ask_labels(cx);
         if reader_changed {
             self.data.clear();
             self.writers.clear();
@@ -41,6 +43,10 @@ impl Forge {
             self.refs.clear();
             self.changes.clear();
             self.messages.clear();
+        }
+        if somebody_else {
+            self.settings = Default::default();
+            self.notice.clear();
         }
         cx.notify();
         self.sync(cx);
@@ -115,26 +121,27 @@ impl Forge {
         lists(self).insert(query, list.on_moved(Forge::sync));
     }
 
-    pub(crate) fn read_on(&mut self, query: &Query, cx: &mut Context<Self>) {
-        fn on<T: PartialEq + 'static>(list: Option<&mut Paged<T, Forge>>, cx: &mut Context<Forge>) {
+    pub(crate) fn read_on(&self, query: &Query) {
+        fn on<T: PartialEq + 'static>(list: Option<&Paged<T, Forge>>) {
             if let Some(list) = list {
-                list.show(0..list.count(), cx);
+                list.show(0..list.count());
             }
         }
         match query {
-            Query::RepoCards { .. } => on(self.cards.get_mut(query), cx),
-            Query::RefsUnder { .. } => on(self.refs.get_mut(query), cx),
-            Query::ChangesListed { .. } => on(self.changes.get_mut(query), cx),
+            Query::RepoCards { .. } => on(self.cards.get(query)),
+            Query::RefsUnder { .. } => on(self.refs.get(query)),
+            Query::ChangesListed { .. } => on(self.changes.get(query)),
             _ => {}
         }
     }
 
-    pub(crate) fn settle_searches(&mut self, cx: &mut Context<Self>) {
+    /// A search looks through the whole list, so what it has not read yet is read on.
+    pub(crate) fn settle_searches(&self) {
         let repositories = (!self.search.is_blank()).then(repos_query);
         let changes =
             (!self.change_search.is_blank()).then(|| self.changes_query(&self.repo_name()));
         for query in repositories.into_iter().chain(changes.flatten()) {
-            self.read_on(&query, cx);
+            self.read_on(&query);
         }
     }
 
@@ -243,8 +250,11 @@ impl Forge {
 
     pub(crate) fn sync(&mut self, cx: &mut Context<Self>) {
         self.land_link(cx);
-        self.land_goto();
+        self.land_goto(cx);
         self.land_reveal();
+        self.seat_editor(cx);
+        self.hold_policies(cx);
+        self.keep_settings();
         self.seat_reply();
         self.seat_menu();
         self.settle_line();
@@ -374,6 +384,7 @@ impl Forge {
             n,
             page: PAGE,
         }];
+        wanted.extend(self.merge_query());
         let (Some(_), Some(_)) = (self.change(), self.endpoints()) else {
             return wanted;
         };

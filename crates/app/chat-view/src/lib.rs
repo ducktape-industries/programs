@@ -80,8 +80,8 @@ impl View for Chat {
     const WINDOW_WIDTH: Option<view::Rems> = Some(view::design::rem(1200.));
     const TAKES: &'static [&'static str] = &["ducktape-industries/chat/room"];
 
-    fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.take_touch(window);
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.fences = fence_view::Fences::new(cx);
         self.follow_accounts(cx);
         view::unsent::Records::follow(cx);
         self.room_menu = None;
@@ -93,7 +93,6 @@ impl View for Chat {
             Err(refused) => cx.log_refused("the host's create asks", &refused),
         })
         .detach();
-        self.seat_inbox(window, cx);
         self.begin_reads(cx);
         if let Some(room) = &self.room {
             let (id, thread) = (room.id.clone(), room.thread);
@@ -103,34 +102,17 @@ impl View for Chat {
                 self.open_thread_beside(id, root, landing, cx);
             }
         }
-        let unanswered = !self.search.query.is_empty() && self.search.hits.is_idle();
-        if unanswered {
-            self.search_now(cx);
-        }
-        self.settle(settle::Moved::ALL, cx);
+        cx.observe_self(Self::settle).detach();
     }
 }
 
 impl Render for Chat {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.take_touch(window) {
-            self.settle(settle::Moved::TOUCH, cx);
-        }
-        self.frames_stand();
-        self.settle_unsaved(cx);
-        self.look_for_people(cx);
         if window.touch() {
             ui::phone::render(self, cx)
         } else {
             ui::render(self, cx).into_any_element()
         }
-    }
-}
-
-impl Chat {
-    fn take_touch(&mut self, window: &Window) -> bool {
-        let touch = window.touch();
-        std::mem::replace(&mut self.layout.touch, touch) != touch
     }
 }
 

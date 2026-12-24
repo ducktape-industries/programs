@@ -4,16 +4,24 @@ use harness_contract::{ContextReport, Frame};
 use identity_contract::PageRequest;
 use view::prelude::*;
 
-use crate::{Agents, Screen};
+use crate::Agents;
+use crate::talk::Talk;
 
 pub(crate) const OPEN: &str = "context";
 pub(crate) const LARGEST: u32 = 10;
 
 #[derive(Default)]
 pub(crate) struct State {
-    pub report: Reread<Option<ContextReport>>,
-    asked: Option<(u64, u64, u64)>,
-    opening: Option<Task<()>>,
+    pub(crate) report: Reread<Option<ContextReport>>,
+    asked: Option<(u64, u64)>,
+}
+
+impl State {
+    pub(crate) fn forget_refused(&mut self) {
+        if self.report.refused().or(self.report.failed()).is_some() {
+            self.asked = None;
+        }
+    }
 }
 
 async fn report(host: Host, thread: u64) -> Result<Option<ContextReport>, Error> {
@@ -38,68 +46,54 @@ async fn frame(host: Host, thread: u64, seq: u64) -> Result<Option<Frame>, Error
     Ok(read.items.into_iter().find(|frame| frame.seq == seq))
 }
 
-impl Agents {
-    pub(crate) fn context_shown(&self) -> bool {
-        matches!(self.screen, Screen::Usage(_)) || crate::ui::opened(self, OPEN, false)
-    }
-
+impl Talk {
     pub(crate) fn follow_context(&mut self, cx: &mut Context<Self>) {
-        if !self.context_shown() {
+        if !self.beside.context {
+            self.context.forget_refused();
             return;
         }
-        let Some(Some(shown)) = self.transcript.ready() else {
-            return;
-        };
-        let row = &shown.thread;
-        let turn = (row.id, row.seen, row.base);
-        if self.context.asked == Some(turn) {
-            return;
+        let turn = self
+            .shown()
+            .map(|shown| (shown.thread.seen, shown.thread.base));
+        let is_due = turn.is_some() && self.context.asked != turn;
+        if is_due {
+            self.context.asked = turn;
+            self.read_context(cx);
         }
-        if self.context.asked.map(|(thread, _, _)| thread) != Some(row.id) {
-            self.context.report = Reread::default();
-        }
-        self.context.asked = Some(turn);
-        self.read_context(cx);
     }
 
     fn read_context(&mut self, cx: &mut Context<Self>) {
-        let Some(thread) = self.context.asked.map(|(thread, _, _)| thread) else {
-            return;
-        };
-        let host = cx.host();
+        let (host, thread) = (cx.host(), self.id);
         cx.reread(
             self,
-            |view| &mut view.context.report,
+            |talk| &mut talk.context.report,
             move |_, _| report(host, thread),
             Self::read_context,
         );
     }
+}
 
-    pub(crate) fn toggle_context(&mut self, cx: &mut Context<Self>) {
-        if !self.open.remove(OPEN) {
-            self.open.insert(OPEN.to_owned());
-        }
-        self.context.asked = None;
-        self.follow_context(cx);
-        cx.notify();
-    }
-
+impl Agents {
+    /// Opens a frame of the context beside it, unless the reader has gone on by the time it lands.
     pub(crate) fn open_context_frame(&mut self, seq: u64, cx: &mut Context<Self>) {
         let Some(thread) = self.screen.thread() else {
             return;
         };
         let read = frame(cx.host(), thread, seq);
-        self.context.opening = Some(cx.land(read, |view, frame, cx| {
-            view.context.opening = None;
+        self.opening = Some(cx.land(read, move |view, frame, cx| {
+            view.opening = None;
             match frame {
                 Ok(Some(frame)) => {
                     view.sheet = None;
                     view.payload = Some(crate::ui::payload::Opened::frame(&frame));
-                    cx.notify();
                 }
-                Ok(None) => {}
-                Err(refusal) => cx.log_refused("a frame of the context", &refusal),
+                Ok(None) => view.notice = Some(format!("Harness holds no frame {seq} of it.")),
+                Err(refusal) => {
+                    let why = design::sentence(&refusal);
+                    view.notice = Some(format!("Couldn’t open frame {seq}: {why}"));
+                }
             }
+            cx.notify();
         }));
     }
 }

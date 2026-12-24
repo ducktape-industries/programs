@@ -577,7 +577,7 @@ pub(crate) fn keep_staged_by_place(ctx: &ExecCtx, limit: u64) -> Result<bool, Er
     Ok(more)
 }
 
-fn requires_statuses(ctx: &QueryCtx, repo: &str) -> Result<bool, Error> {
+pub(crate) fn requires_statuses(ctx: &QueryCtx, repo: &str) -> Result<bool, Error> {
     let required =
         STATUS_REQUIRED.scan(ctx, STATUS_REQUIRED.prefix_of(&repo.to_owned()).limit(1))?;
     Ok(!required.is_empty())

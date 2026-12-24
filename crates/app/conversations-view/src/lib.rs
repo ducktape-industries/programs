@@ -14,6 +14,7 @@ mod composer;
 mod copy_picture;
 mod custom;
 mod delivery;
+mod drafts;
 mod emoji;
 mod fences;
 mod find;
@@ -52,6 +53,7 @@ mod sealed;
 mod seals;
 mod session;
 mod shortcuts;
+mod shown;
 mod sight;
 mod snippets;
 mod stamped;
@@ -59,6 +61,7 @@ mod state;
 mod statuses;
 mod swipe;
 mod tagged;
+mod threads;
 mod threads_open;
 mod titles;
 mod trust;
@@ -111,9 +114,16 @@ impl View for Conversation {
         // in hand from the first tick: a room read before any frame is sized by it
         self.layout.rem = window.rem_size().into();
 
+        self.hold_files(cx);
+        self.hold_trust(cx);
+        self.fences = fence_view::Fences::new(cx);
         self.follow_accounts(cx);
         self.follow_records(cx);
-        for draft in self.drafts.values_mut() {
+        self.drafts.follow(cx);
+        if let Some(room) = &self.room {
+            room.threads.follow(cx);
+        }
+        for mut draft in self.drafts.values_mut() {
             draft.adopt_in_flight();
         }
         self.menu = None;
@@ -132,7 +142,7 @@ impl View for Conversation {
         self.begin_reads(cx);
         if let Some(room) = &self.room {
             let id = room.id.clone();
-            let threads: Vec<u64> = room.threads.keys().copied().collect();
+            let threads: Vec<u64> = room.threads.roots().collect();
             if self.alone().is_none() {
                 self.open(id, cx);
             }
@@ -140,11 +150,14 @@ impl View for Conversation {
                 self.reply_in_thread(InThread::under(root), cx);
             }
         }
+        cx.observe_self(Self::settle).detach();
     }
 }
 
-impl Render for Conversation {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl Conversation {
+    // What follows from the conversation as a whole, brought up to it once it moved: the drawing
+    // after it only reads. A pass notifies when it moved something, and is then run again.
+    fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.layout.rem = window.rem_size().into();
         self.find_fresh();
         self.retire_indexed(cx);
@@ -157,7 +170,6 @@ impl Render for Conversation {
         self.settle_previews(cx);
         self.settle_place_names(cx);
         self.follow_post_facts(cx);
-        // names land async: the frame is the one place that sees each
         self.settle_title(cx);
         self.settle_reads(cx);
         self.settle_rows(cx);
@@ -177,6 +189,12 @@ impl Render for Conversation {
         self.settle_flat_replies(cx);
         self.settle_questions(cx);
         self.settle_typing(cx);
+        self.lay_panes(cx);
+    }
+}
+
+impl Render for Conversation {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // the one pick: a phone draws the Expo app's own screens, every
         // other window the desktop's (STRUCTURE v2)
         let screen = match (self.reports.opened, window.touch()) {

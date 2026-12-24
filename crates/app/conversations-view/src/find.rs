@@ -167,7 +167,7 @@ impl Conversation {
         let stamps = self.find_stamps();
         let mut loaded = BTreeMap::new();
         for pane in self.panes() {
-            for row in self.shown(pane) {
+            for row in self.shown(pane).rows() {
                 if (row.seq > 0) & !row.deleted {
                     let text = conversations_contract::plain_text(&row.blocks);
                     loaded.entry(row.seq).or_insert(text);
@@ -251,18 +251,13 @@ impl Conversation {
 
     fn find_land(&mut self, seq: u64, cx: &mut Context<Self>) {
         for pane in self.panes() {
-            let id = self
-                .shown(pane)
-                .find(|row| row.seq == seq)
-                .map(|row| row.message_id.clone());
+            let id = (self.shown(pane).row(seq)).map(|row| row.message_id.clone());
             let Some(id) = id else {
                 continue;
             };
             self.reveal_burst(pane, seq);
             let key = id.clone();
-            let cursor = self.cursor_mut(pane);
-            cursor.id = Some(id);
-            cursor.cell = 0;
+            self.set_cursor(pane, crate::state::Cursor::on(id));
             self.drawn(pane).borrow_mut().aim = Some(crate::Aim::Row(key));
             return;
         }

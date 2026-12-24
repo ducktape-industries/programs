@@ -1,7 +1,8 @@
 //! Change photo and Remove photo: the reader picks a picture, cuts its square
 //! in the crop sheet and saves it as the avatar of their account or of an
-//! agent they manage, or takes the avatar off. Both keep the card's bio.
+//! agent they manage, or takes the avatar off. Neither says anything of the card's bio.
 use view::faces::{Card, Wearer};
+use view::host::Ended;
 use view::methods::{
     BlobBody, FilePick, FileRead, FileRelease, Method as _, NewBlob, OpPut, Pick, PutBlobs,
     ReadFile,
@@ -9,10 +10,11 @@ use view::methods::{
 use view::prelude::*;
 
 use crate::Settings;
+use crate::actions::ended;
 use crate::photo::Photo;
-use crate::queries::{Account, Agent, Seat, Stopped};
+use crate::queries::{Account, Agent, Stopped};
 use crate::state::{Form, Problem};
-use identity_contract::Contract as Identity;
+use identity_contract::Op;
 
 const KIND: &str = "avatar";
 
@@ -33,68 +35,48 @@ impl Settings {
         .detach();
     }
 
-    fn seated(&self) -> Option<&Account> {
-        match self.account.ready() {
-            Some(Some(Seat::Account(account))) => Some(account),
-            _ => None,
-        }
-    }
-
-    fn bio_of(&self, number: u64) -> Option<Option<String>> {
-        let account = self.seated()?;
-        if account.number == number {
-            return Some(account.bio.clone());
-        }
-        let agent = account.agents.iter().find(|agent| agent.number == number)?;
-        Some(agent.bio.clone())
-    }
-
-    pub(crate) fn own_face(&self, account: &Account, cx: &mut Context<Self>) -> Wearer {
+    pub(crate) fn own_face(&self, account: &Account) -> Wearer {
         let card = Card {
             being: account.kind.being(),
             name: account.name.clone().into(),
             avatar: account.avatar,
         };
-        self.accounts.faces().wearing(card, cx)
+        self.accounts.faces().wearing(card)
     }
 
-    pub(crate) fn agent_face(&self, agent: &Agent, cx: &mut Context<Self>) -> Wearer {
+    pub(crate) fn agent_face(&self, agent: &Agent) -> Wearer {
         let card = Card {
             being: agent.kind.being(),
             name: agent.name.clone().into(),
             avatar: agent.avatar,
         };
-        self.accounts.faces().wearing(card, cx)
+        self.accounts.faces().wearing(card)
     }
 
-    pub(crate) fn stopped_face(&self, stopped: &Stopped, cx: &mut Context<Self>) -> Wearer {
+    pub(crate) fn stopped_face(&self, stopped: &Stopped) -> Wearer {
         let card = Card {
             being: stopped.being,
             name: stopped.name.clone().into(),
             avatar: stopped.avatar,
         };
-        self.accounts.faces().wearing(card, cx)
+        self.accounts.faces().wearing(card)
     }
 
-    pub(crate) fn blocked_face(
-        &self,
-        card: &identity_contract::Card,
-        cx: &mut Context<Self>,
-    ) -> Wearer {
+    pub(crate) fn blocked_face(&self, card: &identity_contract::Card) -> Wearer {
         let card = Card {
             being: None,
             name: card.name.clone().into(),
             avatar: card.avatar,
         };
-        self.accounts.faces().wearing(card, cx)
+        self.accounts.faces().wearing(card)
     }
 
     pub(crate) fn photo_opening(&self, number: u64) -> bool {
-        self.photo_of == Some(number) && self.change_photo.busy && self.photo.is_none()
+        self.photo_of == Some(number) && self.change_photo.busy() && self.photo.is_none()
     }
 
     pub(crate) fn photo_removing(&self, number: u64) -> bool {
-        self.photo_of == Some(number) && self.remove_photo.busy
+        self.photo_of == Some(number) && self.remove_photo.busy()
     }
 
     pub(crate) fn photo_stopped(&self, number: u64) -> Option<&Form> {
@@ -107,14 +89,9 @@ impl Settings {
     }
 
     pub(crate) fn change_photo(&mut self, number: u64, cx: &mut Context<Self>) {
-        if self.change_photo.busy || self.remove_photo.busy {
+        if self.change_photo.busy() || self.remove_photo.busy() {
             return;
         }
-        self.photo_of = Some(number);
-        self.change_photo.busy = true;
-        self.change_photo.problem = None;
-        self.remove_photo.problem = None;
-        cx.notify();
         let host = cx.host();
         let picked = host.ask::<FilePick>(Pick { multiple: false });
         let read = async move {
@@ -130,8 +107,8 @@ impl Settings {
             host.notify::<FileRelease>(vec![file.file]);
             bytes.map(Some)
         };
-        cx.land(read, |view, read, cx| {
-            view.change_photo.busy = false;
+        let reading = cx.land(read, |view, read, cx| {
+            view.change_photo.sending = None;
             match read {
                 Ok(None) => {}
                 Ok(Some(bytes)) => match Photo::decode(&bytes) {
@@ -144,18 +121,18 @@ impl Settings {
                 }
             }
             cx.notify();
-        })
-        .detach();
+        });
+        self.photo_of = Some(number);
+        self.change_photo.sends(reading);
+        self.remove_photo.problem = None;
+        cx.notify();
     }
 
     pub(crate) fn save_photo(&mut self, cx: &mut Context<Self>) {
         let (Some(photo), Some(number)) = (&self.photo, self.photo_of) else {
             return;
         };
-        let Some(bio) = self.bio_of(number) else {
-            return;
-        };
-        if self.change_photo.busy {
+        if self.change_photo.busy() {
             return;
         }
         let saved = photo.saved();
@@ -167,65 +144,58 @@ impl Settings {
             }],
         });
         let set = async move {
-            let held = put.await?;
-            let Some(digest) = held.first().copied() else {
-                return Err(view::host::malformed(
-                    "the host held no blob for the picture".into(),
-                ));
+            let held = match put.await {
+                Ok(held) => held,
+                Err(refusal) => return Ended::Unsent(refusal),
             };
-            let op = identity_contract::Op::SetProfile {
+            let Some(digest) = held.first().copied() else {
+                let nothing = "the host held no blob for the picture".into();
+                return Ended::Unsent(view::host::malformed(nothing));
+            };
+            let op = Op::SetAvatar {
                 account: number,
                 avatar: Some(abi::BlobId::Sha256(digest)),
-                bio,
             };
-            host.ask::<Submit<Identity>>(op).await
+            ended(host, op).await
         };
-        self.set_profile(set, |view| &mut view.change_photo, cx);
+        self.set_avatar(set, |view| &mut view.change_photo, cx);
     }
 
     pub(crate) fn remove_photo(&mut self, number: u64, cx: &mut Context<Self>) {
-        let Some(bio) = self.bio_of(number) else {
-            return;
-        };
-        if self.change_photo.busy || self.remove_photo.busy {
+        if self.change_photo.busy() || self.remove_photo.busy() {
             return;
         }
-        let op = identity_contract::Op::SetProfile {
+        let op = Op::SetAvatar {
             account: number,
             avatar: None,
-            bio,
         };
         self.photo_of = Some(number);
         self.change_photo.problem = None;
-        let set = cx.host().ask::<Submit<Identity>>(op);
-        self.set_profile(set, |view| &mut view.remove_photo, cx);
+        let set = ended(cx.host(), op);
+        self.set_avatar(set, |view| &mut view.remove_photo, cx);
     }
 
-    fn set_profile(
+    fn set_avatar(
         &mut self,
-        set: impl Future<Output = Result<Submitted, view::host::Error>> + 'static,
+        set: impl Future<Output = Ended> + 'static,
         form: fn(&mut Settings) -> &mut Form,
         cx: &mut Context<Self>,
     ) {
-        let pending = form(self);
-        pending.busy = true;
-        pending.problem = None;
-        cx.notify();
-        cx.land(set, move |view, result, cx| {
-            let pending = form(view);
-            pending.busy = false;
-            match design::failure(&result) {
+        let setting = cx.hear(set, move |view, ended, cx| {
+            let sent = form(view);
+            sent.sending = None;
+            match design::ended(&ended) {
                 None => view.photo = None,
-                Some(said) => form(view).problem = Some(Problem::Refused(said)),
+                Some(said) => sent.problem = Some(Problem::Refused(said)),
             }
-            view.refresh_account(cx);
             cx.notify();
-        })
-        .detach();
+        });
+        form(self).sends(setting);
+        cx.notify();
     }
 
     pub(crate) fn cancel_photo(&mut self, cx: &mut Context<Self>) {
-        if !self.change_photo.busy {
+        if !self.change_photo.busy() {
             self.photo = None;
             self.change_photo.problem = None;
         }

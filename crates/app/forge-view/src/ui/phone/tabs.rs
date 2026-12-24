@@ -477,10 +477,10 @@ fn log_rows(
     let more = format!("{list_id}-more");
     cx.processor(
         move |forge: &mut Forge, range: std::ops::Range<usize>, _, cx| -> Vec<AnyElement> {
-            let Some(log) = forge.logs.get_mut(&query) else {
+            let Some(log) = forge.logs.get(&query) else {
                 return Vec::new();
             };
-            log.show(range.clone(), cx);
+            log.show(range.clone());
             let (opening, count) = (&forge.opening, log.count());
             range
                 .map(|index| match log.rows().get(index) {
@@ -543,7 +543,13 @@ fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
                 )
                 .child(new_change),
         )
-        .children(parts::pending(forge, "changes", cx, ladder, theme));
+        .children(parts::pending(
+            forge,
+            &forge.changes_scope(),
+            cx,
+            ladder,
+            theme,
+        ));
     let repo = forge.repo_name();
     let Some(query) = forge.changes_query(&repo) else {
         return page
@@ -588,7 +594,7 @@ fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
             .into_any_element();
     }
     let more = goes_on.then(|| {
-        let press = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.read_on(&query, cx));
+        let press = cx.listener(move |forge, _: &ClickEvent, _, _| forge.read_on(&query));
         parts::more(
             "forge-changes-more",
             words::MORE_CHANGES,
@@ -700,7 +706,13 @@ fn refs(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
             theme,
             pick,
         ))
-        .children(parts::pending(forge, "changes", cx, ladder, theme))
+        .children(parts::pending(
+            forge,
+            &forge.changes_scope(),
+            cx,
+            ladder,
+            theme,
+        ))
         .children(forge.forbids().map(|said| {
             parts::quiet(id("forge-refs-forbidden"), said, ladder, theme).into_any_element()
         }));
@@ -782,9 +794,9 @@ fn ref_list(
         move |forge, index, _, cx| forge.pick_ref(pressed[index].name.clone(), cx),
     );
     let paint = cx.processor(
-        move |forge: &mut Forge, range: std::ops::Range<usize>, _, cx| {
-            if let Some(listed) = forge.refs.get_mut(&query) {
-                listed.show(range.clone(), cx);
+        move |forge: &mut Forge, range: std::ops::Range<usize>, _, _| {
+            if let Some(listed) = forge.refs.get(&query) {
+                listed.show(range.clone());
             }
             let row = |index: usize| match lines.get(index) {
                 Some(line) => {
@@ -881,7 +893,13 @@ fn ref_row(
 fn settings(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let page = body("forge-settings")
         .overflow_y_scroll()
-        .children(parts::pending(forge, "settings", cx, ladder, theme));
+        .children(parts::pending(
+            forge,
+            &forge.settings_scope(),
+            cx,
+            ladder,
+            theme,
+        ));
     let reply = parts::stage(
         forge,
         &forge.repo_query(),
@@ -910,8 +928,8 @@ fn settings(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &The
             theme,
         ))
         .child(section("forge-settings-access", "Access"))
-        .children(crate::policies::repo_row(forge, cx, ladder, theme))
-        .children(crate::policies::settings_row(forge, cx, ladder, theme))
+        .children(crate::policies::repo_row(forge, ladder, theme))
+        .children(crate::policies::settings_row(forge, ladder, theme))
         .child(
             Row::titled(id("forge-writer-owner"), "Owner")
                 .tail(
@@ -949,7 +967,7 @@ fn default_head(
         row = row.chevron();
     }
     let row = row.draw(ladder, theme);
-    match owner && !forge.busy("settings") {
+    match owner && !forge.busy(&forge.settings_scope()) {
         true => design::pressed(row, ladder)
             .role(Role::Button)
             .focusable()
@@ -969,7 +987,7 @@ fn switches(
     ladder: &Ladder,
     theme: &Theme,
 ) -> [AnyElement; 2] {
-    let may = owner && !forge.busy("settings");
+    let may = owner && !forge.busy(&forge.settings_scope());
     let (force, delete) = (!settings.allow_force, !settings.allow_delete);
     let force = cx.listener(move |forge, _: &ClickEvent, _, cx| {
         forge.configure_with(|settings| settings.allow_force = force, cx)
@@ -1053,7 +1071,7 @@ fn writer_rows(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    let busy = forge.busy("settings");
+    let busy = forge.busy(&forge.settings_scope());
     let mut rows: Vec<AnyElement> = writers
         .iter()
         .map(|writer| {

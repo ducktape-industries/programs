@@ -8,7 +8,8 @@ use super::*;
 use crate::Network;
 use crate::acting::{self, Asked, Edit, FormField, Path};
 use crate::decode::{self, bytes_preview};
-use crate::state::{Declared, Unlisted, blob_ref};
+use crate::program::{Declared, OpenProgram, Unlisted};
+use crate::state::blob_ref;
 use ::programs_contract::{NOTICE, Pending};
 use view::design::Ladder;
 
@@ -227,10 +228,10 @@ pub(super) fn program(
     let listed = entry.is_none();
     let hook = network.is_hook(name);
     let role = network.role_of(name);
-    let blob = view.manifest.ready().and_then(|blob| blob.as_ref());
-    let manifest = blob
-        .and_then(|blob| blob.view.as_ref())
-        .and_then(|view| view.manifest.as_ref());
+    let page = view.program_page(name).map(Entity::get);
+    let page = page.as_deref();
+    let blob = page.and_then(OpenProgram::blob);
+    let manifest = page.and_then(OpenProgram::manifest);
     let title = div()
         .flex()
         .items_center()
@@ -250,7 +251,7 @@ pub(super) fn program(
             cx,
             theme,
         ))
-        .children((!listed).then(|| send::opener(name, cx, theme)))
+        .children((!listed).then(|| send::opener(cx, theme)))
         .children(presses(view, network, name, listed, cx, theme));
     let page_form = form(
         view,
@@ -354,14 +355,14 @@ pub(super) fn program(
         .flex_col()
         .child(title)
         .children(page_form)
-        .children(send::form(view, name, cx, theme, ladder))
+        .children(send::form(view, cx, theme, ladder))
         .child(heading(
             "explorer-capabilities-header",
             "Capabilities",
             count,
             theme,
         ))
-        .children(capabilities(view, listed, cx, theme, ladder))
+        .children(capabilities(page, listed, cx, theme, ladder))
         .child(heading("explorer-about-header", "About", None, theme))
         .child(
             design::section(theme)
@@ -400,13 +401,14 @@ pub(super) fn program(
 }
 
 fn capabilities(
-    view: &Explorer,
+    page: Option<&OpenProgram>,
     listed: bool,
     cx: Cx,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    let manifest = match view.declared(listed) {
+    let declared = page.map_or(Declared::Reading, |page| page.declared(listed));
+    let manifest = match declared {
         Declared::Reading => {
             return vec![waiting(
                 "explorer-manifest-loading",
@@ -505,7 +507,7 @@ fn scheduled(
     let window = match view.waits(pending) {
         true => Some(words::WAITS_TO_LAND.to_owned()),
         false => pending.by.and(view.status.ready()).map(|status| {
-            let blocks = pending.height.saturating_sub(status.height);
+            let blocks = pending.height.saturating_sub(view.tip());
             format!(
                 "validators can cancel for {} min",
                 decode::minutes(blocks, status.block_time_ms)
@@ -584,9 +586,12 @@ fn form(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let form = view.acting.form.as_ref().filter(|form| here(&form.edit))?;
+    let form = view.form.as_ref()?.get();
+    if !here(&form.edit) {
+        return None;
+    }
     let network = view.network.ready()?;
-    let tip = view.status.ready().map_or(0, |status| status.height);
+    let tip = view.tip();
     let title = form.title();
     let field = |field: FormField| {
         Input::new(field.id(), form.text(field), field.label())
@@ -666,7 +671,7 @@ fn form(
                     .child(
                         design::button("explorer-form-submit", submit, ladder, theme, send)
                             .kind(design::Kind::Primary)
-                            .enabled(!view.acting.busy),
+                            .enabled(!view.is_changing()),
                     )
                     .child(
                         design::button("explorer-form-close", "Close", ladder, theme, close)

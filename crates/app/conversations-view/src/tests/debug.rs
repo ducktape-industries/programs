@@ -7,6 +7,14 @@ pub(super) fn debug(cx: &mut TestAppContext, on: bool) {
     cx.run_until_parked();
 }
 
+fn controls_of_the_newest(cx: &mut TestAppContext, view: &Entity<Conversation>) -> Vec<Control> {
+    cx.update(view, |chat, _, cx| {
+        let messages = chat.messages(Pane::Timeline);
+        let newest = messages.last().expect("a message is held");
+        crate::ui::message::controls(chat, newest, Pane::Timeline, cx)
+    })
+}
+
 pub(super) fn with_agent(cx: &mut TestAppContext) {
     let mut agent = person(8, "ada");
     agent.control = identity::Control::Program {
@@ -30,12 +38,7 @@ fn block_links_follow_debug_even_without_agent_diagnostics() {
         assert!(!cx.has_text(&format!("{time} ·")));
         assert!(cx.find("chat-message-m2-height").is_none());
         assert!(cx.find("chat-message-m3-height").is_none());
-        view.read(|chat| {
-            let cursor = chat.cursor(Pane::Timeline);
-            assert_eq!(cursor.cell, 0);
-            let height = |c: &Control| matches!(c, Control::Height(_));
-            assert!(!cursor.controls.iter().any(height));
-        });
+        assert_eq!(view.read(|chat| chat.cursor(Pane::Timeline).cell), 0);
     };
     normal(&cx);
     debug(&mut cx, true);
@@ -47,20 +50,15 @@ fn block_links_follow_debug_even_without_agent_diagnostics() {
     assert!(cx.find("chat-message-m2-height").is_some());
     assert!(cx.find("chat-message-m3-height").is_some());
     assert!(cx.find("chat-message-m2-debug").is_none());
-    view.read(|chat| {
-        let controls = chat.cursor(Pane::Timeline).controls_of("m3");
-        assert!(controls.contains(&Control::Height("duck://explorer/block/1".into())));
-    });
+    let height = Control::Height("duck://explorer/block/1".into());
+    assert!(controls_of_the_newest(&mut cx, &view).contains(&height));
     cx.simulate_focus("chat-message-list");
     cx.simulate_key_down("chat-message-list", "right");
     cx.run_until_parked();
     cx.simulate_key_down("chat-message-list", "right");
     cx.run_until_parked();
-    view.read(|chat| {
-        let cursor = chat.cursor(Pane::Timeline);
-        let active = &cursor.controls[cursor.cell - 1];
-        assert!(matches!(active, Control::Height(_)));
-    });
+    let cell = view.read(|chat| chat.cursor(Pane::Timeline).cell);
+    assert_eq!(controls_of_the_newest(&mut cx, &view)[cell - 1], height);
     debug(&mut cx, false);
     normal(&cx);
     debug(&mut cx, true);

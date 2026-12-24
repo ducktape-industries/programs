@@ -4,6 +4,7 @@
 use abi::bulk::Bulk;
 use approvals_contract::{LinkAction, LinkOp};
 use view::bulk;
+use view::host::Ended;
 use view::methods::{BulkStep, Bulked, Call, NamedSubmit, Submitted, refusal};
 use view::prelude::*;
 
@@ -59,10 +60,6 @@ impl Stop {
         }
     }
 
-    fn unknown() -> Stop {
-        Stop::at(Stands::Unknown, words::IN_DOUBT)
-    }
-
     fn has_run(&self) -> bool {
         self.stands == Stands::Unrecorded
     }
@@ -108,7 +105,7 @@ pub(crate) async fn act(host: &Host, action: &LinkAction, held: Option<&Stop>) -
                     body: step.payload,
                     fills: Vec::new(),
                 });
-                told(bulk::send(host, steps.collect()).await)
+                told(host, bulk::send(host, steps.collect()).await).await
             }
             Err(unread) => Err(Stop::at(Stands::Refused, unread.to_string())),
         },
@@ -125,7 +122,7 @@ pub(crate) async fn act(host: &Host, action: &LinkAction, held: Option<&Stop>) -
                     in_turn(host, several).await
                 }
                 Err(refusal) if bulk::is_not_run_here(&refusal) => in_turn(host, several).await,
-                answered => told(answered),
+                answered => told(host, answered).await,
             }
         }
     }
@@ -135,12 +132,25 @@ fn waits_on_another(refusal: &Error) -> bool {
     refusal.code == error::code::UNSUPPORTED
 }
 
-fn told(answered: Result<Bulked, Error>) -> Sent {
-    match answered {
-        Ok(Bulked::Applied { .. }) => Ok(()),
-        Ok(Bulked::Refused { step, refusal, .. }) => Err(refused_at(step, &refusal)),
-        Ok(Bulked::InDoubt { .. }) => Err(Stop::unknown()),
-        Err(refused) => Err(Stop::refused(&refused)),
+async fn told(host: &Host, answered: Result<Bulked, Error>) -> Sent {
+    let answered = match answered {
+        Ok(Bulked::Applied { .. }) => return Ok(()),
+        Ok(Bulked::Refused { step, refusal, .. }) => return Err(refused_at(step, &refusal)),
+        Ok(Bulked::InDoubt { frame, until }) => Ok(Submitted::InDoubt { frame, until }),
+        Err(refused) => Err(refused),
+    };
+    stood(host.ended(approvals_contract::PROGRAM, answered).await)
+}
+
+fn stood(ended: Ended) -> Sent {
+    match &ended {
+        Ended::Applied(_) => Ok(()),
+        Ended::Refused(refused) | Ended::Unsent(refused) => Err(Stop::refused(refused)),
+        Ended::Lost => {
+            let why = design::ended(&ended).unwrap_or_default();
+            Err(Stop::at(Stands::Refused, why))
+        }
+        Ended::Unknown => Err(Stop::at(Stands::Unknown, words::IN_DOUBT)),
     }
 }
 
@@ -178,10 +188,6 @@ async fn alone(host: &Host, send: &LinkOp) -> Sent {
         target: send.program.clone(),
         body: send.op.clone(),
     };
-    match host.ask::<NamedSubmit>(call).await {
-        Ok(Submitted::Applied { .. }) => Ok(()),
-        Ok(Submitted::Refused { refusal, .. }) => Err(Stop::refused(&refusal)),
-        Ok(Submitted::InDoubt { .. }) => Err(Stop::unknown()),
-        Err(refused) => Err(Stop::refused(&refused)),
-    }
+    let answered = host.ask::<NamedSubmit>(call).await;
+    stood(host.ended(&send.program, answered).await)
 }

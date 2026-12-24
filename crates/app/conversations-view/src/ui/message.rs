@@ -14,6 +14,7 @@ use chat_contract::Principal;
 use conversations_contract::frame::Slot;
 use conversations_contract::{Block, MsgRow, SomeReactors, Span};
 use view::accounts::Names;
+mod cells;
 mod controls;
 pub(crate) mod rich;
 use crate::copy_picture::Holder;
@@ -22,6 +23,8 @@ use crate::find::Found;
 use crate::markup::{Piece, folded_key, nested, opens, pieces};
 use crate::state::Spot;
 use crate::words;
+use cells::Cells;
+pub(crate) use cells::controls;
 use controls::{Face, action_button, reaction_button, replies_button};
 use fence_view::{Fence, Key, Source};
 use rich::{rich_line, said_line};
@@ -55,7 +58,6 @@ pub(crate) struct Seen {
     current_find: bool,
     diagnostics: Option<String>,
     focused: bool,
-    fences: u64,
     quotes: Vec<Option<conversations_contract::MsgRow>>,
     links: Vec<Option<u64>>,
     embeds: bool,
@@ -100,6 +102,7 @@ impl Seen {
         cx: &mut Context<Conversation>,
     ) -> Self {
         let seq = message.seq;
+        let files = chat.files();
         let carded: Vec<String> =
             (crate::markup::embedded_in(chat, &message.blocks, Some(&message.from)).into_iter())
                 .chain(chat.linking_under(seq).iter().cloned())
@@ -121,28 +124,21 @@ impl Seen {
                 })
                 .map(|file| {
                     let key = (file.path.clone(), file.snapshot);
-                    let shown = chat.shown_files.get(&key).map(|shown| {
+                    let shown = files.shown(file).map(|shown| {
                         let text = shown.text.is_some();
                         (shown.picture.clone(), shown.chunks.is_some(), text)
                     });
-                    let unread = chat.unread_files.get(&key).map(|(_, unread)| *unread);
+                    let unread = files.unread(file);
                     let opening = chat
                         .opening
                         .as_ref()
                         .is_some_and(|opening| opening.key == key);
-                    let playing = chat
-                        .playing
-                        .as_ref()
-                        .is_some_and(|playing| playing.key == key);
-                    let sound_refused = chat
-                        .sound_refused
-                        .as_ref()
-                        .filter(|(refused, _)| *refused == key)
-                        .map(|(_, sentence)| sentence.clone());
-                    let watching_paused = chat
+                    let playing = files.plays(file);
+                    let sound_refused = files.sound_refused(file).map(str::to_owned);
+                    let watching_paused = files
                         .watching_at(&key, crate::attach::Place::Card)
                         .map(|watching| watching.paused);
-                    let watch_refused = chat.watch_refused.get(&key).cloned();
+                    let watch_refused = files.watch_refused.get(&key).cloned();
                     FileSeen {
                         shown,
                         unread,
@@ -151,8 +147,8 @@ impl Seen {
                         sound_refused,
                         watching_paused,
                         watch_refused,
-                        host_plays_videos: chat.host_plays_videos,
-                        host_shrinks_pictures: chat.host_shrinks_pictures,
+                        host_plays_videos: files.host_plays_videos,
+                        host_shrinks_pictures: files.host_shrinks_pictures,
                         voice: chat.voice_seen(file),
                     }
                 })
@@ -163,7 +159,6 @@ impl Seen {
             diagnostics: chat.post_debug_line(message),
             current_find: chat.find_current() == Some(seq),
             focused: chat.message_focused(pane, seq),
-            fences: chat.fences_seen(message),
             quotes: chat.quotes_seen(&message.blocks),
             links: crate::previews::bare_links(&message.blocks)
                 .into_iter()
@@ -176,9 +171,7 @@ impl Seen {
                 .map(|link| chat.preview_label(link).map(str::to_owned))
                 .collect(),
             cards: carded.iter().map(|link| chat.message_card(link)).collect(),
-            linked: (carded.iter())
-                .map(|link| chat.linked_line(link, cx))
-                .collect(),
+            linked: (carded.iter()).map(|link| chat.linked_line(link)).collect(),
             moved: (carded.iter())
                 .map(|link| chat.linked_move(link, cx))
                 .collect(),
@@ -239,18 +232,6 @@ impl Shared {
 const STRIP_OVERHANG: Rems = design::rem(13.);
 const RUN_GAP: Rems = design::space::SM;
 
-struct Cells {
-    active: Option<usize>,
-    controls: Vec<Control>,
-}
-
-impl Cells {
-    fn push(&mut self, control: Control) -> bool {
-        self.controls.push(control);
-        self.active == Some(self.controls.len())
-    }
-}
-
 pub fn card(
     chat: &Conversation,
     message: ChatMessage,
@@ -259,14 +240,11 @@ pub fn card(
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
-) -> (AnyElement, Vec<Control>) {
+) -> AnyElement {
     let id = message.id.clone();
     let seq = message.seq;
     let press = press(pane, seq, cx);
-    let mut cells = Cells {
-        active,
-        controls: Vec::new(),
-    };
+    let cells = Cells::of(chat, &message, pane, active, cx);
     let pointed = chat.pointed((pane, seq));
     let clicked = pointed == crate::state::Pointed::Clicked && !message.deleted && seq > 0;
     let ranged = !message.deleted && chat.copy.is_some_and(|range| range.holds(pane, seq));
@@ -278,9 +256,7 @@ pub fn card(
         .inset_0()
         .role(view::Role::GridCell)
         .aria_label(format!("{}: {}", message.author, message.body))
-        .when(cells.active == Some(0), |cell| {
-            cell.aria_active_descendant()
-        })
+        .when(cells.on_the_words(), |cell| cell.aria_active_descendant())
         .on_click(press);
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
     let raised = ranged || is_current_find;
@@ -295,18 +271,18 @@ pub fn card(
             &message,
             Slot::Gutter,
             pane,
-            &mut cells,
+            &cells,
             cx,
             (theme, ladder),
         ),
     };
     let locked = (!message.show_author)
-        .then(|| lock(chat, &message, pane, &mut cells, cx, theme, ladder))
+        .then(|| lock(chat, &message, pane, &cells, cx, theme, ladder))
         .flatten()
         .map(|lock| beside_the_first_line(lock, ladder));
     let drawn = in_gutter(chat, &message, theme, ladder);
     let gutter = drawn.or(locked).or(gutter);
-    let face = avatar(&message, worn, gutter, pane, &mut cells, cx, theme);
+    let face = avatar(&message, worn, gutter, pane, &cells, cx, theme);
     let face = match chat.holds_a_thread_below(pane, seq) {
         true => super::below::from_the_face(&id, face, theme).into_any_element(),
         false => face,
@@ -339,13 +315,13 @@ pub fn card(
             chat,
             message.clone(),
             pane,
-            &mut cells,
+            &cells,
             cx,
             theme,
             ladder,
         ));
     let standing = !message.pending && !message.deleted;
-    let strip = standing.then(|| action_strip(chat, &message, pane, &mut cells, cx, theme));
+    let strip = standing.then(|| action_strip(chat, &message, pane, &cells, cx, theme));
     let body = div()
         .id(format!("chat-message-{id}-body"))
         .relative()
@@ -353,7 +329,7 @@ pub fn card(
         .pt(gap(&message))
         .child(card)
         .children(strip);
-    (body.into_any_element(), cells.controls)
+    body.into_any_element()
 }
 
 pub fn row(
@@ -398,7 +374,15 @@ fn pointed(
 ) -> Stateful<Div> {
     let open = cx.listener(move |chat, event: &MouseDownEvent, window, cx| {
         chat.layout.press = (event.position.x.into(), event.position.y.into());
-        chat.open_menu(pane, seq, rev, Mode::More, chat.layout.pressed(), window);
+        chat.open_menu(
+            pane,
+            seq,
+            rev,
+            Mode::More,
+            chat.layout.pressed(),
+            window,
+            cx,
+        );
         chat.menu_at_pointer = chat
             .menu
             .as_ref()
@@ -406,7 +390,7 @@ fn pointed(
         cx.notify();
     });
     let show = cx.listener(move |chat, _: &(), window, cx| {
-        chat.open_menu(pane, seq, rev, Mode::More, Spot::Keys, window);
+        chat.open_menu(pane, seq, rev, Mode::More, Spot::Keys, window, cx);
         cx.notify();
     });
     row.on_mouse_down(MouseButton::Right, open)
@@ -469,7 +453,7 @@ fn marks(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    cells: &mut Cells,
+    cells: &Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -485,7 +469,7 @@ fn marks(
             agent: shown.agent,
             conversation: shown.conversation,
         };
-        let active = cells.push(control.clone());
+        let active = cells.on(&control);
         let open = acts(pane, message.seq, message.rev, control, cx);
         let face = working_view::mark(id.clone(), shown, theme, ladder)
             .on_click(open)
@@ -505,7 +489,7 @@ fn accessory(
     message: &ChatMessage,
     slot: Slot,
     pane: Pane,
-    cells: &mut Cells,
+    cells: &Cells,
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
 ) -> Option<AnyElement> {
@@ -514,7 +498,7 @@ fn accessory(
         return Some(drawn.into_any_element());
     }
     let control = Control::Accessory(slot);
-    let active = cells.push(control.clone());
+    let active = cells.on(&control);
     let press = acts(pane, message.seq, message.rev, control, cx);
     let button = drawn.cursor_pointer().on_click(press).consumes_click();
     let id = crate::ui::accessory::key(message, slot);
@@ -540,7 +524,7 @@ fn avatar(
     worn: Worn,
     gutter: Option<AnyElement>,
     pane: Pane,
-    cells: &mut Cells,
+    cells: &Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
@@ -561,7 +545,7 @@ fn avatar(
         return face.into_any_element();
     };
     let control = Control::Profile(account);
-    let active = cells.push(control.clone());
+    let active = cells.on(&control);
     let open = acts(pane, message.seq, message.rev, control, cx);
     let face = face
         .cursor_pointer()
@@ -580,13 +564,8 @@ fn corners() -> design::Face {
 }
 
 // the face over a draft, as a post's author wears it, with nothing to press
-pub(super) fn still_face(
-    chat: &Conversation,
-    author: &Principal,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-) -> AnyElement {
-    let face = design::face(chat.faces().by(author, cx), corners(), theme);
+pub(super) fn still_face(chat: &Conversation, author: &Principal, theme: &Theme) -> AnyElement {
+    let face = design::face(chat.faces().by(author), corners(), theme);
     let network = chat.names().network(author);
     design::network_badge(face, network, FACE, theme).into_any_element()
 }
@@ -595,7 +574,7 @@ fn action_strip(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    cells: &mut Cells,
+    cells: &Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
@@ -604,14 +583,6 @@ fn action_strip(
     let reacts = chat.offered(pane, seq).react;
     let strip_hover = hovers((pane, seq), true, cx);
     let shows = chat.strip_shows(pane, seq);
-    let mut under_pointer = Cells {
-        active: None,
-        controls: Vec::new(),
-    };
-    let cells = match shows {
-        StripShows::Always => cells,
-        StripShows::UnderPointer => &mut under_pointer,
-    };
     let actions = div()
         .id(format!("chat-message-{id}-actions"))
         .absolute()
@@ -636,7 +607,7 @@ fn action_strip(
     };
     let thread = chat.offered(pane, seq).thread.then(|| {
         let at = message.in_thread();
-        let active = cells.push(Control::Thread(at));
+        let active = cells.on(&Control::Thread(at));
         let open = acts(pane, seq, rev, Control::Thread(at), cx);
         let id = format!("chat-message-{id}-thread");
         cell(
@@ -645,16 +616,16 @@ fn action_strip(
             true,
         )
     });
-    let thumbs = reacts && cells.push(Control::ThumbsUp);
-    let react = reacts && cells.push(Control::React);
+    let thumbs = cells.on(&Control::ThumbsUp);
+    let react = cells.on(&Control::React);
     let saves = chat.may_save(pane, seq);
-    let save = saves && cells.push(Control::Save);
+    let save = cells.on(&Control::Save);
     let is_saved = chat.is_saved(seq);
     let says = match is_saved {
         true => words::REMOVE_FROM_SAVED,
         false => words::SAVE_MESSAGE,
     };
-    let more = cells.push(Control::More);
+    let more = cells.on(&Control::More);
     actions
         .children(thread)
         .child(cell(
@@ -727,7 +698,7 @@ fn content(
     chat: &Conversation,
     message: ChatMessage,
     pane: Pane,
-    cells: &mut Cells,
+    cells: &Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -797,7 +768,7 @@ fn fold_control(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    cells: &mut Cells,
+    cells: &Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -805,7 +776,7 @@ fn fold_control(
     let said = crate::folds::toggle(chat, pane, message)?;
     let id = format!("chat-message-{}-fold-toggle", message.id);
     let control = Control::Fold(message.id.clone());
-    let active = cells.push(control.clone());
+    let active = cells.on(&control);
     let click = acts(pane, message.seq, message.rev, control, cx);
     let button = design::button(id.clone(), said, ladder, theme, click)
         .kind(design::Kind::Quiet)
@@ -823,7 +794,7 @@ fn proposal_controls(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    cells: &mut Cells,
+    cells: &Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -832,7 +803,7 @@ fn proposal_controls(
     let id = format!("chat-message-{}-proposal", message.id);
     let mut verbs = div().flex().flex_wrap().gap_1();
     for verb in crate::ui::proposal::verbs(&card) {
-        let active = cells.push(verb.control.clone());
+        let active = cells.on(&verb.control);
         let pressed = format!("{id}-{}", verb.suffix);
         let click = acts(pane, message.seq, message.rev, verb.control, cx);
         let button = design::button(pressed.clone(), verb.said, ladder, theme, click)
@@ -851,7 +822,7 @@ fn blocks(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    cells: &mut Cells,
+    cells: &Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Vec<(bool, AnyElement)> {
@@ -967,7 +938,8 @@ fn found_drawn(
     theme: &Theme,
 ) -> Vec<(bool, AnyElement)> {
     let names = chat.names();
-    let sites = |file: &conversations_contract::message::Attachment| chat.holds_a_site(file);
+    let files = chat.files();
+    let sites = |file: &conversations_contract::message::Attachment| files.holds_a_site(file);
     let depths = conversations_contract::list_depths(blocks);
     let chain = &chat.session.chain_id;
     pieces(
@@ -978,8 +950,8 @@ fn found_drawn(
         whose.author,
         &sites,
         chat.host_draws_embeds,
-        chat.shows.unwrap_or_default(),
-        chat.host_plays_videos,
+        files.shows.unwrap_or_default(),
+        files.host_plays_videos,
     )
     .into_iter()
     .map(|(index, piece)| (index, piece, whose.at(index, blocks)))
@@ -1094,11 +1066,21 @@ fn edited_mark(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
     })
 }
 
+fn shown_from_its_thread(message: &ChatMessage, pane: Pane) -> bool {
+    pane == Pane::Timeline && message.thread.is_some()
+}
+
+fn opens_replies(chat: &Conversation, message: &ChatMessage, pane: Pane) -> bool {
+    let has_replies = message.reply_count > 0 || chat.threaded(pane, message.seq);
+    let opens = shown_from_its_thread(message, pane) || has_replies;
+    pane == Pane::Timeline && !chat.flat() && opens
+}
+
 fn replies(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    cells: &mut Cells,
+    cells: &Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Option<AnyElement> {
@@ -1108,10 +1090,10 @@ fn replies(
     if chat.flat() {
         return mark.map(|mark| div().flex().pt_1().child(mark).into_any_element());
     }
-    let shown_from_its_thread = pane == Pane::Timeline && message.thread.is_some();
+    let shown_from_its_thread = shown_from_its_thread(message, pane);
     let at = message.in_thread();
     if shown_from_its_thread {
-        let active = cells.push(Control::Replies(at));
+        let active = cells.on(&Control::Replies(at));
         let open = acts(pane, message.seq, message.rev, Control::Replies(at), cx);
         let id = format!("chat-message-{}-in-thread", message.id);
         let said = words::IN_A_THREAD.to_owned();
@@ -1131,8 +1113,8 @@ fn replies(
     if message.reply_count == 0 && !open_below {
         return mark.map(|mark| div().flex().pt_1().child(mark).into_any_element());
     }
-    if pane == Pane::Timeline {
-        let active = cells.push(Control::Replies(at));
+    if opens_replies(chat, message, pane) {
+        let active = cells.on(&Control::Replies(at));
         let open = acts(pane, message.seq, message.rev, Control::Replies(at), cx);
         let id = format!("chat-message-{}-replies", message.id);
         let replies = match open_below {
@@ -1179,7 +1161,7 @@ fn header(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    cells: &mut Cells,
+    cells: &Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -1251,7 +1233,7 @@ fn header(
     header = header.children(lock);
     if let Some(height) = block {
         let href = crate::links::block_link(height);
-        let active = cells.push(Control::Height(href.clone()));
+        let active = cells.on(&Control::Height(href.clone()));
         let id = format!("chat-message-{}-height", message.id);
         let label = format!("block {}", design::grouped(height));
         let link = design::link(id.clone(), label.clone(), href, ladder, theme)
@@ -1280,13 +1262,21 @@ fn header(
     header.children(status).into_any_element()
 }
 
-// A program's own post: what it says, quiet and mono, and a link to where the program itself
-// shows the room it is about: once a run in the program's own room, on each line elsewhere.
+// Where the program itself shows the room its post is about: named once a run in the program's own
+// room, on each line elsewhere.
+fn program_door(chat: &Conversation, message: &ChatMessage, post: &SystemLine) -> Option<String> {
+    let elsewhere = post.room != chat.room_id();
+    let named = message.show_author || elsewhere;
+    let link = named.then(|| crate::links::program_link(&chat.session.chain_id, post));
+    link.flatten()
+}
+
+// A program's own post: what it says, quiet and mono, and its door.
 fn program_post(
     chat: &Conversation,
     message: &ChatMessage,
     post: &SystemLine,
-    cells: &mut Cells,
+    cells: &Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
@@ -1298,12 +1288,8 @@ fn program_post(
         .text_size(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(design::mono(post.said.clone()));
-    let elsewhere = post.room != chat.room_id();
-    let link = (message.show_author || elsewhere)
-        .then(|| crate::links::program_link(&chat.session.chain_id, post))
-        .flatten();
-    if let Some(link) = link {
-        let active = cells.push(Control::ProgramOpen(link.clone()));
+    if let Some(link) = program_door(chat, message, post) {
+        let active = cells.on(&Control::ProgramOpen(link.clone()));
         let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             chat.open_link(link.clone(), cx);
         });
@@ -1326,11 +1312,18 @@ fn program_post(
     line.into_any_element()
 }
 
+fn reacts_with(reaction: &conversations_contract::Reaction) -> Control {
+    Control::Reaction {
+        emoji: reaction.emoji.clone(),
+        add: !reaction.reacted_by_me,
+    }
+}
+
 fn reactions(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    cells: &mut Cells,
+    cells: &Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
@@ -1342,11 +1335,8 @@ fn reactions(
         .flex_wrap()
         .gap_1();
     for reaction in &message.reactions {
-        let control = Control::Reaction {
-            emoji: reaction.emoji.clone(),
-            add: !reaction.reacted_by_me,
-        };
-        let active = reacts && cells.push(control.clone());
+        let control = reacts_with(reaction);
+        let active = cells.on(&control);
         let id = format!("chat-message-{}-reaction-{}", message.id, reaction.emoji);
         let text = design::Type::size(design::text::SECONDARY);
         let face = Face::Emoji {
@@ -1367,7 +1357,7 @@ fn reactions(
         );
         reactions = reactions.child(cell(&id, reacts, chip));
     }
-    let active = reacts && cells.push(Control::AddReaction);
+    let active = cells.on(&Control::AddReaction);
     let id = format!("chat-message-{}-reaction-add", message.id);
     let add = reaction_button(
         id.clone(),
@@ -1558,7 +1548,7 @@ fn block_view(
 pub(crate) fn pending_delivery<'a>(
     chat: &'a Conversation,
     message: &ChatMessage,
-) -> Option<&'a crate::composer::Waiting> {
+) -> Option<std::cell::Ref<'a, crate::composer::Waiting>> {
     if !message.pending {
         return None;
     }
@@ -1608,7 +1598,7 @@ fn lock(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    cells: &mut Cells,
+    cells: &Cells,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -1617,7 +1607,7 @@ fn lock(
     let mark = proof::mark(&lock, message, theme, ladder);
     let mark = match lock.opens {
         true => {
-            let active = cells.push(Control::Proof);
+            let active = cells.on(&Control::Proof);
             let open = acts(pane, message.seq, message.rev, Control::Proof, cx);
             let mark = mark.on_click(open).consumes_click();
             design::item(mark, view::Role::Button, active)

@@ -139,7 +139,7 @@ pub(crate) fn editor(
 
 fn rooms(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> Div {
     let draft = &view.setup_draft;
-    let rooms = view.rooms.borrow();
+    let rooms = &view.called;
     let named = |id: &str| {
         let name = rooms.get(id);
         name.map_or_else(|| id.to_owned(), |name| format!("#{name}"))

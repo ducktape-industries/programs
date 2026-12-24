@@ -1,283 +1,292 @@
-//! Desk's rows follow the account across its approved devices: each row's membership, star, place
-//! and group, and each group's fold, are separate fields of the sidebar's shared settings, so a
-//! star on one device never undoes a move on another. Shared rows fold under renamed ids.
-use std::collections::{BTreeMap, BTreeSet};
+//! Desk: the reader's one list of rows, and what a person, a program and a notice do to it. It is
+//! ready once this device's store and the account's shared rows are both read, and nothing writes
+//! it before: an opening told earlier waits, as a write over rows not yet known would undo them.
+use std::collections::BTreeMap;
 
-use files_sealed::settings::{self, Edits, Field, Kind, Seat, Shared, Sharing, Value, Write};
+use files_sealed::settings::Value;
+use view::methods::{
+    CloseSlotItem, ItemsOf, SlotItem, SlotItemsOf, SlotShowing, TitleAsk, refusal,
+};
 use view::prelude::*;
+use view::store::Store;
+use view::{Task, design};
 
-use crate::model::{FOLLOWS_SHARED, NOTICED, OPEN, OpenItem, Writes, hex, open_key};
-use crate::{choices, tidy};
+use crate::model::{NOTICED, OPEN, OpenItem, Rows, Writes};
+use crate::resources::Picked;
+use crate::{Sidebar, fits, shape};
 
-const PROGRAM: &str = "sidebar";
-pub(crate) const ROW: &str = "desk/row/";
-const STAR: &str = "desk/star/";
-const PLACE: &str = "desk/place/";
-const GROUP: &str = "desk/group/";
-const FOLDED: &str = "desk/folded/";
-const FIELDS: [&str; 4] = [ROW, STAR, PLACE, GROUP];
-const TAKEN_IN: &str = "desk/noticed";
-
-pub(super) fn fields() -> Vec<Field> {
-    let rows = [
-        settings::children(ROW, Kind::TextList),
-        settings::children(STAR, Kind::Flag).joins_with(ROW),
-        settings::children(PLACE, Kind::Number).joins_with(ROW),
-        settings::children(GROUP, Kind::Text).joins_with(ROW),
-        settings::children(FOLDED, Kind::Text).joins_with(ROW),
-        settings::field(TAKEN_IN, Kind::Number),
-    ];
-    let of_the_app = [choices::field()];
-    (rows.into_iter())
-        .chain(tidy::fields())
-        .chain(of_the_app)
-        .collect()
+#[derive(Default)]
+pub(crate) struct Desk {
+    pub(crate) rows: Rows,
+    pub(crate) loaded: bool,
+    pub(crate) reading: Option<Task<()>>,
+    pub(crate) reading_point: Option<Task<()>>,
+    pub(crate) limit: u32,
+    pub(crate) came: design::Arrivals<String>,
+    openings: Vec<(SlotShowing, bool)>,
+    judging: BTreeMap<String, (Vec<String>, Task<()>)>,
 }
 
-fn name(prefix: &str, open: &str) -> String {
-    format!("{prefix}{}", open.strip_prefix(OPEN).unwrap_or(open))
-}
-
-fn row_fields(key: &str, row: &OpenItem) -> [(String, Value); 4] {
-    let member = vec![&row.program, &row.item, &row.title];
-    [
-        (name(ROW, key), Some(settings::encode(&member))),
-        (name(STAR, key), Some(settings::encode(&row.favourite))),
-        (name(PLACE, key), Some(settings::encode(&row.place))),
-        (name(GROUP, key), row.group.as_ref().map(settings::encode)),
-    ]
-}
-
-pub(super) fn rows(shared: &Shared) -> BTreeMap<String, OpenItem> {
-    let mut open = BTreeMap::new();
-    for field in shared.keys(ROW) {
-        let member = shared.value::<Vec<String>>(&field);
-        let Some([program, item, title]) = member.and_then(|row| <[String; 3]>::try_from(row).ok())
-        else {
-            continue;
+impl Desk {
+    pub(crate) fn begun_again(mut self, nobody_read_it: bool) -> Desk {
+        let told = std::mem::take(&mut self.rows.told);
+        let mut desk = Desk {
+            rows: self.rows.begun_again(),
+            ..Desk::default()
         };
-        let key = open_key(&program, &item);
-        if field != name(ROW, &key) {
-            continue;
+        if nobody_read_it {
+            desk.openings = self.openings;
+            desk.judging = self.judging;
+            desk.rows.told = told;
         }
-        let row = OpenItem {
-            favourite: shared.value(&name(STAR, &key)).unwrap_or_default(),
-            place: shared.value(&name(PLACE, &key)).unwrap_or_default(),
-            group: shared.value(&name(GROUP, &key)),
-            program,
-            item,
-            title,
-            pushed: false,
-        };
-        open.insert(key, row);
+        desk
     }
-    open
 }
 
-fn fold_name(group: &str) -> String {
-    format!("{FOLDED}{}", hex(group))
+/// Where Desk and what stands around it were last drawn.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct DeskDrawn {
+    pub(crate) now: Bounds<Pixels>,
+    pub(crate) whole: Bounds<Pixels>,
+    pub(crate) head: Bounds<Pixels>,
+    pub(crate) modes: Bounds<Pixels>,
 }
 
-pub(super) fn folded_groups(shared: &Shared) -> BTreeSet<String> {
-    (shared.keys(FOLDED).into_iter())
-        .filter_map(|field| {
-            let group = shared.value::<String>(&field)?;
-            (field == fold_name(&group)).then_some(group)
-        })
-        .collect()
+pub(crate) struct DeskSpan {
+    pub(crate) from: f32,
+    pub(crate) least: f32,
+    pub(crate) most: f32,
 }
 
-fn row_moved(key: &str, was: &OpenItem, row: &OpenItem) -> Vec<(String, Value)> {
-    let was = row_fields(key, was);
-    let now = row_fields(key, row).into_iter().zip(was);
-    now.filter(|(now, was)| now != was)
-        .map(|(now, _)| now)
-        .collect()
+/// The row whose preview shows beside it, and what the preview shows.
+pub(crate) struct Previewing {
+    pub(crate) key: String,
+    pub(crate) shown: Shown,
+    _reading: Task<()>,
 }
 
-pub(crate) fn edits(rows: &BTreeMap<String, OpenItem>, writes: &Writes) -> Edits {
-    let mut set = BTreeMap::new();
-    let mut added = BTreeMap::new();
-    for key in writes.dropped.iter().filter(|key| key.starts_with(OPEN)) {
-        set.extend(FIELDS.map(|prefix| (name(prefix, key), None)));
-    }
-    for (key, row) in &writes.open {
-        if let Some(was) = rows.get(key) {
-            set.extend(row_moved(key, was, row));
-            continue;
-        }
-        let [member, star, place, group] = row_fields(key, row);
-        set.extend([member]);
-        if row.favourite {
-            set.extend([star]);
-        }
-        added.extend([place]);
-        if row.group.is_some() {
-            added.extend([group]);
-        }
-    }
-    for (group, folded) in &writes.folds {
-        set.insert(fold_name(group), folded.then(|| settings::encode(group)));
-    }
-    let (set, added) = (set.into_iter().collect(), added.into_iter().collect());
-    vec![(Write::Edit, set), (Write::Add, added)]
+/// What a preview shows: its program is asked, its answer, or no answer it gave.
+pub(crate) enum Shown {
+    Reading,
+    Read(view::preview::Preview),
+    Unread,
 }
 
-impl Sharing for crate::Sidebar {
-    fn shared(&mut self) -> &mut Shared {
-        &mut self.shared
+impl Sidebar {
+    pub(crate) fn desk_ready(&self) -> bool {
+        let rows_read = self.shared.loaded();
+        rows_read & self.desk.loaded
     }
 
-    fn shared_loaded(&mut self, cx: &mut Context<Self>) {
-        self.offer_acts(cx);
+    pub(crate) fn opened(&mut self, opened: SlotShowing, looked: bool, cx: &mut Context<Self>) {
+        self.desk.openings.push((opened, looked));
+        cx.notify();
     }
 
-    fn shared_changed(&mut self, keys: Vec<String>, cx: &mut Context<Self>) {
-        if keys.iter().any(|key| choices::is_choice(key)) {
-            self.settle_choices(cx);
-        }
-        if !keys.iter().any(|key| key.starts_with("desk/")) {
+    pub(crate) fn take_openings(&mut self, cx: &mut Context<Self>) {
+        if !self.desk_ready() {
             return;
         }
-        self.rows.open = rows(&self.shared);
-        self.rows.folded_groups = folded_groups(&self.shared);
-        for item in self.rows.open.values_mut() {
-            let id = (item.program.clone(), item.item.clone());
-            if let Some(title) = self.entry_titles.get(&id) {
-                item.title.clone_from(title);
-            }
-        }
-        self.ask_titles(cx);
-        self.settle_items(cx);
-        self.offer(cx);
-        self.settle(cx);
-        self.settle_undo();
-        self.settle_naming();
-        let tidy_keys = [tidy::TIDIER, tidy::TIDYING, tidy::TIDIED];
-        let tidy_moved = (keys.iter()).any(|key| tidy_keys.contains(&key.as_str()));
-        if tidy_moved {
-            self.tidy_shared(cx);
-        }
-        self.follow_shared_point(cx);
-    }
-
-    fn shared_settled(&mut self, cx: &mut Context<Self>) {
-        self.settle_choices(cx);
-        if !self.loaded {
-            return;
-        }
-        let point = self.shared.value::<u64>(TAKEN_IN);
-        if self.shared.found_at_joining(ROW) == Some(true) {
-            self.keep_following_the_shared_point(cx);
-            self.rows.caught_up = false;
-            self.read_notices_after(point, cx);
-        }
-        self.follow_shared_point(cx);
-        if let (None, Some(own)) = (point, self.shared_point(None)) {
-            self.share_edits(vec![(Write::Edit, vec![own])], cx);
-        }
-        self.follow_notices(cx);
-    }
-}
-
-impl crate::Sidebar {
-    fn keep_following_the_shared_point(&mut self, cx: &mut Context<Self>) {
-        self.rows.follows_shared = true;
-        cx.store().set(FOLLOWS_SHARED, &true);
-    }
-
-    pub(super) fn follow_shared_point(&mut self, cx: &mut Context<Self>) {
-        if !self.loaded | !self.shared.settled() {
-            return;
-        }
-        let has_taken_in_its_own = self.rows.caught_up & self.shared.has_joined();
-        if has_taken_in_its_own & !self.rows.follows_shared {
-            self.keep_following_the_shared_point(cx);
-        }
-        let point = self.shared.value::<u64>(TAKEN_IN);
-        if self.rows.follows_shared & (point > self.rows.noticed) {
-            self.read_notices_after(point, cx);
+        for (opened, looked) in std::mem::take(&mut self.desk.openings) {
+            let writes = match looked {
+                true => self.desk.rows.looked(&opened),
+                false => self.desk.rows.opened(&opened),
+            };
+            self.write(writes, cx);
         }
     }
 
-    fn read_notices_after(&mut self, point: Option<u64>, cx: &mut Context<Self>) {
-        self.filing = None;
-        self.rows.noticed = point;
-        match point {
-            Some(point) => cx.store().set(NOTICED, &point),
-            None => cx.store().remove(NOTICED),
-        }
-        self.follow_notices(cx);
+    pub(crate) fn write(&mut self, writes: Writes, cx: &mut Context<Self>) -> bool {
+        self.write_with(writes, Vec::new(), cx)
     }
 
-    fn shared_point(&self, read: Option<u64>) -> Option<(String, Value)> {
-        let point = read.max(self.rows.noticed)?;
-        let is_ahead = Some(point) > self.shared.value::<u64>(TAKEN_IN);
-        (self.shared.has_joined() & is_ahead)
-            .then(|| (TAKEN_IN.to_owned(), Some(settings::encode(&point))))
-    }
-
-    pub(super) fn share(&mut self, seat: Option<Seat>, cx: &mut Context<Self>) {
-        if self.shared_seat == seat {
-            return;
-        }
-        self.shared_seat = seat;
-        if self.loaded {
-            self.open_shared(cx);
-        }
-    }
-
-    pub(super) fn open_shared(&mut self, cx: &mut Context<Self>) {
-        self.tidy.refused = None;
-        let seat = self.shared_seat.clone();
-        if let Err(refusal) = Shared::open(self, PROGRAM, fields(), seat, cx) {
-            cx.log_refused("opening the shared Desk", &refusal);
-        }
-    }
-
-    pub(super) fn offer_kept_rows(
+    pub(crate) fn write_with(
         &mut self,
-        kept: BTreeMap<String, OpenItem>,
+        writes: Writes,
+        more: Vec<(String, Value)>,
         cx: &mut Context<Self>,
-    ) {
-        let current = kept
-            .iter()
-            .filter(|(key, row)| **key == open_key(&row.program, &row.item));
-        let first: Vec<_> = current
-            .flat_map(|(key, row)| row_fields(key, row))
-            .filter(|(_, value)| value.is_some())
+    ) -> bool {
+        let nothing = writes.is_empty() & more.is_empty();
+        if nothing | !self.desk_ready() {
+            return false;
+        }
+        let writes = self.desk.rows.ending_folds(writes);
+        let store = cx.store();
+        for key in writes.dropped.iter().filter(|key| !key.starts_with(OPEN)) {
+            store.remove(key);
+        }
+        if let Some(point) = writes.noticed {
+            store.set(NOTICED, &point);
+            self.desk.rows.noticed = Some(point);
+        }
+        self.share_writes(&writes, more, cx);
+        self.desk.rows.apply(&writes);
+        cx.notify();
+        true
+    }
+
+    pub(crate) fn put_on_desk(&mut self, item: &Picked, cx: &mut Context<Self>) {
+        let writes = self
+            .desk
+            .rows
+            .raised(&item.program, &item.item, &item.title);
+        self.write(writes, cx);
+    }
+
+    pub(crate) fn star(
+        &mut self,
+        program: &str,
+        item: &str,
+        title: &str,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let writes = self.desk.rows.starred(program, item, title);
+        self.write(writes, cx)
+    }
+
+    pub(crate) fn remove(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        let Some(item) = self.desk.rows.open.get(key).cloned() else {
+            return false;
+        };
+        let writes = self.desk.rows.removed(key);
+        let wrote = self.write(writes, cx);
+        if wrote {
+            self.close_item(item, cx);
+        }
+        wrote
+    }
+
+    pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
+        let writes = self.desk.rows.cleared();
+        let closed: Vec<OpenItem> = (writes.dropped.iter())
+            .filter_map(|key| self.desk.rows.open.get(key).cloned())
             .collect();
-        if first.is_empty() {
+        if !self.write(writes, cx) {
             return;
         }
-        if let Err(refusal) = Shared::edit(self, Write::Offer, first, cx) {
-            cx.log_refused("offering this device's Desk", &refusal);
+        for item in closed {
+            self.close_item(item, cx);
         }
     }
 
-    pub(super) fn share_writes(
-        &mut self,
-        writes: &Writes,
-        mut more: Vec<(String, Value)>,
-        cx: &mut Context<Self>,
-    ) {
-        let is_new = |(key, _): &(String, OpenItem)| !self.rows.open.contains_key(key);
-        let leaves = writes.dropped.iter().any(|key| key.starts_with(OPEN));
-        let changes_which_rows = leaves || writes.open.iter().any(is_new);
-        if changes_which_rows {
-            more.extend(self.shared_point(writes.noticed));
+    pub(crate) fn close_item(&self, item: OpenItem, cx: &mut Context<Self>) {
+        cx.host().notify::<CloseSlotItem>(SlotItem {
+            program: item.program,
+            item: item.item,
+        });
+    }
+
+    pub(crate) fn fold_desk(&mut self, cx: &mut Context<Self>) {
+        self.desk_folded = !self.desk_folded;
+        shape::keep_desk_folded(&cx.store(), self.desk_folded);
+        cx.notify();
+    }
+
+    pub(crate) fn fold_group(&mut self, group: &str, folded: bool, cx: &mut Context<Self>) -> bool {
+        let writes = self.desk.rows.group_folded(group, folded);
+        let wrote = self.write(writes, cx);
+        if wrote {
+            self.carrying.rest();
         }
-        let mut edits = edits(&self.rows.open, writes);
-        edits.push((Write::Edit, more));
-        edits.retain(|(_, items)| !items.is_empty());
-        if !edits.is_empty() {
-            self.share_edits(edits, cx);
+        wrote
+    }
+
+    pub(crate) fn desk_shows(&self, cx: &App) -> u32 {
+        self.desk.limit.max(fits(cx))
+    }
+
+    pub(crate) fn desk_span(&self, column: Pixels, row: Pixels) -> DeskSpan {
+        let drawn = self.desk_drawn;
+        let above = match self.now.shows() {
+            true => drawn.now.size.height,
+            false => Pixels::ZERO,
+        };
+        let below = drawn.modes.bottom() - drawn.whole.bottom();
+        let most = f32::from(column - above - below);
+        let from = (self.desk_height).unwrap_or(f32::from(drawn.whole.size.height));
+        DeskSpan {
+            from: from.min(most),
+            least: f32::from(drawn.head.bottom() - drawn.whole.top() + row),
+            most,
         }
     }
 
-    pub(super) fn share_edits(&mut self, edits: Edits, cx: &mut Context<Self>) {
-        if let Err(refusal) = Shared::edits(self, edits, cx) {
-            cx.log_refused("sharing with the account's devices", &refusal);
+    pub(crate) fn size_desk(&mut self, column: Pixels, row: Pixels, moved: f32, store: &Store) {
+        let span = self.desk_span(column, row);
+        let height = (span.from + moved).min(span.most).max(span.least);
+        self.desk_height = Some(height);
+        shape::keep_desk_height(store, height);
+    }
+
+    pub(crate) fn judge_items(&mut self, cx: &mut Context<Self>) {
+        let asked = self.desk.rows.addresses_to_judge();
+        self.desk.rows.keep_told(&asked);
+        let asked: BTreeMap<String, Vec<String>> = (asked.into_iter())
+            .map(|(program, addresses)| (program, addresses.into_iter().collect()))
+            .collect();
+        (self.desk.judging)
+            .retain(|program, (addresses, _)| asked.get(program) == Some(&*addresses));
+        for (program, addresses) in asked {
+            if self.desk.judging.contains_key(&program) {
+                continue;
+            }
+            let ask = TitleAsk {
+                program: program.clone(),
+                items: addresses.clone(),
+            };
+            let heard = program.clone();
+            let judging = cx.follow::<SlotItemsOf>(ask, move |view, told, cx| {
+                view.items_heard(&heard, told, cx)
+            });
+            self.desk.judging.insert(program, (addresses, judging));
+        }
+        let folded = self.desk.rows.folded();
+        self.write(folded, cx);
+    }
+
+    fn items_heard(&mut self, program: &str, told: Result<ItemsOf, Error>, cx: &mut Context<Self>) {
+        match told {
+            Ok(told) => {
+                self.desk.rows.items_told(program, &told.rows);
+                cx.notify();
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("a program's items", &refused),
+        }
+    }
+
+    pub(crate) fn preview(&mut self, key: &str, cx: &mut Context<Self>) {
+        let already = (self.previewing.as_ref()).is_some_and(|previewing| previewing.key == key);
+        if already {
+            return;
+        }
+        let link = (self.desk.rows.open.get(key)).and_then(|item| self.item_link(item));
+        let Some(link) = link.and_then(|link| ducklink::Link::parse(&link).ok()) else {
+            return self.close_preview(cx);
+        };
+        let host = cx.host().clone();
+        let lines = u64::from(fits(cx));
+        let asked = key.to_owned();
+        let read = async move { Ok::<_, Error>(view::preview::read(&host, &link, lines).await) };
+        let reading = cx.land(read, move |view, read, cx| {
+            let previewing = view.previewing.as_mut();
+            let Some(previewing) = previewing.filter(|previewing| previewing.key == asked) else {
+                return;
+            };
+            previewing.shown = read.ok().flatten().map_or(Shown::Unread, Shown::Read);
+            cx.notify();
+        });
+        self.previewing = Some(Previewing {
+            key: key.to_owned(),
+            shown: Shown::Reading,
+            _reading: reading,
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn close_preview(&mut self, cx: &mut Context<Self>) {
+        if self.previewing.take().is_some() {
+            cx.notify();
         }
     }
 }

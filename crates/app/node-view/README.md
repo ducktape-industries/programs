@@ -13,7 +13,7 @@ The network first (its chain id, Connected or Live updates unavailable, the bloc
 the motions waiting and an epoch meter), then Validators and Residents with their counts. A
 member's row says its key, its state (In sync, N behind, Quiet, or Doesn't propose for a
 resident), this node, where it is reached, the newest block it signed as `chain.network` has it,
-the path to it from `chain.traffic`, and who operates it; this node's row carries a Storage meter
+the path to it as `chain.traffic` has it for every member, and who operates it; this node's row carries a Storage meter
 of its disk. On a phone the network's height, block time, epoch and validators in sync come first.
 Rows are buttons; on a desktop the one shown reads as toggled.
 
@@ -38,12 +38,17 @@ An interval requires consecutive heights, matching ancestry and strictly increas
 Missing facts or an unknown interval are not zero throughput and are shaded on the charts; a
 measured empty block can have zero throughput.
 
-Finalized-head events refresh node status, validator observations, traffic, storage and the
-latest history window. Historical windows stay put. A live facts read finishes before a newer head
-is fetched, keeping the last completed range visible while updating. Explicit range changes and
-Refresh cancel that read rather than waiting for it. Reads from a previous network or superseded
-range cannot replace the current selection. Stream failure or completion is explicit. There is no
-clock subscription or inferred silence threshold.
+Finalized-head events refresh node status, validator observations, every member's path, storage, the
+latest history window and, while this node's pane is open, its traffic. Historical windows stay put.
+A live facts read finishes before a newer head is fetched, keeping the last completed range visible
+while updating. Explicit range changes and Refresh cancel that read rather than waiting for it.
+Stream failure or completion is explicit. There is no clock subscription or inferred silence
+threshold.
+
+When the app connects to another network everything the view holds is made anew except what
+`network_changed` (`watch.rs`) names: what is picked, the route, the chain and the names of accounts.
+A read of the last network then has nowhere to land, a vote that waits for its second press is gone,
+and the votes left of a press are not sent.
 
 The optional `chain.slow_blocks` method reads the connected node's existing slow-block
 observations, drawn as phase-stacked columns in the Processing chart. The picked block's timing,
@@ -72,7 +77,9 @@ and the server tools in an agent's own setup):
   say, so this page is updated first.
 
 It is read again when egress writes who serves, when halo's rows or slots move and after a vote. A
-press that takes several votes asks once, naming each, and sends them in order. A role vote shows the operation’s own result, including a refusal even when the vote passed.
+press that takes several votes asks once, naming each, and sends them in order. A vote whose answer
+never came is in doubt until the last block that could carry it has passed, and is then told as that
+block leaves it (`Host::ended`). A role vote shows the operation’s own result, including a refusal even when the vote passed.
 A role vote someone opened reads in the words the program filling that role gives its operation
 (`program.describe` over the code it runs), never in words this view was built with; one that program
 cannot word says only which role it is for. A vote the page itself offers keeps the page's words. A
@@ -91,11 +98,13 @@ Disk, Blob store, Program state and Growth, then Storage and Network. Storage re
 `chain.storage`: the filesystem's total, free and available bytes and the workspace's allocated
 bytes (physical), the blob store's live, dead and large-blob bytes, and program state's logical keys
 and bytes per namespace, paged. The view counts namespaces as it opens, on Refresh and on paging,
-and observes the physical figures at each new head. Growth is the change between this session's
+and again at the next head where a count was refused or its node changed; every other head observes
+the physical figures alone. Growth is the change between this session's
 first and newest observations of the same node, and the forecast is labelled as that observed rate;
 one observation shows no growth and none is invented. Network reads `chain.traffic` as the view
-opens, at each new head and on Refresh: Peers and Lanes each page on their own cursor, with the
-node's blob transfer and HTTP outcome counts under Lanes. It asks for no service rows: halos send
+opens, on Refresh, and at each new head while this pane is open: Peers and Lanes each page on their
+own cursor, with the node's blob transfer and HTTP outcome counts under Lanes. Out and In beside a
+peer are its payload across every lane, as its own page has them. It asks for no service rows: halos send
 egress, so a node has none to count. Counts are cumulative since the node started. A peer's
 connection path is shown apart from its newest signed height, so signature lag is not read as lost
 connectivity. A host or node without either method shows it as unreported, not zero.
@@ -103,6 +112,28 @@ connectivity. A host or node without either method shows it as unreported, not z
 ## Another member
 
 What the connected node hears of it: the newest block it signed and how far under the tip, the
-path to it, and the payload out and in across its lanes (once every lane is read), with a note that
-a node reports its disk and history only to a client connected to it. A voter's Promote, Demote and
-Remove for that member are here.
+path to it, and the payload out and in across its lanes, with a note that a node reports its disk and
+history only to a client connected to it. A voter's Promote, Demote and Remove for that member are
+here.
+
+`chain.traffic` cannot be asked for one peer, so `peers.rs` reads its peers to the last page at every
+head, for the paths the list shows, and its lanes to the last page as the view opens and while any
+member's pane is open, for the sums. Neither depends on the page the table shows.
+
+## What draws again
+
+Each thing read of the node is an entity that asks for itself and is heard by the parts that read it,
+so an answer draws those parts and one that moves nothing they show draws none:
+
+| Read | Entity | Drawn by |
+| --- | --- | --- |
+| Status and the members' votes, each head | `Tip` | the list, the network's figures, a member's pane |
+| The blocks of the window, each head it follows the tip | `History` | the figures, the strip, the charts |
+| Every member's path and payload, each head | `Peers` | the list, a member's pane, the table's Out and In |
+| The table's page, each head while its pane is open | `Traffic` | the table |
+| Disk and state, each head | `Storage` | this node's pane, and its row by the whole percent |
+| Members, names, motions, the roster and web access, when their programs write | the root | every part |
+
+In the list a row is drawn again only when its own words move. An older window of blocks reads nothing
+at a head and rests, and so does the vote while no change is scheduled. The page's header, which says
+the block, is drawn with every frame.

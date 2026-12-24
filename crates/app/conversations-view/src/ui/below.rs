@@ -18,14 +18,14 @@ pub(crate) fn thread(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let room = chat.room.as_ref()?;
-    let thread = room.threads.get(&root)?;
+    let thread = room.threads.get(root)?;
     let boxed = chat.boxed_below_its_message(root);
     let pane = crate::Pane::Thread(root);
     let body = match (boxed, phone) {
         (false, true) => vec![super::phone::thread_replies(chat, root, cx, theme, ladder)],
         (false, false) => vec![in_flow(chat, pane, cx, theme, ladder)],
         (true, true) => super::phone::thread_body(chat, room, root, cx, theme, ladder),
-        (true, false) => body(chat, room, thread, cx, theme, ladder),
+        (true, false) => body(chat, room, &thread, cx, theme, ladder),
     };
     let mut body = body.into_iter();
     let replies = div().w_full().flex().flex_col().children(body.next());
@@ -123,12 +123,12 @@ pub(crate) fn alone(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    let Some(thread) = room.threads.get(&root) else {
+    let Some(thread) = room.threads.get(root) else {
         return Vec::new();
     };
     match phone {
         true => super::phone::thread_body(chat, room, root, cx, theme, ladder),
-        false => body(chat, room, thread, cx, theme, ladder),
+        false => body(chat, room, &thread, cx, theme, ladder),
     }
 }
 
@@ -171,7 +171,7 @@ fn body(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let pane = crate::Pane::Thread(thread_state.root);
-    let list = super::timeline::list(chat, pane, px(0.), cx, theme, ladder);
+    let list = super::timeline::list(pane, px(0.), cx, theme, ladder);
     let mut body = vec![list.into_any_element()];
     if thread_state.replies.is_loading() {
         let loading = div()
@@ -206,7 +206,6 @@ fn body(
             div()
                 .p(design::space::BLOCK)
                 .child(super::room::composer(
-                    chat,
                     target,
                     crate::words::REPLY_IN_THREAD,
                     chat.session.connected && !thread_state.replies.is_loading(),
@@ -243,7 +242,7 @@ fn in_flow(
     for (at, reply) in replies.iter().enumerate() {
         let worn = crate::worn::worn(chat, pane, reply, cx);
         let shown = reply.clone();
-        let (body, _) = super::message::card(chat, shown, pane, (None, worn), cx, theme, ladder);
+        let body = super::message::card(chat, shown, pane, (None, worn), cx, theme, ladder);
         let set = (at + 1, count);
         let row = super::message::row(chat, reply, pane, set, body, cx);
         let look = (theme, ladder);

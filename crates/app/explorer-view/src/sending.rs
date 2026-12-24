@@ -6,12 +6,13 @@ use std::rc::Rc;
 
 use abi::BlobId;
 use borsh_json::Interface;
-use view::Host;
-use view::methods::{BlobGet, Call, Description, NamedSubmit, ProgramDescribe, Submitted};
+use view::methods::{BlobGet, Call, Description, NamedSubmit, Submitted};
 use view::prelude::*;
+use view::{Host, WeakEntity};
 
 use crate::state::{Note, blob_ref};
-use crate::{Explorer, decode, words};
+use crate::tx::described;
+use crate::{Explorer, words};
 
 /// The longest route the host hands a view (`host.route`).
 const ROUTE_BYTES: usize = 256;
@@ -26,8 +27,8 @@ pub(crate) struct Sending {
     pub(crate) read: Read,
     pub(crate) busy: bool,
     pub(crate) problem: Option<String>,
-    asked: u64,
-    sent: Option<u64>,
+    reading: Option<Task<()>>,
+    schemas: Schemas,
 }
 
 /// What the typed op reads as.
@@ -50,8 +51,76 @@ pub(crate) enum Spelled {
 }
 
 impl Sending {
+    fn open(program: String, op: &str, schemas: Schemas, cx: &mut Context<Self>) -> Self {
+        let mut sending = Self {
+            program,
+            op: TextField::new(op),
+            read: Read::Empty,
+            busy: false,
+            problem: None,
+            reading: None,
+            schemas,
+        };
+        sending.read_op(cx);
+        sending
+    }
+
     pub(crate) fn ready(&self) -> bool {
         matches!(self.read, Read::Op { .. }) && !self.busy
+    }
+
+    pub(crate) fn read_op(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+        self.problem = None;
+        self.reading = None;
+        let text = self.op.text().trim().to_owned();
+        if text.is_empty() {
+            self.read = Read::Empty;
+            return;
+        }
+        let spelled = match spelled(&text) {
+            Ok(spelled) => spelled,
+            Err(why) => {
+                self.read = Read::Unread(why);
+                return;
+            }
+        };
+        self.read = Read::Reading;
+        let (host, program, schemas) = (cx.host(), self.program.clone(), self.schemas.clone());
+        let read =
+            async move { Ok::<_, Error>(op_bytes(&host, &program, spelled, &schemas).await) };
+        self.reading = Some(cx.land(read, |sending, read, cx| {
+            sending.read = match read {
+                Ok(Ok((bytes, said))) => Read::Op { bytes, said },
+                Ok(Err(why)) => Read::Unread(why),
+                Err(refusal) => Read::Unread(design::sentence(&refusal)),
+            };
+            cx.notify();
+        }));
+    }
+
+    fn goes(&mut self, cx: &mut Context<Self>) -> Option<(String, Call)> {
+        if self.busy {
+            return None;
+        }
+        let Read::Op { bytes, said } = &self.read else {
+            return None;
+        };
+        let call = Call {
+            target: self.program.clone(),
+            body: bytes.clone(),
+        };
+        let title = said.title.clone();
+        self.busy = true;
+        self.problem = None;
+        cx.notify();
+        Some((title, call))
+    }
+
+    fn ended(&mut self, problem: Option<String>, cx: &mut Context<Self>) {
+        self.busy = false;
+        self.problem = problem;
+        cx.notify();
     }
 }
 
@@ -124,33 +193,38 @@ async fn op_bytes(
                 .map_err(|fault| fault.to_string())?
         }
     };
-    let described = host.ask::<ProgramDescribe>((program.to_owned(), bytes.clone()));
-    let said = described.await.ok().flatten();
-    let said = said.unwrap_or_else(|| decode::bytes(program, &bytes));
+    let said = described(host, program, bytes.clone()).await;
     Ok((bytes, said))
 }
 
 impl Explorer {
-    pub(crate) fn open_send(&mut self, program: String, op: &str, cx: &mut Context<Self>) {
-        self.sending = Some(Sending {
-            program,
-            op: TextField::new(op),
-            read: Read::Empty,
-            busy: false,
-            problem: None,
-            asked: 0,
-            sent: None,
+    pub(crate) fn open_send(&mut self, op: &str, cx: &mut Context<Self>) {
+        let Some(page) = self.program_on_show().cloned() else {
+            return;
+        };
+        let (program, schemas) = (page.get().name.clone(), self.schemas.clone());
+        let sending = cx.new(|cx| Sending::open(program, op, schemas, cx));
+        page.update(cx, |page, cx| {
+            page.sending = Some(sending);
+            cx.notify();
         });
-        self.read_op(cx);
     }
 
     pub(crate) fn close_send(&mut self, cx: &mut Context<Self>) {
-        self.sending = None;
-        cx.notify();
+        if let Some(page) = &self.open_program {
+            page.update(cx, |page, cx| {
+                page.sending = None;
+                cx.notify();
+            });
+        }
     }
 
-    pub(crate) fn send_link(&self) -> Option<String> {
-        let sending = self.sending.as_ref()?;
+    pub(crate) fn sending(&self) -> Option<Entity<Sending>> {
+        let page = self.program_on_show()?.get();
+        page.sending.clone()
+    }
+
+    pub(crate) fn send_link(&self, sending: &Sending) -> Option<String> {
         let Read::Op { bytes, .. } = &sending.read else {
             return None;
         };
@@ -178,74 +252,23 @@ impl Explorer {
     }
 
     pub(crate) fn read_op(&mut self, cx: &mut Context<Self>) {
-        let Some(sending) = &mut self.sending else {
-            return;
-        };
-        sending.asked += 1;
-        sending.problem = None;
-        let asked = sending.asked;
-        let text = sending.op.text().trim().to_owned();
-        if text.is_empty() {
-            sending.read = Read::Empty;
-            cx.notify();
-            return;
+        if let Some(sending) = self.sending() {
+            sending.update(cx, Sending::read_op);
         }
-        let spelled = match spelled(&text) {
-            Ok(spelled) => spelled,
-            Err(why) => {
-                sending.read = Read::Unread(why);
-                cx.notify();
-                return;
-            }
-        };
-        sending.read = Read::Reading;
-        let program = sending.program.clone();
-        let host = cx.host();
-        let schemas = self.schemas.clone();
-        let read = async move {
-            let read = op_bytes(&host, &program, spelled, &schemas).await;
-            Ok::<_, Error>(read)
-        };
-        cx.land(read, move |view, read, cx| {
-            let Some(sending) = view
-                .sending
-                .as_mut()
-                .filter(|sending| sending.asked == asked)
-            else {
-                return;
-            };
-            sending.read = match read {
-                Ok(Ok((bytes, said))) => Read::Op { bytes, said },
-                Ok(Err(why)) => Read::Unread(why),
-                Err(refusal) => Read::Unread(design::sentence(&refusal)),
-            };
-            cx.notify();
-        })
-        .detach();
-        cx.notify();
     }
 
     pub(crate) fn send_op(&mut self, cx: &mut Context<Self>) {
-        self.sends += 1;
-        let send = self.sends;
-        let Some(sending) = self.sending.as_mut().filter(|sending| sending.ready()) else {
+        let Some(sending) = self.sending() else {
             return;
         };
-        let Read::Op { bytes, said } = &sending.read else {
+        let Some((title, call)) = sending.update(cx, Sending::goes) else {
             return;
         };
-        let title = said.title.clone();
-        let call = Call {
-            target: sending.program.clone(),
-            body: bytes.clone(),
-        };
-        sending.busy = true;
-        sending.sent = Some(send);
-        sending.problem = None;
-        self.note = None;
+        self.here.note = None;
         let ask = cx.host().ask::<NamedSubmit>(call);
+        let form = sending.downgrade();
         cx.land(ask, move |view, answer, cx| {
-            view.sent(send, &title, answer, cx)
+            view.sent(&form, &title, &answer, cx);
         })
         .detach();
         cx.notify();
@@ -253,36 +276,30 @@ impl Explorer {
 
     fn sent(
         &mut self,
-        send: u64,
+        form: &WeakEntity<Sending>,
         title: &str,
-        answer: Result<Submitted, Error>,
+        answer: &Result<Submitted, Error>,
         cx: &mut Context<Self>,
     ) {
-        let applied = matches!(answer, Ok(Submitted::Applied { .. }));
-        let outcome = match design::failure(&answer) {
-            Some(problem) => Some(Note::Refused(problem)),
-            None => applied.then(|| Note::Sent(words::sent(title))),
-        };
-        cx.notify();
-        let form_of_this_send = self
-            .sending
-            .as_mut()
-            .filter(|sending| sending.sent == Some(send));
-        let Some(sending) = form_of_this_send else {
-            if let Some(outcome) = outcome {
-                self.note = Some(outcome);
+        let is_applied = matches!(answer, Ok(Submitted::Applied { .. }));
+        let sent_from = form.upgrade();
+        let open = self
+            .sending()
+            .filter(|open| sent_from.as_ref() == Some(open));
+        match (design::failure(answer), open) {
+            (Some(problem), Some(form)) => {
+                form.update(cx, |form, cx| form.ended(Some(problem), cx));
             }
-            return;
-        };
-        sending.busy = false;
-        sending.sent = None;
-        match outcome {
-            Some(Note::Refused(problem)) => sending.problem = Some(problem),
-            Some(sent) => {
-                self.sending = None;
-                self.note = Some(sent);
+            (Some(problem), None) => self.here.note = Some(Note::Refused(problem)),
+            (None, open) if is_applied => {
+                if open.is_some() {
+                    self.close_send(cx);
+                }
+                self.here.note = Some(Note::Sent(words::sent(title)));
             }
-            None => {}
+            (None, Some(form)) => form.update(cx, |form, cx| form.ended(None, cx)),
+            (None, None) => {}
         }
+        cx.notify();
     }
 }

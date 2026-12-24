@@ -1,39 +1,41 @@
-//! This node's traffic read: one current page, each list on its own cursor, the newest ask always
-//! the one shown.
-use view::host::Error;
+//! The Network block of this node's own pane: its peers and its lanes, each on its own cursor. The page
+//! shown answers the newest ask; it is read as the view opens, then only while the pane stands.
 use view::methods::ChainTraffic;
 use view::methods::traffic::{Ask, HaloKey, Page};
 use view::prelude::*;
 
-use crate::{Nodes, Read};
+use crate::{log_refused, unread};
 
 pub(crate) const ROWS: u32 = 20;
 
 pub(crate) struct Traffic {
-    pub(crate) page: Loadable<Page>,
+    seen: Reread<Seen>,
     pub(crate) ask: Ask,
-    answered: Option<Ask>,
     pub(crate) shown: Shown,
-    reading: Read,
+    stands: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Seen {
+    ask: Ask,
+    page: Result<Page, Error>,
 }
 
 impl Default for Traffic {
     fn default() -> Self {
         Traffic {
-            page: Loadable::Idle,
+            seen: Reread::default(),
             ask: Ask {
                 halo_limit: ROWS,
                 peer_limit: ROWS,
                 ..Ask::default()
             },
-            answered: None,
             shown: Shown::Peers,
-            reading: Read::Idle,
+            stands: false,
         }
     }
 }
 
-/// Which of the node's tables its Network block shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Shown {
     Peers,
@@ -50,59 +52,64 @@ pub(crate) enum Cursor {
     Peers(Option<Vec<u8>>),
 }
 
-impl Nodes {
-    pub(crate) fn read_traffic(&mut self, cx: &mut Context<Self>) {
-        match std::mem::replace(&mut self.traffic.reading, Read::Pending) {
-            Read::Idle => {}
-            Read::Pending | Read::PendingAgain => {
-                self.traffic.reading = Read::PendingAgain;
-                return;
-            }
-        }
-        let generation = self.generation;
-        let ask = self.traffic.ask.clone();
-        let reading = cx.host().ask::<ChainTraffic>(ask.clone());
-        cx.land(reading, move |view, answer, cx| {
-            if view.generation != generation {
-                return;
-            }
-            let again = matches!(
-                std::mem::replace(&mut view.traffic.reading, Read::Idle),
-                Read::PendingAgain
-            );
-            let current = view.traffic.ask == ask;
-            if current {
-                view.traffic_landed(ask, answer, cx);
-            }
-            if again || !current {
-                view.read_traffic(cx);
-            }
-        })
-        .detach();
+impl Traffic {
+    pub(crate) fn page(&self) -> Option<&Result<Page, Error>> {
+        self.seen.ready().map(|seen| &seen.page)
     }
 
-    fn traffic_landed(&mut self, ask: Ask, answer: Result<Page, Error>, cx: &mut Context<Self>) {
-        let moved = match answer {
-            Err(refusal) if self.traffic.answered.as_ref() == Some(&ask) => {
-                return cx.log_refused("the node's traffic", &refusal);
-            }
-            answer => {
-                self.traffic.answered = answer.is_ok().then_some(ask);
-                self.traffic.page.arrived(answer)
-            }
-        };
-        if moved && self.shows_a_member() {
-            cx.notify();
+    pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
+        let host = cx.host();
+        cx.reread_showing(
+            self,
+            |traffic| &mut traffic.seen,
+            |traffic| traffic.seen.ready().cloned(),
+            move |traffic, _| {
+                let ask = traffic.ask.clone();
+                let was_answered =
+                    (traffic.seen.ready()).is_some_and(|seen| seen.ask == ask && seen.page.is_ok());
+                seen(host, ask, was_answered)
+            },
+            Self::read,
+        );
+    }
+
+    pub(crate) fn at_head(&mut self, cx: &mut Context<Self>) {
+        if self.stands {
+            self.read(cx);
         }
     }
 
-    pub(crate) fn traffic_page(&mut self, cursor: Cursor, cx: &mut Context<Self>) {
-        let ask = &mut self.traffic.ask;
+    pub(crate) fn stand(&mut self, stands: bool, cx: &mut Context<Self>) {
+        let opens = stands && !self.stands;
+        self.stands = stands;
+        let was_read = self.seen.ready().is_some();
+        if opens && was_read {
+            self.read(cx);
+        }
+    }
+
+    pub(crate) fn turn_to(&mut self, cursor: Cursor, cx: &mut Context<Self>) {
         match cursor {
-            Cursor::Lanes(after) => ask.halo_after = after,
-            Cursor::Peers(after) => ask.peer_after = after,
+            Cursor::Lanes(after) => self.ask.halo_after = after,
+            Cursor::Peers(after) => self.ask.peer_after = after,
         }
-        self.read_traffic(cx);
+        self.seen = unread(&self.seen);
+        self.read(cx);
         cx.notify();
+    }
+
+    pub(crate) fn show(&mut self, shown: Shown, cx: &mut Context<Self>) {
+        self.shown = shown;
+        cx.notify();
+    }
+}
+
+async fn seen(host: Host, ask: Ask, was_answered: bool) -> Result<Seen, Error> {
+    match host.ask::<ChainTraffic>(ask.clone()).await {
+        Err(refusal) if was_answered => {
+            log_refused(&host, "the node's traffic", &refusal);
+            Err(refusal)
+        }
+        page => Ok(Seen { ask, page }),
     }
 }

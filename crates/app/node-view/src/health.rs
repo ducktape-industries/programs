@@ -1,7 +1,11 @@
 //! Block facts interpreted as measured health, preserving gaps and unknown intervals.
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use view::methods::Facts;
 use view::prelude::*;
+
+use crate::tip::Tip;
 
 pub(crate) mod processing;
 mod watch;
@@ -53,24 +57,31 @@ pub(crate) fn samples(facts: &[Facts]) -> Vec<Sample> {
 mod tests;
 
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct History {
-    pub(crate) end: Option<u64>,
+    end: Option<u64>,
     pub(crate) selected: Option<u64>,
+    pub(crate) data: Reread<Series>,
     #[serde(skip)]
     pub(crate) pointed: Option<u64>,
-    pub(crate) data: Loadable<Series>,
     #[serde(skip)]
-    pub(crate) wanted: Option<(u64, Range)>,
+    pub(crate) plots: HashMap<String, Bounds<Pixels>>,
     #[serde(skip)]
     pub(crate) came: design::Arrivals<u64>,
+    #[serde(skip)]
+    asked: Option<Range>,
+    #[serde(skip)]
+    tip: Option<Entity<Tip>>,
+    #[serde(skip)]
+    following: Option<Subscription>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Series {
     pub(crate) range: Range,
+    pub(crate) cadence_ms: u64,
     pub(crate) points: Vec<Sample>,
-    #[serde(default)]
-    pub(crate) processing: Option<Result<view::methods::SlowBlocksPage, Error>>,
+    pub(crate) processing: Result<view::methods::SlowBlocksPage, Error>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

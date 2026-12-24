@@ -8,7 +8,7 @@ use view::{Canvas, Div, Stateful, StyleRefinement, relative};
 
 use super::network::millis;
 use crate::Nodes;
-use crate::health::Sample;
+use crate::health::{History, Sample};
 
 const HEART: f32 = 24.;
 const RING: f32 = 54.;
@@ -131,21 +131,30 @@ fn bar(point: &Sample, top: f64, is_newest: bool, grows: bool, theme: &Theme) ->
         })
 }
 
+fn newest(health: &History) -> Option<(&[Sample], u64)> {
+    let points = &health.data.ready().filter(|_| health.is_live())?.points;
+    let shown = &points[points.len().saturating_sub(STRIP)..];
+    let longest = shown.iter().filter_map(|point| point.interval_ms).max()?;
+    Some((shown, longest))
+}
+
 pub(super) fn strip(
     view: &Nodes,
     ladder: &Ladder,
     theme: &Theme,
-    cx: &App,
-) -> Option<Stateful<Div>> {
-    let is_live = view.health.end.is_none();
-    let points = &view.health.data.ready().filter(|_| is_live)?.points;
-    let shown = &points[points.len().saturating_sub(STRIP)..];
+    cx: &mut Context<Nodes>,
+) -> Option<Memo> {
+    let (ladder, theme) = (*ladder, *theme);
+    newest(&view.history())?;
+    Some(cx.part("nodes-strip", move |view, _, cx| {
+        slid(&view.history(), &ladder, &theme, cx).unwrap_or_else(|| div().id("nodes-strip"))
+    }))
+}
+
+fn slid(health: &History, ladder: &Ladder, theme: &Theme, cx: &App) -> Option<Stateful<Div>> {
+    let (shown, longest) = newest(health)?;
     let newest = shown.last()?;
-    let came = view
-        .health
-        .came
-        .turns(shown.iter().map(|point| point.height), cx);
-    let longest = shown.iter().filter_map(|point| point.interval_ms).max()?;
+    let came = (health.came).turns(shown.iter().map(|point| point.height), cx);
     let label = format!(
         "The last {} blocks, the newest {}",
         shown.len(),

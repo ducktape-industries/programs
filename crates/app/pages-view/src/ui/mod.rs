@@ -34,7 +34,7 @@ pub(crate) fn measured<T: PartialEq + Clone + 'static>(
         Side::None => None,
         _ => Some(beside(view)),
     };
-    let drawn = view.rem / design::ROOT as f32;
+    let drawn = f32::from(cx.rem_size()) / design::ROOT as f32;
     cx.measure(move |size| {
         let side = side.map_or(0., |side| side.width(size.width));
         of((f32::from(size.width) - side) / drawn)
@@ -56,11 +56,18 @@ fn popup_clear_of(slot: Div, anchor: Anchor, above: Pixels, frame: impl IntoElem
     .into_any_element()
 }
 
-pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
-    let k = &Kit {
+fn kit(view: &Pages, ladder: design::Ladder, cx: &App) -> Kit {
+    let lane = blocks::lane_fits(view, cx);
+    Kit {
         theme: *cx.global::<Theme>(),
-        ladder: design::POINTER,
-    };
+        ladder,
+        lane,
+        tells: view.tells_in(lane),
+    }
+}
+
+pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
+    let k = &kit(view, design::POINTER, cx);
     let body = match view.doc.is_some() {
         true => blocks::paper(view, cx, k).into_any_element(),
         false => empty(view, k),
@@ -109,7 +116,7 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
         .bg(k.theme.background)
         .text_color(k.theme.foreground)
         .text_size(design::text::BODY)
-        .child(match view.doc.is_none() && view.reading.is_none() {
+        .child(match view.doc.is_none() && view.opening.is_none() {
             true => nav(view, cx, k).into_any_element(),
             false => main.into_any_element(),
         })
@@ -117,9 +124,8 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
 }
 
 fn empty(view: &Pages, k: &Kit) -> AnyElement {
-    let title = view
-        .reading
-        .and_then(|page| view.title_of(page))
+    let title = (view.opening.as_ref())
+        .and_then(|opening| view.title_of(opening.page))
         .unwrap_or_else(|| words::UNTITLED.to_owned());
     design::empty_state("pages-empty", "file-text", title, "", &k.ladder, &k.theme)
         .into_any_element()
@@ -153,6 +159,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
                 &theme,
                 make,
             )
+            .enabled(view.making.is_none())
         });
         div()
             .flex()
@@ -200,6 +207,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .h_full()
         .flex()
         .flex_col()
+        .children(note(view, cx, k))
         .child(div().p(space::MD).child(search))
         .child(design::carried_within(view, tree, cx).flex_1())
         .child(
@@ -235,15 +243,17 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         cx.notify();
     });
     let remove = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.removing = !view.removing;
-        cx.notify();
+        if !view.is_removing() {
+            view.open_page.asks_to_remove = !view.open_page.asks_to_remove;
+            cx.notify();
+        }
     });
     let removable = view.may_remove().then(|| {
         action(
             "pages-remove",
             "trash",
             words::DELETE_PAGE,
-            view.removing,
+            view.open_page.asks_to_remove | view.is_removing(),
             remove,
             k,
         )
@@ -283,11 +293,24 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
 }
 
 fn removing(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
-    (view.removing & view.may_remove()).then_some(())?;
+    let is_on_its_way = view.is_removing();
+    let is_shown = view.open_page.asks_to_remove | is_on_its_way;
+    if !is_shown | !view.may_remove() {
+        return None;
+    }
     let cancel = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.removing = false;
+        view.open_page.asks_to_remove = false;
         cx.notify();
     });
+    let cancel = design::button(
+        "pages-remove-cancel",
+        words::CANCEL,
+        &k.ladder,
+        &k.theme,
+        cancel,
+    )
+    .kind(design::Kind::Quiet)
+    .small();
     let delete = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.remove_page(cx));
     Some(
         div()
@@ -299,17 +322,7 @@ fn removing(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
             .gap(space::MD)
             .bg(k.theme.warning_soft)
             .child(div().flex_1().child(words::DELETE_ASK))
-            .child(
-                design::button(
-                    "pages-remove-cancel",
-                    words::CANCEL,
-                    &k.ladder,
-                    &k.theme,
-                    cancel,
-                )
-                .kind(design::Kind::Quiet)
-                .small(),
-            )
+            .children((!is_on_its_way).then_some(cancel))
             .child(
                 design::button(
                     "pages-remove-confirm",
@@ -319,7 +332,8 @@ fn removing(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
                     delete,
                 )
                 .kind(design::Kind::Primary)
-                .small(),
+                .small()
+                .busy(is_on_its_way),
             )
             .into_any_element(),
     )
@@ -346,11 +360,14 @@ fn action(
 
 fn more_button(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let open = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.open_page_menu(cx));
-    let waits = view.page_menu.is_some_and(|menu| menu.at.is_none());
+    let waits = view
+        .open_page
+        .page_menu
+        .is_some_and(|menu| menu.at.is_none());
     let placed = cx.listener(|view: &mut Pages, bounds: &Bounds<Pixels>, window, cx| {
         view.place_page_menu(*bounds, window, cx)
     });
-    let shown = view.page_menu.is_some();
+    let shown = view.open_page.page_menu.is_some();
     let button = action(
         more::BUTTON,
         "ellipsis",
@@ -359,7 +376,7 @@ fn more_button(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         open,
         k,
     );
-    let copied = view.copied.then(|| {
+    let copied = view.open_page.copied.then(|| {
         design::quiet(words::COPIED, &k.theme)
             .id("pages-copied")
             .role(Role::Status)
@@ -386,7 +403,7 @@ fn more_button(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
 
 fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<design::Menu> {
     view.doc.as_ref()?;
-    let menu = view.page_menu?;
+    let menu = view.open_page.page_menu?;
     let at = menu.at?;
     let copy =
         cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.copy_markdown(window, cx));

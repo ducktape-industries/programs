@@ -61,7 +61,7 @@ impl Conversation {
             self.stored_followed = None;
             self.statuses = Default::default();
             self.titles = Default::default();
-            self.fences = Default::default();
+            self.fences = fence_view::Fences::new(cx);
             self.dress_screens(cx);
             self.away = None;
         }
@@ -71,12 +71,12 @@ impl Conversation {
             self.quotes = Default::default();
             self.unfollow_room();
             self.forget_reports();
-            self.forget_files();
+            self.files_mut().forget();
             self.previews = Default::default();
             self.left.clear();
             self.opened.forget();
             self.seat_writer(prev.account);
-            for draft in self.drafts.values_mut() {
+            for mut draft in self.drafts.values_mut() {
                 draft.quote_preview = None;
             }
             let account = self.session.account;
@@ -131,7 +131,7 @@ impl Conversation {
         self.accounts.ask_again();
         self.statuses.ask_again();
         self.retry_reads(|_| true, cx);
-        self.retry_files();
+        self.files_held().update(cx, |files, cx| files.retry(cx));
         self.check_deliveries(cx);
     }
 
@@ -141,14 +141,14 @@ impl Conversation {
     }
 
     fn retry_reads(&mut self, again: impl Fn(&Error) -> bool, cx: &mut Context<Self>) {
-        let refusal = |pane: &Pane| {
-            let room = self.room.as_ref()?;
-            match pane.root() {
-                None => room.messages.failed(),
-                Some(root) => room.threads.get(&root)?.replies.failed(),
+        let refused = |pane: &Pane| match (&self.room, pane.root()) {
+            (None, _) => false,
+            (Some(room), None) => room.messages.failed().is_some_and(&again),
+            (Some(room), Some(root)) => {
+                let thread = room.threads.get(root);
+                thread.is_some_and(|thread| thread.replies.failed().is_some_and(&again))
             }
         };
-        let refused = |pane: &Pane| refusal(pane).is_some_and(&again);
         let refused: Vec<Pane> = self.panes().into_iter().filter(refused).collect();
         for pane in refused {
             self.retry_read(pane, cx);

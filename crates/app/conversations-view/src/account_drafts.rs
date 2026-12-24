@@ -267,7 +267,7 @@ impl Conversation {
         match self.alone() {
             Some(root) => vec![post(Some(root))],
             None => {
-                let threads = room.threads.keys().map(|root| Some(*root));
+                let threads = room.threads.roots().map(Some);
                 [None].into_iter().chain(threads).map(post).collect()
             }
         }
@@ -298,7 +298,6 @@ impl Conversation {
             has_taken_in |= self.take_in_kept(key, is_left, cx);
         }
         if has_taken_in {
-            cx.notify();
             return self.settle_kept_drafts(cx);
         }
         let mut due = Vec::new();
@@ -347,7 +346,6 @@ impl Conversation {
             has_taken_in |= self.take_in_kept(key, true, cx);
         }
         if has_taken_in {
-            cx.notify();
             self.settle_kept_drafts(cx);
         }
         let mut due = Vec::new();
@@ -513,8 +511,7 @@ impl Conversation {
         draft.refused = None;
         let moves_here = stands != here;
         if moves_here {
-            let draft = self.drafts.entry(key.to_owned()).or_default();
-            draft.goes_on_with(stands);
+            self.drafts.entry(key, cx).goes_on_with(stands);
         } else {
             self.keep_known(key, cx);
         }

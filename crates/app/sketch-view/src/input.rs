@@ -5,7 +5,6 @@ use crate::{
     *,
 };
 use design::{spacing, width};
-use sketch_contract::Area;
 use view::{CursorStyle, Div, Stateful};
 
 fn styled(field: Field) -> bool {
@@ -25,15 +24,6 @@ impl Editor {
     pub fn default_size(&self) -> [u32; 2] {
         [width::COLUMN as u32, width::NUMBER as u32]
     }
-    fn tolerance(&self) -> i32 {
-        (spacing::SM as f32 / self.camera.scale).ceil() as i32
-    }
-    fn local(&self, p: view::Point<Pixels>) -> [f32; 2] {
-        [
-            f32::from(p.x) - self.origin[0],
-            f32::from(p.y) - self.origin[1],
-        ]
-    }
     pub fn choose(&mut self, id: u64, add: bool) {
         let group = self.paper.scene.group(id);
         if add {
@@ -47,39 +37,32 @@ impl Editor {
         }
     }
     pub fn select_tool(&mut self, tool: Tool) {
-        self.tool = tool;
-        self.join = None;
-        self.gesture = None;
+        self.hand.tool = tool;
+        self.hand.join = None;
+        self.hand.gesture = None;
         self.panel = Panel::None;
         if tool != Tool::Select {
             self.selected.clear();
         }
     }
-    pub fn fit_to(&mut self, area: Option<Area>) {
-        self.fit = true;
-        self.target = area;
-    }
-    pub fn zoom(&mut self, factor: f32) {
-        self.camera.zoom(self.size.map(|n| n / 2.), factor);
-    }
     pub fn cursor(&self) -> CursorStyle {
-        match self.gesture.as_ref().map(|g| &g.drag) {
+        match self.hand.gesture.as_ref().map(|g| &g.drag) {
             Some(Drag::Pan(_)) => return CursorStyle::ClosedHand,
             Some(Drag::Resize(..)) => return CursorStyle::ResizeUpLeftDownRight,
             Some(Drag::Rotate(..)) => return CursorStyle::PointingHand,
             _ => {}
         }
-        match self.tool {
-            _ if self.space => CursorStyle::OpenHand,
+        match self.hand.tool {
+            _ if self.hand.space => CursorStyle::OpenHand,
             Tool::Hand => CursorStyle::OpenHand,
             Tool::Draw(_) | Tool::Erase => CursorStyle::Crosshair,
-            Tool::Select => self.grip.unwrap_or(CursorStyle::Arrow),
+            Tool::Select => self.hand.grip.unwrap_or(CursorStyle::Arrow),
         }
     }
     fn aim(&mut self, local: [f32; 2]) -> bool {
-        let p = self.camera.paper(local);
-        let r = self.tolerance();
-        let selecting = self.tool == Tool::Select && !self.space;
+        let p = self.lens.camera.paper(local);
+        let r = self.lens.tolerance();
+        let selecting = self.hand.tool == Tool::Select && !self.hand.space;
         let scene = &self.paper.scene;
         let hover = selecting.then(|| scene.hit(p, r)).flatten();
         let grip = selecting
@@ -90,30 +73,32 @@ impl Editor {
                 Drag::Reconnect(..) => CursorStyle::Crosshair,
                 _ => CursorStyle::ResizeUpLeftDownRight,
             });
-        let moved = (hover, grip) != (self.hover, self.grip);
-        self.hover = hover;
-        self.grip = grip;
+        let moved = (hover, grip) != (self.hand.hover, self.hand.grip);
+        self.hand.hover = hover;
+        self.hand.grip = grip;
         moved
     }
     pub fn cancel(&mut self) {
         if let Some(Gesture {
             drag: Drag::Pan(camera),
             ..
-        }) = self.gesture.take()
+        }) = self.hand.gesture.take()
         {
-            self.camera = camera;
+            self.lens.camera = camera;
         }
-        self.join = None;
-        self.space = false;
+        self.hand.join = None;
+        self.hand.space = false;
     }
     fn motion(&mut self, local: [f32; 2]) {
-        let r = self.tolerance();
-        let Some(g) = &mut self.gesture else { return };
+        let r = self.lens.tolerance();
+        let Some(g) = &mut self.hand.gesture else {
+            return;
+        };
         if let Drag::Pan(initial) = g.drag {
             let start = initial.screen(g.start);
-            self.camera.pan = std::array::from_fn(|i| initial.pan[i] + local[i] - start[i]);
+            self.lens.camera.pan = std::array::from_fn(|i| initial.pan[i] + local[i] - start[i]);
         } else {
-            g.motion(self.camera.paper(local), &self.paper.scene, r);
+            g.motion(self.lens.camera.paper(local), &self.paper.scene, r);
         }
     }
 }
@@ -122,18 +107,20 @@ impl Sketches {
         if !self.editable() {
             return;
         }
-        if self.editor.panel == Panel::Text {
-            self.finish_text(cx);
-        }
+        self.finish_text(cx);
         let e = &mut self.editor;
         if !matches!(e.panel, Panel::None | Panel::Ask) {
             e.panel = Panel::None;
         }
-        e.hover = None;
-        let p = e.camera.paper(local);
-        let r = e.tolerance();
-        let add = e.multi || extend;
-        let tool = if e.space { Tool::Hand } else { e.tool };
+        e.hand.hover = None;
+        let p = e.lens.camera.paper(local);
+        let r = e.lens.tolerance();
+        let add = e.hand.multi || extend;
+        let tool = if e.hand.space {
+            Tool::Hand
+        } else {
+            e.hand.tool
+        };
         let hit = e.paper.scene.hit(p, r);
         let typing = double && tool == Tool::Select;
         if typing {
@@ -141,13 +128,13 @@ impl Sketches {
             return;
         }
         let drag = match tool {
-            Tool::Hand => Drag::Pan(e.camera),
+            Tool::Hand => Drag::Pan(e.lens.camera),
             Tool::Erase => Drag::Erase(hit.into_iter().collect()),
             Tool::Draw(Kind::Stroke) => Drag::Ink(vec![p]),
             Tool::Draw(kind) if kind.connector() => {
-                if let Some(mut g) = e.join.take() {
+                if let Some(mut g) = e.hand.join.take() {
                     g.at = p;
-                    e.gesture = Some(g);
+                    e.hand.gesture = Some(g);
                     cx.notify();
                     return;
                 }
@@ -168,7 +155,7 @@ impl Sketches {
                 }
             }
         };
-        e.gesture = Some(Gesture {
+        e.hand.gesture = Some(Gesture {
             drag,
             since: e.number(),
             start: p,
@@ -179,7 +166,9 @@ impl Sketches {
     pub fn release(&mut self, local: [f32; 2], cx: &mut Context<Self>) {
         let e = &mut self.editor;
         e.motion(local);
-        let Some(g) = e.gesture.take() else { return };
+        let Some(g) = e.hand.gesture.take() else {
+            return;
+        };
         cx.notify();
         match &g.drag {
             Drag::Marquee(initial) => {
@@ -194,13 +183,13 @@ impl Sketches {
                 return;
             }
             Drag::Join(..) if g.start == g.at => {
-                e.join = Some(g);
+                e.hand.join = Some(g);
                 return;
             }
             Drag::Reconnect(..) if g.start == g.at => return,
             Drag::Box(Kind::Text) if g.start == g.at => {
-                if !e.locked {
-                    e.tool = Tool::Select;
+                if !e.hand.locked {
+                    e.hand.tool = Tool::Select;
                 }
                 self.label(Label::New(g.start), cx);
                 return;
@@ -208,9 +197,9 @@ impl Sketches {
             _ => {}
         }
         let write = matches!(g.drag, Drag::Box(Kind::Note | Kind::Text));
-        let once = !e.locked && matches!(g.drag, Drag::Box(_) | Drag::Join(..));
+        let once = !e.hand.locked && matches!(g.drag, Drag::Box(_) | Drag::Join(..));
         if once {
-            e.tool = Tool::Select;
+            e.hand.tool = Tool::Select;
         }
         let batch = g.release(&e.paper.scene, &e.style, e.default_size());
         self.commit(batch, cx);
@@ -278,17 +267,12 @@ impl Sketches {
             let Some(o) = e.paper.scene.objects.get(&id) else {
                 continue;
             };
-            let mut changed: Vec<Value> = values
-                .iter()
-                .filter(|v| o.kind.takes(v) && o.value(v.field()) != Some(v))
-                .cloned()
-                .collect();
-            if let (Some(c), Some(Value::Fill(Some(fill)))) = (refill, o.value(Field::Fill))
-                && *fill != c
-            {
+            let mut changed: Vec<Value> =
+                values.iter().filter(|v| o.kind.takes(v)).cloned().collect();
+            if let (Some(c), Some(Value::Fill(Some(_)))) = (refill, o.value(Field::Fill)) {
                 changed.push(Value::Fill(Some(c)));
             }
-            batch.set(id, e.number(), changed);
+            batch.set(&e.paper.scene, id, e.number(), changed);
         }
         cx.notify();
         self.commit(batch, cx);
@@ -331,11 +315,10 @@ impl Sketches {
         let m = stroke.modifiers;
         if key == "escape" {
             let e = &mut self.editor;
-            if e.panel != Panel::None {
+            if !e.panel.is_none() {
                 e.panel = Panel::None;
-                e.editing = None;
                 e.question.queued = false;
-            } else if e.gesture.as_ref().or(e.join.as_ref()).is_some() {
+            } else if e.hand.gesture.as_ref().or(e.hand.join.as_ref()).is_some() {
                 e.cancel();
             } else if !e.selected.is_empty() {
                 e.selected.clear();
@@ -346,8 +329,7 @@ impl Sketches {
             cx.notify();
             return;
         }
-        let owns_keys =
-            !window.key_from_inside() && self.editor.panel == Panel::None && self.editable();
+        let owns_keys = !window.key_from_inside() && self.editor.panel.is_none() && self.editable();
         if !owns_keys {
             return;
         }
@@ -362,14 +344,18 @@ impl Sketches {
                     self.paste(cx)
                 }
                 "a" => e.selected = e.paper.scene.objects.keys().copied().collect(),
+                "-" => e.lens.zoom(0.5),
+                "=" | "+" => e.lens.zoom(2.),
                 _ => return,
             }
+        } else if m.shift && matches!(key, "1" | "!") {
+            e.fit_to(None);
         } else if let Some((tool, ..)) = TOOLS.iter().find(|(_, _, _, k)| *k == key) {
             e.select_tool(*tool);
         } else {
             match key {
-                "q" => e.locked = !e.locked,
-                "space" => e.space = true,
+                "q" => e.hand.locked = !e.hand.locked,
+                "space" => e.hand.space = true,
                 "backspace" | "delete" => self.erase(cx),
                 "left" | "right" | "up" | "down" => self.move_by(
                     Point {
@@ -404,13 +390,13 @@ impl Sketches {
             .tab_index(0)
             .on_key_down(cx.listener(|v, event: &KeyDownEvent, w, cx| {
                 v.key(event, w, cx);
-                if v.editor.panel == Panel::Text {
+                if v.editor.panel.typing().is_some() {
                     v.focus_editor(w);
                 }
             }))
             .on_key_up(cx.listener(|v, event: &KeyUpEvent, _, cx| {
                 if event.keystroke.key.as_str() == "space" {
-                    v.editor.space = false;
+                    v.editor.hand.space = false;
                     cx.notify();
                 }
             }));
@@ -418,30 +404,32 @@ impl Sketches {
             paper = paper
                 .on_scroll_wheel(cx.listener(|v, event: &ScrollEvent, w, cx| {
                     let e = &mut v.editor;
-                    if e.gesture.is_some() {
+                    if e.hand.gesture.is_some() {
                         return;
                     }
                     let delta = event.delta.pixel_delta(w.rem_size());
                     let zoom = w.secondary_held(event.modifiers) || event.modifiers.control;
                     if zoom {
-                        let factor = (f32::from(delta.y) / e.size[1].max(1.)).exp();
-                        e.camera.zoom(e.local(event.position), factor);
+                        let factor = (f32::from(delta.y) / e.lens.sheet.size[1].max(1.)).exp();
+                        e.lens.camera.zoom(e.lens.local(event.position), factor);
                     } else {
-                        e.camera.pan[0] += f32::from(delta.x);
-                        e.camera.pan[1] += f32::from(delta.y);
+                        e.lens.camera.pan[0] += f32::from(delta.x);
+                        e.lens.camera.pan[1] += f32::from(delta.y);
                     }
                     cx.notify();
                 }))
                 .on_pinch(cx.listener(|v, event: &PinchEvent, _, cx| {
                     let e = &mut v.editor;
-                    e.camera.zoom(e.local(event.position), 1. + event.delta);
+                    e.lens
+                        .camera
+                        .zoom(e.lens.local(event.position), 1. + event.delta);
                     cx.notify();
                 }));
         }
         if touch {
             paper = paper.on_click(cx.listener(|v, event: &ClickEvent, w, cx| {
                 w.focus("paper");
-                let local = v.editor.local(event.position());
+                let local = v.editor.lens.local(event.position());
                 v.start(local, false, event.click_count() == 2, cx);
                 v.release(local, cx);
                 v.focus_editor(w);
@@ -452,7 +440,7 @@ impl Sketches {
             paper = paper
                 .on_aux_click(cx.listener(|v, event: &ClickEvent, w, cx| {
                     w.focus("paper");
-                    v.start(v.editor.local(event.position()), false, false, cx);
+                    v.start(v.editor.lens.local(event.position()), false, false, cx);
                 }))
                 .on_press_cancel(cx.listener(|v, _, _, cx| {
                     v.editor.cancel();
@@ -464,7 +452,7 @@ impl Sketches {
                 cx.listener(|v, event: &MouseDownEvent, w, cx| {
                     w.focus("paper");
                     v.start(
-                        v.editor.local(event.position),
+                        v.editor.lens.local(event.position),
                         event.modifiers.shift,
                         event.click_count == 2,
                         cx,
@@ -476,8 +464,8 @@ impl Sketches {
         paper
             .on_mouse_move(cx.listener(|v, event: &MouseMoveEvent, _, cx| {
                 let e = &mut v.editor;
-                let local = e.local(event.position);
-                if e.gesture.is_some() {
+                let local = e.lens.local(event.position);
+                if e.hand.gesture.is_some() {
                     e.motion(local);
                     cx.notify();
                 } else if e.aim(local) {
@@ -487,13 +475,13 @@ impl Sketches {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|v, event: &MouseUpEvent, _, cx| {
-                    v.release(v.editor.local(event.position), cx)
+                    v.release(v.editor.lens.local(event.position), cx)
                 }),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|v, event: &MouseUpEvent, _, cx| {
-                    v.release(v.editor.local(event.position), cx)
+                    v.release(v.editor.lens.local(event.position), cx)
                 }),
             )
     }

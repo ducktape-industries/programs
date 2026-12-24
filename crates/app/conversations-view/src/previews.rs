@@ -70,7 +70,8 @@ impl Conversation {
         let mut embedded = BTreeSet::new();
         let mut drawing = Drawing::default();
         let unsealed = self.room_unsealed();
-        for row in (self.panes().into_iter()).flat_map(|pane| self.shown(pane)) {
+        let shown = self.on_screen();
+        for row in shown.iter().flat_map(|shown| shown.rows()) {
             let embeds = crate::markup::embedded_in(self, &row.blocks, Some(&row.author));
             drawing.of(row, embeds.iter().map(|link| self.as_named_now(link)));
             if !unsealed {
@@ -110,6 +111,7 @@ impl Conversation {
                 }
             }
         }
+        drop(shown);
         self.settle_linking(&drawing, cx);
         for link in self.thread_links().into_iter().chain(self.linking_shown()) {
             if !labelled.contains(&link) {
@@ -172,7 +174,7 @@ impl Conversation {
     fn read_link(&self, link: String, cx: &mut Context<Self>) -> Task<()> {
         let host = cx.host();
         let asked = link.clone();
-        let shows = self.shows.unwrap_or_default();
+        let shows = self.files().shows.unwrap_or_default();
         cx.land(
             async move { read_content(&host, asked, shows).await },
             move |chat, read, cx| {

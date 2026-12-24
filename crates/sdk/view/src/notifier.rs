@@ -91,7 +91,7 @@ impl<N: Notifier> NotifierDriver<N> {
                 app,
                 entity: entity.clone(),
             });
-            *entity.value.borrow_mut() = Some(value);
+            *entity.held.value.borrow_mut() = Some(value);
         });
         Self { app, entity }
     }

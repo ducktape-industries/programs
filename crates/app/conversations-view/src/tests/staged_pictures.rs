@@ -64,7 +64,8 @@ fn stages(
 fn chips(view: &Entity<Conversation>, target: &Target) -> Vec<String> {
     let key = target.key();
     view.read(|chat| {
-        let files = chat.drafts[&key].attachments.iter();
+        let draft = chat.drafts.get(&key).expect("the draft");
+        let files = draft.attachments.iter();
         files
             .map(|file| format!("{key}/file/{}", file.id))
             .collect()
@@ -143,7 +144,8 @@ fn a_press_on_a_staged_picture_opens_it_whole_and_closing_leaves_the_draft_as_it
             cx.run_until_parked();
             assert!(cx.find("chat-gallery").is_none());
             assert_eq!(chips(&view, &target), staged);
-            let written = view.read(|chat| chat.drafts[&target.key()].body());
+            let written =
+                view.read(|chat| chat.drafts.get(&target.key()).expect("the draft").body());
             assert_eq!(written, "look at these");
             assert!(cx.host().requests::<FilePreview>().is_empty());
         }
@@ -174,8 +176,8 @@ fn a_picture_going_up_or_failed_opens_and_one_that_lands_while_open_can_be_saved
     cx.host().stream::<OpPut>().send(Putting::Held(vec![CHUNK]));
     cx.run_until_parked();
     let landed = view.read(|chat| {
-        let file = &chat.drafts[&target.key()].attachments[0];
-        file.landed().is_some()
+        let draft = chat.drafts.get(&target.key()).expect("the draft");
+        draft.attachments[0].landed().is_some()
     });
     assert!(landed);
     assert!(is_whole(&cx), "it stays the picture it was");
@@ -185,7 +187,7 @@ fn a_picture_going_up_or_failed_opens_and_one_that_lands_while_open_can_be_saved
     cx.simulate_click("chat-gallery/close");
 
     cx.update(&view, |chat, _, cx| {
-        let draft = chat.drafts.get_mut(&target.key()).expect("the draft");
+        let mut draft = chat.drafts.get_mut(&target.key()).expect("the draft");
         draft.attachments[0].upload = Upload::Failed("too large".into());
         cx.notify();
     });
@@ -213,7 +215,7 @@ fn a_restored_picture_opens_once_it_is_read_back_from_files() {
     let staged = stages(&mut cx, &view, &target, &["one.png"]);
     let forgets_the_devices_copy = |cx: &mut TestAppContext| {
         cx.update(&view, |chat, _, cx| {
-            let draft = chat.drafts.get_mut(&target.key()).expect("the draft");
+            let mut draft = chat.drafts.get_mut(&target.key()).expect("the draft");
             draft.attachments[0].photo = None;
             cx.notify();
         });

@@ -5,7 +5,7 @@ use view::prelude::*;
 use working_view::{Hold, Names, SaysWaits, Waits};
 
 use crate::Agents;
-use crate::read::{Card, Transcript};
+use crate::read::{Card, Roster, Transcript};
 use crate::words::{Called, place_label};
 
 impl SaysWaits for Agents {
@@ -22,16 +22,17 @@ impl Agents {
     }
 
     fn drawn_holds(&self) -> Vec<Hold> {
-        let roster = self.roster.ready().into_iter();
+        let roll = self.roll();
+        let roster = roll.roster.ready().into_iter();
         let newest = roster
-            .flat_map(|roster| &roster.agents)
+            .flat_map(Roster::cards)
             .filter_map(|card| card.waits.newest.as_ref());
-        let opened = self.transcript.ready().and_then(Option::as_ref);
-        let armed = opened.into_iter().flat_map(|shown| &shown.armed);
+        let opened = self.transcript();
+        let armed = opened.iter().flat_map(|shown| &shown.armed);
         let of_agents = newest
             .chain(armed)
             .map(|row| Hold::of(&row.event, &self.chain));
-        of_agents.chain(self.work.held().cloned()).collect()
+        of_agents.chain(self.work().held().cloned()).collect()
     }
 }
 

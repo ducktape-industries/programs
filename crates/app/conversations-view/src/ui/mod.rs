@@ -155,13 +155,13 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
             );
             chat.with_close(offline, cx, ladder)
         })
-        .children(crate::policies::sheet(chat, cx, ladder, &theme))
+        .children(crate::policies::sheet(chat, ladder, &theme))
         .children(voice::pieces(chat, cx))
         .into_any_element();
     let screen = with_menu(chat, screen, cx, &theme, ladder);
     let screen = attachment::over(chat, screen, cx, &theme, ladder);
     let screen = crate::peek::over(chat, screen, cx, &theme, ladder);
-    let screen = crate::trust::over(chat, screen, cx, ladder, &theme);
+    let screen = crate::trust::over(chat, screen, ladder, &theme);
     with_adding(chat, screen, cx, &theme, ladder)
 }
 

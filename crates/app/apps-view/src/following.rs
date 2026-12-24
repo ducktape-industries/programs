@@ -1,16 +1,16 @@
 //! Whose updates this network takes: each network release can follow, how it is followed, the votes
 //! open for that, and what a press on it sends (README).
 use futures::future::try_join_all;
-use release_contract::{Contract as Release, Follow, LinkId, Op, STABLE};
+use release_contract::{Follow, LinkId, Op, STABLE};
 use schedule_view::{Reader, Step, Way, known};
 use serde::{Deserialize, Serialize};
 use valset_contract::Motion;
-use view::methods::Submit;
+use view::methods::NamedSubmit;
 use view::prelude::*;
 
 use crate::by_vote::Ballot;
-use crate::channel::every;
-use crate::pack::Pack;
+use crate::channel::Sent;
+use crate::releaser::Releaser;
 
 pub const ID: &str = "updates-from";
 pub const TITLE: &str = "Updates from";
@@ -21,6 +21,7 @@ pub struct Following {
     pub way: Option<Way>,
     pub installer: Option<Installer>,
     pub needed: u64,
+    pub releaser: Releaser,
     account: Option<u64>,
     voices: Vec<Vec<u8>>,
     bulks: bool,
@@ -285,8 +286,7 @@ async fn name(host: &Host, link: LinkId) -> Result<String, Error> {
     Ok(row.map_or_else(|| format!("link {link}"), |row| row.name))
 }
 
-async fn installer(host: &Host) -> Result<Option<Installer>, Error> {
-    let program = release_contract::PROGRAM.to_owned();
+async fn installer(host: &Host, program: String) -> Result<Option<Installer>, Error> {
     let asked = identity_contract::ask::OfProgram { program };
     let Some(account) = host.query(asked).await? else {
         return Ok(None);
@@ -317,15 +317,17 @@ async fn ballots(host: &Host) -> Result<(u64, Vec<Ballot>), Error> {
 }
 
 pub async fn read(
-    host: &Host,
-    reader: &Reader,
-    pack: &Pack,
-    follows: Vec<Follow>,
+    host: Host,
+    reader: Reader,
+    height: u64,
+    sent: Sent,
 ) -> Result<Option<Following>, Error> {
-    let followable = host
-        .query_all(|after| release_contract::ask::Followable { page: every(after) })
-        .await;
-    let followable = known(followable)?;
+    let host = &host;
+    let Sent {
+        releaser, follows, ..
+    } = sent;
+    let followable = releaser.all(host, |page| release_contract::ask::Followable { page });
+    let followable = known(followable.await)?;
     let is_stable = |link: &LinkId| {
         let mut follows = follows.iter();
         follows.any(|follow| (follow.link, follow.channel.as_str()) == (*link, STABLE))
@@ -349,24 +351,27 @@ pub async fn read(
         return Ok(None);
     }
     networks.sort_by_cached_key(|network| (network.title(), network.link));
-    let is_held = schedule_view::holds_name(host, reader, release_contract::PROGRAM).await?;
+    let is_held = schedule_view::holds_name(host, &reader, &releaser.program).await?;
     let installer = match followable.is_some() {
-        true => installer(host).await?,
+        true => installer(host, releaser.program.clone()).await?,
         false => None,
     };
     let (needed, ballots) = ballots(host).await?;
+    let voices = schedule_view::voices(host, &reader).await?;
+    let protocol = schedule_view::protocol(host).await?;
     Ok(Some(Following {
         networks,
-        way: match (is_held, pack.voices.is_empty()) {
+        way: match (is_held, voices.is_empty()) {
             (true, _) => Some(Way::Held),
             (false, false) => Some(Way::Vote),
             (false, true) => None,
         },
         installer,
         needed,
+        releaser,
         account: reader.account,
-        voices: pack.voices.clone(),
-        bulks: pack.bulks,
+        voices,
+        bulks: protocol.bulks(height),
         ballots,
     }))
 }
@@ -381,10 +386,10 @@ pub async fn send(
     let goes_as_one = following.bulks && parts.len() > 1;
     if goes_as_one {
         let steps = parts.into_iter().map(|part| match part {
-            Part::Own(op) => Step::Own(schedule_view::step(
-                release_contract::PROGRAM,
-                abi::encode(&op),
-            )),
+            Part::Own(op) => {
+                let told = following.releaser.call(&op);
+                Step::Own(schedule_view::step(&told.target, told.body))
+            }
             Part::Vote(motion) => Step::Vote(motion),
         });
         let sent = schedule_view::send_whole(&host, steps.collect(), Vec::new()).await;
@@ -397,7 +402,10 @@ pub async fn send(
     }
     for part in parts {
         let refused = match part {
-            Part::Own(op) => design::failure(&host.ask::<Submit<Release>>(op).await),
+            Part::Own(op) => {
+                let told = following.releaser.call(&op);
+                design::failure(&host.ask::<NamedSubmit>(told).await)
+            }
             Part::Vote(motion) => schedule_view::cast(&host, motion).await.err(),
         };
         if let Some(why) = refused {

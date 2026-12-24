@@ -1,6 +1,6 @@
 //! Phaser is a projection, not a second movement engine. No page coordinates,
 //! timestamps, account ids, collision decisions or links are accepted here.
-use crate::{Town, navigation::Talk, village::Key};
+use crate::{Town, navigation::Talk, village::Key, village_ui::Resident};
 use serde::{Deserialize, Serialize};
 use town_contract::Facing;
 use view::prelude::*;
@@ -12,7 +12,6 @@ const SOCKET_CLOCK_LEVEL: u32 = 26;
 #[derive(Default)]
 pub(crate) struct Bridge {
     host_level: Option<u32>,
-    host_check: Option<Task<()>>,
     handle: WebHandle,
     page_url: String,
     socket: Option<u32>,
@@ -109,22 +108,18 @@ struct Scene {
 impl Town {
     pub(crate) fn check_phaser_host(&mut self, cx: &mut Context<Self>) {
         let answer = cx.host().ask::<HostMethods>(());
-        self.runtime.phaser.host_check = Some(cx.spawn(async move |this, cx| {
-            let level = answer.await.map_or(0, |host| host.level);
-            let _ = this.update(cx, move |this, cx| {
-                this.runtime.phaser.host_level = Some(level);
-                cx.notify();
-            });
-        }));
+        cx.hear(answer, |this, host, cx| {
+            this.runtime.phaser.host_level = Some(host.map_or(0, |host| host.level));
+            cx.notify();
+        })
+        .detach();
     }
     fn phaser_scope(&self) -> String {
         format!(
-            "{}:{}:{}:{}:{}:{}",
-            self.runtime.watch_epoch,
-            self.runtime.send_epoch,
-            self.runtime.identity_epoch,
+            "{}:{}:{}:{}",
+            self.runtime.turn,
             self.runtime.visible,
-            self.runtime.failed,
+            self.runtime.stay.failed,
             self.runtime.session.connected
         )
     }
@@ -134,9 +129,14 @@ impl Town {
             .host_level
             .is_some_and(|level| level >= SOCKET_CLOCK_LEVEL)
             && self.runtime.visible
-            && !self.runtime.failed
+            && !self.runtime.stay.failed
             && self.runtime.session.connected
-            && self.runtime.controller.as_ref().is_some_and(|c| c.ready())
+            && self
+                .runtime
+                .stay
+                .controller
+                .as_ref()
+                .is_some_and(|c| c.ready())
     }
     pub(crate) fn status_line(&self) -> String {
         match self.runtime.phaser.host_level {
@@ -144,77 +144,105 @@ impl Town {
             Some(level) if level < SOCKET_CLOCK_LEVEL => {
                 "Update the app to use Town controls (host wire 26 required).".into()
             }
-            Some(_) if self.runtime.village.unread() => {
+            Some(_) if self.runtime.stay.village.unread() => {
                 "The village's agents could not be read.".into()
             }
             Some(_) => self.runtime.status.clone(),
         }
     }
 
-    fn phaser_scene(&mut self) -> Scene {
+    fn painted(&self) -> impl Iterator<Item = &Resident> {
+        let residents = self.runtime.stay.residents.iter();
+        residents.filter(move |resident| !self.resident_is_walking(&resident.key))
+    }
+
+    // Proximity picks who answers, never roster order or a name.
+    fn answering(&self) -> Option<&Resident> {
+        let near = self.runtime.stay.proximity.selected();
+        let near = near.filter(|_| self.phaser_ready())?;
+        self.painted().find(|resident| resident.key == *near)
+    }
+
+    // Makes the menu the dialogue shows anew once who answers, what they offer or the turn moved.
+    pub(crate) fn offer(&mut self) {
         let scope = self.phaser_scope();
-        let ready = self.phaser_ready();
-        let painted = self
-            .runtime
-            .residents
-            .iter()
-            .filter(|r| !self.resident_is_walking(&r.key))
-            .collect::<Vec<_>>();
-        let residents = painted
-            .iter()
-            .map(|r| Figure {
-                id: match &r.key {
-                    Key::Agent(a) => a.to_string(),
-                },
-                x: r.feet.x,
-                y: r.feet.y,
-                name: r.name.clone(),
-            })
-            .collect();
-        // Proximity picks who answers, never roster order or a name.
-        let selected = ready
-            .then(|| self.runtime.proximity.selected())
-            .flatten()
-            .and_then(|key| painted.iter().find(|r| &r.key == key))
-            .copied();
-        let menu = selected.map(|r| self.actions(r)).unwrap_or_default();
-        let menu_key = selected.map(|r| r.key.clone());
-        // Owner-authored text only; this is never presented as a live reply.
-        let text = selected.map(|r| {
-            let Key::Agent(account) = &r.key;
-            self.greeting(*account)
-                .unwrap_or_else(|| format!("Open your conversation with {}.", r.name))
-        });
+        let answering = self.answering();
+        let menu = answering.map(|resident| self.actions(resident));
+        let menu = menu.unwrap_or_default();
+        let menu_key = answering.map(|resident| resident.key.clone());
         let bridge = &mut self.runtime.phaser;
-        if bridge.menu_scope != scope || bridge.menu != menu || bridge.menu_key != menu_key {
-            bridge.menu_generation = bridge
-                .menu_generation
-                .checked_add(1)
-                .expect("menu generation exhausted");
-            bridge.menu_scope = scope.clone();
-            bridge.menu = menu;
-            bridge.menu_key = menu_key;
+        let stands =
+            bridge.menu_scope == scope && bridge.menu == menu && bridge.menu_key == menu_key;
+        if stands {
+            return;
         }
-        let dialogue = selected.zip(text).map(|(r, text)| Dialogue {
+        let made = bridge.menu_generation.checked_add(1);
+        bridge.menu_generation = made.expect("menu generation exhausted");
+        bridge.menu_scope = scope;
+        bridge.menu = menu;
+        bridge.menu_key = menu_key;
+    }
+
+    // Opens the page where it is held, and tells an open one the scene once it reads otherwise.
+    pub(crate) fn present(&mut self) {
+        let url = (self.runtime.stay.page).url(&self.runtime.session.chain_id);
+        let bridge = &mut self.runtime.phaser;
+        if let Ok(url) = url
+            && bridge.page_url != url
+        {
+            if let Some(socket) = bridge.socket.take() {
+                bridge.handle.close(socket);
+            }
+            bridge.ready = false;
+            bridge.sent.clear();
+            bridge.handle.load(url.clone());
+            bridge.page_url = url;
+        }
+        let Some(socket) = bridge.socket.filter(|_| bridge.ready) else {
+            return;
+        };
+        let text = serde_json::to_string(&self.phaser_scene()).expect("finite model positions");
+        let bridge = &mut self.runtime.phaser;
+        if text != bridge.sent {
+            bridge.handle.send(socket, text.clone());
+            bridge.sent = text;
+        }
+    }
+
+    fn phaser_scene(&self) -> Scene {
+        let residents = self.painted().map(|r| Figure {
+            id: match &r.key {
+                Key::Agent(a) => a.to_string(),
+            },
+            x: r.feet.x,
+            y: r.feet.y,
             name: r.name.clone(),
-            text,
-            choices: bridge
-                .menu
-                .iter()
-                .enumerate()
-                .map(|(i, (label, _))| Choice {
-                    id: format!("{}:{i}", bridge.menu_generation),
-                    label: label.clone(),
-                })
-                .collect(),
+        });
+        let bridge = &self.runtime.phaser;
+        let dialogue = self.answering().map(|r| {
+            let Key::Agent(account) = &r.key;
+            let choices = bridge.menu.iter().enumerate();
+            Dialogue {
+                name: r.name.clone(),
+                // Owner-authored text only; this is never presented as a live reply.
+                text: self
+                    .greeting(*account)
+                    .unwrap_or_else(|| format!("Open your conversation with {}.", r.name)),
+                choices: choices
+                    .map(|(i, (label, _))| Choice {
+                        id: format!("{}:{i}", bridge.menu_generation),
+                        label: label.clone(),
+                    })
+                    .collect(),
+            }
         });
         Scene {
             kind: "scene",
             version: 1,
-            scope,
-            ready,
+            scope: self.phaser_scope(),
+            ready: self.phaser_ready(),
             touch: self.runtime.touch,
-            retry: self.runtime.failed
+            retry: self.runtime.stay.failed
                 && self
                     .runtime
                     .phaser
@@ -225,6 +253,7 @@ impl Town {
             world: [1920, 1280],
             players: self
                 .runtime
+                .stay
                 .poses
                 .iter()
                 .filter(|(_, p)| p.present)
@@ -242,7 +271,7 @@ impl Town {
                     moving: p.moving,
                 })
                 .collect(),
-            residents,
+            residents: residents.collect(),
             dialogue,
         }
     }
@@ -314,7 +343,7 @@ impl Town {
             Input::Blur { .. } => {
                 self.stop_for_control(window, cx);
             }
-            Input::Retry { .. } if self.runtime.failed => {
+            Input::Retry { .. } if self.runtime.stay.failed => {
                 self.retry(cx);
             }
             Input::Key {
@@ -332,7 +361,7 @@ impl Town {
                 };
                 let at = (at.as_micros().min(u64::MAX as u128) as u64).max(self.runtime.last_at);
                 self.runtime.last_at = at;
-                let result = self.runtime.controller.as_mut().map(|c| {
+                let result = self.runtime.stay.controller.as_mut().map(|c| {
                     if down {
                         c.press(&key, repeated, at)
                     } else {
@@ -357,46 +386,17 @@ impl Town {
                 }
             }
             Input::Dismiss { .. } => {
-                self.runtime.proximity.dismiss();
+                self.runtime.stay.proximity.dismiss();
                 cx.notify();
             }
             _ => {}
         }
     }
-    pub(crate) fn render_phaser(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        if self.runtime.touch != window.touch() {
-            self.runtime.touch = window.touch();
-        }
-        self.frames(window, cx);
-        self.refresh_proximity(cx);
-        let scene = self.phaser_scene();
-        if self.runtime.phaser.ready
-            && let Some(socket) = self.runtime.phaser.socket
-        {
-            let text = serde_json::to_string(&scene).expect("finite model positions");
-            if text != self.runtime.phaser.sent {
-                self.runtime.phaser.handle.send(socket, text.clone());
-                self.runtime.phaser.sent = text;
-            }
-        }
-        let url = match self.runtime.page.url(&self.runtime.session.chain_id) {
+    pub(crate) fn render_phaser(&self, cx: &mut Context<Self>) -> AnyElement {
+        let url = match self.runtime.stay.page.url(&self.runtime.session.chain_id) {
             Ok(url) => url,
             Err(why) => return div().size_full().child(why).into_any_element(),
         };
-        if self.runtime.phaser.page_url != url {
-            let bridge = &mut self.runtime.phaser;
-            if let Some(socket) = bridge.socket.take() {
-                bridge.handle.close(socket);
-            }
-            bridge.ready = false;
-            bridge.sent.clear();
-            bridge.page_url = url.clone();
-            bridge.handle.load(url.clone());
-        }
         web("town-phaser", url)
             .track(&self.runtime.phaser.handle)
             .serves(
@@ -510,7 +510,7 @@ pub(crate) mod tests {
             Ok(town::Intent::STOP)
         );
         cx.update(&town, |town, _, cx| {
-            town.runtime.residents.clear();
+            town.runtime.stay.residents.clear();
             cx.notify();
         });
         page(
@@ -549,6 +549,7 @@ pub(crate) mod tests {
         cx.simulate_animation_frame(Duration::from_micros(100_000));
         assert!(town.read(|town| {
             town.runtime
+                .stay
                 .poses
                 .iter()
                 .any(|(id, pose)| *id == 98 && pose.position.x > town::Position::SPAWN.x)
@@ -601,6 +602,7 @@ pub(crate) mod tests {
         cx.simulate_animation_frame(Duration::from_micros(100_000));
         assert!(town.read(|town| {
             town.runtime
+                .stay
                 .poses
                 .iter()
                 .any(|(id, pose)| *id == 98 && pose.position.x > town::Position::SPAWN.x)
@@ -655,7 +657,7 @@ pub(crate) mod tests {
     }
     #[test]
     fn projection_does_not_make_up_players_or_residents() {
-        let mut town = Town::default();
+        let town = Town::default();
         let scene = town.phaser_scene();
         assert!(!scene.ready);
         assert!(scene.players.is_empty());

@@ -5,15 +5,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
-use view::Paged;
 use view::accounts::{Accounts, Found};
 use view::prelude::*;
+use view::{Entity, Paged};
 
 use crate::drafts::{DraftKey, Thing};
 use conversations_contract::MsgRow;
 use forge_contract::{
     ChangeSummary, CommitInfo, LineComment, Query, RefInfo, Reply, RepoCard, ReviewDraft, Revision,
-    Side, Verdict,
+    Settings, Side, Verdict,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -26,6 +26,7 @@ pub(crate) struct Talk {
 pub struct Forge {
     pub(crate) nav: Nav,
     pub(crate) session: Session,
+    pub(crate) whose: view::Whose,
     pub(crate) filter: Filter,
     pub(crate) search: TextField,
     pub(crate) change_search: TextField,
@@ -37,7 +38,8 @@ pub struct Forge {
     pub(crate) new_repos: BTreeMap<Option<u64>, NewRepo>,
     #[serde(default)]
     pub(crate) forms: BTreeMap<DraftKey, ChangeForm>,
-    pub(crate) repo_settings: Option<SettingsForm>,
+    #[serde(default)]
+    pub(crate) settings: SettingsForm,
     #[serde(default)]
     pub(crate) replies: BTreeMap<DraftKey, TextField>,
     #[serde(default)]
@@ -46,11 +48,9 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
     #[serde(skip)]
-    pub(crate) copied: Option<String>,
+    pub(crate) on_page: OnPage,
     #[serde(skip)]
-    pub(crate) title: Option<String>,
-    #[serde(skip)]
-    pub(crate) showing: Option<String>,
+    pub(crate) stands: Nav,
     #[serde(skip)]
     pub(crate) visits: view::Visits,
     #[serde(skip)]
@@ -58,7 +58,8 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) badge: Option<i64>,
     pub(crate) layout: Layout,
-    pub(crate) editor: crate::editor::Editor,
+    #[serde(default)]
+    pub(crate) editors: BTreeMap<String, Entity<crate::editor::Editor>>,
     #[serde(skip)]
     pub(crate) data: BTreeMap<Query, Reread<Rc<Reply>>>,
     #[serde(skip)]
@@ -102,8 +103,6 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) strip_scroll: UniformListScrollHandle,
     #[serde(skip)]
-    pub(crate) reveal: Option<Vec<u8>>,
-    #[serde(skip)]
     pub(crate) next_pending: u64,
     #[serde(skip)]
     pub(crate) closing: Option<String>,
@@ -111,12 +110,6 @@ pub struct Forge {
     pub(crate) checks: design::Moves<String, Option<design::Step>>,
     #[serde(skip)]
     pub(crate) touch: bool,
-    #[serde(skip)]
-    pub(crate) menu: Option<Menu>,
-    #[serde(skip)]
-    pub(crate) sheet: Option<Sheet>,
-    #[serde(skip)]
-    pub(crate) details: bool,
     #[serde(skip)]
     pub(crate) refs_tags: bool,
     #[serde(skip)]
@@ -130,49 +123,49 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) people_search: TextField,
     #[serde(skip)]
-    pub(crate) menu_at: (f32, f32),
-    #[serde(skip)]
-    pub(crate) menu_cursor: Option<usize>,
-    #[serde(skip)]
-    pub(crate) menu_search: TextField,
-    #[serde(skip)]
-    pub(crate) menu_tags: bool,
-    #[serde(skip)]
-    pub(crate) menu_scroll: UniformListScrollHandle,
-    #[serde(skip)]
-    pub(crate) repos_cursor: Option<(String, usize)>,
-    #[serde(skip)]
-    pub(crate) diff_cursor: Option<(usize, usize)>,
-    #[serde(skip)]
-    pub(crate) rail_cursor: Option<String>,
-    #[serde(skip)]
-    pub(crate) list_cursor: Option<(&'static str, usize, usize)>,
-    #[serde(skip)]
-    pub(crate) tree_walked: bool,
-    #[serde(skip)]
-    pub(crate) tab_cursor: Option<RepoTab>,
-    #[serde(skip)]
-    pub(crate) change_tab_cursor: Option<ChangeTab>,
-    #[serde(skip)]
     pub(crate) blob_cache: crate::blob::BlobCache,
     #[serde(skip)]
     pub(crate) code_sources: crate::sources::CodeSources,
     #[serde(skip)]
     pub(crate) diff_cache: crate::ui::diff::DiffCache,
     #[serde(skip)]
-    pub(crate) repo_policy: policy_view::Editing<Self>,
+    pub(crate) repo_policy: policy_view::Held,
     #[serde(skip)]
-    pub(crate) change_policy: policy_view::Editing<Self>,
+    pub(crate) change_policy: policy_view::Held,
     #[serde(skip)]
-    pub(crate) settings_policy: policy_view::Editing<Self>,
+    pub(crate) settings_policy: policy_view::Held,
     #[serde(skip)]
     pub(crate) ci: crate::ci::Ci,
     #[serde(skip)]
-    pub(crate) labels: view::labels::Labels,
-    #[serde(skip)]
-    pub(crate) drawn_links: std::cell::RefCell<BTreeSet<String>>,
-    #[serde(skip)]
-    pub(crate) shown_links: BTreeSet<String>,
+    pub(crate) linked: crate::labels::Linked,
+}
+
+/// What the reader has open or walked to on the page they are on: a step drops it whole.
+#[derive(Default)]
+pub(crate) struct OnPage {
+    pub(crate) copied: Option<String>,
+    pub(crate) dropdown: Option<Dropdown>,
+    pub(crate) sheet: Option<Sheet>,
+    pub(crate) details: bool,
+    pub(crate) reveal: Option<Vec<u8>>,
+    pub(crate) repos_cursor: Option<(String, usize)>,
+    pub(crate) diff_cursor: Option<(usize, usize)>,
+    pub(crate) rail_cursor: Option<String>,
+    pub(crate) list_cursor: Option<(&'static str, usize, usize)>,
+    pub(crate) tree_walked: bool,
+    pub(crate) tab_cursor: Option<RepoTab>,
+    pub(crate) change_tab_cursor: Option<ChangeTab>,
+}
+
+/// A dropdown standing open: where it was pressed, what its filter says and the row the arrows are on.
+#[derive(Default)]
+pub(crate) struct Dropdown {
+    pub(crate) menu: Menu,
+    pub(crate) at: (f32, f32),
+    pub(crate) cursor: Option<usize>,
+    pub(crate) search: TextField,
+    pub(crate) tags: bool,
+    pub(crate) scroll: UniformListScrollHandle,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -219,6 +212,18 @@ pub(crate) struct Nav {
 }
 
 impl Nav {
+    /// The page alone, whatever is folded open, walked to or narrowed to on it.
+    pub fn page(&self) -> Self {
+        Self {
+            cursor: None,
+            expanded: BTreeSet::new(),
+            diff_path: None,
+            all_files: false,
+            dock: None,
+            ..self.clone()
+        }
+    }
+
     pub fn revision(&self, head: &[u8]) -> Revision {
         let rev = self.rev.clone().unwrap_or_else(|| head.to_vec());
         match rev.starts_with(b"refs/") {
@@ -390,8 +395,9 @@ impl Dock {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Menu {
+    #[default]
     Ref,
     Head,
     Source,
@@ -682,15 +688,36 @@ pub(crate) struct NewRepo {
     pub away: bool,
 }
 
+/// The desktop's settings of the open repository: only what the reader changed and has not saved.
+/// The rest is drawn and sent as forge last answered it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct SettingsForm {
-    pub head: Vec<u8>,
-    pub allow_force: bool,
-    pub allow_delete: bool,
+    pub head: Option<Vec<u8>>,
+    pub allow_force: Option<bool>,
+    pub allow_delete: Option<bool>,
     pub grant: TextField,
 }
 
 impl SettingsForm {
+    pub(crate) fn over(&self, saved: &Settings) -> Settings {
+        let mut asked = saved.clone();
+        if let Some(head) = &self.head {
+            asked.head = head.clone();
+        }
+        asked.allow_force = self.allow_force.unwrap_or(saved.allow_force);
+        asked.allow_delete = self.allow_delete.unwrap_or(saved.allow_delete);
+        asked
+    }
+
+    /// Keeps of `asked` what forge does not say already.
+    pub(crate) fn ask(&mut self, asked: Settings, saved: &Settings) {
+        self.head = (asked.head != saved.head).then_some(asked.head);
+        let differs = |asked: bool, saved: bool| (asked != saved).then_some(asked);
+        self.allow_force = differs(asked.allow_force, saved.allow_force);
+        self.allow_delete = differs(asked.allow_delete, saved.allow_delete);
+    }
+
     pub(crate) fn sought(&self) -> Option<String> {
         let typed = self.grant.text();
         let typed = typed.trim();
@@ -699,11 +726,38 @@ impl SettingsForm {
     }
 }
 
+/// The screen a write shows on until it is answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Scope {
+    Repos,
+    /// a repository's changes
+    Changes(String),
+    /// a repository's settings
+    Settings(String),
+    /// a change, by its [`change_key`]
+    Change(String),
+    /// the reply box under a change
+    Reply(String),
+}
+
+impl std::fmt::Display for Scope {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Repos => write!(out, "repos"),
+            Self::Changes(_) => write!(out, "changes"),
+            Self::Settings(_) => write!(out, "settings"),
+            Self::Change(change) => write!(out, "{change}"),
+            Self::Reply(change) => write!(out, "{change}/reply"),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Pending {
     pub id: u64,
-    /// the screen the row belongs to
-    pub scope: String,
+    /// who sent it: it is shown and told to nobody else
+    pub by: Option<u64>,
+    pub scope: Scope,
     pub label: String,
     pub progress: Progress,
     /// the draft it carries
@@ -713,49 +767,35 @@ pub(crate) struct Pending {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Progress {
     Submitting,
-    Refused(Answer),
-    /// sent from a pane that is no longer here, or from another one
+    /// it did not land, and why
+    Refused(String),
+    /// whether it landed cannot be told: no answer came, or it was sent from a pane that is no
+    /// longer here
     Unanswered,
 }
-
-pub(crate) type Answer = Result<view::methods::Submitted, view::host::Error>;
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Layout {
-    /// the side panes fold into toggles, measured each render
-    #[serde(skip)]
-    pub narrow: bool,
-    #[serde(skip, default = "root_size")]
-    pub rem: f32,
     /// the repositories rail
     pub tree: f32,
     /// the Code tab's file tree
     pub files: f32,
     pub tree_open: bool,
     pub dock_open: bool,
+    /// the open file's outline beside its lines
+    pub outline: bool,
 }
 
 impl Default for Layout {
     fn default() -> Self {
         Self {
-            narrow: false,
-            rem: root_size(),
             tree: 220.,
             files: 300.,
             tree_open: false,
             dock_open: false,
+            outline: false,
         }
-    }
-}
-
-fn root_size() -> f32 {
-    view::design::ROOT as f32
-}
-
-impl Layout {
-    pub(crate) fn pixels(&self, size: view::Rems) -> Pixels {
-        size.to_pixels(px(self.rem))
     }
 }
 
@@ -763,7 +803,7 @@ const TREE_MIN: f32 = 160.;
 const TREE_MAX: f32 = 480.;
 const FILES_MIN: f32 = 180.;
 const FILES_MAX: f32 = 640.;
-pub(crate) const NARROW_BELOW: Pixels = px(880.);
+const NARROW_BELOW: Pixels = px(880.);
 
 impl Layout {
     pub fn tree_held(&self) -> view::design::Held {
@@ -772,12 +812,11 @@ impl Layout {
     pub fn files_held(&self) -> view::design::Held {
         view::design::Held::before(self.files, FILES_MIN, FILES_MAX)
     }
-    pub fn tree_visible(&self) -> bool {
-        !self.narrow || self.tree_open
-    }
-    pub fn dock_visible(&self) -> bool {
-        !self.narrow || self.dock_open
-    }
+}
+
+/// Whether the side panes fold into toggles, in the pane as it is laid out now.
+pub(crate) fn is_narrow(cx: &App) -> bool {
+    cx.measure(|size| size.width < NARROW_BELOW)
 }
 
 pub(crate) fn change_key(repo: &str, n: u64) -> String {

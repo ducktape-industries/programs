@@ -20,7 +20,7 @@ pub(super) fn screen(
             .w_full()
             .flex()
             .flex_col()
-            .child(timeline::list(chat, Pane::Timeline, cx, theme, ladder))
+            .child(timeline::list(Pane::Timeline, cx, theme, ladder))
             .into_any_element();
     }
     if let Some(root) = chat.alone() {
@@ -47,7 +47,7 @@ pub(super) fn screen(
         .children(parts::names_notice(chat, theme, ladder))
         .children(parts::room_notice(chat, cx, theme, ladder))
         .children(parts::confirmation(chat, cx, theme, ladder))
-        .child(timeline::list(chat, Pane::Timeline, cx, theme, ladder))
+        .child(timeline::list(Pane::Timeline, cx, theme, ladder))
         .child(band)
         .into_any_element();
     if chat.framed {

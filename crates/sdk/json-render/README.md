@@ -70,14 +70,16 @@ gives each `Issue` the catalog finds in a whole spec, or the one saying why it d
   with `confirm`, waits on an approval card in the drawn spec until the reader approves it; the
   host view sends an approved op through `Hooks::submit`. `onSuccess` and `onError` take a step
   or an ordered list of steps, each a `set` (state writes) or an action: a built-in action's
-  `onSuccess` runs right after it, and an `op`'s `onSuccess` or `onError` once the host says its
-  send landed or did not (`Surface::sent`).
+  `onSuccess` runs right after it, and an `op`'s `onSuccess` or `onError` once it is known how it
+  ended (`Surface::ended`).
   An `op` settles by what it sends (its program and resolved op), not by where its button sits:
-  a button whose press would send it shows Sending… once approved, the loading circle turning,
-  Approved once the host says it sent (a failed send offers it again) and
-  Cancelled once cancelled or rejected, instead of offering it again. Such a button sits at the
-  right with a Reject beside it, which settles the op Cancelled without asking
-  (`Surface::reject`). `Hooks::settled` hears a cancel or a reject.
+  a button whose press would send it shows Sending… from its approval until it is known how it
+  ended, the loading circle turning, then Approved if it ran, and Cancelled once cancelled or
+  rejected, instead of offering it again. Only an op known not to have run (refused, never sent, or
+  sent and taken by no block) is offered again. One of which nobody can say whether it ran shows Not
+  confirmed, runs neither follow-up and is not offered again, since a second press might run it
+  twice. Such a button sits at the right with a Reject beside it, which settles the op Cancelled
+  without asking (`Surface::reject`).
 - `watch` runs its actions when a watched state path changes.
 - Form checks: json-render's built-in check functions, shown under a field once it is touched
   (on change, or for `blur` fields on Enter or `validateForm`); `email` and `url` ignore the
@@ -89,11 +91,13 @@ gives each `Issue` the catalog finds in a whole spec, or the one saying why it d
 
 ## Sending ops
 
-`Surfaces::draw` draws a spec whose approved ops are sent as the reader: `send_op` reads the
-program's interface from its live code's schema (`view::schema`), writes the op by it and sends it
-with `NamedSubmit`, and the card says what came back. `Surfaces::keep_at(key, cx)` keeps which
-ops a reader sent or cancelled in the view's store on this device, under a key of that reader's own,
-and reads back what is there, so a settled op stays so; another key starts over. The store is plain
+`Surfaces::draw` draws a spec whose approved ops are sent as the reader: `send.rs` reads the
+program's interface from its live code's schema (`view::schema`), writes the op by it, sends it with
+`NamedSubmit`, waits one in doubt out (`Host::ended`), and the screen says how it ended.
+`Surfaces::keep_at(key, cx)` keeps what became of a reader's ops in the view's store on this device,
+under a key of that reader's own, from the moment each is approved, and reads back what is there, so
+a settled op stays so and one whose view closed before its answer came back is Not confirmed; another
+key starts over. The store is plain
 bytes and a view's key for a screen may name a private place (a sealed file's path), so what is kept
 of an op is its mark (`settled.rs`): one digest of the screen's key and the op it would send, which
 knows the op again and holds no word of either. Someone who holds the disk can still check a guess of
@@ -136,7 +140,7 @@ gives and its heads are words.
 A record of a lying `BarGraph` may name an `account`, and a `Table` an account for each of its rows
 (`accounts`): that account's face leads the bar or the row. The words of a label name nobody, so no
 face is guessed from them. The surface asks the view's own accounts for each one named the first
-time a chart draws it, and draws its screens again as the name and the picture come (`faces.rs`): a
+time a chart draws it, and draws its screens again as the name and the picture come: a
 view that keeps `Surfaces` hands it `accounts.faces()` with `wear` each time its accounts move, from
 `Accounts::follow_then`, and declares what faces are read with (`crates/sdk/view`'s README, `faces`).
 
@@ -184,8 +188,11 @@ A view keeps a `Surfaces` (a handle; `#[serde(skip)]` in its snapshot) and draws
 self.surfaces.draw(&key, &source, &ladder, &theme, cx)
 ```
 
-where `source` is the spec text so far. The surface keeps the hydrator, the state model, each
-field's text, what is open and the action waiting for approval, between renders. `Surfaces::unread`
+where `source` is the spec text so far. A `Surface` is an entity, one per key: it keeps the state
+model, what is open and typed and the action waiting for approval, and notifies when one of them
+moves, so whatever drew it draws again, a row a view keeps too. A screen left behind keeps what its
+reader filled in. Drawing one only reads: the source is read, and laid under what the reader wrote,
+once for as far as it goes. `Surfaces::unread`
 says why a source draws no screen (it names no root, say, or does not read whole), and a view that
 draws such a source without asking shows the same words in the screen's place. A view that draws
 fenced blocks takes both through [`fence-view`](../fence-view/README.md), which stands a spec that

@@ -6,13 +6,18 @@ conversations-view offers it on a message and in Reports, members-view on a prof
 settings-view unblocks from Account. It links `identity-contract` and `conversations-contract`,
 and no program.
 
-- `Trust`: the one dialog a view may have open and the one act it may have under way. A view keeps
-  it in a slot and passes a lens to it (`fn(&mut V) -> &mut Trust`).
-- `ask(view, lens, asking, window, cx)` opens a dialog. `Asking::Report` holds a `TextField` for
+- `Trust`: the one dialog a view may have open, and each act by the account or the message it is
+  about. A view holds one as an entity (`cx.new(|_| Trust::default())`), which sends and hears for
+  itself, so an answer is told of what it was asked about whatever the view shows by then.
+- `ask(asking, window, cx)` opens a dialog. `Asking::Report` holds a `TextField` for
   the note and sends conversations' `Report`; its answer opens `Asking::Sent`, which offers to
   block the author. `Asking::Block` sends identity's `Block`, `Asking::Suspend` identity's
   `Suspend`. `unblock` and `resume` send at once, since each gives back what was taken.
-- `over(trust, screen, (chain, fit_base), lens, ..)` draws the dialog over the view's whole screen,
+- `is_busy(account)` and `problem(account)`: whether an act about that account is under way, and
+  why its last one did not go through where no open dialog says it.
+- `close` lets go of the dialog but not while its act is under way. `leave` lets go of it as what
+  it is about leaves the screen; the act goes on, and its refusal is that account's `problem`.
+- `over(trust, screen, (chain, fit_base), ..)` draws the dialog over the view's whole screen,
   a centred card in the pointer look and in the touch look alike. `quoted` is the message a report
   is about, as its dialog and an operator's Reports both show it.
 - `Dialog` and `dialog_over` are the card alone, for a view that asks about something else
@@ -20,7 +25,9 @@ and no program.
 - `words` holds every sentence. A report of a sealed message says the network's operators do not
   see what it says, because the network holds no text of it.
 
-The dialog's answers are the programs' own: a refusal shows in the dialog and leaves it open.
+The dialog's answers are the programs' own: a refusal shows in the dialog and leaves it open. An
+act whose block is not known yet (`Host::ended`) is under way until a block tells; a view that sends
+one needs `Capability::Chain` and `Capability::Program` beside `Op` for it.
 
 ## Repository overview
 

@@ -87,7 +87,7 @@ impl Pages {
         for page in &made {
             self.unmade.remove(page);
         }
-        let reader_stayed = self.is_open(key) & self.reading.is_none();
+        let reader_stayed = self.is_open(key) & self.opening.is_none();
         let opens = made.last().filter(|_| reader_stayed);
         if let Some(page) = opens {
             self.go(Target::Page(*page), cx);

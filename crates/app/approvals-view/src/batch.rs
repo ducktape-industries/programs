@@ -5,8 +5,8 @@ use view::prelude::*;
 
 use crate::alike::{self, Group};
 use crate::read::Asked;
-use crate::send::{self, Sent, Stands, Stop, Verb};
-use crate::{Requests, Screen, words};
+use crate::send::{Stands, Stop, Verb};
+use crate::words;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stood {
@@ -36,12 +36,12 @@ impl Each {
 pub(crate) struct Batch {
     pub(crate) each: Vec<Each>,
     pub(crate) groups: Vec<Group>,
-    turns: Vec<usize>,
-    out: Option<Task<()>>,
+    pub(crate) turns: Vec<usize>,
+    pub(crate) steps: design::Moves<u64, Option<design::Step>>,
 }
 
 impl Batch {
-    fn of(names: &Names, chosen: Vec<Asked>, verb: Verb) -> Batch {
+    pub(crate) fn of(names: &Names, chosen: Vec<Asked>, verb: Verb) -> Batch {
         let mut groups = alike::requests(names, &chosen);
         groups.sort_by_key(|group| !group.is_alone());
         let each = chosen.into_iter().map(|asked| Each {
@@ -54,12 +54,18 @@ impl Batch {
             each: each.collect(),
             groups,
             turns: Vec::new(),
-            out: None,
+            steps: design::Moves::default(),
         }
     }
 
     pub(crate) fn is_out(&self) -> bool {
-        self.out.is_some()
+        !self.turns.is_empty()
+    }
+
+    pub(crate) fn has_yet_to_send(&self, n: u64) -> bool {
+        let unsent = |each: &Each| matches!(each.stood, Stood::Next | Stood::Sending);
+        let mut each = self.each.iter();
+        self.is_first_pass() && each.any(|each| each.asked.n == n && unsent(each))
     }
 
     pub(crate) fn is_first_pass(&self) -> bool {
@@ -70,7 +76,7 @@ impl Batch {
         self.each.iter().all(|each| each.stood == Stood::Landed)
     }
 
-    fn landed(&self, verb: Verb) -> usize {
+    pub(crate) fn landed(&self, verb: Verb) -> usize {
         let landed = |each: &&Each| each.verb == verb && each.stood == Stood::Landed;
         self.each.iter().filter(landed).count()
     }
@@ -102,117 +108,6 @@ impl Batch {
                 (self.stopped(Stands::Unrecorded), words::UNRECORDED),
                 (self.stopped(Stands::Unknown), words::NOT_KNOWN),
             ]),
-        }
-    }
-}
-
-impl Requests {
-    pub(crate) fn is_sending(&self) -> bool {
-        let batch_out = self.batch.as_ref().is_some_and(Batch::is_out);
-        batch_out || self.acting.is_some()
-    }
-
-    pub(crate) fn answer_ticked(&mut self, verb: Verb, cx: &mut Context<Self>) {
-        if self.is_sending() {
-            return;
-        }
-        let Some(waiting) = self.waits() else {
-            return;
-        };
-        let ticked = |asked: &&Asked| self.ticked.contains(&asked.n);
-        let chosen: Vec<Asked> = waiting.asked.iter().filter(ticked).cloned().collect();
-        let turns = (0..chosen.len()).collect();
-        self.batch = Some(Batch::of(self.names(), chosen, verb));
-        self.send_each(turns, cx);
-    }
-
-    pub(crate) fn answer_again(&mut self, at: usize, verb: Verb, cx: &mut Context<Self>) {
-        if self.is_sending() {
-            return;
-        }
-        if let Some(each) = self.each_of_batch(at) {
-            each.verb = verb;
-            self.send_each(vec![at], cx);
-        }
-    }
-
-    fn each_of_batch(&mut self, at: usize) -> Option<&mut Each> {
-        self.batch.as_mut()?.each.get_mut(at)
-    }
-
-    fn send_each(&mut self, turns: Vec<usize>, cx: &mut Context<Self>) {
-        let (Some(reader), Some(batch)) = (self.reader, self.batch.as_mut()) else {
-            return;
-        };
-        batch.turns = turns.clone();
-        let host = cx.host();
-        batch.out = Some(cx.spawn(async move |this, cx| {
-            for at in turns {
-                let turn = this.update(cx, |view, cx| view.turn(at, cx));
-                let Ok(Some((n, verb, held))) = turn else {
-                    return;
-                };
-                let sent = send::answer(&host, reader, n, verb, held.as_ref()).await;
-                if this
-                    .update(cx, |view, cx| view.stood(at, sent, cx))
-                    .is_err()
-                {
-                    return;
-                }
-            }
-            let _ = this.update(cx, |view, cx| view.all_sent(cx));
-        }));
-        cx.notify();
-    }
-
-    fn turn(&mut self, at: usize, cx: &mut Context<Self>) -> Option<(u64, Verb, Option<Stop>)> {
-        let each = self.each_of_batch(at)?;
-        each.stood = Stood::Sending;
-        let (n, verb) = (each.asked.n, each.verb);
-        let last = each.stop.clone();
-        let held = self.stopped.remove(&n);
-        cx.notify();
-        Some((n, verb, last.or(held)))
-    }
-
-    fn stood(&mut self, at: usize, sent: Sent, cx: &mut Context<Self>) {
-        let Some(each) = self.each_of_batch(at) else {
-            return;
-        };
-        let n = each.asked.n;
-        each.stop = sent.err();
-        each.stood = match each.stop {
-            None => Stood::Landed,
-            Some(_) => Stood::Stopped,
-        };
-        let stop = each.stop.clone();
-        self.ticked.remove(&n);
-        self.stopped.extend(stop.map(|stop| (n, stop)));
-        cx.notify();
-    }
-
-    fn all_sent(&mut self, cx: &mut Context<Self>) {
-        if let Some(batch) = self.batch.as_mut() {
-            batch.out = None;
-            if batch.landed(Verb::Approve) > 0 {
-                cx.haptic(Haptic::Done);
-            }
-        }
-        cx.notify();
-    }
-
-    pub(crate) fn put_away(&mut self) {
-        let over = self.batch.as_ref().is_some_and(|batch| !batch.is_out());
-        if over {
-            self.batch = None;
-        }
-    }
-
-    pub(crate) fn done(&mut self, cx: &mut Context<Self>) {
-        self.put_away();
-        match self.screen {
-            Screen::Gathered => self.step_back(cx),
-            _ => cx.notify(),
         }
     }
 }

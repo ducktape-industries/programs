@@ -24,6 +24,7 @@ use super::*;
 
 mod lists;
 mod many;
+mod reader;
 mod signed;
 mod titled;
 

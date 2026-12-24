@@ -13,8 +13,11 @@ use view::design::{Column, size, space, text, widths};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
+use crate::activity::Recent;
+use crate::member::Member;
+use crate::owned::Owned;
 use crate::{
-    Group, Members, Page, Roster, Row, Told, explorer_account, explorer_tx, name_or_number, opens,
+    Group, Members, Roster, Row, Told, explorer_account, explorer_tx, name_or_number, opens,
     refused, spoken, standing_badge, valset_badge, words,
 };
 use view::design::Ladder;
@@ -64,7 +67,7 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> impl IntoElem
         )),
         (false, false) => screen,
     };
-    crate::trust::over(view, screen, cx, ladder, &theme)
+    crate::trust::over(view, screen, ladder, &theme)
 }
 
 /// The list docked: dragged or [`LIST`] wide, within [`LIST_W`] and never
@@ -253,14 +256,7 @@ fn rows(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder: &Ladde
                 .child(design::mono(listed.count).text_size(text::CAPTION)),
         );
         for (id, row) in view::keyed(listed.faces, |row| format!("members-row-{}", row.number)) {
-            list = list.child(member_row(
-                view,
-                id,
-                row,
-                (&items, at[&row.number]),
-                cx,
-                theme,
-            ));
+            list = list.child(member_row(view, id, row, (&items, at[&row.number]), theme));
         }
         list = list.children(list_more(&listed.group, listed.goes_on, cx, ladder, theme));
     }
@@ -280,7 +276,7 @@ pub(crate) fn list_more(
         Group::Agents => "members-agents-more",
         Group::Programs => "members-programs-more",
     };
-    crate::owned::more(id, goes_on, group.list(), cx, ladder, theme)
+    crate::owned::more(id, goes_on, &cx.entity(), group.list(), ladder, theme)
 }
 
 pub(crate) fn found_more(
@@ -299,7 +295,6 @@ fn member_row(
     id: ElementId,
     row: &Face,
     (items, index): (&design::Items, usize),
-    cx: &mut Context<Members>,
     theme: &Theme,
 ) -> impl IntoElement {
     let theme = *theme;
@@ -335,7 +330,7 @@ fn member_row(
             kind.clone()
         })
         .aria_selected(selected)
-        .child(design::face(view.wearer(row, cx), size::AVATAR, &theme))
+        .child(design::face(view.wearer(row), size::AVATAR, &theme))
         .child(
             div()
                 .flex_shrink_0()
@@ -383,12 +378,17 @@ fn detail(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    match *view.pages.top() {
-        Page::Group(group) => return crate::owned::group_page(view, group, cx, ladder, theme),
-        Page::Policy(id) => return crate::owned::policy_page_of(view, id, cx, ladder, theme),
-        Page::Roster | Page::Member(_) => {}
+    match &view.owned {
+        Owned::Group(group) => return crate::owned::group_page(view, group, cx, ladder, theme),
+        Owned::Policy(id, policy) => {
+            return crate::owned::policy_page_of(view, *id, policy, cx, ladder, theme);
+        }
+        Owned::Nothing => {}
     }
-    let Some(row) = view.selected_row() else {
+    let member = view.member();
+    let read = member.map(Entity::get);
+    let row = read.as_ref().and_then(|read| read.row());
+    let (Some(member), Some(read), Some(row)) = (member, &read, row) else {
         return div()
             .id("members-none")
             .px(space::BLOCK)
@@ -400,10 +400,10 @@ fn detail(
         .flex()
         .flex_col()
         .child(head(view, row, over, cx, theme, ladder))
-        .child(crate::status::section(view, cx, ladder, theme))
+        .child(crate::status::section(view, member, ladder, theme))
         .child(devices(row, ladder, theme));
-    detail = detail.children(manages(view, cx, theme, ladder));
-    let (count, policies) = crate::owned::policy_rows(view, cx, ladder, theme);
+    detail = detail.children(manages(view, member, cx, theme, ladder));
+    let (count, policies) = crate::owned::policy_rows(view, &read.policies, cx, ladder, theme);
     detail = detail.child(section(
         "members-policies",
         words::POLICIES,
@@ -413,7 +413,7 @@ fn detail(
         theme,
     ));
     if !row.devices.is_empty() {
-        detail = detail.child(activity(view, theme, ladder));
+        detail = detail.child(activity(&read.activity, theme, ladder));
     }
     if row.group() == Group::Agents {
         detail = detail.child(
@@ -494,7 +494,7 @@ fn head(
         .min_w(px(0.))
         .items_start()
         .gap(space::LG)
-        .child(design::face(view.wearer(row, cx), design::rem(32.), theme))
+        .child(design::face(view.wearer(row), design::rem(32.), theme))
         .child(
             div()
                 .flex_1()
@@ -559,7 +559,7 @@ fn head(
                 theme,
             ))
         })
-        .children(crate::trust::verbs(view, row, cx, ladder, theme))
+        .children(crate::trust::verbs(view, row, ladder, theme))
         .child(outline_button(
             "members-explorer",
             words::EXPLORER,
@@ -667,14 +667,16 @@ fn devices(row: &Row, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
 /// The agents a person manages; pressing one chooses it here.
 fn manages(
     view: &Members,
+    member: &Entity<Member>,
     cx: &mut Context<Members>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let managed = view
-        .managed
-        .as_ref()
-        .filter(|list| !list.rows().is_empty())?;
+    let read = member.get();
+    let managed = &read.managed;
+    if managed.rows().is_empty() {
+        return None;
+    }
     let agents: Vec<&Face> = managed.rows().iter().collect();
     let mut body: Vec<AnyElement> = view::keyed(managed.rows(), |agent| {
         format!("members-manages-{}", agent.number)
@@ -698,11 +700,7 @@ fn manages(
             .aria_description(format!("{about} · {}", agent.life()))
             .focusable()
             .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.select(number, cx)))
-            .child(design::face(
-                view.wearer(agent, cx),
-                size::AVATAR_SM,
-                &theme,
-            ))
+            .child(design::face(view.wearer(agent), size::AVATAR_SM, &theme))
             .child(design::cell(
                 Column::Fixed(widths::COLUMN),
                 agent.name.clone(),
@@ -725,8 +723,8 @@ fn manages(
     body.extend(crate::owned::more(
         "members-manages-more",
         managed.goes_on(),
-        crate::managed_slot,
-        cx,
+        member,
+        crate::member::managed_slot,
         ladder,
         theme,
     ));
@@ -742,8 +740,8 @@ fn manages(
     Some(agents.into_any_element())
 }
 
-fn activity(view: &Members, theme: &Theme, ladder: &Ladder) -> impl IntoElement {
-    let body = match &view.activity {
+fn activity(recent: &Loadable<Recent>, theme: &Theme, ladder: &Ladder) -> impl IntoElement {
+    let body = match recent {
         Loadable::Idle | Loadable::Loading(_) => vec![
             div()
                 .id("members-activity-loading")

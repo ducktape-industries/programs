@@ -1,5 +1,6 @@
 //! The Accounts tab and one account.
 use super::*;
+use crate::accounts::AccountList;
 use crate::decode::scheme;
 use identity_contract::Account;
 use view::Rems;
@@ -8,8 +9,14 @@ use view::design::Ladder;
 const DAY_SIDE: f32 = 21.;
 const DAYS_PADDING: Rems = design::rem(20.);
 
-pub(super) fn accounts(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let listed = match landed(view.listed.as_ref()) {
+pub(super) fn accounts(
+    view: &Explorer,
+    list: &AccountList,
+    cx: Cx,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let listed = match landed(&list.accounts) {
         Ok(listed) => listed,
         Err(Some(refusal)) => return failed(&design::sentence(&refusal), cx, theme, ladder),
         Err(None) => return waiting("explorer-accounts-loading", words::READING_ACCOUNTS, theme),
@@ -18,13 +25,22 @@ pub(super) fn accounts(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
     let list = rows("explorer-accounts-list", "Accounts", view).ranged(
         count,
         |view, index| {
-            view.listed(index)
-                .map(|account| Route::Account(account.number))
+            let list = view.account_list.as_ref()?.get();
+            let account = list.accounts.rows().get(index)?;
+            Some(Route::Account(account.number))
         },
-        |view, range, cx| view.reach(range, cx),
-        |view, range, cx, theme| {
-            let row = |index| match view.listed(index) {
-                Some(account) => account_row(view, account, cx, theme),
+        |view, range| {
+            if let Some(list) = &view.account_list {
+                list.get().show(range);
+            }
+        },
+        |view, range, _, theme| {
+            let Some(list) = &view.account_list else {
+                return Vec::new();
+            };
+            let list = list.get();
+            let row = |index| match list.accounts.rows().get(index) {
+                Some(account) => account_row(view, &list, account, theme),
                 None => row(
                     "explorer-accounts-more".into(),
                     words::READING_ACCOUNTS.into(),
@@ -51,10 +67,15 @@ pub(super) fn accounts(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
         .into_any_element()
 }
 
-fn account_row(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> Stateful<Div> {
+fn account_row(
+    view: &Explorer,
+    list: &AccountList,
+    account: &Account,
+    theme: &Theme,
+) -> Stateful<Div> {
     let name = &account.card.name;
-    let sent = view.sent_by(account.number);
-    let face = design::face(view.wearer(account, cx), design::size::AVATAR, theme);
+    let sent = list.sent_by(account.number);
+    let face = design::face(view.wearer(account), design::size::AVATAR, theme);
     row(
         SharedString::from(format!("explorer-account-{}", account.number)).into(),
         name.clone(),
@@ -78,8 +99,14 @@ fn account_row(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> Sta
     )
 }
 
-fn acted(view: &Explorer, number: u64, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let acted = match landed(view.acted(number)) {
+fn acted(
+    view: &Explorer,
+    page: &OpenAccount,
+    cx: Cx,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let acted = match landed(&page.acted) {
         Ok(acted) => acted,
         Err(Some(refusal)) => return failed(&design::sentence(&refusal), cx, theme, ladder),
         Err(None) => return waiting("explorer-activity-loading", words::READING_ACTIVITY, theme),
@@ -101,18 +128,14 @@ fn acted(view: &Explorer, number: u64, cx: Cx, theme: &Theme, ladder: &Ladder) -
     });
     div()
         .children(acted.is_behind().then(|| newer(cx, theme)))
-        .child(
-            frame_rows(list, acted, number, |frames| frames.iter().collect())
-                .whole(view, cx, theme)
-                .build(cx),
-        )
+        .child(frame_rows(list, page).whole(view, cx, theme).build(cx))
         .children(older)
         .into_any_element()
 }
 
 fn days(
     view: &Explorer,
-    number: u64,
+    page: &OpenAccount,
     cx: Cx,
     theme: &Theme,
     ladder: &Ladder,
@@ -120,39 +143,39 @@ fn days(
     let sides = design::widths::SIDE + DAYS_PADDING * 2.;
     let room = days::Room {
         side: DAY_SIDE,
-        beside: sides.to_pixels(px(view.rem)) + design::size::SCROLLBAR,
+        beside: sides.to_pixels(cx.rem_size()) + design::size::SCROLLBAR,
     };
-    let (of, now) = (view.days.of(number)?, view.chain.now());
+    let (of, now) = (page.days.drawn()?, view.now());
     let days = days::days(of, now, room, ladder, theme, cx)?;
     Some(days.px(DAYS_PADDING).py_4().into_any_element())
 }
 
 pub(super) fn account(
     view: &Explorer,
-    number: u64,
+    page: &OpenAccount,
     cx: Cx,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let Some(account) = view.whole(number) else {
-        if let Loadable::Failed(refusal) = &*view.whole {
+    let Some(account) = page.account() else {
+        if let Some(refusal) = page.whole.failed() {
             return failed(&design::sentence(refusal), cx, theme, ladder);
         }
-        if !view.has_none(number) {
+        if !page.is_no_one() {
             return waiting("explorer-account-loading", words::READING_ACCOUNT, theme);
         }
         return empty_state(
             "explorer-no-account",
             "user-x",
-            words::no_account(number),
+            words::no_account(page.number),
             words::NO_ACCOUNT_HERE,
             ladder,
             theme,
         )
         .into_any_element();
     };
-    let recorded = view
-        .sent_by(number)
+    let recorded = page
+        .sent()
         .map(|total| caption(words::recorded(total), theme));
     let activity = div()
         .id("explorer-activity")
@@ -165,8 +188,8 @@ pub(super) fn account(
             recorded,
             theme,
         ))
-        .children(days(view, number, cx, theme, ladder))
-        .child(acted(view, number, cx, theme, ladder));
+        .children(days(view, page, cx, theme, ladder))
+        .child(acted(view, page, cx, theme, ladder));
     div()
         .id("explorer-account")
         .flex()
@@ -180,7 +203,7 @@ pub(super) fn account(
                 .border_t_1()
                 .border_color(theme.border)
                 .child(activity)
-                .child(side(view, account, theme)),
+                .child(side(view, page, account, theme)),
         )
         .into_any_element()
 }
@@ -193,7 +216,7 @@ fn title(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> impl Into
         view.kind_of(account),
         plural(account.keys().len() as u64, "device", "devices")
     );
-    let face = design::face(view.wearer(account, cx), PAGE_AVATAR, theme);
+    let face = design::face(view.wearer(account), PAGE_AVATAR, theme);
     div()
         .flex()
         .items_center()
@@ -229,10 +252,10 @@ fn title(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> impl Into
         ))
 }
 
-fn side(view: &Explorer, account: &Account, theme: &Theme) -> impl IntoElement {
-    let now = view.chain.now();
+fn side(view: &Explorer, page: &OpenAccount, account: &Account, theme: &Theme) -> impl IntoElement {
+    let now = view.now();
     let devices = account.keys().iter().enumerate().map(|(index, key)| {
-        let last = view.last_signed(account.number, &key.key);
+        let last = page.last_signed(&key.key);
         let label = key.label.clone().unwrap_or_else(|| words::device(index));
         div()
             .flex()
@@ -255,7 +278,7 @@ fn side(view: &Explorer, account: &Account, theme: &Theme) -> impl IntoElement {
                     .text_color(theme.muted),
             )
     });
-    let used = view.programs_used(account.number).unwrap_or_default();
+    let used = page.programs_used();
     let used_heading =
         (!used.is_empty()).then(|| heading("explorer-used-heading", "Programs used", None, theme));
     let programs = used.into_iter().map(|(program, count)| {

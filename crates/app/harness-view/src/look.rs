@@ -52,10 +52,6 @@ impl Look {
 impl Agents {
     pub fn wear(&mut self, look: Look) {
         self.look = look;
-        self.usage.tab = match self.usage.agent {
-            Some(_) => look.tab(self.usage.tab),
-            None => look.first_tab(),
-        };
         self.screen = match (look, self.screen) {
             (Look::Work, Screen::List) => Screen::Work,
             (Look::Log | Look::Activity, Screen::Work | Screen::Subject) => Screen::List,

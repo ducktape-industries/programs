@@ -1,38 +1,18 @@
-//! The inbox against a fake host: conversations' `Saved` answered here, each saved message a row
-//! that opens its room, and one taken out of Saved showing Undo in its place.
-use crate::ChannelInfo;
-use chat::{PostPolicy, Principal};
-use conversations::{MsgRow, Op, Query, Reply};
-use view::accounts::Accounts;
-use view::methods::Query as Ask;
-use view::methods::{HostId, HostSession, Session, Submit};
+//! The Inbox as a person opens it in chat, against a fake host: conversations' `Saved` answered here,
+//! each saved message a row that opens its room, and one taken out of Saved showing Undo in its place.
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use chat::{Principal, Query};
+use conversations::{MsgRow, Op};
+use view::Theme;
+use view::methods::{HostSession, Session, Submit};
 use view::testing::TestAppContext;
-use view::{Entity, Theme};
 
 use super::*;
-
-fn page<T>(items: Vec<T>) -> chat::PageResponse<T> {
-    chat::PageResponse {
-        height: 1,
-        items,
-        next: None,
-    }
-}
-
-fn channel(id: &str, name: &str) -> ChannelInfo {
-    ChannelInfo {
-        channel: chat::ChannelRow {
-            id: id.into(),
-            name: name.into(),
-            created_at: 0,
-            post_policy: PostPolicy::Open,
-            owner: Principal::Account(7),
-            archived: false,
-        },
-        meta: Default::default(),
-        seated: true,
-    }
-}
+use crate::tests::{
+    Answer, Asked, answer_both, channel, chat_reply, configure, page, seat, session,
+};
 
 fn row(seq: u64, author: u64) -> MsgRow {
     MsgRow {
@@ -44,45 +24,36 @@ fn row(seq: u64, author: u64) -> MsgRow {
     }
 }
 
-type Kept = std::rc::Rc<std::cell::RefCell<Vec<conversations::SavedMessage>>>;
+type Kept = Rc<RefCell<Vec<conversations::SavedMessage>>>;
 
 fn desk_with(saved: Vec<conversations::SavedMessage>) -> (TestAppContext, Entity<Inbox>) {
-    desk_keeping(Kept::new(saved.into()))
+    desk_keeping(Kept::new(saved.into()), Rc::new(RefCell::new("General")))
 }
 
-fn desk_keeping(saved: Kept) -> (TestAppContext, Entity<Inbox>) {
+fn desk_keeping(
+    saved: Kept,
+    general: Rc<RefCell<&'static str>>,
+) -> (TestAppContext, Entity<Inbox>) {
     let mut cx = TestAppContext::new();
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
-    cx.host()
-        .handle::<Submit<conversations::Conversations>>(|_| Ok(view::testing::applied(Vec::new())));
-    cx.host()
-        .handle::<Ask<conversations::Conversations>>(move |query| {
-            Ok(match query {
-                Query::Saved { .. } => Reply::Saved(page(saved.borrow().clone())),
-                query => panic!("unexpected conversations query: {query:?}"),
-            })
-        });
-    let view = cx.open::<Inbox>();
-    cx.host().stream::<HostSession>().send(Session {
-        account: Some(7),
-        connected: true,
-        chain_id: "testnet#0a1b2c3d".into(),
-        ..Session::default()
-    });
-    let people = [(7, "eddy"), (8, "reviewer"), (9, "ada")].map(|(number, name)| {
-        identity_contract::Face::from(chat::Profile {
-            number,
-            name: name.into(),
-            kind: chat::Kind::User,
+    configure(&mut cx);
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Talk(conversations::Query::Saved { account: 7, .. }) => {
+                let saved = saved.borrow().clone();
+                Answer::Talk(conversations::Reply::Saved(page(saved)))
+            }
+            Asked::Chat(Query::Rooms { .. }) => {
+                Answer::Rooms(page(vec![channel("general", *general.borrow(), 3)]))
+            }
+            query => chat_reply(query),
         })
     });
-    let people = Accounts::holding(people);
-    let general = channel("general", "General");
-    cx.update(&view, |desk, _, cx| {
-        desk.take_from_chat(&[&general], people.faces().clone(), cx)
-    });
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.simulate_click("chat-sidebar-inbox");
     cx.run_until_parked();
-    (cx, view)
+    let inbox = view.read(|chat| chat.inbox.clone());
+    (cx, inbox.expect("a seated reader has an Inbox"))
 }
 
 fn export(cx: &mut TestAppContext, name: &str) {
@@ -120,7 +91,7 @@ fn saved_message(seq: u64, author: u64, text: &str, saved_at: u64) -> conversati
 
 fn two_saved() -> Vec<conversations::SavedMessage> {
     vec![
-        saved_message(5, 9, "The runbook is ops/disk.md", 2_000),
+        saved_message(5, 10, "The runbook is ops/disk.md", 2_000),
         saved_message(2, 8, "Inbox is live", 1_000),
     ]
 }
@@ -160,7 +131,7 @@ fn the_inbox_lists_saved_messages_newest_saved_first() {
 
 #[test]
 fn a_saved_message_outside_a_chat_room_is_not_listed() {
-    let mut elsewhere = saved_message(4, 9, "A note on a page", 3_000);
+    let mut elsewhere = saved_message(4, 10, "A note on a page", 3_000);
     elsewhere.message.root_key = "ducktape-industries/pages page 1".into();
     let mut saved = two_saved();
     saved.push(elsewhere);
@@ -210,7 +181,7 @@ fn a_saved_row_names_its_mentions_and_finds_a_file_in_a_fold() {
         size: 3,
         content_type: "text/plain".into(),
     };
-    let mut saved = saved_message(5, 9, "<@8> the runbook is ops/disk.md", 2_000);
+    let mut saved = saved_message(5, 10, "<@8> the runbook is ops/disk.md", 2_000);
     saved.message.blocks.push(conversations::Block::Details {
         summary: Vec::new(),
         blocks: vec![conversations::Block::Attachment(file)],
@@ -226,18 +197,55 @@ fn a_saved_row_names_its_mentions_and_finds_a_file_in_a_fold() {
 
 #[test]
 fn a_saved_message_edited_is_shown_as_it_reads_now() {
-    let kept = std::rc::Rc::new(std::cell::RefCell::new(two_saved()));
-    let (mut cx, _view) = desk_keeping(kept.clone());
+    let kept = Kept::new(two_saved().into());
+    let (mut cx, _view) = desk_keeping(kept.clone(), Rc::new(RefCell::new("General")));
     assert!(
         cx.has_text("The runbook is ops/disk.md"),
         "{:?}",
         cx.texts()
     );
-    kept.borrow_mut()[0] = saved_message(5, 9, "Edited since", 2_000);
+    kept.borrow_mut()[0] = saved_message(5, 10, "Edited since", 2_000);
     cx.host().stand::<conversations::Conversations>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Edited since"), "{:?}", cx.texts());
     assert!(!cx.has_text("The runbook is ops/disk.md"));
+}
+
+#[test]
+fn a_room_renamed_reads_by_its_new_name_in_the_open_inbox() {
+    let general = Rc::new(RefCell::new("General"));
+    let (mut cx, _view) = desk_keeping(Kept::new(two_saved().into()), general.clone());
+    assert!(cx.has_text("#General"), "{:?}", cx.texts());
+    *general.borrow_mut() = "Lobby";
+    cx.host().stand::<chat::Chat>().moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("#Lobby"), "{:?}", cx.texts());
+    assert!(!cx.has_text("#General"));
+}
+
+#[test]
+fn a_save_refused_after_the_reader_changed_says_nothing_to_the_next_one() {
+    let (mut cx, _view) = desk_with(two_saved());
+    let refused = |cx: &TestAppContext| {
+        let texts = cx.texts();
+        texts.iter().any(|text| text.contains("Saved is closed"))
+    };
+    cx.host().never::<Submit<conversations::Conversations>>();
+    cx.simulate_click("desk-saved-general-5-unsave");
+    cx.run_until_parked();
+    cx.host().stream::<HostSession>().send(Session {
+        signer: "0a0b".into(),
+        account: Some(10),
+        ..session()
+    });
+    cx.run_until_parked();
+    cx.host()
+        .refuse::<Submit<conversations::Conversations>>("refused", "Saved is closed");
+    cx.host()
+        .answer_held::<Submit<conversations::Conversations>>();
+    cx.run_until_parked();
+    assert!(!refused(&cx), "{:?}", cx.texts());
+    assert!(cx.has_text("Nothing saved"), "{:?}", cx.texts());
 }
 
 #[test]

@@ -94,6 +94,31 @@ fn more_results_out_when_a_new_search_is_made_land_in_none_of_its_hits() {
     assert_eq!(hits, [5], "the old search's page stays out");
 }
 
+#[test]
+fn another_reader_is_shown_their_own_hits() {
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
+    cx.simulate_input("chat-sidebar-search", "hello");
+    cx.simulate_submit("chat-sidebar-search");
+    cx.run_until_parked();
+    assert_eq!(shown(&cx), [1]);
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Talk(conversations::Query::TextSearch { .. }) => Answer::Talk(
+                conversations::Reply::TextHits(page(vec![row(3, 7, "hello")])),
+            ),
+            query => chat_reply(query),
+        })
+    });
+    cx.host().stream::<HostSession>().send(Session {
+        signer: "0a0b".into(),
+        account: Some(10),
+        ..session()
+    });
+    cx.run_until_parked();
+    assert_eq!(shown(&cx), [3], "{:?}", cx.texts());
+}
+
 fn searched_again(cx: &mut TestAppContext, first: Vec<conversations::MsgRow>) {
     answer_both(&cx.host(), move |query| {
         Ok(match query {

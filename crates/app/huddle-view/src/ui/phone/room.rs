@@ -167,7 +167,7 @@ fn knocks(
             .role(Role::Alert)
             .aria_live(view::accesskit::Live::Polite)
             .child(design::face(
-                view.accounts.faces().of(who, cx),
+                view.accounts.faces().of(who),
                 ladder.avatar,
                 theme,
             ))

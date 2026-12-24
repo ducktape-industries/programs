@@ -468,15 +468,11 @@ fn a_uniform_list_lowers_the_row_it_is_scrolled_to_in_the_same_frame() {
     assert_eq!(*revision, 1);
     cx.update(&view, |_, _, cx| cx.notify());
     cx.run_until_parked();
-    let wire::Node::UniformList {
-        scroll_request,
-        revision,
-        ..
-    } = cx.root()
-    else {
-        unreachable!()
-    };
-    assert_eq!((scroll_request.is_none(), *revision), (true, 1));
+    let again = cx.last_frame();
+    assert!(
+        again.root.is_none() && again.patches.is_empty(),
+        "a request the host obeyed by its revision is not sent again"
+    );
     assert_eq!(uniform_rows(&cx).1, indices, "the window keeps its place");
 }
 
@@ -675,40 +671,19 @@ fn chained_spawns_finish_in_one_tick() {
 }
 
 mod avatars;
+mod drawing;
 mod lifecycle;
 mod looks;
 mod measured;
 mod memo;
+mod parts;
 mod phone;
 mod pictures;
 mod presses;
 mod primitive_tests;
+mod resting;
 mod style_table;
 mod tick_alloc;
-
-#[test]
-fn notifying_during_render_requests_another_frame() {
-    #[derive(Default, Serialize, Deserialize)]
-    struct Again(bool);
-    impl View for Again {
-        const NAME: &'static str = "Again";
-        fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
-            Self(false)
-        }
-    }
-    impl Render for Again {
-        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            if !self.0 {
-                self.0 = true;
-                cx.notify();
-            }
-            div()
-        }
-    }
-    let (cx, _) = opened::<Again>();
-    let busy: Vec<_> = cx.reports().iter().map(|report| report.busy).collect();
-    assert_eq!(busy, [true, false]);
-}
 
 #[test]
 fn the_manifest_bytes_are_what_the_view_trait_says() {

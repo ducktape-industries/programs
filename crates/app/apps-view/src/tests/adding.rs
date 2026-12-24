@@ -712,6 +712,55 @@ fn a_founder_adds_town_with_the_sessions_it_needs_by_name_and_by_vote() {
     assert!(asked.iter().all(|ask| ask.limit == PAGE), "{asked:?}");
 }
 
+fn seat(cx: &mut TestAppContext, account: Option<u64>) {
+    cx.host().stream::<HostSession>().send(Session {
+        connected: true,
+        signer: KEY.into(),
+        account,
+        ..Session::default()
+    });
+    cx.run_until_parked();
+}
+
+#[test]
+fn what_one_account_began_is_never_signed_by_the_next_nor_is_its_page_pressed_by_them() {
+    let mut cx = opened_where(true, Some(Holder::Account(21)), false, |cx| {
+        cx.host().never::<OpCatalogPut>();
+    });
+    cx.simulate_click("app-ducktape-industries/town");
+    cx.run_until_parked();
+    cx.simulate_click("apps-add");
+    cx.run_until_parked();
+    cx.host().never::<Asked<Programs>>();
+    seat(&mut cx, Some(22));
+    assert!(cx.find("apps-add").is_none(), "{:?}", cx.texts());
+    cx.host().handle::<OpCatalogPut>(|_| Ok(()));
+    cx.host().answer_held::<OpCatalogPut>();
+    cx.run_until_parked();
+    assert!(cx.host().requests::<Submit<Programs>>().is_empty());
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+}
+
+#[test]
+fn why_an_add_was_refused_waits_for_its_account_and_is_never_told_to_another() {
+    let mut cx = opened(true, Some(Holder::Account(21)), false);
+    let refused = valset::Outcome::Refused {
+        code: "changed".into(),
+        why: "code moved".into(),
+    };
+    valset_answers(&cx, true, refused);
+    cx.simulate_click("app-ducktape-industries/town");
+    cx.run_until_parked();
+    cx.simulate_click("apps-add");
+    cx.run_until_parked();
+    seat(&mut cx, None);
+    for (account, is_told) in [(21, true), (22, false)] {
+        seat(&mut cx, Some(account));
+        let says = cx.texts().iter().any(|text| text.contains("code moved"));
+        assert_eq!(says, is_told, "{account}: {:?}", cx.texts());
+    }
+}
+
 #[test]
 fn a_reader_who_holds_neither_name_nor_vote_reads_whose_it_is_to_add() {
     let mut cx = opened(false, Some(Holder::Account(99)), false);

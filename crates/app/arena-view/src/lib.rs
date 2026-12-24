@@ -10,7 +10,7 @@ mod tests;
 
 use arena_contract::game::{Control, Round, Victory};
 use arena_contract::practice::{self, Practice};
-use arena_contract::{CADENCE, COURT, Contract as Arena, Court, Lobby, RELAYS, ROOM, RUSH, Reply};
+use arena_contract::{CADENCE, COURT, Contract as Arena, Court, Lobby, RELAYS, ROOM, RUSH};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::prelude::*;
@@ -25,9 +25,8 @@ pub struct Pulse {
 #[derive(Default)]
 struct Ui {
     seat: Session,
-    status: Option<Task<()>>,
-    reading: Option<Task<()>>,
-    lobby: Option<Lobby>,
+    whose: view::Whose,
+    lobby: Reread<Lobby>,
     opening: Option<Task<()>>,
     stage: Stage,
     warning: Option<String>,
@@ -180,6 +179,7 @@ impl View for Pulse {
     const ICON: &'static str = "icons/crosshair.svg";
     const TINT: Tint = Tint::Lime;
     const CAPABILITIES: &'static [Capability] = &[
+        Capability::Chain,
         Capability::Host,
         Capability::Program,
         Capability::Op,
@@ -187,19 +187,9 @@ impl View for Pulse {
     ];
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        cx.follow::<HostSession>((), |v, answer, cx| {
-            match answer {
-                Ok(seat) if seat == v.ui.seat => return,
-                Ok(seat) => v.ui.seat = seat,
-                Err(e) => return v.fail(e.to_string(), cx),
-            }
-            v.close_public(cx);
-            v.ui.status = None;
-            v.ui.lobby = None;
-            v.ui.reading = None;
-            if v.ui.seat.connected {
-                v.observe(cx);
-            }
+        cx.follow::<HostSession>((), |v, answer, cx| match answer {
+            Ok(seat) => v.seated(seat, cx),
+            Err(e) => v.fail(e.to_string(), cx),
         })
         .detach();
         cx.follow::<HostVisible>((), |v, visible, cx| {
@@ -208,58 +198,69 @@ impl View for Pulse {
             }
         })
         .detach();
+        cx.observe_self(Self::animate).detach();
     }
 }
 
 impl Pulse {
-    fn observe(&mut self, cx: &mut Context<Self>) {
-        self.ui.warning = None;
-        self.ui.status = Some(cx.follow::<Watch<Arena>>(
-            arena_contract::Query::Lobby,
-            |v, item, cx| {
-                v.ui.reading = None;
-                match item {
-                    Ok(Some(Reply::Lobby(lobby))) => v.show(lobby, cx),
-                    Ok(_) => {
-                        let ask = cx.host().query(arena_contract::ask::Lobby);
-                        v.ui.reading = Some(cx.land(ask, |v, result, cx| match result {
-                            Ok(lobby) => v.show(lobby, cx),
-                            Err(e) => v.fail(e.to_string(), cx),
-                        }));
-                    }
-                    Err(e) => {
-                        v.ui.status = None;
-                        v.fail(e.to_string(), cx);
-                    }
-                }
-            },
-        ));
-        cx.notify();
-    }
-
-    fn show(&mut self, lobby: Lobby, cx: &mut Context<Self>) {
-        if self.ui.lobby.as_ref() == Some(&lobby) {
+    fn seated(&mut self, seat: Session, cx: &mut Context<Self>) {
+        let held = &self.ui.seat;
+        let is_same_pilot = (seat.account, &seat.chain_id, &seat.signer)
+            == (held.account, &held.chain_id, &held.signer);
+        let is_same_link = seat.connected == held.connected;
+        if self.ui.whose.changes(&seat) {
+            self.ui.opening = None;
+            self.ui.warning = None;
+        }
+        self.ui.seat = seat;
+        if is_same_pilot && is_same_link {
             return;
         }
-        if lobby.court != Court::Ready {
+        self.close_public(cx);
+        self.ui.lobby = Reread::default();
+        if self.ui.seat.connected {
+            self.read_lobby(cx);
+        }
+    }
+
+    fn read_lobby(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |v| &mut v.ui.lobby,
+            |_, reading| reading.host().query(arena_contract::ask::Lobby),
+            Self::read_lobby,
+            Self::lobby_landed,
+        );
+    }
+
+    fn lobby_refused(&self) -> Option<&Error> {
+        let lobby = &self.ui.lobby;
+        lobby.refused().or(lobby.failed())
+    }
+
+    fn lobby_landed(&mut self, cx: &mut Context<Self>) {
+        let read = self.ui.lobby.ready();
+        let is_ready = read.is_some_and(|lobby| lobby.court == Court::Ready);
+        let may_stay = is_ready && self.lobby_refused().is_none();
+        let plays_in_public = matches!(self.ui.stage, Stage::Public { .. });
+        if plays_in_public && !may_stay {
             self.close_public(cx);
         }
-        self.ui.lobby = Some(lobby);
-        cx.notify();
     }
 
     fn open(&mut self, cx: &mut Context<Self>) {
-        let open = cx.host().ask::<Submit<Arena>>(arena_contract::Op::Open);
-        self.ui.opening = Some(cx.land(open, |v, result, cx| {
+        if self.ui.opening.is_some() {
+            return;
+        }
+        let host = cx.host();
+        let open = async move {
+            let answer = host.ask::<Submit<Arena>>(arena_contract::Op::Open).await;
+            design::ended(&host.ended(arena_contract::PROGRAM, answer).await)
+        };
+        self.ui.opening = Some(cx.hear(open, |v, problem, cx| {
             v.ui.opening = None;
-            match result {
-                Ok(Submitted::Applied { .. }) => {}
-                Ok(Submitted::InDoubt { .. }) => {
-                    v.ui.warning = Some("Open not confirmed. Check the court.".into());
-                }
-                Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
-                    v.ui.warning = Some(refusal.message);
-                }
+            if problem.is_some() {
+                v.ui.warning = problem;
             }
             cx.notify();
         }));
@@ -268,17 +269,15 @@ impl Pulse {
     fn leave(&mut self, cx: &mut Context<Self>) {
         self.ui.stage = Stage::Lobby;
         self.ui.keys = controls::Keys::default();
-        self.ui.opening = None;
         self.ui.warning = None;
         cx.notify();
     }
 
     fn close_public(&mut self, cx: &mut Context<Self>) {
-        self.ui.opening = None;
-        self.ui.warning = None;
         if matches!(self.ui.stage, Stage::Public { .. }) {
             self.ui.stage = Stage::Lobby;
             self.ui.keys = controls::Keys::default();
+            self.ui.warning = None;
         }
         cx.notify();
     }
@@ -291,15 +290,17 @@ impl Pulse {
     fn participate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let in_lobby = matches!(self.ui.stage, Stage::Lobby);
         let seated = self.ui.seat.connected && self.ui.seat.account.is_some();
-        let available = seated && in_lobby && self.ui.opening.is_none();
+        let available = seated && in_lobby;
         if !available {
             return;
         }
         self.ui.warning = None;
-        if self.ui.status.is_none() {
-            return self.observe(cx);
+        if self.lobby_refused().is_some() {
+            self.ui.lobby = Reread::default();
+            self.read_lobby(cx);
+            return cx.notify();
         }
-        let Some(lobby) = &self.ui.lobby else {
+        let Some(lobby) = self.ui.lobby.ready() else {
             return;
         };
         let failed = lobby.failure.is_some();

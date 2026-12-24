@@ -7,6 +7,7 @@ mod tests;
 use mark::{Digest, LOGO};
 use profile_contract::{BlobId, Contract as Profile};
 use serde::{Deserialize, Serialize};
+use view::host::Ended;
 use view::prelude::*;
 
 pub use mark::Mark;
@@ -16,6 +17,8 @@ export_notifier!(Mark);
 pub struct Editor {
     #[serde(skip)]
     session: Session,
+    #[serde(skip)]
+    whose: view::Whose,
     #[serde(skip)]
     logo: Reread<Option<Digest>>,
     #[serde(skip)]
@@ -57,6 +60,7 @@ impl View for Editor {
     const DESCRIPTION: &'static str = "See this network’s logo. Owners can change or remove it.";
     const DOORLESS: bool = true;
     const CAPABILITIES: &'static [Capability] = &[
+        Capability::Chain,
         Capability::Host,
         Capability::Program,
         Capability::Op,
@@ -66,7 +70,7 @@ impl View for Editor {
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostSession>((), |editor, session, cx| match session {
             Ok(session) => editor.seated(session, cx),
-            Err(error) => editor.failed(error, cx),
+            Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
     }
@@ -84,10 +88,14 @@ impl Editor {
         if same_reader {
             return;
         }
-        *self = Self {
-            session,
-            ..Self::default()
-        };
+        if self.whose.changes(&session) {
+            *self = Self {
+                whose: std::mem::take(&mut self.whose),
+                ..Self::default()
+            };
+        }
+        self.session = session;
+        self.access = Reread::default();
         self.read(cx);
         self.permissions(cx);
         cx.notify();
@@ -159,13 +167,9 @@ impl Editor {
     fn save(&mut self, picture: Option<(Digest, &'static str)>, cx: &mut Context<Self>) {
         let write = write(cx.host(), picture);
         self.edit = Edit::Saving {
-            _work: cx.spawn(async move |this, cx| {
-                let result = write.await;
-                let _ = this.update(cx, |editor, cx| {
-                    editor.edit = result;
-                    editor.read(cx);
-                    cx.notify();
-                });
+            _work: cx.hear(write, |editor, ended, cx| {
+                editor.edit = design::ended(&ended).map_or(Edit::Idle, Edit::Failed);
+                cx.notify();
             }),
         };
         cx.notify();
@@ -206,7 +210,7 @@ async fn access(host: Host, account: Option<u64>) -> Result<Access, Error> {
     })
 }
 
-async fn write(host: Host, picture: Option<(Digest, &'static str)>) -> Edit {
+async fn write(host: Host, picture: Option<(Digest, &'static str)>) -> Ended {
     let name = LOGO.to_owned();
     let op = match picture {
         Some((digest, media)) => profile_contract::Op::Set {
@@ -218,13 +222,6 @@ async fn write(host: Host, picture: Option<(Digest, &'static str)>) -> Edit {
         },
         None => profile_contract::Op::Clear { name },
     };
-    match host.ask::<Submit<Profile>>(op).await {
-        Ok(Submitted::Applied { .. }) => Edit::Idle,
-        Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
-            Edit::Failed(design::sentence(&refusal))
-        }
-        Ok(Submitted::InDoubt { .. }) => {
-            Edit::Failed("The network has not confirmed the change.".into())
-        }
-    }
+    let answer = host.ask::<Submit<Profile>>(op).await;
+    host.ended(profile_contract::PROGRAM, answer).await
 }

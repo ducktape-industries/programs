@@ -10,7 +10,6 @@ use view::Paged;
 use view::prelude::*;
 
 use crate::Conversation;
-use crate::trust::trust;
 
 #[derive(Serialize, Deserialize, Default)]
 pub(crate) struct Reports {
@@ -195,9 +194,9 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn show_reports(&mut self, rows: std::ops::Range<usize>, cx: &mut Context<Self>) {
-        if let Some(pages) = &mut self.reports.pages {
-            pages.show(rows, cx);
+    pub(crate) fn show_reports(&self, rows: std::ops::Range<usize>) {
+        if let Some(pages) = &self.reports.pages {
+            pages.show(rows);
         }
     }
 
@@ -225,8 +224,9 @@ impl Conversation {
 
     // Lets go of what is on top: a dialog, then the report over the list.
     pub(crate) fn reports_back(&mut self, cx: &mut Context<Self>) {
-        match (self.trust.is_open(), self.reports.deleting) {
-            (true, _) => trust_view::close(self, trust, cx),
+        let is_asking = self.trust_held().get().is_open();
+        match (is_asking, self.reports.deleting) {
+            (true, _) => self.trust_held().update(cx, trust_view::Trust::close),
             (false, true) => self.reports.deleting = self.reports.sending,
             (false, false) => self.reports.pick(None),
         }
@@ -250,12 +250,14 @@ impl Conversation {
         };
         let name = self.called(account);
         let asking = Asking::Suspend(Someone { account, name });
-        trust_view::ask(self, trust, asking, window, cx);
+        self.trust_held()
+            .update(cx, |trust, cx| trust.ask(asking, window, cx));
     }
 
     pub(crate) fn resume_reported(&mut self, cx: &mut Context<Self>) {
         if let Some(account) = self.reports.shown().and_then(accused) {
-            trust_view::resume(self, trust, account, cx);
+            self.trust_held()
+                .update(cx, |trust, cx| trust.resume(account, cx));
         }
     }
 

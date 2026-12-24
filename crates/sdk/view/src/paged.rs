@@ -4,6 +4,7 @@ use std::future::Future;
 use std::ops::Range;
 use std::rc::Rc;
 
+use ::design::wanted::Wanted;
 use futures::FutureExt;
 use futures::future::LocalBoxFuture;
 
@@ -37,6 +38,8 @@ pub struct Paged<T, V> {
     failed: Option<Error>,
     refused: Option<(usize, Error)>,
     reached: Range<usize>,
+    shown: Wanted<Option<Range<usize>>>,
+    _heeding: Task<()>,
     stays: bool,
     behind: bool,
 }
@@ -54,6 +57,29 @@ struct Walked<T> {
 }
 
 impl<T, V> Paged<T, V> {
+    /// The list shows `rows` (the range a `uniform_list` hands its
+    /// processor): when they reach past the rows held and the listing goes
+    /// on, its next page is read, once, after the draw that found them
+    /// missing. The processor is also handed the row the list measures its
+    /// width from, on screen or not: a list measured from its last row
+    /// (`with_width_from_item`) reads every page as it opens.
+    pub fn show(&self, rows: Range<usize>) {
+        let is_answered = self.refused.is_some() || self.is_reading_more();
+        let is_known = rows == self.reached && is_answered;
+        let goes_past = rows.end > self.rows.len() && self.goes_on();
+        let left_the_end = !self.reached.is_empty() && rows.len() > 1;
+        if is_known || !(goes_past || left_the_end) {
+            return;
+        }
+        self.shown.note(|shown| {
+            let is_farther = (shown.as_ref()).is_none_or(|noted| rows.end > noted.end);
+            if is_farther {
+                *shown = Some(rows);
+            }
+            is_farther
+        });
+    }
+
     /// The rows read so far. A list of them has [`count`](Self::count)
     /// rows: the one past these is the page on its way.
     pub fn rows(&self) -> &[T] {
@@ -101,9 +127,16 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
     where
         F: Future<Output = Result<Page<T>, Error>> + 'static,
     {
+        let at: At<T, V> = Rc::new(at);
+        let (shown, found) = (Wanted::default(), at.clone());
+        let heeding = cx.heed(&shown, move |view, rows: Option<Range<usize>>, cx| {
+            if let (Some(paged), Some(rows)) = (found(view), rows) {
+                paged.reach(rows, cx);
+            }
+        });
         let mut paged = Paged {
             ask: Rc::new(move |reading, after| ask(reading, after).boxed_local()),
-            at: Rc::new(at),
+            at,
             moved: None,
             awaited: Vec::new(),
             asks: Asks::new(cx),
@@ -115,6 +148,8 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
             failed: None,
             refused: None,
             reached: 0..0,
+            shown,
+            _heeding: heeding,
             stays: false,
             behind: false,
         };
@@ -132,13 +167,7 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
         self
     }
 
-    /// The list shows `rows` (the range a `uniform_list` hands its
-    /// processor): when they reach past the rows held and the listing goes
-    /// on, its next page is read, once. The processor is also handed the
-    /// row the list measures its width from, on screen or not: a list
-    /// measured from its last row (`with_width_from_item`) reads every
-    /// page as it opens.
-    pub fn show(&mut self, rows: Range<usize>, cx: &mut Context<V>) {
+    fn reach(&mut self, rows: Range<usize>, cx: &mut Context<V>) {
         let shown = rows.end <= self.rows.len() || self.failed.is_some();
         if shown {
             let scrolled_away = rows.len() > 1;
@@ -202,7 +231,7 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
         if refused {
             return self.reread(cx);
         }
-        self.show(0..self.count(), cx);
+        self.reach(0..self.count(), cx);
     }
 
     pub fn reread(&mut self, cx: &mut Context<V>) {
@@ -452,9 +481,9 @@ mod tests {
                     .into_any_element();
             }
             let count = rows.count();
-            let list = cx.processor(|history: &mut History, range: Range<usize>, _, cx| {
+            let list = cx.processor(|history: &mut History, range: Range<usize>, _, _| {
                 let rows = history.listing();
-                rows.show(range.clone(), cx);
+                rows.show(range.clone());
                 range
                     .map(|index| match rows.rows().get(index) {
                         Some(row) => crate::div().child(format!("row {row}")),

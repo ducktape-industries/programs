@@ -10,8 +10,12 @@ whole (`Get`), and a revoked one is in none of the lists.
 The selected profile shows custom status separately from bio and names the
 setter. Edit status, Save status, Clear status and Cancel use the same model on
 desktop and touch screens. Identity remains the authority for profile edits;
-a refused write keeps the draft and shows the refusal beside it. Status reads
-follow selection and identity changes, not a timer or a query for each row listed.
+a refused write keeps the draft and shows the refusal beside it. A write belongs
+to the account it is about: one still under way when another account is chosen
+ends on its own account's page, where its draft and its refusal stand when that
+account is chosen again. A draft is gone once another account reads, and waits while
+none is told. Status reads follow selection and identity changes, not a timer or a query for each row
+listed.
 Custom status is a declaration, not online/offline or observed work activity.
 
 A profile reports the account to whoever runs the network, blocks or unblocks
@@ -27,3 +31,19 @@ a policy's (`policy-view`'s page), at `duck://<chain>/identity/group/<id>` and
 `duck://<chain>/identity/<n>`. Every listing reads a page at a time as Show more
 asks, and an ownership block re-reads the page on top. They are read-only:
 policies are made and edited in Settings.
+
+## Who holds what
+
+`Members` (`lib.rs`) holds the lists, the filter and the stack of pages, and reads what
+stands between the reader and the account shown (`trust.rs`). Every page over the list
+is a part of its own, which reads for itself and shows what it holds:
+
+- `Member` (`member.rs`): one account, the agents it manages, its policies, its status
+  with the draft typed over it (`status.rs`) and its recent activity (`activity.rs`).
+  Each account opened stays, at rest while another page is shown, so choosing it again
+  shows what it held while it is read anew.
+- `OpenGroup` and `policy-view`'s `PolicyPage` (`owned.rs`): one group and one policy,
+  made anew as they come on top.
+
+A draw only reads. What follows from the filter and the pointer is asked for in
+`settle`, after the update that moved them.

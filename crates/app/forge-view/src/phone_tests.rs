@@ -84,7 +84,16 @@ fn repository(mode: &'static str) -> TestAppContext {
 }
 
 pub(super) fn change(mode: &'static str) -> TestAppContext {
-    let mut cx = repository(mode);
+    change_of(repository(mode))
+}
+
+pub(super) fn change_as(account: u64) -> TestAppContext {
+    let mut cx = phone_with(account, |cx| configure(cx, "default"));
+    press(&mut cx, "forge-repo-project");
+    change_of(cx)
+}
+
+fn change_of(mut cx: TestAppContext) -> TestAppContext {
     press(&mut cx, "forge-tab-changes");
     press(&mut cx, "forge-change-project-1");
     cx
@@ -334,15 +343,6 @@ fn a_change_nobody_reviewed_says_so() {
         "{:?}",
         cx.texts()
     );
-}
-
-#[test]
-fn merge_says_why_it_is_off_over_the_bar() {
-    let cx = change("diverged");
-    assert!(cx.has_text(
-        "The endpoints diverged. Merge with git and push the result, then Merge turns on."
-    ));
-    assert!(disabled(&cx, "forge-merge"));
 }
 
 #[test]

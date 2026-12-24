@@ -6,6 +6,7 @@ use super::groups::{
 };
 use super::*;
 use crate::{DESK, MENU, NAMING};
+use view::methods::{HostSession, Session};
 
 const GEAR: &str = "desk-group-Linked networks-gear";
 const RENAMED: &str = "desk-group-Networks";
@@ -26,7 +27,7 @@ fn offers(cx: &TestAppContext, offers: &[&str]) -> bool {
 
 pub(super) fn desk_reads(view: &view::Entity<Sidebar>) -> Vec<String> {
     view.read(|sidebar| {
-        (shown_groups(&sidebar.rows).into_iter())
+        (shown_groups(&sidebar.desk.rows).into_iter())
             .map(|(item, group)| match group {
                 Some(group) => format!("{group}: {item}"),
                 None => item.to_owned(),
@@ -141,10 +142,39 @@ fn a_name_being_written_goes_with_the_group_it_was_for() {
         }
     });
     cx.run_until_parked();
-    assert!(view.read(|sidebar| sidebar.naming.is_none()));
+    assert!(view.read(|sidebar| sidebar.over.naming().is_none()));
     tidied_into(&mut cx, &view, LINKED, &OPENED_AFTER);
     assert!(cx.find(NAMING).is_none(), "a later group of that name");
     assert!(cx.find(HEAD).is_some());
+}
+
+#[test]
+fn a_name_being_written_waits_while_no_account_is_told() {
+    let Workspace { mut cx, .. } = three_put_together_and_two_opened_after();
+    let session = cx.host().stream::<HostSession>();
+    let told = |cx: &mut TestAppContext, account| {
+        session.send(Session {
+            chain_id: "testnet#0a1b2c3d".into(),
+            account,
+            ..Session::default()
+        });
+        cx.run_until_parked();
+    };
+    let of_the_account = TestAppContext::new();
+    of_the_account.host().share_store(&cx.host());
+    told(&mut cx, Some(READER));
+    clicked(&mut cx, GEAR);
+    chosen(&mut cx, "rename");
+    cx.simulate_input(NAMING, "Networks");
+
+    cx.host().share_store(&TestAppContext::new().host());
+    told(&mut cx, None);
+    assert!(!is_drawn(&cx, PUT_THERE[0]), "the rows are the account's");
+
+    cx.host().share_store(&of_the_account.host());
+    told(&mut cx, Some(READER));
+    assert!(is_drawn(&cx, PUT_THERE[0]), "{:?}", cx.texts());
+    assert_eq!(cx.field_text(NAMING).as_deref(), Some("Networks"));
 }
 
 #[test]

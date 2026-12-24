@@ -39,7 +39,8 @@ impl Chat {
         let Some(tag) = self.filtered().map(str::to_owned) else {
             return;
         };
-        if self.room_filters().contains(&tag) {
+        let stands = self.room_info().is_none() || self.room_filters().contains(&tag);
+        if stands {
             return;
         }
         if let Some(room) = &mut self.room {

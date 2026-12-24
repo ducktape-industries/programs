@@ -5,16 +5,16 @@ mod layout;
 mod palette;
 mod shapes;
 
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
+use view::design::wanted::Wanted;
 use view::methods::{MeasureText, TextSize};
 use view::prelude::*;
 
 pub(crate) use layout::{Drawing, Label, Piece};
 use layout::{Laid, Run, Sizes};
-
-use crate::{Fences, Held};
 
 const UNMEASURED: &str = "the host measured fewer labels than were asked";
 
@@ -25,30 +25,74 @@ pub(crate) enum Shown {
     Failed(String),
 }
 
+/// A source laid out for a theme, and the labels whose sizes it still lacked.
 struct LaidOut {
     source: String,
     theme: Theme,
     shown: Shown,
+    missing: Vec<Run>,
 }
 
 #[derive(Default)]
 pub(crate) struct Diagram {
-    laid_out: Option<LaidOut>,
+    laid_out: RefCell<Option<LaidOut>>,
     room: Option<f32>,
     chosen_scale: Option<f32>,
 }
 
-#[derive(Default)]
+/// The sizes of every label the view's diagrams draw, as the host measured them. A draw notes the
+/// ones it lacks, and one ask measures what a whole frame noted.
 pub(crate) struct Labels {
     sizes: Sizes,
-    unmeasured: Unmeasured,
+    unmeasured: HashMap<Run, String>,
+    wanted: Wanted<BTreeSet<Run>>,
+    _heard: Task<()>,
 }
 
-/// The labels the next measure asks for, and the places of the diagrams that wait on it.
-#[derive(Default)]
-struct Unmeasured {
-    runs: BTreeSet<Run>,
-    waiting: BTreeSet<String>,
+impl Labels {
+    pub(crate) fn new(cx: &mut Context<Self>) -> Self {
+        let wanted = Wanted::default();
+        let heard = cx.heed(&wanted, Self::measure);
+        Self {
+            sizes: Sizes::default(),
+            unmeasured: HashMap::new(),
+            wanted,
+            _heard: heard,
+        }
+    }
+
+    fn was_answered(&self, run: &Run) -> bool {
+        self.sizes.contains_key(run) | self.unmeasured.contains_key(run)
+    }
+
+    fn measure(&mut self, runs: BTreeSet<Run>, cx: &mut Context<Self>) {
+        for run in &runs {
+            self.unmeasured.remove(run);
+        }
+        let ask = (cx.host()).ask::<MeasureText>(runs.iter().map(Run::asked).collect());
+        cx.spawn(async move |labels, cx| {
+            let answer = ask.await;
+            let _ = labels.update(cx, |labels, cx| {
+                labels.measured(runs, answer);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn measured(&mut self, asked: BTreeSet<Run>, answer: Result<Vec<TextSize>, Error>) {
+        let (sizes, why) = match answer {
+            Ok(sizes) => (sizes, UNMEASURED.to_owned()),
+            Err(refusal) => (Vec::new(), refusal.to_string()),
+        };
+        let mut sizes = sizes.into_iter();
+        for run in asked {
+            match sizes.next() {
+                Some(size) => drop(self.sizes.insert(run, size)),
+                None => drop(self.unmeasured.insert(run, why.clone())),
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -79,7 +123,8 @@ impl Diagram {
     }
 
     pub(crate) fn zoom(&self) -> Option<Zoom> {
-        let Shown::Drawn(drawing) = &self.laid_out.as_ref()?.shown else {
+        let laid_out = self.laid_out.borrow();
+        let Shown::Drawn(drawing) = &laid_out.as_ref()?.shown else {
             return None;
         };
         let fit = (self.room? / drawing.width).min(1.);
@@ -98,109 +143,54 @@ impl Diagram {
         scale != zoom.scale
     }
 
-    fn stands(&self, source: &str, theme: &Theme) -> Option<Shown> {
-        let laid_out = self.laid_out.as_ref()?;
-        let same = laid_out.source == source && laid_out.theme == *theme;
-        same.then(|| laid_out.shown.clone())
-    }
-}
-
-fn lay_out(source: &str, theme: &Theme, sizes: &Sizes) -> Result<Shown, Vec<Run>> {
-    match layout::lay_out(source, &palette::diagram_theme(theme), sizes) {
-        Laid::Drawn(drawing) => Ok(Shown::Drawn(Rc::new(drawing))),
-        Laid::Failed(why) => Ok(Shown::Failed(why)),
-        Laid::Missing(runs) => Err(runs),
-    }
-}
-
-impl Fences {
-    pub(crate) fn laid_out(&self, place: &str, source: &str, theme: &Theme) -> Option<Shown> {
-        let held = self.held.borrow();
-        held.blocks.get(place)?.diagram.stands(source, theme)
+    /// What `source` was last laid out as, where nothing it was laid out from has moved.
+    pub(crate) fn stands(&self, source: &str, theme: &Theme, labels: &Labels) -> Option<Shown> {
+        let laid_out = self.laid_out.borrow();
+        let laid_out = laid_out.as_ref().filter(|laid| laid.is_of(source, theme))?;
+        let has_moved = laid_out.missing.iter().any(|run| labels.was_answered(run));
+        (!has_moved).then(|| laid_out.shown.clone())
     }
 
-    pub(crate) fn lay_out<V: View>(
-        &self,
-        place: &str,
-        source: &str,
-        theme: &Theme,
-        cx: &mut Context<V>,
-    ) -> Shown {
-        if let Some(shown) = self.laid_out(place, source, theme) {
+    /// What `source` draws as: laid out once for its text, the theme and the sizes it needs.
+    pub(crate) fn lay_out(&self, source: &str, theme: &Theme, labels: &Labels) -> Shown {
+        if let Some(shown) = self.stands(source, theme, labels) {
             return shown;
         }
-        let mut held = self.held.borrow_mut();
-        let Held { blocks, labels } = &mut *held;
-        let shown = lay_out(source, theme, &labels.sizes).unwrap_or_else(|missing| {
-            if labels.unmeasured.runs.is_empty() {
-                self.measure(cx);
-            }
-            labels.unmeasured.runs.extend(missing);
-            labels.unmeasured.waiting.insert(place.to_owned());
-            Shown::Measuring
+        let laid = layout::lay_out(source, &palette::diagram_theme(theme), &labels.sizes);
+        let mut laid_out = self.laid_out.borrow_mut();
+        let waited = laid_out.as_ref().is_some_and(|laid| {
+            laid.is_of(source, theme) && matches!(laid.shown, Shown::Measuring)
         });
-        blocks.entry(place.to_owned()).or_default().diagram.laid_out = Some(LaidOut {
+        let (shown, missing) = match laid {
+            Laid::Drawn(drawing) => (Shown::Drawn(Rc::new(drawing)), Vec::new()),
+            Laid::Failed(why) => (Shown::Failed(why), Vec::new()),
+            Laid::Missing(runs) => {
+                let refused = runs.iter().find_map(|run| labels.unmeasured.get(run));
+                match refused.filter(|_| waited) {
+                    Some(why) => (Shown::Failed(why.clone()), Vec::new()),
+                    None => {
+                        labels.wanted.note(|wanted| {
+                            let noted = wanted.len();
+                            wanted.extend(runs.iter().cloned());
+                            wanted.len() > noted
+                        });
+                        (Shown::Measuring, runs)
+                    }
+                }
+            }
+        };
+        *laid_out = Some(LaidOut {
             source: source.to_owned(),
             theme: *theme,
             shown: shown.clone(),
+            missing,
         });
         shown
     }
+}
 
-    fn measure<V: View>(&self, cx: &mut Context<V>) {
-        let fences = self.clone();
-        cx.spawn(async move |view, cx| {
-            let Unmeasured { runs, waiting } =
-                std::mem::take(&mut fences.held.borrow_mut().labels.unmeasured);
-            let runs: Vec<Run> = runs.into_iter().collect();
-            let Ok(ask) = view.update(cx, |_, cx| {
-                cx.host()
-                    .ask::<MeasureText>(runs.iter().map(Run::asked).collect())
-            }) else {
-                return;
-            };
-            let answer = ask.await.map_err(|refusal| refusal.to_string());
-            let _ = view.update(cx, |_, cx| {
-                fences.measured(&runs, &waiting, answer);
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    fn measured(
-        &self,
-        asked: &[Run],
-        waiting: &BTreeSet<String>,
-        answer: Result<Vec<TextSize>, String>,
-    ) {
-        let mut held = self.held.borrow_mut();
-        let Held { blocks, labels } = &mut *held;
-        let unanswered = match answer {
-            Ok(sizes) => {
-                labels.sizes.extend(asked.iter().cloned().zip(sizes));
-                UNMEASURED.to_owned()
-            }
-            Err(refusal) => refusal,
-        };
-        for place in waiting {
-            let Some(block) = blocks.get_mut(place) else {
-                continue;
-            };
-            let Some(laid_out) = &mut block.diagram.laid_out else {
-                continue;
-            };
-            if !matches!(laid_out.shown, Shown::Measuring) {
-                continue;
-            }
-            laid_out.shown = match lay_out(&laid_out.source, &laid_out.theme, &labels.sizes) {
-                Ok(shown) => shown,
-                Err(missing) if missing.iter().any(|run| asked.contains(run)) => {
-                    Shown::Failed(unanswered.clone())
-                }
-                Err(_) => continue,
-            };
-            block.revision += 1;
-        }
+impl LaidOut {
+    fn is_of(&self, source: &str, theme: &Theme) -> bool {
+        self.source == source && self.theme == *theme
     }
 }

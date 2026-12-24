@@ -1623,6 +1623,16 @@
               42,
               "SetLook",
               "Op__SetLook"
+            ],
+            [
+              43,
+              "AnswerParty",
+              "Op__AnswerParty"
+            ],
+            [
+              44,
+              "SetAvatar",
+              "Op__SetAvatar"
             ]
           ]
         }
@@ -1726,6 +1736,29 @@
               [
                 "sealed",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AnswerParty",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "party",
+                "Party"
+              ],
+              [
+                "answered",
+                "bool"
               ]
             ]
           }
@@ -2269,6 +2302,25 @@
               [
                 "sealed",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetAvatar",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "avatar",
+                "Option<BlobId>"
               ]
             ]
           }

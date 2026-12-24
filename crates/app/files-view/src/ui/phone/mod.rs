@@ -40,7 +40,7 @@ pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
     };
     let sheet = match view.sheet_shown() {
         Some(Sheet::Actions) => sheets::actions(view, cx, k),
-        Some(Sheet::Write(form)) => Some(sheets::form(form, cx, k)),
+        Some(Sheet::Write(form)) => Some(sheets::form(&form.get(), cx, k)),
         Some(Sheet::Menu(_)) | None => None,
     };
     let seal = crate::sealing::sheet(view, cx, &k.ladder, &k.theme);
@@ -57,7 +57,7 @@ pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
         .text_type(k.ladder.body)
         .child(page)
         .children(sheet)
-        .children(crate::policies::sheet(view, cx, &k.ladder, &k.theme))
+        .children(crate::policies::sheet(view, &k.ladder, &k.theme))
         .children(seal)
         .when_some(back, |root, back| root.on_back(back))
         .into_any_element()
@@ -67,7 +67,7 @@ fn nav(view: &Files, cx: Cx) -> Nav {
     match view.pages.depth() {
         0 => {
             let reader = view.reader.account;
-            let face = reader.map(|account| view.accounts.faces().of(account, cx));
+            let face = reader.map(|account| view.accounts.faces().of(account));
             Nav::root(face.unwrap_or_else(Wearer::unknown))
         }
         depth => Nav::back(

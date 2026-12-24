@@ -43,7 +43,6 @@ struct Other {
 
 #[derive(Default)]
 pub(crate) struct Present {
-    is_on_screen: bool,
     room: Reread<Option<Presence>>,
     said: Option<Saying>,
     naming: Option<Task<()>>,
@@ -54,13 +53,6 @@ pub(crate) struct Present {
 }
 
 impl Present {
-    pub(crate) fn leaves_page(&mut self) {
-        *self = Present {
-            is_on_screen: self.is_on_screen,
-            ..Present::default()
-        };
-    }
-
     fn leaves_room(&mut self) {
         self.room = Reread::default();
         self.said = None;
@@ -112,24 +104,21 @@ impl Pages {
     pub(crate) fn read_presence(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
             self,
-            |view| &mut view.present.room,
-            |view, reading| {
-                let open = view.doc.as_ref().map(|doc| doc.page.id);
-                read(reading.host(), open, view.me)
-            },
+            |view| &mut view.open_page.present.room,
+            |view, reading| read(reading.host(), view.shown_page(), view.me),
             Self::read_presence,
             Self::settle_here,
         );
     }
 
     pub(crate) fn seen_on_screen(&mut self, is_on_screen: bool, cx: &mut Context<Self>) {
-        self.present.is_on_screen = is_on_screen;
+        self.is_on_screen = is_on_screen;
         self.settle_here(cx);
         cx.notify();
     }
 
     pub(crate) fn shows_my_place(&self) -> Option<bool> {
-        let presence = self.present.room.ready()?.as_ref()?;
+        let presence = self.open_page.present.room.ready()?.as_ref()?;
         Some(presence.shown)
     }
 
@@ -138,9 +127,13 @@ impl Pages {
             return;
         };
         let op = pages_contract::Op::ShowPlace { shown: !shown };
-        let sent = cx.host().ask::<Submit<::pages_contract::Contract>>(op);
-        cx.land(sent, |view, answer, cx| {
-            if let Some(said) = design::failure(&answer) {
+        let host = cx.host();
+        let sent = async move {
+            let answer = host.ask::<Submit<::pages_contract::Contract>>(op).await;
+            host.ended(::pages_contract::PROGRAM, answer).await
+        };
+        cx.hear(sent, |view, ended, cx| {
+            if let Some(said) = design::ended(&ended) {
                 view.note = Some(said);
                 cx.notify();
             }
@@ -151,13 +144,17 @@ impl Pages {
     fn my_place(&self) -> Option<Here> {
         let doc = self.doc.as_ref()?;
         let laid = doc.laid();
-        let seen = self.contents.seen_of(doc.page.id)?;
+        let seen = self.open_page.contents.seen_of(doc.page.id)?;
         let is_seen = |block: BlockId| {
             let line = line_of(&doc.rows, block);
             let at = line.and_then(|line| laid.lines.iter().position(|each| *each == line));
             at.is_some_and(|at| seen.contains(&at))
         };
-        let caret = self.focus.caret().filter(|words| is_seen(words.block));
+        let caret = self
+            .open_page
+            .focus
+            .caret()
+            .filter(|words| is_seen(words.block));
         let at_caret = caret.and_then(|Words { row, block }| heard_at_or_above(doc, row, block));
         if let Some(block) = at_caret {
             return Some(Here {
@@ -182,8 +179,8 @@ impl Pages {
     }
 
     pub(crate) fn settle_here(&mut self, cx: &mut Context<Self>) {
-        let presence = (self.present.room.ready().cloned().flatten())
-            .filter(|_| self.present.is_on_screen & self.doc.is_some());
+        let presence = (self.open_page.present.room.ready().cloned().flatten())
+            .filter(|_| self.is_on_screen & self.doc.is_some());
         let mine = (presence.as_ref())
             .filter(|presence| presence.shown)
             .map(|presence| presence.room.clone());
@@ -192,21 +189,21 @@ impl Pages {
     }
 
     fn say_mine(&mut self, room: Option<String>, cx: &mut Context<Self>) {
-        let held = self.present.said.as_ref().map(|said| &said.room);
+        let held = self.open_page.present.said.as_ref().map(|said| &said.room);
         if held != room.as_ref() {
-            self.present.said = None;
+            self.open_page.present.said = None;
         }
         let (Some(room), Some(account), Some(here)) = (room, self.me, self.my_place()) else {
             return;
         };
         let host = cx.host();
-        if let Some(said) = &mut self.present.said {
+        if let Some(said) = &mut self.open_page.present.said {
             if said.here != here {
                 said.says(here, &host);
             }
             return;
         }
-        let Some(name) = self.present.name.take() else {
+        let Some(name) = self.open_page.present.name.take() else {
             return self.name_my_track(cx);
         };
         let request = LivePublish {
@@ -222,19 +219,19 @@ impl Pages {
         });
         let mut saying = Saying { room, track, here };
         saying.says(here, &host);
-        self.present.said = Some(saying);
+        self.open_page.present.said = Some(saying);
     }
 
     fn name_my_track(&mut self, cx: &mut Context<Self>) {
-        if self.present.naming.is_some() {
+        if self.open_page.present.naming.is_some() {
             return;
         }
         let random = cx.host().ask::<HostRandom>(32);
-        self.present.naming = Some(cx.land(random, |view, random, cx| {
-            view.present.naming = None;
+        self.open_page.present.naming = Some(cx.land(random, |view, random, cx| {
+            view.open_page.present.naming = None;
             match random {
                 Ok(bytes) => {
-                    view.present.name = Some(abi::hex(&bytes));
+                    view.open_page.present.name = Some(abi::hex(&bytes));
                     view.settle_here(cx);
                 }
                 Err(refusal) => cx.log_refused("a name for my live track", &refusal),
@@ -247,7 +244,7 @@ impl Pages {
             Ok(Publishing::Waiting) => {}
             Ok(Publishing::Subscribers(_) | Publishing::Cut { .. }) => {
                 let host = cx.host();
-                if let Some(said) = &mut self.present.said {
+                if let Some(said) = &mut self.open_page.present.said {
                     said.says(said.here, &host);
                 }
             }
@@ -258,35 +255,35 @@ impl Pages {
     fn live_refused(&mut self, what: &str, refusal: &Error, cx: &mut Context<Self>) {
         cx.log_refused(what, refusal);
         if refusal.code == refusal::NOT_GRANTED {
-            self.present.leaves_room();
+            self.open_page.present.leaves_room();
             self.read_presence(cx);
         }
     }
 
     fn hear_others(&mut self, room: Option<String>, cx: &mut Context<Self>) {
-        let held = self.present.watch.as_ref().map(|(room, _)| room);
+        let held = self.open_page.present.watch.as_ref().map(|(room, _)| room);
         if held == room.as_ref() {
             return;
         }
-        self.present.watch = None;
-        self.present.others.clear();
+        self.open_page.present.watch = None;
+        self.open_page.present.others.clear();
         let Some(room) = room else { return };
         let watched = room.clone();
         let task = cx.follow::<LiveTracks>(room.clone(), move |view, item, cx| {
             match item {
                 Ok(Watching::Waiting) => {
-                    view.present.others.clear();
+                    view.open_page.present.others.clear();
                     view.open_room(cx);
                 }
                 Ok(Watching::Announce(item)) => view.announced(&watched, item, cx),
                 Err(refusal) => {
-                    view.present.others.clear();
+                    view.open_page.present.others.clear();
                     view.live_refused("who is on the page", &refusal, cx);
                 }
             }
             cx.notify();
         });
-        self.present.watch = Some((room, task));
+        self.open_page.present.watch = Some((room, task));
     }
 
     fn open_room(&mut self, cx: &mut Context<Self>) {
@@ -309,7 +306,7 @@ impl Pages {
             return;
         }
         let key = (item.by, item.name.clone());
-        self.present.others.remove(&key);
+        self.open_page.present.others.remove(&key);
         if !item.up {
             return;
         }
@@ -329,7 +326,7 @@ impl Pages {
             turn: 0,
             _hearing: hearing,
         };
-        self.present.others.insert(key, other);
+        self.open_page.present.others.insert(key, other);
     }
 
     fn heard_place(
@@ -346,9 +343,9 @@ impl Pages {
                 None
             }
         };
-        self.present.turns += 1;
-        let turn = self.present.turns;
-        let Some(other) = self.present.others.get_mut(of) else {
+        self.open_page.present.turns += 1;
+        let turn = self.open_page.present.turns;
+        let Some(other) = self.open_page.present.others.get_mut(of) else {
             return;
         };
         other.turn = turn;
@@ -359,7 +356,7 @@ impl Pages {
     }
 
     pub(crate) fn people_editing(&self) -> Vec<Editor> {
-        (self.present.people().into_iter())
+        (self.open_page.present.people().into_iter())
             .filter(|(_, here)| here.editing)
             .map(|(by, here)| Editor {
                 block: here.block,
@@ -371,7 +368,7 @@ impl Pages {
     pub(crate) fn people_here(&self) -> BTreeMap<Beside, Vec<Person>> {
         let mut found: BTreeMap<Beside, Vec<Person>> = BTreeMap::new();
         let Some(doc) = &self.doc else { return found };
-        for (account, here) in self.present.people() {
+        for (account, here) in self.open_page.present.people() {
             let Some(at) = beside(&doc.rows, here.block) else {
                 continue;
             };

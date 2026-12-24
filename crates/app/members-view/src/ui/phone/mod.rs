@@ -13,7 +13,8 @@
 use view::design::TOUCH;
 use view::prelude::*;
 
-use crate::{Members, Page};
+use crate::Members;
+use crate::owned::{Owned, group_page, policy_page_of};
 
 mod member;
 mod members;
@@ -22,19 +23,13 @@ mod parts;
 pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &TOUCH;
-    let (page, back) = match *view.pages.top() {
-        Page::Roster => (members::page(view, cx, ladder, &theme), false),
-        Page::Member(number) => (member::page(view, number, cx, ladder, &theme), true),
-        Page::Group(group) => (
-            crate::owned::group_page(view, group, cx, ladder, &theme),
-            true,
-        ),
-        Page::Policy(id) => (
-            crate::owned::policy_page_of(view, id, cx, ladder, &theme),
-            true,
-        ),
+    let page = match (&view.owned, view.member()) {
+        (Owned::Group(group), _) => group_page(view, group, cx, ladder, &theme),
+        (Owned::Policy(id, policy), _) => policy_page_of(view, *id, policy, cx, ladder, &theme),
+        (Owned::Nothing, Some(member)) => member::page(view, member, cx, ladder, &theme),
+        (Owned::Nothing, None) => members::page(view, cx, ladder, &theme),
     };
-    let pops = back && view.visits.pops(view.pages.depth());
+    let pops = view.visits.pops(view.pages.depth());
     let screen = div()
         .id("members")
         .flex()
@@ -44,7 +39,7 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> AnyElement {
         .text_color(theme.foreground)
         .text_type(ladder.body)
         .child(page);
-    let screen = crate::trust::over(view, screen, cx, ladder, &theme);
+    let screen = crate::trust::over(view, screen, ladder, &theme);
     div()
         .id("members-root")
         .size_full()

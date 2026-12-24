@@ -6,8 +6,8 @@ use view::{CursorStyle, Div, KeyDownEvent, MouseButton, MouseDownEvent, Rems, re
 use view::{resize_handle, sensor};
 
 use super::work::{called, heading, inset, line_pair};
-use crate::Agents;
 use crate::day::{Day, Past, hour_after, hour_before};
+use crate::{Agents, work};
 
 const TRACK: f64 = 26.;
 const HAND_OVER: f64 = 5.;
@@ -33,8 +33,8 @@ impl Knob {
     }
 }
 
-fn hours(view: &Agents, day: &Day, theme: &Theme) -> Div {
-    let at = day.share(view.hand_on(day));
+fn hours(work: &work::State, day: &Day, theme: &Theme) -> Div {
+    let at = day.share(work.hand_on(day));
     let parts = day.parts().into_iter().map(|part| {
         let wide = part.to - part.from;
         let past = ((at - part.from) / wide).clamp(0., 1.);
@@ -56,7 +56,7 @@ fn hours(view: &Agents, day: &Day, theme: &Theme) -> Div {
 }
 
 fn hand(
-    view: &Agents,
+    work: &work::State,
     day: &Day,
     cx: &mut Context<Agents>,
     theme: &Theme,
@@ -90,7 +90,7 @@ fn hand(
         .child(knob);
     let dragged =
         cx.listener(|view: &mut Agents, by: &(Pixels, Pixels), _, cx| view.hand_dragged(by.0, cx));
-    let let_go = cx.listener(|view: &mut Agents, _: &(), _, _| view.hand_let_go());
+    let let_go = cx.listener(|view: &mut Agents, _: &(), _, cx| view.hand_let_go(cx));
     let stepped = cx.listener(|view: &mut Agents, event: &KeyDownEvent, _, cx| {
         match event.keystroke.key.as_str() {
             "left" | "down" => view.hand_stepped(hour_before, cx),
@@ -99,7 +99,7 @@ fn hand(
         }
     });
     let (first, last) = (day.begins() as f64, day.now as f64);
-    let at = view.hand_on(day);
+    let at = work.hand_on(day);
     let grip = resize_handle("day-hand", grip)
         .on_drag(dragged)
         .on_release(let_go)
@@ -122,13 +122,13 @@ fn hand(
 }
 
 pub(super) fn track(
-    view: &Agents,
+    work: &work::State,
     day: &Day,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let held = view.held_at().map(|at| {
+    let held = work.held_at().map(|at| {
         let by = format!("By {}", design::clock(at));
         div().text_color(theme.foreground).child(by)
     });
@@ -146,10 +146,10 @@ pub(super) fn track(
     let panned =
         cx.listener(|view: &mut Agents, event: &ScrollEvent, _, cx| view.finger_panned(event, cx));
     let placed =
-        cx.listener(|view: &mut Agents, bounds: &Bounds<Pixels>, _, _| view.track_at(*bounds));
-    let hours = sensor("day-track-sensor", hours(view, day, theme)).w_full();
+        cx.listener(|view: &mut Agents, bounds: &Bounds<Pixels>, _, cx| view.track_at(*bounds, cx));
+    let hours = sensor("day-track-sensor", hours(work, day, theme)).w_full();
     let knob = Knob::of(ladder).size;
-    let at_now = view.held_at().is_none();
+    let at_now = work.held_at().is_none();
     let says = at_now.then_some("Drag back to see its work at an earlier time");
     let beside_the_knob = div()
         .mt(space::XS)
@@ -170,7 +170,7 @@ pub(super) fn track(
         .relative()
         .child(hours.on_bounds(placed))
         .child(beside_the_knob)
-        .child(hand(view, day, cx, theme, ladder));
+        .child(hand(work, day, cx, theme, ladder));
     let track = div()
         .flex()
         .flex_col()
@@ -197,10 +197,10 @@ fn row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
-    let Past { about, seat, moved } = past;
-    let name = view.called().name(seat.agent);
-    let face = design::face(view.faces().of(seat.agent, cx), ladder.avatar, theme);
-    let (title, of_it) = called(view, about, seat);
+    let Past { about, lead, moved } = past;
+    let name = view.called().name(lead.agent);
+    let face = design::face(view.faces().of(lead.agent), ladder.avatar, theme);
+    let (title, of_it) = called(view, about, lead);
     let below = div()
         .truncate()
         .text_type(ladder.secondary)
@@ -223,7 +223,7 @@ pub(super) fn past(
     ladder: &Ladder,
 ) -> AnyElement {
     let came = view
-        .day
+        .work()
         .came
         .turns(past.iter().map(|past| past.about.key()), cx);
     let rows: Vec<_> = past

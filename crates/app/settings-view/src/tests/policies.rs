@@ -31,19 +31,21 @@ pub(super) fn ada() -> identity::Profile {
 }
 
 pub(super) fn owning(cx: &TestAppContext) {
-    cx.host().handle::<Query<Ownership>>(|q| {
+    let team = Writers::Listed(vec![Party::Account(9), Party::Program("board".into())]);
+    team_is(cx, "Team", team);
+}
+
+fn team_is(cx: &TestAppContext, name: &'static str, team: Writers) {
+    cx.host().handle::<Query<Ownership>>(move |q| {
         Ok(match q {
             ownership::Query::Policies {
                 owner: Party::Account(7),
                 ..
-            } => {
-                let team = Writers::Listed(vec![Party::Account(9), Party::Program("board".into())]);
-                ownership::Reply::Policies(page(vec![
-                    policy(1, ownership::OPEN_POLICY, Writers::Anyone),
-                    policy(2, "Team", team),
-                    policy(3, ownership::ONLY_ME, Writers::Owner),
-                ]))
-            }
+            } => ownership::Reply::Policies(page(vec![
+                policy(1, ownership::OPEN_POLICY, Writers::Anyone),
+                policy(2, name, team.clone()),
+                policy(3, ownership::ONLY_ME, Writers::Owner),
+            ])),
             ownership::Query::Open {
                 owner: Party::Account(7),
             } => ownership::Reply::Open(Some(1)),
@@ -91,6 +93,30 @@ fn sent(cx: &TestAppContext) -> Vec<ownership::Op> {
 fn click(cx: &mut TestAppContext, key: &str) {
     cx.simulate_click(key);
     cx.run_until_parked();
+}
+
+fn edit(cx: &mut TestAppContext) {
+    click(cx, "settings/policies/2");
+    click(cx, "settings/policies/2/edit");
+}
+
+fn editing() -> TestAppContext {
+    let mut cx = policies();
+    edit(&mut cx);
+    cx
+}
+
+fn amended(name: Option<&str>, add: &[&str], remove: &[&str]) -> ownership::Op {
+    let programs = |names: &[&str]| {
+        let named = names.iter().map(|name| Party::Program((*name).into()));
+        named.collect()
+    };
+    ownership::Op::Amend {
+        policy: 2,
+        name: name.map(Into::into),
+        add: programs(add),
+        remove: programs(remove),
+    }
 }
 
 #[test]
@@ -150,9 +176,7 @@ fn a_new_policy_is_named_and_lists_whom_it_lets_write() {
 
 #[test]
 fn an_edit_starts_from_the_policy_and_sends_what_changed() {
-    let mut cx = policies();
-    click(&mut cx, "settings/policies/2");
-    click(&mut cx, "settings/policies/2/edit");
+    let mut cx = editing();
     assert!(cx.find("settings/policies/edit/people/9").is_some());
     assert!(cx.has_text("Ada"), "{:?}", cx.texts());
     click(
@@ -160,12 +184,97 @@ fn an_edit_starts_from_the_policy_and_sends_what_changed() {
         "settings/policies/edit/people/program-board/remove",
     );
     click(&mut cx, "settings/policies/edit/submit");
-    let edited = ownership::Op::Edit {
+    assert_eq!(sent(&cx), [amended(None, &[], &["board"])]);
+}
+
+#[test]
+fn what_changed_elsewhere_while_a_policy_is_edited_is_not_written_back() {
+    let mut cx = editing();
+    cx.simulate_input("settings/policies/edit/name", "Crew");
+    let without_ada = Writers::Listed(vec![Party::Program("board".into())]);
+    team_is(&cx, "Team", without_ada);
+    cx.host().stand::<Ownership>().moved();
+    cx.run_until_parked();
+    assert!(cx.find("settings/policies/edit/people/9").is_none());
+    cx.simulate_input("settings/policies/edit/person", "#9");
+    click(&mut cx, "settings/policies/edit/people/add");
+    click(&mut cx, "settings/policies/edit/people/9/remove");
+    click(&mut cx, "settings/policies/edit/submit");
+    assert_eq!(sent(&cx), [amended(Some("Crew"), &[], &[])]);
+}
+
+#[test]
+fn a_save_writes_the_whole_policy_only_where_who_may_write_was_picked_anew() {
+    let mut cx = editing();
+    click(&mut cx, "settings/policies/edit/submit");
+    assert!(cx.find("settings/policies/sheet").is_none());
+    assert!(sent(&cx).is_empty(), "nothing was changed");
+    edit(&mut cx);
+    click(&mut cx, "settings/policies/edit/write/anyone");
+    click(&mut cx, "settings/policies/edit/submit");
+    let opened = ownership::Op::Edit {
         policy: 2,
         name: "Team".into(),
-        write: Writers::Listed(vec![Party::Account(9)]),
+        write: Writers::Anyone,
     };
-    assert_eq!(sent(&cx), [edited]);
+    assert_eq!(sent(&cx), [opened]);
+}
+
+#[test]
+fn a_person_found_after_the_sheet_closed_joins_no_other_policy() {
+    let mut cx = editing();
+    cx.host().never::<Query<Identity>>();
+    cx.simulate_input("settings/policies/edit/person", "#9");
+    click(&mut cx, "settings/policies/edit/people/add");
+    click(&mut cx, "settings/policies/edit/cancel");
+    click(&mut cx, "settings/policies/new");
+    click(&mut cx, "settings/policies/edit/write/specific");
+    respond(&cx);
+    cx.host().answer_held::<Query<Identity>>();
+    cx.run_until_parked();
+    assert!(cx.find("settings/policies/edit/people/9").is_none());
+}
+
+#[test]
+fn a_save_refused_while_another_section_is_shown_is_told_on_its_own_sheet() {
+    let mut cx = editing();
+    cx.host().never::<Submit<Ownership>>();
+    cx.simulate_input("settings/policies/edit/name", "Crew");
+    click(&mut cx, "settings/policies/edit/submit");
+    let cancel = cx.interactivity("settings/policies/edit/cancel");
+    assert!(cancel.on_click.is_none(), "a save out holds its sheet");
+    cx.simulate_dismiss("settings/policies/sheet");
+    cx.run_until_parked();
+    assert!(cx.find("settings/policies/sheet").is_some());
+    click(&mut cx, "settings/nav/agents");
+    assert!(cx.find("settings/policies/sheet").is_none());
+    cx.host()
+        .refuse::<Submit<Ownership>>("invalid", "that name is taken");
+    cx.host().answer_held::<Submit<Ownership>>();
+    cx.run_until_parked();
+    click(&mut cx, "settings/nav/policies");
+    let refused = "That didn’t go through: that name is taken";
+    assert!(cx.has_text(refused), "{:?}", cx.texts());
+    assert_eq!(
+        cx.field_text("settings/policies/edit/name").as_deref(),
+        Some("Crew")
+    );
+    click(&mut cx, "settings/policies/edit/cancel");
+    click(&mut cx, "settings/policies/new");
+    assert!(!cx.has_text(refused), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_sheet_open_over_a_policy_comes_back_with_a_snapshot() {
+    let mut cx = editing();
+    cx.simulate_input("settings/policies/edit/name", "Crew");
+    let snapshot = cx.snapshot().unwrap();
+    cx.restore::<Settings>(&snapshot).unwrap();
+    cx.run_until_parked();
+    assert_eq!(
+        cx.field_text("settings/policies/edit/name").as_deref(),
+        Some("Crew")
+    );
 }
 
 #[test]
@@ -231,20 +340,7 @@ fn a_refusal_stays_on_its_sheet() {
 fn a_policy_written_elsewhere_shows_as_it_now_stands() {
     let mut cx = policies();
     assert!(cx.has_text("Team"), "{:?}", cx.texts());
-    cx.host().handle::<Query<Ownership>>(|query| {
-        Ok(match query {
-            ownership::Query::Policies { .. } => ownership::Reply::Policies(page(vec![
-                policy(1, ownership::OPEN_POLICY, Writers::Anyone),
-                policy(2, "Crew", Writers::Owner),
-                policy(3, ownership::ONLY_ME, Writers::Owner),
-            ])),
-            ownership::Query::Open { .. } => ownership::Reply::Open(Some(1)),
-            ownership::Query::OnlyMe { .. } => ownership::Reply::OnlyMe(Some(3)),
-            ownership::Query::Defaults { .. } => ownership::Reply::Defaults(page(Vec::new())),
-            ownership::Query::Linked { .. } => ownership::Reply::Linked(page(Vec::new())),
-            query => panic!("unexpected query: {query:?}"),
-        })
-    });
+    team_is(&cx, "Crew", Writers::Owner);
     cx.host().stand::<Ownership>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Crew"), "{:?}", cx.texts());

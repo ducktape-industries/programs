@@ -2,7 +2,7 @@
 //! while the details are open or the room is archived, and what the reader may do by it. A room with
 //! no record keeps the rule it had before policies (Q8).
 use ownership_contract::Party;
-use policy_view::{Editing, Item, item};
+use policy_view::Item;
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -10,10 +10,6 @@ use view::{Div, Stateful};
 use crate::Chat;
 
 const ROOM: &str = "chat-room-policy";
-
-pub(crate) fn room_policy(chat: &mut Chat) -> &mut Editing<Chat> {
-    &mut chat.room_policy
-}
 
 impl Chat {
     fn reader(&self) -> Option<Party> {
@@ -34,8 +30,8 @@ impl Chat {
         let archived = self.room_info().is_some_and(|info| info.channel.archived);
         let asked = self.details.is_some() || archived;
         match self.room_item().filter(|_| asked) {
-            Some(room) => item::hold(self, room_policy, room, reader, cx),
-            None => item::let_go(self, room_policy),
+            Some(room) => self.room_policy.hold(room, reader, cx),
+            None => self.room_policy.let_go(cx),
         }
     }
 
@@ -50,34 +46,17 @@ impl Chat {
     }
 }
 
-pub(crate) fn room_row(
-    chat: &Chat,
-    cx: &mut Context<Chat>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<Stateful<Div>> {
+pub(crate) fn room_row(chat: &Chat, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
     let dm = chat
         .room_info()
         .is_some_and(|info| chat_contract::is_direct(&info.channel.id));
     if dm {
         return None;
     }
-    item::row(&chat.room_policy, ROOM, room_policy, cx, ladder, theme)
+    chat.room_policy.row(ROOM, ladder, theme)
 }
 
-pub(crate) fn sheet(
-    chat: &Chat,
-    cx: &mut Context<Chat>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<AnyElement> {
-    item::sheet(
-        &chat.room_policy,
-        ROOM,
-        &chat.session.chain_id,
-        room_policy,
-        cx,
-        ladder,
-        theme,
-    )
+pub(crate) fn sheet(chat: &Chat, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
+    let chain = &chat.session.chain_id;
+    chat.room_policy.sheet(ROOM, chain, ladder, theme)
 }

@@ -141,6 +141,7 @@ fn latest(view: &Explorer, list: Rows, cx: Cx, theme: &Theme) -> AnyElement {
     tx_rows(list, view, |view| {
         (0..LATEST)
             .filter_map(|index| view.shown_at(&TxList::Window, index))
+            .map(|tx| tx.clone())
             .collect()
     })
     .whole(view, cx, theme)

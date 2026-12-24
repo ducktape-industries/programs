@@ -578,7 +578,8 @@ fn an_activity_read_anew_that_lands_the_same_draws_nothing() {
     assert!(cx.has_text("block 12 · 0"), "{:?}", cx.texts());
     let asked = cx.host().requests::<Query<Activity>>().len();
     let renders = cx.renders();
-    cx.update(&view, |members, _, cx| members.read_activity(cx));
+    let shown = view.read(|view| view.member().cloned().expect("a member is shown"));
+    cx.update(&shown, |member, _, cx| member.read_activity(cx));
     cx.run_until_parked();
     assert!(
         cx.host().requests::<Query<Activity>>().len() > asked,

@@ -238,6 +238,9 @@ pub(crate) const CALL_ENDED: &str = "The call ended.";
 /// never said.
 pub(crate) const NO_ANSWER: &str = "no answer came back";
 
+/// Why an op of the call did not go through: no block carried it, and none can now.
+pub(crate) const NO_BLOCK: &str = "no block took it in time";
+
 /// A kind of device, as its picker's label and its group in a menu say it.
 pub(crate) fn kind(kind: Kind) -> &'static str {
     match kind {

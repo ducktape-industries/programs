@@ -1,18 +1,17 @@
 //! An edit committed from the view: the file's blob, the trees above it and a
 //! commit built here, packed, put on the network and pushed as the reader;
-//! for a new branch, a change from it into the browsed branch opens after.
+//! for a new branch, the view opens a change from it into the browsed branch after.
 use gitcore::wire::pktline;
 use gitcore::{Commit, Hash, Kind, Mode, Object, Oid, Signature, Tree, TreeEntry};
-use view::Host;
 use view::host::Error;
-use view::methods::{BlobBody, ChainStatus, NewBlob, PutBlobs, Submitted};
+use view::methods::{BlobBody, ChainStatus, NewBlob, PutBlobs};
 use view::prelude::*;
+use view::{Ended, Host};
 
 use crate::Forge;
-use crate::api::{Ask, SubmitForge};
-use crate::editor::{Destination, Saving};
-use crate::state::RepoTab;
-use forge_contract::{EntryKind, Op, PageRequest, Query, Reply, Revision, TreeInfo};
+use crate::api::{Ask, submitted};
+use crate::editor::{Destination, EditKey, Editor, Saving, Told};
+use forge_contract::{EntryKind, Op, PageRequest, Query, Reply, TreeInfo};
 
 /// What a commit of an edit is made of, once its reads have landed.
 pub(crate) struct Commission {
@@ -35,9 +34,14 @@ pub(crate) struct Built {
 /// How a push ended for the branch it named.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Pushed {
-    Landed { commit: String, blob: String },
+    Landed {
+        commit: String,
+        blob: String,
+    },
     Behind,
     Refused(String),
+    /// forge never took the op, in every view's words for it
+    NotTaken(String),
 }
 
 /// What forge's report says of the one ref a push named.
@@ -271,135 +275,162 @@ async fn commit(host: Host, order: Order) -> Result<Pushed, Error> {
         request: request(&old, &commit, &order.target),
         pack: Some(abi::BlobId::Sha256(digest)),
     };
-    match host.ask::<SubmitForge>(push).await? {
-        Submitted::Applied { output, .. } => {
-            Ok(match (reported(&output, &order.target), order.new_branch) {
-                (Reported::Updated, _) => Pushed::Landed {
-                    commit,
-                    blob: built.blob.to_hex(),
-                },
-                (Reported::Moved, false) => Pushed::Behind,
-                (Reported::Moved, true) => {
-                    Pushed::Refused("a branch of that name already exists".to_owned())
-                }
-                (Reported::Refused(reason), _) => Pushed::Refused(reason),
-            })
-        }
-        refused => Err(Error::new(
-            "refused",
-            view::design::failure(&Ok(refused)).unwrap_or_default(),
+    match submitted(host, push).await {
+        Ended::Applied(output) => Ok(match (reported(&output, &order.target), order.new_branch) {
+            (Reported::Updated, _) => Pushed::Landed {
+                commit,
+                blob: built.blob.to_hex(),
+            },
+            (Reported::Moved, false) => Pushed::Behind,
+            (Reported::Moved, true) => {
+                Pushed::Refused("a branch of that name already exists".to_owned())
+            }
+            (Reported::Refused(reason), _) => Pushed::Refused(reason),
+        }),
+        ended => Ok(Pushed::NotTaken(
+            view::design::ended(&ended).unwrap_or_default(),
         )),
     }
 }
 
-impl Forge {
-    pub(crate) fn commit_edit(&mut self, cx: &mut Context<Self>) {
-        let (Some(form), Some(edit)) = (&self.editor.commit, self.open_edit()) else {
+/// Who commits, and where the branch browsed stands.
+pub(crate) struct Committer {
+    pub(crate) hash: Hash,
+    pub(crate) head: String,
+    pub(crate) name: String,
+    pub(crate) email: String,
+}
+
+/// A commit asked for: the ref it goes to, the one its file was read on, and its message.
+#[derive(Clone, Debug)]
+pub(crate) struct Sent {
+    pub(crate) target: Vec<u8>,
+    pub(crate) browsed: Vec<u8>,
+    pub(crate) message: String,
+}
+
+impl Editor {
+    fn commit(&mut self, key: EditKey, by: Committer, cx: &mut Context<Self>) {
+        let repo = self.repo.clone();
+        let Some(edit) = self.edit_mut(&key) else {
             return;
         };
-        let (Some(head), Some((info, _)), Some(me)) =
-            (self.head_oid(), self.repo(), self.me_principal())
-        else {
+        let (path, text) = (edit.path.clone(), edit.text.text().into_bytes());
+        let (began, base, browsed) = (edit.head.clone(), edit.base.clone(), edit.rev.clone());
+        let Some(form) = &mut edit.commit else {
             return;
         };
-        let (name, browsed) = (edit.name(), edit.rev.clone());
+        cx.notify();
         let new_branch = form.destination == Destination::NewBranch;
-        let head = match new_branch {
-            true => edit.head.clone(),
-            false => head,
-        };
         let branch = form.branch.text().trim().to_owned();
         let message = form.message.text().trim().to_owned();
         if message.is_empty() || (new_branch && branch.is_empty()) {
-            self.editor.saving = Some(Saving::Failed(
+            form.saving = Some(Saving::Failed(
                 "A commit needs a message, and a new branch a name".to_owned(),
             ));
-            cx.notify();
             return;
         }
+        form.saving = Some(Saving::Working);
         let target = match new_branch {
             true => format!("refs/heads/{branch}").into_bytes(),
             false => browsed.clone(),
         };
         let order = Order {
-            repo: self.repo_name(),
-            hash: hash_of(info.repo.hash),
-            head,
-            base: edit.base.clone(),
+            repo,
+            hash: by.hash,
+            head: match new_branch {
+                true => began,
+                false => by.head,
+            },
+            base,
             target: target.clone(),
             new_branch,
-            path: edit.path.clone(),
-            text: edit.text.text().into_bytes(),
-            name: self.principal_name(&me),
-            email: format!("account-{}", self.my_account().unwrap_or_default()),
+            path,
+            text,
+            name: by.name,
+            email: by.email,
             message: message.clone(),
         };
-        self.editor.saving = Some(Saving::Working);
-        cx.notify();
-        let host = cx.host().clone();
-        cx.land(commit(host, order), move |forge, pushed, cx| {
-            forge.committed(&name, pushed, target, browsed, message, cx);
+        let sent = Sent {
+            target,
+            browsed,
+            message,
+        };
+        cx.land(commit(cx.host(), order), move |editor, pushed, cx| {
+            editor.committed(&key, pushed, sent, cx);
         })
         .detach();
     }
 
     pub(crate) fn committed(
         &mut self,
-        name: &str,
+        key: &EditKey,
         pushed: Result<Pushed, Error>,
-        target: Vec<u8>,
-        browsed: Vec<u8>,
-        message: String,
+        sent: Sent,
         cx: &mut Context<Self>,
     ) {
         cx.notify();
-        match pushed {
-            Err(error) => {
-                self.editor.saving = Some(Saving::Failed(
-                    view::design::failure(&Err(error)).unwrap_or_default(),
-                ));
-            }
-            Ok(Pushed::Behind) => {
-                self.editor.saving = Some(Saving::Failed(format!(
-                    "{} has moved on since this edit began: commit it to a new branch instead",
-                    crate::words::ref_label(&browsed)
-                )));
-                self.pick_destination(Destination::NewBranch, cx);
-            }
-            Ok(Pushed::Refused(reason)) => {
-                self.editor.saving = Some(Saving::Failed(format!(
-                    "Pushing to {} was refused: {reason}",
-                    crate::words::ref_label(&target)
-                )));
-            }
+        let is_behind = matches!(pushed, Ok(Pushed::Behind));
+        let why = match pushed {
             Ok(Pushed::Landed { blob, .. }) => {
-                self.editor.saving = None;
-                self.editor.commit = None;
-                let path = self.end_edit(name).map(|edit| edit.path);
-                if target == browsed {
-                    if let Some(path) = path {
-                        self.open_in_tab(&path, &blob, true);
-                        self.nav.blob = Some((path, blob));
-                    }
-                    return;
+                let path = self.end_edit(key).map(|edit| edit.path);
+                if let Some(path) = path.as_ref().filter(|_| sent.target == sent.browsed) {
+                    self.open_in_tab(path, &blob, true);
                 }
-                let title = message.lines().next().unwrap_or_default().to_owned();
-                self.submit(
-                    Op::ChangeOpen {
-                        repo: self.repo_name(),
-                        from: Revision::Ref(target),
-                        into: browsed,
-                        title: title.clone(),
-                        body: String::new(),
-                        reviewers: Vec::new(),
-                    },
-                    "changes".to_owned(),
-                    &format!("Opening “{title}”"),
-                    cx,
-                );
-                self.open_tab(RepoTab::Changes, cx);
+                let by = key.0;
+                return cx.emit(Told::Committed {
+                    by,
+                    path,
+                    blob,
+                    sent,
+                });
+            }
+            Err(error) => view::design::failure(&Err(error)).unwrap_or_default(),
+            Ok(Pushed::NotTaken(why)) => why,
+            Ok(Pushed::Behind) => format!(
+                "{} has moved on since this edit began: commit it to a new branch instead",
+                crate::words::ref_label(&sent.browsed)
+            ),
+            Ok(Pushed::Refused(reason)) => format!(
+                "Pushing to {} was refused: {reason}",
+                crate::words::ref_label(&sent.target)
+            ),
+        };
+        let Some(edit) = self.edit_mut(key) else {
+            return;
+        };
+        if let Some(form) = &mut edit.commit {
+            form.saving = Some(Saving::Failed(why.clone()));
+            if is_behind {
+                form.destination = Destination::NewBranch;
             }
         }
+        let path = edit.path.clone();
+        cx.emit(Told::NotCommitted {
+            edit: key.clone(),
+            path,
+            why,
+        });
+    }
+}
+
+impl Forge {
+    pub(crate) fn commit_edit(&mut self, cx: &mut Context<Self>) {
+        let (Some(head), Some((info, _)), Some(me)) =
+            (self.head_oid(), self.repo(), self.me_principal())
+        else {
+            return;
+        };
+        let by = Committer {
+            hash: hash_of(info.repo.hash),
+            head,
+            name: self.principal_name(&me),
+            email: format!("account-{}", self.my_account().unwrap_or_default()),
+        };
+        let Some(key) = self.open_edit().map(|edit| edit.key()) else {
+            return;
+        };
+        self.in_editor(cx, |editor, cx| editor.commit(key, by, cx));
     }
 }
 

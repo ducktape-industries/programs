@@ -1,10 +1,10 @@
 //! The Storage section: each read is one observation of one node; growth and its forecast come
 //! only from two observations of the same node in this session.
 use view::methods::ChainStorage;
-use view::methods::storage::{Disk, NamespacePage, StorageAsk, StoragePage};
+use view::methods::storage::{NamespacePage, StorageAsk, StoragePage};
 use view::prelude::*;
 
-use crate::{Nodes, Read};
+use crate::{log_refused, unread};
 
 pub(crate) const ROWS: u32 = 20;
 
@@ -47,55 +47,43 @@ pub(crate) struct Growth {
     pub(crate) available_lasts_ms: Option<u64>,
 }
 
-#[derive(Default)]
-pub(crate) struct Storage {
-    pub(crate) latest: Loadable<StoragePage>,
-    pub(crate) rows: Option<NamespacePage>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Observed {
+    pub(crate) page: StoragePage,
+    pub(crate) counted: Option<Counted>,
+    first: Point,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Counted {
     pub(crate) after: Option<String>,
-    first: Option<(Vec<u8>, Point)>,
-    rows_wanted: bool,
-    reading: Read,
+    pub(crate) rows: NamespacePage,
+    at_ms: u64,
 }
 
-#[derive(PartialEq)]
-enum Drawn {
-    Refused(Error),
-    Page(Option<Box<StoragePage>>, Option<NamespacePage>),
-    Disk(Option<Disk>),
-}
-
-impl Storage {
-    pub(crate) fn observed(&mut self, page: StoragePage, ask: &StorageAsk) {
-        let same_node = self
-            .first
+impl Observed {
+    pub(crate) fn next(before: Option<Observed>, page: StoragePage, ask: StorageAsk) -> Observed {
+        let before = before.filter(|before| before.page.node_key == page.node_key);
+        let first = before
             .as_ref()
-            .is_some_and(|(key, _)| *key == page.node_key);
-        if !same_node {
-            self.first = Some((page.node_key.clone(), Point::of(&page)));
-            self.rows = None;
-            self.rows_wanted |= ask.namespace_limit == 0;
-        }
-        if ask.namespace_limit > 0 {
-            match ask.namespace_after == self.after {
-                true => self.rows = Some(page.namespaces.clone()),
-                false => self.rows_wanted = true,
-            }
-        }
-        self.latest = Loadable::Ready(page);
-    }
-
-    fn drawn(&self, whole: bool) -> Drawn {
-        match (&self.latest, whole) {
-            (Loadable::Failed(refusal), true) => Drawn::Refused(refusal.clone()),
-            (latest, true) => Drawn::Page(latest.ready().cloned().map(Box::new), self.rows.clone()),
-            (latest, false) => Drawn::Disk(latest.ready().and_then(|page| page.disk.clone())),
+            .map_or_else(|| Point::of(&page), |before| before.first);
+        let counted = match ask.namespace_limit {
+            0 => before.and_then(|before| before.counted),
+            _ => Some(Counted {
+                after: ask.namespace_after,
+                rows: page.namespaces.clone(),
+                at_ms: page.observed_at_ms,
+            }),
+        };
+        Observed {
+            page,
+            counted,
+            first,
         }
     }
 
     pub(crate) fn growth(&self) -> Option<Growth> {
-        let (key, first) = self.first.as_ref()?;
-        let page = self.latest.ready().filter(|page| page.node_key == *key)?;
-        let last = Point::of(page);
+        let (first, last) = (self.first, Point::of(&self.page));
         let elapsed_ms = last.at_ms.checked_sub(first.at_ms).filter(|ms| *ms > 0)?;
         let change = |from: Option<u64>, to: Option<u64>| Some(i128::from(to?) - i128::from(from?));
         let used = change(first.used, last.used);
@@ -112,64 +100,96 @@ impl Storage {
             available_lasts_ms,
         })
     }
+
+    pub(crate) fn percent_in_use(&self) -> Option<u8> {
+        let disk = self.page.disk.as_ref()?;
+        let used = u128::from(disk.total_bytes.saturating_sub(disk.free_bytes));
+        let total = u128::from(disk.total_bytes);
+        let percent = (used * 100 + total / 2).checked_div(total)?;
+        u8::try_from(percent).ok()
+    }
 }
 
-impl Nodes {
-    pub(crate) fn read_storage(&mut self, rows: bool, cx: &mut Context<Self>) {
-        self.storage.rows_wanted |= rows;
-        match std::mem::replace(&mut self.storage.reading, Read::Pending) {
-            Read::Idle => {}
-            Read::Pending | Read::PendingAgain => {
-                self.storage.reading = Read::PendingAgain;
-                return;
-            }
-        }
-        let ask = StorageAsk {
-            namespace_after: self.storage.after.clone(),
-            namespace_limit: match std::mem::take(&mut self.storage.rows_wanted) {
-                true => ROWS,
-                false => 0,
+#[derive(Default)]
+pub(crate) struct Storage {
+    pub(crate) observed: Reread<Observed>,
+    pub(crate) after: Option<String>,
+    outdated_count_at_ms: Option<u64>,
+    stands: bool,
+}
+
+#[derive(PartialEq)]
+enum Drawn {
+    Pane(Option<Box<Observed>>, Option<Error>),
+    Meter(Option<u8>),
+}
+
+impl Storage {
+    pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
+        let host = cx.host();
+        cx.reread_showing(
+            self,
+            |storage| &mut storage.observed,
+            Self::drawn,
+            move |storage, _| {
+                let before = storage.observed.ready().cloned();
+                observe(host, before, storage.ask())
             },
-        };
-        let generation = self.generation;
-        let reading = cx.host().ask::<ChainStorage>(ask.clone());
-        cx.land(reading, move |view, answer, cx| {
-            if view.generation != generation {
-                return;
-            }
-            let again = matches!(
-                std::mem::replace(&mut view.storage.reading, Read::Idle),
-                Read::PendingAgain
-            );
-            let before = view.storage.drawn(view.shows_this());
-            let count_failed = match answer {
-                Ok(page) => {
-                    view.storage.observed(page, &ask);
-                    false
-                }
-                Err(refusal) => {
-                    match view.storage.latest.ready() {
-                        Some(_) => cx.log_refused("the node's storage", &refusal),
-                        None => view.storage.latest = Loadable::Failed(refusal),
-                    }
-                    ask.namespace_limit > 0
-                }
-            };
-            if again || view.storage.rows_wanted {
-                view.read_storage(false, cx);
-            }
-            view.storage.rows_wanted |= count_failed;
-            if view.storage.drawn(view.shows_this()) != before {
-                cx.notify();
-            }
-        })
-        .detach();
+            Self::read,
+        );
     }
 
-    pub(crate) fn storage_page(&mut self, after: Option<String>, cx: &mut Context<Self>) {
-        self.storage.after = after;
-        self.read_storage(true, cx);
+    pub(crate) fn stand(&mut self, stands: bool) {
+        self.stands = stands;
+    }
+
+    pub(crate) fn turn_to(&mut self, after: Option<String>, cx: &mut Context<Self>) {
+        self.after = after;
+        self.observed = unread(&self.observed);
+        self.read(cx);
         cx.notify();
+    }
+
+    pub(crate) fn recount(&mut self, cx: &mut Context<Self>) {
+        self.outdated_count_at_ms = self.counted().map(|counted| counted.at_ms);
+        self.read(cx);
+    }
+
+    fn counted(&self) -> Option<&Counted> {
+        self.observed.ready()?.counted.as_ref()
+    }
+
+    pub(crate) fn ask(&self) -> StorageAsk {
+        let is_counted = self.counted().is_some_and(|counted| {
+            counted.after == self.after && Some(counted.at_ms) != self.outdated_count_at_ms
+        });
+        StorageAsk {
+            namespace_after: self.after.clone(),
+            namespace_limit: if is_counted { 0 } else { ROWS },
+        }
+    }
+
+    fn drawn(&self) -> Drawn {
+        let observed = self.observed.ready();
+        match self.stands {
+            true => Drawn::Pane(
+                observed.cloned().map(Box::new),
+                self.observed.failed().cloned(),
+            ),
+            false => Drawn::Meter(observed.and_then(Observed::percent_in_use)),
+        }
+    }
+}
+
+async fn observe(host: Host, before: Option<Observed>, ask: StorageAsk) -> Result<Observed, Error> {
+    match host.ask::<ChainStorage>(ask.clone()).await {
+        Ok(page) => Ok(Observed::next(before, page, ask)),
+        Err(refusal) => {
+            if before.is_some() {
+                log_refused(&host, "the node's storage", &refusal);
+            }
+            Err(refusal)
+        }
     }
 }
 

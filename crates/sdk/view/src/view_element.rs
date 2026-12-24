@@ -4,11 +4,14 @@ use crate::wire;
 type ViewRenderer = Box<dyn FnOnce(&mut crate::Window, &mut crate::App) -> AnyElement>;
 
 /// Any entity that renders, type-erased, as native GPUI's `AnyView`: a
-/// child entity in its parent's tree, or a tooltip's content.
+/// child entity in its parent's tree, or a tooltip's content. In a tree it
+/// is kept as it was last lowered until it, an entity drawn inside it or one
+/// its render read notifies; its root has an id. A debug build lowers each
+/// reuse again and fails where the two differ.
 pub struct AnyView {
     render: ViewRenderer,
     entity: u64,
-    cached: bool,
+    of: &'static str,
 }
 
 impl<V: crate::Render> From<crate::Entity<V>> for AnyView {
@@ -21,19 +24,8 @@ impl<V: crate::Render> From<crate::Entity<V>> for AnyView {
                 })
             }),
             entity: id,
-            cached: false,
+            of: std::any::type_name::<V>(),
         }
-    }
-}
-
-impl AnyView {
-    // Kept as it was last lowered while its entity, and every entity drawn
-    // inside it, has not notified: gpui's `cached`. Its render reads only
-    // its own state and what it observes, and its root has an id; a debug
-    // build lowers each reuse again and fails where the two differ.
-    pub fn cached(mut self) -> Self {
-        self.cached = true;
-        self
     }
 }
 
@@ -46,22 +38,21 @@ impl<V: crate::Render> IntoElement for crate::Entity<V> {
 }
 
 impl RenderOnce for AnyView {
-    fn render(self, window: &mut crate::Window, cx: &mut crate::App) -> impl IntoElement {
-        let entity = self.entity;
-        let inner = match self.cached {
-            true => {
-                let version = cx.inner.memos.borrow().version(entity);
-                crate::memo::Memo {
-                    id: crate::memo::MemoId::Entity(entity),
-                    deps: Box::new(version),
-                    same: crate::memo::same::<u64>,
-                    build: self.render,
-                }
-                .into_any_element()
-            }
-            false => (self.render)(window, cx),
+    fn render(self, _: &mut crate::Window, cx: &mut crate::App) -> impl IntoElement {
+        let Self { render, entity, of } = self;
+        let version = cx.inner.memos.borrow().version(entity);
+        cx.inner.measured.draws(entity, of, version);
+        let kept = crate::memo::Memo {
+            id: crate::memo::MemoId::Entity(entity),
+            deps: Box::new(version),
+            same: crate::memo::same::<u64>,
+            by_deps: Vec::new(),
+            build: render,
         };
-        Entered { entity, inner }
+        Entered {
+            entity,
+            inner: kept.into_any_element(),
+        }
     }
 }
 

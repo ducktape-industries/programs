@@ -270,7 +270,7 @@ fn a_hearing_embedder_is_asked_to_open_a_thread_and_one_it_opens_stays_shut_belo
         let shown = view.read(|chat| {
             chat.room
                 .as_ref()
-                .is_some_and(|room| room.threads.contains_key(&2))
+                .is_some_and(|room| room.threads.contains(2))
         });
         assert_eq!(shown, below, "{opened:?}");
     }
@@ -288,7 +288,7 @@ fn a_frame_nobody_hears_opens_its_threads_below_unasked() {
         assert!(
             chat.room
                 .as_ref()
-                .is_some_and(|room| room.threads.contains_key(&2))
+                .is_some_and(|room| room.threads.contains(2))
         )
     });
 }
@@ -655,10 +655,14 @@ fn a_snapshot_before_close_restores_the_open_conversation() {
     fitting(&mut cx);
     let mut old = view.read(|chat| serde_json::to_value(chat).unwrap());
     old.as_object_mut().unwrap().remove("closable");
-    let restored: Conversation = view::wire::decode(&view::wire::encode(&old)).unwrap();
-    assert!(restored.framed);
-    assert!(!restored.closable);
-    assert_eq!(restored.room.unwrap().id, place());
+    let restored = cx
+        .restore::<Conversation>(&view::wire::encode(&old))
+        .expect("new code takes the state");
+    restored.read(|chat| {
+        assert!(chat.framed);
+        assert!(!chat.closable);
+        assert_eq!(chat.room.as_ref().map(|room| &room.id), Some(&place()));
+    });
 }
 
 const BLOCK_BODY: (f32, f32) = (825., 440.);
@@ -804,7 +808,7 @@ fn a_close_listener_posts_and_does_not_own_threads() {
     });
     cx.run_until_parked();
     assert!(asked.borrow().is_empty());
-    assert!(view.read(|chat| chat.room.as_ref().unwrap().threads.contains_key(&2)));
+    assert!(view.read(|chat| chat.room.as_ref().unwrap().threads.contains(2)));
     assert!(
         talk.posted
             .borrow()
@@ -1005,7 +1009,7 @@ fn a_flowing_timeline_asks_its_page_to_reveal_the_readers_own_post_and_nothing_e
             channel: place(),
             thread: None,
         };
-        chat.drafts.entry(target.key()).or_default();
+        chat.drafts.entry(&target.key(), cx);
         cx.notify();
         let send = crate::composer::Send {
             body: "landed".into(),

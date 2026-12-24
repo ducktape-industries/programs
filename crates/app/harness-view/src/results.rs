@@ -5,10 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use harness_contract::BlobId;
-use view::Task;
 use view::methods::BlobGet;
 use view::pictures::blob_get_id;
 use view::prelude::*;
+
+use crate::talk::Talk;
 
 const READING: &str = "Reading this result from the network";
 const GONE: &str = "The network no longer holds this result";
@@ -21,7 +22,7 @@ pub(crate) struct Results {
     reading: BTreeMap<BlobId, Task<()>>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) enum Kept {
     Reading,
     Gone,
@@ -58,36 +59,29 @@ fn kept(body: Option<Vec<u8>>) -> Kept {
 }
 
 impl Results {
-    pub(crate) fn get(&mut self, blob: &BlobId, cx: &mut Context<Self>) -> Kept {
-        if let Some(kept) = self.held.get(blob) {
-            return kept.clone();
+    pub(crate) fn get(&self, blob: &BlobId) -> Kept {
+        let refused = || self.unread.get(blob).cloned().map(Kept::Unread);
+        let held = self.held.get(blob).cloned();
+        held.or_else(refused).unwrap_or(Kept::Reading)
+    }
+
+    fn is_asked(&self, blob: &BlobId) -> bool {
+        self.held.contains_key(blob)
+            || self.unread.contains_key(blob)
+            || self.reading.contains_key(blob)
+    }
+
+    fn landed(&mut self, blob: BlobId, body: Result<Option<Vec<u8>>, Error>) {
+        self.reading.remove(&blob);
+        match body {
+            Ok(body) => {
+                self.held.insert(blob, kept(body));
+            }
+            Err(error) => {
+                let why = format!("Could not read this result: {}", error.message);
+                self.unread.insert(blob, why.into());
+            }
         }
-        if let Some(why) = self.unread.get(blob) {
-            return Kept::Unread(why.clone());
-        }
-        if self.reading.contains_key(blob) {
-            return Kept::Reading;
-        }
-        let ask = cx.host().ask::<BlobGet>(blob_get_id(blob));
-        let id = *blob;
-        let task = cx.spawn(async move |this, cx| {
-            let landed = ask.await;
-            let _ = this.update(cx, |results, cx| {
-                results.reading.remove(&id);
-                match landed {
-                    Ok(body) => {
-                        results.held.insert(id, kept(body));
-                    }
-                    Err(error) => {
-                        let why = format!("Could not read this result: {}", error.message);
-                        results.unread.insert(id, why.into());
-                    }
-                }
-                cx.notify();
-            });
-        });
-        self.reading.insert(id, task);
-        Kept::Reading
     }
 
     pub(crate) fn keep(&mut self, blobs: &BTreeSet<BlobId>) {
@@ -96,10 +90,22 @@ impl Results {
         self.reading.retain(|blob, _| blobs.contains(blob));
     }
 
-    pub(crate) fn read_again(&mut self, cx: &mut Context<Self>) {
-        if !self.unread.is_empty() {
-            self.unread.clear();
-            cx.notify();
+    /// Whether any was refused, each of which is asked for again as the next read finds it.
+    pub(crate) fn forget_refused(&mut self) -> bool {
+        !std::mem::take(&mut self.unread).is_empty()
+    }
+}
+
+impl Talk {
+    pub(crate) fn read_result(&mut self, blob: BlobId, cx: &mut Context<Self>) {
+        if self.results.is_asked(&blob) {
+            return;
         }
+        let ask = cx.host().ask::<BlobGet>(blob_get_id(&blob));
+        let reading = cx.land(ask, move |talk, body, cx| {
+            talk.results.landed(blob, body);
+            cx.notify();
+        });
+        self.results.reading.insert(blob, reading);
     }
 }

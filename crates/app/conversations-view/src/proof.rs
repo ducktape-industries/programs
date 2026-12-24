@@ -19,8 +19,7 @@ pub(crate) struct Held {
 
 impl Conversation {
     pub(crate) fn is_sealed(&self, pane: Pane, seq: u64) -> bool {
-        let mut shown = self.shown(pane);
-        shown.any(|row| row.seq == seq && crate::sealed::sealed_row(row))
+        (self.shown(pane).row(seq)).is_some_and(crate::sealed::sealed_row)
     }
 
     pub(crate) fn settle_proof(&mut self, cx: &mut Context<Self>) {

@@ -404,6 +404,13 @@ fn the_crosspond_role_asks_and_answers_at_its_tags() {
                 limit: Some(2),
             },
         ),
+        (
+            41,
+            Query::Links {
+                after: Some(link),
+                limit: Some(2),
+            },
+        ),
     ];
     for (expected, query) in queries {
         assert_eq!(tag(&query), expected, "{query:?}");

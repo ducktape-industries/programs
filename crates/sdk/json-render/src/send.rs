@@ -1,51 +1,48 @@
 //! An op a reader approved on a spec, written by its program's schema and sent as the reader
-//! (`NamedSubmit`), and the hooks a spec is drawn with to send it and keep what settled.
+//! (`NamedSubmit`), and how it ended, told to the screen that asked.
 use std::rc::Rc;
 
-use view::Host;
 use view::design;
 use view::methods::{Call, NamedSubmit};
 use view::prelude::*;
 use view::schema::Unread;
+use view::{Ended, Host};
 
-use crate::draw::{Hooks, OpRequest};
-use crate::surface::{Surface, Surfaces};
+use crate::draw::{OpRequest, Submit};
+use crate::surface::Surface;
 
-pub fn sending<V: View>(surfaces: &Surfaces, key: &str, cx: &mut Context<V>) -> Hooks {
-    let view = cx.weak_entity();
-    let (sends, key) = (surfaces.clone(), key.to_owned());
-    let submit = move |request: OpRequest, _: &mut Window, app: &mut App| {
-        let (surfaces, surface) = (sends.clone(), sends.get(&key));
-        let _ = view.update(app, |_, cx| deliver(request, surface, surfaces, cx));
-    };
-    let settles = surfaces.clone();
-    let settled = move |app: &mut App| settles.save(&app.host());
-    Hooks {
-        submit: Some(Rc::new(submit)),
-        settled: Some(Rc::new(settled)),
-    }
+pub(crate) fn sending(surface: &Entity<Surface>) -> Submit {
+    let surface = surface.clone();
+    Rc::new(move |request: OpRequest, _: &mut Window, app: &mut App| {
+        deliver(request, surface.clone(), app);
+    })
 }
 
-fn deliver<V: View>(request: OpRequest, surface: Surface, surfaces: Surfaces, cx: &mut Context<V>) {
-    let host = cx.host();
-    let asked = request.clone();
-    let sending = async move { Ok::<_, Error>(send_op(&host, &request).await) };
-    cx.land(sending, move |_, sent, cx| {
-        let delivered = matches!(sent, Ok(Ok(())));
-        let said = match sent {
-            Ok(Ok(())) => format!("Sent to {}.", asked.program),
-            Ok(Err(why)) => why,
-            Err(refusal) => design::sentence(&refusal),
-        };
-        surface.sent(&asked, delivered);
-        surface.tell(said);
-        surfaces.save(&cx.host());
-        cx.notify();
+fn deliver(request: OpRequest, surface: Entity<Surface>, app: &mut App) {
+    let host = app.host();
+    app.spawn(async move |cx| {
+        let sent = send_op(&host, &request).await;
+        let sent_to = || format!("Sent to {}.", request.program);
+        surface.update(cx, |surface, cx| {
+            match sent {
+                Ok(ended) => {
+                    surface.ended(&request, &ended);
+                    surface.tell(design::ended(&ended).unwrap_or_else(sent_to));
+                }
+                Err(unwritten) => {
+                    surface.offer_again(&request);
+                    surface.tell(unwritten);
+                }
+            }
+            surface.keep(&host);
+            cx.notify();
+        });
     })
     .detach();
 }
 
-pub async fn send_op(host: &Host, request: &OpRequest) -> Result<(), String> {
+/// Sends `request` and says how it ended, or why it could not be written for its program.
+async fn send_op(host: &Host, request: &OpRequest) -> Result<Ended, String> {
     let program = &request.program;
     let interface = view::schema::read(host, program)
         .await
@@ -58,7 +55,7 @@ pub async fn send_op(host: &Host, request: &OpRequest) -> Result<(), String> {
         body,
     };
     let answer = host.ask::<NamedSubmit>(call).await;
-    design::failure(&answer).map_or(Ok(()), Err)
+    Ok(host.ended(program, answer).await)
 }
 
 fn unread_words(program: &str, unread: Unread) -> String {

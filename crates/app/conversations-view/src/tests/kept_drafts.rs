@@ -32,7 +32,7 @@ pub(super) fn said(cx: &TestAppContext) -> String {
 }
 
 pub(super) fn record(view: &Entity<Conversation>) -> String {
-    let record = view.read(|chat| chat.drafts[&draft()].record.clone());
+    let record = view.read(|chat| chat.drafts.get(&draft()).unwrap().record.clone());
     record.expect("a draft with words has a record")
 }
 
@@ -162,7 +162,7 @@ fn a_post_taken_up_after_the_host_said_what_it_holds_still_ends() {
     typed(&mut one, SAID);
     sent(&mut one);
     left_and_reopened(&mut next);
-    let stage = view.read(|chat| chat.drafts[&draft()].waiting[0].stage.clone());
+    let stage = view.read(|chat| chat.drafts.get(&draft()).unwrap().waiting[0].stage.clone());
     assert_eq!(stage, Stage::Lost);
 }
 
@@ -213,7 +213,7 @@ fn a_record_kept_for_a_whole_place_is_taken_up_whole() {
         cx.host().keep(of_the_place, &whole);
     });
     assert_eq!(said(&next), SAID);
-    view.read(|chat| assert_eq!(chat.drafts[&in_a_thread].field.text(), SAID));
+    view.read(|chat| assert_eq!(chat.drafts.get(&in_a_thread).unwrap().field.text(), SAID));
 }
 
 fn seated(cx: &mut TestAppContext, account: u64, store: &TestAppContext) {

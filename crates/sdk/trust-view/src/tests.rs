@@ -1,6 +1,7 @@
-//! Each dialog from the press that opens it to the op it sends, on a view that holds the slot.
+//! Each dialog from the press that opens it to the op it sends and how that ended, on a view that
+//! shows one account at a time.
 use identity_contract::Op as Moderate;
-use view::methods::{Submit, Submitted};
+use view::methods::{ChainHeads, ChainTx, Head, NamedChanges, Submit, Submitted};
 use view::testing::TestAppContext;
 
 use super::*;
@@ -8,21 +9,40 @@ use super::*;
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Screen {
     #[serde(skip)]
-    trust: Trust,
+    trust: Option<Entity<Trust>>,
+    #[serde(skip)]
+    shown: u64,
 }
 
 impl View for Screen {
     const NAME: &'static str = "Screen";
-    const CAPABILITIES: &'static [Capability] = &[Capability::Op, Capability::Host];
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Chain,
+        Capability::Program,
+        Capability::Op,
+        Capability::Host,
+    ];
+
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.trust = Some(cx.new(|_| Trust::default()));
+        self.shown = MINA;
+    }
 }
 
-fn trust(screen: &mut Screen) -> &mut Trust {
-    &mut screen.trust
+const MINA: u64 = 41;
+const OTTO: u64 = 42;
+
+impl Screen {
+    fn show(&mut self, account: u64, cx: &mut Context<Self>) {
+        self.shown = account;
+        self.trust.as_ref().unwrap().update(cx, Trust::leave);
+        cx.notify();
+    }
 }
 
 fn mina() -> Someone {
     Someone {
-        account: 41,
+        account: MINA,
         name: "Mina".into(),
     }
 }
@@ -53,22 +73,35 @@ impl Render for Screen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = design::ladder(window.touch());
+        let trust = self.trust.as_ref().unwrap();
         let buttons = PRESSES.map(|press| {
-            let open = cx.listener(move |screen: &mut Screen, _: &ClickEvent, window, cx| {
-                ask(screen, trust, asked(press), window, cx);
-            });
+            let on = trust.clone();
+            let open = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                on.update(cx, |trust, cx| trust.ask(asked(press), window, cx));
+            };
             design::button(press, press, &ladder, &theme, open)
         });
-        let screen = div().id("screen").size_full().children(buttons);
-        over(
-            &self.trust,
-            screen,
-            ("duckpond#0a1b", false),
-            trust,
-            cx,
-            &ladder,
-            &theme,
-        )
+        let show = [("mina", MINA), ("otto", OTTO)].map(|(name, account)| {
+            let show = cx.listener(move |screen: &mut Screen, _: &ClickEvent, _, cx| {
+                screen.show(account, cx);
+            });
+            design::button(name, name, &ladder, &theme, show)
+        });
+        let (on, shown) = (trust.clone(), self.shown);
+        let unblock = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            on.update(cx, |trust, cx| trust.unblock(shown, cx));
+        };
+        let unblock = design::button("unblock", "unblock", &ladder, &theme, unblock);
+        let problem = trust.get().problem(shown).map(str::to_owned);
+        let problem = problem.map(|problem| div().id("problem").child(problem));
+        let screen = div()
+            .id("screen")
+            .size_full()
+            .children(buttons)
+            .children(show)
+            .child(unblock)
+            .children(problem);
+        over(trust, screen, ("duckpond#0a1b", false), &ladder, &theme)
     }
 }
 
@@ -120,7 +153,7 @@ fn a_reported_message_carries_the_note_and_then_offers_to_block_who_wrote_it() {
         press(&mut cx, CONFIRM);
         let blocked = cx.host().requests::<Submit<Identity>>();
         let block = Moderate::Block {
-            account: 41,
+            account: MINA,
             blocked: true,
         };
         assert_eq!(blocked, [block]);
@@ -136,7 +169,7 @@ fn an_account_is_reported_as_itself_and_with_no_note_when_none_is_typed() {
     press(&mut cx, CONFIRM);
     let sent = cx.host().requests::<Submit<Conversations>>();
     let report = conversations_contract::Op::Report {
-        resource: account(41),
+        resource: account(MINA),
         seq: None,
         note: None,
     };
@@ -162,7 +195,7 @@ fn a_refused_op_says_why_and_keeps_what_was_typed() {
     assert!(cx.find("trust-refused").is_none());
     press(&mut cx, CONFIRM);
     let sent = cx.host().requests::<Submit<Identity>>();
-    assert_eq!(sent, [Moderate::Suspend { account: 41 }]);
+    assert_eq!(sent, [Moderate::Suspend { account: MINA }]);
 }
 
 #[test]
@@ -187,4 +220,87 @@ fn an_act_under_way_keeps_its_dialog_until_it_is_answered() {
     cx.simulate_dismiss("trust-overlay");
     cx.run_until_parked();
     assert!(cx.find("trust-dialog").is_some());
+}
+
+fn refuses(cx: &TestAppContext) {
+    cx.host()
+        .refuse::<Submit<Identity>>("unauthorized", "a block is its maker's to undo");
+}
+
+fn unblocks(cx: &TestAppContext) -> Vec<u64> {
+    let sent = cx.host().requests::<Submit<Identity>>().into_iter();
+    let whom = sent.map(|op| match op {
+        Moderate::Block { account, .. } => account,
+        other => panic!("{other:?}"),
+    });
+    whom.collect()
+}
+
+#[test]
+fn an_unblock_refused_after_another_account_is_shown_is_told_of_the_one_it_was_for() {
+    let mut cx = opened(false);
+    cx.host().never::<Submit<Identity>>();
+    press(&mut cx, "unblock");
+    press(&mut cx, "otto");
+    refuses(&cx);
+    cx.host().answer_held::<Submit<Identity>>();
+    cx.run_until_parked();
+    assert!(cx.find("problem").is_none(), "{:?}", cx.texts());
+    press(&mut cx, "mina");
+    assert!(cx.find("problem").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_act_under_way_about_one_account_holds_up_no_other() {
+    let mut cx = opened(false);
+    cx.host().never::<Submit<Identity>>();
+    press(&mut cx, "unblock");
+    press(&mut cx, "otto");
+    press(&mut cx, "unblock");
+    press(&mut cx, "unblock");
+    assert_eq!(unblocks(&cx), [MINA, OTTO]);
+}
+
+#[test]
+fn a_dialog_left_with_its_act_under_way_is_gone_and_its_refusal_is_told_there_later() {
+    let mut cx = opened(false);
+    cx.host().never::<Submit<Identity>>();
+    press(&mut cx, "block");
+    press(&mut cx, CONFIRM);
+    cx.simulate_click("otto");
+    cx.run_until_parked();
+    assert!(cx.find("trust-dialog").is_none());
+    refuses(&cx);
+    cx.host().answer_held::<Submit<Identity>>();
+    cx.run_until_parked();
+    assert!(cx.find("problem").is_none() && cx.find("trust-dialog").is_none());
+    press(&mut cx, "mina");
+    assert!(cx.find("problem").is_some(), "{:?}", cx.texts());
+    press(&mut cx, "block");
+    assert!(cx.find("problem").is_none() && cx.find("trust-refused").is_none());
+}
+
+#[test]
+fn an_act_in_doubt_is_under_way_until_a_block_tells() {
+    let mut cx = opened(false);
+    let heads = cx.host().stream::<ChainHeads>();
+    let _wrote = cx.host().stream::<NamedChanges>();
+    cx.host().handle::<ChainTx>(|_| Ok(None));
+    cx.host().handle::<Submit<Identity>>(|_| {
+        Ok(Submitted::InDoubt {
+            frame: [7; 32],
+            until: 5,
+        })
+    });
+    press(&mut cx, "block");
+    press(&mut cx, CONFIRM);
+    cx.simulate_dismiss("trust-overlay");
+    cx.run_until_parked();
+    assert!(cx.find("trust-dialog").is_some() && cx.find("trust-refused").is_none());
+    heads.send(Head {
+        height: 6,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.find("trust-refused").is_some(), "{:?}", cx.texts());
 }

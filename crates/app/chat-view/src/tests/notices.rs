@@ -19,6 +19,20 @@ fn the_room_stays_named_while_the_pane_is_off_screen() {
 }
 
 #[test]
+fn the_host_hears_that_a_room_was_left_whatever_left_it() {
+    use view::methods::{HostShowing, HostTitle};
+    let (mut cx, view) = opened();
+    cx.update(&view, |chat, _, cx| {
+        chat.room = None;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let title = cx.host().requests::<HostTitle>().pop();
+    let showing = cx.host().requests::<HostShowing>().pop();
+    assert_eq!((title.as_deref(), showing.as_deref()), (Some(""), Some("")));
+}
+
+#[test]
 fn a_pane_names_its_room_without_posting_or_claiming_to_have_read_it() {
     use view::methods::{
         HostBadge, HostShowing, NoticeCount, NoticeCounts, NotifyPost, TellShown, WatchNoticeCounts,
@@ -55,10 +69,6 @@ fn a_pane_names_its_room_without_posting_or_claiming_to_have_read_it() {
             query => ambient(query),
         })
     });
-    cx.update(&view, |chat, _, cx| {
-        chat.settle(crate::settle::Moved::ALL, cx);
-        cx.notify();
-    });
     cx.host().stand::<::chat::Chat>().moved();
     cx.run_until_parked();
     assert!(cx.host().requests::<NotifyPost>().is_empty());
@@ -72,7 +82,6 @@ fn a_pane_names_its_room_without_posting_or_claiming_to_have_read_it() {
     home(&mut cx, &view);
     assert!(cx.find("chat-sidebar-dm-8-unread").is_some());
     cx.update(&view, |chat, _, cx| {
-        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         chat.choose("dm-7-8".into(), cx)
     });
@@ -460,7 +469,6 @@ fn the_details_choose_what_the_readers_agents_hear() {
     );
 
     cx.update(&view, |chat, _, cx| {
-        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         chat.choose("dm-7-8".into(), cx)
     });
@@ -573,7 +581,6 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
     });
     cx.update(&view, |chat, _, cx| {
         chat.close_room();
-        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();

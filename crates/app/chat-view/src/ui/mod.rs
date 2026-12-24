@@ -55,7 +55,7 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
             )
             .into_any_element()
         })
-        .children(crate::policies::sheet(chat, cx, ladder, &theme))
+        .children(crate::policies::sheet(chat, ladder, &theme))
         .into_any_element();
     let screen = room_menu::over(chat, screen, cx, &theme, ladder);
     let screen = crate::settings::over(chat, screen, cx, &theme, ladder);

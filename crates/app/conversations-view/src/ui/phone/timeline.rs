@@ -6,26 +6,42 @@ use view::prelude::*;
 
 use super::message;
 use super::parts::{self, HAIRLINE, quiet, waiting};
-use crate::listing::{Listing, listing};
+use crate::listing::Listing;
 use crate::message::{ChatMessage, new_day};
 use crate::words;
 use crate::{Conversation, Pane};
 use view::FontWeight;
 use view::design::Ladder;
 
+// Kept until the conversation, or the thread it reads, moves.
 pub(super) fn list(
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let (theme, ladder) = (*theme, *ladder);
+    let id = match pane {
+        Pane::Timeline => "chat-timeline",
+        Pane::Thread(_) => "chat-thread-messages",
+    };
+    let list = cx.part(id, move |chat, _, cx| {
+        drawn(chat, pane, id, cx, &theme, &ladder)
+    });
+    list.into_any_element()
+}
+
+fn drawn(
     chat: &Conversation,
     pane: Pane,
+    id: &'static str,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let fits = chat.list_fit(pane).fits();
     let frame = div()
-        .id(match pane {
-            Pane::Timeline => "chat-timeline",
-            Pane::Thread(_) => "chat-thread-messages",
-        })
+        .id(id)
         .relative()
         .when(fits, |el| el.flex_initial())
         .when(!fits, |el| el.flex_1())
@@ -43,9 +59,10 @@ pub(super) fn list(
             .child(crate::ui::timeline::away(game))
             .into_any_element();
     }
+    let thread = pane.root().and_then(|root| room.threads.get(root));
     let read = match pane {
         Pane::Timeline => Some(&room.messages),
-        Pane::Thread(root) => room.threads.get(&root).map(|thread| &thread.replies),
+        Pane::Thread(_) => thread.as_ref().map(|thread| &thread.replies),
     };
     let is_loading = read.is_some_and(|read| matches!(read, Loadable::Loading(_)));
     if is_loading || chat.opens_first(pane) {
@@ -85,7 +102,7 @@ pub(super) fn list(
                 ))
             },
         )
-        .child(rows(chat, pane, cx, theme, ladder))
+        .children((chat.listing(pane)).map(|listing| rows(chat, pane, listing, cx, theme, ladder)))
         .when(timeline && chat.older_loading(), |frame| {
             let label = waiting("chat-load-older", words::LOADING_OLDER, theme, ladder)
                 .bg(theme.background);
@@ -146,6 +163,7 @@ fn filtered_state(
 fn rows(
     chat: &Conversation,
     pane: Pane,
+    listing: Listing,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -156,11 +174,11 @@ fn rows(
         true => ListSizingBehavior::Infer,
         false => ListSizingBehavior::Auto,
     };
-    let projection = chat.burst_projection(pane);
-    let messages = projection.messages;
-    let groups = projection.groups;
-    let original_indices = projection.original_indices;
+    chat.drawn(pane).borrow_mut().stands(cx);
     let Listing {
+        messages,
+        groups,
+        original_indices,
         shape,
         steps_only,
         intro,
@@ -171,7 +189,7 @@ fn rows(
         activity,
         busy,
         held_draft,
-    } = listing(chat, pane, &messages, cx);
+    } = listing;
     let (theme, ladder) = (*theme, *ladder);
     let lead = usize::from(intro.is_some());
     let shared = crate::ui::message::Shared::of(chat);
@@ -204,7 +222,7 @@ fn rows(
                         let held = held.map(|holder| {
                             crate::ui::answering::hold(seen, pane, holder, None, look, cx)
                         });
-                        let face = message::still_face(seen, &draft.author, cx, &theme, &ladder);
+                        let face = message::still_face(seen, &draft.author, &theme, &ladder);
                         let frame = |row: view::Stateful<view::Div>| row.px(design::space::BLOCK);
                         crate::ui::answering::row(seen, draft, look, frame, face, held)
                     }

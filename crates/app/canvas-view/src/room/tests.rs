@@ -13,6 +13,11 @@ const PAGE: u32 = 1;
 const OTHER: u32 = 2;
 const LATER: u32 = 3;
 
+const LANDED: Input = Input::Written {
+    write: 1,
+    written: Written::Landed,
+};
+
 fn document(clock: u64, nodes: Value) -> Document {
     serde_json::from_value(json!({"clock": clock, "nodes": nodes, "scenes": ["s"]})).unwrap()
 }
@@ -101,8 +106,7 @@ fn a_push_is_written_over_the_snapshot_read_and_acked_once_files_hold_it() {
     connect(&mut room, OTHER, 0);
     let moved = document(4, json!({"a": {"type": "rect", "x": 2}}));
     assert_eq!(push(&mut room, 1, moves_x(2)), [write(1, 1, moved.clone())]);
-    let written = Written::Pending { until: 50 };
-    let answered = room.step(Input::Written { write: 1, written });
+    let answered = room.step(LANDED);
     assert_eq!(answered, [Command::Read]);
     let landed = room.step(Input::Read(Ok(at(2, moved.clone()))));
     assert_eq!(
@@ -182,9 +186,6 @@ fn a_write_never_sent_says_why_and_is_written_again_only_when_something_changed(
     });
     assert_eq!(failed, []);
     assert_eq!(room.kept(), Some(Kept::Unsaved("Unlock a key first.")));
-    for height in 7..1_007 {
-        assert_eq!(room.step(Input::Head { height }), []);
-    }
     assert_eq!(room.step(Input::Again), [Command::Read]);
     assert_eq!(room.step(Input::Again), []);
     let again = document(4, json!({"a": {"type": "rect", "x": 2}}));
@@ -193,16 +194,39 @@ fn a_write_never_sent_says_why_and_is_written_again_only_when_something_changed(
 }
 
 #[test]
-fn a_pending_write_past_its_height_unlanded_is_written_again() {
+fn a_write_no_block_took_is_written_again() {
     let mut room = joined();
     push(&mut room, 1, moves_x(2));
-    let written = Written::Pending { until: 50 };
-    room.step(Input::Written { write: 1, written });
     assert_eq!(room.step(Input::Read(Ok(start()))), []);
-    assert_eq!(room.step(Input::Head { height: 50 }), []);
-    assert_eq!(room.step(Input::Head { height: 51 }), [Command::Read]);
+    let written = Written::Lost;
+    assert_eq!(
+        room.step(Input::Written { write: 1, written }),
+        [Command::Read]
+    );
     let again = document(4, json!({"a": {"type": "rect", "x": 2}}));
     assert_eq!(room.step(Input::Read(Ok(start()))), [write(2, 1, again)]);
+}
+
+#[test]
+fn a_write_nobody_can_say_the_end_of_is_said_and_written_again_only_when_asked() {
+    let unsure = || {
+        let mut room = joined();
+        push(&mut room, 1, moves_x(2));
+        let written = Written::Unknown;
+        room.step(Input::Written { write: 1, written });
+        assert_eq!(room.step(Input::Read(Ok(start()))), []);
+        assert_eq!(room.kept(), Some(Kept::Unsure));
+        room
+    };
+    let moved = document(4, json!({"a": {"type": "rect", "x": 2}}));
+    let mut room = unsure();
+    let landed = room.step(Input::Read(Ok(at(2, moved.clone()))));
+    assert_eq!(landed.last(), Some(&push_ok(4, 1, Verdict::Commit)));
+    assert_eq!(room.kept(), None);
+    let mut room = unsure();
+    assert_eq!(room.step(Input::Again), [Command::Read]);
+    assert_eq!(room.step(Input::Read(Ok(start()))), [write(2, 1, moved)]);
+    assert_eq!(room.kept(), None);
 }
 
 #[test]
@@ -210,8 +234,7 @@ fn a_push_while_one_is_written_waits_its_turn() {
     let mut room = joined();
     push(&mut room, 1, moves_x(2));
     assert_eq!(push(&mut room, 2, moves_x(3)), []);
-    let written = Written::Pending { until: 50 };
-    room.step(Input::Written { write: 1, written });
+    room.step(LANDED);
     let first = document(4, json!({"a": {"type": "rect", "x": 2}}));
     let second = document(5, json!({"a": {"type": "rect", "x": 3}}));
     assert_eq!(
@@ -254,7 +277,6 @@ fn a_read_that_is_not_answered_says_why_and_is_read_again_only_when_something_ch
     let failed = Unread::Failed("Not connected to a node.".into());
     assert_eq!(room.step(Input::Read(Err(failed))), []);
     assert_eq!(room.kept(), Some(Kept::Unread("Not connected to a node.")));
-    assert_eq!(room.step(Input::Head { height: 7 }), []);
     assert_eq!(room.step(Input::Again), [Command::Read]);
     assert_eq!(room.step(Input::Read(Ok(start()))), [whole(PAGE)]);
     assert_eq!(room.kept(), None);
@@ -322,7 +344,6 @@ fn a_viewer_with_nothing_shown_is_told_why_a_read_failed() {
         room.step(failed()),
         [Command::Refuse(OTHER, unread.clone())]
     );
-    assert_eq!(room.step(Input::Head { height: 7 }), []);
     assert_eq!(room.step(Input::Again), [Command::Read]);
     assert_eq!(
         room.step(failed()),

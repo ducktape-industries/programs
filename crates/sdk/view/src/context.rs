@@ -1,15 +1,23 @@
 //! Contexts and handles for the entity graph: the root view and the child
-//! entities built with [`App::new`] (`cx.new`). The root is the one entity
-//! the snapshot carries; whoever builds a child builds it again on a
-//! restore.
+//! entities built with [`App::new`] (`cx.new`). The snapshot is the root's
+//! serde, and a child the root serializes is in it by value, a new entity
+//! of the app it is restored into.
+use crate::drawing::Drawing;
 use crate::{FocusHandle, Host, Task, Window, executor, slots};
+use ::design::wanted::Wanted;
 use gpui::{EventEmitter, Subscription};
+use serde::de::Error as _;
+use serde::ser::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::any::{Any, TypeId};
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::ops::{Deref, DerefMut};
 use std::rc::{Rc, Weak};
+use std::task::Poll;
 
 mod events;
+
+use events::About;
 
 /// A step to run on the view: an editor route hands one back, and the
 /// driver runs it after the event.
@@ -39,6 +47,9 @@ pub(crate) struct AppState {
     pub memory: crate::asks::Memory,
     pub generation: Cell<u64>,
     pub renders: Cell<u64>,
+    pub kept_from: Cell<Option<u64>>,
+    pub still: Cell<bool>,
+    pub draws_unseen: Cell<bool>,
     pub next_focus_id: Cell<u64>,
     pub next_entity_id: Cell<u64>,
     pub events: events::Events,
@@ -48,8 +59,10 @@ pub(crate) struct AppState {
     pub uniform_lists: crate::element::UniformLists,
     // The subtrees kept from the last frame, and each entity's notifies.
     pub memos: RefCell<crate::memo::Cache>,
-    // Whether a kept memo is lowered again and held to what it kept.
-    pub memo_checks: Cell<bool>,
+    // Whether the view is being drawn, and whether a debug build's checks run: a draw that does
+    // more than read fails, and a kept memo is lowered again and held to what it kept.
+    pub drawing: Rc<Drawing>,
+    pub said: RefCell<crate::said::Said>,
     pub measured: crate::measured::Measured,
     /// The ids each press [`design::dense`](crate::design::dense) marked is
     /// filed under, in the tree last lowered: the presses
@@ -73,6 +86,14 @@ pub(crate) struct AppState {
     pub key_from_inside: Cell<bool>,
     pub by_hand: Cell<bool>,
 }
+impl AppState {
+    fn reads(&self, entity: u64, of: &'static str) {
+        if self.drawing.is_on() {
+            let version = self.memos.borrow().notifies(entity);
+            self.measured.reads(entity, of, version);
+        }
+    }
+}
 impl App {
     pub(crate) fn styles(&self) -> crate::wire::Styles {
         let mut styles = crate::wire::Styles::default();
@@ -85,6 +106,7 @@ impl App {
     pub(crate) fn for_driver() -> Self {
         let host = Host::default();
         let slots = slots::Context::with_host(host.clone());
+        let drawing = host.drawing();
         let mut globals = std::collections::HashMap::new();
         globals.insert(
             TypeId::of::<crate::Theme>(),
@@ -102,6 +124,9 @@ impl App {
                 memory: Default::default(),
                 generation: Cell::new(0),
                 renders: Cell::new(0),
+                kept_from: Cell::new(None),
+                still: Cell::new(false),
+                draws_unseen: Cell::new(false),
                 next_focus_id: Cell::new(0),
                 next_entity_id: Cell::new(0),
                 events: Default::default(),
@@ -110,7 +135,8 @@ impl App {
                 globals: RefCell::new(globals),
                 uniform_lists: Default::default(),
                 memos: RefCell::default(),
-                memo_checks: Cell::new(cfg!(debug_assertions)),
+                drawing,
+                said: RefCell::default(),
                 measured: Default::default(),
                 dense: RefCell::default(),
                 #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
@@ -134,6 +160,14 @@ impl App {
     pub fn haptic(&self, haptic: crate::methods::Haptic) {
         self.host().notify::<crate::methods::HostHaptic>(haptic);
     }
+    /// The device's primary pointer is a finger, as [`Window::touch`] says it.
+    pub fn touch(&self) -> bool {
+        self.inner.touch.get()
+    }
+    /// How large the reader's text is, as [`Window::rem_size`] says it.
+    pub fn rem_size(&self) -> gpui::Pixels {
+        self.inner.rem.get()
+    }
     // What the view keeps on this device (`store`): `cx.store().get(key)`.
     pub fn store(&self) -> crate::store::Store {
         crate::store::Store(self.host())
@@ -144,7 +178,9 @@ impl App {
     ) -> T {
         self.inner.measured.answer(self.inner.viewport.get(), of)
     }
+    #[track_caller]
     pub fn spawn<R: 'static>(&self, f: impl AsyncFnOnce(&mut AsyncApp) -> R + 'static) -> Task<R> {
+        self.inner.drawing.refuses("a task started");
         let mut cx = AsyncApp {
             inner: Rc::downgrade(&self.inner),
         };
@@ -161,12 +197,13 @@ impl App {
     pub(crate) fn settle(&mut self) -> bool {
         loop {
             let mut tasks = std::mem::take(&mut *self.inner.tasks.borrow_mut());
-            let still_woken = executor::poll(&mut tasks);
+            self.update(|_| executor::poll(&mut tasks));
             self.refresh_globals();
             let spawned = !self.inner.tasks.borrow().is_empty();
             tasks.append(&mut self.inner.tasks.borrow_mut());
+            let (due, still_woken) = (executor::due(&tasks), executor::ready(&tasks));
             *self.inner.tasks.borrow_mut() = tasks;
-            if !spawned {
+            if !spawned && !due {
                 return still_woken;
             }
         }
@@ -183,14 +220,44 @@ impl App {
             }
         }
     }
+    fn all_heard(&self) -> impl Future<Output = ()> + 'static + use<> {
+        let app = Rc::downgrade(&self.inner);
+        let mut is_told = false;
+        std::future::poll_fn(move |cx| {
+            if std::mem::replace(&mut is_told, true) {
+                return Poll::Ready(());
+            }
+            if let Some(app) = app.upgrade() {
+                let reader = cx.waker().clone();
+                app.readers_of_moved_answers.borrow_mut().push(reader);
+            }
+            Poll::Pending
+        })
+    }
     pub(crate) fn notify(&self) {
         self.inner.dirty.set(true);
         self.inner
             .generation
             .set(self.inner.generation.get().wrapping_add(1));
     }
+    #[track_caller]
+    pub(crate) fn notified(&self, entity: u64) {
+        if self.inner.drawing.refuses("cx.notify()") {
+            return;
+        }
+        self.notify();
+        self.inner.memos.borrow_mut().notified(entity);
+        self.inner.events.raise(About::Notified(entity));
+    }
     pub(crate) fn renders(&self) -> u64 {
         self.inner.renders.get()
+    }
+    pub(crate) fn render_now(&self) -> Render {
+        Render {
+            at: self.renders(),
+            kept_from: self.inner.kept_from.get(),
+            still: self.inner.still.get(),
+        }
     }
     pub(crate) fn from_state(inner: Rc<AppState>) -> Self {
         let globals = inner.globals.borrow().clone();
@@ -199,7 +266,9 @@ impl App {
     pub(crate) fn refresh_globals(&mut self) {
         self.globals = self.inner.globals.borrow().clone();
     }
+    #[track_caller]
     pub fn set_global<G: gpui::Global>(&mut self, global: G) {
+        self.inner.drawing.refuses("a global set");
         self.set_shared_global(TypeId::of::<G>(), Rc::new(global));
     }
     pub(crate) fn set_shared_global(&mut self, kind: TypeId, global: Rc<dyn Any>) {
@@ -207,6 +276,7 @@ impl App {
         self.refresh_globals();
         Rc::make_mut(&mut self.globals).insert(kind, global);
         *self.inner.globals.borrow_mut() = self.globals.clone();
+        self.update(|app| app.inner.events.raise(About::Global(kind)));
     }
     pub fn global<G: gpui::Global>(&self) -> &G {
         self.globals
@@ -226,9 +296,10 @@ impl App {
     /// A child entity: any `'static` state, rendered where its handle is a
     /// child (`.child(entity.clone())`) when it implements [`Render`], and
     /// updated through the handle (`entity.update(cx, |state, cx| ..)`).
-    /// The snapshot carries only the root view, so whoever builds a child
-    /// builds it in [`View::attach`](crate::View::attach), which runs on a
-    /// first mount and on a restore alike.
+    /// Whoever builds a child builds it in [`View::attach`](crate::View::attach),
+    /// which runs on a first mount and on a restore alike: a child whose
+    /// state the snapshot carries is there already on a restore, and what it
+    /// follows and reads is started either way.
     ///
     /// ```
     /// # use serde::{Deserialize, Serialize};
@@ -282,7 +353,7 @@ impl App {
                 app,
                 entity: entity.clone(),
             });
-            *entity.value.borrow_mut() = Some(value);
+            *entity.held.value.borrow_mut() = Some(value);
         });
         entity
     }
@@ -295,6 +366,33 @@ pub trait AppContext {
     /// a task's context outlives.
     fn with_app<R>(&mut self, f: impl FnOnce(&mut App) -> R) -> Result<R, Released>;
 }
+/// The render something is drawn in, as what asks whether it stood on screen counts it: a subtree
+/// kept since an earlier render was on screen in every one between.
+#[derive(Clone, Copy)]
+pub(crate) struct Render {
+    pub(crate) at: u64,
+    kept_from: Option<u64>,
+    pub(crate) still: bool,
+}
+impl Render {
+    pub(crate) fn follows(self, last: u64) -> bool {
+        !self.still && self.stood(last)
+    }
+    fn stood(self, last: u64) -> bool {
+        self.at - last <= 1 || self.kept_from.is_some_and(|from| last >= from)
+    }
+}
+#[cfg(test)]
+impl From<u64> for Render {
+    fn from(at: u64) -> Self {
+        Self {
+            at,
+            kept_from: None,
+            still: false,
+        }
+    }
+}
+
 impl AppContext for App {
     fn with_app<R>(&mut self, f: impl FnOnce(&mut App) -> R) -> Result<R, Released> {
         Ok(f(self))
@@ -333,17 +431,29 @@ impl std::fmt::Display for Released {
 }
 impl std::error::Error for Released {}
 
-/// A handle to an entity: the root view, or a child built with
-/// [`App::new`]. Clones share the state; it lives while a handle does.
-pub struct Entity<T> {
-    pub(crate) value: Rc<RefCell<Option<T>>>,
-    pub(crate) id: u64,
-    app: Weak<AppState>,
-}
-pub struct WeakEntity<T> {
-    value: Weak<RefCell<Option<T>>>,
+pub(crate) struct Held<T> {
+    pub(crate) value: RefCell<Option<T>>,
     id: u64,
     app: Weak<AppState>,
+}
+impl<T> Drop for Held<T> {
+    fn drop(&mut self) {
+        if let Some(app) = self.app.upgrade() {
+            app.events.release(self.id);
+        }
+    }
+}
+
+/// A handle to an entity: the root view, or a child built with
+/// [`App::new`]. Clones share the state; it lives while a handle does, and
+/// what observes or subscribes to it hears nothing once the last is dropped.
+/// It serializes as its state does, and reads back as a new entity.
+pub struct Entity<T> {
+    pub(crate) held: Rc<Held<T>>,
+    pub(crate) id: u64,
+}
+pub struct WeakEntity<T> {
+    held: Weak<Held<T>>,
 }
 impl<T> PartialEq for Entity<T> {
     fn eq(&self, other: &Self) -> bool {
@@ -353,19 +463,53 @@ impl<T> PartialEq for Entity<T> {
 impl<T> Clone for Entity<T> {
     fn clone(&self) -> Self {
         Self {
-            value: self.value.clone(),
+            held: self.held.clone(),
             id: self.id,
-            app: self.app.clone(),
         }
     }
 }
 impl<T> Clone for WeakEntity<T> {
     fn clone(&self) -> Self {
         Self {
-            value: self.value.clone(),
-            id: self.id,
-            app: self.app.clone(),
+            held: self.held.clone(),
         }
+    }
+}
+
+thread_local! {
+    static RESTORED_INTO: RefCell<Option<App>> = const { RefCell::new(None) };
+}
+
+pub(crate) fn restored_into<R>(app: &App, read: impl FnOnce() -> R) -> R {
+    let app = App::from_state(app.inner.clone());
+    let outer = RESTORED_INTO.replace(Some(app));
+    let restored = read();
+    RESTORED_INTO.set(outer);
+    restored
+}
+
+impl<T: Serialize> Serialize for Entity<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self.held.value.try_borrow().as_deref() {
+            Ok(Some(state)) => state.serialize(serializer),
+            Ok(None) => Err(S::Error::custom("the entity is being built")),
+            Err(_) => Err(S::Error::custom("the entity is being updated")),
+        }
+    }
+}
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Entity<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let state = T::deserialize(deserializer)?;
+        RESTORED_INTO.with_borrow(|app| match app {
+            Some(app) => {
+                let entity = Entity::reserve(app);
+                *entity.held.value.borrow_mut() = Some(state);
+                Ok(entity)
+            }
+            None => Err(D::Error::custom(
+                "an entity is read back only into a view being restored",
+            )),
+        })
     }
 }
 impl<T> Entity<T> {
@@ -373,23 +517,77 @@ impl<T> Entity<T> {
         let id = app.inner.next_entity_id.get();
         app.inner.next_entity_id.set(id + 1);
         Self {
-            value: Rc::default(),
+            held: Rc::new(Held {
+                value: RefCell::new(None),
+                id,
+                app: Rc::downgrade(&app.inner),
+            }),
             id,
-            app: Rc::downgrade(&app.inner),
         }
     }
     pub fn downgrade(&self) -> WeakEntity<T> {
         WeakEntity {
-            value: Rc::downgrade(&self.value),
-            id: self.id,
-            app: self.app.clone(),
+            held: Rc::downgrade(&self.held),
         }
     }
+    /// The entity's state. Read while a view is drawn, it is part of what is
+    /// drawn: a child entity kept from the last frame is drawn again once an
+    /// entity its render read notifies.
     pub fn read<R>(&self, f: impl FnOnce(&T) -> R) -> R {
-        f(self.value.borrow().as_ref().expect("entity initialized"))
+        f(&self.get())
+    }
+    /// The entity's state, borrowed for a line or two: what updates this
+    /// entity while it is held panics, as an update inside its own does.
+    pub fn get(&self) -> Ref<'_, T> {
+        if let Some(app) = self.held.app.upgrade() {
+            app.reads(self.id, std::any::type_name::<T>());
+        }
+        Ref::map(self.held.value.borrow(), |state| {
+            state.as_ref().expect("entity initialized")
+        })
+    }
+}
+/// An entity's state being changed in place ([`Entity::as_mut`]). Letting it
+/// go notifies the entity when something was written through it.
+pub struct EntityMut<'a, T> {
+    state: RefMut<'a, T>,
+    app: Weak<AppState>,
+    id: u64,
+    was_written: bool,
+}
+impl<T> Deref for EntityMut<'_, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.state
+    }
+}
+impl<T> DerefMut for EntityMut<'_, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        self.was_written = true;
+        &mut self.state
+    }
+}
+impl<T> Drop for EntityMut<'_, T> {
+    fn drop(&mut self) {
+        let app = self.app.upgrade().filter(|_| self.was_written);
+        if let Some(app) = app {
+            App::from_state(app).notified(self.id);
+        }
     }
 }
 impl<T: 'static> Entity<T> {
+    /// The entity's state, to change where it is held, as gpui's `as_mut`
+    /// hands it: it notifies once it is let go, if anything was written.
+    pub fn as_mut(&self) -> EntityMut<'_, T> {
+        EntityMut {
+            state: RefMut::map(self.held.value.borrow_mut(), |state| {
+                state.as_mut().expect("entity initialized")
+            }),
+            app: self.held.app.clone(),
+            id: self.id,
+            was_written: false,
+        }
+    }
     /// Runs `f` on the entity's state: from a listener (`cx` is its `App`
     /// or an entity's `Context`) or a task (its `AsyncApp`). What `f`
     /// changes renders once it calls `cx.notify()`.
@@ -411,12 +609,12 @@ impl<T: 'static> Entity<T> {
         f: impl FnOnce(&mut T, &mut Window, &mut Context<T>) -> R,
     ) -> R {
         assert!(
-            self.app.ptr_eq(&Rc::downgrade(&app.inner)),
+            self.held.app.ptr_eq(&Rc::downgrade(&app.inner)),
             "entity belongs to another app"
         );
         app.update(|app| {
             app.refresh_globals();
-            let mut value = self.value.borrow_mut();
+            let mut value = self.held.value.borrow_mut();
             let state = value.as_mut().expect("entity initialized");
             #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
             let check = app
@@ -424,7 +622,11 @@ impl<T: 'static> Entity<T> {
                 .root
                 .get()
                 .filter(|(root, _)| *root == self.id)
-                .map(|(_, encode)| (encode, encode(&*state), app.inner.generation.get()));
+                .map(|(_, encode)| {
+                    let measured = &app.inner.measured;
+                    let before = measured.aside(|| encode(&*state));
+                    (encode, before, app.inner.generation.get())
+                });
             let mut cx = Context {
                 app,
                 entity: self.clone(),
@@ -432,8 +634,9 @@ impl<T: 'static> Entity<T> {
             let result = f(state, window, &mut cx);
             #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
             if let Some((encode, before, notified)) = check {
+                let now = cx.app.inner.measured.aside(|| encode(&*state));
                 assert!(
-                    before == encode(&*state) || notified != cx.app.inner.generation.get(),
+                    before == now || notified != cx.app.inner.generation.get(),
                     "state changed without cx.notify()"
                 );
             }
@@ -443,14 +646,9 @@ impl<T: 'static> Entity<T> {
 }
 impl<T: 'static> WeakEntity<T> {
     pub fn upgrade(&self) -> Option<Entity<T>> {
-        if !self.app.upgrade()?.alive.get() {
-            return None;
-        }
-        Some(Entity {
-            value: self.value.upgrade()?,
-            id: self.id,
-            app: self.app.clone(),
-        })
+        let held = self.held.upgrade()?;
+        let is_alive = held.app.upgrade()?.alive.get();
+        is_alive.then(|| Entity { id: held.id, held })
     }
     /// [`Entity::update`], or [`Released`] once the entity is gone.
     pub fn update<C: AppContext, R>(
@@ -511,28 +709,40 @@ impl<V: 'static> Context<'_, V> {
             })
         })
     }
-    /// The view renders on the next tick, whichever entity notified; and
-    /// what [`observe`](Self::observe)s this entity hears it.
+    /// A part of what this entity draws, built by one of its methods and
+    /// kept until this entity, or one that `build` read or drew, notifies:
+    /// a composer read from its draft's entity is drawn again at a key
+    /// press, and the timeline beside it is not. `id` is unique among its
+    /// siblings, and the element it builds has an id.
+    pub fn part<E: crate::IntoElement>(
+        &self,
+        id: impl Into<gpui::ElementId>,
+        build: impl FnOnce(&mut V, &mut Window, &mut Context<V>) -> E + 'static,
+    ) -> crate::Memo {
+        let version = self.app.inner.memos.borrow().notifies(self.entity.id);
+        self.memo(id, version, build)
+    }
+    /// The view renders on the next tick: this entity, the ones it is drawn
+    /// inside and the ones whose render read it, and no other. What
+    /// [`observe`](Self::observe)s this entity hears it once, however often
+    /// it notified in one update. A notify while the view is drawn is
+    /// dropped, and fails in a debug build: a render only reads.
+    #[track_caller]
     pub fn notify(&mut self) {
-        self.app.notify();
-        let id = self.entity.id;
-        self.app.inner.memos.borrow_mut().notified(id);
-        self.app
-            .inner
-            .events
-            .raise(self.entity.id, None, || Box::new(()));
+        self.app.notified(self.entity.id);
     }
     /// Tells what [`subscribe`](Self::subscribe)s to this entity, once the
     /// update that emits is done.
+    #[track_caller]
     pub fn emit<E: 'static>(&mut self, event: E)
     where
         V: EventEmitter<E>,
     {
-        let kind = Some(TypeId::of::<E>());
-        self.app
-            .inner
-            .events
-            .raise(self.entity.id, kind, || Box::new(event));
+        if self.app.inner.drawing.refuses("cx.emit") {
+            return;
+        }
+        let about = About::Emitted(self.entity.id, TypeId::of::<E>());
+        self.app.inner.events.emit(about, event);
     }
     /// Runs `on_event` on this entity for each `E` that `entity` emits,
     /// while the subscription is kept: store it, or `detach` it.
@@ -542,8 +752,8 @@ impl<V: 'static> Context<'_, V> {
         mut on_event: impl FnMut(&mut V, Entity<W>, &E, &mut Context<V>) + 'static,
     ) -> Subscription {
         let (this, emitter) = (self.weak_entity(), entity.downgrade());
-        let kind = Some(TypeId::of::<E>());
-        self.listen(entity.id, kind, move |event, app| {
+        let about = About::Emitted(entity.id, TypeId::of::<E>());
+        self.listen(about, move |event, app| {
             let (Some(this), Some(emitter)) = (this.upgrade(), emitter.upgrade()) else {
                 return;
             };
@@ -551,28 +761,56 @@ impl<V: 'static> Context<'_, V> {
             this.update(app, |this, cx| on_event(this, emitter, event, cx));
         })
     }
-    /// Runs `on_notify` on this entity each time `entity` calls
-    /// `cx.notify()`, while the subscription is kept.
+    /// Runs `on_notify` on this entity once an update in which `entity` called
+    /// `cx.notify()` is done, while the subscription is kept.
     pub fn observe<W: 'static>(
         &mut self,
         entity: &Entity<W>,
         mut on_notify: impl FnMut(&mut V, Entity<W>, &mut Context<V>) + 'static,
     ) -> Subscription {
         let (this, observed) = (self.weak_entity(), entity.downgrade());
-        self.listen(entity.id, None, move |_, app| {
+        self.listen(About::Notified(entity.id), move |_, app| {
             let (Some(this), Some(observed)) = (this.upgrade(), observed.upgrade()) else {
                 return;
             };
             this.update(app, |this, cx| on_notify(this, observed, cx));
         })
     }
-    fn listen(
-        &self,
-        emitter: u64,
-        kind: events::Kind,
-        hear: impl FnMut(&dyn Any, &mut App) + 'static,
+    /// Runs `on_notify` on this entity once an update in which it called
+    /// `cx.notify()` is done: where what follows from the state as a whole is
+    /// brought up to it, before the view is drawn. It hears itself as it
+    /// begins too, and notifies in turn only when it moved something, or it
+    /// would hear itself for ever.
+    pub fn observe_self(
+        &mut self,
+        mut on_notify: impl FnMut(&mut V, &mut Window, &mut Context<V>) + 'static,
     ) -> Subscription {
-        let id = self.app.inner.events.listen(emitter, kind, hear);
+        let (this, about) = (self.weak_entity(), About::Notified(self.entity.id));
+        let heard = self.listen(about, move |_, app| {
+            if let Some(this) = this.upgrade() {
+                let mut window = app.window();
+                this.update_in_window(app, &mut window, |this, window, cx| {
+                    on_notify(this, window, cx)
+                });
+            }
+        });
+        self.app.inner.events.raise(about);
+        heard
+    }
+    /// Runs `on_set` on this entity each time a `G` is set.
+    pub fn observe_global<G: gpui::Global>(
+        &mut self,
+        mut on_set: impl FnMut(&mut V, &mut Context<V>) + 'static,
+    ) -> Subscription {
+        let this = self.weak_entity();
+        self.listen(About::Global(TypeId::of::<G>()), move |_, app| {
+            if let Some(this) = this.upgrade() {
+                this.update(app, |this, cx| on_set(this, cx));
+            }
+        })
+    }
+    fn listen(&self, about: About, hear: impl FnMut(&dyn Any, &mut App) + 'static) -> Subscription {
+        let id = self.app.inner.events.listen(about, hear);
         let app = Rc::downgrade(&self.app.inner);
         Subscription::new(move || {
             if let Some(app) = app.upgrade() {
@@ -600,12 +838,49 @@ impl<V: 'static> Context<'_, V> {
             entity.update_in_window(app, window, |view, window, cx| f(view, event, window, cx))
         }
     }
+    #[track_caller]
     pub fn spawn<R: 'static>(
         &self,
         f: impl AsyncFnOnce(WeakEntity<V>, &mut AsyncApp) -> R + 'static,
     ) -> Task<R> {
         let entity = self.weak_entity();
         self.app.spawn(async move |cx| f(entity, cx).await)
+    }
+}
+
+impl<V: 'static> Context<'_, V> {
+    /// Runs `each` on what was noted in `wanted`, once the draw or the read that noted it has gone
+    /// on: a draw reads what the view holds and starts nothing, so what it lacks is asked for from
+    /// here. It hears them as long as the `Task` is kept.
+    pub fn heed<T: Default + PartialEq + 'static>(
+        &mut self,
+        wanted: &Wanted<T>,
+        mut each: impl FnMut(&mut V, T, &mut Context<V>) + 'static,
+    ) -> Task<()> {
+        let wanted = wanted.clone();
+        self.spawn(async move |this, cx| {
+            loop {
+                let wants = wanted.next().await;
+                if this.update(cx, |view, cx| each(view, wants, cx)).is_err() {
+                    return;
+                }
+            }
+        })
+    }
+
+    /// Hands what `work` read to `each`, as [`land`](Self::land) does, once all the tick brought is
+    /// in the state: what a person typed as the answer landed is there to be weighed against it.
+    pub(crate) fn land_after_events<R: 'static>(
+        &mut self,
+        work: impl Future<Output = R> + 'static,
+        each: impl FnOnce(&mut V, R, &mut Context<V>) + 'static,
+    ) -> Task<()> {
+        let heard = self.app.all_heard();
+        self.spawn(async move |this, cx| {
+            let read = work.await;
+            heard.await;
+            let _ = this.update(cx, |view, cx| each(view, read, cx));
+        })
     }
 }
 

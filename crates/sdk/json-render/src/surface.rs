@@ -6,148 +6,129 @@ use std::rc::Rc;
 
 use serde_json::{Map, Value, json};
 use view::design::{Ladder, Moves, Once};
-use view::faces::Wearer;
+use view::faces::Faces;
 use view::prelude::*;
-use view::{Host, TextField};
+use view::{AppContext, Ended, Host, TextField};
 
 use crate::catalog::{OP_ACTION, follow_ups};
 use crate::checks;
-use crate::draw::{OpRequest, render};
+use crate::draw::{Hooks, OpRequest, render};
 use crate::expr::{self, Scope};
-use crate::faces::Faces;
 use crate::pointer::{self, Write};
 use crate::send::sending;
-use crate::settled::{self, Mark, Settled, SettledOps, mark};
+use crate::settled::{self, Mark, Record, Settled, mark};
 use crate::spec::{Hydrator, Spec};
 
-/// One drawn spec's kept state, a handle: a clone is the same surface.
-#[derive(Clone, Default)]
-pub struct Surface(Rc<RefCell<Kept>>);
-
-/// The surfaces a view draws, by the key it gives each, and where this device keeps what their
-/// reader settled on them; a clone holds the same ones.
+/// The screens a view draws, one [`Surface`] by the key it gives each, whose faces they show and
+/// where this device keeps what their reader settled on them; a clone holds the same ones.
 #[derive(Clone, Default)]
 pub struct Surfaces(Rc<RefCell<Drawn>>);
 
 #[derive(Default)]
 struct Drawn {
-    surfaces: BTreeMap<String, Surface>,
-    settled: SettledOps,
-    kept_at: Option<String>,
-    kept_is_read: bool,
-    faces: Faces,
-}
-
-impl Drawn {
-    fn surface(&mut self, key: &str) -> &Surface {
-        let (settled, faces) = (&self.settled, &self.faces);
-        self.surfaces.entry(key.to_owned()).or_insert_with(|| {
-            let kept = Kept {
-                screen: key.to_owned(),
-                settled: settled.clone(),
-                faces: faces.clone(),
-                ..Kept::default()
-            };
-            Surface(Rc::new(RefCell::new(kept)))
-        })
-    }
-
-    fn start_over(&mut self, kept_at: Option<String>) {
-        let drawn = std::mem::take(self);
-        self.kept_at = kept_at;
-        self.faces = drawn.faces;
-        for (key, before) in &drawn.surfaces {
-            let surface = self.surface(key);
-            surface.0.borrow_mut().revision = before.revision() + 1;
-        }
-    }
+    surfaces: BTreeMap<String, Entity<Surface>>,
+    record: Rc<Record>,
+    reading: Option<Task<()>>,
+    faces: Option<Entity<Faces>>,
 }
 
 impl Surfaces {
-    pub fn get(&self, key: &str) -> Surface {
-        self.0.borrow_mut().surface(key).clone()
+    pub fn get(&self, key: &str, cx: &mut App) -> Entity<Surface> {
+        let drawn = &mut *self.0.borrow_mut();
+        let record = &drawn.record;
+        let surface = drawn.surfaces.entry(key.to_owned());
+        let made = surface.or_insert_with(|| {
+            cx.new(|_| Surface {
+                screen: key.to_owned(),
+                record: record.clone(),
+                ..Surface::default()
+            })
+        });
+        made.clone()
     }
 
-    pub fn revision_under(&self, prefix: &str) -> u64 {
-        let drawn = self.0.borrow();
-        let from = drawn.surfaces.range(prefix.to_owned()..);
-        let under = from.take_while(|(key, _)| key.starts_with(prefix));
-        under.map(|(_, surface)| surface.revision()).sum()
+    pub fn unread(&self, key: &str, source: &str, cx: &mut App) -> Option<String> {
+        self.get(key, cx).get().unread(source)
     }
 
-    pub fn unread(&self, key: &str, source: &str) -> Option<String> {
-        self.get(key).unread(source)
-    }
-
-    pub fn draw<V: View>(
+    pub fn draw(
         &self,
         key: &str,
         source: &str,
         ladder: &Ladder,
         theme: &Theme,
-        cx: &mut Context<V>,
+        cx: &mut App,
     ) -> AnyElement {
-        let hooks = sending(self, key, cx);
-        let drawn = render(&self.get(key), key, source, ladder, theme, &hooks, cx);
-        self.read_the_named(cx);
-        drawn
+        let surface = self.get(key, cx);
+        let faces = self.0.borrow().faces.clone();
+        let hooks = Hooks {
+            submit: Some(sending(&surface)),
+            faces: faces.map(|faces| faces.get().clone()),
+        };
+        render(&surface, key, source, ladder, theme, &hooks, cx)
     }
 
-    pub(crate) fn faces(&self) -> Faces {
-        self.0.borrow().faces.clone()
-    }
-
-    pub(crate) fn draw_again(&self) {
-        for surface in self.0.borrow().surfaces.values() {
-            surface.0.borrow_mut().revision += 1;
-        }
-    }
-
-    pub fn keep_at<V: View>(&self, key: Option<String>, cx: &mut Context<V>) {
-        if self.0.borrow().kept_at == key {
+    /// Whose face stands for each account a spec names, from the view's own accounts.
+    pub fn wear(&self, accounts: &Faces, cx: &mut App) {
+        let held = self.0.borrow().faces.clone();
+        let Some(held) = held else {
+            let faces = cx.new(|_| accounts.clone());
+            self.0.borrow_mut().faces = Some(faces);
+            self.draw_again(cx);
+            return;
+        };
+        if held.get().same_as(accounts) {
             return;
         }
-        self.0.borrow_mut().start_over(key.clone());
+        held.update(cx, |faces, cx| {
+            *faces = accounts.clone();
+            cx.notify();
+        });
+    }
+
+    /// Keeps which ops are settled under `key` of this device; another key is another reader, whose
+    /// screens start over.
+    pub fn keep_at(&self, key: Option<String>, cx: &mut App) {
+        if self.0.borrow().record.key() == key.as_deref() {
+            return;
+        }
+        let record = Rc::new(Record::at(key.clone()));
+        let before = {
+            let mut drawn = self.0.borrow_mut();
+            drawn.record = record.clone();
+            drawn.reading = None;
+            std::mem::take(&mut drawn.surfaces)
+        };
+        notify_all(before.into_values().collect(), cx);
         let Some(key) = key else {
             return;
         };
-        let kept = settled::read(&cx.host(), &key);
-        let surfaces = self.clone();
-        cx.land(kept, move |_, kept, cx| {
-            if surfaces.0.borrow().kept_at.as_ref() != Some(&key) {
-                return;
+        let host = cx.host();
+        let kept = settled::read(&host, &key);
+        let drawn = Rc::downgrade(&self.0);
+        let reading = cx.spawn(async move |cx| match kept.await {
+            Ok(kept) => {
+                record.take(kept);
+                record.save(&host);
+                let drawn = drawn.upgrade().map(Surfaces);
+                let drawn =
+                    drawn.map(|drawn| drawn.0.borrow().surfaces.values().cloned().collect());
+                notify_all(drawn.unwrap_or_default(), cx);
             }
-            match kept {
-                Ok(kept) => {
-                    surfaces.take(kept, &cx.host());
-                    cx.notify();
-                }
-                Err(refusal) => cx.log_refused("the ops settled on a screen", &refusal),
-            }
-        })
-        .detach();
+            Err(refusal) => host.log(format!("the ops settled on a screen refused: {refusal}")),
+        });
+        self.0.borrow_mut().reading = Some(reading);
     }
 
-    fn take(&self, kept: BTreeMap<Mark, Settled>, host: &Host) {
-        let mut drawn = self.0.borrow_mut();
-        drawn.kept_is_read = true;
-        let settled_since = !drawn.settled.borrow().is_empty();
-        for (mark, settled) in kept {
-            drawn.settled.borrow_mut().entry(mark).or_insert(settled);
-        }
-        drop(drawn);
-        self.draw_again();
-        if settled_since {
-            self.save(host);
-        }
+    fn draw_again(&self, cx: &mut App) {
+        let drawn = self.0.borrow().surfaces.values().cloned().collect();
+        notify_all(drawn, cx);
     }
+}
 
-    pub(crate) fn save(&self, host: &Host) {
-        let drawn = self.0.borrow();
-        let at = drawn.kept_at.as_ref().filter(|_| drawn.kept_is_read);
-        if let Some(key) = at {
-            settled::keep(host, key, &drawn.settled);
-        }
+fn notify_all<C: AppContext>(surfaces: Vec<Entity<Surface>>, cx: &mut C) {
+    for surface in surfaces {
+        surface.update(cx, |_, cx| cx.notify());
     }
 }
 
@@ -178,24 +159,31 @@ pub struct Pending {
     pub scope: Scope,
 }
 
+/// What a spec's source says, read once for as far as it goes, whichever draw meets it first, and
+/// the state model: what its reader wrote, over what the source starts it with.
 #[derive(Default)]
-struct Kept {
-    screen: String,
+struct Hydrated {
     hydrator: Hydrator,
     spec: Rc<Spec>,
-    state: Value,
     seeded: Value,
-    fields: HashMap<String, TextField>,
+    state: Rc<Value>,
+}
+
+/// One drawn spec: its source as read, its state model, what is open, touched or typed, the action
+/// waiting for approval, and what became of the ops approved on it.
+#[derive(Default)]
+pub struct Surface {
+    screen: String,
+    hydrated: RefCell<Hydrated>,
+    fields: RefCell<HashMap<String, TextField>>,
     local: HashMap<String, Value>,
     open: BTreeSet<String>,
     touched: BTreeSet<String>,
     pending: Option<Pending>,
-    settled: SettledOps,
-    faces: Faces,
+    record: Rc<Record>,
     following: BTreeMap<Mark, (Value, Scope)>,
     notice: Option<String>,
     minted: u64,
-    revision: u64,
     once: Once<String>,
     came: Moves<String, bool>,
 }
@@ -217,13 +205,13 @@ fn fill_missing(state: &mut Value, seed: &Value) {
     }
 }
 
-impl Kept {
+impl Surface {
     fn mark(&self, op: &OpRequest) -> Mark {
         mark(&self.screen, &format!("{} {}", op.program, op.op))
     }
 
-    fn settle(&self, asked: Mark, settled: Settled) {
-        self.settled.borrow_mut().insert(asked, settled);
+    fn state_mut(&mut self) -> &mut Value {
+        Rc::make_mut(&mut self.hydrated.get_mut().state)
     }
 
     fn mint(&mut self, value: &Value) -> Value {
@@ -243,7 +231,7 @@ impl Kept {
     }
 
     fn set(&mut self, path: &str, value: Value) {
-        pointer::write(&mut self.state, path, value, Write::Set);
+        pointer::write(self.state_mut(), path, value, Write::Set);
     }
 
     fn apply(&mut self, effect: &Effect) {
@@ -279,7 +267,10 @@ impl Kept {
                 params
                     .iter()
                     .map(|(key, value)| {
-                        (key.clone(), expr::resolve_param(value, &self.state, scope))
+                        (
+                            key.clone(),
+                            expr::resolve_param(value, &self.state(), scope),
+                        )
                     })
                     .collect()
             })
@@ -303,7 +294,7 @@ impl Kept {
             "pushState" => {
                 if let Some(path) = text("statePath") {
                     let value = self.mint(params.get("value").unwrap_or(&Value::Null));
-                    pointer::write(&mut self.state, &format!("{path}/-"), value, Write::Add);
+                    pointer::write(self.state_mut(), &format!("{path}/-"), value, Write::Add);
                 }
                 if let Some(clear) = text("clearStatePath") {
                     self.set(&clear, Value::String(String::new()));
@@ -312,7 +303,7 @@ impl Kept {
             "removeState" => {
                 let index = params.get("index").and_then(expr::number);
                 if let Some((path, index)) = text("statePath").zip(index) {
-                    pointer::remove(&mut self.state, &format!("{path}/{}", index as usize));
+                    pointer::remove(self.state_mut(), &format!("{path}/{}", index as usize));
                 }
             }
             "validateForm" => {
@@ -356,7 +347,7 @@ impl Kept {
         for step in &follow_ups(binding, outcome) {
             if let Some(Value::Object(writes)) = step.get("set") {
                 for (path, value) in writes {
-                    let value = expr::resolve(value, &self.state, scope);
+                    let value = expr::resolve(value, &self.state(), scope);
                     self.set(path, value);
                 }
             }
@@ -373,10 +364,10 @@ impl Kept {
             .iter()
             .find_map(|name| bound.get(*name).and_then(Value::as_str));
         match path {
-            Some(path) => expr::read(&self.state, path),
+            Some(path) => expr::read(&self.state(), path),
             None => self.local.get(id).cloned().unwrap_or_else(|| {
                 let prop = natural.iter().find_map(|name| element_props.get(*name));
-                prop.map(|value| expr::resolve(value, &self.state, scope))
+                prop.map(|value| expr::resolve(value, &self.state(), scope))
                     .unwrap_or(Value::Null)
             }),
         }
@@ -392,7 +383,7 @@ impl Kept {
                 let kind = check.get("type").and_then(Value::as_str)?;
                 let args = check
                     .get("args")
-                    .map(|args| expr::resolve(args, &self.state, scope))
+                    .map(|args| expr::resolve(args, &self.state(), scope))
                     .unwrap_or(Value::Null);
                 let message = check.get("message").and_then(Value::as_str).unwrap_or(kind);
                 (!checks::passes(kind, &value, &args)).then(|| message.to_owned())
@@ -401,7 +392,7 @@ impl Kept {
     }
 
     fn validate_form(&mut self) -> Value {
-        let spec = self.spec.clone();
+        let spec = self.hydrated.borrow().spec.clone();
         let mut errors = Map::new();
         for (key, element) in &spec.elements {
             if !element.props.contains_key("checks") {
@@ -423,11 +414,11 @@ impl Kept {
     }
 
     fn watchers(&self, before: &Value) -> Vec<Value> {
-        let spec = self.spec.clone();
+        let spec = self.hydrated.borrow().spec.clone();
         let mut fired = Vec::new();
         for element in spec.elements.values() {
             for (path, bindings) in &element.watch {
-                let moved = pointer::get(before, path) != pointer::get(&self.state, path);
+                let moved = pointer::get(before, path) != pointer::get(&self.state(), path);
                 if moved {
                     fired.extend(bindings.iter().cloned());
                 }
@@ -497,13 +488,13 @@ impl Kept {
 
 impl Surface {
     pub fn hydrate(&self, source: &str) -> Rc<Spec> {
-        let mut kept = self.0.borrow_mut();
-        let spec = kept.hydrator.feed(source);
-        if spec.state != kept.seeded {
-            fill_missing(&mut kept.state, &spec.state);
-            kept.seeded = spec.state.clone();
+        let hydrated = &mut *self.hydrated.borrow_mut();
+        let spec = hydrated.hydrator.feed(source);
+        if spec.state != hydrated.seeded {
+            fill_missing(Rc::make_mut(&mut hydrated.state), &spec.state);
+            hydrated.seeded = spec.state.clone();
         }
-        kept.spec = spec.clone();
+        hydrated.spec = spec.clone();
         spec
     }
 
@@ -520,167 +511,166 @@ impl Surface {
     }
 
     pub(crate) fn plays(&self, part: String, app: &App) -> bool {
-        self.0.borrow().once.plays(part, app)
+        self.once.plays(part, app)
     }
 
     pub(crate) fn waited(&self, id: &str, came: bool, app: &App) -> bool {
-        let moved = self.0.borrow().came.row(id.to_owned(), came, app);
+        let moved = self.came.row(id.to_owned(), came, app);
         came & moved.is_some_and(|moved| !moved.from)
     }
 
-    pub(crate) fn wearer(&self, account: u64) -> Wearer {
-        self.0.borrow().faces.borrow_mut().of(account)
-    }
-
-    pub fn state(&self) -> Value {
-        self.0.borrow().state.clone()
+    pub fn state(&self) -> Rc<Value> {
+        self.hydrated.borrow().state.clone()
     }
 
     pub fn is_open(&self, id: &str) -> bool {
-        self.0.borrow().open.contains(id)
+        self.open.contains(id)
     }
 
     pub fn local(&self, id: &str) -> Option<Value> {
-        self.0.borrow().local.get(id).cloned()
+        self.local.get(id).cloned()
     }
 
     pub fn notice(&self) -> Option<String> {
-        self.0.borrow().notice.clone()
+        self.notice.clone()
     }
 
-    pub fn tell(&self, notice: impl Into<String>) {
-        let mut kept = self.0.borrow_mut();
-        kept.notice = Some(notice.into());
-        kept.revision += 1;
-    }
-
-    pub fn revision(&self) -> u64 {
-        self.0.borrow().revision
+    pub fn tell(&mut self, notice: impl Into<String>) {
+        self.notice = Some(notice.into());
     }
 
     pub fn pending(&self) -> Option<Pending> {
-        self.0.borrow().pending.clone()
+        self.pending.clone()
     }
 
+    /// The field that shows `text` of the model: it holds the caret, never a text of its own.
     pub fn field(&self, id: &str, text: &str) -> TextField {
-        let mut kept = self.0.borrow_mut();
-        let field = kept
-            .fields
-            .entry(id.to_owned())
-            .or_insert_with(|| TextField::new(text));
+        let mut fields = self.fields.borrow_mut();
+        let field = fields.entry(id.to_owned());
+        let field = field.or_insert_with(|| TextField::new(text));
         if field.text() != text {
             field.reset(text);
         }
         field.clone()
     }
 
-    pub fn problems(
+    pub fn shown_problems(
         &self,
         id: &str,
         element_props: &Map<String, Value>,
         scope: &Scope,
     ) -> Vec<String> {
-        let kept = self.0.borrow();
-        match kept.touched.contains(id) {
-            true => kept.problems(id, element_props, scope),
+        match self.touched.contains(id) {
+            true => self.problems(id, element_props, scope),
             false => Vec::new(),
         }
     }
 
-    pub fn handle(&self, effects: &[Effect], bindings: &[Value], scope: &Scope) -> Vec<OpRequest> {
-        let mut kept = self.0.borrow_mut();
-        kept.revision += 1;
-        let before = kept.state.clone();
+    pub fn handle(
+        &mut self,
+        effects: &[Effect],
+        bindings: &[Value],
+        scope: &Scope,
+    ) -> Vec<OpRequest> {
+        let before = self.state();
         for effect in effects {
-            kept.apply(effect);
+            self.apply(effect);
         }
-        let mut ops = kept.run(bindings, scope);
-        let fired = kept.watchers(&before);
-        ops.extend(kept.run(&fired, &Scope::default()));
+        let mut ops = self.run(bindings, scope);
+        ops.extend(self.run_watchers(&before));
         ops
     }
 
-    pub fn approve(&self) -> Vec<OpRequest> {
-        let mut kept = self.0.borrow_mut();
-        let Some(pending) = kept.pending.take() else {
+    fn run_watchers(&mut self, before: &Value) -> Vec<OpRequest> {
+        let fired = self.watchers(before);
+        self.run(&fired, &Scope::default())
+    }
+
+    pub fn approve(&mut self) -> Vec<OpRequest> {
+        let Some(pending) = self.pending.take() else {
             return Vec::new();
         };
-        kept.revision += 1;
-        let before = kept.state.clone();
+        let before = self.state();
         let Some((first, rest)) = pending.bindings.split_first() else {
             return Vec::new();
         };
         let mut ops: Vec<OpRequest> = match pending.sends {
             Some(shown) => {
-                let asked = kept.mark(&shown);
-                kept.settle(asked, Settled::Sending);
+                let asked = self.mark(&shown);
+                self.record.settle(asked, Settled::Sending);
                 let follows = (first.clone(), pending.scope.clone());
-                kept.following.insert(asked, follows);
+                self.following.insert(asked, follows);
                 vec![shown]
             }
-            None => kept.perform(first, &pending.scope).into_iter().collect(),
+            None => self.perform(first, &pending.scope).into_iter().collect(),
         };
-        ops.extend(kept.run(rest, &pending.scope));
-        let fired = kept.watchers(&before);
-        ops.extend(kept.run(&fired, &Scope::default()));
+        ops.extend(self.run(rest, &pending.scope));
+        ops.extend(self.run_watchers(&before));
         ops
     }
 
-    pub fn cancel(&self) {
-        let mut kept = self.0.borrow_mut();
-        if let Some(op) = kept.pending.take().and_then(|pending| pending.sends) {
-            kept.settle(kept.mark(&op), Settled::Cancelled);
+    pub fn cancel(&mut self) {
+        if let Some(op) = self.pending.take().and_then(|pending| pending.sends) {
+            self.record.settle(self.mark(&op), Settled::Cancelled);
         }
-        kept.revision += 1;
     }
 
-    pub fn reject(&self, bindings: &[Value], scope: &Scope) {
-        let mut kept = self.0.borrow_mut();
-        let Some(asks) = kept.asked(bindings, scope) else {
+    pub fn reject(&mut self, bindings: &[Value], scope: &Scope) {
+        let Some(asks) = self.asked(bindings, scope) else {
             return;
         };
-        let held = kept
-            .pending
-            .as_ref()
-            .and_then(|pending| pending.sends.as_ref());
-        if held.map(|op| kept.mark(op)) == Some(asks) {
-            kept.pending = None;
+        let held = self.pending.as_ref();
+        let held = held.and_then(|pending| pending.sends.as_ref());
+        if held.map(|op| self.mark(op)) == Some(asks) {
+            self.pending = None;
         }
-        kept.settle(asks, Settled::Cancelled);
-        kept.revision += 1;
+        self.record.settle(asks, Settled::Cancelled);
     }
 
     pub fn asks_op(&self, bindings: &[Value], scope: &Scope) -> bool {
-        self.0.borrow().asked(bindings, scope).is_some()
+        self.asked(bindings, scope).is_some()
     }
 
-    /// Whether the host sent the approved `op`: sent, it settles as approved; not, it is offered again.
-    pub fn sent(&self, op: &OpRequest, sent: bool) {
-        let mut kept = self.0.borrow_mut();
-        let asked = kept.mark(op);
-        match sent {
-            true => kept.settled.borrow_mut().insert(asked, Settled::Approved),
-            false => kept.settled.borrow_mut().remove(&asked),
-        };
-        if let Some((binding, scope)) = kept.following.remove(&asked) {
-            let outcome = match sent {
-                true => "onSuccess",
-                false => "onError",
-            };
-            let before = kept.state.clone();
-            kept.follow_up(&binding, outcome, &scope);
-            let fired = kept.watchers(&before);
-            let _ = kept.run(&fired, &Scope::default());
+    /// How the approved `op` ended. One that may have run is never offered again.
+    pub fn ended(&mut self, op: &OpRequest, ended: &Ended) {
+        let asked = self.mark(op);
+        match ended {
+            Ended::Applied(_) => {
+                self.record.settle(asked, Settled::Approved);
+                self.follow(asked, "onSuccess");
+            }
+            Ended::Unknown => {
+                self.record.settle(asked, Settled::InDoubt);
+                self.following.remove(&asked);
+            }
+            Ended::Refused(_) | Ended::Unsent(_) | Ended::Lost => self.offer_again(op),
         }
-        kept.revision += 1;
+    }
+
+    pub fn offer_again(&mut self, op: &OpRequest) {
+        let asked = self.mark(op);
+        self.record.forget(&asked);
+        self.follow(asked, "onError");
+    }
+
+    fn follow(&mut self, asked: Mark, outcome: &str) {
+        let Some((binding, scope)) = self.following.remove(&asked) else {
+            return;
+        };
+        let before = self.state();
+        self.follow_up(&binding, outcome, &scope);
+        let _ = self.run_watchers(&before);
+    }
+
+    pub(crate) fn keep(&self, host: &Host) {
+        self.record.save(host);
     }
 
     /// What became of the op these actions would send now.
     pub fn settled(&self, bindings: &[Value], scope: &Scope) -> Option<Settled> {
-        let kept = self.0.borrow();
         bindings.iter().find_map(|binding| {
-            let asks = kept.asks(binding, scope)?;
-            kept.settled.borrow().get(&asks).copied()
+            let asks = self.asks(binding, scope)?;
+            self.record.of(&asks)
         })
     }
 

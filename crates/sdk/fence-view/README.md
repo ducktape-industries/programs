@@ -12,7 +12,7 @@ does not read whole or names no element at its root, stands as its code with the
 ## Drawing a view's fences
 
 A view keeps one `Fences` (a handle: a clone holds the same blocks; `#[serde(skip)]` in its
-snapshot) and lists `Capability::Text`, by which a diagram's labels are measured with the faces the
+snapshot), makes it with `Fences::new(cx)` first in its `attach`, and lists `Capability::Text`, by which a diagram's labels are measured with the faces the
 app host draws (`text.measure`).
 
 - A document `markdown` draws: `fences.in_document(document, drawn_as, ladder, theme, cx)` is the
@@ -39,14 +39,14 @@ its peek, or a file in two panes. A `Key` says both facts, and neither stands fo
 
 `Key::of_one_place` is for a block with only one place, such as a page's.
 
-A view that keeps drawn rows (`cx.memo`) puts `fences.revision_under(prefix)` among their
-dependencies, for the row's places and for every block drawn in it, a quoted message's too: it moves
-whenever something under that prefix must draw again, and never while it draws.
+Each place and each screen is an entity, and so are the labels' sizes, so a row or a part that a view
+keeps (`cx.memo`, `cx.part`) draws again when a block drawn in it moves, a quoted message's too, and
+names nothing of it among what it depends on.
 
 ## What it keeps
 
 - A diagram is laid out once for its source and the theme. The labels no drawing has asked for yet
-  are measured in one ask for the whole frame, and a size once measured serves every later diagram.
+  are measured in one ask for the whole frame, once it is drawn, and a size once measured serves every later diagram.
   It is drawn at its room's width, never larger than its true size, and zooms between the two by its
   buttons or a pinch, scrolling sideways past its room.
 - A screen's state and the ops its reader settled are json-render's `Surfaces`, which

@@ -274,7 +274,7 @@ fn a_new_message_builds_itself_and_the_row_that_gave_it_the_keyboards_place() {
         cx.run_until_parked();
         assert!(cx.has_text(&format!("message {seq}")), "{:?}", cx.texts());
         assert_eq!(
-            cx.memos_lowered(),
+            rows_lowered(&mut cx),
             [seq - 1, seq].map(|built| format!("chat-message-m{built}-drawn"))
         );
     }

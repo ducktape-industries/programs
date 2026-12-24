@@ -2,13 +2,14 @@
 //! on top, and spread with their names in NOW's place under a pointer, or once a finger presses them.
 use view::accounts::Principal;
 use view::design::{CHANGE, Ladder, of_px};
-use view::faces::Wearer;
+use view::faces::{Faces, Wearer};
 use view::motion::{Curve, Timing};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::Row;
+use crate::list::List;
 use crate::ui::caption;
-use crate::{Row, Tasks};
 
 const SHOWN: usize = 4;
 pub(crate) const READ: u32 = SHOWN as u32 + 1;
@@ -27,6 +28,11 @@ const SPREADS: Timing = Timing {
         steps: None,
     },
 };
+
+pub(crate) fn who(faces: &Faces, account: Option<u64>) -> String {
+    let named = |number| faces.names().member(&Principal::Account(number));
+    account.map_or_else(|| "no one".to_owned(), named)
+}
 
 fn step(spread: bool) -> f32 {
     match spread {
@@ -78,9 +84,9 @@ fn who_takes_part(row: &Row) -> Vec<u64> {
     row.owner.into_iter().chain(others).collect()
 }
 
-fn under_a_pointer(task: u32, faces: Div, said: String, cx: &mut Context<Tasks>) -> Stateful<Div> {
-    let hovered = cx.listener(move |view: &mut Tasks, over: &bool, _, cx| {
-        view.spread_people(task, *over, cx);
+fn under_a_pointer(task: u32, faces: Div, said: String, cx: &mut Context<List>) -> Stateful<Div> {
+    let hovered = cx.listener(move |list: &mut List, over: &bool, _, cx| {
+        list.spread_people(task, *over, cx);
     });
     faces
         .id(format!("task-{task}-people"))
@@ -94,11 +100,11 @@ fn under_a_finger(
     said: String,
     across: f32,
     ladder: &Ladder,
-    cx: &mut Context<Tasks>,
+    cx: &mut Context<List>,
 ) -> Stateful<Div> {
-    let pressed = cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| {
-        let spread = view.spread == Some(task);
-        view.spread_people(task, !spread, cx);
+    let pressed = cx.listener(move |list: &mut List, _: &ClickEvent, _, cx| {
+        let spread = list.spread == Some(task);
+        list.spread_people(task, !spread, cx);
     });
     let (width, height) = (of_px(px(across)), of_px(px(SIDE)));
     design::hit(format!("task-{task}-people"), width, height, px(0.), ladder)
@@ -118,22 +124,22 @@ struct Person {
 }
 
 /// The people a row draws, and whether more take part than those.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub(crate) struct People {
     drawn: Vec<Person>,
     more: bool,
 }
 
 impl People {
-    pub(crate) fn of(view: &mut Tasks, row: &Row, cx: &mut Context<Tasks>) -> Self {
+    pub(crate) fn of(faces: &Faces, row: &Row) -> Self {
         let mut people = who_takes_part(row);
         let more = people.len() > SHOWN;
         people.truncate(SHOWN);
         let drawn = (people.into_iter())
             .map(|account| Person {
                 account,
-                name: view.accounts.names().spoken(&Principal::Account(account)),
-                wears: view.face(account, cx),
+                name: faces.names().spoken(&Principal::Account(account)),
+                wears: faces.of(account),
             })
             .collect();
         Self { drawn, more }
@@ -158,7 +164,7 @@ impl People {
         spread: bool,
         ladder: &Ladder,
         theme: &Theme,
-        cx: &mut Context<Tasks>,
+        cx: &mut Context<List>,
     ) -> Div {
         let (of, said) = (self.drawn.len(), self.said());
         let faces = self

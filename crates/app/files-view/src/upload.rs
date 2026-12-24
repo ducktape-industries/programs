@@ -110,9 +110,9 @@ pub(crate) fn puts(
     }
 }
 
-pub(crate) fn release(handles: Vec<u64>, cx: &mut Context<Files>) {
+pub(crate) fn release(handles: Vec<u64>, host: &Host) {
     if !handles.is_empty() {
-        cx.host().notify::<FileRelease>(handles);
+        host.notify::<FileRelease>(handles);
     }
 }
 
@@ -146,10 +146,7 @@ impl Files {
             return;
         }
         let Some(listed) = self.folder_at(&folder) else {
-            release(picked.iter().map(|picked| picked.file).collect(), cx);
-            self.note = Some(Note::Refused(words::FOLDER_LEFT.into()));
-            cx.notify();
-            return;
+            return self.give_back(picked, words::FOLDER_LEFT.into(), cx);
         };
         let base = listed.base;
         if !listed.goes_on {
@@ -164,19 +161,26 @@ impl Files {
         let ask = cx.host().query(files_contract::ask::Entries { paths });
         cx.land(ask, move |view, stand, cx| {
             view.picking = false;
-            match stand {
+            let why = match stand {
+                Ok(_) if view.folder_at(&folder).is_none() => words::FOLDER_LEFT.to_owned(),
                 Ok(stand) => {
                     let stand: Vec<EntryRow> = stand.into_iter().flatten().collect();
                     let uploads = uploads(&folder, picked, &stand);
-                    view.open_upload(Write::Upload { folder }, base, uploads, cx);
+                    return view.open_upload(Write::Upload { folder }, base, uploads, cx);
                 }
-                Err(refusal) => {
-                    release(picked.iter().map(|picked| picked.file).collect(), cx);
-                    view.note = Some(Note::Refused(design::sentence(&refusal)));
-                    cx.notify();
-                }
-            }
+                Err(refusal) => design::sentence(&refusal),
+            };
+            view.give_back(picked, why, cx);
         })
         .detach();
+    }
+
+    fn give_back(&mut self, picked: Vec<Picked>, why: String, cx: &mut Context<Self>) {
+        release(
+            picked.iter().map(|picked| picked.file).collect(),
+            &cx.host(),
+        );
+        self.note = Some(Note::Refused(why));
+        cx.notify();
     }
 }

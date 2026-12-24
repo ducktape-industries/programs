@@ -8,7 +8,8 @@ use model::login::{Answer, Drawn, Request, sealed};
 use model::sign_in::Offered;
 use model::{Account, AccountStatus, Kind, Observation, Observations, OriginOfReading, State};
 use view::methods::{
-    CallLane, ChainDoor, HostRandom, KeySign, LinkCatch, StoreSecretGet, StoreSecretSet,
+    CallLane, ChainDoor, HostRandom, KeySign, LinkCatch, StoreSecretGet, StoreSecretSet, Submit,
+    Submitted,
 };
 use view::testing::TestAppContext;
 
@@ -16,6 +17,7 @@ use super::*;
 
 const EDDY: u64 = 18;
 const NODE_OWNER: u64 = 15;
+const OWNERS: u64 = 3;
 const NOON: u64 = 1_790_000_000_000;
 const HOUR: u64 = 3_600_000;
 const RUNS_AS: &str = "ducktape-industries/model";
@@ -156,7 +158,7 @@ fn holding(cx: &TestAppContext, accounts: Vec<AccountStatus>) {
                     .filter(|held| held.account.provider == provider);
                 model::Reply::Order(same.map(|held| held.account.name.clone()).collect())
             }
-            model::Query::Owners => model::Reply::Owners(None),
+            model::Query::Owners => model::Reply::Owners(Some(OWNERS)),
             model::Query::Limits { .. } => model::Reply::Limits(page(Vec::new())),
             model::Query::Unreached { .. } => model::Reply::Unreached(page(Vec::new())),
             model::Query::Ways { .. } => model::Reply::Ways(page(offered_ways())),
@@ -166,6 +168,13 @@ fn holding(cx: &TestAppContext, accounts: Vec<AccountStatus>) {
             other => panic!("unexpected model query: {other:?}"),
         })
     });
+}
+
+fn in_the_owners_group(cx: &TestAppContext, member: bool) {
+    cx.host()
+        .handle::<Query<ownership_contract::Contract>>(move |_| {
+            Ok(ownership_contract::Reply::InGroup(member))
+        });
 }
 
 fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
@@ -216,6 +225,7 @@ fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
         identity::mock::people(|_| "Mina".into(), &query)
             .ok_or_else(|| panic!("unexpected {query:?}"))
     });
+    in_the_owners_group(&cx, false);
     cx.host().handle::<ChainDoor>(|_| Ok(None));
     cx.open::<Models>();
     cx.host().stream::<HostSession>().send(Session {
@@ -298,6 +308,71 @@ fn a_rename_from_the_row_is_sent_as_models_label_for_that_registration() {
 }
 
 #[test]
+fn an_owner_s_move_up_is_sent_as_models_order() {
+    let accounts = ["claude-18-1", "claude-18-2"].map(|name| held(name, None, State::Ready));
+    let (mut cx, sent) = seated(accounts.to_vec());
+    cx.simulate_touch(true);
+    in_the_owners_group(&cx, true);
+    cx.host().stand::<ownership_contract::Contract>().moved();
+    cx.run_until_parked();
+    tap(&mut cx, "account-more-anthropic-claude-18-2");
+    tap(&mut cx, "account-sheet-up");
+    let order = model::Op::Order {
+        provider: "anthropic".into(),
+        name: "claude-18-2".into(),
+        at: 0,
+    };
+    assert_eq!(*sent.borrow(), vec![order]);
+}
+
+fn renamed(cx: &mut TestAppContext, to: &str) {
+    tap(cx, &format!("account-rename-{ROW}"));
+    cx.simulate_input("account-rename-name", to);
+    tap(cx, "account-rename-save");
+}
+
+#[test]
+fn a_write_refused_once_its_form_is_closed_says_so_on_the_page_and_on_no_other_form() {
+    let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    cx.host().never::<Submit<model::Model>>();
+    renamed(&mut cx, "Eddy's Max");
+    tap(&mut cx, "account-rename-cancel");
+    assert!(cx.find("account-renaming").is_none(), "{:?}", cx.texts());
+    tap(&mut cx, "accounts-add");
+    cx.host().handle::<Submit<model::Model>>(|_| {
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 9,
+            refusal: Error::new("unauthorized", "only its registrant names it"),
+        })
+    });
+    cx.host().answer_held::<Submit<model::Model>>();
+    cx.run_until_parked();
+    assert!(cx.find("accounts-problem").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("account-adding").is_some());
+    assert!(cx.find("account-problem").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_write_refused_while_its_form_is_open_says_so_there_and_is_sent_again_by_a_press() {
+    let (mut cx, sent) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    let ops = sent.clone();
+    cx.host().handle::<Submit<model::Model>>(move |op| {
+        ops.borrow_mut().push(op);
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 9,
+            refusal: Error::new("unauthorized", "only its registrant names it"),
+        })
+    });
+    renamed(&mut cx, "Eddy's Max");
+    assert!(cx.find("account-problem").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("accounts-problem").is_none());
+    tap(&mut cx, "account-rename-save");
+    assert_eq!(sent.borrow().len(), 2);
+}
+
+#[test]
 fn an_account_is_removed_only_once_its_removal_is_confirmed() {
     let (mut cx, sent) = seated(vec![held("claude-18-1", None, State::Ready)]);
     cx.simulate_touch(true);
@@ -314,9 +389,7 @@ fn an_account_is_removed_only_once_its_removal_is_confirmed() {
     assert_eq!(*sent.borrow(), vec![removed]);
 }
 
-#[test]
-fn the_account_that_added_a_login_is_shown_the_name_its_node_sealed_to_it() {
-    let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
+fn names_the_login(cx: &TestAppContext) {
     cx.host()
         .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
     cx.host().handle::<KeySign>(|_| Ok(vec![7; 64]));
@@ -324,7 +397,6 @@ fn the_account_that_added_a_login_is_shown_the_name_its_node_sealed_to_it() {
         assert_eq!(call.lane, format!("{RUNS_AS}/login"));
         assert_eq!(call.node, node());
         let asked: Request = borsh::from_slice(&call.body).unwrap();
-        assert_eq!(asked.key, vec![0xab; 32]);
         let drawn = Drawn {
             key: [5; 32],
             nonce: [6; 24],
@@ -333,12 +405,70 @@ fn the_account_that_added_a_login_is_shown_the_name_its_node_sealed_to_it() {
         let named = sealed(&asked.to, &asked.account, EDDY, "eddy@example.com", &drawn);
         Ok(borsh::to_vec(&Answer::Named(named.unwrap())).unwrap())
     });
+}
+
+#[test]
+fn the_account_that_added_a_login_is_shown_the_name_its_node_sealed_to_it() {
+    let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    names_the_login(&cx);
     tap(&mut cx, &format!("account-email-{ROW}"));
     let shown = cx.texts();
     let named = "eddy@example.com · only you see this";
     assert!(shown.iter().any(|said| said == named), "{shown:?}");
     assert!(cx.find(&format!("account-email-{ROW}")).is_none());
     assert_eq!(cx.host().requests::<StoreSecretSet>().len(), 1);
+}
+
+#[test]
+fn an_email_told_before_the_kept_ones_are_read_is_kept_beside_them() {
+    let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    cx.host().never::<StoreSecretGet>();
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(EDDY),
+        signer: "cd".repeat(32),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    let account = |name: &str| model::Registered {
+        provider: "anthropic".into(),
+        name: name.into(),
+        number: Some(4),
+    };
+    let kept = vec![(account("claude-18-7"), "kept@example.com".to_owned())];
+    let stored = borsh::to_vec(&kept).unwrap();
+    cx.host()
+        .handle::<StoreSecretGet>(move |_| Ok(Some(stored.clone())));
+    names_the_login(&cx);
+    tap(&mut cx, &format!("account-email-{ROW}"));
+    let written = cx.host().requests::<StoreSecretSet>();
+    let (_, written) = written.last().expect("the email is kept");
+    let written: Kept = borsh::from_slice(written.as_ref().unwrap()).unwrap();
+    let both = [
+        kept[0].clone(),
+        (account("claude-18-1"), "eddy@example.com".to_owned()),
+    ];
+    assert_eq!(written, both);
+}
+
+#[test]
+fn an_email_on_its_way_to_this_device_is_kept_unless_another_account_is_here() {
+    for (here, kept) in [(None, 1), (Some(EDDY + 1), 0)] {
+        let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
+        names_the_login(&cx);
+        cx.host().never::<StoreSecretGet>();
+        tap(&mut cx, &format!("account-email-{ROW}"));
+        assert!(cx.host().requests::<StoreSecretSet>().is_empty());
+        cx.host().stream::<HostSession>().send(Session {
+            account: here,
+            ..Session::default()
+        });
+        cx.run_until_parked();
+        cx.host().handle::<StoreSecretGet>(|_| Ok(None));
+        cx.host().answer_held::<StoreSecretGet>();
+        cx.run_until_parked();
+        let written = cx.host().requests::<StoreSecretSet>();
+        assert_eq!(written.len(), kept, "{here:?} is here");
+    }
 }
 
 #[test]
@@ -624,23 +754,52 @@ fn a_key_being_typed_is_never_in_the_views_saved_state() {
     assert!(!holds(b"sk-live"));
 }
 
+fn continue_with_a_key(cx: &mut TestAppContext) {
+    cx.host()
+        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
+    tap(cx, "accounts-add");
+    open_picker(cx, "account-provider");
+    tap(cx, "account-provider-openai");
+    tap(cx, "account-way-openai-key");
+    cx.simulate_input("account-label", "Work OpenAI");
+    cx.simulate_input("account-key", "sk-live");
+    cx.run_until_parked();
+    tap(cx, "account-add");
+}
+
+#[test]
+fn a_form_waiting_on_a_node_that_does_not_answer_is_closed_and_the_rest_goes_on() {
+    let (mut cx, sent) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    cx.host().never::<CallLane>();
+    continue_with_a_key(&mut cx);
+    tap(&mut cx, "account-cancel");
+    assert!(cx.find("account-adding").is_none(), "{:?}", cx.texts());
+    renamed(&mut cx, "Eddy's Max");
+    cx.host().handle::<CallLane>(|_| {
+        let made = model::sign_in::Answer::Made {
+            base: "https://api.openai.com".into(),
+            kind: Kind::Key,
+            sealed: vec![1, 2, 3],
+        };
+        Ok(borsh::to_vec(&made).unwrap())
+    });
+    cx.host().answer_held::<CallLane>();
+    cx.run_until_parked();
+    let ops = sent.borrow();
+    assert!(
+        matches!(ops.as_slice(), [model::Op::Label { .. }]),
+        "{ops:?}"
+    );
+}
+
 #[test]
 fn a_node_that_could_not_make_the_account_says_why_and_registers_nothing() {
     let (mut cx, sent) = seated(Vec::new());
-    cx.host()
-        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
     cx.host().handle::<CallLane>(|_| {
         let failed = model::sign_in::Answer::Failed("the key was refused".into());
         Ok(borsh::to_vec(&failed).unwrap())
     });
-    tap(&mut cx, "accounts-add");
-    open_picker(&mut cx, "account-provider");
-    tap(&mut cx, "account-provider-openai");
-    tap(&mut cx, "account-way-openai-key");
-    cx.simulate_input("account-label", "Work OpenAI");
-    cx.simulate_input("account-key", "sk-live");
-    cx.run_until_parked();
-    tap(&mut cx, "account-add");
+    continue_with_a_key(&mut cx);
     assert!(shows(&cx, "the key was refused"), "{:?}", cx.texts());
     assert!(sent.borrow().is_empty());
 }

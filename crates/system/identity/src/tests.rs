@@ -705,6 +705,10 @@ fn an_agent_is_suspended_resumed_or_revoked_and_its_manager_owns_it() {
             avatar: None,
             bio: Some("back".into()),
         },
+        Op::SetAvatar {
+            account: agent,
+            avatar: None,
+        },
     ];
     for op in ops {
         let why = format!("{op:?}");
@@ -753,9 +757,18 @@ fn a_stranger_changes_no_account_it_neither_is_nor_manages() {
         bio(1),
         rename(agent),
         bio(agent),
+        Op::SetAvatar {
+            account: agent,
+            avatar: None,
+        },
         Op::SetOwnership {
             account: agent,
             ownership: Ownership::Owner,
+        },
+        Op::AnswerParty {
+            account: agent,
+            party: Party::Account(2),
+            answered: true,
         },
         Op::SetScript {
             account: agent,
@@ -1039,6 +1052,48 @@ fn an_agent_answers_anyone_until_it_or_its_manager_narrows_it() {
     assert!(hears(&store, agent, bob).unwrap());
 }
 
+#[test]
+fn one_party_answered_or_no_longer_leaves_everyone_else_as_they_are() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let bob = create(&store, BOB, "Bob");
+    let agent = create_agent(&store, ALICE, "Scout");
+    let pods = Party::Program("pods".into());
+    let ask = |party: Party, answered| Op::AnswerParty {
+        account: agent,
+        party,
+        answered,
+    };
+    let by_alice = |op| run(&store, &signed(&store, ALICE), op).unwrap();
+    let answers_now = || answers(&store, agent).unwrap();
+    assert_eq!(
+        needs(&store, &ask(Party::Account(bob), true)),
+        [::program::Need::write(crate::account_key(agent))]
+    );
+    for answered in [true, false] {
+        by_alice(ask(Party::Account(bob), answered));
+        assert_eq!(answers_now(), Ownership::Anyone, "never narrowed by it");
+    }
+    by_alice(Op::SetOwnership {
+        account: agent,
+        ownership: Ownership::Owner,
+    });
+    for party in [Party::Account(bob), pods.clone(), Party::Account(bob)] {
+        by_alice(ask(party, true));
+    }
+    let both = Ownership::Listed(vec![Party::Account(bob), pods.clone()]).settled(None);
+    assert_eq!(answers_now(), both, "once each");
+    by_alice(ask(Party::Account(alice), true));
+    by_alice(ask(Party::Account(alice), false));
+    assert_eq!(answers_now(), both, "its manager is answered always");
+    for _ in 0..2 {
+        by_alice(ask(Party::Account(bob), false));
+        assert_eq!(answers_now(), Ownership::Listed(vec![pods.clone()]));
+    }
+    by_alice(ask(pods, false));
+    assert_eq!(answers_now(), Ownership::Owner);
+}
+
 fn narrowed(store: &MockHost) -> Vec<(u64, Ownership)> {
     let page = crate::PageRequest {
         after: None,
@@ -1094,12 +1149,19 @@ fn only_a_program_account_answers_and_not_once_revoked() {
         account,
         ownership: Ownership::Owner,
     };
+    let answer = |account| Op::AnswerParty {
+        account,
+        party: Party::Program("forge".into()),
+        answered: true,
+    };
     for (account, by) in [
         (alice, signed(&store, ALICE)),
         (forge, from_program(&store, "forge")),
     ] {
-        let why = refused(&store, &by, narrow(account));
-        assert_eq!(why.code, code::WRONG_STATE, "{account}");
+        for op in [narrow(account), answer(account)] {
+            let why = refused(&store, &by, op);
+            assert_eq!(why.code, code::WRONG_STATE, "{account}");
+        }
         assert_eq!(answers(&store, account), None);
         let asked = hears(&store, account, alice).unwrap_err();
         assert_eq!(asked.code, code::WRONG_STATE);
@@ -1113,8 +1175,10 @@ fn only_a_program_account_answers_and_not_once_revoked() {
         Op::Revoke { account: agent },
     )
     .unwrap();
-    let revoked = refused(&store, &signed(&store, ALICE), narrow(agent));
-    assert_eq!(revoked.code, code::WRONG_STATE);
+    for op in [narrow(agent), answer(agent)] {
+        let revoked = refused(&store, &signed(&store, ALICE), op);
+        assert_eq!(revoked.code, code::WRONG_STATE);
+    }
 }
 
 fn runs(store: &MockHost, program: &str, account: u64) -> Result<Option<u64>, ::program::Error> {

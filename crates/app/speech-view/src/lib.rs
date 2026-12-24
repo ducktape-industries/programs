@@ -1,56 +1,33 @@
 //! Speech: a person talks to an agent through the speech program's model, the app's own microphone
-//! and speaker on a WebRTC call (`voice.*`), its offer and answer sealed by the host. Work the model
-//! hands over goes to the agent in the call's chat thread, shown live with what it costs.
-use std::collections::{BTreeMap, BTreeSet};
+//! and speaker on a WebRTC call (`voice.*`). This is the screen: whom to call, the language, the
+//! budget. The call itself is `call.rs`'s, one value from Talk to the next Talk.
+use std::cell::Ref;
+use std::collections::BTreeSet;
+use std::rc::Rc;
 
-use chat_contract::{PageRequest, Principal};
-use conversations_contract::MsgRow;
+use chat_contract::Principal;
 use huddle_contract::Lent;
-use huddle_contract::words::Fragment;
 use identity_contract::Sort;
 use serde::{Deserialize, Serialize};
-use speech_contract::{Contract as SpeechProgram, Standing};
-use view::Paged;
-use view::accounts::{Accounts, Read};
-use view::live::{DEFAULT_PRIORITY, Track};
-use view::methods::{
-    AudioDevice, AudioKind, HostRandom, HostRoute, HostSession, LiveMode, LivePublish, LiveTrack,
-    MicrophoneDevices, OpAllow, Publishing, Session as HostSessionInfo, Submitted, VoiceAccept,
-    VoiceAcceptAnswer, VoiceConnect, VoiceFarewell, VoiceFarewellEvent, VoiceItem, VoiceJoin,
-    VoiceJoinRoom, VoiceMute, VoiceMuting, VoiceOpen, VoiceOutput, VoiceOutputRoute, VoiceSeal,
-    VoiceSealOffer, VoiceSealed, VoiceSend, VoiceSendEvent,
-};
+use speech_contract::Contract as SpeechProgram;
+use view::accounts::{Accounts, Names, Read};
+use view::methods::{HostRoute, HostSession, Session as HostSessionInfo};
 use view::prelude::*;
+use view::{Ended, Paged};
 
+pub mod call;
 mod orb;
 pub mod talk;
 #[cfg(test)]
 mod tests;
 mod ui;
 
-use talk::{Heard, Talk};
+use call::{Call, Told, With};
 
 export_view!(Voice);
 
-pub const CHANNEL: &str = "oai-events";
-pub const REPLIES_PAGE: u64 = 50;
-pub const WORK_PAGE: u64 = 4;
 pub const CENTS_PER_MINUTE: u64 = 5;
-pub const HUDDLE: &str = "huddle";
 const CUT: &str = "this screen was closed or updated during the call";
-const NEVER_OPENED: &str = "the call never reached the network";
-
-/// Where the call stands, as the person sees it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Stage {
-    #[default]
-    Idle,
-    Offering,
-    Connecting,
-    Live,
-    Ending,
-    Ended(String),
-}
 
 /// The language the voice model answers in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,23 +66,6 @@ pub struct Spent {
     pub billed_seconds: u64,
 }
 
-/// What an ended call still owes its thread when its root had not landed yet.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Left {
-    pub room: String,
-    pub session: String,
-    pub asks: Vec<(String, String)>,
-    pub end: Option<String>,
-}
-
-/// A phone's loudspeaker and earpiece by their `microphone.devices` ids, and which the host plays on.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Outputs {
-    pub speaker: String,
-    pub earpiece: String,
-    pub plays_on: Option<AudioKind>,
-}
-
 /// An agent the person may call: the direct room a call with it takes place in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Callable {
@@ -114,88 +74,39 @@ pub struct Callable {
     pub name: String,
 }
 
-/// Why the agent picked can't answer in the huddle's room.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Barred {
-    By(String),
-    Unread(String),
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Budget {
+    pub(crate) field: TextField,
+    pub(crate) problem: Option<String>,
+    #[serde(skip)]
+    saving: Option<Rc<()>>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Voice {
     pub account: Option<u64>,
     pub chain: String,
     pub room: Option<String>,
+    pub huddle: Option<Lent>,
+    pub with: Option<u64>,
+    pub answers: Option<String>,
+    /// Why the agent picked can't answer in the huddle's room, if it can't.
+    #[serde(skip)]
+    barred: Reread<Option<String>>,
     #[serde(skip)]
     rooms: Option<Paged<Callable, Voice>>,
     #[serde(skip)]
     accounts: Accounts,
-    pub answers: Option<String>,
-    pub stage: Stage,
-    pub talk: Talk,
-    pub muted: bool,
     pub language: Language,
     pub debug: bool,
-    pub session: Option<String>,
-    pub live: Option<String>,
     pub spent: Option<Spent>,
-    pub unfolded: BTreeSet<usize>,
-    pub budgeting: bool,
-    pub budget_problem: Option<String>,
-    pub scrolled_up: bool,
-    #[serde(default)]
-    pub huddle: Option<Lent>,
-    #[serde(default)]
-    pub with: Option<u64>,
-    #[serde(skip)]
-    pub barred: Option<Barred>,
-    #[serde(skip)]
-    pub here: Vec<u64>,
-    #[serde(skip)]
-    pub speaking: Vec<u64>,
-    #[serde(skip)]
-    last_speaking: Vec<u64>,
-    #[serde(skip)]
-    touch: bool,
-    call: u64,
-    answered: bool,
-    root: Option<u64>,
-    seen: u64,
-    unposted: Vec<talk::Delegation>,
-    unposted_end: Option<String>,
-    #[serde(skip)]
-    rooting: bool,
-    #[serde(skip)]
-    left: BTreeMap<u64, Left>,
-    #[serde(skip)]
-    connection: Option<Task<()>>,
-    #[serde(skip)]
-    opening: Option<Task<()>>,
-    #[serde(skip)]
-    work: Option<harness_contract::PageResponse<harness_contract::PostedWork>>,
-    #[serde(skip)]
-    work_followed: Option<view::Standing>,
-    #[serde(skip)]
-    session_followed: Option<view::Standing>,
-    #[serde(skip)]
-    replies_followed: Option<Task<()>>,
     #[serde(skip)]
     spent_followed: Option<Task<()>>,
-    #[serde(skip)]
-    words: Option<Track<Fragment>>,
-    #[serde(skip)]
-    words_listening: u32,
-    #[serde(skip)]
-    budget_field: Option<view::TextField>,
-    #[serde(skip)]
-    timeline: Option<(usize, view::ListState)>,
-    #[serde(skip)]
-    reconnecting: bool,
-    /// What is wrong with the speaker now, as the host says it.
-    #[serde(skip)]
-    speaker_problem: String,
-    #[serde(skip)]
-    outputs: Option<Outputs>,
+    budget: Option<Budget>,
+    calls: u64,
+    talking: Option<Entity<Call>>,
 }
 
 impl View for Voice {
@@ -217,7 +128,8 @@ impl View for Voice {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(300.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        self.accounts =
+            Accounts::follow_then(cx, |view| &mut view.accounts, Self::hand_the_names_on);
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.signed_in(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
@@ -229,7 +141,15 @@ impl View for Voice {
         })
         .detach();
         self.follow_spent(cx);
-        self.finish(CUT.to_owned(), cx);
+        self.read_bar(cx);
+        if let Some(call) = self.talking.clone() {
+            cx.subscribe(&call, Self::told).detach();
+            let names = self.accounts.names().clone();
+            call.update(cx, |call, cx| {
+                call.attach(names, cx);
+                call.finish(CUT.to_owned(), cx);
+            });
+        }
     }
 }
 
@@ -292,6 +212,31 @@ async fn callable(host: Host, me: u64, mut after: Option<Vec<u8>>) -> Result<Cal
     }
 }
 
+/// Why `agent` can't answer in `channel`, or `None` where it can.
+async fn barred(host: Host, channel: String, agent: u64) -> Result<Option<String>, Error> {
+    let asked = chat_contract::ask::Channel {
+        channel_id: channel.clone(),
+    };
+    let Some(room) = host.query(asked).await? else {
+        return Ok(Some("the huddle's room is gone".to_owned()));
+    };
+    let principal = Principal::Account(agent);
+    let seats = chat_contract::ask::Seated {
+        principal: principal.clone(),
+        channel_ids: vec![channel],
+    };
+    let seated = !host.query(seats).await?.is_empty();
+    let admitted = room.channel.admits(&principal, seated);
+    Ok((!admitted).then(|| {
+        "only this room's members post here, and its owner hasn't seated the agent".to_owned()
+    }))
+}
+
+fn called(names: &Names, account: u64) -> String {
+    let face = names.face(&view::accounts::Principal::Account(account));
+    face.map_or_else(|| format!("Account {account}"), |face| face.name.clone())
+}
+
 pub fn cents(billed_ms: u64) -> f64 {
     billed_ms as f64 * CENTS_PER_MINUTE as f64 / 60_000.
 }
@@ -321,7 +266,7 @@ impl Voice {
         if let Some(huddle) = Lent::read(route) {
             if self.huddle.as_ref() != Some(&huddle) {
                 self.with = None;
-                self.barred = None;
+                self.barred = Reread::default();
             }
             self.room = Some(huddle.channel.clone());
             self.huddle = Some(huddle);
@@ -334,7 +279,7 @@ impl Voice {
         if room.is_some() {
             self.huddle = None;
             self.with = None;
-            self.barred = None;
+            self.barred = Reread::default();
             self.room = room;
             self.answers = ring;
             self.list_rooms(cx);
@@ -357,13 +302,13 @@ impl Voice {
         }
     }
 
-    fn named(&self, account: u64) -> String {
-        format!("{} ({account})", self.name(account))
+    fn hand_the_names_on(&mut self, cx: &mut Context<Self>) {
+        let names = self.accounts.names().clone();
+        self.on_call(cx, |call, _| call.learn(names));
     }
 
-    fn name(&self, account: u64) -> String {
-        let name = self.accounts.faces().name(account);
-        name.map_or_else(|| format!("Account {account}"), ToString::to_string)
+    pub(crate) fn name(&self, account: u64) -> String {
+        called(self.accounts.names(), account)
     }
 
     pub(crate) fn is_agent(&self, account: u64) -> Option<bool> {
@@ -371,42 +316,6 @@ impl Voice {
             Read::Coming => None,
             Read::Nobody => Some(false),
             Read::Is(face) => Some(Sort::of(&face.kind) == Sort::Agent),
-        }
-    }
-
-    pub fn agent(&self) -> Option<u64> {
-        self.other()
-            .filter(|other| self.is_agent(*other) == Some(true))
-    }
-
-    pub fn who_said(&self, who: &[u64]) -> String {
-        if who.is_empty() {
-            return "Someone".to_owned();
-        }
-        let name = |account: &u64| {
-            let mine = Some(*account) == self.account;
-            let the_agents = Some(*account) == self.agent();
-            match (mine, the_agents) {
-                (true, _) => "You".to_owned(),
-                (false, true) => self.agent_name(),
-                (false, false) => self.name(*account),
-            }
-        };
-        who.iter().map(name).collect::<Vec<_>>().join(", ")
-    }
-
-    fn to_agent(&self, text: String) -> String {
-        match self.agent() {
-            Some(agent) => talk::addressed(agent, &text),
-            None => text,
-        }
-    }
-
-    fn voices(&self) -> talk::Voices {
-        talk::Voices {
-            person: self.account.into_iter().collect(),
-            model: self.agent().into_iter().collect(),
-            in_room: self.huddle.is_some(),
         }
     }
 
@@ -462,10 +371,6 @@ impl Voice {
         self.spent.as_ref().is_some_and(|spent| spent.manages)
     }
 
-    pub fn call_cents(&self) -> f64 {
-        cents(self.talk.billed_ms)
-    }
-
     pub fn spent_cents(&self) -> Option<f64> {
         let spent = self.spent.as_ref()?;
         Some(spent.billed_seconds as f64 * CENTS_PER_MINUTE as f64 / 60.)
@@ -474,7 +379,7 @@ impl Voice {
     pub(crate) fn choose(&mut self, room: String, cx: &mut Context<Self>) {
         if self.huddle.is_some() {
             self.with = self.account.and_then(|me| other_of(&room, me));
-            self.barred = None;
+            self.barred = Reread::default();
             self.list_rooms(cx);
             self.read_bar(cx);
             cx.notify();
@@ -490,47 +395,27 @@ impl Voice {
         let (Some(huddle), Some(agent)) = (self.huddle.clone(), self.with) else {
             return;
         };
-        let host = cx.host();
-        let reading = async move {
-            let asked = chat_contract::ask::Channel {
-                channel_id: huddle.channel.clone(),
-            };
-            let Some(room) = host.query(asked).await? else {
-                return Ok(Some("the huddle's room is gone".to_owned()));
-            };
-            let principal = Principal::Account(agent);
-            let seats = chat_contract::ask::Seated {
-                principal: principal.clone(),
-                channel_ids: vec![huddle.channel],
-            };
-            let seated = !host.query(seats).await?.is_empty();
-            let admitted = room.channel.admits(&principal, seated);
-            Ok((!admitted).then(|| {
-                "only this room's members post here, and its owner hasn't seated the agent"
-                    .to_owned()
-            }))
-        };
-        cx.land(
-            reading,
-            move |view, barred: Result<Option<String>, Error>, cx| {
-                if view.with != Some(agent) {
-                    return;
-                }
-                view.barred = match barred {
-                    Ok(why) => why.map(Barred::By),
-                    Err(refusal) => Some(Barred::Unread(sentence(&refusal))),
-                };
-                cx.notify();
-            },
-        )
-        .detach();
+        cx.reread(
+            self,
+            |view| &mut view.barred,
+            move |_, reading| barred(reading.host(), huddle.channel, agent),
+            Self::read_bar,
+        );
     }
 
     pub fn barred_words(&self) -> Option<String> {
-        Some(match self.barred.as_ref()? {
-            Barred::By(why) => format!("{} can't answer here: {why}.", self.agent_name()),
-            Barred::Unread(why) => format!("Couldn't read who may post in this room: {why}"),
-        })
+        let unread = self.barred.failed().or(self.barred.refused());
+        match (self.barred.ready(), unread) {
+            (Some(why), _) => {
+                let why = why.as_ref()?;
+                Some(format!("{} can't answer here: {why}.", self.agent_name()))
+            }
+            (None, Some(refusal)) => {
+                let why = sentence(refusal);
+                Some(format!("Couldn't read who may post in this room: {why}"))
+            }
+            (None, None) => None,
+        }
     }
 
     pub(crate) fn read_again(&mut self, cx: &mut Context<Self>) {
@@ -542,816 +427,57 @@ impl Voice {
     }
 
     pub(crate) fn start(&mut self, cx: &mut Context<Self>) {
-        let ready = matches!(self.stage, Stage::Idle | Stage::Ended(_));
-        if !ready {
+        let ongoing = (self.talking.as_ref()).is_some_and(|call| call.read(Call::ongoing));
+        let picked = (self.account, self.other(), self.room.clone());
+        let (false, (Some(me), Some(agent), Some(room))) = (ongoing, picked) else {
             return;
-        }
-        let owed = self.rooting && self.root.is_none();
-        if let (true, Some(room), Some(session)) = (owed, self.room.clone(), self.session.clone()) {
-            let asks = std::mem::take(&mut self.unposted)
-                .into_iter()
-                .map(|ask| {
-                    let text = self.to_agent(talk::post(&ask, &session));
-                    (ask.id, text)
-                })
-                .collect();
-            let left = Left {
-                room,
-                session,
-                asks,
-                end: self.unposted_end.take(),
-            };
-            self.left.insert(self.call, left);
-        }
-        self.call += 1;
-        self.talk = Talk::for_call(self.voices());
-        self.words = None;
-        self.words_listening = 0;
-        self.work = None;
-        self.let_go();
-        self.session = None;
-        self.live = None;
-        self.answered = false;
-        self.root = None;
-        self.rooting = false;
-        self.seen = 0;
-        self.unposted.clear();
-        self.unposted_end = None;
-        self.unfolded.clear();
-        self.muted = false;
-        self.outputs = None;
-        self.reconnecting = false;
-        self.speaker_problem.clear();
-        self.scrolled_up = false;
-        self.timeline = None;
-        self.stage = Stage::Offering;
-        let call = self.call;
-        let allowing = cx.host().ask::<OpAllow>(chat_contract::PROGRAM.to_owned());
-        cx.land(allowing, move |view, allowed, cx| {
-            if !view.on(call) {
-                return;
-            }
-            match allowed {
-                Ok(()) => view.open_call(cx),
-                Err(refusal) => view.finish(sentence(&refusal), cx),
-            }
-        })
-        .detach();
+        };
+        let with = With {
+            me,
+            agent,
+            room,
+            huddle: self.huddle.clone(),
+            ring: self.answers.clone(),
+        };
+        self.calls += 1;
+        let (number, language) = (self.calls, self.language);
+        let names = self.accounts.names().clone();
+        let call = cx.new(|cx| Call::open(number, with, language, names, cx));
+        cx.subscribe(&call, Self::told).detach();
+        self.talking = Some(call);
         cx.notify();
     }
 
-    fn open_call(&mut self, cx: &mut Context<Self>) {
-        let call = self.call;
-        let Some(huddle) = self.huddle.clone() else {
-            let open = VoiceOpen {
-                call,
-                input: None,
-                output: None,
-                channel: CHANNEL.to_owned(),
-            };
-            let connection = cx.follow::<VoiceConnect>(open, heard_on(call));
-            return self.connected(connection, cx);
-        };
-        let asked = cx
-            .host()
-            .query(programs_contract::ask::Program(HUDDLE.to_owned()));
-        cx.land(asked, move |view, answered, cx| {
-            if !view.on(call) {
-                return;
+    fn told(&mut self, call: Entity<Call>, told: &Told, cx: &mut Context<Self>) {
+        let is_the_last = self.talking.as_ref() == Some(&call);
+        match told {
+            Told::Closed if is_the_last => cx.host().farewell::<SpeechProgram>(None),
+            Told::Unposted(why) if !is_the_last => {
+                let why = format!("the last call's asks may not have reached the agent: {why}");
+                self.on_call(cx, |call, cx| call.problem("Chat", why, cx));
             }
-            let program = match answered {
-                Ok((_, Some(entry))) => entry.program,
-                Ok((_, None)) => {
-                    return view.finish("This network runs no huddle".to_owned(), cx);
-                }
-                Err(refusal) => return view.finish(sentence(&refusal), cx),
-            };
-            let join = VoiceJoin {
-                call,
-                channel: CHANNEL.to_owned(),
-                program,
-                room: huddle.call,
-            };
-            let connection = cx.follow::<VoiceJoinRoom>(join, heard_on(call));
-            view.connected(connection, cx);
-        })
-        .detach();
-    }
-
-    fn connected(&mut self, connection: Task<()>, cx: &mut Context<Self>) {
-        self.connection = Some(connection);
-        self.list_outputs(cx);
-        cx.notify();
-    }
-
-    fn list_outputs(&mut self, cx: &mut Context<Self>) {
-        let call = self.call;
-        let listing = cx.host().ask::<MicrophoneDevices>(());
-        cx.land(listing, move |view, listed, cx| match listed {
-            Ok(listed) => {
-                if view.on(call) {
-                    view.outputs = phone_outputs(&listed.outputs);
-                    cx.notify();
-                }
-            }
-            Err(refusal) => cx.log_refused("the speakers", &refusal),
-        })
-        .detach();
-    }
-
-    fn heard(&mut self, item: Result<VoiceItem, Error>, cx: &mut Context<Self>) {
-        match item {
-            Ok(VoiceItem::Offer { .. }) => {
-                self.hand_farewell(cx);
-                self.offered(cx);
-            }
-            Ok(VoiceItem::Connected) if self.reconnecting => self.reconnecting = false,
-            Ok(VoiceItem::Reconnecting) => self.reconnecting = true,
-            Ok(VoiceItem::Connected) => {
-                self.stage = Stage::Live;
-                self.list_outputs(cx);
-                self.post_root(cx);
-                self.tell_huddle(cx);
-                self.open_words(cx);
-                if self.language != Language::Auto {
-                    self.tell_language(cx);
-                }
-            }
-            Ok(VoiceItem::Room {
-                here,
-                speaking,
-                at_ms,
-            }) => self.room_heard(here, speaking, at_ms, cx),
-            Ok(VoiceItem::Event(event)) => self.event(&event, cx),
-            Ok(VoiceItem::Microphone { problem }) => self.talk.problem("Microphone", problem),
-            Ok(VoiceItem::Speaker { problem }) => {
-                if !problem.is_empty() {
-                    self.talk.problem("Speaker", problem.as_str());
-                }
-                self.speaker_problem = problem;
-            }
-            Ok(VoiceItem::Closed { reason }) => self.finish(reason, cx),
-            Err(refusal) => self.finish(sentence(&refusal), cx),
-        }
-        cx.notify();
-    }
-
-    fn offered(&mut self, cx: &mut Context<Self>) {
-        let (Some(me), Some(room), Some(with)) = (self.account, self.room.clone(), self.agent())
-        else {
-            return self.finish("there is no agent to call in this room".to_owned(), cx);
-        };
-        let answers = self.answers.clone();
-        let host = cx.host();
-        let call = self.call;
-        let opening = async move {
-            let serving = speech_contract::ask::Serving {
-                page: PageRequest::first(1),
-            };
-            let Some(served) = host.query(serving).await?.items.into_iter().next() else {
-                return Ok(None);
-            };
-            let sealing = VoiceSeal {
-                call,
-                node: served.node.clone(),
-                program: speech_contract::PROGRAM.to_owned(),
-            };
-            let VoiceSealed { offer, to } = host.ask::<VoiceSealOffer>(sealing).await?;
-            let random = host.ask::<HostRandom>(8).await?;
-            let session = format!("{me}.{}", hex(&random));
-            let close = speech_contract::Op::Close {
-                session: session.clone(),
-            };
-            host.farewell::<SpeechProgram>(Some(&close));
-            let open = speech_contract::Op::Open {
-                session: session.clone(),
-                room,
-                with,
-                node: served.node,
-                offer,
-                to,
-                answers,
-            };
-            let until = sent(host.ask::<Submit<SpeechProgram>>(open).await)?;
-            Ok(Some((session, until)))
-        };
-        cx.land(opening, move |view, opened, cx| match opened {
-            Ok(None) => {
-                if view.on(call) {
-                    view.finish("no node opens speech sessions yet".to_owned(), cx);
-                }
-            }
-            Ok(Some((session, _))) if !view.on(call) => {
-                let close = cx
-                    .host()
-                    .ask::<Submit<SpeechProgram>>(speech_contract::Op::Close { session });
-                cx.land(close, |_, _, _| {}).detach();
-            }
-            Ok(Some((session, until))) => {
-                view.session = Some(session);
-                view.stage = Stage::Connecting;
-                view.opens_by(until, cx);
-                view.follow_session(cx);
-                cx.notify();
-            }
-            Err(refusal) => {
-                if view.on(call) {
-                    view.finish(sentence(&refusal), cx);
-                }
-            }
-        })
-        .detach();
-    }
-
-    fn opens_by(&mut self, until: u64, cx: &mut Context<Self>) {
-        let heads = cx.follow_then::<ChainHeads>(
-            (),
-            move |view, head, cx| match head {
-                Ok(head) if head.height > until => view.opened_or_never(cx),
-                Ok(_) => {}
-                Err(refusal) => cx.log_refused("the chain's heads", &refusal),
-            },
-            |view, ended_on, cx| {
-                let why = format!(
-                    "the app stopped hearing the chain's blocks, so it can't tell whether the call opened{}",
-                    because(ended_on)
-                );
-                view.problem(view.call, "Session", why, cx);
-            },
-        );
-        self.opening = Some(heads);
-    }
-
-    fn opened_or_never(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.session.clone() else {
-            return;
-        };
-        let call = self.call;
-        let reading = cx.host().query(speech_contract::ask::Session { id });
-        cx.land(reading, move |view, row, cx| {
-            if let (Ok(None), true) = (row, view.on(call)) {
-                view.session = None;
-                view.finish(NEVER_OPENED.to_owned(), cx);
-            }
-        })
-        .detach();
-    }
-
-    fn on(&self, call: u64) -> bool {
-        let ongoing = !matches!(self.stage, Stage::Idle | Stage::Ended(_));
-        ongoing && self.call == call
-    }
-
-    fn hand_farewell(&mut self, cx: &mut Context<Self>) {
-        let farewell = VoiceFarewell {
-            call: self.call,
-            event: serde_json::json!({ "type": "session.close" }).to_string(),
-        };
-        let handing = cx.host().ask::<VoiceFarewellEvent>(farewell);
-        let call = self.call;
-        cx.land(handing, move |view, handed, cx| {
-            if let (Err(refusal), true) = (handed, view.on(call)) {
-                let why = format!(
-                    "closing this window won't end the call: {}",
-                    sentence(&refusal)
-                );
-                view.problem(call, "Hanging up", why, cx);
-            }
-        })
-        .detach();
-    }
-
-    fn problem(&mut self, call: u64, what: &str, sentence: String, cx: &mut Context<Self>) {
-        if self.call == call {
-            self.talk.problem(what, sentence);
-            cx.notify();
+            Told::Closed | Told::Unposted(_) => {}
         }
     }
 
-    fn bill(&mut self, cx: &mut Context<Self>) {
-        let Some(session) = self.session.clone() else {
-            return;
-        };
-        let seconds = self.talk.billed_ms.div_ceil(1000);
-        let billing = cx
-            .host()
-            .ask::<Submit<SpeechProgram>>(speech_contract::Op::Bill { session, seconds });
-        let call = self.call;
-        cx.land(billing, move |view, billed, cx| {
-            if let Err(refusal) = applied(billed) {
-                view.problem(call, "Billing", sentence(&refusal), cx);
-            }
-        })
-        .detach();
-    }
-
-    fn let_go(&mut self) {
-        self.session_followed = None;
-        self.work_followed = None;
-        self.replies_followed = None;
-    }
-
-    fn follow_session(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.session.clone() else {
-            return;
-        };
-        let call = self.call;
-        let session = cx.watch(
-            speech_contract::ask::Session { id },
-            move |view: &mut Self, row, cx| {
-                if !view.on(call) {
-                    return;
-                }
-                match row {
-                    Ok(Some(row)) => {
-                        view.opening = None;
-                        view.session_stands(row.standing, cx);
-                    }
-                    Ok(None) => {}
-                    Err(refusal) => {
-                        cx.log_refused("the voice session", &refusal);
-                        let why =
-                            format!("The app lost touch with this call: {}", sentence(&refusal));
-                        view.problem(call, "Session", why, cx);
-                    }
-                }
-            },
-        );
-        self.session_followed = Some(session);
-    }
-
-    fn session_stands(&mut self, standing: Standing, cx: &mut Context<Self>) {
-        match standing {
-            Standing::Connecting => {}
-            Standing::Open { .. } => self.finish(
-                "the call was opened before answers were sealed".to_owned(),
-                cx,
-            ),
-            Standing::Answered { live, sealed } => {
-                self.live = Some(live);
-                self.accept(sealed, cx);
-            }
-            Standing::Refused { reason } => self.finish(reason, cx),
-            Standing::Closed { .. } => self.finish("the call was closed".to_owned(), cx),
-        }
-    }
-
-    fn accept(&mut self, sealed: Vec<u8>, cx: &mut Context<Self>) {
-        if self.answered {
-            return;
-        }
-        self.answered = true;
-        cx.notify();
-        let accepting = cx.host().ask::<VoiceAcceptAnswer>(VoiceAccept {
-            call: self.call,
-            sealed,
-        });
-        let call = self.call;
-        cx.land(accepting, move |view, accepted, cx| {
-            let refused_on_this_call = accepted.is_err() && view.on(call);
-            if let (Err(refusal), true) = (accepted, refused_on_this_call) {
-                view.finish(sentence(&refusal), cx);
-            }
-        })
-        .detach();
-    }
-
-    fn event(&mut self, event: &str, cx: &mut Context<Self>) {
-        let fragments_before = self.talk.fragments.len();
-        let heard = self.talk.heard(event);
-        self.share_words(fragments_before, cx);
-        match heard {
-            Heard::Nothing => {}
-            Heard::Billed => self.bill(cx),
-            Heard::Delegated(mut delegation) => {
-                delegation.huddle = self.asked_in_huddle();
-                for event in talk::taken(&delegation) {
-                    self.send(event, cx);
-                }
-                self.unposted.push(delegation);
-                self.post_delegations(cx);
-            }
-            Heard::Reply(events) => {
-                for event in events {
-                    self.send(event, cx);
-                }
-            }
-            Heard::HangUp => self.hang_up(cx),
-            Heard::Closed(code) => {
-                let reason = talk::closed_because(&code, &self.agent_name());
-                self.finish(reason, cx);
-            }
-        }
-    }
-
-    fn asked_in_huddle(&self) -> Option<talk::Asked> {
-        self.huddle.as_ref()?;
-        Some(talk::Asked {
-            by: self
-                .last_speaking
-                .iter()
-                .map(|account| self.named(*account))
-                .collect(),
-            here: self
-                .here
-                .iter()
-                .map(|account| self.named(*account))
-                .collect(),
-        })
-    }
-
-    fn tell_huddle(&mut self, cx: &mut Context<Self>) {
-        if self.huddle.is_none() {
-            return;
-        }
-        let here: Vec<String> = self
-            .here
-            .iter()
-            .map(|account| self.named(*account))
-            .collect();
-        self.send(talk::huddle_cue(&here), cx);
-    }
-
-    fn room_heard(
+    pub(crate) fn on_call(
         &mut self,
-        here: Vec<u64>,
-        speaking: Vec<u64>,
-        at_ms: u64,
         cx: &mut Context<Self>,
+        act: impl FnOnce(&mut Call, &mut Context<Call>),
     ) {
-        self.talk.cue(at_ms, speaking.clone());
-        self.accounts.names().want(here.iter().copied());
-        self.here = here;
-        let someone_speaks = !speaking.is_empty();
-        let cue_due = someone_speaks && speaking != self.speaking && self.stage == Stage::Live;
-        self.speaking = speaking;
-        if someone_speaks {
-            self.last_speaking = self.speaking.clone();
-        }
-        if cue_due {
-            let speaking: Vec<String> = self
-                .speaking
-                .iter()
-                .map(|account| self.named(*account))
-                .collect();
-            self.send(talk::speakers_cue(&speaking), cx);
-        }
-        cx.notify();
-    }
-
-    fn open_words(&mut self, cx: &mut Context<Self>) {
-        let (Some(huddle), Some(me)) = (self.huddle.as_ref(), self.account) else {
-            return;
-        };
-        if self.words.is_some() {
-            return;
-        }
-        let request = LivePublish {
-            track: LiveTrack {
-                room: huddle.call.clone(),
-                name: huddle_contract::words_track(me),
-            },
-            mode: LiveMode::Stream,
-            priority: DEFAULT_PRIORITY,
-        };
-        let call = self.call;
-        let words = Track::publish(cx, request, move |view: &mut Voice, item, cx| {
-            if view.on(call) {
-                view.words_heard(item, cx);
-            }
-        });
-        self.words = Some(words);
-        self.words_listening = 0;
-    }
-
-    fn words_heard(&mut self, item: Result<Publishing, Error>, cx: &mut Context<Self>) {
-        match item {
-            Ok(Publishing::Waiting) => {}
-            Ok(Publishing::Subscribers(listening)) => {
-                let someone_new_listens = listening > self.words_listening;
-                self.words_listening = listening;
-                if someone_new_listens {
-                    self.resend_words(cx);
-                }
-            }
-            Ok(Publishing::Cut { .. }) => self.resend_words(cx),
-            Err(refusal) => {
-                self.words = None;
-                let why = format!("the room no longer reads this call: {}", sentence(&refusal));
-                self.talk.problem("Transcript", why);
-                cx.notify();
-            }
+        if let Some(call) = self.talking.clone() {
+            call.update(cx, act);
         }
     }
 
-    fn resend_words(&mut self, cx: &mut Context<Self>) {
-        let Some(words) = self.words.as_mut() else {
-            return;
-        };
-        let host = cx.host();
-        words.next_group(&host);
-        for fragment in &self.talk.fragments {
-            words.send(&host, fragment);
-        }
-    }
-
-    fn share_words(&mut self, from: usize, cx: &mut Context<Self>) {
-        let Some(words) = self.words.as_mut() else {
-            return;
-        };
-        let host = cx.host();
-        for fragment in self.talk.fragments.iter().skip(from) {
-            words.send(&host, fragment);
-        }
-    }
-
-    fn send(&mut self, event: String, cx: &mut Context<Self>) {
-        self.talk.sent(&event);
-        let sending = cx.host().ask::<VoiceSendEvent>(VoiceSend {
-            call: self.call,
-            event,
-        });
-        cx.land(sending, |view, sent, cx| {
-            if let Err(refusal) = sent {
-                view.talk.problem("Sending", sentence(&refusal));
-                cx.notify();
-            }
-        })
-        .detach();
-    }
-
-    fn post_root(&mut self, cx: &mut Context<Self>) {
-        let (Some(room), Some(session)) = (self.room.clone(), self.session.clone()) else {
-            return;
-        };
-        self.rooting = true;
-        let message_id = format!("voice-{session}");
-        let thread = self.huddle.as_ref().and_then(|huddle| huddle.thread);
-        let post = conversations_contract::Op::PostText {
-            at: conversations_contract::Address::in_thread(chat_contract::room(&room), thread),
-            message_id: message_id.clone(),
-            text: self.to_agent(talk::root_post(&session)),
-        };
-        let host = cx.host();
-        let posting = async move {
-            sent(
-                host.ask::<Submit<conversations_contract::Contract>>(post)
-                    .await,
-            )?;
-            let row = host
-                .query(conversations_contract::ask::MessageById { message_id })
-                .await?;
-            Ok(row.map(|row| (thread.unwrap_or(row.seq), row.seq)))
-        };
-        let call = self.call;
-        cx.land(posting, move |view, root, cx| match root {
-            Ok(Some((root, _))) if view.call != call => {
-                view.post_left(call, root, cx);
-                cx.notify();
-            }
-            Ok(Some((root, header))) => {
-                view.root = Some(root);
-                view.seen = header;
-                if view.on(call) {
-                    view.follow_work(cx);
-                    view.follow_replies(cx);
-                }
-                view.post_delegations(cx);
-                if let Some(text) = view.unposted_end.take() {
-                    view.post_text(text, "end", cx);
-                }
-                cx.notify();
-            }
-            Ok(None) => {
-                let why = "the call's thread was posted but chat has no such message".to_owned();
-                view.problem(call, "Chat", why, cx);
-                view.unrooted(call);
-            }
-            Err(refusal) => {
-                cx.log_refused("the call's thread", &refusal);
-                let why = format!(
-                    "the call's thread wasn't posted, so no ask reaches the agent: {}",
-                    sentence(&refusal)
-                );
-                view.problem(call, "Chat", why, cx);
-                view.unrooted(call);
-            }
-        })
-        .detach();
-    }
-
-    fn unrooted(&mut self, call: u64) {
-        match self.call == call {
-            true => self.rooting = false,
-            false => {
-                self.left.remove(&call);
-            }
-        }
-    }
-
-    fn post_delegations(&mut self, cx: &mut Context<Self>) {
-        let (Some(room), Some(root), Some(session)) =
-            (self.room.clone(), self.root, self.session.clone())
-        else {
-            return;
-        };
-        for delegation in std::mem::take(&mut self.unposted) {
-            let post = conversations_contract::Op::PostText {
-                at: conversations_contract::Address::in_thread(
-                    chat_contract::room(&room),
-                    Some(root),
-                ),
-                message_id: format!("voice-{session}-{}", delegation.id),
-                text: self.to_agent(talk::post(&delegation, &session)),
-            };
-            let posting = cx
-                .host()
-                .ask::<Submit<conversations_contract::Contract>>(post);
-            let call = self.call;
-            cx.land(posting, move |view, posted, cx| {
-                if let Err(refusal) = applied(posted) {
-                    cx.log_refused("posting the ask", &refusal);
-                    let why = format!(
-                        "an ask may not have reached the agent: {}",
-                        sentence(&refusal)
-                    );
-                    view.problem(call, "Chat", why, cx);
-                }
-            })
-            .detach();
-        }
-    }
-
-    pub fn work_ask(&self) -> Option<harness_contract::ask::PostedWork> {
-        Some(harness_contract::ask::PostedWork {
-            channel: self.room.clone()?,
-            thread: Some(self.root?),
-            page: harness_contract::PageRequest::first(WORK_PAGE),
-        })
-    }
-
-    fn follow_work(&mut self, cx: &mut Context<Self>) {
-        let Some(question) = self.work_ask() else {
-            return;
-        };
-        let call = self.call;
-        let work = cx.watch(question, move |view: &mut Self, work, cx| match work {
-            Ok(_) if !view.on(call) => {}
-            Ok(work) => view.work_landed(work, cx),
-            Err(refusal) => cx.log_refused("the agent's work", &refusal),
-        });
-        self.work_followed = Some(work);
-    }
-
-    fn work_landed(
-        &mut self,
-        work: harness_contract::PageResponse<harness_contract::PostedWork>,
-        cx: &mut Context<Self>,
-    ) {
-        self.work = Some(work);
-        self.follow_draft(cx);
-        cx.notify();
-    }
-
-    fn follow_draft(&mut self, cx: &mut Context<Self>) {
-        let drafted = self.posted_work().and_then(|posted| {
-            let post = (posted.activity.conversation, posted.posting.clone()?);
-            Some((post, posted.activity.text.clone()))
-        });
-        let (events, left) = match drafted {
-            Some((post, draft)) => self.talk.drafted(post, &draft),
-            None => (Vec::new(), self.talk.draft_left()),
-        };
-        for event in events {
-            self.send(event, cx);
-        }
-        if let Some(left) = left {
-            self.draft_left(left, cx);
-        }
-    }
-
-    fn draft_left(&mut self, left: crate::talk::Left, cx: &mut Context<Self>) {
-        let (thread, call) = left.post.clone();
-        let reading = cx
-            .host()
-            .query(harness_contract::ask::Call { thread, call });
-        let on_call = self.call;
-        cx.land(reading, move |view, read, cx| {
-            if !view.on(on_call) {
-                return;
-            }
-            let dropped = match read {
-                Ok(Some(post)) => match post.state {
-                    harness_contract::CallState::Done { failed: true, .. } => {
-                        Some("the agent's answer failed to post")
-                    }
-                    harness_contract::CallState::Voided { .. } => {
-                        Some("the agent's answer was withdrawn")
-                    }
-                    _ => None,
-                },
-                Ok(None) => Some("the agent's answer broke off before it was posted"),
-                Err(refusal) => {
-                    cx.log_refused("the agent's post", &refusal);
-                    None
-                }
-            };
-            if let Some(why) = dropped {
-                view.talk.draft_dropped(&left, why);
-                cx.notify();
-            }
-        })
-        .detach();
-    }
-
-    pub fn working(&self) -> Option<&harness_contract::Activity> {
-        self.posted_work().map(|posted| &posted.activity)
-    }
-
-    fn posted_work(&self) -> Option<&harness_contract::PostedWork> {
-        let agent = self.agent()?;
-        let live = matches!(self.stage, Stage::Live | Stage::Ending);
-        let work = self.work.as_ref().filter(|_| live)?;
-        work.items.iter().find(|posted| {
-            let busy = !matches!(
-                posted.activity.state,
-                harness_contract::ActivityState::Stopped
-            );
-            busy && posted.activity.agent == agent
-        })
-    }
-
-    fn follow_replies(&mut self, cx: &mut Context<Self>) {
-        let (Some(room), Some(root), Some(me)) = (self.room.clone(), self.root, self.account)
-        else {
-            return;
-        };
-        let call = self.call;
-        let replies = cx.keep(
-            move |view: &mut Self, reading: &Reading| {
-                let (host, resource) = (reading.host(), chat_contract::room(&room));
-                let from = view.seen + 1;
-                async move {
-                    let (mut replies, mut after) = (Vec::new(), None);
-                    loop {
-                        let ask = conversations_contract::ask::RepliesBetween {
-                            resource: resource.clone(),
-                            root_seq: root,
-                            viewer: vec![Principal::Account(me)],
-                            from,
-                            before: None,
-                            page: conversations_contract::PageRequest {
-                                after,
-                                limit: Some(REPLIES_PAGE),
-                            },
-                        };
-                        let (_, read) = host.query(ask).await?;
-                        after = read.next;
-                        replies.extend(read.items);
-                        if after.is_none() {
-                            replies.reverse();
-                            return Ok(replies);
-                        }
-                    }
-                }
-            },
-            move |view: &mut Self, replies: Result<Vec<MsgRow>, Error>, cx| {
-                if !view.on(call) {
-                    return;
-                }
-                match replies {
-                    Ok(replies) => view.replied(replies, cx),
-                    Err(refusal) => {
-                        cx.log_refused("the call's thread", &refusal);
-                        let why =
-                            format!("the agent's replies weren't read: {}", sentence(&refusal));
-                        view.problem(call, "Chat", why, cx);
-                    }
-                }
-            },
-        );
-        self.replies_followed = Some(replies);
-    }
-
-    fn replied(&mut self, replies: Vec<MsgRow>, cx: &mut Context<Self>) {
-        let Some(agent) = self.agent() else {
-            return;
-        };
-        let seen = self.seen;
-        self.seen = replies.last().map_or(seen, |row| row.seq.max(seen));
-        let from_the_agent: Vec<MsgRow> = replies
-            .into_iter()
-            .filter(|row| row.seq > seen)
-            .filter(|row| row.author == Principal::Account(agent))
-            .filter(|row| !row.deleted)
-            .collect();
-        for row in from_the_agent {
-            let (first, rest) = paragraphs(&row);
-            for event in self.talk.replied(&first, &rest) {
-                self.send(event, cx);
-            }
-        }
-        cx.notify();
+    /// The call on screen: the one going on, whatever was picked since, else the last one while whom
+    /// it was with is still who is picked.
+    pub(crate) fn shown(&self) -> Option<Ref<'_, Call>> {
+        let call = self.talking.as_ref()?.get();
+        let is_with_the_picked = self.room.as_ref() == Some(&call.with.room)
+            && self.other() == Some(call.with.agent)
+            && self.huddle == call.with.huddle;
+        (call.ongoing() || is_with_the_picked).then_some(call)
     }
 
     pub(crate) fn pick_language(&mut self, language: Language, cx: &mut Context<Self>) {
@@ -1359,207 +485,13 @@ impl Voice {
             return;
         }
         self.language = language;
-        if self.stage == Stage::Live {
-            self.tell_language(cx);
-        }
+        self.on_call(cx, |call, cx| call.speak(language, cx));
         cx.notify();
-    }
-
-    fn tell_language(&mut self, cx: &mut Context<Self>) {
-        let told = serde_json::json!({
-            "type": "session.thinking.append",
-            "delegation_id": null,
-            "content": self.language.told(),
-        });
-        self.send(told.to_string(), cx);
-    }
-
-    pub(crate) fn mute(&mut self, cx: &mut Context<Self>) {
-        self.muted = !self.muted;
-        cx.host().notify::<VoiceMuting>(VoiceMute {
-            call: self.call,
-            muted: self.muted,
-        });
-        cx.notify();
-    }
-
-    pub(crate) fn pick_output(&mut self, earpiece: bool, cx: &mut Context<Self>) {
-        let Some(outputs) = &self.outputs else {
-            return;
-        };
-        let (kind, output) = match earpiece {
-            true => (AudioKind::Earpiece, outputs.earpiece.clone()),
-            false => (AudioKind::Speaker, outputs.speaker.clone()),
-        };
-        if outputs.plays_on == Some(kind) {
-            return;
-        }
-        let call = self.call;
-        let routing = cx.host().ask::<VoiceOutputRoute>(VoiceOutput {
-            call,
-            output: Some(output),
-        });
-        cx.land(routing, move |view, routed, cx| {
-            if !view.on(call) {
-                return;
-            }
-            if let Err(refusal) = routed {
-                view.problem(call, "Speaker", sentence(&refusal), cx);
-            }
-            view.list_outputs(cx);
-        })
-        .detach();
-        cx.notify();
-    }
-
-    pub(crate) fn hang_up(&mut self, cx: &mut Context<Self>) {
-        match self.stage {
-            Stage::Live => {
-                self.stage = Stage::Ending;
-                let close = serde_json::json!({ "type": "session.close" });
-                self.talk.sent(&close.to_string());
-                let sending = cx.host().ask::<VoiceSendEvent>(VoiceSend {
-                    call: self.call,
-                    event: close.to_string(),
-                });
-                let call = self.call;
-                cx.land(sending, move |view, sent, cx| {
-                    let refused_on_this_call = sent.is_err() && view.on(call);
-                    if refused_on_this_call {
-                        view.finish("You hung up".to_owned(), cx);
-                    }
-                })
-                .detach();
-                cx.notify();
-            }
-            Stage::Offering | Stage::Connecting => self.finish("You hung up".to_owned(), cx),
-            Stage::Idle | Stage::Ending | Stage::Ended(_) => {}
-        }
-    }
-
-    fn finish(&mut self, reason: String, cx: &mut Context<Self>) {
-        let ending = !matches!(self.stage, Stage::Idle | Stage::Ended(_));
-        if !ending {
-            return;
-        }
-        self.stage = Stage::Ended(reason.clone());
-        self.talk.ended(&reason);
-        self.connection = None;
-        self.opening = None;
-        self.words = None;
-        self.let_go();
-        match (self.root, self.session.clone()) {
-            (Some(_), _) => self.post_ending(&reason, cx),
-            (None, Some(session)) => {
-                self.unposted_end = Some(self.to_agent(talk::ending_post(&session, &reason)));
-            }
-            (None, None) => {}
-        }
-        if let Some(session) = self.session.clone() {
-            let billed_seconds = self.talk.billed_ms.div_ceil(1000);
-            let host = cx.host();
-            let closing = async move {
-                if billed_seconds > 0 {
-                    let bill = speech_contract::Op::Bill {
-                        session: session.clone(),
-                        seconds: billed_seconds,
-                    };
-                    applied(host.ask::<Submit<SpeechProgram>>(bill).await)?;
-                }
-                applied(
-                    host.ask::<Submit<SpeechProgram>>(speech_contract::Op::Close { session })
-                        .await,
-                )
-            };
-            let call = self.call;
-            cx.land(closing, move |view, closed, cx| match closed {
-                Ok(_) if view.call == call => cx.host().farewell::<SpeechProgram>(None),
-                Ok(_) => {}
-                Err(refusal) => {
-                    cx.log_refused("closing the session", &refusal);
-                    let why = format!(
-                        "the session may not be billed and closed: {}",
-                        sentence(&refusal)
-                    );
-                    view.problem(call, "Closing", why, cx);
-                }
-            })
-            .detach();
-        }
-        cx.notify();
-    }
-
-    fn post_ending(&mut self, reason: &str, cx: &mut Context<Self>) {
-        let Some(session) = self.session.clone() else {
-            return;
-        };
-        let ending = self.to_agent(talk::ending_post(&session, reason));
-        self.post_text(ending, "end", cx);
-    }
-
-    fn post_left(&mut self, call: u64, root: u64, cx: &mut Context<Self>) {
-        let Some(left) = self.left.remove(&call) else {
-            return;
-        };
-        let mut posts = left.asks;
-        posts.extend(left.end.map(|end| ("end".to_owned(), end)));
-        for (suffix, text) in posts {
-            let post = conversations_contract::Op::PostText {
-                at: conversations_contract::Address::in_thread(
-                    chat_contract::room(&left.room),
-                    Some(root),
-                ),
-                message_id: format!("voice-{}-{suffix}", left.session),
-                text,
-            };
-            let posting = cx
-                .host()
-                .ask::<Submit<conversations_contract::Contract>>(post);
-            let current = self.call;
-            cx.land(posting, move |view, posted, cx| {
-                if let Err(refusal) = applied(posted) {
-                    cx.log_refused("posting what an ended call left", &refusal);
-                    let why = format!(
-                        "the last call's asks may not have reached the agent: {}",
-                        sentence(&refusal)
-                    );
-                    view.problem(current, "Chat", why, cx);
-                }
-            })
-            .detach();
-        }
-    }
-
-    fn post_text(&mut self, text: String, suffix: &str, cx: &mut Context<Self>) {
-        let (Some(room), Some(root), Some(session)) =
-            (self.room.clone(), self.root, self.session.clone())
-        else {
-            return;
-        };
-        let post = conversations_contract::Op::PostText {
-            at: conversations_contract::Address::in_thread(chat_contract::room(&room), Some(root)),
-            message_id: format!("voice-{session}-{suffix}"),
-            text,
-        };
-        let posting = cx
-            .host()
-            .ask::<Submit<conversations_contract::Contract>>(post);
-        let call = self.call;
-        cx.land(posting, move |view, posted, cx| {
-            if let Err(refusal) = applied(posted) {
-                cx.log_refused("posting the end of the call", &refusal);
-                let why = format!(
-                    "the call's ending may not be posted: {}",
-                    sentence(&refusal)
-                );
-                view.problem(call, "Chat", why, cx);
-            }
-        })
-        .detach();
     }
 
     pub(crate) fn open_thread(&mut self, cx: &mut Context<Self>) {
-        let (Some(room), Some(root)) = (self.room.clone(), self.root) else {
+        let thread = (self.shown()).and_then(|call| Some((call.with.room.clone(), call.root?)));
+        let Some((room, root)) = thread else {
             return;
         };
         let root = root.to_string();
@@ -1568,16 +500,9 @@ impl Voice {
         }
     }
 
-    pub(crate) fn unfold(&mut self, at: usize, cx: &mut Context<Self>) {
-        if !self.unfolded.remove(&at) {
-            self.unfolded.insert(at);
-        }
-        cx.notify();
-    }
-
     pub(crate) fn toggle_debug(&mut self, cx: &mut Context<Self>) {
         self.debug = !self.debug;
-        self.timeline = None;
+        self.on_call(cx, Call::relay);
         cx.notify();
     }
 
@@ -1588,91 +513,57 @@ impl Voice {
             .and_then(|spent| spent.budget_cents)
             .map(|cents| format!("{:.2}", cents as f64 / 100.))
             .unwrap_or_default();
-        self.budget_field = Some(view::TextField::new(now));
-        self.budget_problem = None;
-        self.budgeting = true;
+        self.budget = Some(Budget {
+            field: TextField::new(now),
+            ..Budget::default()
+        });
         cx.notify();
     }
 
     pub(crate) fn close_budget(&mut self, cx: &mut Context<Self>) {
-        self.budgeting = false;
-        self.budget_problem = None;
+        self.budget = None;
         cx.notify();
     }
 
-    pub(crate) fn budget_field(&mut self) -> &view::TextField {
-        self.budget_field
-            .get_or_insert_with(|| view::TextField::new(""))
-    }
-
     pub(crate) fn save_budget(&mut self, cx: &mut Context<Self>) {
-        let typed = self
-            .budget_field
-            .as_ref()
-            .map(|field| field.text())
-            .unwrap_or_default();
-        let cents = match budget_cents(&typed) {
+        let Some(budget) = &mut self.budget else {
+            return;
+        };
+        let cents = match budget_cents(&budget.field.text()) {
             Ok(cents) => cents,
             Err(problem) => {
-                self.budget_problem = Some(problem);
+                budget.problem = Some(problem);
                 return cx.notify();
             }
         };
-        let saving = cx
-            .host()
-            .ask::<Submit<SpeechProgram>>(speech_contract::Op::SetBudget { cents });
-        cx.land(saving, |view, saved, cx| match applied(saved) {
-            Ok(()) => {
-                view.budgeting = false;
-                cx.notify();
-            }
-            Err(refusal) => {
-                view.budget_problem = Some(sentence(&refusal));
-                cx.notify();
-            }
+        let saving = Rc::new(());
+        budget.saving = Some(saving.clone());
+        let host = cx.host();
+        let sent = host.ask::<Submit<SpeechProgram>>(speech_contract::Op::SetBudget { cents });
+        cx.spawn(async move |view, cx| {
+            let saved = host.ended(speech_contract::PROGRAM, sent.await).await;
+            let _ = view.update(cx, |view, cx| view.budget_saved(&saving, &saved, cx));
         })
         .detach();
     }
 
-    pub(crate) fn jump_to_live(&mut self, cx: &mut Context<Self>) {
-        if let Some((_, state)) = &self.timeline {
-            state.set_follow_mode(FollowMode::Tail);
-            state.scroll_to_end();
+    fn budget_saved(&mut self, saving: &Rc<()>, saved: &Ended, cx: &mut Context<Self>) {
+        let why = why_not(saved);
+        let waits = |budget: &Budget| {
+            let out = budget.saving.as_ref();
+            out.is_some_and(|out| Rc::ptr_eq(out, saving))
+        };
+        if !self.budget.as_ref().is_some_and(waits) {
+            if let Some(why) = why {
+                cx.host().log(format!("{}: the budget: {why}", Self::NAME));
+            }
+            return;
         }
-        self.scrolled_up = false;
+        match (why, &mut self.budget) {
+            (Some(why), Some(budget)) => budget.problem = Some(why),
+            (_, budget) => *budget = None,
+        }
         cx.notify();
-    }
-
-    pub(crate) fn timeline_scrolled(&mut self, at_live: bool, cx: &mut Context<Self>) {
-        let scrolled_up = !at_live;
-        if self.scrolled_up != scrolled_up {
-            self.scrolled_up = scrolled_up;
-            cx.notify();
-        }
-    }
-
-    pub(crate) fn timeline_state(&mut self, count: usize) -> view::ListState {
-        match &mut self.timeline {
-            Some((held, state)) => {
-                let before = *held;
-                match count.cmp(&before) {
-                    std::cmp::Ordering::Greater => state.splice(before..before, count - before),
-                    std::cmp::Ordering::Less => state.splice(count..before, 0),
-                    std::cmp::Ordering::Equal => {}
-                }
-                *held = count;
-                let last = count.saturating_sub(2)..count;
-                state.remeasure_items(last);
-                state.clone()
-            }
-            None => {
-                let state = view::ListState::new(count, ListAlignment::Top, px(400.));
-                state.set_follow_mode(FollowMode::Tail);
-                state.scroll_to_end();
-                self.timeline = Some((count, state.clone()));
-                state
-            }
-        }
     }
 }
 
@@ -1691,71 +582,13 @@ pub fn budget_cents(typed: &str) -> Result<Option<u64>, String> {
     Ok(Some((dollars * 100.).round() as u64))
 }
 
-pub fn phone_outputs(listed: &[AudioDevice]) -> Option<Outputs> {
-    let of_kind = |kind: AudioKind| listed.iter().find(|device| device.kind == kind);
-    let (speaker, earpiece) = (of_kind(AudioKind::Speaker)?, of_kind(AudioKind::Earpiece)?);
-    let plays_on = [speaker, earpiece]
-        .into_iter()
-        .find(|device| device.default)
-        .map(|device| device.kind);
-    Some(Outputs {
-        speaker: speaker.id.clone(),
-        earpiece: earpiece.id.clone(),
-        plays_on,
-    })
-}
-
-fn paragraphs(row: &MsgRow) -> (String, String) {
-    let blocks: Vec<String> = row
-        .blocks
-        .iter()
-        .filter_map(|block| match block {
-            conversations_contract::Block::Paragraph(spans) => {
-                let text: String = spans.iter().map(|span| span.text.as_str()).collect();
-                let said = !text.trim().is_empty();
-                said.then(|| text.trim().to_owned())
-            }
-            _ => None,
-        })
-        .collect();
-    match blocks.split_first() {
-        Some((first, rest)) => (first.clone(), rest.join("\n\n")),
-        None => (talk::first_paragraph(&row.text), String::new()),
-    }
-}
-
-fn sent(submitted: Result<Submitted, Error>) -> Result<u64, Error> {
-    match submitted? {
-        Submitted::Applied { until, .. } | Submitted::InDoubt { until, .. } => Ok(until),
-        Submitted::Refused { refusal, .. } => Err(refusal),
-    }
-}
-
-fn applied(submitted: Result<Submitted, Error>) -> Result<(), Error> {
-    match submitted? {
-        Submitted::Applied { .. } => Ok(()),
-        Submitted::Refused { refusal, .. } => Err(refusal),
-        Submitted::InDoubt { .. } => Err(Error::new(
-            "wrong_state",
-            "no answer came back, so it may or may not have gone through",
-        )),
-    }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn because(ended_on: Option<Error>) -> String {
-    ended_on.map_or_else(String::new, |refusal| format!(": {}", sentence(&refusal)))
-}
-
-fn heard_on(
-    call: u64,
-) -> impl FnMut(&mut Voice, Result<VoiceItem, Error>, &mut Context<Voice>) + 'static {
-    move |view, item, cx| {
-        if view.call == call {
-            view.heard(item, cx);
+fn why_not(ended: &Ended) -> Option<String> {
+    match ended {
+        Ended::Applied(_) => None,
+        Ended::Refused(refusal) | Ended::Unsent(refusal) => Some(sentence(refusal)),
+        Ended::Lost => Some("no block took it in time".to_owned()),
+        Ended::Unknown => {
+            Some("no answer came back, so it may or may not have gone through".to_owned())
         }
     }
 }

@@ -8,12 +8,11 @@ use notifications_contract::{Kind, Notice, Strength};
 use serde::{Deserialize, Serialize};
 
 use view::design::Lands;
-use view::methods::{
-    ItemOf, ListRow, SlotItem, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindows,
-};
+use view::methods::{ItemOf, ListRow, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindows};
 
 use notifications_contract::Filed;
 
+use crate::read::Unread;
 use crate::resources::{Line, Picked};
 
 pub(crate) const OPEN: &str = "open/";
@@ -114,11 +113,6 @@ impl DeskLine<'_> {
     }
 }
 
-/// What the store holds at one key, as a change to it reads back.
-pub(crate) enum Kept {
-    Noticed(Option<u64>),
-}
-
 pub(crate) fn open_key(program: &str, item: &str) -> String {
     format!("{OPEN}{}.{}", hex(program), hex(item))
 }
@@ -129,7 +123,7 @@ pub(crate) fn hex(text: &str) -> String {
 
 /// The rows, the names of the groups folded and the last of the person's notices Desk has read, as
 /// the store holds them, whether Desk has read up to the newest since it loaded, whether it goes on
-/// from the point the account's devices share (`desk.rs`), what the centre holds unread (`slot.unread`)
+/// from the point the account's devices share (`sharing.rs`), what the centre holds unread (`slot.unread`)
 /// and the involved places lit (`involved.rs`) with the rows they dot, the item each program's notifier told an address belongs to
 /// (`slot.items_of`), the id each program renamed since runs under now, as the programs role's
 /// `Renames` say, and whether those were heard since Desk last asked for them.
@@ -222,6 +216,16 @@ impl Rows {
 
     pub(crate) fn key(&self, program: &str, item: &str) -> String {
         open_key(&self.current(program), item)
+    }
+
+    pub(crate) fn begun_again(self) -> Rows {
+        let mut rows = Rows {
+            listed_unread: self.listed_unread,
+            itemed: self.itemed,
+            ..Rows::default()
+        };
+        rows.mark_unread();
+        rows
     }
 
     pub(crate) fn renames_heard(&mut self, names: BTreeMap<String, String>) {
@@ -497,7 +501,7 @@ impl Rows {
         self.unread.contains(&self.key(program, item))
     }
 
-    pub(crate) fn unread_held(&self, program: &str, item: &str) -> Vec<SlotItem> {
+    pub(crate) fn unread_held(&self, program: &str, item: &str) -> Unread {
         let key = self.key(program, item);
         let held_here = |row: &&SlotUnreadItem| {
             let program = self.current(&row.program);
@@ -506,14 +510,15 @@ impl Rows {
                 _ => false,
             }
         };
-        (self.listed_unread.iter())
+        let rows = (self.listed_unread.iter())
             .filter(|row| row.unread > 0)
             .filter(held_here)
-            .map(|row| SlotItem {
-                program: row.program.clone(),
-                item: row.item.clone(),
-            })
-            .collect()
+            .cloned()
+            .collect();
+        Unread {
+            rows,
+            places: self.involved_held(program, item),
+        }
     }
 
     pub(crate) fn started(&self, head: u64) -> Writes {
@@ -769,12 +774,6 @@ impl Rows {
         }
         if writes.noticed.is_some() {
             self.noticed = writes.noticed;
-        }
-    }
-
-    pub(crate) fn kept(&mut self, kept: Kept) {
-        match kept {
-            Kept::Noticed(point) => self.noticed = point,
         }
     }
 

@@ -23,8 +23,8 @@ pub(crate) struct PageMenu {
 
 impl Pages {
     pub(crate) fn open_page_menu(&mut self, cx: &mut Context<Self>) {
-        self.page_menu = Some(PageMenu::default());
-        self.copied = false;
+        self.open_page.page_menu = Some(PageMenu::default());
+        self.open_page.copied = false;
         cx.notify();
     }
 
@@ -34,7 +34,7 @@ impl Pages {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(menu) = &mut self.page_menu else {
+        let Some(menu) = &mut self.open_page.page_menu else {
             return;
         };
         if menu.at.is_none() {
@@ -45,14 +45,14 @@ impl Pages {
     }
 
     pub(crate) fn move_in_page_menu(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(menu) = &mut self.page_menu {
+        if let Some(menu) = &mut self.open_page.page_menu {
             menu.active = index;
             cx.notify();
         }
     }
 
     pub(crate) fn close_page_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.page_menu.take().is_some() {
+        if self.open_page.page_menu.take().is_some() {
             self.focus_off(BUTTON, window);
             cx.notify();
         }
@@ -67,7 +67,7 @@ impl Pages {
         self.close_page_menu(window, cx);
         if let Some(doc) = &self.doc {
             cx.host().notify::<ClipboardWrite>(doc.markdown());
-            self.copied = true;
+            self.open_page.copied = true;
             cx.notify();
         }
     }

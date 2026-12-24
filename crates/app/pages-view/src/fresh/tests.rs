@@ -3,7 +3,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use pages::{BlockId, Change, Page, PageBlock, Place, Query, Reply, Since};
-use view::accounts::Accounts;
 use view::methods::Query as Asked;
 use view::testing::TestAppContext;
 
@@ -81,7 +80,15 @@ fn open() -> Open {
 fn open_on(comments: Vec<(BlockId, MsgRow)>) -> Open {
     let mut cx = TestAppContext::new();
     let host = cx.host();
-    host.never::<Asked<identity::Identity>>();
+    host.handle::<Asked<identity::Identity>>(|query| {
+        let ada = identity::Face::from(identity::Profile {
+            number: ADA,
+            name: "ada".into(),
+            kind: identity::Kind::User,
+        });
+        identity::mock::found(&[ada], &query)
+            .ok_or_else(|| view::host::malformed("not asked in this test".to_owned()))
+    });
     host.never::<Asked<chat::Chat>>();
     host.never::<Asked<harness::Harness>>();
     let events: Rc<RefCell<Vec<Event>>> = Rc::default();
@@ -137,11 +144,6 @@ fn open_on(comments: Vec<(BlockId, MsgRow)>) -> Open {
     ];
     cx.update(&pages, |view, _, cx| {
         view.me = Some(ME);
-        view.accounts = Accounts::holding([identity::Face::from(identity::Profile {
-            number: ADA,
-            name: "ada".into(),
-            kind: identity::Kind::User,
-        })]);
         let sync = Sync::of(PAGE, 0, Tree::of(blocks));
         view.doc = Some(Doc::of(page(0), sync, 100));
         view.stand_pages(cx);
@@ -291,7 +293,8 @@ fn pressing_what_was_just_said_opens_the_comments_to_be_read() {
         open.cx.run_until_parked();
         assert!(!open.shows("pages-said-1"), "at {width}");
         let (on, to_write) = open.cx.update(&open.pages, |view, _, _| {
-            (view.talk.open, view.talk.opened_to_write)
+            let talk = &view.open_page.talk;
+            (talk.open, talk.opened_to_write)
         });
         assert_eq!((on, to_write), (Some(DONE), false), "at {width}");
     }
@@ -367,11 +370,9 @@ fn a_to_do_turned_sweeps_the_ring_beside_the_title_from_where_it_was() {
     let mut open = open();
     assert_eq!(open.done().as_deref(), Some("1 of 2 done"));
     let was = |open: &mut Open| {
-        open.cx.update(&open.pages, |view, _, _| {
-            let title = view.doc.as_ref().and_then(|doc| doc.row(TITLE));
-            let done = title.and_then(|title| view.done_of(title));
-            done.expect("two to-dos").was
-        })
+        let turned = open.pages.read(|view| view.open_page.fresh.turned);
+        assert!(open.shows("pages-done"), "two to-dos");
+        turned
     };
     assert_eq!(was(&mut open), None, "a ring first shown stands");
     open.edited(ADA, checks(TO_DO, 2, true));
@@ -384,6 +385,22 @@ fn a_to_do_turned_sweeps_the_ring_beside_the_title_from_where_it_was() {
     assert_eq!(was(&mut open), None, "coming back sweeps nothing");
     open.edited(ADA, checks(TO_DO, 3, false));
     assert_eq!(open.done().as_deref(), Some("1 of 2 done"));
+}
+
+#[test]
+fn what_just_happened_plays_no_second_time_as_the_window_gains_or_loses_the_lane() {
+    let mut open = open();
+    open.edited(ADA, types(WORDS));
+    open.commented(TO_DO, 1, ADA);
+    assert!(open.shows("pages-lit-1") && open.shows("pages-said-1"));
+    for width in [700., 1800.] {
+        open.cx.simulate_resize(width, 1000.);
+        open.cx.run_until_parked();
+        assert!(!open.shows("pages-lit-1"), "{width}");
+        assert!(!open.shows("pages-said-1"), "{width}");
+    }
+    open.edited(ADA, types(DONE));
+    assert!(open.shows("pages-lit-2"), "what happens next is told");
 }
 
 #[test]

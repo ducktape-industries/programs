@@ -85,13 +85,16 @@ pub(crate) fn task<R: 'static>(future: impl Future<Output = R> + 'static) -> (Ta
 pub(crate) fn ready(tasks: &[Running]) -> bool {
     tasks.iter().any(|task| task.woken.0.load(Ordering::SeqCst))
 }
+pub(crate) fn due(tasks: &[Running]) -> bool {
+    (tasks.iter()).any(|task| !task.woke_itself && task.woken.0.load(Ordering::SeqCst))
+}
 pub(crate) fn begin_tick(tasks: &mut [Running]) {
     for task in tasks {
         task.woke_itself = false;
     }
 }
 
-pub(crate) fn poll(tasks: &mut Vec<Running>) -> bool {
+pub(crate) fn poll(tasks: &mut Vec<Running>) {
     loop {
         let mut polled = false;
         let mut finished = false;
@@ -114,7 +117,7 @@ pub(crate) fn poll(tasks: &mut Vec<Running>) -> bool {
             tasks.retain(|task| !task.done);
         }
         if !polled {
-            return ready(tasks);
+            return;
         }
     }
 }

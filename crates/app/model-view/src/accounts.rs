@@ -1,6 +1,6 @@
-//! The model accounts model holds on chain, each provider's in the order model asks them, as model's
-//! Status tells them, and the form that adds one by the ways model's Ways lists: what the person
-//! gives, sealed to the chosen node, made into an account on model's sign-in lane, sent as Register.
+//! What the network holds of model (`Served`): its accounts, each provider's in the order model asks
+//! them, the nodes that run it and the ways it offers; and the form that adds an account (`Adding`):
+//! what the person gives, sealed to the chosen node, made into an account on model's sign-in lane.
 use std::collections::BTreeMap;
 
 use halo_contract as halo;
@@ -8,11 +8,11 @@ use hosting_view::Door;
 use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, Opening, SEALING};
 use serde::{Deserialize, Serialize};
 use view::host::all_pages;
-use view::methods::{CallLane, CatchAsk, HaloAt, HostRandom, LaneCall, LinkCatch, Submit};
+use view::methods::{CallLane, CatchAsk, HaloAt, HostRandom, LaneCall, LinkCatch};
 use view::prelude::*;
 
 use crate::words::Told;
-use crate::{Models, applied, page};
+use crate::{Models, Picking, page};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Chosen {
@@ -68,102 +68,23 @@ pub(crate) struct ModelNodes {
     pub ways: Vec<Offered>,
 }
 
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct AccountsDraft {
-    pub chosen: Chosen,
-    pub node: Option<Vec<u8>>,
-    pub label: TextField,
-    #[serde(skip)]
-    pub key: TextField,
-    #[serde(skip)]
-    pub pasted: TextField,
-    pub shown: bool,
-    pub again: Option<To>,
-    pub problem: Option<String>,
-    #[serde(skip)]
-    pub login: Option<Login>,
-    #[serde(skip)]
+/// What the network holds, as the page and the form that adds to it both read it.
+#[derive(Default)]
+pub(crate) struct Served {
     pub held: Reread<Held>,
-    #[serde(skip)]
     pub model_nodes: Reread<ModelNodes>,
-    #[serde(skip)]
     pub here: Reread<Door>,
-    #[serde(skip)]
-    pub sending: Option<Task<()>>,
-    #[serde(skip)]
-    pub catching: Option<Task<()>>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Press {
-    Toggle,
-    Provider(usize),
-    Way(usize),
-    Node(usize),
-    Add,
-    Again(model_contract::Account),
-    Open,
-    Finish,
-    Returned(Result<String, String>),
-    Remove(String, String),
-    Rename(model_contract::Registered, String),
-    Move(String, String, u64),
-    Done(Result<Option<Login>, String>),
-}
-
-#[derive(Debug, PartialEq)]
-pub(crate) enum Step {
-    Begin {
-        chosen: Chosen,
-        to: To,
-    },
-    Make {
-        given: Given,
-        to: To,
-        label: Option<String>,
-    },
-    Op(model_contract::Op),
-}
-
-#[derive(Debug, PartialEq)]
-pub(crate) enum Then {
-    Stay,
-    Send(Box<Step>),
-    Open(String),
-    Catch(CatchAsk),
-    Reread,
-}
-
-impl AccountsDraft {
-    fn named(&self, chosen: &Chosen, me: u64) -> String {
-        let stem = format!("{}-{me}-", chosen.way);
-        let held = self
-            .held
-            .ready()
-            .map_or(&[][..], |held| held.accounts.as_slice());
-        let taken = |n: &usize| {
-            held.iter()
-                .any(|row| row.account.name == format!("{stem}{n}"))
-        };
-        let free = (1..).find(|n| !taken(n)).unwrap_or(1);
-        format!("{stem}{free}")
+impl Served {
+    pub(crate) fn accounts(&self) -> &[Told] {
+        let held = self.held.ready();
+        held.map_or(&[][..], |held| held.accounts.as_slice())
     }
 
     pub(crate) fn ways(&self) -> &[Offered] {
-        self.model_nodes
-            .ready()
-            .map_or(&[][..], |placed| placed.ways.as_slice())
-    }
-
-    pub(crate) fn offered(&self) -> Option<&Offered> {
-        let ways = self.ways();
-        let (provider, way) = (&self.chosen.provider, &self.chosen.way);
-        let chosen = ways
-            .iter()
-            .find(|offered| &offered.provider == provider && &offered.way == way);
-        let same = || ways.iter().find(|offered| &offered.provider == provider);
-        chosen.or_else(same).or_else(|| ways.first())
+        let placed = self.model_nodes.ready();
+        placed.map_or(&[][..], |placed| placed.ways.as_slice())
     }
 
     pub(crate) fn providers(&self) -> Vec<&Offered> {
@@ -179,23 +100,6 @@ impl AccountsDraft {
         providers
     }
 
-    pub(crate) fn provider_ways(&self) -> Vec<&Offered> {
-        let Some(chosen) = self.offered() else {
-            return Vec::new();
-        };
-        let ways = self.ways().iter();
-        ways.filter(|offered| offered.provider == chosen.provider)
-            .collect()
-    }
-
-    fn again_of(&self, account: &model_contract::Account) -> Option<Chosen> {
-        let ways = self.ways().iter();
-        let plan = ways
-            .filter(|offered| offered.provider == account.provider)
-            .find(|offered| offered.plan)?;
-        Some(Chosen::of(plan))
-    }
-
     pub(crate) fn here(&self) -> Option<&[u8]> {
         self.here.ready().and_then(Door::halo)
     }
@@ -206,35 +110,150 @@ impl AccountsDraft {
         ordered(nodes.unwrap_or_default(), self.here())
     }
 
-    pub(crate) fn chosen_node(&self) -> Option<Vec<u8>> {
-        let nodes = self.nodes();
-        let kept = self.node.clone().filter(|node| nodes.contains(node));
-        kept.or_else(|| nodes.first().cloned())
-    }
-
     fn model_program(&self) -> String {
-        self.model_nodes
-            .ready()
+        let placed = self.model_nodes.ready();
+        placed
             .and_then(|placed| placed.runs_as.clone())
             .unwrap_or_default()
     }
 
     fn catches(&self) -> bool {
-        self.model_nodes
-            .ready()
-            .is_some_and(|placed| placed.catches)
+        let placed = self.model_nodes.ready();
+        placed.is_some_and(|placed| placed.catches)
     }
 
-    fn chosen_to_add(&self) -> Result<(Vec<u8>, String), String> {
-        match &*self.model_nodes {
+    fn free_name(&self, chosen: &Chosen, me: u64) -> String {
+        let stem = format!("{}-{me}-", chosen.way);
+        let taken = |n: &usize| {
+            let mut held = self.accounts().iter();
+            held.any(|row| row.account.name == format!("{stem}{n}"))
+        };
+        let free = (1..).find(|n| !taken(n)).unwrap_or(1);
+        format!("{stem}{free}")
+    }
+}
+
+/// The form that adds an account or signs one in again. It holds what it asks for, so closing it
+/// ends that.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Adding {
+    pub chosen: Chosen,
+    pub node: Option<Vec<u8>>,
+    pub label: TextField,
+    #[serde(skip)]
+    pub key: TextField,
+    #[serde(skip)]
+    pub pasted: TextField,
+    pub again: Option<To>,
+    #[serde(skip)]
+    pub login: Option<Login>,
+    #[serde(skip)]
+    pub catching: Option<Task<()>>,
+    #[serde(skip)]
+    pub picking: Option<Picking>,
+    #[serde(skip)]
+    pub search: TextField,
+    #[serde(skip)]
+    pub choices: UniformListScrollHandle,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Press {
+    Provider(usize),
+    Way(usize),
+    Node(usize),
+    Add,
+    Open,
+    Finish,
+    Returned(Result<String, String>),
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum Step {
+    Begin {
+        chosen: Chosen,
+        to: To,
+    },
+    Make {
+        given: Given,
+        to: To,
+        label: Option<String>,
+    },
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum Then {
+    Stay,
+    Ask(Box<Step>),
+    Open(String),
+    Catch(CatchAsk),
+}
+
+/// What a step came to: the sign-in begun, or the write that adds the account made.
+pub(crate) enum Stepped {
+    Begun(Box<Login>),
+    Made(model_contract::Op),
+}
+
+impl Adding {
+    pub(crate) fn again(
+        account: model_contract::Account,
+        served: &Served,
+    ) -> Result<Adding, String> {
+        let mut ways = served.ways().iter();
+        let plan = ways.find(|offered| offered.provider == account.provider && offered.plan);
+        let plan = plan.ok_or_else(|| format!("{} offers no sign-in.", account.provider))?;
+        let chosen = Chosen::of(plan);
+        let to = To {
+            provider: account.provider,
+            name: account.name,
+            node: account.node.clone(),
+            program: served.model_program(),
+        };
+        Ok(Adding {
+            chosen,
+            node: Some(account.node),
+            again: Some(to),
+            ..Adding::default()
+        })
+    }
+
+    pub(crate) fn offered<'a>(&self, served: &'a Served) -> Option<&'a Offered> {
+        let ways = served.ways();
+        let (provider, way) = (&self.chosen.provider, &self.chosen.way);
+        let chosen = ways
+            .iter()
+            .find(|offered| &offered.provider == provider && &offered.way == way);
+        let same = || ways.iter().find(|offered| &offered.provider == provider);
+        chosen.or_else(same).or_else(|| ways.first())
+    }
+
+    pub(crate) fn provider_ways<'a>(&self, served: &'a Served) -> Vec<&'a Offered> {
+        let Some(chosen) = self.offered(served) else {
+            return Vec::new();
+        };
+        let ways = served.ways().iter();
+        ways.filter(|offered| offered.provider == chosen.provider)
+            .collect()
+    }
+
+    pub(crate) fn chosen_node(&self, served: &Served) -> Option<Vec<u8>> {
+        let nodes = served.nodes();
+        let kept = self.node.clone().filter(|node| nodes.contains(node));
+        kept.or_else(|| nodes.first().cloned())
+    }
+
+    fn chosen_to_add(&self, served: &Served) -> Result<(Vec<u8>, String), String> {
+        match &*served.model_nodes {
             Loadable::Idle | Loadable::Loading(_) => {
                 Err("Still reading which nodes run model.".into())
             }
             Loadable::Failed(refusal) => Err(design::sentence(refusal)),
             Loadable::Ready(_) | Loadable::Reloading(..) => {
                 let none = "No node runs model yet, so no account can be added.";
-                let node = self.chosen_node().ok_or_else(|| none.to_owned())?;
-                Ok((node, self.model_program()))
+                let node = self.chosen_node(served).ok_or_else(|| none.to_owned())?;
+                Ok((node, served.model_program()))
             }
         }
     }
@@ -246,38 +265,52 @@ impl AccountsDraft {
         }
     }
 
-    fn reset(&mut self, draft: AccountsDraft) {
-        let held = std::mem::take(&mut self.held);
-        let model_nodes = std::mem::take(&mut self.model_nodes);
-        let here = std::mem::take(&mut self.here);
-        *self = AccountsDraft {
-            held,
-            model_nodes,
-            here,
-            ..draft
+    fn choose(&mut self, chosen: Chosen, node: Option<Vec<u8>>, served: &Served) {
+        let shown = |form: &Adding| {
+            (
+                form.offered(served).map(Chosen::of),
+                form.chosen_node(served),
+            )
         };
-    }
-
-    fn choose(&mut self, chosen: Chosen, node: Option<Vec<u8>>) {
-        let shown = (self.offered().map(Chosen::of), self.chosen_node());
+        let was = shown(self);
         self.chosen = chosen;
         self.node = node;
-        if shown != (self.offered().map(Chosen::of), self.chosen_node()) {
+        if was != shown(self) {
             self.login = None;
             self.catching = None;
             self.pasted = TextField::default();
         }
     }
 
-    fn begin(&mut self, offered: &Offered, to: To) -> Then {
+    fn add(&self, served: &Served, me: Option<u64>) -> Result<Then, String> {
+        let (node, program) = self.chosen_to_add(served)?;
+        let label = self.given_label();
+        if label.as_ref().is_some_and(String::is_empty) {
+            return Err("Give the account a name.".into());
+        }
+        let none = "Model offers no way to add an account.";
+        let offered = self.offered(served).ok_or_else(|| none.to_owned())?;
         let chosen = Chosen::of(offered);
+        let to = match (&self.again, me) {
+            (Some(again), _) => To {
+                node,
+                program,
+                ..again.clone()
+            },
+            (None, Some(me)) => To {
+                provider: chosen.provider.clone(),
+                name: served.free_name(&chosen, me),
+                node,
+                program,
+            },
+            (None, None) => return Err("Sign in to add a model account.".into()),
+        };
         if offered.plan {
-            return Then::Send(Box::new(Step::Begin { chosen, to }));
+            return Ok(Then::Ask(Box::new(Step::Begin { chosen, to })));
         }
         let key = self.key.text().trim().to_owned();
         if key.is_empty() {
-            self.problem = Some("Paste the API key.".into());
-            return Then::Stay;
+            return Err("Paste the API key.".into());
         }
         let given = Given::Key {
             provider: chosen.provider,
@@ -285,191 +318,75 @@ impl AccountsDraft {
             name: to.name.clone(),
             key,
         };
-        let label = self.given_label();
-        Then::Send(Box::new(Step::Make { given, to, label }))
+        Ok(Then::Ask(Box::new(Step::Make { given, to, label })))
     }
 
-    fn finish(&mut self, returned: &str) -> Then {
-        let Some(login) = self.login.clone() else {
+    fn open(&self, served: &Served) -> Then {
+        let Some(login) = &self.login else {
             return Then::Stay;
         };
-        match login.given(returned) {
-            Ok(given) => {
-                self.catching = None;
-                let label = self.given_label();
-                Then::Send(Box::new(Step::Make {
-                    given,
-                    to: login.to,
-                    label,
-                }))
-            }
-            Err(problem) => {
-                self.problem = Some(problem);
-                Then::Stay
-            }
+        let Opening { url, back } = login.opening.clone();
+        match !back.is_empty() && served.catches() {
+            true => Then::Catch(CatchAsk { url, back }),
+            false => Then::Open(url),
         }
     }
 
-    pub fn press(&mut self, press: Press, me: Option<u64>) -> Then {
-        let busy = self.sending.is_some();
-        if busy && !matches!(press, Press::Done(_) | Press::Returned(_)) {
-            return Then::Stay;
-        }
-        self.problem = None;
+    fn finish(&mut self, returned: &str) -> Result<Then, String> {
+        let Some(login) = &self.login else {
+            return Ok(Then::Stay);
+        };
+        let given = login.given(returned)?;
+        let to = login.to.clone();
+        self.catching = None;
+        let label = self.given_label();
+        Ok(Then::Ask(Box::new(Step::Make { given, to, label })))
+    }
+
+    pub(crate) fn press(
+        &mut self,
+        press: Press,
+        served: &Served,
+        me: Option<u64>,
+    ) -> Result<Then, String> {
         match press {
-            Press::Toggle => {
-                let shown = !self.shown;
-                self.reset(AccountsDraft {
-                    shown,
-                    ..AccountsDraft::default()
-                });
-                Then::Stay
-            }
             Press::Provider(place) => {
-                let Some(offered) = self
-                    .providers()
-                    .get(place)
-                    .map(|offered| Chosen::of(offered))
-                else {
-                    return Then::Stay;
+                let providers = served.providers();
+                let Some(offered) = providers.get(place) else {
+                    return Ok(Then::Stay);
                 };
-                let kept = self.offered().map(Chosen::of);
-                let chosen = match kept {
-                    Some(kept) if kept.provider == offered.provider => kept,
-                    _ => offered,
-                };
-                self.choose(chosen, self.node.clone());
-                Then::Stay
+                let picked = Chosen::of(offered);
+                let kept = self.offered(served).map(Chosen::of);
+                let kept = kept.filter(|kept| kept.provider == picked.provider);
+                self.choose(kept.unwrap_or(picked), self.node.clone(), served);
             }
             Press::Way(place) => {
-                let ways = self.provider_ways();
-                let Some(way) = ways.get(place).map(|offered| Chosen::of(offered)) else {
-                    return Then::Stay;
+                let ways = self.provider_ways(served);
+                let Some(offered) = ways.get(place) else {
+                    return Ok(Then::Stay);
                 };
-                self.choose(way, self.node.clone());
-                Then::Stay
+                self.choose(Chosen::of(offered), self.node.clone(), served);
             }
             Press::Node(place) => {
-                let node = self.nodes().get(place).cloned();
-                self.choose(self.chosen.clone(), node);
-                Then::Stay
+                let node = served.nodes().get(place).cloned();
+                self.choose(self.chosen.clone(), node, served);
             }
-            Press::Add => {
-                let (node, program) = match self.chosen_to_add() {
-                    Ok(recipient) => recipient,
-                    Err(problem) => {
-                        self.problem = Some(problem);
-                        return Then::Stay;
-                    }
-                };
-                if self.given_label().is_some_and(|label| label.is_empty()) {
-                    self.problem = Some("Give the account a name.".into());
-                    return Then::Stay;
-                }
-                let Some(offered) = self.offered().cloned() else {
-                    self.problem = Some("Model offers no way to add an account.".into());
-                    return Then::Stay;
-                };
-                let chosen = Chosen::of(&offered);
-                let to = match (&self.again, me) {
-                    (Some(again), _) => To {
-                        node,
-                        program,
-                        ..again.clone()
-                    },
-                    (None, Some(me)) => To {
-                        provider: chosen.provider.clone(),
-                        name: self.named(&chosen, me),
-                        node,
-                        program,
-                    },
-                    (None, None) => {
-                        self.problem = Some("Sign in to add a model account.".into());
-                        return Then::Stay;
-                    }
-                };
-                self.begin(&offered, to)
-            }
-            Press::Again(account) => {
-                if me.is_none() {
-                    self.problem = Some("Sign in to sign this account in again.".into());
-                    return Then::Stay;
-                }
-                let Some(chosen) = self.again_of(&account) else {
-                    self.problem = Some(format!("{} offers no sign-in.", account.provider));
-                    return Then::Stay;
-                };
-                let to = To {
-                    provider: account.provider,
-                    name: account.name,
-                    node: account.node.clone(),
-                    program: self.model_program(),
-                };
-                self.reset(AccountsDraft {
-                    chosen,
-                    node: Some(account.node),
-                    shown: true,
-                    again: Some(to),
-                    ..AccountsDraft::default()
-                });
-                Then::Stay
-            }
-            Press::Open => {
-                let Some(login) = &self.login else {
-                    return Then::Stay;
-                };
-                let Opening { url, back } = login.opening.clone();
-                match !back.is_empty() && self.catches() {
-                    true => Then::Catch(CatchAsk { url, back }),
-                    false => Then::Open(url),
-                }
-            }
+            Press::Add => return self.add(served, me),
+            Press::Open => return Ok(self.open(served)),
             Press::Finish => {
                 let pasted = self.pasted.text().trim().to_owned();
                 if pasted.is_empty() {
-                    self.problem = Some("Paste the code the sign-in page showed.".into());
-                    return Then::Stay;
+                    return Err("Paste the code the sign-in page showed.".into());
                 }
-                self.finish(&pasted)
+                return self.finish(&pasted);
             }
-            Press::Returned(Ok(returned)) if !busy => self.finish(&returned),
-            Press::Returned(Ok(_)) => Then::Stay,
+            Press::Returned(Ok(returned)) => return self.finish(&returned),
             Press::Returned(Err(problem)) => {
                 self.catching = None;
-                self.problem = Some(problem);
-                Then::Stay
-            }
-            Press::Remove(provider, name) => {
-                Then::Send(Box::new(Step::Op(model_contract::Op::Remove {
-                    provider,
-                    name,
-                })))
-            }
-            Press::Rename(account, label) => {
-                Then::Send(Box::new(Step::Op(model_contract::Op::Label {
-                    account,
-                    label,
-                })))
-            }
-            Press::Move(provider, name, at) => {
-                let order = model_contract::Op::Order { provider, name, at };
-                Then::Send(Box::new(Step::Op(order)))
-            }
-            Press::Done(Ok(Some(login))) => {
-                self.sending = None;
-                self.login = Some(login);
-                Then::Stay
-            }
-            Press::Done(Ok(None)) => {
-                self.reset(AccountsDraft::default());
-                Then::Reread
-            }
-            Press::Done(Err(problem)) => {
-                self.sending = None;
-                self.problem = Some(problem);
-                Then::Stay
+                return Err(problem);
             }
         }
+        Ok(Then::Stay)
     }
 }
 
@@ -600,12 +517,8 @@ async fn unreached(
     Ok(named.collect())
 }
 
-fn said(error: Error) -> String {
+pub(crate) fn said(error: Error) -> String {
     design::sentence(&error)
-}
-
-async fn submitted(host: &Host, op: model_contract::Op) -> Result<(), String> {
-    applied(host.ask::<Submit<model_contract::Contract>>(op).await).map(drop)
 }
 
 async fn begun(host: &Host, chosen: Chosen, to: To) -> Result<Login, String> {
@@ -650,33 +563,33 @@ async fn made(
     }
 }
 
-pub(crate) async fn sent(host: Host, step: Box<Step>) -> Result<Option<Login>, String> {
-    match *step {
-        Step::Op(op) => submitted(&host, op).await.map(|()| None),
-        Step::Begin { chosen, to } => begun(&host, chosen, to).await.map(Some),
-        Step::Make { given, to, label } => {
-            let (base, kind, sealed) = made(&host, &given, &to).await?;
-            let (node, name) = (to.node, to.name);
-            let op = match label {
-                Some(label) => model_contract::Op::Register {
-                    node,
-                    name,
-                    base,
-                    kind,
-                    sealed,
-                    label,
-                },
-                None => model_contract::Op::Add {
-                    node,
-                    name,
-                    base,
-                    kind,
-                    sealed,
-                },
-            };
-            submitted(&host, op).await.map(|()| None)
+pub(crate) async fn stepped(host: Host, step: Step) -> Result<Stepped, String> {
+    let (given, to, label) = match step {
+        Step::Begin { chosen, to } => {
+            let login = begun(&host, chosen, to).await?;
+            return Ok(Stepped::Begun(Box::new(login)));
         }
-    }
+        Step::Make { given, to, label } => (given, to, label),
+    };
+    let (base, kind, sealed) = made(&host, &given, &to).await?;
+    let (node, name) = (to.node, to.name);
+    Ok(Stepped::Made(match label {
+        Some(label) => model_contract::Op::Register {
+            node,
+            name,
+            base,
+            kind,
+            sealed,
+            label,
+        },
+        None => model_contract::Op::Add {
+            node,
+            name,
+            base,
+            kind,
+            sealed,
+        },
+    }))
 }
 
 impl Models {
@@ -688,7 +601,7 @@ impl Models {
     fn read_model_nodes(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
-            |view| &mut view.accounts.model_nodes,
+            |view| &mut view.served.model_nodes,
             |_, reading| model_nodes(reading.host()),
             Self::read_model_nodes,
         );
@@ -698,7 +611,7 @@ impl Models {
     fn read_here(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
-            |view| &mut view.accounts.here,
+            |view| &mut view.served.here,
             |_, reading| hosting_view::door(reading.host(), HaloAt::Node),
             Self::read_here,
         );
@@ -707,43 +620,10 @@ impl Models {
     pub(crate) fn read_held(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
-            |view| &mut view.accounts.held,
+            |view| &mut view.served.held,
             |view, cx| held(cx.host(), view.me),
             Self::read_held,
         );
-    }
-
-    pub(crate) fn press_account(&mut self, press: Press, cx: &mut Context<Self>) {
-        let then = self.accounts.press(press, self.me);
-        if !self.accounts.shown {
-            self.picking = None;
-        }
-        match then {
-            Then::Stay => {}
-            Then::Open(url) => cx.host().open_link(&url),
-            Then::Catch(ask) => {
-                let caught = cx.host().ask::<LinkCatch>(ask);
-                let task = cx.land(caught, |view, caught, cx| {
-                    view.press_account(Press::Returned(caught.map_err(said)), cx)
-                });
-                self.accounts.catching = Some(task);
-            }
-            Then::Reread => {
-                self.renaming = None;
-                self.removing = None;
-                self.read_held(cx);
-            }
-            Then::Send(step) => {
-                let host = cx.host();
-                let sending = async move { Ok::<_, Error>(sent(host, step).await) };
-                let task = cx.land(sending, |view, done, cx| {
-                    let done = done.map_err(said).and_then(|done| done);
-                    view.press_account(Press::Done(done), cx)
-                });
-                self.accounts.sending = Some(task);
-            }
-        }
-        cx.notify();
     }
 }
 

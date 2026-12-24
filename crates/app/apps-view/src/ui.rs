@@ -14,6 +14,7 @@ mod detail;
 mod following;
 mod list;
 mod released;
+mod unread;
 mod update;
 mod words;
 
@@ -68,11 +69,15 @@ fn back(cx: &mut Context<Apps>) -> impl Fn(&ClickEvent, &mut Window, &mut App) +
 fn shown(on: On, touch: bool, cx: &mut Context<Apps>) -> AnyElement {
     let page = || design::page("apps-page", "Apps", Nav::Child, on.ladder, on.theme);
     let Some(app) = on.view.app() else {
+        let unread = unread::parts(on, cx);
+        if !unread.is_empty() {
+            return page().children(unread).into_any_element();
+        }
         let empty = design::empty_state(
             "apps-empty",
             "package",
             "No catalog here",
-            "The node this app is connected to offers no apps.",
+            words::OFFERS_NOTHING,
             on.ladder,
             on.theme,
         );
@@ -89,10 +94,12 @@ fn shown(on: On, touch: bool, cx: &mut Context<Apps>) -> AnyElement {
         };
         return page.child(detail::pane(on, &app, cx)).into_any_element();
     }
-    let caption = words::caption(on);
+    let page = match words::caption(on) {
+        Some(caption) => page().caption(caption),
+        None => page(),
+    };
     if touch {
-        return page()
-            .caption(caption)
+        return page
             .child(list::side(on, None, cx).flex_1())
             .into_any_element();
     }
@@ -107,17 +114,17 @@ fn shown(on: On, touch: bool, cx: &mut Context<Apps>) -> AnyElement {
         .min_h(px(0.))
         .child(side)
         .child(detail::pane(on, &app, cx));
-    page().caption(caption).child(body).into_any_element()
+    page.child(body).into_any_element()
 }
 
-fn unread(view: &Apps, ladder: &Ladder, theme: &Theme, cx: &mut Context<Apps>) -> AnyElement {
+fn unlisted(view: &Apps, ladder: &Ladder, theme: &Theme, cx: &mut Context<Apps>) -> AnyElement {
     let page = design::page("apps-page", "Apps", Nav::Child, ladder, theme);
-    let Loadable::Failed(refusal) = &*view.shelf else {
+    let Loadable::Failed(refusal) = &*view.roster else {
         let reading = design::waiting("apps-reading", "Reading", theme);
         let reading = div().p(design::space::BLOCK).child(reading);
         return page.child(reading).into_any_element();
     };
-    let retry = cx.listener(|view: &mut Apps, _: &ClickEvent, _, cx| view.reread(cx));
+    let retry = cx.listener(|view: &mut Apps, _: &ClickEvent, _, cx| view.read_again(cx));
     let words = design::sentence(refusal);
     page.child(design::refused("apps", words, ladder, theme, retry))
         .into_any_element()
@@ -128,20 +135,20 @@ impl Render for Apps {
         let theme = *cx.global::<Theme>();
         let touch = window.touch();
         let ladder = &design::ladder(touch);
-        let shelf = self.shelf.ready().cloned();
-        let page = match &shelf {
+        let view = &*self;
+        let page = match &view.shelf {
             Some(shelf) => {
                 let on = On {
-                    view: self,
+                    view,
                     shelf,
                     ladder,
                     theme: &theme,
                 };
                 shown(on, touch, cx)
             }
-            None => unread(self, ladder, &theme, cx),
+            None => unlisted(view, ladder, &theme, cx),
         };
-        let deeper = touch && shelf.is_some() && self.opened;
+        let deeper = touch && view.shelf.is_some() && view.opened;
         div()
             .id("apps")
             .size_full()

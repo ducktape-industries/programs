@@ -52,7 +52,7 @@ impl Sidebar {
         }
         cx.follow::<WatchSlotChoices>((), |view, choices, cx| match choices {
             Ok(choices) => {
-                view.choices = Some(choices);
+                view.slot.choices = Some(choices);
                 view.settle_choices(cx);
             }
             Err(refused) => cx.log_refused("what the person chose about the app", &refused),
@@ -61,7 +61,8 @@ impl Sidebar {
     }
 
     pub(super) fn settle_choices(&mut self, cx: &mut Context<Self>) {
-        let Some(here) = self.choices.as_ref().filter(|_| self.shared.settled()) else {
+        let is_this_readers = self.desk_ready() & self.shared.settled();
+        let Some(here) = self.slot.choices.as_ref().filter(|_| is_this_readers) else {
             return;
         };
         let kept = kept(&self.shared);

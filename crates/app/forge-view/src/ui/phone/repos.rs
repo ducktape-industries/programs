@@ -12,7 +12,7 @@ use view::{Div, Stateful};
 
 use super::parts::{self, Row};
 use crate::id;
-use crate::state::{Filter, NewRepo};
+use crate::state::{Filter, NewRepo, Scope};
 use crate::sync::repos_query;
 use crate::words;
 use crate::{Forge, Stage};
@@ -44,7 +44,7 @@ pub(super) fn render(
         .flex()
         .flex_col()
         .child(filter(forge, ladder, theme))
-        .children(parts::pending(forge, "repos", cx, ladder, theme))
+        .children(parts::pending(forge, &Scope::Repos, cx, ladder, theme))
         .children(judgment(forge, cx, ladder, theme))
         .children(repositories(forge, cx, ladder, theme));
     page.children(parts::notices(forge, ladder, theme))
@@ -159,7 +159,7 @@ fn repositories(
     let shown: Vec<&RepoCard> = shown
         .filter(|card| card.name.to_lowercase().contains(&needle))
         .collect();
-    let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.read_on(&repos_query(), cx));
+    let press = cx.listener(|forge, _: &ClickEvent, _, _| forge.read_on(&repos_query()));
     let more = cards.goes_on().then(|| {
         parts::more(
             "forge-repos-more",
@@ -290,7 +290,7 @@ pub(super) fn new_repository(
         .child(name_field(form, sending, cx, ladder, theme))
         .child(format_choice(form, cx, ladder, theme))
         .child(new_repository_actions(sending, cx, ladder, theme))
-        .children(parts::pending(forge, "repos", cx, ladder, theme));
+        .children(parts::pending(forge, &Scope::Repos, cx, ladder, theme));
     let form = div()
         .id(id("forge-new-repo-form"))
         .size_full()

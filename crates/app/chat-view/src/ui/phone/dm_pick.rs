@@ -78,7 +78,7 @@ fn choices_list(
         .flex()
         .flex_col()
         .children(choices.iter().map(|choice| {
-            let wearer = chat.faces().by(&choice.peer, cx);
+            let wearer = chat.faces().by(&choice.peer);
             choice_row(choice, wearer, cx, theme, ladder)
         }))
         .children(crate::ui::dialogs::more_people(chat, cx, theme, ladder))

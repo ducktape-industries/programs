@@ -1,6 +1,8 @@
 //! An agent's front matter, edited where its setup shows: every press goes to `Agents::press_setup`,
 //! `SetupDraft::press` says what follows, and a save reads the file at the snapshot harness read,
 //! rewrites its front matter alone (`with_front`) and commits over that snapshot.
+use std::rc::Rc;
+
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::prelude::*;
@@ -9,6 +11,7 @@ use chat_contract::RoomName;
 use harness_contract::{AgentSetup, BlobId, Config, Configured, ServerTool, Thinking};
 
 use crate::create::{base_of, write_file};
+use crate::sends::{self, Sent};
 use crate::ui::model_pick::Picked;
 use crate::{Agents, read};
 
@@ -33,7 +36,7 @@ pub(crate) struct SetupDraft {
     pub compact_at: TextField,
     pub problem: Option<String>,
     #[serde(skip)]
-    pub sending: Option<Task<()>>,
+    pub sending: Option<Rc<Sent>>,
 }
 
 /// The rooms chat finds by what the finder holds.
@@ -50,7 +53,6 @@ pub(crate) enum Press {
     Tool(ServerTool),
     Listen(String),
     Save,
-    Sent(Option<String>),
 }
 
 pub(crate) enum Then {
@@ -58,12 +60,11 @@ pub(crate) enum Then {
     Opened,
     Asks,
     Write(Config, String),
-    Done,
 }
 
 impl SetupDraft {
     pub fn press(&mut self, press: Press) -> Then {
-        if self.sending.is_some() && !matches!(press, Press::Sent(_)) {
+        if self.sending.is_some() {
             return Then::Stay;
         }
         match press {
@@ -88,14 +89,6 @@ impl SetupDraft {
                 (Ok(_), None) => self.problem = Some(PICK_PROVIDER.into()),
                 (Err(problem), _) => self.problem = Some(problem),
             },
-            Press::Sent(None) => {
-                *self = SetupDraft::default();
-                return Then::Done;
-            }
-            Press::Sent(Some(problem)) => {
-                self.sending = None;
-                self.problem = Some(problem);
-            }
         }
         Then::Stay
     }
@@ -187,19 +180,18 @@ impl Agents {
     pub(crate) fn press_setup(&mut self, press: Press, cx: &mut Context<Self>) {
         match self.setup_draft.press(press) {
             Then::Stay => {}
-            Then::Opened => {
-                self.listing = None;
-                self.read_pick(cx);
-            }
-            Then::Asks => self.pick_provider(cx),
+            Then::Opened | Then::Asks => self.pick_provider(cx),
             Then::Write(config, provider) => {
                 let draft = &self.setup_draft;
                 let (path, at) = (draft.path.clone(), draft.snapshot);
                 let agent = draft.agent.unwrap_or_default();
-                let message = format!(
-                    "Configure agent {} (account {agent})",
-                    self.agent_name(agent)
-                );
+                let name = self.agent_name(agent);
+                let message = format!("Configure agent {name} (account {agent})");
+                let sent = Rc::new(Sent {
+                    doing: format!("Saving the setup of {name}"),
+                    from: self.screen,
+                });
+                self.setup_draft.sending = Some(sent.clone());
                 let host = cx.host();
                 let writing = async move {
                     let file = read::file(&host, &path, at.map(BlobId::Sha256)).await?;
@@ -209,14 +201,37 @@ impl Agents {
                     })?;
                     write_file(&host, path, at, written.into_bytes(), message).await
                 };
-                let sent = async move { Ok::<_, Error>(writing.await) };
-                let task = cx.land(sent, |view, written, cx| {
-                    let written = written.unwrap_or_else(|refusal| Err(design::sentence(&refusal)));
-                    view.press_setup(Press::Sent(written.err()), cx)
-                });
-                self.setup_draft.sending = Some(task);
+                cx.hear(writing, move |view, written, cx| {
+                    view.setup_written(&sent, written, cx);
+                })
+                .detach();
             }
-            Then::Done => self.read_screen(cx),
+        }
+        cx.notify();
+    }
+
+    fn setup_written(
+        &mut self,
+        sent: &Rc<Sent>,
+        written: Result<(), String>,
+        cx: &mut Context<Self>,
+    ) {
+        let is_open = sends::ends(&mut self.setup_draft.sending, sent);
+        match written {
+            Ok(()) => {
+                if is_open {
+                    self.setup_draft = SetupDraft::default();
+                }
+                self.read_again(cx);
+            }
+            Err(problem) => {
+                if !is_open || self.screen != sent.from {
+                    self.notice = Some(sent.notice(&problem));
+                }
+                if is_open {
+                    self.setup_draft.problem = Some(problem);
+                }
+            }
         }
         cx.notify();
     }

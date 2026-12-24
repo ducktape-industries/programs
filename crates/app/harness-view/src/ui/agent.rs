@@ -1,62 +1,63 @@
 //! One agent: who it is and what it is doing, where to talk to it, its conversations, its setup
 //! folded (its front matter, read or edited in place, whom it answers, its file and who may change
-//! it), its prompt folded, what its turns used; its manager's edit, take back and conversations.
+//! it), its prompt folded, what its turns used. Its head, each tab and each conversation draw apart.
 use harness_contract::AgentSetup;
 use view::FontWeight;
 use view::design::Ladder;
 use view::design::{space, text};
 use view::prelude::*;
+use view::{Memo, Stateful};
 
 use super::create::input;
 use super::list::{ROW, pressable};
 use super::setup::editor;
 use super::{
-    BOUND_WORDS, agent_gone, back, bound_badge, caption, closed_badge, current_badge, fact, fold,
-    meter, no_node, opened, panel, sessions_more, sessions_toggle, state_badge, waiting,
+    BOUND_WORDS, agent_gone, agent_to_come, back, bound_badge, caption, closed_badge,
+    current_badge, fact, fold, meter, no_node, opened, panel, sessions_more, sessions_toggle,
+    state_badge,
 };
+use crate::detail::Session;
 use crate::policies::{CLAIM, CLAIM_HINT};
-use crate::read::{Detail, Roster};
+use crate::read::{Card, Detail};
 use crate::setup::Press;
 use crate::usage::Tab;
 use crate::words::{
-    PROBLEM_CAPTION, about, agent_sentence, ago, answers, compacts_words, context_short,
-    conversation_label, file_link, full, may_change, model_more, no_sessions, prompt, prompt_words,
-    quoted, reach, read_at, removes, renames, revokes, thinking_words, thread_words,
-    threshold_source, tools_words, upper_first, window_words,
+    PROBLEM_CAPTION, about, agent_sentence, answers, compacts_words, context_short, file_link,
+    full, may_change, model_more, no_sessions, prompt, prompt_words, reach, read_at, removes,
+    renames, revokes, thinking_words, threshold_source, tools_words, upper_first, window_words,
 };
-use crate::words::{configured_words, listen_words, runs_here, server_tools_words};
-use crate::{
-    AGENT_MENU, AgentMenu, Agents, Arm, Screen, State, agent_state, standing_toggle, thread_state,
-};
+use crate::words::{configured_words, listen_words, runs_here, server_tools_words, serving_of};
+use crate::{AGENT_MENU, AgentMenu, Agents, Arm, Screen, State, agent_state, standing_toggle};
 
 pub(super) fn render(
-    view: &Agents,
     agent: u64,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let back = back("agent-back", "Agents".into(), cx, theme, ladder);
-    let body = body(view, agent, cx, theme, ladder);
+    let page = page(agent, cx, theme, ladder);
     div()
         .flex()
         .flex_col()
         .gap(space::BLOCK)
         .child(div().flex().child(back))
-        .child(body)
+        .child(page)
         .into_any_element()
 }
 
-pub(super) fn body(
-    view: &Agents,
-    agent: u64,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    waiting("agent", &view.detail, cx, theme, ladder)
-        .or_else(|| waiting("agent-roster", &view.roster, cx, theme, ladder))
-        .unwrap_or_else(|| detail(view, agent, cx, theme, ladder))
+const PAGE: &str = "agent-page";
+const HEAD: &str = "agent-head";
+const SESSIONS: &str = "agent-sessions-listed";
+const SETUP: &str = "agent-setup";
+
+fn page(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    cx.part(PAGE, move |view, _, cx| {
+        let shown = agent_to_come(view, cx, &theme, &ladder)
+            .unwrap_or_else(|| detail(view, agent, cx, &theme, &ladder));
+        div().id(PAGE).flex().flex_col().child(shown)
+    })
 }
 
 fn detail(
@@ -66,16 +67,98 @@ fn detail(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let (Some(detail), Some(roster)) = (view.detail.ready(), view.roster.ready()) else {
+    let read = view.detail();
+    let Some(detail) = read.data.ready() else {
         return div().into_any_element();
     };
-    let Some(setup) = detail.setup.clone() else {
+    let Some(setup) = detail.setup.as_ref() else {
         return agent_gone(agent, theme, ladder).into_any_element();
     };
+    let name = view.agent_name(agent);
+    let reached = setup.configured.reached();
+    let stopped = reached.and_then(|reached| {
+        let serving = serving_of(view, agent).unwrap_or_default();
+        no_node("agent-no-node", reached.provider, serving, theme)
+    });
+    let tab = view.usage().tab;
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::BLOCK)
+        .child(head(agent, cx, theme, ladder))
+        .children(removing(view, &name, agent, cx, theme, ladder))
+        .children(renaming(view, &name, agent, cx, theme, ladder))
+        .children(revoking(view, &name, agent, cx, theme, ladder))
+        .children(problem(setup, theme))
+        .children(stopped)
+        .child(crate::usage::tabs(
+            view,
+            detail.threads.len(),
+            cx,
+            theme,
+            ladder,
+        ))
+        .child(match tab {
+            Tab::Metrics => crate::usage::metrics(agent, cx, theme, ladder),
+            Tab::Conversations => sessions(cx, theme, ladder).into_any_element(),
+            Tab::Record => super::work::of_agent(agent, cx, theme, ladder),
+            Tab::Calls => crate::usage::calls(agent, cx, theme, ladder),
+            Tab::Setup => setup_tab(cx, theme, ladder).into_any_element(),
+        })
+        .into_any_element()
+}
+
+fn head(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    cx.part(HEAD, move |view, _, cx| {
+        let (read, roll) = (view.detail(), view.roll());
+        let roster = roll.roster.ready();
+        let card = roster.and_then(|roster| roster.card(agent));
+        let detail = read.data.ready();
+        let set_up = detail.and_then(|detail| Some((detail, detail.setup.as_ref()?)));
+        match set_up {
+            Some((detail, setup)) => who(view, setup, detail, card, cx, &theme, &ladder),
+            None => div().id(HEAD),
+        }
+    })
+}
+
+fn setup_tab(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    cx.part(SETUP, move |view, _, cx| {
+        let read = view.detail();
+        let detail = read.data.ready();
+        let set_up = detail.and_then(|detail| Some((detail, detail.setup.as_ref()?)));
+        let folds = set_up.map(|(detail, setup)| {
+            let setup_fold = setup_fold(view, setup, detail, cx, &theme, &ladder);
+            let prompt_fold = prompt_fold(view, setup, cx, &theme, &ladder);
+            [
+                setup_fold.into_any_element(),
+                prompt_fold.into_any_element(),
+            ]
+        });
+        div()
+            .id(SETUP)
+            .flex()
+            .flex_col()
+            .gap(space::BLOCK)
+            .children(folds.into_iter().flatten())
+    })
+}
+
+fn who(
+    view: &Agents,
+    setup: &AgentSetup,
+    detail: &Detail,
+    card: Option<&Card>,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<view::Div> {
+    let agent = setup.agent;
     let called = view.called();
     let name = called.name(agent);
     let manages = view.me == Some(setup.manager);
-    let card = roster.card(agent);
     let state = card.map_or(State::Idle, agent_state);
     let sentence = card.map(|card| upper_first(&agent_sentence(card, called, &view.waits)));
     let reach = reach(view, detail, agent);
@@ -94,13 +177,13 @@ fn detail(
             .kind(design::Kind::Outline)
         })
     };
-    let head = div()
-        .id("agent-head")
+    div()
+        .id(HEAD)
         .flex()
         .flex_wrap()
         .items_start()
         .gap(space::LG)
-        .child(design::face(view.faces().of(agent, cx), px(40.), theme))
+        .child(design::face(view.faces().of(agent), px(40.), theme))
         .child(
             div()
                 .flex_1()
@@ -118,7 +201,7 @@ fn detail(
                 )
                 .children(sentence.map(|sentence| div().id("agent-sentence").child(sentence)))
                 .child(caption(
-                    format!("agent · {}", about(&setup, detail, card, called)),
+                    format!("agent · {}", about(setup, detail, card, called)),
                     theme,
                 )),
         )
@@ -145,53 +228,7 @@ fn detail(
                         })
                         .child(more(view, agent, cx, theme, ladder))
                 }),
-        );
-    let window = setup
-        .configured
-        .reached()
-        .and_then(|reached| reached.window.tokens());
-    div()
-        .flex()
-        .flex_col()
-        .gap(space::BLOCK)
-        .child(head)
-        .children(removing(view, &name, agent, cx, theme, ladder))
-        .children(renaming(view, &name, agent, cx, theme, ladder))
-        .children(revoking(view, &name, agent, cx, theme, ladder))
-        .children(problem(&setup, theme))
-        .children(setup.configured.reached().and_then(|reached| {
-            no_node(
-                "agent-no-node",
-                reached.provider,
-                card.and_then(|card| card.serving).unwrap_or_default(),
-                theme,
-            )
-        }))
-        .child(crate::usage::tabs(
-            view,
-            detail.threads.len(),
-            cx,
-            theme,
-            ladder,
-        ))
-        .child(match view.usage.tab {
-            Tab::Metrics => crate::usage::metrics(view, agent, detail, roster, cx, theme, ladder),
-            Tab::Conversations => {
-                threads(view, detail, roster, window, cx, theme, ladder).into_any_element()
-            }
-            Tab::Record => super::work::of_agent(view, agent, cx, theme, ladder),
-            Tab::Calls => crate::usage::calls(view, agent, cx, theme, ladder),
-            Tab::Setup => div()
-                .flex()
-                .flex_col()
-                .gap(space::BLOCK)
-                .child(setup_fold(
-                    view, &setup, detail, roster, &name, cx, theme, ladder,
-                ))
-                .child(prompt_fold(view, &setup, cx, theme, ladder))
-                .into_any_element(),
-        })
-        .into_any_element()
+        )
 }
 
 fn problem(setup: &AgentSetup, theme: &Theme) -> Option<impl IntoElement + use<>> {
@@ -203,18 +240,16 @@ fn problem(setup: &AgentSetup, theme: &Theme) -> Option<impl IntoElement + use<>
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn setup_fold(
     view: &Agents,
     setup: &AgentSetup,
     detail: &Detail,
-    roster: &Roster,
-    name: &str,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let called = view.called();
+    let name = called.name(setup.agent);
     let manages = view.me == Some(setup.manager);
     let open = opened(view, "setup", manages);
     let label = div()
@@ -234,12 +269,13 @@ fn setup_fold(
     let muted = |words: String| div().text_color(theme.muted).child(words);
     let mut facts = div().flex().flex_wrap().gap_x(space::XL).gap_y(space::MD);
     if let Some((_, config)) = setup.configured.config() {
+        let serving = serving_of(view, setup.agent).unwrap_or_default();
         facts = facts.child(
             fact_of(
                 "Model",
                 div()
                     .child(config.model.clone())
-                    .children(model_more(setup, roster.card(setup.agent)).map(muted)),
+                    .children(model_more(setup, serving).map(muted)),
                 &theme,
             )
             .w(px(240.)),
@@ -267,7 +303,7 @@ fn setup_fold(
     facts =
         facts.child(fact("Configured", configured_words(&setup.configured), &theme).w(px(300.)));
     facts = facts
-        .child(fact("Tools", tools_words(detail, name), &theme).w(FACT))
+        .child(fact("Tools", tools_words(detail, &name), &theme).w(FACT))
         .child(fact("Answers", answers(&detail.ownership, called), &theme).w(FACT));
     let file = match file_link(&view.chain, &setup.path) {
         Some(link) => {
@@ -469,7 +505,7 @@ fn popup(
     ladder: &Ladder,
 ) -> Option<design::Menu> {
     let at = menu.at?;
-    let standing = view.detail.ready()?.setup.as_ref()?.standing;
+    let standing = view.detail().data.ready()?.setup.as_ref()?.standing;
     let agent = menu.agent;
     let acts = standing != identity_contract::Standing::Revoked;
     let mut items = Vec::new();
@@ -608,145 +644,132 @@ fn claim(
     )
 }
 
-fn threads(
-    view: &Agents,
-    detail: &Detail,
-    roster: &Roster,
-    window: Option<u64>,
+fn sessions(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    cx.part(SESSIONS, move |view, _, cx| {
+        let read = view.detail();
+        let sessions = read.sessions(view.called());
+        let listed = read
+            .data
+            .ready()
+            .map(|detail| listed(view, detail, sessions, cx, &theme, &ladder));
+        div().id(SESSIONS).flex().flex_col().children(listed)
+    })
+}
+
+fn session(row: Session, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    cx.memo(row.row_id(), row.clone(), move |_, _, cx| {
+        session_row(row, cx, &theme, &ladder)
+    })
+}
+
+fn session_row(
+    row: Session,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
-    let policy = crate::policies::conversations_row(view, cx, ladder, theme);
-    let claim = claim(view, detail, cx, theme, ladder);
-    let toggle = sessions_toggle(detail, cx, theme, ladder);
-    let more = sessions_more(detail, cx, theme, ladder);
-    let current = detail.setup.as_ref().and_then(|setup| setup.current);
-    let threshold = detail
-        .setup
-        .as_ref()
-        .and_then(|setup| setup.configured.compact_at());
-    let threads = view::keyed(&detail.threads, |(thread, _)| {
-        format!("thread-{}", thread.id)
-    });
-    let rows = threads.map(|(row_id, (thread, _))| {
-        let id = thread.id;
-        let kept = detail.models.get(&id).and_then(|row| {
-            let kept = row.kept.as_ref()?;
-            Some((row.window.tokens(), kept.compact_at))
-        });
-        let (window, threshold) = kept.unwrap_or((window, threshold));
-        let theme = *theme;
-        let state = match thread.closed {
-            true => closed_badge(format!("thread-{id}-state"), &theme, ladder),
-            false => state_badge(
-                format!("thread-{id}-state"),
-                thread_state(thread),
-                &theme,
-                ladder,
-            ),
-        };
-        let fill = match (
-            meter(thread.context, window, threshold, 96., &theme),
-            full(thread.context, window),
-        ) {
-            (Some(bar), Some(pct)) => div()
+    let id = row.id;
+    let named = |part: &str| SharedString::from(format!("thread-{id}-{part}"));
+    let state = match row.closed {
+        true => closed_badge(named("state"), theme, ladder),
+        false => state_badge(named("state"), row.state, theme, ladder),
+    };
+    let fill = match (
+        meter(row.context, row.window, row.threshold, 96., theme),
+        full(row.context, row.window),
+    ) {
+        (Some(bar), Some(pct)) => div()
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .child(bar)
+            .child(caption(format!("{pct}%"), theme))
+            .into_any_element(),
+        _ => caption(context_short(row.context, row.window), theme).into_any_element(),
+    };
+    let failing = super::failing_badge(
+        named("failing"),
+        row.failing.as_ref(),
+        row.closed,
+        theme,
+        ladder,
+    );
+    let model = row.model.clone();
+    let model = model.map(|model| caption(model, theme).id(named("model")).truncate());
+    let topic = row.topic.clone();
+    let topic = topic.map(|topic| caption(topic, theme).id(named("topic")).truncate());
+    let label = div()
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .when(!row.closed, |label| label.font_weight(FontWeight::MEDIUM))
+                .child(row.label.clone()),
+        )
+        .when(row.is_current, |label| {
+            label.child(current_badge(named("current"), theme, ladder))
+        })
+        .when(row.is_bound, |label| {
+            label.child(bound_badge(named("bound"), theme, ladder))
+        })
+        .children(failing);
+    let open = cx
+        .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.go(Screen::Thread(id), cx));
+    let words = row.words.clone();
+    pressable(row.row_id(), theme)
+        .when(row.closed, |row| row.text_color(theme.muted))
+        .when(row.is_bound, |row| row.aria_description(BOUND_WORDS))
+        .on_click(open)
+        .child(
+            div()
+                .flex_none()
+                .w(px(220.))
+                .flex()
+                .flex_col()
+                .child(label)
+                .children(model)
+                .children(topic),
+        )
+        .child(
+            div()
+                .flex_none()
+                .w(px(260.))
                 .flex()
                 .items_center()
                 .gap(space::SM)
-                .child(bar)
-                .child(caption(format!("{pct}%"), &theme))
-                .into_any_element(),
-            _ => caption(context_short(thread.context, window), &theme).into_any_element(),
-        };
-        let model = detail.model(thread).map(|model| {
-            caption(model.to_owned(), &theme)
-                .id(SharedString::from(format!("thread-{id}-model")))
-                .truncate()
-        });
-        let topic = detail.topics.get(&id).map(|topic| {
-            caption(quoted(topic), &theme)
-                .id(SharedString::from(format!("thread-{id}-topic")))
-                .truncate()
-        });
-        pressable(row_id, &theme)
-            .when(thread.closed, |row| row.text_color(theme.muted))
-            .when(detail.bound.contains(&id), |row| {
-                row.aria_description(BOUND_WORDS)
-            })
-            .on_click(
-                cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-                    view.go(Screen::Thread(id), cx)
-                }),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(220.))
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(space::SM)
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .when(!thread.closed, |label| {
-                                        label.font_weight(FontWeight::MEDIUM)
-                                    })
-                                    .child(conversation_label(thread, view.called())),
-                            )
-                            .when(current == Some(id), |label| {
-                                label.child(current_badge(
-                                    SharedString::from(format!("thread-{id}-current")),
-                                    &theme,
-                                    ladder,
-                                ))
-                            })
-                            .when(detail.bound.contains(&id), |label| {
-                                label.child(bound_badge(
-                                    SharedString::from(format!("thread-{id}-bound")),
-                                    &theme,
-                                    ladder,
-                                ))
-                            })
-                            .children(super::failing_badge(
-                                SharedString::from(format!("thread-{id}-failing")),
-                                detail.failing.get(&id),
-                                thread.closed,
-                                &theme,
-                                ladder,
-                            )),
-                    )
-                    .children(model)
-                    .children(topic),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(260.))
-                    .flex()
-                    .items_center()
-                    .gap(space::SM)
-                    .child(state)
-                    .children(thread_words(thread).map(|words| caption(words, &theme).truncate())),
-            )
-            .child(
-                caption(design::plural(thread.frames, "frame", "frames"), &theme)
-                    .flex_none()
-                    .w(px(90.)),
-            )
-            .child(div().flex_none().w(px(140.)).child(fill))
-            .child(
-                caption(ago(roster.now, thread.last_time), &theme)
-                    .flex_1()
-                    .text_right(),
-            )
-            .child(design::chevron(ladder, &theme))
-    });
+                .child(state)
+                .children(words.map(|words| caption(words, theme).truncate())),
+        )
+        .child(caption(row.frames.clone(), theme).flex_none().w(px(90.)))
+        .child(div().flex_none().w(px(140.)).child(fill))
+        .child(
+            caption(format!("{} ago", row.ago), theme)
+                .flex_1()
+                .text_right(),
+        )
+        .child(design::chevron(ladder, theme))
+}
+
+fn listed(
+    view: &Agents,
+    detail: &Detail,
+    sessions: Vec<Session>,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
+    let policy = crate::policies::conversations_row(view, ladder, theme);
+    let claim = claim(view, detail, cx, theme, ladder);
+    let toggle = sessions_toggle(detail, cx, theme, ladder);
+    let more = sessions_more(&view.detail(), cx, theme, ladder);
+    let current = detail.setup.as_ref().and_then(|setup| setup.current);
+    let rows = sessions.into_iter();
+    let rows: Vec<Memo> = rows.map(|row| session(row, cx, theme, ladder)).collect();
     let agent = detail.setup.as_ref().map(|setup| setup.agent);
     let actions = agent.filter(|_| detail.may_start).map(|agent| {
         let renew = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {

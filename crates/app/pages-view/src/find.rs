@@ -7,7 +7,7 @@ use view::prelude::*;
 use view::wire::TextRange;
 
 use crate::block::{Kind, Shape};
-use crate::doc::{Doc, Row, cell_id, field_id};
+use crate::doc::{Doc, Moved, Row, cell_id, field_id};
 use crate::{Cx, Pages};
 
 pub(crate) const FIELD: &str = "pages-find";
@@ -73,14 +73,15 @@ impl Pages {
     pub(crate) fn find_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: Cx) {
         let opens = asks_to_find(window, &event.keystroke) & self.doc.is_some();
         if opens {
-            self.find.get_or_insert_with(PageFind::default);
+            self.open_page.find.get_or_insert_with(PageFind::default);
             self.focus_off(FIELD, window);
             cx.notify();
         }
     }
 
     pub(crate) fn find_close(&mut self, window: &mut Window, cx: Cx) {
-        let landed = (self.find.take()).and_then(|find| find.landed().map(|(place, _)| *place));
+        let landed =
+            (self.open_page.find.take()).and_then(|find| find.landed().map(|(place, _)| *place));
         match landed {
             Some(place) => self.focus_words(place, window),
             None => self.focus_off("pages-paper", window),
@@ -89,8 +90,8 @@ impl Pages {
     }
 
     pub(crate) fn find_changed(&mut self, cx: Cx) {
-        self.focus.lets_go();
-        let (Some(find), Some(doc)) = (self.find.as_mut(), self.doc.as_ref()) else {
+        self.open_page.focus.lets_go();
+        let (Some(find), Some(doc)) = (self.open_page.find.as_mut(), self.doc.as_ref()) else {
             return;
         };
         if find.retyped() {
@@ -100,7 +101,7 @@ impl Pages {
     }
 
     pub(crate) fn find_step(&mut self, forward: bool, cx: Cx) {
-        let Some(find) = self.find.as_mut() else {
+        let Some(find) = self.open_page.find.as_mut() else {
             return;
         };
         if let Step::Landed(place) = find.step(forward) {
@@ -119,12 +120,8 @@ impl Pages {
         line.unwrap_or(place.row())
     }
 
-    pub(crate) fn find_fresh(&mut self) {
-        let Some(doc) = self.doc.as_mut() else {
-            return;
-        };
-        let moved = doc.take_moved();
-        let (Some(find), Some(doc)) = (self.find.as_mut(), self.doc.as_ref()) else {
+    pub(crate) fn find_again(&mut self, moved: &Moved) {
+        let (Some(find), Some(doc)) = (self.open_page.find.as_mut(), self.doc.as_ref()) else {
             return;
         };
         if find.terms().is_empty() {
@@ -153,11 +150,15 @@ impl Pages {
     }
 
     pub(crate) fn find_said(&self) -> Option<String> {
-        self.find.as_ref()?.said()
+        self.open_page.find.as_ref()?.said()
     }
 
     pub(crate) fn found_at(&self, place: Place) -> Vec<(TextRange, bool)> {
-        let find = self.find.as_ref().filter(|_| self.host_draws_found);
+        let find = self
+            .open_page
+            .find
+            .as_ref()
+            .filter(|_| self.host_draws_found);
         find.map_or_else(Vec::new, |find| find.found(&place))
     }
 
@@ -273,7 +274,9 @@ mod tests {
     }
 
     fn revealed(cx: &mut TestAppContext, pages: &Entity<Pages>) -> Option<u64> {
-        cx.update(pages, |view, _, _| view.reveal.map(|(row, _)| row))
+        cx.update(pages, |view, _, _| {
+            view.open_page.reveal.map(|(row, _)| row)
+        })
     }
 
     fn typed(cx: &mut TestAppContext, words: &str) {

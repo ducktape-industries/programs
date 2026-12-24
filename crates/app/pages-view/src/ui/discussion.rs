@@ -13,7 +13,7 @@ const COMMENTS_MOST_H: f32 = 440.;
 
 pub(crate) fn drag_start(view: &Pages) -> f32 {
     (view.comments_h)
-        .or(view.comments_drawn_h)
+        .or(view.open_page.comments_drawn_h)
         .unwrap_or(COMMENTS_MOST_H)
 }
 
@@ -43,19 +43,20 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
         .occlude()
         .role(Role::Group)
         .aria_label(words::COMMENTS);
-    let hears = view.host_frames_hear && !view.talk.stopped;
-    let compose = view.talk.opened_to_write;
+    let hears = view.host_frames_hear && !view.open_page.talk.stopped;
+    let compose = view.open_page.talk.opened_to_write;
     let bubble = if hears {
         let notice = cx.listener(move |view: &mut Pages, event: &view::FrameAsked, _, cx| {
-            let closes =
-                event.ask.is_none() && event.kind == frame::CLOSE && view.talk.open == Some(block);
+            let closes = event.ask.is_none()
+                && event.kind == frame::CLOSE
+                && view.open_page.talk.open == Some(block);
             if closes {
                 view.close_comments(cx);
             }
         });
         let stopped = cx.listener(move |view: &mut Pages, _: &view::FrameStopped, _, cx| {
-            if view.talk.open == Some(block) {
-                view.talk.stopped = true;
+            if view.open_page.talk.open == Some(block) {
+                view.open_page.talk.stopped = true;
                 cx.notify();
             }
         });
@@ -83,7 +84,7 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
             .child(super::close_button(id("-close"), k, close))
     };
     let drawn = cx.listener(|view: &mut Pages, bounds: &Bounds<Pixels>, _, _| {
-        view.comments_drawn_h = Some(f32::from(bounds.size.height));
+        view.open_page.comments_drawn_h = Some(f32::from(bounds.size.height));
     });
     let bubble = sensor(id("-drawn"), bubble).w_full().on_bounds(drawn);
     let resize = design::edge(
@@ -112,7 +113,7 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
             .body()
             .given(frame::encode(&Given::default()))
             .shares_layer()
-            .when(view.talk.destination().is_some(), |frame| {
+            .when(view.open_page.talk.destination().is_some(), |frame| {
                 frame.on_ask(
                     cx.listener(|view: &mut Pages, asked, _, cx| view.discussion_asked(asked, cx)),
                 )

@@ -2,17 +2,18 @@
 //! members answer with, picked as any agent's is, then starting-team's plan as one `op.bulk` the
 //! reader confirms once, and chief told once it has landed, in the language the reader reads.
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use harness_contract::Thinking;
 use model_wire::naming;
 use serde::{Deserialize, Serialize};
 use starting_team::{Model, Node, Reader, Setting};
-use view::bulk;
-use view::methods::{BlobBody, BulkFill, BulkStep, Bulked, NewBlob, PutBlobs};
+use view::methods::{BlobBody, BulkFill, BulkStep, NewBlob, PutBlobs, decode};
 use view::prelude::*;
 
+use crate::sends::{self, Sent};
 use crate::ui::model_pick::{Picked, newest};
-use crate::{Agents, Screen, applied, landed, read, words};
+use crate::{Agents, Screen, read, words};
 
 pub(crate) const TITLE: &str = "Set up the team";
 
@@ -25,7 +26,7 @@ pub(crate) struct State {
     #[serde(skip)]
     pub problem: Option<String>,
     #[serde(skip)]
-    pub sending: Option<Task<()>>,
+    pub sending: Option<Rc<Sent>>,
 }
 
 impl State {
@@ -103,6 +104,16 @@ fn sent(step: abi::bulk::Step) -> BulkStep {
     }
 }
 
+type Made = Vec<(&'static str, u64)>;
+
+async fn set_up(host: &Host, asked: Asked) -> Result<Made, String> {
+    const DOUBTED: &str = " Look for chief among the agents before you try again.";
+    let steps = bundle(host, asked).await?;
+    let outputs = sends::steps(host, steps, DOUBTED).await?;
+    let outputs: Vec<Vec<u8>> = decode(&outputs)?;
+    starting_team::made(&outputs)
+}
+
 impl Agents {
     pub(crate) fn start_team(&mut self, cx: &mut Context<Self>) {
         self.team = State::default();
@@ -110,7 +121,8 @@ impl Agents {
     }
 
     pub(crate) fn team_provider(&self) -> Option<String> {
-        let held = self.providers.ready()?;
+        let offers = self.offers();
+        let held = offers.providers.ready()?;
         let picked = self.team.provider.as_ref();
         let kept = held.iter().find(|held| Some(&held.provider) == picked);
         let named = |provider: &str| held.iter().find(|held| held.provider == provider);
@@ -125,7 +137,8 @@ impl Agents {
 
     pub(crate) fn team_model(&self) -> Option<String> {
         let provider = self.team_provider()?;
-        let offered = self.models.ready()?;
+        let offers = self.offers();
+        let offered = offers.models.ready()?;
         if offered.provider != provider {
             return None;
         }
@@ -159,7 +172,7 @@ impl Agents {
             return;
         };
         let set_up_meanwhile =
-            (self.roster.ready()).is_some_and(|roster| !roster.agents.is_empty());
+            (self.roll().roster.ready()).is_some_and(|roster| !roster.is_empty());
         if set_up_meanwhile {
             return self.go(Screen::List, cx);
         }
@@ -174,41 +187,51 @@ impl Agents {
             },
         };
         self.team.problem = None;
+        let sent = Rc::new(Sent {
+            doing: "Setting up the team".to_owned(),
+            from: self.screen,
+        });
+        self.team.sending = Some(sent.clone());
         let host = cx.host();
-        let work = async move {
-            let steps = match bundle(&host, asked).await {
-                Ok(steps) => steps,
-                Err(problem) => return Ok(Err(problem)),
-            };
-            bulk::send(&host, steps).await.map(Ok)
-        };
-        self.team.sending = Some(cx.land(work, move |view, answer, cx| {
-            view.team.sending = None;
-            view.team_answered(answer, founder, &languages, cx);
-        }));
+        let work = async move { set_up(&host, asked).await };
+        cx.hear(work, move |view, made, cx| {
+            view.team_answered(&sent, made, founder, &languages, cx);
+        })
+        .detach();
         cx.notify();
     }
 
     fn team_answered(
         &mut self,
-        answer: Result<Result<Bulked, String>, Error>,
+        sent: &Rc<Sent>,
+        made: Result<Made, String>,
         founder: u64,
         languages: &[String],
         cx: &mut Context<Self>,
     ) {
-        const DOUBTED: &str = " Look for chief among the agents before you try again.";
-        let outputs = match answer {
-            Ok(Ok(sent)) => landed(Ok(sent), DOUBTED),
-            Ok(Err(problem)) => Err(problem),
-            Err(unsent) => landed(Err(unsent), DOUBTED),
-        };
-        match outputs.and_then(|outputs| starting_team::made(&outputs)) {
-            Ok(made) => self.greet(&made, founder, languages, cx),
+        let is_open = sends::ends(&mut self.team.sending, sent);
+        let is_in_sight = is_open && self.screen == sent.from;
+        match made {
+            Ok(made) => {
+                if is_open {
+                    self.team = State::default();
+                }
+                if is_in_sight {
+                    self.visits.replaces();
+                    self.go(Screen::List, cx);
+                }
+                self.greet(&made, founder, languages, cx);
+            }
             Err(problem) => {
-                self.team.problem = Some(problem);
-                cx.notify();
+                if !is_in_sight {
+                    self.notice = Some(sent.notice(&problem));
+                }
+                if is_open {
+                    self.team.problem = Some(problem);
+                }
             }
         }
+        cx.notify();
     }
 
     fn greet(
@@ -218,18 +241,15 @@ impl Agents {
         languages: &[String],
         cx: &mut Context<Self>,
     ) {
-        self.team = State::default();
-        self.visits.replaces();
-        self.go(Screen::List, cx);
         let Some(&(name, chief)) = made.first() else {
             return;
         };
         let greeting = starting_team::first_greeting(chief, founder, languages);
-        let told = cx
-            .host()
-            .ask::<Submit<conversations_contract::Contract>>(greeting);
-        cx.land(told, move |view, told, cx| {
-            if let Err(problem) = applied(told) {
+        let host = cx.host();
+        let told =
+            async move { sends::op::<conversations_contract::Contract>(&host, greeting).await };
+        cx.hear(told, move |view, told, cx| {
+            if let Err(problem) = told {
                 let room = starting_team::ONBOARDING.room;
                 view.notice = Some(format!(
                     "The team is set up, but {name} was not told: {problem} Say hello to it in #{room}."

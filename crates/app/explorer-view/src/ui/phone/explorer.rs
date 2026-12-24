@@ -12,6 +12,7 @@ use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::state::Here;
 use crate::suggest::{Kind, Suggestion};
 use crate::words;
 use crate::{Cx, Explorer, Note, Route};
@@ -28,9 +29,9 @@ const PAGES: [(&str, &str, Route); 5] = [
 ];
 
 pub(super) fn root(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
-    let outcome = view.note.as_ref().is_some_and(Note::of_a_write);
+    let outcome = view.here.note.as_ref().is_some_and(Note::of_a_write);
     let note = note(view, cx, k).filter(|_| !(outcome && view.pages.first() == &Route::Programs));
-    if !view.searching {
+    if !view.here.searching {
         return titled(view, cx, k)
             .child(strip(view, cx, k))
             .children(note)
@@ -58,7 +59,7 @@ fn suggested(view: &Explorer, cx: Cx, k: &Look) -> Option<Stateful<Div>> {
         "explorer-suggestions-rows",
         count,
         cx.processor(move |view: &mut Explorer, range: Range<usize>, _, cx| {
-            view.reach_suggestions(range.clone(), cx);
+            view.show_suggestions(range.clone());
             let suggestions = view.suggestions();
             suggestions
                 .get(range)
@@ -94,7 +95,7 @@ fn suggestion_line(view: &Explorer, suggestion: &Suggestion, cx: Cx, k: &Look) -
     );
     let lead = match suggestion.route {
         Route::Account(number) => {
-            let wearer = view.accounts.faces().of(number, cx);
+            let wearer = view.accounts.faces().of(number);
             design::face(wearer, k.ladder.avatar, &k.theme)
         }
         _ => module_face(&suggestion.name, k.ladder.avatar, k),
@@ -119,7 +120,7 @@ fn suggestion_line(view: &Explorer, suggestion: &Suggestion, cx: Cx, k: &Look) -
 }
 
 fn me(view: &Explorer) -> Option<&str> {
-    view.accounts.faces().name(view.acting.account?)
+    view.accounts.faces().name(view.reader.account?)
 }
 
 fn network_and_me(view: &Explorer) -> Option<String> {
@@ -132,12 +133,12 @@ fn network_and_me(view: &Explorer) -> Option<String> {
 
 fn titled(view: &Explorer, cx: Cx, k: &Look) -> design::Page {
     let open = cx.listener(|view: &mut Explorer, _: &ClickEvent, window, cx| {
-        view.searching = true;
+        view.here.searching = true;
         window.focus("explorer-search");
         cx.notify();
     });
-    let me = view.acting.account;
-    let reader = me.map_or_else(Wearer::unknown, |me| view.accounts.faces().of(me, cx));
+    let me = view.reader.account;
+    let reader = me.map_or_else(Wearer::unknown, |me| view.accounts.faces().of(me));
     let page = design::page(
         "explorer-root",
         "Explorer",
@@ -165,8 +166,7 @@ fn titled(view: &Explorer, cx: Cx, k: &Look) -> design::Page {
 
 fn searching(view: &Explorer, cx: Cx, k: &Look) -> Stateful<Div> {
     let close = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| {
-        view.searching = false;
-        view.note = None;
+        view.here = Here::default();
         view.search.reset("");
         cx.notify();
     });
@@ -198,7 +198,7 @@ fn searching(view: &Explorer, cx: Cx, k: &Look) -> Stateful<Div> {
 fn field(view: &Explorer, cx: Cx, k: &Look) -> impl IntoElement {
     let submit = cx.listener(|view: &mut Explorer, _: &(), window, cx| {
         view.search(cx);
-        if view.searching {
+        if view.here.searching {
             window.focus("explorer-root");
         }
     });

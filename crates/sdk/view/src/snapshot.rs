@@ -1,6 +1,7 @@
 //! State transfer into a fresh root entity without replaying construction.
 //! The bytes are the view's own serde as the wire's named MessagePack, with what its questions
-//! were last answered as one more entry, passed over by code that knows none of it.
+//! were last answered as one more entry, passed over by code that knows none of it. A field the
+//! view gained since they were written is the one its `Default` holds.
 use crate::asks::Answers;
 use crate::{App, Driver, View, wire};
 use serde::{Deserialize, Serialize};
@@ -21,7 +22,8 @@ impl<V: View> Driver<V> {
         bytes: &[u8],
         dress: fn(&mut V),
     ) -> Result<Self, String> {
-        let view = wire::decode(bytes)?;
+        let defaults = wire::try_encode(&V::default())?;
+        let view = crate::context::restored_into(&app, || wire::decode_filling(bytes, &defaults))?;
         if let Ok(Remembered { answers }) = wire::decode(bytes) {
             app.inner.memory.start_from(answers);
         }

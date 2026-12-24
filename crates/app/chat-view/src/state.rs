@@ -27,6 +27,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) frames: crate::frame::Frames,
     pub(crate) session: Session,
+    #[serde(default)]
+    pub(crate) whose: view::Whose,
     // whether the host has handed a session yet: until it has, the panes draw their
     // placeholders, never "Not connected"
     #[serde(skip)]
@@ -46,6 +48,9 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) managed_choices: Reread<Vec<(u64, crate::choices::Choice)>>,
     pub(crate) room: Option<Room>,
+    // the chain's newest block time (ms), which every `ago` on screen counts from
+    #[serde(skip)]
+    pub(crate) block_time: Option<u64>,
     #[serde(skip)]
     pub(crate) inbox: Option<Entity<crate::inbox::Inbox>>,
     #[serde(default)]
@@ -72,10 +77,6 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) opened_kept: Option<String>,
     #[serde(skip)]
-    pub(crate) unsettled: crate::settle::Moved,
-    #[serde(skip)]
-    pub(crate) settling: bool,
-    #[serde(skip)]
     pub(crate) named: crate::listed::Named,
     #[serde(skip)]
     pub(crate) spoken: Reread<BTreeMap<String, u64>>,
@@ -86,11 +87,11 @@ pub struct Chat {
     pub(crate) top_positions: Reread<crate::filed::Positions>,
     #[serde(skip)]
     pub(crate) folders: BTreeMap<u64, Reread<Option<hierarchy_contract::Folder>>>,
-    // moves each time the rooms `#` names do: what the frame's `Given::rooms` says
+    // the rooms `#` names, and what moves as they do: the frame's `Given::rooms`
+    #[serde(skip)]
+    pub(crate) rooms_told: Vec<conversations_contract::frame::NamedRoom>,
     #[serde(skip)]
     pub(crate) rooms_named: u64,
-    #[serde(skip)]
-    pub(crate) grouped: crate::filed::Grouped,
     #[serde(skip)]
     pub(crate) active: BTreeMap<String, u64>,
     #[serde(skip)]
@@ -115,12 +116,6 @@ pub struct Chat {
     /// the `notice` banner.
     #[serde(skip)]
     pub(crate) confirmation: String,
-    /// the window's title last sent
-    #[serde(skip)]
-    pub(crate) title: Option<String>,
-    /// the room last named to the host as the one shown (`host.showing`)
-    #[serde(skip)]
-    pub(crate) showing: Option<String>,
     #[serde(skip)]
     pub(crate) visits: view::Visits,
     #[serde(default)]
@@ -136,7 +131,7 @@ pub struct Chat {
     pub(crate) widgets: crate::widget::Widgets,
     // who can edit the open room (`policies.rs`)
     #[serde(skip)]
-    pub(crate) room_policy: policy_view::Editing<Self>,
+    pub(crate) room_policy: policy_view::Held,
     // the open room's rules as its details read them (`rules.rs`)
     #[serde(skip)]
     pub(crate) rules: crate::rules::Rules,
@@ -269,7 +264,7 @@ impl Chat {
     /// The phone's Back: a dialog closes first, then the top page.
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
         self.back_one(cx);
-        self.settle(crate::settle::Moved::PLACE, cx);
+        cx.notify();
     }
 
     fn back_one(&mut self, cx: &mut Context<Self>) {
@@ -282,7 +277,7 @@ impl Chat {
         {
             return;
         }
-        if self.room_policy.sheet.take().is_some() {
+        if self.room_policy.close_sheet(cx) {
             return;
         }
         if let Some(details) = &mut self.details
@@ -308,7 +303,6 @@ impl Chat {
         self.let_go_of_seals();
         self.visits.replaces();
         self.details = None;
-        self.room_policy = Default::default();
     }
 }
 
@@ -359,6 +353,9 @@ pub struct ChannelCreate {
     pub(crate) error: String,
     #[serde(skip)]
     pub(crate) busy: bool,
+    // which form this is: a channel made for one a person closed is no answer to the next
+    #[serde(skip)]
+    pub(crate) form: std::rc::Rc<()>,
     #[serde(skip)]
     pub(crate) asked: Option<view::create::Asked>,
 }
@@ -421,8 +418,6 @@ pub struct Layout {
     pub(crate) thread: f32,
     /// where the pointer last pressed: a menu opens there
     pub(crate) press: (f32, f32),
-    #[serde(skip)]
-    pub(crate) touch: bool,
 }
 
 impl Default for Layout {
@@ -431,7 +426,6 @@ impl Default for Layout {
             details: 320.,
             thread: 330.,
             press: (0., 0.),
-            touch: false,
         }
     }
 }

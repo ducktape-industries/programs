@@ -102,7 +102,8 @@ pub(super) fn go(cx: &mut TestAppContext, view: &Entity<Conversation>, to: &Addr
 fn drawn(view: &Entity<Conversation>) -> bool {
     view.read(|chat| {
         let key = (TAPE.to_owned(), SNAPSHOT);
-        chat.shown_files
+        chat.files()
+            .shown
             .get(&key)
             .is_some_and(|shown| shown.picture.is_some())
     })
@@ -132,7 +133,7 @@ fn a_file_said_to_be_a_picture_that_holds_none_ends_its_read_as_no_picture() {
         cx.host()
             .handle::<BlobGet>(|_| Ok(Some(b"a tape's notes, no picture".to_vec())));
     });
-    view.read(|chat| assert_eq!(chat.tile(&tape()), crate::attach::Tile::NoPicture));
+    view.read(|chat| assert_eq!(chat.files().tile(&tape()), crate::attach::Tile::NoPicture));
 }
 
 #[test]
@@ -184,7 +185,8 @@ fn a_picture_whose_read_is_out_when_its_conversation_closes_is_read_again_when_i
     });
     let key = (TAPE.to_owned(), SNAPSHOT);
     let chunks_known = view.read(|chat| {
-        chat.shown_files
+        chat.files()
+            .shown
             .get(&key)
             .is_some_and(|shown| shown.chunks.is_some())
     });
@@ -201,6 +203,47 @@ fn a_picture_whose_read_is_out_when_its_conversation_closes_is_read_again_when_i
     *talk.rows.borrow_mut() = with_a_picture();
     go(&mut cx, &view, &at());
     assert!(drawn(&view), "read again and drawn");
+}
+
+#[test]
+fn a_picture_that_lands_draws_the_messages_and_not_the_composer() {
+    let talk = Talk::new();
+    *talk.rows.borrow_mut() = with_a_picture();
+    let (mut cx, view, _) = open_on(talk, |cx| {
+        files_host(cx);
+        cx.host().never::<BlobGet>();
+    });
+    cx.memo_checks(false);
+    cx.host().handle::<BlobGet>(|_| Ok(Some(png(96, 96))));
+    cx.host().answer_held::<BlobGet>();
+    cx.run_until_parked();
+    assert!(drawn(&view));
+    assert_eq!(rows_lowered(&mut cx), ["chat-message-m4-drawn"]);
+    let composer = format!("draft-{}/box", place());
+    assert!(
+        !cx.memos_lowered().contains(&composer),
+        "{:?}",
+        cx.memos_lowered()
+    );
+}
+
+#[test]
+fn a_picture_zoomed_in_the_gallery_draws_no_message_behind_it() {
+    let (mut cx, view, _) = opened_with_a_picture();
+    cx.update(&view, |chat, _, cx| {
+        chat.open_gallery(vec![tape()], 0, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
+    cx.run_until_parked();
+    assert!(cx.has_text("1×"));
+    cx.memo_checks(false);
+    cx.simulate_click("chat-gallery/grow");
+    cx.run_until_parked();
+    assert!(!cx.has_text("1×"), "{:?}", cx.texts());
+    let lowered = cx.memos_lowered();
+    assert!(!lowered.iter().any(|memo| memo.starts_with("chat-timeline")));
+    assert_eq!(rows_lowered(&mut cx), [""; 0]);
 }
 
 fn zip_of(names: &[&str]) -> Vec<u8> {
@@ -279,7 +322,7 @@ fn a_zip_holding_an_index_page_is_read_by_its_chunks_and_draws_a_site() {
     });
     let key = (SITE.to_owned(), SNAPSHOT);
     let drawn_as_a_site =
-        view.read(|chat| chat.shown_files.get(&key).is_some_and(|shown| shown.site));
+        view.read(|chat| chat.files().shown.get(&key).is_some_and(|shown| shown.site));
     assert!(drawn_as_a_site);
 }
 
@@ -341,7 +384,7 @@ fn reopening_reads_the_held_object_without_asking_where_it_is_and_every_other_fi
     assert_eq!(asked.len(), 2);
     for file in [&elsewhere, &changed] {
         assert!(asked.contains(&(file.path.clone(), file.snapshot)));
-        view.read(|chat| assert_eq!(chat.tile(file), crate::attach::Tile::Missing));
+        view.read(|chat| assert_eq!(chat.files().tile(file), crate::attach::Tile::Missing));
     }
 }
 
@@ -358,7 +401,7 @@ fn an_exact_stat_survives_restart_and_a_missing_blob_is_not_a_metadata_miss() {
     assert!(asked_for(&next).is_empty());
     assert_eq!(stats(&next), 0);
     assert_eq!(next.host().requests::<BlobGet>(), [blob_id(&CHUNK)]);
-    view.read(|chat| assert_eq!(chat.tile(&tape()), crate::attach::Tile::Failed));
+    view.read(|chat| assert_eq!(chat.files().tile(&tape()), crate::attach::Tile::Failed));
     let (other, view, _) = open_on(talk, files_host);
     assert_eq!(stats(&other), 1);
     assert!(drawn(&view));
@@ -462,7 +505,7 @@ fn two_versions_of_the_same_name_reopen_with_their_own_chunks() {
     assert!(asked_for(&next).is_empty());
     assert_eq!(stats(&next), 0);
     for (file, chunk) in pictures.iter().zip([CHUNK, [10; 32]]) {
-        let picture = view.read(|chat| chat.shown_picture(file)).unwrap();
+        let picture = view.read(|chat| chat.files().picture(file)).unwrap();
         assert_eq!(picture.blobs, [blob_id(&chunk)]);
     }
 }
@@ -498,7 +541,7 @@ fn a_file_not_there_yet_is_drawn_once_its_path_holds_one_and_no_other_commit_dra
                 query => Ok(files_reply(query)),
             });
     });
-    view.read(|chat| assert_eq!(chat.tile(&tape()), crate::attach::Tile::Missing));
+    view.read(|chat| assert_eq!(chat.files().tile(&tape()), crate::attach::Tile::Missing));
     let (renders, asked) = (
         cx.renders(),
         cx.host().requests::<Ask<files::Files>>().len(),
@@ -525,7 +568,7 @@ fn a_picture_whose_bytes_never_came_is_read_again_once_the_connection_is_back() 
         files_host(cx);
         cx.host().handle::<BlobGet>(|_| Ok(None));
     });
-    view.read(|chat| assert_eq!(chat.tile(&tape()), crate::attach::Tile::Failed));
+    view.read(|chat| assert_eq!(chat.files().tile(&tape()), crate::attach::Tile::Failed));
     cx.host().handle::<BlobGet>(|_| Ok(Some(png(96, 96))));
     for connected in [false, true] {
         cx.host().stream::<HostSession>().send(Session {
@@ -636,7 +679,7 @@ fn opened_carrying(
 
 fn watched(view: &Entity<Conversation>) -> Option<(String, crate::attach::Place, bool)> {
     view.read(|chat| {
-        (chat.watching.as_ref())
+        (chat.files().watching.as_ref())
             .map(|watching| (watching.key.0.clone(), watching.at, watching.paused))
     })
 }
@@ -840,7 +883,7 @@ fn a_picked_picture_shows_itself_while_it_goes_up_and_its_cover_leaves_once_it_i
     };
     cx.update(&view, |chat, _, cx| chat.attach(&target, vec![picked], cx));
     cx.run_until_parked();
-    let id = view.read(|chat| chat.drafts[&target.key()].attachments[0].id);
+    let id = view.read(|chat| chat.drafts.get(&target.key()).unwrap().attachments[0].id);
     let part = |name: &str| format!("draft-{}/file/{id}/{name}", place());
     let shows_itself = |cx: &TestAppContext| {
         let parts = cx.node(&part("picture")).children().iter();
@@ -860,8 +903,8 @@ fn a_picked_picture_shows_itself_while_it_goes_up_and_its_cover_leaves_once_it_i
 
     let mut turns = |upload: Upload| {
         cx.update(&view, |chat, _, cx| {
-            let draft = chat.drafts.get_mut(&target.key());
-            let file = draft.and_then(|draft| draft.file_mut(id));
+            let mut draft = chat.drafts.get_mut(&target.key());
+            let file = draft.as_mut().and_then(|draft| draft.file_mut(id));
             file.expect("the picture staged").upload = upload;
             cx.notify();
         });

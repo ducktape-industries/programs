@@ -1,24 +1,32 @@
 //! Agents: harness's agents and how each worked: what they work on (`work`), what each was asked
-//! and answered (`record`), a transcript (`timeline`), an agent's setup, the first team (`team`),
-//! who may act (`policies`); `read` reads, `ui` draws, `look` sets apart the views built on this.
+//! and answered (`record`), a conversation (`talk`), an agent's setup, the first team (`team`).
+//! `read` reads, `ui` draws, `look` sets apart the views built on this.
 mod context;
 mod create;
 mod day;
+mod detail;
 mod entries;
+mod forming;
 mod lately;
 mod links;
 mod look;
+mod offers;
 mod places;
 mod policies;
 mod prompts;
 mod read;
 mod record;
 mod results;
+mod roll;
+mod sends;
 mod setup;
+mod slot;
 mod stats;
+mod talk;
 mod team;
 mod timeline;
 mod tokens;
+mod told;
 mod turns;
 mod ui;
 mod usage;
@@ -26,22 +34,26 @@ mod waits;
 mod words;
 mod work;
 
-use std::cell::{Cell, RefCell};
-use std::cmp::Ordering;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Names};
 use view::faces::{Faces, Wearer};
-use view::methods::{Bulked, ClipboardWrite, HostShowing, Submitted};
+use view::methods::ClipboardWrite;
 use view::prelude::*;
 
 use create::Draft;
+use detail::Detailed;
 use harness_contract::{Asking, ThreadRow};
 use identity_contract::Contract as Identity;
 pub use look::Look;
-use read::{Detail, Drafted, Parts, Roster, Shown, Transcript};
+use offers::Offers;
+use roll::Roll;
+use sends::Sent;
 use setup::SetupDraft;
+use talk::{Beside, Talk};
+use told::{Told, tell};
 use ui::model_pick::Picked;
 use words::Called;
 
@@ -53,15 +65,13 @@ pub struct Agents {
     #[serde(default)]
     subject: Option<String>,
     #[serde(skip)]
-    work: work::State,
+    roll: Told<Roll>,
+    #[serde(skip)]
+    work: Told<work::State>,
     #[serde(skip)]
     waits: working_view::Waits,
     #[serde(skip)]
-    record: record::State,
-    #[serde(skip)]
-    day: day::State,
-    #[serde(skip)]
-    went: design::Moves<(u64, u64), ui::steps::Went>,
+    record: Told<record::State>,
     #[serde(skip)]
     states: design::Moves<u64, State>,
     #[serde(skip)]
@@ -91,88 +101,50 @@ pub struct Agents {
     #[serde(skip)]
     chain: String,
     #[serde(skip)]
-    roster: Reread<Roster>,
-    #[serde(skip)]
-    detail: Reread<Detail>,
+    detail: Told<Detailed>,
     #[serde(default)]
-    usage: usage::State,
+    usage: Told<usage::State>,
     #[serde(default)]
-    tokens: tokens::State,
+    tokens: Told<tokens::State>,
     #[serde(skip)]
-    stats: stats::State,
+    stats: Told<stats::State>,
     #[serde(skip)]
-    lately: lately::State,
+    offers: Told<Offers>,
+    /// The conversation open, made anew for each.
     #[serde(skip)]
-    context: context::State,
+    talk: Option<Entity<Talk>>,
+    /// A frame of its context, on its way to being opened beside it.
     #[serde(skip)]
-    turns: turns::State,
-    #[serde(skip)]
-    transcript: Loadable<Option<Transcript>>,
-    #[serde(skip)]
-    providers: Reread<Vec<read::Provided>>,
-    #[serde(skip)]
-    models: Reread<read::Offered>,
-    #[serde(skip)]
-    listing: Option<String>,
+    opening: Option<Task<()>>,
     #[serde(skip)]
     notice: Option<String>,
     #[serde(skip)]
     copied: Option<String>,
     #[serde(skip)]
-    acting: Option<Task<()>>,
-    #[serde(skip)]
-    doing: Option<String>,
+    acting: Option<Rc<Sent>>,
     #[serde(skip)]
     routing: Option<Task<()>>,
+    // what chat calls each room the reads came upon this session, as `rooms` says it
     #[serde(skip)]
-    title: Option<String>,
-    // the rooms named so far this session, and the newest head's time
+    called: read::RoomNames,
     #[serde(skip)]
     rooms: read::Rooms,
     #[serde(skip)]
+    naming: Option<Task<()>>,
+    // the newest head's time, which no screen draws: each subject keeps the time its words are of
+    #[serde(skip)]
     now: u64,
     #[serde(skip)]
-    following: Option<Task<()>>,
+    settles: bool,
     #[serde(skip)]
-    drafting: Option<Task<()>>,
-    #[serde(skip)]
-    reading_waits: Option<Task<()>>,
-    #[serde(skip)]
-    reading_frames: Option<Task<()>>,
-    #[serde(skip)]
-    shown: Shown,
-    #[serde(skip)]
-    wanted: RefCell<Wanted>,
-    #[serde(skip)]
-    drawn: Cell<Option<(u64, u64)>>,
-    #[serde(skip)]
-    rows: RefCell<Option<(u64, ListState)>>,
-    #[serde(skip)]
-    rem: f32,
-    #[serde(skip)]
-    conversations_policy: policy_view::Editing<Self>,
+    conversations_policy: policy_view::Held,
     #[serde(skip)]
     accounts: Accounts,
-    #[serde(skip)]
-    results: Option<Entity<results::Results>>,
-    #[serde(skip)]
-    showing: Option<String>,
     #[serde(skip)]
     pub(crate) visits: view::Visits,
 }
 
 const THREAD_PLACE: &str = "thread/";
-
-#[derive(Default)]
-pub(crate) struct Wanted {
-    earlier: Option<(u64, u64)>,
-    later: Option<(u64, u64)>,
-}
-
-fn widened(span: Option<(u64, u64)>, seq: u64) -> Option<(u64, u64)> {
-    let (first, last) = span.unwrap_or((seq, seq));
-    Some((first.min(seq), last.max(seq)))
-}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Screen {
@@ -268,26 +240,8 @@ pub(crate) enum State {
     Unconfigured,
 }
 
-pub(crate) fn applied(answer: Result<Submitted, Error>) -> Result<Vec<u8>, String> {
-    match answer {
-        Ok(Submitted::Applied { output, .. }) => Ok(output),
-        answer => Err(design::failure(&answer).expect("only a landed write has no failure")),
-    }
-}
-
-pub(crate) fn landed(answer: Result<Bulked, Error>, doubted: &str) -> Result<Vec<Vec<u8>>, String> {
-    match answer {
-        Ok(Bulked::Applied { outputs, .. }) => Ok(outputs),
-        answer => {
-            let in_doubt = matches!(answer, Ok(Bulked::InDoubt { .. }));
-            let mut problem = design::failure(&answer.map(Bulked::submitted))
-                .expect("only a landed bulk has no failure");
-            if in_doubt {
-                problem.push_str(doubted);
-            }
-            Err(problem)
-        }
-    }
+pub(crate) fn log_refused(host: &Host, what: &str, refusal: &Error) {
+    host.log(format!("{}: {what} refused: {refusal}", Agents::NAME));
 }
 
 pub(crate) fn thread_state(thread: &ThreadRow) -> State {
@@ -365,13 +319,6 @@ fn runs_a_tool(card: &read::Card) -> bool {
     (card.asking.iter()).any(|said| !said.thread.closed && said.thread.asking == Asking::Running)
 }
 
-fn shown_mut(slot: &mut Loadable<Option<Transcript>>) -> Option<&mut Transcript> {
-    match slot {
-        Loadable::Ready(Some(shown)) | Loadable::Reloading(Some(shown), _) => Some(shown),
-        _ => None,
-    }
-}
-
 impl View for Agents {
     const NAME: &'static str = "Agents";
     const ORDER: Option<u32> = Some(2);
@@ -391,38 +338,13 @@ impl View for Agents {
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
-    fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.desktop = !window.touch();
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
-        if self.results.is_none() {
-            self.results = Some(cx.new(|_| results::Results::default()));
-        }
+        self.begin(cx);
+        cx.observe_self(|view, _, cx| view.settle(cx)).detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
-            Ok(session) => {
-                view.signer = design::unhex(&session.signer).unwrap_or_default();
-                if (view.me, &view.chain) != (session.account, &session.chain_id) {
-                    let reader = view.me != session.account;
-                    if view.chain != session.chain_id {
-                        view.rooms.borrow_mut().clear();
-                        let leaves_one = !view.chain.is_empty();
-                        if leaves_one {
-                            view.accounts = Accounts::follow(cx, |view| &mut view.accounts);
-                        }
-                    }
-                    view.me = session.account;
-                    view.chain = session.chain_id;
-                    if reader {
-                        // another reader's roster: the one being read is the last one's
-                        *view.roster = Loadable::Idle;
-                        view.work = work::State::default();
-                        view.record = record::State::default();
-                        view.read_roster(cx);
-                        if let Some(agent) = view.screen.agent() {
-                            view.read_detail(agent, cx);
-                        }
-                    }
-                    cx.notify();
-                }
-            }
+            Ok(session) => view.seated(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
@@ -451,26 +373,13 @@ impl View for Agents {
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
-        self.refresh(cx);
+        self.read_screen(cx);
+        self.settle(cx);
     }
 }
 
 impl Render for Agents {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.rem = window.rem_size().into();
-        let previous = self.active_screen();
-        self.desktop = !window.touch();
-        if self.active_screen() != previous {
-            self.read_screen(cx);
-        }
-        self.settle_title(cx);
-        self.settle_prompts(cx);
-        self.settle_showing(cx);
-        self.settle_policies(cx);
-        self.settle_rooms(cx);
-        self.settle_work(cx);
-        self.settle_record(cx);
-        self.settle_waits(cx);
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         match self.desktop {
             true => ui::render(self, cx),
             false => ui::phone::render(self, cx),
@@ -479,6 +388,123 @@ impl Render for Agents {
 }
 
 impl Agents {
+    /// Makes each subject the view reads by, once, and again only on another network.
+    fn begin(&mut self, cx: &mut Context<Self>) {
+        self.naming = Some(cx.heed(&self.rooms, Self::hear_rooms));
+        let (rooms, tip, look) = (self.rooms.clone(), self.now, self.look);
+        let usage = self.usage.take();
+        let usage = usage.unwrap_or_else(|| cx.new(|_| usage::State::default()));
+        let tokens = self.tokens.take();
+        let tokens = tokens.unwrap_or_else(|| cx.new(|_| tokens::State::default()));
+        let offers = cx.new(|_| Offers::default());
+        let roll = cx.new(|_| Roll::of(rooms.clone(), tip, self.me));
+        usage.update(cx, |usage, _| usage.worn(look));
+        roll.update(cx, Roll::read);
+        cx.observe(&usage, |view, _, cx| view.settle_soon(cx))
+            .detach();
+        cx.observe(&offers, |view, _, cx| view.settle_soon(cx))
+            .detach();
+        cx.subscribe(&roll, |view, _, _: &roll::Moved, cx| view.settle_soon(cx))
+            .detach();
+        self.usage = Some(usage);
+        self.tokens = Some(tokens);
+        self.offers = Some(offers);
+        self.roll = Some(roll);
+        self.detail = Some(cx.new(|_| Detailed::of(rooms.clone(), tip)));
+        let stats = cx.new(|_| stats::State::of(rooms));
+        cx.observe(&stats, |view, _, cx| view.arrange_stats(cx))
+            .detach();
+        self.stats = Some(stats);
+        self.begin_the_work(cx);
+    }
+
+    /// The day's work and what was asked are named as this reader may see them.
+    fn begin_the_work(&mut self, cx: &mut Context<Self>) {
+        let (rooms, tip) = (self.rooms.clone(), self.now);
+        let work = cx.new(|_| work::State::of(rooms));
+        cx.observe(&work, |view, _, cx| view.settle_soon(cx))
+            .detach();
+        cx.subscribe(&work, |view, _, _: &work::Landed, cx| view.settle_soon(cx))
+            .detach();
+        self.work = Some(work);
+        self.record = Some(cx.new(|_| record::State::at(tip)));
+    }
+
+    fn seated(&mut self, session: view::methods::Session, cx: &mut Context<Self>) {
+        self.signer = design::unhex(&session.signer).unwrap_or_default();
+        let is_another_reader = self.me != session.account;
+        let is_another_network = self.chain != session.chain_id;
+        let stays = !is_another_reader && !is_another_network;
+        if stays {
+            return;
+        }
+        let leaves_one = is_another_network && !self.chain.is_empty();
+        self.me = session.account;
+        self.chain = session.chain_id;
+        match leaves_one {
+            true => self.leave(cx),
+            false if is_another_reader => {
+                let reader = self.me;
+                tell(&self.roll, cx, |roll, cx| roll.read_by(reader, cx));
+                self.begin_the_work(cx);
+            }
+            false => {}
+        }
+        self.read_screen(cx);
+        cx.notify();
+    }
+
+    /// Nothing one network answered is shown of the next.
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        self.rooms = read::Rooms::default();
+        self.called = read::RoomNames::default();
+        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        self.usage = None;
+        self.tokens = None;
+        self.talk = None;
+        self.opening = None;
+        self.payload = None;
+        self.begin(cx);
+    }
+
+    /// What each subject follows is told in one place, by the page that stands and what is read by
+    /// now. A subject told what it was told before does nothing and draws nothing.
+    fn settle(&mut self, cx: &mut Context<Self>) {
+        self.desktop = !cx.touch();
+        self.read_screen(cx);
+        self.settle_title(cx);
+        self.note_prompt(cx);
+        self.settle_showing(cx);
+        self.settle_policies(cx);
+        self.settle_rooms(cx);
+        self.settle_work(cx);
+        self.settle_record(cx);
+        self.settle_waits(cx);
+        self.arrange_stats(cx);
+    }
+
+    /// Many answers land together, and what follows from them is said once they all have.
+    fn settle_soon(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.settles, true) {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let _ = this.update(cx, |view, cx| {
+                view.settles = false;
+                view.settle(cx);
+            });
+        })
+        .detach();
+    }
+
+    fn hear_rooms(&mut self, names: read::RoomNames, cx: &mut Context<Self>) {
+        let mut said = names.iter();
+        if said.any(|(room, name)| self.called.get(room) != Some(name)) {
+            self.called.extend(names);
+            cx.notify();
+        }
+    }
+
     fn active_screen(&self) -> Screen {
         match self.screen {
             Screen::List if self.desktop => self.look.home(),
@@ -486,432 +512,118 @@ impl Agents {
         }
     }
 
-    fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.read_roster(cx);
+    /// The reader asked for what was refused, or something was written that it rests on.
+    fn read_again(&mut self, cx: &mut Context<Self>) {
+        tell(&self.roll, cx, Roll::read);
+        tell(&self.work, cx, work::State::read);
+        tell(&self.record, cx, record::State::read_refused);
+        tell(&self.detail, cx, Detailed::read);
+        tell(&self.usage, cx, usage::State::read);
+        tell(&self.tokens, cx, tokens::State::read);
+        tell(&self.stats, cx, stats::State::read);
+        tell(&self.offers, cx, Offers::read);
+        if let Some(talk) = &self.talk {
+            talk.update(cx, Talk::read_refused);
+        }
         self.read_screen(cx);
     }
 
-    // a new head: its time is now, which says how long ago each conversation moved
     fn ticked(&mut self, height: u64, time: u64, cx: &mut Context<Self>) {
         self.now = time;
         if self.waits.ticked(height, time) {
             cx.notify();
         }
-        if self.usage.interval.is_none() {
-            self.read_usage(cx);
-        }
-        self.tokens_ticked(cx);
-        self.stats_ticked(cx);
-        self.work_due(cx);
-        self.lately_due(cx);
-        self.age(cx);
+        self.follow_stats(cx);
+        tell(&self.roll, cx, |roll, cx| roll.ticked(time, cx));
+        tell(&self.detail, cx, |detail, cx| detail.ticked(time, cx));
+        tell(&self.usage, cx, |usage, cx| usage.ticked(time, cx));
+        self.work_ticked(cx);
+        self.record_ticked(cx);
     }
 
-    fn age(&mut self, cx: &mut Context<Self>) {
-        let now = self.now;
-        let drawn = self.roster.ready().map(|roster| roster.now);
-        let reads_otherwise = drawn.is_some_and(|drawn| self.ages_read_otherwise(drawn, now));
-        if !reads_otherwise {
-            return;
-        }
-        if let Some(roster) = self.roster.ready_mut() {
-            roster.now = now;
-            cx.notify();
-        }
-    }
-
-    fn ages_read_otherwise(&self, drawn: u64, later: u64) -> bool {
-        let cards = (self.roster.ready().into_iter())
-            .flat_map(|roster| &roster.agents)
-            .filter_map(words::last_moved);
-        let threads = (self.detail.ready().into_iter())
-            .flat_map(|detail| &detail.threads)
-            .map(|(thread, _)| thread.last_time);
-        let usage_rows = (self.usage.data.ready().into_iter())
-            .filter(|_| self.draws_metrics())
-            .flat_map(|data| &data.tables)
-            .flat_map(|(_, ranked)| &ranked.rows)
-            .map(|row| row.stat.last);
-        cards
-            .chain(threads)
-            .chain(usage_rows)
-            .any(|then| design::ago(drawn, then) != design::ago(later, then))
-    }
-
-    fn read_roster(&mut self, cx: &mut Context<Self>) {
-        cx.reread_then(
-            self,
-            |view| &mut view.roster,
-            |view, reading| {
-                let drawn = view.roster.ready().map_or(view.now, |roster| roster.now);
-                read::roster(reading.host(), view.rooms.clone(), drawn)
-            },
-            Self::read_roster,
-            Self::roster_landed,
-        );
-    }
-
-    fn roster_landed(&mut self, cx: &mut Context<Self>) {
-        self.work_due(cx);
-        self.lately_due(cx);
-        self.age(cx);
-    }
-
-    fn read_detail(&mut self, agent: u64, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.detail,
-            move |view, reading| {
-                let shown = view.shown_of(agent);
-                read::detail(reading.host(), agent, view.me, view.rooms.clone(), shown)
-            },
-            move |view, cx| {
-                if view.active_screen().agent() == Some(agent) {
-                    view.read_detail(agent, cx);
-                }
-            },
-        );
-    }
-
-    fn shown_of(&self, agent: u64) -> Shown {
-        match self.shown.agent == agent {
-            true => Shown {
-                reader: self.me,
-                ..self.shown
-            },
-            false => Shown {
-                agent,
-                reader: self.me,
-                ..Shown::default()
-            },
-        }
-    }
-
-    fn show_sessions(&mut self, agent: u64, closed: bool, cx: &mut Context<Self>) {
-        self.shown = Shown {
-            agent,
-            reader: self.me,
-            closed,
-            grown: 0,
-        };
-        self.read_detail(agent, cx);
-    }
-
-    fn read_more(&mut self, agent: u64, cx: &mut Context<Self>) {
-        let shown = self.shown_of(agent);
-        self.shown = Shown {
-            grown: shown.grown + 1,
-            ..shown
-        };
-        self.read_detail(agent, cx);
-    }
-
+    /// The subjects the page that stands is drawn from read, and the others rest.
     fn read_screen(&mut self, cx: &mut Context<Self>) {
-        self.rest_unseen();
-        self.read_work(cx);
-        self.lately_due(cx);
+        let (agent, reader) = (self.screen.agent(), self.me);
+        tell(&self.detail, cx, |detail, cx| {
+            detail.follow(agent, reader, cx)
+        });
+        self.follow_usage(cx);
+        self.follow_stats(cx);
+        let drawn = self.draws_of_the_roll();
+        tell(&self.roll, cx, |roll, cx| roll.draw(drawn, cx));
+        let picked = self.picks();
+        tell(&self.offers, cx, |offers, cx| offers.follow(picked, cx));
+        self.settle_talk(cx);
+    }
+
+    fn settle_talk(&mut self, cx: &mut Context<Self>) {
+        let opened = self.screen.thread();
+        let held = self.talk().map(|talk| talk.id);
+        if held != opened {
+            self.talk = opened.map(|thread| self.begin_talk(thread, cx));
+        }
+        let shows_usage = matches!(self.screen, Screen::Usage(_));
+        let payload = self.payload.as_ref().and_then(|opened| opened.read);
+        let beside = Beside {
+            context: shows_usage || self.open.contains(context::OPEN),
+            turns: shows_usage,
+            payload,
+        };
+        if let Some(talk) = &self.talk {
+            talk.update(cx, |talk, cx| talk.follow(beside, cx));
+        }
+    }
+
+    fn begin_talk(&self, thread: u64, cx: &mut Context<Self>) -> Entity<Talk> {
+        let rooms = self.rooms.clone();
+        let talk = cx.new(|cx| Talk::of(thread, rooms, cx));
+        cx.observe(&talk, |view, _, cx| view.settle_soon(cx))
+            .detach();
+        talk.update(cx, Talk::read);
+        talk
+    }
+
+    /// The provider picked in the form that stands, where one stands.
+    fn picks(&self) -> Option<Option<String>> {
         match self.active_screen() {
-            Screen::List | Screen::Work | Screen::Subject => {}
-            Screen::Stats => {
-                self.read_stats(cx);
-                self.read_tokens(cx);
+            Screen::Create => Some(self.draft.provider.clone()),
+            Screen::Team => Some(self.team_provider()),
+            Screen::Agent(_) | Screen::Part(..) => {
+                let draft = &self.setup_draft;
+                draft.agent.map(|_| draft.provider.clone())
             }
-            Screen::Create | Screen::Team => self.read_pick(cx),
-            Screen::Agent(agent) | Screen::Part(agent, _) => {
-                if self.setup_draft.agent.is_some() {
-                    self.read_pick(cx);
-                }
-                self.read_detail(agent, cx);
-                self.read_usage(cx);
-            }
-            Screen::Thread(thread) | Screen::Usage(thread) => {
-                self.open_transcript(thread, cx);
-                self.follow_context(cx);
-                self.follow_turns(cx);
-            }
-        }
-    }
-
-    fn rest_unseen(&mut self) {
-        let screen = self.active_screen();
-        if screen != Screen::Stats {
-            self.stats.data.rest();
-            self.tokens.data.rest();
-        }
-        if screen.agent().is_none() {
-            self.usage.count.rest();
-            self.usage.data.rest();
-            self.usage.calls.rest();
-        }
-        if self.work_of().is_none() {
-            self.work.rest();
-        }
-        self.rest_lately();
-        if screen != Screen::Create {
-            self.models.rest();
-            self.providers.rest();
-        }
-    }
-
-    fn open_transcript(&mut self, thread: u64, cx: &mut Context<Self>) {
-        let followed = !self.transcript.is_idle() && self.transcript.failed().is_none();
-        if followed {
-            return;
-        }
-        let (once, rooms) = (cx.host(), self.rooms.clone());
-        let following = cx.keep(
-            move |_, reading| read::parts(reading.host(), once.clone(), thread, rooms.clone()),
-            Self::parts_landed,
-        );
-        self.transcript = Loadable::Loading(following);
-        cx.notify();
-    }
-
-    fn parts_landed(&mut self, parts: Result<Option<Parts>, Error>, cx: &mut Context<Self>) {
-        self.read_results_again(cx);
-        self.transcript = match self.transcript.take() {
-            Loadable::Loading(following) => {
-                self.following = Some(following);
-                Loadable::Idle
-            }
-            held => held,
-        };
-        match (parts, shown_mut(&mut self.transcript)) {
-            (Ok(Some(parts)), Some(shown)) => shown.moved(parts),
-            (Ok(Some(parts)), None) => {
-                self.transcript = Loadable::Ready(Some(Transcript::of(parts)));
-                self.follow_draft(cx);
-            }
-            (Ok(None), _) => self.transcript = Loadable::Ready(None),
-            (Err(refusal), Some(_)) => {
-                return cx.log_refused("the conversation's changes", &refusal);
-            }
-            (Err(refusal), None) => self.transcript = Loadable::Failed(refusal),
-        }
-        self.read_waits(cx);
-        self.follow_context(cx);
-        self.follow_turns(cx);
-        cx.notify();
-    }
-
-    fn read_waits(&mut self, cx: &mut Context<Self>) {
-        let Some(Some(shown)) = self.transcript.ready() else {
-            return;
-        };
-        let waits = read::waits(cx.host(), shown.thread.clone());
-        self.reading_waits = Some(cx.land(waits, |view, waits, cx| {
-            let Some(shown) = shown_mut(&mut view.transcript) else {
-                return;
-            };
-            match waits {
-                Ok(waits) if shown.waits.as_ref() == Some(&waits) => {}
-                Ok(waits) => {
-                    shown.waits = Some(waits);
-                    cx.notify();
-                }
-                Err(refusal) => cx.log_refused("the conversation's open model calls", &refusal),
-            }
-        }));
-    }
-
-    fn follow_draft(&mut self, cx: &mut Context<Self>) {
-        let Some(Some(shown)) = self.transcript.ready() else {
-            return;
-        };
-        let (thread, seen) = (shown.thread.id, shown.seen());
-        let drafting = cx.keep(
-            move |_, reading| read::partial_since(reading.host(), thread, seen.clone()),
-            Self::drafted,
-        );
-        self.drafting = Some(drafting);
-    }
-
-    fn drafted(&mut self, drafted: Result<Option<Drafted>, Error>, cx: &mut Context<Self>) {
-        let drafted = match drafted {
-            Ok(drafted) => drafted,
-            Err(refusal) => return cx.log_refused("the reply forming", &refusal),
-        };
-        let Some(shown) = shown_mut(&mut self.transcript) else {
-            return;
-        };
-        let grew = drafted
-            .as_ref()
-            .is_some_and(|draft| !draft.pieces.is_empty());
-        let is_written = drafted.as_ref().is_some_and(Drafted::is_written);
-        shown.drafted(drafted);
-        let was_followed = std::mem::replace(&mut shown.is_followed, true);
-        let is_written_now = was_followed && is_written;
-        if is_written_now {
-            cx.haptic(Haptic::Murmur);
-        }
-        if grew {
-            self.follow_draft(cx);
-        }
-        cx.notify();
-    }
-
-    pub(crate) fn drew(&self, seq: u64) {
-        self.drawn.set(widened(self.drawn.get(), seq));
-    }
-
-    pub(crate) fn forget_drawn(&self) {
-        self.drawn.set(None);
-    }
-
-    pub(crate) fn want_earlier(&self, seq: u64) {
-        let mut wanted = self.wanted.borrow_mut();
-        wanted.earlier = widened(wanted.earlier, seq);
-    }
-
-    pub(crate) fn want_later(&self, seq: u64) {
-        let mut wanted = self.wanted.borrow_mut();
-        wanted.later = widened(wanted.later, seq);
-    }
-
-    fn wanted_span(&self) -> Option<(u64, u64, u64)> {
-        let shown = self.transcript.ready()?.as_ref()?;
-        let (thread, from, next) = (shown.thread.id, shown.from, shown.next());
-        let mut wanted = self.wanted.borrow_mut();
-        let earlier = wanted.earlier.take().filter(|(first, _)| *first < from);
-        if let Some((first, last)) = earlier {
-            return Some((thread, first, last.min(from - 1)));
-        }
-        let (first, last) = wanted.later.take().filter(|(_, last)| *last >= next)?;
-        Some((thread, first.max(next), last))
-    }
-
-    pub(crate) fn read_wanted(&mut self, cx: &mut Context<Self>) {
-        if self.reading_frames.is_some() {
-            return;
-        }
-        let reading = cx.spawn(async move |this, cx| {
-            let asked = this.update(cx, |view, cx| {
-                let span = view.wanted_span();
-                if span.is_none() {
-                    view.reading_frames = None;
-                }
-                span.map(|span| (cx.host(), span))
-            });
-            let Ok(Some((host, (thread, first, last)))) = asked else {
-                return;
-            };
-            let read = read::frames(host, thread, first, last + 1 - first).await;
-            let _ = this.update(cx, |view, cx| {
-                view.reading_frames = None;
-                match read {
-                    Ok(frames) => {
-                        if let Some(shown) = shown_mut(&mut view.transcript) {
-                            shown.joined(frames);
-                        }
-                        cx.notify();
-                    }
-                    Err(refusal) => cx.log_refused("the conversation's frames", &refusal),
-                }
-                view.read_wanted(cx);
-            });
-        });
-        self.reading_frames = Some(reading);
-    }
-
-    pub(crate) fn transcript_scrolled(
-        &mut self,
-        event: &view::ListScrollEvent,
-        cx: &mut Context<Self>,
-    ) {
-        let visible = &event.visible_range;
-        if visible.is_empty() {
-            return;
-        }
-        let page = visible.len() as u64;
-        let first_visible = visible.start as u64 + 1;
-        let last_visible = visible.end as u64;
-        let drawn = self.drawn.get();
-        let (first_drawn, last_drawn) = drawn.unwrap_or((first_visible, last_visible));
-        let first = first_visible.saturating_sub(page).max(1).min(first_drawn);
-        let last = (last_visible + page).max(last_drawn);
-        let Some(shown) = shown_mut(&mut self.transcript) else {
-            return;
-        };
-        let dropped = shown.keep(first..=last);
-        self.keep_results(cx);
-        if dropped {
-            cx.notify();
-        }
-    }
-
-    fn keep_results(&self, cx: &mut Context<Self>) {
-        let Some(results) = &self.results else {
-            return;
-        };
-        let Some(Some(shown)) = self.transcript.ready() else {
-            return;
-        };
-        let read = shown.frames.iter().filter_map(|frame| match &frame.body {
-            harness_contract::Body::Read { blob, .. } => Some(*blob),
             _ => None,
-        });
-        let opened = self.payload.as_ref().and_then(|opened| opened.read);
-        let kept: BTreeSet<harness_contract::BlobId> = read.chain(opened).collect();
-        results.update(cx, |results, _| results.keep(&kept));
+        }
     }
 
-    pub(crate) fn rows_for(&self, thread: &ThreadRow) -> ListState {
-        let count = thread.frames as usize + 1;
-        let mut rows = self.rows.borrow_mut();
-        if let Some((id, state)) = rows.as_ref()
-            && *id == thread.id
-        {
-            let held = state.item_count();
-            match held.cmp(&count) {
-                Ordering::Less => state.splice(held - 1..held - 1, count - held),
-                Ordering::Greater => state.reset(count),
-                Ordering::Equal => {}
-            }
-            return state.clone();
-        }
-        let state = ListState::new(count, ListAlignment::Bottom, px(0.));
-        state.set_follow_mode(FollowMode::Tail);
-        *rows = Some((thread.id, state.clone()));
-        state
+    fn show_sessions(&mut self, closed: bool, cx: &mut Context<Self>) {
+        tell(&self.detail, cx, |detail, cx| detail.list(closed, cx));
+    }
+
+    fn read_more(&mut self, cx: &mut Context<Self>) {
+        tell(&self.detail, cx, Detailed::more);
     }
 
     pub(crate) fn go(&mut self, screen: Screen, cx: &mut Context<Self>) {
         if screen.agent() != self.screen.agent() {
-            *self.detail = Loadable::Idle;
             self.setup_draft = SetupDraft::default();
         }
-        let another_agent = screen
-            .agent()
-            .is_some_and(|agent| self.usage.agent != Some(agent));
-        if another_agent {
-            self.usage = usage::State {
-                tab: self.look.first_tab(),
-                ..usage::State::default()
-            };
-        }
         if screen != self.screen {
-            self.record.more = 0;
+            tell(&self.record, cx, record::State::turned);
         }
         if screen.thread() != self.screen.thread() {
             self.copied = None;
-            self.transcript = Loadable::Idle;
-            self.following = None;
-            self.drafting = None;
-            self.reading_waits = None;
-            self.reading_frames = None;
-            *self.wanted.borrow_mut() = Wanted::default();
-            self.drawn.set(None);
-            *self.rows.borrow_mut() = None;
+            self.opening = None;
         }
+        self.routing = None;
         self.payload = None;
-        self.listing = None;
         self.screen = screen;
         self.arming = None;
         self.menu = None;
         self.sheet = None;
-        self.conversations_policy.sheet = None;
+        self.conversations_policy.close_sheet(cx);
         self.notice = None;
-        self.hand_let_go();
+        self.hand_let_go(cx);
         self.read_screen(cx);
         cx.notify();
     }
@@ -926,10 +638,10 @@ impl Agents {
                 (true, Some(agent)) => Screen::Agent(agent),
                 _ => Screen::List,
             },
-            Screen::Thread(_) => match self.transcript.ready() {
-                Some(Some(shown)) => Screen::Agent(shown.thread.agent),
-                _ => Screen::List,
-            },
+            Screen::Thread(_) => {
+                let agent = self.transcript().map(|shown| shown.thread.agent);
+                agent.map_or(Screen::List, Screen::Agent)
+            }
             Screen::Part(agent, _) => Screen::Agent(agent),
             Screen::Usage(thread) => Screen::Thread(thread),
         }
@@ -1017,8 +729,9 @@ impl Agents {
     pub fn route(&self) -> String {
         match self.screen {
             Screen::Agent(agent) => {
-                let tab = self.usage.tab.word();
-                match self.usage.span.word() {
+                let usage = self.usage();
+                let tab = usage.tab.word();
+                match usage.span.word() {
                     Some(span) => format!("{agent}/{tab}/{span}"),
                     None => format!("{agent}/{tab}"),
                 }
@@ -1040,10 +753,7 @@ impl Agents {
             let (depth, place) = (self.depth(), self.place().into_bytes());
             self.visits.settle(depth, place, cx);
         }
-        if self.showing.as_ref() != Some(&showing) {
-            self.showing = Some(showing.clone());
-            cx.host().notify::<HostShowing>(showing);
-        }
+        cx.set_showing(showing);
     }
 
     fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {
@@ -1051,7 +761,6 @@ impl Agents {
             return self.continue_create(agent, cx);
         }
         if let Some((agent, tab, span)) = links::usage_target(route) {
-            self.routing = None;
             self.go(Screen::Agent(agent), cx);
             if let Some(span) = span {
                 self.usage_span(span, cx);
@@ -1059,16 +768,13 @@ impl Agents {
             return self.usage_tab(tab, cx);
         }
         if route == stats::ROUTE {
-            self.routing = None;
             return self.go(Screen::Stats, cx);
         }
         if let Some(subject) = links::work_target(route) {
-            self.routing = None;
             return self.open_work(subject.map(str::to_owned), cx);
         }
         let path: Vec<&str> = route.split('/').collect();
         if let Some((_, conversation)) = harness_contract::conversation_of(&path) {
-            self.routing = None;
             return self.go(Screen::Thread(conversation), cx);
         }
         let Some((agent, place)) = links::route_target(route) else {
@@ -1079,27 +785,26 @@ impl Agents {
             return;
         };
         let Some(place) = place else {
-            self.routing = None;
             return self.go(Screen::Agent(agent), cx);
         };
         let (host, rooms, at) = (cx.host(), self.rooms.clone(), place.clone());
         let finding = async move {
             let found = read::thread_at(host.clone(), agent, at.clone()).await?;
-            let names = match found {
-                Some(_) => Names::default(),
+            let called = match found {
+                Some(_) => (Names::default(), read::RoomNames::default()),
                 None => read::called_at(host, rooms, agent, &at).await?,
             };
-            Ok((found, names))
+            Ok((found, called))
         };
         self.routing = Some(cx.land(finding, move |view, found, cx| {
             view.routing = None;
             match found {
                 Ok((Some(thread), _)) => view.go(Screen::Thread(thread), cx),
-                Ok((None, names)) => {
+                Ok((None, (names, rooms))) => {
                     view.go(Screen::Agent(agent), cx);
                     let called = Called {
                         names: &names,
-                        rooms: &view.rooms,
+                        rooms: &rooms,
                     };
                     let name = called.name(agent);
                     let place = harness_contract::Place::of_key(&place).map_or_else(
@@ -1177,43 +882,9 @@ impl Agents {
         }));
     }
 
-    pub(crate) fn read_pick(&mut self, cx: &mut Context<Self>) {
-        cx.reread_then(
-            self,
-            |view| &mut view.providers,
-            |_, reading| read::providers(reading.host()),
-            Self::read_pick,
-            Self::read_models,
-        );
-    }
-
-    fn picked_provider(&self) -> Option<String> {
-        match self.active_screen() {
-            Screen::Create => self.draft.provider.clone(),
-            Screen::Team => self.team_provider(),
-            _ => self.setup_draft.provider.clone(),
-        }
-    }
-
     pub(crate) fn pick_provider(&mut self, cx: &mut Context<Self>) {
-        self.listing = None;
-        self.read_models(cx);
-    }
-
-    pub(crate) fn read_models(&mut self, cx: &mut Context<Self>) {
-        let Some(provider) = self.picked_provider() else {
-            return;
-        };
-        if self.listing.as_ref() != Some(&provider) {
-            self.listing = Some(provider.clone());
-            self.list_models(provider.clone(), cx);
-        }
-        cx.reread(
-            self,
-            |view| &mut view.models,
-            move |_, reading| read::models(reading.host(), provider),
-            Self::read_models,
-        );
+        tell(&self.offers, cx, |offers, _| offers.pressed());
+        self.read_screen(cx);
     }
 
     pub(crate) fn pick_for_draft(&mut self, picked: Picked, cx: &mut Context<Self>) {
@@ -1226,20 +897,6 @@ impl Agents {
             Picked::Thinking(thinking) => self.draft.thinking = thinking,
         }
         cx.notify();
-    }
-
-    fn list_models(&mut self, provider: String, cx: &mut Context<Self>) {
-        self.read_models(cx);
-        let host = cx.host();
-        let list = harness_contract::Op::ListModels { provider };
-        let asking = async move { host.ask::<Submit<harness_contract::Contract>>(list).await };
-        cx.land(asking, |_, asked, cx| match asked {
-            Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
-                cx.log_refused("a provider's list of models", &refusal)
-            }
-            Ok(_) => {}
-        })
-        .detach();
     }
 
     pub(crate) fn begin_rename(&mut self, agent: u64, cx: &mut Context<Self>) {
@@ -1308,104 +965,103 @@ impl Agents {
             self.notice = Some("Name the agent.".to_owned());
             return cx.notify();
         }
-        self.doing = Some(match arm {
+        let doing = match arm {
             Arm::Remove(agent) => format!("Taking {} back", self.agent_name(agent)),
             Arm::Close(_) => "Closing the conversation".to_owned(),
             Arm::Rename(agent) => format!("Renaming {}", self.agent_name(agent)),
             Arm::Suspend(agent) => format!("Suspending {}", self.agent_name(agent)),
             Arm::Resume(agent) => format!("Resuming {}", self.agent_name(agent)),
             Arm::Revoke(agent) => format!("Revoking {}", self.agent_name(agent)),
-        });
-        let acted =
-            move |view: &mut Self, answer, cx: &mut Context<Self>| view.acted(arm, answer, cx);
-        let op = match arm {
-            Arm::Close(thread) => {
-                let op = harness_contract::Op::Close { thread };
-                self.acting = Some(cx.land(
-                    cx.host().ask::<Submit<harness_contract::Contract>>(op),
-                    acted,
-                ));
-                return cx.notify();
-            }
-            Arm::Remove(account) => identity_contract::Op::SetScript {
-                account,
-                script: None,
-            },
-            Arm::Rename(account) => identity_contract::Op::SetName { account, name },
-            Arm::Suspend(account) => identity_contract::Op::Suspend { account },
-            Arm::Resume(account) => identity_contract::Op::Resume { account },
-            Arm::Revoke(account) => identity_contract::Op::Revoke { account },
         };
-        self.acting = Some(cx.land(cx.host().ask::<Submit<Identity>>(op), acted));
+        let sent = self.acts(doing);
+        let host = cx.host();
+        let work = async move {
+            let op = match arm {
+                Arm::Close(thread) => {
+                    let close = harness_contract::Op::Close { thread };
+                    return sends::op::<harness_contract::Contract>(&host, close).await;
+                }
+                Arm::Remove(account) => identity_contract::Op::SetScript {
+                    account,
+                    script: None,
+                },
+                Arm::Rename(account) => identity_contract::Op::SetName { account, name },
+                Arm::Suspend(account) => identity_contract::Op::Suspend { account },
+                Arm::Resume(account) => identity_contract::Op::Resume { account },
+                Arm::Revoke(account) => identity_contract::Op::Revoke { account },
+            };
+            sends::op::<Identity>(&host, op).await
+        };
+        cx.hear(work, move |view, ended, cx| {
+            view.acted(arm, &sent, ended.err(), cx);
+        })
+        .detach();
         cx.notify();
+    }
+
+    fn acts(&mut self, doing: String) -> Rc<Sent> {
+        let from = self.screen;
+        let sent = Rc::new(Sent { doing, from });
+        self.acting = Some(sent.clone());
+        sent
     }
 
     pub(crate) fn converse(&mut self, op: harness_contract::Op, cx: &mut Context<Self>) {
         if self.acting.is_some() {
             return;
         }
-        self.doing = Some(
-            match op {
-                harness_contract::Op::ForkThread { .. } => "Forking the conversation",
-                harness_contract::Op::ClaimConversations { .. } => {
-                    "Claiming who starts its conversations"
-                }
-                _ => "Starting a new conversation",
+        let doing = match op {
+            harness_contract::Op::ForkThread { .. } => "Forking the conversation",
+            harness_contract::Op::ClaimConversations { .. } => {
+                "Claiming who starts its conversations"
             }
-            .to_owned(),
-        );
-        self.sheet = None;
-        let submit = cx.host().ask::<Submit<harness_contract::Contract>>(op);
-        self.acting = Some(cx.land(submit, |view, answer, cx| {
-            view.acting = None;
-            view.doing = None;
-            match applied(answer) {
-                Ok(_) => view.read_screen(cx),
-                Err(problem) => view.notice = Some(problem),
-            }
-            cx.notify();
-        }));
-        cx.notify();
-    }
-
-    fn acted(&mut self, arm: Arm, answer: Result<Submitted, Error>, cx: &mut Context<Self>) {
-        self.acting = None;
-        self.doing = None;
-        self.arming = None;
-        self.sheet = None;
-        match (applied(answer), arm) {
-            (Ok(_), Arm::Remove(_)) => self.go(Screen::List, cx),
-            (
-                Ok(_),
-                Arm::Close(_) | Arm::Rename(_) | Arm::Suspend(_) | Arm::Resume(_) | Arm::Revoke(_),
-            ) => self.read_screen(cx),
-            (Err(problem), _) => self.notice = Some(problem),
-        }
-        cx.notify();
-    }
-
-    fn read_results_again(&self, cx: &mut Context<Self>) {
-        if let Some(results) = &self.results {
-            results.update(cx, |results, cx| results.read_again(cx));
-        }
-    }
-
-    pub(crate) fn read_result(
-        &self,
-        blob: &harness_contract::BlobId,
-        cx: &mut Context<Self>,
-    ) -> results::Kept {
-        let Some(kept) = self.results.as_ref() else {
-            return results::Kept::Reading;
+            _ => "Starting a new conversation",
         };
-        kept.update(cx, |kept, cx| kept.get(blob, cx))
+        let sent = self.acts(doing.to_owned());
+        self.sheet = None;
+        let host = cx.host();
+        let work = async move { sends::op::<harness_contract::Contract>(&host, op).await };
+        cx.hear(work, move |view, ended, cx| {
+            view.act_ended(&sent, ended.err(), cx);
+        })
+        .detach();
+        cx.notify();
     }
 
-    pub(crate) fn author_face(
-        &self,
-        body: &harness_contract::Body,
-        cx: &mut Context<Self>,
-    ) -> Wearer {
+    fn act_ended(&mut self, sent: &Sent, problem: Option<String>, cx: &mut Context<Self>) {
+        self.acting = None;
+        match problem {
+            None => self.read_again(cx),
+            Some(problem) if self.screen == sent.from => self.notice = Some(problem),
+            Some(problem) => self.notice = Some(sent.notice(&problem)),
+        }
+        cx.notify();
+    }
+
+    /// Closes what the act was confirmed on, and leaves what was opened since.
+    fn acted(&mut self, arm: Arm, sent: &Sent, problem: Option<String>, cx: &mut Context<Self>) {
+        let (is_on_its_page, sheet) = match arm {
+            Arm::Close(thread) => (self.screen.thread() == Some(thread), Sheet::Thread),
+            Arm::Remove(agent)
+            | Arm::Rename(agent)
+            | Arm::Suspend(agent)
+            | Arm::Resume(agent)
+            | Arm::Revoke(agent) => (self.screen.agent() == Some(agent), Sheet::Agent),
+        };
+        if self.arming == Some(arm) {
+            self.arming = None;
+        }
+        if is_on_its_page && self.sheet == Some(sheet) {
+            self.sheet = None;
+        }
+        let is_gone = matches!(arm, Arm::Remove(_)) && problem.is_none();
+        self.act_ended(sent, problem, cx);
+        if is_gone && is_on_its_page {
+            self.go(Screen::List, cx);
+        }
+    }
+
+    pub(crate) fn author_face(&self, body: &harness_contract::Body) -> Wearer {
         let author = match body {
             #[allow(deprecated)]
             harness_contract::Body::Post { author, .. }
@@ -1416,7 +1072,7 @@ impl Agents {
             _ => None,
         };
         match author {
-            Some(author) => self.faces().by(author, cx),
+            Some(author) => self.faces().by(author),
             None => Wearer::program("harness"),
         }
     }
@@ -1432,7 +1088,7 @@ impl Agents {
     pub(crate) fn called(&self) -> Called<'_> {
         Called {
             names: self.accounts.names(),
-            rooms: &self.rooms,
+            rooms: &self.called,
         }
     }
 
@@ -1446,19 +1102,16 @@ impl Agents {
             Screen::Work => "Work".to_owned(),
             Screen::Subject => self.subject_title(),
             Screen::Agent(agent) | Screen::Part(agent, _) => self.agent_name(agent),
-            Screen::Thread(id) | Screen::Usage(id) => match self.transcript.ready() {
-                Some(Some(shown)) => format!(
+            Screen::Thread(id) | Screen::Usage(id) => match self.transcript() {
+                Some(shown) => format!(
                     "{} · {}",
                     self.agent_name(shown.thread.agent),
                     words::conversation_label(&shown.thread, self.called())
                 ),
-                _ => format!("Conversation {id}"),
+                None => format!("Conversation {id}"),
             },
         };
-        if self.title.as_deref() != Some(title.as_str()) {
-            cx.host().notify::<HostTitle>(title.clone());
-            self.title = Some(title);
-        }
+        cx.set_title(title);
     }
 }
 

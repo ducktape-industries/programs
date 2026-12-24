@@ -2,23 +2,61 @@ use super::*;
 
 const DRAWN: [u8; model::sign_in::DRAWN] = [7; model::sign_in::DRAWN];
 
-fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> AccountsDraft {
+struct Drafting {
+    form: Adding,
+    served: Served,
+    problem: Option<String>,
+}
+
+impl std::ops::Deref for Drafting {
+    type Target = Adding;
+    fn deref(&self) -> &Adding {
+        &self.form
+    }
+}
+
+impl std::ops::DerefMut for Drafting {
+    fn deref_mut(&mut self) -> &mut Adding {
+        &mut self.form
+    }
+}
+
+impl Drafting {
+    fn press(&mut self, press: Press, me: Option<u64>) -> Then {
+        let pressed = self.form.press(press, &self.served, me);
+        self.problem = pressed.as_ref().err().cloned();
+        pressed.unwrap_or(Then::Stay)
+    }
+
+    fn again(&mut self, account: model::Account) {
+        self.form = Adding::again(account, &self.served).expect("a plan to sign in with");
+    }
+}
+
+fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> Drafting {
     let nodes = nodes.iter().map(|node| vec![*node; 32]).collect();
-    AccountsDraft {
-        label: TextField::new("Work Claude".to_owned()),
-        held: Loadable::Ready(Held {
-            accounts: accounts.into_iter().map(held).collect(),
-            orders: false,
-        })
-        .into(),
-        model_nodes: Reread::from(Loadable::Ready(ModelNodes {
-            nodes,
-            owners: BTreeMap::new(),
-            runs_as: Some(model::PROGRAM.to_owned()),
-            catches: true,
-            ways: offered_ways(),
-        })),
-        ..AccountsDraft::default()
+    let held = Held {
+        accounts: accounts.into_iter().map(held).collect(),
+        orders: false,
+    };
+    let placed = ModelNodes {
+        nodes,
+        owners: BTreeMap::new(),
+        runs_as: Some(model::PROGRAM.to_owned()),
+        catches: true,
+        ways: offered_ways(),
+    };
+    Drafting {
+        form: Adding {
+            label: TextField::new("Work Claude".to_owned()),
+            ..Adding::default()
+        },
+        served: Served {
+            held: Loadable::Ready(held).into(),
+            model_nodes: Loadable::Ready(placed).into(),
+            here: Reread::default(),
+        },
+        problem: None,
     }
 }
 
@@ -41,8 +79,8 @@ fn held(account: model::Account) -> Told {
 
 fn sent(then: Then) -> Step {
     match then {
-        Then::Send(step) => *step,
-        Then::Stay | Then::Open(_) | Then::Catch(_) | Then::Reread => panic!("nothing was sent"),
+        Then::Ask(step) => *step,
+        Then::Stay | Then::Open(_) | Then::Catch(_) => panic!("nothing was asked"),
     }
 }
 
@@ -130,8 +168,7 @@ fn a_google_ai_ultra_plan_signs_in_to_googles_pool_and_signs_in_again_as_one() {
     let mut adding = draft(&[1], Vec::new());
     adding.press(Press::Provider(place("google")), Some(15));
     assert_eq!(adding.chosen, chosen("google", "gemini-key"));
-    let ways: Vec<&str> = adding
-        .provider_ways()
+    let ways: Vec<&str> = (adding.provider_ways(&adding.served))
         .iter()
         .map(|way| way.way.as_str())
         .collect();
@@ -144,10 +181,7 @@ fn a_google_ai_ultra_plan_signs_in_to_googles_pool_and_signs_in_again_as_one() {
     };
     assert_eq!(step, begun);
     let mut lapsed = draft(&[1], Vec::new());
-    lapsed.press(
-        Press::Again(account("google-ai-ultra-15-1", "google")),
-        Some(15),
-    );
+    lapsed.again(account("google-ai-ultra-15-1", "google"));
     assert_eq!(lapsed.chosen, chosen("google", "google-ai-ultra"));
 }
 
@@ -205,11 +239,11 @@ fn an_account_is_not_added_without_the_name_its_registrant_gives_it() {
 fn a_sign_in_again_keeps_the_name_the_account_has() {
     let mut draft = draft(&[1], Vec::new());
     draft.label = TextField::default();
-    draft.press(Press::Again(account("claude-31-1", "anthropic")), Some(31));
+    draft.again(account("claude-31-1", "anthropic"));
     let into = to("anthropic", "claude-31-1", 1);
     sent(draft.press(Press::Add, Some(31)));
     let begun = login(chosen("anthropic", "claude"), into);
-    draft.press(Press::Done(Ok(Some(begun))), Some(31));
+    draft.login = Some(begun);
     draft.pasted = TextField::new("code".to_owned());
     let step = sent(draft.press(Press::Finish, Some(31)));
     assert!(matches!(step, Step::Make { label: None, .. }));
@@ -231,12 +265,12 @@ fn a_sign_in_draws_its_verifier_state_nonce_and_proof_and_asks_model_for_the_pag
 }
 
 #[test]
-fn a_begun_sign_in_opens_its_page_makes_the_account_once_finished_and_rereads_once_added() {
+fn a_begun_sign_in_opens_its_page_and_makes_the_account_once_finished() {
     let mut draft = draft(&[1], Vec::new());
     let into = to("anthropic", "claude-31-1", 1);
     let begun = login(chosen("anthropic", "claude"), into.clone());
     let url = begun.opening.url.clone();
-    draft.press(Press::Done(Ok(Some(begun.clone()))), Some(31));
+    draft.login = Some(begun.clone());
     let opened = draft.press(Press::Open, Some(31));
     assert!(matches!(opened, Then::Open(page) if page == url));
     draft.pasted = TextField::new("  ".to_owned());
@@ -259,11 +293,6 @@ fn a_begun_sign_in_opens_its_page_makes_the_account_once_finished_and_rereads_on
         label: Some("Work Claude".into()),
     };
     assert_eq!(step, finished);
-    assert!(matches!(
-        draft.press(Press::Done(Ok(None)), Some(31)),
-        Then::Reread
-    ));
-    assert!(draft.login.is_none());
 }
 
 #[test]
@@ -271,7 +300,7 @@ fn a_sign_in_that_comes_back_to_this_computer_is_caught_by_a_host_that_catches()
     let mut draft = draft(&[1], Vec::new());
     draft.press(Press::Provider(place("openai")), Some(31));
     let begun = login(chosen("openai", "chatgpt"), to("openai", "chatgpt-31-1", 1));
-    draft.press(Press::Done(Ok(Some(begun.clone()))), Some(31));
+    draft.login = Some(begun.clone());
     let caught = CatchAsk {
         url: begun.opening.url.clone(),
         back: begun.opening.back.clone(),
@@ -287,10 +316,10 @@ fn a_sign_in_that_comes_back_to_this_computer_is_caught_by_a_host_that_catches()
         Step::Make { given: Given::Code { returned: ref sent, .. }, .. } if *sent == returned
     ));
     let mut older = self::draft(&[1], Vec::new());
-    if let Loadable::Ready(placed) = &mut *older.model_nodes {
+    if let Loadable::Ready(placed) = &mut *older.served.model_nodes {
         placed.catches = false;
     }
-    older.press(Press::Done(Ok(Some(begun.clone()))), Some(31));
+    older.login = Some(begun.clone());
     let opened = older.press(Press::Open, Some(31));
     assert_eq!(
         opened,
@@ -303,7 +332,7 @@ fn a_sign_in_that_comes_back_to_this_computer_is_caught_by_a_host_that_catches()
 fn a_return_the_host_could_not_catch_says_why_and_keeps_the_sign_in() {
     let mut draft = draft(&[1], Vec::new());
     let begun = login(chosen("openai", "chatgpt"), to("openai", "chatgpt-31-1", 1));
-    draft.press(Press::Done(Ok(Some(begun))), Some(31));
+    draft.login = Some(begun);
     let then = draft.press(Press::Returned(Err("the port is taken".into())), Some(31));
     assert_eq!(then, Then::Stay);
     assert_eq!(draft.problem.as_deref(), Some("the port is taken"));
@@ -318,13 +347,13 @@ fn a_way_or_node_chosen_after_continue_ends_the_begun_sign_in() {
         chosen("anthropic", "claude"),
         to("anthropic", "claude-31-1", 1),
     );
-    draft.press(Press::Done(Ok(Some(begun.clone()))), Some(31));
+    draft.login = Some(begun.clone());
     draft.press(Press::Way(0), Some(31));
     assert!(draft.login.is_some(), "the same way keeps it");
     draft.press(Press::Provider(place("openai")), Some(31));
     assert!(draft.login.is_none());
     assert!(matches!(draft.press(Press::Open, Some(31)), Then::Stay));
-    draft.press(Press::Done(Ok(Some(begun))), Some(31));
+    draft.login = Some(begun);
     draft.press(Press::Node(1), Some(31));
     assert!(draft.login.is_none(), "another node ends it");
     let step = sent(draft.press(Press::Add, Some(31)));
@@ -338,11 +367,9 @@ fn a_way_or_node_chosen_after_continue_ends_the_begun_sign_in() {
 #[test]
 fn signing_in_again_opens_the_form_on_that_account_and_its_node() {
     let mut draft = draft(&[1, 2], Vec::new());
-    let then = draft.press(Press::Again(account("claude-15-1", "anthropic")), Some(15));
-    assert!(matches!(then, Then::Stay));
-    assert!(draft.shown);
+    draft.again(account("claude-15-1", "anthropic"));
     assert_eq!(draft.again, Some(to("anthropic", "claude-15-1", 1)));
-    assert_eq!(draft.chosen_node(), Some(vec![1; 32]));
+    assert_eq!(draft.chosen_node(&draft.served), Some(vec![1; 32]));
     let step = sent(draft.press(Press::Add, Some(15)));
     let begun = Step::Begin {
         chosen: chosen("anthropic", "claude"),
@@ -355,7 +382,7 @@ fn signing_in_again_opens_the_form_on_that_account_and_its_node() {
 fn an_account_signed_in_again_moves_to_the_node_chosen() {
     let mut draft = draft(&[1, 2], Vec::new());
     let again = account("chatgpt-31-1", "openai");
-    draft.press(Press::Again(again), Some(15));
+    draft.again(again);
     draft.press(Press::Node(1), Some(15));
     let step = sent(draft.press(Press::Add, Some(15)));
     let begun = Step::Begin {
@@ -368,7 +395,7 @@ fn an_account_signed_in_again_moves_to_the_node_chosen() {
 #[test]
 fn continue_before_the_nodes_are_read_says_so_and_sends_nothing() {
     let mut draft = draft(&[1], Vec::new());
-    draft.model_nodes = Reread::default();
+    draft.served.model_nodes = Reread::default();
     let then = draft.press(Press::Add, Some(15));
     assert!(matches!(then, Then::Stay));
     let reading = Some("Still reading which nodes run model.");
@@ -378,31 +405,21 @@ fn continue_before_the_nodes_are_read_says_so_and_sends_nothing() {
 #[test]
 fn an_account_whose_node_runs_model_no_more_is_signed_in_on_one_that_does() {
     let mut draft = draft(&[2], Vec::new());
-    draft.press(Press::Again(account("claude-15-1", "anthropic")), Some(15));
-    assert_eq!(draft.chosen_node(), Some(vec![2; 32]));
+    draft.again(account("claude-15-1", "anthropic"));
+    assert_eq!(draft.chosen_node(&draft.served), Some(vec![2; 32]));
 }
 
 #[test]
-fn continue_after_a_failed_sign_in_again_begins_it_again_for_that_account() {
+fn continue_pressed_again_on_a_sign_in_again_is_for_that_account_still() {
     let mut draft = draft(&[1], Vec::new());
-    draft.press(Press::Again(account("claude-15-1", "anthropic")), Some(15));
+    draft.again(account("claude-15-1", "anthropic"));
     sent(draft.press(Press::Add, Some(15)));
-    draft.press(Press::Done(Err("the node is away".into())), Some(15));
     let step = sent(draft.press(Press::Add, Some(15)));
     let begun = Step::Begin {
         chosen: chosen("anthropic", "claude"),
         to: to("anthropic", "claude-15-1", 1),
     };
     assert_eq!(step, begun);
-}
-
-#[test]
-fn with_no_session_sign_in_again_begins_nothing_and_says_why() {
-    let mut draft = draft(&[1], Vec::new());
-    let then = draft.press(Press::Again(account("claude-15-1", "anthropic")), None);
-    assert!(matches!(then, Then::Stay));
-    assert!(!draft.shown);
-    assert!(draft.problem.is_some());
 }
 
 #[test]
@@ -439,38 +456,6 @@ fn an_owner_moves_each_account_only_among_its_providers() {
         ]
     );
     assert_eq!(moves(&held, false), [[None, None]; 4]);
-}
-
-#[test]
-fn a_move_sends_models_order_and_rereads_once_done() {
-    let mut draft = draft(&[1], vec![account("claude-31-1", "anthropic")]);
-    let press = Press::Move("anthropic".into(), "claude-31-1".into(), 0);
-    let order = model::Op::Order {
-        provider: "anthropic".into(),
-        name: "claude-31-1".into(),
-        at: 0,
-    };
-    assert_eq!(sent(draft.press(press, Some(31))), Step::Op(order));
-    assert!(matches!(
-        draft.press(Press::Done(Ok(None)), Some(31)),
-        Then::Reread
-    ));
-}
-
-#[test]
-fn a_rename_sends_models_label_for_that_registration() {
-    let mut draft = draft(&[1], vec![account("claude-31-1", "anthropic")]);
-    let account = model::Registered {
-        provider: "anthropic".into(),
-        name: "claude-31-1".into(),
-        number: Some(1),
-    };
-    let press = Press::Rename(account.clone(), "Eddy Max".into());
-    let label = model::Op::Label {
-        account,
-        label: "Eddy Max".into(),
-    };
-    assert_eq!(sent(draft.press(press, Some(31))), Step::Op(label));
 }
 
 #[test]

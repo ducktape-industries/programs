@@ -4,13 +4,11 @@
 use std::collections::BTreeSet;
 
 use harness_contract::BoundConversation;
-use view::AppContext;
 use view::labels::Standings;
 use view::prelude::*;
 use working_view::{Hold, Line, Names, SaysWaits, Stood, Turns, Waits};
 
-use crate::room::thread_of;
-use crate::{Conversation, links, place};
+use crate::{Conversation, Thread, links, place};
 
 #[derive(Default)]
 pub(crate) struct Linked {
@@ -85,6 +83,15 @@ pub(crate) struct ThreadLinks {
     pub(crate) unfolded: bool,
 }
 
+impl ThreadLinks {
+    fn landed(&mut self) {
+        let more = self.written.ready().is_some_and(|written| written.more);
+        if more {
+            self.limit = self.limit.map(|limit| limit.saturating_mul(2));
+        }
+    }
+}
+
 /// One linked thing not finished yet, as a thread's foot lists it.
 pub(crate) struct Unfinished {
     pub(crate) link: String,
@@ -94,7 +101,7 @@ pub(crate) struct Unfinished {
 impl Conversation {
     pub(crate) fn settle_linked(&mut self, embedded: BTreeSet<String>, cx: &mut Context<Self>) {
         let roots: Vec<u64> = (self.room.iter())
-            .flat_map(|room| room.threads.keys().copied())
+            .flat_map(|room| room.threads.roots())
             .collect();
         for root in roots {
             self.follow_thread_links(root, cx);
@@ -129,48 +136,47 @@ impl Conversation {
 
     pub(crate) fn thread_links(&self) -> BTreeSet<String> {
         let threads = self.room.iter().flat_map(|room| room.threads.values());
-        threads
-            .filter_map(|thread| thread.links.written.ready())
-            .flat_map(|written| &written.items)
-            .map(|(_, link)| link.clone())
-            .collect()
+        let mut links = BTreeSet::new();
+        for thread in threads {
+            let written = thread.links.written.ready().into_iter();
+            links
+                .extend(written.flat_map(|written| written.items.iter().map(|(_, at)| at.clone())));
+        }
+        links
     }
 
-    fn thread_links_ask(
-        &mut self,
-        root: u64,
-        cx: &App,
-    ) -> Option<conversations_contract::ask::ThreadLinks> {
-        let sealed = self.sealed(&self.room.as_ref()?.id);
-        let room = self.room.as_mut()?;
-        let asked = &mut room.threads.get_mut(&root)?.links.limit;
-        let limit = *asked.get_or_insert_with(|| crate::room::screenful(cx) as u64);
-        (!sealed).then(|| conversations_contract::ask::ThreadLinks {
-            at: place::in_thread(&room.id, Some(root)),
-            page: chat_contract::PageRequest::first(limit),
-        })
+    /// A thread moved by itself: the links its messages write are followed, and its rows laid.
+    pub(crate) fn thread_moved(&mut self, thread: &view::Entity<Thread>, cx: &mut Context<Self>) {
+        let held = (self.room.as_ref()).is_some_and(|room| room.threads.hold(thread));
+        if held {
+            let root = thread.get().root;
+            self.settle_previews(cx);
+            self.lay(crate::Pane::Thread(root), cx);
+        }
     }
 
     fn follow_thread_links(&mut self, root: u64, cx: &mut Context<Self>) {
-        let Some(asked) = self.thread_links_ask(root, cx) else {
+        let Some(room) = &self.room else { return };
+        let Some(thread) = room.threads.entity(root).filter(|_| !self.sealed(&room.id)) else {
             return;
         };
-        cx.stand(
-            self,
-            move |chat| &mut thread_of(chat, root).links.written,
-            asked,
-            Walked::of,
-            move |chat, cx| chat.thread_links_landed(root, cx),
-        );
-    }
-
-    fn thread_links_landed(&mut self, root: u64, cx: &mut Context<Self>) {
-        let links = &mut thread_of(self, root).links;
-        let more = links.written.ready().is_some_and(|written| written.more);
-        if more {
-            links.limit = links.limit.map(|limit| limit.saturating_mul(2));
-            self.follow_thread_links(root, cx);
-        }
+        let at = place::in_thread(&room.id, Some(root));
+        thread.clone().update(cx, |thread: &mut Thread, cx| {
+            let limit = thread.links.limit;
+            let limit = limit.unwrap_or_else(|| crate::room::screenful(cx) as u64);
+            thread.links.limit = Some(limit);
+            let asked = conversations_contract::ask::ThreadLinks {
+                at,
+                page: chat_contract::PageRequest::first(limit),
+            };
+            cx.stand(
+                thread,
+                |thread| &mut thread.links.written,
+                asked,
+                Walked::of,
+                |thread, _| thread.links.landed(),
+            );
+        });
     }
 
     fn there_ask(&mut self, cx: &App) -> Option<harness_contract::ask::StandingAt> {
@@ -247,7 +253,7 @@ impl Conversation {
         Stood::of(owner, there.as_deref(), &self.linked.turns, chain)
     }
 
-    fn line(&self, stood: &Stood, cx: &mut impl AppContext) -> Line {
+    fn line(&self, stood: &Stood) -> Line {
         let mut names = Names {
             account: &mut |account| {
                 crate::ui::answering::name(self, &chat_contract::Principal::Account(account))
@@ -255,7 +261,7 @@ impl Conversation {
             place: &|channel| self.waited_place(channel),
             waits: &self.linked.waits,
         };
-        let face = |agent| self.faces().of(agent, cx);
+        let face = |agent| self.faces().of(agent);
         Line::of(stood, &mut names, face, self.linked.now)
     }
 
@@ -264,8 +270,8 @@ impl Conversation {
             .is_some_and(|stood| stood.waits_on(account))
     }
 
-    pub(crate) fn linked_line(&self, link: &str, cx: &mut impl AppContext) -> Option<Line> {
-        self.stood(link).map(|stood| self.line(&stood, cx))
+    pub(crate) fn linked_line(&self, link: &str) -> Option<Line> {
+        self.stood(link).map(|stood| self.line(&stood))
     }
 
     pub(crate) fn linked_move(
@@ -273,7 +279,7 @@ impl Conversation {
         link: &str,
         cx: &mut Context<Self>,
     ) -> Option<design::Moved<Drawn>> {
-        let line = self.linked_line(link, cx)?;
+        let line = self.linked_line(link)?;
         self.linked.moves.row(link.to_owned(), Drawn(line), cx)
     }
 
@@ -303,9 +309,11 @@ impl Conversation {
         working_view::follow_waits(self, &chain, holds, cx);
     }
 
-    pub(crate) fn unfinished(&self, root: u64, cx: &mut impl AppContext) -> Vec<Unfinished> {
-        let thread = self.room.as_ref().and_then(|room| room.threads.get(&root));
-        let written = thread.and_then(|thread| thread.links.written.ready());
+    pub(crate) fn unfinished(&self, root: u64) -> Vec<Unfinished> {
+        let thread = self.thread(root);
+        let written = thread
+            .as_ref()
+            .and_then(|thread| thread.links.written.ready());
         let links: BTreeSet<&String> = (written.into_iter())
             .flat_map(|written| &written.items)
             .map(|(_, link)| link)
@@ -326,7 +334,7 @@ impl Conversation {
         works.sort_by_key(|(waits_on_me, stood, _)| (!waits_on_me, std::cmp::Reverse(stood.since)));
         (works.into_iter())
             .map(|(_, stood, link)| Unfinished {
-                line: self.line(&stood, cx),
+                line: self.line(&stood),
                 link,
             })
             .collect()

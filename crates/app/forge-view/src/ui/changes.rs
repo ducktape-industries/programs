@@ -30,7 +30,7 @@ pub(crate) fn render(
         .flex_1()
         .min_h(px(0.))
         .child(filters(forge, cx, theme, &ladder))
-        .child(pending(forge, "changes", theme));
+        .child(pending(forge, &forge.changes_scope(), theme));
     if let Some(form) = forge.change_form() {
         column = column.child(self::form(form, forge, cx, theme, &ladder));
     }
@@ -140,9 +140,9 @@ pub(crate) fn render(
         count + usize::from(goes_on),
         None,
         Some(&forge.changes_scroll),
-        cx.processor(move |forge: &mut Forge, range: Range<usize>, _, cx| {
+        cx.processor(move |forge: &mut Forge, range: Range<usize>, _, _| {
             if range.end > count {
-                forge.read_on(&query, cx);
+                forge.read_on(&query);
             }
             let listed = forge.listed_changes(&query);
             let row = |index: usize| {

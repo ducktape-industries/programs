@@ -8,10 +8,9 @@ use view::Host;
 use view::host::Error;
 use view::prelude::*;
 
-use crate::Forge;
 use crate::api::Ask;
 use crate::blob::Lines;
-use crate::editor::{Definition, Found, Pointed, definitions};
+use crate::editor::{Definition, Editor, Found, Pointed, definitions};
 use forge_contract::{EntryKind, Query, Reply, TreeInfo};
 use symbols::Item;
 
@@ -328,30 +327,28 @@ async fn resolve(
     Ok(found)
 }
 
-impl Forge {
+impl Editor {
+    /// `at` is the commit browsed: a name is looked up in the files as they are there.
     pub(crate) fn aim(
         &mut self,
         pointed: Option<Pointed>,
         opened: &Opened,
+        at: Option<String>,
         cx: &mut Context<Self>,
     ) {
         let Some(pointed) = pointed else {
-            self.editor.target = None;
+            self.target = None;
             self.point(None, cx);
             return;
         };
-        let same = self
-            .editor
-            .pointed
-            .as_ref()
-            .is_some_and(|was| was.line == pointed.line && was.word == pointed.word);
+        let same = (self.pointed.as_ref()).is_some_and(|was| was.names(&pointed));
         let Some(row) = opened.lines.rows.get(pointed.line - 1) else {
             return;
         };
         let word = row[pointed.word.clone()].to_owned();
         let qualifier = qualifier(row, pointed.word.start);
         self.point(Some(pointed), cx);
-        if same && self.editor.target.is_some() {
+        if same && self.target.is_some() {
             return;
         }
         let qualified = match qualifier.last() {
@@ -366,15 +363,20 @@ impl Forge {
             &qualified,
             qualifier.is_empty(),
         );
-        let key = format!("{} {}::{word}", opened.oid, qualifier.join("::"));
-        self.editor.follow_when_found = false;
-        self.editor.target = Some(Aim {
+        let key = format!(
+            "{} {} {}::{word}",
+            at.as_deref().unwrap_or_default(),
+            opened.oid,
+            qualifier.join("::")
+        );
+        self.follow_when_found = false;
+        self.target = Some(Aim {
             key: key.clone(),
             name: word.clone(),
             local: local.clone(),
         });
         let asked = matches!(
-            self.editor.resolved.get(&key),
+            self.resolved.get(&key),
             Some(Found::Asking | Found::Defined(_))
         );
         let known = !local.is_empty() || asked;
@@ -388,17 +390,14 @@ impl Forge {
             &qualifier,
             &word,
         );
-        let Some(at) = self.head_oid().filter(|_| !lookups.is_empty()) else {
-            self.editor.resolved.insert(key, Found::Defined(Vec::new()));
+        let Some(at) = at.filter(|_| !lookups.is_empty()) else {
+            self.resolved.insert(key, Found::Defined(Vec::new()));
             return;
         };
-        self.editor.resolved.insert(key.clone(), Found::Asking);
-        let host = cx.host().clone();
+        self.resolved.insert(key.clone(), Found::Asking);
         cx.land(
-            resolve(host, self.repo_name(), at, lookups),
-            move |forge, found, cx| {
-                forge.resolved(key, word, found, cx);
-            },
+            resolve(cx.host(), self.repo.clone(), at, lookups),
+            move |editor, found, cx| editor.resolved(key, word, found, cx),
         )
         .detach();
     }
@@ -410,45 +409,33 @@ impl Forge {
         found: Result<Vec<Definition>, Error>,
         cx: &mut Context<Self>,
     ) {
+        cx.notify();
+        let is_aimed = (self.target.as_ref()).is_some_and(|aim| aim.key == key);
+        let follows = is_aimed && std::mem::take(&mut self.follow_when_found);
         let found = match found {
             Ok(found) => found,
             Err(error) => {
                 let why = view::design::failure(&Err(error)).unwrap_or_default();
-                self.editor.resolved.insert(key, Found::Failed(why));
-                self.editor.follow_when_found = false;
-                cx.notify();
+                self.resolved.insert(key, Found::Failed(why));
                 return;
             }
         };
-        self.editor
-            .resolved
-            .insert(key.clone(), Found::Defined(found.clone()));
-        let aimed = self
-            .editor
-            .target
-            .as_ref()
-            .is_some_and(|aim| aim.key == key);
-        if aimed && self.editor.follow_when_found {
-            self.editor.follow_when_found = false;
-            let at = self
-                .editor
-                .pointed
-                .as_ref()
-                .map_or((0., 0.), |pointed| pointed.at);
-            self.go_to(found, at, &name, cx);
+        self.resolved.insert(key, Found::Defined(found.clone()));
+        if follows {
+            self.go_to(found, self.pointed_at(), &name, cx);
         }
-        cx.notify();
+    }
+
+    fn pointed_at(&self) -> (f32, f32) {
+        (self.pointed.as_ref()).map_or((0., 0.), |pointed| pointed.at)
     }
 
     pub(crate) fn aimed(&self) -> Option<(String, Found)> {
-        let aim = self.editor.target.as_ref()?;
-        self.editor.pointed.as_ref()?;
+        let aim = self.target.as_ref()?;
+        self.pointed.as_ref()?;
         let found = match aim.local.is_empty() {
             false => Found::Defined(aim.local.clone()),
-            true => self
-                .editor
-                .resolved
-                .get(&aim.key)
+            true => (self.resolved.get(&aim.key))
                 .cloned()
                 .unwrap_or(Found::Asking),
         };
@@ -459,14 +446,9 @@ impl Forge {
         let Some((name, found)) = self.aimed() else {
             return;
         };
-        let at = self
-            .editor
-            .pointed
-            .as_ref()
-            .map_or((0., 0.), |pointed| pointed.at);
         match found {
-            Found::Defined(found) => self.go_to(found, at, &name, cx),
-            Found::Asking => self.editor.follow_when_found = true,
+            Found::Defined(found) => self.go_to(found, self.pointed_at(), &name, cx),
+            Found::Asking => self.follow_when_found = true,
             Found::Failed(_) => {}
         }
     }

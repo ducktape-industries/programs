@@ -15,11 +15,64 @@ pub const PAGE: u64 = 20;
 pub struct Compute {
     board: Reread<Board>,
     shown: u64,
-    selected: Option<String>,
-    run: Option<u64>,
-    opened: bool,
+    #[serde(default)]
+    place: Place,
     #[serde(skip)]
     accounts: Accounts,
+}
+
+/// The page shown, each with the one its Back leads to.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+enum Place {
+    #[default]
+    Home,
+    Node(String),
+    Run {
+        id: u64,
+        from: Option<String>,
+    },
+}
+
+impl Place {
+    fn node(&self) -> Option<&String> {
+        match self {
+            Place::Home => None,
+            Place::Node(node) => Some(node),
+            Place::Run { from, .. } => from.as_ref(),
+        }
+    }
+
+    fn run(&self) -> Option<u64> {
+        match self {
+            Place::Run { id, .. } => Some(*id),
+            Place::Home | Place::Node(_) => None,
+        }
+    }
+
+    fn parent(&self) -> Place {
+        match self {
+            Place::Run { from, .. } => from.clone().map_or(Place::Home, Place::Node),
+            Place::Home | Place::Node(_) => Place::Home,
+        }
+    }
+
+    /// The place while `board` stands. A run on neither list is not drawn, but it may be on its way
+    /// from the queue to a node, so only a node that offers no more is forgotten (`remembered`).
+    fn on(&self, board: &Board) -> Place {
+        match self.run() {
+            Some(id) if board.run(id).is_none() => self.parent(),
+            _ => self.clone(),
+        }
+    }
+
+    fn remembered(&self, board: &Board) -> Place {
+        let node = self.node().filter(|node| board.offer(node).is_some());
+        let node = node.cloned();
+        match self.run() {
+            Some(id) => Place::Run { id, from: node },
+            None => node.map_or(Place::Home, Place::Node),
+        }
+    }
 }
 
 impl Default for Compute {
@@ -27,9 +80,7 @@ impl Default for Compute {
         Compute {
             board: Reread::default(),
             shown: PAGE,
-            selected: None,
-            run: None,
-            opened: false,
+            place: Place::Home,
             accounts: Accounts::default(),
         }
     }
@@ -42,6 +93,17 @@ pub struct Board {
     pub more: bool,
     pub queued: Vec<Run>,
     pub queued_more: bool,
+}
+
+impl Board {
+    pub fn offer(&self, node: &str) -> Option<&Offer> {
+        self.offers.iter().find(|offer| offer.node == node)
+    }
+
+    pub fn run(&self, id: u64) -> Option<&Run> {
+        let running = self.offers.iter().flat_map(|offer| &offer.running);
+        running.chain(&self.queued).find(|run| run.id == id)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -153,12 +215,24 @@ export_view!(Compute);
 
 impl Compute {
     fn reread(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             |view| &mut view.board,
             |view, cx| read_board(cx.host(), view.shown),
             Self::reread,
+            Self::board_landed,
         );
+    }
+
+    fn board_landed(&mut self, cx: &mut Context<Self>) {
+        if let Some(board) = self.board.ready() {
+            self.go(self.place.remembered(board), cx);
+        }
+    }
+
+    fn place(&self) -> Place {
+        let board = self.board.ready();
+        board.map_or_else(|| self.place.clone(), |board| self.place.on(board))
     }
 
     fn show_more(&mut self, cx: &mut Context<Self>) {
@@ -167,11 +241,20 @@ impl Compute {
         self.reread(cx);
     }
 
-    fn select(&mut self, node: String, cx: &mut Context<Self>) {
-        self.selected = Some(node);
-        self.opened = true;
-        self.run = None;
-        cx.notify();
+    fn go(&mut self, place: Place, cx: &mut Context<Self>) {
+        if self.place != place {
+            self.place = place;
+            cx.notify();
+        }
+    }
+
+    fn open_run(&mut self, id: u64, cx: &mut Context<Self>) {
+        let from = self.place().node().cloned();
+        self.go(Place::Run { id, from }, cx);
+    }
+
+    fn back(&mut self, cx: &mut Context<Self>) {
+        self.go(self.place().parent(), cx);
     }
 
     fn who(&self, account: Option<u64>) -> String {
@@ -183,24 +266,6 @@ impl Compute {
             Some(name) => format!("{name} · {number}"),
             None => number,
         }
-    }
-
-    fn close_offer(&mut self, cx: &mut Context<Self>) {
-        self.opened = false;
-        self.run = None;
-        cx.notify();
-    }
-
-    fn back(&mut self, cx: &mut Context<Self>) {
-        match self.run {
-            Some(_) => self.pick_run(None, cx),
-            None => self.close_offer(cx),
-        }
-    }
-
-    fn pick_run(&mut self, run: Option<u64>, cx: &mut Context<Self>) {
-        self.run = run;
-        cx.notify();
     }
 }
 

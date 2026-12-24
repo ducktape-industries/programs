@@ -62,19 +62,26 @@ impl View for Files {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.fences = fence_view::Fences::new(cx);
         self.follow_accounts(cx);
         self.watch(cx);
         cx.follow_running(self, actions::PAGES, |view| &mut view.edits_in, |_, _| {});
         self.learn_hosted(cx);
         self.read_all(cx);
+        cx.observe_self(Self::settle).detach();
+    }
+}
+
+impl Files {
+    fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.settle_policy(cx);
+        self.settle_showing(cx);
+        self.settle_labels(cx);
     }
 }
 
 impl Render for Files {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.settle_policy(cx);
-        self.settle_showing(cx);
-        self.settle_labels(cx);
         if window.touch() {
             ui::phone::render(self, cx)
         } else {

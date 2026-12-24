@@ -109,10 +109,10 @@ pub(crate) fn log(
         Some(&handle),
         cx.processor(
             move |forge: &mut Forge, range: std::ops::Range<usize>, _, cx| -> Vec<AnyElement> {
-                let Some(log) = forge.logs.get_mut(&shown) else {
+                let Some(log) = forge.logs.get(&shown) else {
                     return Vec::new();
                 };
-                log.show(range.clone(), cx);
+                log.show(range.clone());
                 let opening = &forge.opening;
                 range
                     .map(|index| match log.rows().get(index) {

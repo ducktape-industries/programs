@@ -175,8 +175,10 @@ fn editor(state: &str) -> TestAppContext {
     });
     cx.run_until_parked();
     cx.update(&view, |forge, _, cx| {
-        forge.editor.outline = true;
-        forge.editor.line = Some(21);
+        let editor = forge.editor_here().cloned().expect("project's editor");
+        let browsed = forge.head_oid();
+        forge.layout.outline = true;
+        editor.as_mut().line = Some(21);
         match state {
             "editor-definition" => {
                 let rows: Vec<String> = RUST.split('\n').map(str::to_owned).collect();
@@ -186,15 +188,14 @@ fn editor(state: &str) -> TestAppContext {
                     lines: std::rc::Rc::new(crate::blob::Lines { rows }),
                     items: std::rc::Rc::new(symbols::items(RUST)),
                 };
-                forge.aim(
-                    Some(crate::editor::Pointed {
-                        line: 24,
-                        word: 16..21,
-                        at: POINTED_AT,
-                    }),
-                    &opened,
-                    cx,
-                );
+                let pointed = crate::editor::Pointed {
+                    line: 24,
+                    word: 16..21,
+                    at: POINTED_AT,
+                };
+                editor.update(cx, |editor, cx| {
+                    editor.aim(Some(pointed), &opened, browsed, cx);
+                });
             }
             "editor-choices" => {
                 let rows: Vec<String> = RUST.split('\n').map(str::to_owned).collect();
@@ -208,18 +209,22 @@ fn editor(state: &str) -> TestAppContext {
                     "parse",
                     true,
                 );
-                forge.go_to(found, POINTED_AT, "parse", cx);
+                editor.update(cx, |editor, cx| {
+                    editor.go_to(found, POINTED_AT, "parse", cx);
+                });
             }
             "editor-find" => {
-                forge.open_find(cx);
-                if let Some(field) = forge.editor.find.as_mut() {
-                    field.reset("config");
-                }
-                forge.editor.found_at = 3;
+                editor.update(cx, |editor, cx| {
+                    editor.open_find(cx);
+                    if let Some(field) = editor.find.as_mut() {
+                        field.reset("config");
+                    }
+                    editor.found_at = 3;
+                });
             }
             "editor-edit" | "editor-commit" => {
                 forge.edit_file(cx);
-                if let Some(edit) = forge.editor.edits.first_mut() {
+                if let Some(edit) = editor.as_mut().edits.first_mut() {
                     edit.text.reset(
                         RUST.replace("peers: Vec::new()", "peers: vec![\"seed\".to_owned()]"),
                     );

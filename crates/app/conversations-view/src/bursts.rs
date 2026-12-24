@@ -84,7 +84,8 @@ impl Conversation {
     pub(crate) fn burst_projection(&self, pane: Pane) -> Projection {
         let messages = self.messages(pane);
         let ranges = ranges(self, pane, &messages);
-        let drawn = self.drawn(pane).borrow();
+        let drawn = self.drawn(pane);
+        let drawn = drawn.borrow();
         let mut groups = BTreeMap::new();
         let mut original_indices = Vec::new();
         let mut at = 0;
@@ -136,7 +137,8 @@ impl Conversation {
         groups: &BTreeMap<String, Burst>,
         original_indices: &[usize],
     ) -> Rc<[ChatMessage]> {
-        let mut drawn = self.drawn(pane).borrow_mut();
+        let drawn = self.drawn(pane);
+        let mut drawn = drawn.borrow_mut();
         let kept = drawn
             .projected
             .as_ref()
@@ -160,15 +162,14 @@ impl Conversation {
 
     pub(crate) fn toggle_burst(&mut self, pane: Pane, id: &str, cx: &mut Context<Self>) {
         self.let_go();
-        let cursor = self.cursor_mut(pane);
-        cursor.id = Some(id.to_owned());
-        cursor.cell = 0;
+        self.set_cursor(pane, crate::state::Cursor::on(id.to_owned()));
         let expanded = self
             .burst_projection(pane)
             .groups
             .get(id)
             .is_some_and(|burst| burst.expanded);
-        let mut drawn = self.drawn(pane).borrow_mut();
+        let drawn = self.drawn(pane);
+        let mut drawn = drawn.borrow_mut();
         drawn.burst_disclosures.insert(id.to_owned(), !expanded);
         drawn.aim = Some(crate::Aim::Row(id.to_owned()));
         cx.notify();

@@ -8,7 +8,7 @@ use view::{Div, Rems, Stateful};
 use super::blocks::tipped;
 use crate::page_lines::Beside;
 use crate::present::Person;
-use crate::{Cx, Kit, Pages, words};
+use crate::{Kit, Pages, words};
 
 /// How the faces stand in the room left of the words: across it, one over another's edge, or down
 /// it where the margin holds one alone.
@@ -26,8 +26,8 @@ const TAG_GAP: f64 = 6.;
 const TAG_UNDER: f64 = 9.;
 const PAST_THE_COMMENT: f64 = 32.;
 
-fn room(view: &Pages, k: &Kit) -> Room {
-    match (view.lane_shown, k.ladder.touch) {
+fn room(k: &Kit) -> Room {
+    match (k.lane, k.ladder.touch) {
         (true, _) => Room {
             side: 22.,
             gap: 10.,
@@ -63,20 +63,19 @@ pub(super) fn beside(
     at: Beside,
     people: &[Person],
     first_line: Rems,
-    cx: Cx,
     k: &Kit,
 ) -> Vec<Stateful<Div>> {
     if people.is_empty() {
         return Vec::new();
     }
-    let room = room(view, k);
+    let room = room(k);
     let shown = match people.len() > SLOTS {
         true => SLOTS - 1,
         false => people.len(),
     };
     let (shown, more) = people.split_at(shown);
     let mut faces: Vec<Stateful<Div>> = (shown.iter())
-        .map(|person| face(view, *person, room, cx, k))
+        .map(|person| face(view, *person, room, k))
         .collect();
     if !more.is_empty() {
         faces.push(rest(view, at, more, room, k));
@@ -119,7 +118,7 @@ pub(super) fn beside(
     }
 }
 
-fn face(view: &Pages, person: Person, room: Room, cx: Cx, k: &Kit) -> Stateful<Div> {
+fn face(view: &Pages, person: Person, room: Room, k: &Kit) -> Stateful<Div> {
     let account = person.account;
     let name = view.name_of(account);
     let said = match person.editing {
@@ -145,7 +144,7 @@ fn face(view: &Pages, person: Person, room: Room, cx: Cx, k: &Kit) -> Stateful<D
         .aria_label(said.clone())
         .motion(design::carried(name))
         .child(design::face(
-            view.faces().of(account, cx),
+            view.faces().of(account),
             Face::of(room.side as f32),
             &k.theme,
         ))

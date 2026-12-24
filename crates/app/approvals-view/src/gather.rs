@@ -9,10 +9,12 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::alike::Group;
-use crate::batch::{Each, Stood};
+use crate::batch::{Batch, Each, Stood};
 use crate::describe::{Asks, Said};
+use crate::lists::Lists;
+use crate::read::Asked;
 use crate::send::{Stands, Verb};
-use crate::{Asked, Batch, Requests, Screen, ui, words};
+use crate::{Requests, Screen, ui, words};
 
 type Marks<'a> = &'a dyn Fn(usize, &Asked) -> AnyElement;
 type Steps = HashMap<u64, design::Moved<Option<Step>>>;
@@ -24,29 +26,31 @@ pub(crate) fn chosen(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> Page {
-    let count = view.ticked.len();
+    let answering = &view.answering;
+    let count = answering.ticked();
     let clear = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.clear(cx));
     let clear = design::button("approval-clear", words::CLEAR, ladder, theme, clear)
         .kind(design::Kind::Quiet);
     let page =
         design::page("approval-page", words::selected(count), nav, ladder, theme).trailing(clear);
-    let Some(waiting) = view.waits() else {
+    let lists = view.lists.as_ref().map(Entity::get);
+    let Some(waiting) = lists.as_deref().and_then(Lists::waits) else {
         return page;
     };
     let ticked = |group: &&Group| {
         let mut members = group.members.iter();
-        members.any(|at| view.ticked.contains(&waiting.asked[*at].n))
+        members.any(|at| answering.is_ticked(waiting.asked[*at].n))
     };
     let mut groups: Vec<&Group> = waiting.groups.iter().filter(ticked).collect();
     groups.sort_by_key(|group| !group.is_alone());
-    let enabled = !view.is_sending();
-    let wearers = askers(view, &waiting.asked, cx);
+    let enabled = !answering.is_sending();
+    let wearers = askers(view, &waiting.asked);
     let tick = |_: usize, asked: &Asked| {
         let n = asked.n;
         let toggle =
             cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.tick(&[n], cx));
         let label = words::tick(1, &asked.why);
-        let on = view.ticked.contains(&n);
+        let on = answering.is_ticked(n);
         let id = format!("approval-chosen-{n}");
         design::tick_box(id, label, on, enabled, ladder, theme, toggle).into_any_element()
     };
@@ -86,12 +90,12 @@ pub(crate) fn batch(
 ) -> Page {
     let page = design::page("approval-page", batch.title(), nav, ladder, theme);
     let steps = batch.each.iter().map(|each| (each.asked.n, step_of(each)));
-    let steps = &view.steps.of(steps, cx);
+    let steps = &batch.steps.of(steps, cx);
     let whole = batch.is_first_pass() || batch.all_landed();
     let listed = match whole {
         true => {
             let asked: Vec<Asked> = batch.each.iter().map(|each| each.asked.clone()).collect();
-            let wearers = askers(view, &asked, cx);
+            let wearers = askers(view, &asked);
             let groups: Vec<&Group> = batch.groups.iter().collect();
             let marked = |at: usize, _: &Asked| mark(&batch.each[at], steps, ladder, theme);
             written_out(
@@ -149,13 +153,14 @@ pub(crate) fn answered(
     cx: &mut Context<Requests>,
 ) -> Page {
     let names = view.names();
-    let found = view.history.as_ref().and_then(|history| {
-        let given = history.given();
+    let lists = view.lists.as_ref().map(Entity::get);
+    let found = lists.as_ref().and_then(|lists| {
+        let given = lists.given();
         let holds = |group: &&Group| {
             let mut members = group.members.iter();
             members.any(|at| given[*at].asked.n == opened)
         };
-        let group = history.groups().iter().find(holds)?;
+        let group = lists.groups().iter().find(holds)?;
         Some((given, group))
     });
     let Some((given, group)) = found else {
@@ -163,7 +168,7 @@ pub(crate) fn answered(
     };
     let (title, _) = words::answers(&given[group.first()].answered, group.members.len());
     let asked: Vec<Asked> = given.iter().map(|given| given.asked.clone()).collect();
-    let wearers = askers(view, &asked, cx);
+    let wearers = askers(view, &asked);
     let opens = |_: usize, asked: &Asked| {
         let n = asked.n;
         let open = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
@@ -197,11 +202,9 @@ fn laid(listed: Div, foot: Div, theme: &Theme) -> Stateful<Div> {
         .child(foot)
 }
 
-fn askers(view: &Requests, asked: &[Asked], cx: &mut Context<Requests>) -> Vec<Wearer> {
+fn askers(view: &Requests, asked: &[Asked]) -> Vec<Wearer> {
     let faces = view.accounts.faces();
-    (asked.iter())
-        .map(|asked| faces.of(asked.asker, cx))
-        .collect()
+    (asked.iter()).map(|asked| faces.of(asked.asker)).collect()
 }
 
 fn written_out(
@@ -565,7 +568,7 @@ fn stopped_one(
         });
         design::button(id, word, ladder, theme, press)
             .kind(design::Kind::Outline)
-            .enabled(!view.is_sending())
+            .enabled(!view.answering.is_sending())
             .into_any_element()
     });
     div()

@@ -1,0 +1,71 @@
+//! What the view reads is kept a subject an entity: made as the view attaches, told by `settle` what
+//! the open screen needs of it, and drawing again only the parts that read it.
+use std::cell::Ref;
+
+use view::prelude::*;
+
+use crate::detail::Detailed;
+use crate::offers::Offers;
+use crate::read::Transcript;
+use crate::roll::Roll;
+use crate::talk::Talk;
+use crate::{Agents, record, stats, tokens, usage, work};
+
+pub(crate) type Told<T> = Option<Entity<T>>;
+
+const ATTACHED: &str = "every subject is made as the view attaches";
+
+pub(crate) fn tell<T: 'static, R>(
+    told: &Told<T>,
+    cx: &mut Context<Agents>,
+    act: impl FnOnce(&mut T, &mut Context<T>) -> R,
+) -> R {
+    told.as_ref().expect(ATTACHED).update(cx, act)
+}
+
+fn read_of<T>(told: &Told<T>) -> Ref<'_, T> {
+    told.as_ref().expect(ATTACHED).get()
+}
+
+impl Agents {
+    pub(crate) fn roll(&self) -> Ref<'_, Roll> {
+        read_of(&self.roll)
+    }
+
+    pub(crate) fn work(&self) -> Ref<'_, work::State> {
+        read_of(&self.work)
+    }
+
+    pub(crate) fn record(&self) -> Ref<'_, record::State> {
+        read_of(&self.record)
+    }
+
+    pub(crate) fn detail(&self) -> Ref<'_, Detailed> {
+        read_of(&self.detail)
+    }
+
+    pub(crate) fn usage(&self) -> Ref<'_, usage::State> {
+        read_of(&self.usage)
+    }
+
+    pub(crate) fn tokens(&self) -> Ref<'_, tokens::State> {
+        read_of(&self.tokens)
+    }
+
+    pub(crate) fn stats(&self) -> Ref<'_, stats::State> {
+        read_of(&self.stats)
+    }
+
+    pub(crate) fn offers(&self) -> Ref<'_, Offers> {
+        read_of(&self.offers)
+    }
+
+    pub(crate) fn talk(&self) -> Option<Ref<'_, Talk>> {
+        self.talk.as_ref().map(Entity::get)
+    }
+
+    /// The conversation open, as far as it is read.
+    pub(crate) fn transcript(&self) -> Option<Ref<'_, Transcript>> {
+        Ref::filter_map(self.talk()?, Talk::shown).ok()
+    }
+}

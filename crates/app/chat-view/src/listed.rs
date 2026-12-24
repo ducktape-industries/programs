@@ -53,10 +53,6 @@ impl Named {
     pub(crate) fn get(&self, id: &str) -> Option<&ChannelInfo> {
         self.rooms.iter().find(|info| info.channel.id == id)
     }
-
-    pub(crate) fn rooms(&self) -> impl Iterator<Item = &ChannelInfo> {
-        self.rooms.iter()
-    }
 }
 
 impl Chat {
@@ -102,7 +98,6 @@ fn follow(reader: &Option<Principal>, ids: &BTreeSet<String>, cx: &mut Context<C
             Ok(rooms) => {
                 chat.named.rooms = rooms;
                 cx.notify();
-                chat.settle(crate::settle::Moved::CHANNELS, cx);
             }
             Err(refusal) => cx.log_refused("the rooms the screen names", &refusal),
         },

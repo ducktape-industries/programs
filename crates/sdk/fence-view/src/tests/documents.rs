@@ -25,6 +25,10 @@ struct Panes {
 impl View for Panes {
     const NAME: &'static str = "Panes";
     const CAPABILITIES: &'static [Capability] = &[Capability::Text];
+
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.fences = Fences::new(cx);
+    }
 }
 
 impl Render for Panes {

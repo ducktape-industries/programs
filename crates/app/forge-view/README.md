@@ -42,6 +42,17 @@ head shows its target and its own branch, a dot for each commit it brings, up to
 branch runs into the target once; a change opened merged stands so, and a closed one's branch is faint
 (`ui/branch.rs`).
 
+## Merging a change
+How a change merges is forge's to say (`MergeStanding`), and this view works none of it out: Merge sends
+the op forge names, with the heads forge gave it (`Forge::merge_op`: `Merge` where the target
+fast-forwards, `SquashMerge` where the two diverged, `MergeAsk` where the repository requires
+statuses), and is off while that op is on its way, while the change waits in its line, and for a reader
+the repository's policy leaves out. What stands in the way, and why a change last left its line, is said
+in forge's words beside it (`Forge::merge_said`), so a rule forge adds needs nothing here. A way this
+view cannot read leaves Merge off and says so. Reviews are headed "required" or "advisory" as the
+repository has it. A squash that conflicts is found by the op, which says so on the press; and a change
+that waits in its line has no button to take it out (`MergeLeave`).
+
 ## The merge line and its checks
 An open change that waits in its target's merge line says so under its head: how many merge before it,
 the changes ahead of it and itself as cards, and on the front card the share of its checks that passed
@@ -70,7 +81,11 @@ comment anchors remain separate from the document body.
 ## State
 - `state.rs`: `Forge`, what the screen shows and what the reader typed; a
   snapshot keeps navigation and drafts, never wire records. `select.rs` reads
-  the screens' facts out of it. Closed and merged changes compare and list commits by the retained
+  the screens' facts out of it. A draw only reads: what follows from the state (the window's
+  title, a search reading on, what the page left had asked for) is settled once after what
+  changed it (`Forge::settle_all`), and what only a draw knows it lacks (a link's label, a text's
+  colours) it notes, to be asked for after it. What a page has open or walked to (`OnPage`: a
+  menu, a sheet, a cursor) goes whole as the reader moves. Closed and merged changes compare and list commits by the retained
   endpoint OIDs returned by forge, never by refs that can be deleted or reused.
 - `drafts.rs`: what the reader wrote and no block has carried. A change form, a
   review and a reply stand under the account that wrote them, the repository and
@@ -86,12 +101,18 @@ comment anchors remain separate from the document body.
   app was closed, and gone once sent or thrown away; what is only picked (a new
   repository's name, a verdict, the settings) is not. One that went out and was
   not answered in the pane showing it says so and is sent again by its button
-  alone, since it may have landed.
+  alone, since it may have landed. A write shows on the screen of what it was for (`Scope`: a
+  repository's changes or settings, a change, its reply) and on no other.
+- The desktop's settings (`SettingsForm`) hold only what the reader changed, drawn and sent over
+  what forge last answered, so Save keeps what someone else changed meanwhile. They go once
+  the session names another account.
 - `sync.rs` and `queries.rs`: reads are a cache keyed by the query itself; `sync`
   asks what the screen needs and drops what it left.
 - `navigate.rs`, `actions.rs`, `review.rs`, `tree.rs`: what an event changes.
-- The Code tab as an editor (`editor.rs`, `ui/editor.rs`): the files read stay
-  open as tabs per repository (a preview tab the next file replaces until it is
+- The Code tab as an editor (`editor.rs`, `ui/editor.rs`), an entity a repository
+  (`Forge::editors`), so what one looks up or commits lands on it wherever the reader is by then;
+  it tells the view what it cannot do alone (`Told`). The files read stay
+  open as its tabs (a preview tab the next file replaces until it is
   pinned by pressing it again or editing it; on the phone, the Code tab's recent files), each with back and forward
   over the places a jump left. A Rust file has an outline and its names go to
   their definitions: Cmd held over a name underlines it and a card names its
@@ -105,15 +126,16 @@ comment anchors remain separate from the document body.
 - The lines it shows (`sources.rs`): an open file and each diff are handed to
   the host once with `code.open` (the `code` capability), and each row is a
   rich text naming that source and its line (`code_line`), which the host
-  colours. A source is let go with `code.close` at the first render after one
-  that no longer drew it.
+  colours. What a page had open is let go with `code.close` as the reader leaves
+  it; a text the host refuses is asked for once and stays plain.
 - An edit (`commit.rs`): Edit turns the file into a text field; Commit builds
   the blob, the trees above it and a commit in the view (`gitcore`), puts the
   pack and pushes it as the reader: onto a new branch from the commit the
   edit began at, with a change opened into the browsed one, or straight onto
   the browsed branch while the file there is still the blob the edit began
   from. A branch that moved refuses, and the dialog then offers a new branch;
-  any other refusal shows forge's reason. Each file edited stands by itself
+  any other refusal shows forge's reason, in the notice too once the reader is elsewhere, and a
+  commit that lands then moves nobody. Each file edited stands by itself
   (`Editor::edits`), under its account, repository and the ref it began on: its
   tab stays open until it is committed or cancelled. Binary and oversize files
   have no Edit. Its time is the node's (`chain.status`).
@@ -131,6 +153,14 @@ comment anchors remain separate from the document body.
 again when a block moves it, behind another pane as in front of it. A value once shown stays when
 its read again is refused; a read that never landed one says why, until its answer moves or the
 reader retries.
+
+An op this view sent stands beside what it changes until it is known how it ended (`submitted`, over
+the SDK's `Host::ended`): one in doubt is waited out until the block that carried it says, or none can
+carry it any more, and meanwhile the screen takes no second one. One nobody can tell of any more says
+so, keeps its draft, and leaves it to the reader to look before they send it again. An op stands under
+the account that sent it (`Pending::by`): another the session names later is neither shown it nor told
+how it ended, and a commit that lands then opens no change in their name. A session that names no
+account is nobody else (`view::Whose`).
 
 What grows with the network or a repository is read a page at a time (`view::Paged`), further as the
 list's end comes into view, on "Show more" where a list is drawn whole, and to its end while a filter
@@ -191,7 +221,8 @@ the mark.
 (`crates/app/forge/fixtures/replies.bin`); its `configure` answers chat, access
 and ownership (no record for any key), and an unhandled ask panics. Accounts: 1
 Ada owns `project` and wrote change 1, 2 Rae reviews and holds no write, 9 Wren
-is access's granted writer. `change_tests.rs`, `screen_tests.rs`,
+is access's granted writer. `apart_tests.rs` (what one repository, change or page
+holds never shows in another), `change_tests.rs`, `screen_tests.rs`,
 `log_tests.rs` and `phone_tests.rs` (the phone at 390 wide) share its helpers;
 `policies_tests.rs` puts keys on record (`owned`). `notifier/` tests forge's
 notifier on its own host.

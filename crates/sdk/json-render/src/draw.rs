@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use serde_json::{Map, Value, json};
 use view::design::{self, Kind, Ladder, space};
+use view::faces::Faces;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, Textarea, wire};
 
@@ -17,20 +18,17 @@ use json_render_spec::overrun;
 
 mod charts;
 
-/// What a hosting view lets a spec do beyond itself.
+/// What a hosting view lends a spec beyond itself.
 #[derive(Clone, Default)]
 pub struct Hooks {
     /// sends an op the reader approved; with none, the card says this view sends no ops
     pub submit: Option<Submit>,
-    /// hears the reader cancel an op, so the host can keep it settled
-    pub settled: Option<Settle>,
+    /// whose face stands for an account the spec names; with none, each is one nobody knows
+    pub faces: Option<Faces>,
 }
 
 /// Sends an approved op as the reader.
 pub type Submit = Rc<dyn Fn(OpRequest, &mut Window, &mut App)>;
-
-/// Tells the host an op settled.
-pub type Settle = Rc<dyn Fn(&mut App)>;
 
 /// An op a spec asks to send: the program's name and the op as JSON.
 #[derive(Clone, Debug, PartialEq)]
@@ -39,45 +37,38 @@ pub struct OpRequest {
     pub op: Value,
 }
 
-type Refresh = Rc<dyn Fn(&mut App)>;
 type Act = Rc<dyn Fn(&mut Window, &mut App)>;
 
 struct Draw<'a> {
     app: &'a App,
-    surface: Surface,
+    surface: Entity<Surface>,
     key: String,
     spec: Rc<Spec>,
-    state: Value,
+    state: Rc<Value>,
     ladder: Ladder,
     theme: Theme,
     hooks: Hooks,
-    refresh: Refresh,
 }
 
-pub fn render<V: 'static>(
-    surface: &Surface,
+pub fn render(
+    surface: &Entity<Surface>,
     key: &str,
     source: &str,
     ladder: &Ladder,
     theme: &Theme,
     hooks: &Hooks,
-    cx: &mut Context<V>,
+    cx: &App,
 ) -> AnyElement {
-    let spec = surface.hydrate(source);
-    let host = cx.weak_entity();
-    let refresh: Refresh = Rc::new(move |app: &mut App| {
-        let _ = host.update(app, |_, cx| cx.notify());
-    });
+    let spec = surface.get().hydrate(source);
     let draw = Draw {
         app: cx,
         surface: surface.clone(),
         key: key.to_owned(),
         spec: spec.clone(),
-        state: surface.state(),
+        state: surface.get().state(),
         ladder: *ladder,
         theme: *theme,
         hooks: hooks.clone(),
-        refresh,
     };
     let body = match (overrun(&spec, &draw.state), spec.root.as_deref()) {
         (Some(issue), _) if spec.complete => Some(draw.issue(key, &[issue])),
@@ -97,20 +88,33 @@ pub fn render<V: 'static>(
         .into_any_element()
 }
 
-fn send(
-    surface: &Surface,
+fn change<R>(
+    surface: &Entity<Surface>,
+    app: &mut App,
+    change: impl FnOnce(&mut Surface) -> R,
+) -> R {
+    surface.update(app, |surface, cx| {
+        let changed = change(surface);
+        surface.keep(&cx.host());
+        cx.notify();
+        changed
+    })
+}
+
+fn run(
+    surface: &Entity<Surface>,
     hooks: &Hooks,
-    ops: Vec<crate::OpRequest>,
     window: &mut Window,
     app: &mut App,
+    act: impl FnOnce(&mut Surface) -> Vec<OpRequest>,
 ) {
-    for op in ops {
+    for op in change(surface, app, act) {
         match &hooks.submit {
             Some(submit) => submit(op, window, app),
-            None => {
-                surface.sent(&op, false);
+            None => change(surface, app, |surface| {
+                surface.offer_again(&op);
                 surface.tell("This view sends no ops.");
-            }
+            }),
         }
     }
 }
@@ -308,12 +312,11 @@ impl Draw<'_> {
     fn act(&self, effects: Vec<Effect>, bindings: Vec<Value>, scope: &Scope) -> Act {
         let surface = self.surface.clone();
         let hooks = self.hooks.clone();
-        let refresh = self.refresh.clone();
         let scope = scope.clone();
         Rc::new(move |window, app| {
-            let ops = surface.handle(&effects, &bindings, &scope);
-            send(&surface, &hooks, ops, window, app);
-            refresh(app);
+            run(&surface, &hooks, window, app, |surface| {
+                surface.handle(&effects, &bindings, &scope)
+            });
         })
     }
 
@@ -348,7 +351,7 @@ impl Draw<'_> {
     ) -> Value {
         let held = match Self::bound(element, prop, scope) {
             Some(_) => None,
-            None => self.surface.local(id),
+            None => self.surface.get().local(id),
         };
         held.or_else(|| props.get(prop).cloned())
             .unwrap_or(Value::Null)
@@ -441,7 +444,7 @@ impl Draw<'_> {
     }
 
     fn undrawn(&self, source: &str) -> Option<AnyElement> {
-        let why = self.surface.unread(source)?;
+        let why = self.surface.get().unread(source)?;
         Some(self.wrong(&self.key, why))
     }
 
@@ -752,7 +755,7 @@ impl Draw<'_> {
             .map(|at| format!("{id}-item-{at}"))
             .collect();
         let sections = items.iter().zip(&ids).map(|(item, item_id)| {
-            let open = self.surface.is_open(item_id);
+            let open = self.surface.get().is_open(item_id);
             let effect = match multiple {
                 true => Effect::Toggle(item_id.clone()),
                 false => Effect::OpenOnly(item_id.clone(), ids.clone()),
@@ -795,9 +798,8 @@ impl Draw<'_> {
         scope: &Scope,
         children: Vec<AnyElement>,
     ) -> AnyElement {
-        let open = self
-            .surface
-            .open_by_default(id, flag(props, "defaultOpen").unwrap_or(false));
+        let default_open = flag(props, "defaultOpen").unwrap_or(false);
+        let open = self.surface.get().open_by_default(id, default_open);
         let click = self.click(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
         let head = self
             .opener(
@@ -1205,14 +1207,14 @@ impl Draw<'_> {
     }
 
     fn tooltip(&self, id: &str, props: &Map<String, Value>, scope: &Scope) -> AnyElement {
-        let open = self.surface.is_open(id);
+        let open = self.surface.get().is_open(id);
         let content = text(props, "content").unwrap_or_default();
         let hover = self.act(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
         let press = self.click(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
         let surface = self.surface.clone();
         let held = id.to_owned();
         let on_hover = move |inside: &bool, window: &mut Window, app: &mut App| {
-            let open = surface.is_open(&held);
+            let open = surface.get().is_open(&held);
             if open != *inside {
                 hover(window, app);
             }
@@ -1241,7 +1243,7 @@ impl Draw<'_> {
     }
 
     fn popover(&self, id: &str, props: &Map<String, Value>, scope: &Scope) -> AnyElement {
-        let open = self.surface.is_open(id);
+        let open = self.surface.get().is_open(id);
         let press = self.click(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
         let trigger = design::button(
             format!("{id}-trigger"),
@@ -1278,10 +1280,9 @@ impl Draw<'_> {
     }
 
     fn problem(&self, id: &str, element: &Element, scope: &Scope) -> Option<String> {
-        self.surface
-            .problems(id, &element.props, scope)
-            .into_iter()
-            .next()
+        let surface = self.surface.get();
+        let problems = surface.shown_problems(id, &element.props, scope);
+        problems.into_iter().next()
     }
 
     fn labelled(
@@ -1323,7 +1324,7 @@ impl Draw<'_> {
         multiline: bool,
     ) -> AnyElement {
         let value = expr::to_text(&self.current(id, element, props, "value", scope));
-        let field = self.surface.field(id, &value);
+        let field = self.surface.get().field(id, &value);
         let label = text(props, "label").unwrap_or_default();
         let placeholder = text(props, "placeholder").unwrap_or_default();
         let target = Self::bound(element, "value", scope);
@@ -1331,7 +1332,6 @@ impl Draw<'_> {
         let changed = {
             let surface = self.surface.clone();
             let hooks = self.hooks.clone();
-            let refresh = self.refresh.clone();
             let scope = scope.clone();
             let field = field.clone();
             let id = id.to_owned();
@@ -1344,9 +1344,9 @@ impl Draw<'_> {
                 };
                 let mut effects = vec![write];
                 effects.extend(touches.iter().cloned());
-                let ops = surface.handle(&effects, &bindings, &scope);
-                send(&surface, &hooks, ops, window, app);
-                refresh(app);
+                run(&surface, &hooks, window, app, |surface| {
+                    surface.handle(&effects, &bindings, &scope)
+                });
             }
         };
         let submitted = self.act(
@@ -1427,7 +1427,7 @@ impl Draw<'_> {
         scope: &Scope,
     ) -> AnyElement {
         let current = expr::to_text(&self.current(id, element, props, "value", scope));
-        let open = self.surface.is_open(id);
+        let open = self.surface.get().is_open(id);
         let shown = match current.is_empty() {
             true => text(props, "placeholder").unwrap_or_else(|| "Select...".to_owned()),
             false => current.clone(),
@@ -1686,14 +1686,13 @@ impl Draw<'_> {
             _ => Kind::Primary,
         };
         let press = Self::on(element, "press");
-        if let Some(settled) = self.surface.settled(&press, scope) {
+        let settled = self.surface.get().settled(&press, scope);
+        if let Some(settled) = settled {
             return self.settled(id, settled);
         }
         let enabled = !flag(props, "disabled").unwrap_or(false);
-        let reject = self
-            .surface
-            .asks_op(&press, scope)
-            .then(|| self.reject(id, press.clone(), scope, enabled));
+        let asks_op = self.surface.get().asks_op(&press, scope);
+        let reject = asks_op.then(|| self.reject(id, press.clone(), scope, enabled));
         let click = self.click(Vec::new(), press, scope);
         let button = design::button(
             id.to_owned(),
@@ -1711,16 +1710,9 @@ impl Draw<'_> {
     }
 
     fn reject(&self, id: &str, press: Vec<Value>, scope: &Scope, enabled: bool) -> AnyElement {
-        let surface = self.surface.clone();
-        let hooks = self.hooks.clone();
-        let refresh = self.refresh.clone();
-        let scope = scope.clone();
+        let (surface, scope) = (self.surface.clone(), scope.clone());
         let reject = move |_: &ClickEvent, _: &mut Window, app: &mut App| {
-            surface.reject(&press, &scope);
-            if let Some(settled) = &hooks.settled {
-                settled(app);
-            }
-            refresh(app);
+            change(&surface, app, |surface| surface.reject(&press, &scope));
         };
         design::button(
             format!("{id}-reject"),
@@ -1740,6 +1732,7 @@ impl Draw<'_> {
             Settled::Sending => ("Sending…", theme.foreground, theme.surface_raised),
             Settled::Approved => ("Approved", theme.success, theme.success_soft),
             Settled::Cancelled => ("Cancelled", theme.foreground, theme.surface_raised),
+            Settled::InDoubt => ("Not confirmed", theme.warning, theme.warning_soft),
         };
         let badge = design::badge(
             id.to_owned(),
@@ -1751,7 +1744,7 @@ impl Draw<'_> {
         .rounded_md();
         let badge = match settled {
             Settled::Sending => design::spinner_after(badge, words, &theme),
-            Settled::Approved | Settled::Cancelled => badge,
+            Settled::Approved | Settled::Cancelled | Settled::InDoubt => badge,
         };
         at_right().child(badge).into_any_element()
     }
@@ -1795,7 +1788,7 @@ impl Draw<'_> {
         scope: &Scope,
     ) -> AnyElement {
         let current = expr::to_text(&self.current(id, element, props, "value", scope));
-        let open = self.surface.is_open(id);
+        let open = self.surface.get().is_open(id);
         let toggle = self.click(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
         let trigger = design::button(
             format!("{id}-trigger"),
@@ -2198,28 +2191,19 @@ impl Draw<'_> {
     }
 
     fn approval(&self) -> Option<AnyElement> {
-        let pending = self.surface.pending()?;
+        let pending = self.surface.get().pending()?;
         let id = format!("{}-approval", self.key);
         let approve = {
             let surface = self.surface.clone();
             let hooks = self.hooks.clone();
-            let refresh = self.refresh.clone();
             move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-                let ops = surface.approve();
-                send(&surface, &hooks, ops, window, app);
-                refresh(app);
+                run(&surface, &hooks, window, app, Surface::approve);
             }
         };
         let cancel = {
             let surface = self.surface.clone();
-            let hooks = self.hooks.clone();
-            let refresh = self.refresh.clone();
             move |_: &ClickEvent, _: &mut Window, app: &mut App| {
-                surface.cancel();
-                if let Some(settled) = &hooks.settled {
-                    settled(app);
-                }
-                refresh(app);
+                change(&surface, app, Surface::cancel);
             }
         };
         let verbs = design::form_verbs(
@@ -2280,7 +2264,7 @@ impl Draw<'_> {
     }
 
     fn notice(&self) -> Option<AnyElement> {
-        let notice = self.surface.notice()?;
+        let notice = self.surface.get().notice()?;
         Some(design::quiet(notice, &self.theme).into_any_element())
     }
 }

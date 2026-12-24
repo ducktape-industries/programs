@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use serde_json::{Value, json};
+use view::Ended;
 use view::prelude::*;
 use view::testing::TestAppContext;
 
@@ -79,7 +80,8 @@ fn press(action: Value) -> Vec<Value> {
 
 #[test]
 fn the_built_in_actions_change_the_state_model() {
-    let surface = surface_of(r#"{"root":"x","elements":{},"state":{"todos":[],"draft":"Milk"}}"#);
+    let mut surface =
+        surface_of(r#"{"root":"x","elements":{},"state":{"todos":[],"draft":"Milk"}}"#);
     let scope = Scope::default();
     surface.handle(
         &[],
@@ -111,19 +113,19 @@ fn the_built_in_actions_change_the_state_model() {
 
 #[test]
 fn the_initial_state_seeds_once_and_the_readers_writes_win() {
-    let surface = surface_of(r#"{"root":"x","elements":{},"state":{"a":1}}"#);
+    let mut surface = surface_of(r#"{"root":"x","elements":{},"state":{"a":1}}"#);
     surface.handle(
         &[Effect::State("/a".to_owned(), json!(2))],
         &[],
         &Scope::default(),
     );
     surface.hydrate(r#"{"root":"x","elements":{},"state":{"a":1,"b":3}}"#);
-    assert_eq!(surface.state(), json!({"a": 2, "b": 3}));
+    assert_eq!(*surface.state(), json!({"a": 2, "b": 3}));
 }
 
 #[test]
 fn validate_form_writes_each_failing_fields_messages() {
-    let surface = surface_of(
+    let mut surface = surface_of(
         r#"{"root":"f","elements":{
             "f":{"type":"Stack","props":{},"children":["email","name"]},
             "email":{"type":"Input","props":{"label":"Email","name":"email","value":{"$bindState":"/form/email"},"checks":[{"type":"required","message":"Email is required"},{"type":"email","message":"Not an email"}]}},
@@ -142,7 +144,7 @@ fn validate_form_writes_each_failing_fields_messages() {
 
 #[test]
 fn a_watched_path_fires_its_actions_when_it_moves() {
-    let surface = surface_of(
+    let mut surface = surface_of(
         r#"{"root":"s","elements":{"s":{"type":"Select","props":{"label":"Country","name":"c","options":["US","UK"],"value":{"$bindState":"/country"}},"watch":{"/country":{"action":"setState","params":{"statePath":"/city","value":""}}}}},"state":{"country":"US","city":"NYC"}}"#,
     );
     surface.handle(
@@ -161,7 +163,7 @@ fn a_watched_path_fires_its_actions_when_it_moves() {
 
 #[test]
 fn an_ops_card_names_its_program_whatever_the_spec_says() {
-    let surface = surface_of(r#"{"root":"x","elements":{}}"#);
+    let mut surface = surface_of(r#"{"root":"x","elements":{}}"#);
     surface.handle(
         &[],
         &press(json!({"action": "op", "params": {"program": "forge", "op": {}}, "confirm": {"title": "Like this?", "message": "Harmless", "confirmLabel": "Like"}})),
@@ -176,7 +178,7 @@ fn an_ops_card_names_its_program_whatever_the_spec_says() {
 #[test]
 fn an_op_waits_for_approval_and_a_confirm_holds_its_action() {
     let post = json!({"action": "op", "params": {"program": "chat", "op": {"post_message": {"text": {"$state": "/text"}}}}});
-    let surface = surface_of(r#"{"root":"x","elements":{},"state":{"text":"hello"}}"#);
+    let mut surface = surface_of(r#"{"root":"x","elements":{},"state":{"text":"hello"}}"#);
     let ops = surface.handle(
         &[],
         &[
@@ -261,9 +263,9 @@ impl Render for Doc {
         let sent = self.sent.clone();
         let hooks = Hooks {
             submit: Some(Rc::new(move |op, _, _| sent.borrow_mut().push(op))),
-            settled: None,
+            faces: None,
         };
-        let surface = self.surfaces.get("one");
+        let surface = self.surfaces.get("one", cx);
         crate::render(
             &surface,
             "doc",
@@ -300,7 +302,7 @@ fn a_spec_draws_and_its_buttons_run_their_actions() {
 
 #[test]
 fn an_op_settles_where_it_was_asked_once_sent_or_cancelled() {
-    let surface = surface_of(r#"{"root":"x","elements":{}}"#);
+    let mut surface = surface_of(r#"{"root":"x","elements":{}}"#);
     let at = Scope::default();
     let post = [json!({"action": "op", "params": {"program": "chat", "op": {"ping": {}}}})];
     let wave = [json!({"action": "op", "params": {"program": "chat", "op": {"wave": {}}}})];
@@ -312,7 +314,7 @@ fn an_op_settles_where_it_was_asked_once_sent_or_cancelled() {
     );
     let sent = surface.approve();
     assert_eq!(surface.settled(&post, &at), Some(Settled::Sending));
-    surface.sent(&sent[0], false);
+    surface.ended(&sent[0], &Ended::Lost);
     assert_eq!(
         surface.settled(&post, &at),
         None,
@@ -320,11 +322,24 @@ fn an_op_settles_where_it_was_asked_once_sent_or_cancelled() {
     );
     surface.handle(&[], &post, &at);
     let sent = surface.approve();
-    surface.sent(&sent[0], true);
+    surface.ended(&sent[0], &Ended::Applied(Vec::new()));
     assert_eq!(surface.settled(&post, &at), Some(Settled::Approved));
     surface.handle(&[], &wave, &at);
     surface.cancel();
     assert_eq!(surface.settled(&wave, &at), Some(Settled::Cancelled));
+    let clap = [
+        json!({"action": "op", "params": {"program": "chat", "op": {"clap": {}}},
+        "onSuccess": {"set": {"/said": "sent"}}, "onError": {"set": {"/said": "failed"}}}),
+    ];
+    surface.handle(&[], &clap, &at);
+    let sent = surface.approve();
+    surface.ended(&sent[0], &Ended::Unknown);
+    assert_eq!(surface.settled(&clap, &at), Some(Settled::InDoubt));
+    assert_eq!(
+        surface.state()["said"],
+        Value::Null,
+        "nobody knows which follows"
+    );
     let sure = [
         json!({"action": "setState", "params": {"statePath": "/x", "value": 1}, "confirm": {"title": "Sure?"}}),
     ];
@@ -335,14 +350,14 @@ fn an_op_settles_where_it_was_asked_once_sent_or_cancelled() {
 
 #[test]
 fn a_settled_op_follows_what_it_sends_not_where_it_sits() {
-    let surface = surface_of(r#"{"root":"x","elements":{},"state":{"pick":"a"}}"#);
+    let mut surface = surface_of(r#"{"root":"x","elements":{},"state":{"pick":"a"}}"#);
     let at = Scope::default();
     let ping = [
         json!({"action": "op", "params": {"program": "chat", "op": {"ping": {"which": {"$state": "/pick"}}}}}),
     ];
     surface.handle(&[], &ping, &at);
     let sent = surface.approve();
-    surface.sent(&sent[0], true);
+    surface.ended(&sent[0], &Ended::Applied(Vec::new()));
     assert_eq!(surface.settled(&ping, &at), Some(Settled::Approved));
     surface.handle(&[Effect::State("/pick".to_owned(), json!("b"))], &[], &at);
     assert_eq!(
@@ -367,9 +382,9 @@ impl Render for Mute {
         let theme = *cx.global::<view::Theme>();
         let hooks = Hooks {
             submit: None,
-            settled: None,
+            faces: None,
         };
-        let surface = self.surfaces.get("one");
+        let surface = self.surfaces.get("one", cx);
         crate::render(
             &surface,
             "doc",
@@ -398,7 +413,7 @@ fn a_view_that_sends_no_ops_offers_the_op_again() {
 
 #[test]
 fn rejecting_an_op_settles_it_cancelled_and_drops_its_approval() {
-    let surface = surface_of(r#"{"root":"x","elements":{}}"#);
+    let mut surface = surface_of(r#"{"root":"x","elements":{}}"#);
     let at = Scope::default();
     let ping = [json!({"action": "op", "params": {"program": "chat", "op": {"ping": {}}}})];
     let said = [json!({"action": "setState", "params": {"statePath": "/x", "value": 1}})];

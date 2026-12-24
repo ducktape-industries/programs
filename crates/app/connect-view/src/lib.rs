@@ -22,6 +22,8 @@ pub struct Outside {
     #[serde(skip)]
     session: Session,
     #[serde(skip)]
+    whose: view::Whose,
+    #[serde(skip)]
     node: Reread<Door>,
     #[serde(skip)]
     computer: Reread<Door>,
@@ -30,17 +32,40 @@ pub struct Outside {
     #[serde(skip)]
     connected: Reread<Vec<Connection>>,
     #[serde(skip)]
-    opened: Option<Product>,
+    opened: Opened,
     #[serde(skip)]
     address: TextField,
     #[serde(skip)]
-    copied: Option<String>,
-    #[serde(skip)]
-    leaving: Option<AccountNumber>,
-    #[serde(skip)]
     sending: Option<Task<()>>,
     #[serde(skip)]
-    failed: bool,
+    failed: Option<Act>,
+}
+
+#[derive(Default)]
+enum Opened {
+    #[default]
+    Nothing,
+    Product {
+        product: Product,
+        copied: Option<String>,
+    },
+    Leaving(AccountNumber),
+}
+
+impl Opened {
+    fn offers(&self) -> Option<Act> {
+        match self {
+            Opened::Nothing => None,
+            Opened::Product { .. } => Some(Act::Allow),
+            Opened::Leaving(account) => Some(Act::Disconnect(*account)),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Act {
+    Allow,
+    Disconnect(AccountNumber),
 }
 
 impl View for Outside {
@@ -70,25 +95,23 @@ impl View for Outside {
 
 impl Outside {
     fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
-        let of = |session: &Session| {
-            (
-                session.account,
-                session.chain_id.clone(),
-                session.endpoint.clone(),
-            )
-        };
-        let same = of(&self.session) == of(&session);
-        if same {
-            self.session = session;
-            return;
+        let held = &self.session;
+        let same_reader = (session.account, &session.chain_id, &session.signer)
+            == (held.account, &held.chain_id, &held.signer);
+        let same_door = session.endpoint == held.endpoint;
+        if self.whose.changes(&session) {
+            *self = Self {
+                whose: std::mem::take(&mut self.whose),
+                ..Self::default()
+            };
         }
-        *self = Self {
-            session,
-            ..Self::default()
-        };
-        self.read_part(cx);
-        self.read_connected(cx);
-        cx.notify();
+        self.session = session;
+        if !(same_reader && same_door) {
+            self.read_here_again(cx);
+        }
+        if !same_reader {
+            self.read_connected_again(cx);
+        }
     }
 
     fn read_part(&mut self, cx: &mut Context<Self>) {
@@ -170,68 +193,101 @@ impl Outside {
         }
     }
 
-    fn open(&mut self, product: Product, cx: &mut Context<Self>) {
-        let shut = self.opened == Some(product);
-        self.opened = (!shut).then_some(product);
-        self.copied = None;
-        self.failed = false;
-        self.leaving = None;
+    fn is_open(&self, shown: Product) -> bool {
+        matches!(self.opened, Opened::Product { product, .. } if product == shown)
+    }
+
+    fn is_leaving(&self, shown: AccountNumber) -> bool {
+        matches!(self.opened, Opened::Leaving(account) if account == shown)
+    }
+
+    fn press(&mut self, product: Product, cx: &mut Context<Self>) {
+        let opened = match self.is_open(product) {
+            true => Opened::Nothing,
+            false => Opened::Product {
+                product,
+                copied: None,
+            },
+        };
+        self.turn_to(opened, cx);
         self.read_computer(cx);
+    }
+
+    fn turn_to(&mut self, opened: Opened, cx: &mut Context<Self>) {
+        let left = self.opened.offers();
+        self.failed.take_if(|failed| Some(*failed) == left);
+        self.opened = opened;
         cx.notify();
     }
 
     fn copy(&mut self, given: String, cx: &mut Context<Self>) {
         cx.host().notify::<ClipboardWrite>(given.clone());
-        self.copied = Some(given);
+        if let Opened::Product { copied, .. } = &mut self.opened {
+            *copied = Some(given);
+        }
         cx.notify();
+    }
+
+    fn has_copied(&self, given: &str) -> bool {
+        let Opened::Product { copied, .. } = &self.opened else {
+            return false;
+        };
+        copied.as_deref() == Some(given)
     }
 
     fn allow(&mut self, node: Mine, cx: &mut Context<Self>) {
         let sent = hosting_view::send(cx.host(), PROGRAM.to_owned(), Press::Run(node));
-        self.send(sent, |_, _| {}, cx);
+        self.send(Act::Allow, sent, cx);
     }
 
     fn vote(&mut self, lacks: Vec<halo_contract::Op>, cx: &mut Context<Self>) {
-        self.send(voted(cx.host(), lacks), |_, _| {}, cx);
-    }
-
-    fn leave(&mut self, account: Option<AccountNumber>, cx: &mut Context<Self>) {
-        self.leaving = account;
-        self.opened = None;
-        self.failed = false;
-        cx.notify();
+        self.send(Act::Allow, voted(cx.host(), lacks), cx);
     }
 
     fn disconnect(&mut self, account: AccountNumber, cx: &mut Context<Self>) {
         let host = cx.host();
         let op = connect_contract::Op::Disconnect { account };
-        let sent = async move { Ok(design::failure(&host.ask::<Submit<Connect>>(op).await)) };
-        self.send(sent, |view, cx| view.leave(None, cx), cx);
+        let sent = async move {
+            let answer = host.ask::<Submit<Connect>>(op).await;
+            Ok(design::ended(&host.ended(PROGRAM, answer).await))
+        };
+        self.send(Act::Disconnect(account), sent, cx);
     }
 
     fn send(
         &mut self,
+        act: Act,
         sent: impl Future<Output = Result<Option<String>, Error>> + 'static,
-        landed: fn(&mut Self, &mut Context<Self>),
         cx: &mut Context<Self>,
     ) {
-        self.failed = false;
+        if self.sending.is_some() {
+            return;
+        }
+        self.failed = None;
         self.sending = Some(cx.land(sent, move |view, answer, cx| {
             view.sending = None;
             let problem = answer.unwrap_or_else(|refusal| Some(design::sentence(&refusal)));
             match problem {
-                None => landed(view, cx),
+                None => view.landed(act),
                 Some(problem) => {
                     cx.host().log(format!(
                         "{}: what was pressed did not land: {problem}",
                         Self::NAME
                     ));
-                    view.failed = true;
+                    view.failed = Some(act);
                 }
             }
             cx.notify();
         }));
         cx.notify();
+    }
+
+    fn landed(&mut self, act: Act) {
+        let of_the_open_question =
+            matches!(act, Act::Disconnect(account) if self.is_leaving(account));
+        if of_the_open_question {
+            self.opened = Opened::Nothing;
+        }
     }
 }
 

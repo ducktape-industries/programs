@@ -281,6 +281,12 @@ fn opened_beside(scene: Scene, touch: bool, locale: &str) -> (TestAppContext, Ne
                     next: None,
                 }),
             ),
+            connect_contract::Query::Connected { .. } => Ok(connect_contract::Reply::Connected(
+                connect_contract::PageRows {
+                    items: Vec::new(),
+                    next: None,
+                },
+            )),
             other => panic!("unexpected query: {other:?}"),
         });
     cx.host()
@@ -767,4 +773,72 @@ fn a_reader_with_no_computer_here_is_told_before_any_door_is_asked() {
     let cx = opened(scene, false, "ko-KR");
     assert!(cx.has_text("이 네트워크에 내 컴퓨터가 들어와 있어야 연결할 수 있습니다."));
     assert!(cx.host().requests::<ChainDoor>().is_empty());
+}
+
+#[test]
+fn a_disconnect_that_does_not_land_is_said_of_its_own_account_whichever_is_asked_about_since() {
+    let scene = Scene {
+        connected: vec![
+            through(42, "Codex", "Codex"),
+            through(43, "Claude", "Claude"),
+        ],
+        ..Scene::at(NEAR)
+    };
+    let mut cx = opened(scene, false, "ko-KR");
+    let still_connected = "끊지 못했습니다. 다시 눌러 주세요.";
+    cx.host().never::<Submit<Connect>>();
+    cx.simulate_click("connect-leave-42");
+    cx.simulate_click("connect-disconnect-42");
+    cx.simulate_click("connect-leave-43");
+    cx.host()
+        .refuse::<Submit<Connect>>("declined", "the person said no");
+    cx.host().answer_held::<Submit<Connect>>();
+    cx.run_until_parked();
+    assert!(cx.find("connect-disconnect-43").is_some());
+    assert!(!cx.has_text(still_connected), "{:?}", cx.texts());
+    cx.simulate_click("connect-leave-42");
+    assert!(cx.has_text(still_connected), "{:?}", cx.texts());
+}
+
+#[test]
+fn what_was_said_waits_for_its_account_to_be_told_again_and_is_never_told_to_another() {
+    let scene = Scene {
+        connected: vec![through(42, "Codex", "Codex")],
+        ..Scene::at(NEAR)
+    };
+    let mut cx = opened(scene, false, "ko-KR");
+    cx.host()
+        .refuse::<Submit<Connect>>("declined", "the person said no");
+    cx.simulate_click("connect-leave-42");
+    cx.simulate_click("connect-disconnect-42");
+    cx.run_until_parked();
+    for (account, is_told) in [(None, false), (Some(ME), true), (Some(22), false)] {
+        cx.host().stream::<HostSession>().send(Session {
+            connected: true,
+            chain_id: "mina#1f0c2ab4".into(),
+            account,
+            signer: "09".repeat(32),
+            endpoint: NEAR.into(),
+        });
+        cx.run_until_parked();
+        let says = cx.has_text("끊지 못했습니다. 다시 눌러 주세요.");
+        assert_eq!(says, is_told, "{account:?}: {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn reaching_the_network_through_another_node_leaves_the_open_product_open() {
+    let mut cx = opened(Scene::at(NEAR), false, "en-US");
+    cx.simulate_click("connect-claude-code");
+    cx.run_until_parked();
+    assert!(gives_a_line(&cx), "{:?}", cx.texts());
+    cx.host().stream::<HostSession>().send(Session {
+        connected: true,
+        chain_id: "mina#1f0c2ab4".into(),
+        account: Some(ME),
+        signer: "09".repeat(32),
+        endpoint: "http://10.0.0.9:9000".into(),
+    });
+    cx.run_until_parked();
+    assert!(gives_a_line(&cx), "{:?}", cx.texts());
 }

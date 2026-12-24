@@ -7,7 +7,7 @@ use crate::find::FIELD;
 use crate::{Cx, Kit, Pages, words};
 
 pub(crate) fn bar(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
-    let find = view.find.as_ref()?;
+    let find = view.open_page.find.as_ref()?;
     let changed =
         cx.listener(|view: &mut Pages, _: &wire::TextChange, _, cx| view.find_changed(cx));
     let step = cx.listener(|view: &mut Pages, forward: &bool, _, cx| view.find_step(*forward, cx));

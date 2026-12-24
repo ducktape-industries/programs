@@ -23,25 +23,35 @@ impl Resident {
 impl Town {
     pub(crate) fn resident_is_walking(&self, key: &Key) -> bool {
         let Key::Agent(account) = key;
-        self.runtime.controller.as_ref().is_some_and(|controller| {
-            controller.ready()
-                && controller
-                    .mirror()
-                    .players()
-                    .any(|player| player.present && player.account == *account)
-        })
+        self.runtime
+            .stay
+            .controller
+            .as_ref()
+            .is_some_and(|controller| {
+                controller.ready()
+                    && controller
+                        .mirror()
+                        .players()
+                        .any(|player| player.present && player.account == *account)
+            })
     }
 
     pub(crate) fn refresh_proximity(&mut self, cx: &mut Context<Self>) {
         let local = self.runtime.visible
-            && !self.runtime.failed
+            && !self.runtime.stay.failed
             && self.runtime.session.connected
-            && self.runtime.controller.as_ref().is_some_and(|c| c.ready());
+            && self
+                .runtime
+                .stay
+                .controller
+                .as_ref()
+                .is_some_and(|c| c.ready());
         let feet = local
             .then_some(self.runtime.session.account)
             .flatten()
             .and_then(|account| {
                 self.runtime
+                    .stay
                     .poses
                     .iter()
                     .find(|(a, _)| *a == account)
@@ -54,12 +64,13 @@ impl Town {
             });
         let targets = self
             .runtime
+            .stay
             .residents
             .iter()
             .filter(|r| !self.resident_is_walking(&r.key))
             .map(Resident::target)
             .collect::<Vec<_>>();
-        if self.runtime.proximity.update(feet, &targets) {
+        if self.runtime.stay.proximity.update(feet, &targets) {
             self.read_bound(cx);
         }
     }
@@ -86,11 +97,12 @@ impl Town {
         self.runtime.last_at = at;
         self.refresh(at, cx);
         self.refresh_proximity(cx);
-        if self.runtime.proximity.selected() != Some(key) {
+        if self.runtime.stay.proximity.selected() != Some(key) {
             return;
         }
         let link = self
             .runtime
+            .stay
             .residents
             .iter()
             .find(|r| &r.key == key)
@@ -117,7 +129,12 @@ impl Town {
             .unwrap_or(self.runtime.last_at)
             .max(self.runtime.last_at);
         self.runtime.last_at = at;
-        let stop = self.runtime.controller.as_mut().map(|c| c.release_all(at));
+        let stop = self
+            .runtime
+            .stay
+            .controller
+            .as_mut()
+            .map(|c| c.release_all(at));
         match stop {
             Some(Ok(send)) => {
                 if let Some(send) = send {

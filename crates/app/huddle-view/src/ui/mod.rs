@@ -239,7 +239,7 @@ fn f(length: view::Rems) -> f32 {
     length.to_pixels(px(design::ROOT as f32)).into()
 }
 
-pub(crate) fn render(view: &mut Huddle, cx: &mut Context<Huddle>) -> AnyElement {
+pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let screen = match (view.no_support(), view.screen, &view.door) {
         (_, Screen::Entry, _) => entry::screen(view, cx, &theme, false).into_any_element(),
@@ -280,7 +280,7 @@ pub(crate) fn render(view: &mut Huddle, cx: &mut Context<Huddle>) -> AnyElement 
 
 // ---------- the device check ----------
 
-fn check(view: &mut Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
+fn check(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
     let picture = fitted(preview(view, cx, theme), |size, style| {
         let (w, h) = picture_size(size.width.into(), size.height.into());
         style.w(px(w)).h(px(h))

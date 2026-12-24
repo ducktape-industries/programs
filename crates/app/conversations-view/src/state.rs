@@ -7,7 +7,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use view::prelude::*;
 
-use crate::composer::Draft;
 use crate::message::ChatMessage;
 use crate::stamped::Stamped;
 use view::accounts::{Accounts, Found, Names};
@@ -39,8 +38,6 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) folds: crate::folds::Folds,
     #[serde(skip)]
-    pub(crate) answers_after_a_thread_closed: Thread,
-    #[serde(skip)]
     pub(crate) peek: crate::peek::Peek,
     #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
@@ -62,8 +59,6 @@ pub struct Conversation {
     pub(crate) began: Session,
     #[serde(skip)]
     pub(crate) statuses: crate::statuses::Statuses,
-    #[serde(skip)]
-    pub(crate) stirred: view::design::Moves<(Pane, u64), (bool, String)>,
     pub(crate) room: Option<Room>,
     #[serde(skip)]
     pub(crate) away: Option<crate::away::Away>,
@@ -75,8 +70,7 @@ pub struct Conversation {
     pub(crate) threads_open: crate::threads_open::ThreadsOpening,
     #[serde(skip)]
     pub(crate) titles: crate::titles::Titles,
-    #[serde(serialize_with = "crate::kept_drafts::in_the_snapshot")]
-    pub(crate) drafts: BTreeMap<String, Draft>,
+    pub(crate) drafts: crate::drafts::Drafts,
     #[serde(default)]
     pub(crate) writer: Option<u64>,
     #[serde(skip)]
@@ -167,8 +161,6 @@ pub struct Conversation {
     /// The message the arrows are on in the room, and in the thread.
     #[serde(skip)]
     pub(crate) timeline_cursor: Cursor,
-    #[serde(skip)]
-    pub(crate) no_thread_cursor: Cursor,
     /// The item the arrows are on in the open message menu.
     #[serde(skip)]
     pub(crate) menu_cursor: usize,
@@ -181,10 +173,6 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) host_reads_links: bool,
     #[serde(skip)]
-    pub(crate) host_plays_videos: bool,
-    #[serde(skip)]
-    pub(crate) host_shrinks_pictures: bool,
-    #[serde(skip)]
     pub(crate) host_draws_embeds: bool,
     #[serde(skip)]
     pub(crate) host_keeps_voices: bool,
@@ -194,8 +182,6 @@ pub struct Conversation {
     pub(crate) host_draws_tokens: bool,
     #[serde(skip)]
     pub(crate) voices: crate::voice::Voices,
-    #[serde(skip)]
-    pub(crate) shows: Option<view::file_preview::Shows>,
     #[serde(skip)]
     pub(crate) picture_pressed_for_menu: Option<crate::attach::FileKey>,
     #[serde(skip)]
@@ -211,43 +197,17 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) find: Option<crate::find::RoomFind>,
     #[serde(skip)]
-    pub(crate) timeline_drawn: RefCell<Drawn>,
-    #[serde(skip)]
-    pub(crate) no_thread_drawn: RefCell<Drawn>,
-    /// the window's title last sent
-    #[serde(skip)]
-    pub(crate) title: Option<String>,
+    pub(crate) timeline_drawn: Rc<RefCell<Drawn>>,
     // each draft file's put, by its draft and id: dropped, it stops
     #[serde(skip)]
     pub(crate) uploads: BTreeMap<(String, u64), view::Task<()>>,
-    // what each file a message carries is, once read, by path and snapshot
     #[serde(skip)]
-    pub(crate) shown_files: BTreeMap<(String, [u8; 32]), crate::attach::Shown>,
-    #[serde(skip)]
-    pub(crate) unread_files: BTreeMap<
-        crate::attach::FileKey,
-        (
-            conversations_contract::message::Attachment,
-            crate::attach::Unread,
-        ),
-    >,
-    #[serde(skip)]
-    pub(crate) file_follows: BTreeMap<crate::attach::FileKey, view::Task<()>>,
-    #[serde(skip)]
-    pub(crate) file_reads: BTreeMap<crate::attach::FileKey, view::Task<()>>,
+    pub(crate) files: Option<view::Entity<crate::attach::files::Files>>,
     // the picture a click opened whole over the room
     #[serde(skip)]
     pub(crate) enlarged: Option<crate::attach::Enlarged>,
     #[serde(skip)]
     pub(crate) opening: Option<crate::attach::Opening>,
-    #[serde(skip)]
-    pub(crate) playing: Option<crate::attach::Playing>,
-    #[serde(skip)]
-    pub(crate) sound_refused: Option<(crate::attach::FileKey, String)>,
-    #[serde(skip)]
-    pub(crate) watching: Option<crate::attach::Watching>,
-    #[serde(skip)]
-    pub(crate) watch_refused: BTreeMap<crate::attach::FileKey, String>,
     #[serde(default)]
     pub(crate) framed: bool,
     #[serde(default)]
@@ -259,11 +219,11 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) standing: view::scroll::Keeper,
     #[serde(skip)]
-    pub(crate) trust: trust_view::Trust,
+    pub(crate) trust: Option<Entity<trust_view::Trust>>,
     #[serde(default)]
     pub(crate) reports: crate::reports::Reports,
     #[serde(skip)]
-    pub(crate) message_policy: policy_view::Editing<Self>,
+    pub(crate) message_policy: policy_view::Held,
     #[serde(skip)]
     pub(crate) typing: crate::typing::Typing,
 }
@@ -282,14 +242,25 @@ pub struct Drawn {
     pub(crate) stood: design::Stood,
     pub(crate) newest: Option<String>,
     pub(crate) arriving: Option<Arriving>,
+    pub(crate) listing: Option<crate::listing::Listing>,
+    // whether each agent was at work, and the message its newest face stood beside
+    pub(crate) stirred: design::Moves<u64, (bool, String)>,
 }
 
 impl Drawn {
-    pub(crate) fn rested(&mut self, event: &view::ListScrollEvent) {
+    /// The list came to rest on these rows: whether the post that rose there left it.
+    pub(crate) fn rested(&mut self, event: &view::ListScrollEvent) -> bool {
         let of_these_rows = event.count == self.keys.len();
         let shown = (self.keys.get(event.visible_range.clone())).unwrap_or_default();
-        let post = self.arriving.take();
-        self.arriving = post.filter(|post| !of_these_rows || shown.contains(&post.id));
+        let left = |post: &mut Arriving| of_these_rows && !shown.contains(&post.id);
+        self.arriving.take_if(left).is_some()
+    }
+
+    /// A list that comes onto the screen shows every row in its place.
+    pub(crate) fn stands(&mut self, cx: &App) {
+        if !self.stood.until(cx) {
+            self.arriving = None;
+        }
     }
 }
 
@@ -356,7 +327,7 @@ pub struct Folded {
 }
 
 impl Conversation {
-    pub(crate) fn back(&mut self) {
+    pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
         if self.enlarged.is_some() {
             self.enlarge(None);
             return;
@@ -370,7 +341,7 @@ impl Conversation {
         if self.menu.take().is_some() {
             return;
         }
-        self.message_policy.sheet.take();
+        self.message_policy.close_sheet(cx);
     }
 }
 
@@ -409,7 +380,7 @@ pub struct Room {
     pub(crate) restarts_followed: Option<view::Task<()>>,
     pub(crate) messages: Loadable<Stamped<Vec<MsgRow>>>,
     #[serde(default)]
-    pub(crate) threads: BTreeMap<u64, Thread>,
+    pub(crate) threads: crate::threads::Threads,
     #[serde(skip)]
     pub(crate) pending: Stamped<Vec<MsgRow>>,
     #[serde(skip)]
@@ -423,6 +394,9 @@ pub struct Room {
     pub(crate) counted: BTreeSet<u64>,
     #[serde(skip)]
     pub(crate) saved: Reread<BTreeSet<u64>>,
+    // by its root, the thread the view around this one was asked to open beside it
+    #[serde(skip)]
+    pub(crate) pressed_threads: BTreeMap<u64, view::Task<()>>,
     #[serde(skip)]
     pub(crate) older: Option<view::Task<()>>,
     /// why the last read of older messages failed, until one lands: the
@@ -485,16 +459,15 @@ pub(crate) enum ThreadScroll {
 }
 
 #[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct Thread {
     pub(crate) root: u64,
     #[serde(skip)]
     pub(crate) scroll: ThreadScroll,
     #[serde(skip)]
     pub(crate) target: u64,
-    #[serde(default)]
     pub(crate) root_row: Stamped<Option<MsgRow>>,
     pub(crate) replies: Loadable<Stamped<Vec<MsgRow>>>,
-    #[serde(default)]
     pub(crate) has_older: bool,
     #[serde(skip)]
     pub(crate) older: Option<view::Task<()>>,
@@ -511,7 +484,7 @@ pub struct Thread {
     #[serde(skip)]
     pub(crate) cursor: Cursor,
     #[serde(skip)]
-    pub(crate) drawn: RefCell<Drawn>,
+    pub(crate) drawn: Rc<RefCell<Drawn>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -629,25 +602,19 @@ impl Menu {
 }
 
 /// The message the arrows are on in a pane's grid, and which of its cells:
-/// its content (0) or one of its controls, recorded in paint order as the
-/// row is drawn so Enter knows what the cell does. The newest message
-/// until the arrows move.
-#[derive(Default, Debug)]
+/// its content (0) or one of its controls (`ui::message::controls`). The
+/// newest message until the arrows move.
+#[derive(Clone, Default, Debug)]
 pub struct Cursor {
     pub(crate) id: Option<String>,
     pub(crate) cell: usize,
-    /// the controls of the message `controls_of`, the active row when it
-    /// was last drawn; another message's are nobody's
-    pub(crate) controls: Vec<Control>,
-    pub(crate) controls_of: Option<String>,
 }
 
 impl Cursor {
-    /// The controls of message `id`, if they are the ones recorded.
-    pub(crate) fn controls_of(&self, id: &str) -> &[Control] {
-        match self.controls_of.as_deref() == Some(id) {
-            true => &self.controls,
-            false => &[],
+    pub(crate) fn on(id: String) -> Self {
+        Self {
+            id: Some(id),
+            cell: 0,
         }
     }
 }
@@ -742,43 +709,48 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn cursor(&self, pane: Pane) -> &Cursor {
+    pub(crate) fn cursor(&self, pane: Pane) -> Cursor {
         match pane {
-            Pane::Timeline => &self.timeline_cursor,
-            Pane::Thread(root) => (self.thread(root)).map_or(&self.no_thread_cursor, |t| &t.cursor),
+            Pane::Timeline => self.timeline_cursor.clone(),
+            Pane::Thread(root) => {
+                let thread = self.thread(root);
+                thread
+                    .map(|thread| thread.cursor.clone())
+                    .unwrap_or_default()
+            }
         }
     }
-    pub(crate) fn cursor_mut(&mut self, pane: Pane) -> &mut Cursor {
+
+    pub(crate) fn set_cursor(&mut self, pane: Pane, cursor: Cursor) {
         match pane {
-            Pane::Timeline => &mut self.timeline_cursor,
+            Pane::Timeline => self.timeline_cursor = cursor,
             Pane::Thread(root) => {
-                match self
-                    .room
-                    .as_mut()
-                    .and_then(|room| room.threads.get_mut(&root))
-                {
-                    Some(thread) => &mut thread.cursor,
-                    None => &mut self.no_thread_cursor,
+                let threads = self.room.as_ref().map(|room| &room.threads);
+                if let Some(mut thread) = threads.and_then(|threads| threads.get_mut(root)) {
+                    thread.cursor = cursor;
                 }
             }
         }
     }
-    pub(crate) fn drawn(&self, pane: Pane) -> &RefCell<Drawn> {
+
+    pub(crate) fn drawn(&self, pane: Pane) -> Rc<RefCell<Drawn>> {
         match pane {
-            Pane::Timeline => &self.timeline_drawn,
-            Pane::Thread(root) => (self.thread(root)).map_or(&self.no_thread_drawn, |t| &t.drawn),
+            Pane::Timeline => self.timeline_drawn.clone(),
+            Pane::Thread(root) => {
+                let thread = self.thread(root);
+                thread
+                    .map(|thread| thread.drawn.clone())
+                    .unwrap_or_default()
+            }
         }
     }
 
-    pub(crate) fn thread(&self, root: u64) -> Option<&Thread> {
-        self.room.as_ref()?.threads.get(&root)
+    pub(crate) fn thread(&self, root: u64) -> Option<std::cell::Ref<'_, Thread>> {
+        self.room.as_ref()?.threads.get(root)
     }
 
     pub(crate) fn panes(&self) -> Vec<Pane> {
-        let threads = self
-            .room
-            .iter()
-            .flat_map(|room| room.threads.keys().copied());
+        let threads = self.room.iter().flat_map(|room| room.threads.roots());
         std::iter::once(Pane::Timeline)
             .chain(threads.map(Pane::Thread))
             .collect()

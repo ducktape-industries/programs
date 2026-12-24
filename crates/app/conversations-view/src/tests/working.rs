@@ -266,7 +266,7 @@ fn a_turn_moving_lowers_only_its_mark_and_the_new_line_pushes_the_last_one_out()
         assert!(cx.has_text(&shown), "texts={:?}", cx.texts());
         let last = format!("reading code · tool {}", tools - 1);
         assert!(cx.has_text(&last), "texts={:?}", cx.texts());
-        assert_eq!(cx.memos_lowered(), ["chat-message-m2-drawn"]);
+        assert_eq!(rows_lowered(&mut cx), ["chat-message-m2-drawn"]);
     }
 }
 

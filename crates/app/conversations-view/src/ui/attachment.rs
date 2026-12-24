@@ -61,7 +61,8 @@ pub(crate) fn view(
         return super::voice::card(chat, id, file, carried, cx, theme, ladder);
     }
     let key = (file.path.clone(), file.snapshot);
-    let shown = chat.shown_files.get(&key);
+    let files = chat.files();
+    let shown = files.shown(file);
     if let Some(picture) = shown.and_then(|shown| shown.picture.as_ref()) {
         let (name, theme) = (file.name.clone(), *theme);
         let touch = ladder.touch;
@@ -138,24 +139,17 @@ pub(crate) fn view(
         true => "image",
         false => "file",
     };
-    let unread = chat.unread_files.get(&key).map(|(_, unread)| *unread);
+    let unread = files.unread(file);
     let preview = view::file_preview::of_type(
         &file.content_type,
         &file.name,
-        chat.shows.unwrap_or_default(),
+        files.shows.unwrap_or_default(),
     );
-    let video = chat.plays_video(file);
-    let watching = chat.watching_at(&key, at);
-    let playing = chat
-        .playing
-        .as_ref()
-        .is_some_and(|playing| playing.key == key)
-        || watching.is_some();
-    let refused = (chat.sound_refused.as_ref())
-        .filter(|(refused, _)| *refused == key)
-        .map(|(_, sentence)| sentence)
-        .or_else(|| chat.watch_refused.get(&key))
-        .cloned();
+    let video = files.plays_video(file);
+    let watching = files.watching_at(&key, at);
+    let playing = files.plays(file) || watching.is_some();
+    let refused = (files.sound_refused(file).map(str::to_owned))
+        .or_else(|| files.watch_refused.get(&key).cloned());
     let (said, tone, waits) = match (shown, unread, refused) {
         (Some(_), _, _) if playing => (words::PLAYING.to_owned(), theme.muted, true),
         (Some(_), _, Some(sentence)) => (sentence, theme.danger, false),
@@ -174,9 +168,10 @@ pub(crate) fn view(
             .text_color(theme.muted)
             .into_any_element(),
     };
-    let poster = (video && watching.is_none() && !chat.watch_refused.contains_key(&key))
-        .then(|| chat.unwatched(file, at))
-        .flatten();
+    let poster = match watching {
+        Some(_) => None,
+        None => files.poster(file, at),
+    };
     let touch = ladder.touch;
     let screen = match (watching, poster.as_ref()) {
         (Some(watching), _) => Some(video_screen(&id, file, watching, true, touch, cx, theme)),
@@ -247,9 +242,11 @@ fn video_button(
     };
     let press = {
         let file = file.clone();
-        cx.listener(move |chat, _: &ClickEvent, _, cx| match playing {
-            true => chat.stop_video(cx),
-            false => chat.watch_video(&file, at, cx),
+        cx.listener(move |chat, _: &ClickEvent, _, cx| {
+            chat.files_held().update(cx, |files, cx| match playing {
+                true => files.stop_video(cx),
+                false => files.watch_video(&file, at, cx),
+            })
         })
     };
     design::icon_button(
@@ -281,16 +278,22 @@ fn video_screen(
     let heard = {
         let key = key.clone();
         cx.listener(move |chat: &mut Conversation, state: &MediaState, _, cx| {
-            chat.video_state(&key, at, state, cx)
+            chat.files_held()
+                .update(cx, |files, cx| files.video_state(&key, at, state, cx))
         })
     };
     let press = {
         let file = file.clone();
         cx.listener(move |chat, _: &ClickEvent, _, cx| {
-            match (chat.watching_at(&key, at).is_some(), at) {
-                (true, _) => chat.pause_or_resume_video(cx),
+            let watched = chat.files().watching_at(&key, at).is_some();
+            match (watched, at) {
+                (true, _) => chat
+                    .files_held()
+                    .update(cx, |files, cx| files.pause_or_resume_video(cx)),
                 (false, Place::Card) => chat.see(vec![file.clone()], 0, touch, cx),
-                (false, Place::Gallery) => chat.watch_video(&file, at, cx),
+                (false, Place::Gallery) => chat
+                    .files_held()
+                    .update(cx, |files, cx| files.watch_video(&file, at, cx)),
             }
         })
     };
@@ -335,9 +338,11 @@ fn sound_button(
     };
     let press = {
         let file = file.clone();
-        cx.listener(move |chat, _: &ClickEvent, _, cx| match playing {
-            true => chat.stop_sound(cx),
-            false => chat.play_sound(&file, cx),
+        cx.listener(move |chat, _: &ClickEvent, _, cx| {
+            chat.files_held().update(cx, |files, cx| match playing {
+                true => files.stop_sound(cx),
+                false => files.play_sound(&file, cx),
+            })
         })
     };
     design::icon_button(
@@ -365,17 +370,15 @@ pub(crate) fn over(
     });
     let (label, inset, whole) = match chat.enlarged.as_ref() {
         Some(Enlarged::Gallery(gallery)) => {
-            let inset = if chat.host_shrinks_pictures {
-                px(0.)
-            } else {
-                INSET
+            let gallery = gallery.get();
+            let inset = match chat.files().host_shrinks_pictures {
+                true => px(0.),
+                false => INSET,
             };
-            let whole = self::gallery::whole(chat, gallery, cx, theme, ladder);
+            let whole = self::gallery::whole(chat, &gallery, cx, theme, ladder);
             (gallery.file().name.clone(), inset, Some(whole))
         }
-        Some(Enlarged::Face { account, name }) => {
-            (name.clone(), INSET, face(chat, *account, name, cx))
-        }
+        Some(Enlarged::Face { account, name }) => (name.clone(), INSET, face(chat, *account, name)),
         None => (String::new(), INSET, None),
     };
     modal_overlay(WHOLE_OVERLAY, label, screen, whole)
@@ -389,13 +392,8 @@ pub(crate) fn over(
         .into_any_element()
 }
 
-fn face(
-    chat: &Conversation,
-    account: u64,
-    name: &str,
-    cx: &mut Context<Conversation>,
-) -> Option<AnyElement> {
-    let image = chat.faces().of(account, cx).picture.drawn()?;
+fn face(chat: &Conversation, account: u64, name: &str) -> Option<AnyElement> {
+    let image = chat.faces().of(account).picture.drawn()?;
     let size = view::picture::picture_size(image.bytes())?;
     let picture = bounded(img(image), size)
         .id(format!("{WHOLE}/image"))

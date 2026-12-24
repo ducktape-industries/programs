@@ -114,9 +114,11 @@ fn blocked(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    let Some(blocked) = view.blocked().filter(|blocked| !blocked.rows().is_empty()) else {
+    let blocked = view.blocked().filter(|blocked| !blocked.rows().is_empty());
+    let Some((blocked, trust)) = blocked.zip(view.governed.trust.as_ref()) else {
         return Vec::new();
     };
+    let trust = trust.get();
     let more = blocked.goes_on();
     let held = blocked.rows().len();
     let count = match more {
@@ -130,14 +132,25 @@ fn blocked(
         ladder,
         theme,
     )];
-    let busy = view.governed.trust.busy();
-    section.extend(blocked.rows().iter().map(|(account, card)| {
+    section.extend(blocked.rows().iter().flat_map(|(account, card)| {
         let account = *account;
         let unblock =
             cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.unblock(account, cx));
         let id = format!("settings/blocked/{account}/unblock");
-        let face = view.blocked_face(card, cx);
-        row(format!("settings/blocked/{account}"), ladder, theme)
+        let face = view.blocked_face(card);
+        let refused = trust.problem(account).map(|problem| {
+            div()
+                .id(format!("settings/blocked/{account}/refused"))
+                .role(Role::Alert)
+                .aria_live(view::accesskit::Live::Assertive)
+                .py(space::SM)
+                .when(ladder.touch, |line| line.px(space::BLOCK))
+                .text_type(ladder.small)
+                .text_color(theme.danger)
+                .child(problem.to_owned())
+                .into_any_element()
+        });
+        let row = row(format!("settings/blocked/{account}"), ladder, theme)
             .child(design::face(face, ladder.avatar, theme))
             .child(design::row_words(design::row_title(
                 card.name.clone(),
@@ -147,9 +160,10 @@ fn blocked(
             .child(
                 design::button(id, trust_view::words::UNBLOCK, ladder, theme, unblock)
                     .kind(Kind::Outline)
-                    .enabled(!busy),
+                    .enabled(!trust.is_busy(account)),
             )
-            .into_any_element()
+            .into_any_element();
+        std::iter::once(row).chain(refused)
     }));
     if more {
         let show = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.more_blocked(cx));
@@ -164,17 +178,6 @@ fn blocked(
         .busy(blocked.is_reading_more());
         section.push(div().flex().p(space::SM).child(show).into_any_element());
     }
-    section.extend(view.governed.trust.problem().map(|problem| {
-        div()
-            .id("settings/blocked/refused")
-            .role(Role::Alert)
-            .py(space::SM)
-            .when(ladder.touch, |line| line.px(space::BLOCK))
-            .text_type(ladder.small)
-            .text_color(theme.danger)
-            .child(problem.to_owned())
-            .into_any_element()
-    }));
     section
 }
 
@@ -223,7 +226,7 @@ pub(crate) fn over(
         let keep = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.keep_account(cx));
         let keep = design::button("settings/delete/keep", words::CANCEL, ladder, theme, keep)
             .kind(Kind::Quiet)
-            .enabled(!deleting.busy);
+            .enabled(!deleting.busy());
         let end = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.delete_account(cx));
         let end = design::button(
             "settings/delete/confirm",
@@ -234,10 +237,10 @@ pub(crate) fn over(
         )
         .kind(Kind::Danger)
         .enabled(view.may_delete())
-        .busy(deleting.busy);
+        .busy(deleting.busy());
         let label = words::type_to_confirm(&account.name);
         let typed = Input::new("settings/delete/name", &deleting.typed, label.clone())
-            .disabled(deleting.busy);
+            .disabled(deleting.busy());
         let ends = words::what_a_delete_takes(account.ends_with_it().len());
         Dialog::new(
             "settings/delete/dialog",

@@ -1,8 +1,10 @@
 use crate::Settings;
 use identity::Identity;
 use valset::Valset;
-use view::methods::{BlobGet, ClipboardWrite, Query};
-use view::methods::{HostSession, Invite, InviteCreate, Session, Submit};
+use view::methods::{
+    BlobGet, ChainHeads, ChainTx, ClipboardWrite, Head, HostSession, Invite, InviteCreate,
+    NamedChanges, Query, Session, Submit, Submitted,
+};
 use view::testing::{StreamSender, TestAppContext};
 use view::{Theme, wire};
 
@@ -460,6 +462,47 @@ fn an_invite_made_before_is_listed_from_identity_and_withdrawn_by_its_key() {
 }
 
 #[test]
+fn invites_made_elsewhere_are_listed_while_invites_is_open_and_more_adds_to_them() {
+    let mut cx = fixture("ready", false);
+    let standing = std::rc::Rc::new(std::cell::Cell::new(0x5a));
+    let first = standing.clone();
+    cx.host().handle::<Query<Identity>>(move |q| {
+        Ok(match q {
+            identity::Query::Invites { maker: 7, page } => {
+                let (key, next) = match page.after {
+                    None => (first.get(), Some(vec![1])),
+                    Some(_) => (0x7b, None),
+                };
+                identity::Reply::Invites(identity::PageResponse {
+                    height: 43,
+                    items: vec![vec![key; 32]],
+                    next,
+                })
+            }
+            identity::Query::Get { number } => {
+                identity::Reply::Account(Some(maya(number, "Laptop key")))
+            }
+            identity::Query::Managed { .. } => identity::Reply::Accounts(identity::PageResponse {
+                height: 43,
+                items: Vec::new(),
+                next: None,
+            }),
+            q => known(&[], q),
+        })
+    });
+    cx.simulate_click("settings/nav/invites");
+    cx.run_until_parked();
+    assert!(cx.has_text("5a5a5a5a5a5a…") && !cx.has_text("7b7b7b7b7b7b…"));
+    cx.simulate_click("settings/device-invites/more");
+    cx.run_until_parked();
+    assert!(cx.has_text("5a5a5a5a5a5a…") && cx.has_text("7b7b7b7b7b7b…"));
+    assert!(cx.find("settings/device-invites/more").is_none());
+    standing.set(0x6c);
+    identity_moves(&mut cx);
+    assert!(cx.has_text("6c6c6c6c6c6c…") && cx.has_text("7b7b7b7b7b7b…"));
+}
+
+#[test]
 fn the_invite_lifetime_checks_the_next_choice_on_an_arrow() {
     let mut cx = fixture("invite-ready", false);
     let group = cx.interactivity("settings/ttl");
@@ -664,6 +707,151 @@ fn create_account_disables_controls_while_busy() {
         panic!("settings/account/create/name input")
     };
     assert!(options.disabled);
+}
+
+#[test]
+fn a_view_replaced_while_a_write_is_out_leaves_its_form_free() {
+    let mut cx = fixture("unregistered", false);
+    cx.host().never::<Submit<Identity>>();
+    cx.simulate_input("settings/account/create/name", "Maya");
+    cx.simulate_click("settings/account/create/submit");
+    cx.run_until_parked();
+    assert!(cx.has_text("Creating"), "{:?}", cx.texts());
+    let snapshot = cx.snapshot().unwrap();
+    cx.restore::<Settings>(&snapshot).unwrap();
+    cx.run_until_parked();
+    assert!(!cx.has_text("Creating"), "{:?}", cx.texts());
+    let name = cx.field_text("settings/account/create/name");
+    assert_eq!(name.as_deref(), Some("Maya"));
+}
+
+fn seat(cx: &mut TestAppContext, props: &StreamSender<HostSession>, account: Option<u64>) {
+    match account {
+        None => cx.host().handle::<Query<Identity>>(|q| match q {
+            identity::Query::Resolve { references } => {
+                Ok(identity::Reply::Resolved(vec![None; references.len()]))
+            }
+            q => Ok(known(&[(12, identity::Ownership::Owner)], q)),
+        }),
+        Some(12) => scout_seated(cx),
+        Some(_) => respond(cx),
+    }
+    props.send(Session {
+        signer: "abcd".into(),
+        account,
+        endpoint: "http://127.0.0.1:19001".into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+}
+
+#[test]
+fn words_typed_wait_while_no_account_is_told_and_go_with_another() {
+    let (mut cx, props) = seated("ready", false);
+    cx.simulate_click("settings/nav/agents");
+    cx.simulate_click("settings/agents/connect-row");
+    let name = "settings/agents/create/name";
+    cx.simulate_input(name, "Pager");
+    seat(&mut cx, &props, None);
+    seat(&mut cx, &props, Some(7));
+    assert_eq!(cx.field_text(name).as_deref(), Some("Pager"));
+    seat(&mut cx, &props, Some(12));
+    cx.simulate_click("settings/agents/connect-row");
+    cx.run_until_parked();
+    assert_eq!(cx.field_text(name).as_deref(), Some(""));
+}
+
+#[test]
+fn a_person_being_found_for_one_account_is_never_added_by_the_next() {
+    let (mut cx, props) = seated("ready", false);
+    cx.simulate_click("settings/nav/agents");
+    cx.simulate_click("settings/agents/12/answers/specific");
+    cx.simulate_input("settings/agents/12/answers/name", "#9");
+    cx.host().never::<Query<Identity>>();
+    cx.simulate_click("settings/agents/12/answers/add");
+    cx.run_until_parked();
+    seat(&mut cx, &props, Some(12));
+    cx.host().answer_held::<Query<Identity>>();
+    cx.run_until_parked();
+    assert!(sent(&cx).is_empty(), "{:?}", sent(&cx));
+}
+
+#[test]
+fn a_rename_in_doubt_is_under_way_until_a_block_tells() {
+    let mut cx = fixture("ready", false);
+    let heads = cx.host().stream::<ChainHeads>();
+    let _wrote = cx.host().stream::<NamedChanges>();
+    cx.host().handle::<ChainTx>(|_| Ok(None));
+    cx.host().handle::<Submit<Identity>>(|_| {
+        Ok(Submitted::InDoubt {
+            frame: [7; 32],
+            until: 5,
+        })
+    });
+    cx.simulate_click("settings/nav/agents");
+    cx.simulate_click("settings/agents/12/rename");
+    cx.simulate_input("settings/agents/12/name", "Pager");
+    cx.simulate_click("settings/agents/12/rename");
+    cx.run_until_parked();
+    let lost = view::design::ended(&view::host::Ended::Lost).expect("a lost write is told");
+    assert!(cx.has_text("Renaming") && !cx.has_text(&lost));
+    heads.send(Head {
+        height: 6,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text(&lost), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_rename_that_lands_leaves_the_field_open_for_another_agent() {
+    let mut cx = fixture("ready", false);
+    cx.host().handle::<Query<Identity>>(|q| {
+        Ok(match q {
+            identity::Query::Get { number } => {
+                identity::Reply::Account(Some(maya(number, "Laptop key")))
+            }
+            identity::Query::Managed { by: 7, .. } => {
+                identity::Reply::Accounts(identity::PageResponse {
+                    height: 43,
+                    items: vec![scout(), account(13, "Relay", scout().control)],
+                    next: None,
+                })
+            }
+            q => known(
+                &[
+                    (12, identity::Ownership::Owner),
+                    (13, identity::Ownership::Owner),
+                ],
+                q,
+            ),
+        })
+    });
+    cx.host().stand::<Identity>().moved();
+    cx.run_until_parked();
+    cx.simulate_click("settings/nav/agents");
+    cx.simulate_click("settings/agents/12/rename");
+    cx.simulate_input("settings/agents/12/name", "Pager");
+    cx.host().never::<Submit<Identity>>();
+    cx.simulate_click("settings/agents/12/rename");
+    cx.simulate_click("settings/agents/13/row");
+    cx.simulate_click("settings/agents/13/rename");
+    cx.simulate_input("settings/agents/13/name", "");
+    cx.host()
+        .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().answer_held::<Submit<Identity>>();
+    cx.run_until_parked();
+    assert!(
+        cx.find("settings/agents/13/name").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    cx.simulate_click("settings/agents/12/row");
+    assert!(
+        cx.find("settings/agents/12/name").is_none(),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
@@ -1253,14 +1441,27 @@ fn answering(ownership: identity::Ownership) -> (TestAppContext, Answers) {
     });
     let landed = answers.clone();
     cx.host().handle::<Submit<Identity>>(move |op| {
-        let identity::Op::SetOwnership {
-            account: 12,
-            ownership,
-        } = op
-        else {
-            panic!("unexpected op: {op:?}");
+        let mut answers = landed.borrow_mut();
+        *answers = match op {
+            identity::Op::SetOwnership {
+                account: 12,
+                ownership,
+            } => ownership,
+            identity::Op::AnswerParty {
+                account: 12,
+                party,
+                answered,
+            } => {
+                let mut listed = answers.listed().to_vec();
+                listed.retain(|listed| *listed != party);
+                listed.extend(answered.then_some(party));
+                match listed.is_empty() {
+                    true => identity::Ownership::Owner,
+                    false => identity::Ownership::Listed(listed),
+                }
+            }
+            op => panic!("unexpected op: {op:?}"),
         };
-        *landed.borrow_mut() = ownership;
         Ok(view::testing::applied(Vec::new()))
     });
     cx.host().stand::<Identity>().moved();
@@ -1284,7 +1485,12 @@ fn sent(cx: &TestAppContext) -> Vec<identity::Op> {
 }
 
 fn answers_sent(cx: &TestAppContext) -> Vec<identity::Op> {
-    let answers = |op: &identity::Op| matches!(op, identity::Op::SetOwnership { .. });
+    let answers = |op: &identity::Op| {
+        matches!(
+            op,
+            identity::Op::SetOwnership { .. } | identity::Op::AnswerParty { .. }
+        )
+    };
     sent(cx).into_iter().filter(answers).collect()
 }
 
@@ -1292,6 +1498,14 @@ fn scout_answers(ownership: identity::Ownership) -> identity::Op {
     identity::Op::SetOwnership {
         account: 12,
         ownership,
+    }
+}
+
+fn scout_answers_to(number: u64, answered: bool) -> identity::Op {
+    identity::Op::AnswerParty {
+        account: 12,
+        party: identity::Party::Account(number),
+        answered,
     }
 }
 
@@ -1475,6 +1689,35 @@ fn specific_people_are_added_by_name_or_number_and_removed() {
     assert_eq!(*answers.borrow(), listed(&[9]));
     assert!(!cx.has_text("account 8"), "{:?}", cx.texts());
     assert!(cx.find("settings/agents/12/answers/refused").is_none());
+}
+
+#[test]
+fn an_agents_people_change_one_at_a_time_whoever_else_changed_them_meanwhile() {
+    let (mut cx, answers) = answering(listed(&[8]));
+    cx.simulate_click("settings/agents/12/answers/add");
+    cx.host().never::<Query<Identity>>();
+    cx.simulate_input("settings/agents/12/answers/name", "#9");
+    cx.simulate_click("settings/agents/12/answers/add");
+    cx.run_until_parked();
+    *answers.borrow_mut() = identity::Ownership::Owner;
+    let sent = answers_sent(&cx);
+    assert!(sent.is_empty(), "nobody is found yet");
+    respond(&cx);
+    cx.host().answer_held::<Query<Identity>>();
+    cx.run_until_parked();
+    assert_eq!(answers_sent(&cx), [scout_answers_to(9, true)]);
+    assert_eq!(*answers.borrow(), listed(&[9]), "account 8 stays taken off");
+}
+
+#[test]
+fn naming_one_person_narrows_an_agent_that_answers_anyone() {
+    let (mut cx, answers) = answering(identity::Ownership::Anyone);
+    cx.simulate_click("settings/agents/12/answers/specific");
+    cx.simulate_input("settings/agents/12/answers/name", "#9");
+    cx.simulate_click("settings/agents/12/answers/add");
+    cx.run_until_parked();
+    assert_eq!(answers_sent(&cx), [scout_answers(listed(&[9]))]);
+    assert_eq!(*answers.borrow(), listed(&[9]));
 }
 
 fn typed(cx: &TestAppContext) -> &str {

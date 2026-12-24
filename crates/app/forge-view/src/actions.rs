@@ -4,15 +4,15 @@
 //! straight away, keeps saying so while the block that carries it is on its
 //! way, and a refusal replaces it with the reason inline. Nothing is guessed
 //! into the lists — the next query reconciles them.
-use view::methods::Submitted;
+use view::Ended;
 use view::prelude::*;
 
-use crate::api::SubmitForge;
+use crate::api::submitted;
 use crate::drafts::Thing;
 use crate::select::Writer;
-use crate::state::{Answer, ChangeForm, Forge, Pending, Progress, Said, change_key};
+use crate::state::{ChangeForm, Forge, Pending, Progress, Said, Scope, change_key};
 use crate::words;
-use forge_contract::{Mergeability, Op, Principal, Revision, Settings, valid_repo_name};
+use forge_contract::{Op, Principal, Revision, Settings, valid_repo_name};
 use identity_contract::{Ownership, Party};
 use policy_view::link;
 
@@ -52,41 +52,8 @@ fn without_writer(list: &Ownership, writer: &Writer) -> Ownership {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum MergeBlock {
-    Loading,
-    NotOpen,
-    EndpointGone,
-    Comparing,
-    UpToDate,
-    Unrelated,
-    Diverged,
-}
-
-impl MergeBlock {
-    pub fn sentence(self) -> &'static str {
-        match self {
-            Self::Loading => "This change has not loaded yet: wait for it to load before merging",
-            Self::NotOpen => "This change is no longer open",
-            Self::EndpointGone => {
-                "One of the endpoints of this change no longer exists: restore the missing branch or open a change with existing endpoints"
-            }
-            Self::Comparing => "Comparing the endpoints",
-            Self::UpToDate => {
-                "The target already contains this change: close the change or push new changes before merging"
-            }
-            Self::Unrelated => {
-                "The endpoints share no history: choose endpoints with shared history or apply the changes manually"
-            }
-            Self::Diverged => {
-                "The endpoints diverged. Merge with git and push the result, then Merge turns on."
-            }
-        }
-    }
-}
-
 impl Forge {
-    pub(crate) fn submit(&mut self, op: Op, scope: String, label: &str, cx: &mut Context<Self>) {
+    pub(crate) fn submit(&mut self, op: Op, scope: Scope, label: &str, cx: &mut Context<Self>) {
         self.submit_draft(op, scope, None, label, |_, _| {}, cx);
     }
 
@@ -94,17 +61,16 @@ impl Forge {
     pub(crate) fn submit_draft(
         &mut self,
         op: Op,
-        scope: String,
+        scope: Scope,
         of: Option<Thing>,
         label: &str,
         applied: impl FnOnce(&mut Self, u64) + 'static,
         cx: &mut Context<Self>,
     ) -> u64 {
         let id = self.issue(scope, of, label, cx);
-        let submit = cx.host().ask::<SubmitForge>(op);
-        cx.land(submit, move |forge, answer, cx| {
+        cx.hear(submitted(cx.host(), op), move |forge, ended, cx| {
             cx.notify();
-            if forge.settle(id, answer) {
+            if forge.settle(id, &ended) {
                 applied(forge, id);
             }
         })
@@ -114,7 +80,7 @@ impl Forge {
 
     pub(crate) fn issue(
         &mut self,
-        scope: String,
+        scope: Scope,
         of: Option<Thing>,
         label: &str,
         cx: &mut Context<Self>,
@@ -126,6 +92,7 @@ impl Forge {
         let id = self.next_pending;
         self.pending.push(Pending {
             id,
+            by: self.whose.account(),
             scope,
             label: label.to_owned(),
             progress: Progress::Submitting,
@@ -135,21 +102,26 @@ impl Forge {
         id
     }
 
-    pub(crate) fn settle(&mut self, id: u64, answer: Answer) -> bool {
+    pub(crate) fn settle(&mut self, id: u64, ended: &Ended) -> bool {
+        let by = self.whose.account();
         let Some(op) = self.pending.iter_mut().find(|op| op.id == id) else {
             return false;
         };
-        if !matches!(answer, Ok(Submitted::Applied { .. })) {
-            let why = design::failure(&answer).unwrap_or_default();
-            let (scope, said) = (op.scope.clone(), format!("{} · {why}", op.label));
-            op.progress = Progress::Refused(answer);
-            if !self.draws(&scope) {
-                self.notice = said;
-            }
-            return false;
+        let Some(why) = design::ended(ended) else {
+            self.pending.retain(|op| op.id != id);
+            return true;
+        };
+        let (progress, why) = match ended {
+            Ended::Unknown => (Progress::Unanswered, words::UNANSWERED.to_owned()),
+            _ => (Progress::Refused(why.clone()), why),
+        };
+        op.progress = progress;
+        let is_mine = op.by == by;
+        let (scope, said) = (op.scope.clone(), format!("{} · {why}", op.label));
+        if is_mine & !self.draws(&scope) {
+            self.notice = said;
         }
-        self.pending.retain(|op| op.id != id);
-        true
+        false
     }
 
     pub(crate) fn dismiss(&mut self, id: u64, cx: &mut Context<Self>) {
@@ -180,7 +152,7 @@ impl Forge {
                 repo: name.clone(),
                 hash,
             },
-            "repos".into(),
+            Scope::Repos,
             None,
             &format!("Creating {name}"),
             move |forge, id| {
@@ -315,79 +287,48 @@ impl Forge {
                 repo: repo.clone(),
                 n,
             },
-            change_key(&repo, n),
+            Scope::Change(change_key(&repo, n)),
             "Closing this change",
             cx,
         );
     }
 
-    pub(crate) fn merge_block(&self) -> Option<MergeBlock> {
-        let Some((change, source, target, _)) = self.change() else {
-            return Some(MergeBlock::Loading);
-        };
-        if change.state != forge_contract::ChangeState::Open {
-            return Some(MergeBlock::NotOpen);
-        }
-        if source.is_none() || target.is_none() {
-            return Some(MergeBlock::EndpointGone);
-        }
-        match self.compare().map(|c| c.mergeability) {
-            None => Some(MergeBlock::Comparing),
-            Some(Mergeability::FastForward) => None,
-            Some(Mergeability::UpToDate) => Some(MergeBlock::UpToDate),
-            Some(Mergeability::Unrelated) => Some(MergeBlock::Unrelated),
-            Some(Mergeability::Diverged) => Some(MergeBlock::Diverged),
-        }
-    }
-
     pub(crate) fn merge(&mut self, cx: &mut Context<Self>) {
-        if self.merge_block().is_some() {
-            return;
-        }
-        let Some(repo) = self.nav().repo.clone() else {
+        let (Some(op), Some(scope)) = (self.merge_op(), self.change_scope()) else {
             return;
         };
-        let Some((change, source, target, _)) = self.change() else {
-            return;
-        };
-        let (Some(source), Some(target)) = (source.clone(), target.clone()) else {
-            return;
-        };
-        let (n, from, into) = (change.n, change.from.clone(), change.into.clone());
-        self.submit(
-            Op::Merge {
-                repo: repo.clone(),
-                into,
-                from,
-                expected_into: target,
-                expected_from: source.clone(),
-                result: source,
-                change: Some(n),
-            },
-            change_key(&repo, n),
-            "Merging this change",
-            cx,
-        );
+        self.submit(op, scope, "Merging this change", cx);
     }
 
     pub(crate) fn configure(&mut self, cx: &mut Context<Self>) {
-        let repo = self.repo_name();
-        let Some(form) = self.repo_settings.clone() else {
+        let changed = self.settings.clone();
+        self.configure_with(|settings| *settings = changed.over(settings), cx);
+    }
+
+    /// Changes a setting on the desktop's form; Save sends it.
+    pub(crate) fn change_settings(
+        &mut self,
+        change: impl FnOnce(&mut Settings),
+        cx: &mut Context<Self>,
+    ) {
+        let Some((info, _)) = self.repo() else {
             return;
         };
-        self.submit(
-            Op::Configure {
-                repo,
-                settings: Settings {
-                    head: form.head,
-                    allow_force: form.allow_force,
-                    allow_delete: form.allow_delete,
-                },
-            },
-            "settings".into(),
-            "Saving these settings",
-            cx,
-        );
+        let saved = info.repo.settings.clone();
+        let mut asked = self.settings.over(&saved);
+        change(&mut asked);
+        self.settings.ask(asked, &saved);
+        cx.notify();
+    }
+
+    /// A change of the form that forge says by now is no change any more.
+    pub(crate) fn keep_settings(&mut self) {
+        let Some((info, _)) = self.repo() else {
+            return;
+        };
+        let saved = info.repo.settings.clone();
+        let asked = self.settings.over(&saved);
+        self.settings.ask(asked, &saved);
     }
 
     pub(crate) fn configure_with(
@@ -403,26 +344,20 @@ impl Forge {
         let repo = self.repo_name();
         self.submit(
             Op::Configure { repo, settings },
-            "settings".into(),
+            self.settings_scope(),
             "Saving these settings",
             cx,
         );
     }
 
     pub(crate) fn grant(&mut self, cx: &mut Context<Self>) {
-        let typed = self
-            .repo_settings
-            .as_ref()
-            .map(|form| form.grant.text().trim().to_owned())
-            .unwrap_or_default();
+        let typed = self.settings.grant.text().trim().to_owned();
         let Some(principal) = Principal::parse(&typed) else {
             self.notice = "Grant takes an account number".into();
             cx.notify();
             return;
         };
-        if let Some(form) = &mut self.repo_settings {
-            form.grant.reset("");
-        }
+        self.settings.grant.reset("");
         self.grant_to(principal, cx);
     }
 
@@ -464,9 +399,9 @@ impl Forge {
         };
         let owner = self.repo_owner_on_record();
         let write = link::writers(&list);
-        let id = self.issue("settings".into(), None, label, cx);
+        let id = self.issue(self.settings_scope(), None, label, cx);
         let host = cx.host();
-        let work = async move {
+        let steps = async move {
             let key = forge_contract::repo_key(&repo);
             let mut steps: Vec<_> = link::access_step(&host, forge_contract::PROGRAM, &key, &write)
                 .await?
@@ -484,12 +419,21 @@ impl Forge {
                 }
                 None => {}
             }
-            let sent = view::bulk::send(&host, steps).await;
-            sent.map(view::methods::Bulked::submitted)
+            Ok(steps)
         };
-        cx.land(work, move |forge, answer, cx| {
+        let host = cx.host();
+        let work = async move {
+            let steps = match steps.await {
+                Ok(steps) => steps,
+                Err(refusal) => return Ended::Unsent(refusal),
+            };
+            let answer = view::bulk::send(&host, steps).await;
+            let answer = answer.map(view::methods::Bulked::submitted);
+            host.ended(forge_contract::PROGRAM, answer).await
+        };
+        cx.hear(work, move |forge, ended, cx| {
             cx.notify();
-            forge.settle(id, answer);
+            forge.settle(id, &ended);
         })
         .detach();
     }
@@ -515,23 +459,26 @@ impl Forge {
         let host = cx.host();
         let sent = text.clone();
         let post = async move {
-            let message_id = host.ask::<HostId>("message".into()).await?;
-            host.ask::<Submit<::conversations_contract::Contract>>(
-                conversations_contract::Op::Post {
-                    at,
-                    message_id,
-                    blocks: conversations_contract::parse_message(&text),
-                    in_timeline: false,
-                },
-            )
-            .await
+            let message_id = match host.ask::<HostId>("message".into()).await {
+                Ok(message_id) => message_id,
+                Err(refusal) => return Ended::Unsent(refusal),
+            };
+            let post = conversations_contract::Op::Post {
+                at,
+                message_id,
+                blocks: conversations_contract::parse_message(&text),
+                in_timeline: false,
+            };
+            let answer = host
+                .ask::<Submit<::conversations_contract::Contract>>(post)
+                .await;
+            host.ended(::conversations_contract::PROGRAM, answer).await
         };
-        cx.land(post, move |forge, answer, cx| {
+        cx.hear(post, move |forge, ended, cx| {
             cx.notify();
-            if !forge.settle(id, answer) {
+            if !forge.settle(id, &ended) {
                 return;
             }
-            forge.pending.retain(|op| op.id != id);
             let reply = forge.replies.get_mut(&key);
             if let Some(reply) = reply.filter(|reply| reply.text().trim() == sent) {
                 reply.reset("");

@@ -9,7 +9,6 @@ use view::prelude::*;
 use crate::Chat;
 use crate::choices::{Choice, choices};
 use crate::queries::managed;
-use crate::settle::Moved;
 
 /// Why the reader may not write in the open room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +39,7 @@ impl Chat {
             self.session_heard = true;
             cx.notify();
         }
+        let somebody_else = self.whose.changes(&next);
         if next == self.session {
             return;
         }
@@ -57,15 +57,15 @@ impl Chat {
             self.accounts.ask_again();
         }
         if network_changed || reader_changed {
-            self.reader_replaced();
-            self.rooms_moved(cx);
+            self.reader_replaced(somebody_else, cx);
         }
         self.begin_reads(cx);
-        self.settle(Moved::SESSION, cx);
     }
 
-    fn reader_replaced(&mut self) {
+    fn reader_replaced(&mut self, somebody_else: bool, cx: &mut Context<Self>) {
         self.frames.forget_stood();
+        self.seals_replaced();
+        self.waits_replaced(somebody_else, cx);
         let account = self.session.account;
         if let Some(room) = &mut self.room {
             room.reader = account;
@@ -78,7 +78,11 @@ impl Chat {
         self.reads.boundary = 0;
         self.reads.entering = self.reads.visible;
         self.reads.places = Default::default();
-        self.create = None;
+        self.search.hits = Loadable::Idle;
+        self.search.paging = None;
+        if somebody_else {
+            self.create = None;
+        }
     }
 
     pub(crate) fn begin_reads(&mut self, cx: &mut Context<Self>) {
@@ -102,33 +106,30 @@ impl Chat {
         }
         self.reads.visible = visible;
         self.reads.entering = visible;
-        self.settle(Moved::PLACE, cx);
+        self.take_entry(cx);
     }
 
     pub(crate) fn follow_accounts(&mut self, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow_then(
             cx,
             |chat| &mut chat.accounts,
-            |chat, cx| {
-                chat.fences.screens().wear(chat.accounts.faces(), cx);
-                chat.settle(Moved::NAMES, cx);
-            },
+            |chat, cx| chat.fences.screens().wear(chat.accounts.faces(), cx),
         );
     }
 
     // The open direct room's other person's face.
-    pub(crate) fn dm_peer_face(&self, cx: &mut Context<Self>) -> Wearer {
+    pub(crate) fn dm_peer_face(&self) -> Wearer {
         let peer = || {
             let names = self.names();
             crate::names::direct_peer_of(names, self.my_account()?, &self.room.as_ref()?.id)
         };
-        peer().map_or_else(Wearer::unknown, |peer| self.faces().by(&peer, cx))
+        peer().map_or_else(Wearer::unknown, |peer| self.faces().by(&peer))
     }
 
     // The reader's own face, on the phone's first page.
-    pub(crate) fn reader_face(&self, cx: &mut Context<Self>) -> Wearer {
+    pub(crate) fn reader_face(&self) -> Wearer {
         self.my_account()
-            .map_or_else(Wearer::unknown, |me| self.faces().of(me, cx))
+            .map_or_else(Wearer::unknown, |me| self.faces().of(me))
     }
 
     fn read_choices(&mut self, cx: &mut Context<Self>) {

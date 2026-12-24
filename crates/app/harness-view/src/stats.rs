@@ -1,8 +1,9 @@
 //! The Stats tab's reads: each agent's usage over the tab's day or week, the hours over (`UsageByAgent`)
 //! and the current one (`UsageSums`), the conversations whose model asks go unanswered now with their
-//! rooms (`AllFinalErrors`), and the columns its table is read and ordered by.
-use crate::read::{RoomNames, Rooms, name_rooms, page};
-use crate::tokens::{HOUR, Range, window};
+//! rooms (`AllFinalErrors`), and its table in the order of a column, laid as its rows or names move.
+use crate::read::{Rooms, name_rooms, page};
+use crate::tokens::{HOUR, Range, cache_hit};
+use crate::told::tell;
 use crate::usage::{Interval, Span, Tab, sum};
 use crate::{Agents, Screen};
 use harness_contract::{AgentUsageStat, FinalError, Place, UsageFacet, UsageStat};
@@ -33,7 +34,6 @@ pub(crate) struct Stats {
     pub agents: Vec<AgentUsageStat>,
     pub complete: bool,
     pub failing: Vec<Failing>,
-    pub rooms: RoomNames,
 }
 
 impl Stats {
@@ -53,6 +53,28 @@ pub(crate) enum Column {
     PerTurn,
     Failures,
     Compactions,
+}
+
+fn shared(part: u64, whole: u64) -> f64 {
+    part as f64 / whole.max(1) as f64
+}
+
+impl Column {
+    /// The number it reads, which its rows are ordered by; an agent's are by its name.
+    pub(crate) fn value(self, stat: &UsageStat) -> f64 {
+        match self {
+            Column::Agent => 0.,
+            Column::Tokens => stat.tokens() as f64,
+            Column::HitRate => {
+                let (hit, read) = cache_hit(&stat.usage);
+                shared(hit, read)
+            }
+            Column::Turns => stat.responses as f64,
+            Column::PerTurn => shared(stat.tokens(), stat.responses),
+            Column::Failures => stat.model_failures as f64,
+            Column::Compactions => stat.summaries as f64,
+        }
+    }
 }
 
 /// What the table is ordered by: names from A, numbers from the highest, or either way reversed.
@@ -89,8 +111,73 @@ pub(crate) struct State {
     pub data: Reread<Stats>,
     pub order: Order,
     pub moves: design::Moves<(u64, u64, Column), Reads>,
-    pub picked: Option<u64>,
-    pub plotted: Option<Bounds<Pixels>>,
+    /// The rows' places in the order picked.
+    arranged: Vec<usize>,
+    followed: Option<(u64, u64)>,
+    rooms: Rooms,
+}
+
+impl State {
+    pub(crate) fn of(rooms: Rooms) -> Self {
+        Self {
+            rooms,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn follow(&mut self, span: Option<(u64, u64)>, cx: &mut Context<Self>) {
+        if self.followed == span {
+            return;
+        }
+        self.followed = span;
+        match span {
+            Some(_) => self.read(cx),
+            None => self.data.rest(),
+        }
+    }
+
+    pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
+        let Some(span) = self.followed else {
+            return;
+        };
+        cx.reread(
+            self,
+            |stats| &mut stats.data,
+            move |stats, reading| load(reading.host(), stats.rooms.clone(), span),
+            Self::read,
+        );
+    }
+
+    fn agents(&self) -> &[AgentUsageStat] {
+        let agents = self.data.ready().map(|stats| stats.agents.as_slice());
+        agents.unwrap_or_default()
+    }
+
+    fn arrange(&mut self, name: impl Fn(u64) -> String, cx: &mut Context<Self>) {
+        let agents = self.agents();
+        let mut arranged: Vec<usize> = (0..agents.len()).collect();
+        match self.order.by {
+            Column::Agent => {
+                arranged.sort_by_cached_key(|at| name(agents[*at].agent).to_lowercase());
+            }
+            by => {
+                let value = |at: &usize| by.value(&agents[*at].stat);
+                arranged.sort_by(|one, other| value(other).total_cmp(&value(one)));
+            }
+        }
+        if self.order.reversed {
+            arranged.reverse();
+        }
+        if self.arranged != arranged {
+            self.arranged = arranged;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn arranged(&self) -> impl Iterator<Item = &AgentUsageStat> {
+        let agents = self.agents();
+        self.arranged.iter().filter_map(move |at| agents.get(*at))
+    }
 }
 
 async fn by_agent(
@@ -126,7 +213,7 @@ async fn load(host: Host, rooms: Rooms, (from, to): (u64, u64)) -> Result<Stats,
         failing_now(&host),
     )?;
     let places = failing.iter().filter_map(Failing::place);
-    let rooms = name_rooms(&host, &rooms, places).await?;
+    name_rooms(&host, &rooms, places).await?;
     for agent in listed {
         agents.entry(agent).or_default();
     }
@@ -147,7 +234,6 @@ async fn load(host: Host, rooms: Rooms, (from, to): (u64, u64)) -> Result<Stats,
         agents,
         complete,
         failing,
-        rooms,
     })
 }
 
@@ -186,38 +272,8 @@ async fn placed(host: &Host, errors: Vec<FinalError>) -> Result<Vec<Failing>, Er
 }
 
 impl Agents {
-    pub(crate) fn read_stats(&mut self, cx: &mut Context<Self>) {
-        let now = self.now;
-        let unread = now == 0 || self.active_screen() != Screen::Stats;
-        if unread {
-            return;
-        }
-        let span = window(now, self.tokens.range);
-        cx.reread(
-            self,
-            |view| &mut view.stats.data,
-            move |view, reading| load(reading.host(), view.rooms.clone(), span),
-            Self::read_stats,
-        );
-    }
-
-    pub(crate) fn stats_ticked(&mut self, cx: &mut Context<Self>) {
-        if self.active_screen() != Screen::Stats {
-            return;
-        }
-        let (_, to) = window(self.now, self.tokens.range);
-        let due = match &*self.stats.data {
-            Loadable::Idle => true,
-            Loadable::Ready(stats) => stats.to != to,
-            _ => false,
-        };
-        if due {
-            self.read_stats(cx);
-        }
-    }
-
     pub(crate) fn stats_open(&mut self, agent: u64, cx: &mut Context<Self>) {
-        let span = match self.tokens.range {
+        let span = match self.tokens().range {
             Range::Day => Span::Day,
             Range::Week => Span::Week,
         };
@@ -227,22 +283,18 @@ impl Agents {
     }
 
     pub(crate) fn stats_ordered(&mut self, column: Column, cx: &mut Context<Self>) {
-        self.stats.order = self.stats.order.pressed(column);
-        cx.notify();
+        tell(&self.stats, cx, |stats, cx| {
+            stats.order = stats.order.pressed(column);
+            cx.notify();
+        });
     }
 
-    pub(crate) fn stats_picked(&mut self, picked: Option<u64>, cx: &mut Context<Self>) {
-        let hour = picked.map(|time| time / crate::tokens::HOUR * crate::tokens::HOUR);
-        if self.stats.picked != hour {
-            self.stats.picked = hour;
-            cx.notify();
-        }
-    }
-
-    pub(crate) fn stats_plotted(&mut self, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
-        if self.stats.plotted != Some(bounds) {
-            self.stats.plotted = Some(bounds);
-            cx.notify();
-        }
+    /// The table's rows are laid again as they land, as another column is pressed, or as one of the
+    /// agents is named otherwise.
+    pub(crate) fn arrange_stats(&mut self, cx: &mut Context<Self>) {
+        let called = self.called();
+        tell(&self.stats, cx, |stats, cx| {
+            stats.arrange(|agent| called.name(agent), cx)
+        });
     }
 }

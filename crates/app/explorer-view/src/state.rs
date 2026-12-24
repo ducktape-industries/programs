@@ -1,20 +1,23 @@
-//! The state Explorer keeps: where it is, and what it read. Rows are the
-//! programs' own types, worded only when drawn (`ui/`).
-use std::ops::Range;
-
+//! What Explorer keeps beside its pages: where it is, what it read of the chain and the network,
+//! who reads. Rows are the programs' own types, worded only when drawn (`ui/`).
 use identity_contract::Account;
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::accounts::{Accounts, Counts, Found, Holder, Principal};
 use view::borsh_bytes;
 use view::design::Pages;
+use view::design::wanted::Wanted;
 use view::faces::Wearer;
-use view::methods::CarriedView;
 use view::prelude::*;
-use view::wire::manifest::Manifest;
 
-use crate::acting::Acting;
-use crate::chain::{BlockRow, Chain, Shown, TxRow};
+use crate::account::OpenAccount;
+use crate::accounts::AccountList;
+use crate::acting::{Form, Reader};
+use crate::block::OpenBlock;
+use crate::chain::Chain;
+use crate::program::OpenProgram;
+use crate::tx::OpenTx;
+use crate::txs::{Sight, Txs};
 
 /// Where the explorer is: a list under a tab, or one thing opened from it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,13 +58,19 @@ impl Route {
 
     /// The page a link's tail names, if it names one.
     pub fn from_path(path: &str) -> Option<Route> {
+        let named = |tab: &str| path.strip_prefix(tab).filter(|name| !name.is_empty());
+        if let Some(program) = named("txs/") {
+            return Some(Route::Transactions(Some(program.to_owned())));
+        }
+        if let Some(name) = named("program/") {
+            return Some(Route::Program(name.to_owned()));
+        }
         let parts: Vec<&str> = path.split('/').collect();
         Some(match parts.as_slice() {
             [""] => Route::Overview,
             ["blocks"] => Route::Blocks,
             ["block", height] => Route::Block(ducklink::number(height)?),
             ["txs"] => Route::Transactions(None),
-            ["txs", program] if !program.is_empty() => Route::Transactions(Some((*program).into())),
             ["tx", height, position] => Route::Tx {
                 height: ducklink::number(height)?,
                 position: ducklink::number(position)?.try_into().ok()?,
@@ -69,7 +78,6 @@ impl Route {
             ["accounts"] => Route::Accounts,
             ["account", number] => Route::Account(ducklink::number(number)?),
             ["programs"] => Route::Programs,
-            ["program", name] if !name.is_empty() => Route::Program((*name).into()),
             _ => return None,
         })
     }
@@ -130,18 +138,9 @@ pub(crate) fn hash_of(text: &str) -> Option<[u8; 32]> {
     design::unhex(text)?.try_into().ok()
 }
 
-pub(crate) fn acted_listing(
-    view: &mut Explorer,
-) -> Option<&mut Paged<activity_contract::Frame, Explorer>> {
-    view.acted.as_mut().map(|(_, frames)| frames)
-}
-
 /// A listing once its first page has landed; until then its refusal, or
 /// `None` while it is on its way.
-pub(crate) fn landed<T>(
-    listing: Option<&Paged<T, Explorer>>,
-) -> Result<&Paged<T, Explorer>, Option<Error>> {
-    let listing = listing.ok_or(None)?;
+pub(crate) fn landed<T, V>(listing: &Paged<T, V>) -> Result<&Paged<T, V>, Option<Error>> {
     if let Some(refusal) = listing.failed().cloned() {
         return Err(Some(refusal));
     }
@@ -149,20 +148,6 @@ pub(crate) fn landed<T>(
         return Err(None);
     }
     Ok(listing)
-}
-
-/// One account as identity holds it: its number and, if there is one, all of it.
-#[derive(Clone, PartialEq)]
-pub struct Whole {
-    pub(crate) number: u64,
-    pub(crate) account: Option<Account>,
-}
-
-/// How many transactions activity counts for each of some accounts.
-#[derive(Clone, PartialEq)]
-pub struct Used {
-    pub(crate) of: Vec<u64>,
-    pub(crate) list: Vec<activity_contract::Used>,
 }
 
 /// What the programs role runs, lists and will change, and who may change it,
@@ -230,6 +215,31 @@ pub enum Note {
     Refused(String),
 }
 
+/// What belongs to the page on show alone, and goes with it as another opens.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Here {
+    pub(crate) note: Option<Note>,
+    /// the list the arrows are in, and the row they are on
+    #[serde(skip)]
+    pub(crate) cursor: Option<(&'static str, usize)>,
+    /// the phone's root title row is the search field (the Expo header's
+    /// search), not the title
+    #[serde(skip)]
+    pub(crate) searching: bool,
+    /// the text entered while its names were still being looked up
+    #[serde(skip)]
+    pub(crate) entered: Option<String>,
+    /// the hash being looked up, by a search or a link
+    #[serde(skip)]
+    pub(crate) finding: Option<Task<()>>,
+    #[serde(skip)]
+    pub(crate) copying: Option<Task<()>>,
+    /// the phone's sheet over the page, if one is open
+    #[serde(skip)]
+    pub(crate) sheet: Option<Sheet>,
+}
+
 #[derive(Serialize, Deserialize, Default)]
 pub struct Explorer {
     /// The view's one route model in both designs (Expo's `Stack`): the
@@ -242,7 +252,8 @@ pub struct Explorer {
     pub(crate) visits: view::Visits,
     /// the search field, as typed
     pub(crate) search: TextField,
-    pub(crate) note: Option<Note>,
+    #[serde(default)]
+    pub(crate) here: Here,
     /// the session's chain id (`<label>#<salt>`), which links are minted in
     pub(crate) session_chain: String,
     pub(crate) status: Loadable<NodeStatus>,
@@ -253,96 +264,66 @@ pub struct Explorer {
     pub(crate) counts: Counts,
     #[serde(skip)]
     pub(crate) found: Found,
-    #[serde(skip)]
-    pub(crate) entered: Option<String>,
-    #[serde(skip)]
-    pub(crate) listed: Option<Paged<Account, Explorer>>,
-    #[serde(skip)]
-    pub(crate) reached: Range<usize>,
-    #[serde(skip)]
-    pub(crate) whole: Reread<Whole>,
     pub(crate) validators: Reread<Vec<Vec<u8>>>,
     pub(crate) network: Reread<Network>,
+    /// the page each kind of thing was last opened on, kept so that going back draws it at once
     #[serde(skip)]
-    pub(crate) used: Reread<Used>,
-    /// what the account page on screen did, newest first, a page at a
-    /// time (`read_acted`), and whose it is
+    pub(crate) account_list: Option<Entity<AccountList>>,
     #[serde(skip)]
-    pub(crate) acted: Option<(u64, Paged<activity_contract::Frame, Explorer>)>,
+    pub(crate) open_account: Option<Entity<OpenAccount>>,
     #[serde(skip)]
-    pub(crate) days: crate::days::Days,
-    /// a block opened outside the window
+    pub(crate) open_block: Option<Entity<OpenBlock>>,
+    #[serde(default)]
+    pub(crate) open_tx: Option<Entity<OpenTx>>,
     #[serde(skip)]
-    pub(crate) opened: Loadable<Option<BlockRow>>,
-    /// what the code of the program page on screen declares (`blob.manifest`),
-    /// and the id of the code it was asked of; read again when the page
-    /// names other code (`read_manifest`)
+    pub(crate) hearing_tx: Option<Subscription>,
     #[serde(skip)]
-    pub(crate) manifest: Loadable<Option<Manifested>>,
+    pub(crate) open_program: Option<Entity<OpenProgram>>,
     #[serde(skip)]
-    pub(crate) manifest_of: Option<String>,
+    pub(crate) txs: Option<Entity<Txs>>,
+    #[serde(skip)]
+    pub(crate) sight: Wanted<Sight>,
     #[serde(skip)]
     pub(crate) ranged: crate::load::Ranged,
-    pub(crate) located: Loadable<Option<TxRow>>,
-    /// a phone's Activity rows: the transactions behind the account page's
-    /// newest frames, read by their place (`read_rows`)
     #[serde(skip)]
-    pub(crate) acted_rows: Loadable<Vec<TxRow>>,
-    /// the account and the places of the frames `acted_rows` was read for
-    #[serde(skip)]
-    pub(crate) rows_of: Option<(u64, Vec<(u64, u32)>)>,
-    #[serde(skip)]
-    pub(crate) shown: Shown,
-    #[serde(skip)]
-    pub(crate) pulling: bool,
-    /// the newest height `chain.heads` announced; the status moves to it
+    pub(crate) pulling: Option<Task<()>>,
+    /// the newest head `chain.heads` announced; the status moves to it
     /// when the page that reaches it lands (`pull`), not before
     #[serde(skip)]
-    pub(crate) head: u64,
+    pub(crate) head: Head,
     /// the status read again while the one on screen stays
     #[serde(skip)]
     pub(crate) rereading_status: Option<Task<()>>,
-    #[serde(skip)]
-    pub(crate) rem: f32,
-    /// the device's pointer is a finger, read from the window each render:
-    /// the phone's pages stack under Back, the desktop's do not
-    #[serde(skip)]
-    pub(crate) touch: bool,
-    /// the list the arrows are in, and the row they are on
-    #[serde(skip)]
-    pub(crate) cursor: Option<(&'static str, usize)>,
     /// the scroll of the list drawn as a window (`ui::Rows::shown`): one
     /// list at a time, as `cursor`; a page opens at its top (`go`)
     #[serde(skip)]
     pub(crate) scroll: UniformListScrollHandle,
     #[serde(skip)]
     pub(crate) suggested: UniformListScrollHandle,
+    #[serde(skip)]
+    pub(crate) suggestions_in_sight: Wanted<usize>,
     /// the page each tab showed last, which an arrow onto the tab opens
     /// again (→ then ← comes back to the block it left); `None`, the tab's
     /// own list. Kept with `route`, so a restored view comes back the same.
     pub(crate) left: [Option<Route>; 5],
-    /// who reads and what they change, read again on every open
     #[serde(skip)]
-    pub(crate) acting: Acting,
-    /// the phone's root title row is the search field (the Expo header's
-    /// search), not the title
+    pub(crate) reader: Reader,
+    /// whose words the form holds
     #[serde(skip)]
-    pub(crate) searching: bool,
-    /// the phone's sheet over the page, if one is open
+    pub(crate) whose: view::Whose,
     #[serde(skip)]
-    pub(crate) sheet: Option<Sheet>,
+    pub(crate) form: Option<Entity<Form>>,
+    /// the change to what the network runs that is out, one at a time whoever reads
     #[serde(skip)]
-    pub(crate) sending: Option<crate::sending::Sending>,
+    pub(crate) changing: Option<Task<()>>,
     #[serde(skip)]
     pub(crate) schemas: crate::sending::Schemas,
-    #[serde(skip)]
-    pub(crate) sends: u64,
     #[serde(skip)]
     pub(crate) chat: view::Running,
 }
 
 /// A sheet the phone opens over the Programs page (Expo `programs.tsx`);
-/// a form is [`Acting::form`], as on the desktop.
+/// a form is `Explorer::form`, as on the desktop.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Sheet {
     Add,
@@ -351,121 +332,14 @@ pub(crate) enum Sheet {
     Program(String),
 }
 
-/// What the code behind a program page declares, as far as it has been
-/// read (`blob.manifest`).
-pub(crate) enum Declared<'a> {
-    Reading,
-    /// the node refused the read
-    Refused(&'a Error),
-    /// no capability to list, and why
-    Nothing(Unlisted),
-    /// what its view asks of the host
-    Asks(&'a Manifest),
-}
-
-/// Why a program page lists no capability.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Unlisted {
-    /// the node does not hold the code
-    NoCode,
-    /// a program whose code carries no view
-    NoView,
-    /// a view-only entry whose blob carries no view
-    NoListedView,
-    /// a view whose manifest this app cannot read
-    Unreadable,
-    /// a view that asks for nothing
-    AsksNothing,
-}
-
-impl Unlisted {
-    pub(crate) fn sentence(self) -> &'static str {
-        match self {
-            Unlisted::NoCode => "The node does not hold this code yet.",
-            Unlisted::NoView => {
-                "This program draws nothing: no view, so nothing is asked of the host."
-            }
-            Unlisted::NoListedView => "This app cannot read this view's manifest.",
-            Unlisted::Unreadable => {
-                "Its view carries a manifest this app cannot read: built for another wire, or asking a capability this app does not have."
-            }
-            Unlisted::AsksNothing => "Its view asks nothing of the host.",
-        }
-    }
-}
-
 impl Explorer {
-    /// What the code of the program page on screen declares; `listed`, a
-    /// view-only entry's.
-    pub(crate) fn declared(&self, listed: bool) -> Declared<'_> {
-        let blob = match &self.manifest {
-            Loadable::Idle | Loadable::Loading(_) => return Declared::Reading,
-            Loadable::Failed(refusal) => return Declared::Refused(refusal),
-            Loadable::Ready(blob) | Loadable::Reloading(blob, _) => blob,
-        };
-        let manifest = match blob.as_ref().map(|blob| &blob.view) {
-            None => return Declared::Nothing(Unlisted::NoCode),
-            Some(None) if listed => return Declared::Nothing(Unlisted::NoListedView),
-            Some(None) => return Declared::Nothing(Unlisted::NoView),
-            Some(Some(CarriedView { manifest: None, .. })) => {
-                return Declared::Nothing(Unlisted::Unreadable);
-            }
-            Some(Some(CarriedView {
-                manifest: Some(manifest),
-                ..
-            })) => manifest,
-        };
-        if manifest.capabilities.is_empty() {
-            Declared::Nothing(Unlisted::AsksNothing)
-        } else {
-            Declared::Asks(manifest)
-        }
+    pub(crate) fn wearer(&self, account: &Account) -> Wearer {
+        self.accounts.faces().wearing(&account.face())
     }
 
-    fn subject(&self) -> Option<u64> {
-        match *self.pages.top() {
-            Route::Account(number) => Some(number),
-            Route::Tx { height, position } => self.holder(&self.tx_at(height, position)?.signer),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn read_whole(&mut self, cx: &mut Context<Self>) {
-        let Some(number) = self.subject() else {
-            return;
-        };
-        cx.stand(
-            self,
-            |view| &mut view.whole,
-            identity_contract::ask::Get { number },
-            move |account| Whole { number, account },
-            |_, _| {},
-        );
-    }
-
-    pub(crate) fn whole(&self, number: u64) -> Option<&Account> {
-        let account = self.whole.ready()?.account.as_ref();
-        account.filter(|account| account.number == number)
-    }
-
-    pub(crate) fn has_none(&self, number: u64) -> bool {
-        let whole = self.whole.ready();
-        whole.is_some_and(|whole| whole.number == number && whole.account.is_none())
-    }
-
-    pub(crate) fn listed(&self, index: usize) -> Option<&Account> {
-        self.listed.as_ref()?.rows().get(index)
-    }
-
-    pub(crate) fn wearer(&self, account: &Account, cx: &mut Context<Explorer>) -> Wearer {
-        self.accounts.faces().wearing(&account.face(), cx)
-    }
-
-    pub(crate) fn signer(&self, key: &[u8], cx: &mut Context<Explorer>) -> Wearer {
+    pub(crate) fn signer(&self, key: &[u8]) -> Wearer {
         let holder = self.holder(key);
-        holder.map_or_else(Wearer::unknown, |number| {
-            self.accounts.faces().of(number, cx)
-        })
+        holder.map_or_else(Wearer::unknown, |number| self.accounts.faces().of(number))
     }
 
     pub(crate) fn spoken(&self, number: u64) -> String {
@@ -484,6 +358,16 @@ impl Explorer {
         let chain = self.session_chain.as_str();
         let label = chain.split_once('#').map_or(chain, |(label, _)| label);
         (!label.is_empty()).then_some(label)
+    }
+
+    pub(crate) fn tip(&self) -> u64 {
+        let status = self.status.ready().map_or(0, |status| status.height);
+        status.max(self.head.height)
+    }
+
+    /// Now, as the chain tells it: the newest head's time.
+    pub(crate) fn now(&self) -> u64 {
+        self.chain.now().max(self.head.time)
     }
 
     /// Blocks left in the epoch, while the node counts epochs.
@@ -508,49 +392,6 @@ impl Explorer {
             Holder::Account(number) => Some(number),
             Holder::Coming | Holder::Nobody => None,
         }
-    }
-
-    pub(crate) fn used_by(&self, number: u64) -> Option<Vec<&activity_contract::Used>> {
-        let used = self.used.ready()?;
-        if !used.of.contains(&number) {
-            return None;
-        }
-        let its = |used: &&activity_contract::Used| used.account == number;
-        Some(used.list.iter().filter(its).collect())
-    }
-
-    /// The transactions activity recorded for account `number`, once read.
-    pub(crate) fn sent_by(&self, number: u64) -> Option<u64> {
-        let used = self.used_by(number)?;
-        Some(used.iter().map(|used| used.frames).sum())
-    }
-
-    /// The programs account `number` used and how often, most first, then
-    /// by name, once read.
-    pub(crate) fn programs_used(&self, number: u64) -> Option<Vec<(&str, u64)>> {
-        let mut used: Vec<(&str, u64)> = self
-            .used_by(number)?
-            .into_iter()
-            .map(|used| (used.program.as_str(), used.frames))
-            .collect();
-        used.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-        Some(used)
-    }
-
-    /// What account `number` did, as far as it is read; `None` while no
-    /// page of it is asked.
-    pub(crate) fn acted(&self, number: u64) -> Option<&Paged<activity_contract::Frame, Explorer>> {
-        let (account, acted) = self.acted.as_ref()?;
-        (*account == number).then_some(acted)
-    }
-
-    /// When account `number` last signed with `key`, among the frames of it
-    /// read: its newest page, or as far as its page was read on. A key
-    /// last used further back reads as not used lately.
-    pub(crate) fn last_signed(&self, number: u64, key: &[u8]) -> Option<u64> {
-        let acted = self.acted(number)?;
-        let frame = acted.rows().iter().find(|frame| frame.signer == key);
-        frame.map(|frame| frame.time)
     }
 
     /// Whether the programs role runs `program`.

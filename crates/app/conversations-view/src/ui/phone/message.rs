@@ -40,7 +40,7 @@ pub(super) fn row(
     let actions = cx.listener(move |chat, event: &ClickEvent, _window, cx| {
         cx.notify();
         if matches!(event, ClickEvent::Keyboard(_)) {
-            chat.show_menu(pane, seq, rev, Mode::More, Spot::Keys);
+            chat.show_menu(pane, seq, rev, Mode::More, Spot::Keys, cx);
             return;
         }
         let tapped = Some((pane, seq));
@@ -51,7 +51,7 @@ pub(super) fn row(
     });
     let held = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
-        chat.show_menu(pane, seq, rev, Mode::More, chat.layout.pressed());
+        chat.show_menu(pane, seq, rev, Mode::More, chat.layout.pressed(), cx);
     });
     let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
         let own = {
@@ -64,7 +64,7 @@ pub(super) fn row(
             return;
         };
         cx.notify();
-        super::actions::open(chat, pane, seq, own.rev, mode, window);
+        super::actions::open(chat, pane, seq, own.rev, mode, window, cx);
     });
     let worn = crate::worn::worn(chat, pane, message, cx);
     let face = design::stirring(worn.clone(), ladder.avatar, theme);
@@ -164,7 +164,7 @@ pub(super) fn row(
                     move |_: Option<&view::wire::ActionData>, _: &mut Window, app: &mut App| {
                         let _ = chat.update(app, |chat, cx| {
                             cx.notify();
-                            chat.show_menu(pane, seq, rev, Mode::More, Spot::Keys);
+                            chat.show_menu(pane, seq, rev, Mode::More, Spot::Keys, cx);
                         });
                     },
                 )
@@ -200,7 +200,6 @@ fn marks(
 pub(super) fn still_face(
     chat: &Conversation,
     author: &chat_contract::Principal,
-    cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
@@ -208,7 +207,7 @@ pub(super) fn still_face(
         .w(ladder.avatar.side)
         .flex_none()
         .child(design::network_badge(
-            design::face(chat.faces().by(author, cx), ladder.avatar, theme),
+            design::face(chat.faces().by(author), ladder.avatar, theme),
             chat.names().network(author),
             ladder.avatar.side,
             theme,
@@ -238,7 +237,7 @@ fn kept_content(
     let drawn = cx.memo(id.clone(), deps, move |chat, _, cx| {
         content(chat, &shown, pane, cx, &theme, &ladder).id(id)
     });
-    drawn.into_any_element()
+    drawn.by_deps_of(chat.files_held()).into_any_element()
 }
 
 fn lock(
@@ -256,7 +255,14 @@ fn lock(
     }
     let (seq, rev) = (message.seq, message.rev);
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-        chat.show_menu(pane, seq, rev, crate::Mode::Proof, chat.layout.pressed());
+        chat.show_menu(
+            pane,
+            seq,
+            rev,
+            crate::Mode::Proof,
+            chat.layout.pressed(),
+            cx,
+        );
         cx.notify();
     });
     let mark = design::pressed(design::dense(mark), ladder);
@@ -387,7 +393,14 @@ fn profile(
     }
     let (seq, rev) = (message.seq, message.rev);
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-        chat.show_menu(pane, seq, rev, crate::Mode::Profile, chat.layout.pressed());
+        chat.show_menu(
+            pane,
+            seq,
+            rev,
+            crate::Mode::Profile,
+            chat.layout.pressed(),
+            cx,
+        );
         cx.notify();
     });
     let element = element
@@ -604,7 +617,7 @@ fn reactions(
     let add = reacts.then(|| {
         let pick = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             cx.notify();
-            chat.show_menu(pane, seq, rev, Mode::Reactions, chat.layout.pressed());
+            chat.show_menu(pane, seq, rev, Mode::Reactions, chat.layout.pressed(), cx);
         });
         add_chip(
             format!("chat-message-{}-reaction-add", message.id),

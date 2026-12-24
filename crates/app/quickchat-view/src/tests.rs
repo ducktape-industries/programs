@@ -1,15 +1,16 @@
 //! The quickchat view and its notifier against a fake host: the reader's quickchats beside the
 //! open one, kept current as they move; the composer asking the agent the reader picked;
-//! a routed quickchat's header, renamed in place; and the notifier's list and titles.
-use std::cell::RefCell;
+//! a routed quickchat's header, renamed in place, each answer landing where it was asked for; and
+//! the notifier's list and titles.
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use files_sealed::settings::{self, Declared, Kind, Values};
 use quickchat::{PageResponse, Query, QuickchatRow, Reply, Stamp, Title, Titler};
 use view::methods::{
-    AnswerList, AnswerTitles, HostRandom, HostRoute, HostSession, HostShowing, HostTitle,
-    ListAsked, ListRow, Listing, Session, Submitted, TitleAnswer, TitleAsked, WatchListAsks,
-    WatchTitleAsks,
+    AnswerList, AnswerTitles, HostRandom, HostRoute, HostSession, HostShowing, HostTitle, KeyState,
+    ListAsked, ListRow, Listing, Session, Submitted, TitleAnswer, TitleAsked, WatchKey,
+    WatchListAsks, WatchTitleAsks,
 };
 use view::prelude::{Query as Asked, Submit};
 use view::testing::{TestAppContext, TestNotifier};
@@ -485,6 +486,24 @@ fn a_pick_outlasts_the_one_an_earlier_build_kept_on_the_device() {
 }
 
 #[test]
+fn the_composer_names_nobody_until_the_pick_is_read() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let listed = [(TECH, "tech"), (17, "chief")];
+    let mut cx = routed_in(TestAppContext::new(), &held, "", &listed, |cx| {
+        cx.host().never::<StoreGet>();
+        cx.open::<Quickchats>();
+    });
+    for (_, name) in listed {
+        assert!(!cx.has_text(&words::opens_with(name)), "{:?}", cx.texts());
+    }
+    cx.host()
+        .handle::<StoreGet>(|key| Ok((key == AGENT).then(|| view::methods::encode(&17u64))));
+    cx.host().answer_held::<StoreGet>();
+    cx.run_until_parked();
+    assert!(cx.has_text(&words::opens_with("chief")), "{:?}", cx.texts());
+}
+
+#[test]
 fn the_kept_agent_opens_new_quickchats_while_harness_still_lists_it() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let listed = [(TECH, "tech"), (17, "chief")];
@@ -655,6 +674,265 @@ fn a_refused_rename_says_why_where_it_was_typed() {
     assert!(says_why, "{texts:?}");
 }
 
+fn two_named() -> Held {
+    Rc::new(RefCell::new(vec![
+        quickchat(7, Some("Slow release build")),
+        quickchat(8, Some("Build cache")),
+    ]))
+}
+
+fn renamed_and_left(held: &Held) -> TestAppContext {
+    let mut cx = routed(held, "7");
+    cx.host().never::<Submit<quickchat::Quickchat>>();
+    cx.simulate_click("quickchat-title");
+    cx.run_until_parked();
+    cx.simulate_input("quickchat-name", "Slow builds");
+    cx.simulate_submit("quickchat-name");
+    cx.run_until_parked();
+    cx.simulate_click("quickchat-row-8");
+    cx.run_until_parked();
+    cx
+}
+
+fn retitle(quickchat: u64, title: &str) -> quickchat::Op {
+    let title = title.into();
+    quickchat::Op::Retitle { quickchat, title }
+}
+
+#[test]
+fn a_rename_answered_late_ends_for_the_quickchat_it_named_and_no_other() {
+    let held = two_named();
+    let mut cx = renamed_and_left(&held);
+    cx.simulate_click("quickchat-title");
+    cx.run_until_parked();
+    cx.simulate_input("quickchat-name", "Cache misses");
+    cx.run_until_parked();
+    cx.host()
+        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().answer_held::<Submit<quickchat::Quickchat>>();
+    cx.run_until_parked();
+    let typed = cx.field_text("quickchat-name");
+    assert_eq!(typed.as_deref(), Some("Cache misses"), "the box stays open");
+    cx.simulate_submit("quickchat-name");
+    cx.run_until_parked();
+    assert_eq!(
+        asks(&cx),
+        [retitle(7, "Slow builds"), retitle(8, "Cache misses")]
+    );
+    assert_eq!(cx.field_text("quickchat-name"), None, "and ends as its own");
+}
+
+#[test]
+fn a_second_name_goes_while_the_first_quickchats_is_still_out() {
+    let held = two_named();
+    let mut cx = renamed_and_left(&held);
+    cx.simulate_click("quickchat-title");
+    cx.run_until_parked();
+    cx.simulate_input("quickchat-name", "Cache misses");
+    cx.simulate_submit("quickchat-name");
+    cx.run_until_parked();
+    assert_eq!(
+        asks(&cx),
+        [retitle(7, "Slow builds"), retitle(8, "Cache misses")]
+    );
+}
+
+#[test]
+fn a_rename_refused_once_its_box_was_left_says_which_name_it_was() {
+    let held = two_named();
+    let mut cx = renamed_and_left(&held);
+    let why = "the person who opened quickchat 7 named it: only they rename it now";
+    cx.host()
+        .refuse::<Submit<quickchat::Quickchat>>("wrong_state", why);
+    cx.host().answer_held::<Submit<quickchat::Quickchat>>();
+    cx.run_until_parked();
+    let texts = cx.texts();
+    let named = words::not_renamed("Slow builds", "");
+    let says_which = |text: &String| text.starts_with(&named) && text.ends_with(why);
+    assert!(texts.iter().any(says_which), "{texts:?}");
+}
+
+#[test]
+fn a_question_answered_once_another_quickchat_is_open_takes_nobody_out_of_it() {
+    let held = two_named();
+    let mut cx = routed(&held, "");
+    cx.host()
+        .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
+    cx.host().never::<Submit<quickchat::Quickchat>>();
+    cx.simulate_input("quickchat-draft", "why is it slow?");
+    cx.simulate_submit("quickchat-draft");
+    cx.run_until_parked();
+    cx.simulate_click("quickchat-row-7");
+    cx.run_until_parked();
+    cx.host()
+        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
+    cx.host().answer_held::<Submit<quickchat::Quickchat>>();
+    cx.run_until_parked();
+    assert_eq!(
+        (cx.host().requests::<HostShowing>().last()).map(String::as_str),
+        Some("7")
+    );
+}
+
+#[test]
+fn with_no_account_here_the_list_and_the_composer_say_why() {
+    let cx = &mut TestAppContext::new();
+    cx.open::<Quickchats>();
+    let key = cx.host().stream::<WatchKey>();
+    key.send(KeyState::Opening);
+    cx.host().stream::<HostSession>().send(seated(None));
+    cx.host().stream::<HostRoute>().send(String::new());
+    cx.run_until_parked();
+    assert!(cx.has_text(words::READING), "{:?}", cx.texts());
+    let locked = [words::LOCKED, words::LOCKED_ASKS];
+    let none = [words::NO_ACCOUNT, words::NO_ACCOUNT_ASKS];
+    let failed = [words::KEY_FAILED, "no keychain"];
+    let cases = [
+        (KeyState::Locked, locked),
+        (KeyState::Password, locked),
+        (KeyState::Failed("no keychain".into()), failed),
+        (KeyState::Absent, none),
+        (KeyState::Open("0102".into()), none),
+    ];
+    for (state, says) in cases {
+        key.send(state.clone());
+        cx.run_until_parked();
+        for said in says {
+            assert!(cx.has_text(said), "{state:?}: {:?}", cx.texts());
+        }
+        assert!(!cx.has_text(words::READING), "{state:?}: {:?}", cx.texts());
+    }
+}
+
+fn seated(account: Option<u64>) -> Session {
+    Session {
+        account,
+        chain_id: "duckpond-725bcad1".into(),
+        ..Session::default()
+    }
+}
+
+#[test]
+fn a_name_half_given_waits_while_no_account_is_told_and_goes_with_another_account() {
+    let held = two_named();
+    let mut cx = routed(&held, "7");
+    cx.simulate_click("quickchat-title");
+    cx.run_until_parked();
+    cx.simulate_input("quickchat-name", "Slow builds");
+    cx.run_until_parked();
+    let sessions = cx.host().stream::<HostSession>();
+    sessions.send(seated(None));
+    cx.run_until_parked();
+    sessions.send(seated(Some(ORTHORY)));
+    cx.run_until_parked();
+    let typed = cx.field_text("quickchat-name");
+    assert_eq!(typed.as_deref(), Some("Slow builds"));
+    cx.host()
+        .handle::<Asked<harness::Harness>>(|_| Ok(harness::Reply::Askable(askable(&[]))));
+    sessions.send(seated(Some(EDDY)));
+    cx.run_until_parked();
+    assert_eq!(cx.field_text("quickchat-name"), None);
+}
+
+#[test]
+fn a_name_half_given_and_saved_is_there_again_for_its_account_alone() {
+    let held = two_named();
+    let mut old = routed(&held, "7");
+    old.simulate_click("quickchat-title");
+    old.run_until_parked();
+    old.simulate_input("quickchat-name", "Slow builds");
+    old.run_until_parked();
+    let kept = old.snapshot().expect("the view is saved");
+    for (account, typed) in [(ORTHORY, Some("Slow builds")), (EDDY, None)] {
+        let mut cx = TestAppContext::new();
+        named(&cx);
+        cx.host()
+            .handle::<Asked<harness::Harness>>(|_| Ok(harness::Reply::Askable(askable(&[]))));
+        let read = held.clone();
+        cx.host()
+            .handle::<Asked<quickchat::Quickchat>>(move |query| answer(&read, query));
+        cx.restore::<Quickchats>(&kept).expect("the view is back");
+        cx.host()
+            .stream::<HostSession>()
+            .send(seated(Some(account)));
+        cx.host().stream::<HostRoute>().send("7".into());
+        cx.run_until_parked();
+        assert_eq!(cx.field_text("quickchat-name").as_deref(), typed);
+    }
+}
+
+#[test]
+fn a_question_posted_while_no_account_is_told_is_out_of_its_box_and_open() {
+    let held: Held = Rc::default();
+    let mut cx = routed(&held, "");
+    cx.host()
+        .handle::<HostRandom>(|bytes| Ok(vec![1; bytes as usize]));
+    cx.host().never::<Submit<quickchat::Quickchat>>();
+    cx.simulate_input("quickchat-draft", "why is it slow?");
+    cx.simulate_submit("quickchat-draft");
+    cx.run_until_parked();
+    let sessions = cx.host().stream::<HostSession>();
+    sessions.send(seated(None));
+    cx.run_until_parked();
+    held.borrow_mut()
+        .push(quickchat(9, Some("why is it slow?")));
+    cx.host()
+        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(abi::encode(&9u64))));
+    cx.host().answer_held::<Submit<quickchat::Quickchat>>();
+    cx.run_until_parked();
+    sessions.send(seated(Some(ORTHORY)));
+    cx.run_until_parked();
+    assert_eq!(
+        (cx.host().requests::<HostShowing>().last()).map(String::as_str),
+        Some("9")
+    );
+    cx.simulate_click("quickchat-new");
+    cx.run_until_parked();
+    assert_eq!(cx.field_text("quickchat-draft").as_deref(), Some(""));
+}
+
+#[test]
+fn an_agents_name_and_the_agents_to_ask_refused_once_come_as_their_program_moves() {
+    let held = two_named();
+    let answers = Rc::new(Cell::new(false));
+    let not_now = || view::prelude::Error::new("wrong_state", "not now");
+    let mut cx = TestAppContext::new();
+    let read = held.clone();
+    cx.host()
+        .handle::<Asked<quickchat::Quickchat>>(move |query| answer(&read, query));
+    let may = answers.clone();
+    let people = |account| format!("person {account}");
+    cx.host()
+        .handle::<Asked<identity::Identity>>(move |query| match may.get() {
+            true => identity::mock::people(people, &query).ok_or_else(not_now),
+            false => Err(not_now()),
+        });
+    let may = answers.clone();
+    cx.host()
+        .handle::<Asked<harness::Harness>>(move |_| match may.get() {
+            true => Ok(harness::Reply::Askable(askable(&[(TECH, "tech")]))),
+            false => Err(not_now()),
+        });
+    cx.host().handle::<StoreGet>(|_| Ok(None));
+    cx.open::<Quickchats>();
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(ORTHORY),
+        chain_id: "duckpond-725bcad1".into(),
+        ..Session::default()
+    });
+    cx.host().stream::<HostRoute>().send("7".into());
+    cx.run_until_parked();
+    assert!(cx.has_text("with account 21"), "{:?}", cx.texts());
+    answers.set(true);
+    cx.host().stand::<identity::Identity>().moved();
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("with person 21"), "{:?}", cx.texts());
+    cx.simulate_click("quickchat-new");
+    cx.run_until_parked();
+    assert!(cx.has_text(&words::opens_with("tech")), "{:?}", cx.texts());
+}
+
 #[test]
 fn an_unknown_number_says_so() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
@@ -761,6 +1039,53 @@ fn the_notifier_lists_one_page_newest_first_and_tells_each_title_that_moves() {
         }),
         "only the title that moved is told again"
     );
+}
+
+#[test]
+fn a_new_accounts_list_is_read_though_a_read_for_the_last_account_is_still_out() {
+    let held: Held = Rc::new(RefCell::new(vec![
+        quickchat(3, Some("Orthory's")),
+        QuickchatRow {
+            opener: EDDY,
+            ..quickchat(4, Some("Eddy's"))
+        },
+    ]));
+    let mut notifier = TestNotifier::<QuickchatLists>::new();
+    let host = notifier.host();
+    host.refuse::<Asked<quickchat::Quickchat>>("wrong_state", "not now");
+    let asks = host.stream::<WatchListAsks>();
+    notifier.start();
+    let sessions = host.stream::<HostSession>();
+    let session = |account| Session {
+        account: Some(account),
+        ..Session::default()
+    };
+    sessions.send(session(ORTHORY));
+    asks.send(ListAsked::Open { ask: 1, limit: 2 });
+    notifier.run_until_parked();
+    host.never::<Asked<quickchat::Quickchat>>();
+    asks.send(ListAsked::Open { ask: 2, limit: 4 });
+    notifier.run_until_parked();
+    sessions.send(session(EDDY));
+    notifier.run_until_parked();
+    let asked = host.requests::<Asked<quickchat::Quickchat>>();
+    assert!(
+        matches!(asked.last(), Some(Query::Mine { account: EDDY, .. })),
+        "{asked:?}"
+    );
+    host.handle::<Asked<quickchat::Quickchat>>(move |query| answer(&held, query));
+    host.answer_held::<Asked<quickchat::Quickchat>>();
+    notifier.run_until_parked();
+    let pages: Vec<Vec<ListRow>> = (host.requests::<AnswerList>().into_iter())
+        .filter_map(|answer| match answer.listing {
+            Listing::Page(page) => Some(page.rows),
+            _ => None,
+        })
+        .collect();
+    assert!(!pages.is_empty());
+    for rows in pages {
+        assert_eq!(rows, [row(4, "Eddy's")]);
+    }
 }
 
 #[test]

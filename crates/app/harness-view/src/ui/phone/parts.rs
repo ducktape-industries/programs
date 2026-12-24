@@ -27,7 +27,7 @@ pub(super) fn note(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<AnyE
                 .into_any_element(),
         );
     }
-    let doing = view.doing.as_ref()?;
+    let doing = &view.acting.as_ref()?.doing;
     Some(
         strip("agents-doing", theme.surface)
             .child(

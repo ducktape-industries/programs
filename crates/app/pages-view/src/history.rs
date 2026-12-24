@@ -8,6 +8,7 @@ use pages_contract::{
 };
 use view::Paged;
 use view::design;
+use view::host::Ended;
 use view::methods::{Submit, Submitted};
 use view::prelude::*;
 use view::{Reading, TextField};
@@ -28,10 +29,13 @@ pub(crate) struct History {
     pub(crate) changed: BTreeMap<BlockId, Option<u64>>,
     pub(crate) settled_for: Option<(u64, u64, usize, usize)>,
     pub(crate) note: TextField,
-    pub(crate) freezing: bool,
     pub(crate) viewing: Option<u64>,
     pub(crate) viewed: Loadable<Vec<FrozenBlock>>,
     pub(crate) read_through: Option<u64>,
+    pub(crate) run_unread: Option<Error>,
+    reads_run: Option<Task<()>>,
+    reads_version: Option<Task<()>>,
+    marks_read: Option<Task<()>>,
 }
 
 /// One block of a run as the side draws it: its text before and after.
@@ -241,30 +245,27 @@ impl Pages {
         };
         let page = doc.page.id;
         let asked = || pages_contract::ask::Cursor { account: me, page };
-        if (self.cursor.as_ref()).is_some_and(|held| held.asks(asked())) {
+        if (self.open_page.cursor.as_ref()).is_some_and(|held| held.asks(asked())) {
             return;
         }
         let cursor = cx.watch(asked(), move |view, answer, cx| match answer {
             Ok(seq) => {
-                view.read_through(page, seq);
+                view.read_through(seq);
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the page's read cursor", &refusal),
         });
-        self.cursor = Some(cursor);
+        self.open_page.cursor = Some(cursor);
     }
 
-    fn read_through(&mut self, page: PageId, seq: u64) {
-        let same_page = self.doc.as_ref().is_some_and(|doc| doc.page.id == page);
-        if same_page {
-            let kept = self.history.read_through.unwrap_or_default();
-            self.history.read_through = Some(kept.max(seq));
-        }
+    fn read_through(&mut self, seq: u64) {
+        let kept = self.open_page.history.read_through.unwrap_or_default();
+        self.open_page.history.read_through = Some(kept.max(seq));
     }
 
     pub(crate) fn open_history(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        if self.history.runs.is_some() {
+        if self.open_page.history.runs.is_some() {
             return;
         }
         let page = doc.page.id;
@@ -292,46 +293,46 @@ impl Pages {
         };
         let versions =
             Paged::new(read_versions, Pages::versions_slot, cx).on_moved(Pages::read_every_version);
-        self.history.runs = Some(runs);
-        self.history.versions = Some(versions);
-        if let Some(n) = self.history.since {
+        self.open_page.history.runs = Some(runs);
+        self.open_page.history.versions = Some(versions);
+        if let Some(n) = self.open_page.history.since {
             let read = frozen(cx.host(), page, n);
-            cx.load(self, read, |view| &mut view.history.frozen);
+            cx.load(self, read, |view| &mut view.open_page.history.frozen);
         }
     }
 
     pub(crate) fn more_runs(&mut self, cx: &mut Context<Self>) {
-        let Some(runs) = &mut self.history.runs else {
+        let Some(runs) = &mut self.open_page.history.runs else {
             return;
         };
         runs.more(cx);
     }
 
     fn runs_slot(&mut self) -> Option<&mut Paged<Run, Pages>> {
-        self.history.runs.as_mut()
+        self.open_page.history.runs.as_mut()
     }
 
     fn versions_slot(&mut self) -> Option<&mut Paged<Version, Pages>> {
-        self.history.versions.as_mut()
+        self.open_page.history.versions.as_mut()
     }
 
     fn read_every_version(&mut self, cx: &mut Context<Self>) {
-        let Some(versions) = &mut self.history.versions else {
+        let Some(versions) = &mut self.open_page.history.versions else {
             return;
         };
         versions.more(cx);
     }
 
     pub(crate) fn history_runs(&self) -> Vec<Run> {
-        listed(&self.history.runs)
+        listed(&self.open_page.history.runs)
     }
 
     pub(crate) fn history_versions(&self) -> Vec<Version> {
-        listed(&self.history.versions)
+        listed(&self.open_page.history.versions)
     }
 
     pub(crate) fn more_history(&self) -> bool {
-        let runs = self.history.runs.as_ref();
+        let runs = self.open_page.history.runs.as_ref();
         runs.is_some_and(Paged::goes_on)
     }
 
@@ -358,19 +359,19 @@ impl Pages {
             };
             Ok::<_, Error>((unseen, read))
         };
-        cx.land(work, move |view, answer, cx| {
+        let marks = cx.land(work, move |view, answer, cx| {
             let read = answer.and_then(|(runs, read)| {
-                view.history.unseen = runs.iter().map(|run| run.run).collect();
+                view.open_page.history.unseen = runs.iter().map(|run| run.run).collect();
                 read
             });
             match read {
-                Ok(true) => view.read_through(page, seq),
+                Ok(true) => view.read_through(seq),
                 Ok(false) => {}
                 Err(refusal) => cx.log_refused("the page's read cursor", &refusal),
             }
             cx.notify();
-        })
-        .detach();
+        });
+        self.open_page.history.marks_read = Some(marks);
     }
 
     pub(crate) fn leave_page(&mut self, cx: &mut Context<Self>) {
@@ -379,6 +380,7 @@ impl Pages {
         };
         let (page, seq) = (doc.page.id, doc.sync.seq);
         let read = self
+            .open_page
             .history
             .read_through
             .is_some_and(|through| through >= seq);
@@ -396,7 +398,7 @@ impl Pages {
     }
 
     fn reach_the_open_run(&mut self, cx: &mut Context<Self>) {
-        let Some(run) = self.history.expanded else {
+        let Some(run) = self.open_page.history.expanded else {
             return;
         };
         let loaded = self.history_runs().iter().any(|found| found.run == run);
@@ -407,8 +409,8 @@ impl Pages {
     }
 
     pub(crate) fn expand(&mut self, run: u64, cx: &mut Context<Self>) {
-        let same = self.history.expanded == Some(run);
-        self.history.expanded = (!same).then_some(run);
+        let same = self.open_page.history.expanded == Some(run);
+        self.open_page.history.expanded = (!same).then_some(run);
         cx.notify();
         if !same {
             self.read_run(run, cx);
@@ -416,56 +418,58 @@ impl Pages {
     }
 
     fn read_run(&mut self, run: u64, cx: &mut Context<Self>) {
+        self.open_page.history.run_unread = None;
         let runs = self.history_runs();
         let Some(found) = runs.iter().find(|found| found.run == run) else {
             return;
         };
         let missing: Vec<Hash> = named_hashes(found)
             .into_iter()
-            .filter(|hash| !self.history.shapes.contains_key(hash))
+            .filter(|hash| !self.open_page.history.shapes.contains_key(hash))
             .collect();
         if missing.is_empty() {
             return;
         }
         let read = shapes(cx.host(), missing);
-        cx.land(read, |view, answer, cx| {
+        let read = cx.land(read, |view, answer, cx| {
             match answer {
                 Ok(kept) => {
                     for each in kept {
                         if let Some(shape) = each.shape {
-                            view.history.shapes.insert(each.hash, shape);
+                            view.open_page.history.shapes.insert(each.hash, shape);
                         }
                     }
                 }
-                Err(refusal) => cx.log_refused("the run's blocks", &refusal),
+                Err(refusal) => view.open_page.history.run_unread = Some(refusal),
             }
             cx.notify();
-        })
-        .detach();
+        });
+        self.open_page.history.reads_run = Some(read);
     }
 
     pub(crate) fn compare_with(&mut self, n: u64, cx: &mut Context<Self>) {
-        let same = self.history.since == Some(n);
-        self.history.since = (!same).then_some(n);
-        self.history.frozen = Loadable::Idle;
-        self.history.changed.clear();
-        self.history.settled_for = None;
+        let same = self.open_page.history.since == Some(n);
+        self.open_page.history.since = (!same).then_some(n);
+        self.open_page.history.frozen = Loadable::Idle;
+        self.open_page.history.changed.clear();
+        self.open_page.history.settled_for = None;
         if let (Some(doc), false) = (&self.doc, same) {
             let read = frozen(cx.host(), doc.page.id, n);
-            cx.load(self, read, |view| &mut view.history.frozen);
+            cx.load(self, read, |view| &mut view.open_page.history.frozen);
         }
         cx.notify();
     }
 
     pub(crate) fn view_version(&mut self, n: Option<u64>, cx: &mut Context<Self>) {
-        self.history.viewing = n;
-        self.history.viewed = Loadable::Idle;
+        self.open_page.history.viewing = n;
+        self.open_page.history.viewed = Loadable::Idle;
+        self.open_page.history.reads_version = None;
         cx.notify();
         let (Some(doc), Some(n)) = (&self.doc, n) else {
             return;
         };
         let (host, page) = (cx.host(), doc.page.id);
-        let known: BTreeSet<Hash> = self.history.shapes.keys().copied().collect();
+        let known: BTreeSet<Hash> = self.open_page.history.shapes.keys().copied().collect();
         let read = async move {
             let blocks = frozen(host.clone(), page, n).await?;
             let missing: Vec<Hash> = blocks
@@ -479,71 +483,81 @@ impl Pages {
             };
             Ok::<_, Error>((blocks, kept))
         };
-        cx.land(read, move |view, answer, cx| {
-            if view.history.viewing != Some(n) {
-                return;
-            }
+        let read = cx.land(read, |view, answer, cx| {
             match answer {
                 Ok((blocks, kept)) => {
                     for each in kept {
                         if let Some(shape) = each.shape {
-                            view.history.shapes.insert(each.hash, shape);
+                            view.open_page.history.shapes.insert(each.hash, shape);
                         }
                     }
-                    view.history.viewed = Loadable::Ready(blocks);
+                    view.open_page.history.viewed = Loadable::Ready(blocks);
                 }
-                Err(refusal) => cx.log_refused("the version", &refusal),
+                Err(refusal) => view.open_page.history.viewed = Loadable::Failed(refusal),
             }
             cx.notify();
-        })
-        .detach();
+        });
+        self.open_page.history.reads_version = Some(read);
     }
 
     pub(crate) fn settle_since(&mut self) {
-        let Some(n) = self.history.since else {
-            self.history.changed.clear();
+        let Some(n) = self.open_page.history.since else {
+            self.open_page.history.changed.clear();
             return;
         };
-        let (Some(doc), Some(frozen)) = (&self.doc, self.history.frozen.ready()) else {
+        let (Some(doc), Some(frozen)) = (&self.doc, self.open_page.history.frozen.ready()) else {
             return;
         };
         let runs = self.history_runs();
         let key = (n, doc.sync.seq, frozen.len(), runs.len());
-        if self.history.settled_for == Some(key) {
+        if self.open_page.history.settled_for == Some(key) {
             return;
         }
         let versions = self.history_versions();
         let Some(version) = versions.iter().find(|version| version.n == n) else {
             return;
         };
-        self.history.changed = changed_since(&doc.sync.heard, frozen, &runs, version);
-        self.history.settled_for = Some(key);
+        self.open_page.history.changed = changed_since(&doc.sync.heard, frozen, &runs, version);
+        self.open_page.history.settled_for = Some(key);
+    }
+
+    pub(crate) fn is_freezing(&self) -> bool {
+        (self.shown_page()).is_some_and(|page| self.freezes.contains_key(&page))
     }
 
     pub(crate) fn freeze(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
-        if self.history.freezing {
+        let Some(page) = self.shown_page().filter(|_| !self.is_freezing()) else {
             return;
-        }
-        let note = self.history.note.text().trim().to_owned();
-        let page = doc.page.id;
-        self.history.freezing = true;
+        };
+        let note = self.open_page.history.note.text().trim().to_owned();
+        let sent = note.clone();
         let host = cx.host();
         let work = async move {
             let marks = crate::discussion::marked(&host, &note).await?;
             let op = Op::Freeze { page, marks, note };
-            host.ask::<Submit<pages_contract::Contract>>(op).await
+            let answer = host.ask::<Submit<pages_contract::Contract>>(op).await;
+            Ok::<_, Error>(host.ended(pages_contract::PROGRAM, answer).await)
         };
-        cx.land(work, |view, answer, cx| {
-            view.history.freezing = false;
-            match design::failure(&answer) {
-                None => view.history.note.reset(""),
+        let freeze = cx.land(work, move |view, ended, cx| {
+            let ended = ended.unwrap_or_else(Ended::Unsent);
+            view.freezes.remove(&page);
+            match design::ended(&ended) {
+                None => view.frozen_with(page, &sent),
                 Some(said) => view.note = Some(said),
             }
             cx.notify();
-        })
-        .detach();
+        });
+        self.freezes.insert(page, freeze);
         cx.notify();
+    }
+
+    fn frozen_with(&mut self, page: PageId, sent: &str) {
+        let is_open = self.shown_page() == Some(page);
+        let note = &mut self.open_page.history.note;
+        let is_still_there = note.text().trim() == sent;
+        if is_open & is_still_there {
+            note.reset("");
+        }
     }
 }
 

@@ -736,6 +736,14 @@ impl Described for Queries {
                 },
             ),
             query(
+                "Links",
+                "Every link by handle after `after`, closed ones too, at most `limit` (64 if omitted or larger): the other network's id and name, whether the link is closed, refused (why letters over it do not get through, null while they do) and roles, each role this network takes packets for over it, whether a port names the link or it joined while the door named the role; next is the link to go on after. Link answers one link's whole row.",
+                Query::Links {
+                    after: None,
+                    limit: Some(8),
+                },
+            ),
+            query(
                 "Home",
                 "This network's id, the digest of its genesis block.",
                 Query::Home,

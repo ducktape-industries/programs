@@ -1,6 +1,7 @@
 //! Searching a sealed folder: a field on an open sealed folder, asked at each submit of the
 //! company's node over the lane `files/search` for a company folder and of this device's own index
-//! for a shared one, and what either found as rows that open each entry.
+//! for a shared one, and what either found as rows that open each entry. A part of its own, held
+//! while this device sits for a reader.
 use files_contract::{Layout, SealedState};
 use files_sealed::asking::{
     self, Answer, Asking, Found as Page, HITS, LANE, PURPOSE, QUERY, Request,
@@ -17,21 +18,21 @@ use crate::sealing::{Device, Stands};
 use crate::state::{Route, name_of};
 use crate::{Cx, Files, words};
 
-#[derive(Default)]
 pub(crate) struct Searching {
-    pub(crate) field: TextField,
-    pub(crate) found: Option<Found>,
+    device: Device,
+    field: TextField,
+    found: Option<Found>,
 }
 
-pub(crate) struct Found {
-    pub(crate) folder: String,
-    pub(crate) asked: String,
-    pub(crate) hits: Option<Result<Searched, String>>,
+struct Found {
+    folder: String,
+    asked: String,
+    hits: Option<Result<Searched, String>>,
     out: Option<Task<()>>,
 }
 
 /// The hits found so far, and where the company's node goes on from.
-pub(crate) struct Searched {
+struct Searched {
     hits: Vec<Hit>,
     on_node: bool,
     next: Option<Vec<String>>,
@@ -116,11 +117,10 @@ async fn asked_node(
 
 async fn search(
     host: Host,
-    device: Option<Device>,
+    device: Device,
     folder: String,
     (asked, after): (String, Option<Vec<String>>),
 ) -> Result<Searched, Error> {
-    let device = device.ok_or_else(|| Error::new("wrong_state", words::SEALED_SET_UP))?;
     let sealed = Protection::at(&host, Some(device.me), &folder, &folder)
         .await?
         .filter(|seal| seal.folder() == folder)
@@ -147,15 +147,23 @@ async fn search(
     })
 }
 
-impl Files {
-    pub(crate) fn search_sealed(&mut self, folder: String, cx: &mut Context<Self>) {
-        let asked = self.searching.field.text();
+impl Searching {
+    pub(crate) fn on(device: Device) -> Self {
+        Self {
+            device,
+            field: TextField::default(),
+            found: None,
+        }
+    }
+
+    fn ask(&mut self, folder: String, cx: &mut Context<Self>) {
+        let asked = self.field.text();
         if asked.trim().is_empty() {
-            self.searching.found = None;
+            self.found = None;
             cx.notify();
             return;
         }
-        self.searching.found = Some(Found {
+        self.found = Some(Found {
             folder,
             asked,
             hits: None,
@@ -164,32 +172,32 @@ impl Files {
         self.look_for(None, cx);
     }
 
-    pub(crate) fn more_found(&mut self, cx: &mut Context<Self>) {
-        let Some(found) = &self.searching.found else {
+    fn more(&mut self, cx: &mut Context<Self>) {
+        let Some(found) = &self.found else {
             return;
         };
         let Some(Ok(searched)) = &found.hits else {
             return;
         };
-        let goes_on = found.out.is_none() && searched.next.is_some();
+        let after = searched.next.clone();
+        let goes_on = found.out.is_none() && after.is_some();
         if goes_on {
-            self.look_for(searched.next.clone(), cx);
+            self.look_for(after, cx);
         }
     }
 
     fn look_for(&mut self, after: Option<Vec<String>>, cx: &mut Context<Self>) {
-        let device = self.device();
-        let Some(found) = &mut self.searching.found else {
+        let Some(found) = &mut self.found else {
             return;
         };
         let from = (found.asked.clone(), after);
-        let work = search(cx.host(), device, found.folder.clone(), from);
+        let work = search(cx.host(), self.device.clone(), found.folder.clone(), from);
         found.out = Some(cx.land(work, Self::searched));
         cx.notify();
     }
 
     fn searched(&mut self, answer: Result<Searched, Error>, cx: &mut Context<Self>) {
-        let Some(found) = &mut self.searching.found else {
+        let Some(found) = &mut self.found else {
             return;
         };
         found.out = None;
@@ -222,19 +230,22 @@ pub(crate) fn field(
     if seal.stands != Stands::Open {
         return None;
     }
-    let folder = seal.folder.clone();
-    let submit =
-        cx.listener(move |view: &mut Files, _: &(), _, cx| view.search_sealed(folder.clone(), cx));
+    let shown = view.searching.as_ref()?;
+    let (pressed, folder) = (shown.clone(), seal.folder.clone());
+    let submit = cx.listener(move |_: &mut Files, _: &(), _, cx| {
+        pressed.update(cx, |searching, cx| searching.ask(folder.clone(), cx));
+    });
+    let searching = shown.get();
     let input = Input::new(
         "files/sealed/search",
-        &view.searching.field,
+        &searching.field,
         words::SEARCH_SEALED,
     )
     .w_full()
     .on_submit(submit);
-    let found = (view.searching.found.as_ref())
+    let found = (searching.found.as_ref())
         .filter(|found| found.folder == seal.folder)
-        .map(|found| found_rows(found, cx, ladder, theme));
+        .map(|found| found_rows(shown, found, cx, ladder, theme));
     Some(
         div()
             .px_5()
@@ -256,7 +267,13 @@ fn said(id: &'static str, sentence: String, theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-fn found_rows(found: &Found, cx: Cx, ladder: &Ladder, theme: &Theme) -> AnyElement {
+fn found_rows(
+    searching: &Entity<Searching>,
+    found: &Found,
+    cx: Cx,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
     let searched = match &found.hits {
         None => {
             return design::waiting("files/found/state", words::SEARCHING, theme)
@@ -282,7 +299,10 @@ fn found_rows(found: &Found, cx: Cx, ladder: &Ladder, theme: &Theme) -> AnyEleme
     let refusal = searched.refused.clone();
     let refusal = refusal.map(|why| said("files/found/refused", why, theme));
     let more = searched.next.is_some().then(|| {
-        let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.more_found(cx));
+        let pressed = searching.clone();
+        let press = cx.listener(move |_: &mut Files, _: &ClickEvent, _, cx| {
+            pressed.update(cx, Searching::more);
+        });
         design::button("files-found-more", words::MORE, ladder, theme, press)
             .kind(design::Kind::Quiet)
     });

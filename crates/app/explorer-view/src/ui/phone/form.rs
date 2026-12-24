@@ -1,7 +1,7 @@
 //! Expo `src/network/explorer/programs.tsx` `FormSheet` (mobile dev
 //! 266633c): the open form as a sheet over the Programs page or a program's
 //! page. Its title, the fields its edit reads, its notes, why it builds
-//! nothing, Close and Schedule or Propose. Reads the form (`acting.form`),
+//! nothing, Close and Schedule or Propose. Reads the form (`form`),
 //! the programs role and the tip; writes the fields, the
 //! program or view choice (`add_view`), the send (`submit_form`) and Close
 //! (`close_form`).
@@ -15,9 +15,9 @@ use crate::{Cx, Explorer};
 use super::Look;
 
 pub(super) fn sheet(view: &Explorer, cx: Cx, k: &Look) -> Option<AnyElement> {
-    let form = view.acting.form.as_ref()?;
+    let form = view.form.as_ref()?.get();
     let network = view.network.ready()?;
-    let tip = view.status.ready().map_or(0, |status| status.height);
+    let tip = view.tip();
     let notes = form.notes(network, tip).into_iter().map(|note| {
         div()
             .text_type(k.ladder.secondary)
@@ -37,10 +37,10 @@ pub(super) fn sheet(view: &Explorer, cx: Cx, k: &Look) -> Option<AnyElement> {
         .flex_col()
         .gap(space::LG)
         .p(design::SHEET_INSET)
-        .children(fields(form, cx, k))
+        .children(fields(&form, cx, k))
         .children(notes)
         .children(problem)
-        .child(buttons(view, form, cx, k));
+        .child(buttons(view, &form, cx, k));
     Some(
         design::sheet("explorer-form-sheet", form.title(), &k.ladder, &k.theme)
             .on_dismiss(dismiss)
@@ -128,6 +128,6 @@ fn buttons(view: &Explorer, form: &Form, cx: Cx, k: &Look) -> Div {
             send,
         )
         .kind(design::Kind::Primary)
-        .busy(view.acting.busy),
+        .busy(view.is_changing()),
     )
 }

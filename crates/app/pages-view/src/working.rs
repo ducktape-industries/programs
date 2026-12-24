@@ -18,7 +18,7 @@ impl Pages {
     pub(crate) fn read_working(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
             self,
-            |view| &mut view.working,
+            |view| &mut view.open_page.working,
             |view, reading| working_in(reading.host(), view.working_resource()),
             Self::read_working,
             Self::follow_turns,
@@ -26,27 +26,37 @@ impl Pages {
     }
 
     pub(crate) fn follow_turns(&mut self, cx: &mut Context<Self>) {
-        let working: Vec<u64> = (self.working.ready().into_iter().flatten())
+        let working: Vec<u64> = (self.open_page.working.ready().into_iter().flatten())
             .map(|work| work.conversation)
             .collect();
-        working_view::follow(self, |view| &mut view.turns, Self::doings, working, cx);
+        working_view::follow(
+            self,
+            |view| &mut view.open_page.turns,
+            Self::doings,
+            working,
+            cx,
+        );
     }
 
     fn doings(&self) -> Vec<Doing> {
-        (self.working.ready().into_iter().flatten())
-            .map(|work| Doing::of(&work.state, self.turns.of(work.conversation)))
+        (self.open_page.working.ready().into_iter().flatten())
+            .map(|work| Doing::of(&work.state, self.open_page.turns.of(work.conversation)))
             .collect()
     }
 
     pub(crate) fn working_marks(&self, cx: &App) -> BTreeMap<BlockId, Vec<Shown>> {
-        let works = self.working.ready().map_or(&[][..], Vec::as_slice);
+        let works = self
+            .open_page
+            .working
+            .ready()
+            .map_or(&[][..], Vec::as_slice);
         let mut marks: BTreeMap<BlockId, Vec<Shown>> = BTreeMap::new();
         for work in works {
             let Some(block) = block_at(&work.place) else {
                 continue;
             };
             let name = self.name_of(work.agent);
-            let shown = Shown::of(work, &self.turns, name, cx);
+            let shown = Shown::of(work, &self.open_page.turns, name, cx);
             marks.entry(block).or_default().push(shown);
         }
         marks

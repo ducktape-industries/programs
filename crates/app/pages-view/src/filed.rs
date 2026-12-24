@@ -4,8 +4,7 @@ use std::collections::BTreeSet;
 
 use hierarchy_contract::{Child, Filing, Parent, Spot};
 use pages_contract::PageId;
-use view::design;
-use view::methods::Submitted;
+use view::host::Ended;
 use view::prelude::*;
 
 use crate::places::{LevelAt, Listed};
@@ -161,17 +160,14 @@ impl Pages {
 
     fn send_filing(&mut self, op: hierarchy_contract::Op, moved: Moved, cx: Cx) {
         let host = cx.host();
-        let sent = async move { host.ask::<Submit<hierarchy_contract::Contract>>(op).await };
-        cx.land(sent, move |view, sent, cx| {
-            let note = match sent {
-                Ok(Submitted::Applied { .. }) => None,
-                Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
-                    Some(design::sentence(&refusal))
-                }
-                Ok(Submitted::InDoubt { .. }) => Some(words::MOVE_IN_DOUBT.into()),
-            };
-            view.move_answered(&moved, note.is_none(), cx);
-            view.note = note.or(view.note.take());
+        let sent = async move {
+            let answer = host.ask::<Submit<hierarchy_contract::Contract>>(op).await;
+            host.ended(hierarchy_contract::PROGRAM, answer).await
+        };
+        cx.hear(sent, move |view, ended, cx| {
+            let is_moved = matches!(ended, Ended::Applied(_));
+            view.move_answered(&moved, is_moved, cx);
+            view.note = words::not_done(&ended).or(view.note.take());
             cx.notify();
         })
         .detach();

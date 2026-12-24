@@ -29,7 +29,7 @@ pub(crate) fn render(
         .flex_col()
         .flex_1()
         .min_h(px(0.))
-        .child(pending(forge, "changes", theme));
+        .child(pending(forge, &forge.changes_scope(), theme));
     if let Some(form) = forge.change_form() {
         column = column.child(crate::ui::changes::form(form, forge, cx, theme, &ladder));
     }
@@ -104,11 +104,11 @@ pub(crate) fn render(
         rows + usize::from(forbidden.is_some()),
         None,
         Some(&forge.refs_scroll),
-        cx.processor(move |forge: &mut Forge, range: Range<usize>, _, cx| {
-            let Some(listed) = forge.refs.get_mut(&query) else {
+        cx.processor(move |forge: &mut Forge, range: Range<usize>, _, _| {
+            let Some(listed) = forge.refs.get(&query) else {
                 return Vec::new();
             };
-            listed.show(range.start..range.end.min(rows), cx);
+            listed.show(range.start..range.end.min(rows));
             let row = |index: usize| match listed.rows().get(index) {
                 Some(info) => ref_row(info, index, &marks, &items, &start, &theme, &ladder),
                 None if index < rows => reading_on("forge-refs-more", words::READING_REFS, &theme),

@@ -284,6 +284,34 @@ fn a_conversation_hides_where_each_entry_is_and_a_long_press_opens_its_facts() {
 }
 
 #[test]
+fn the_usage_page_asks_as_it_opens_and_not_again_until_a_turn() {
+    let (mut cx, _) = phone(Net::default(), EDDY);
+    let asked = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Query<harness::Harness>>();
+        let of_context = |query: &&harness::Query| matches!(query, harness::Query::Context { .. });
+        let of_frames =
+            |query: &&harness::Query| matches!(query, harness::Query::FramesFrom { .. });
+        (
+            asked.iter().filter(of_context).count(),
+            asked.iter().filter(of_frames).count(),
+        )
+    };
+    tap(
+        &mut cx,
+        &["agent-12", "agent-tab-conversations", "thread-7"],
+    );
+    for each_is_asked in [1, 0] {
+        tap(&mut cx, &["thread-actions"]);
+        let (contexts, frames) = asked(&cx);
+        tap(&mut cx, &["thread-sheet-usage"]);
+        let of_its_page = (contexts + each_is_asked, frames + each_is_asked);
+        assert_eq!(asked(&cx), of_its_page);
+        cx.simulate_back();
+        cx.run_until_parked();
+    }
+}
+
+#[test]
 fn the_conversation_sheet_copies_its_link_opens_its_usage_and_closes_on_a_second_press() {
     let (mut cx, _) = phone(Net::default(), EDDY);
     cx.host()

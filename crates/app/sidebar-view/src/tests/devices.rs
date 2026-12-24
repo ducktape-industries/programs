@@ -157,7 +157,7 @@ impl Device {
         let tidy: crate::tidy::Answer = serde_json::from_str(&answer).unwrap();
         let sent = vec![open_key("chat", room)];
         self.cx.update(&self.sidebar, |view, _, cx| {
-            let writes = view.rows.tidied(&sent, &tidy);
+            let writes = view.desk.rows.tidied(&sent, &tidy);
             view.write(writes, cx);
             cx.notify();
         });
@@ -174,19 +174,19 @@ impl Device {
 
     fn folded(&mut self) -> Vec<String> {
         (self.cx).update(&self.sidebar, |view, _, _| {
-            view.rows.folded_groups.iter().cloned().collect()
+            view.desk.rows.folded_groups.iter().cloned().collect()
         })
     }
 
     fn marks(&mut self, room: &str) -> (bool, Option<String>) {
         (self.cx).update(&self.sidebar, |view, _, _| {
-            let row = &view.rows.open[&open_key("chat", room)];
+            let row = &view.desk.rows.open[&open_key("chat", room)];
             (row.favourite, row.group.clone())
         })
     }
 
     fn desk(&mut self) -> Vec<String> {
-        (self.cx).update(&self.sidebar, |view, _, _| shown_items(&view.rows))
+        (self.cx).update(&self.sidebar, |view, _, _| shown_items(&view.desk.rows))
     }
 }
 

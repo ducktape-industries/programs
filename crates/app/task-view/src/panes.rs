@@ -29,20 +29,30 @@ pub(crate) struct Panes {
     opened: bool,
 }
 
+impl Default for Panes {
+    fn default() -> Self {
+        Self::wanting(0., 0., false)
+    }
+}
+
 impl Panes {
     pub(crate) fn of(view: &Tasks) -> Self {
+        Self::wanting(view.list_w, view.sessions_w, view.opened.is_some())
+    }
+
+    fn wanting(list_w: f32, sessions_w: f32, opened: bool) -> Self {
         let list = SidePane::before(SIDE, TASK);
         let sessions = SidePane::after(SIDE, TASK - LINE);
         Self {
-            list: match view.list_w > 0. {
-                true => list.wants(view.list_w),
+            list: match list_w > 0. {
+                true => list.wants(list_w),
                 false => list.wants_share(LIST_SHARE),
             },
-            sessions: match view.sessions_w > 0. {
-                true => sessions.wants(view.sessions_w),
+            sessions: match sessions_w > 0. {
+                true => sessions.wants(sessions_w),
                 false => sessions,
             },
-            opened: view.opened.is_some(),
+            opened,
         }
     }
 

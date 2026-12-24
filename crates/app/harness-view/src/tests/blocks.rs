@@ -429,3 +429,46 @@ fn the_stats_are_sent_the_sum_of_the_agent_that_spent_alone() {
     let (sent, asked) = block(&mut cx);
     assert!(sent.is_empty() && asked.is_empty(), "{sent:?} {asked:?}");
 }
+
+#[test]
+fn a_model_that_refuses_an_empty_list_is_left_until_a_reader_asks_again() {
+    let mut net = Net::default();
+    net.setups.clear();
+    let (mut cx, _) = seated_in(TestAppContext::new(), net, EDDY, |cx| {
+        cx.host().handle::<Query<model::Model>>(|_| {
+            Err(Error::new("unavailable", "the node is catching up"))
+        });
+        cx.open::<Agents>();
+    });
+    let asked = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Query<model::Model>>();
+        let of_accounts = |query: &&model::Query| matches!(query, model::Query::Accounts { .. });
+        asked.iter().filter(of_accounts).count()
+    };
+    let refused = asked(&cx);
+    block(&mut cx);
+    assert_eq!(asked(&cx), refused);
+    cx.simulate_click("agents-retry");
+    cx.run_until_parked();
+    assert!(asked(&cx) > refused);
+}
+
+#[test]
+fn more_conversations_that_are_refused_say_so_and_are_asked_for_again() {
+    let mut net = Net::default();
+    let opened = (100..160).map(|id| thread(id, SCOUT, EDDY, "chat/general"));
+    net.threads.extend(opened);
+    let (mut cx, shared) = page_of_scout(net, "conversations");
+    let numbers = |query: &harness::Query| matches!(query, harness::Query::SessionNumbers { .. });
+    shared.borrow_mut().refuses = Some(numbers);
+    cx.simulate_click("agent-sessions-more");
+    cx.run_until_parked();
+    let unread = "agent-sessions-unread-refused";
+    assert!(cx.find(unread).is_some(), "{:?}", cx.texts());
+    assert_eq!(listed_now(&cx), (140..160).rev().collect::<Vec<u64>>());
+    shared.borrow_mut().refuses = None;
+    cx.simulate_click("agent-sessions-more");
+    cx.run_until_parked();
+    assert!(cx.find(unread).is_none(), "{:?}", cx.texts());
+    assert_eq!(listed_now(&cx), (120..160).rev().collect::<Vec<u64>>());
+}

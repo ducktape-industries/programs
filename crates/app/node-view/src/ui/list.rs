@@ -1,22 +1,35 @@
 //! The list beside the pane (on a phone, the root page): the network, then every validator and
-//! resident, each a row that picks it, with its state, where it is reached and how it signs.
+//! resident, each a row that picks it, with its state, where it is reached and how it signs. A block
+//! draws again the rows whose words it moved.
 use view::Stateful;
 use view::design::{Ladder, Tone};
 use view::prelude::*;
 use view::{Div, Toggled};
 
-use super::{network, parts, peer};
+use super::{network, parts};
 use crate::queries::Node;
 use crate::row::Status;
+use crate::storage::Observed;
+use crate::tip::Tip;
 use crate::words::{self, EpochPlace};
 use crate::{Nodes, Pick, Unheard};
 
-pub(super) fn render(
-    view: &Nodes,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Nodes>,
-) -> Stateful<Div> {
+pub(super) fn render(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
+    let (ladder, theme) = (*ladder, *theme);
+    cx.part("nodes-list", move |view, _, cx| {
+        let pane = drawn(view, &ladder, &theme, cx);
+        match ladder.touch {
+            true => pane,
+            false => pane
+                .w(design::rem(300.))
+                .flex_none()
+                .border_r_1()
+                .border_color(theme.border),
+        }
+    })
+}
+
+fn drawn(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Stateful<Div> {
     let mut pane = div()
         .id("nodes-list")
         .flex()
@@ -38,8 +51,9 @@ pub(super) fn render(
 }
 
 fn summary(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
-    let status = view.status.ready()?;
-    let (time, _) = network::block_time(view, status);
+    let tip = view.tip();
+    let status = tip.status.ready()?;
+    let (time, _) = network::block_time(&view.history(), status);
     let mut cells = vec![
         design::figure(
             "nodes-summary-height",
@@ -157,11 +171,11 @@ fn network_row(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> AnyElement {
-    let status = match &view.status {
+    let tip = view.tip();
+    let status = match &*tip.status {
         Loadable::Ready(status) | Loadable::Reloading(status, _) => status,
         Loadable::Failed(refusal) => {
-            let retry =
-                cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.retry_status(cx));
+            let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.retry(cx));
             return design::refused(
                 "nodes-status",
                 design::sentence(refusal),
@@ -178,7 +192,7 @@ fn network_row(
                 .into_any_element();
         }
     };
-    let answering = view.answering();
+    let answering = tip.answering();
     let tone = if answering { Tone::Good } else { Tone::Danger };
     let mut caption = vec![
         format!("block {}", design::grouped(status.height)),
@@ -215,7 +229,7 @@ fn network_row(
         theme,
         cx,
     );
-    if let Some(silent) = (!answering).then(|| words::live_updates(view)) {
+    if let Some(silent) = (!answering).then(|| words::live_updates(tip.silent.as_ref())) {
         shown = shown.child(design::row_caption(silent, ladder, theme));
     }
     shown.into_any_element()
@@ -228,7 +242,7 @@ fn members(
     cx: &mut Context<Nodes>,
 ) -> Vec<AnyElement> {
     let nodes = match &*view.nodes {
-        Loadable::Ready(nodes) | Loadable::Reloading(nodes, _) => nodes.clone(),
+        Loadable::Ready(nodes) | Loadable::Reloading(nodes, _) => nodes,
         Loadable::Failed(refusal) => {
             let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.read(cx));
             return vec![
@@ -258,6 +272,7 @@ fn members(
             .into_any_element(),
         ];
     }
+    let tip = view.tip();
     let mut shown = Vec::new();
     for (validator, id, title) in [
         (true, "nodes-validators", words::VALIDATORS),
@@ -273,7 +288,7 @@ fn members(
                 .child(design::grouped(group.len() as u64))
                 .into_any_element(),
         );
-        let unheard = view.unheard().filter(|_| validator);
+        let unheard = tip.unheard().filter(|_| validator);
         if let Some(why) = unheard {
             let id = match why {
                 Unheard::NotVoting => "nodes-no-votes",
@@ -288,86 +303,118 @@ fn members(
             );
         }
         for (index, node) in group {
-            shown.push(member_row(view, index, node, ladder, theme, cx).into_any_element());
+            let member = Member::of(view, &tip, index, node, ladder);
+            shown.push(member.row(ladder, theme, cx).into_any_element());
         }
     }
     shown
 }
 
-fn member_row(
-    view: &Nodes,
+#[derive(Clone, PartialEq)]
+struct Member {
     index: usize,
-    node: &Node,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Nodes>,
-) -> Stateful<Div> {
-    let this = view.is_this(node);
-    let cells = view.cells(node);
-    let status_id = ElementId::named_usize("nodes-status-word", index);
-    let status = match node.validator {
-        true => design::status(
-            status_id,
-            cells.status.word(),
-            parts::tone(&cells.status, view.answering()),
-            theme,
-        ),
-        false => design::status(status_id, words::DOESNT_PROPOSE, Tone::Quiet, theme),
-    };
-    let mut caption = Vec::new();
-    if this {
-        caption.push(words::THIS_NODE.to_owned());
-    }
-    caption.push(node.shown_address().to_owned());
-    match (&cells.status, cells.signed) {
-        (Status::Quiet { since: Some(since) }, _) => {
-            caption.push(format!("last signed {}", design::grouped(*since)))
-        }
-        (_, Some(signed)) => caption.push(format!("signed {}", design::grouped(signed))),
-        _ => {}
-    }
-    if let Some(path) = peer::path(view, &node.key).filter(|_| !this) {
-        caption.push(path);
-    }
-    let operator = view.operator(node).map(|operator| {
-        design::row_caption(operator, ladder, theme)
-            .id(ElementId::Name(format!("nodes-operator-{index}").into()))
-            .into_any_element()
-    });
-    let meter = this.then(|| storage_meter(view, ladder, theme)).flatten();
-    let under = operator.into_iter().chain(meter).collect();
-    let short = design::short_hex(&abi::hex(&node.key));
-    let pick = Pick::Member(node.key.clone());
-    row(
-        format!("nodes-row-{index}"),
-        "server",
-        design::row_title(short.clone(), ladder, theme)
-            .font_family(design::fonts::FAMILY_MONO)
-            .into_any_element(),
-        status.into_any_element(),
-        caption.join(" · "),
-        under,
-        picked(view, ladder, &pick),
-        pick,
-        format!("Show {short}"),
-        ladder,
-        theme,
-        cx,
-    )
+    key: Vec<u8>,
+    status: String,
+    tone: Tone,
+    caption: String,
+    operator: Option<String>,
+    disk_percent: Option<u8>,
+    picked: Option<bool>,
 }
 
-fn storage_meter(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
-    let disk = view.storage.latest.ready()?.disk.as_ref()?;
-    let used = disk.total_bytes.saturating_sub(disk.free_bytes);
-    let share = parts::share(used, disk.total_bytes);
-    Some(meter(design::meter(
+impl Member {
+    fn of(view: &Nodes, tip: &Tip, index: usize, node: &Node, ladder: &Ladder) -> Member {
+        let this = tip.is_this(node);
+        let cells = tip.cells(node);
+        let (status, tone) = match node.validator {
+            true => (
+                cells.status.word(),
+                parts::tone(&cells.status, tip.answering()),
+            ),
+            false => (words::DOESNT_PROPOSE.to_owned(), Tone::Quiet),
+        };
+        let mut caption = Vec::new();
+        if this {
+            caption.push(words::THIS_NODE.to_owned());
+        }
+        caption.push(node.shown_address().to_owned());
+        match (&cells.status, cells.signed) {
+            (Status::Quiet { since: Some(since) }, _) => {
+                caption.push(format!("last signed {}", design::grouped(*since)))
+            }
+            (_, Some(signed)) => caption.push(format!("signed {}", design::grouped(signed))),
+            _ => {}
+        }
+        if let Some(path) = view.peers().path(&node.key).filter(|_| !this) {
+            caption.push(path);
+        }
+        let disk_percent = this.then(|| {
+            let storage = view.storage();
+            storage.observed.ready().and_then(Observed::percent_in_use)
+        });
+        Member {
+            index,
+            key: node.key.clone(),
+            status,
+            tone,
+            caption: caption.join(" · "),
+            operator: view.operator(node),
+            disk_percent: disk_percent.flatten(),
+            picked: picked(view, ladder, &Pick::Member(node.key.clone())),
+        }
+    }
+
+    fn row(self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
+        let (ladder, theme) = (*ladder, *theme);
+        let id = format!("nodes-row-{}", self.index);
+        cx.memo(id, self.clone(), move |_, _, cx| {
+            self.drawn(&ladder, &theme, cx)
+        })
+    }
+
+    fn drawn(self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Stateful<Div> {
+        let index = self.index;
+        let status = design::status(
+            ElementId::named_usize("nodes-status-word", index),
+            self.status,
+            self.tone,
+            theme,
+        );
+        let operator = self.operator.map(|operator| {
+            design::row_caption(operator, ladder, theme)
+                .id(ElementId::Name(format!("nodes-operator-{index}").into()))
+                .into_any_element()
+        });
+        let disk = (self.disk_percent).map(|percent| storage_meter(percent, ladder, theme));
+        let short = design::short_hex(&abi::hex(&self.key));
+        row(
+            format!("nodes-row-{index}"),
+            "server",
+            design::row_title(short.clone(), ladder, theme)
+                .font_family(design::fonts::FAMILY_MONO)
+                .into_any_element(),
+            status.into_any_element(),
+            self.caption,
+            operator.into_iter().chain(disk).collect(),
+            self.picked,
+            Pick::Member(self.key),
+            format!("Show {short}"),
+            ladder,
+            theme,
+            cx,
+        )
+    }
+}
+
+fn storage_meter(percent: u8, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    meter(design::meter(
         "nodes-row-storage",
         words::STORAGE,
-        format!("{:.0}%", share * 100.),
-        share,
+        format!("{percent}%"),
+        f32::from(percent) / 100.,
         ladder,
         theme,
-    )))
+    ))
 }
 
 fn meter(meter: design::Meter) -> AnyElement {

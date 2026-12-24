@@ -238,10 +238,10 @@ titles, endings and items) is read through those renames before Desk keys a row
 by it or asks a notifier about it. A row stored under a former id folds as rows fold by item, at
 every point Desk folds: into the same item's row under the current id, which keeps its title,
 takes the earlier place of the two with that row's rank, and is starred if either was; where there
-was none the folded row moves there with its place and rank. Desk marks the renames unheard each
-time it asks for them, and until the answer lands it reads no notices, so no notice raises a row
-under a former id. A refused read leaves them unheard, logged, until the next block of programs
-or a reopened node link (`program.changes`) asks again. Openings and stars still land meanwhile,
+was none the folded row moves there with its place and rank. Until a network's renames are first
+heard Desk reads no notices, so no notice raises a row under a former id. A refused read is logged
+and leaves what was heard before, until the next block of programs or a reopened node link
+(`program.changes`) asks again. Openings and stars still land meanwhile,
 each under the id Desk can read then, and fold once the renames are heard.
 
 Desk's rows follow the reader across the account's approved devices. Each row is four fields
@@ -269,7 +269,8 @@ one that is says nothing: it asks for another device to be opened once while it 
 says the Desk is coming while it is read for the first time, and where the last pass was refused it
 says it may be behind, with a press to try again (files-sealed's `Shared::abreast`). A phone that
 waits for its Desk draws no empty Desk under that line. A Desk that started again says so in the same
-place, until the person puts it away.
+place, until the person puts it away. Neither is said before the seated reader's own Desk is read, so
+nothing said of one reader's devices is shown to the next.
 
 A row's dot is the centre's: it shows while `slot.unread` names the row's item.
 
@@ -397,8 +398,8 @@ picker the view shows one of two ways, picked there and kept in the store (a vie
 the Linear way this view once had reads as Workspace). An item line of either opens its menu by a right press or the
 Menu key: Put on Desk while Desk holds no row of it, Add to Workspace while the hierarchy holds it
 Ungrouped (filed last at the top, and Workspace shows), and Star or Unstar. A room's name, a
-page's or a task's is its program's own, renamed in that item's view; a filing the hierarchy
-refuses shows as one line at the top until it is pressed:
+page's or a task's is its program's own, renamed in that item's view. What the hierarchy refuses
+shows as one line at the top:
 
 - Workspace (the default): the hierarchy's top level as everyone sees it, its folders (folding
   heads) and entries in the one order the hierarchy keeps; pressing a head unfolds that folder's level one step in, in place,
@@ -432,7 +433,8 @@ refuses shows as one line at the top until it is pressed:
   New for each creatable, made and filed there, then Rename, Describe and Delete; a new or renamed
   folder is named in place, and Escape there drops the name. Any account of this network writes the Workspace; an account of a
   linked network is refused by the hierarchy. What the hierarchy refuses (a filing, a move, a
-  folder op) shows as one line at the Workspace's top until it is pressed or the next op is sent.
+  folder op) shows as one line at the Workspace's top until it is pressed or the next op is sent;
+  where several were refused, each is said in turn, and one op going through takes back none.
 - Resources: every program `slot.rail` names in its order (the programs of one group, their view's
   `GROUP`, under one folder; a group named `Settings` is left to the app's Settings), the one door
   to each program's view. A program `slot.doorless` names is left out: its view has no door of its
@@ -479,14 +481,43 @@ its program answers for the row's link (`link_preview`, read by the view SDK's `
 its caption and its words or lines. It follows the row the pointer moves to at once, letting the
 read before go, and closes when the pointer leaves the sidebar or a row is opened.
 
-The rows are the account's, on each network its own. `crates/app/sidebar-view/src/model.rs` holds them as one state machine:
-what the store holds, what each opening, retitle, notice the person was told and placing adds, which section each row
-is in, and the lines they show as. `crates/app/sidebar-view/src/workspace.rs` reads the
-Workspace (each unfolded level, the reader's direct rooms, each unfolded program's Ungrouped, which entries hold something), decides where a held line or folder lands, and
-sends its ops; it keeps nothing of the hierarchy but what it last read.
-`crates/app/sidebar-view/src/resources.rs` draws Resources from what the view hands it and holds
-nothing. `slot.windows` says which row is in front and which copy files notices: the copy in the focused
+`slot.windows` says which row is in front and which copy files notices: the copy in the focused
 window, else, while no window of this network is focused, the copy in its lowest-numbered window.
+
+### Who holds what
+
+In `crates/app/sidebar-view/src`, what the host, the network or the person does only changes what
+the sidebar holds. `lib.rs`'s `settle` then runs before the draw and asks for what follows from it:
+the lists and levels shown, their titles, the trails, the notices, and what the host is handed. Each
+of its passes asks nothing when nothing it reads moved, and the draw only reads.
+
+- `slot.rs`: what the app's slot told last. It stays when another account is seated.
+- `desk.rs`: Desk's rows, the openings that wait for them, and the row previewed. `model.rs` is the
+  rows' own state machine: what each opening, retitle, notice and placing adds, which section each
+  row is in, and the lines they show as. `sharing.rs` keeps them in the account's shared settings,
+  with each group's fold and the point in the notices. It opens those only once this device's store
+  is read, so the rows kept here are offered before the account's are taken in, and nothing writes
+  Desk before both are read. `groups.rs` answers what naming a group, taking it apart, moving it
+  whole or putting a row in it writes.
+- `notices.rs`: the page of notices being read, being filed, and how far this device showed them.
+- `workspace.rs`: each level read of the hierarchy, the lines let go and not yet read there, the
+  acts out and what was refused. `trails.rs` holds where each item sits.
+- `lists.rs`: each program's list followed in Resources. `resources.rs` draws their lines and holds
+  nothing.
+- `titles.rs`: the titles and the endings asked of each program, and the icons.
+- `menu.rs`: what is over the lines, a menu or a name being written. `carried.rs` is what the
+  pointer holds, `picks.rs` the row picked and what a press or a key does to it.
+- `read.rs`: each item pressed until what it holds is read. `involved.rs`: where each place was read.
+- `choices.rs`: settles what the app says the person chose (`slot.choices`, held in `slot.rs`) with
+  the account's settings, as either is told and only once the seated reader's Desk is read. None of
+  it is drawn, so it asks for no draw.
+- `tidy.rs`, `now.rs`, `acts.rs`, `phone.rs` and `shape.rs`: each its own section here.
+
+When another account is seated, or this one on another network, the sidebar begins again from
+nothing: `begin_again` names what stays, so what one reader read, asked or was refused never reaches
+the next. An opening told before any key was seated is the first key's, and so is what a program told
+by then of the item an address belongs to. While no account is told the rows are read again, and a
+name being typed and what is on its way or refused in Workspace wait for the account they are of.
 
 ### On a phone
 

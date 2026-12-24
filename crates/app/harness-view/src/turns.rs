@@ -3,14 +3,22 @@
 use harness_contract::{Body, Frame};
 use view::prelude::*;
 
-use crate::{Agents, Screen};
+use crate::talk::Talk;
 
 pub(crate) const FRAMES_READ: u64 = 200;
 
 #[derive(Default)]
 pub(crate) struct State {
-    pub newest: Reread<Vec<Frame>>,
-    asked: Option<(u64, u64)>,
+    pub(crate) newest: Reread<Vec<Frame>>,
+    asked: Option<u64>,
+}
+
+impl State {
+    pub(crate) fn forget_refused(&mut self) {
+        if self.newest.refused().or(self.newest.failed()).is_some() {
+            self.asked = None;
+        }
+    }
 }
 
 async fn newest(host: Host, thread: u64, frames: u64) -> Result<Vec<Frame>, Error> {
@@ -22,35 +30,28 @@ async fn newest(host: Host, thread: u64, frames: u64) -> Result<Vec<Frame>, Erro
     Ok(turns.collect())
 }
 
-impl Agents {
+impl Talk {
     pub(crate) fn follow_turns(&mut self, cx: &mut Context<Self>) {
-        if !matches!(self.screen, Screen::Usage(_)) {
+        if !self.beside.turns {
+            self.turns.forget_refused();
             return;
         }
-        let Some(Some(shown)) = self.transcript.ready() else {
-            return;
-        };
-        let row = &shown.thread;
-        let turn = (row.id, row.seen);
-        if self.turns.asked == Some(turn) {
-            return;
+        let turn = self.shown().map(|shown| shown.thread.seen);
+        let is_due = turn.is_some() && self.turns.asked != turn;
+        if is_due {
+            self.turns.asked = turn;
+            self.read_turns(cx);
         }
-        if self.turns.asked.map(|(thread, _)| thread) != Some(row.id) {
-            self.turns.newest = Reread::default();
-        }
-        self.turns.asked = Some(turn);
-        self.read_turns(cx);
     }
 
     fn read_turns(&mut self, cx: &mut Context<Self>) {
-        let Some(Some(shown)) = self.transcript.ready() else {
+        let Some(frames) = self.shown().map(|shown| shown.thread.frames) else {
             return;
         };
-        let (thread, frames) = (shown.thread.id, shown.thread.frames);
-        let host = cx.host();
+        let (host, thread) = (cx.host(), self.id);
         cx.reread(
             self,
-            |view| &mut view.turns.newest,
+            |talk| &mut talk.turns.newest,
             move |_, _| newest(host, thread, frames),
             Self::read_turns,
         );

@@ -118,7 +118,7 @@ fn a_picked_tag_the_meta_drops_goes_back_to_all() {
     cx.update(&view, |chat, _, cx| {
         chat.channels = Loadable::Ready(vec![general, channel("dm-7-8", "dm", 1)]).into();
         chat.settle_filter(cx);
-        chat.settle(crate::settle::Moved::CHANNELS, cx);
+        cx.notify();
     });
     cx.run_until_parked();
     assert!(view.read(|chat| chat.filtered().is_none()));

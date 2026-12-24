@@ -180,6 +180,29 @@ fn a_phone_that_joins_shows_the_desk_the_desktop_tidied_and_adds_nothing_of_its_
 }
 
 #[test]
+fn a_pass_draws_the_view_only_where_it_moved_what_the_view_reads() {
+    let net = network();
+    let mut laptop = a_desktop_with(&net, &[("desk/a", "one")]);
+    let drawn = laptop.cx.renders();
+    laptop.writes(
+        Write::Offer,
+        &[("desk/a", Some("kept by an earlier build"))],
+    );
+    laptop.turn();
+    assert_eq!(laptop.reads("desk/a"), some("one"));
+    assert_eq!(laptop.cx.renders(), drawn, "the pass moved nothing");
+
+    let mut phone = a_phone_beside(&net);
+    phone.follows();
+    settle(&net, &mut [&mut laptop, &mut phone]);
+    let drawn = laptop.cx.renders();
+    phone.sets(&[("desk/a", "two")]);
+    settle(&net, &mut [&mut phone, &mut laptop]);
+    assert_eq!(laptop.reads("desk/a"), some("two"));
+    assert!(laptop.cx.renders() > drawn, "the phone's value is drawn");
+}
+
+#[test]
 fn a_change_on_either_device_reaches_the_other_even_one_that_was_closed_meanwhile() {
     let net = network();
     let mut desktop = a_desktop_with(

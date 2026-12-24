@@ -128,7 +128,7 @@ pub(crate) fn sheet(
     let label = words::key_label(key.label.as_deref(), index);
     let (verb, said) = words::removal(key.removal, this);
     let form = view.remove_key.get(&key.key);
-    let busy = form.is_some_and(|form| form.busy);
+    let busy = form.is_some_and(|form| form.busy());
     let line = |id: &str, text: String, color: Hsla| {
         div()
             .id(format!("{SHEET}/{id}"))

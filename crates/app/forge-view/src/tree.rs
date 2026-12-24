@@ -156,7 +156,7 @@ impl Forge {
         let row = &rows[at];
         let open = self.nav.expanded.contains(&row.path);
         self.nav.cursor = Some(row.path.clone());
-        self.tree_walked = true;
+        self.on_page.tree_walked = true;
         match key {
             Key::Up => self.nav.cursor = Some(rows[at.saturating_sub(1)].path.clone()),
             Key::Down => self.nav.cursor = Some(rows[(at + 1).min(rows.len() - 1)].path.clone()),

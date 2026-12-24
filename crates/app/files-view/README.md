@@ -33,3 +33,25 @@ A new file or folder with a list of its own is one `op.bulk`: the commit, then t
 access role where a program fills it, the guard and its policy (`policies::with_its_list`). They
 land together or not at all. A network that runs no bulk yet (`view::bulk`) makes neither, and the
 form says so.
+
+## Parts, and what each may touch
+
+`Files` is the browser: its pages, the reader, and what is read for the page on top, which every
+other part is opened from and which the snapshot keeps. What a person does beside browsing is a part
+of its own, an entity that owns its state and what it asked, so no answer finds another's state:
+
+- **`Form`** (`write.rs`), one write being filled in and sent. It says how it ended (`Wrote`), to the
+  end though its sheet was closed or another form opened since.
+- **`Sealing`** and **`SealForm`** (`sealing.rs`), the presses on a seal and the sheet that seals a
+  folder (`Pressed`, `Sealed`).
+- **`Searching`** (`searching.rs`), a sealed folder's field and what it found.
+
+`Sealing` and `Searching` stand while this device sits for a reader, and another session starts with
+new ones. What one reader sent is told to nobody once another reads: a part carries whose it is
+(`view::Whose`), and a session that names no account is nobody else.
+
+A page opened through a path that has to be looked up first is the one `Opening` at a time: a page
+opened meanwhile ends it, and a session that changes looks it up again as its reader.
+
+A draw only reads. What follows from a change (the title, the place shown, whose policy the row
+names, the names links go by) is settled once by `Files::settle`, after the update that moved it.

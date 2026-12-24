@@ -197,7 +197,7 @@ fn plate(
         across,
         many: ((across / PITCH_LEAST) as usize).clamp(1, shape.bars),
     };
-    let listened = chat.listened(file);
+    let listened = chat.files().listened(file);
     let goes = matches!(listened, Some((false, _)));
     let glyph = design::swapped_icon(
         design::icon("play", shape.glyph),
@@ -211,7 +211,10 @@ fn plate(
     };
     let press = chat.can_listen(file).then(|| {
         let file = file.clone();
-        cx.listener(move |chat, _: &ClickEvent, _, cx| chat.listen(&file, cx))
+        cx.listener(move |chat, _: &ClickEvent, _, cx| {
+            chat.files_held()
+                .update(cx, |files, cx| files.listen(&file, cx))
+        })
     });
     let disc = design::disc_button(
         ElementId::Name(format!("{id}/listen").into()),
@@ -252,19 +255,20 @@ pub(crate) fn card(
     chat: &Conversation,
     id: String,
     file: &Attachment,
-    carried: Carried<'_>,
+    carried: Carried,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let voice = match carried {
+    let voice = match &carried {
         Carried::Known(voice) => Some(voice),
         Carried::Reading => None,
     };
     let margins = design::space::BLOCK * 2. + ladder.avatar.side + design::space::MD;
     let wide = up_to_the_widest(chat, margins, cx);
     let plate = plate(chat, &id, file, voice, wide, cx, (theme, ladder));
-    let Some(why) = chat.voice_refused(file) else {
+    let files = chat.files();
+    let Some(why) = files.sound_refused(file) else {
         return plate.into_any_element();
     };
     let why = div()
@@ -300,7 +304,7 @@ pub(crate) fn chips(
             let voice = chat.voice_in(file)?;
             Some((
                 file.id,
-                chip(chat, target, file, voice, cx, (theme, ladder)),
+                chip(chat, target, file, &voice, cx, (theme, ladder)),
             ))
         })
         .collect()
@@ -397,7 +401,10 @@ pub(crate) fn begins(
     Some(Box::new(cx.listener(
         move |chat, _: &ClickEvent, window, cx| {
             let key = target.key();
-            let written = chat.drafts.get(&key).is_some_and(Draft::is_written);
+            let written = chat
+                .drafts
+                .get(&key)
+                .is_some_and(|draft| draft.is_written());
             let sends = window.touch() && written;
             if sends || !window.touch() {
                 crate::composer::focus(window, &key);
@@ -459,7 +466,7 @@ fn said(
     (theme, ladder): (&Theme, &Ladder),
 ) -> Stateful<Div> {
     let discarded = key.to_owned();
-    let discard = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.unsay(&discarded, cx));
+    let discard = cx.listener(move |chat, _: &ClickEvent, _, _| chat.unsay(&discarded));
     let discard = design::icon_button(
         ElementId::Name(format!("{key}/unsay").into()),
         design::icon("x", ladder.icon),
@@ -501,7 +508,7 @@ fn said(
         .bg(theme.danger)
         .when(goes, |dot| dot.motion(design::pulses()));
     let kept = key.to_owned();
-    let keep = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.stop_saying(&kept, cx));
+    let keep = cx.listener(move |chat, _: &ClickEvent, _, _| chat.stop_saying(&kept));
     let keep = design::icon_button(
         ElementId::Name(format!("{key}/keep").into()),
         design::icon("square", ladder.icon),
@@ -573,8 +580,7 @@ fn refused(
 pub(crate) fn pieces(chat: &Conversation, cx: &mut Context<Conversation>) -> Vec<AnyElement> {
     let said = chat.voices.said;
     let microphone = chat.microphone_is_held().then(|| {
-        let level =
-            cx.listener(move |chat, level: &Level, _, cx| chat.voice_level(said, *level, cx));
+        let level = cx.listener(move |chat, level: &Level, _, _| chat.voice_level(said, *level));
         let told = cx
             .listener(move |chat, state: &MediaState, _, cx| chat.microphone_told(said, state, cx));
         microphone(ElementId::Name(format!("chat-voice-{said}").into()))
@@ -585,10 +591,13 @@ pub(crate) fn pieces(chat: &Conversation, cx: &mut Context<Conversation>) -> Vec
             .size_0()
             .into_any_element()
     });
-    let sound = chat.voices.listening.as_ref().map(|listening| {
+    let files = chat.files();
+    let sound = files.listening.as_ref().map(|listening| {
         let key = listening.key.clone();
-        let told =
-            cx.listener(move |chat, state: &MediaState, _, cx| chat.voice_told(&key, state, cx));
+        let told = cx.listener(move |chat, state: &MediaState, _, cx| {
+            chat.files_held()
+                .update(cx, |files, cx| files.voice_told(&key, state, cx))
+        });
         view::sound("chat-voice-heard", listening.file.clone())
             .paused(listening.paused)
             .on_state(told)

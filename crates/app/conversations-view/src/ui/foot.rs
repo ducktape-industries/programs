@@ -6,7 +6,6 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::linked::Unfinished;
-use crate::room::thread_of;
 use crate::{Conversation, words};
 
 pub(crate) fn foot(
@@ -16,13 +15,12 @@ pub(crate) fn foot(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let works = chat.unfinished(root, cx);
+    let works = chat.unfinished(root);
     let count = works.len();
     if count == 0 {
         return None;
     }
-    let thread = chat.room.as_ref()?.threads.get(&root)?;
-    let unfolded = thread.links.unfolded && count > 1;
+    let unfolded = chat.thread(root)?.links.unfolded && count > 1;
     let shown = if unfolded { count } else { 1 };
     let mut fold = (count > 1).then(|| fold(root, count, unfolded, cx, theme, ladder));
     let rows: Vec<Div> = (works.iter().take(shown).enumerate())
@@ -93,10 +91,11 @@ fn fold(
             words::UNFOLD_UNFINISHED,
         ),
     };
-    let toggle = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
-        let links = &mut thread_of(chat, root).links;
-        links.unfolded = !links.unfolded;
-        cx.notify();
+    let toggle = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, _| {
+        let threads = chat.room.as_ref().map(|room| &room.threads);
+        if let Some(mut thread) = threads.and_then(|threads| threads.get_mut(root)) {
+            thread.links.unfolded = !unfolded;
+        }
     });
     let fold = div()
         .id(format!("chat-thread-{root}-foot-fold"))

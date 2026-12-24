@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::prelude::*;
 
+use crate::Word;
+use crate::list::{List, Listing};
 use crate::read::{read_counts, status_page};
-use crate::{Listed, Row, Tasks, Word};
 
 pub(crate) const ORDER: [Word; 5] = [
     Word::Active,
@@ -38,41 +39,35 @@ impl Folded {
     }
 }
 
-impl Tasks {
+impl List {
     pub(crate) fn list_sections(&mut self, cx: &mut Context<Self>) {
-        let folded = self.folded.clone();
-        self.sections.retain(|(word, _)| !folded.has(*word));
+        let Self {
+            sections, folded, ..
+        } = self;
+        sections.retain(|(word, _)| !folded.has(*word));
         for word in ORDER {
-            let listed = self.sections.iter().any(|(held, _)| *held == word);
-            if folded.has(word) || listed {
+            if self.folded.has(word) || self.section(word).is_some() {
                 continue;
             }
-            let pages = Listed::new(
+            let pages = Paged::new(
                 move |reading, after| status_page(reading.host(), word, after),
-                move |view: &mut Tasks| view.section_pages(word),
+                move |list: &mut List| {
+                    let mut sections = list.sections.iter_mut();
+                    let found = sections.find(|(held, _)| *held == word);
+                    found.map(|(_, listing)| &mut listing.pages)
+                },
                 cx,
             );
-            self.sections.push((word, pages));
+            self.sections.push((word, Listing::new(pages)));
         }
-        self.reread_counts(cx);
     }
 
-    pub(crate) fn reread_sections(&mut self, cx: &mut Context<Self>) {
-        for (_, pages) in &mut self.sections {
-            pages.reread(cx);
-        }
-        if let Some(yours) = &mut self.yours {
-            yours.reread(cx);
-        }
-        self.reread_counts(cx);
-    }
-
-    pub(crate) fn reread_counts(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn count(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
-            |view| &mut view.counts,
+            |list| &mut list.counts,
             |_, reading| read_counts(reading.host()),
-            Self::reread_counts,
+            Self::count,
         );
     }
 
@@ -83,19 +78,15 @@ impl Tasks {
     }
 
     pub(crate) fn more_in(&mut self, word: Word, cx: &mut Context<Self>) {
-        if let Some(pages) = self.section_pages(word) {
-            pages.more(cx);
+        let mut sections = self.sections.iter_mut();
+        if let Some((_, listing)) = sections.find(|(held, _)| *held == word) {
+            listing.pages.more(cx);
         }
     }
 
-    fn section_pages(&mut self, word: Word) -> Option<&mut Paged<Row, Tasks>> {
-        let found = self.sections.iter_mut().find(|(held, _)| *held == word);
-        found.map(|(_, pages)| pages.pages_mut())
-    }
-
-    pub(crate) fn section(&self, word: Word) -> Option<&Listed<Row>> {
+    pub(crate) fn section(&self, word: Word) -> Option<&Listing> {
         let found = self.sections.iter().find(|(held, _)| *held == word);
-        found.map(|(_, pages)| pages)
+        found.map(|(_, listing)| listing)
     }
 
     pub(crate) fn count_of(&self, word: Word) -> Option<u64> {

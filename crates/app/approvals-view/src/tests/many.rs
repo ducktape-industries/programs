@@ -3,8 +3,8 @@
 use approvals::{Answered, Approval, Target};
 use view::host::Error;
 use view::methods::{
-    BulkStep, Bulked, Changes, Haptic, HostHaptic, HostSession, NamedSubmit, OpBulk, Submitted,
-    refusal,
+    BulkStep, Bulked, ChainHeads, ChainTx, Changes, Haptic, Head, HostHaptic, HostSession, Located,
+    NamedChanges, NamedSubmit, OpBulk, Outcome, Receipt, Submitted, Tx, refusal,
 };
 use view::testing::TestAppContext;
 use view::wire::Node;
@@ -401,15 +401,102 @@ fn one_that_ran_without_its_record_is_told_apart_and_never_run_again() {
     assert!(cx.has_text("3 approved"), "{:?}", cx.texts());
 }
 
+fn in_doubt(until: u64) -> Bulked {
+    let frame = [1; 32];
+    Bulked::InDoubt { frame, until }
+}
+
+fn applied() -> Located {
+    let receipt = Receipt {
+        program: approvals::PROGRAM.into(),
+        outcome: Outcome::Applied { output: Vec::new() },
+        events: Vec::new(),
+        nested: Vec::new(),
+    };
+    Located {
+        tx: Tx {
+            receipt: Some(receipt),
+            ..Tx::default()
+        },
+        ..Located::default()
+    }
+}
+
+fn tip(height: u64) -> Head {
+    Head {
+        height,
+        ..Head::default()
+    }
+}
+
 #[test]
-fn one_not_known_yet_is_neither_refused_nor_offered_again_there() {
-    let mut cx = wide(&three());
-    cx.host().handle::<OpBulk>(|_| {
-        Ok(Bulked::InDoubt {
-            frame: [1; 32],
-            until: 9,
+fn one_in_doubt_is_being_sent_until_a_block_tells_and_the_next_waits_for_it() {
+    let book = three();
+    let mut cx = wide(&book);
+    let heads = cx.host().stream::<ChainHeads>();
+    let _wrote = cx.host().stream::<NamedChanges>();
+    cx.host().handle::<ChainTx>(|_| Ok(None));
+    let sent = book.clone();
+    cx.host().handle::<OpBulk>(move |steps| {
+        Ok(match steps.last() == Some(&ran(3)) {
+            true => in_doubt(9),
+            false => sent.run(steps),
         })
     });
+    press(&mut cx, "approval-alike-3");
+    press(&mut cx, "approval-approve-all");
+    let texts = cx.texts();
+    assert!(shows(&cx, "approval-sending-3"), "{texts:?}");
+    assert!(shows(&cx, "approval-next-4"), "{texts:?}");
+    assert_eq!(cx.host().requests::<OpBulk>().len(), 1);
+    book.close(3, Answered::Ran);
+    cx.host().handle::<ChainTx>(|_| Ok(Some(applied())));
+    heads.send(tip(10));
+    cx.run_until_parked();
+    assert!(cx.has_text("3 approved"), "{:?}", cx.texts());
+}
+
+#[test]
+fn one_no_block_took_is_offered_again() {
+    let book = three();
+    let mut cx = wide(&book);
+    let heads = cx.host().stream::<ChainHeads>();
+    let _wrote = cx.host().stream::<NamedChanges>();
+    cx.host().handle::<ChainTx>(|_| Ok(None));
+    cx.host().handle::<OpBulk>(|_| Ok(in_doubt(9)));
+    press(&mut cx, "approval-tick-5");
+    press(&mut cx, "approval-approve-all");
+    assert!(!shows(&cx, "approval-approve-5"), "a block may carry it");
+    heads.send(tip(10));
+    cx.run_until_parked();
+    assert!(cx.has_text("1 refused"), "{:?}", cx.texts());
+    let sent = book.clone();
+    cx.host().handle::<OpBulk>(move |steps| Ok(sent.run(steps)));
+    press(&mut cx, "approval-approve-5");
+    assert!(cx.has_text("1 approved"), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_rest_of_a_batch_is_not_sent_by_the_account_signed_in_since() {
+    let book = three();
+    let mut cx = wide(&book);
+    cx.host().never::<OpBulk>();
+    press(&mut cx, "approval-alike-3");
+    press(&mut cx, "approval-approve-all");
+    sign_in(&cx, super::EDDY);
+    cx.run_until_parked();
+    let sent = book.clone();
+    cx.host().handle::<OpBulk>(move |steps| Ok(sent.run(steps)));
+    cx.host().answer_held::<OpBulk>();
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<OpBulk>().len(), 1);
+    assert!(!shows(&cx, "approval-gathered"), "{:?}", cx.texts());
+}
+
+#[test]
+fn one_whose_answer_is_lost_is_neither_refused_nor_offered_again_there() {
+    let mut cx = wide(&three());
+    cx.host().handle::<OpBulk>(|_| Ok(in_doubt(0)));
     press(&mut cx, "approval-tick-5");
     press(&mut cx, "approval-approve-all");
     assert!(cx.has_text("1 not known yet"), "{:?}", cx.texts());

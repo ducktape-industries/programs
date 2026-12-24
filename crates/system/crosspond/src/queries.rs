@@ -5,14 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{Error, QueryCtx, invalid, unexpected_reply, wrong_state};
 
 use crate::state::{
-    AWAITED, CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOLDER, HOME, LINKED,
-    LINKS, LOWS, LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PEOPLE, PERIODS, PORTS, RECEIPTS,
-    RECORDING, RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, STUCK, TO, UNCLAIMED, UNRECORDED,
-    UNSPOKEN, UNWRITTEN,
+    AWAITED, CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOLDER, HOME, JOINED,
+    LINKED, LINKS, LOWS, LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PEOPLE, PERIODS, PORTS,
+    RECEIPTS, RECORDING, RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, STUCK, TO, UNCLAIMED,
+    UNRECORDED, UNSPOKEN, UNWRITTEN,
 };
 use crate::{
     AccountNumber, Anchor, Cards, Carriage, Crossing, Door, Genesis, Hears, Holder, Link, LinkId,
-    MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status, TrustPeriod, Version, Way,
+    Listed, MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status, TrustPeriod, Version, Way,
 };
 use abi::BlobId;
 use abi::open::Open;
@@ -296,6 +296,11 @@ pub(crate) fn link_told(ctx: &QueryCtx, link: LinkId) -> Result<Option<Link>, Er
         true => None,
         false => crate::hosts::silent(ctx)?,
     };
+    row.refused = refused(ctx, link, silent)?;
+    Ok(Some(row))
+}
+
+fn refused(ctx: &QueryCtx, link: LinkId, silent: Option<String>) -> Result<Option<String>, Error> {
     let not_written = match silent {
         Some(silent) => Some(silent),
         None => unwritten(ctx, link)?,
@@ -304,8 +309,38 @@ pub(crate) fn link_told(ctx: &QueryCtx, link: LinkId) -> Result<Option<Link>, Er
         .get(ctx, &(link, Way::Reading as u8))?
         .map(|why| format!("a letter of it was not taken whole: {why}"));
     let refused: Vec<String> = not_written.into_iter().chain(not_read).collect();
-    row.refused = (!refused.is_empty()).then(|| refused.join("; "));
-    Ok(Some(row))
+    Ok((!refused.is_empty()).then(|| refused.join("; ")))
+}
+
+pub(crate) fn links(
+    ctx: &QueryCtx,
+    after: Option<LinkId>,
+    limit: Option<u32>,
+) -> Result<(Vec<Listed>, Option<LinkId>), Error> {
+    let after = after.map(|link| LINKS.key(&link));
+    let batch = LINKS.batch(ctx, after.as_deref(), page(limit))?;
+    let next = (batch.next.as_ref())
+        .and_then(|_| batch.rows.last())
+        .map(|(link, _)| *link);
+    let (silent, ported) = (crate::hosts::silent(ctx)?, PORTS.all(ctx)?);
+    let mut links = Vec::new();
+    for (link, row) in batch.rows {
+        let named = ported.iter().filter(|(_, from)| from.contains(&link));
+        let joined = JOINED.get(ctx, &link)?.unwrap_or_default();
+        let roles: BTreeSet<String> = (named.map(|(role, _)| role.clone()))
+            .chain(joined)
+            .collect();
+        let silent = silent.clone().filter(|_| !row.closed);
+        links.push(Listed {
+            link,
+            network: row.network,
+            refused: refused(ctx, link, silent)?,
+            name: row.name,
+            closed: row.closed,
+            roles: roles.into_iter().collect(),
+        });
+    }
+    Ok((links, next))
 }
 
 fn unwritten(ctx: &QueryCtx, link: LinkId) -> Result<Option<String>, Error> {

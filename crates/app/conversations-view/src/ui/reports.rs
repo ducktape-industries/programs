@@ -20,7 +20,7 @@ pub(crate) fn render(chat: &Conversation, touch: bool, cx: Cx) -> AnyElement {
         true => &design::TOUCH,
         false => &design::POINTER,
     };
-    let over = chat.trust.is_open() || chat.reports.deleting;
+    let over = chat.trust_held().get().is_open() || chat.reports.deleting;
     let picked = chat.reports.shown().filter(|_| touch);
     let back = (touch && (over || picked.is_some()))
         .then(|| cx.listener(|chat, _: &BackEvent, _, cx| chat.reports_back(cx)));
@@ -52,7 +52,7 @@ pub(crate) fn render(chat: &Conversation, touch: bool, cx: Cx) -> AnyElement {
         .child(screen)
         .into_any_element();
     let screen = with_delete(chat, screen, cx, ladder, &theme);
-    let screen = crate::trust::over(chat, screen, cx, ladder, &theme);
+    let screen = crate::trust::over(chat, screen, ladder, &theme);
     div()
         .id("chat")
         .size_full()
@@ -123,7 +123,7 @@ fn list(chat: &Conversation, cx: Cx, ladder: &Ladder, theme: &Theme) -> AnyEleme
     let (ladder, theme) = (*ladder, *theme);
     let rows = cx.processor(
         move |chat: &mut Conversation, range: std::ops::Range<usize>, _, cx| {
-            chat.show_reports(range.clone(), cx);
+            chat.show_reports(range.clone());
             let chat = &*chat;
             range
                 .map(|index| line(chat, index, cx, &ladder, &theme))
@@ -251,7 +251,9 @@ fn detail(
     });
     let deleted = (chat.reports.message() == Message::Deleted && row.seq.is_some())
         .then(|| caption(words::REPORTED_DELETED.to_owned()));
-    let problem = chat.trust.problem().or_else(|| {
+    let trust = chat.trust_held().get();
+    let refused = accused(row).and_then(|account| trust.problem(account));
+    let problem = refused.or_else(|| {
         let undialogued = !chat.reports.deleting;
         chat.reports.problem.as_deref().filter(|_| undialogued)
     });

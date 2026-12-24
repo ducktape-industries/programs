@@ -7,9 +7,9 @@ use abi::role::halo::Capability;
 use crate::admit::Joining;
 use crate::queries::{
     cards, carriage, claimed, door as door_of, genesis, heard, hears, holder, home, link_row,
-    link_told, linked, low, offered, offers, open_carriages, outbound, peer_reads as peer_reads_of,
-    ported, ports, receipted, receipts, record, relays, speaking, spoken, status, takes, to,
-    trust_period, waiting,
+    link_told, linked, links, low, offered, offers, open_carriages, outbound,
+    peer_reads as peer_reads_of, ported, ports, receipted, receipts, record, relays, speaking,
+    spoken, status, takes, to, trust_period, waiting,
 };
 use crate::rules::carriage::Requesting;
 use crate::rules::{
@@ -95,6 +95,10 @@ impl Program for Crosspond {
             Query::Ported { after, limit } => {
                 let (ports, next) = ported(ctx, after, limit)?;
                 Ok(Reply::Ported { ports, next })
+            }
+            Query::Links { after, limit } => {
+                let (links, next) = links(ctx, after, limit)?;
+                Ok(Reply::Links { links, next })
             }
             Query::Status { to, seq } => Ok(Reply::Status(status(ctx, to, seq)?)),
             Query::Ports => Ok(Reply::Ports(ports(ctx)?)),

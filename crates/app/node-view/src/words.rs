@@ -4,6 +4,7 @@
 use programs_contract::Pending as Scheduled;
 use view::accounts::{Names, Principal};
 use view::methods::Description;
+use view::methods::traffic::{PeerObservation, PeerPath};
 use view::prelude::*;
 
 use crate::Unheard;
@@ -112,8 +113,8 @@ pub(crate) fn pulse(answering: bool) -> &'static str {
     }
 }
 
-pub(crate) fn live_updates(view: &crate::Nodes) -> String {
-    view.heads_error.as_ref().map_or_else(
+pub(crate) fn live_updates(silent: Option<&Error>) -> String {
+    silent.map_or_else(
         || "Node status unavailable. Refresh to reconnect.".into(),
         |refusal| {
             format!(
@@ -122,6 +123,22 @@ pub(crate) fn live_updates(view: &crate::Nodes) -> String {
             )
         },
     )
+}
+
+pub(crate) fn path(row: &PeerObservation) -> String {
+    match (&row.paths, row.local) {
+        (_, true) => THIS_NODE.to_owned(),
+        (None, false) => "unknown".to_owned(),
+        (Some(paths), false) if paths.is_empty() => "not connected".to_owned(),
+        (Some(paths), false) => paths
+            .iter()
+            .map(|path| match path {
+                PeerPath::Direct => "direct",
+                PeerPath::Relayed => "relayed",
+            })
+            .collect::<Vec<_>>()
+            .join(" and "),
+    }
 }
 
 pub(crate) fn unheard(why: Unheard) -> &'static str {

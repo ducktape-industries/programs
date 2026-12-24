@@ -1,6 +1,7 @@
 //! A draft's files as they go up (picked, pasted or dropped; put, then committed to files under the
-//! draft's message, landed once a block holds them), and the files messages carry, read by the file
-//! object chat holds for each, else by its path and snapshot: each one's chunks to save, its picture.
+//! draft's message, landed once a block holds them), and how a file a message carries is read: by the
+//! file object chat holds for it, else by its path and snapshot.
+pub(crate) mod files;
 pub(crate) mod gallery;
 
 use std::collections::BTreeMap;
@@ -37,6 +38,10 @@ const END_RECORD_BYTES: u64 = 22;
 const COMMENT_MOST: u64 = u16::MAX as u64;
 
 pub(crate) type FileKey = (String, [u8; 32]);
+
+pub(crate) fn key_of(file: &Attachment) -> FileKey {
+    (file.path.clone(), file.snapshot)
+}
 
 type Filing = (u64, String, String, Selected);
 
@@ -82,8 +87,8 @@ pub(crate) enum Unread {
 
 // What a tile of a message's gallery shows.
 #[derive(Debug, PartialEq)]
-pub(crate) enum Tile<'a> {
-    Picture(&'a Picture),
+pub(crate) enum Tile {
+    Picture(Picture),
     Video(VideoFile),
     Opening,
     Missing,
@@ -108,11 +113,6 @@ pub(crate) struct Opening {
 
 type Spot = Option<String>;
 
-pub(crate) struct Playing {
-    pub(crate) key: FileKey,
-    _asked: view::Task<()>,
-}
-
 pub(crate) struct Watching {
     pub(crate) key: FileKey,
     pub(crate) file: VideoFile,
@@ -131,7 +131,7 @@ pub(crate) fn plays_video(file: &Attachment, shows: Shows, host_plays_videos: bo
 }
 
 pub(crate) enum Enlarged {
-    Gallery(gallery::Gallery),
+    Gallery(view::Entity<gallery::Gallery>),
     Face { account: u64, name: String },
 }
 
@@ -184,7 +184,8 @@ impl Conversation {
                 return;
             };
             release_all(&files, cx);
-            let selected = chat.drafts.get_mut(&attempt.key).and_then(|draft| {
+            let selected = chat.drafts.get_mut(&attempt.key).and_then(|mut draft| {
+                let draft = &mut *draft;
                 let fresh = draft.attached + 1;
                 let post = draft.delivery(&attempt)?;
                 let eligible = post.here && matches!(post.stage, crate::delivery::Stage::Failed(_));
@@ -227,7 +228,7 @@ impl Conversation {
             let picked = ask.await;
             let _ = this.update(cx, |chat, cx| match picked {
                 Ok(files) => chat.attach(&target, files, cx),
-                Err(refusal) => chat.say(&target, design::sentence(&refusal), cx),
+                Err(refusal) => chat.say(&target, design::sentence(&refusal)),
             });
         })
         .detach();
@@ -239,7 +240,7 @@ impl Conversation {
             let pasted = ask.await;
             let _ = this.update_in(cx, |chat, window, cx| match pasted {
                 Ok(pasted) => chat.pasted(&target, pasted, window, cx),
-                Err(refusal) => chat.say(&target, design::sentence(&refusal), cx),
+                Err(refusal) => chat.say(&target, design::sentence(&refusal)),
             });
         })
         .detach();
@@ -266,10 +267,9 @@ impl Conversation {
             })
             .flatten();
         if let Some((link, _)) = quoted {
-            let draft = self.drafts.entry(key.clone()).or_default();
+            let mut draft = self.drafts.entry(&key, cx);
             draft.quote = Some(link);
             draft.quote_preview = None;
-            cx.notify();
             return;
         }
         let edit = self
@@ -279,14 +279,12 @@ impl Conversation {
         if let Some(edit) = edit {
             window.dispatch(edit);
         }
-        cx.notify();
     }
 
-    fn say(&mut self, target: &Target, said: String, cx: &mut Context<Self>) {
-        if let Some(draft) = self.drafts.get_mut(&target.key()) {
+    fn say(&self, target: &Target, said: String) {
+        if let Some(mut draft) = self.drafts.get_mut(&target.key()) {
             draft.note = said;
         }
-        cx.notify();
     }
 
     pub(crate) fn attach(&mut self, target: &Target, files: Vec<Picked>, cx: &mut Context<Self>) {
@@ -306,7 +304,7 @@ impl Conversation {
             return release_incoming(&files, cx);
         }
         if was_said {
-            self.drafts.entry(target.key()).or_default();
+            self.drafts.entry(&target.key(), cx);
         }
         if !self.drafts.contains_key(&target.key()) {
             return release_incoming(&files, cx);
@@ -318,19 +316,19 @@ impl Conversation {
             }
             Seal::Open => {}
         }
-        let Some(draft) = self.drafts.get_mut(&target.key()) else {
+        let Some(mut draft) = self.drafts.get_mut(&target.key()) else {
             return release_incoming(&files, cx);
         };
         let attached: Vec<_> = (files.into_iter())
             .map(|(file, voice)| draft.attach(file, voice))
             .collect();
+        drop(draft);
         for (id, file, size) in attached {
             self.read_photo(target, id, file, size, cx);
             self.put(target, id, file, size, cx);
         }
         self.post_what_waited(&target.key(), cx);
         self.advance(target, cx);
-        cx.notify();
     }
 
     pub(crate) fn refuse_files(
@@ -341,10 +339,10 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         release_incoming(files, cx);
-        if let Some(draft) = self.drafts.get_mut(&target.key()) {
+        if let Some(mut draft) = self.drafts.get_mut(&target.key()) {
             draft.give_back_what_waits();
         }
-        self.say(target, why.to_owned(), cx);
+        self.say(target, why.to_owned());
     }
 
     fn read_photo(
@@ -355,11 +353,13 @@ impl Conversation {
         size: u64,
         cx: &mut Context<Self>,
     ) {
-        let shows = self.shows.unwrap_or_default();
+        let shows = self.files().shows.unwrap_or_default();
         let key = target.key();
-        let draft = self.drafts.get_mut(&key);
-        let file_of_it = draft.and_then(|draft| draft.file_mut(id));
-        if !file_of_it.is_some_and(|attached| attached.is_picture(shows)) {
+        let is_picture = self.drafts.get(&key).is_some_and(|draft| {
+            let mut files = draft.attachments.iter();
+            files.any(|file| file.id == id && file.is_picture(shows))
+        });
+        if !is_picture {
             return;
         }
         let read = cx.host().ask::<FileRead>(ReadFile {
@@ -367,15 +367,14 @@ impl Conversation {
             offset: 0,
             len: size,
         });
-        cx.land(read, move |chat, read, cx| {
+        cx.land(read, move |chat, read, _| {
             let bytes = read.unwrap_or_default();
-            let draft = chat.drafts.get_mut(&key);
-            let Some(attached) = draft.and_then(|draft| draft.file_mut(id)) else {
+            let mut draft = chat.drafts.get_mut(&key);
+            let Some(attached) = draft.as_mut().and_then(|draft| draft.file_mut(id)) else {
                 return;
             };
             attached.photo = view::picture::format_of(&bytes)
                 .map(|format| Arc::new(Image::from_bytes(format, bytes)));
-            cx.notify();
         })
         .detach();
     }
@@ -415,13 +414,12 @@ impl Conversation {
         item: Result<Putting, Error>,
         cx: &mut Context<Self>,
     ) {
-        let file = self
-            .drafts
-            .get_mut(&target.key())
-            .and_then(|draft| draft.file_mut(id));
+        let mut draft = self.drafts.get_mut(&target.key());
+        let file = draft.as_mut().and_then(|draft| draft.file_mut(id));
         let Some(file) = file.filter(|file| matches!(file.upload, Upload::Putting { .. })) else {
             return;
         };
+        let is_going = matches!(item, Ok(Putting::Sent(_)));
         match item {
             Ok(Putting::Sent(sent)) => file.upload = Upload::Putting { sent },
             Ok(Putting::Held(chunks)) => {
@@ -433,15 +431,17 @@ impl Conversation {
                 release(file.given_back(), cx);
             }
         }
-        self.advance(target, cx);
-        cx.notify();
+        drop(draft);
+        if !is_going {
+            self.advance(target, cx);
+        }
     }
 
     pub(crate) fn advance(&mut self, target: &Target, cx: &mut Context<Self>) {
         self.name_posts(target, cx);
         let uploader = self.my_account();
         let key = target.key();
-        let files_leave = (self.drafts.get(&key)).is_some_and(crate::composer::Draft::files_leave);
+        let files_leave = (self.drafts.get(&key)).is_some_and(|draft| draft.files_leave());
         if files_leave {
             match self.seal_wanted(target.channel(), cx) {
                 Seal::Unknown => return self.project(cx),
@@ -449,9 +449,10 @@ impl Conversation {
                 Seal::Open => {}
             }
         }
-        let Some(draft) = self.drafts.get_mut(&key) else {
+        let Some(mut held_draft) = self.drafts.get_mut(&key) else {
             return;
         };
+        let draft = &mut *held_draft;
         let is_unnamed = draft.message_id.is_none() && !draft.minting;
         let mut files = draft.attachments.iter().filter(|_| is_unnamed);
         let next = files.find(|file| file.is_unfinished()).map(|file| file.id);
@@ -484,6 +485,7 @@ impl Conversation {
             .iter_mut()
             .filter_map(crate::composer::Waiting::advance)
             .collect();
+        drop(held_draft);
         for (id, name, path, change) in commits {
             self.commit(target, id, path, change, words::attached(&name), cx);
         }
@@ -501,9 +503,10 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         let key = target.key();
-        let Some(draft) = self.drafts.get_mut(&key) else {
+        let Some(mut held_draft) = self.drafts.get_mut(&key) else {
             return;
         };
+        let draft = &mut *held_draft;
         draft.minting = false;
         let is_still_here = draft.attachments.iter().any(|file| file.id == request);
         if is_still_here {
@@ -526,8 +529,8 @@ impl Conversation {
                 }
             }
         }
+        drop(held_draft);
         self.advance(target, cx);
-        cx.notify();
     }
 
     fn commit(
@@ -592,7 +595,8 @@ impl Conversation {
                         voice: Some(voice),
                         ..Shown::default()
                     };
-                    chat.shown_files.insert((path.clone(), *snapshot), shown);
+                    let key = (path.clone(), *snapshot);
+                    chat.files_mut().shown.insert(key, shown);
                 }
                 chat.committed(&on, id, path, landed, cx);
             });
@@ -608,10 +612,8 @@ impl Conversation {
         landed: Result<[u8; 32], String>,
         cx: &mut Context<Self>,
     ) {
-        let file = self
-            .drafts
-            .get_mut(&target.key())
-            .and_then(|draft| draft.file_mut(id));
+        let mut draft = self.drafts.get_mut(&target.key());
+        let file = draft.as_mut().and_then(|draft| draft.file_mut(id));
         let left: Option<(String, [u8; 32])> = match file {
             Some(file) if !matches!(file.upload, Upload::Committing) => return,
             Some(file) => {
@@ -628,20 +630,20 @@ impl Conversation {
                     }
                     Err(why) => Upload::Failed(why),
                 };
-                let seen = self.enlarged.as_mut();
+                let seen = self.enlarged.as_ref();
                 if let (Some(landed), Some(Enlarged::Gallery(gallery))) = (file.landed(), seen) {
                     let staged = attachments::on_its_way(&target.key(), file);
-                    gallery.landed(&staged, landed);
+                    gallery.update(cx, |gallery, cx| gallery.landed(&staged, landed, cx));
                 }
                 None
             }
             None => landed.ok().map(|snapshot| (path, snapshot)),
         };
+        drop(draft);
         if let Some(filed) = left {
             self.remove_filed(vec![filed], cx);
         }
         self.advance(target, cx);
-        cx.notify();
     }
 
     pub(crate) fn remove_filed(&mut self, filed: Vec<(String, [u8; 32])>, cx: &mut Context<Self>) {
@@ -668,7 +670,7 @@ impl Conversation {
 
     pub(crate) fn remove_file(&mut self, target: &Target, id: u64, cx: &mut Context<Self>) {
         let key = target.key();
-        let Some(draft) = self.drafts.get_mut(&key) else {
+        let Some(mut draft) = self.drafts.get_mut(&key) else {
             return;
         };
         let Some(at) = draft
@@ -679,16 +681,16 @@ impl Conversation {
             return;
         };
         let mut gone = draft.attachments.remove(at);
+        drop(draft);
         self.uploads.remove(&(key, id));
         release(gone.file.take(), cx);
         if let Upload::Landed(file) = gone.upload {
-            if self.listened(&file).is_some() {
-                self.silence();
+            if self.files().listened(&file).is_some() {
+                self.files_mut().silence();
             }
             self.remove_filed(vec![(file.path, file.snapshot)], cx);
         }
         self.advance(target, cx);
-        cx.notify();
     }
 
     pub(crate) fn kept_files(&self, pane: Pane, seq: u64) -> Vec<Attachment> {
@@ -711,15 +713,12 @@ impl Conversation {
     }
 
     pub(crate) fn settle_files(&mut self, cx: &mut Context<Self>) {
-        let Some(room) = &self.room else {
-            self.drop_unread_files(|_| false);
+        let Some(shows) = self.files().shows else {
             return;
         };
-        let Some(shows) = self.shows else {
-            return;
-        };
-        let posted = room
-            .held_rows()
+        let rows = self.room.as_ref().map(|room| room.held());
+        let posted = (rows.iter())
+            .flat_map(|rows| rows.rows())
             .filter(|row| !row.deleted)
             .flat_map(|row| conversations_contract::every_block(&row.blocks))
             .filter_map(|block| match block {
@@ -727,236 +726,19 @@ impl Conversation {
                 _ => None,
             })
             .filter(|file| !attachments::is_on_its_way(file));
-        let drafted = self
-            .drafts
-            .values()
-            .flat_map(|draft| draft.attachments.iter())
-            .filter(|file| file.is_picture(shows) || file.voice.is_some())
-            .filter_map(Attaching::landed);
-        let mut unread: Vec<Attachment> = Vec::new();
-        let mut held: std::collections::BTreeSet<FileKey> = std::collections::BTreeSet::new();
-        for file in posted.chain(drafted) {
-            let key = (file.path.clone(), file.snapshot);
-            let known = self.shown_files.contains_key(&key) || self.unread_files.contains_key(&key);
-            let wanted = held.insert(key) && !known;
-            if wanted {
-                unread.push(file.clone());
-            }
+        let mut drafted: Vec<Attachment> = Vec::new();
+        for draft in self.drafts.values().filter(|_| self.room.is_some()) {
+            let shown = (draft.attachments.iter())
+                .filter(|file| file.is_picture(shows) || file.voice.is_some());
+            drafted.extend(shown.filter_map(Attaching::landed).cloned());
         }
-        self.drop_unread_files(|key| held.contains(key));
-        for file in unread {
-            self.read_file(file, cx);
-        }
-        let unread = &self.unread_files;
-        self.file_follows.retain(|key, _| unread.contains_key(key));
+        let wanted: Vec<&Attachment> = posted.chain(&drafted).collect();
+        (self.files_held()).update(cx, |files, cx| files.hold(&wanted, cx));
     }
 
-    pub(crate) fn shown_picture(&self, file: &Attachment) -> Option<Picture> {
-        let key = (file.path.clone(), file.snapshot);
-        self.shown_files.get(&key)?.picture.clone()
-    }
-
-    pub(crate) fn tile(&self, file: &Attachment) -> Tile<'_> {
-        let key = (file.path.clone(), file.snapshot);
-        let shown = self.shown_files.get(&key);
-        if let Some(picture) = shown.and_then(|shown| shown.picture.as_ref()) {
-            return Tile::Picture(picture);
-        }
-        let poster = (self.plays_video(file) && !self.watch_refused.contains_key(&key))
-            .then(|| self.unwatched(file, Place::Card))
-            .flatten();
-        if let Some(poster) = poster {
-            return Tile::Video(poster.file);
-        }
-        let unread = self.unread_files.get(&key).map(|(_, unread)| *unread);
-        match (unread, shown) {
-            (Some(Unread::Absent), _) => Tile::Missing,
-            (Some(Unread::Failed), _) => Tile::Failed,
-            (Some(Unread::Reading), _) => Tile::Opening,
-            (None, None) => Tile::Opening,
-            (None, Some(_)) => Tile::NoPicture,
-        }
-    }
-
-    pub(crate) fn forget_files(&mut self) {
-        self.file_follows.clear();
-        self.file_reads.clear();
-        self.unread_files.clear();
-        self.shown_files.clear();
-    }
-
-    pub(crate) fn retry_files(&mut self) {
-        let failed: Vec<FileKey> = (self.unread_files.iter())
-            .filter(|(_, (_, unread))| *unread == Unread::Failed)
-            .map(|(key, _)| key.clone())
-            .collect();
-        self.drop_unread_files(|key| !failed.contains(key));
-    }
-
-    fn drop_unread_files(&mut self, keep: impl Fn(&FileKey) -> bool) {
-        let dropped: Vec<FileKey> = (self.unread_files.keys())
-            .filter(|key| !keep(key))
-            .cloned()
-            .collect();
-        for key in dropped {
-            self.file_follows.remove(&key);
-            self.file_reads.remove(&key);
-            self.unread_files.remove(&key);
-            self.shown_files.remove(&key);
-        }
-    }
-
-    fn read_file(&mut self, file: Attachment, cx: &mut Context<Self>) {
-        let key = (file.path.clone(), file.snapshot);
-        let (once, sought) = (cx.host(), file.clone());
-        self.unread_files
-            .insert(key.clone(), (file, Unread::Reading));
-        let at = key.clone();
-        let follow = cx.keep(
-            move |_, reading| locate(reading.host(), once.clone(), sought.clone()),
-            move |chat, located, cx| chat.file_located(at.clone(), located, cx),
-        );
-        self.file_follows.insert(key, follow);
-    }
-
-    fn file_located(
-        &mut self,
-        key: FileKey,
-        located: Result<Option<Located>, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(shows) = self.shows else {
-            return;
-        };
-        let Some((file, unread)) = self.unread_files.get_mut(&key) else {
-            return;
-        };
-        let was = *unread;
-        *unread = match &located {
-            Ok(Some(_)) => Unread::Reading,
-            Ok(None) => Unread::Absent,
-            Err(_) => Unread::Failed,
-        };
-        if *unread != was {
-            cx.notify();
-        }
-        let Ok(Some(located)) = located else {
-            self.file_reads.remove(&key);
-            return;
-        };
-        let is_a_picture = of_type(&file.content_type, &file.name, shows) == Preview::Picture;
-        let read = read_attachment(cx.host(), file.clone(), located.clone(), shows);
-        if is_a_picture {
-            let shown = self.shown_files.entry(key.clone()).or_default();
-            shown.chunks = Some(chunks(&located.blobs));
-            cx.notify();
-        }
-        let at = key.clone();
-        let read = cx.land(read, move |chat, read, cx| {
-            cx.notify();
-            chat.file_reads.remove(&at);
-            match read {
-                Ok(shown) => {
-                    chat.unread_files.remove(&at);
-                    chat.shown_files.insert(at, shown);
-                    chat.read_grounds(cx);
-                }
-                Err(_) => {
-                    if let Some((_, unread)) = chat.unread_files.get_mut(&at) {
-                        *unread = Unread::Failed;
-                    }
-                }
-            }
-        });
-        self.file_reads.insert(key, read);
-    }
-
-    pub(crate) fn save_file(&mut self, file: &Attachment, cx: &mut Context<Self>) {
-        if let Some(saving) = self.saving(file, cx) {
-            saving.detach();
-        }
-    }
-
-    pub(crate) fn play_sound(&mut self, file: &Attachment, cx: &mut Context<Self>) {
-        let key = (file.path.clone(), file.snapshot);
-        let shown = self.shown_files.get(&key);
-        let Some(blobs) = shown.and_then(|shown| shown.chunks.clone()) else {
-            return;
-        };
-        let sound = SaveFile {
-            name: file.name.clone(),
-            blobs,
-        };
-        let ask = cx.host().ask::<SoundPlay>(sound);
-        let played = key.clone();
-        let asked = cx.spawn(async move |this, cx| {
-            let answer = ask.await;
-            let _ = this.update(cx, |chat, cx| {
-                chat.playing = None;
-                if let Err(refusal) = answer {
-                    chat.sound_refused = Some((played, design::sentence(&refusal)));
-                }
-                cx.notify();
-            });
-        });
-        self.silence();
-        self.sound_refused = None;
-        self.playing = Some(Playing { key, _asked: asked });
-        cx.notify();
-    }
-
-    pub(crate) fn plays_video(&self, file: &Attachment) -> bool {
-        plays_video(file, self.shows.unwrap_or_default(), self.host_plays_videos)
-    }
-
-    pub(crate) fn watching_at(&self, key: &FileKey, at: Place) -> Option<&Watching> {
-        (self.watching.as_ref()).filter(|watching| watching.key == *key && watching.at == at)
-    }
-
-    pub(crate) fn unwatched(&self, file: &Attachment, at: Place) -> Option<Watching> {
-        let key = (file.path.clone(), file.snapshot);
-        let blobs = self.shown_files.get(&key)?.chunks.clone()?;
-        let file = VideoFile {
-            name: file.name.clone(),
-            lengths: files_contract::chunk_lengths(file.size, blobs.len()),
-            blobs,
-        };
-        Some(Watching {
-            key,
-            file,
-            paused: true,
-            at,
-        })
-    }
-
-    pub(crate) fn watch_video(&mut self, file: &Attachment, at: Place, cx: &mut Context<Self>) {
-        let Some(unwatched) = self.unwatched(file, at) else {
-            return;
-        };
-        self.silence();
-        self.watch_refused.remove(&unwatched.key);
-        self.watching = Some(Watching {
-            paused: false,
-            ..unwatched
-        });
-        cx.notify();
-    }
-
-    pub(crate) fn pause_or_resume_video(&mut self, cx: &mut Context<Self>) {
-        if let Some(watching) = self.watching.as_mut() {
-            watching.paused = !watching.paused;
-            cx.notify();
-        }
-    }
-
-    pub(crate) fn stop_video(&mut self, cx: &mut Context<Self>) {
-        self.watching = None;
-        cx.notify();
-    }
-
-    pub(crate) fn leave_gallery_video(&mut self) {
-        if (self.watching.as_ref()).is_some_and(|watching| watching.at == Place::Gallery) {
-            self.watching = None;
+    pub(crate) fn leave_gallery_video(&self) {
+        if self.files().watches_in_the_gallery() {
+            self.files_mut().watching = None;
         }
     }
 
@@ -965,44 +747,10 @@ impl Conversation {
         self.enlarged = enlarged;
     }
 
-    pub(crate) fn video_state(
-        &mut self,
-        key: &FileKey,
-        at: Place,
-        state: &MediaState,
-        cx: &mut Context<Self>,
-    ) {
-        let watched_here = self.watching_at(key, at).is_some();
-        let refused = match &state.status {
-            MediaStatus::Starting | MediaStatus::Live => return,
-            MediaStatus::Gone => None,
-            MediaStatus::Unsupported => Some(words::VIDEO_UNSUPPORTED.to_owned()),
-            MediaStatus::Failed
-            | MediaStatus::Denied
-            | MediaStatus::Busy
-            | MediaStatus::NoDevice => Some(match state.detail.is_empty() {
-                true => words::VIDEO_FAILED.to_owned(),
-                false => state.detail.clone(),
-            }),
-        };
-        match refused {
-            Some(sentence) => {
-                self.watch_refused.insert(key.clone(), sentence);
-            }
-            None if watched_here => {
-                self.watch_refused.remove(key);
-            }
-            None => return,
+    pub(crate) fn save_file(&mut self, file: &Attachment, cx: &mut Context<Self>) {
+        if let Some(saving) = self.saving(file, cx) {
+            saving.detach();
         }
-        if watched_here {
-            self.watching = None;
-        }
-        cx.notify();
-    }
-
-    pub(crate) fn stop_sound(&mut self, cx: &mut Context<Self>) {
-        self.playing = None;
-        cx.notify();
     }
 
     pub(crate) fn settle_opening(&mut self) {
@@ -1022,8 +770,7 @@ impl Conversation {
 
     fn saving(&mut self, file: &Attachment, cx: &mut Context<Self>) -> Option<view::Task<()>> {
         let key = (file.path.clone(), file.snapshot);
-        let shown = self.shown_files.get(&key);
-        let blobs = shown.and_then(|shown| shown.chunks.clone())?;
+        let blobs = self.files().chunks(file)?;
         let save = SaveFile {
             name: file.name.clone(),
             blobs,
@@ -1046,12 +793,6 @@ impl Conversation {
             });
         });
         Some(saving)
-    }
-
-    pub(crate) fn holds_a_site(&self, file: &Attachment) -> bool {
-        self.shown_files
-            .get(&(file.path.clone(), file.snapshot))
-            .is_some_and(|shown| shown.site)
     }
 
     pub(crate) fn enlarge_face(&mut self, account: u64, name: String, cx: &mut Context<Self>) {

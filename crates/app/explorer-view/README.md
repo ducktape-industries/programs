@@ -5,6 +5,31 @@ What every view shares is in [Writing a view](../../sdk/view/README.md).
 The Programs page distinguishes a pending vote from a passed one. For a passed role vote it
 reports the result of the change itself, including a refusal and the reason the program gave.
 
+## Who holds what
+
+The root (`state.rs`) holds where the reader is, the window of blocks, the validators, what the
+programs role runs and who reads. Whatever page is open needs those. Each page holds its own reads:
+
+- an account (`account.rs`), the Accounts list (`accounts.rs`), a transaction (`tx.rs`), a program
+  (`program.rs`), and a block the window does not hold (`block.rs`)
+- the rows of the transaction list on screen (`txs.rs`)
+- the form that sends an op (`sending.rs`), held by its program's page, and the form that changes
+  the network (`acting.rs`)
+
+`opened.rs` opens a page as the reader arrives and lets its standing questions go once they leave.
+The last page of each kind stays, so going back draws it at once and asks again behind it. What
+belongs to one visit alone, such as a note, an open sheet or a hash being looked up, is `Here`
+(`state.rs`): another page starts with a new one, so a late answer has nowhere to land.
+
+A draw only reads. What it shows and lacks it notes, and the note is heard once the draw is done:
+the rows of a list in sight (`load.rs`), the page of accounts in sight, the last suggestion. What
+follows from the explorer as a whole, such as the code a program's page describes once the roster
+moves, is brought up to it in `Explorer::settle`, which runs after a change and never in a draw.
+
+One change to the network is out at a time, whoever reads: signing in as somebody else closes the
+form and leaves the change out. A refusal is said on the form that sent the op, or as a note once
+that form is closed.
+
 ## The accounts
 
 Explorer never reads every account. The Accounts list is identity's `List`, a page

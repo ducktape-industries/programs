@@ -227,6 +227,42 @@ fn posts_this_device_opened_before_are_answered_before_the_rooms_seal_is_read() 
 }
 
 #[test]
+fn a_page_opened_with_one_readers_keys_is_never_answered_to_the_next() {
+    use mls_view::mls_keys::{self, Call};
+    use view::methods::KeyMls;
+    let (mut cx, _view) = opened();
+    let lunch = vec![conversations::Block::paragraph("Lunch at noon?")];
+    let kept = borsh::to_vec(&lunch).unwrap();
+    cx.host().keep("mls/post/general/1", &kept);
+    cx.host().never::<KeyMls>();
+    let open = talk::encode(&SealedOpen {
+        at: at("general", None),
+        seqs: vec![1],
+    });
+    let answer = asked(&mut cx, 6, SEALED_OPEN, open);
+    assert_eq!(answer, None, "its key is still out");
+    cx.host().stream::<HostSession>().send(Session {
+        signer: "0a0b".into(),
+        account: Some(10),
+        ..session()
+    });
+    cx.run_until_parked();
+    let theirs = vec![conversations::Block::paragraph("What the next one opened")];
+    let kept = borsh::to_vec(&theirs).unwrap();
+    cx.host().keep("mls/post/general/1", &kept);
+    cx.host()
+        .handle::<KeyMls>(|ask| match mls_keys::read(&ask.call)? {
+            Call::Open { sealed, .. } => Ok(borsh::to_vec(&Some(sealed)).unwrap()),
+            _ => Err(view::host::Error::new("wrong_state", "only opens")),
+        });
+    cx.host().answer_held::<KeyMls>();
+    cx.run_until_parked();
+    let answer = answered(&cx, 6).expect("the page is read again for the next reader");
+    let opened = talk::decode::<SealedOpened>(&answer).unwrap();
+    assert_ne!(opened.rows, vec![(1, Some(lunch))]);
+}
+
+#[test]
 fn a_post_handed_to_chat_lands_through_conversations() {
     let (mut cx, _view) = opened();
     let blocks = vec![conversations::Block::paragraph("hello")];
@@ -327,6 +363,95 @@ fn a_send_in_a_sealed_room_waits_for_this_device_to_enter_its_account() {
             "the room's header says it too"
         );
     });
+}
+
+fn posted_in(room: &str) -> PostAsk {
+    PostAsk {
+        at: at(room, None),
+        message_id: "m4".into(),
+        blocks: vec![conversations::Block::paragraph("hello")],
+        in_timeline: true,
+    }
+}
+
+#[test]
+fn a_post_held_once_its_room_was_left_waits_under_that_rooms_seal_and_never_for_another_reader() {
+    let (mut cx, view) = opened();
+    let late = view.read(|chat| chat.whose.clone());
+    cx.update(&view, |chat, _, cx| {
+        assert!(!chat.seals.following.contains_key("dm-7-10"));
+        let said = crate::posting::Sent::Held(crate::words::PEER_CANT_SEAL.to_owned());
+        let whose = chat.whose.clone();
+        chat.post_landed(&whose, (12, posted_in("dm-7-10")), said, cx);
+        assert!(chat.seals.following.contains_key("dm-7-10"));
+    });
+    cx.run_until_parked();
+    assert_eq!(answered(&cx, 12), None, "it waits");
+    cx.host().stream::<HostSession>().send(Session {
+        signer: "0a0b".into(),
+        account: Some(10),
+        ..session()
+    });
+    cx.run_until_parked();
+    let refused = Posted::Refused(crate::words::HELD_FOR_ANOTHER.to_owned());
+    let answer = answered(&cx, 12).expect("the wait ends with its writer");
+    assert_eq!(talk::decode::<Posted>(&answer), Some(refused.clone()));
+    view.read(|chat| assert!(chat.frames.posts.is_empty() && chat.seals.following.len() <= 1));
+    cx.update(&view, |chat, _, cx| {
+        let said = crate::posting::Sent::Held(crate::words::PEER_CANT_SEAL.to_owned());
+        chat.post_landed(&late, (13, posted_in("dm-7-10")), said, cx);
+    });
+    cx.run_until_parked();
+    let answer = answered(&cx, 13).expect("one held after they left is refused too");
+    assert_eq!(talk::decode::<Posted>(&answer), Some(refused));
+}
+
+#[test]
+fn a_post_held_waits_while_no_account_is_told_for_the_one_that_wrote_it() {
+    let (mut cx, view) = opened();
+    cx.update(&view, |chat, _, cx| {
+        let said = crate::posting::Sent::Held(crate::words::PEER_CANT_SEAL.to_owned());
+        let whose = chat.whose.clone();
+        chat.post_landed(&whose, (12, posted_in("dm-7-10")), said, cx);
+    });
+    let sessions = cx.host().stream::<HostSession>();
+    sessions.send(Session {
+        account: None,
+        ..session()
+    });
+    cx.run_until_parked();
+    assert_eq!(answered(&cx, 12), None, "nobody else is here");
+    sessions.send(session());
+    cx.run_until_parked();
+    assert_eq!(answered(&cx, 12), None, "its writer is back");
+    view.read(|chat| {
+        assert!(chat.frames.posts.contains_key("dm-7-10"));
+        assert!(chat.seals.following.contains_key("dm-7-10"));
+    });
+}
+
+#[test]
+fn what_one_reader_opened_of_a_sealed_room_does_not_stand_for_the_next() {
+    let (mut cx, view) = opened();
+    cx.update(&view, |chat, _, _| {
+        let seal = std::rc::Rc::new(std::cell::RefCell::new(unjoined(chat, "general")));
+        chat.seals.rooms.insert("general".into(), seal);
+        chat.frames
+            .opens
+            .insert("general".into(), vec![(14, vec![1])]);
+    });
+    cx.host().stream::<HostSession>().send(Session {
+        signer: "0a0b".into(),
+        account: Some(10),
+        ..session()
+    });
+    cx.run_until_parked();
+    assert!(!view.read(|chat| chat.sealed("general")));
+    let unopened = SealedOpened {
+        rows: vec![(1, None)],
+    };
+    let answer = answered(&cx, 14).expect("the wait ends with the reader");
+    assert_eq!(talk::decode::<SealedOpened>(&answer), Some(unopened));
 }
 
 #[test]

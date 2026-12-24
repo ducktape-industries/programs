@@ -2,12 +2,13 @@
 //! place's pages, opens, makes and removes them. What is typed in them is `unsent.rs`.
 use pages_contract::{PageId, Place};
 use view::accounts::Accounts;
-use view::methods::Submitted;
+use view::host::Ended;
 use view::prelude::*;
 
 use crate::doc::Doc;
 use crate::edit::{Landing, Target};
 use crate::focus::Focus;
+use crate::open_page::Opening;
 use crate::store;
 use crate::{Pages, words};
 
@@ -51,8 +52,13 @@ impl Pages {
     }
 
     fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
+        let somebody_else = self.whose.changes(&session);
         let left = std::mem::replace(&mut self.chain, session.chain_id);
-        let leaves_one = !left.is_empty() && left != self.chain;
+        let is_another = left != self.chain;
+        if is_another {
+            self.settle_labels(cx);
+        }
+        let leaves_one = is_another & !left.is_empty();
         if leaves_one {
             self.follow_accounts(cx);
         }
@@ -60,11 +66,15 @@ impl Pages {
             return cx.notify();
         }
         self.me = session.account;
-        self.present.leaves_page();
+        let begun_as_another = self.opening.take_if(|_| somebody_else);
+        self.open_page.present = Default::default();
         let kept = self.me.map(|me| format!("reader/{me}/fences-settled"));
         self.fences.screens().keep_at(kept, cx);
         self.places.home = None;
         self.reseat(cx);
+        if let Some(opening) = begun_as_another {
+            self.visit(opening.page, opening.landing, cx);
+        }
         self.read_discussion(cx);
         self.read_cursor(cx);
         cx.notify();
@@ -121,17 +131,10 @@ impl Pages {
         let place = (self.doc.as_ref()).map(|doc| doc.page.id.to_string().into_bytes());
         let depth = usize::from(place.is_some());
         self.visits.settle(depth, place.unwrap_or_default(), cx);
-        let showing = self.doc.as_ref().map(|doc| {
-            let title = crate::words::shown_title(&doc.title().unwrap_or_default());
-            (doc.page.id.to_string(), title)
-        });
-        if self.showing == showing {
-            return;
-        }
-        let (item, title) = showing.clone().unwrap_or_default();
-        cx.host().notify::<view::methods::HostShowing>(item);
-        cx.host().notify::<view::methods::HostTitle>(title);
-        self.showing = showing;
+        let open = self.doc.as_ref();
+        let title = open.map(|doc| words::shown_title(&doc.title().unwrap_or_default()));
+        cx.set_showing(open.map_or_else(String::new, |doc| doc.page.id.to_string()));
+        cx.set_title(title.unwrap_or_default());
     }
 
     pub(crate) fn settle_labels(&mut self, cx: &mut Context<Self>) {
@@ -149,7 +152,7 @@ impl Pages {
                 }
             }
         }
-        links.extend(self.link_under.iter().map(|(_, url)| url.clone()));
+        links.extend(self.open_page.link_under.iter().map(|(_, url)| url.clone()));
         let chain = self.chain.clone();
         let one_read_for_every_link = links.len() as u64;
         self.labels.show(
@@ -169,87 +172,75 @@ impl Pages {
         ducklink::mint(&self.chain, pages_contract::PROGRAM, &[&page.to_string()])
     }
 
-    pub(crate) fn open(&mut self, page: PageId, cx: &mut Context<Self>) {
-        self.landing = None;
-        self.visit(page, cx);
+    pub(crate) fn shown_page(&self) -> Option<PageId> {
+        self.doc.as_ref().map(|doc| doc.page.id)
     }
 
-    pub(crate) fn visit(&mut self, page: PageId, cx: &mut Context<Self>) {
-        let same = self.doc.as_ref().is_some_and(|doc| doc.page.id == page);
-        if same {
+    fn wanted_page(&self) -> Option<PageId> {
+        let opening = self.opening.as_ref().map(|opening| opening.page);
+        opening.or(self.shown_page())
+    }
+
+    pub(crate) fn open(&mut self, page: PageId, cx: &mut Context<Self>) {
+        self.visit(page, None, cx);
+    }
+
+    pub(crate) fn visit(&mut self, page: PageId, landing: Option<Landing>, cx: &mut Context<Self>) {
+        self.opening = None;
+        cx.notify();
+        if self.shown_page() == Some(page) {
             return;
         }
-        self.leave_page(cx);
-        let left = self.take_left(page);
-        self.reading = left.is_none().then_some(page);
-        self.removing = false;
-        self.menu = None;
-        self.page_menu = None;
-        self.selected.clear();
-        self.talk = Default::default();
-        self.fresh = Default::default();
-        self.editing = Default::default();
-        self.present.leaves_page();
-        self.history = Default::default();
-        match left {
-            Some(doc) => self.show(doc, cx),
-            None => self.fetch(page, cx),
+        match self.take_left(page) {
+            Some(doc) => self.show(doc, landing, cx),
+            None => self.fetch(page, landing, cx),
         }
-        cx.notify();
     }
 
-    fn fetch(&mut self, page: PageId, cx: &mut Context<Self>) {
+    fn fetch(&mut self, page: PageId, landing: Option<Landing>, cx: &mut Context<Self>) {
         let host = cx.host();
         let read = async move {
             let opened = store::open(host.clone(), page).await?;
             let seed = store::random(host).await?;
             Ok::<_, Error>(opened.map(|opened| (opened, seed)))
         };
-        cx.land(read, move |view, read, cx| {
-            if view.reading != Some(page) {
-                return;
-            }
-            view.reading = None;
+        let read = cx.land(read, move |view, read, cx| {
+            view.opening = None;
             match read {
                 Ok(Some(((row, sync), seed))) => {
                     let read = Doc::of(row, sync, seed >> 1);
                     let doc = view.take_left(page).unwrap_or(read);
-                    view.show(doc, cx)
+                    view.show(doc, landing, cx)
                 }
                 Ok(None) => view.note = Some(words::GONE.into()),
                 Err(refusal) => view.note = Some(design::sentence(&refusal)),
             }
             cx.notify();
-        })
-        .detach();
+        });
+        self.opening = Some(Opening {
+            page,
+            landing,
+            _read: read,
+        });
     }
 
     pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
+        self.opening = None;
         self.leave_page(cx);
         self.put_by(cx);
-        self.removing = false;
         self.kept = None;
         self.visits.replaces();
-        self.focus = Focus::default();
-        self.menu = None;
-        self.page_menu = None;
         self.side = crate::Side::None;
-        self.talk = Default::default();
-        self.fresh = Default::default();
-        self.editing = Default::default();
-        self.present.leaves_page();
-        self.history = Default::default();
+        self.settle_labels(cx);
         self.stand_pages(cx);
-        self.cursor = None;
         cx.notify();
     }
 
-    pub(crate) fn show(&mut self, mut doc: Doc, cx: &mut Context<Self>) {
-        let page = doc.page.id;
-        let landing = (self.landing).take_if(|landing| landing.target.page() == page);
+    pub(crate) fn show(&mut self, mut doc: Doc, landing: Option<Landing>, cx: &mut Context<Self>) {
         if let Some(landing) = landing {
             self.landed(landing);
         }
+        self.leave_page(cx);
         self.put_by(cx);
         doc.by = doc.by.or(self.me);
         self.doc = Some(doc);
@@ -266,7 +257,7 @@ impl Pages {
         let Some(doc) = &self.doc else { return };
         let page = doc.page.id;
         self.kept = Some(page);
-        self.focus = Focus::on(doc.rows.first().map(|row| row.id));
+        self.open_page.focus = Focus::on(doc.rows.first().map(|row| row.id));
         self.unfold_to(page);
         self.read_discussion(cx);
         self.read_cursor(cx);
@@ -282,37 +273,52 @@ impl Pages {
         self.me == Some(keeper)
     }
 
+    pub(crate) fn is_removing(&self) -> bool {
+        (self.shown_page()).is_some_and(|page| self.removals.contains_key(&page))
+    }
+
     pub(crate) fn remove_page(&mut self, cx: &mut Context<Self>) {
-        let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
+        let Some(page) = self.shown_page().filter(|_| !self.is_removing()) else {
             return;
         };
-        self.removing = false;
-        let removed = store::remove(cx.host(), page);
-        cx.land(removed, move |view, removed, cx| {
-            match removed {
-                Ok(Submitted::Applied { .. }) => {
-                    let open = view.doc.as_ref().is_some_and(|doc| doc.page.id == page);
-                    view.forget(page);
-                    view.stand_pages(cx);
-                    if open {
-                        view.close(cx);
-                    }
-                    view.note = Some(words::PAGE_DELETED.into());
+        self.open_page.asks_to_remove = false;
+        let host = cx.host();
+        let removed = async move {
+            let answer = store::remove(host.clone(), page).await;
+            host.ended(pages_contract::PROGRAM, answer).await
+        };
+        let removal = cx.hear(removed, move |view, ended, cx| {
+            view.removals.remove(&page);
+            view.note = match words::not_done(&ended) {
+                Some(why) => {
+                    view.hear_the_page_anew(page, cx);
+                    Some(why)
                 }
-                Ok(Submitted::Refused { refusal, .. }) => {
-                    view.note = Some(design::sentence(&refusal));
+                None => {
+                    view.removed(page, cx);
+                    Some(words::PAGE_DELETED.into())
                 }
-                Ok(Submitted::InDoubt { .. }) => view.note = Some(words::REMOVE_IN_DOUBT.into()),
-                Err(refusal) => view.note = Some(design::sentence(&refusal)),
-            }
+            };
             cx.notify();
-        })
-        .detach();
+        });
+        self.removals.insert(page, removal);
         cx.notify();
     }
 
+    fn removed(&mut self, page: PageId, cx: &mut Context<Self>) {
+        let is_open = self.shown_page() == Some(page);
+        self.forget(page);
+        self.stand_pages(cx);
+        if is_open {
+            self.close(cx);
+        }
+    }
+
     pub(crate) fn new_page(&mut self, place: Place, cx: &mut Context<Self>) {
-        self.make(place, None, cx);
+        if self.making.is_none() {
+            self.making = Some(self.make(place, None, cx));
+            cx.notify();
+        }
     }
 
     pub(crate) fn create_asked(&mut self, ask: view::methods::CreateAsk, cx: &mut Context<Self>) {
@@ -321,49 +327,56 @@ impl Pages {
             return;
         }
         let place = self.home().unwrap_or(Place::Shared);
-        self.make(place, Some(asked), cx);
+        self.make(place, Some(asked), cx).detach();
     }
 
-    fn make(&mut self, place: Place, asked: Option<view::create::Asked>, cx: &mut Context<Self>) {
+    fn make(
+        &mut self,
+        place: Place,
+        asked: Option<view::create::Asked>,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        let stood_at = (self.me, self.wanted_page());
         let host = cx.host();
         let made = async move {
             let page = store::random(host.clone()).await? >> 1;
             let title = words::UNTITLED.to_owned();
-            let answer = store::make(host, page, place, title).await?;
-            Ok::<_, Error>((page, answer))
+            let answer = store::make(host.clone(), page, place, title).await;
+            let ended = host.ended(pages_contract::PROGRAM, answer).await;
+            Ok::<_, Error>((page, ended))
         };
         cx.land(made, move |view, made, cx| {
+            let is_pressed = asked.is_none();
+            if is_pressed {
+                view.making = None;
+            }
+            let opens = !is_pressed | ((view.me, view.wanted_page()) == stood_at);
             match made {
-                Ok((page, answer)) => view.make_answered(page, answer, asked, cx),
+                Ok((page, ended)) => view.make_ended(page, &ended, asked, opens, cx),
                 Err(refusal) => view.note = Some(design::sentence(&refusal)),
             }
             cx.notify();
         })
-        .detach();
     }
 
-    fn make_answered(
+    fn make_ended(
         &mut self,
         page: PageId,
-        answer: Submitted,
+        ended: &Ended,
         asked: Option<view::create::Asked>,
+        opens: bool,
         cx: &mut Context<Self>,
     ) {
-        match answer {
-            Submitted::Applied { .. } => {}
-            Submitted::InDoubt { .. } => {
-                self.note = Some(words::MAKE_IN_DOUBT.into());
-                return;
-            }
-            Submitted::Refused { refusal, .. } => {
-                self.note = Some(design::sentence(&refusal));
-                return;
-            }
+        if let Some(why) = words::not_done(ended) {
+            self.note = Some(why);
+            return;
         }
         if let Some(asked) = asked {
             asked.made(page.to_string());
         }
-        self.open(page, cx);
+        if opens {
+            self.open(page, cx);
+        }
     }
 }
 
@@ -417,6 +430,7 @@ mod tests {
     mod carried;
     mod left;
     mod message_links;
+    mod opening;
     mod sub_page;
     mod ticks;
     mod tree_steps;
@@ -516,27 +530,18 @@ mod tests {
             until: UNTIL,
             refusal: view::host::Error::new("unauthorized", "a home page is its account's to make"),
         };
-        let in_doubt = Submitted::InDoubt {
-            frame: FRAME,
-            until: UNTIL,
-        };
-        let cases = [
-            (refused, "a home page is its account's to make"),
-            (in_doubt, words::MAKE_IN_DOUBT),
-        ];
-        for (answered, said) in cases {
-            let mut cx = TestAppContext::new();
-            answer(&cx, Rc::new(Cell::new(false)));
-            cx.host()
-                .handle::<Submit<pages::Pages>>(move |_| Ok(answered.clone()));
-            let pages = cx.open::<Pages>();
-            cx.run_until_parked();
-            cx.update(&pages, |view, _, cx| view.new_page(Place::Shared, cx));
-            cx.run_until_parked();
-            let (note, open) = shown(&mut cx, &pages);
-            let note = note.expect("the refusal is said");
-            assert_eq!((note.trim_end_matches('.'), open), (said, None));
-        }
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(false)));
+        cx.host()
+            .handle::<Submit<pages::Pages>>(move |_| Ok(refused.clone()));
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| view.new_page(Place::Shared, cx));
+        cx.run_until_parked();
+        let (note, open) = shown(&mut cx, &pages);
+        let note = note.expect("the refusal is said");
+        let said = "a home page is its account's to make";
+        assert_eq!((note.trim_end_matches('.'), open), (said, None));
     }
 
     #[test]
@@ -545,12 +550,13 @@ mod tests {
         answer(&cx, Rc::new(Cell::new(true)));
         let pages = cx.open::<Pages>();
         cx.run_until_parked();
-        let seen = cx.update(&pages, |view, _, cx| {
-            view.talk.open = Some(5);
+        cx.update(&pages, |view, _, cx| {
+            view.open_page.talk.open = Some(5);
             view.show_side(Side::Discussion, cx);
             view.open(7, cx);
-            (view.side, view.talk.open)
         });
+        cx.run_until_parked();
+        let seen = pages.read(|view| (view.side, view.open_page.talk.open));
         assert_eq!(seen, (Side::Discussion, None));
     }
 
@@ -578,7 +584,10 @@ mod tests {
         cx.simulate_click("pages-freeze");
         cx.run_until_parked();
         let (kept, said) = cx.update(&pages, |view, _, _| {
-            (view.history.note.text().to_owned(), view.note.clone())
+            (
+                view.open_page.history.note.text().to_owned(),
+                view.note.clone(),
+            )
         });
         assert_eq!(kept, "for the board");
         let said = said.unwrap_or_default();
@@ -757,7 +766,9 @@ mod tests {
             view.arrive(crate::edit::Target::Run(3, 3), cx);
         });
         cx.run_until_parked();
-        let opened = cx.update(&pages, |view, _, _| (view.side, view.history.expanded));
+        let opened = cx.update(&pages, |view, _, _| {
+            (view.side, view.open_page.history.expanded)
+        });
         assert_eq!(opened, (Side::History, Some(3)));
         assert!(cx.find("pages-run-3").is_some());
         let asked = cx.host().requests::<view::methods::Query<pages::Pages>>();
@@ -956,7 +967,7 @@ mod tests {
             asked.iter().filter(of_block).count()
         };
         assert_eq!((writers_read(5), writers_read(6)), (2, 1));
-        let by = pages.read(|view| view.talk.commenters[&5].by.clone());
+        let by = pages.read(|view| view.open_page.talk.commenters[&5].by.clone());
         assert_eq!(by, [18, 15], "who wrote first comes first");
     }
 
@@ -997,7 +1008,10 @@ mod tests {
         routes.send(comments.clone());
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-        assert_eq!(pages.read(|view| view.talk.open), Some(pages::TITLE));
+        assert_eq!(
+            pages.read(|view| view.open_page.talk.open),
+            Some(pages::TITLE)
+        );
         assert_eq!(
             page_reads(&cx),
             read_before,

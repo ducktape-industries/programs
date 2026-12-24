@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use files::DiffKind;
 use view::methods::{
-    self, BlobBody, BlobGet, ClipboardWrite, FilePick, HostRoute, Method, NewBlob, OpPut, PutBlobs,
-    Query as Ask, Submit,
+    self, BlobBody, BlobGet, ChainHeads, ChainTx, ClipboardWrite, FilePick, Head, HostRoute,
+    HostShowing, Method, NewBlob, OpPut, PutBlobs, Query as Ask, Submit, Submitted,
 };
 use view::prelude::{Error, MouseButton, MouseDownEvent, Role, px};
 use view::{Point, Styled, wire};
@@ -98,6 +98,54 @@ fn a_link_opens_the_file_it_points_at() {
     cx.run_until_parked();
     assert!(cx.has_text("read me"), "{:?}", cx.texts());
     assert!(cx.has_text("readme.txt"), "{:?}", cx.texts());
+}
+
+fn holds_reads(cx: &TestAppContext) {
+    cx.host().never::<Ask<files::Files>>();
+}
+
+fn answers_held_reads(cx: &mut TestAppContext, net: &Network) {
+    let chain = net.clone();
+    cx.host()
+        .handle::<Ask<files::Files>>(move |query| chain.query(files::PROGRAM, &query));
+    cx.host().answer_held::<Ask<files::Files>>();
+    cx.run_until_parked();
+}
+
+fn page(cx: &TestAppContext) -> Option<String> {
+    cx.host().requests::<HostShowing>().last().cloned()
+}
+
+#[test]
+fn a_page_opened_while_a_link_is_looked_up_is_not_replaced_by_it() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    cx.simulate_click("files/place/shared");
+    cx.run_until_parked();
+    holds_reads(&cx);
+    cx.simulate_click("files/entry/latest");
+    cx.simulate_click("files/entry/blob.bin");
+    cx.run_until_parked();
+    answers_held_reads(&mut cx, &net);
+    assert_eq!(page(&cx).as_deref(), Some("shared/blob.bin"));
+    assert!(!cx.has_text("read me"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_link_still_looked_up_when_another_reader_signs_in_opens_for_them() {
+    let net = seeded();
+    let mut cx = linked(&net);
+    let routes = cx.host().stream::<HostRoute>();
+    holds_reads(&cx);
+    routes.send("home/dev/notes.txt".into());
+    cx.run_until_parked();
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(net.person("ada")),
+        ..on_a_chain(&net)
+    });
+    cx.run_until_parked();
+    answers_held_reads(&mut cx, &net);
+    assert!(cx.has_text(NOTES), "{:?}", cx.texts());
 }
 
 #[test]
@@ -616,6 +664,115 @@ fn a_refused_commit_says_why_in_its_form() {
     commit_form(&mut cx);
     assert!(cx.find("files/write/refused").is_some(), "{:?}", cx.texts());
     assert!(cx.has_text("That didn’t go through: the ledger is full"));
+}
+
+#[test]
+fn a_commit_in_doubt_is_waited_out_before_its_form_says_how_it_ended() {
+    const UNTIL: u64 = 1 << 40;
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    cx.host().handle::<Submit<files::Files>>(|_| {
+        Ok(Submitted::InDoubt {
+            frame: [3; 32],
+            until: UNTIL,
+        })
+    });
+    cx.host().handle::<ChainTx>(|_| Ok(None));
+    let heads = cx.host().stream::<ChainHeads>();
+    begin(&mut cx, "new-folder");
+    cx.simulate_input("files/write/name", "drafts");
+    commit_form(&mut cx);
+    assert!(shows(&cx, words::COMMITTING), "{:?}", cx.texts());
+    assert!(cx.find("files/write/refused").is_none());
+    heads.send(Head {
+        height: UNTIL + 1,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.find("files/write/refused").is_some(), "{:?}", cx.texts());
+    assert!(!shows(&cx, words::COMMITTING), "{:?}", cx.texts());
+}
+
+#[test]
+fn what_one_reader_left_committing_says_nothing_to_the_next() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    cx.host().never::<Submit<files::Files>>();
+    begin(&mut cx, "new-folder");
+    cx.simulate_input("files/write/name", "drafts");
+    commit_form(&mut cx);
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(net.person("ada")),
+        ..net.session()
+    });
+    cx.run_until_parked();
+    cx.host()
+        .refuse::<Submit<files::Files>>("refused", "the ledger is full");
+    cx.host().answer_held::<Submit<files::Files>>();
+    cx.run_until_parked();
+    assert!(!shows(&cx, "the ledger is full"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_commit_that_ends_while_the_session_names_no_account_still_says_how() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    cx.host().never::<Submit<files::Files>>();
+    begin(&mut cx, "new-folder");
+    cx.simulate_input("files/write/name", "drafts");
+    commit_form(&mut cx);
+    cx.host().stream::<HostSession>().send(Session {
+        account: None,
+        ..net.session()
+    });
+    cx.run_until_parked();
+    cx.host()
+        .refuse::<Submit<files::Files>>("refused", "the ledger is full");
+    cx.host().answer_held::<Submit<files::Files>>();
+    cx.run_until_parked();
+    assert!(shows(&cx, "the ledger is full"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_guard_one_reader_left_on_its_way_says_nothing_to_the_next() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_notes(&mut cx);
+    cx.host().never::<Submit<files::Files>>();
+    cx.simulate_click("files/guard");
+    cx.run_until_parked();
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(net.person("ada")),
+        ..net.session()
+    });
+    cx.run_until_parked();
+    cx.host()
+        .refuse::<Submit<files::Files>>("refused", "the ledger is full");
+    cx.host().answer_held::<Submit<files::Files>>();
+    cx.run_until_parked();
+    assert!(!shows(&cx, "the ledger is full"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_form_closed_while_it_commits_says_on_the_page_why_it_did_not_land() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    cx.host().never::<Submit<files::Files>>();
+    begin(&mut cx, "new-folder");
+    cx.simulate_input("files/write/name", "drafts");
+    commit_form(&mut cx);
+    cx.simulate_click("files/write/cancel");
+    begin(&mut cx, "new-folder");
+    cx.host()
+        .refuse::<Submit<files::Files>>("refused", "the ledger is full");
+    cx.host().answer_held::<Submit<files::Files>>();
+    cx.run_until_parked();
+    assert!(cx.find("files/write/refused").is_none(), "the next form");
+    assert!(shows(&cx, "the ledger is full"), "{:?}", cx.texts());
 }
 
 #[test]

@@ -3,14 +3,15 @@
 use super::*;
 
 const NOTE: &str = "Drafts are kept for each thread.";
-const ROW: &str = "app-updates-from";
+pub(super) const ROW: &str = "app-updates-from";
 const SWITCH: &str = "automatic-3-stable";
 const UNFOLLOW: &str = "unfollow-3-stable";
-const AT: u64 = HEIGHT + 2 * NOTICE;
+pub(super) const AT: u64 = HEIGHT + 2 * NOTICE;
 
 impl Default for Releases {
     fn default() -> Self {
         Self {
+            program: release::PROGRAM,
             follows: vec![by_hand()],
             linked: Some(vec![SEALPOND]),
             may_update: Some(false),
@@ -39,7 +40,7 @@ fn automatic() -> release::Follow {
     }
 }
 
-fn on_release(releases: Releases) -> Network {
+pub(super) fn on_release(releases: Releases) -> Network {
     Network {
         runs: vec![
             ("identity", 5),
@@ -67,7 +68,7 @@ fn code_sent(byte: u8) -> release::Code {
     }
 }
 
-fn new_code(app: &str, byte: u8) -> release::What {
+pub(super) fn new_code(app: &str, byte: u8) -> release::What {
     release::What::Program {
         name: app.into(),
         code: code_sent(byte),
@@ -75,7 +76,7 @@ fn new_code(app: &str, byte: u8) -> release::What {
     }
 }
 
-fn arrival(n: u64, what: release::What, state: release::State) -> release::Arrival {
+pub(super) fn arrival(n: u64, what: release::What, state: release::State) -> release::Arrival {
     release::Arrival {
         n,
         link: SEALPOND,
@@ -94,7 +95,7 @@ fn arrival(n: u64, what: release::What, state: release::State) -> release::Arriv
     }
 }
 
-fn two_came() -> Releases {
+pub(super) fn two_came() -> Releases {
     let was_held = release::State::Review {
         why: "! op::Carry: a field moved".into(),
         over: blob(LIVE),
@@ -110,11 +111,11 @@ fn two_came() -> Releases {
     }
 }
 
-fn told(cx: &TestAppContext) -> Vec<release::Op> {
+pub(super) fn told(cx: &TestAppContext) -> Vec<release::Op> {
     cx.host().requests::<Submit<Release>>()
 }
 
-fn votes(cx: &TestAppContext) -> Vec<valset::Op> {
+pub(super) fn votes(cx: &TestAppContext) -> Vec<valset::Op> {
     cx.host().requests::<Submit<Valset>>()
 }
 

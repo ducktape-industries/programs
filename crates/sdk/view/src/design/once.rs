@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 
 use crate::App;
+use crate::context::Render;
 
 enum Part {
     Plays { drawn: u64 },
@@ -22,18 +23,19 @@ impl<Id> Default for Once<Id> {
 
 impl<Id: Eq + Hash> Once<Id> {
     pub fn plays(&self, part: Id, cx: &App) -> bool {
-        self.plays_in(cx.renders(), part)
+        self.plays_in(cx.render_now(), part)
     }
 
-    fn plays_in(&self, render: u64, part: Id) -> bool {
+    fn plays_in(&self, render: impl Into<Render>, part: Id) -> bool {
+        let render = render.into();
         let mut parts = self.0.borrow_mut();
-        let part = parts.entry(part).or_insert(Part::Plays { drawn: render });
+        let part = (parts.entry(part)).or_insert(Part::Plays { drawn: render.at });
         let plays = match part {
-            Part::Plays { drawn } => render - *drawn <= 1,
+            Part::Plays { drawn } => render.follows(*drawn),
             Part::Rests => false,
         };
         *part = match plays {
-            true => Part::Plays { drawn: render },
+            true => Part::Plays { drawn: render.at },
             false => Part::Rests,
         };
         plays
@@ -47,18 +49,18 @@ mod tests {
     #[test]
     fn a_part_plays_while_it_stands_and_rests_when_it_is_shown_again() {
         let once = Once::default();
-        assert!(once.plays_in(4, "bar"));
-        assert!(once.plays_in(4, "bar"), "asked twice in one render");
-        assert!(once.plays_in(5, "bar"));
-        assert!(!once.plays_in(7, "bar"), "render 6 did not draw it");
-        assert!(!once.plays_in(8, "bar"));
+        assert!(once.plays_in(4u64, "bar"));
+        assert!(once.plays_in(4u64, "bar"), "asked twice in one render");
+        assert!(once.plays_in(5u64, "bar"));
+        assert!(!once.plays_in(7u64, "bar"), "render 6 did not draw it");
+        assert!(!once.plays_in(8u64, "bar"));
     }
 
     #[test]
     fn a_part_that_comes_later_plays_beside_ones_that_rest() {
         let once = Once::default();
-        assert!(once.plays_in(1, "first"));
-        assert!(!once.plays_in(3, "first"));
-        assert!(once.plays_in(3, "second"));
+        assert!(once.plays_in(1u64, "first"));
+        assert!(!once.plays_in(3u64, "first"));
+        assert!(once.plays_in(3u64, "second"));
     }
 }

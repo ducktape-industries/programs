@@ -114,10 +114,11 @@ fn providers(
     ladder: &Ladder,
 ) -> AnyElement {
     let id = asked.ids.provider;
-    if let Some(shown) = waiting(id, &view.providers, cx, theme, ladder) {
+    let offers = view.offers();
+    if let Some(shown) = waiting(id, &offers.providers, cx, theme, ladder) {
         return shown;
     }
-    let providers = view.providers.ready().map_or(&[][..], Vec::as_slice);
+    let providers = offers.providers.ready().map_or(&[][..], Vec::as_slice);
     let rows: Vec<_> = view::keyed(providers, |held| format!("{id}-{}", held.provider))
         .map(|(row_id, held)| {
             let (now, tone) = serving_words(held.serving, theme);
@@ -214,10 +215,11 @@ fn models(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let (id, provider) = (asked.ids.model, asked.provider?);
-    if let Some(shown) = waiting(id, &view.models, cx, theme, ladder) {
+    let offers = view.offers();
+    if let Some(shown) = waiting(id, &offers.models, cx, theme, ladder) {
         return Some(shown);
     }
-    let offered = view.models.ready();
+    let offered = offers.models.ready();
     let Some(offered) = offered.filter(|offered| offered.provider == provider) else {
         let reading = design::waiting(format!("{id}-loading"), "Reading", theme);
         return Some(reading.into_any_element());

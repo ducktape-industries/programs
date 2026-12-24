@@ -6,6 +6,7 @@ use hosting_view::{Door, Hosted, Press, Row};
 use programs_contract::Op;
 use schedule_view::{Reader, Way};
 use serde::{Deserialize, Serialize};
+use view::Task;
 use view::methods::{ChainHeads, HaloAt, HostSession, OpCorePut, Session, Submit};
 use view::prelude::*;
 
@@ -19,6 +20,7 @@ pub mod nodes;
 mod old_page;
 pub mod pack;
 mod picked;
+pub mod releaser;
 mod shelf;
 mod ui;
 mod web_app;
@@ -26,11 +28,12 @@ mod web_app;
 #[cfg(test)]
 mod tests;
 
-use following::{Act, Network};
+use channel::{Channels, Sent};
+use following::{Act, Following, Network};
 use nodes::Nodes;
 use pack::{Asked, Checked, Next, Pack};
 use picked::{Picked, Shown};
-use shelf::{Shelf, read_again};
+use shelf::{Catalog, Offering, Parts, Plan, Roster, Shelf, read_again};
 
 const CHANGED: &str =
     "What this network runs changed since the check, so nothing was sent. Press again.";
@@ -58,6 +61,7 @@ enum Busy {
     Bringing { done: usize, of: usize },
     Updating,
     Fetching { all: bool },
+    Stopping,
     Following { link: u64, act: Act },
     TakingBack,
     Allowing,
@@ -77,9 +81,23 @@ struct Bringing {
     left: VecDeque<String>,
 }
 
+fn is_out<T>(read: &Loadable<T>) -> bool {
+    matches!(read, Loadable::Loading(_) | Loadable::Reloading(..))
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Apps {
-    shelf: Reread<Shelf>,
+    shelf: Option<Shelf>,
+    #[serde(skip)]
+    catalog: Reread<Catalog>,
+    #[serde(skip)]
+    roster: Reread<Roster>,
+    #[serde(skip)]
+    sent: Reread<Option<Sent>>,
+    #[serde(skip)]
+    plan: Reread<Plan>,
+    #[serde(skip)]
+    following: Reread<Option<Following>>,
     selected: Option<String>,
     filter: Filter,
     opened: bool,
@@ -94,11 +112,18 @@ pub struct Apps {
     #[serde(skip)]
     here: Reread<Door>,
     #[serde(skip)]
+    is_connected: bool,
+    #[serde(skip)]
+    whose: view::Whose,
+    #[serde(skip)]
     reader: Reader,
     #[serde(skip)]
     checked: Option<Checked>,
     #[serde(skip)]
     busy: Option<Busy>,
+    // ended with its account: what is left of it is never signed by the next
+    #[serde(skip)]
+    acting: Option<Task<()>>,
     #[serde(skip)]
     said: Option<Said>,
 }
@@ -135,23 +160,146 @@ impl View for Apps {
 
 impl Apps {
     fn read_again(&mut self, cx: &mut Context<Self>) {
-        self.reread(cx);
+        self.reread_catalog(cx);
+        self.reread_the_network(cx);
+    }
+
+    fn reread_the_network(&mut self, cx: &mut Context<Self>) {
+        self.reread_roster(cx);
+        self.reread_sent(cx);
         self.reread_nodes(cx);
         self.read_here(cx);
     }
 
-    fn reread(&mut self, cx: &mut Context<Self>) {
+    fn reread_catalog(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
             self,
-            |view| &mut view.shelf,
-            |view, reading| shelf::read(reading.host(), view.reader.clone()),
-            Self::reread,
-            |view, cx| {
-                view.drop_a_stale_check();
-                cx.notify();
-                view.read_picked(cx);
-            },
+            |view| &mut view.catalog,
+            |_, reading| shelf::catalog(reading.host()),
+            Self::reread_catalog,
+            Self::reread_what_is_made_of_it,
         );
+    }
+
+    fn reread_roster(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.roster,
+            |_, reading| shelf::roster(reading.host()),
+            Self::reread_roster,
+            Self::reread_what_is_made_of_it,
+        );
+    }
+
+    fn reread_sent(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.sent,
+            |view, reading| channel::read(reading.host(), view.reader.account),
+            Self::reread_sent,
+            Self::reread_what_is_made_of_it,
+        );
+    }
+
+    fn reread_what_is_made_of_it(&mut self, cx: &mut Context<Self>) {
+        self.reread_plan(cx);
+        self.reread_following(cx);
+    }
+
+    fn parts(&self) -> Option<Parts> {
+        let is_out = [
+            is_out(&self.catalog),
+            is_out(&self.roster),
+            is_out(&self.sent),
+        ];
+        let roster = self.roster.ready().filter(|_| !is_out.contains(&true))?;
+        let sent = match self.sent.ready() {
+            Some(sent) => sent.clone(),
+            None => roster.releaser().map(Sent::unread),
+        };
+        Some(Parts {
+            catalog: self.catalog.ready().cloned().unwrap_or_default(),
+            roster: roster.clone(),
+            sent,
+        })
+    }
+
+    fn reread_plan(&mut self, cx: &mut Context<Self>) {
+        let Some(parts) = self.parts() else {
+            return;
+        };
+        cx.reread_then(
+            self,
+            |view| &mut view.plan,
+            |view, reading| parts.plan(reading.host(), view.reader.clone()),
+            Self::reread_plan,
+            Self::lay_out,
+        );
+    }
+
+    fn reread_following(&mut self, cx: &mut Context<Self>) {
+        let Some(parts) = self.parts() else {
+            return;
+        };
+        let is_read = self.sent.ready().is_some();
+        let sent = parts.sent.filter(|_| is_read);
+        let height = parts.roster.height;
+        cx.reread_then(
+            self,
+            |view| &mut view.following,
+            |view, reading| {
+                let (host, reader) = (reading.host(), view.reader.clone());
+                async move {
+                    match sent {
+                        Some(sent) => following::read(host, reader, height, sent).await,
+                        None => Ok(None),
+                    }
+                }
+            },
+            Self::reread_following,
+            Self::lay_out,
+        );
+    }
+
+    fn laid_out(&self) -> Option<Shelf> {
+        let parts = self.parts()?;
+        let is_out = is_out(&self.plan) || is_out(&self.following);
+        if is_out {
+            return None;
+        }
+        let offering = match (self.catalog.failed(), parts.catalog.apps.is_empty()) {
+            (Some(refusal), _) => Offering::Unread(refusal.clone()),
+            (None, true) => Offering::Nothing,
+            (None, false) => Offering::Apps,
+        };
+        let sent_unread = self.sent.failed().filter(|_| parts.sent.is_some());
+        let sent_unread = sent_unread.cloned();
+        let plan = match (self.plan.ready(), self.plan.failed()) {
+            (Some(plan), _) => plan.clone(),
+            (None, Some(refusal)) => parts.unplanned(refusal.clone()),
+            (None, None) => return None,
+        };
+        Some(Shelf {
+            pack: plan.pack,
+            channels: plan.channels,
+            following: self.following.ready().cloned().flatten(),
+            offering,
+            sent_unread,
+            following_unread: self.following.failed().cloned(),
+        })
+    }
+
+    fn lay_out(&mut self, cx: &mut Context<Self>) {
+        let Some(shelf) = self.laid_out() else {
+            return;
+        };
+        let is_another = self.shelf.as_ref() != Some(&shelf);
+        if is_another {
+            self.shelf = Some(shelf);
+            self.drop_a_stale_check();
+            cx.notify();
+        }
+        self.read_picked(cx);
     }
 
     fn reread_nodes(&mut self, cx: &mut Context<Self>) {
@@ -190,22 +338,50 @@ impl Apps {
         let next = self.pack().and_then(Pack::next_block);
         let has_passed = next.is_some_and(|at| height >= at);
         if has_passed {
-            self.shelf.ask_anew();
-            self.read_again(cx);
+            self.roster.ask_anew();
+            self.sent.ask_anew();
+            self.plan.ask_anew();
+            self.following.ask_anew();
+            self.reread_the_network(cx);
         }
     }
 
     fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
+        let somebody_else = self.whose.changes(&session);
+        if somebody_else {
+            *self = Self {
+                selected: self.selected.take(),
+                filter: self.filter,
+                opened: self.opened,
+                code_is_open: self.code_is_open,
+                search: std::mem::take(&mut self.search),
+                catalog: std::mem::take(&mut self.catalog),
+                roster: std::mem::take(&mut self.roster),
+                here: std::mem::take(&mut self.here),
+                is_connected: self.is_connected,
+                whose: std::mem::take(&mut self.whose),
+                ..Self::default()
+            };
+            cx.notify();
+        }
+        let is_back = session.connected && !self.is_connected;
+        self.is_connected = session.connected;
         let reader = Reader::of(&session);
-        if reader != self.reader {
+        if somebody_else || reader != self.reader {
             self.reader = reader;
             self.checked = None;
             self.read_again(cx);
+        } else if is_back {
+            self.reread_catalog(cx);
         }
     }
 
     fn pack(&self) -> Option<&Pack> {
-        Some(&self.shelf.ready()?.pack)
+        Some(&self.shelf.as_ref()?.pack)
+    }
+
+    fn channels(&self) -> Option<&Channels> {
+        self.shelf.as_ref()?.channels.as_ref()
     }
 
     fn lacks(&self, app: &str) -> Option<&Row> {
@@ -246,7 +422,7 @@ impl Apps {
     }
 
     fn app(&self) -> Option<String> {
-        let shelf = self.shelf.ready()?;
+        let shelf = self.shelf.as_ref()?;
         let is_listed = |id: &&str| shelf.rows().contains(id);
         let selected = self.selected.as_deref().filter(is_listed);
         let groups = self.grouped(shelf).into_iter();
@@ -321,7 +497,7 @@ impl Apps {
     }
 
     fn update_all(&mut self, cx: &mut Context<Self>) {
-        let to_fetch = self.shelf.ready().map(Shelf::to_fetch);
+        let to_fetch = self.shelf.as_ref().map(Shelf::to_fetch);
         let to_fetch = to_fetch.unwrap_or_default();
         match to_fetch.is_empty() {
             true => self.update_what_is_here(cx),
@@ -330,7 +506,7 @@ impl Apps {
     }
 
     fn update_what_is_here(&mut self, cx: &mut Context<Self>) {
-        let asked = self.shelf.ready().map(Shelf::outdated);
+        let asked = self.shelf.as_ref().map(Shelf::outdated);
         let asked = asked.unwrap_or_default();
         let Some(first) = asked.first().cloned() else {
             return;
@@ -340,13 +516,27 @@ impl Apps {
     }
 
     fn fetch(&mut self, arrivals: Vec<u64>, all: bool, cx: &mut Context<Self>) {
+        let goes = arrivals.into_iter();
+        let goes = goes.map(|arrival| release_contract::Op::Go { arrival });
+        self.tell_release(Busy::Fetching { all }, goes.collect(), cx);
+    }
+
+    fn stop_fetching(&mut self, arrival: u64, cx: &mut Context<Self>) {
+        let withdraw = release_contract::Op::Withdraw { arrival };
+        self.tell_release(Busy::Stopping, vec![withdraw], cx);
+    }
+
+    fn tell_release(&mut self, busy: Busy, ops: Vec<release_contract::Op>, cx: &mut Context<Self>) {
         let bulks = self.pack().is_some_and(|pack| pack.bulks);
-        let work = channel::fetch(cx.host(), bulks, arrivals);
-        self.act(Busy::Fetching { all }, work, cx);
+        let Some(channels) = self.channels() else {
+            return;
+        };
+        let calls = ops.iter().map(|op| channels.releaser.call(op)).collect();
+        self.act(busy, releaser::send(cx.host(), bulks, calls), cx);
     }
 
     fn follow(&mut self, network: Network, act: Act, cx: &mut Context<Self>) {
-        let shelf = self.shelf.ready();
+        let shelf = self.shelf.as_ref();
         let Some(following) = shelf.and_then(|shelf| shelf.following.clone()) else {
             return;
         };
@@ -368,7 +558,7 @@ impl Apps {
         self.said = None;
         let (host, reader) = (cx.host(), self.reader.clone());
         let work = async move { pack::check(&host, &reader, &pack, asked).await };
-        cx.land(work, |view, answer: Result<Checked, Error>, cx| {
+        let checking = cx.land(work, |view, answer: Result<Checked, Error>, cx| {
             match answer {
                 Ok(checked) => {
                     let left = checked.brings.clone().into();
@@ -377,8 +567,8 @@ impl Apps {
                 Err(refusal) => view.stops_checking(app, design::sentence(&refusal)),
             }
             cx.notify();
-        })
-        .detach();
+        });
+        self.acting = Some(checking);
         cx.notify();
     }
 
@@ -400,14 +590,14 @@ impl Apps {
         self.busy = Some(Busy::Bringing { done, of });
         let host = cx.host();
         let work = async move { host.ask::<OpCorePut>(binary).await };
-        cx.land(work, move |view, answer: Result<(), Error>, cx| {
+        let brings = cx.land(work, move |view, answer: Result<(), Error>, cx| {
             match answer {
                 Ok(()) => view.bring(bringing, cx),
                 Err(refusal) => view.stops_checking(bringing.app, design::sentence(&refusal)),
             }
             cx.notify();
-        })
-        .detach();
+        });
+        self.acting = Some(brings);
     }
 
     fn finish_the_check(&mut self, app: Option<String>, checked: Checked, cx: &mut Context<Self>) {
@@ -530,7 +720,7 @@ impl Apps {
         let app = picked.filter(|_| !is_about_all);
         self.busy = Some(busy);
         self.said = None;
-        cx.land(work, move |view, answer: Result<Vec<String>, Error>, cx| {
+        let acting = cx.land(work, move |view, answer: Result<Vec<String>, Error>, cx| {
             view.busy = None;
             let problems = answer.unwrap_or_else(|refusal| vec![design::sentence(&refusal)]);
             let is_done = problems.is_empty();
@@ -540,13 +730,13 @@ impl Apps {
                 problems,
             });
             cx.notify();
-            view.read_again(cx);
+            view.reread_the_network(cx);
             let goes_on = is_about_all && is_done;
             if goes_on {
                 view.update_what_is_here(cx);
             }
-        })
-        .detach();
+        });
+        self.acting = Some(acting);
         cx.notify();
     }
 }

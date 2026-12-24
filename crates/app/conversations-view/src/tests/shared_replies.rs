@@ -69,7 +69,7 @@ fn replied_in_a_thread(reply: u64, touch: bool) -> String {
 fn threads_open(view: &Entity<Conversation>) -> Vec<u64> {
     view.read(|chat| {
         let room = chat.room.as_ref().expect("the page is open");
-        room.threads.keys().copied().collect()
+        room.threads.roots().collect()
     })
 }
 
@@ -77,7 +77,8 @@ fn the_whole_thread_is_open_on(view: &Entity<Conversation>, newest_root: u64) {
     assert_eq!(threads_open(view), [ROOT], "the thread is kept by its root");
     view.read(|chat| {
         let room = chat.room.as_ref().expect("the page is open");
-        let replies = room.threads[&ROOT].replies.ready().into_iter().flatten();
+        let thread = room.threads.get(ROOT).expect("the thread is open");
+        let replies = thread.replies.ready().into_iter().flatten();
         let held: Vec<u64> = replies.map(|row| row.seq).collect();
         assert_eq!(held, replies_after(newest_root), "every reply of it");
         let on_the_reply = (Pane::Thread(ROOT), shared_after(newest_root));
@@ -220,7 +221,7 @@ fn a_shared_reply_still_on_its_way_opens_the_thread_it_was_written_in() {
             channel: chat.room_id(),
             thread: Some(ROOT),
         };
-        chat.drafts.entry(target.key()).or_default();
+        chat.drafts.entry(&target.key(), cx);
         let send = crate::composer::Send {
             body: "on its way".into(),
             quote: None,

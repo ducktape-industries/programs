@@ -106,7 +106,6 @@ impl Chat {
             answers_as,
             ..Huddles::default()
         };
-        self.settle_huddles(cx);
         cx.notify();
     }
 
@@ -143,8 +142,9 @@ impl Chat {
         let following = cx.keep(
             move |_, reading| live_in(reading.host(), asked.clone()),
             |chat, live, cx| {
-                let Ok(live) = live else {
-                    return;
+                let live = match live {
+                    Ok(live) => live,
+                    Err(refusal) => return cx.log_refused("the huddles live here", &refusal),
                 };
                 chat.huddles.room = live.room;
                 chat.huddles.threads = live.threads;

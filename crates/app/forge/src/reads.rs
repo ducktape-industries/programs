@@ -452,7 +452,7 @@ pub fn comparisons(
 
 // `from` against `into`: each side's commits the other does not reach, walked from each tip down
 // to where the histories meet, not through either whole history.
-fn counted(
+pub(crate) fn counted(
     ctx: &QueryCtx,
     r: &Reading<'_>,
     name: &str,

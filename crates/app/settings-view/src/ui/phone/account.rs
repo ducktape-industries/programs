@@ -158,7 +158,7 @@ fn seat_pane(
             .child(who(
                 &account.name,
                 words::about(account.number, &account.kind),
-                view.own_face(account, cx),
+                view.own_face(account),
                 crate::ui::photo::presses(
                     view,
                     account.number,
@@ -203,7 +203,7 @@ fn seat_pane(
             .child(who(
                 &stopped.name,
                 words::AGENT_KEY.into(),
-                view.stopped_face(stopped, cx),
+                view.stopped_face(stopped),
                 None,
                 ladder,
                 theme,
@@ -293,7 +293,7 @@ fn create_account(
         cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.submit_create_account(cx));
     let create = design::button(
         "settings/account/create/submit",
-        if form.busy {
+        if form.busy() {
             words::CREATE_ACCOUNT.busy
         } else {
             words::CREATE_ACCOUNT.verb
@@ -303,7 +303,7 @@ fn create_account(
         pressed,
     )
     .kind(ButtonKind::Primary)
-    .busy(form.busy);
+    .busy(form.busy());
     column("settings/account/create")
         .gap(design::space::SM)
         .p(design::space::BLOCK)

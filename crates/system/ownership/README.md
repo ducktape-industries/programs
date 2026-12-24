@@ -5,7 +5,7 @@ once per run that wrote owned keys (the kernel's `ownership::Ask::Guard`, which 
 `Program::kernel`, never an `Op`); it records each new
 key's owner and the policy its owner's defaults choose, and admits a change or delete
 only where the key's policy admits the actor. Its owners' ops: `Create`, `CreateFor`, `Edit`,
-`Retire`, `Switch`, `Relink`, `Transfer`, `SetDefault`; and, one-time,
+`Amend`, `Retire`, `Switch`, `Relink`, `Transfer`, `SetDefault`; and, one-time,
 `Adopt`, which a program sends to record owners for the owned rows it kept before the
 guard (its `AdoptOwners`), each on the policy matching what the access program enforces
 for it today; and `Offer`, `Withdraw` and `Take`, by which a program hands the records of its
@@ -19,12 +19,20 @@ kept in: the program answers it from a function of its contract (chat `owned_key
 `owned_repo_key`, files `guard_key`), a test of the program holds its bytes, and no reader builds one
 from a table. A program that moves such a row keeps its records under the key they have.
 
+## Changing a policy
+
+`Edit` writes a policy whole: its name and everyone who may write. A list sent whole was read
+earlier, so it lets back in whoever was taken away since. `Amend { policy, name, add, remove }`
+says only what is to change and ownership changes the policy as it stands: what the app sends when
+a person adds or removes someone. `Edit` is for a choice that needs no list read before: who may
+write is to be anyone, the owner alone, or exactly these.
+
 ## Handing an item over
 
 An item links to a policy of its owner's. `Transfer { program, key, to }` changes the owner, so it
 moves the item to the new owner's policy in the same op: the one a new item of theirs gets, by
 their most specific default (`SetDefault`), else their Only me. The former owner's policy no longer
-lets anyone write it, and no `Edit` or `Switch` of that policy reaches it: they, and whoever they
+lets anyone write it, and no `Edit`, `Amend` or `Switch` of that policy reaches it: they, and whoever they
 had let in, write it only where the new owner's policy lists them. The new owner links it to
 another policy of theirs with `Relink`.
 
@@ -92,8 +100,8 @@ refusal naming the vote.
 
 ## Revisions
 
-One network-wide edit sequence stamps each policy write (`Create`, `CreateFor`, `Edit`, `Retire`,
-`Switch`, a migration) and each group write (`CreateGroup`, `EditGroup`, `SetMembers`) with its
+One network-wide edit sequence stamps each policy write (`Create`, `CreateFor`, `Edit`, `Amend`,
+`Retire`, `Switch`, a migration) and each group write (`CreateGroup`, `EditGroup`, `SetMembers`) with its
 next number. `Revision { policy }` answers the largest stamp on the policy, on each policy its
 switches lead to, and on each group those name as owner or writer. A program that keeps the
 revision it last acted at (files, for a folder's read policy) sees any change of who that policy

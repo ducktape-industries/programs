@@ -122,11 +122,13 @@ the numbers in it and one question for each row drawn:
 
 - The list asks `Agents`, then each agent's `Card`, `Conversing`, `ConversationsOpened` and
   `WaitsNotOver`, and `SessionRows` for each conversation the row names, and one `UsageSums` for the
-  lines of every row. Whether a node serves it is model's to say (`Ready` of its provider). The
-  agents' names are read with the list, which is grouped and noted by them.
+  lines of every row. Each agent is a read of its own (`src/roll.rs`), so the one that moved is the one
+  read again. Whether a node serves it is model's to say (`Ready` of its provider), asked once a
+  provider. The agents' names are read with the list, which is grouped and noted by them.
 - Every other name is asked for by account as it is drawn (`view::accounts`), a room's by its id with
   what names it (`read::name_rooms`), and the Setup's room finder asks chat for the rooms a typed
-  word begins (`RoomsNamed`), a page at a time: no screen reads every account or every room.
+  word begins (`RoomsNamed`), a page at a time: no screen reads every account or every room. Whichever
+  read came upon a room's name says it to `Agents::hear_rooms`, and every screen calls it by that.
 - An agent's conversations are `SessionNumbers` and one `SessionRows` for each. More asks for more
   numbers, so every row shown is followed.
 - An open conversation asks its own parts (`read::parts`) and the reply forming from after the pieces
@@ -135,6 +137,8 @@ the numbers in it and one question for each row drawn:
   (`DeliveringCalls`), read once as it moves. As words of the answer itself come, not its thinking or
   a tool's input, the view sends `Haptic::Murmur`, which only a reader who turned it on feels; what
   was written before the conversation was opened sends none.
+  What fills its context, and a phone's newest turns, are asked once a turn it takes, and only while
+  their panel or page shows.
 - Usage of the hours that are over and of the hour being spent are two questions. A table is the
   first rows of the hours that are over and, for each name `UsageNames` says is used now, one
   `UsageSums` (`usage::ranked`): a name in neither cannot rank above those rows. Only the open tab is
@@ -144,7 +148,7 @@ the numbers in it and one question for each row drawn:
   over and for the hour being spent. The conversations those name are asked in blocks of neighbouring
   numbers, `ThreadPlaces` and `StandingOf` for each block: hundreds move in a day, so one question
   for each would be hundreds that stand, and one for them all would cross whole at every move. Each
-  of these questions is a part of its own (`work::Part`): one that moves reads itself alone, one that
+  of these questions stands in a slot of its own (`src/slot.rs`): one that moves reads itself alone, one that
   is refused leaves what it last said, and the shelves are put together once a wake, after all it
   moved has landed. The list says which agents, so the day is read again when it or the hour names
   others. A name asks `Topic` and its place's label, and a refused one is asked again while the
@@ -153,6 +157,42 @@ the numbers in it and one question for each row drawn:
   screen draws it, and reads only the frames it gained, since one written never changes (`src/record.rs`).
 - The newest calls are read once; what stands is the calls since the newest one shown and each call
   that has yet to end (`usage::follow`), so no answer grows with the list.
+
+## What draws again
+
+Each thing a person sees is an entity that asks for itself, and the parts that read it are drawn again
+when it says it moved. An answer that moves no word on the screen is held and draws nothing.
+
+| Read | Entity | Drawn by |
+| --- | --- | --- |
+| The agents, as the list and an agent's head say them | `Roll` | the list, and one row for the agent that moved; the head of an agent's page, for that agent alone |
+| The day's work, laid on its shelves as it lands | `work::State` | the shelves, and one row for the piece that moved |
+| What was asked and answered | `record::State` | the record under the shelves and a piece of work's page |
+| An agent's setup and conversations | `Detailed` | that agent's page, and one row for the conversation that moved |
+| Usage and calls of one agent | `usage::State` | the open tab |
+| The hours' tokens, split for the charts as they land | `tokens::State` | the charts, which a hover alone draws too |
+| The table of agents, put in its order as it lands | `stats::State` | the table and the figures |
+| An open conversation | `Talk` | its page, and one row for a frame |
+| The reply being written | `Forming` | that reply |
+| The models a provider offers | `Offers` | the picker |
+
+A row is a memo of the few words it says (`lately::Listed`, `detail::Session`), so it is drawn from
+those and from nothing else. An agent of whom nothing is on the screen draws nothing as it works: the
+root tells the roll whom the page shows (`roll::Drawn`), and the shelves and waits that rest on every
+agent hear `roll::Moved` instead. An "ago" is drawn again at the head by which it reads otherwise.
+
+What follows from several of them, such as which conversations the record asks for, is said in one
+place, `Agents::settle`, once all that landed together has. `src/tests/parts.rs` holds both: an agent
+off the page at work for ten blocks, and one of the list that moved.
+
+## A write on its way
+
+A create, an edit, a save of a setup, the first team and each act on an agent or a conversation is sent
+by the view and heard to its end whatever page stands by then (`src/sends.rs`). One that got no answer
+is followed on the chain, so its form waits until a block says how it ended. The form that sent it
+holds it while it is open and says its refusal; once that form is out of sight the notice says it, with
+what was asked for. Only a reader who stayed where they pressed is taken on: to the agent they made,
+or to the list once they took one back.
 
 ## Model accounts
 

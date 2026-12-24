@@ -8,7 +8,7 @@ use view::prelude::*;
 use view::{Div, ElementId, Stateful, Svg};
 
 use crate::Settings;
-use crate::policies::problem_text;
+use crate::policies::{OpenSheet, problem_text};
 use crate::state::{Choice, Form, PolicySheet};
 use crate::words;
 
@@ -241,37 +241,41 @@ pub(crate) fn sheet(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<AnyElement> {
-    let open = view.policy_sheet.clone()?;
+    let open = view.policy_sheet()?.get();
     let holdings = view.holdings.ready()?;
-    let (label, body) = match &open {
+    let (label, body) = match &open.sheet {
         PolicySheet::Actions(id) => {
             let policy = holdings.policy(*id)?;
             let body = actions(holdings, policy, cx, ladder, theme);
             (policy.name.clone(), body)
         }
         PolicySheet::Edit(id) => {
-            let title = match id {
-                Some(id) => format!("Edit {}", holdings.policy(*id)?.name),
+            let policy = match id {
+                Some(id) => Some(holdings.policy(*id)?),
+                None => None,
+            };
+            let title = match policy {
+                Some(policy) => format!("Edit {}", policy.name),
                 None => "New policy".to_owned(),
             };
-            let body = edit(view, &title, id.is_some(), cx, ladder, theme);
+            let body = edit(view, (&open, policy), &title, cx, ladder, theme);
             (title, body)
         }
         PolicySheet::Remove(id) => {
             let policy = holdings.policy(*id)?;
             let title = format!("Remove {}", policy.name);
-            let body = remove(view, policy, &title, cx, ladder, theme);
+            let body = remove(&open, policy, &title, cx, ladder, theme);
             (title, body)
         }
         PolicySheet::Move(id) => {
             let policy = holdings.policy(*id)?;
             let title = format!("Move everything on {}", policy.name);
-            let body = switch(view, holdings, policy, &title, cx, ladder, theme);
+            let body = switch(&open, holdings, policy, &title, cx, ladder, theme);
             (title, body)
         }
         PolicySheet::Default(scope) => {
             let title = policy_view::scope(scope);
-            let body = default(view, holdings, scope, &title, cx, ladder, theme);
+            let body = default(&open, holdings, scope, &title, cx, ladder, theme);
             (title, body)
         }
     };
@@ -336,17 +340,17 @@ fn actions(
 
 fn edit(
     view: &Settings,
+    (open, policy): (&OpenSheet, Option<&Policy>),
     title: &str,
-    editing: bool,
     cx: &mut Context<Settings>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let form = &view.policy_form;
-    let busy = form.name.busy;
+    let form = &open.form;
+    let busy = form.busy();
     let name = Input::new(
         "settings/policies/edit/name".to_owned(),
-        &form.name.text,
+        &form.text,
         NAME.to_owned(),
     )
     .placeholder("Team")
@@ -355,7 +359,8 @@ fn edit(
         true => name,
         false => name.on_submit(cx.listener(|v: &mut Settings, _: &(), _, cx| v.save_policy(cx))),
     };
-    let picked = Choice::ALL.iter().position(|choice| *choice == form.grant);
+    let grant = open.grant(policy);
+    let picked = Choice::ALL.iter().position(|choice| *choice == grant);
     let grants = design::segmented(
         "settings/policies/edit/write",
         WHO_WRITES,
@@ -370,10 +375,14 @@ fn edit(
         }),
         cx.processor(|v: &mut Settings, index: usize, _, cx| v.pick_grant(Choice::ALL[index], cx)),
     );
-    let people = (form.grant == Choice::Specific).then(|| people(view, cx, ladder, theme));
+    let people = (grant == Choice::Specific)
+        .then(|| people(view, open, &open.listed(policy), cx, ladder, theme));
     let save = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.save_policy(cx));
     let cancel = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.close_policy_sheet(cx));
-    let verb = if editing { "Save" } else { "Create policy" };
+    let verb = match policy {
+        Some(_) => "Save",
+        None => "Create policy",
+    };
     div()
         .flex()
         .flex_col()
@@ -393,7 +402,7 @@ fn edit(
                 .child(
                     design::field(name, ladder, theme)
                         .label(NAME)
-                        .when_some(problem_text(&form.name, NAME_EMPTY), design::Field::problem),
+                        .when_some(problem_text(form, NAME_EMPTY), design::Field::problem),
                 )
                 .child(note(WHO_WRITES, theme.muted, ladder))
                 .child(grants)
@@ -413,13 +422,14 @@ fn edit(
 
 fn people(
     view: &Settings,
+    open: &OpenSheet,
+    listed: &[Party],
     cx: &mut Context<Settings>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let form = &view.policy_form;
-    let busy = form.person.busy;
-    let rows: Vec<_> = view::keyed(&form.listed, |party| {
+    let busy = open.person.busy();
+    let rows: Vec<_> = view::keyed(listed, |party| {
         format!("settings/policies/edit/people/{}", party_id(party))
     })
     .map(|(row_id, party)| {
@@ -455,7 +465,7 @@ fn people(
     .collect();
     let input = Input::new(
         "settings/policies/edit/person".to_owned(),
-        &form.person.text,
+        &open.person.text,
         PERSON.to_owned(),
     )
     .placeholder(words::ADD_PERSON.prompt)
@@ -477,11 +487,11 @@ fn people(
         .flex_col()
         .gap(design::space::SM)
         .children(rows)
-        .when(form.listed.is_empty(), |people| {
+        .when(listed.is_empty(), |people| {
             people.child(note(words::NOBODY_LISTED, theme.muted, ladder))
         })
         .child(design::field(input, ladder, theme).label(PERSON).when_some(
-            problem_text(&form.person, words::ADD_PERSON.empty),
+            problem_text(&open.person, words::ADD_PERSON.empty),
             design::Field::problem,
         ))
         .child(
@@ -508,8 +518,8 @@ fn party_id(party: &Party) -> String {
     }
 }
 
-fn items(view: &Settings, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    let said = match &*view.policy_items {
+fn items(open: &OpenSheet, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let said = match &*open.items {
         Loadable::Ready(items) | Loadable::Reloading(items, _) => {
             format!("On it now: {}.", items.said())
         }
@@ -523,7 +533,7 @@ fn items(view: &Settings, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
 }
 
 fn remove(
-    view: &Settings,
+    open: &OpenSheet,
     policy: &Policy,
     title: &str,
     cx: &mut Context<Settings>,
@@ -531,7 +541,7 @@ fn remove(
     theme: &Theme,
 ) -> AnyElement {
     let id = policy.id;
-    let busy = view.policy_write.busy;
+    let busy = open.form.busy();
     let submit =
         cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.retire_policy(id, cx));
     let cancel = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.close_policy_sheet(cx));
@@ -551,9 +561,9 @@ fn remove(
                 .flex_col()
                 .gap(design::space::LG)
                 .p(SHEET_INSET)
-                .child(items(view, ladder, theme))
+                .child(items(open, ladder, theme))
                 .child(note(KEPT, theme.muted, ladder))
-                .children(refused(&view.policy_write, ladder, theme))
+                .children(refused(&open.form, ladder, theme))
                 .child(verbs(
                     "settings/policies/remove",
                     words::REMOVE,
@@ -568,7 +578,7 @@ fn remove(
 }
 
 fn switch(
-    view: &Settings,
+    open: &OpenSheet,
     holdings: &Holdings,
     policy: &Policy,
     title: &str,
@@ -596,7 +606,7 @@ fn switch(
         })
         .collect();
     let nowhere = targets.is_empty();
-    let busy = view.policy_write.busy;
+    let busy = open.form.busy();
     div()
         .flex()
         .flex_col()
@@ -614,7 +624,7 @@ fn switch(
                 .gap(design::space::SM)
                 .px(SHEET_INSET)
                 .py(design::space::LG)
-                .child(items(view, ladder, theme))
+                .child(items(open, ladder, theme))
                 .child(note(
                     if nowhere { NOWHERE } else { MOVED },
                     theme.muted,
@@ -626,12 +636,12 @@ fn switch(
                 }),
         )
         .children(targets)
-        .children(refused(&view.policy_write, ladder, theme))
+        .children(refused(&open.form, ladder, theme))
         .into_any_element()
 }
 
 fn default(
-    view: &Settings,
+    open: &OpenSheet,
     holdings: &Holdings,
     scope: &Scope,
     title: &str,
@@ -686,7 +696,7 @@ fn default(
         ))
         .child(inherit)
         .children(rows)
-        .children(refused(&view.policy_write, ladder, theme))
+        .children(refused(&open.form, ladder, theme))
         .into_any_element()
 }
 
@@ -743,7 +753,8 @@ fn verbs(
             theme,
             cancel,
         )
-        .kind(ButtonKind::Quiet),
+        .kind(ButtonKind::Quiet)
+        .enabled(busy.is_none()),
         design::button(
             format!("{base}/submit"),
             busy.unwrap_or(verb),

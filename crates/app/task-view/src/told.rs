@@ -7,6 +7,8 @@ use ::task_contract::{Happened, Step, What};
 use view::prelude::*;
 use view::renamed::Names;
 
+use crate::words::on_this_chain;
+
 type Forge = Query<forge_contract::Contract>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -47,9 +49,8 @@ pub fn lines(words: Option<&str>) -> (Option<String>, Vec<String>) {
     (gist, lines.collect())
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Told {
-    task: Option<u32>,
     words: HashMap<Fact, String>,
 }
 
@@ -59,13 +60,7 @@ impl Told {
         self.words.get(&fact).map(String::as_str)
     }
 
-    pub fn wanted(&mut self, task: u32, steps: &[Step]) -> Vec<Fact> {
-        if self.task != Some(task) {
-            *self = Told {
-                task: Some(task),
-                words: HashMap::new(),
-            };
-        }
+    pub fn wanted(&self, steps: &[Step]) -> Vec<Fact> {
         let mut wanted = Vec::new();
         for fact in steps.iter().filter_map(|step| fact(&step.what)) {
             let held = fact.settled() && self.words.contains_key(&fact);
@@ -76,19 +71,13 @@ impl Told {
         wanted
     }
 
-    pub fn keep(&mut self, task: u32, found: Vec<(Fact, String)>) {
-        if self.task == Some(task) {
-            self.words.extend(found);
-        }
+    pub fn keep(&mut self, found: Vec<(Fact, String)>) {
+        self.words.extend(found);
     }
 }
 
 fn change_of(link: &str, chain: &str) -> Option<(String, String, u64)> {
-    let link = ducklink::Link::parse(link).ok()?;
-    let on_this_chain = chain.parse::<ducklink::ChainId>().ok()? == link.chain;
-    if !on_this_chain {
-        return None;
-    }
+    let link = on_this_chain(link, chain)?;
     let (repo, n) = forge_contract::change_link(&link.tail)?;
     Some((link.program, repo, n))
 }

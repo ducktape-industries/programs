@@ -64,9 +64,10 @@ pub(crate) fn view(
                             .child(status)
                             .into_any_element()
                     };
-                    let content = match chat.tile(file) {
+                    let shown = chat.files().tile(file);
+                    let content = match shown {
                         Tile::Picture(picture) => {
-                            super::drawn(picture, thumbnail(), file.name.clone(), theme)
+                            super::drawn(&picture, thumbnail(), file.name.clone(), theme)
                                 .max_w_full()
                                 .id(format!("{key}/picture"))
                                 .into_any_element()
@@ -75,7 +76,9 @@ pub(crate) fn view(
                             let file_key = (file.path.clone(), file.snapshot);
                             let heard = cx.listener(
                                 move |chat: &mut Conversation, state: &MediaState, _, cx| {
-                                    chat.video_state(&file_key, Place::Card, state, cx)
+                                    chat.files_held().update(cx, |files, cx| {
+                                        files.video_state(&file_key, Place::Card, state, cx)
+                                    })
                                 },
                             );
                             let still = view::video(
@@ -177,10 +180,12 @@ fn video(
     ladder: &Ladder,
 ) -> AnyElement {
     let key = (file.path.clone(), file.snapshot);
-    let watched = chat.watching_at(&key, Place::Gallery);
-    let poster = (watched.is_none() && !chat.watch_refused.contains_key(&key))
-        .then(|| chat.unwatched(file, Place::Gallery))
-        .flatten();
+    let files = chat.files();
+    let watched = files.watching_at(&key, Place::Gallery);
+    let poster = match watched {
+        Some(_) => None,
+        None => files.poster(file, Place::Gallery),
+    };
     let Some(watching) = watched.or(poster.as_ref()) else {
         let id = "chat-gallery/file".into();
         return super::view(chat, id, file, None, Place::Gallery, cx, theme, ladder);
@@ -188,17 +193,24 @@ fn video(
     let heard = {
         let key = key.clone();
         cx.listener(move |chat: &mut Conversation, state: &MediaState, _, cx| {
-            chat.video_state(&key, Place::Gallery, state, cx)
+            chat.files_held().update(cx, |files, cx| {
+                files.video_state(&key, Place::Gallery, state, cx)
+            })
         })
     };
     let press = {
         let file = file.clone();
         let touch = ladder.touch;
         cx.listener(move |chat, _: &ClickEvent, _, cx| {
-            match (touch, chat.watching_at(&key, Place::Gallery).is_some()) {
+            let watched = chat.files().watching_at(&key, Place::Gallery).is_some();
+            match (touch, watched) {
                 (true, _) => chat.preview_gallery(vec![file.clone()], 0, cx),
-                (false, true) => chat.pause_or_resume_video(cx),
-                (false, false) => chat.watch_video(&file, Place::Gallery, cx),
+                (false, true) => chat
+                    .files_held()
+                    .update(cx, |files, cx| files.pause_or_resume_video(cx)),
+                (false, false) => chat
+                    .files_held()
+                    .update(cx, |files, cx| files.watch_video(&file, Place::Gallery, cx)),
             }
         })
     };
@@ -405,7 +417,7 @@ fn shown(
         let image = image(&draw?, picture, file.name.clone(), front, *theme);
         return Some(image.into_any_element());
     }
-    if chat.plays_video(file) {
+    if chat.files().plays_video(file) {
         return Some(video(chat, file, cx, theme, ladder));
     }
     let id = "chat-gallery/file".into();
@@ -479,7 +491,7 @@ fn stage(
         .relative()
         .size_full()
         .overflow_hidden()
-        .when(!chat.host_shrinks_pictures, |stage| {
+        .when(!chat.files().host_shrinks_pictures, |stage| {
             stage.bg(theme.surface_raised)
         })
         .on_scroll_wheel(wheel)
@@ -537,10 +549,7 @@ fn touch_head(
 ) -> Div {
     let file = gallery.file();
     let files = gallery.files.len();
-    let held = chat
-        .shown_files
-        .get(&(file.path.clone(), file.snapshot))
-        .is_some_and(|shown| shown.chunks.is_some());
+    let held = (chat.files().shown(file)).is_some_and(|shown| shown.chunks.is_some());
     let name = div()
         .truncate()
         .text_type(ladder.body)
@@ -611,7 +620,7 @@ pub(crate) fn whole(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let soaks = chat.host_shrinks_pictures;
+    let soaks = chat.files().host_shrinks_pictures;
     let theme = &match soaks {
         true => ground::over_it(),
         false => *theme,
@@ -738,10 +747,7 @@ fn foot(
 ) -> Div {
     let file = gallery.file();
     let draw = size.and_then(|size| gallery.draw(size));
-    let held = chat
-        .shown_files
-        .get(&(file.path.clone(), file.snapshot))
-        .is_some_and(|shown| shown.chunks.is_some());
+    let held = (chat.files().shown(file)).is_some_and(|shown| shown.chunks.is_some());
     let scale = draw.as_ref().map(|draw| {
         let factor = format!("{:.2}", draw.factor);
         format!("{}×", factor.trim_end_matches('0').trim_end_matches('.'))

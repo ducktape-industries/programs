@@ -1,13 +1,13 @@
 //! Expo `app/(tabs)/explorer/account/[number].tsx`: one account over the
 //! root. Its face and what it is, its figures, its devices and when each
-//! last signed, the programs it used, what it signed. Reads the accounts,
-//! what activity recorded for it (`used`, `acted`); writes the route (a
-//! chip, a row).
+//! last signed, the programs it used, what it signed. Reads the accounts and
+//! the account's own page (`OpenAccount`); writes the route (a chip, a row).
 use view::design::{mono, space};
 use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
+use crate::account::OpenAccount;
 use crate::decode::{grouped, plural, scheme, short};
 use crate::state::landed;
 use crate::ui::days;
@@ -25,9 +25,11 @@ const CHIP_H: Rems = design::rem(32.);
 const CHIP_COUNT_TEXT: Pixels = px(11.);
 
 pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElement {
-    let Some(account) = view.whole(number) else {
+    let opened = view.account_page(number).map(Entity::get);
+    let opened = opened.as_deref();
+    let Some((opened, account)) = opened.and_then(|page| Some((page, page.account()?))) else {
         return over("explorer-account", format!("Account {number}"), view, cx, k)
-            .child(missing(view, number, cx, k))
+            .child(missing(opened, number, cx, k))
             .into_any_element();
     };
     let kind = view.kind_of(account);
@@ -44,11 +46,11 @@ pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElem
     };
     page.child(
         scroller("explorer-page")
-            .child(head(account, view.wearer(account, cx), &kind, k))
-            .child(figures(view, account, k))
-            .children(devices(view, account, k))
-            .children(programs_used(view, number, cx, k))
-            .children(activity(view, number, cx, k)),
+            .child(head(account, view.wearer(account), &kind, k))
+            .child(figures(opened, account, k))
+            .children(devices(view, opened, account, k))
+            .children(programs_used(opened, cx, k))
+            .children(activity(view, opened, cx, k)),
     )
     .into_any_element()
 }
@@ -65,11 +67,11 @@ fn open_dm(link: String, k: &Look) -> AnyElement {
     .into_any_element()
 }
 
-fn missing(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElement {
-    if let Loadable::Failed(refusal) = &*view.whole {
+fn missing(page: Option<&OpenAccount>, number: u64, cx: Cx, k: &Look) -> AnyElement {
+    if let Some(refusal) = page.and_then(|page| page.whole.failed()) {
         return refused(&design::sentence(refusal), cx, k);
     }
-    if !view.has_none(number) {
+    if !page.is_some_and(OpenAccount::is_no_one) {
         return super::parts::waiting("explorer-account-loading", words::READING_ACCOUNT, k);
     }
     empty(
@@ -116,8 +118,8 @@ fn head(account: &identity_contract::Account, wearer: Wearer, kind: &str, k: &Lo
         )
 }
 
-fn figures(view: &Explorer, account: &identity_contract::Account, k: &Look) -> Stateful<Div> {
-    let total = view.sent_by(account.number);
+fn figures(page: &OpenAccount, account: &identity_contract::Account, k: &Look) -> Stateful<Div> {
+    let total = page.sent();
     facts(
         "explorer-account-facts",
         vec![
@@ -138,9 +140,14 @@ fn figures(view: &Explorer, account: &identity_contract::Account, k: &Look) -> S
     )
 }
 
-fn devices(view: &Explorer, account: &identity_contract::Account, k: &Look) -> Vec<AnyElement> {
+fn devices(
+    view: &Explorer,
+    page: &OpenAccount,
+    account: &identity_contract::Account,
+    k: &Look,
+) -> Vec<AnyElement> {
     let keys = account.keys();
-    let now = view.chain.now();
+    let now = view.now();
     let head = section(
         "explorer-devices-heading",
         "Devices",
@@ -148,7 +155,7 @@ fn devices(view: &Explorer, account: &identity_contract::Account, k: &Look) -> V
         k,
     );
     let rows = keys.iter().enumerate().map(|(index, key)| {
-        let last = view.last_signed(account.number, &key.key);
+        let last = page.last_signed(&key.key);
         let label = key.label.clone().unwrap_or_else(|| words::device(index));
         let used = words::last_used(now, last);
         list_row(
@@ -172,8 +179,8 @@ fn devices(view: &Explorer, account: &identity_contract::Account, k: &Look) -> V
         .collect()
 }
 
-fn programs_used(view: &Explorer, number: u64, cx: Cx, k: &Look) -> Option<Div> {
-    let used = view.programs_used(number)?;
+fn programs_used(page: &OpenAccount, cx: Cx, k: &Look) -> Option<Div> {
+    let used = page.programs_used();
     if used.is_empty() {
         return None;
     }
@@ -233,17 +240,17 @@ fn chip(program: String, count: u64, cx: Cx, k: &Look) -> Div {
         )
 }
 
-fn activity(view: &Explorer, number: u64, cx: Cx, k: &Look) -> Vec<AnyElement> {
-    let recorded = view.sent_by(number).map(words::recorded);
+fn activity(view: &Explorer, page: &OpenAccount, cx: Cx, k: &Look) -> Vec<AnyElement> {
+    let recorded = page.sent().map(words::recorded);
     let head = section(
         "explorer-activity-heading",
         "Activity",
         recorded.map(aside),
         k,
     );
-    let rows = match landed(view.acted(number)) {
+    let rows = match landed(&page.acted) {
         Ok(acted) if acted.rows().is_empty() => Ok(&[][..]),
-        Ok(_) => match &view.acted_rows {
+        Ok(_) => match &page.rows {
             Loadable::Ready(rows) | Loadable::Reloading(rows, _) => Ok(rows.as_slice()),
             Loadable::Failed(refusal) => Err(Some(refusal.clone())),
             Loadable::Idle | Loadable::Loading(_) => Err(None),
@@ -254,8 +261,8 @@ fn activity(view: &Explorer, number: u64, cx: Cx, k: &Look) -> Vec<AnyElement> {
         side: DAY_SIDE,
         beside: (space::BLOCK * 2.).to_pixels(k.rem),
     };
-    let days = view.days.of(number).and_then(|of| {
-        let days = days::days(of, view.chain.now(), room, &k.ladder, &k.theme, cx)?;
+    let days = page.days.drawn().and_then(|of| {
+        let days = days::days(of, view.now(), room, &k.ladder, &k.theme, cx)?;
         Some(days.flex_none().px(space::BLOCK).py(space::MD))
     });
     let list = match rows {

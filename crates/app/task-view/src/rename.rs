@@ -1,6 +1,6 @@
 //! A task's rename: the pencil in its head puts the task's own title (not the status and number its
-//! tab shows) in a field and sends it as `Retitle`; a refusal stays under the field, and Cancel or
-//! opening another task lets it go.
+//! tab shows) in a field and sends it as `Retitle`. Each belongs to the task it renames: a refusal
+//! waits under that task's field, whichever task is open as it lands.
 use view::AnyElement;
 use view::TextField;
 use view::design::Ladder;
@@ -9,74 +9,93 @@ use view::prelude::*;
 
 use crate::Tasks;
 
-/// A rename of the opened task: its title's field and what the last try was refused for.
-pub(crate) struct Renaming {
-    pub(crate) task: u32,
-    pub(crate) field: TextField,
-    pub(crate) refused: Option<String>,
+/// A task's rename, from the pencil until its title lands.
+pub(crate) enum Renaming {
+    Typed {
+        title: TextField,
+        /// What the last try was refused for.
+        refused: Option<String>,
+    },
+    Sent {
+        _ends: Task<()>,
+    },
+}
+
+impl Renaming {
+    fn is_untried(&self) -> bool {
+        matches!(self, Renaming::Typed { refused: None, .. })
+    }
 }
 
 impl Tasks {
     pub(crate) fn start_rename(&mut self, cx: &mut Context<Self>) {
-        let head = match &*self.task {
-            Loadable::Ready(Some(head)) | Loadable::Reloading(Some(head), _) => head,
-            _ => return,
+        let Some(task) = self.open.head().cloned() else {
+            return;
         };
-        self.renaming = Some(Renaming {
-            task: head.id,
-            field: TextField::new(head.title.clone()),
-            refused: None,
-        });
+        self.renames
+            .entry(task.id)
+            .or_insert_with(|| Renaming::Typed {
+                title: TextField::new(task.title.clone()),
+                refused: None,
+            });
         cx.notify();
     }
 
-    pub(crate) fn retitle(&mut self, cx: &mut Context<Self>) {
-        let Some(renaming) = self.renaming.take() else {
+    pub(crate) fn retitle(&mut self, task: u32, cx: &mut Context<Self>) {
+        let Some(Renaming::Typed { title, .. }) = self.renames.get(&task) else {
             return;
         };
-        let title = renaming.field.text().trim().to_owned();
+        let title = title.text().trim().to_owned();
         if title.is_empty() {
-            self.renaming = Some(renaming);
             return;
         }
-        let task = renaming.task;
         let op = ::task_contract::Op::Retitle {
             task,
             title: title.clone(),
         };
-        let sent = cx.host().ask::<Submit<::task_contract::Contract>>(op);
-        cx.land(sent, move |view, sent, cx| {
-            if let Some(said) = design::failure(&sent) {
-                view.renaming = Some(Renaming {
-                    task,
-                    field: TextField::new(title),
-                    refused: Some(said),
-                });
-            }
-            view.reread_task(cx);
+        let host = cx.host();
+        let sent = async move {
+            let answer = host.ask::<Submit<::task_contract::Contract>>(op).await;
+            host.ended(::task_contract::PROGRAM, answer).await
+        };
+        let ends = cx.hear(sent, move |view, ended, cx| {
+            match design::ended(&ended) {
+                None => view.renames.remove(&task),
+                refused => {
+                    let title = TextField::new(title);
+                    (view.renames).insert(task, Renaming::Typed { title, refused })
+                }
+            };
             cx.notify();
-        })
-        .detach();
+        });
+        self.renames.insert(task, Renaming::Sent { _ends: ends });
         cx.notify();
     }
 
-    pub(crate) fn let_rename_go(&mut self, cx: &mut Context<Self>) {
-        self.renaming = None;
+    pub(crate) fn let_rename_go(&mut self, task: u32, cx: &mut Context<Self>) {
+        self.renames.remove(&task);
         cx.notify();
+    }
+
+    pub(crate) fn let_untried_renames_go(&mut self) {
+        self.renames.retain(|_, renaming| !renaming.is_untried());
     }
 }
 
 pub(crate) fn field(
-    renaming: &Renaming,
+    task: u32,
+    title: &TextField,
+    refused: Option<&String>,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> AnyElement {
-    let submit = cx.listener(|view: &mut Tasks, _: &(), _, cx| view.retitle(cx));
-    let save = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.retitle(cx));
-    let cancel = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.let_rename_go(cx));
-    let input = Input::new("task-rename", &renaming.field, "Title").on_submit(submit);
-    let refused = (renaming.refused.clone()).map(|said| crate::ui::caption(said, ladder, theme));
+    let submit = cx.listener(move |view: &mut Tasks, _: &(), _, cx| view.retitle(task, cx));
+    let save = cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.retitle(task, cx));
+    let cancel =
+        cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.let_rename_go(task, cx));
+    let input = Input::new("task-rename", title, "Title").on_submit(submit);
+    let refused = refused.map(|said| crate::ui::caption(said.clone(), ladder, theme));
     let row = div()
         .flex()
         .items_center()

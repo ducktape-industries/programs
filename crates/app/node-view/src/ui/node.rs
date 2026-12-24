@@ -1,33 +1,37 @@
 //! This node's pane: its disk, blob store, program state and growth, the Storage they split
-//! into with program state by namespace, and its Network as peers and lanes.
+//! into with program state by namespace, and its Network as peers and lanes. Each block is a part.
 use view::design::Ladder;
 use view::methods::refusal::UNKNOWN_REQUEST;
-use view::methods::storage::StoragePage;
 use view::methods::traffic::{HaloCounts, Page};
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::{parts, peer};
-use crate::Nodes;
 use crate::queries::Node;
-use crate::traffic::{Cursor, Shown};
+use crate::storage::{Observed, Storage};
+use crate::traffic::{Cursor, Shown, Traffic};
 use crate::words::{self, bytes, change, duration};
+use crate::{Nodes, tell};
 
 const HOUR: i128 = 3_600_000;
 
-pub(super) fn render(
-    view: &Nodes,
-    node: &Node,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Nodes>,
-) -> Div {
+pub(super) fn render(node: Node, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
+    let (ladder, theme) = (*ladder, *theme);
+    let summary = cx.part("nodes-this", move |view, _, cx| {
+        summary(view, &node, &ladder, &theme, cx)
+    });
+    let storage = cx.part("nodes-storage", move |view, _, cx| {
+        storage(&view.storage(), &ladder, &theme, cx)
+    });
+    let network = cx.part("nodes-traffic", move |view, _, cx| {
+        network(view, &ladder, &theme, cx)
+    });
     div()
         .flex()
         .flex_col()
-        .child(summary(view, node, ladder, theme, cx))
-        .child(storage(view, ladder, theme, cx))
-        .child(network(view, ladder, theme, cx))
+        .child(summary)
+        .child(storage)
+        .child(network)
 }
 
 fn summary(
@@ -40,9 +44,9 @@ fn summary(
     let block = design::section(theme)
         .id("nodes-this")
         .child(peer::head(view, node, ladder, theme));
-    let block = match &view.storage.latest {
-        Loadable::Ready(page) | Loadable::Reloading(page, _) => {
-            block.child(design::figures(figures(view, page, ladder, theme), ladder))
+    let block = match &*view.storage().observed {
+        Loadable::Ready(observed) | Loadable::Reloading(observed, _) => {
+            block.child(design::figures(figures(observed, ladder, theme), ladder))
         }
         Loadable::Failed(refusal) => block.child(unreported(refusal, theme)),
         _ => block.child(design::waiting(
@@ -64,7 +68,8 @@ fn unreported(refusal: &Error, theme: &Theme) -> Div {
     }
 }
 
-fn figures(view: &Nodes, page: &StoragePage, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+fn figures(observed: &Observed, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
+    let page = &observed.page;
     let disk = match &page.disk {
         Some(disk) => {
             let used = disk.total_bytes.saturating_sub(disk.free_bytes);
@@ -114,15 +119,16 @@ fn figures(view: &Nodes, page: &StoragePage, ladder: &Ladder, theme: &Theme) -> 
         bytes(blobs.dead_bytes),
         bytes(blobs.framed_bytes)
     ));
-    let state = match &view.storage.rows {
-        Some(rows) => {
+    let state = match &observed.counted {
+        Some(counted) => {
+            let rows = &counted.rows;
             let keys: u64 = rows.rows.iter().map(|row| row.keys).sum();
             let held: u64 = rows
                 .rows
                 .iter()
                 .map(|row| row.key_bytes + row.value_bytes)
                 .sum();
-            let note = match rows.next.is_none() && view.storage.after.is_none() {
+            let note = match rows.next.is_none() && counted.after.is_none() {
                 true => format!(
                     "{} keys · {}",
                     design::grouped(keys),
@@ -154,7 +160,7 @@ fn figures(view: &Nodes, page: &StoragePage, ladder: &Ladder, theme: &Theme) -> 
         .note(COUNTING)
         .waiting(),
     };
-    let growth = match view.storage.growth() {
+    let growth = match observed.growth() {
         Some(growth) => {
             let rate = growth
                 .used
@@ -195,16 +201,22 @@ fn figures(view: &Nodes, page: &StoragePage, ladder: &Ladder, theme: &Theme) -> 
     ]
 }
 
-fn storage(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Stateful<Div> {
+fn storage(
+    storage: &Storage,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Stateful<Div> {
     let block = design::section(theme)
         .id("nodes-storage")
         .child(design::section_bar(
             design::row_title(words::STORAGE, ladder, theme),
             design::quiet("physical bytes on this node's disk", theme),
         ));
-    let Some(page) = view.storage.latest.ready() else {
+    let Some(observed) = storage.observed.ready() else {
         return block;
     };
+    let page = &observed.page;
     let workspace: u64 = page
         .workspace
         .iter()
@@ -267,11 +279,12 @@ fn storage(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
             ),
             theme,
         ))
-        .child(namespaces(view, ladder, theme, cx))
+        .child(namespaces(storage, observed, ladder, theme, cx))
 }
 
 fn namespaces(
-    view: &Nodes,
+    storage: &Storage,
+    observed: &Observed,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
@@ -290,7 +303,7 @@ fn namespaces(
         ladder,
         theme,
     );
-    let Some(rows) = &view.storage.rows else {
+    let Some(rows) = observed.counted.as_ref().map(|counted| &counted.rows) else {
         return div()
             .id("nodes-storage-namespaces")
             .child(header)
@@ -331,10 +344,12 @@ fn namespaces(
                 "First",
                 ladder,
                 theme,
-                cx.listener(|view: &mut Nodes, _, _, cx| view.storage_page(None, cx)),
+                cx.listener(|view: &mut Nodes, _, _, cx| {
+                    tell(&view.storage, cx, |storage, cx| storage.turn_to(None, cx))
+                }),
             )
             .small()
-            .enabled(view.storage.after.is_some()),
+            .enabled(storage.after.is_some()),
         )
         .child(
             design::button(
@@ -342,7 +357,11 @@ fn namespaces(
                 "Next",
                 ladder,
                 theme,
-                cx.listener(move |view: &mut Nodes, _, _, cx| view.storage_page(next.clone(), cx)),
+                cx.listener(move |view: &mut Nodes, _, _, cx| {
+                    tell(&view.storage, cx, |storage, cx| {
+                        storage.turn_to(next.clone(), cx)
+                    })
+                }),
             )
             .small()
             .enabled(rows.next.is_some()),
@@ -353,7 +372,7 @@ fn namespaces(
                 "Refresh",
                 ladder,
                 theme,
-                cx.listener(|view: &mut Nodes, _, _, cx| view.read_storage(true, cx)),
+                cx.listener(|view: &mut Nodes, _, _, cx| tell(&view.storage, cx, Storage::recount)),
             )
             .small(),
         );
@@ -371,22 +390,22 @@ fn namespaces(
 }
 
 fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Stateful<Div> {
-    let page = view.traffic.page.ready();
-    let peers = page.map_or(String::new(), |page| {
-        format!(" {}", design::grouped(page.peers.total))
-    });
+    let traffic = view.traffic();
+    let page = traffic.page();
+    let peers = page
+        .and_then(|page| page.as_ref().ok())
+        .map_or(String::new(), |page| {
+            format!(" {}", design::grouped(page.peers.total))
+        });
     let choices = [
         ("nodes-traffic-peers-tab", format!("Peers{peers}")),
         ("nodes-traffic-lanes-tab", "Lanes".to_owned()),
     ]
     .map(|(id, label)| (ElementId::from(id), SharedString::from(label)));
-    let picked = Shown::ALL
-        .iter()
-        .position(|shown| *shown == view.traffic.shown);
+    let picked = Shown::ALL.iter().position(|shown| *shown == traffic.shown);
     let pick = cx.processor(|view: &mut Nodes, index: usize, _window, cx| {
         if let Some(shown) = Shown::ALL.get(index) {
-            view.traffic.shown = *shown;
-            cx.notify();
+            tell(&view.traffic, cx, |traffic, cx| traffic.show(*shown, cx));
         }
     });
     let block = design::section(theme)
@@ -403,18 +422,16 @@ fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
                 pick,
             ),
         ));
-    match &view.traffic.page {
-        Loadable::Ready(page) | Loadable::Reloading(page, _) => {
-            observed(view, page, block, ladder, theme, cx)
-        }
-        Loadable::Failed(refusal) if refusal.code == UNKNOWN_REQUEST => {
+    match page {
+        Some(Ok(page)) => tables(view, page, block, ladder, theme, cx),
+        Some(Err(refusal)) if refusal.code == UNKNOWN_REQUEST => {
             block.child(design::quiet(words::NO_TRAFFIC, theme))
         }
-        Loadable::Failed(refusal) => block.child(design::quiet(
+        Some(Err(refusal)) => block.child(design::quiet(
             format!("Traffic unavailable: {}", design::sentence(refusal)),
             theme,
         )),
-        _ => block.child(design::waiting(
+        None => block.child(design::waiting(
             "nodes-traffic-loading",
             "Reading traffic",
             theme,
@@ -422,7 +439,7 @@ fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
     }
 }
 
-fn observed(
+fn tables(
     view: &Nodes,
     page: &Page,
     block: Stateful<Div>,
@@ -432,22 +449,23 @@ fn observed(
 ) -> Stateful<Div> {
     let text = |text: String| text.into_any_element();
     let mono = |text: String| design::mono(text).into_any_element();
-    let ask = &view.traffic.ask;
+    let (traffic, members) = (view.traffic(), view.peers());
+    let ask = &traffic.ask;
     let (header, rows, paged, next, first): (Vec<&str>, Vec<Vec<AnyElement>>, bool, _, _) =
-        match view.traffic.shown {
+        match traffic.shown {
             Shown::Peers => (
                 vec!["Peer", "Path", "Signed", "Out", "In"],
                 page.peers
                     .rows
                     .iter()
                     .map(|row| {
-                        let (out, into) = peer::payload(view, &row.status.key).map_or(
+                        let (out, into) = members.payload(&row.status.key).map_or(
                             (words::NO_VALUE.to_owned(), words::NO_VALUE.to_owned()),
                             |(out, into)| (bytes(out), bytes(into)),
                         );
                         vec![
                             mono(design::short_hex(&abi::hex(&row.status.key))),
-                            text(peer::path_words(row)),
+                            text(words::path(row)),
                             text(
                                 row.status
                                     .signed
@@ -506,7 +524,7 @@ fn observed(
             theme,
         )
     });
-    let totals = match view.traffic.shown {
+    let totals = match traffic.shown {
         Shown::Lanes => vec![
             format!(
                 "All lanes: out {} · in {} · {} failures · {} datagrams dropped",
@@ -587,7 +605,11 @@ fn pages(
                 "First",
                 ladder,
                 theme,
-                cx.listener(move |view: &mut Nodes, _, _, cx| view.traffic_page(first.clone(), cx)),
+                cx.listener(move |view: &mut Nodes, _, _, cx| {
+                    tell(&view.traffic, cx, |traffic, cx| {
+                        traffic.turn_to(first.clone(), cx)
+                    })
+                }),
             )
             .small()
             .enabled(paged),
@@ -598,7 +620,11 @@ fn pages(
                 "Next",
                 ladder,
                 theme,
-                cx.listener(move |view: &mut Nodes, _, _, cx| view.traffic_page(next.clone(), cx)),
+                cx.listener(move |view: &mut Nodes, _, _, cx| {
+                    tell(&view.traffic, cx, |traffic, cx| {
+                        traffic.turn_to(next.clone(), cx)
+                    })
+                }),
             )
             .small()
             .enabled(enabled),
@@ -609,7 +635,7 @@ fn pages(
                 "Refresh",
                 ladder,
                 theme,
-                cx.listener(|view: &mut Nodes, _, _, cx| view.read_traffic(cx)),
+                cx.listener(|view: &mut Nodes, _, _, cx| tell(&view.traffic, cx, Traffic::read)),
             )
             .small(),
         )

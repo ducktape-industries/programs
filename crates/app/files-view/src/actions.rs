@@ -38,6 +38,15 @@ pub(crate) fn link(chain: &str, path: &str) -> Option<String> {
     ducklink::mint(chain, files_contract::PROGRAM, &tail)
 }
 
+type Open = fn(&mut Files, Route, &mut Context<Files>);
+
+/// The path on its way to the page it opens: any page opened first ends it.
+pub(crate) struct Opening {
+    path: String,
+    open: Open,
+    _read: Task<()>,
+}
+
 impl Files {
     pub(crate) fn open(&mut self, route: Route, cx: &mut Context<Self>) {
         match self.listed_link(&route) {
@@ -115,30 +124,39 @@ impl Files {
         }
     }
 
-    fn open_through(
-        &mut self,
-        path: String,
-        open: fn(&mut Self, Route, &mut Context<Self>),
-        cx: &mut Context<Self>,
-    ) {
+    fn open_through(&mut self, path: String, open: Open, cx: &mut Context<Self>) {
         let clear = self.clear_to(&path);
         let (reader, device) = (self.reader.account, self.device());
         let read = queries::entry(cx.host(), path.clone(), clear, reader, device);
-        cx.land(read, move |view, found, cx| match found {
-            Ok(found) => {
-                let route = match found {
-                    At::Entry(entry) => Route::of(&entry),
-                    At::Shut(folder) => Route::Folder(folder),
-                    At::Nothing => Route::File(path),
-                };
-                open(view, route, cx);
+        let asked = path.clone();
+        let read = cx.land(read, move |view, found, cx| {
+            view.opening = None;
+            match found {
+                Ok(found) => {
+                    let route = match found {
+                        At::Entry(entry) => Route::of(&entry),
+                        At::Shut(folder) => Route::Folder(folder),
+                        At::Nothing => Route::File(asked),
+                    };
+                    open(view, route, cx);
+                }
+                Err(refusal) => {
+                    view.note = Some(Note::Refused(design::sentence(&refusal)));
+                    cx.notify();
+                }
             }
-            Err(refusal) => {
-                view.note = Some(Note::Refused(design::sentence(&refusal)));
-                cx.notify();
-            }
-        })
-        .detach();
+        });
+        self.opening = Some(Opening {
+            path,
+            open,
+            _read: read,
+        });
+    }
+
+    pub(crate) fn open_as_the_reader_now(&mut self, cx: &mut Context<Self>) {
+        if let Some(Opening { path, open, .. }) = self.opening.take() {
+            self.open_through(path, open, cx);
+        }
     }
 
     // A link pressed in a markdown file in `dir`: the web through the host,
@@ -154,7 +172,7 @@ impl Files {
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
-        if self.sealing.form.is_some() {
+        if self.seal_form.is_some() {
             return self.close_seal(cx);
         }
         if self.policy_sheet_open() {
@@ -182,6 +200,7 @@ impl Files {
     }
 
     fn moved(&mut self, cx: &mut Context<Self>) {
+        self.opening = None;
         self.picture_zoom = 1.;
         self.show_sheet(None, cx);
         self.note = None;
@@ -195,14 +214,7 @@ impl Files {
         let depth = self.pages.depth();
         self.visits.settle(depth, named.into_bytes(), cx);
         let open = self.page().in_the_open(self).path();
-        let showing = open.trim_start_matches('/').to_owned();
-        if self.showing.as_ref() != Some(&showing) {
-            cx.host().notify::<HostShowing>(showing.clone());
-            self.showing = Some(showing);
-        }
-        if self.titled.as_ref() != Some(&path) {
-            cx.host().notify::<view::methods::HostTitle>(path.clone());
-            self.titled = Some(path);
-        }
+        cx.set_showing(open.trim_start_matches('/'));
+        cx.set_title(path);
     }
 }

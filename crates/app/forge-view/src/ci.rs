@@ -3,11 +3,11 @@
 //! program in that role shows nothing of it.
 use forge_ci_contract::{Op, Query, Reply, Unstarted};
 use policy_view::item;
-use view::methods::{Call, NamedQuery, NamedSubmit, Submitted};
-use view::methods::{decode, encode};
+use view::Ended;
+use view::methods::{Call, NamedQuery, NamedSubmit, decode, encode};
 use view::prelude::*;
 
-use crate::state::{Answer, ChangeTab, Forge, change_key};
+use crate::state::{ChangeTab, Forge, Scope, change_key};
 use crate::words;
 
 #[derive(Default)]
@@ -63,10 +63,10 @@ async fn not_run(host: Host, query: Query) -> Result<Option<NotRun>, Error> {
     }
 }
 
-fn runs_started(answer: &Answer) -> Option<u64> {
-    match answer {
-        Ok(Submitted::Applied { output, .. }) => decode(output).ok(),
-        Ok(Submitted::Refused { .. } | Submitted::InDoubt { .. }) | Err(_) => None,
+fn runs_started(ended: &Ended) -> Option<u64> {
+    match ended {
+        Ended::Applied(output) => decode(output).ok(),
+        _ => None,
     }
 }
 
@@ -163,13 +163,8 @@ impl Forge {
     }
 
     fn who_may_configure(&self) -> String {
-        let reader = self.settings_policy.reader.as_ref();
-        let recorded = [&self.settings_policy, &self.repo_policy]
-            .into_iter()
-            .filter_map(|policy| policy.standing.ready())
-            .find(|standing| standing.record.is_some());
-        match (recorded, self.repo()) {
-            (Some(standing), _) => item::about(standing, reader),
+        match (self.recorded_policy(), self.repo()) {
+            (Some(standing), _) => item::about(&standing, self.reader().as_ref()),
             (None, Some((info, _))) => words::only(&self.principal_name(&info.repo.owner)),
             (None, None) => words::only(words::ITS_OWNER),
         }
@@ -179,7 +174,7 @@ impl Forge {
         let (Some(asked), Some(not_run)) = (self.ci.asked.clone(), self.not_run().cloned()) else {
             return;
         };
-        let scope = change_key(&asked.repo, asked.change);
+        let scope = Scope::Change(change_key(&asked.repo, asked.change));
         if self.busy(&scope) {
             return;
         }
@@ -197,19 +192,28 @@ impl Forge {
             target: not_run.program.clone(),
             body: encode(&op),
         };
-        let submit = cx.host().ask::<NamedSubmit>(call);
-        cx.land(submit, move |forge, answer, cx| {
+        let (host, program) = (cx.host(), not_run.program.clone());
+        let work = async move {
+            let answer = host.ask::<NamedSubmit>(call).await;
+            host.ended(&program, answer).await
+        };
+        cx.hear(work, move |forge, ended, cx| {
             cx.notify();
-            let started = runs_started(&answer);
-            if !forge.settle(id, answer) {
+            let started = runs_started(&ended);
+            if !forge.settle(id, &ended) {
                 return;
             }
-            forge.pending.retain(|op| op.id != id);
             let turned_on = not_run.why == Unstarted::Off;
             let nothing_to_start = turned_on.then_some(started) == Some(Some(0));
-            forge.ci.waits_for_a_push = nothing_to_start.then_some(asked);
-            forge.ci.unstarted = Loadable::Ready(None).into();
-            forge.read_unstarted(cx);
+            let is_open = forge.ci.asked.as_ref() == Some(&asked);
+            forge.ci.waits_for_a_push.take_if(|waits| *waits == asked);
+            if nothing_to_start {
+                forge.ci.waits_for_a_push = Some(asked);
+            }
+            if is_open {
+                forge.ci.unstarted = Loadable::Ready(None).into();
+                forge.read_unstarted(cx);
+            }
         })
         .detach();
     }

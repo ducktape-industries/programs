@@ -1,6 +1,6 @@
 //! Reporting a message or an account to whoever runs the network, blocking someone, and
 //! suspending an account: the dialogs and the ops they send, once for every view that offers
-//! them. Generic over the view through a lens to the slot (`Trust`) the view keeps.
+//! them. A view holds one `Trust`, an entity that sends and hears for itself.
 mod dialog;
 pub mod words;
 
@@ -11,6 +11,7 @@ use conversations_contract::{Contract as Conversations, Resource};
 use identity_contract::Contract as Identity;
 use program::Interface;
 use view::design::{self, Kind, Ladder, space};
+use view::host::Ended;
 use view::prelude::*;
 
 pub use dialog::{Dialog, over as dialog_over};
@@ -60,12 +61,43 @@ pub enum Asking {
     Suspend(Someone),
 }
 
+// Whom or what an act is about: how it ended is told of that alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Whom {
+    Account(u64),
+    Message(Resource, u64),
+}
+
+impl Asking {
+    fn whom(&self) -> Whom {
+        match self {
+            Asking::Report(About::Message(message)) | Asking::Sent(About::Message(message)) => {
+                Whom::Message(message.resource.clone(), message.seq)
+            }
+            Asking::Report(About::Account(who))
+            | Asking::Sent(About::Account(who))
+            | Asking::Block(who)
+            | Asking::Suspend(who) => Whom::Account(who.account),
+        }
+    }
+}
+
+enum Stands {
+    Out,
+    Refused(String),
+    InDoubt(String),
+}
+
+struct Act {
+    whom: Whom,
+    stands: Stands,
+}
+
 #[derive(Default)]
 pub struct Trust {
     asking: Option<Asking>,
     note: TextField,
-    busy: bool,
-    problem: Option<String>,
+    acts: Vec<Act>,
 }
 
 impl Trust {
@@ -73,22 +105,166 @@ impl Trust {
         self.asking.is_some()
     }
 
-    pub fn asking(&self) -> Option<&Asking> {
-        self.asking.as_ref()
+    pub fn is_busy(&self, account: u64) -> bool {
+        self.is_out(&Whom::Account(account))
     }
 
-    // why an op sent with no dialog open (Unblock, Resume) was refused
-    pub fn problem(&self) -> Option<&str> {
-        let closed = self.asking.is_none();
-        self.problem.as_deref().filter(|_| closed)
+    // why the last act about `account` did not go through, where no open dialog says it
+    pub fn problem(&self, account: u64) -> Option<&str> {
+        let whom = Whom::Account(account);
+        let asked = self.asking.as_ref().map(Asking::whom);
+        self.said(&whom).filter(|_| asked != Some(whom))
     }
 
-    pub fn busy(&self) -> bool {
-        self.busy
+    pub fn ask(&mut self, asking: Asking, window: &mut Window, cx: &mut Context<Self>) {
+        let whom = asking.whom();
+        if self.is_out(&whom) {
+            return;
+        }
+        let first = match asking {
+            Asking::Report(_) => NOTE,
+            Asking::Sent(_) => CONFIRM,
+            Asking::Block(_) | Asking::Suspend(_) => CANCEL,
+        };
+        self.forget(&whom);
+        self.asking = Some(asking);
+        self.note = TextField::default();
+        window.focus(first);
+        cx.notify();
+    }
+
+    // An act under way holds its dialog, so its refusal has somewhere to be read.
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        let whom = self.asking.as_ref().map(Asking::whom);
+        if whom.is_some_and(|whom| !self.is_out(&whom)) {
+            self.leave(cx);
+        }
+    }
+
+    // Lets go of the dialog as what it is about leaves the screen. An act under way goes on, and
+    // its refusal is told where its account is shown next.
+    pub fn leave(&mut self, cx: &mut Context<Self>) {
+        let Some(asking) = self.asking.take() else {
+            return;
+        };
+        let whom = asking.whom();
+        if !self.is_out(&whom) {
+            self.forget(&whom);
+        }
+        cx.notify();
+    }
+
+    pub fn unblock(&mut self, account: u64, cx: &mut Context<Self>) {
+        let op = identity_contract::Op::Block {
+            account,
+            blocked: false,
+        };
+        self.send::<Identity>(Whom::Account(account), op, None, cx);
+    }
+
+    pub fn resume(&mut self, account: u64, cx: &mut Context<Self>) {
+        let op = identity_contract::Op::Resume { account };
+        self.send::<Identity>(Whom::Account(account), op, None, cx);
+    }
+
+    fn act_on(&self, whom: &Whom) -> Option<&Stands> {
+        let act = self.acts.iter().find(|act| act.whom == *whom);
+        act.map(|act| &act.stands)
+    }
+
+    fn is_out(&self, whom: &Whom) -> bool {
+        matches!(self.act_on(whom), Some(Stands::Out))
+    }
+
+    fn said(&self, whom: &Whom) -> Option<&str> {
+        match self.act_on(whom)? {
+            Stands::Refused(said) | Stands::InDoubt(said) => Some(said),
+            Stands::Out => None,
+        }
+    }
+
+    fn forget(&mut self, whom: &Whom) {
+        self.acts.retain(|act| act.whom != *whom);
+    }
+
+    // What the open dialog's own verb does.
+    fn act(&mut self, cx: &mut Context<Self>) {
+        let Some(asking) = self.asking.clone() else {
+            return;
+        };
+        let whom = asking.whom();
+        match asking {
+            Asking::Report(about) => {
+                let note = self.note.text().trim().to_owned();
+                let (resource, seq) = match &about {
+                    About::Message(message) => (message.resource.clone(), Some(message.seq)),
+                    About::Account(who) => (account(who.account), None),
+                };
+                let op = conversations_contract::Op::Report {
+                    resource,
+                    seq,
+                    note: Some(note).filter(|note| !note.is_empty()),
+                };
+                self.send::<Conversations>(whom, op, Some(Asking::Sent(about)), cx);
+            }
+            Asking::Block(who) => {
+                let op = identity_contract::Op::Block {
+                    account: who.account,
+                    blocked: true,
+                };
+                self.send::<Identity>(whom, op, None, cx);
+            }
+            Asking::Suspend(who) => {
+                let op = identity_contract::Op::Suspend {
+                    account: who.account,
+                };
+                self.send::<Identity>(whom, op, None, cx);
+            }
+            Asking::Sent(_) => self.close(cx),
+        }
+    }
+
+    // Sends `op`; once it applied the dialog that sent it gives way to `next`, and a refusal stays
+    // beside what the person typed. A dialog closed or replaced meanwhile is left as it is.
+    fn send<C: Interface + 'static>(
+        &mut self,
+        whom: Whom,
+        op: C::Op,
+        next: Option<Asking>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_out(&whom) {
+            return;
+        }
+        self.forget(&whom);
+        self.acts.push(Act {
+            whom: whom.clone(),
+            stands: Stands::Out,
+        });
+        cx.notify();
+        let from = self.asking.clone();
+        let host = cx.host();
+        let answer = host.ask::<Submit<C>>(op);
+        let sent = async move { host.ended(C::NAME, answer.await).await };
+        cx.hear(sent, move |trust, ended, cx| {
+            trust.forget(&whom);
+            match (design::ended(&ended), ended) {
+                (None, _) if trust.asking == from => trust.asking = next,
+                (None, _) => {}
+                (Some(said), Ended::Unknown) => trust.acts.push(Act {
+                    whom,
+                    stands: Stands::InDoubt(said),
+                }),
+                (Some(said), _) => trust.acts.push(Act {
+                    whom,
+                    stands: Stands::Refused(said),
+                }),
+            }
+            cx.notify();
+        })
+        .detach();
     }
 }
-
-pub type Lens<V> = fn(&mut V) -> &mut Trust;
 
 // A chain id's own name for its network: what comes before its salt.
 pub fn network(chain: &str) -> &str {
@@ -108,163 +284,42 @@ pub fn account_of(resource: &Resource) -> Option<u64> {
     (account(number) == *resource).then_some(number)
 }
 
-pub fn ask<V: 'static>(
-    view: &mut V,
-    lens: Lens<V>,
-    asking: Asking,
-    window: &mut Window,
-    cx: &mut Context<V>,
-) {
-    let trust = lens(view);
-    if trust.busy {
-        return;
-    }
-    let first = match asking {
-        Asking::Report(_) => NOTE,
-        Asking::Sent(_) => CONFIRM,
-        Asking::Block(_) | Asking::Suspend(_) => CANCEL,
-    };
-    *trust = Trust {
-        asking: Some(asking),
-        ..Trust::default()
-    };
-    window.focus(first);
-    cx.notify();
-}
-
-// An act under way holds its dialog, so its refusal has somewhere to be read.
-pub fn close<V: 'static>(view: &mut V, lens: Lens<V>, cx: &mut Context<V>) {
-    let trust = lens(view);
-    if trust.busy {
-        return;
-    }
-    trust.asking = None;
-    trust.problem = None;
-    cx.notify();
-}
-
-pub fn unblock<V: 'static>(view: &mut V, lens: Lens<V>, account: u64, cx: &mut Context<V>) {
-    let op = identity_contract::Op::Block {
-        account,
-        blocked: false,
-    };
-    send::<V, Identity>(view, lens, op, None, cx);
-}
-
-pub fn resume<V: 'static>(view: &mut V, lens: Lens<V>, account: u64, cx: &mut Context<V>) {
-    send::<V, Identity>(
-        view,
-        lens,
-        identity_contract::Op::Resume { account },
-        None,
-        cx,
-    );
-}
-
-// What the open dialog's own verb does.
-fn act<V: 'static>(view: &mut V, lens: Lens<V>, cx: &mut Context<V>) {
-    let trust = lens(view);
-    let Some(asking) = trust.asking.clone() else {
-        return;
-    };
-    match asking {
-        Asking::Report(about) => {
-            let note = Some(trust.note.text().trim().to_owned()).filter(|note| !note.is_empty());
-            let (resource, seq) = match &about {
-                About::Message(message) => (message.resource.clone(), Some(message.seq)),
-                About::Account(who) => (account(who.account), None),
-            };
-            let op = conversations_contract::Op::Report {
-                resource,
-                seq,
-                note,
-            };
-            send::<V, Conversations>(view, lens, op, Some(Asking::Sent(about)), cx);
-        }
-        Asking::Block(who) => {
-            let op = identity_contract::Op::Block {
-                account: who.account,
-                blocked: true,
-            };
-            send::<V, Identity>(view, lens, op, None, cx);
-        }
-        Asking::Suspend(who) => {
-            let op = identity_contract::Op::Suspend {
-                account: who.account,
-            };
-            send::<V, Identity>(view, lens, op, None, cx);
-        }
-        Asking::Sent(_) => close(view, lens, cx),
-    }
-}
-
-// Sends `op`; once it lands the dialog that sent it gives way to `next`, and a refusal stays
-// beside what the person typed. A dialog closed or replaced meanwhile is left as it is.
-fn send<V, C>(view: &mut V, lens: Lens<V>, op: C::Op, next: Option<Asking>, cx: &mut Context<V>)
-where
-    V: 'static,
-    C: Interface + 'static,
-{
-    let trust = lens(view);
-    if trust.busy {
-        return;
-    }
-    trust.busy = true;
-    trust.problem = None;
-    let from = trust.asking.clone();
-    cx.notify();
-    let ask = cx.host().ask::<Submit<C>>(op);
-    cx.land(ask, move |view, result, cx| {
-        let trust = lens(view);
-        trust.busy = false;
-        let stands = trust.asking == from;
-        match design::failure(&result) {
-            Some(problem) if stands => trust.problem = Some(problem),
-            None if stands => trust.asking = next,
-            Some(_) | None => {}
-        }
-        cx.notify();
-    })
-    .detach();
-}
-
 // The open dialog over `screen`, `chain`'s network named in it.
-pub fn over<V: 'static>(
-    trust: &Trust,
+pub fn over(
+    trust: &Entity<Trust>,
     screen: impl IntoElement,
     (chain, fit_base): (&str, bool),
-    lens: Lens<V>,
-    cx: &mut Context<V>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let dialog = (trust.asking.as_ref())
-        .map(|asking| drawn(trust, asking, network(chain), lens, cx, ladder, theme));
-    let dismiss = cx.listener(move |view: &mut V, _: &(), _, cx| close(view, lens, cx));
+    let dialog = drawn(trust, network(chain), ladder, theme);
+    let held = trust.clone();
+    let dismiss = move |_: &(), _: &mut Window, cx: &mut App| held.update(cx, Trust::close);
     dialog::over("trust-overlay", screen, dialog, fit_base, theme, dismiss)
 }
 
-fn drawn<V: 'static>(
-    trust: &Trust,
-    asking: &Asking,
-    network: &str,
-    lens: Lens<V>,
-    cx: &mut Context<V>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Dialog {
-    let cancel = cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| close(view, lens, cx));
-    let run = cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| act(view, lens, cx));
+fn drawn(trust: &Entity<Trust>, network: &str, ladder: &Ladder, theme: &Theme) -> Option<Dialog> {
+    let held = trust.get();
+    let asking = held.asking.as_ref()?;
+    let whom = asking.whom();
+    let is_out = held.is_out(&whom);
+    let is_in_doubt = matches!(held.act_on(&whom), Some(Stands::InDoubt(_)));
+    let said = held.said(&whom).map(str::to_owned);
+    let on = trust.clone();
+    let cancel = move |_: &ClickEvent, _: &mut Window, cx: &mut App| on.update(cx, Trust::close);
+    let on = trust.clone();
+    let run = move |_: &ClickEvent, _: &mut Window, cx: &mut App| on.update(cx, Trust::act);
     let quiet = design::button(CANCEL, words::CANCEL, ladder, theme, cancel)
         .kind(Kind::Quiet)
-        .enabled(!trust.busy);
+        .enabled(!is_out);
     let verb = |label: &'static str, kind: Kind| {
         design::button(CONFIRM, label, ladder, theme, run)
             .kind(kind)
-            .busy(trust.busy)
+            .enabled(!is_in_doubt)
+            .busy(is_out)
     };
     let titled = |title: String| Dialog::new("trust-dialog", title, ladder, theme);
-    match asking {
+    let dialog = match asking {
         Asking::Report(about) => {
             let (title, why) = match about {
                 About::Message(message) => (
@@ -279,7 +334,7 @@ fn drawn<V: 'static>(
                     words::who_sees_an_account(network),
                 ),
             };
-            let note = Textarea::new(NOTE, &trust.note, words::NOTE).disabled(trust.busy);
+            let note = Textarea::new(NOTE, &held.note, words::NOTE).disabled(is_out);
             let dialog = titled(title).says(why, ladder, theme);
             let dialog = match about {
                 About::Message(message) => {
@@ -289,16 +344,18 @@ fn drawn<V: 'static>(
             };
             dialog
                 .holds(design::field(note, ladder, theme).label(words::NOTE))
-                .refused(trust.problem.as_ref(), "trust-refused", ladder, theme)
+                .refused(said.as_ref(), "trust-refused", ladder, theme)
                 .verbs(quiet, verb(words::SEND, Kind::Primary))
         }
         Asking::Sent(about) => {
             let message = matches!(about, About::Message(_));
             let block = about.someone().cloned().map(|who| {
                 let label = words::block(&who.name);
-                let block = cx.listener(move |view: &mut V, _: &ClickEvent, window, cx| {
-                    ask(view, lens, Asking::Block(who.clone()), window, cx);
-                });
+                let on = trust.clone();
+                let block = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                    let asking = Asking::Block(who.clone());
+                    on.update(cx, |trust, cx| trust.ask(asking, window, cx));
+                };
                 design::button("trust-sent-block", label, ladder, theme, block).kind(Kind::Outline)
             });
             titled(words::SENT.to_owned())
@@ -307,7 +364,7 @@ fn drawn<V: 'static>(
         }
         Asking::Block(who) => titled(format!("{}?", words::block(&who.name)))
             .says(words::WHAT_A_BLOCK_DOES, ladder, theme)
-            .refused(trust.problem.as_ref(), "trust-refused", ladder, theme)
+            .refused(said.as_ref(), "trust-refused", ladder, theme)
             .verbs(quiet, verb(words::BLOCK, Kind::Primary)),
         Asking::Suspend(who) => titled(format!("{}?", words::suspend(&who.name)))
             .says(
@@ -315,9 +372,10 @@ fn drawn<V: 'static>(
                 ladder,
                 theme,
             )
-            .refused(trust.problem.as_ref(), "trust-refused", ladder, theme)
+            .refused(said.as_ref(), "trust-refused", ladder, theme)
             .verbs(quiet, verb(words::SUSPEND, Kind::Danger)),
-    }
+    };
+    Some(dialog)
 }
 
 // Words kept as someone wrote them, under a caption of whose or when they are.

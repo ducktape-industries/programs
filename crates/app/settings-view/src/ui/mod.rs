@@ -2,11 +2,11 @@
 //! pane it has open. `render` reads the state and changes nothing; presses
 //! land in `actions.rs`.
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Paged, Stateful};
 
 use crate::Settings;
 use crate::queries::Seat;
-use crate::state::{DeviceInviting, Form, InviteWrite, MadeInvite, Section, TTL};
+use crate::state::{DeviceInviting, Form, MadeInvite, Section, TTL};
 use crate::words;
 use view::design::Ladder;
 
@@ -288,9 +288,9 @@ pub(crate) fn device_invite(
         DEVICE_INVITE,
         design::button(
             "settings/device-invite/button",
-            match device.out {
-                Some(InviteWrite::Making) => "Making",
-                _ => "Make invite",
+            match device.makes() {
+                true => "Making",
+                false => "Make invite",
             },
             ladder,
             theme,
@@ -310,15 +310,14 @@ pub(crate) fn device_invite(
             false => made_invite(device, made, cx, ladder, theme),
         }
     });
-    let standing = match &device.standing {
-        Loadable::Ready(page) | Loadable::Reloading(page, _) => {
-            Some(standing_invites(page, device, cx, theme, ladder))
+    let standing = device.standing.as_ref().and_then(|standing| {
+        if let Some(refusal) = standing.failed() {
+            let said = design::sentence(refusal);
+            return Some(refusal_line("device-invites", &said, theme).into_any_element());
         }
-        Loadable::Failed(refusal) => Some(
-            refusal_line("device-invites", &design::sentence(refusal), theme).into_any_element(),
-        ),
-        Loadable::Loading(_) | Loadable::Idle => None,
-    };
+        let shown = !standing.is_loading();
+        shown.then(|| standing_invites(standing, device, cx, theme, ladder))
+    });
     column("settings/device-invite")
         .gap_0()
         .child(row)
@@ -463,13 +462,13 @@ fn used_invite(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
 const STANDING_NONE: &str = "No invite of yours stands unused.";
 
 fn standing_invites(
-    page: &identity_contract::PageResponse<Vec<u8>>,
+    standing: &Paged<Vec<u8>, Settings>,
     device: &DeviceInviting,
     cx: &mut Context<Settings>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let rows: Vec<Stateful<Div>> = (page.items.iter())
+    let rows: Vec<Stateful<Div>> = (standing.rows().iter())
         .map(|key| {
             let shown: String = key.iter().take(6).map(|b| format!("{b:02x}")).collect();
             let withdrawn = key.clone();
@@ -508,11 +507,14 @@ fn standing_invites(
     let none = rows
         .is_empty()
         .then(|| secondary("settings/device-invites/none", STANDING_NONE, theme));
-    let more = page.next.as_ref().map(|_| {
+    let more = standing.goes_on().then(|| {
         let more = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.more_device_invites(cx));
         design::button("settings/device-invites/more", "More", ladder, theme, more)
             .kind(design::Kind::Outline)
+            .busy(standing.is_reading_more())
     });
+    let refused = standing.refused().map(design::sentence);
+    let refused = refused.map(|said| refusal_line("device-invites", &said, theme));
     column("settings/device-invites")
         .py(design::space::MD)
         .child(
@@ -520,6 +522,7 @@ fn standing_invites(
         )
         .children(none)
         .children(rows)
+        .children(refused)
         .children(more)
         .into_any_element()
 }
@@ -598,7 +601,7 @@ fn field(id: &str, name: &str, hint: &str, form: &Form, theme: &Theme) -> Input 
         .border_color(theme.border_strong)
         .bg(theme.background)
         .placeholder(hint.to_owned())
-        .disabled(form.busy)
+        .disabled(form.busy())
 }
 
 fn submit(

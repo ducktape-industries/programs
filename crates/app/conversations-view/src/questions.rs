@@ -57,7 +57,7 @@ impl Conversation {
         self.follow_writing(cx);
         self.follow_rows(cx);
         let roots: Vec<u64> = (self.room.iter())
-            .flat_map(|room| room.threads.keys().copied())
+            .flat_map(|room| room.threads.roots())
             .collect();
         for root in roots {
             self.follow_thread(root, cx);
@@ -78,7 +78,7 @@ impl Conversation {
         room.restarts_followed = None;
         room.saved = Reread::default();
         room.busy = Reread::default();
-        for thread in room.threads.values_mut() {
+        for mut thread in room.threads.values_mut() {
             thread.followed = None;
             thread.busy = Reread::default();
         }
@@ -139,12 +139,14 @@ impl Conversation {
         let Some(room) = &mut self.room else { return };
         let spare = *room.spare.get_or_insert_with(|| crate::room::screenful(cx));
         let id = room.id.clone();
-        let Some(thread) = room.threads.get_mut(&root) else {
+        let Some(asked_for) = room.threads.entity(root).cloned() else {
             return;
         };
-        if std::mem::take(&mut thread.readable) {
+        if asked_for.get().readable {
+            asked_for.as_mut().readable = false;
             return self.retry_read(Pane::Thread(root), cx);
         }
+        let thread = asked_for.get();
         let Some(covers) = thread.unfollowed(spare) else {
             return;
         };
@@ -158,17 +160,18 @@ impl Conversation {
         };
         let read = queries::replies((&id, root), viewer, range, limit);
         let held = Rc::new(Held::from(thread.rows_held()));
+        drop(thread);
         let read = follow(cx, (read, held), "the thread", move |chat, page, cx| {
             if chat.room_id() == id {
                 chat.thread_answered(root, covers, page, cx);
             }
         });
-        if let Some(thread) = room_of(self).threads.get_mut(&root) {
+        asked_for.update(cx, |thread, _| {
             thread.followed = Some(Followed {
                 covers,
                 _read: read,
             });
-        }
+        });
     }
 
     fn thread_answered(
@@ -179,18 +182,19 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         let Some(room) = &mut self.room else { return };
-        let Some(thread) = room.threads.get_mut(&root) else {
+        let Some(thread) = room.threads.entity(root).cloned() else {
             return;
         };
-        match covers {
+        let moved = thread.update(cx, |thread, _| match covers {
             ThreadCovers::Refused => {
                 thread.readable = page.shows(thread.target);
-                cx.notify();
+                None
             }
-            ThreadCovers::Tail(tail) => {
-                let moved = thread.tail_landed(tail, page);
-                room.rows_moved(moved, cx);
-            }
+            ThreadCovers::Tail(tail) => Some(thread.tail_landed(tail, page)),
+        });
+        match moved {
+            None => cx.notify(),
+            Some(moved) => room.rows_moved(moved, cx),
         }
     }
 

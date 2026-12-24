@@ -3,7 +3,7 @@ use common::line::*;
 use common::sandbox::{CHECKS, CHECKS_ACCOUNT};
 use common::story::*;
 use common::*;
-use forge::{CheckState, MergeLeft, OpReply, Watched};
+use forge::{CheckState, MergeLeft, MergeWay, OpReply, Principal, Watched};
 use gitcore::{Hash, Oid};
 
 fn squash(story: &Story) -> Op {
@@ -53,6 +53,26 @@ fn squash_and_merge_refuse_while_a_status_is_required() {
     require_merge(&mut rig);
     let refused = rig.refused(&squash(&story));
     assert!(refused.message.contains("MergeAsk"), "{}", refused.message);
+}
+
+#[test]
+fn a_change_that_needs_a_status_stands_to_merge_by_the_ask_until_it_waits_in_the_line() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Line")).unwrap();
+    require_merge(&mut rig);
+    let by_the_ask = MergeWay::MergeAsk {
+        expected_from: story.feature.clone(),
+    };
+    assert_eq!(merge_standing(&rig, 1).way, by_the_ask);
+    rig.execute(&merge_ask(1, &story.feature)).unwrap();
+    assert_eq!(merge_standing(&rig, 1).way, MergeWay::Waiting);
+    let commit = staged(&rig).commit;
+    report(&mut rig, &commit, CheckState::Failed);
+    let standing = merge_standing(&rig, 1);
+    assert_eq!(standing.way, by_the_ask);
+    assert!(standing.left.is_some(), "it says why it left");
+    assert_eq!(standing.left, last_left(&rig, 1));
 }
 
 #[test]

@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 
 use super::motion::comes_from;
+use crate::context::Render;
 use crate::motion::{Motion, Pose};
 use crate::prelude::*;
 use crate::wire::{Curve, Timing};
@@ -60,7 +61,7 @@ impl<Id, Shown> Default for Moves<Id, Shown> {
 
 impl<Id: Clone + Eq + Hash, Shown: Clone + PartialEq> Moves<Id, Shown> {
     pub fn row(&self, id: Id, shown: Shown, cx: &App) -> Option<Moved<Shown>> {
-        self.row_in(cx.renders(), id, shown)
+        self.row_in(cx.render_now(), id, shown)
     }
 
     pub fn of(
@@ -72,11 +73,12 @@ impl<Id: Clone + Eq + Hash, Shown: Clone + PartialEq> Moves<Id, Shown> {
         rows.into_iter().filter_map(moved).collect()
     }
 
-    fn row_in(&self, render: u64, id: Id, shown: Shown) -> Option<Moved<Shown>> {
+    fn row_in(&self, render: impl Into<Render>, id: Id, shown: Shown) -> Option<Moved<Shown>> {
+        let render = render.into();
         let mut seen = self.0.borrow_mut();
-        if seen.render != render {
-            seen.render = render;
-            seen.rows.retain(|_, row| render - row.drawn <= 1);
+        if seen.render != render.at {
+            seen.render = render.at;
+            seen.rows.retain(|_, row| render.follows(row.drawn));
         }
         let moved = match seen.rows.remove(&id) {
             Some(row) if row.shown != shown => Some(Moved {
@@ -87,7 +89,7 @@ impl<Id: Clone + Eq + Hash, Shown: Clone + PartialEq> Moves<Id, Shown> {
             None => None,
         };
         let row = Row {
-            drawn: render,
+            drawn: render.at,
             shown,
             moved: moved.clone(),
         };

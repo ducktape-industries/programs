@@ -3,18 +3,18 @@
 use conversations_contract::ask::NewReports;
 use identity_contract::{AccountNumber, Card, Op, PageRequest, Standing, ask};
 use trust_view::Trust;
-use view::Paged;
-use view::methods::Submit;
 use view::prelude::*;
+use view::{Paged, Task};
 
 use crate::Settings;
+use crate::actions::ended;
 use crate::queries::{Account, Seat};
 
 const BLOCKED: u64 = 20;
 
 #[derive(Default)]
 pub(crate) struct Governed {
-    pub(crate) trust: Trust,
+    pub(crate) trust: Option<Entity<Trust>>,
     operators: Reread<Vec<AccountNumber>>,
     new_reports: Reread<u64>,
     blocked: Option<Paged<(AccountNumber, Card), Settings>>,
@@ -24,12 +24,14 @@ pub(crate) struct Governed {
 #[derive(Default)]
 pub(crate) struct Deleting {
     pub(crate) typed: TextField,
-    pub(crate) busy: bool,
+    sending: Option<Task<()>>,
     pub(crate) problem: Option<String>,
 }
 
-fn trust(view: &mut Settings) -> &mut Trust {
-    &mut view.governed.trust
+impl Deleting {
+    pub(crate) fn busy(&self) -> bool {
+        self.sending.is_some()
+    }
 }
 
 impl Account {
@@ -66,10 +68,15 @@ impl Settings {
     }
 
     pub(crate) fn read_governed(&mut self, cx: &mut Context<Self>) {
-        self.governed = Governed::default();
+        self.governed = Governed {
+            trust: self.governed.trust.take(),
+            deleting: self.governed.deleting.take(),
+            ..Governed::default()
+        };
         let Some(by) = self.session.account else {
             return;
         };
+        (self.governed.trust).get_or_insert_with(|| cx.new(|_| Trust::default()));
         self.governed.blocked = Some(Paged::new(
             move |reading, after| {
                 let page = PageRequest {
@@ -138,7 +145,9 @@ impl Settings {
     }
 
     pub(crate) fn unblock(&mut self, account: AccountNumber, cx: &mut Context<Self>) {
-        trust_view::unblock(self, trust, account, cx);
+        if let Some(trust) = &self.governed.trust {
+            trust.update(cx, |trust, cx| trust.unblock(account, cx));
+        }
     }
 
     pub(crate) fn more_blocked(&mut self, cx: &mut Context<Self>) {
@@ -154,7 +163,7 @@ impl Settings {
     }
 
     pub(crate) fn keep_account(&mut self, cx: &mut Context<Self>) {
-        let busy = (self.governed.deleting.as_ref()).is_some_and(|deleting| deleting.busy);
+        let busy = (self.governed.deleting.as_ref()).is_some_and(Deleting::busy);
         if !busy {
             self.governed.deleting = None;
             cx.notify();
@@ -176,26 +185,22 @@ impl Settings {
         }) else {
             return;
         };
-        let Some(deleting) = self.governed.deleting.as_mut().filter(|held| !held.busy) else {
+        let Some(deleting) = self.governed.deleting.as_mut().filter(|held| !held.busy()) else {
             return;
         };
-        deleting.busy = true;
+        let sent = ended(cx.host(), Op::RevokeMany { accounts });
         deleting.problem = None;
-        cx.notify();
-        let ask =
-            (cx.host()).ask::<Submit<identity_contract::Contract>>(Op::RevokeMany { accounts });
-        cx.land(ask, |view, result, cx| {
-            let problem = design::failure(&result);
-            match (&mut view.governed.deleting, problem) {
+        deleting.sending = Some(cx.hear(sent, |view, ended, cx| {
+            match (&mut view.governed.deleting, design::ended(&ended)) {
                 (Some(deleting), Some(problem)) => {
-                    deleting.busy = false;
+                    deleting.sending = None;
                     deleting.problem = Some(problem);
                 }
                 (deleting, None) => *deleting = None,
                 (None, Some(_)) => {}
             }
             cx.notify();
-        })
-        .detach();
+        }));
+        cx.notify();
     }
 }

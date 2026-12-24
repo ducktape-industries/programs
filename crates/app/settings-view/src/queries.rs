@@ -43,10 +43,8 @@ pub struct Account {
     pub kind: Kind,
     pub keys: Vec<Key>,
     pub agents: Vec<Agent>,
-    // the card's picture and bio: Change photo keeps the bio as it is
     #[serde(with = "view::borsh_bytes")]
     pub avatar: Option<abi::BlobId>,
-    pub bio: Option<String>,
 }
 
 /// An agent the account manages.
@@ -62,10 +60,8 @@ pub struct Agent {
     pub ownership: Ownership,
     #[serde(default)]
     pub on_harness: bool,
-    // its card's picture and bio, which its manager sets as their own
     #[serde(with = "view::borsh_bytes")]
     pub avatar: Option<abi::BlobId>,
-    pub bio: Option<String>,
 }
 
 impl Agent {
@@ -181,7 +177,6 @@ pub(crate) async fn account(
         kind: account.kind(),
         name: account.card.name,
         avatar: account.card.avatar,
-        bio: account.card.bio,
         keys,
         agents,
     })))
@@ -242,7 +237,6 @@ async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
             keys: agent.keys().len(),
             name: agent.card.name,
             avatar: agent.card.avatar,
-            bio: agent.card.bio,
             kind,
             ownership,
             on_harness,

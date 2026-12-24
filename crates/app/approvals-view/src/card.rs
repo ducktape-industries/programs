@@ -1,0 +1,65 @@
+//! One request's card: what it asks, how it stands, and the verbs it offers whoever reads. It
+//! holds its own read, whose questions stand on the node, so it is read again as its answers move.
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use view::prelude::*;
+
+use crate::read::{Held, Shown, Source};
+
+pub(crate) struct Card {
+    pub(crate) n: u64,
+    reader: Option<u64>,
+    held: Rc<RefCell<Held>>,
+    pub(crate) read: Reread<Option<Shown>>,
+    pub(crate) is_copied: bool,
+    pub(crate) signed: design::Moves<(), bool>,
+}
+
+impl Card {
+    pub(crate) fn open(
+        n: u64,
+        reader: Option<u64>,
+        held: Rc<RefCell<Held>>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut card = Self {
+            n,
+            reader,
+            held,
+            read: Reread::default(),
+            is_copied: false,
+            signed: design::Moves::default(),
+        };
+        card.reread(cx);
+        card
+    }
+
+    pub(crate) fn read_as(&mut self, reader: Option<u64>, cx: &mut Context<Self>) {
+        let offered_verbs = self.reader.is_some();
+        self.reader = reader;
+        if offered_verbs {
+            self.read = Reread::default();
+        }
+        self.reread(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn reread(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |card| &mut card.read,
+            |card, reading| Source::new(reading, card.held.clone()).shown(card.n, card.reader),
+            Self::reread,
+        );
+    }
+
+    pub(crate) fn shown(&self) -> Option<&Shown> {
+        self.read.ready()?.as_ref()
+    }
+
+    pub(crate) fn copied(&mut self, cx: &mut Context<Self>) {
+        self.is_copied = true;
+        cx.notify();
+    }
+}

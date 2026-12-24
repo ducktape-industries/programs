@@ -32,7 +32,7 @@ impl View for Shown {
 impl Render for Shown {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<view::Theme>();
-        let surface = self.surfaces.get("shown");
+        let surface = self.surfaces.get("shown", cx);
         crate::render(
             &surface,
             "doc",

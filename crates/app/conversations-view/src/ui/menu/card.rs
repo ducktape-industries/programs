@@ -113,7 +113,7 @@ pub(crate) fn who(
             .text_color(theme.muted)
             .child(line)
     });
-    let wearer = chat.faces().of(account, cx);
+    let wearer = chat.faces().of(account);
     let pictured = matches!(wearer.picture, view::faces::Picture::Drawn(_));
     let face = design::face(wearer, design::size::AVATAR_LG, theme).id("chat-card-avatar");
     let face = match pictured {

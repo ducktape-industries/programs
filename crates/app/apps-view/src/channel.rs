@@ -1,20 +1,28 @@
 //! What the followed networks sent for what runs: each subject's newest release whose code is not the
-//! live code, which of them this network holds the bytes of, and fetching the rest (README).
+//! live code, which of them this network holds the bytes of, and who may have it fetch the rest (README).
 use std::collections::{BTreeMap, BTreeSet};
 
-use release_contract::{Contract as Release, Follow, LinkId, Op, Params, State, What};
-use schedule_view::Step;
+use release_contract::{Follow, LinkId, Params, State, What};
 use serde::{Deserialize, Serialize};
-use view::methods::Submit;
 use view::methods::catalog::{CoreBinary, CoreOffer, CorePlatform, Offered};
 use view::prelude::*;
 
 use crate::core_row::{self, Newest};
 use crate::pack::{Pack, Runs};
+use crate::releaser::Releaser;
 use crate::{names, old_page, web_app};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// What release answered of what others sent this network, and of whom it follows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sent {
+    pub releaser: Releaser,
+    pub latest: Vec<release_contract::Newest>,
+    pub follows: Vec<Follow>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Channels {
+    pub releaser: Releaser,
     pub follows: bool,
     pub updates: Vec<Update>,
 }
@@ -47,11 +55,9 @@ pub enum Stands {
     Review(String),
 }
 
-/// What a page on a network that runs release reads of what others sent it.
-#[derive(Default)]
+/// What the page makes of what others sent, beside what runs.
 pub struct Brought {
     pub channels: Channels,
-    pub follows: Vec<Follow>,
     pub rows: Vec<Offered>,
     pub core: Option<Newest>,
     codes: Vec<Came>,
@@ -127,54 +133,72 @@ impl Update {
     pub fn is_the_readers_to_fetch(&self) -> bool {
         self.waits_to_be_fetched() && self.yours
     }
-}
 
-pub fn every(after: Option<Vec<u8>>) -> release_contract::PageRequest {
-    release_contract::PageRequest {
-        after,
-        ..release_contract::PageRequest::every()
+    pub fn is_the_readers_to_stop(&self) -> bool {
+        self.stands == Stands::Fetching && self.yours
     }
 }
 
-pub async fn read(
-    host: &Host,
-    account: Option<u64>,
-    runs: &BTreeMap<String, Runs>,
-    renames: &BTreeMap<String, String>,
-) -> Result<Brought, Error> {
-    let mut latest = host
-        .query_all(|after| release_contract::ask::Latest {
-            page: every(after),
-            asker: account,
-        })
-        .await?;
-    let follows = host
-        .query_all(|after| release_contract::ask::Follows { page: every(after) })
-        .await?;
-    latest.retain(|newest| {
-        let sent = (newest.arrival.link, &newest.arrival.released.channel);
-        let mut follows = follows.iter();
-        follows.any(|follow| (follow.link, &follow.channel) == sent)
-    });
-    for newest in &mut latest {
-        name_as_it_runs(&mut newest.arrival.released.what, renames);
+pub async fn read(host: Host, account: Option<u64>) -> Result<Option<Sent>, Error> {
+    let roles = schedule_view::roles(&host).await?;
+    let Some(releaser) = Releaser::among(&roles) else {
+        return Ok(None);
+    };
+    let asker = account;
+    let latest = releaser.all(&host, |page| release_contract::ask::Latest { page, asker });
+    let latest = latest.await?;
+    let follows = releaser.all(&host, |page| release_contract::ask::Follows { page });
+    Ok(Some(Sent {
+        latest,
+        follows: follows.await?,
+        releaser,
+    }))
+}
+
+impl Sent {
+    pub fn unread(releaser: Releaser) -> Self {
+        Self {
+            releaser,
+            latest: Vec::new(),
+            follows: Vec::new(),
+        }
     }
-    let (rows, core) = by_vote(host, &latest, runs).await;
-    let codes = latest.iter();
-    let codes = codes.filter_map(|newest| came(&newest.arrival.released.what));
-    let codes = codes.collect();
-    let updates = latest.into_iter();
-    let updates = updates.filter_map(|newest| update(newest, runs));
-    Ok(Brought {
-        channels: Channels {
-            follows: !follows.is_empty(),
-            updates: updates.collect(),
-        },
-        follows,
-        rows,
-        core,
-        codes,
-    })
+
+    pub fn beside(
+        self,
+        runs: &BTreeMap<String, Runs>,
+        renames: &BTreeMap<String, String>,
+    ) -> Brought {
+        let Self {
+            releaser,
+            mut latest,
+            follows,
+        } = self;
+        latest.retain(|newest| {
+            let sent = (newest.arrival.link, &newest.arrival.released.channel);
+            let mut follows = follows.iter();
+            follows.any(|follow| (follow.link, &follow.channel) == sent)
+        });
+        for newest in &mut latest {
+            name_as_it_runs(&mut newest.arrival.released.what, renames);
+        }
+        let (rows, core) = by_vote(&latest, runs);
+        let codes = latest.iter();
+        let codes = codes.filter_map(|newest| came(&newest.arrival.released.what));
+        let codes = codes.collect();
+        let updates = latest.into_iter();
+        let updates = updates.filter_map(|newest| update(newest, runs));
+        Brought {
+            channels: Channels {
+                releaser,
+                follows: !follows.is_empty(),
+                updates: updates.collect(),
+            },
+            rows,
+            core,
+            codes,
+        }
+    }
 }
 
 fn name_as_it_runs(what: &mut What, renames: &BTreeMap<String, String>) {
@@ -246,8 +270,7 @@ fn came(what: &What) -> Option<Came> {
     })
 }
 
-async fn by_vote(
-    host: &Host,
+fn by_vote(
     latest: &[release_contract::Newest],
     runs: &BTreeMap<String, Runs>,
 ) -> (Vec<Offered>, Option<Newest>) {
@@ -267,11 +290,10 @@ async fn by_vote(
                 protocol,
                 platforms,
             } => {
-                let core = released_core(host, *protocol, platforms).await;
                 rows.push(core_row::row());
                 newest_core = Some(Newest {
                     valset_is_newer,
-                    ..core
+                    ..released_core(*protocol, platforms)
                 });
             }
             What::Program { .. } | What::View { .. } => {}
@@ -280,11 +302,7 @@ async fn by_vote(
     (rows, newest_core)
 }
 
-async fn released_core(
-    host: &Host,
-    protocol: u64,
-    platforms: &[release_contract::Platform],
-) -> Newest {
+fn released_core(protocol: u64, platforms: &[release_contract::Platform]) -> Newest {
     let binary = |code: &release_contract::Code| CoreBinary {
         blob: schedule_view::code_id(&code.blob),
         len: code.len,
@@ -294,12 +312,10 @@ async fn released_core(
         node: binary(&platform.node),
         halo: binary(&platform.halo),
     });
-    let here = core_row::newest(host).await.unwrap_or_default();
     Newest {
         offer: CoreOffer {
-            commit: None,
             platforms: platforms.collect(),
-            ..here.offer
+            ..CoreOffer::default()
         },
         protocol: Some(protocol),
         ..Newest::default()
@@ -330,21 +346,4 @@ fn stands(state: &State) -> Option<Stands> {
         State::Review { why, .. } => Stands::Review(why.clone()),
         State::Landed | State::Superseded => return None,
     })
-}
-
-pub async fn fetch(host: Host, bulks: bool, arrivals: Vec<u64>) -> Result<Vec<String>, Error> {
-    let goes = arrivals.into_iter().map(|arrival| Op::Go { arrival });
-    let goes: Vec<Op> = goes.collect();
-    let go_as_one = bulks && goes.len() > 1;
-    if go_as_one {
-        let step = |go| schedule_view::step(release_contract::PROGRAM, abi::encode(go));
-        let steps = goes.iter().map(|go| Step::Own(step(go))).collect();
-        let sent = schedule_view::send_whole(&host, steps, Vec::new()).await;
-        return Ok(sent.err().map(|undone| undone.why).into_iter().collect());
-    }
-    let mut problems = Vec::new();
-    for go in goes {
-        problems.extend(design::failure(&host.ask::<Submit<Release>>(go).await));
-    }
-    Ok(problems)
 }

@@ -4,7 +4,7 @@ use view::design::{Column, Ladder, Nav, Page, Tone};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::{Board, Compute, Offer, Placed, Run};
+use crate::{Board, Compute, Offer, Place, Placed, Run};
 
 const NUMBER: Column = Column::Fixed(design::widths::NUMBER);
 const STATE: Column = Column::Share(1.);
@@ -160,7 +160,7 @@ fn offers_pane(
         let is_picked = picked.is_some_and(|picked| picked.node == offer.node);
         let chosen = offer.node.clone();
         let pressed = cx.listener(move |view: &mut Compute, _: &ClickEvent, _, cx| {
-            view.select(chosen.clone(), cx)
+            view.go(Place::Node(chosen.clone()), cx)
         });
         pane = pane.child(
             design::pressed(offer_row(offer, is_picked, ladder, theme), ladder)
@@ -192,19 +192,6 @@ fn offers_pane(
             .child(design::quiet(RUNS_ON, theme))
             .child(add_computer(ladder, theme)),
     )
-}
-
-fn picked<'a>(view: &Compute, board: &'a Board) -> Option<&'a Offer> {
-    let chosen = (view.selected.as_ref())
-        .and_then(|node| board.offers.iter().find(|offer| &offer.node == node));
-    chosen.or_else(|| board.offers.first())
-}
-
-fn picked_run<'a>(view: &Compute, board: &'a Board) -> Option<&'a Run> {
-    let id = view.run?;
-    (board.offers.iter().flat_map(|offer| &offer.running))
-        .chain(&board.queued)
-        .find(|run| run.id == id)
 }
 
 fn fact(label: &str, value: impl IntoElement, ladder: &Ladder, theme: &Theme) -> Div {
@@ -277,11 +264,11 @@ fn opens(
     id: u64,
     cx: &mut Context<Compute>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    cx.listener(move |view: &mut Compute, _: &ClickEvent, _, cx| view.pick_run(Some(id), cx))
+    cx.listener(move |view: &mut Compute, _: &ClickEvent, _, cx| view.open_run(id, cx))
 }
 
 fn table_row(
-    view: &mut Compute,
+    view: &Compute,
     run: &Run,
     ladder: &Ladder,
     theme: &Theme,
@@ -299,7 +286,7 @@ fn table_row(
         .child(cell(WHO, view.who(run.account)))
         .child(cell(WHAT, design::mono(what_runs(run))))
         .child(cell(SINCE, design::grouped(run.since)));
-    let line = match view.run == Some(run.id) {
+    let line = match view.place.run() == Some(run.id) {
         true => line.bg(theme.accent_soft),
         false => line,
     };
@@ -311,7 +298,7 @@ fn table_row(
 }
 
 fn phone_row(
-    view: &mut Compute,
+    view: &Compute,
     run: &Run,
     ladder: &Ladder,
     theme: &Theme,
@@ -348,7 +335,7 @@ fn phone_row(
 }
 
 fn runs_section(
-    view: &mut Compute,
+    view: &Compute,
     (title, empty): (&str, &str),
     runs: &[Run],
     touch: bool,
@@ -382,7 +369,7 @@ fn runs_section(
     shown
 }
 
-fn run_panel(view: &mut Compute, run: &Run, ladder: &Ladder, theme: &Theme) -> Div {
+fn run_panel(view: &Compute, run: &Run, ladder: &Ladder, theme: &Theme) -> Div {
     let what = &run.what;
     let (word, _) = placed_word(run);
     let mut panel = design::section(theme)
@@ -443,14 +430,15 @@ fn run_panel(view: &mut Compute, run: &Run, ladder: &Ladder, theme: &Theme) -> D
 }
 
 fn desktop(
-    view: &mut Compute,
+    view: &Compute,
     board: &Board,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Compute>,
 ) -> Div {
-    let chosen = picked(view, board).cloned();
-    let left = offers_pane(board, chosen.as_ref(), ladder, theme, cx)
+    let chosen = (view.place.node()).and_then(|node| board.offer(node));
+    let chosen = chosen.or_else(|| board.offers.first());
+    let left = offers_pane(board, chosen, ladder, theme, cx)
         .w(design::widths::SIDE)
         .flex_none()
         .border_r_1()
@@ -462,7 +450,7 @@ fn desktop(
         .flex_1()
         .min_w(px(0.))
         .overflow_y_scroll();
-    if let Some(offer) = &chosen {
+    if let Some(offer) = chosen {
         let title = running_title(offer);
         right = right
             .child(offer_head(offer, ladder, theme))
@@ -486,9 +474,8 @@ fn desktop(
         cx,
     ));
     let mut body = div().flex().flex_1().min_h(px(0.)).child(left).child(right);
-    if let Some(run) = picked_run(view, board).cloned() {
-        let close =
-            cx.listener(|view: &mut Compute, _: &ClickEvent, _, cx| view.pick_run(None, cx));
+    if let Some(run) = view.place.run().and_then(|id| board.run(id)) {
+        let close = cx.listener(|view: &mut Compute, _: &ClickEvent, _, cx| view.back(cx));
         let head = div()
             .flex()
             .items_center()
@@ -511,14 +498,14 @@ fn desktop(
                 .border_l_1()
                 .border_color(theme.border)
                 .child(head)
-                .child(run_panel(view, &run, ladder, theme)),
+                .child(run_panel(view, run, ladder, theme)),
         );
     }
     body
 }
 
 fn phone_home(
-    view: &mut Compute,
+    view: &Compute,
     board: &Board,
     ladder: &Ladder,
     theme: &Theme,
@@ -537,7 +524,7 @@ fn phone_home(
 }
 
 fn phone_offer(
-    view: &mut Compute,
+    view: &Compute,
     offer: &Offer,
     ladder: &Ladder,
     theme: &Theme,
@@ -562,52 +549,42 @@ fn phone_offer(
         ))
 }
 
-fn back(
-    cx: &mut Context<Compute>,
-    close: fn(&mut Compute, &mut Context<Compute>),
-) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    let entity = cx.entity().downgrade();
-    move |_, _, cx| {
-        let _ = entity.update(cx, close);
-    }
-}
-
 fn phone(
-    view: &mut Compute,
+    view: &Compute,
     board: &Board,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Compute>,
 ) -> Page {
-    if let Some(run) = picked_run(view, board).cloned() {
+    let back = cx.listener(|view: &mut Compute, _: &ClickEvent, _, cx| view.back(cx));
+    if let Some(run) = view.place.run().and_then(|id| board.run(id)) {
         return design::page(
             "compute-run-page",
             format!("Run {}", run.id),
-            Nav::back(2, back(cx, |view, cx| view.pick_run(None, cx))),
+            Nav::back(2, back),
             ladder,
             theme,
         )
-        .caption(since(&run))
+        .caption(since(run))
         .child(
             div()
                 .id("compute-run")
                 .flex_1()
                 .min_h(px(0.))
                 .overflow_y_scroll()
-                .child(run_panel(view, &run, ladder, theme)),
+                .child(run_panel(view, run, ladder, theme)),
         );
     }
-    let chosen = picked(view, board).cloned().filter(|_| view.opened);
-    match chosen {
+    match view.place.node().and_then(|node| board.offer(node)) {
         Some(offer) => design::page(
             "compute-offer-page",
             format!("node {}", offer.short()),
-            Nav::back(1, back(cx, Compute::close_offer)),
+            Nav::back(1, back),
             ladder,
             theme,
         )
-        .caption(offer_caption(&offer))
-        .child(phone_offer(view, &offer, ladder, theme, cx)),
+        .caption(offer_caption(offer))
+        .child(phone_offer(view, offer, ladder, theme, cx)),
         None => design::page("compute-page", "Compute", Nav::Child, ladder, theme)
             .caption(caption(board))
             .child(phone_home(view, board, ladder, theme, cx)),
@@ -619,11 +596,8 @@ impl Render for Compute {
         let theme = *cx.global::<Theme>();
         let touch = window.touch();
         let ladder = &design::ladder(touch);
-        let board = match &*self.board {
-            Loadable::Ready(board) | Loadable::Reloading(board, _) => Some(board.clone()),
-            _ => None,
-        };
-        let page = match &board {
+        let board = self.board.ready();
+        let page = match board {
             Some(board) if board.offers.is_empty() && board.queued.is_empty() => {
                 design::page("compute-page", "Compute", Nav::Child, ladder, &theme)
                     .caption(caption(board))
@@ -665,7 +639,7 @@ impl Render for Compute {
                 }
             }
         };
-        let deeper = touch && board.is_some() && (self.opened || self.run.is_some());
+        let deeper = touch && board.is_some() && self.place() != Place::Home;
         div()
             .id("compute")
             .size_full()

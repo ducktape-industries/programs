@@ -189,7 +189,7 @@ fn restoring_a_room_keeps_thread_reading_separate_from_writing() {
 
 pub(super) fn stage_pictures(cx: &mut TestAppContext, chat_view: &Entity<Conversation>, key: &str) {
     cx.update(chat_view, |chat, _, cx| {
-        let draft = chat.drafts.get_mut(key).expect("the composer's draft");
+        let mut draft = chat.drafts.get_mut(key).expect("the composer's draft");
         for file in 0..12 {
             draft.attach(
                 view::methods::Picked {
@@ -203,7 +203,14 @@ pub(super) fn stage_pictures(cx: &mut TestAppContext, chat_view: &Entity<Convers
         cx.notify();
     });
     cx.run_until_parked();
-    let last = chat_view.read(|chat| chat.drafts[key].attachments.last().map(|file| file.id));
+    let last = chat_view.read(|chat| {
+        chat.drafts
+            .get(key)
+            .unwrap()
+            .attachments
+            .last()
+            .map(|file| file.id)
+    });
     let last = format!(
         "{key}/file/{}/picture",
         last.expect("the last picture staged")

@@ -4,6 +4,7 @@ use view::prelude::*;
 use view::{Div, Paged, Stateful, wire};
 
 use crate::Forge;
+use crate::state::Scope;
 use crate::sync::repos_query;
 use crate::ui::components::{
     PRESS_TARGET, badge, button, empty_state, heading, id, ref_label, short_hex,
@@ -48,7 +49,7 @@ fn more(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.read_on(&repos_query(), cx));
+    let press = cx.listener(|forge, _: &ClickEvent, _, _| forge.read_on(&repos_query()));
     let more = || {
         button(
             id(element_id.to_owned()),
@@ -69,12 +70,12 @@ const BRANCHES_W: Rems = widths::NUMBER;
 const CHANGES_W: Rems = widths::NUMBER;
 const ACTIVITY_W: Rems = widths::LABEL;
 
-fn table_width(layout: &crate::state::Layout) -> Pixels {
+fn table_width(rem: Pixels) -> Pixels {
     let columns = [NAME_MIN_W, OWNER_W, BRANCHES_W, CHANGES_W, ACTIVITY_W]
         .into_iter()
-        .fold(px(0.), |sum, width| sum + layout.pixels(width));
-    let gutters = layout.pixels(design::space::BLOCK * 2.) + layout.pixels(design::space::MD * 4.);
-    columns + gutters + design::size::SCROLLBAR
+        .fold(px(0.), |sum, width| sum + width.to_pixels(rem));
+    let gutters = design::space::BLOCK * 2. + design::space::MD * 4.;
+    columns + gutters.to_pixels(rem) + design::size::SCROLLBAR
 }
 
 fn table_header(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
@@ -125,13 +126,12 @@ fn repo_row(
     owner: String,
     table: bool,
     (items, index, active): (&design::Items, usize, Option<usize>),
-    cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let name = info.name.clone();
     let group = format!("forge-repo-{name}-row");
-    let wearer = forge.faces().by(&info.repo.owner, cx);
+    let wearer = forge.faces().by(&info.repo.owner);
     let press = div()
         .id(id(format!("forge-repo-{name}-open")))
         .size_full()
@@ -149,9 +149,10 @@ fn repo_row(
         .min_h(ladder.row_tall)
         .flex_wrap()
         .hover(|style| style.bg(theme.surface))
-        .when(active.is_some() && forge.repos_cursor.is_some(), |row| {
-            row.bg(theme.surface)
-        })
+        .when(
+            active.is_some() && forge.on_page.repos_cursor.is_some(),
+            |row| row.bg(theme.surface),
+        )
         .role(Role::Row)
         .child(press)
         .child(repo_title(
@@ -258,7 +259,7 @@ fn copy_button(
     (items, index, active): (&design::Items, usize, bool),
     theme: &Theme,
 ) -> Stateful<Div> {
-    let copied = forge.copied.as_deref() == Some(name);
+    let copied = forge.on_page.copied.as_deref() == Some(name);
     let button = div()
         .id(id(format!("forge-repo-{name}-copy")))
         .aria_label(format!("Copy the address of {name}"))
@@ -389,7 +390,7 @@ pub(crate) fn overview(
     if let Some(form) = forge.repo_form() {
         column = column.child(dialog(form, forge.sending(form.sent), cx, theme, ladder));
     }
-    column = column.child(pending(forge, "repos", theme));
+    column = column.child(pending(forge, &Scope::Repos, theme));
     let cards = match body {
         Ok(cards) => cards,
         Err(state) => return column.child(state).into_any_element(),
@@ -424,6 +425,7 @@ pub(crate) fn overview(
     let names: Vec<String> = rows.iter().map(|info| info.name.clone()).collect();
     let heights: Vec<u64> = rows.iter().map(|info| info.repo.last_activity).collect();
     let (at, cell) = forge
+        .on_page
         .repos_cursor
         .as_ref()
         .and_then(|(name, cell)| Some((names.iter().position(|it| it == name)?, *cell)))
@@ -435,27 +437,32 @@ pub(crate) fn overview(
         .active(at, names.len())
         .cells(cell)
         .on_move(cx.processor(move |forge, index: usize, _, cx| {
-            forge.repos_cursor = Some((moved[index].clone(), 0));
+            forge.on_page.repos_cursor = Some((moved[index].clone(), 0));
             cx.notify();
         }))
         .on_move_cell(cx.processor(move |forge, step: design::CellStep, _, cx| {
             let kept = forge
+                .on_page
                 .repos_cursor
                 .clone()
                 .filter(|(name, _)| stepped.contains(name));
             let (name, cell) = kept.unwrap_or_else(|| (stepped[0].clone(), 0));
-            forge.repos_cursor = Some((name, step.land(cell, CELLS - 1)));
+            forge.on_page.repos_cursor = Some((name, step.land(cell, CELLS - 1)));
             cx.notify();
         }))
         .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {
             let name = pressed[press.index].clone();
-            let kept = forge.repos_cursor.as_ref().map_or(0, |(_, cell)| *cell);
+            let kept = forge
+                .on_page
+                .repos_cursor
+                .as_ref()
+                .map_or(0, |(_, cell)| *cell);
             match press.cell.unwrap_or(kept) {
                 0 => forge.open_repo(name, cx),
                 1 => {
                     let url = forge.repo_link(&name);
                     cx.host().notify::<view::methods::ClipboardWrite>(url);
-                    forge.copied = Some(name);
+                    forge.on_page.copied = Some(name);
                     cx.notify();
                 }
                 _ => {
@@ -472,7 +479,7 @@ pub(crate) fn overview(
         .overflow_y_scroll()
         .flex()
         .flex_col();
-    let fits = table_width(&forge.layout);
+    let fits = table_width(cx.rem_size());
     let table = cx.measure(move |size| size.width >= fits);
     if table {
         list = list.child(table_header(theme, ladder));
@@ -480,7 +487,7 @@ pub(crate) fn overview(
     for (index, info) in rows.into_iter().enumerate() {
         let owner = forge.principal_name(&info.repo.owner);
         let made = (&items, index, (index == at).then_some(cell));
-        list = list.child(repo_row(forge, info, owner, table, made, cx, theme, ladder));
+        list = list.child(repo_row(forge, info, owner, table, made, theme, ladder));
     }
     let more = more("forge-repos-more", cards, cx, theme, ladder);
     column.child(list.children(more)).into_any_element()
@@ -579,6 +586,7 @@ pub(crate) fn rail(
         .map(|info| info.name.clone())
         .collect();
     let at = forge
+        .on_page
         .rail_cursor
         .as_ref()
         .or(forge.nav().repo.as_ref())
@@ -589,7 +597,7 @@ pub(crate) fn rail(
     let list = design::composite(id("forge-rail-list"), Role::ListBox, "Repositories")
         .active(at, names.len())
         .on_move(cx.processor(move |forge, index: usize, _, cx| {
-            forge.rail_cursor = Some(moved[index].clone());
+            forge.on_page.rail_cursor = Some(moved[index].clone());
             cx.notify();
         }))
         .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {
@@ -616,7 +624,7 @@ pub(crate) fn rail(
                     .font_weight(view::FontWeight::MEDIUM)
             })
             .when(
-                forge.rail_cursor.is_some() && index == at && !selected,
+                forge.on_page.rail_cursor.is_some() && index == at && !selected,
                 |item| item.bg(theme.surface),
             )
             .hover(|style| style.bg(theme.surface))

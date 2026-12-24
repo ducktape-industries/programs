@@ -29,7 +29,7 @@ impl Notifier for QuickchatLists {
         cx.follow::<HostSession>((), |lists, session, cx| match session {
             Ok(session) if lists.account != Some(session.account) => {
                 lists.account = Some(session.account);
-                *lists.rows = Loadable::Idle;
+                lists.rows = Reread::default();
                 lists.list(cx);
             }
             Ok(_) => {}

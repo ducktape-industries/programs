@@ -91,7 +91,7 @@ fn a_missing_block_still_lands_at_its_own_activity_not_the_same_number_in_discus
         assert_eq!(super::super::item_of(comment), "1");
         routes.send(comment.into());
         cx.run_until_parked();
-        assert_eq!(view.read(|view| view.talk.open), None);
+        assert_eq!(view.read(|view| view.open_page.talk.open), None);
         assert_eq!(cx.find("pages-discussion-sheet").is_some(), touch);
         panel(&mut cx, Some(41));
         took(&mut cx, 2, 41);
@@ -137,7 +137,7 @@ fn a_revised_block_stays_in_the_page_but_its_notification_opens_the_message() {
     took(&mut cx, 1, 41);
     routes.send("1/7/comments".into());
     cx.run_until_parked();
-    assert_eq!(view.read(|view| view.talk.open), Some(7));
+    assert_eq!(view.read(|view| view.open_page.talk.open), Some(7));
     assert!(cx.find("pages-bubble-7").is_some());
     panel(&mut cx, None);
 }

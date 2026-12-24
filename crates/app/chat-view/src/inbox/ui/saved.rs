@@ -113,9 +113,12 @@ fn saved_row(
     let message = &saved.message;
     let (room, seq) = (crate::place::of(message), message.seq);
     let key = format!("desk-saved-{room}-{seq}");
-    let author = desk.names().member(&message.author);
-    let agent = crate::inbox::agent(desk.names(), &message.author);
-    let face = design::face(desk.faces.by(&message.author, cx), ladder.avatar, theme);
+    let chat = desk.chat();
+    let chat = chat.get();
+    let author = chat.names().member(&message.author);
+    let agent = crate::names::agent(chat.names(), &message.author);
+    let face = design::face(chat.faces().by(&message.author), ladder.avatar, theme);
+    let place = chat.room_name(&room);
     let pointed = room.clone();
     let menu = cx.listener(move |desk, event: &MouseDownEvent, window, cx| {
         desk.open_saved_menu(pointed.clone(), seq, event.position, window, cx)
@@ -154,7 +157,7 @@ fn saved_row(
                 .truncate()
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
-                .child(desk.room_name(&room)),
+                .child(place.clone()),
         )
         .child(
             div()
@@ -162,7 +165,7 @@ fn saved_row(
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
                 .child(words::saved_ago(&design::ago(
-                    desk.shown_now(),
+                    chat.block_time.unwrap_or_default(),
                     saved.saved_at,
                 ))),
         );
@@ -170,7 +173,7 @@ fn saved_row(
         true => words::DELETED.to_owned(),
         false => conversations_contract::document::one_line(
             &crate::inbox::saved::without_files(&message.blocks),
-            desk.names(),
+            chat.names(),
         ),
     };
     let text = div()
@@ -209,7 +212,7 @@ fn saved_row(
             false => theme.background,
         })
         .hover(move |style| style.bg(theme_copy.surface_raised))
-        .aria_label(words::saved_label(&author, &desk.room_name(&room)))
+        .aria_label(words::saved_label(&author, &place))
         .aria_selected(active)
         .on_mouse_down(MouseButton::Right, menu)
         .child(design::lead(face))
@@ -306,7 +309,7 @@ fn row_menu(
         desk.close_saved_menu(window, cx);
         desk.unsave(&room, seq, cx);
     });
-    let place = desk.room_name(&menu.room);
+    let place = desk.chat().get().room_name(&menu.room);
     design::menu(SAVED_MENU, words::SAVED_ACTIONS, menu.at, theme)
         .active(menu.active)
         .on_move(cx.processor(|desk, index: usize, _, cx| desk.move_in_saved_menu(index, cx)))

@@ -896,6 +896,17 @@ pub enum Op {
         look: Look,
         picture: Option<BlobId>,
     },
+    #[tool_op(description = "Have a program account answer one more account or program (party), or with answered false stop it answering that one. Everyone else it answers stays as they are now, so nothing you read earlier is sent back. A party that is there already, or gone already, changes nothing, and its manager is always answered. An account that answers Owner comes to answer party beside its manager. One that answers Anyone answers party already and goes on answering Anyone whichever is asked: SetOwnership narrows it. Its manager or the account itself, not once revoked.", example = examples::answer_party)]
+    AnswerParty {
+        account: AccountNumber,
+        party: Party,
+        answered: bool,
+    },
+    #[tool_op(description = "Set an account's avatar (a blob), or clear it with null, and leave its bio as it is now. Whoever may rename it; not a revoked account. identity holds the avatar while the account shows it, as for SetProfile, and an avatar no one holds is refused.", example = examples::set_avatar)]
+    SetAvatar {
+        account: AccountNumber,
+        avatar: Option<BlobId>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -962,7 +973,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Answers(Option<Ownership>))]
-    #[tool_query(description = "Whom a program account answers: Anyone until it or its manager narrows it with SetOwnership; null for an account that is no program account.", example = examples::answers)]
+    #[tool_query(description = "Whom a program account answers: Anyone until it or its manager narrows it with SetOwnership (AnswerParty adds one party to those it names, or takes one away); null for an account that is no program account.", example = examples::answers)]
     Answers { account: AccountNumber },
     #[ask(Reply::Hears(bool))]
     #[tool_query(description = "Whether a program account takes a message from account from: its manager always, anyone else as Answers says, and a program's own account as that program too. The one rule every runtime that delivers to an agent asks.", example = examples::hears)]
@@ -1606,6 +1617,8 @@ fn op_variants_only_append() {
             "Block",
             "Recrossed",
             "SetLook",
+            "AnswerParty",
+            "SetAvatar",
         ]
     );
 }

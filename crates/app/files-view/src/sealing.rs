@@ -1,6 +1,8 @@
 //! Sealed folders in Files: what a folder's page knows of its seal (`Seal`), the reads and
 //! writes below one, made through this device's member (`sealed`) under clear names that never
-//! leave it, and the presses that set the device up, add waiting devices and seal a folder.
+//! leave it. The presses are parts of their own, each saying how it ended: `Sealing` (`Pressed`),
+//! which sets the device up, adds waiting devices, and closes a folder nothing opens or starts one
+//! beside it, and `SealForm` (`Sealed`), the sheet that seals a folder.
 use std::sync::Arc;
 
 use files_contract::{BlobId, Change, EntryRow, Layout, NodeRow, SealedState};
@@ -9,12 +11,12 @@ use ownership_contract::{Party, PolicyId};
 use policy_view::Holdings;
 use view::design::{Ladder, space};
 use view::file_preview::Shows;
-use view::methods::Submitted;
 use view::prelude::Role as Aria;
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Ended, Stateful, Whose};
 
 use crate::sealed::{self, Named, Protection, Slot, Source, Writing};
+use crate::searching::Searching;
 use crate::state::{Drawn, Note, PREVIEW, ROOT, Route, name_of, parent_of, segments_of};
 use crate::{Cx, Files, words};
 
@@ -49,11 +51,17 @@ impl Seal {
 
 #[derive(Clone)]
 enum Act {
+    Press(Press),
+    Start(Start),
+    Open(String),
+}
+
+/// What a reader's device does to a seal at a press.
+#[derive(Clone)]
+enum Press {
     SetUp,
     BringUp,
     Beside(Vec<u8>),
-    Start(Start),
-    Open(String),
     Close(Vec<u8>),
 }
 
@@ -66,16 +74,23 @@ pub(crate) struct Device {
     pub(crate) signer: Vec<u8>,
 }
 
-#[derive(Default)]
-pub(crate) struct Sealing {
-    pub(crate) personal: sealed::Personal,
-    pub(crate) slot: Slot,
-    pub(crate) signer: Option<Vec<u8>>,
-    pub(crate) pressing: bool,
-    pub(crate) holdings: Loadable<Arc<Holdings>>,
-    pub(crate) form: Option<SealForm>,
+/// How a press ended, for the pages that show its folder.
+pub(crate) enum Pressed {
+    Landed,
+    Closed(String),
+    Refused(String),
 }
 
+/// What this device does to the seals the reader opens: one press at a time, as the reader who made
+/// it, so another reader's session starts with none out.
+pub(crate) struct Sealing {
+    device: Device,
+    pub(crate) is_pressing: bool,
+}
+
+impl EventEmitter<Pressed> for Sealing {}
+
+/// Who opens a folder once it is sealed, and where its search runs, picked before the press.
 pub(crate) struct SealForm {
     pub(crate) path: String,
     pub(crate) read: Option<PolicyId>,
@@ -84,7 +99,15 @@ pub(crate) struct SealForm {
     pub(crate) layout: Layout,
     pub(crate) sending: bool,
     pub(crate) refused: Option<String>,
+    pub(crate) holdings: Loadable<Arc<Holdings>>,
+    device: Device,
+    whose: Whose,
 }
+
+/// How sealing the form's folder ended, or why it did not.
+pub(crate) struct Sealed(Result<(), String>);
+
+impl EventEmitter<Sealed> for SealForm {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
@@ -93,7 +116,119 @@ pub(crate) enum Role {
     Audit,
 }
 
+impl Sealing {
+    fn on(device: Device) -> Self {
+        Self {
+            device,
+            is_pressing: false,
+        }
+    }
+
+    fn press(&mut self, folder: String, press: Press, cx: &mut Context<Self>) {
+        if self.is_pressing {
+            return;
+        }
+        self.is_pressing = true;
+        let work = pressed(cx.host(), self.device.clone(), folder, press);
+        cx.land(work, |sealing, answer, cx| {
+            sealing.is_pressing = false;
+            cx.emit(answer.unwrap_or_else(|why| Pressed::Refused(design::sentence(&why))));
+            cx.notify();
+        })
+        .detach();
+        cx.notify();
+    }
+}
+
+async fn pressed(
+    host: Host,
+    device: Device,
+    folder: String,
+    press: Press,
+) -> Result<Pressed, Error> {
+    let held = || sealed::ready(&host, &device.slot, device.me);
+    match press {
+        Press::SetUp => {
+            let held = held().await?;
+            sealed::enroll(&host, &held, &device.signer).await?;
+        }
+        Press::BringUp => {
+            let held = held().await?;
+            sealed::commit(&host, &held, &folder).await?;
+        }
+        Press::Beside(key) => {
+            let held = held().await?;
+            let to = sealed::beside(&host, &folder).await?;
+            let land = crate::policies::seal_beside(&host, device.me, &folder, key, &to);
+            sealed::sealed_by(&host, &held, &to, land).await?;
+        }
+        Press::Close(lost) => {
+            sealed::close(&host, &folder, lost).await?;
+            return Ok(Pressed::Closed(folder));
+        }
+    }
+    Ok(Pressed::Landed)
+}
+
 impl SealForm {
+    fn open(path: String, device: Device, whose: Whose, cx: &mut Context<Self>) -> Self {
+        let mut form = Self {
+            path,
+            read: None,
+            recover: None,
+            audit: None,
+            layout: Layout::Company,
+            sending: false,
+            refused: None,
+            holdings: Loadable::Idle,
+            device,
+            whose,
+        };
+        let (host, me) = (cx.host(), Party::Account(form.device.me));
+        let read = async move { policy_view::holdings(host, me).await.map(Arc::new) };
+        cx.load(&mut form, read, |form| &mut form.holdings);
+        form
+    }
+
+    fn pick(&mut self, role: Role, policy: PolicyId, cx: &mut Context<Self>) {
+        match role {
+            Role::Read => self.read = Some(policy),
+            Role::Recover => self.recover = Some(policy),
+            Role::Audit => self.audit = Some(policy),
+        }
+        cx.notify();
+    }
+
+    fn pick_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
+        self.layout = layout;
+        cx.notify();
+    }
+
+    fn seal(&mut self, cx: &mut Context<Self>) {
+        let Some(policies) = self.ready() else {
+            return;
+        };
+        self.sending = true;
+        self.refused = None;
+        let (path, layout) = (self.path.clone(), self.layout.clone());
+        let (host, device) = (cx.host(), self.device.clone());
+        let work = async move {
+            let held = sealed::ready(&host, &device.slot, device.me).await?;
+            sealed::enroll(&host, &held, &device.signer).await?;
+            sealed::seal(&host, &held, &path, policies, layout).await
+        };
+        cx.see_out(work, Self::landed);
+        cx.notify();
+    }
+
+    fn landed(&mut self, answer: Result<(), Error>, cx: &mut Context<Self>) {
+        self.sending = false;
+        let ended = answer.map_err(|refusal| design::sentence(&refusal));
+        self.refused = ended.clone().err();
+        cx.emit(Sealed(ended));
+        cx.notify();
+    }
+
     pub(crate) fn picked(&self, role: Role) -> Option<PolicyId> {
         match role {
             Role::Read => self.read,
@@ -300,14 +435,30 @@ pub(crate) async fn write(
     base: Option<BlobId>,
     message: String,
     changes: Vec<(Change, Option<Source>)>,
-) -> Result<Submitted, Error> {
+) -> Ended {
+    let op = match sealed_commit(&host, device, folder, base, message, changes).await {
+        Ok(op) => op,
+        Err(refusal) => return Ended::Unsent(refusal),
+    };
+    let answer = host.ask::<Submit<files_contract::Contract>>(op).await;
+    host.ended(files_contract::PROGRAM, answer).await
+}
+
+async fn sealed_commit(
+    host: &Host,
+    device: Option<Device>,
+    folder: String,
+    base: Option<BlobId>,
+    message: String,
+    changes: Vec<(Change, Option<Source>)>,
+) -> Result<files_contract::Op, Error> {
     let device = device.ok_or_else(|| Error::new("wrong_state", words::SEALED_SET_UP))?;
-    let sealed = Protection::at(&host, Some(device.me), &folder, &folder)
+    let sealed = Protection::at(host, Some(device.me), &folder, &folder)
         .await?
         .filter(|seal| seal.folder() == folder)
         .ok_or_else(|| Error::new("wrong_state", words::SEALED_GONE))?;
-    let ready = sealed.prepare(&host, Some(&device)).await?;
-    let writing = ready.writing(&host).await?;
+    let ready = sealed.prepare(host, Some(&device)).await?;
+    let writing = ready.writing(host).await?;
     let mut sealed_changes = Vec::new();
     for (change, source) in changes {
         match change {
@@ -315,23 +466,23 @@ pub(crate) async fn write(
                 let (below, name) = split(&folder, &path)
                     .ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
                 let source = source.ok_or_else(|| Error::new("invalid", words::SEALED_NO_BYTES))?;
-                sealed_changes.push(writing.put(&host, &below, &name, &source).await?);
+                sealed_changes.push(writing.put(host, &below, &name, &source).await?);
             }
             Change::Mkdir { path } => {
                 let (below, name) = split(&folder, &path)
                     .ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
-                sealed_changes.extend(writing.mkdir(&host, &below, &name).await?);
+                sealed_changes.extend(writing.mkdir(host, &below, &name).await?);
             }
             Change::Remove { path } => {
-                let (below, named) = find(&host, &writing, &folder, &path).await?;
+                let (below, named) = find(host, &writing, &folder, &path).await?;
                 let dir = matches!(named.entry.node, NodeRow::Dir { .. });
                 sealed_changes.extend(writing.remove(&below, &named.name, dir)?);
             }
             Change::Move { from, to } => {
-                let (_, named) = find(&host, &writing, &folder, &from).await?;
+                let (_, named) = find(host, &writing, &folder, &from).await?;
                 let (below, name) = split(&folder, &to)
                     .ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
-                sealed_changes.extend(writing.moved(&host, &named, &below, &name).await?);
+                sealed_changes.extend(writing.moved(host, &named, &below, &name).await?);
             }
             Change::Symlink { .. } | Change::SetOwnership { .. } => {
                 return Err(Error::new("invalid", words::SEALED_NO_LINKS));
@@ -342,19 +493,33 @@ pub(crate) async fn write(
         Protection::Group(_) => &message,
         Protection::Personal(_) | Protection::Earlier(..) => words::SEALED_MESSAGE,
     };
-    let op = writing.op(base, public, sealed_changes);
-    host.ask::<Submit<files_contract::Contract>>(op).await
+    Ok(writing.op(base, public, sealed_changes))
 }
 
 impl Files {
-    pub(crate) fn device(&self) -> Option<Device> {
-        Some(Device {
-            personal: self.sealing.personal.clone(),
+    /// Seats this device's member for a session's account and key: what the seat before it had out is
+    /// told to nobody.
+    pub(crate) fn sit(&mut self, sits: Option<(u64, Vec<u8>)>, cx: &mut Context<Self>) {
+        let device = sits.map(|(me, signer)| Device {
+            personal: Default::default(),
             chain: self.chain.clone(),
-            slot: self.sealing.slot.clone(),
-            me: self.reader.account?,
-            signer: self.sealing.signer.clone()?,
-        })
+            slot: Default::default(),
+            me,
+            signer,
+        });
+        self.searching = device
+            .clone()
+            .map(|device| cx.new(|_| Searching::on(device)));
+        self.sealing = device.map(|device| cx.new(|_| Sealing::on(device)));
+        if let Some(sealing) = &self.sealing {
+            cx.subscribe(sealing, Self::pressed).detach();
+        }
+        self.seal_form = None;
+    }
+
+    pub(crate) fn device(&self) -> Option<Device> {
+        let sealing = self.sealing.as_ref()?;
+        Some(sealing.get().device.clone())
     }
 
     pub(crate) fn seal_of(&self, path: &str) -> Option<&Seal> {
@@ -404,71 +569,7 @@ impl Files {
         folder.sealed.is_none()
             && folder.entries.is_empty()
             && own.is_some_and(|guard| self.reader.writes(guard))
-            && self.device().is_some()
-    }
-
-    pub(crate) fn set_up_device(&mut self, cx: &mut Context<Self>) {
-        let Some(device) = self.device().filter(|_| !self.sealing.pressing) else {
-            return;
-        };
-        self.sealing.pressing = true;
-        let host = cx.host();
-        let work = async move {
-            let held = sealed::ready(&host, &device.slot, device.me).await?;
-            sealed::enroll(&host, &held, &device.signer).await
-        };
-        cx.land(work, |view, answer, cx| view.pressed(answer, cx))
-            .detach();
-        cx.notify();
-    }
-
-    pub(crate) fn bring_up(&mut self, folder: String, cx: &mut Context<Self>) {
-        let Some(device) = self.device().filter(|_| !self.sealing.pressing) else {
-            return;
-        };
-        self.sealing.pressing = true;
-        let host = cx.host();
-        let work = async move {
-            let held = sealed::ready(&host, &device.slot, device.me).await?;
-            sealed::commit(&host, &held, &folder).await
-        };
-        cx.land(work, |view, answer, cx| view.pressed(answer, cx))
-            .detach();
-        cx.notify();
-    }
-
-    fn start_beside(&mut self, folder: String, key: Vec<u8>, cx: &mut Context<Self>) {
-        let Some(device) = self.device().filter(|_| !self.sealing.pressing) else {
-            return;
-        };
-        self.sealing.pressing = true;
-        let host = cx.host();
-        let work = async move {
-            let held = sealed::ready(&host, &device.slot, device.me).await?;
-            let to = sealed::beside(&host, &folder).await?;
-            let land = crate::policies::seal_beside(&host, device.me, &folder, key, &to);
-            sealed::sealed_by(&host, &held, &to, land).await
-        };
-        cx.land(work, |view, answer, cx| view.pressed(answer, cx))
-            .detach();
-        cx.notify();
-    }
-
-    fn close_lost(&mut self, folder: String, lost: Vec<u8>, cx: &mut Context<Self>) {
-        if self.sealing.pressing {
-            return;
-        }
-        self.sealing.pressing = true;
-        let (host, path) = (cx.host(), folder.clone());
-        let work = async move { sealed::close(&host, &path, lost).await };
-        cx.land(work, move |view, answer, cx| {
-            if answer.is_ok() {
-                view.follow(&Change::Remove { path: folder });
-            }
-            view.pressed(answer, cx);
-        })
-        .detach();
-        cx.notify();
+            && self.sealing.is_some()
     }
 
     fn closes(&self, path: &str) -> bool {
@@ -478,108 +579,59 @@ impl Files {
     }
 
     fn act(&mut self, folder: &str, act: Act, cx: &mut Context<Self>) {
-        let folder = folder.to_owned();
         match act {
-            Act::SetUp => self.set_up_device(cx),
-            Act::BringUp => self.bring_up(folder, cx),
-            Act::Beside(key) => self.start_beside(folder, key, cx),
             Act::Start(start) => Shared::start_again(self, start, cx),
             Act::Open(path) => self.open(Route::Folder(path), cx),
-            Act::Close(key) => self.close_lost(folder, key, cx),
+            Act::Press(press) => {
+                if let Some(sealing) = self.sealing.clone() {
+                    let folder = folder.to_owned();
+                    sealing.update(cx, |sealing, cx| sealing.press(folder, press, cx));
+                }
+            }
         }
     }
 
-    fn pressed(&mut self, answer: Result<(), Error>, cx: &mut Context<Self>) {
-        self.sealing.pressing = false;
-        if let Err(refusal) = answer {
-            self.note = Some(Note::Refused(design::sentence(&refusal)));
+    fn pressed(&mut self, _: Entity<Sealing>, pressed: &Pressed, cx: &mut Context<Self>) {
+        match pressed {
+            Pressed::Landed => {}
+            Pressed::Closed(path) => self.follow(&Change::Remove { path: path.clone() }),
+            Pressed::Refused(why) => self.note = Some(Note::Refused(why.clone())),
         }
         self.read_all(cx);
         cx.notify();
     }
 
     pub(crate) fn begin_seal(&mut self, path: String, cx: &mut Context<Self>) {
-        let Some(me) = self.reader.account.filter(|_| self.sealable(&path)) else {
+        let Some(device) = self.device().filter(|_| self.sealable(&path)) else {
             return;
         };
-        self.sealing.form = Some(SealForm {
-            path,
-            read: None,
-            recover: None,
-            audit: None,
-            layout: Layout::Company,
-            sending: false,
-            refused: None,
-        });
-        let host = cx.host();
-        let read = async move {
-            policy_view::holdings(host, Party::Account(me))
-                .await
-                .map(Arc::new)
-        };
-        cx.load(self, read, |view| &mut view.sealing.holdings);
+        let whose = self.whose.clone();
+        let form = cx.new(|cx| SealForm::open(path, device, whose, cx));
+        cx.subscribe(&form, Self::sealed).detach();
+        self.seal_form = Some(form);
         cx.notify();
-    }
-
-    pub(crate) fn pick_seal(&mut self, role: Role, policy: PolicyId, cx: &mut Context<Self>) {
-        let Some(form) = &mut self.sealing.form else {
-            return;
-        };
-        match role {
-            Role::Read => form.read = Some(policy),
-            Role::Recover => form.recover = Some(policy),
-            Role::Audit => form.audit = Some(policy),
-        }
-        cx.notify();
-    }
-
-    pub(crate) fn pick_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
-        if let Some(form) = &mut self.sealing.form {
-            form.layout = layout;
-            cx.notify();
-        }
     }
 
     pub(crate) fn close_seal(&mut self, cx: &mut Context<Self>) {
-        self.sealing.form = None;
+        self.seal_form = None;
         cx.notify();
     }
 
-    pub(crate) fn seal(&mut self, cx: &mut Context<Self>) {
-        let Some(device) = self.device() else {
+    fn sealed(&mut self, form: Entity<SealForm>, Sealed(ended): &Sealed, cx: &mut Context<Self>) {
+        let is_anothers = form.get().whose != self.whose;
+        if is_anothers {
             return;
-        };
-        let Some(form) = &mut self.sealing.form else {
-            return;
-        };
-        let Some(policies) = form.ready() else {
-            return;
-        };
-        form.sending = true;
-        form.refused = None;
-        let (path, layout) = (form.path.clone(), form.layout.clone());
-        let host = cx.host();
-        let work = async move {
-            let held = sealed::ready(&host, &device.slot, device.me).await?;
-            sealed::enroll(&host, &held, &device.signer).await?;
-            sealed::seal(&host, &held, &path, policies, layout).await
-        };
-        cx.land(work, |view, answer, cx| view.sealed(answer, cx))
-            .detach();
-        cx.notify();
-    }
-
-    fn sealed(&mut self, answer: Result<(), Error>, cx: &mut Context<Self>) {
-        match (answer, &mut self.sealing.form) {
-            (Ok(()), _) => {
-                self.sealing.form = None;
+        }
+        let is_shown = self.seal_form.as_ref() == Some(&form);
+        match ended {
+            Ok(()) => {
+                if is_shown {
+                    self.seal_form = None;
+                }
                 self.note = Some(Note::Committed(words::SEALED_DONE.into()));
             }
-            (Err(refusal), Some(form)) => {
-                form.sending = false;
-                form.refused = Some(design::sentence(&refusal));
-            }
-            (Err(refusal), None) => self.note = Some(Note::Refused(design::sentence(&refusal))),
+            Err(why) if !is_shown => self.note = Some(Note::Refused(why.clone())),
+            Err(_) => {}
         }
         self.read_all(cx);
         cx.notify();
@@ -676,7 +728,7 @@ fn card(view: &Files, path: &str, seal: &Seal) -> Option<Card> {
             words::SEALED_UNPUBLISHED,
             words::SEALED_UNPUBLISHED_CAPTION,
         )
-        .acts(Act::SetUp, words::SEALED_SET_UP_VERB),
+        .acts(Act::Press(Press::SetUp), words::SEALED_SET_UP_VERB),
         Stands::Waiting => waiting_card(
             words::SEALED_WAITING,
             words::SEALED_WAITING_CAPTION,
@@ -688,13 +740,13 @@ fn card(view: &Files, path: &str, seal: &Seal) -> Option<Card> {
             words::sealed_adding(*readers),
             words::SEALED_ADDING_CAPTION,
         )
-        .acts(Act::BringUp, words::SEALED_ADD_VERB),
+        .acts(Act::Press(Press::BringUp), words::SEALED_ADD_VERB),
         Stands::Behind => Card::new(
             "user-minus",
             words::SEALED_BEHIND,
             words::SEALED_BEHIND_CAPTION,
         )
-        .acts(Act::BringUp, words::SEALED_BEHIND_VERB),
+        .acts(Act::Press(Press::BringUp), words::SEALED_BEHIND_VERB),
         Stands::FolderKey if newer.is_none() && view.shared.lost() => Card::new(
             "key-round",
             words::PERSONAL_LOST,
@@ -740,12 +792,14 @@ fn lost(view: &Files, path: &str, seal: &Seal, key: &[u8], reads: bool) -> Card 
             let started = words::kept_beside(name_of(newer));
             Card::new("key-round", started, words::STAYS_LOCKED).opens(Some(newer))
         }
-        None if reads && writes && !seal.personal => Card::new("key-round", title, caption)
-            .acts(Act::Beside(key.to_vec()), words::KEEP_AND_START),
+        None if reads && writes && !seal.personal => Card::new("key-round", title, caption).acts(
+            Act::Press(Press::Beside(key.to_vec())),
+            words::KEEP_AND_START,
+        ),
         None => Card::new("key-round", title, caption),
     };
     match writes {
-        true => card.deletes(Act::Close(key.to_vec()), delete),
+        true => card.deletes(Act::Press(Press::Close(key.to_vec())), delete),
         false => card,
     }
 }
@@ -759,7 +813,8 @@ pub(crate) fn boxed(
 ) -> Option<AnyElement> {
     let seal = view.folder_at(path)?.sealed.as_ref()?;
     let card = card(view, path, seal)?;
-    let busy = view.sealing.pressing || view.shared.starting();
+    let is_pressing = (view.sealing.as_ref()).is_some_and(|sealing| sealing.get().is_pressing);
+    let busy = is_pressing || view.shared.starting();
     let button = |id: &'static str, act: Act, label: String| {
         let folder = seal.folder.clone();
         let press = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
@@ -826,7 +881,8 @@ pub(crate) fn boxed(
 }
 
 pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
-    let form = view.sealing.form.as_ref()?;
+    let shown = view.seal_form.as_ref()?;
+    let form = &*shown.get();
     let title = words::sealing_title(&form.path);
     let dismiss = cx.listener(|view: &mut Files, _: &(), _, cx| view.close_seal(cx));
     let body = div()
@@ -840,10 +896,10 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
             design::sheet_title("files/seal/head", title.clone(), ladder, theme)
                 .child(design::quiet(words::SEALED_FOR_GOOD, theme)),
         );
-    let picks: Vec<AnyElement> = match &view.sealing.holdings {
+    let picks: Vec<AnyElement> = match &form.holdings {
         Loadable::Ready(holdings) | Loadable::Reloading(holdings, _) => ROLES
             .iter()
-            .map(|role| choices(form, *role, holdings, cx, ladder, theme))
+            .map(|role| choices(shown, *role, holdings, cx, ladder, theme))
             .collect(),
         Loadable::Failed(refusal) => {
             vec![design::quiet(design::sentence(refusal), theme).into_any_element()]
@@ -866,6 +922,7 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
             SharedString::from(words::search_layout(&layout)),
         )
     });
+    let pressed = shown.clone();
     let layout = design::segmented(
         "files/seal/layout",
         words::SEARCH_RUNS_ON,
@@ -873,9 +930,9 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
         theme,
         picked,
         layouts,
-        cx.processor(|view: &mut Files, index: usize, _, cx| {
+        cx.processor(move |_: &mut Files, index: usize, _, cx| {
             if let Some(layout) = LAYOUTS.get(index) {
-                view.pick_layout(layout.clone(), cx);
+                pressed.update(cx, |form, cx| form.pick_layout(layout.clone(), cx));
             }
         }),
     );
@@ -894,12 +951,13 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
         cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.close_seal(cx)),
     )
     .kind(design::Kind::Quiet);
+    let pressed = shown.clone();
     let seal = design::button(
         "files/seal/seal",
         words::SEAL_FOR_GOOD,
         ladder,
         theme,
-        cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.seal(cx)),
+        cx.listener(move |_: &mut Files, _: &ClickEvent, _, cx| pressed.update(cx, SealForm::seal)),
     )
     .kind(design::Kind::Primary)
     .enabled(form.ready().is_some() || form.sending)
@@ -919,7 +977,7 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
 }
 
 fn choices(
-    form: &SealForm,
+    form: &Entity<SealForm>,
     role: Role,
     holdings: &Holdings,
     cx: Cx,
@@ -933,9 +991,11 @@ fn choices(
     };
     let rows = holdings.live().map(|policy| {
         let id = policy.id;
-        let chosen = form.picked(role) == Some(id);
-        let pick = cx
-            .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.pick_seal(role, id, cx));
+        let chosen = form.get().picked(role) == Some(id);
+        let pressed = form.clone();
+        let pick = cx.listener(move |_: &mut Files, _: &ClickEvent, _, cx| {
+            pressed.update(cx, |form, cx| form.pick(role, id, cx));
+        });
         design::sheet_row(
             format!("files/seal/{slug}/{id}"),
             policy.name.clone(),

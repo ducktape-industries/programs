@@ -4,13 +4,14 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use crate::App;
+use crate::context::Render;
 
 /// Which list was drawn last and the turns of the rows on screen since it opened.
 pub struct Opening<List>(RefCell<Opened<List>>);
 
 struct Opened<List> {
     list: Option<List>,
-    began: u64,
+    began: Option<u64>,
     drawn: u64,
     before: BTreeMap<usize, usize>,
     now: BTreeMap<usize, usize>,
@@ -20,7 +21,7 @@ impl<List> Default for Opening<List> {
     fn default() -> Self {
         Self(RefCell::new(Opened {
             list: None,
-            began: 0,
+            began: None,
             drawn: 0,
             before: BTreeMap::new(),
             now: BTreeMap::new(),
@@ -30,23 +31,24 @@ impl<List> Default for Opening<List> {
 
 impl<List: Clone + PartialEq> Opening<List> {
     pub fn turn(&self, list: &List, row: usize, cx: &App) -> Option<usize> {
-        self.turn_in(cx.renders(), list, row)
+        self.turn_in(cx.render_now(), list, row)
     }
 
-    fn turn_in(&self, render: u64, list: &List, row: usize) -> Option<usize> {
+    fn turn_in(&self, render: impl Into<Render>, list: &List, row: usize) -> Option<usize> {
+        let render = render.into();
         let mut opened = self.0.borrow_mut();
-        if opened.drawn != render {
-            let stood = (render - opened.drawn <= 1) && (opened.list.as_ref() == Some(list));
+        if opened.drawn != render.at {
+            let stood = render.follows(opened.drawn) && (opened.list.as_ref() == Some(list));
             opened.before = std::mem::take(&mut opened.now);
-            opened.drawn = render;
+            opened.drawn = render.at;
             if !stood {
                 opened.before.clear();
-                opened.began = render;
+                opened.began = (!render.still).then_some(render.at);
                 opened.list = Some(list.clone());
             }
         }
         let next = opened.now.len();
-        let turn = match opened.began == render {
+        let turn = match opened.began == Some(render.at) {
             true => Some(*opened.now.entry(row).or_insert(next)),
             false => opened.before.get(&row).copied(),
         };

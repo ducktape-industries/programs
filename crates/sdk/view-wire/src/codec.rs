@@ -2,6 +2,7 @@ use crate::*;
 use serde::{Deserialize, Serialize};
 
 pub(crate) mod bin;
+mod filled;
 mod read;
 mod variants;
 mod write;
@@ -190,6 +191,24 @@ pub(crate) use sparse;
 // it: a host built before reads past it.
 pub fn decode<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T, String> {
     read_whole(read::Reader::new(bytes)).map_err(|error| error.to_string())
+}
+
+/// What [`try_encode`] wrote, read by a build that may have added fields since: a field the bytes
+/// lack is read from `defaults`, which that build wrote of its own default.
+pub fn decode_filling<'a, T: Deserialize<'a>>(
+    bytes: &'a [u8],
+    defaults: &'a [u8],
+) -> Result<T, String> {
+    let mut from = read::Reader::new(bytes);
+    let filled = filled::Filled {
+        from: &mut from,
+        defaults: &mut read::Reader::new(defaults),
+    };
+    let value = T::deserialize(filled).map_err(|error| error.to_string())?;
+    match from.rest() {
+        0 => Ok(value),
+        _ => Err("trailing MessagePack bytes".into()),
+    }
 }
 
 pub fn decode_item<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<Option<T>, String> {

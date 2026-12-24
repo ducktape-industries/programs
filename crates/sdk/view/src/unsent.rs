@@ -36,16 +36,15 @@ pub struct Records {
     late: BTreeSet<String>,
     #[serde(skip)]
     seen: BTreeMap<String, Vec<u8>>,
-    #[serde(skip)]
-    news: BTreeMap<String, Words>,
 }
+
+type Marks = (Option<u64>, BTreeSet<String>, bool, BTreeSet<String>);
 
 #[derive(Default)]
 enum Stage {
     #[default]
     Unread,
     Reading,
-    Answered(BTreeMap<String, Vec<u8>>),
     Read,
 }
 
@@ -76,7 +75,11 @@ fn under(writer: u64) -> String {
 }
 
 impl Records {
+    /// Keeps the view's words from here on: it looks at what stands written after each update the
+    /// view notified of, before the view is drawn.
     pub fn follow<V: Writes>(cx: &mut Context<V>) {
+        cx.observe_self(|view, _, cx| Self::settle(view, cx))
+            .detach();
         cx.follow::<StoreChanges>((), |view, label, cx| {
             let records = view.records();
             let Some(under) = records.writer.map(under) else {
@@ -88,7 +91,7 @@ impl Records {
             };
             match records.stage {
                 Stage::Unread => {}
-                Stage::Reading | Stage::Answered(_) => {
+                Stage::Reading => {
                     records.late.insert(name);
                 }
                 Stage::Read => Self::reread(view, name, cx),
@@ -97,7 +100,20 @@ impl Records {
         .detach();
     }
 
-    pub fn settle<V: Writes>(view: &mut V, cx: &mut Context<V>) {
+    fn marks(&self) -> Marks {
+        let (settled, by_hand) = (self.settled.clone(), self.by_hand.clone());
+        (self.writer, settled, self.answered, by_hand)
+    }
+
+    fn settle<V: Writes>(view: &mut V, cx: &mut Context<V>) {
+        let before = view.records().marks();
+        Self::bring_up(view, cx);
+        if view.records().marks() != before {
+            cx.notify();
+        }
+    }
+
+    fn bring_up<V: Writes>(view: &mut V, cx: &mut Context<V>) {
         let writer = view.writer();
         let records = view.records();
         let is_handed_over = (records.writer.zip(writer)).is_some_and(|(left, next)| left != next);
@@ -108,6 +124,7 @@ impl Records {
                 ..Self::default()
             };
             view.hand_over(cx);
+            cx.notify();
         }
         if !view.records().answered {
             Self::look(view, cx.by_hand());
@@ -116,16 +133,9 @@ impl Records {
             return;
         };
         view.records().writer = Some(writer);
-        if let Stage::Answered(kept) = &mut view.records().stage {
-            let kept = std::mem::take(kept);
-            Self::opened(view, kept, cx);
-        }
-        for (name, stored) in std::mem::take(&mut view.records().news) {
-            Self::heard(view, name, stored, cx);
-        }
         match view.records().stage {
             Stage::Unread => Self::read(view, writer, cx),
-            Stage::Reading | Stage::Answered(_) => {}
+            Stage::Reading => {}
             Stage::Read => Self::keep(view, writer, cx),
         }
     }
@@ -160,7 +170,7 @@ impl Records {
             }
             Ok::<_, crate::host::Error>(kept)
         };
-        cx.land(read, move |view, read, cx| {
+        cx.land_after_events(read, move |view, read, cx| {
             if view.records().round != round {
                 return;
             }
@@ -172,8 +182,7 @@ impl Records {
                 }
                 Err(refused) => return cx.log_refused("the words kept and not sent", &refused),
             };
-            view.records().stage = Stage::Answered(kept);
-            cx.notify();
+            Self::opened(view, kept, cx);
         })
         .detach();
     }
@@ -228,21 +237,12 @@ impl Records {
         };
         let round = records.round;
         let read = crate::store::get::<Vec<u8>>(&cx.host(), &format!("{under}{name}"));
-        cx.land(read, move |view, read, cx| {
+        cx.land_after_events(read, move |view, read, cx| {
             if view.records().round != round {
                 return;
             }
             match read {
-                Ok(stored) => {
-                    let records = view.records();
-                    let is_news = (records.held.get(&name)).map_or(stored.is_some(), |record| {
-                        record.writing.is_none() & (record.kept != stored)
-                    });
-                    if is_news {
-                        records.news.insert(name, stored);
-                        cx.notify();
-                    }
-                }
+                Ok(stored) => Self::heard(view, name, stored, cx),
                 Err(refused) => cx.log_refused("words kept and not sent", &refused),
             }
         })
@@ -333,17 +333,24 @@ mod tests {
         const NAME: &'static str = "Pad";
         const CAPABILITIES: &'static [Capability] = &[Capability::Host, Capability::Store];
         fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+            cx.observe_self(|pad, _, cx| pad.note_typed(cx)).detach();
             Records::follow(cx);
         }
     }
 
-    impl Render for Pad {
-        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    impl Pad {
+        fn note_typed(&mut self, cx: &mut Context<Self>) {
             let typed = self.field.text();
-            if !typed.is_empty() {
+            let is_news = !typed.is_empty() && self.notes.get("a") != Some(&typed);
+            if is_news {
                 self.notes.insert("a".to_owned(), typed);
+                cx.notify();
             }
-            Records::settle(self, cx);
+        }
+    }
+
+    impl Render for Pad {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             let notes = self
                 .notes
                 .iter()

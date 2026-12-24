@@ -2,7 +2,9 @@
 //! requests as one row, to read one or answer many at once, and the answers the reader gave.
 //! Opened from a request's link: that request's card, whose ops the reader's own app sends.
 mod alike;
+mod answering;
 mod batch;
+mod card;
 mod describe;
 mod gather;
 mod lists;
@@ -15,20 +17,18 @@ mod ui;
 mod words;
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use view::Given;
 use view::accounts::{Accounts, Names};
-use view::methods::{ChainHeads, Framing, HostRoute};
+use view::methods::{ClipboardWrite, Framing, HostRoute};
 use view::prelude::*;
 
-pub(crate) use batch::Batch;
-use lists::History;
-pub(crate) use read::{Asked, Shown, Waiting};
-use read::{Held, Source};
-use send::{Sent, Stands, Stop};
+use answering::Answering;
+use card::Card;
+use lists::Lists;
+use read::Held;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Tab {
@@ -113,6 +113,8 @@ pub struct Requests {
     #[serde(skip)]
     chain: Option<String>,
     #[serde(skip)]
+    whose: view::Whose,
+    #[serde(skip)]
     reader: Option<u64>,
     #[serde(skip)]
     titled: bool,
@@ -123,31 +125,13 @@ pub struct Requests {
     #[serde(skip)]
     held: Rc<RefCell<Held>>,
     #[serde(skip)]
-    request: Reread<Option<Shown>>,
+    card: Option<Entity<Card>>,
     #[serde(skip)]
-    listed: Option<u64>,
+    lists: Option<Entity<Lists>>,
     #[serde(skip)]
-    waiting: Reread<Waiting>,
+    hearing: Option<Subscription>,
     #[serde(skip)]
-    history: Option<History>,
-    #[serde(skip)]
-    heads: Option<Task<()>>,
-    #[serde(skip)]
-    now: Option<u64>,
-    #[serde(skip)]
-    ticked: BTreeSet<u64>,
-    #[serde(skip)]
-    batch: Option<Batch>,
-    #[serde(skip)]
-    steps: design::Moves<u64, Option<design::Step>>,
-    #[serde(skip)]
-    signed: design::Moves<u64, bool>,
-    #[serde(skip)]
-    acting: Option<(u64, usize, Task<()>)>,
-    #[serde(skip)]
-    stopped: BTreeMap<u64, Stop>,
-    #[serde(skip)]
-    copied: Option<u64>,
+    answering: Answering,
 }
 
 impl View for Requests {
@@ -197,136 +181,83 @@ impl View for Requests {
         .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => {
+                if view.whose.changes(&session) {
+                    view.answering = Answering::default();
+                }
                 view.chain = Some(session.chain_id);
                 if view.reader != session.account {
-                    view.reader = session.account;
-                    view.reread(cx);
-                    view.list(cx);
+                    view.read_as(session.account, cx);
                 }
                 cx.notify();
             }
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        self.reread(cx);
+        self.open_card(cx);
         self.name_place(cx);
+        cx.observe_self(Self::settle).detach();
     }
 }
 
 export_view!(Requests);
 
 impl Requests {
-    fn source(&self, reading: &Reading) -> Source {
-        Source::new(reading, self.held.clone())
-    }
-
     pub(crate) fn names(&self) -> &Names {
         self.accounts.names()
     }
 
-    fn reread(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.request,
-            |view, reading| {
-                view.source(reading)
-                    .shown(view.screen.request(), view.reader)
-            },
-            Self::reread,
-        );
-    }
-
-    fn read_waiting(&mut self, cx: &mut Context<Self>) {
-        let Some(reader) = self.listed else {
-            return;
-        };
-        cx.reread_then(
-            self,
-            |view| &mut view.waiting,
-            |view, reading| view.source(reading).waiting(reader),
-            Self::read_waiting,
-            Self::waited,
-        );
-    }
-
-    fn waited(&mut self, cx: &mut Context<Self>) {
-        let Some(waiting) = self.waits() else {
-            return;
-        };
-        let still: BTreeSet<u64> = waiting.asked.iter().map(|asked| asked.n).collect();
-        self.ticked.retain(|n| still.contains(n));
-        self.stopped.retain(|n, stop| {
-            let ran = stop.stands == Stands::Unrecorded;
-            ran || still.contains(n)
-        });
-        let nothing_gathered = self.screen == Screen::Gathered && !self.gathers();
-        if nothing_gathered {
-            self.back(cx);
+    fn read_as(&mut self, reader: Option<u64>, cx: &mut Context<Self>) {
+        self.reader = reader;
+        if let Some(card) = &self.card {
+            card.update(cx, |card, cx| card.read_as(reader, cx));
         }
+        self.list(cx);
+    }
+
+    fn open_card(&mut self, cx: &mut Context<Self>) {
+        let (reader, held) = (self.reader, self.held.clone());
+        let request = self.screen.request();
+        self.card = request.map(|n| cx.new(|cx| Card::open(n, reader, held, cx)));
     }
 
     pub(crate) fn read_again(&mut self, cx: &mut Context<Self>) {
-        self.reread(cx);
-        self.read_waiting(cx);
-        if let Some(history) = &mut self.history {
-            history.reread(cx);
+        if let Some(card) = &self.card {
+            card.update(cx, Card::reread);
         }
+        if let Some(lists) = &self.lists {
+            lists.update(cx, Lists::reread);
+        }
+        cx.notify();
     }
 
     fn list(&mut self, cx: &mut Context<Self>) {
-        let reader = match (self.screen, self.listed) {
+        let reader = match (self.screen, &self.lists) {
             (Screen::Linked(_), None) => None,
             _ => self.reader,
         };
-        if self.listed == reader {
+        let listed = self.lists.as_ref().map(|lists| lists.get().reader);
+        if listed == reader {
             return;
         }
-        self.listed = reader;
-        self.waiting = Reread::default();
-        self.ticked.clear();
-        self.stopped.clear();
-        self.batch = None;
-        self.history = reader.map(|reader| History::read(reader, self.held.clone(), cx));
-        self.heads = reader.map(|_| {
-            cx.follow::<ChainHeads>((), |view, head, cx| match head {
-                Ok(head) => view.ticks(head.time, cx),
-                Err(refused) => cx.log_refused("the chain's heads", &refused),
-            })
+        let lists = reader.map(|reader| {
+            let (names, held) = (self.names().clone(), self.held.clone());
+            cx.new(|cx| Lists::read(reader, names, held, cx))
         });
-        self.read_waiting(cx);
+        self.hearing = lists
+            .as_ref()
+            .map(|lists| cx.subscribe(lists, Self::waited));
+        self.lists = lists;
     }
 
-    fn ticks(&mut self, time: u64, cx: &mut Context<Self>) {
-        let drawn = self.now;
-        let reads_otherwise = drawn.is_none_or(|drawn| {
-            let aged = |at: u64| design::ago(drawn, at) != design::ago(time, at);
-            let mut asked = self.waits().into_iter().flat_map(|waiting| &waiting.asked);
-            asked.any(|asked| asked.at.is_some_and(aged)) || design::day(drawn) != design::day(time)
-        });
-        if reads_otherwise {
-            self.now = Some(time);
-            self.sort_history();
-            cx.notify();
+    fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(lists) = &self.lists {
+            let names = self.accounts.names();
+            lists.update(cx, |lists, cx| lists.call_by(names, cx));
         }
-    }
-
-    pub(crate) fn sort_history(&mut self) {
-        let now = self.now;
-        if let Some(history) = &mut self.history {
-            history.sort(self.accounts.names(), now);
-        }
-    }
-
-    pub(crate) fn waits(&self) -> Option<&Waiting> {
-        self.waiting.ready()
-    }
-
-    pub(crate) fn gathers(&self) -> bool {
-        self.batch.is_some() || !self.ticked.is_empty()
     }
 
     pub(crate) fn go(&mut self, screen: Screen, cx: &mut Context<Self>) {
-        let nothing_gathered = screen == Screen::Gathered && !self.gathers();
+        let nothing_gathered = screen == Screen::Gathered && !self.answering.gathers();
         let screen = match nothing_gathered {
             true => Screen::Lists,
             false => screen,
@@ -334,9 +265,7 @@ impl Requests {
         let other_request = self.screen.request() != screen.request();
         self.screen = screen;
         if other_request {
-            self.copied = None;
-            self.request = Reread::default();
-            self.reread(cx);
+            self.open_card(cx);
         }
         self.list(cx);
         self.name_place(cx);
@@ -366,54 +295,18 @@ impl Requests {
         cx.notify();
     }
 
-    pub(crate) fn tick(&mut self, every: &[u64], cx: &mut Context<Self>) {
-        if self.is_sending() {
-            return;
-        }
-        self.put_away();
-        let all = every.iter().all(|n| self.ticked.contains(n));
-        for n in every {
-            match all {
-                true => self.ticked.remove(n),
-                false => self.ticked.insert(*n),
-            };
-        }
-        match self.screen {
-            Screen::Lists => cx.notify(),
-            _ => self.go(Screen::Gathered, cx),
-        }
-    }
-
-    pub(crate) fn gather(&mut self, every: &[u64], cx: &mut Context<Self>) {
-        if !self.is_sending() {
-            self.put_away();
-            self.ticked.extend(every);
-        }
-        self.go(Screen::Gathered, cx);
-    }
-
-    pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
-        self.ticked.clear();
-        match self.screen {
-            Screen::Gathered => self.step_back(cx),
-            _ => cx.notify(),
-        }
-    }
-
-    pub(crate) fn shown(&self) -> Option<&Shown> {
-        self.request.ready()?.as_ref()
-    }
-
-    pub(crate) fn acting(&self) -> Option<usize> {
-        let (n, at, _) = self.acting.as_ref()?;
-        let shown = self.screen.request() == Some(*n);
-        shown.then_some(*at)
-    }
-
     pub(crate) fn link(&self) -> Option<String> {
         let chain = self.chain.as_deref()?;
-        let n = self.shown()?.asked.n;
+        let card = self.card.as_ref()?.get();
+        let n = card.shown()?.asked.n;
         Some(words::link(chain, approvals_contract::PROGRAM, n))
+    }
+
+    pub(crate) fn copy_link(&mut self, cx: &mut Context<Self>) {
+        if let (Some(link), Some(card)) = (self.link(), &self.card) {
+            cx.host().notify::<ClipboardWrite>(link);
+            card.update(cx, Card::copied);
+        }
     }
 
     pub(crate) fn open_whole(&mut self, cx: &mut Context<Self>) {
@@ -421,52 +314,12 @@ impl Requests {
             cx.host().open_link_pane(&link);
         }
     }
-
-    pub(crate) fn act(&mut self, at: usize, cx: &mut Context<Self>) {
-        if self.is_sending() {
-            return;
-        }
-        let Some(shown) = self.shown() else {
-            return;
-        };
-        let n = shown.asked.n;
-        let Some(action) = shown.actions.get(at).cloned() else {
-            return;
-        };
-        let held = self.stopped.remove(&n);
-        let approves = action.label == approvals_contract::APPROVE;
-        let host = cx.host();
-        let acting = cx.land(
-            async move { Ok(send::act(&host, &action, held.as_ref()).await) },
-            move |view, sent, cx| view.acted(n, approves, sent, cx),
-        );
-        self.acting = Some((n, at, acting));
-        cx.notify();
-    }
-
-    fn acted(&mut self, n: u64, approves: bool, sent: Result<Sent, Error>, cx: &mut Context<Self>) {
-        self.acting = None;
-        let stop = match sent {
-            Ok(sent) => sent.err(),
-            Err(refused) => Some(Stop::refused(&refused)),
-        };
-        let is_approved = approves && stop.is_none();
-        if is_approved {
-            cx.haptic(Haptic::Done);
-        }
-        self.stopped.extend(stop.map(|stop| (n, stop)));
-        cx.notify();
-    }
 }
 
 impl Render for Requests {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = &design::ladder(window.touch());
-        let history = self.history.as_ref();
-        if history.is_some_and(|history| !history.is_sorted_by(self.names())) {
-            self.sort_history();
-        }
         let linked = matches!(self.screen, Screen::Linked(_));
         let pops = !linked && self.visits.pops(1) && self.screen != Screen::Lists;
         let back = cx.listener(|view: &mut Requests, _: &BackEvent, _, cx| view.back(cx));

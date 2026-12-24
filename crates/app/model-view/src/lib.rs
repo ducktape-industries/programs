@@ -1,7 +1,9 @@
 //! Models: the model accounts the network's nodes serve agents with, as model's Status tells
 //! them: each one's standing, the usage its provider told and what happened since, and its place
-//! in its provider's order. `accounts` writes them, `login` asks which login one is, `ui` draws.
+//! in its provider's order. `accounts` reads them, `form` writes them, `login` asks which login one
+//! is, `ui` draws.
 mod accounts;
+mod form;
 mod login;
 #[cfg(test)]
 mod tests;
@@ -9,11 +11,13 @@ mod ui;
 mod words;
 
 use serde::{Deserialize, Serialize};
+use view::Entity;
 use view::accounts::Accounts;
-use view::methods::{Session, Submitted};
+use view::methods::Session;
 use view::prelude::*;
 
-use accounts::{AccountsDraft, Press};
+use accounts::{Press, Served};
+use form::{Asks, Form};
 use words::Told;
 
 pub(crate) const MENU: &str = "account-menu";
@@ -50,11 +54,6 @@ pub(crate) struct Picking {
     pub active: usize,
 }
 
-pub(crate) struct Renaming {
-    pub account: model_contract::Registered,
-    pub name: TextField,
-}
-
 pub(crate) struct Login {
     pub account: model_contract::Registered,
     pub shown: login::Shown,
@@ -63,8 +62,14 @@ pub(crate) struct Login {
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Models {
-    #[serde(default)]
-    accounts: AccountsDraft,
+    #[serde(default, skip_serializing_if = "form::is_passing")]
+    form: Option<Entity<Form>>,
+    #[serde(skip)]
+    problem: Option<String>,
+    #[serde(skip)]
+    served: Served,
+    #[serde(skip)]
+    whose: view::Whose,
     #[serde(skip)]
     me: Option<u64>,
     #[serde(skip)]
@@ -72,28 +77,13 @@ pub struct Models {
     #[serde(skip)]
     menu: Option<RowMenu>,
     #[serde(skip)]
-    picking: Option<Picking>,
-    #[serde(skip)]
-    search: TextField,
-    #[serde(skip)]
-    choices: UniformListScrollHandle,
-    #[serde(skip)]
-    renaming: Option<Renaming>,
-    #[serde(skip)]
-    removing: Option<model_contract::Registered>,
-    #[serde(skip)]
     logins: Vec<Login>,
     #[serde(skip)]
     kept_read: Option<Task<()>>,
     #[serde(skip)]
+    keeping: Option<Task<()>>,
+    #[serde(skip)]
     owners: Accounts,
-}
-
-pub(crate) fn applied(answer: Result<Submitted, Error>) -> Result<Vec<u8>, String> {
-    match answer {
-        Ok(Submitted::Applied { output, .. }) => Ok(output),
-        answer => Err(design::failure(&answer).expect("only a landed write has no failure")),
-    }
 }
 
 pub(crate) fn page(after: Option<Vec<u8>>) -> model_contract::PageRequest {
@@ -151,6 +141,9 @@ export_view!(Models);
 
 impl Models {
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
+        if self.whose.changes(&session) {
+            self.keeping = None;
+        }
         let signer = login::unhex(&session.signer).filter(|key| !key.is_empty());
         if (self.me, &self.signer) == (session.account, &signer) {
             return;
@@ -163,17 +156,13 @@ impl Models {
         cx.notify();
     }
 
-    pub(crate) fn held(&self) -> &[Told] {
-        let held = self.accounts.held.ready();
-        held.map_or(&[][..], |held| held.accounts.as_slice())
-    }
-
     pub(crate) fn told(&self, account: &model_contract::Registered) -> Option<&Told> {
-        self.held().iter().find(|held| registered(held) == *account)
+        let mut held = self.served.accounts().iter();
+        held.find(|held| registered(held) == *account)
     }
 
     fn moves_of(&self, account: &model_contract::Registered) -> [Option<u64>; 2] {
-        let Some(held) = self.accounts.held.ready() else {
+        let Some(held) = self.served.held.ready() else {
             return [None, None];
         };
         let moves = accounts::moves(&held.accounts, held.orders);
@@ -252,13 +241,12 @@ impl Models {
         let account = menu.account;
         match act {
             Act::Move(at) => {
-                let press = Press::Move(account.provider, account.name, at);
-                self.press_account(press, cx);
+                let (provider, name) = (account.provider, account.name);
+                self.write(model_contract::Op::Order { provider, name, at }, None, cx);
             }
             Act::Rename => self.start_rename(account, cx),
-            Act::Remove => self.removing = Some(account),
+            Act::Remove => self.open_form(Asks::Remove(account), cx),
         }
-        cx.notify();
     }
 
     pub(crate) fn start_rename(
@@ -270,119 +258,23 @@ impl Models {
             return;
         };
         let name = TextField::new(told.label.clone().unwrap_or_default());
-        self.renaming = Some(Renaming { account, name });
-        cx.notify();
-    }
-
-    pub(crate) fn rename(&mut self, cx: &mut Context<Self>) {
-        let Some(renaming) = &self.renaming else {
-            return;
-        };
-        let label = renaming.name.text().trim().to_owned();
-        let press = Press::Rename(renaming.account.clone(), label);
-        self.press_account(press, cx);
-    }
-
-    pub(crate) fn remove(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = self.removing.clone() else {
-            return;
-        };
-        self.press_account(Press::Remove(account.provider, account.name), cx);
-    }
-
-    pub(crate) fn covered(&self) -> bool {
-        let asked = [self.removing.is_some(), self.renaming.is_some()];
-        asked.contains(&true) || self.accounts.shown
-    }
-
-    pub(crate) fn toggle_picker(
-        &mut self,
-        picked: Picked,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let open = self.picking.as_ref().map(|picking| picking.picked);
-        if open == Some(picked) {
-            return self.close_picker(window, cx);
-        }
-        let draft = &self.accounts;
-        let place = match picked {
-            Picked::Provider => {
-                let picked = draft.offered().map(|offered| offered.provider.clone());
-                let providers = draft.providers();
-                providers
-                    .iter()
-                    .position(|at| Some(&at.provider) == picked.as_ref())
-            }
-            Picked::Node => {
-                let chosen = draft.chosen_node();
-                draft
-                    .nodes()
-                    .iter()
-                    .position(|node| Some(node) == chosen.as_ref())
-            }
-        };
-        let active = place.unwrap_or_default();
-        self.search.reset("");
-        self.choices.scroll_to_item(active, ScrollStrategy::Nearest);
-        self.picking = Some(Picking {
-            picked,
-            over: None,
-            active,
-        });
-        cx.notify();
-    }
-
-    pub(crate) fn place_picker(
-        &mut self,
-        trigger: Bounds<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(picking) = &mut self.picking else {
-            return;
-        };
-        if picking.over.is_none() {
-            picking.over = Some(trigger);
-            window.focus(design::picker_search(ui::picker_id(picking.picked)));
-            cx.notify();
-        }
-    }
-
-    pub(crate) fn move_in_picker(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(picking) = &mut self.picking {
-            picking.active = index;
-            cx.notify();
-        }
-    }
-
-    pub(crate) fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(picking) = self.picking.take() {
-            window.focus(ui::picker_id(picking.picked));
-            cx.notify();
-        }
+        self.open_form(Asks::Rename(account, name), cx);
     }
 
     pub(crate) fn pick(&mut self, press: Press, window: &mut Window, cx: &mut Context<Self>) {
         self.close_picker(window, cx);
-        self.press_account(press, cx);
+        self.press(press, cx);
     }
 
     pub(crate) fn dismiss(&mut self, cx: &mut Context<Self>) {
-        if self.picking.take().is_some() {
-            return cx.notify();
+        if self.dismiss_picker(cx) {
+            return;
         }
-        let removing = self.removing.take().is_some();
-        let renaming = self.renaming.take().is_some();
-        if [removing, renaming].contains(&true) {
-            self.accounts.problem = None;
-            return cx.notify();
+        if self.form.is_some() {
+            return self.close_form(cx);
         }
         if self.menu.take().is_some() {
-            return cx.notify();
-        }
-        if self.accounts.shown {
-            self.press_account(Press::Toggle, cx);
+            cx.notify();
         }
     }
 
@@ -416,7 +308,7 @@ impl Models {
             return;
         }
         let failed = |why: &str| (login::Shown::Failed(why.to_owned()), None);
-        let placed = self.accounts.model_nodes.ready();
+        let placed = self.served.model_nodes.ready();
         let runs_as = placed.and_then(|placed| placed.runs_as.as_deref());
         let lane = runs_as.map(model_contract::login::lane);
         let (shown, task) = match (self.me, self.signer.clone(), lane) {
@@ -434,11 +326,10 @@ impl Models {
                 let task = cx.land(work, move |view, done, cx| {
                     let said = |error: Error| login::Shown::Failed(design::sentence(&error));
                     let shown = done.unwrap_or_else(said);
-                    let named = matches!(shown, login::Shown::Named(_));
-                    view.show_login(key, shown, None);
-                    if named {
-                        view.keep_logins(cx);
+                    if let login::Shown::Named(login) = &shown {
+                        view.keep_login((key.clone(), login.clone()), cx);
                     }
+                    view.show_login(key, shown, None);
                     cx.notify();
                 });
                 (login::Shown::Asking, Some(task))
@@ -471,19 +362,26 @@ impl Models {
         self.kept_read = Some(task);
     }
 
-    fn keep_logins(&mut self, cx: &mut Context<Self>) {
-        let named = self.logins.iter().filter_map(|held| match &held.shown {
-            login::Shown::Named(login) => Some((held.account.clone(), login.clone())),
-            _ => None,
-        });
-        let kept: Kept = named.collect();
-        let write = cx.store().secret_set(KEPT, Some(&kept));
-        cx.land(write, |_, written, cx| {
-            if let Err(refusal) = written {
-                cx.log_refused("keeping the sign-in email", &refusal);
+    fn keep_login(&mut self, told: (model_contract::Registered, String), cx: &mut Context<Self>) {
+        let before = self.keeping.take();
+        let store = cx.store();
+        self.keeping = Some(cx.spawn(async move |this, cx| {
+            if let Some(before) = before {
+                before.await;
             }
-        })
-        .detach();
+            let kept = async {
+                let kept = store.secret_get::<Kept>(KEPT).await?;
+                let mut kept = kept.unwrap_or_default();
+                kept.retain(|(account, _)| *account != told.0);
+                kept.push(told);
+                store.secret_set(KEPT, Some(&kept)).await
+            };
+            if let Err(refusal) = kept.await {
+                let _ = this.update(cx, |_, cx| {
+                    cx.log_refused("keeping the sign-in email", &refusal);
+                });
+            }
+        }));
     }
 }
 

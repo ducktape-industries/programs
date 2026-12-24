@@ -1,52 +1,59 @@
 //! The agents: the reader's, the rest of the network's, then the revoked in a closed fold, each a
-//! row that says what it is doing now, who manages it, how much it worked lately and when it last
+//! row of its own: what it is doing now, who manages it, how much it worked lately, when it last
 //! moved; docked beside a side pane without its manager and counts, the chosen one marked.
+use std::rc::Rc;
+
 use view::design::Ladder;
 use view::design::{space, text};
 use view::prelude::*;
-use view::{FontWeight, Stateful};
+use view::{FontWeight, Memo, Stateful};
 
-use super::{Groups, REVOKED, caption, fold, groups, opened, state_badge, waiting};
+use super::{REVOKED, caption, fold, listed_face, opened, state_badge, waiting};
 use crate::lately::Listed;
-use crate::words::{agent_sentence_topic, ago, last_moved};
-use crate::{Agents, Screen, agent_state};
+use crate::read::{Card, Groups, Roster};
+use crate::roll::Roll;
+use crate::{Agents, Screen};
 
 pub(super) const ROW: Pixels = px(44.);
 
-#[derive(Clone, Copy)]
+/// How a row is laid: wide on the page, or beside a pane that may show its agent.
+#[derive(Clone, Copy, PartialEq)]
 enum Layout {
-    Wide(Option<u64>),
-    Docked(Option<u64>),
+    Wide,
+    Docked { chosen: bool },
 }
 
 const FACE: Pixels = px(36.);
+const LISTED: &str = "agents-listed";
 
-pub(super) fn render(
+pub(super) fn render(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let (theme, ladder) = (*theme, *ladder);
+    let listed = cx.part(LISTED, move |view, _, cx| {
+        let roll = view.roll();
+        let body = match waiting("agents", &roll.roster, cx, &theme, &ladder) {
+            Some(shown) => shown,
+            None => rows(view, &roll, cx, &theme, &ladder),
+        };
+        div()
+            .id(LISTED)
+            .flex()
+            .flex_col()
+            .gap(space::BLOCK)
+            .child(head(view, &roll, cx, &theme, &ladder))
+            .child(body)
+    });
+    listed.into_any_element()
+}
+
+fn head(
     view: &Agents,
+    roll: &Roll,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
-    let layout = match super::docked(view, cx) {
-        true => Layout::Docked(view.screen.agent()),
-        false => Layout::Wide(view.me),
-    };
-    let body = match waiting("agents", &view.roster, cx, theme, ladder) {
-        Some(shown) => shown,
-        None => rows(view, layout, cx, theme, ladder),
-    };
-    div()
-        .flex()
-        .flex_col()
-        .gap(space::BLOCK)
-        .child(head(view, cx, theme, ladder))
-        .child(body)
-        .into_any_element()
-}
-
-fn head(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> view::Div {
+) -> view::Div {
     let create = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_create(cx));
-    let offers_its_own = (view.roster.ready()).is_some_and(|roster| roster.agents.is_empty());
+    let offers_its_own = (roll.roster.ready()).is_some_and(Roster::is_empty);
     div()
         .flex()
         .flex_wrap()
@@ -79,66 +86,54 @@ fn head(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
 
 fn rows(
     view: &Agents,
-    layout: Layout,
+    roll: &Roll,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let Some(roster) = view.roster.ready() else {
+    let Some(roster) = roll.roster.ready() else {
         return div().into_any_element();
     };
-    if roster.agents.is_empty() {
+    if roster.is_empty() {
         return super::team::empty(view, roster, cx, theme, ladder);
     }
     let Groups {
         mine,
         others,
         revoked,
-    } = groups(roster, view.me);
-    let standing = mine.len() + others.len();
+    } = &roster.groups;
+    let is_docked = super::docked(view, cx);
+    let chosen = view.screen.agent().filter(|_| is_docked);
+    let laid = |cards: &[Rc<Card>], from: usize, cx: &mut Context<Agents>| -> Vec<Memo> {
+        let cards = cards.iter().zip(from..);
+        let rows = cards.map(|(card, place)| {
+            let listed = view.listed(roll, card, place, cx);
+            let layout = match is_docked {
+                true => Layout::Docked {
+                    chosen: chosen == Some(listed.agent),
+                },
+                false => Layout::Wide,
+            };
+            row(listed, layout, cx, theme, ladder)
+        });
+        rows.collect()
+    };
     let mut list = div().flex().flex_col().gap(space::BLOCK);
     if !mine.is_empty() {
-        list = list.child(
-            group("agents-mine", "My agents", mine.len(), theme).children(
-                mine.iter().enumerate().map(|(place, card)| {
-                    row(
-                        view,
-                        layout,
-                        view.listed(card, place, FACE, theme, cx),
-                        roster.now,
-                        cx,
-                        theme,
-                        ladder,
-                    )
-                }),
-            ),
-        );
+        let group = group("agents-mine", "My agents", mine.len(), theme);
+        list = list.child(group.children(laid(mine, 0, cx)));
     }
     if !others.is_empty() {
         let label = match mine.is_empty() {
             true => "Agents",
             false => "Other agents",
         };
-        list = list.child(group("agents-others", label, others.len(), theme).children(
-            others.iter().zip(mine.len()..).map(|(card, place)| {
-                row(
-                    view,
-                    layout,
-                    view.listed(card, place, FACE, theme, cx),
-                    roster.now,
-                    cx,
-                    theme,
-                    ladder,
-                )
-            }),
-        ));
+        let group = group("agents-others", label, others.len(), theme);
+        list = list.child(group.children(laid(others, mine.len(), cx)));
     }
     if !revoked.is_empty() {
-        let chosen_revoked = match layout {
-            Layout::Docked(Some(chosen)) => revoked.iter().any(|card| card.setup.agent == chosen),
-            _ => false,
-        };
-        let open = chosen_revoked || opened(view, REVOKED, false);
+        let is_chosen = |card: &Rc<Card>| Some(card.setup.agent) == chosen;
+        let open = revoked.iter().any(is_chosen) || opened(view, REVOKED, false);
         let label = div()
             .text_size(text::SECTION)
             .font_weight(FontWeight::SEMIBOLD)
@@ -150,17 +145,7 @@ fn rows(
             .border_color(theme.border);
         let mut group = div().flex().flex_col().child(head);
         if open {
-            group = group.children(revoked.iter().zip(standing..).map(|(card, place)| {
-                row(
-                    view,
-                    layout,
-                    view.listed(card, place, FACE, theme, cx),
-                    roster.now,
-                    cx,
-                    theme,
-                    ladder,
-                )
-            }));
+            group = group.children(laid(revoked, mine.len() + others.len(), cx));
         }
         list = list.child(group);
     }
@@ -235,22 +220,31 @@ fn who(
         )
 }
 
+fn row(
+    listed: Listed,
+    layout: Layout,
+    cx: &Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    let shown = (listed.clone(), layout);
+    cx.memo(listed.row_id(), shown, move |_, _, cx| match layout {
+        Layout::Wide => wide_row(&listed, cx, &theme, &ladder),
+        Layout::Docked { chosen } => docked_row(&listed, chosen, cx, &theme, &ladder),
+    })
+}
+
 fn docked_row(
-    view: &Agents,
-    listed: Listed<'_>,
-    now: u64,
+    listed: &Listed,
     chosen: bool,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
-    let Listed { card, face, lately } = listed;
-    let agent = card.setup.agent;
-    let said = agent_sentence_topic(card, view.called(), &view.waits);
-    let moved = last_moved(card).map(|time| ago(now, time));
+) -> Stateful<view::Div> {
     let goes = match chosen {
         true => Screen::List,
-        false => Screen::Agent(agent),
+        false => Screen::Agent(listed.agent),
     };
     let named = div()
         .flex()
@@ -261,19 +255,19 @@ fn docked_row(
                 .min_w_0()
                 .truncate()
                 .font_weight(FontWeight::MEDIUM)
-                .child(card.name.clone()),
+                .child(listed.name.clone()),
         )
         .child(state_badge(
-            format!("agent-{agent}-state"),
-            agent_state(card),
+            format!("agent-{}-state", listed.agent),
+            listed.state,
             theme,
             ladder,
         ));
-    pressable(super::agent_row_id(card), theme)
+    pressable(listed.row_id(), theme)
         .aria_toggled(chosen.into())
         .when(chosen, |row| row.bg(theme.surface_raised))
         .on_click(cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.go(goes, cx)))
-        .child(face)
+        .child(listed_face(listed, FACE, theme))
         .child(
             div()
                 .flex_1()
@@ -281,52 +275,40 @@ fn docked_row(
                 .flex()
                 .flex_col()
                 .child(named)
-                .child(caption(said, theme).truncate()),
+                .child(caption(listed.said.clone(), theme).truncate()),
         )
-        .children(lately)
-        .child(caption(moved.unwrap_or_default(), theme).flex_none())
-        .into_any_element()
+        .children(listed.lately(theme))
+        .child(caption(ago(listed), theme).flex_none())
 }
 
-fn row(
-    view: &Agents,
-    layout: Layout,
-    listed: Listed<'_>,
-    now: u64,
+fn ago(listed: &Listed) -> String {
+    let ago = listed.ago.as_ref();
+    ago.map(|ago| format!("{ago} ago")).unwrap_or_default()
+}
+
+fn wide_row(
+    listed: &Listed,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
-    let me = match layout {
-        Layout::Wide(me) => me,
-        Layout::Docked(chosen) => {
-            let chosen = chosen == Some(listed.card.setup.agent);
-            return docked_row(view, listed, now, chosen, cx, theme, ladder);
-        }
-    };
-    let Listed { card, face, lately } = listed;
-    let agent = card.setup.agent;
-    let said = agent_sentence_topic(card, view.called(), &view.waits);
-    let (open, closed) = (card.open, card.closed);
-    let counts = match closed {
-        0 => format!("{open} open"),
-        closed => format!("{open} open · {closed} closed"),
+) -> Stateful<view::Div> {
+    let agent = listed.agent;
+    let counts = match (listed.open, listed.closed) {
+        (open, 0) => format!("{open} open"),
+        (open, closed) => format!("{open} open · {closed} closed"),
     };
     let mut below = format!("account {agent}");
-    if let Some((_, config)) = card.setup.configured.config() {
-        below.push_str(&format!(" · {}", config.model));
+    for more in listed.model.as_deref().into_iter().chain(listed.note) {
+        below.push_str(&format!(" · {more}"));
     }
-    if let Some(note) = card.note {
-        below.push_str(&format!(" · {note}"));
-    }
-    let moved = last_moved(card).map(|time| ago(now, time));
-    pressable(super::agent_row_id(card), theme)
+    let face = listed_face(listed, FACE, theme);
+    pressable(listed.row_id(), theme)
         .on_click(
             cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                 view.go(Screen::Agent(agent), cx)
             }),
         )
-        .child(who(card.name.clone(), face, below, theme))
+        .child(who(listed.name.clone(), face, below, theme))
         .child(
             div()
                 .flex_1()
@@ -336,11 +318,11 @@ fn row(
                 .gap(space::SM)
                 .child(state_badge(
                     format!("agent-{agent}-state"),
-                    agent_state(card),
+                    listed.state,
                     theme,
                     ladder,
                 ))
-                .child(caption(said, theme).min_w_0().truncate()),
+                .child(caption(listed.said.clone(), theme).min_w_0().truncate()),
         )
         .child(
             div()
@@ -348,23 +330,18 @@ fn row(
                 .w(px(120.))
                 .flex()
                 .gap(space::XXS)
-                .child(
-                    div()
-                        .truncate()
-                        .child(view.called().name(card.setup.manager)),
-                )
-                .when(Some(card.setup.manager) == me, |manager| {
+                .child(div().truncate().child(listed.manager.clone()))
+                .when(listed.is_the_readers, |manager| {
                     manager.child(div().text_color(theme.muted).child("(you)"))
                 }),
         )
         .child(caption(counts, theme).flex_none().w(px(130.)))
-        .children(lately)
+        .children(listed.lately(theme))
         .child(
-            caption(moved.unwrap_or_default(), theme)
+            caption(ago(listed), theme)
                 .flex_none()
                 .w(px(72.))
                 .text_right(),
         )
         .child(design::chevron(ladder, theme))
-        .into_any_element()
 }

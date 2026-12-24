@@ -3,18 +3,13 @@ use view::design::Kind;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::words::{NOT_ALLOWED, state};
-use super::{On, danger, problems};
-use crate::shelf::{Shelf, is_an_app};
+use super::words::{NOT_ALLOWED, OFFERS_NOTHING, state};
+use super::{On, danger, problems, unread};
+use crate::shelf::{Offering, is_an_app};
 use crate::{Apps, Busy, Filter, Group};
 
 const FOLLOWS_NOTHING: &str =
     "This network takes its updates from networks it follows. It follows none yet, so none come.";
-
-fn follows_nothing(shelf: &Shelf) -> bool {
-    let channels = shelf.channels.as_ref();
-    channels.is_some_and(|channels| !channels.follows)
-}
 
 fn head(on: On, cx: &mut Context<Apps>) -> Div {
     let (view, shelf) = (on.view, on.shelf);
@@ -29,13 +24,18 @@ fn head(on: On, cx: &mut Context<Apps>) -> Div {
             .busy(view.busy == Some(fetches));
         div().flex().child(verb)
     });
-    let note = follows_nothing(shelf).then(|| design::quiet(FOLLOWS_NOTHING, on.theme));
+    let offers_nothing = shelf.offering == Offering::Nothing;
+    let notes = [
+        offers_nothing.then_some(OFFERS_NOTHING),
+        shelf.follows_nothing().then_some(FOLLOWS_NOTHING),
+    ];
+    let notes = notes.into_iter().flatten();
     div()
         .flex()
         .flex_col()
         .gap(design::space::SM)
         .children(verb)
-        .children(note)
+        .children(notes.map(|note| design::quiet(note, on.theme)))
         .children(problems(view.said(&[fetches]), on))
 }
 
@@ -120,7 +120,11 @@ fn is_shown(on: On, query: &str, app: &str) -> bool {
         let words = format!("{} {}", on.shelf.title(app), on.shelf.summary(app));
         return words.to_lowercase().contains(query);
     }
-    match on.view.filter {
+    let filter = match on.shelf.offers_apps() {
+        true => on.view.filter,
+        false => Filter::All,
+    };
+    match filter {
         Filter::All => true,
         Filter::Running => on.shelf.runs(app),
         Filter::ToAdd => !on.shelf.runs(app),
@@ -138,7 +142,8 @@ pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Di
     let changed = cx.listener(|_: &mut Apps, _: &view::wire::TextChange, _, cx| cx.notify());
     let input = Input::new("apps-search", &view.search, "Search apps").on_change(changed);
     let field = design::field(input, ladder, theme).lead("search");
-    let filters = query.is_empty().then(|| filters(on, cx));
+    let is_filtered = query.is_empty() && shelf.offers_apps();
+    let filters = is_filtered.then(|| filters(on, cx));
     let find = head(on, cx)
         .flex_shrink_0()
         .px(design::space::BLOCK)
@@ -150,7 +155,8 @@ pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Di
         .flex()
         .flex_col()
         .overflow_y_scroll()
-        .child(find);
+        .child(find)
+        .children(unread::parts(on, cx));
     if let Loadable::Failed(refusal) = &*view.nodes {
         let unread = format!(
             "What apps may do on a node could not be read: {}",

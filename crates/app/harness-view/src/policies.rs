@@ -2,7 +2,7 @@
 //! `policy_view::item`), or, until then, harness's own rule. Whether the reader may is harness's
 //! to answer (`MayStart`).
 use ownership_contract::Party;
-use policy_view::{Editing, Item, item};
+use policy_view::{Item, item};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -14,10 +14,6 @@ const STARTS: &str = "Who can start its conversations";
 const UNCLAIMED: &str = "Its manager and the network's owners";
 pub(crate) const CLAIM: &str = "Claim who starts them";
 pub(crate) const CLAIM_HINT: &str = "Your policies decide it from then on.";
-
-pub(crate) fn conversations_policy(view: &mut Agents) -> &mut Editing<Agents> {
-    &mut view.conversations_policy
-}
 
 impl Agents {
     pub(crate) fn reader(&self) -> Option<Party> {
@@ -37,70 +33,47 @@ impl Agents {
         match self.screen.agent() {
             Some(agent) => {
                 let held = self.conversations_item(agent);
-                item::hold(self, conversations_policy, held, reader, cx)
+                self.conversations_policy.hold(held, reader, cx)
             }
-            None => item::let_go(self, conversations_policy),
+            None => self.conversations_policy.let_go(cx),
         }
     }
 
-    fn unclaimed(&self) -> bool {
-        self.conversations_policy
-            .standing
-            .ready()
-            .is_some_and(|standing| standing.record.is_none())
+    fn unclaimed(&self, agent: u64) -> bool {
+        let held = self.conversations_item(agent);
+        let standing = self.conversations_policy.standing(&held);
+        standing.is_some_and(|standing| standing.record.is_none())
     }
 
     pub(crate) fn claims(&self, agent: u64, manager: u64) -> bool {
-        let editing = &self.conversations_policy;
-        let key = self.conversations_item(agent).key;
-        let held = editing.item.as_ref().is_some_and(|held| held.key == key);
-        self.me == Some(manager) && held && self.unclaimed()
+        self.me == Some(manager) && self.unclaimed(agent)
     }
 
     pub(crate) fn policy_sheet_open(&self) -> bool {
-        self.conversations_policy.sheet.is_some()
+        self.conversations_policy.sheet_is_open()
     }
 
     pub(crate) fn close_policy_sheet(&mut self, cx: &mut Context<Self>) {
-        item::close_sheet(self, conversations_policy, cx);
+        self.conversations_policy.close_sheet(cx);
     }
 }
 
 pub(crate) fn conversations_row(
     view: &Agents,
-    cx: &mut Context<Agents>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    if view.unclaimed() {
+    let agent = view.screen.agent()?;
+    if view.unclaimed(agent) {
         let words = UNCLAIMED.to_owned();
         let row = item::row_saying(CONVERSATIONS, STARTS, words, ladder, theme);
         return Some(row);
     }
-    item::row_titled(
-        &view.conversations_policy,
-        CONVERSATIONS,
-        STARTS,
-        conversations_policy,
-        cx,
-        ladder,
-        theme,
-    )
+    let policy = &view.conversations_policy;
+    policy.row_titled(CONVERSATIONS, STARTS, ladder, theme)
 }
 
-pub(crate) fn sheet(
-    view: &Agents,
-    cx: &mut Context<Agents>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<AnyElement> {
-    item::sheet(
-        &view.conversations_policy,
-        CONVERSATIONS,
-        view.chain.as_str(),
-        conversations_policy,
-        cx,
-        ladder,
-        theme,
-    )
+pub(crate) fn sheet(view: &Agents, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
+    let policy = &view.conversations_policy;
+    policy.sheet(CONVERSATIONS, view.chain.as_str(), ladder, theme)
 }

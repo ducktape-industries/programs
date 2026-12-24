@@ -1,3 +1,6 @@
+//! Town: a shared field walked in a live session. `Runtime` holds what the host says and the page,
+//! `Stay` what one person holds on one network. A draw only reads: what follows from an update,
+//! down to what the page is sent, is worked out in `settle`.
 mod directory;
 mod navigation;
 mod page;
@@ -21,28 +24,31 @@ use view::{AnimationFrame, AnimationFrameRequest};
 
 #[derive(Default)]
 struct Runtime {
-    page: page::Page,
     phaser: phaser::Bridge,
-    residents: Vec<village_ui::Resident>,
-    proximity: village::Proximity,
-    village: village_live::Live,
-    identity_epoch: u64,
+    stay: Stay,
     session: Session,
     visible: bool,
     touch: bool,
-    failed: bool,
     status: String,
-    controller: Option<Controller>,
-    poses: Vec<(u64, Pose)>,
     last_at: u64,
-    watch: Option<Task<()>>,
-    facts: Option<Task<()>>,
-    visibility: Option<Task<()>>,
-    sends: BTreeMap<Token, Task<()>>,
-    watch_epoch: u64,
-    send_epoch: u64,
+    // The page names the turn its input answers, so what it sent for an earlier one is dropped.
+    turn: u64,
     frame_epoch: u64,
     frame: Option<(u64, AnimationFrameRequest)>,
+}
+
+// What one person holds in Town on one network: another session begins with none of it.
+#[derive(Default)]
+struct Stay {
+    page: page::Page,
+    village: village_live::Live,
+    residents: Vec<village_ui::Resident>,
+    proximity: village::Proximity,
+    controller: Option<Controller>,
+    poses: Vec<(u64, Pose)>,
+    watch: Option<Task<()>>,
+    sends: BTreeMap<Token, Task<()>>,
+    failed: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -67,67 +73,70 @@ impl View for Town {
         Capability::Chain,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = design::rem(320.);
-    fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.runtime.touch = window.touch();
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.runtime.status = "Connecting to Town…".into();
         self.check_phaser_host(cx);
-        self.runtime.facts = Some(cx.follow::<HostSession>((), |this, item, cx| match item {
+        cx.follow::<HostSession>((), |this, item, cx| match item {
             Ok(session) => this.session_changed(session, cx),
             Err(e) => this.fail(format!("Connection: {e}"), cx),
-        }));
-        self.runtime.visibility = Some(cx.follow::<HostVisible>((), |this, item, cx| match item {
+        })
+        .detach();
+        cx.follow::<HostVisible>((), |this, item, cx| match item {
             Ok(visible) => this.visibility_changed(visible, cx),
             Err(e) => this.fail(format!("Visibility: {e}"), cx),
-        }));
+        })
+        .detach();
+        cx.observe_self(Self::settle).detach();
     }
 }
 impl Town {
+    fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.runtime.touch = cx.touch();
+        self.frames(window, cx);
+        self.refresh_proximity(cx);
+        self.offer();
+        self.present();
+    }
     fn bump(epoch: &mut u64) {
         *epoch = epoch.checked_add(1).expect("Town generation exhausted");
     }
     fn invalidate_frames(&mut self) {
         Self::bump(&mut self.runtime.frame_epoch);
     }
+    fn begin_turn(&mut self) {
+        self.runtime.stay.sends.clear();
+        Self::bump(&mut self.runtime.turn);
+        self.invalidate_frames();
+    }
     fn close_watch(&mut self) {
-        self.runtime.watch.take();
-        self.runtime.sends.clear();
-        if let Some(c) = &mut self.runtime.controller {
+        self.runtime.stay.watch.take();
+        if let Some(c) = &mut self.runtime.stay.controller {
             c.close();
         }
-        Self::bump(&mut self.runtime.watch_epoch);
-        Self::bump(&mut self.runtime.send_epoch);
-        self.invalidate_frames();
+        self.begin_turn();
     }
     fn fail(&mut self, reason: String, cx: &mut Context<Self>) {
         self.close_watch();
-        self.runtime.failed = true;
-        self.runtime.proximity.clear();
+        self.runtime.stay.failed = true;
         self.runtime.status = reason;
         cx.notify();
     }
     fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
         let old = &self.runtime.session;
-        let identity_changed = old.account != session.account
-            || old.chain_id != session.chain_id
-            || old.signer != session.signer;
-        if identity_changed {
-            Self::bump(&mut self.runtime.identity_epoch);
-            self.clear_village();
-            self.close_watch();
-            self.runtime.controller = None;
-            self.runtime.poses.clear();
-            self.runtime.failed = false;
-            self.runtime.page = page::Page::Unasked;
+        let same_reader = old.account == session.account
+            && old.chain_id == session.chain_id
+            && old.signer == session.signer;
+        if !same_reader {
+            self.runtime.stay = Stay::default();
+            self.begin_turn();
         }
         self.runtime.session = session;
         if !self.runtime.session.connected {
-            if let Some(c) = &mut self.runtime.controller {
+            if let Some(c) = &mut self.runtime.stay.controller {
                 c.reopening();
                 let _ = c.release_all(self.runtime.last_at);
             }
-            self.runtime.sends.clear();
-            Self::bump(&mut self.runtime.send_epoch);
-            self.invalidate_frames();
+            self.begin_turn();
             self.runtime.status = "Reconnecting…".into();
         } else {
             self.open_watch(cx);
@@ -137,8 +146,8 @@ impl Town {
         cx.notify();
     }
     fn open_watch(&mut self, cx: &mut Context<Self>) {
-        if self.runtime.watch.is_some()
-            || self.runtime.failed
+        if self.runtime.stay.watch.is_some()
+            || self.runtime.stay.failed
             || !self.runtime.visible
             || !self.runtime.session.connected
         {
@@ -155,20 +164,14 @@ impl Town {
                 return;
             }
         };
-        self.runtime.controller = Some(controller);
+        self.runtime.stay.controller = Some(controller);
         self.runtime.status = "Joining Town…".into();
-        Self::bump(&mut self.runtime.watch_epoch);
-        let generation = self.runtime.watch_epoch;
-        self.runtime.watch = Some(cx.follow::<SessionWatch>(
+        self.begin_turn();
+        self.runtime.stay.watch = Some(cx.follow::<SessionWatch>(
             town_contract::ROOM.to_owned(),
-            move |this, item, cx| {
-                if this.runtime.watch_epoch != generation {
-                    return;
-                }
-                match item {
-                    Ok(item) => this.session_item(item, cx),
-                    Err(e) => this.fail(format!("Town unavailable: {e}"), cx),
-                }
+            |this, item, cx| match item {
+                Ok(item) => this.session_item(item, cx),
+                Err(e) => this.fail(format!("Town unavailable: {e}"), cx),
             },
         ));
     }
@@ -177,13 +180,11 @@ impl Town {
             return;
         }
         self.runtime.visible = visible;
-        if !visible {
-            self.runtime.proximity.clear();
-        }
         self.invalidate_frames();
         if !visible {
             let send = self
                 .runtime
+                .stay
                 .controller
                 .as_mut()
                 .map(Controller::hidden)
@@ -203,22 +204,18 @@ impl Town {
         match &item {
             SessionItem::Reset { at_micros, .. } => {
                 self.runtime.last_at = *at_micros;
-                self.runtime.sends.clear();
-                Self::bump(&mut self.runtime.send_epoch);
-                self.invalidate_frames();
+                self.begin_turn();
             }
             SessionItem::Tick { at_micros, .. } => {
                 self.runtime.last_at = self.runtime.last_at.max(*at_micros);
             }
             SessionItem::Reopening => {
-                self.runtime.sends.clear();
-                Self::bump(&mut self.runtime.send_epoch);
-                self.invalidate_frames();
+                self.begin_turn();
                 self.runtime.status = "Reconnecting…".into();
             }
             SessionItem::Rejected { .. } => {}
         }
-        let Some(c) = &mut self.runtime.controller else {
+        let Some(c) = &mut self.runtime.stay.controller else {
             return;
         };
         if matches!(item, SessionItem::Reset { .. } | SessionItem::Reopening) {
@@ -241,8 +238,6 @@ impl Town {
         cx.notify();
     }
     fn dispatch(&mut self, send: Send, cx: &mut Context<Self>) {
-        let watch_epoch = self.runtime.watch_epoch;
-        let send_epoch = self.runtime.send_epoch;
         let token = send.token;
         // Ask synchronously inside the input callback: preserves the gesture
         // and send order. The task only waits for the already-issued request.
@@ -250,46 +245,34 @@ impl Town {
             room: town_contract::ROOM.into(),
             body: send.body,
         });
-        let task = cx.spawn(async move |this, cx| {
-            let answer = answer.await;
-            let _ = this.update(cx, move |this, cx| {
-                if this.runtime.watch_epoch != watch_epoch || this.runtime.send_epoch != send_epoch
-                {
-                    return;
+        let task = cx.hear(answer, move |this, answer, cx| {
+            this.runtime.stay.sends.remove(&token);
+            let receipt = match answer {
+                Ok(receipt) => receipt,
+                Err(e) => return this.fail(format!("Input not queued: {e}"), cx),
+            };
+            let controller = this.runtime.stay.controller.as_mut();
+            match controller.map(|c| c.queued(token, receipt)) {
+                Some(Err(e)) => this.fail(format!("Input refused: {e:?}"), cx),
+                Some(Ok(_)) | None => {
+                    this.refresh(this.runtime.last_at, cx);
+                    cx.notify();
                 }
-                this.runtime.sends.remove(&token);
-                match answer {
-                    Ok(receipt) => {
-                        let result = this
-                            .runtime
-                            .controller
-                            .as_mut()
-                            .map(|c| c.queued(token, receipt));
-                        if let Some(Err(e)) = result {
-                            this.fail(format!("Input refused: {e:?}"), cx);
-                        } else {
-                            this.refresh(this.runtime.last_at, cx);
-                            cx.notify();
-                        }
-                    }
-                    Err(e) => this.fail(format!("Input not queued: {e}"), cx),
-                }
-            });
+            }
         });
-        self.runtime.sends.insert(token, task);
+        self.runtime.stay.sends.insert(token, task);
     }
     fn refresh(&mut self, at: u64, cx: &mut Context<Self>) {
         if !self.runtime.visible {
             return;
         }
-        let Some(c) = self.runtime.controller.as_mut().filter(|c| c.ready()) else {
+        let Some(c) = self.runtime.stay.controller.as_mut().filter(|c| c.ready()) else {
             return;
         };
         match c.sample(at) {
             Ok(poses) => {
-                if poses != self.runtime.poses {
-                    self.runtime.poses = poses;
-                    self.refresh_proximity(cx);
+                if poses != self.runtime.stay.poses {
+                    self.runtime.stay.poses = poses;
                     cx.notify();
                 }
             }
@@ -303,11 +286,9 @@ impl Town {
     }
     fn frames(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let wanted = self.runtime.visible
-            && self
-                .runtime
-                .controller
-                .as_ref()
-                .is_some_and(|c| c.ready() && self.runtime.poses.iter().any(|(_, p)| p.moving));
+            && self.runtime.stay.controller.as_ref().is_some_and(|c| {
+                c.ready() && self.runtime.stay.poses.iter().any(|(_, p)| p.moving)
+            });
         if self
             .runtime
             .frame
@@ -357,7 +338,7 @@ impl Town {
     }
     fn retry(&mut self, cx: &mut Context<Self>) {
         self.close_watch();
-        self.runtime.failed = false;
+        self.runtime.stay.failed = false;
         self.open_watch(cx);
         if self.runtime.session.account.is_some() {
             self.read_agents(cx);
@@ -370,7 +351,7 @@ fn pixels(units: i64) -> f32 {
 }
 impl Render for Town {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let scene = self.render_phaser(window, cx);
+        let scene = self.render_phaser(cx);
         if !window.touch() {
             return scene;
         }

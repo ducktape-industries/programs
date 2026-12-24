@@ -5,11 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use pages_contract::{Event, PageId, Since};
+use program::code::UNAUTHORIZED;
 use view::methods::{Call, ChainHeads, Held, HeldEnd, OpHeld, Submitted};
 use view::prelude::*;
 
 use crate::blocks;
 use crate::doc::Doc;
+use crate::open_page::OpenPage;
 use crate::store;
 use crate::sync::{Fate, Sync, Teller, Tree};
 use crate::{Pages, words};
@@ -177,8 +179,8 @@ impl Pages {
 
     pub(crate) fn put_by(&mut self, cx: &mut Context<Self>) {
         self.save(cx);
+        self.open_page = OpenPage::default();
         let Some(doc) = self.doc.take() else { return };
-        self.stops_moving();
         self.left.insert(doc.key(), doc);
         self.drop_saved(cx);
     }
@@ -386,7 +388,7 @@ impl Pages {
         let refused = matches!(doc.saving, Saving::Refused(_));
         let landed = had + 1..=doc.sync.seq;
         if open {
-            self.pending.extend(commands);
+            self.open_page.pending.extend(commands);
             self.tell_edits(events.iter().filter(|event| landed.contains(&event.seq)));
             for (id, is_done) in ticks {
                 self.shows_tick(id, is_done);
@@ -425,13 +427,13 @@ impl Pages {
             let Some(doc) = view.held(key) else { return };
             cx.notify();
             doc.stale = false;
-            let (refusal, gone) = match read {
+            let refusal = match read {
                 Ok(Some((row, sync))) => return view.reread_landed(key, landed, row, sync, cx),
-                Ok(None) => (words::GONE.to_owned(), true),
-                Err(refusal) => (design::sentence(&refusal), false),
+                Ok(None) => return view.page_lost(key, words::GONE, cx),
+                Err(refusal) => design::sentence(&refusal),
             };
             let unsent = doc.saving != Saving::Saved;
-            let in_flight = !gone & doc.sync.flight.is_some();
+            let in_flight = doc.sync.flight.is_some();
             match (unsent, in_flight) {
                 (true, true) => {
                     doc.unheard(refusal.clone());
@@ -480,7 +482,7 @@ impl Pages {
             doc.refused(words::MAY_HAVE_LANDED.to_owned());
         }
         if open {
-            self.pending.extend(commands);
+            self.open_page.pending.extend(commands);
         }
         self.made(key, cx);
         match is_unknown {
@@ -497,7 +499,7 @@ impl Pages {
             let left_here = self.left.contains_key(&(me, page));
             if anothers | left_here {
                 self.put_by(cx);
-                self.visit(page, cx);
+                self.visit(page, None, cx);
             }
         }
         if let Some(doc) = &mut self.doc {
@@ -516,12 +518,13 @@ impl Pages {
     pub(crate) fn go_on_with_a_gone_panes(&mut self, doc: Doc, cx: &mut Context<Self>) {
         let key = doc.key();
         let last_shown = self.kept.filter(|_| self.doc.is_none());
-        let is_awaited = self.reading.or(last_shown) == Some(key.1);
+        let opening = self.opening.as_ref().map(|opening| opening.page);
+        let is_awaited = opening.or(last_shown) == Some(key.1);
         match (self.is_open(key), is_awaited) {
             (true, _) => self.doc = Some(doc),
             (false, true) => {
-                self.reading = None;
-                self.show(doc, cx);
+                let landing = self.opening.take().and_then(|opening| opening.landing);
+                self.show(doc, landing, cx);
             }
             (false, false) => {
                 self.left.insert(key, doc);
@@ -609,7 +612,10 @@ impl Pages {
             let row = cx.watch(
                 pages_contract::ask::Page { page },
                 move |view, row, cx| match row {
-                    Ok(row) => view.page_moved(page, row.map_or(0, |row| row.seq), cx),
+                    Ok(row) => view.page_told(page, row.map(|row| row.seq), cx),
+                    Err(refusal) if refusal.code == UNAUTHORIZED => {
+                        view.page_closed_to_us(page, &refusal, cx)
+                    }
                     Err(refusal) => cx.log_refused("the page", &refusal),
                 },
             );
@@ -617,15 +623,50 @@ impl Pages {
         }
     }
 
-    fn page_moved(&mut self, page: PageId, seq: u64, cx: &mut Context<Self>) {
-        for key in self.held_keys() {
-            let of_this_page = key.1 == page;
-            let Some(doc) = self.held(key).filter(|_| of_this_page) else {
-                continue;
-            };
-            if seq > doc.sync.seq {
-                self.read_on(key, cx);
+    pub(crate) fn hear_the_page_anew(&mut self, page: PageId, cx: &mut Context<Self>) {
+        self.page_rows.remove(&page);
+        self.stand_pages(cx);
+    }
+
+    fn page_told(&mut self, page: PageId, seq: Option<u64>, cx: &mut Context<Self>) {
+        for key in self.held_keys().into_iter().filter(|key| key.1 == page) {
+            match seq {
+                Some(seq) => self.page_moved(key, seq, cx),
+                None => self.page_lost(key, words::GONE, cx),
             }
+        }
+    }
+
+    fn page_closed_to_us(&mut self, page: PageId, refusal: &Error, cx: &mut Context<Self>) {
+        let ours = (self.me, page);
+        self.page_lost(ours, &design::sentence(refusal), cx);
+    }
+
+    fn page_moved(&mut self, key: Key, seq: u64, cx: &mut Context<Self>) {
+        let Some(doc) = self.held(key) else { return };
+        let (is_behind, is_stale) = (seq > doc.sync.seq, doc.stale);
+        match (is_behind, is_stale) {
+            (false, _) => {}
+            (true, true) => self.read_again(key, cx),
+            (true, false) => self.read_on(key, cx),
+        }
+    }
+
+    fn page_lost(&mut self, key: Key, why: &str, cx: &mut Context<Self>) {
+        let tells_its_own_end = self.removals.contains_key(&key.1);
+        if tells_its_own_end {
+            return;
+        }
+        let is_open = self.is_open(key);
+        let Some(doc) = self.held(key) else { return };
+        cx.notify();
+        let is_unsent = doc.saving != Saving::Saved;
+        if is_unsent {
+            doc.refused(why.to_owned());
+        }
+        match is_open {
+            true => self.note = Some(why.to_owned()),
+            false => self.say_refused(key),
         }
     }
 }

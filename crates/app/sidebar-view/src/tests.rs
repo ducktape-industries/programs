@@ -22,6 +22,7 @@ use attribution::Filed;
 use hierarchy::{Hierarchy, Parent, Placed};
 use std::rc::Rc;
 
+mod apart;
 mod by_hand;
 mod devices;
 mod groups;
@@ -187,7 +188,7 @@ fn filer_here() -> SlotWindows {
 fn a_write_carries_only_what_moved_and_a_new_row_is_only_offered_its_place() {
     use files_sealed::settings::Write;
     let fields = |rows: &Rows, writes: &Writes| {
-        let edits = crate::desk::edits(&rows.open, writes);
+        let edits = crate::sharing::edits(&rows.open, writes);
         let fields = edits.iter().flat_map(|(write, items)| {
             let named = items.iter().map(|(key, _)| key.split('/').nth(1).unwrap());
             named.map(|field| (*write, field.to_owned()))
@@ -970,7 +971,7 @@ fn an_open_row_dragged_onto_another_of_its_section_takes_its_place() {
     cx.simulate_mouse_up(&format!("row-{}", keys[2]), release(at(2)));
     cx.run_until_parked();
     let shown = view.read(|sidebar| {
-        (sidebar.rows.shown().into_iter())
+        (sidebar.desk.rows.shown().into_iter())
             .map(|(_, item)| item.item.clone())
             .collect::<Vec<_>>()
     });
@@ -998,7 +999,7 @@ fn a_tidys_groups_draw_under_their_names_on_every_device_and_a_row_dragged_into_
     .unwrap();
     let sent = vec![key("a"), key("b"), key("c")];
     cx.update(&view, |sidebar, _, cx| {
-        let writes = sidebar.rows.tidied(&sent, &tidy);
+        let writes = sidebar.desk.rows.tidied(&sent, &tidy);
         sidebar.write(writes, cx);
         cx.notify();
     });
@@ -1019,7 +1020,7 @@ fn a_tidys_groups_draw_under_their_names_on_every_device_and_a_row_dragged_into_
     );
     let shown = |view: &view::Entity<Sidebar>| {
         view.read(|sidebar| {
-            (sidebar.rows.shown().into_iter())
+            (sidebar.desk.rows.shown().into_iter())
                 .map(|(_, item)| item.item.clone())
                 .collect::<Vec<_>>()
         })
@@ -2046,7 +2047,7 @@ fn resources_unfolds_a_programs_list_flat_and_left_folds_it() {
         cx.find("folder-chat/jobs").is_none(),
         "Resources draws no folders"
     );
-    let fits = view.read(|sidebar| sidebar.fits);
+    let fits = cx.update(&view, |_, _, cx| crate::fits(cx));
     assert!(
         cx.find(&format!("more-list-chat-{fits}")).is_some(),
         "the list ends in its own mark where more follows"
@@ -2977,7 +2978,7 @@ fn the_plus_menu_names_a_new_folder_at_the_top() {
     cx.simulate_click("sidebar-menu/folder");
     cx.run_until_parked();
     assert!(
-        view.read(|sidebar| sidebar.naming.is_some()),
+        view.read(|sidebar| sidebar.over.naming().is_some()),
         "a new folder is named at once"
     );
     assert!(
@@ -3586,7 +3587,7 @@ fn a_workspace_line_opens_for_a_look_and_a_double_click_puts_it_on_desk() {
     });
     cx.run_until_parked();
     assert!(
-        view.read(|sidebar| sidebar.rows.open.is_empty()),
+        view.read(|sidebar| sidebar.desk.rows.open.is_empty()),
         "the look leaves Desk alone"
     );
     openings.send(opened(0, "chat", "notes", "#notes"));
@@ -3594,13 +3595,13 @@ fn a_workspace_line_opens_for_a_look_and_a_double_click_puts_it_on_desk() {
     let notes = open_key("chat", "notes");
     let held = notes.clone();
     assert!(
-        view.read(move |sidebar| sidebar.rows.open.contains_key(&held)),
+        view.read(move |sidebar| sidebar.desk.rows.open.contains_key(&held)),
         "an opening from anywhere else adds its row as before"
     );
     cx.simulate_clicks("filed-chat/general", 2);
     cx.run_until_parked();
     let general = open_key("chat", "general");
-    let shown = view.read(|sidebar| (sidebar.rows.open.keys().cloned()).collect::<Vec<_>>());
+    let shown = view.read(|sidebar| (sidebar.desk.rows.open.keys().cloned()).collect::<Vec<_>>());
     assert_eq!(
         shown,
         [general, notes],
@@ -3640,7 +3641,7 @@ fn an_item_lines_menu_offers_desk_and_star_and_nothing_its_program_keeps() {
     cx.run_until_parked();
     let notes = open_key("chat", "notes");
     let held = notes.clone();
-    assert!(view.read(move |sidebar| sidebar.rows.open.contains_key(&held)));
+    assert!(view.read(move |sidebar| sidebar.desk.rows.open.contains_key(&held)));
     right_press(&mut cx, "filed-chat/notes");
     assert!(
         cx.find("sidebar-menu/desk").is_none(),
@@ -3648,7 +3649,7 @@ fn an_item_lines_menu_offers_desk_and_star_and_nothing_its_program_keeps() {
     );
     cx.simulate_click("sidebar-menu/star");
     cx.run_until_parked();
-    assert!(view.read(|sidebar| sidebar.rows.is_starred("chat", "notes")));
+    assert!(view.read(|sidebar| sidebar.desk.rows.is_starred("chat", "notes")));
 }
 
 #[test]
@@ -3659,9 +3660,9 @@ fn the_menu_key_opens_the_menu_of_the_picked_line() {
     cx.simulate_focus("sidebar-list");
     cx.simulate_key_down("sidebar-list", "menu");
     cx.run_until_parked();
-    let target = view.read(|sidebar| (sidebar.menu.as_ref()).map(|menu| menu.target.clone()));
+    let target = view.read(|sidebar| sidebar.over.menu().map(|menu| menu.target.clone()));
     assert!(
-        matches!(&target, Some(crate::Target::Item(item)) if item.item == "notes"),
+        matches!(&target, Some(crate::menu::Target::Item(item)) if item.item == "notes"),
         "{target:?}"
     );
 }
@@ -3902,7 +3903,7 @@ fn rows_read_from_the_store_after_their_program_answered_fold_as_they_load() {
 fn shared_row(cx: &TestAppContext, key: &str) -> Option<OpenItem> {
     use files_sealed::settings::{Declared, Values};
     let values = cx.host().kept::<Values>("files-settings/values")?;
-    let declared = Declared::new(crate::desk::fields()).unwrap();
+    let declared = Declared::new(crate::sharing::fields()).unwrap();
     let id = key.strip_prefix(crate::model::OPEN).unwrap_or(key);
     let field = |prefix: &str| values.value(&declared, &format!("{prefix}{id}"));
     let row: Vec<String> = view::methods::decode(&field("desk/row/")?).ok()?;
@@ -3991,7 +3992,7 @@ fn a_fold_kept_for_a_folder_gone_since_reads_nothing() {
     let mut again = on_the_same_device(&first, &now);
     let view = again.open::<Sidebar>();
     again.run_until_parked();
-    let read = |holder: Holder| view.read(|sidebar| sidebar.levels.contains_key(&holder));
+    let read = |holder: Holder| view.read(|sidebar| sidebar.workspace.levels.contains_key(&holder));
     assert!(read(Holder::Folder(1)), "the folder still there unfolds");
     assert!(
         !read(Holder::Folder(9)),
@@ -4452,7 +4453,7 @@ fn a_rename_read_from_the_programs_role_leaves_one_row_per_item_even_when_it_lan
     });
     let view = cx.open::<Sidebar>();
     cx.run_until_parked();
-    let keys = || view.read(|sidebar| sidebar.rows.open.keys().cloned().collect::<Vec<_>>());
+    let keys = || view.read(|sidebar| sidebar.desk.rows.open.keys().cloned().collect::<Vec<_>>());
     openings.send(opened(0, "chat", "general", "#general"));
     cx.run_until_parked();
     assert_eq!(keys(), [open_key("chat", "general")]);
@@ -4526,11 +4527,8 @@ fn the_plus_menu_names_a_new_personal_workspace_at_the_top() {
     cx.simulate_click("sidebar-menu/personal");
     cx.run_until_parked();
     assert_eq!(
-        view.read(|sidebar| sidebar
-            .naming
-            .as_ref()
-            .map(|writing| writing.naming.clone())),
-        Some(crate::Naming::NewKept),
+        view.read(|sidebar| (sidebar.over.naming()).map(|writing| writing.naming.clone())),
+        Some(crate::menu::Naming::NewKept),
         "a Personal Workspace is named at once, at the top"
     );
     assert!(cx.find("folder-naming").is_some());
@@ -4697,7 +4695,7 @@ fn a_run_acts_on_the_row_its_act_names_and_answers_once_it_is_done() {
         values: Vec::new(),
     });
     cx.run_until_parked();
-    assert!(view.read(|sidebar| sidebar.rows.is_starred("programs", "b")));
+    assert!(view.read(|sidebar| sidebar.desk.rows.is_starred("programs", "b")));
     assert_eq!(
         answered(&cx),
         [ActRan {
@@ -4718,7 +4716,7 @@ fn a_run_acts_on_the_row_its_act_names_and_answers_once_it_is_done() {
     });
     cx.run_until_parked();
     let roster = open_key("programs", "a");
-    assert!(view.read(move |sidebar| !sidebar.rows.open.contains_key(&roster)));
+    assert!(view.read(move |sidebar| !sidebar.desk.rows.open.contains_key(&roster)));
     let outcomes: Vec<(u64, ActOutcome)> = (answered(&cx).into_iter())
         .map(|ran| (ran.run, ran.outcome))
         .collect();
@@ -4745,7 +4743,7 @@ fn a_run_acts_on_the_row_its_act_names_and_answers_once_it_is_done() {
         matches!(last, Some((4, ActOutcome::Refused(_)))),
         "an act that asks for nothing takes no value: {last:?}"
     );
-    assert!(view.read(|sidebar| !sidebar.rows.open.is_empty()));
+    assert!(view.read(|sidebar| !sidebar.desk.rows.open.is_empty()));
 }
 
 #[test]
@@ -4774,7 +4772,7 @@ fn a_run_while_this_devices_store_is_unread_writes_nothing_closes_nothing_and_is
         mut cx, view, runs, ..
     } = desk_of_two();
     let remove = act_key(&cx, "Roster", "Remove");
-    cx.update(&view, |sidebar, _, _| sidebar.loaded = false);
+    cx.update(&view, |sidebar, _, _| sidebar.desk.loaded = false);
     runs.send(ActRun {
         run: 1,
         key: remove,
@@ -4782,7 +4780,7 @@ fn a_run_while_this_devices_store_is_unread_writes_nothing_closes_nothing_and_is
     });
     cx.run_until_parked();
     let roster = open_key("programs", "a");
-    assert!(view.read(move |sidebar| sidebar.rows.open.contains_key(&roster)));
+    assert!(view.read(move |sidebar| sidebar.desk.rows.open.contains_key(&roster)));
     assert!(cx.host().requests::<CloseSlotItem>().is_empty());
     let last = answered(&cx).pop().map(|ran| (ran.run, ran.outcome));
     assert!(
@@ -5338,7 +5336,7 @@ fn a_place_the_reader_takes_part_in_lights_as_its_answer_moves_and_one_read_asks
             .collect()
     };
     assert_eq!(asked(&cx), [20, 5]);
-    let lit = |room: &str| view.read(|sidebar| sidebar.rows.is_unread("chat", room));
+    let lit = |room: &str| view.read(|sidebar| sidebar.desk.rows.is_unread("chat", room));
     assert!(!lit("room-3"));
 
     unread.borrow_mut().insert("room-3".into());
@@ -5388,7 +5386,7 @@ fn long_folder(stands: bool) -> LongFolder {
     }
     let view = cx.open::<Sidebar>();
     cx.run_until_parked();
-    let fits = view.read(|sidebar| sidebar.fits);
+    let fits = cx.update(&view, |_, _, cx| crate::fits(cx));
     for at in 0..3 * fits {
         let room = filed(&format!("chat/room-{at}"), Parent::Folder(1));
         tree.put(Parent::Folder(1), room);
@@ -5544,7 +5542,7 @@ fn desk_draws_its_next_rows_as_it_is_scrolled_to_until_it_ends() {
         ..view::methods::Session::default()
     });
     cx.run_until_parked();
-    let fits = view.read(|sidebar| sidebar.fits);
+    let fits = cx.update(&view, |_, _, cx| crate::fits(cx));
     let of = 2 * fits + 1;
     for at in 0..of {
         openings.send(opened(0, "programs", &format!("item-{at}"), "Roster"));
@@ -5594,7 +5592,7 @@ fn a_programs_list_follows_its_next_page_as_it_is_scrolled_to_and_a_failed_one_b
     cx.run_until_parked();
     levels.send(chat_top());
     cx.run_until_parked();
-    let fits = view.read(|sidebar| sidebar.fits);
+    let fits = cx.update(&view, |_, _, cx| crate::fits(cx));
     let limits = |cx: &TestAppContext| -> Vec<u32> {
         (cx.host().requests::<SlotFolderList>().into_iter())
             .map(|ask| ask.limit)

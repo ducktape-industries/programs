@@ -1,18 +1,51 @@
-//! This node's Storage and Network: read as the view opens and at every head, paged on their own
-//! cursors, growth kept to this session's observations, and the paths shown on the members' rows.
+//! This node's Storage and Network, each paged on its own cursor, growth kept to this session's
+//! observations, and every member's path and payload, whatever page the table shows.
 use super::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use view::methods::{storage, traffic};
 
-fn lane() -> traffic::HaloKey {
+fn lane(name: &str, peer: &[u8]) -> traffic::HaloKey {
     traffic::HaloKey {
-        lane: "blocks".into(),
-        peer: OTHER.to_vec(),
+        lane: name.into(),
+        peer: peer.to_vec(),
     }
 }
 
-fn traffic_page(ask: traffic::Ask) -> Result<traffic::Page, Error> {
+fn received(key: traffic::HaloKey, bytes_received: u64) -> traffic::HaloRow {
+    traffic::HaloRow {
+        key,
+        counts: traffic::HaloCounts {
+            bytes_received,
+            open_failures: 2,
+            ..Default::default()
+        },
+    }
+}
+
+fn reached(key: &[u8], signed: u64, paths: Vec<traffic::PeerPath>) -> traffic::PeerObservation {
+    traffic::PeerObservation {
+        status: Peer {
+            key: key.to_vec(),
+            signed: Some(signed),
+        },
+        local: false,
+        paths: Some(paths),
+    }
+}
+
+pub(super) fn traffic_page(ask: traffic::Ask) -> Result<traffic::Page, Error> {
+    let (row, next) = match ask.halo_after {
+        None => {
+            let blocks = lane("blocks", &OTHER);
+            (received(blocks.clone(), 2048), Some(blocks))
+        }
+        Some(_) => (received(lane("files", &OTHER), 1024), None),
+    };
+    let peers = vec![
+        reached(&OTHER, 4100, vec![traffic::PeerPath::Direct]),
+        reached(&UNLISTED, 4199, Vec::new()),
+    ];
     Ok(traffic::Page {
         node_key: THIS.to_vec(),
         observed_at_ms: 4_200_000,
@@ -21,39 +54,15 @@ fn traffic_page(ask: traffic::Ask) -> Result<traffic::Page, Error> {
         tip_height: 4200,
         halo: traffic::HaloPage {
             total: traffic::HaloCounts {
-                bytes_received: 2048,
+                bytes_received: 3072,
                 ..Default::default()
             },
-            rows: vec![traffic::HaloRow {
-                key: lane(),
-                counts: traffic::HaloCounts {
-                    bytes_received: 2048,
-                    open_failures: 2,
-                    ..Default::default()
-                },
-            }],
-            next: ask.halo_after.is_none().then(lane),
+            rows: vec![row],
+            next,
         },
         peers: traffic::PeerPage {
             total: 2,
-            rows: vec![
-                traffic::PeerObservation {
-                    status: Peer {
-                        key: OTHER.to_vec(),
-                        signed: Some(4100),
-                    },
-                    local: false,
-                    paths: Some(vec![traffic::PeerPath::Direct]),
-                },
-                traffic::PeerObservation {
-                    status: Peer {
-                        key: UNLISTED.to_vec(),
-                        signed: Some(4199),
-                    },
-                    local: false,
-                    paths: Some(vec![]),
-                },
-            ],
+            rows: peers,
             next: None,
         },
         blobs: traffic::BlobTransfers {
@@ -74,6 +83,35 @@ fn traffic_page(ask: traffic::Ask) -> Result<traffic::Page, Error> {
             next: None,
         },
     })
+}
+
+type Key = Vec<u8>;
+
+fn paged(keys: &[Key], after: Option<Key>, limit: u32) -> (Vec<Key>, Option<Key>) {
+    let left = keys
+        .iter()
+        .filter(|key| after.as_ref().is_none_or(|after| *key > after));
+    let left: Vec<Key> = left.cloned().collect();
+    let rows: Vec<Key> = left.iter().take(limit as usize).cloned().collect();
+    let is_cut = limit > 0 && rows.len() < left.len();
+    let next = rows.last().filter(|_| is_cut).cloned();
+    (rows, next)
+}
+
+fn a_page_of_peers_before_the_other_member(ask: traffic::Ask) -> Result<traffic::Page, Error> {
+    let before = (1..=crate::traffic::ROWS).map(|index| vec![0, index as u8]);
+    let keys: Vec<Key> = before.chain([OTHER.to_vec()]).collect();
+    let lanes_after = ask.halo_after.clone().map(|after| after.peer);
+    let (lanes, lanes_next) = paged(&keys, lanes_after, ask.halo_limit);
+    let (peers, peers_next) = paged(&keys, ask.peer_after.clone(), ask.peer_limit);
+    let mut page = traffic_page(ask)?;
+    let row = |peer: &Key| received(lane("blocks", peer), 2048);
+    page.halo.rows = lanes.iter().map(row).collect();
+    page.halo.next = lanes_next.map(|peer| lane("blocks", &peer));
+    let peer = |key: &Key| reached(key, 4100, vec![traffic::PeerPath::Direct]);
+    page.peers.rows = peers.iter().map(peer).collect();
+    page.peers.next = peers_next;
+    Ok(page)
 }
 
 const GIB: u64 = 1 << 30;
@@ -128,9 +166,16 @@ fn serve_storage(cx: &TestAppContext, refused_counts: u64) {
 }
 
 fn opened(refused_counts: u64) -> (TestAppContext, StreamSender<ChainHeads>) {
+    opened_over(refused_counts, traffic_page)
+}
+
+fn opened_over(
+    refused_counts: u64,
+    traffic: fn(traffic::Ask) -> Result<traffic::Page, Error>,
+) -> (TestAppContext, StreamSender<ChainHeads>) {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    cx.host().handle::<ChainTraffic>(traffic_page);
+    cx.host().handle::<ChainTraffic>(traffic);
     serve_storage(&cx, refused_counts);
     let heads = cx.host().stream::<ChainHeads>();
     respond(&mut cx);
@@ -146,26 +191,37 @@ fn counted() -> storage::StorageAsk {
     }
 }
 
+fn asked_by_the_table(cx: &TestAppContext) -> Vec<traffic::Ask> {
+    let mut asked = cx.host().requests::<ChainTraffic>();
+    asked.retain(|ask| ask.halo_limit == crate::traffic::ROWS);
+    asked
+}
+
+fn table(after: Option<traffic::HaloKey>) -> traffic::Ask {
+    traffic::Ask {
+        halo_after: after,
+        halo_limit: crate::traffic::ROWS,
+        peer_limit: crate::traffic::ROWS,
+        ..traffic::Ask::default()
+    }
+}
+
 #[test]
-fn traffic_is_read_at_open_and_each_head_and_shows_connection_apart_from_signed_height() {
+fn the_table_is_read_at_open_and_while_its_pane_stands_and_shows_a_path_apart_from_a_vote() {
     let (mut cx, heads) = opened(0);
-    assert_eq!(
-        cx.host().requests::<ChainTraffic>(),
-        vec![traffic::Ask {
-            halo_limit: crate::traffic::ROWS,
-            peer_limit: crate::traffic::ROWS,
-            ..traffic::Ask::default()
-        }]
-    );
-    assert!(texts_of(&cx, "nodes-row-1")[2].ends_with("· direct"));
+    assert_eq!(asked_by_the_table(&cx), [table(None)]);
+    heads.send(head());
+    cx.run_until_parked();
+    assert_eq!(asked_by_the_table(&cx).len(), 1, "its pane is not open");
     click(&mut cx, "nodes-row-0");
+    assert_eq!(asked_by_the_table(&cx).len(), 2);
     assert_eq!(
         texts_of(&cx, "nodes-traffic-row-0"),
-        ["9c1e", "direct", "4,100", "—", "—"]
+        ["9c1e", "direct", "4,100", "0 B", "3.0 KiB"]
     );
     assert_eq!(
         texts_of(&cx, "nodes-traffic-row-1"),
-        ["5f0a", "not connected", "4,199", "—", "—"]
+        ["5f0a", "not connected", "4,199", "0 B", "0 B"]
     );
     click(&mut cx, "nodes-traffic-lanes-tab");
     assert!(shows(&cx, "fetching 0 started, 3 failed"));
@@ -174,11 +230,11 @@ fn traffic_is_read_at_open_and_each_head_and_shows_connection_apart_from_signed_
     assert_eq!(texts_of(&cx, "nodes-traffic-row-0")[0], "blocks");
     heads.send(head());
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<ChainTraffic>().len(), 2);
+    assert_eq!(asked_by_the_table(&cx).len(), 3);
     click(&mut cx, "nodes-traffic-next");
-    let asked = cx.host().requests::<ChainTraffic>();
-    assert_eq!(asked.last().unwrap().halo_after, Some(lane()));
-    assert_eq!(asked.last().unwrap().peer_after, None);
+    let after = Some(lane("blocks", &OTHER));
+    assert_eq!(asked_by_the_table(&cx).last(), Some(&table(after)));
+    assert_eq!(texts_of(&cx, "nodes-traffic-row-0")[0], "files");
     assert!(
         cx.find("nodes-row-0").is_some(),
         "the members stay beside it"
@@ -186,23 +242,26 @@ fn traffic_is_read_at_open_and_each_head_and_shows_connection_apart_from_signed_
 }
 
 #[test]
-fn a_peer_reads_its_payload_once_every_lane_is_read() {
+fn a_members_payload_is_summed_over_every_page_of_lanes_whichever_the_table_shows() {
     let (mut cx, _) = opened(0);
     click(&mut cx, "nodes-row-1");
-    assert_eq!(
-        texts_of(&cx, "nodes-peer-in")[1],
-        "—",
-        "a lane page is still unread"
-    );
+    assert_eq!(texts_of(&cx, "nodes-peer-in")[1], "3.0 KiB");
     click(&mut cx, "nodes-row-0");
     click(&mut cx, "nodes-traffic-lanes-tab");
     click(&mut cx, "nodes-traffic-next");
     click(&mut cx, "nodes-row-1");
-    assert_eq!(
-        texts_of(&cx, "nodes-peer-in")[1],
-        "—",
-        "the second page alone is not every lane"
-    );
+    assert_eq!(texts_of(&cx, "nodes-peer-in")[1], "3.0 KiB");
+}
+
+#[test]
+fn a_member_off_the_tables_page_keeps_its_path_and_its_payload() {
+    let (mut cx, _) = opened_over(0, a_page_of_peers_before_the_other_member);
+    assert!(texts_of(&cx, "nodes-row-1")[2].ends_with("· direct"));
+    click(&mut cx, "nodes-row-0");
+    assert_eq!(texts_of(&cx, "nodes-traffic-row-0")[0], "0001");
+    click(&mut cx, "nodes-row-1");
+    assert_eq!(texts_of(&cx, "nodes-peer-path")[1], "direct");
+    assert_eq!(texts_of(&cx, "nodes-peer-in")[1], "2.0 KiB");
 }
 
 #[test]

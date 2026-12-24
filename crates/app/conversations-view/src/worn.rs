@@ -16,8 +16,8 @@ pub(crate) fn worn(
 ) -> Worn {
     let stirs = stirs(chat, pane, message, cx);
     match message.from.account() {
-        Some(author) => chat.faces().stirring(author, stirs, cx),
-        None => chat.faces().by(&message.from, cx).into(),
+        Some(author) => chat.faces().stirring(author, stirs),
+        None => chat.faces().by(&message.from).into(),
     }
 }
 
@@ -26,7 +26,7 @@ fn stirs(chat: &Conversation, pane: Pane, message: &ChatMessage, cx: &App) -> Op
     let agent = message.from.account().filter(|_| speaks_for_its_agent)?;
     let at_work = at_work(chat, agent)?;
     let shown = (at_work, message.id.clone());
-    let moved = chat.stirred.row((pane, agent), shown, cx);
+    let moved = chat.drawn(pane).borrow().stirred.row(agent, shown, cx);
     let worked_on = moved.as_ref().map(|moved| {
         let (worked, on) = &moved.from;
         (*worked, *on == message.id)

@@ -14,3 +14,17 @@ Account also shows whom the reader blocks (identity's `Blocked`), and to an acco
 network (identity's `Operators`) how many reports nobody settled (conversations' `NewReports`)
 with the way to them. A person deletes their own account there: one `RevokeMany` names the agents
 they manage that still stand, then the person, and the dialog takes it only once their name is typed.
+
+What is typed, sent and refused is the seated account's (`view::Whose`): it waits while the session
+tells no account, and goes with another account or network. Each form holds its own write, so a write
+whose form is gone lands nowhere, and an op is offered again only once it is known not to have run
+(`Host::ended`).
+
+An edit sends what it changed and never the list it started from, so what changed elsewhere meanwhile
+stands: whom an agent answers by identity's `AnswerParty`, a picture by `SetAvatar`, a policy's name
+and people by ownership's `Amend`. `SetOwnership` and `Edit` go only where who may was picked anew:
+Only me, Anyone, or people in place of either. An open policy sheet holds what the reader added, took
+off and typed; the rest of it is drawn from the policy as it stands. A policy's save holds its sheet
+until it is answered, and the sheet waits in its section where the reader left it.
+
+Invites lists the device invites that still stand, read while the section is open.

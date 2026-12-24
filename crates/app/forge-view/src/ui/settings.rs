@@ -5,13 +5,13 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::select::Writer;
-use crate::state::{Menu, SettingsForm};
+use crate::state::Menu;
 use crate::ui::changes::people_picker;
 use crate::ui::components::{button, dropdown, id, ref_label};
 use crate::ui::{PAGE_X, pending, reading, scroller, staged};
 use crate::words;
 use crate::{Forge, Stage};
-use forge_contract::Reply;
+use forge_contract::{Reply, Settings};
 use view::design::Ladder;
 use view::faces::Wearer;
 
@@ -28,7 +28,7 @@ pub(crate) fn render(
         .px(PAGE_X + design::space::SM)
         .py(design::space::LG)
         .gap_0()
-        .child(pending(forge, "settings", theme));
+        .child(pending(forge, &forge.settings_scope(), theme));
     let reply = match staged(
         forge,
         &forge.repo_query(),
@@ -44,9 +44,7 @@ pub(crate) fn render(
     let Reply::Repo { repo, .. } = reply else {
         return column.into_any_element();
     };
-    let Some(form) = forge.repo_settings.clone() else {
-        return column.into_any_element();
-    };
+    let asked = forge.settings.over(&repo.repo.settings);
     let save = cx.listener(|forge, _: &ClickEvent, _, cx| forge.configure(cx));
     let rows = div()
         .id(id("forge-settings-rows"))
@@ -58,11 +56,11 @@ pub(crate) fn render(
             id("forge-settings-heads"),
             words::DEFAULT_HEAD,
             words::DEFAULT_HEAD_RULE,
-            heads(forge, &form, cx, theme),
+            heads(forge, &asked, cx, theme),
             ladder,
             theme,
         ))
-        .children(flags(forge, &form, cx, theme, ladder))
+        .children(flags(forge, &asked, cx, theme, ladder))
         .child(
             div().flex().justify_end().py(design::space::LG).child(
                 button(id("forge-settings-save"), "Save", ladder, theme, save)
@@ -71,18 +69,18 @@ pub(crate) fn render(
             ),
         )
         .child(group("forge-settings-access-title", "Access", theme))
-        .children(crate::policies::repo_row(forge, cx, ladder, theme))
-        .children(crate::policies::settings_row(forge, cx, ladder, theme))
+        .children(crate::policies::repo_row(forge, ladder, theme))
+        .children(crate::policies::settings_row(forge, ladder, theme))
         .child(access_row(
             "owner",
             forge.principal_name(&repo.repo.owner),
-            forge.faces().by(&repo.repo.owner, cx),
+            forge.faces().by(&repo.repo.owner),
             "Owner",
             None,
             theme,
         ))
         .children(writers(forge, cx, theme, ladder))
-        .child(grant_field(forge, &form, cx, theme, ladder));
+        .child(grant_field(forge, cx, theme, ladder));
     column.child(rows).into_any_element()
 }
 
@@ -100,11 +98,11 @@ fn group(key: &str, title: &str, theme: &Theme) -> Stateful<Div> {
         .child(title.to_owned())
 }
 
-fn heads(forge: &Forge, form: &SettingsForm, cx: &mut Context<Forge>, theme: &Theme) -> AnyElement {
+fn heads(forge: &Forge, asked: &Settings, cx: &mut Context<Forge>, theme: &Theme) -> AnyElement {
     dropdown(
         Menu::Head.key(),
-        ref_label(&form.head),
-        forge.menu == Some(Menu::Head),
+        ref_label(&asked.head),
+        forge.menu() == Some(Menu::Head),
         theme,
         cx.listener(|forge, event: &ClickEvent, window, cx| {
             forge.open_dropdown(Menu::Head, event, window, cx)
@@ -114,22 +112,16 @@ fn heads(forge: &Forge, form: &SettingsForm, cx: &mut Context<Forge>, theme: &Th
 
 fn flags(
     forge: &Forge,
-    form: &SettingsForm,
+    asked: &Settings,
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> [Stateful<Div>; 2] {
     let force = cx.listener(|forge, _: &ClickEvent, _, cx| {
-        if let Some(form) = &mut forge.repo_settings {
-            form.allow_force = !form.allow_force;
-        }
-        cx.notify();
+        forge.change_settings(|asked| asked.allow_force = !asked.allow_force, cx);
     });
     let delete = cx.listener(|forge, _: &ClickEvent, _, cx| {
-        if let Some(form) = &mut forge.repo_settings {
-            form.allow_delete = !form.allow_delete;
-        }
-        cx.notify();
+        forge.change_settings(|asked| asked.allow_delete = !asked.allow_delete, cx);
     });
     let configures = forge.may_configure();
     [
@@ -140,7 +132,7 @@ fn flags(
             design::switch(
                 id("forge-settings-force"),
                 words::ALLOW_FORCE_PUSHES,
-                form.allow_force,
+                asked.allow_force,
                 configures,
                 ladder,
                 theme,
@@ -156,7 +148,7 @@ fn flags(
             design::switch(
                 id("forge-settings-delete"),
                 words::ALLOW_REF_DELETION,
-                form.allow_delete,
+                asked.allow_delete,
                 configures,
                 ladder,
                 theme,
@@ -209,17 +201,16 @@ fn access_row(
 
 fn grant_field(
     forge: &Forge,
-    form: &SettingsForm,
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let grant = cx.listener(|forge, _: &ClickEvent, _, cx| forge.grant(cx));
-    let matches = match form.sought().is_some() {
+    let matches = match forge.settings.sought().is_some() {
         true => {
             let fill = |forge: &mut Forge, person: forge_contract::Principal| {
-                if let (Some(form), Some(number)) = (&mut forge.repo_settings, person.account()) {
-                    form.grant.reset(number.to_string());
+                if let Some(number) = person.account() {
+                    forge.settings.grant.reset(number.to_string());
                 }
             };
             people_picker(forge, "forge-grant-pick", &[], fill, cx, theme, ladder)
@@ -233,7 +224,7 @@ fn grant_field(
         .child(
             Input::new(
                 id("forge-settings-grant-input"),
-                &form.grant,
+                &forge.settings.grant,
                 words::GRANT_WRITE_ACCESS,
             )
             .h(design::size::CONTROL)
@@ -343,7 +334,7 @@ fn writer_rows(
             access_row(
                 &key.key(),
                 forge.writer_name(key),
-                forge.writer_face(key, cx),
+                forge.writer_face(key),
                 words::CAN_WRITE,
                 Some(action.into_any_element()),
                 theme,

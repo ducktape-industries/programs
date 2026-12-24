@@ -3,13 +3,15 @@
 //! method (`program.query`); conversation is chat's, through the method chat-view uses.
 //
 // Reads are a cache keyed by the query itself: `sync` asks what the current screen needs,
-// issues what is missing, and drops what the reader has navigated away from. `render` writes
-// only what the frame learns, the pane's width and the window's title last sent — what an event
-// changes lands in `actions`.
+// issues what is missing, and drops what the reader has navigated away from. An event changes the
+// state in `navigate` and `actions`; what follows from the state as a whole is brought up to it in
+// `settle_all`, before the draw; a draw only reads.
 //
 // - `state`: what the view holds; `select`: what the screens read out of it.
 // - `sync`: which reads the screen needs; `queries`: how one read is asked.
 // - `navigate`, `actions`, `review`, `tree`: what an event changes.
+// - `editor`: one entity a repository, with its open files and edits; `commit`, `resolve`: what it
+//   sends and looks up.
 // - `words`: every sentence both designs say; `markdown`: where a document's links go; `blob`:
 //   the open file's lines, text and blocks, read once for either design (the SDK's `markdown`
 //   crate parses and draws them); `labels`: the labels of the bare duck:// links a document
@@ -80,7 +82,9 @@ impl View for Forge {
 
     /// Every stream this view follows, on a first mount and after a
     /// snapshot. A refused item says so in the notice.
-    fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.touch = window.touch();
+        self.fences = fence_view::Fences::new(cx);
         cx.follow::<HostSession>((), |forge, item, cx| match item {
             Ok(session) => forge.session_changed(session, cx),
             Err(refusal) => {
@@ -118,36 +122,20 @@ impl View for Forge {
         view::unsent::Records::follow(cx);
         self.people = Found::who_answer();
         self.follow_accounts(cx);
+        self.follow_editors(cx);
+        self.follow_links(cx);
+        self.follow_code(cx);
         self.sync(cx);
+        cx.observe_self(Self::settle_all).detach();
     }
 }
 
 impl Render for Forge {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.layout.narrow = cx.measure(|size| size.width < state::NARROW_BELOW);
-        self.layout.rem = window.rem_size().into();
-        self.settle_title(cx);
-        self.settle_showing(cx);
-        self.settle_policies(cx);
-        self.settle_searches(cx);
-        self.settle_people(cx);
-        self.settle_labels(cx);
-        self.seat_edit();
-        self.settle_drafts(cx);
-        self.code_sources.sweep(cx);
-        if self.touch != window.touch() {
-            self.touch = window.touch();
-            self.sync(cx);
+        match window.touch() {
+            true => ui::phone::render(self, cx),
+            false => ui::render(self, cx).into_any_element(),
         }
-        let drawn = if self.touch {
-            ui::phone::render(self, cx)
-        } else {
-            ui::render(self, cx).into_any_element()
-        };
-        if self.drew_other_links() {
-            cx.notify();
-        }
-        drawn
     }
 }
 
@@ -156,18 +144,28 @@ pub(crate) fn id(text: impl Into<String>) -> ElementId {
 }
 
 impl Forge {
-    fn settle_title(&mut self, cx: &mut Context<Self>) {
-        let title = match (&self.nav.repo, self.nav.change) {
+    /// Brings what follows from the state up to it, once after what changed it and before the draw.
+    fn settle_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.touch != window.touch() {
+            self.touch = window.touch();
+            self.sync(cx);
+        }
+        self.settle_page(cx);
+        self.drop_answered_records();
+        self.settle_searches();
+        self.settle_people(cx);
+        cx.set_title(self.title());
+        self.settle_showing(cx);
+    }
+
+    fn title(&self) -> String {
+        match (&self.nav.repo, self.nav.change) {
             (None, _) => "Repositories".to_owned(),
             (Some(repo), None) => repo.clone(),
             (Some(repo), Some(n)) => match self.change() {
                 Some((change, ..)) => format!("{repo} · #{n} {}", change.title),
                 None => format!("{repo} · #{n}"),
             },
-        };
-        if self.title.as_deref() != Some(title.as_str()) {
-            cx.host().notify::<HostTitle>(title.clone());
-            self.title = Some(title);
         }
     }
 
@@ -180,10 +178,7 @@ impl Forge {
             let depth = self.nav.depth();
             self.visits.settle(depth, showing.clone().into_bytes(), cx);
         }
-        if self.showing.as_ref() != Some(&showing) {
-            cx.host().notify::<HostShowing>(showing.clone());
-            self.showing = Some(showing);
-        }
+        cx.set_showing(showing);
     }
 }
 

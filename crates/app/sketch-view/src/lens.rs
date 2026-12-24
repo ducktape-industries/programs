@@ -1,0 +1,78 @@
+//! What the paper shows of the board: where the paper lies in the window and how large it is, the
+//! camera over the drawing, and what the camera is to show once that size is known.
+use crate::scene::{Camera, Scene};
+use sketch_contract::Area;
+use view::design::spacing;
+use view::prelude::*;
+
+enum Fit {
+    Whole,
+    Area(Area),
+}
+
+/// Where the paper lies in the window, and how large it is.
+#[derive(Default, Clone, Copy, PartialEq)]
+pub struct Sheet {
+    origin: [f32; 2],
+    pub size: [f32; 2],
+}
+
+impl Sheet {
+    pub fn of(bounds: &Bounds<Pixels>) -> Self {
+        Self {
+            origin: [bounds.origin.x.into(), bounds.origin.y.into()],
+            size: [bounds.size.width.into(), bounds.size.height.into()],
+        }
+    }
+    pub fn is_sized(&self) -> bool {
+        self.size.iter().all(|side| *side > 0.)
+    }
+}
+
+#[derive(Default)]
+pub struct Lens {
+    pub camera: Camera,
+    pub sheet: Sheet,
+    waits: Option<Fit>,
+}
+
+impl Lens {
+    /// Shows `area`, or the whole drawing.
+    pub fn fit(&mut self, area: Option<Area>, scene: &Scene) {
+        self.waits = Some(area.map_or(Fit::Whole, Fit::Area));
+        self.settle(scene);
+    }
+    /// Takes where the paper lies now, and says whether its size is another.
+    pub fn placed(&mut self, sheet: Sheet, scene: &Scene) -> bool {
+        let is_another = self.sheet.size != sheet.size;
+        self.sheet = sheet;
+        self.settle(scene);
+        is_another
+    }
+    fn settle(&mut self, scene: &Scene) {
+        let is_sized = self.sheet.is_sized();
+        let Some(fit) = self.waits.take_if(|_| is_sized) else {
+            return;
+        };
+        let area = match fit {
+            Fit::Whole => scene.whole(),
+            Fit::Area(area) => Some(area),
+        };
+        self.camera = area
+            .map(|area| Camera::fit(area, self.sheet.size, spacing::XL as f32 * 2.))
+            .unwrap_or_default();
+    }
+    pub fn zoom(&mut self, factor: f32) {
+        self.camera
+            .zoom(self.sheet.size.map(|side| side / 2.), factor);
+    }
+    pub fn tolerance(&self) -> i32 {
+        (spacing::SM as f32 / self.camera.scale).ceil() as i32
+    }
+    pub fn local(&self, at: view::Point<Pixels>) -> [f32; 2] {
+        [
+            f32::from(at.x) - self.sheet.origin[0],
+            f32::from(at.y) - self.sheet.origin[1],
+        ]
+    }
+}

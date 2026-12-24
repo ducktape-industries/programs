@@ -37,15 +37,15 @@ impl Chat {
     }
 
     pub(crate) fn settle_unsaved(&mut self, cx: &mut Context<Self>) {
-        for text in TEXTS {
-            self.note_unsaved(text);
+        let moved = TEXTS.map(|text| self.note_unsaved(text));
+        if moved.contains(&true) {
+            cx.notify();
         }
-        Records::settle(self, cx);
     }
 
-    fn note_unsaved(&mut self, text: Text) {
+    fn note_unsaved(&mut self, text: Text) -> bool {
         let (Some(details), Some(_)) = (&self.details, self.room_info()) else {
-            return;
+            return false;
         };
         let field = text.draft(details);
         let (written, is_typed) = (field.text(), field.is_typed());
@@ -53,10 +53,15 @@ impl Chat {
         let is_saved = self.room_text(text) == Some(written.trim());
         let is_unsaved = !written.trim().is_empty() & !is_saved;
         let is_ours = is_typed | self.unsaved.texts.contains_key(&name);
-        match is_unsaved & is_ours {
-            true => self.unsaved.texts.insert(name, written),
-            false => self.unsaved.texts.remove(&name),
+        let written = (is_unsaved & is_ours).then_some(written);
+        if self.unsaved.texts.get(&name) == written.as_ref() {
+            return false;
+        }
+        match written {
+            Some(written) => self.unsaved.texts.insert(name, written),
+            None => self.unsaved.texts.remove(&name),
         };
+        true
     }
 
     fn show_unsaved(&mut self, text: Text) {

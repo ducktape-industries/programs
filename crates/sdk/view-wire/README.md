@@ -161,6 +161,17 @@ and a page a node serves to a browser pick by too: the same tag first, else the 
 the reader's order. A view a host never told, a host before this level, or a reader's languages the
 view does not offer: the view reads as it was written. A view before this level is never sent it.
 
+At wire level 100 the host tells a view whether it draws the view's pane, `Event::Drawn`: on every
+change, ahead of the tick's other events, and with the first tick of a view that opens in a pane the
+host does not draw. The host owns the fact. It says `false` only where nothing of the pane is painted,
+and it goes on ticking the view, sending it every answer and doing what it asks. An undrawn view sends
+its first tree, and its tree whole on `Resync`; its other frames carry no tree and no patch, and the
+first frame after `drawn: true` carries what moved meanwhile. A command to a part of the tree (a
+scroll, a selection) goes out with that frame; one that asks for the keys goes out at once, since the
+host judges it by who holds them now. The fact is not `host.visible`, which says whether a person has
+the view before them and is `false` for a pane painted in a window behind. A view never told is
+drawn, and a view before this level is never sent it and draws always.
+
 Wire level 85 carried `store.personal` and `store.scan`, which no published host answered;
 level 86 withdraws them. The host carries no preference of any view: a view that shares
 settings across its account's devices seals them into its program's personal Files folder

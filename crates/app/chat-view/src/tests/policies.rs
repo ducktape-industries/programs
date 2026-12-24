@@ -96,3 +96,98 @@ fn a_revoked_writer_on_a_rooms_policy_reads_as_revoked() {
         cx.texts()
     );
 }
+
+const REFUSED: &str = "That didn’t go through: not yours";
+
+fn refuse_what_waits(cx: &mut TestAppContext) {
+    let host = cx.host();
+    host.refuse::<Submit<Ownership>>("refused", "not yours");
+    host.answer_held::<Submit<Ownership>>();
+    cx.run_until_parked();
+}
+
+fn enter(cx: &mut TestAppContext, view: &Entity<Chat>, room: &str) {
+    cx.update(view, |chat, _, cx| chat.open(room.into(), cx));
+    cx.run_until_parked();
+    details(cx, view);
+}
+
+fn transferring(cx: &mut TestAppContext) {
+    for press in ["chat-room-policy", "chat-room-policy/transfer"] {
+        cx.simulate_click(press);
+        cx.run_until_parked();
+    }
+}
+
+#[test]
+fn a_relink_refused_after_the_reader_left_is_said_on_the_room_it_was_for() {
+    let (mut cx, view) = opened();
+    let team = a_policy(3, 7, "Team", Writers::Listed(vec![Party::Account(10)]));
+    let close = a_policy(4, 7, "Close", Writers::Owner);
+    owned(&cx, general(), 7, team.clone(), vec![team, close]);
+    details(&mut cx, &view);
+    cx.host().never::<Submit<Ownership>>();
+    for press in [
+        "chat-room-policy",
+        "chat-room-policy/relink",
+        "chat-room-policy/relink/4",
+    ] {
+        cx.simulate_click(press);
+        cx.run_until_parked();
+    }
+    enter(&mut cx, &view, "forge:web:3");
+    refuse_what_waits(&mut cx);
+    assert!(cx.find("chat-room-policy").is_some(), "{:?}", cx.texts());
+    assert!(!cx.has_text(REFUSED), "another room's refusal");
+    enter(&mut cx, &view, "general");
+    assert!(cx.has_text(REFUSED), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_transfer_refused_after_its_sheet_closed_is_said_on_the_row() {
+    let (mut cx, view) = opened();
+    let only = a_policy(4, 7, "Close", Writers::Owner);
+    owned(&cx, general(), 7, only.clone(), vec![only]);
+    details(&mut cx, &view);
+    transferring(&mut cx);
+    cx.simulate_input("chat-room-policy/transfer/person", "#10");
+    cx.host().never::<Submit<Ownership>>();
+    for press in [
+        "chat-room-policy/find/submit",
+        "chat-room-policy/transfer/submit",
+        "chat-room-policy/transfer/cancel",
+    ] {
+        cx.simulate_click(press);
+        cx.run_until_parked();
+    }
+    assert!(cx.find("chat-room-policy/sheet").is_none());
+    refuse_what_waits(&mut cx);
+    assert!(cx.has_text(REFUSED), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_person_looked_up_in_a_cancelled_transfer_fills_no_later_one() {
+    let (mut cx, view) = opened();
+    let only = a_policy(4, 7, "Close", Writers::Owner);
+    owned(&cx, general(), 7, only.clone(), vec![only]);
+    details(&mut cx, &view);
+    transferring(&mut cx);
+    cx.simulate_input("chat-room-policy/transfer/person", "#10");
+    cx.host().never::<Ask<identity::Identity>>();
+    for press in [
+        "chat-room-policy/find/submit",
+        "chat-room-policy/find/cancel",
+    ] {
+        cx.simulate_click(press);
+        cx.run_until_parked();
+    }
+    transferring(&mut cx);
+    knowing(&cx, roster());
+    cx.host().answer_held::<Ask<identity::Identity>>();
+    cx.run_until_parked();
+    assert!(
+        cx.find("chat-room-policy/transfer/person").is_some(),
+        "the new sheet still asks who: {:?}",
+        cx.texts()
+    );
+}

@@ -36,7 +36,16 @@ fn an_edit_raises_its_policys_revision_and_no_other() {
     let mine_before = revision(&chain, mine).unwrap();
     let other_before = revision(&chain, other).unwrap();
     edit(&chain, mine, Writers::Listed(vec![BOB]));
-    assert!(revision(&chain, mine).unwrap() > mine_before);
+    let mine_edited = revision(&chain, mine).unwrap();
+    assert!(mine_edited > mine_before);
+    let amend = Op::Amend {
+        policy: mine,
+        name: None,
+        add: Vec::new(),
+        remove: vec![BOB],
+    };
+    act(&chain, "ada", &amend).unwrap();
+    assert!(revision(&chain, mine).unwrap() > mine_edited);
     assert_eq!(revision(&chain, other), Some(other_before));
     assert_eq!(revision(&chain, 9999), None, "no such policy");
 }

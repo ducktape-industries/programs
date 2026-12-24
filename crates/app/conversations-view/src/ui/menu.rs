@@ -139,7 +139,6 @@ pub fn editing(
             .px_4()
             .py_1()
             .child(crate::ui::room::composer(
-                chat,
                 target,
                 words::EDIT_MESSAGE,
                 true,
@@ -379,15 +378,15 @@ fn act(
         Action::CopyQuote => chat.copy_quote(seq, cx),
         Action::Quote => chat.quote_message(pane, seq, window, cx),
         Action::Reply => chat.reply_in_thread(chat.in_thread(pane, seq), cx),
-        Action::React => chat.open_menu(pane, seq, rev, Mode::Reactions, from, window),
-        Action::Proof => chat.open_menu(pane, seq, rev, Mode::Proof, from, window),
+        Action::React => chat.open_menu(pane, seq, rev, Mode::Reactions, from, window, cx),
+        Action::Proof => chat.open_menu(pane, seq, rev, Mode::Proof, from, window, cx),
         Action::WhoCanEdit => chat.who_can_edit(pane, seq, cx),
         Action::Save => {
             chat.close_menu();
             chat.toggle_saved(seq, cx);
         }
-        Action::Edit => chat.open_menu(pane, seq, rev, Mode::Editing, from, window),
-        Action::Delete => chat.open_menu(pane, seq, rev, Mode::Delete, from, window),
+        Action::Edit => chat.open_menu(pane, seq, rev, Mode::Editing, from, window, cx),
+        Action::Delete => chat.open_menu(pane, seq, rev, Mode::Delete, from, window, cx),
         Action::Report => chat.report(pane, seq, window, cx),
         Action::Block => chat.block(pane, seq, window, cx),
         Action::CopyText => {

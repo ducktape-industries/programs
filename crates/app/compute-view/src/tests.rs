@@ -276,6 +276,106 @@ fn a_phone_goes_from_compute_to_a_node_to_a_run_and_every_page_fits() {
     fits(&cx);
 }
 
+type Nodes = &'static [(u8, &'static [u64])];
+
+fn stands(cx: &mut TestAppContext, nodes: Nodes, waiting: &'static [u64]) {
+    cx.host()
+        .handle::<Asked<compute::Compute>>(move |query| match query {
+            Query::Offers { .. } => {
+                let nodes = nodes.iter().map(|(at, _)| (vec![*at; 32], offered()));
+                Ok(Reply::Offers(page(nodes.collect(), false)))
+            }
+            Query::Handed { node, .. } => {
+                let runs = nodes.iter().find(|(at, _)| node == [*at; 32]);
+                let runs = runs.map_or(&[][..], |(_, runs)| *runs);
+                let runs = runs.iter().map(|id| handed(*id, 21)).collect();
+                Ok(Reply::Handed(page(runs, false)))
+            }
+            Query::Terms { .. } => Ok(Reply::Terms(compute::Terms {
+                labels: Vec::new(),
+                reserved: false,
+                callers: None,
+            })),
+            Query::Queued { .. } => {
+                let runs = waiting.iter().map(|id| queued(*id, 17)).collect();
+                Ok(Reply::Queued(page(runs, false)))
+            }
+            other => panic!("unexpected compute query: {other:?}"),
+        });
+    cx.host().stand::<compute::Compute>().moved();
+    cx.run_until_parked();
+}
+
+fn a_phone_on(nodes: Nodes, waiting: &'static [u64], presses: &[&str]) -> TestAppContext {
+    let mut cx = opened_with(false, true, true);
+    stands(&mut cx, nodes, waiting);
+    for pressed in presses {
+        cx.simulate_click(pressed);
+        cx.run_until_parked();
+    }
+    cx
+}
+
+#[test]
+fn a_run_that_ends_while_its_page_is_open_goes_back_to_the_page_it_was_opened_from() {
+    let nodes: Nodes = &[(1, &[41]), (2, &[])];
+    let mut queued = a_phone_on(nodes, &[42], &["run-42"]);
+    has(&queued, &["Run 42"]);
+    stands(&mut queued, nodes, &[]);
+    lacks(&queued, &["Run 42"]);
+    has(&queued, &["Offers"]);
+    assert_eq!(queued.back_handler(), None, "Compute has no page under it");
+
+    let mut running = a_phone_on(nodes, &[], &["offer-01010101", "run-41"]);
+    has(&running, &["Run 41"]);
+    stands(&mut running, &[(1, &[]), (2, &[])], &[]);
+    lacks(&running, &["Run 41", "Offers"]);
+    has(&running, &["This node runs nothing now."]);
+    running.simulate_back();
+    running.run_until_parked();
+    has(&running, &["Offers"]);
+    assert_eq!(running.back_handler(), None);
+}
+
+#[test]
+fn a_run_that_starts_while_its_page_is_open_stays_and_leads_back_where_it_was_opened() {
+    let mut cx = a_phone_on(&[(1, &[])], &[42], &["run-42"]);
+    has(&cx, &["Run 42", "Queued"]);
+    stands(&mut cx, &[(1, &[42])], &[]);
+    has(&cx, &["Run 42", "Running"]);
+    cx.simulate_back();
+    cx.run_until_parked();
+    has(&cx, &["Offers"]);
+}
+
+#[test]
+fn a_run_on_its_way_from_the_queue_to_a_node_is_shown_again_once_the_node_has_it() {
+    let mut cx = a_phone_on(&[(1, &[])], &[42], &["run-42"]);
+    stands(&mut cx, &[(1, &[])], &[]);
+    lacks(&cx, &["Run 42"]);
+    has(&cx, &["Offers"]);
+    stands(&mut cx, &[(1, &[42])], &[]);
+    has(&cx, &["Run 42", "Running"]);
+}
+
+#[test]
+fn the_page_of_a_node_that_offers_no_more_is_left_and_no_other_node_s_takes_its_place() {
+    let mut cx = a_phone_on(&[(1, &[]), (2, &[])], &[], &["offer-02020202"]);
+    lacks(&cx, &["Offers"]);
+    stands(&mut cx, &[(1, &[])], &[]);
+    has(&cx, &["Offers"]);
+    assert_eq!(cx.back_handler(), None);
+}
+
+#[test]
+fn an_answer_that_moves_no_word_of_the_board_draws_nothing() {
+    let nodes: Nodes = &[(1, &[41])];
+    let mut cx = a_phone_on(nodes, &[42], &[]);
+    let drawn = cx.renders();
+    stands(&mut cx, nodes, &[42]);
+    assert_eq!(cx.renders(), drawn);
+}
+
 #[test]
 fn the_offer_row_says_which_is_picked() {
     let cx = opened(false);

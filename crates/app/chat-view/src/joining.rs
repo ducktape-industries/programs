@@ -57,7 +57,7 @@ impl Chat {
 
     pub(crate) fn begin_browse(&mut self, cx: &mut Context<Self>) {
         self.browse.get_or_insert_default();
-        self.settle_member_counts(cx);
+        cx.notify();
     }
 
     pub(crate) fn browsed(&self) -> Vec<Browsed<'_>> {

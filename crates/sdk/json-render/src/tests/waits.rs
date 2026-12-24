@@ -28,7 +28,7 @@ impl View for Told {
 impl Render for Told {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<view::Theme>();
-        let surface = self.surfaces.get("told");
+        let surface = self.surfaces.get("told", cx);
         crate::render(
             &surface,
             "doc",

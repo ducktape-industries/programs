@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
 use crate::App;
+use crate::context::Render;
 
 /// What a list drew last, asked for its arrivals each time it is drawn.
 pub struct Arrivals<Id>(RefCell<Drawn<Id>>);
@@ -27,7 +28,7 @@ impl<Id> Default for Arrivals<Id> {
 
 impl<Id: Clone + Eq + Hash> Arrivals<Id> {
     pub fn turns(&self, rows: impl IntoIterator<Item = Id>, cx: &App) -> HashMap<Id, usize> {
-        self.turns_in(cx.renders(), usize::MAX, rows)
+        self.turns_in(cx.render_now(), usize::MAX, rows)
     }
 
     pub fn turns_of_first(
@@ -36,12 +37,12 @@ impl<Id: Clone + Eq + Hash> Arrivals<Id> {
         rows: impl IntoIterator<Item = Id>,
         cx: &App,
     ) -> HashMap<Id, usize> {
-        self.turns_in(cx.renders(), drawn, rows)
+        self.turns_in(cx.render_now(), drawn, rows)
     }
 
     fn turns_in(
         &self,
-        render: u64,
+        render: impl Into<Render>,
         first: usize,
         rows: impl IntoIterator<Item = Id>,
     ) -> HashMap<Id, usize> {
@@ -72,12 +73,13 @@ pub struct Stood(Option<u64>);
 
 impl Stood {
     pub fn until(&mut self, cx: &App) -> bool {
-        self.through(cx.renders())
+        self.through(cx.render_now())
     }
 
-    fn through(&mut self, render: u64) -> bool {
-        let last = self.0.replace(render);
-        last.is_some_and(|last| render - last <= 1)
+    fn through(&mut self, render: impl Into<Render>) -> bool {
+        let render = render.into();
+        let last = self.0.replace(render.at);
+        last.is_some_and(|last| render.follows(last))
     }
 }
 
@@ -147,10 +149,10 @@ mod tests {
     #[test]
     fn a_part_stood_only_where_the_last_render_drew_it() {
         let mut stood = Stood::default();
-        assert!(!stood.through(1), "no render came before the first");
-        assert!(stood.through(1), "asked twice");
-        assert!(stood.through(2));
-        assert!(!stood.through(4), "render 3 drew without it");
-        assert!(stood.through(5));
+        assert!(!stood.through(1u64), "no render came before the first");
+        assert!(stood.through(1u64), "asked twice");
+        assert!(stood.through(2u64));
+        assert!(!stood.through(4u64), "render 3 drew without it");
+        assert!(stood.through(5u64));
     }
 }

@@ -7,6 +7,7 @@ use crate::channel::{self, Update};
 use crate::pack::Stands;
 use crate::{core_row, following, old_page};
 
+pub const OFFERS_NOTHING: &str = "The node this app is connected to offers no apps.";
 pub const NOT_ALLOWED: &str = "Not allowed yet";
 pub const NOT_YOURS_TO_FETCH: &str =
     "Whoever this network tells of its updates has it brought here, or the validators' vote does.";
@@ -30,7 +31,8 @@ pub fn many(count: usize, one: &str, more: &str) -> String {
 
 pub fn when(on: On, block: u64) -> String {
     let pack = &on.shelf.pack;
-    match pack.is_ahead(block) {
+    let is_told = pack.is_ahead(block) && pack.unread.is_none();
+    match is_told {
         true => format!("around {}", pack.clock.at(block)),
         false => ONCE_READY.to_owned(),
     }
@@ -103,7 +105,7 @@ fn state_of_an_app(on: On, app: &str) -> (&'static str, Tone) {
     }
 }
 
-pub fn caption(on: On) -> String {
+pub fn caption(on: On) -> Option<String> {
     let shelf = on.shelf;
     let apps = shelf.apps();
     let running = apps.iter().filter(|app| shelf.runs(app)).count();
@@ -111,12 +113,14 @@ pub fn caption(on: On) -> String {
     let waits = apps.iter().filter(|app| !shelf.is_update(app));
     let waits = waits.filter(|app| on.view.lacks(app).is_some()).count();
     let grouped = |count: usize| design::grouped(count as u64);
+    let offers_apps = shelf.offers_apps();
     let said = [
-        Some(format!("{} running", grouped(running))),
-        Some(format!("{} to add", grouped(apps.len() - running))),
+        offers_apps.then(|| format!("{} running", grouped(running))),
+        offers_apps.then(|| format!("{} to add", grouped(apps.len() - running))),
         (updates > 0).then(|| many(updates, "update", "updates")),
         (waits > 0).then(|| format!("{} not allowed yet", grouped(waits))),
         (!shelf.pack.voices.is_empty()).then(|| "you hold a validator vote".to_owned()),
     ];
-    said.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    let said: Vec<String> = said.into_iter().flatten().collect();
+    (!said.is_empty()).then(|| said.join(" · "))
 }

@@ -22,15 +22,10 @@ fn act(does: &str, key: &str, target: &str, name: &str) -> Act {
 }
 
 impl Sidebar {
-    pub(crate) fn desk_ready(&self) -> bool {
-        let rows_read = self.shared.loaded();
-        rows_read & self.loaded
-    }
-
     pub(crate) fn offer_acts(&mut self, cx: &mut Context<Self>) {
         let mut acts = Vec::new();
         if self.desk_ready() {
-            for (key, row) in self.rows.shown() {
+            for (key, row) in self.desk.rows.shown() {
                 let title = row.shown_title();
                 let star = match row.favourite {
                     true => act(UNSTAR, key, &title, "Unstar"),
@@ -52,7 +47,7 @@ impl Sidebar {
         let Some((does, key)) = id.split_once('/') else {
             return running.refused(GONE.to_owned());
         };
-        let Some(row) = self.rows.open.get(key).cloned() else {
+        let Some(row) = self.desk.rows.open.get(key).cloned() else {
             return running.refused(GONE.to_owned());
         };
         let title = row.shown_title();

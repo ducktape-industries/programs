@@ -105,8 +105,8 @@ fn a_scope_with_no_default_inherits_the_next_wider_one() {
 
 #[test]
 fn an_item_says_whose_it_is_and_whether_its_policy_admits_the_reader() {
+    use crate::Standing;
     use crate::item::{BEFORE, about, facts};
-    use crate::{Editing, Item, Standing};
     let maya = Party::Account(7);
     let ada = Party::Account(9);
     let names = people();
@@ -148,22 +148,6 @@ fn an_item_says_whose_it_is_and_whether_its_policy_admits_the_reader() {
     };
     assert_eq!(about(&before, Some(&ada)), BEFORE);
     assert_eq!(facts(&before, Some(&ada)), [BEFORE]);
-    let item = Item {
-        program: "chat".into(),
-        key: vec![1],
-        label: "#general".into(),
-    };
-    let editing: Editing<()> = Editing {
-        item: Some(item.clone()),
-        standing: view::Loadable::Ready(standing(false)).into(),
-        ..Editing::default()
-    };
-    assert_eq!(editing.admits(&item), Some(true));
-    let other = Item {
-        key: vec![2],
-        ..item.clone()
-    };
-    assert_eq!(editing.admits(&other), None, "another item is not read");
 }
 
 #[test]

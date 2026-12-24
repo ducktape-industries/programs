@@ -216,10 +216,9 @@ impl Element for UniformList {
             None => (None, 0),
         };
         let scroll = self.scroll.as_ref().map(|handle| &handle.0);
-        lowering.opaque();
         let viewport = lowering.viewport().height;
         let row = crate::design::size::ROW.to_pixels(lowering.window.rem_size());
-        let (route, ranges) = lowering.app.inner.uniform_lists.route(
+        let (route, ranges, drawn) = lowering.app.inner.uniform_lists.route(
             &path,
             count,
             measure_index,
@@ -227,6 +226,14 @@ impl Element for UniformList {
             (viewport, row),
             scroll_request.as_ref(),
         );
+        let (drawn_at, handle) = (path.clone(), self.scroll.clone());
+        lowering.shows(move |app| {
+            let is_told_to_scroll =
+                (handle.as_ref()).is_some_and(|handle| handle.0.borrow().request.is_some());
+            let row = crate::design::size::ROW.to_pixels(app.rem.get());
+            let viewport = app.viewport.get().height;
+            !is_told_to_scroll && app.uniform_lists.stands(&drawn_at, (viewport, row), &drawn)
+        });
         let mut indices = Vec::new();
         let mut children = Vec::new();
         for range in ranges {
@@ -329,7 +336,7 @@ impl UniformLists {
         scroll: Option<&Rc<RefCell<UniformListScrollState>>>,
         (viewport, row): (Pixels, Pixels),
         request: Option<&wire::list::UniformListScrollRequest>,
-    ) -> (u32, Vec<Range<usize>>) {
+    ) -> (u32, Vec<Range<usize>>, Range<usize>) {
         let mut lists = self.lists.borrow_mut();
         let state = lists.entry(path.to_vec()).or_insert_with(|| {
             let route = self.next_route.get();
@@ -367,7 +374,27 @@ impl UniformLists {
         if !state.window.is_empty() {
             ranges.push(state.window.clone());
         }
-        (state.route, ranges)
+        (state.route, ranges, state.window.clone())
+    }
+
+    /// Whether the list at `path` would lower the rows it did, which holds it for this frame.
+    fn stands(
+        &self,
+        path: &[wire::ElementIdWire],
+        (viewport, row): (Pixels, Pixels),
+        drawn: &Range<usize>,
+    ) -> bool {
+        let mut lists = self.lists.borrow_mut();
+        let Some(list) = lists.get_mut(path) else {
+            return false;
+        };
+        let (_, shown) = list.shows(viewport, row);
+        let held = clamped(list.window.clone(), list.count);
+        let stands = list.window == *drawn && window(&held, shown, list.count) == *drawn;
+        if stands {
+            list.seen = self.frame.get();
+        }
+        stands
     }
 
     pub(crate) fn cover(&self, viewport: Pixels, row: Pixels) -> bool {

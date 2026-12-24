@@ -84,9 +84,10 @@ pub(crate) fn embedded_in(
     author: Option<&Principal>,
 ) -> Vec<String> {
     let names = chat.names();
-    let sites = |file: &Attachment| chat.holds_a_site(file);
+    let files = chat.files();
+    let sites = |file: &Attachment| files.holds_a_site(file);
     let chain = &chat.session.chain_id;
-    let shows = chat.shows.unwrap_or_default();
+    let shows = files.shows.unwrap_or_default();
     pieces(
         blocks,
         names,
@@ -96,7 +97,7 @@ pub(crate) fn embedded_in(
         &sites,
         chat.host_draws_embeds,
         shows,
-        chat.host_plays_videos,
+        files.host_plays_videos,
     )
     .into_iter()
     .filter_map(|(_, piece)| match piece {

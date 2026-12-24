@@ -93,8 +93,8 @@ impl Conversation {
     }
 
     pub(crate) fn linking_shown(&self) -> BTreeSet<String> {
-        let threads = self.room.iter().flat_map(|room| room.threads.keys());
-        let of_the_threads = threads.flat_map(|root| self.linking_thread(*root));
+        let threads = self.room.iter().flat_map(|room| room.threads.roots());
+        let of_the_threads = threads.flat_map(|root| self.linking_thread(root));
         let of_the_cards = self.linkings.cards.values().flatten();
         of_the_threads.chain(of_the_cards).cloned().collect()
     }
@@ -112,11 +112,10 @@ impl Conversation {
                 before: ends,
             })
         });
-        let shown = (self.shown(Pane::Timeline))
-            .filter(|row| row.seq != 0)
-            .map(root_of);
-        let elsewhere: BTreeSet<u64> = shown
-            .chain(room.threads.keys().copied())
+        let shown = self.shown(Pane::Timeline);
+        let of_the_shown = (shown.rows()).filter(|row| row.seq != 0).map(root_of);
+        let elsewhere: BTreeSet<u64> = of_the_shown
+            .chain(room.threads.roots())
             .filter(|root| !timeline.is_some_and(|timeline| timeline.holds(*root)))
             .collect();
         (timeline.into_iter())

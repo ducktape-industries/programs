@@ -24,7 +24,7 @@ use view::design::{fonts, space, text};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use crate::read::{Card, Roster};
+use crate::lately::Listed;
 use crate::words::{thinking_short, thinking_words};
 use crate::{Agents, Look, Screen, State};
 
@@ -37,13 +37,13 @@ struct Panes {
 }
 
 impl Panes {
-    fn of(view: &Agents) -> Self {
+    fn of(view: &Agents, cx: &App) -> Self {
         Self {
             beside_the_list: matches!(
                 view.active_screen(),
                 Screen::Stats | Screen::Work | Screen::Subject | Screen::Agent(_)
             ),
-            inset: space::BLOCK.to_pixels(px(view.rem)),
+            inset: space::BLOCK.to_pixels(cx.rem_size()),
         }
     }
 
@@ -61,12 +61,12 @@ impl Panes {
 }
 
 pub(crate) fn docked(view: &Agents, cx: &App) -> bool {
-    let panes = Panes::of(view);
+    let panes = Panes::of(view, cx);
     cx.measure(move |pane| panes.docked(pane))
 }
 
 pub(crate) fn side_fits(view: &Agents, width: Pixels, cx: &App) -> bool {
-    let panes = Panes::of(view);
+    let panes = Panes::of(view, cx);
     cx.measure(move |pane| panes.side(pane) >= width)
 }
 
@@ -109,15 +109,13 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
     let home = matches!(active, Screen::Stats | Screen::Work);
     let panes = docked || home;
     let screen = match active {
-        Screen::List | Screen::Stats => stats::body(view, cx, &theme, ladder),
-        Screen::Work => work::page(view, cx, &theme, ladder),
-        Screen::Subject => work::subject(view, cx, &theme, ladder),
+        Screen::List | Screen::Stats => stats::body(cx, &theme, ladder),
+        Screen::Work => work::page(cx, &theme, ladder),
+        Screen::Subject => work::subject(cx, &theme, ladder),
         Screen::Create => create::render(view, cx, &theme, ladder),
         Screen::Team => team::render(view, cx, &theme, ladder),
-        Screen::Agent(agent) | Screen::Part(agent, _) => {
-            agent::render(view, agent, cx, &theme, ladder)
-        }
-        Screen::Thread(id) | Screen::Usage(id) => thread::render(view, id, cx, &theme, ladder),
+        Screen::Agent(agent) | Screen::Part(agent, _) => agent::render(agent, cx, &theme, ladder),
+        Screen::Thread(id) | Screen::Usage(id) => thread::render(id, cx, &theme, ladder),
     };
     let tabbed = home && view.look == Look::Work;
     let screen = match tabbed {
@@ -132,7 +130,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
     };
     let screen = match panes {
         true => {
-            let list = list::render(view, cx, &theme, ladder);
+            let list = list::render(cx, &theme, ladder);
             split(list, screen, docked, &theme)
         }
         false => screen,
@@ -153,7 +151,8 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
                 .clone()
                 .map(|notice| panel("agents-notice", theme.warning_soft, &theme).child(notice)),
         )
-        .children(view.doing.clone().map(|doing| {
+        .children(view.acting.as_ref().map(|sent| {
+            let doing = sent.doing.clone();
             panel("agents-doing", theme.surface, &theme)
                 .child(
                     div()
@@ -166,7 +165,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
                 .child(caption("sent · waiting for the block", &theme))
         }))
         .child(screen)
-        .children(crate::policies::sheet(view, cx, ladder, &theme));
+        .children(crate::policies::sheet(view, ladder, &theme));
     agent::over(view, root.into_any_element(), cx, &theme, ladder)
 }
 
@@ -188,7 +187,7 @@ pub(crate) fn waiting<T>(
             .into_any_element(),
         ),
         Loadable::Failed(refusal) => {
-            let retry = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.refresh(cx));
+            let retry = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.read_again(cx));
             Some(
                 design::refused(name, design::sentence(refusal), ladder, theme, retry)
                     .into_any_element(),
@@ -229,33 +228,17 @@ pub(crate) fn caption(words: impl Into<SharedString>, theme: &Theme) -> Div {
         .child(words.into())
 }
 
-pub(crate) fn face_at_work(
-    view: &Agents,
-    (at, card): (usize, &Card),
+pub(crate) fn listed_face(
+    listed: &Listed,
     size: impl Into<view::design::Face>,
-    cx: &mut Context<Agents>,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let agent = card.setup.agent;
     let size = size.into();
-    let (rim, stirs) = view.at_work(card, at, cx);
-    let face = design::stirring(view.faces().stirring(agent, stirs, cx), size, theme);
-    let snores = stirs.and_then(design::Stirs::nods_off);
-    design::rimmed(format!("agent-{agent}-face"), face, size, rim, theme)
+    let face = design::stirring(listed.worn.clone(), size, theme);
+    let snores = listed.worn.stirs.and_then(design::Stirs::nods_off);
+    let id = format!("agent-{}-face", listed.agent);
+    design::rimmed(id, face, size, listed.rim, theme)
         .children(snores.map(|after_ms| design::snores(after_ms, size, theme)))
-}
-
-pub(crate) fn face_at_rest(
-    view: &Agents,
-    card: &Card,
-    size: impl Into<view::design::Face>,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-) -> Stateful<Div> {
-    let agent = card.setup.agent;
-    let size = size.into();
-    let face = design::face(view.faces().of(agent, cx), size, theme);
-    design::rimmed(format!("agent-{agent}-face"), face, size, None, theme)
 }
 
 pub(crate) fn fact(label: &'static str, value: impl Into<SharedString>, theme: &Theme) -> Div {
@@ -368,6 +351,21 @@ pub(crate) fn agent_gone(agent: u64, theme: &Theme, ladder: &Ladder) -> impl Int
     )
 }
 
+/// What stands in an agent's place until it is read, and the roster that says what it does.
+pub(crate) fn agent_to_come(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let read = view.detail();
+    if let Some(shown) = waiting("agent", &read.data, cx, theme, ladder) {
+        return Some(shown);
+    }
+    let roll = view.roll();
+    waiting("agent-roster", &roll.roster, cx, theme, ladder)
+}
+
 pub(crate) fn thread_gone(id: u64, theme: &Theme, ladder: &Ladder) -> impl IntoElement + use<> {
     design::empty_state(
         "thread-gone",
@@ -377,6 +375,24 @@ pub(crate) fn thread_gone(id: u64, theme: &Theme, ladder: &Ladder) -> impl IntoE
         ladder,
         theme,
     )
+}
+
+/// What stands in a conversation's place until it is read, or where harness holds none.
+pub(crate) fn thread_to_come(
+    view: &Agents,
+    id: u64,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let Some(talk) = view.talk() else {
+        return waiting("thread", &Loadable::<()>::Idle, cx, theme, ladder);
+    };
+    if let Some(shown) = waiting("thread", &talk.transcript, cx, theme, ladder) {
+        return Some(shown);
+    }
+    let is_gone = talk.shown().is_none();
+    is_gone.then(|| thread_gone(id, theme, ladder).into_any_element())
 }
 
 pub(crate) fn meter(
@@ -477,31 +493,6 @@ pub(crate) fn no_node(
 }
 
 pub(crate) const REVOKED: &str = "agents-revoked";
-
-pub(crate) struct Groups<'a> {
-    pub mine: Vec<&'a Card>,
-    pub others: Vec<&'a Card>,
-    pub revoked: Vec<&'a Card>,
-}
-
-pub(crate) fn agent_row_id(card: &Card) -> String {
-    format!("agent-{}", card.setup.agent)
-}
-
-pub(crate) fn groups(roster: &Roster, me: Option<u64>) -> Groups<'_> {
-    let (revoked, standing): (Vec<&Card>, Vec<&Card>) =
-        view::keyed(&roster.agents, |card| agent_row_id(card))
-            .map(|(_, card)| card)
-            .partition(|card| card.setup.standing == identity_contract::Standing::Revoked);
-    let (mine, others) = standing
-        .into_iter()
-        .partition(|card| Some(card.setup.manager) == me);
-    Groups {
-        mine,
-        others,
-        revoked,
-    }
-}
 
 pub(crate) fn opened(view: &Agents, key: &str, starts_open: bool) -> bool {
     starts_open != view.open.contains(key)
@@ -629,7 +620,6 @@ pub(crate) fn sessions_toggle(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let agent = detail.agent;
     let choices: [(ElementId, SharedString); 2] = [
         ("agent-sessions-open".into(), "Open".into()),
         ("agent-sessions-closed".into(), "Closed".into()),
@@ -641,25 +631,28 @@ pub(crate) fn sessions_toggle(
         theme,
         Some(usize::from(detail.closed)),
         choices,
-        cx.processor(move |view: &mut Agents, picked: usize, _, cx| {
-            view.show_sessions(agent, picked == 1, cx)
-        }),
+        cx.processor(|view: &mut Agents, picked: usize, _, cx| view.show_sessions(picked == 1, cx)),
     )
 }
 
+/// What stands under an agent's conversations: why they were not read again, and the way to more.
 pub(crate) fn sessions_more(
-    detail: &crate::read::Detail,
+    read: &crate::detail::Detailed,
     cx: &Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<impl IntoElement + use<>> {
-    if !detail.more {
-        return None;
-    }
-    let agent = detail.agent;
-    let more =
-        cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.read_more(agent, cx));
-    let button = design::button("agent-sessions-more", "More", ladder, theme, more)
-        .kind(design::Kind::Outline);
-    Some(div().py(space::SM).child(button))
+    let unread = read.data.refused().map(|refused| {
+        let retry = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.read_again(cx));
+        let why = design::sentence(refused);
+        design::refused("agent-sessions-unread", why, ladder, theme, retry)
+    });
+    let has_more = read.data.ready().is_some_and(|detail| detail.more);
+    let more = has_more.then(|| {
+        let more = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.read_more(cx));
+        let button = design::button("agent-sessions-more", "More", ladder, theme, more);
+        let button = button.kind(design::Kind::Outline);
+        div().py(space::SM).child(button)
+    });
+    (unread.is_some() || more.is_some()).then(|| div().children(unread).children(more))
 }

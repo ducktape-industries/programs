@@ -1,12 +1,14 @@
-//! What the account on screen did day by day, on the reader's own midnights: a year read once as
-//! its page opens, and the days it acts on now standing over it (activity's `Days`).
+//! What an account did day by day, on the reader's own midnights: a year read once as its page
+//! opens, and the days it acts on now standing over it (activity's `Days`).
 use std::collections::BTreeMap;
 
 use abi::open::Open;
 use activity_contract::Day;
 use view::prelude::*;
 
-use crate::{Explorer, Route, queries};
+use crate::account::OpenAccount;
+use crate::queries;
+use crate::tx::log_refused;
 
 pub(crate) const HOUR: u64 = 3_600_000;
 pub(crate) const DAY: u64 = 24 * HOUR;
@@ -17,7 +19,6 @@ const TODAY_AND_THE_DAY_IT_BEGAN_ON: u64 = 2;
 
 #[derive(Default)]
 pub(crate) struct Days {
-    account: Option<u64>,
     reading: Option<Task<()>>,
     newest: Reread<Vec<Day>>,
     told: BTreeMap<u64, [u32; 24]>,
@@ -28,9 +29,14 @@ pub(crate) struct Days {
 }
 
 impl Days {
-    pub(crate) fn of(&self, account: u64) -> Option<&Self> {
-        let is_drawn = self.account == Some(account) && self.is_whole && !self.frames.is_empty();
+    pub(crate) fn drawn(&self) -> Option<&Self> {
+        let is_drawn = self.is_whole && !self.frames.is_empty();
         is_drawn.then_some(self)
+    }
+
+    pub(crate) fn rest(&mut self) {
+        self.reading = None;
+        self.newest.rest();
     }
 
     pub(crate) fn on(&self, day: u64) -> u64 {
@@ -41,18 +47,15 @@ impl Days {
         self.frames.range(day..).map(|(_, frames)| frames).sum()
     }
 
-    pub(crate) fn keep_midnights(&mut self) {
+    pub(crate) fn keep_midnights(&mut self) -> bool {
         let midnight = design::local(DAY);
         if std::mem::replace(&mut self.midnight, midnight) == midnight {
-            return;
+            return false;
         }
         self.frames.clear();
         let told = std::mem::take(&mut self.told).into_iter();
         self.take(told.map(|(day, hours)| Day { day, hours }).collect());
-    }
-
-    fn is_unread(&self) -> bool {
-        !self.is_whole && self.reading.is_none()
+        true
     }
 
     fn joins(&self, newest: &[Day]) -> bool {
@@ -83,51 +86,41 @@ fn known(days: Vec<Open<Day>>) -> Vec<Day> {
     days.iter().filter_map(Open::read).collect()
 }
 
-impl Explorer {
+impl OpenAccount {
     pub(crate) fn read_days(&mut self, cx: &mut Context<Self>) {
-        let account = match self.pages.top() {
-            Route::Account(number) => Some(*number),
-            _ => None,
-        };
-        let is_asked = self.days.account == account && !self.days.is_unread();
-        if is_asked {
-            return;
+        let is_unread = !self.days.is_whole && self.days.reading.is_none();
+        if is_unread {
+            self.read_year(cx);
         }
-        self.days = Days {
-            account,
-            ..Days::default()
-        };
-        let Some(number) = account else {
-            return;
-        };
-        self.read_year(number, cx);
         cx.stand(
             self,
-            |view| &mut view.days.newest,
-            queries::newest_days(number, TODAY_AND_THE_DAY_IT_BEGAN_ON),
+            |page| &mut page.days.newest,
+            queries::newest_days(self.number, TODAY_AND_THE_DAY_IT_BEGAN_ON),
             |newest| known(newest.items),
-            move |view, cx| view.newest_days_told(number, cx),
+            Self::newest_days_told,
         );
     }
 
-    fn read_year(&mut self, number: u64, cx: &mut Context<Self>) {
-        let year = cx.host().query(queries::newest_days(number, A_YEAR));
-        self.days.reading = Some(cx.land(year, |view, year, cx| {
-            view.days.reading = None;
+    fn read_year(&mut self, cx: &mut Context<Self>) {
+        let host = cx.host();
+        let year = host.query(queries::newest_days(self.number, A_YEAR));
+        self.days.reading = Some(cx.land(year, move |page, year, cx| {
+            let days = &mut page.days;
+            days.reading = None;
             match year {
                 Ok(year) => {
-                    view.days.take(known(year.items));
-                    let told_meanwhile = view.days.newest.ready().cloned();
-                    view.days.take(told_meanwhile.unwrap_or_default());
-                    view.days.is_whole = true;
+                    days.take(known(year.items));
+                    let told_meanwhile = days.newest.ready().cloned();
+                    days.take(told_meanwhile.unwrap_or_default());
+                    days.is_whole = true;
                     cx.notify();
                 }
-                Err(refusal) => cx.log_refused("an account's days", &refusal),
+                Err(refusal) => log_refused(&host, "an account's days", &refusal),
             }
         }));
     }
 
-    fn newest_days_told(&mut self, number: u64, cx: &mut Context<Self>) {
+    fn newest_days_told(&mut self, cx: &mut Context<Self>) {
         let Some(newest) = self.days.newest.ready().cloned() else {
             return;
         };
@@ -135,7 +128,7 @@ impl Explorer {
         if follows {
             self.days.take(newest);
         } else if self.days.reading.is_none() {
-            self.read_year(number, cx);
+            self.read_year(cx);
         }
     }
 }

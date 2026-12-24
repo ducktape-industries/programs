@@ -314,3 +314,29 @@ fn the_room_finder_asks_chat_by_name_a_page_at_a_time() {
     assert!(cx.has_text("#team 24"), "{:?}", cx.texts());
     assert!(cx.find("setup-room-team-19").is_none(), "{:?}", cx.texts());
 }
+
+#[test]
+fn a_save_refused_once_another_agent_is_open_is_said_of_the_agent_it_was_for() {
+    let (mut cx, _) = seated(pinned(), EDDY);
+    cx.host().never::<Submit<files::Files>>();
+    open_setup(&mut cx);
+    cx.simulate_input("setup-compact-at", "650000");
+    cx.simulate_click("setup-save");
+    cx.run_until_parked();
+    cx.host()
+        .stream::<HostRoute>()
+        .send(format!("{ATLAS}/setup"));
+    cx.run_until_parked();
+    cx.host().handle::<Submit<files::Files>>(|_| {
+        Ok(Submitted::Refused {
+            frame: [1; 32],
+            until: 9_020,
+            refusal: Error::new(program::code::STALE, "the file moved"),
+        })
+    });
+    cx.host().answer_held::<Submit<files::Files>>();
+    cx.run_until_parked();
+    let texts = cx.texts();
+    let said = |text: &String| text.starts_with("Saving the setup of Scout. ");
+    assert!(texts.iter().any(said), "{texts:?}");
+}

@@ -477,6 +477,7 @@ pub fn every_event() -> Vec<Event> {
         Event::Locale {
             tags: vec!["ko-KR".into(), "en".into()],
         },
+        Event::Drawn { drawn: false },
     ]
 }
 
@@ -575,6 +576,7 @@ pub fn event_variant(event: &Event) -> &'static str {
         Event::PressCancel { .. } => "PressCancel",
         Event::Locale { .. } => "Locale",
         Event::Level { .. } => "Level",
+        Event::Drawn { .. } => "Drawn",
         Event::Unknown { .. } => unreachable!("an event this build cannot read never crosses"),
     }
 }

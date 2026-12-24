@@ -1,0 +1,81 @@
+//! What a new head does to the page on show: it is read and drawn where the page tells of the
+//! chain, and does nothing where no word of the page moved.
+use super::access::{seated, waiting};
+use super::*;
+
+fn draws(cx: &mut TestAppContext, height: u64, time: u64) -> u64 {
+    let before = cx.renders();
+    cx.host().stream::<ChainHeads>().send(Head {
+        height,
+        time,
+        id: [(height as u8).wrapping_add(100); 32],
+    });
+    cx.run_until_parked();
+    cx.renders() - before
+}
+
+#[test]
+fn a_head_neither_reads_nor_draws_a_page_that_tells_nothing_of_the_chain() {
+    let (mut cx, tip) = ready();
+    let asked = cx.host().requests::<ChainFacts>().len();
+    let mut height = 12;
+    for tab in ["explorer-tab-accounts", "explorer-tab-programs"] {
+        cx.simulate_click(tab);
+        cx.run_until_parked();
+        for _ in 0..2 {
+            height += 1;
+            *tip.borrow_mut() = height;
+            assert_eq!(draws(&mut cx, height, T0 + height * 1000), 0, "{tab}");
+        }
+    }
+    assert_eq!(cx.host().requests::<ChainFacts>().len(), asked);
+    cx.simulate_click("explorer-tab-overview");
+    cx.run_until_parked();
+    assert!(cx.has_text("16"), "{:?}", cx.texts());
+    *tip.borrow_mut() = 17;
+    assert!(draws(&mut cx, 17, T0 + 17_000) > 0);
+    assert!(cx.has_text("17"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_transactions_page_is_drawn_again_only_as_its_age_reads_otherwise() {
+    const HOUR: u64 = 3_600_000;
+    let (mut cx, _) = ready();
+    cx.simulate_click("explorer-tx-11-0");
+    cx.run_until_parked();
+    let at = T0 + 11_000;
+    assert_eq!(draws(&mut cx, 13, at + 2 * HOUR), 1);
+    assert!(cx.has_text("2h ago"), "{:?}", cx.texts());
+    assert_eq!(draws(&mut cx, 14, at + 2 * HOUR + 1000), 0);
+    assert_eq!(draws(&mut cx, 15, at + 3 * HOUR), 1);
+    assert!(cx.has_text("3h ago"), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_accounts_page_is_drawn_again_only_as_an_age_or_its_day_reads_otherwise() {
+    const DAY: u64 = 24 * 3_600_000;
+    let (mut cx, _) = ready();
+    cx.simulate_click("explorer-tab-accounts");
+    cx.run_until_parked();
+    cx.simulate_click("explorer-account-3");
+    cx.run_until_parked();
+    assert!(draws(&mut cx, 13, T0 + 40 * DAY) > 0);
+    assert_eq!(draws(&mut cx, 14, T0 + 40 * DAY + 1000), 0);
+    assert!(draws(&mut cx, 15, T0 + 41 * DAY) > 0);
+}
+
+#[test]
+fn a_change_an_account_scheduled_counts_down_while_programs_is_open() {
+    let (mut cx, _) = seated(Some(6), [0x66; 32], false, waiting(), Vec::new(), 1000);
+    assert!(
+        cx.has_text("validators can cancel for 12 min"),
+        "{:?}",
+        cx.texts()
+    );
+    draws(&mut cx, 112, T0 + 112_000);
+    assert!(
+        cx.has_text("validators can cancel for 10 min"),
+        "{:?}",
+        cx.texts()
+    );
+}

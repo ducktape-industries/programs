@@ -76,7 +76,7 @@ keeps a name that was renamed retired, so there the pack is what has to name the
 
 One of two owners says which updates wait:
 
-- where the network runs the release program, the networks release follows;
+- where a program fills release's role (`crosspond/release`), the networks that program follows;
 - else the pack the connected node keeps, so a network founded before release existed, or one that
   never added it, updates from its app alone.
 
@@ -89,7 +89,42 @@ Either way an update is put on here, by the same presses and with the reader's o
 followed network sent stands in the place of the pack's code for that app (`channel.rs`
 `Brought::over`), and is checked, sent and taken back as the pack's is.
 
-The view needs no other app: it asks programs whether release runs before it reads it.
+The view needs no other app. It knows release by the role and never by a name: it asks programs what
+fills `crosspond/release`, and asks and tells that program (`releaser.rs`), so a network may run a
+release of its own.
+
+## What is read, and what a refusal costs
+
+The page is put together from five reads (`lib.rs`, `shelf.rs`):
+
+- what the node offers, its catalog (`chain.catalog`) and the web app of its pack (`chain.pack`);
+- what runs (programs `Roster`, `Renames`, `Roles`);
+- what others sent (release `Latest`, `Follows`);
+- what is planned over those three: what is scheduled, the open votes, the protocol, the core the node's
+  channel offers, the clock;
+- whose updates come here, over what runs and what others sent.
+
+No question about its catalog stands at the node, so what it offers is read as the page opens, for
+another reader and as the link to the node comes back, since a node that was updated has another
+catalog. The rest are programs' answers, and those stand: the node says when one moved, and the page
+also reads them after each press and as a block a change waits for passes. The clock and the core are
+asked with them. The last two reads are made of the first three, so they start once none of those is on
+its way, and the page changes once both are in: an app that has just landed is not shown as one to
+update between two reads.
+
+What was read stays as it was where a later read of it is refused. One that was never read costs its
+own part of the page, which a line over the list says with a Try again of its own:
+
+- without what the node offers, no app is there to add, and what others sent is listed and put on as
+  ever. The tabs and their numbers are left out, since they would count none. A node that offers no
+  app at all leaves the page the same, and says that in place of a refusal;
+- without what others sent there is no update from them, and no Updates from, which would offer to
+  follow a network that is followed already. Apps are added as ever;
+- without what is planned the list stands and nothing is added, updated or taken back, since it may be
+  scheduled already. An app whose code differs from the pack's reads "Not checked";
+- without whose updates come here, only that row is missing;
+- without what runs nothing tells an app that runs from one to add, so there is no list, and Try again
+  reads the whole page.
 
 ## Putting updates on
 
@@ -301,6 +336,8 @@ nothing is automatic.
 - What is not here yet, a core or web app no one said go to or a fetch that failed, is fetched first
   (release `Go`), where release takes a go from the reader. "Update all" has those fetched and puts on
   what is here by one press; the next puts on what was fetched, where release does not do it by itself.
+- What is being fetched is stopped, that one alone, by Stop fetching in its pane (release `Withdraw`),
+  where release takes a go from the reader. It then waits for Update like any other.
 - What also changes an app's own settings is not put on here, since the page keeps the live params. Its
   pane says that whoever holds the app's name does.
 - What release held for review, because the new code may not fit, waits like the rest. The check
@@ -405,7 +442,9 @@ pane says "once the network is ready for it" in place of a time. Changes schedul
 then land each by itself, and the page hears each as programs' answers move.
 
 What a press was refused for stands in the pane it was pressed in, and not on the app picked next.
-What "Update all" could not have fetched is about no one app, so it stands over the list.
+What "Update all" could not have fetched is about no one app, so it stands over the list. Both stay
+while no account is told, and go once another account is here, with the page as it was read for the last
+one and with what is left of a press under way, so nobody signs the rest of what another began.
 
 Network software and Updates from are rows, not apps. Both stand under All and Running, and search
 finds them by their words, but the tabs, the groups and the caption count neither. An update of the

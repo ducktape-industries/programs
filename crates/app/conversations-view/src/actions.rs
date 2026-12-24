@@ -84,6 +84,7 @@ impl Conversation {
     /// Opens the menu of the message at `seq` in `mode` and hands the keys
     /// to what the desktop draws for it: the edit's field, the profile
     /// card's first button, the delete's Cancel, the menu's own focus.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn open_menu(
         &mut self,
         pane: Pane,
@@ -92,8 +93,9 @@ impl Conversation {
         mode: Mode,
         from: Spot,
         window: &mut view::Window,
+        cx: &mut Context<Self>,
     ) {
-        if !self.show_menu(pane, seq, rev, mode, from) {
+        if !self.show_menu(pane, seq, rev, mode, from, cx) {
             return;
         }
         match self.editing() {
@@ -117,6 +119,7 @@ impl Conversation {
         rev: u32,
         mode: Mode,
         from: Spot,
+        cx: &mut Context<Self>,
     ) -> bool {
         if seq == 0 {
             return false;
@@ -133,7 +136,7 @@ impl Conversation {
             let choices = self.mention_choices(&body);
             let kept = self.kept_files(pane, seq);
             let edited = self.message_id_at(pane, seq);
-            let draft = self.drafts.entry(target.key()).or_default();
+            let mut draft = self.drafts.entry(&target.key(), cx);
             draft.seed(&body, &choices);
             draft.kept = kept;
             draft.edited = edited;
@@ -175,7 +178,7 @@ impl Conversation {
         emoji: String,
         cx: &mut Context<Self>,
     ) {
-        let opened = self.show_menu(pane, seq, rev, Mode::Reactors, self.layout.pressed());
+        let opened = self.show_menu(pane, seq, rev, Mode::Reactors, self.layout.pressed(), cx);
         if !opened {
             return;
         }
@@ -203,16 +206,16 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         match control {
-            Control::Profile(_) => self.open_menu(pane, seq, rev, Mode::Profile, from, window),
+            Control::Profile(_) => self.open_menu(pane, seq, rev, Mode::Profile, from, window, cx),
             Control::Height(link) => cx.host().open_link(&link),
-            Control::Proof => self.open_menu(pane, seq, rev, Mode::Proof, from, window),
+            Control::Proof => self.open_menu(pane, seq, rev, Mode::Proof, from, window, cx),
             Control::ProgramOpen(link) => self.open_link(link, cx),
             Control::Reaction { emoji, add } => self.react(seq, emoji, add, cx),
             Control::ThumbsUp => self.react(seq, "👍".into(), true, cx),
             Control::AddReaction | Control::React => {
-                self.open_menu(pane, seq, rev, Mode::Reactions, from, window)
+                self.open_menu(pane, seq, rev, Mode::Reactions, from, window, cx)
             }
-            Control::More => self.open_menu(pane, seq, rev, Mode::More, from, window),
+            Control::More => self.open_menu(pane, seq, rev, Mode::More, from, window, cx),
             Control::Save => self.toggle_saved(seq, cx),
             Control::Fold(id) => self.toggle_fold(pane, &id, cx),
             Control::Replies(at) => self.toggle_thread(at, cx),
@@ -229,57 +232,14 @@ impl Conversation {
     }
 
     fn edit_body(&self, pane: Pane, seq: u64) -> Option<String> {
-        let row = self.shown(pane).find(|row| row.seq == seq)?.clone();
+        let row = self.shown(pane).row(seq)?.clone();
         let message = chat_message(row, self.names(), &links::Rooms::default(), &self.stored);
         self.editable(pane, seq).then_some(message.edit_body)
     }
 
     pub(crate) fn in_thread(&self, pane: Pane, seq: u64) -> InThread {
-        let row = self.shown(pane).find(|row| row.seq == seq);
-        InThread::of(seq, row.and_then(|row| row.thread))
-    }
-
-    pub(crate) fn shown(&self, pane: Pane) -> Box<dyn Iterator<Item = &MsgRow> + '_> {
-        let listed = |row: &&MsgRow| row.stands() && !self.opening(row);
-        Box::new(self.held(pane).filter(listed))
-    }
-
-    pub(crate) fn held(&self, pane: Pane) -> Box<dyn Iterator<Item = &MsgRow> + '_> {
-        let Some(room) = &self.room else {
-            return Box::new(std::iter::empty());
-        };
-        let fetched = room.messages.ready().into_iter().flatten();
-        match pane {
-            Pane::Timeline => match (self.inline_post(), &room.filter) {
-                (Some(root), _) => Box::new(fetched.filter(move |row| row.seq == root)),
-                (None, Some(filter)) => Box::new(filter.pages.rows().iter().rev()),
-                (None, None) => Box::new(fetched.chain(&room.pending).filter(move |row| {
-                    room.in_timeline(row)
-                        || (row.seq == 0
-                            && self
-                                .delivery_for(&row.message_id, row.thread)
-                                .is_some_and(|post| post.send.to_channel))
-                })),
-            },
-            Pane::Thread(root) => {
-                let Some(thread) = room.threads.get(&root) else {
-                    return Box::new(std::iter::empty());
-                };
-                let root_row = self.root_row(pane);
-                let replies = thread.replies.ready().into_iter().flatten();
-                let pending = room
-                    .pending
-                    .iter()
-                    .filter(move |row| row.thread == Some(thread.root));
-                Box::new(root_row.into_iter().chain(replies).chain(pending))
-            }
-        }
-    }
-
-    pub(crate) fn root_row(&self, pane: Pane) -> Option<&MsgRow> {
-        let root = pane.root().filter(|root| self.alone() == Some(*root))?;
-        let thread = self.room.as_ref()?.threads.get(&root)?;
-        thread.root_row.as_ref()
+        let shown = self.shown(pane);
+        InThread::of(seq, shown.row(seq).and_then(|row| row.thread))
     }
 
     /// Rows to messages, named by the directory the reader has.
@@ -296,7 +256,8 @@ impl Conversation {
         let held_above = pane == Pane::Timeline
             && (self.room.as_ref()).is_some_and(|room| room.filter.is_none() && room.has_older);
         let locks = self.locks(pane);
-        let mut drawn = self.drawn(pane).borrow_mut();
+        let drawn = self.drawn(pane);
+        let mut drawn = drawn.borrow_mut();
         let same = |folded: &&Folded| {
             folded.stamps == stamps
                 && folded.held_above == held_above
@@ -318,7 +279,8 @@ impl Conversation {
             return Rc::from([]);
         }
         let forming = self.forming(pane);
-        let listed_then_forming = (self.shown(pane)).chain(forming.iter().map(|one| &one.row));
+        let shown = self.shown(pane);
+        let listed_then_forming = (shown.rows()).chain(forming.iter().map(|one| &one.row));
         let (sealed, mut rows): (Vec<bool>, Vec<MsgRow>) =
             view::keyed(listed_then_forming, |row| row.message_id.clone())
                 .map(|(_, row)| (locks.seals(row), self.opened_row(row)))
@@ -363,7 +325,7 @@ impl Conversation {
             let delivery = message
                 .pending
                 .then(|| self.delivery_for(&message.id, message.thread));
-            message.failed = (delivery.flatten()).is_some_and(crate::composer::Waiting::stopped);
+            message.failed = (delivery.flatten()).is_some_and(|post| post.stopped());
         }
         for (message, sealed) in messages.iter_mut().zip(sealed) {
             message.sealed = sealed;
@@ -402,8 +364,8 @@ impl Conversation {
         RowStamps {
             messages: room.messages.ready().map(Stamped::stamp),
             pending: Some(room.pending.stamp()),
-            thread: (pane.root().and_then(|root| room.threads.get(&root))).map(|thread| {
-                let root_row = self.root_row(pane).map(|_| thread.root_row.stamp());
+            thread: (pane.root().and_then(|root| room.threads.get(root))).map(|thread| {
+                let root_row = (self.has_root_row(pane)).then(|| thread.root_row.stamp());
                 let replies = thread.replies.ready().map(Stamped::stamp);
                 (thread.root, replies, root_row)
             }),
@@ -417,19 +379,17 @@ impl Conversation {
 
     /// Who wrote the message at `seq`.
     pub(crate) fn author(&self, pane: Pane, seq: u64) -> Option<Principal> {
-        let row = self.shown(pane).find(|row| row.seq == seq)?;
-        Some(row.author.clone())
+        (self.shown(pane).row(seq)).map(|row| row.author.clone())
     }
 
     // Whether the reader wrote the message at `seq`: who edits it before policies (`may_edit`).
     pub(crate) fn wrote(&self, pane: Pane, seq: u64) -> bool {
         let Some(me) = self.me() else { return false };
-        self.shown(pane)
-            .any(|row| row.seq == seq && row.author == me)
+        (self.shown(pane).rows()).any(|row| row.seq == seq && row.author == me)
     }
 
     pub(crate) fn editable(&self, pane: Pane, seq: u64) -> bool {
-        self.shown(pane).any(|row| {
+        self.shown(pane).rows().any(|row| {
             row.seq == seq
                 && !row.deleted
                 && row.notice().is_none()
@@ -531,7 +491,7 @@ impl Conversation {
 
     pub(crate) fn copy_count(&self) -> usize {
         let Some(range) = self.copy else { return 0 };
-        self.shown(range.pane)
+        (self.shown(range.pane).rows())
             .filter(|row| range.holds(range.pane, row.seq))
             .count()
     }

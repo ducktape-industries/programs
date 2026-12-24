@@ -11,8 +11,8 @@ One row an account, grouped under its provider in the order model asks them. Eve
 `words.rs`, so both layouts say the same, and the desktop's columns have fixed widths so they line
 up from row to row. The words are made as `Status` is read and are all the view keeps of an account
 (`words::Told`): Status also counts each call and says when it was asked, so it moves with every
-call an account answers, and a row draws again only when one of its words changed. Every word wraps
-inside its own column and never runs over the next: a text is stretched in a column, never a flex
+call an account answers, and the page draws again only when one of a row's words changed. Every word
+wraps inside its own column and never runs over the next: a text is stretched in a column, never a flex
 item of a row, whose least width would be its whole line. Under a finger a row's head holds only
 its name and menu; Rename is in the menu and **Sign in again** is a full-width button under the
 row.
@@ -54,6 +54,10 @@ row.
 - On the rows they added a person sees **Rename** (`Label`), **Show email** on a subscription
   sign-in whose email this device does not hold yet, and **Sign in again** on a lapsed one, which
   sends `Add`, replacing that login and keeping its name.
+- One form is open at a time, and it holds what it asks for: closing it (Cancel, Back) ends that,
+  whether its node answers or not, and the rest of the page is free. A write already sent is not taken
+  back by closing its form. How it ended is said on the form that sent it, or on the page once that
+  form is closed, and never on another form.
 - The row's menu holds **Move up** and **Move down** for a member of model's owners group
   (`Order`) and **Remove…** (`Remove`), which asks before it sends. model moves an account that
   cannot answer to the end by itself once another takes its calls, so a limited one moved up goes
@@ -91,20 +95,27 @@ the lane `<the name model runs as>/login` (`lane.call`). The node checks the sig
 identity, checks the signer is the registrant, reads the provider's own answer and seals it to
 the one-time key. The view shows it on the row and keeps the emails it was told in this device's
 secret store (`store.secret_set` under `logins`, apart per network and account), so the row
-shows it from then on without another press. It is never written to chain, to the view's saved
+shows it from then on without another press. The store holds one list, so an email told is added to
+the list as the store has it then, never to what the view happens to hold. It is never written to chain, to the view's saved
 state or to the public name, and no other account is shown it. Because the lane is named after
 the view's own program, this view rides `model`. model opens both lanes (`<model>/login`,
 `<model>/sign-in`) itself as it is founded or added, and its code states the lane grant its placed
 code needs (`Program::REQUIRES`); on a network already running, a node that places model sends
 model's `OpenLanes` as it loads for the ones halo does not list yet.
 
+## What draws
+
+The page is one part. It draws again when a word of a row, the nodes or ways offered, a name it shows,
+or the form changed. Each read stands at the node, so a block that moves none of them draws nothing.
+
 ## Files
 
-- `lib.rs`: the view's state, what each press does, who added each account and the emails kept
-  on this device.
-- `accounts.rs`: the read of model's accounts and nodes (with each node's owner), the way chosen
-  from model-wire's catalog, and the add form's steps: the sign-in begun, the account made on the
-  node's sign-in lane, and `Register` sent.
+- `lib.rs`: the view's state, the row menu, who added each account and the emails kept on this
+  device.
+- `accounts.rs`: what is read of the network (`Served`: model's accounts, the nodes that run it with
+  each one's owner, the ways it offers), and the add form (`Adding`): the way and node chosen, the
+  sign-in begun and the account made on the node's sign-in lane.
+- `form.rs`: the one form open (add, rename or remove), each write sent and where its end is said.
 - `login.rs`: the ask for a login's name.
 - `words.rs`: every word a row says, from one `AccountStatus`.
 - `ui.rs`: both layouts.

@@ -1,5 +1,6 @@
 //! How Nodes reads on screen, in Compute's form: on a desktop the network and its members beside
-//! the one picked; on a phone the list, and the one picked as its own page with Back.
+//! the one picked; on a phone the list, and the one picked as its own page with Back. The list and each
+//! block of a pane is a part, drawn again only when what it reads moves.
 use valset_contract::Motion;
 use view::design::{Ladder, Nav};
 use view::prelude::*;
@@ -16,7 +17,7 @@ mod peer;
 mod processing;
 mod pulse;
 
-pub(crate) fn render(view: &mut Nodes, touch: bool, cx: &mut Context<Nodes>) -> impl IntoElement {
+pub(crate) fn render(view: &Nodes, touch: bool, cx: &mut Context<Nodes>) -> impl IntoElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::ladder(touch);
     let pages = view.pages();
@@ -35,7 +36,7 @@ pub(crate) fn render(view: &mut Nodes, touch: bool, cx: &mut Context<Nodes>) -> 
             .into_any_element()
         }
         (true, Screen::Nodes) => root(view, ladder, &theme, cx)
-            .child(list::render(view, ladder, &theme, cx))
+            .child(list::render(ladder, &theme, cx))
             .into_any_element(),
         (false, _) => root(view, ladder, &theme, cx)
             .child(desktop(view, ladder, &theme, cx))
@@ -76,19 +77,20 @@ fn root(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -
 }
 
 fn state(view: &Nodes) -> String {
+    let tip = view.tip();
     let Some(nodes) = view.nodes.ready() else {
-        return view.status.ready().map_or(String::new(), |status| {
+        return tip.status.ready().map_or(String::new(), |status| {
             format!("block {}", design::grouped(status.height))
         });
     };
     let validators: Vec<_> = nodes.iter().filter(|node| node.validator).collect();
     let synced = validators
         .iter()
-        .filter(|node| view.cells(node).status == Status::InSync)
+        .filter(|node| tip.cells(node).status == Status::InSync)
         .count() as u64;
     let residents = (nodes.len() - validators.len()) as u64;
     let mut parts = Vec::new();
-    if view.heard().is_some() {
+    if tip.heard().is_some() {
         parts.push(format!(
             "{} of {} validators in sync",
             design::grouped(synced),
@@ -102,7 +104,7 @@ fn state(view: &Nodes) -> String {
         ));
     }
     parts.push(design::plural(residents, "resident", "residents"));
-    if let Some(status) = view.status.ready() {
+    if let Some(status) = tip.status.ready() {
         parts.push(format!("block {}", design::grouped(status.height)));
     }
     parts.join(" · ")
@@ -141,17 +143,12 @@ fn door(
     )
 }
 
-fn desktop(view: &mut Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
-    let left = list::render(view, ladder, theme, cx)
-        .w(design::rem(300.))
-        .flex_none()
-        .border_r_1()
-        .border_color(theme.border);
-    let pick = view.pick.clone();
+fn desktop(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
+    let left = list::render(ladder, theme, cx);
     let right = scroller("nodes-pane")
         .flex_1()
         .min_w(px(0.))
-        .child(pane(view, &pick, ladder, theme, cx));
+        .child(pane(view, &view.pick, ladder, theme, cx));
     div().flex().flex_1().min_h(px(0.)).child(left).child(right)
 }
 
@@ -166,7 +163,7 @@ fn scroller(id: &'static str) -> Stateful<Div> {
 }
 
 fn pane(
-    view: &mut Nodes,
+    view: &Nodes,
     pick: &Pick,
     ladder: &Ladder,
     theme: &Theme,
@@ -181,10 +178,10 @@ fn pane(
             .cloned(),
     };
     match member {
-        Some(member) if view.is_this(&member) => {
-            node::render(view, &member, ladder, theme, cx).into_any_element()
+        Some(member) if view.tip().is_this(&member) => {
+            node::render(member, ladder, theme, cx).into_any_element()
         }
-        Some(member) => peer::render(view, &member, ladder, theme, cx).into_any_element(),
+        Some(member) => peer::render(member, ladder, theme, cx).into_any_element(),
         None => design::section(theme)
             .id("nodes-gone")
             .child(design::quiet(words::NOT_A_MEMBER, theme))
@@ -195,6 +192,7 @@ fn pane(
 fn title(view: &Nodes, pick: &Pick) -> String {
     match pick {
         Pick::Network => view
+            .tip()
             .status
             .ready()
             .map_or(words::NETWORK.to_owned(), |status| status.chain_id.clone()),
@@ -211,7 +209,7 @@ fn subtitle(view: &Nodes, pick: &Pick) -> String {
                 .ready()
                 .and_then(|nodes| nodes.iter().find(|node| node.key == *key));
             match node {
-                Some(node) if view.is_this(node) => words::THIS_NODE.to_owned(),
+                Some(node) if view.tip().is_this(node) => words::THIS_NODE.to_owned(),
                 Some(node) if node.validator => words::VALIDATOR.to_owned(),
                 Some(_) => words::RESIDENT.to_owned(),
                 None => words::NOT_A_MEMBER.to_owned(),

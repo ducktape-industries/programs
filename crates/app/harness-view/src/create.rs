@@ -2,10 +2,10 @@
 //! (chunk blobs put first), the file's guard and policy, `SetScript` and `SetOwnership` filled with
 //! the new account; all land or none. Resume and edit send the same steps for an account that is.
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
-use view::bulk;
-use view::methods::{BlobBody, BulkStep, Bulked, NewBlob, PutBlobs, bulk_fill, encode};
+use view::methods::{BlobBody, BulkStep, NewBlob, PutBlobs, bulk_fill, decode, encode};
 use view::prelude::*;
 
 use access_contract::Writers;
@@ -14,7 +14,8 @@ use identity_contract::{Contract as Identity, Ownership, Party, Script};
 use policy_view::link;
 
 use crate::read::{self, Detail};
-use crate::{Agents, Screen, applied, landed};
+use crate::sends::{self, Sent};
+use crate::{Agents, Screen};
 
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Draft {
@@ -44,7 +45,7 @@ pub(crate) struct Draft {
     pub script_path: Option<String>,
     pub problem: Option<String>,
     #[serde(skip)]
-    pub sending: Option<Task<()>>,
+    pub sending: Option<Rc<Sent>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -355,7 +356,9 @@ pub(crate) async fn write_file(
     message: String,
 ) -> Result<(), String> {
     let op = commit_of(host, path, base, bytes, message).await?;
-    applied(host.ask::<Submit<files_contract::Contract>>(op).await).map(|_| ())
+    sends::op::<files_contract::Contract>(host, op)
+        .await
+        .map(|_| ())
 }
 
 async fn commit_of(
@@ -503,6 +506,30 @@ fn for_agent(
     Ok(link::step::<Identity>(&op(account)))
 }
 
+/// The agent the form is about, once all it asks for ran.
+async fn send(host: &Host, made: Made, form: Form, plan: Plan) -> Result<Option<u64>, String> {
+    let steps = bundle(host, &made, form, plan).await?;
+    if steps.is_empty() {
+        return Ok(made.account);
+    }
+    let doubted = match made.account {
+        None => " Look for the account before you create another.",
+        Some(_) => "",
+    };
+    let outputs = sends::steps(host, steps, doubted).await?;
+    match made.account {
+        Some(agent) => Ok(Some(agent)),
+        None => account_made(&outputs).map(Some),
+    }
+}
+
+fn account_made(outputs: &[u8]) -> Result<u64, String> {
+    let unread = |error: String| format!("No account number came back: {error}");
+    let outputs: Vec<Vec<u8>> = decode(outputs).map_err(unread)?;
+    let account = outputs.first().ok_or("No account number came back.")?;
+    decode(account).map_err(unread)
+}
+
 impl Agents {
     pub(crate) fn start_create(&mut self, cx: &mut Context<Self>) {
         self.draft = Draft::default();
@@ -521,7 +548,8 @@ impl Agents {
     }
 
     fn editing(&self, name: &str) -> Option<Draft> {
-        let detail = self.detail.ready()?;
+        let detail = self.detail();
+        let detail = detail.data.ready()?;
         Some(Draft::editing(detail, detail.setup.as_ref()?, name))
     }
 
@@ -557,70 +585,54 @@ impl Agents {
             from: (self.draft.script_path.clone()).unwrap_or_else(|| form.path.clone()),
             me,
         };
-        let creating = made.account.is_none();
-        let host = cx.host();
-        let work = async move {
-            let steps = match bundle(&host, &made, form, plan).await {
-                Ok(steps) => steps,
-                Err(problem) => return Ok(Err(problem)),
-            };
-            if steps.is_empty() {
-                return Ok(Ok(None));
-            }
-            bulk::send(&host, steps)
-                .await
-                .map(|bulked| Ok(Some(bulked)))
+        let doing = match self.draft.again {
+            true => format!("Saving {}", made.name),
+            false => format!("Creating {}", made.name),
         };
-        self.draft.sending = Some(cx.land(work, move |view, answer, cx| {
-            view.draft.sending = None;
-            view.bulked(answer, creating, cx);
-        }));
+        let from = self.screen;
+        let sent = Rc::new(Sent { doing, from });
+        self.draft.sending = Some(sent.clone());
+        let prompt = self.draft.prompt_sent();
+        let host = cx.host();
+        let work = async move { send(&host, made, form, plan).await };
+        cx.hear(work, move |view, agent, cx| {
+            view.sent(&sent, &prompt, agent, cx);
+        })
+        .detach();
         cx.notify();
     }
 
-    fn bulked(
+    fn sent(
         &mut self,
-        answer: Result<Result<Option<Bulked>, String>, Error>,
-        creating: bool,
+        sent: &Rc<Sent>,
+        prompt: &(String, String),
+        agent: Result<Option<u64>, String>,
         cx: &mut Context<Self>,
     ) {
-        let doubted = match creating {
-            true => " Look for the account before you create another.",
-            false => "",
-        };
-        let outputs = match answer {
-            Ok(Ok(Some(sent))) => landed(Ok(sent), doubted),
-            Ok(Ok(None)) => return self.finish(self.draft.created, cx),
-            Ok(Err(problem)) => Err(problem),
-            Err(unsent) => landed(Err(unsent), doubted),
-        };
-        let agent = outputs.and_then(|outputs| match self.draft.created {
-            Some(agent) => Ok(agent),
-            None => outputs
-                .first()
-                .ok_or_else(|| "No account number came back.".to_owned())
-                .and_then(|output| {
-                    view::methods::decode::<u64>(output)
-                        .map_err(|error| format!("No account number came back: {error}"))
-                }),
-        });
+        let is_open = sends::ends(&mut self.draft.sending, sent);
+        let is_in_sight = is_open && self.screen == sent.from;
         match agent {
-            Ok(agent) => self.finish(Some(agent), cx),
-            Err(problem) => self.refused(problem, cx),
+            Ok(agent) => {
+                match is_open {
+                    true => {
+                        self.end_prompt();
+                        self.draft = Draft::default();
+                    }
+                    false => self.end_prompt_sent(prompt),
+                }
+                if let Some(agent) = agent.filter(|_| is_in_sight) {
+                    self.go(Screen::Agent(agent), cx);
+                }
+            }
+            Err(problem) => {
+                if !is_in_sight {
+                    self.notice = Some(sent.notice(&problem));
+                }
+                if is_open {
+                    self.draft.problem = Some(problem);
+                }
+            }
         }
-    }
-
-    fn finish(&mut self, agent: Option<u64>, cx: &mut Context<Self>) {
-        self.end_prompt();
-        self.draft = Draft::default();
-        match agent {
-            Some(agent) => self.go(Screen::Agent(agent), cx),
-            None => cx.notify(),
-        }
-    }
-
-    fn refused(&mut self, problem: String, cx: &mut Context<Self>) {
-        self.draft.problem = Some(problem);
         cx.notify();
     }
 }

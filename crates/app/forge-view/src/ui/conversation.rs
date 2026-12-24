@@ -89,7 +89,7 @@ fn review_card(
 ) -> AnyElement {
     let author = forge.principal_name(&review.author);
     let outdated = forge.outdated(&review.draft.commit_oid);
-    let wearer = forge.faces().by(&review.author, cx);
+    let wearer = forge.faces().by(&review.author);
     let mut head = timeline_head(
         design::face(wearer, design::size::AVATAR, theme),
         Some(author),
@@ -165,7 +165,7 @@ fn forge_line(
         ChangeEvent::Closed { by } => (by, words::CLOSED_IT.to_owned()),
     };
     let who = by.map(|by| forge.principal_name(by));
-    let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces().by(by, cx));
+    let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces().by(by));
     let line = design::timeline_event(
         id(format!("forge-event-{key}")),
         design::face(wearer, design::size::AVATAR, theme),
@@ -238,7 +238,7 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
             None => continue,
         }
         let author = forge.principal_name(&message.author);
-        let wearer = forge.faces().by(&message.author, cx);
+        let wearer = forge.faces().by(&message.author);
         let part = format!("message-{}", message.message_id);
         let drawn_as = format!("forge-message-body-{}", message.message_id);
         column = column.child(
@@ -325,7 +325,7 @@ fn ci_line(
     ladder: &Ladder,
 ) -> AnyElement {
     let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.start_what_did_not_run(cx));
-    let free = !forge.open_change_key().is_some_and(|key| forge.busy(&key));
+    let free = !forge.change_scope().is_some_and(|scope| forge.busy(&scope));
     let verb = ci.press.map(|label| {
         button(id("forge-ci-start"), label, ladder, theme, press)
             .kind(design::Kind::Outline)

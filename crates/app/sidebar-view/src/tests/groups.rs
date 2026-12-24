@@ -20,7 +20,7 @@ pub(super) fn tidied_into(
     let answer = serde_json::json!({ "groups": [{ "name": group, "rows": rows }] });
     let tidy: crate::tidy::Answer = serde_json::from_value(answer).unwrap();
     cx.update(view, |sidebar, _, cx| {
-        let writes = sidebar.rows.tidied(&sent, &tidy);
+        let writes = sidebar.desk.rows.tidied(&sent, &tidy);
         sidebar.write(writes, cx);
     });
     cx.run_until_parked();
@@ -58,7 +58,7 @@ pub(super) fn three_put_together_and_two_opened_after() -> Workspace {
 
 pub(super) fn folds_shared(cx: &TestAppContext) -> Vec<String> {
     use files_sealed::settings::{Declared, Values};
-    let declared = Declared::new(crate::desk::fields()).unwrap();
+    let declared = Declared::new(crate::sharing::fields()).unwrap();
     let values = (cx.host().kept::<Values>("files-settings/values")).unwrap();
     (values.keys(&declared, "desk/folded/").iter())
         .filter_map(|key| values.value(&declared, key))
@@ -235,7 +235,7 @@ fn a_row_dragged_onto_the_head_of_a_folded_group_goes_into_it() {
     cx.run_until_parked();
     assert!(!is_drawn(&cx, "notes"), "the group it went into is folded");
     let shown = view.read(|sidebar| {
-        (shown_groups(&sidebar.rows).into_iter())
+        (shown_groups(&sidebar.desk.rows).into_iter())
             .map(|(item, group)| (item.to_owned(), group.is_some()))
             .collect::<Vec<_>>()
     });

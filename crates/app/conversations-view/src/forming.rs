@@ -75,8 +75,9 @@ impl Forming {
 
 impl Room {
     fn has_listed(&self, one: &Forming) -> bool {
-        let listed = match one.row.thread {
-            Some(root) => self.threads.get(&root).map(|thread| &thread.replies),
+        let thread = one.row.thread.map(|root| self.threads.get(root));
+        let listed = match &thread {
+            Some(thread) => thread.as_ref().map(|thread| &thread.replies),
             None => Some(&self.messages),
         };
         let rows = listed.and_then(|rows| rows.ready());
@@ -149,7 +150,7 @@ impl Conversation {
     fn at_newest(&self, room: &Room, pane: Pane) -> bool {
         match pane {
             Pane::Timeline => !room.landed && room.filter.is_none() && self.inline_post().is_none(),
-            Pane::Thread(root) => room.threads.contains_key(&root),
+            Pane::Thread(root) => room.threads.contains(root),
         }
     }
 }

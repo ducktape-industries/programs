@@ -1,8 +1,8 @@
 //! A child entity's Back: the phone's Back goes to the deepest drawn child with somewhere to go
-//! back to, then to its parent, whether the child is drawn anew or kept (`.cached()`).
+//! back to, then to its parent, and a child kept while its parent is drawn again keeps its own.
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
-use view::{AnyView, Entity, View, testing::TestAppContext};
+use view::{Entity, View, testing::TestAppContext};
 
 struct Pages {
     depth: usize,
@@ -49,37 +49,35 @@ impl Render for Pages {
 }
 
 #[derive(Default, Serialize, Deserialize)]
-struct Shell<const CACHED: bool> {
+struct Shell {
     #[serde(skip)]
     pages: Option<Entity<Pages>>,
     #[serde(skip)]
     renders: usize,
 }
 
-impl<const CACHED: bool> Shell<CACHED> {
+impl Shell {
     fn close(&mut self, cx: &mut Context<Self>) {
         self.pages = None;
         cx.notify();
     }
 }
 
-impl<const CACHED: bool> View for Shell<CACHED> {
+impl View for Shell {
     const NAME: &'static str = "Shell";
 }
 
-impl<const CACHED: bool> Render for Shell<CACHED> {
+impl Render for Shell {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let root = div().id("shell").child(
             div()
                 .id("again")
                 .role(Role::Button)
                 .focusable()
-                .on_click(
-                    cx.listener(|shell: &mut Shell<CACHED>, _: &ClickEvent, _, cx| {
-                        shell.renders += 1;
-                        cx.notify();
-                    }),
-                )
+                .on_click(cx.listener(|shell: &mut Shell, _: &ClickEvent, _, cx| {
+                    shell.renders += 1;
+                    cx.notify();
+                }))
                 .child(format!("shell drawn again {}", self.renders)),
         );
         match self.pages.clone() {
@@ -88,35 +86,26 @@ impl<const CACHED: bool> Render for Shell<CACHED> {
                     .id("open")
                     .role(Role::Button)
                     .focusable()
-                    .on_click(
-                        cx.listener(|shell: &mut Shell<CACHED>, _: &ClickEvent, _, cx| {
-                            shell.pages = Some(cx.new(|_| Pages { depth: 0 }));
-                            cx.notify();
-                        }),
-                    )
+                    .on_click(cx.listener(|shell: &mut Shell, _: &ClickEvent, _, cx| {
+                        shell.pages = Some(cx.new(|_| Pages { depth: 0 }));
+                        cx.notify();
+                    }))
                     .child("open"),
             ),
-            Some(pages) => {
-                let child = match CACHED {
-                    true => AnyView::from(pages).cached(),
-                    false => AnyView::from(pages),
-                };
-                root.on_back(
-                    cx.listener(|shell: &mut Shell<CACHED>, _: &BackEvent, _, cx| shell.close(cx)),
-                )
+            Some(pages) => root
+                .on_back(cx.listener(|shell: &mut Shell, _: &BackEvent, _, cx| shell.close(cx)))
                 .child(
                     div()
                         .id("shell-back")
                         .role(Role::Button)
                         .aria_label("Back")
                         .focusable()
-                        .on_click(cx.listener(
-                            |shell: &mut Shell<CACHED>, _: &ClickEvent, _, cx| shell.close(cx),
-                        ))
+                        .on_click(
+                            cx.listener(|shell: &mut Shell, _: &ClickEvent, _, cx| shell.close(cx)),
+                        )
                         .child("shell back"),
                 )
-                .child(child)
-            }
+                .child(pages),
         }
     }
 }
@@ -131,7 +120,7 @@ fn texts(cx: &TestAppContext) -> Vec<String> {
 #[test]
 fn back_goes_to_the_deepest_child_with_somewhere_to_go_then_to_its_parent() {
     let mut cx = TestAppContext::new();
-    cx.open::<Shell<false>>();
+    cx.open::<Shell>();
     assert_eq!(cx.back_handler(), None);
 
     cx.simulate_click("open");
@@ -158,7 +147,7 @@ fn back_goes_to_the_deepest_child_with_somewhere_to_go_then_to_its_parent() {
 #[test]
 fn a_kept_child_keeps_its_back_while_its_parent_draws_again() {
     let mut cx = TestAppContext::new();
-    cx.open::<Shell<true>>();
+    cx.open::<Shell>();
     cx.simulate_click("open");
     cx.simulate_click("deeper");
     cx.simulate_click("again");

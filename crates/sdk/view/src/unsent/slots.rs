@@ -125,7 +125,14 @@ fn slot_of(writer: u64, label: &str) -> Option<String> {
 }
 
 impl Slots {
-    pub fn settle<V: Sends>(view: &mut V, cx: &mut Context<V>) {
+    /// Keeps what the view has not sent from here on: it looks at it after each update the view
+    /// notified of, before the view is drawn.
+    pub fn follow<V: Sends>(cx: &mut Context<V>) {
+        cx.observe_self(|view, _, cx| Self::settle(view, cx))
+            .detach();
+    }
+
+    fn settle<V: Sends>(view: &mut V, cx: &mut Context<V>) {
         let Some(writer) = view.writer() else {
             return;
         };
@@ -205,7 +212,7 @@ impl Slots {
             }
             Ok::<_, crate::host::Error>(things)
         };
-        cx.land(read, move |view, things, cx| {
+        cx.land_after_events(read, move |view, things, cx| {
             let is_seated = view.writer() == Some(writer);
             let desk = Self::desk(view, writer);
             match things {
@@ -246,6 +253,7 @@ impl Slots {
                 things.insert(name, thing);
             }
         }
+        cx.notify();
         view.unsent()
     }
 
@@ -265,6 +273,9 @@ impl Slots {
             writes.extend(put);
         }
         desk.keep_one_spare();
+        if !writes.is_empty() {
+            cx.notify();
+        }
         for write in writes {
             view.recorded(&write.name, write.words.is_some());
             Self::write(writer, write, cx);
@@ -341,11 +352,13 @@ mod tests {
     impl View for Desk {
         const NAME: &'static str = "Desk";
         const CAPABILITIES: &'static [Capability] = &[Capability::Host, Capability::Store];
+        fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+            Slots::follow(cx);
+        }
     }
 
     impl Render for Desk {
-        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            Slots::settle(self, cx);
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             div()
         }
     }

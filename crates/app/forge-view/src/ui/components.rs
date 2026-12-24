@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use crate::Forge;
-use crate::state::Menu;
+use crate::state::{Dropdown, Menu};
 use crate::ui::commits::reading_on;
 use crate::ui::landed;
 use crate::words;
@@ -216,12 +216,12 @@ pub(crate) fn grid(
     }
     let grid = grid
         .on_move(cx.processor(move |forge, index: usize, _, cx| {
-            forge.list_cursor = Some((id_, index, 0));
+            forge.on_page.list_cursor = Some((id_, index, 0));
             cx.notify();
         }))
         .on_move_cell(cx.processor(move |forge, step: design::CellStep, _, cx| {
             let (at, cell) = cursor(forge, id_);
-            forge.list_cursor = Some((id_, at, step.land(cell, cells.saturating_sub(1))));
+            forge.on_page.list_cursor = Some((id_, at, step.land(cell, cells.saturating_sub(1))));
             cx.notify();
         }))
         .on_press(
@@ -366,56 +366,50 @@ fn claimed(key: Named) -> wire::KeyClaim {
 }
 
 pub(crate) fn menu(
-    menu: Menu,
+    open: &Dropdown,
     label: &str,
     forge: &Forge,
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let menu = open.menu;
     let key = menu.key();
     let refs = forge.menu_list(menu);
-    let what = match menu != Menu::Head && forge.menu_tags {
+    let what = match menu != Menu::Head && open.tags {
         true => "tags",
         false => "branches",
     };
     let filter_id = id(format!("{key}-filter"));
-    let filter = Input::new(
-        filter_id.clone(),
-        &forge.menu_search,
-        format!("Filter {what}"),
-    )
-    .placeholder(format!("Filter {what}"))
-    .claims([Named::ArrowUp, Named::ArrowDown, Named::Escape].map(claimed))
-    .on_key(cx.listener(move |forge, event: &KeyDownEvent, window, cx| {
-        let last = forge.menu_list(menu).len().saturating_sub(1);
-        let at = forge.menu_cursor.unwrap_or(0).min(last);
-        match event.keystroke.key.as_str() {
-            "up" => forge.menu_step(at.saturating_sub(1), cx),
-            "down" => forge.menu_step((at + 1).min(last), cx),
-            "escape" => forge.close_dropdown(menu, window, cx),
-            _ => {}
-        }
-    }))
-    .on_change(cx.listener(|forge, _: &wire::TextChange, _, cx| forge.menu_step(0, cx)))
-    .on_submit(cx.listener(move |forge, _: &(), window, cx| {
-        let refs = forge.menu_list(menu);
-        let at = forge
-            .menu_cursor
-            .unwrap_or(0)
-            .min(refs.len().saturating_sub(1));
-        if let Some(name) = refs.get(at) {
-            forge.menu_pick(menu, name.clone(), window, cx);
-        }
-    }))
-    .h(design::size::ROW)
-    .w_full()
-    .px_2()
-    .border_1()
-    .border_color(theme.border_strong)
-    .bg(theme.surface)
-    .text_color(theme.foreground)
-    .text_size(design::text::CAPTION);
+    let filter = Input::new(filter_id.clone(), &open.search, format!("Filter {what}"))
+        .placeholder(format!("Filter {what}"))
+        .claims([Named::ArrowUp, Named::ArrowDown, Named::Escape].map(claimed))
+        .on_key(cx.listener(move |forge, event: &KeyDownEvent, window, cx| {
+            let last = forge.menu_list(menu).len().saturating_sub(1);
+            let at = forge.menu_row().min(last);
+            match event.keystroke.key.as_str() {
+                "up" => forge.menu_step(at.saturating_sub(1), cx),
+                "down" => forge.menu_step((at + 1).min(last), cx),
+                "escape" => forge.close_dropdown(menu, window, cx),
+                _ => {}
+            }
+        }))
+        .on_change(cx.listener(|forge, _: &wire::TextChange, _, cx| forge.menu_step(0, cx)))
+        .on_submit(cx.listener(move |forge, _: &(), window, cx| {
+            let refs = forge.menu_list(menu);
+            let at = forge.menu_row().min(refs.len().saturating_sub(1));
+            if let Some(name) = refs.get(at) {
+                forge.menu_pick(menu, name.clone(), window, cx);
+            }
+        }))
+        .h(design::size::ROW)
+        .w_full()
+        .px_2()
+        .border_1()
+        .border_color(theme.border_strong)
+        .bg(theme.surface)
+        .text_color(theme.foreground)
+        .text_size(design::text::CAPTION);
     let mut head = div()
         .flex()
         .flex_col()
@@ -426,7 +420,7 @@ pub(crate) fn menu(
         .child(filter);
     let mut chrome = 2. * BORDER + 2. * design::spacing::SM as f32 + ROW + 2. * LIST_PAD + BORDER;
     if menu != Menu::Head {
-        let card = forge.card().filter(|_| forge.menu_search.is_blank());
+        let card = forge.card().filter(|_| open.search.is_blank());
         let counts = card.map_or([None; 2], |card| [Some(card.branches), Some(card.tags)]);
         let choices = [("branches", "Branches"), ("tags", "Tags")]
             .into_iter()
@@ -444,7 +438,7 @@ pub(crate) fn menu(
                 words::BRANCHES_OR_TAGS,
                 ladder,
                 theme,
-                Some(usize::from(forge.menu_tags)),
+                Some(usize::from(open.tags)),
                 choices,
                 pick,
             )
@@ -462,7 +456,7 @@ pub(crate) fn menu(
         Menu::Head => forge.card().map_or(0, |card| card.branches),
     };
     let total = usize::try_from(total).unwrap_or(usize::MAX);
-    let (_, y) = forge.menu_at;
+    let (_, y) = open.at;
     let fits = cx.measure(move |size| {
         let height = f32::from(size.height);
         let room = |space: f32| ((space - chrome) / ROW).floor().max(1.) as usize;
@@ -479,7 +473,7 @@ pub(crate) fn menu(
     let body: AnyElement = match listed {
         Err(state) => state,
         Ok(listed) if refs.is_empty() & !listed.goes_on() => {
-            let none = match forge.menu_search.is_blank() {
+            let none = match open.search.is_blank() {
                 true => format!("No {what}"),
                 false => format!("No {what} match"),
             };
@@ -491,7 +485,7 @@ pub(crate) fn menu(
         }
         Ok(listed) => {
             let on = listed.goes_on().then_some(query);
-            menu_list(menu, label, refs, on, forge, cx, theme)
+            menu_list(open, label, refs, on, forge, cx, theme)
         }
     };
     let frame = div()
@@ -516,7 +510,7 @@ pub(crate) fn menu(
     let frame = fitted(frame, |size, style| {
         style.w(MENU_W.min(size.width - px(2. * design::spacing::SM as f32)))
     });
-    let (x, y) = forge.menu_at;
+    let (x, y) = open.at;
     anchored()
         .position_mode(AnchoredPositionMode::Window)
         .position(Point { x: px(x), y: px(y) })
@@ -530,7 +524,7 @@ const BORDER: f32 = 1.;
 const LIST_PAD: f32 = design::spacing::XXS as f32;
 
 fn menu_list(
-    menu: Menu,
+    open: &Dropdown,
     label: &str,
     refs: Vec<Vec<u8>>,
     goes_on: Option<Query>,
@@ -538,9 +532,10 @@ fn menu_list(
     cx: &mut Context<Forge>,
     theme: &Theme,
 ) -> AnyElement {
+    let menu = open.menu;
     let count = refs.len();
     let rows = count + usize::from(goes_on.is_some());
-    let active = forge.menu_cursor.unwrap_or(0).min(count.saturating_sub(1));
+    let active = forge.menu_row().min(count.saturating_sub(1));
     let (default, picked) = (forge.default_head(), forge.menu_picked(menu));
     let pressed = cx
         .processor(move |forge, name: Vec<u8>, window, cx| forge.menu_pick(menu, name, window, cx));
@@ -558,16 +553,13 @@ fn menu_list(
         label.to_owned(),
     )
     .active(active, count)
-    .track_scroll(&forge.menu_scroll)
-    .on_move(cx.processor(|forge, index: usize, _, cx| {
-        forge.menu_cursor = Some(index);
-        cx.notify();
-    }))
+    .track_scroll(&open.scroll)
+    .on_move(cx.processor(|forge, index: usize, _, cx| forge.menu_at(index, cx)))
     .on_press(move |press, window, app| pressed(refs[press.index].clone(), window, app));
     let items = composite.items();
-    let paint = cx.processor(move |forge, range: Range<usize>, _, cx| {
+    let paint = cx.processor(move |forge, range: Range<usize>, _, _| {
         if let Some(query) = goes_on.as_ref().filter(|_| range.end > count) {
-            forge.read_on(query, cx);
+            forge.read_on(query);
         }
         let row = |index: usize| match names.get(index) {
             Some(name) => menu_item(
@@ -585,7 +577,7 @@ fn menu_list(
         range.map(row).collect::<Vec<AnyElement>>()
     });
     let list = uniform_list(id(format!("{}-items", menu.key())), rows, paint)
-        .track_scroll(&forge.menu_scroll)
+        .track_scroll(&open.scroll)
         .size_full();
     composite
         .build()

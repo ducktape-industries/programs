@@ -1,11 +1,14 @@
 //! Tasks: a section per status, each newest first and its rows items over bars on one time axis,
 //! and the task picked: its head with its brief, NOW and every link under its kind, each read in
 //! place, over its conversation, where its steps stand as rows.
+mod age;
 mod detail;
 mod event;
 mod faces;
 mod handover;
+mod list;
 mod notifier;
+mod opened;
 mod panes;
 mod read;
 mod rename;
@@ -14,6 +17,7 @@ mod rows;
 mod sections;
 mod sessions;
 mod stages;
+mod steps;
 #[cfg(test)]
 mod tests;
 mod told;
@@ -21,111 +25,71 @@ mod ui;
 mod waits;
 mod words;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeMap;
 
-use conversations_contract::frame::{
-    LANDED, Landed, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened,
-};
 use serde::{Deserialize, Serialize};
-use view::Paged;
-use view::accounts::{Accounts, Principal};
+use view::accounts::Accounts;
+use view::design::Moves;
 use view::methods::{
-    ChainHeads, FrameAnswer, FrameAnswering, HostRoute, HostSession, HostShowing, HostTitle,
-    LinkWindow, Session,
+    AnswerItem, ChainHeads, Head as Tip, HostRoute, HostSession, ItemIs, LinkWindow, Session,
+    WatchItemAsks, refusal,
 };
 use view::prelude::*;
+use view::{Cards, Visits, Whose};
 
+use crate::list::{Around, List, Picked};
 pub use crate::notifier::TaskTitles;
-use crate::read::{links_page, people_page, read_brief, read_head, steps_page};
-pub use crate::river::Period;
-view::export_notifier!(TaskTitles);
-use crate::sections::Folded;
+use crate::opened::OpenTask;
+use crate::panes::{Panes, Placement};
+use crate::rename::Renaming;
 use crate::words::tab_title;
+view::export_notifier!(TaskTitles);
 
 pub const PAGE: u64 = 20;
 
+/// The list and the task opened beside it, and what a person chose of how they stand.
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Tasks {
     pub(crate) opened: Option<u32>,
-    pub(crate) period: Period,
-    pub(crate) task: Reread<Option<Head>>,
-    pub(crate) brief: Reread<Option<Said>>,
-    #[serde(default)]
+    list: Option<Entity<List>>,
     pub(crate) list_w: f32,
-    #[serde(default)]
-    pub(crate) folded: Folded,
-    #[serde(default)]
-    pub(crate) yours_folded: bool,
-    #[serde(default)]
     pub(crate) links_open: bool,
-    #[serde(default)]
     pub(crate) preamble_open: bool,
-    #[serde(default)]
     pub(crate) sessions_folded: bool,
-    #[serde(default)]
     pub(crate) sessions_pinned: bool,
-    #[serde(default)]
     pub(crate) sessions_w: f32,
     #[serde(skip)]
-    pub(crate) sections: Vec<(Word, Listed<Row>)>,
+    pub(crate) open: OpenTask,
     #[serde(skip)]
-    pub(crate) counts: Reread<Vec<(Word, u64)>>,
+    pub(crate) renames: BTreeMap<u32, Renaming>,
     #[serde(skip)]
-    pub(crate) links: Option<Listed<(String, Option<String>)>>,
+    pub(crate) owners: Moves<u32, Option<u64>>,
     #[serde(skip)]
-    pub(crate) unfolded: BTreeSet<String>,
-    #[serde(skip)]
-    pub(crate) people: Option<Listed<u64>>,
-    #[serde(skip)]
-    pub(crate) spread: Option<u32>,
-    #[serde(skip)]
-    pub(crate) owners: view::design::Moves<u32, Option<u64>>,
-    #[serde(skip)]
-    pub(crate) nows: view::design::Moves<u32, String>,
-    #[serde(skip)]
-    pub(crate) sessions: sessions::Sessions,
+    pub(crate) nows: Moves<u32, String>,
+    /// Counted across tasks: the conversation asks for its rows again as this moves.
     #[serde(skip)]
     pub(crate) rows_rev: u64,
     #[serde(skip)]
-    rows_told: Option<u32>,
-    #[serde(skip)]
-    pub(crate) talk: crate::rows::Held,
-    #[serde(skip)]
-    pub(crate) told: crate::told::Told,
-    #[serde(skip)]
     pub(crate) now: Option<u64>,
     #[serde(skip)]
-    pub(crate) account: Option<u64>,
+    account: Option<u64>,
     #[serde(skip)]
-    pub(crate) yours: Option<Listed<Row>>,
+    whose: Whose,
     #[serde(skip)]
-    pub(crate) listed: HashMap<Word, view::design::Arrivals<u32>>,
-    #[serde(skip)]
-    pub(crate) listed_yours: view::design::Arrivals<u32>,
-    #[serde(skip)]
-    chain: Option<String>,
+    pub(crate) chain: Option<String>,
     #[serde(skip)]
     accounts: Accounts,
     #[serde(skip)]
-    title: Option<String>,
+    pub(crate) visits: Visits,
     #[serde(skip)]
-    showing: Option<String>,
-    #[serde(skip)]
-    pub(crate) visits: view::Visits,
-    #[serde(skip)]
-    pub(crate) cards: view::Cards,
+    pub(crate) cards: Cards,
     #[serde(skip)]
     pub(crate) card_refused: Option<stages::Refused>,
-    #[serde(skip)]
-    pub(crate) labels: view::labels::Labels,
-    #[serde(skip)]
-    landing: Option<u64>,
-    #[serde(skip)]
-    pub(crate) renaming: Option<rename::Renaming>,
 }
 
 /// One task as the list shows it: its item and what its bar spans.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Row {
     pub id: u32,
     pub title: String,
@@ -141,7 +105,7 @@ pub struct Row {
 
 /// What a waiting task waits on: a link, the account whose own answer there ends it, since when,
 /// and whether it ended with no one able to tell its owner.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Wait {
     pub link: String,
     pub awaited: Option<u64>,
@@ -161,7 +125,7 @@ pub enum Word {
 }
 
 /// One task opened: its row as its head shows it.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Head {
     pub id: u32,
     pub title: String,
@@ -171,22 +135,17 @@ pub struct Head {
     pub now: String,
     pub steps: u32,
     pub opened: Said,
-    #[serde(default)]
     pub updated: u64,
-    #[serde(default)]
     pub wait: Option<Wait>,
-    #[serde(default)]
     pub stages: Vec<StageRow>,
     /// The stage under way, counted from 0: past the last once all are behind it.
-    #[serde(default)]
     pub stage: u32,
     /// How much of the way is behind it, from 0 to 1.
-    #[serde(default)]
     pub share: f32,
 }
 
 /// One stage of a task's way, as whoever does it named it.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct StageRow {
     pub name: String,
     pub icon: Option<String>,
@@ -194,90 +153,11 @@ pub struct StageRow {
 }
 
 /// One stamp of the task's own (its opening, its brief): what it says, who wrote it and when.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Said {
     pub what: String,
     pub by: u64,
     pub time: u64,
-}
-
-/// A listing of task read a page at a time, the view drawn again as its pages land.
-pub(crate) struct Listed<T> {
-    pages: Paged<T, Tasks>,
-}
-
-/// What a list shows of a listing: the rows read, whether more follow, and how its read went.
-pub(crate) struct Held<T> {
-    pub(crate) rows: Vec<T>,
-    pub(crate) more: bool,
-    pub(crate) loading: bool,
-    pub(crate) failed: Option<Error>,
-}
-
-impl<T> Held<T> {
-    pub(crate) fn count(&self) -> String {
-        match self.more {
-            true => format!("{}+", self.rows.len()),
-            false => self.rows.len().to_string(),
-        }
-    }
-}
-
-impl<T: Clone + PartialEq + 'static> Listed<T> {
-    fn new<F>(
-        ask: impl Fn(&Reading, Option<Vec<u8>>) -> F + 'static,
-        at: impl Fn(&mut Tasks) -> Option<&mut Paged<T, Tasks>> + 'static,
-        cx: &mut Context<Tasks>,
-    ) -> Listed<T>
-    where
-        F: Future<Output = Result<(Vec<T>, Option<Vec<u8>>), Error>> + 'static,
-    {
-        Listed {
-            pages: Paged::new(ask, at, cx),
-        }
-    }
-
-    pub(crate) fn pages_mut(&mut self) -> &mut Paged<T, Tasks> {
-        &mut self.pages
-    }
-
-    pub(crate) fn held(&self) -> Held<T> {
-        let pages = &self.pages;
-        Held {
-            rows: pages.rows().to_vec(),
-            more: pages.goes_on(),
-            loading: pages.is_loading(),
-            failed: pages.failed().cloned(),
-        }
-    }
-
-    fn more(&mut self, cx: &mut Context<Tasks>) {
-        self.pages.more(cx);
-    }
-
-    fn reread(&mut self, cx: &mut Context<Tasks>) {
-        self.pages.reread(cx);
-    }
-}
-
-pub(crate) fn held<T: Clone + PartialEq + 'static>(listed: Option<&Listed<T>>) -> Held<T> {
-    match listed {
-        Some(listed) => listed.held(),
-        None => Held {
-            rows: Vec::new(),
-            more: false,
-            loading: true,
-            failed: None,
-        },
-    }
-}
-
-fn answer(host: Host, ask: u64, body: Vec<u8>, cx: &mut Context<Tasks>) {
-    let answered = host.ask::<FrameAnswer>(FrameAnswering { ask, body });
-    cx.spawn(async move |_, _| {
-        let _ = answered.await;
-    })
-    .detach();
 }
 
 impl View for Tasks {
@@ -309,7 +189,7 @@ impl View for Tasks {
             Err(refused) => cx.log_refused("the route", &refused),
         })
         .detach();
-        view::Visits::follow(
+        Visits::follow(
             cx,
             |view| &mut view.visits,
             |view, place, cx| {
@@ -318,14 +198,14 @@ impl View for Tasks {
                 view.open(words::route_of(&place), cx);
             },
         );
-        view::Cards::follow(cx, |view| &mut view.cards);
-        cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
+        Cards::follow(cx, |view| &mut view.cards);
+        cx.follow::<WatchItemAsks>((), |_, ask, cx| match ask {
             Ok(ask) => {
                 let item = words::item_of(&ask.route);
-                let answer = view::methods::ItemIs { ask: ask.ask, item };
-                cx.host().notify::<view::methods::AnswerItem>(answer);
+                cx.host()
+                    .notify::<AnswerItem>(ItemIs { ask: ask.ask, item });
             }
-            Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("the host's item asks", &refused),
         })
         .detach();
@@ -335,118 +215,64 @@ impl View for Tasks {
         })
         .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
-            Ok(head) => view.ticked(head.height, head.time, cx),
+            Ok(head) => view.ticked(&head, cx),
             Err(refused) => cx.log_refused("the chain's heads", &refused),
         })
         .detach();
-        self.list(cx);
-        self.reread_task(cx);
+        let list = self.list.get_or_insert_with(|| cx.new(|_| List::default()));
+        list.update(cx, List::start);
+        cx.subscribe(&*list, |view: &mut Tasks, _, picked: &Picked, cx| {
+            view.pick(picked, cx)
+        })
+        .detach();
+        self.show(cx);
+        cx.observe_self(Self::settle).detach();
     }
 }
 
 export_view!(Tasks);
 
 impl Tasks {
+    pub(crate) fn list(&self) -> &Entity<List> {
+        self.list.as_ref().expect("held since the view attached")
+    }
+
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
-        self.chain = Some(session.chain_id);
-        if self.account != session.account {
-            self.list_yours(session.account, cx);
+        let somebody_else = self.whose.changes(&session);
+        let was_told_one = self.chain.replace(session.chain_id).is_some();
+        self.account = session.account;
+        if somebody_else {
+            self.renames.clear();
+            self.card_refused = None;
+            self.read_anew(cx);
+            self.list().update(cx, List::read_for_another);
+        }
+        if !was_told_one {
+            sessions::read(self, cx);
         }
         cx.notify();
     }
 
-    pub(crate) fn reread(&mut self, cx: &mut Context<Self>) {
-        self.reread_sections(cx);
-        if let Some(links) = &mut self.links {
-            links.reread(cx);
+    /// A block has come: the ages it moves are told, and nothing else hears of it.
+    fn ticked(&mut self, tip: &Tip, cx: &mut Context<Self>) {
+        self.now = Some(tip.time);
+        let a_wait_moved = self.open.sessions.a_wait_moved(tip.height, tip.time);
+        let sessions_shown = self.placement(cx) != Placement::Folded;
+        if a_wait_moved && sessions_shown {
+            cx.notify();
         }
-        if let Some(people) = &mut self.people {
-            people.reread(cx);
+        if let Some(waited) = &self.open.waited {
+            waited.update(cx, |age, cx| age.reach(tip.time, cx));
         }
-        self.rows_rev += 1;
-        self.reread_task(cx);
-        cx.notify();
-    }
-
-    pub(crate) fn reread_task(&mut self, cx: &mut Context<Self>) {
-        self.reread_head(cx);
-        self.reread_brief(cx);
-    }
-
-    fn reread_head(&mut self, cx: &mut Context<Self>) {
-        cx.reread_then(
-            self,
-            |view| &mut view.task,
-            |view, reading| read_head(reading.host(), view.opened),
-            Self::reread_head,
-            Self::steps_counted,
-        );
-    }
-
-    fn steps_counted(&mut self, _: &mut Context<Self>) {
-        let steps = self.opened_task().map(|task| task.steps);
-        let told = std::mem::replace(&mut self.rows_told, steps);
-        let moved = told.is_some() && told != steps;
-        if moved {
-            self.rows_rev += 1;
-        }
-    }
-
-    fn reread_brief(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.brief,
-            |view, reading| read_brief(reading.host(), view.opened),
-            Self::reread_brief,
-        );
-    }
-
-    fn list(&mut self, cx: &mut Context<Self>) {
-        if self.sections.is_empty() {
-            self.list_sections(cx);
-        }
-        self.links = None;
-        self.unfolded.clear();
-        self.people = None;
-        self.sessions = sessions::Sessions::default();
-        let Some(task) = self.opened else {
-            return;
-        };
-        self.links = Some(Listed::new(
-            move |reading, after| links_page(reading.host(), task, after),
-            |view: &mut Tasks| view.links.as_mut().map(Listed::pages_mut),
-            cx,
-        ));
-        self.people = Some(Listed::new(
-            move |reading, after| people_page(reading.host(), task, after),
-            |view: &mut Tasks| view.people.as_mut().map(Listed::pages_mut),
-            cx,
-        ));
-        sessions::stand(self, task, cx);
+        self.list().update(cx, |list, cx| list.ticked(tip.time, cx));
     }
 
     fn routed(&mut self, route: &str, cx: &mut Context<Self>) {
         let landing = words::landing_of(route);
         self.open(landing.map(|(task, _)| task), cx);
         if let Some(seq) = landing.and_then(|(_, seq)| seq) {
-            self.landing = Some(seq);
+            self.open.landing = Some(seq);
         }
-    }
-
-    pub(crate) fn open(&mut self, task: Option<u32>, cx: &mut Context<Self>) {
-        if self.opened != task {
-            self.opened = task;
-            self.renaming = (self.renaming.take()).filter(|renaming| Some(renaming.task) == task);
-            self.landing = None;
-            self.rows_rev += 1;
-            self.rows_told = None;
-            *self.task = Loadable::Idle;
-            *self.brief = Loadable::Idle;
-            self.reread_task(cx);
-            self.list(cx);
-        }
-        self.settle(cx);
-        cx.notify();
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
@@ -459,18 +285,6 @@ impl Tasks {
             true => self.back(cx),
             false => self.visits.back(cx),
         }
-    }
-
-    pub(crate) fn pick_period(&mut self, period: Period, cx: &mut Context<Self>) {
-        self.period = period;
-        cx.notify();
-    }
-
-    pub(crate) fn toggle_card(&mut self, link: &str, cx: &mut Context<Self>) {
-        if !self.unfolded.remove(link) {
-            self.unfolded.insert(link.to_owned());
-        }
-        cx.notify();
     }
 
     pub(crate) fn toggle_links(&mut self, cx: &mut Context<Self>) {
@@ -489,10 +303,10 @@ impl Tasks {
         ducklink::mint(chain, ::task_contract::PROGRAM, &[number.as_str()])
     }
 
-    pub(crate) fn pick(&mut self, task: u32, in_a_new_window: bool, cx: &mut Context<Self>) {
-        match in_a_new_window {
-            true => self.open_in_a_new_window(task, cx),
-            false => self.open(Some(task), cx),
+    fn pick(&mut self, picked: &Picked, cx: &mut Context<Self>) {
+        match picked.in_a_new_window {
+            true => self.open_in_a_new_window(picked.task, cx),
+            false => self.open(Some(picked.task), cx),
         }
     }
 
@@ -509,174 +323,50 @@ impl Tasks {
         .detach();
     }
 
-    fn talk_at(&self) -> Option<conversations_contract::Address> {
-        let task = ::task_contract::resource(self.opened?);
-        Some(conversations_contract::Address::in_thread(task, None))
-    }
-
-    pub(crate) fn talk_link(&self) -> Option<String> {
-        let chain = self.chain.as_ref()?;
-        let path = conversations_contract::link::path(&self.talk_at()?, self.landing);
-        let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        ducklink::mint(chain, conversations_contract::PROGRAM, &path)
-    }
-
     pub(crate) fn open_apart(&mut self, cx: &mut Context<Self>) {
         if let Some(link) = self.opened.and_then(|task| self.link_of(task)) {
             cx.host().open_link_pane(&link);
         }
     }
 
-    pub(crate) fn frame_asked(&mut self, asked: &view::FrameAsked, cx: &mut Context<Self>) {
-        if asked.kind == LANDED {
-            let landed = conversations_contract::frame::decode::<Landed>(&asked.body);
-            let taken = landed.is_some_and(|landed| {
-                Some(landed.at) == self.talk_at() && Some(landed.seq) == self.landing
-            });
-            if taken {
-                self.landing = None;
-                cx.notify();
-            }
-            return;
-        }
-        let Some(ask) = asked.ask else {
-            return;
-        };
-        let host = cx.host();
-        if asked.kind == THREAD_OPEN {
-            let below = conversations_contract::frame::encode(&ThreadOpened::Below);
-            return answer(host, ask, below, cx);
-        }
-        let rows_ask = match asked.kind == ROWS {
-            true => conversations_contract::frame::decode::<RowsAsk>(&asked.body),
-            false => None,
-        };
-        let (Some(task), Some(rows_ask)) = (self.opened, rows_ask) else {
-            return answer(host, ask, Vec::new(), cx);
-        };
-        let read = steps_page(host.clone(), task, rows_ask.after);
-        let chain = self.chain.clone();
-        cx.spawn(async move |this, cx| {
-            let page = read.await;
-            let wanted = match &page {
-                Ok((steps, _)) => {
-                    (this.update(cx, |view, _| view.told.wanted(task, steps))).unwrap_or_default()
-                }
-                Err(_) => Vec::new(),
-            };
-            let found = match chain {
-                Some(chain) => crate::told::read_all(host, chain, wanted).await,
-                None => Vec::new(),
-            };
-            let _ = this.update(cx, |view, cx| {
-                view.told.keep(task, found);
-                view.rows_read(ask, task, page, cx)
-            });
-        })
-        .detach();
+    fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.say_where(cx);
+        self.tell_the_list(cx);
+        self.show_linked(cx);
+        self.age_the_wait(cx);
+        sessions::follow(self, cx);
     }
 
-    fn rows_read(
-        &mut self,
-        ask: u64,
-        task: u32,
-        page: Result<(Vec<::task_contract::Step>, Option<Vec<u8>>), Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let rows = match page {
-            Ok((steps, next)) => {
-                let labels = &self.labels;
-                let label = |link: &str| labels.shown(link).to_string();
-                self.talk.page(task, steps, next, &label, &self.told)
-            }
-            Err(_) => Rows::default(),
-        };
-        answer(
-            cx.host(),
-            ask,
-            conversations_contract::frame::encode(&rows),
-            cx,
-        );
-    }
-
-    pub(crate) fn show_labels(&mut self, cx: &mut Context<Self>) {
-        let Some(chain) = self.chain.clone() else {
-            return;
-        };
-        let linked: Vec<String> = held(self.links.as_ref())
-            .rows
-            .into_iter()
-            .map(|(link, _)| link)
-            .chain(self.waited_links())
-            .collect();
-        self.labels
-            .show(&chain, linked, PAGE, cx, |view: &mut Tasks| {
-                &mut view.labels
-            });
-    }
-
-    pub(crate) fn more_links(&mut self, cx: &mut Context<Self>) {
-        if let Some(links) = &mut self.links {
-            links.more(cx);
-        }
-    }
-
-    pub(crate) fn spread_people(&mut self, task: u32, spread: bool, cx: &mut Context<Self>) {
-        let was = self.spread;
-        self.spread = match spread {
-            true => Some(task),
-            false => self.spread.filter(|open| *open != task),
-        };
-        if self.spread != was {
-            cx.notify();
-        }
-    }
-
-    pub(crate) fn more_people(&mut self, cx: &mut Context<Self>) {
-        if let Some(people) = &mut self.people {
-            people.more(cx);
-        }
-    }
-
-    pub(crate) fn opened_task(&self) -> Option<&Head> {
-        match &*self.task {
-            Loadable::Ready(Some(task)) | Loadable::Reloading(Some(task), _) => Some(task),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn opened_brief(&self) -> Option<&Said> {
-        match &*self.brief {
-            Loadable::Ready(Some(brief)) | Loadable::Reloading(Some(brief), _) => Some(brief),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn settle(&mut self, cx: &mut Context<Self>) {
-        let title = match (self.opened, self.opened_task()) {
+    fn say_where(&mut self, cx: &mut Context<Self>) {
+        let title = match (self.opened, self.open.head()) {
             (Some(_), Some(task)) => tab_title(task.status, task.id, &task.title),
             (Some(id), None) => format!("T-{id}"),
             (None, _) => "Tasks".to_owned(),
         };
-        if self.title.as_deref() != Some(title.as_str()) {
-            cx.host().notify::<HostTitle>(title.clone());
-            self.title = Some(title);
-        }
+        cx.set_title(title);
         let showing = self.opened.map(|id| id.to_string()).unwrap_or_default();
         let depth = usize::from(self.opened.is_some());
         self.visits.settle(depth, showing.clone().into_bytes(), cx);
-        if self.showing.as_ref() != Some(&showing) {
-            cx.host().notify::<HostShowing>(showing.clone());
-            self.showing = Some(showing);
-        }
+        cx.set_showing(showing);
+    }
+
+    fn tell_the_list(&mut self, cx: &mut Context<Self>) {
+        let around = Around {
+            chain: self.chain.clone(),
+            account: self.account,
+            panes: Panes::of(self),
+            opened: self.opened,
+        };
+        let faces = self.accounts.faces();
+        self.list()
+            .update(cx, |list, cx| list.stand(around, faces, cx));
     }
 
     pub(crate) fn who(&self, account: Option<u64>) -> String {
-        let named = |number| self.accounts.names().member(&Principal::Account(number));
-        account.map_or_else(|| "no one".to_owned(), named)
+        faces::who(self.accounts.faces(), account)
     }
 
-    pub(crate) fn face(&self, account: u64, cx: &mut Context<Self>) -> view::faces::Wearer {
-        self.accounts.faces().of(account, cx)
+    pub(crate) fn face(&self, account: u64) -> view::faces::Wearer {
+        self.accounts.faces().of(account)
     }
 }

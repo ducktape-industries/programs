@@ -14,7 +14,8 @@ use crate::write::{Form, ListChoice, Write};
 const TEXT_H: Pixels = px(220.);
 
 pub(super) fn sheet(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
-    let form = view.form()?;
+    let form = view.form()?.get();
+    let form = &*form;
     let title = words::form_title(&form.write);
     let dismiss = cx.listener(|view: &mut Files, _: &(), _, cx| view.close_sheet(cx));
     let refused = form.refused.as_ref().map(|why| {
@@ -79,7 +80,9 @@ fn naming(form: &Form, cx: Cx, k: &Kit) -> Option<Div> {
         .font_family(design::fonts::FAMILY_MONO);
     let input = match form.write.takes_text() {
         true => input,
-        false => input.on_submit(cx.listener(|view: &mut Files, _: &(), _, cx| view.submit(cx))),
+        false => input.on_submit(
+            cx.listener(|view: &mut Files, _: &(), _, cx| view.with_form(Form::submit, cx)),
+        ),
     };
     let input = match &form.problem {
         Some(problem) => input.invalid(Invalid::True).description(problem.clone()),
@@ -191,7 +194,7 @@ fn picked(form: &Form, k: &Kit) -> Option<Stateful<Div>> {
 }
 
 fn message(form: &Form, cx: Cx, k: &Kit) -> Div {
-    let submit = cx.listener(|view: &mut Files, _: &(), _, cx| view.submit(cx));
+    let submit = cx.listener(|view: &mut Files, _: &(), _, cx| view.with_form(Form::submit, cx));
     let input = Input::new("files/write/message", &form.message, words::MESSAGE)
         .w_full()
         .placeholder(form.placeholder())
@@ -201,7 +204,8 @@ fn message(form: &Form, cx: Cx, k: &Kit) -> Div {
 
 fn buttons(form: &Form, cx: Cx, k: &Kit) -> Div {
     let cancel = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.close_sheet(cx));
-    let commit = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.submit(cx));
+    let commit =
+        cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.with_form(Form::submit, cx));
     let verb = match (&form.write, form.sending) {
         (Write::Remove { .. }, false) => words::DELETE.into(),
         (Write::Remove { .. }, true) => words::DELETING.into(),

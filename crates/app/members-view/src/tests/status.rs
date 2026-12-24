@@ -101,3 +101,66 @@ fn a_status_read_from_an_old_selection_cannot_replace_the_new_profiles_status() 
     assert!(cx.has_text("Account 7's status"));
     assert!(!cx.has_text("Account 9's status"));
 }
+
+fn says(cx: &TestAppContext, words: &str) -> bool {
+    cx.texts().iter().any(|text| text.contains(words))
+}
+
+#[test]
+fn a_status_refused_after_another_account_is_shown_stands_beside_its_draft_on_its_own_page() {
+    let (mut cx, _) = ready();
+    cx.host().stream::<HostRoute>().send("9".into());
+    cx.run_until_parked();
+    cx.host().never::<Submit<Identity>>();
+    cx.simulate_click("members-status-edit");
+    cx.simulate_input("members-status-input", "Scouting ahead");
+    cx.simulate_click("members-status-save");
+    cx.host().stream::<HostRoute>().send("7".into());
+    cx.run_until_parked();
+    cx.host()
+        .refuse::<Submit<Identity>>("unauthorized", "Profile edit refused");
+    cx.host().answer_held::<Submit<Identity>>();
+    cx.run_until_parked();
+    assert!(cx.find("members-status-input").is_none());
+    assert!(!says(&cx, "Profile edit refused"), "{:?}", cx.texts());
+    cx.host().stream::<HostRoute>().send("9".into());
+    cx.run_until_parked();
+    assert!(cx.has_text("Scouting ahead"), "{:?}", cx.texts());
+    assert!(says(&cx, "Profile edit refused"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_draft_of_one_reader_is_gone_before_the_next_one_reads_the_page() {
+    let (mut cx, _) = ready();
+    cx.host().stream::<HostRoute>().send("9".into());
+    cx.run_until_parked();
+    cx.simulate_click("members-status-edit");
+    cx.simulate_input("members-status-input", "Scouting ahead");
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(11),
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.find("members-status-edit").is_some());
+    assert!(!cx.has_text("Scouting ahead"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_draft_waits_for_its_account_to_be_told_again() {
+    let (mut cx, _) = ready();
+    cx.host().stream::<HostRoute>().send("9".into());
+    cx.run_until_parked();
+    cx.simulate_click("members-status-edit");
+    cx.simulate_input("members-status-input", "Scouting ahead");
+    for account in [None, Some(7)] {
+        cx.host().stream::<HostSession>().send(Session {
+            account,
+            chain_id: "testnet#0a1b2c3d".into(),
+            ..Session::default()
+        });
+        cx.run_until_parked();
+    }
+    let typed = cx.field_text("members-status-input");
+    assert_eq!(typed.as_deref(), Some("Scouting ahead"));
+}

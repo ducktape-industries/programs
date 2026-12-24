@@ -1,6 +1,6 @@
 //! Pages: the program's pages, edited block by block, with history, versions and conversations.
-//! Model `doc.rs`, sync `sync.rs`/`blocks.rs`, edits on their way `unsent.rs`, the program
-//! `page.rs`/`store.rs`, history `history.rs`, discussion `discussion.rs`, tree `tree.rs`.
+//! The page shown is its words (`doc.rs`, sent by `unsent.rs`) and all else of it (`open_page.rs`);
+//! `settle` brings what follows from them up to date, and a drawing only reads.
 mod block;
 mod blocks;
 mod byline;
@@ -19,6 +19,7 @@ mod inline;
 mod keys;
 mod lists;
 mod more;
+mod open_page;
 mod page;
 mod page_lines;
 mod places;
@@ -44,19 +45,21 @@ use serde::{Deserialize, Serialize};
 use view::TextField;
 use view::accounts::{self, Accounts};
 use view::design::Ladder;
+use view::design::wanted::Wanted;
 use view::prelude::*;
 
 use crate::doc::Doc;
-use crate::edit::Landing;
-use crate::history::History;
-use crate::pointer::{Pointer, Selection};
 
 pub(crate) type Cx<'a, 'b> = &'a mut Context<'b, Pages>;
 
+/// What a drawing takes with it, measured as it begins: the look, whether the pane has room for the
+/// lane beside the words, and whether what just happened may play its light and words.
 #[derive(Clone, Copy)]
 pub(crate) struct Kit {
     pub(crate) theme: Theme,
     pub(crate) ladder: Ladder,
+    pub(crate) lane: bool,
+    pub(crate) tells: bool,
 }
 
 /// What the side of a wide pane shows beside the page.
@@ -97,23 +100,15 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) me: Option<u64>,
     #[serde(skip)]
+    pub(crate) whose: view::Whose,
+    #[serde(skip)]
     pub(crate) accounts: Accounts,
     #[serde(skip)]
     pub(crate) people: accounts::Found,
     #[serde(skip)]
-    pub(crate) editing: Reread<Vec<pages_contract::Editor>>,
-    #[serde(skip)]
-    pub(crate) present: present::Present,
-    #[serde(skip)]
     pub(crate) places: places::Places,
     #[serde(skip)]
-    pub(crate) working: view::Reread<Vec<harness_contract::Mark>>,
-    #[serde(skip)]
-    pub(crate) turns: working_view::Turns,
-    #[serde(skip)]
     pub(crate) page_rows: BTreeMap<pages_contract::PageId, view::Standing>,
-    #[serde(skip)]
-    pub(crate) cursor: Option<view::Standing>,
     #[serde(skip)]
     pub(crate) search: TextField,
     #[serde(skip)]
@@ -128,24 +123,31 @@ pub struct Pages {
     #[serde(default)]
     pub(crate) unmade: sub_page::Unmade,
     #[serde(skip)]
+    pub(crate) open_page: open_page::OpenPage,
+    #[serde(skip)]
+    pub(crate) opening: Option<open_page::Opening>,
+    #[serde(skip)]
+    pub(crate) making: Option<Task<()>>,
+    #[serde(skip)]
+    pub(crate) freezes: BTreeMap<pages_contract::PageId, Task<()>>,
+    #[serde(skip)]
+    pub(crate) removals: BTreeMap<pages_contract::PageId, Task<()>>,
+    #[serde(skip)]
+    pub(crate) stored: Reread<conversations_contract::view::Stored>,
+    #[serde(skip)]
+    pub(crate) is_on_screen: bool,
+    #[serde(skip)]
+    pub(crate) another_room: Wanted<bool>,
+    #[serde(skip)]
+    pub(crate) hears_another_room: Option<Task<()>>,
+    #[serde(skip)]
     pub(crate) slots: view::unsent::Slots,
     #[serde(skip)]
     pub(crate) outbox: Option<Task<()>>,
     #[serde(skip)]
     pub(crate) heads: Option<Task<()>>,
-    #[serde(skip)]
-    pub(crate) reading: Option<pages_contract::PageId>,
-    #[serde(skip)]
-    pub(crate) focus: focus::Focus,
-    #[serde(skip)]
-    pub(crate) selected: Selection,
-    #[serde(skip)]
-    pub(crate) pointer: Pointer,
-    #[serde(skip)]
-    pub(crate) in_hand: Option<u64>,
     #[serde(default)]
     pub(crate) wide: bool,
-    pub(crate) removing: bool,
     #[serde(default)]
     pub(crate) unfolded: BTreeSet<pages_contract::PageId>,
     #[serde(skip)]
@@ -155,67 +157,19 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) moved: Vec<filed::Moved>,
     #[serde(skip)]
-    pub(crate) sizing: Option<columns::Sizing>,
-    #[serde(skip)]
-    pub(crate) menu: Option<Menu>,
-    #[serde(skip)]
-    pub(crate) page_menu: Option<more::PageMenu>,
-    #[serde(skip)]
-    pub(crate) copied: bool,
-    #[serde(skip)]
     pub(crate) side: Side,
-    #[serde(skip)]
-    pub(crate) talk: discussion::Talk,
-    #[serde(skip)]
-    pub(crate) fresh: fresh::Fresh,
     #[serde(default)]
     pub(crate) side_w: f32,
     #[serde(default)]
     pub(crate) comments_h: Option<f32>,
     #[serde(skip)]
-    pub(crate) comments_drawn_h: Option<f32>,
-    #[serde(skip)]
-    pub(crate) history: History,
-    #[serde(skip)]
-    pub(crate) landing: Option<Landing>,
-    #[serde(skip)]
-    pub(crate) reveal: Option<(u64, u64)>,
-    #[serde(skip)]
-    pub(crate) reveals: u64,
-    #[serde(skip)]
-    pub(crate) listed: page_lines::Listed,
-    #[serde(skip)]
-    pub(crate) table_x: BTreeMap<u64, f32>,
-    #[serde(skip)]
-    pub(crate) contents: sections::Contents,
-    #[serde(skip)]
-    pub(crate) pictures: std::collections::BTreeMap<String, Loadable<Option<store::Picture>>>,
-    #[serde(skip)]
     pub(crate) note: Option<String>,
-    #[serde(skip)]
-    pub(crate) link_under: Option<(u64, String)>,
-    #[serde(skip)]
-    pub(crate) pending: Vec<view::wire::WidgetCommand>,
-    #[serde(skip)]
-    pub(crate) pending_focus: Option<u64>,
-    #[serde(skip)]
-    pub(crate) struck: BTreeSet<u64>,
-    #[serde(skip)]
-    pub(crate) rem: f32,
-    #[serde(skip)]
-    pub(crate) lane_shown: bool,
-    #[serde(skip)]
-    pub(crate) touch: bool,
-    #[serde(skip)]
-    pub(crate) showing: Option<(String, String)>,
     #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
     #[serde(skip)]
     pub(crate) embeds: BTreeMap<(pages_contract::PageId, u64), bool>,
     #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
-    #[serde(skip)]
-    pub(crate) find: Option<find::PageFind>,
     #[serde(skip)]
     pub(crate) host_draws_found: bool,
     #[serde(skip)]
@@ -229,66 +183,41 @@ impl Default for Pages {
             visits: Default::default(),
             chain: String::new(),
             me: None,
+            whose: Default::default(),
             accounts: Default::default(),
             people: accounts::Found::who_answer(),
-            editing: Default::default(),
-            present: Default::default(),
             places: Default::default(),
-            working: Default::default(),
-            turns: Default::default(),
             page_rows: BTreeMap::new(),
-            cursor: None,
             search: TextField::default(),
             hits: Default::default(),
             linkable: Default::default(),
             doc: None,
             left: BTreeMap::new(),
             unmade: BTreeSet::new(),
+            open_page: Default::default(),
+            opening: None,
+            making: None,
+            freezes: BTreeMap::new(),
+            removals: BTreeMap::new(),
+            stored: Default::default(),
+            is_on_screen: false,
+            another_room: Default::default(),
+            hears_another_room: None,
             slots: Default::default(),
             outbox: None,
             heads: None,
-            reading: None,
-            focus: Default::default(),
-            selected: Selection::default(),
-            pointer: Pointer::Up,
-            in_hand: None,
             wide: false,
-            removing: false,
             unfolded: BTreeSet::new(),
             unfolding: None,
             carrying: view::design::Carrying::default(),
             moved: Vec::new(),
-            sizing: None,
-            menu: None,
-            page_menu: None,
-            copied: false,
             side: Side::None,
-            talk: discussion::Talk::default(),
-            fresh: fresh::Fresh::default(),
             side_w: 0.,
             comments_h: None,
-            comments_drawn_h: None,
-            history: History::default(),
-            landing: None,
-            reveal: None,
-            reveals: 0,
-            listed: Default::default(),
-            table_x: BTreeMap::new(),
-            contents: sections::Contents::default(),
-            pictures: Default::default(),
             note: None,
-            link_under: None,
-            pending: Vec::new(),
-            pending_focus: None,
-            struck: Default::default(),
-            rem: design::ROOT as f32,
-            lane_shown: false,
-            touch: false,
-            showing: None,
             labels: view::labels::Labels::default(),
             embeds: BTreeMap::new(),
             fences: Default::default(),
-            find: None,
             host_draws_found: false,
             host_frames_hear: false,
         }
@@ -320,6 +249,7 @@ impl View for Pages {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(360.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.fences = fence_view::Fences::new(cx);
         self.follow_accounts(cx);
         self.watch(cx);
         let hosted = cx.host().hosted();
@@ -334,33 +264,41 @@ impl View for Pages {
         .detach();
         match (&self.doc, self.kept) {
             (Some(_), _) => self.stands(cx),
-            (None, Some(page)) => self.visit(page, cx),
+            (None, Some(page)) => self.visit(page, None, cx),
             (None, None) => self.stand_pages(cx),
         }
+        let forgets = cx.heed(&self.another_room, |view, _, cx| view.settle_fresh(cx));
+        self.hears_another_room = Some(forgets);
+        view::unsent::Slots::follow(cx);
+        cx.observe_self(Self::settle).detach();
+    }
+}
+
+impl Pages {
+    fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(moved) = self.doc.as_mut().and_then(Doc::take_moved) {
+            self.find_again(&moved);
+            self.settle_pictures(cx);
+            self.settle_labels(cx);
+        }
+        self.lay_lines(cx);
+        self.settle_fresh(cx);
+        self.settle_since();
+        self.settle_showing(cx);
+        self.settle_side(cx);
+        self.settle_menu(cx);
+        for command in std::mem::take(&mut self.open_page.pending) {
+            window.dispatch(command);
+        }
+        if let Some(row) = self.open_page.pending_focus.take() {
+            self.focus_row(row, window);
+        }
+        self.settle_here(cx);
     }
 }
 
 impl Render for Pages {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.find_fresh();
-        self.rem = window.rem_size().into();
-        view::unsent::Slots::settle(self, cx);
-        self.lane_shown = ui::blocks::lane_fits(self, cx);
-        self.settle_fresh();
-        self.touch = window.touch();
-        self.settle_since();
-        self.settle_pictures(cx);
-        self.settle_showing(cx);
-        self.settle_labels(cx);
-        self.settle_side(cx);
-        self.settle_menu(cx);
-        for command in std::mem::take(&mut self.pending) {
-            window.dispatch(command);
-        }
-        if let Some(row) = self.pending_focus.take() {
-            self.focus_row(row, window);
-        }
-        self.settle_here(cx);
         match window.touch() {
             true => ui::phone::render(self, cx),
             false => ui::render(self, cx),

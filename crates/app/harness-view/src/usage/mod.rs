@@ -2,7 +2,9 @@
 //! the calls behind what was pressed, and the controls both agent layouts share. What is over and
 //! what is still being spent are asked apart: a call sends the sums it adds to and no other.
 mod display;
-use crate::{Agents, Part, Screen};
+use crate::told::tell;
+use crate::words::read_otherwise;
+use crate::{Agents, Look, Part, Screen};
 use chrono::NaiveDate;
 pub(crate) use display::{calls, metrics, tabs};
 use harness_contract::{UsageFacet, UsageFacets, UsageRecord, UsageStat, UsageStatRow, UsageSum};
@@ -166,6 +168,7 @@ pub(crate) struct Filter {
 }
 
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct State {
     pub agent: Option<u64>,
     pub tab: Tab,
@@ -186,6 +189,20 @@ pub(crate) struct State {
     pub data: Reread<Dashboard>,
     #[serde(skip)]
     pub calls: Reread<Calls>,
+    /// The time its tables' "ago" is counted from.
+    #[serde(skip)]
+    pub now: u64,
+    #[serde(skip)]
+    tip: u64,
+    #[serde(skip)]
+    followed: Option<Page>,
+}
+
+/// The page that stands: one agent's, or the one of its figures alone, whatever tab is picked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Page {
+    agent: u64,
+    of_figures: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -294,6 +311,12 @@ impl State {
         self.filter = None;
         self.walked.clear();
         self.open.clear();
+    }
+
+    /// The figures of the range picked, once they are read.
+    pub(crate) fn dashboard(&self, agent: u64) -> Option<&Dashboard> {
+        let data = self.data.ready()?;
+        (data.agent == agent && Some(data.interval) == self.interval).then_some(data)
     }
 
     pub fn shown(&self, table: Table) -> u64 {
@@ -564,87 +587,128 @@ async fn follow(host: Host, once: Host, of: Walk, held: Option<Calls>) -> Result
     Ok(calls)
 }
 
-impl Agents {
-    fn usage_interval(&mut self) -> Option<Interval> {
-        if self.usage.interval.is_none() {
-            let interval = ending(self.usage.span, self.now)?;
-            self.usage.select(interval);
-        }
-        self.usage.interval
+impl State {
+    /// The tab the view opens an agent on, or the one it was left on.
+    pub(crate) fn worn(&mut self, look: Look) {
+        self.tab = match self.agent {
+            Some(_) => look.tab(self.tab),
+            None => look.first_tab(),
+        };
     }
 
-    pub(crate) fn read_usage(&mut self, cx: &mut Context<Self>) {
+    fn follow(&mut self, page: Option<Page>, first: Tab, cx: &mut Context<Self>) {
+        if self.followed == page {
+            return;
+        }
+        let Some(Page { agent, .. }) = page else {
+            self.followed = None;
+            self.count.rest();
+            self.data.rest();
+            self.calls.rest();
+            return;
+        };
+        if self.agent != Some(agent) {
+            *self = State {
+                agent: Some(agent),
+                tab: first,
+                now: self.tip,
+                tip: self.tip,
+                ..State::default()
+            };
+            cx.notify();
+        }
+        self.followed = page;
+        self.read(cx);
+    }
+
+    pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
+        if self.interval.is_none()
+            && let Some(interval) = ending(self.span, self.tip)
+        {
+            self.select(interval);
+            cx.notify();
+        }
         self.read_count(cx);
         match self.draws_metrics() {
             true => self.read_dashboard(cx),
-            false => self.usage.data.rest(),
+            false => self.data.rest(),
         }
-        match self.usage.tab {
+        match self.tab {
             Tab::Calls => self.read_calls(cx),
-            Tab::Metrics | Tab::Conversations | Tab::Setup | Tab::Record => self.usage.calls.rest(),
+            Tab::Metrics | Tab::Conversations | Tab::Setup | Tab::Record => self.calls.rest(),
         }
     }
 
-    pub(crate) fn draws_metrics(&self) -> bool {
-        match self.screen {
-            Screen::Part(_, Part::Usage) => true,
-            Screen::Agent(_) | Screen::Part(..) => self.usage.tab == Tab::Metrics,
-            _ => false,
+    pub(crate) fn ticked(&mut self, tip: u64, cx: &mut Context<Self>) {
+        self.tip = tip;
+        let waits_for_a_head = self.followed.is_some() && self.interval.is_none();
+        if waits_for_a_head {
+            self.read(cx);
+        }
+        self.age(cx);
+    }
+
+    fn age(&mut self, cx: &mut Context<Self>) {
+        let (now, tip) = (self.now, self.tip);
+        let drawn = self.data.ready().filter(|_| self.draws_metrics());
+        let mut rows = (drawn.into_iter())
+            .flat_map(|data| &data.tables)
+            .flat_map(|(_, ranked)| &ranked.rows);
+        if rows.any(|row| read_otherwise(now, tip, row.stat.last)) {
+            self.now = tip;
+            cx.notify();
         }
     }
 
-    fn usage_asked(&mut self) -> Option<(u64, Interval)> {
-        let agent = self.screen.agent()?;
-        self.usage.agent = Some(agent);
-        if self.now == 0 {
-            return None;
-        }
-        Some((agent, self.usage_interval()?))
+    fn draws_metrics(&self) -> bool {
+        (self.followed).is_some_and(|page| page.of_figures || self.tab == Tab::Metrics)
+    }
+
+    fn asked(&self) -> Option<(u64, Interval)> {
+        Some((self.followed?.agent, self.interval?))
     }
 
     fn read_count(&mut self, cx: &mut Context<Self>) {
-        let Some((agent, interval)) = self.usage_asked() else {
+        let Some((agent, interval)) = self.asked() else {
             return;
         };
         cx.reread(
             self,
-            |view| &mut view.usage.count,
-            move |view, reading| count(reading.host(), agent, interval, view.now),
+            |usage| &mut usage.count,
+            move |usage, reading| count(reading.host(), agent, interval, usage.tip),
             Self::read_count,
         );
     }
 
     fn read_dashboard(&mut self, cx: &mut Context<Self>) {
-        let Some((agent, interval)) = self.usage_asked() else {
+        let Some((agent, interval)) = self.asked() else {
             return;
         };
-        let shown = self.usage.shown.clone();
-        cx.reread(
+        let shown = self.shown.clone();
+        cx.reread_then(
             self,
-            |view| &mut view.usage.data,
-            move |view, reading| load(reading.host(), agent, interval, view.now, shown),
+            |usage| &mut usage.data,
+            move |usage, reading| load(reading.host(), agent, interval, usage.tip, shown),
             Self::read_dashboard,
+            Self::age,
         );
     }
 
-    pub(crate) fn read_calls(&mut self, cx: &mut Context<Self>) {
-        let Some(agent) = self.screen.agent() else {
-            return;
-        };
-        let Some(interval) = self.usage.interval else {
+    fn read_calls(&mut self, cx: &mut Context<Self>) {
+        let Some((agent, interval)) = self.asked() else {
             return;
         };
         let of = Walk {
             agent,
-            interval: (self.usage.filter.as_ref()).map_or(interval, |filter| filter.interval),
-            after: self.usage.walked.last().cloned().flatten(),
+            interval: (self.filter.as_ref()).map_or(interval, |filter| filter.interval),
+            after: self.walked.last().cloned().flatten(),
         };
         let once = cx.host();
         cx.reread(
             self,
-            |view| &mut view.usage.calls,
-            move |view, reading| {
-                let held = view.usage.calls.ready().filter(|calls| calls.of == of);
+            |usage| &mut usage.calls,
+            move |usage, reading| {
+                let held = usage.calls.ready().filter(|calls| calls.of == of);
                 let held = held.cloned();
                 follow(reading.host(), once, of, held)
             },
@@ -652,85 +716,136 @@ impl Agents {
         );
     }
 
-    pub(crate) fn usage_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        self.usage.tab = self.look.tab(tab);
-        self.read_usage(cx);
+    fn show(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        self.tab = tab;
+        self.read(cx);
         cx.notify();
     }
 
-    pub(crate) fn usage_span(&mut self, span: Span, cx: &mut Context<Self>) {
-        self.usage.span = span;
-        if let Some(interval) = ending(span, self.now) {
-            self.usage.select(interval);
-            self.read_usage(cx);
+    fn over(&mut self, span: Span, cx: &mut Context<Self>) {
+        self.span = span;
+        if let Some(interval) = ending(span, self.tip) {
+            self.select(interval);
+            self.read(cx);
         }
         cx.notify();
     }
 
-    pub(crate) fn usage_apply(&mut self, cx: &mut Context<Self>) {
+    fn apply(&mut self, cx: &mut Context<Self>) {
         let parse = |text: String| {
             NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d")
                 .ok()
                 .and_then(millis)
         };
-        let interval = parse(self.usage.from.text())
-            .zip(parse(self.usage.to.text()))
+        let interval = parse(self.from.text())
+            .zip(parse(self.to.text()))
             .filter(|(from, to)| from < to);
         match interval {
             Some((from, to)) => {
-                self.usage.select(Interval { from, to });
-                self.read_usage(cx);
+                self.select(Interval { from, to });
+                self.read(cx);
             }
             None => {
-                self.usage.problem =
+                self.problem =
                     Some("Use YYYY-MM-DD dates, with End after Start. Dates are UTC.".into())
             }
         }
         cx.notify();
     }
 
-    pub(crate) fn usage_refresh(&mut self, cx: &mut Context<Self>) {
-        if let Some(interval) = ending(self.usage.span, self.now) {
-            let filter = self.usage.filter.take();
-            self.usage.select(interval);
-            self.usage.filter = filter;
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        if let Some(interval) = ending(self.span, self.tip) {
+            let filter = self.filter.take();
+            self.select(interval);
+            self.filter = filter;
         }
-        self.read_usage(cx);
+        self.read(cx);
         cx.notify();
     }
 
-    pub(crate) fn usage_more(&mut self, table: Table, cx: &mut Context<Self>) {
-        let rows = self.usage.shown(table) + TABLE_ROWS;
-        self.usage.shown.retain(|(each, _)| *each != table);
-        self.usage.shown.push((table, rows));
-        self.read_usage(cx);
+    fn more(&mut self, table: Table, cx: &mut Context<Self>) {
+        let rows = self.shown(table) + TABLE_ROWS;
+        self.shown.retain(|(each, _)| *each != table);
+        self.shown.push((table, rows));
+        self.read(cx);
         cx.notify();
     }
 
-    pub(crate) fn usage_filter(&mut self, filter: Option<Filter>, cx: &mut Context<Self>) {
-        self.usage.filter = filter;
-        self.usage.walked.clear();
-        self.usage.open.clear();
-        self.usage_tab(Tab::Calls, cx);
+    fn filter(&mut self, filter: Option<Filter>, cx: &mut Context<Self>) {
+        self.filter = filter;
+        self.walked.clear();
+        self.open.clear();
+        self.show(Tab::Calls, cx);
     }
 
-    pub(crate) fn usage_older(&mut self, cx: &mut Context<Self>) {
-        if let Some(next) = self
-            .usage
-            .calls
-            .ready()
-            .and_then(|calls| calls.next.clone())
-        {
-            self.usage.walked.push(Some(next));
+    fn older(&mut self, cx: &mut Context<Self>) {
+        let next = self.calls.ready().and_then(|calls| calls.next.clone());
+        if let Some(next) = next {
+            self.walked.push(Some(next));
             self.read_calls(cx);
         }
         cx.notify();
     }
 
-    pub(crate) fn usage_newest(&mut self, cx: &mut Context<Self>) {
-        self.usage.walked.clear();
+    fn newest(&mut self, cx: &mut Context<Self>) {
+        self.walked.clear();
         self.read_calls(cx);
         cx.notify();
+    }
+
+    fn fold(&mut self, event: u64, cx: &mut Context<Self>) {
+        if !self.open.remove(&event) {
+            self.open.insert(event);
+        }
+        cx.notify();
+    }
+}
+
+impl Agents {
+    pub(crate) fn follow_usage(&mut self, cx: &mut Context<Self>) {
+        let page = self.screen.agent().map(|agent| Page {
+            agent,
+            of_figures: matches!(self.screen, Screen::Part(_, Part::Usage)),
+        });
+        let first = self.look.first_tab();
+        tell(&self.usage, cx, |usage, cx| usage.follow(page, first, cx));
+    }
+
+    pub(crate) fn usage_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        let tab = self.look.tab(tab);
+        tell(&self.usage, cx, |usage, cx| usage.show(tab, cx));
+    }
+
+    pub(crate) fn usage_span(&mut self, span: Span, cx: &mut Context<Self>) {
+        tell(&self.usage, cx, |usage, cx| usage.over(span, cx));
+    }
+
+    pub(crate) fn usage_apply(&mut self, cx: &mut Context<Self>) {
+        tell(&self.usage, cx, State::apply);
+    }
+
+    pub(crate) fn usage_refresh(&mut self, cx: &mut Context<Self>) {
+        tell(&self.usage, cx, State::refresh);
+    }
+
+    pub(crate) fn usage_more(&mut self, table: Table, cx: &mut Context<Self>) {
+        tell(&self.usage, cx, |usage, cx| usage.more(table, cx));
+    }
+
+    pub(crate) fn usage_filter(&mut self, filter: Option<Filter>, cx: &mut Context<Self>) {
+        tell(&self.usage, cx, |usage, cx| usage.filter(filter, cx));
+    }
+
+    pub(crate) fn usage_older(&mut self, cx: &mut Context<Self>) {
+        tell(&self.usage, cx, State::older);
+    }
+
+    pub(crate) fn usage_newest(&mut self, cx: &mut Context<Self>) {
+        tell(&self.usage, cx, State::newest);
+    }
+
+    pub(crate) fn usage_fold(&mut self, event: u64, cx: &mut Context<Self>) {
+        tell(&self.usage, cx, |usage, cx| usage.fold(event, cx));
     }
 }
 

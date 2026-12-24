@@ -3,6 +3,7 @@ use crate::scene::{Camera, Scene, Selection, between, minus};
 use borsh::{BorshDeserialize, BorshSerialize};
 use sketch_contract::{Action, Area, End, Field, Guard, Kind, Point, Value};
 use std::collections::BTreeMap;
+use view::CursorStyle;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
@@ -41,7 +42,11 @@ pub struct Batch {
 }
 
 impl Batch {
-    pub fn set(&mut self, object: u64, since: u64, values: Vec<Value>) {
+    /// Asks for what `object` does not hold in `scene` yet: the program refuses an edit that changes
+    /// nothing.
+    pub fn set(&mut self, scene: &Scene, object: u64, since: u64, mut values: Vec<Value>) {
+        let held = scene.objects.get(&object);
+        values.retain(|value| held.and_then(|held| held.value(value.field())) != Some(value));
         if !values.is_empty() {
             self.actions.push(Action::Set {
                 object,
@@ -94,7 +99,7 @@ impl Batch {
                     _ => {}
                 }
             }
-            batch.set(*id, since, values);
+            batch.set(scene, *id, since, values);
         }
         batch
     }
@@ -117,6 +122,25 @@ pub struct Gesture {
     pub since: u64,
     pub start: Point,
     pub at: Point,
+}
+
+/// The hand over the paper: the tool it holds, what it is doing and what it is over.
+#[derive(Default)]
+pub struct Hand {
+    pub tool: Tool,
+    pub locked: bool,
+    pub multi: bool,
+    pub space: bool,
+    pub gesture: Option<Gesture>,
+    pub join: Option<Gesture>,
+    pub hover: Option<u64>,
+    pub grip: Option<CursorStyle>,
+}
+
+impl Hand {
+    pub fn gestures(&mut self) -> impl Iterator<Item = &mut Gesture> {
+        self.gesture.iter_mut().chain(self.join.iter_mut())
+    }
 }
 
 pub fn handle(scene: &Scene, ids: &Selection, p: Point, r: i32) -> Option<Drag> {
@@ -201,7 +225,7 @@ impl Gesture {
             Drag::Erase(ids) => return Batch::delete(&ids, since),
             Drag::Resize(object, fixed) => {
                 if start != at {
-                    batch.set(object, since, vec![Value::Area(between(fixed, at))]);
+                    batch.set(scene, object, since, vec![Value::Area(between(fixed, at))]);
                 }
                 return batch;
             }
@@ -212,7 +236,7 @@ impl Gesture {
                     .and_then(sketch_contract::Object::area);
                 if let Some(area) = area.filter(|_| start != at) {
                     let to = turned(area, from, start, at);
-                    batch.set(object, since, vec![Value::Rotation(to)]);
+                    batch.set(scene, object, since, vec![Value::Rotation(to)]);
                 }
                 return batch;
             }
@@ -224,7 +248,7 @@ impl Gesture {
                 } else {
                     Value::End(end)
                 };
-                batch.set(object, since, vec![value]);
+                batch.set(scene, object, since, vec![value]);
                 return batch;
             }
             Drag::Box(kind) => {

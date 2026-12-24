@@ -236,7 +236,7 @@ impl Draw<'_> {
                     .children(mark)
                     .children(lead)
                     .child(title)
-                    .children(parts.chip.clone().map(|chip| self.chip(chip, cx)))
+                    .children(parts.chip.clone().map(|chip| self.chip(chip)))
                     .children(trail)
             }
             true => {
@@ -268,9 +268,9 @@ impl Draw<'_> {
         self.pressable(element, parts.label(), row, cx)
     }
 
-    fn chip(&self, chip: Chip, cx: &mut Context<Chat>) -> Div {
+    fn chip(&self, chip: Chip) -> Div {
         let face = chip.account.map(|account| {
-            let wearer = self.chat.faces().of(account, cx);
+            let wearer = self.chat.faces().of(account);
             design::face(wearer, self.ladder.avatar_inline, self.theme)
         });
         div()

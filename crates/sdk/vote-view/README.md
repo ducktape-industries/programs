@@ -1,7 +1,7 @@
 # vote-view
 
 Views that submit a validators' role vote read just that frame with `chain.tx` (no payload).
-A preconfirmation is not the result: until the block carries the frame, a change of the program it
+A preconfirmation is not the result, and an answer in doubt is none: until the block carries the frame, a change of the program it
 wrote to wakes the reader (`Host::landed_by`), and once no block can carry it any more the reader asks
 a last time. That program is the voter's for a vote, whichever fills the validators' role, and the
 first step's for a bulk, which is taken whole or not at all. A read that got no answer (the

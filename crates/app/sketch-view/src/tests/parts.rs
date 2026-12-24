@@ -1,0 +1,271 @@
+//! Each part of a board says its own failure and asks for its own answer again, the camera shows what
+//! it was asked to once the paper has a size, and nothing is sent that would change nothing.
+use super::kept::{Held, draw, framed, go, handled, on_board, request, says, seat, sent};
+use super::*;
+use std::{cell::Cell as Flag, rc::Rc};
+
+const GONE: &str = "the node is gone";
+const NO_BYTES: &str = "no random bytes";
+
+/// Answers as `held` does and, until the flag is cleared, refuses what `refuses` picks.
+fn breaks(cx: &TestAppContext, held: &Held, refuses: fn(&Read) -> bool) -> Rc<Flag<bool>> {
+    let (node, broken) = (held.clone(), Rc::new(Flag::new(true)));
+    let is_broken = broken.clone();
+    cx.host().handle::<Asked<sketch::Sketch>>(move |query| {
+        if is_broken.get() && refuses(&query) {
+            return Err(Error::new("unavailable", GONE));
+        }
+        Ok(node.borrow().answer(query))
+    });
+    broken
+}
+
+fn press(cx: &mut TestAppContext, id: &str) {
+    cx.simulate_click(id);
+    cx.run_until_parked();
+}
+
+fn gives_bytes(cx: &TestAppContext) {
+    cx.host()
+        .handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
+}
+
+#[test]
+fn a_history_that_could_not_be_read_says_so_in_its_panel_and_is_read_again_there() {
+    let held = Held::default();
+    held.borrow_mut().packets.push(commit(2, "drawn", 1));
+    let mut cx = on_board(&held);
+    let broken = breaks(&cx, &held, |query| {
+        matches!(query, Read::Changes { newest: true, .. })
+    });
+    press(&mut cx, "control-ellipsis");
+    press(&mut cx, "history");
+    assert!(says(&cx, GONE), "{:?}", cx.texts());
+    broken.set(false);
+    press(&mut cx, "retry-changes");
+    assert!(says(&cx, "#1 · account 2"), "{:?}", cx.texts());
+    assert!(!says(&cx, GONE));
+}
+
+#[test]
+fn random_bytes_refused_before_a_board_opened_are_asked_for_again_on_it() {
+    let held = Held::default();
+    let mut cx = handled(&held);
+    cx.host().refuse::<HostRandom>("unavailable", NO_BYTES);
+    cx.open::<Sketches>();
+    go(&mut cx, "7");
+    seat(&mut cx, 1);
+    framed(&mut cx);
+    assert!(says(&cx, NO_BYTES), "{:?}", cx.texts());
+    gives_bytes(&cx);
+    press(&mut cx, "retry");
+    assert!(!says(&cx, NO_BYTES), "{:?}", cx.texts());
+    draw(&mut cx);
+    assert_eq!(sent(&cx).len(), 1);
+}
+
+#[test]
+fn the_list_and_the_random_bytes_both_refused_are_each_asked_for_again() {
+    let held = Held::default();
+    let mut cx = handled(&held);
+    cx.host().refuse::<HostRandom>("unavailable", NO_BYTES);
+    let broken = breaks(&cx, &held, |query| matches!(query, Read::Mine { .. }));
+    cx.open::<Sketches>();
+    go(&mut cx, "");
+    seat(&mut cx, 1);
+    assert!(says(&cx, GONE), "{:?}", cx.texts());
+    assert!(says(&cx, NO_BYTES), "{:?}", cx.texts());
+    broken.set(false);
+    press(&mut cx, "retry");
+    assert!(!says(&cx, GONE), "{:?}", cx.texts());
+    assert!(says(&cx, NO_BYTES), "{:?}", cx.texts());
+    gives_bytes(&cx);
+    press(&mut cx, "retry-seed");
+    assert!(!says(&cx, NO_BYTES), "{:?}", cx.texts());
+    press(&mut cx, "create");
+    assert_eq!(sent(&cx).len(), 1);
+}
+
+#[test]
+fn a_change_that_could_not_be_read_is_read_again_and_ends_the_draft_it_carries() {
+    let held = Held::default();
+    let mut old = on_board(&held);
+    draw(&mut old);
+    let drawn = request(&sent(&old)[0]);
+    held.borrow_mut().packets.push(commit(1, &drawn, 1));
+    let saved = old.snapshot().expect("the view is saved");
+    let mut cx = handled(&held);
+    let broken = breaks(&cx, &held, |query| matches!(query, Read::Changes { .. }));
+    cx.host().share_store(&old.host());
+    old.close();
+    cx.host().handle::<Submit<sketch::Sketch>>(|_| {
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 1,
+            refusal: Error::new("already_exists", "read the receipt of this request"),
+        })
+    });
+    let editor = cx.restore::<Sketches>(&saved).expect("the view is back");
+    go(&mut cx, "7");
+    seat(&mut cx, 1);
+    framed(&mut cx);
+    assert!(says(&cx, GONE), "{:?}", cx.texts());
+    cx.update(&editor, |v, _, _| {
+        assert_eq!(v.editor.paper.pending.len(), 1);
+    });
+    broken.set(false);
+    press(&mut cx, "retry");
+    assert!(!says(&cx, GONE), "{:?}", cx.texts());
+    cx.update(&editor, |v, _, _| {
+        assert!(v.editor.paper.pending.is_empty());
+    });
+    assert_eq!(sent(&cx).len(), 1);
+}
+
+#[test]
+fn a_refused_head_leaves_a_read_on_its_way_to_say_how_it_ends() {
+    let refusal = || Error::new("unavailable", GONE);
+    let (mut cx, editor) = open(false, true);
+    cx.update(&editor, |_, _, cx| {
+        let mut board = BoardRead::Reading {
+            again: true,
+            _read: cx.spawn(async |_, _| {}),
+        };
+        board.refused(refusal());
+        assert!(matches!(board, BoardRead::Reading { again: true, .. }));
+    });
+    let mut board = BoardRead::Rests;
+    board.refused(refusal());
+    assert_eq!(board.failed(), Some(GONE));
+}
+
+#[test]
+fn the_keys_the_zoom_buttons_name_zoom_the_paper() {
+    let held = Held::default();
+    let mut cx = on_board(&held);
+    cx.simulate_bounds("paper-bounds", (0., 0.), (800., 600.));
+    cx.run_until_parked();
+    cx.simulate_focus("paper");
+    for (key, scale) in [
+        ("ctrl-=", "200%"),
+        ("ctrl--", "100%"),
+        ("ctrl--", "50%"),
+        ("shift-1", "100%"),
+    ] {
+        cx.simulate_key_down("paper", key);
+        cx.run_until_parked();
+        assert!(cx.has_text(scale), "{key}: {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn what_is_to_be_seen_waits_for_the_papers_size_and_then_leaves_the_camera_alone() {
+    let mut scene = scene::Scene::default();
+    scene.apply(drawing());
+    let mut lens = Lens::default();
+    let paper = view::Bounds {
+        origin: view::Point {
+            x: px(10.),
+            y: px(20.),
+        },
+        size: Size {
+            width: px(300.),
+            height: px(200.),
+        },
+    };
+    lens.fit(None, &scene);
+    assert!(lens.placed(Sheet::of(&paper), &scene));
+    let fitted = lens.camera.scale;
+    assert!(fitted < 1.);
+    lens.zoom(2.);
+    assert!(!lens.placed(Sheet::of(&paper), &scene));
+    assert_eq!(lens.camera.scale, fitted * 2.);
+}
+
+#[test]
+fn shapes_already_in_line_are_aligned_by_sending_nothing() {
+    let held = Held::default();
+    let packets = [commit(1, "one", 1), commit(1, "two", 2)];
+    held.borrow_mut().packets.extend(packets);
+    let mut cx = on_board(&held);
+    cx.simulate_focus("paper");
+    cx.simulate_key_down("paper", "ctrl-a");
+    cx.run_until_parked();
+    press(&mut cx, "control-ellipsis");
+    press(&mut cx, "left");
+    assert!(sent(&cx).is_empty(), "{:?}", sent(&cx));
+}
+
+#[test]
+fn an_end_let_go_where_it_was_bound_asks_for_nothing() {
+    let mut scene = scene::Scene::default();
+    scene.apply(drawing());
+    let held = scene.anchor(Point { x: 599, y: 60 });
+    assert_eq!(held.bound(), Some(2));
+    let arrow = vec![Value::Start(side(1, sketch::Side::Right)), Value::End(held)];
+    scene.apply(vec![painted(9, Kind::Arrow, arrow, vec![])]);
+    let gesture = Gesture {
+        drag: Drag::Reconnect(9, Field::End),
+        since: 0,
+        start: Point { x: 599, y: 60 },
+        at: Point { x: 590, y: 62 },
+    };
+    let batch = gesture.release(&scene, &[], Editor::default().default_size());
+    assert!(batch.actions.is_empty());
+}
+
+#[test]
+fn a_board_returned_to_is_drawn_on_the_paper_as_it_lies_by_then() {
+    let held = Held::default();
+    let mut cx = handled(&held);
+    let editor = cx.open::<Sketches>();
+    go(&mut cx, "7");
+    seat(&mut cx, 1);
+    framed(&mut cx);
+    cx.simulate_bounds("paper-bounds", (0., 0.), (800., 600.));
+    draw(&mut cx);
+    go(&mut cx, "8");
+    cx.simulate_bounds("paper-bounds", (0., 0.), (400., 300.));
+    cx.run_until_parked();
+    go(&mut cx, "7");
+    cx.update(&editor, |v, _, _| {
+        assert_eq!(v.editor.paper.pending.len(), 1);
+        assert_eq!(v.editor.lens.sheet.size, [400., 300.]);
+    });
+}
+
+#[test]
+fn a_head_answered_after_a_refusal_takes_the_refusal_off_the_board() {
+    let held = Held::default();
+    let mut cx = on_board(&held);
+    let boards = cx.host().stand::<sketch::Sketch>();
+    let broken = breaks(&cx, &held, |query| matches!(query, Read::Board { .. }));
+    boards.moved();
+    cx.run_until_parked();
+    assert!(says(&cx, GONE), "{:?}", cx.texts());
+    broken.set(false);
+    boards.moved();
+    cx.run_until_parked();
+    assert!(!says(&cx, GONE), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_change_found_while_a_label_is_typed_leaves_the_words() {
+    let held = Held::default();
+    held.borrow_mut().packets.push(commit(2, "drawn", 1));
+    let mut cx = on_board(&held);
+    cx.host().never::<Asked<sketch::Sketch>>();
+    go(&mut cx, "7/change/1");
+    cx.simulate_focus("paper");
+    cx.simulate_key_down("paper", "ctrl-a");
+    cx.simulate_key_down("paper", "enter");
+    cx.run_until_parked();
+    cx.simulate_input("label", "Packing");
+    let node = held.clone();
+    cx.host()
+        .handle::<Asked<sketch::Sketch>>(move |query| Ok(node.borrow().answer(query)));
+    cx.host().answer_held::<Asked<sketch::Sketch>>();
+    cx.run_until_parked();
+    assert!(says(&cx, "Change 1 ·"), "{:?}", cx.texts());
+    assert_eq!(cx.field_text("label").as_deref(), Some("Packing"));
+}

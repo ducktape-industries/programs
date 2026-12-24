@@ -97,6 +97,7 @@ pub struct TestAppContext {
     rem: Option<f32>,
     sensors: HashMap<Vec<wire::ElementIdWire>, [f32; 4]>,
     touch: bool,
+    undrawn: bool,
     command_keys: bool,
     keys_unsaid: bool,
     input_clock: std::time::Duration,
@@ -220,6 +221,9 @@ impl TestAppContext {
             Event::Pointer { touch: self.touch },
             Event::Offset { minutes: 0 },
         ];
+        if self.undrawn {
+            facts.push(Event::Drawn { drawn: false });
+        }
         if !self.keys_unsaid {
             facts.push(Event::Keys {
                 command: self.command_keys,
@@ -250,14 +254,20 @@ impl TestAppContext {
     // build. Off, the view keeps what it kept, as a release build does: a
     // test that counts what a tick lowers turns it off.
     pub fn memo_checks(&mut self, on: bool) {
-        self.app_mut().inner.memo_checks.set(on);
+        self.app_mut().inner.drawing.set_checks(on);
     }
     // The memos the last frame the view rendered lowered anew, by id, in
     // the order it reached them: a test pins that an input lowers only
     // the subtrees it changed.
     pub fn memos_lowered(&mut self) -> Vec<String> {
         let memos = self.app_mut().inner.memos.borrow();
-        memos.anew.iter().map(ToString::to_string).collect()
+        memos.anew.iter().map(|(id, _)| id.to_string()).collect()
+    }
+    // The same, each with why it was not kept: what a test that counts them says when it fails.
+    pub fn memos_lowered_for(&mut self) -> Vec<String> {
+        let memos = self.app_mut().inner.memos.borrow();
+        let said = memos.anew.iter().map(|(id, why)| format!("{id}: {why}"));
+        said.collect()
     }
     // The memos the last frame the view rendered kept from the frame before, by id, in the
     // order it reached them: a memo kept inside a kept one stands in it, unnamed here.
@@ -1237,6 +1247,14 @@ impl TestAppContext {
         self.touch = touch;
         if self.driver.is_some() {
             self.run(vec![Event::Pointer { touch }]);
+        }
+    }
+    /// The host draws the pane no more, or draws it again; said before a view is opened, the pane it
+    /// opens in is one the host does not draw.
+    pub fn simulate_drawn(&mut self, drawn: bool) {
+        self.undrawn = !drawn;
+        if self.driver.is_some() {
+            self.run(vec![Event::Drawn { drawn }]);
         }
     }
     pub fn simulate_host_without_keys(&mut self) {

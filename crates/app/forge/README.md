@@ -135,6 +135,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `DiffStat { repo: r, base: Some(a), head: b, page }` | what `Diff` with no path answers, less the hunks, each changed file once and `limit` files a page, or as many as one question reads: `page<FileStat>`, each file's path as a `String` (its new path, or its old one for a delete), status, kinds, sizes, content class and line counts |
 | `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is walked from its tip to where the two histories meet, within `Bounds.log_walk` commits |
 | `Compares { repo: r, into: main, from: vec![feature, clean] }` | `into` resolved, and for each of `from` in order a `Compared`: `Tally::Counted(Comparison)` as `Compare` answers it, or `Tally::Refused(why)` for a branch past the walk bound or no such ref. All are counted on one read budget, so the answer may come to the first of `from` alone, one at least, and its asker sends the rest again, as the view's list of branches does |
+| `MergeStanding { repo: r, n: 1 }` | `MergeStanding(Open<MergeStanding>)`: `way`, the op that merges the change where it stands, by its name and with the heads it expects (`Merge` where the target fast-forwards, `SquashMerge` where the two diverged, `MergeAsk` where the repository requires statuses), `Waiting` in its merge line, or `Blocked { why }`; `review_required`; and `left`, as `MergeLeft` answers it, while the change is open. It judges the change and not the reader (`Admits` does). It does not build the squash, so one that conflicts is refused by the op; where a review is required and the approval is of an earlier commit, it does work out again what the source merged of its target since, within `Bounds.log_walk` and `Bounds.merge_cost`, as the merge ops do. Its answer does not name the height it was read at, so a reader who follows it hears only what moves it |
 | `Changes { repo: r, filter: ChangeFilter { state: Some(ChangeState::Open), ..Default::default() }, cursor: None, limit: 20 }` | `page<ChangeSummary>` with author, endpoints, counts and historical verdict totals |
 | `ChangesListed { repo: r, filter, page }` | `ChangesListed(PageRows<ChangeSummary>)`: as `Changes` filters them, from the newest opened. A page reads at most `limit` changes, so one that few match answers fewer, even none, with a `next`; its cursor is a change number and outlasts forge's writes |
 | `Change { repo: r, n: 1, cursor: None, limit: 20 }` | full change record/body, optional source/target heads (current while open, retained after closing or merging), `reviews: PageResponse<Review>` |
@@ -294,8 +295,10 @@ or `Unrelated`, with the merge base (the deterministic lowest-OID choice among
 several) and ahead/behind counts. Whether diverged endpoints merge cleanly is
 found by merging: a git client merges, pushes the result and the both-head CAS
 of `Merge` decides whether it still applies, or `SquashMerge` merges in
-consensus and refuses a conflict. Approvals and
-requested changes never block that CAS.
+consensus and refuses a conflict. Approvals and requested changes block neither,
+save where the repository requires a review (`RequireReview`). `MergeStanding`
+answers which of them merges a change now, or what stands in its way, by the rules
+they refuse by (`src/merging.rs`), so no reader works that out from a comparison.
 
 ## Operations and examples
 

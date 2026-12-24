@@ -110,8 +110,7 @@ fn a_framed_block_threads_replies_draw_as_rows_in_its_flow_and_read() {
     cx.run_until_parked();
     cx.simulate_viewport(10);
     cx.run_until_parked();
-    let open =
-        view.read(|chat| (chat.room.as_ref()).is_some_and(|room| room.threads.contains_key(&2)));
+    let open = view.read(|chat| (chat.room.as_ref()).is_some_and(|room| room.threads.contains(2)));
     assert!(open, "a root with replies opens its thread below it");
     assert!(cx.has_text("a reply under hi"));
     assert!(cx.has_text("and another one"));
@@ -156,7 +155,7 @@ fn only_the_comments_on_screen_read_their_replies() {
     cx.run_until_parked();
     let read: Vec<u64> = view.read(|chat| {
         (chat.room.iter())
-            .flat_map(|room| room.threads.keys().copied())
+            .flat_map(|room| room.threads.roots())
             .collect()
     });
     assert_eq!(

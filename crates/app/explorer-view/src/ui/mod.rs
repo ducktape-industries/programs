@@ -7,8 +7,9 @@ use std::rc::Rc;
 use view::accounts::Principal;
 use view::prelude::*;
 use view::wire::TextChange;
-use view::{Div, FontWeight, Paged, Stateful};
+use view::{Div, FontWeight, Stateful};
 
+use crate::account::OpenAccount;
 use crate::chain::{Line, lines};
 use crate::decode::{ago, date, grouped, plural, short};
 use crate::state::landed;
@@ -63,7 +64,7 @@ pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
         .child(bar(view, cx, &theme, ladder));
-    if let Some(note) = view.note.as_ref().filter(|note| !note.said_in_place()) {
+    if let Some(note) = view.here.note.as_ref().filter(|note| !note.said_in_place()) {
         let note = words::note(note);
         root = root.child(
             div()
@@ -100,7 +101,7 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
     ];
     let submit = cx.listener(|view: &mut Explorer, _: &(), _, cx| view.search(cx));
     let changed = cx.listener(|view: &mut Explorer, _: &TextChange, _, cx| {
-        view.cursor = view.cursor.filter(|(list, _)| *list != SUGGESTIONS);
+        view.here.cursor = view.here.cursor.filter(|(list, _)| *list != SUGGESTIONS);
         view.suggested.scroll_to_item(0, ScrollStrategy::Top);
         cx.notify();
     });
@@ -208,8 +209,14 @@ fn page(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
         Route::Block(height) => block(view, height, cx, theme, ladder),
         Route::Transactions(program) => transactions(view, program, cx, theme),
         Route::Tx { height, position } => tx(view, height, position, cx, theme, ladder),
-        Route::Accounts => accounts(view, cx, theme, ladder),
-        Route::Account(number) => account(view, number, cx, theme, ladder),
+        Route::Accounts => match &view.account_list {
+            Some(list) => accounts(view, &list.get(), cx, theme, ladder),
+            None => waiting("explorer-accounts-loading", words::READING_ACCOUNTS, theme),
+        },
+        Route::Account(number) => match view.account_page(number) {
+            Some(page) => account(view, &page.get(), cx, theme, ladder),
+            None => waiting("explorer-account-loading", words::READING_ACCOUNT, theme),
+        },
         Route::Programs => programs(view, cx, theme, ladder),
         Route::Program(name) => program(view, &name, cx, theme, ladder),
     }
@@ -294,17 +301,17 @@ struct Rows {
     routes: Vec<Route>,
     count: Option<usize>,
     route_at: Option<RouteAt>,
-    want: Option<Want>,
+    drawn: Option<Drawn>,
     children: Vec<Stateful<Div>>,
     paint: Option<Painter>,
 }
 
 type Painter = Box<dyn Fn(&Explorer, Range<usize>, Cx, &Theme) -> Vec<Stateful<Div>>>;
 type RouteAt = Rc<dyn Fn(&Explorer, usize) -> Option<Route>>;
-type Want = Rc<dyn Fn(&mut Explorer, Range<usize>, Cx)>;
+type Drawn = Box<dyn Fn(&Explorer, Range<usize>)>;
 
 fn rows(id: &'static str, label: &'static str, view: &Explorer) -> Rows {
-    let active = match view.cursor {
+    let active = match view.here.cursor {
         Some((list, index)) if list == id => index,
         _ => 0,
     };
@@ -316,7 +323,7 @@ fn rows(id: &'static str, label: &'static str, view: &Explorer) -> Rows {
         routes: Vec::new(),
         count: None,
         route_at: None,
-        want: None,
+        drawn: None,
         children: Vec::new(),
         paint: None,
     }
@@ -354,12 +361,12 @@ impl Rows {
         mut self,
         count: usize,
         route_at: impl Fn(&Explorer, usize) -> Option<Route> + 'static,
-        want: impl Fn(&mut Explorer, Range<usize>, Cx) + 'static,
+        drawn: impl Fn(&Explorer, Range<usize>) + 'static,
         paint: impl Fn(&Explorer, Range<usize>, Cx, &Theme) -> Vec<Stateful<Div>> + 'static,
     ) -> Self {
         self.count = Some(count);
         self.route_at = Some(Rc::new(route_at));
-        self.want = Some(Rc::new(want));
+        self.drawn = Some(Box::new(drawn));
         self.paint = Some(Box::new(paint));
         self
     }
@@ -383,7 +390,7 @@ impl Rows {
             routes,
             count,
             route_at,
-            want,
+            drawn,
             children,
             paint,
         } = self;
@@ -396,7 +403,7 @@ impl Rows {
         let list = list
             .on_move(
                 cx.processor(move |view: &mut Explorer, index: usize, _, cx| {
-                    view.cursor = Some((id, index));
+                    view.here.cursor = Some((id, index));
                     cx.notify();
                 }),
             )
@@ -425,8 +432,8 @@ impl Rows {
             SharedString::from(format!("{id}-rows")),
             count,
             cx.processor(move |view: &mut Explorer, range: Range<usize>, _, cx| {
-                if let Some(want) = &want {
-                    want(view, range.clone(), cx);
+                if let Some(drawn) = &drawn {
+                    drawn(view, range.clone());
                 }
                 paint(view, range.clone(), cx, &theme)
                     .into_iter()
@@ -442,7 +449,7 @@ impl Rows {
     }
 }
 
-fn signer(view: &Explorer, key: &[u8], cx: Cx, theme: &Theme) -> impl IntoElement {
+fn signer(view: &Explorer, key: &[u8], theme: &Theme) -> impl IntoElement {
     let number = view.holder(key);
     let account = number.map(Principal::Account);
     let name = account.and_then(|account| view.accounts.names().name(&account));
@@ -453,11 +460,7 @@ fn signer(view: &Explorer, key: &[u8], cx: Cx, theme: &Theme) -> impl IntoElemen
         .gap_2()
         .w(SIGNER_W)
         .flex_shrink_0()
-        .child(design::face(
-            view.signer(key, cx),
-            design::size::AVATAR,
-            theme,
-        ))
+        .child(design::face(view.signer(key), design::size::AVATAR, theme))
         .child(div().truncate().child(name))
         .children(number.map(|number| {
             mono(format!("#{number}"))
@@ -521,7 +524,7 @@ fn block_lines(list: Rows, view: &Explorer, rows: usize) -> Rows {
         .map(line_route)
         .collect();
     list.shown(routes, move |view, range, _, theme| {
-        let now = view.chain.now();
+        let now = view.now();
         let lines = lines(&view.chain.blocks, rows);
         range
             .filter_map(|index| lines.get(index))
@@ -533,16 +536,13 @@ fn block_lines(list: Rows, view: &Explorer, rows: usize) -> Rows {
 fn tx_rows(
     list: Rows,
     view: &Explorer,
-    select: impl Fn(&Explorer) -> Vec<&TxRow> + 'static,
+    select: impl Fn(&Explorer) -> Vec<TxRow> + 'static,
 ) -> Rows {
-    let routes = txs_once(select(view))
-        .iter()
-        .map(|tx| tx_route(tx))
-        .collect();
-    list.shown(routes, move |view, range, cx, theme| {
+    let routes = txs_once(select(view)).iter().map(tx_route).collect();
+    list.shown(routes, move |view, range, _, theme| {
         let txs = txs_once(select(view));
         range
-            .map(|index| tx_row(view, txs[index], cx, theme))
+            .map(|index| tx_row(view, &txs[index], theme))
             .collect()
     })
 }
@@ -551,19 +551,19 @@ fn tx_id(height: impl std::fmt::Display, position: impl std::fmt::Display) -> Sh
     SharedString::from(format!("explorer-tx-{height}-{position}"))
 }
 
-fn txs_once(txs: Vec<&TxRow>) -> Vec<&TxRow> {
+fn txs_once(txs: Vec<TxRow>) -> Vec<TxRow> {
     view::keyed(txs, |tx| tx_id(tx.height, tx.index))
         .map(|(_, tx)| tx)
         .collect()
 }
 
-fn frames_once(frames: Vec<&activity_contract::Frame>) -> Vec<&activity_contract::Frame> {
+fn frames_once(frames: &[activity_contract::Frame]) -> Vec<&activity_contract::Frame> {
     view::keyed(frames, |frame| tx_id(frame.height, frame.position))
         .map(|(_, frame)| frame)
         .collect()
 }
 
-fn tx_row(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Stateful<Div> {
+fn tx_row(view: &Explorer, tx: &TxRow, theme: &Theme) -> Stateful<Div> {
     let (height, position) = (tx.height, tx.index);
     let id = tx_id(height, position);
     let place = format!("{} · {position}", grouped(height));
@@ -594,7 +594,7 @@ fn tx_row(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Stateful<Div> {
                 .truncate()
                 .child(abi::shown_name(&tx.target).to_owned()),
         )
-        .child(signer(view, &tx.signer, cx, theme))
+        .child(signer(view, &tx.signer, theme))
         .child(mono(place).text_color(theme.muted))
 }
 
@@ -603,11 +603,11 @@ fn tx_list(list: Rows, of: TxList, count: usize) -> Rows {
     list.ranged(
         count,
         move |view, index| view.place_at(&at, index).map(place_route),
-        move |view, range, cx| view.want(wanted.clone(), range, cx),
-        move |view, range, cx, theme| {
+        move |view, range| view.drew(&wanted, range),
+        move |view, range, _, theme| {
             range
                 .map(|index| match view.shown_at(&of, index) {
-                    Some(tx) => tx_row(view, tx, cx, theme),
+                    Some(tx) => tx_row(view, &tx, theme),
                     None => reading_row(index, theme),
                 })
                 .collect()
@@ -648,7 +648,7 @@ fn shown_refused(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     view.shown_failed(of)
-        .map(|sentence| failed(sentence, cx, theme, ladder))
+        .map(|sentence| failed(&sentence, cx, theme, ladder))
 }
 
 fn tx_route(tx: &TxRow) -> Route {
@@ -658,23 +658,19 @@ fn tx_route(tx: &TxRow) -> Route {
     }
 }
 
-fn frame_rows(
-    list: Rows,
-    listing: &Paged<activity_contract::Frame, Explorer>,
-    number: u64,
-    select: impl Fn(&[activity_contract::Frame]) -> Vec<&activity_contract::Frame> + 'static,
-) -> Rows {
-    let picked = frames_once(select(listing.rows()));
+fn frame_rows(list: Rows, page: &OpenAccount) -> Rows {
+    let number = page.number;
+    let picked = frames_once(page.acted.rows());
     let routes = picked.into_iter().map(frame_route).collect();
-    list.shown(routes, move |view, range, cx, theme| {
-        let Some(listing) = view.acted(number) else {
+    list.shown(routes, move |view, range, _, theme| {
+        let Some(page) = view.account_page(number) else {
             return Vec::new();
         };
-        let picked = frames_once(select(listing.rows()));
+        let page = page.get();
+        let picked = frames_once(page.acted.rows());
         let rows = picked.get(range.start..range.end.min(picked.len()));
         let rows = rows.unwrap_or_default().iter();
-        rows.map(|frame| frame_row(view, frame, cx, theme))
-            .collect()
+        rows.map(|frame| frame_row(view, frame, theme)).collect()
     })
 }
 
@@ -702,10 +698,9 @@ fn newer(cx: Cx, theme: &Theme) -> impl IntoElement {
 }
 
 fn read_older(view: &mut Explorer, cx: &mut Context<Explorer>) {
-    let Some(listing) = crate::state::acted_listing(view) else {
-        return;
-    };
-    listing.more(cx);
+    if let Some(page) = &view.open_account {
+        page.update(cx, |page, cx| page.acted.more(cx));
+    }
 }
 
 fn frame_route(frame: &activity_contract::Frame) -> Route {
@@ -715,15 +710,10 @@ fn frame_route(frame: &activity_contract::Frame) -> Route {
     }
 }
 
-fn frame_row(
-    view: &Explorer,
-    frame: &activity_contract::Frame,
-    cx: Cx,
-    theme: &Theme,
-) -> Stateful<Div> {
+fn frame_row(view: &Explorer, frame: &activity_contract::Frame, theme: &Theme) -> Stateful<Div> {
     let (height, position) = (frame.height, frame.position);
     let id = tx_id(height, position);
-    let now = view.chain.now();
+    let now = view.now();
     let (_, color, _) = verdict(frame.applied, theme);
     let label =
         activity_contract::view::label(&frame.target, frame.applied, &grouped(height), position);
@@ -742,7 +732,7 @@ fn frame_row(
                 .truncate()
                 .child(abi::shown_name(&frame.target).to_owned()),
         )
-        .child(signer(view, &frame.signer, cx, theme))
+        .child(signer(view, &frame.signer, theme))
         .child(mono(grouped(height)).text_color(theme.muted))
         .child(
             mono(ago(now, frame.time))

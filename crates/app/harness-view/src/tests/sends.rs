@@ -1,0 +1,137 @@
+//! How a write ended is told of what was asked for, wherever the reader went while it was on its way.
+use super::*;
+use view::Ended;
+use view::methods::{Bulked, ChainTx, Located, NamedChanges, OpBulk, Outcome, Receipt, Tx};
+
+const NOT_YOURS: &str = "account 7 may not write here";
+
+fn refusal() -> Error {
+    Error::new(program::code::UNAUTHORIZED, NOT_YOURS)
+}
+
+fn said_of_it() -> String {
+    design::ended(&Ended::Refused(refusal())).expect("a refusal is said")
+}
+
+fn sending_rover(cx: &mut TestAppContext) {
+    cx.simulate_click("agents-create");
+    cx.run_until_parked();
+    cx.simulate_input("create-name", "Rover");
+    fill(cx);
+    cx.simulate_click("create-next");
+    cx.run_until_parked();
+}
+
+fn leaves_for(cx: &mut TestAppContext, route: &str) {
+    cx.host().stream::<HostRoute>().send(route.to_owned());
+    cx.run_until_parked();
+}
+
+fn made_rover() -> Vec<Vec<u8>> {
+    vec![view::methods::encode(&ROVER)]
+}
+
+#[test]
+fn a_create_refused_once_another_form_is_open_is_said_of_the_agent_it_was_for() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    cx.host().never::<OpBulk>();
+    sending_rover(&mut cx);
+    leaves_for(&mut cx, &format!("create/{PAGER}"));
+    assert!(cx.has_text("Account 19 created"), "{:?}", cx.texts());
+    cx.host().handle::<OpBulk>(|_| {
+        Ok(Bulked::Refused {
+            frame: [1; 32],
+            until: 9_020,
+            step: 0,
+            refusal: refusal(),
+        })
+    });
+    cx.host().answer_held::<OpBulk>();
+    cx.run_until_parked();
+    let notice = format!("Creating Rover. {}", said_of_it());
+    assert!(cx.has_text(&notice), "{:?}", cx.texts());
+    assert!(!cx.has_text(&said_of_it()), "the open form was not refused");
+    assert!(cx.has_text("Account 19 created"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_create_that_lands_leaves_its_reader_where_they_went() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    cx.host().never::<OpBulk>();
+    sending_rover(&mut cx);
+    leaves_for(&mut cx, &ATLAS.to_string());
+    let there = cx.texts();
+    cx.host().handle::<OpBulk>(|_| {
+        Ok(Bulked::Applied {
+            frame: [1; 32],
+            until: 9_020,
+            outputs: made_rover(),
+        })
+    });
+    cx.host().answer_held::<OpBulk>();
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), there);
+    leaves_for(&mut cx, "stats");
+    cx.simulate_click("agents-create");
+    cx.run_until_parked();
+    let written = cx.field_text("create-system");
+    assert_eq!(written.as_deref(), Some(""), "it was sent");
+}
+
+#[test]
+fn an_agent_taken_back_leaves_its_reader_where_they_went() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    cx.host().never::<Submit<Identity>>();
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    from_menu(&mut cx, "remove");
+    cx.simulate_click("agent-remove-confirm");
+    cx.run_until_parked();
+    assert!(cx.has_text("Taking Scout back"), "{:?}", cx.texts());
+    leaves_for(&mut cx, &ATLAS.to_string());
+    identity_takes(&cx);
+    cx.host().answer_held::<Submit<Identity>>();
+    cx.run_until_parked();
+    assert!(!cx.has_text("Taking Scout back"), "{:?}", cx.texts());
+    assert!(cx.find("agent-head").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_create_with_no_answer_goes_on_once_its_block_says_it_ran() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    let heads = cx.host().stream::<ChainHeads>();
+    let _wrote = cx.host().stream::<NamedChanges>();
+    cx.host().handle::<ChainTx>(|_| Ok(None));
+    cx.host().handle::<OpBulk>(|_| {
+        Ok(Bulked::InDoubt {
+            frame: [1; 32],
+            until: 9_020,
+        })
+    });
+    sending_rover(&mut cx);
+    assert!(cx.find("create-next").is_some(), "a block may carry it yet");
+    cx.host().handle::<ChainTx>(|_| {
+        let receipt = Receipt {
+            program: identity::PROGRAM.into(),
+            outcome: Outcome::Applied {
+                output: view::methods::encode(&made_rover()),
+            },
+            events: Vec::new(),
+            nested: Vec::new(),
+        };
+        Ok(Some(Located {
+            tx: Tx {
+                receipt: Some(receipt),
+                ..Tx::default()
+            },
+            ..Located::default()
+        }))
+    });
+    heads.send(Head {
+        height: 9_021,
+        time: NOW + 11_000,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.find("create-next").is_none(), "{:?}", cx.texts());
+}

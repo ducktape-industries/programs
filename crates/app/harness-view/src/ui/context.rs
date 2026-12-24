@@ -8,6 +8,9 @@ use view::{Div, Stateful};
 use super::flow;
 use super::tokens::short;
 use crate::Agents;
+use crate::context::State;
+
+const PANEL: &str = "context-panel";
 
 struct Part {
     key: &'static str,
@@ -199,28 +202,34 @@ fn frame_row(
         )))
 }
 
-pub(crate) fn panel(
-    view: &Agents,
+pub(crate) fn panel(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let (theme, ladder) = (*theme, *ladder);
+    let panel = cx.part(PANEL, move |view, _, cx| {
+        let block = div().id(PANEL).flex().flex_col().gap(space::LG).min_w_0();
+        match view.talk() {
+            Some(talk) => filled(block, &talk.context, cx, &theme, &ladder),
+            None => block,
+        }
+    });
+    panel.into_any_element()
+}
+
+fn filled(
+    block: Stateful<Div>,
+    state: &State,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
-    let block = div()
-        .id("context-panel")
-        .flex()
-        .flex_col()
-        .gap(space::LG)
-        .min_w_0();
-    let report = match view.context.report.ready() {
+) -> Stateful<Div> {
+    let report = match state.report.ready() {
         Some(Some(report)) => report,
         Some(None) => {
             return block
                 .child(design::row_title("Context", ladder, theme))
-                .child(design::quiet("Harness holds no such conversation.", theme))
-                .into_any_element();
+                .child(design::quiet("Harness holds no such conversation.", theme));
         }
         None => {
-            let said = match view.context.report.failed() {
+            let said = match state.report.failed() {
                 Some(error) => {
                     let words = format!("Context not read: {}", error.message);
                     design::quiet(words, theme).into_any_element()
@@ -230,8 +239,7 @@ pub(crate) fn panel(
             };
             return block
                 .child(design::row_title("Context", ladder, theme))
-                .child(said)
-                .into_any_element();
+                .child(said);
         }
     };
     let total = report.measured + report.unsent;
@@ -290,5 +298,4 @@ pub(crate) fn panel(
             ladder,
             theme,
         ))
-        .into_any_element()
 }

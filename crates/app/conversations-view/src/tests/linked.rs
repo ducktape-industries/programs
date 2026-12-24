@@ -394,8 +394,8 @@ fn a_task_under_way_says_nothing_where_harness_has_not_said_who_is_there() {
     assert!(cx.has_text("Task 7"));
     assert!(!cx.has_text("Stopped"), "{:?}", cx.texts());
     assert!(cx.find(FOOT).is_none());
-    cx.update(&view, |chat, _, cx| {
-        assert_eq!(chat.linked_line(&task(7), cx), None);
+    cx.update(&view, |chat, _, _| {
+        assert_eq!(chat.linked_line(&task(7)), None);
     });
 }
 
@@ -426,8 +426,8 @@ fn a_task_that_waits_on_a_link_is_said_by_what_that_link_is_called() {
         .standings
         .replace(vec![(7, standing(Stage::Waiting { on }, 5))]);
     let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
-    let line = cx.update(&view, |chat, _, cx| {
-        chat.linked_line(&task(7), cx).expect("a standing")
+    let line = cx.update(&view, |chat, _, _| {
+        chat.linked_line(&task(7)).expect("a standing")
     });
     assert_eq!(line.words(), "Waiting on Task 8");
     let said = foot_says(&cx);
@@ -446,8 +446,8 @@ fn an_idle_agents_wait_for_a_block_is_said_by_the_time_it_comes() {
         .replace(vec![(7, bound(Asking::Idle, Some(wait)))]);
     let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
     let words = |cx: &mut TestAppContext| {
-        cx.update(&view, |chat, _, cx| {
-            chat.linked_line(&task(7), cx).expect("a standing").words()
+        cx.update(&view, |chat, _, _| {
+            chat.linked_line(&task(7)).expect("a standing").words()
         })
     };
     let comes = design::clock(NOW);
@@ -500,8 +500,8 @@ fn a_card_says_in_place_of_its_link_how_what_it_links_stands() {
         .replace(vec![(7, standing(Stage::UnderWay, 5))]);
     works.there.replace(vec![(7, bound(Asking::Running, None))]);
     let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
-    let line = cx.update(&view, |chat, _, cx| {
-        chat.linked_line(&task(7), cx).expect("a standing")
+    let line = cx.update(&view, |chat, _, _| {
+        chat.linked_line(&task(7)).expect("a standing")
     });
     assert_eq!(line.words(), "ada · thinking");
     let drawn = cx.texts();
@@ -596,8 +596,8 @@ fn one_of_several_accounts_waited_on_is_waited_on() {
     works.standings.replace(vec![(7, standing)]);
     let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
     assert_eq!(stands_whole(&cx, 0), Some(true));
-    let line = cx.update(&view, |chat, _, cx| {
-        chat.linked_line(&task(7), cx).expect("a standing")
+    let line = cx.update(&view, |chat, _, _| {
+        chat.linked_line(&task(7)).expect("a standing")
     });
     assert_eq!(line.words(), "Waiting on ada, eddy");
 }

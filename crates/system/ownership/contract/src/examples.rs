@@ -34,6 +34,15 @@ pub(crate) fn edit() -> Op {
     }
 }
 
+pub(crate) fn amend() -> Op {
+    Op::Amend {
+        policy: POLICY,
+        name: None,
+        add: vec![Party::Account(56)],
+        remove: vec![Party::Account(17)],
+    }
+}
+
 pub(crate) fn retire() -> Op {
     Op::Retire { policy: POLICY }
 }

@@ -62,25 +62,19 @@ pub struct HeldSend {
 
 /// A mention is an atomic span of the field whose token is what it means.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Draft {
-    #[serde(default)]
     pub open_to_all: bool,
     // the place it was last drawn in; its key alone says one for a draft no place has drawn since
-    #[serde(default)]
     pub place: Option<String>,
-    #[serde(default)]
     pub record: Option<String>,
-    #[serde(default)]
     pub is_recorded: bool,
-    #[serde(default)]
     pub quote: Option<String>,
     #[serde(skip)]
     pub quote_preview: Option<String>,
-    #[serde(default)]
     pub to_channel: bool,
     pub field: TextField,
     pub failed_send: Option<Send>,
-    #[serde(default)]
     pub held_sends: Vec<HeldSend>,
     pub submitted: Option<Send>,
     pub in_flight: Vec<Send>,
@@ -98,34 +92,23 @@ pub struct Draft {
     #[serde(skip)]
     pub cleared: Vec<wire::TextRange>,
     // the message its files are filed under, minted with the first
-    #[serde(default)]
     pub message_id: Option<String>,
     // every name a commit was asked for under that message: its folder may
     // hold each, whatever became of the file in the draft
-    #[serde(default)]
     pub filed: Vec<String>,
-    #[serde(default)]
     pub attachments: Vec<Attaching>,
     #[serde(skip)]
     pub went: super::attachments::Went,
     // how many files were attached: the next one's id
-    #[serde(default)]
     pub attached: u64,
     // the files an edit's message carries, which the edit keeps
-    #[serde(default)]
     pub kept: Vec<Attachment>,
-    #[serde(default)]
     pub edited: Option<String>,
     // a send that waits for files still going up
-    #[serde(default)]
     pub queued: Option<(Send, Target)>,
-    #[serde(default)]
     pub waiting: Vec<super::Waiting>,
-    #[serde(default)]
     pub waits_for_seal: Option<Target>,
-    #[serde(default)]
     pub calls: Vec<(Call, Send)>,
-    #[serde(default)]
     pub adopted: Vec<(Call, Send)>,
     #[serde(skip)]
     pub unsettled: Vec<(Call, Send)>,
@@ -307,6 +290,14 @@ impl Draft {
             formats: self.formats(),
             tokens: self.token_ids(),
         }
+    }
+
+    pub(crate) fn drew_rooms(&self) -> bool {
+        let typed = self
+            .drawn_as
+            .as_ref()
+            .and_then(|drawn| drawn.typed.as_ref());
+        matches!(typed, Some(('#', _)))
     }
 
     pub(crate) fn token_ids(&self) -> Vec<String> {

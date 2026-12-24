@@ -1,4 +1,5 @@
 use super::*;
+use std::cell::Cell;
 use view::methods::{
     Call, ChainHeads, ChainTx, Change, Located, NamedChanges, NamedQuery, Outcome, Receipt, Tx,
     TxRef,
@@ -53,26 +54,12 @@ fn an_approved_vote_is_told_at_the_change_that_carries_it_and_no_block_before_it
         let decision = valset::Decision { height: 5, outcome };
         Ok(abi::encode(&valset::Reply::Decision(Some(decision))))
     });
-    let answer = Rc::new(RefCell::new(None));
-    let result = answer.clone();
-    cx.update(&chat, |_, _, cx| {
-        let host = cx.host();
-        cx.land(
-            async move {
-                let sent = Submitted::Applied {
-                    frame,
-                    until: 5,
-                    output: abi::encode(&valset::Voted::Enacted),
-                };
-                Ok(
-                    crate::proposals::approval_reply(&host, Some(("voter".into(), cast)), sent)
-                        .await,
-                )
-            },
-            move |_, answered, _| *result.borrow_mut() = answered.ok(),
-        )
-        .detach();
-    });
+    let sent = Submitted::Applied {
+        frame,
+        until: 5,
+        output: abi::encode(&valset::Voted::Enacted),
+    };
+    let answer = approved(&mut cx, &chat, "voter", Some(cast), Ok(sent));
     cx.run_until_parked();
     assert!(answer.borrow().is_none());
     for height in 1..=5 {
@@ -85,7 +72,7 @@ fn an_approved_vote_is_told_at_the_change_that_carries_it_and_no_block_before_it
         keys: Vec::new(),
     }));
     cx.run_until_parked();
-    let approved = answer.take().expect("the vote is answered");
+    let approved = answer.take().expect("the vote is answered").unwrap();
     assert!(!approved.went_through);
     let said = approved.said;
     assert!(crate::words::is_outcome(&said));
@@ -93,6 +80,85 @@ fn an_approved_vote_is_told_at_the_change_that_carries_it_and_no_block_before_it
     assert!(said.contains("cannot change the room rules"));
     assert!(said.contains(&abi::hex(&frame)));
     assert!(!said.contains("applied"));
+}
+
+type Reply = Rc<RefCell<Option<Result<crate::proposals::Approved, String>>>>;
+
+fn approved(
+    cx: &mut TestAppContext,
+    chat: &Entity<Conversation>,
+    target: &'static str,
+    vote: Option<Vec<u8>>,
+    answer: Result<Submitted, Error>,
+) -> Reply {
+    let told = Reply::default();
+    let hears = told.clone();
+    cx.update(chat, |_, _, cx| {
+        let host = cx.host();
+        cx.spawn(async move |_, _| {
+            let reply = crate::proposals::approval_reply(&host, target, vote, answer).await;
+            *hears.borrow_mut() = Some(reply);
+        })
+        .detach();
+    });
+    cx.run_until_parked();
+    told
+}
+
+#[test]
+fn an_approved_op_in_doubt_is_told_as_the_last_block_leaves_it() {
+    for (carried, outcome) in [(true, "applied"), (false, "no block took it")] {
+        let (mut cx, chat, _) = opened();
+        let heads = cx.host().stream::<ChainHeads>();
+        let _changes = cx.host().stream::<NamedChanges>();
+        let is_carried = Rc::new(Cell::new(false));
+        let found = is_carried.clone();
+        cx.host().handle::<ChainTx>(move |_| {
+            let receipt = Receipt {
+                program: "chat".into(),
+                outcome: Outcome::Applied { output: vec![] },
+                nested: vec![],
+                events: vec![],
+            };
+            Ok(found.get().then(|| Located {
+                tx: Tx {
+                    receipt: Some(receipt),
+                    ..Tx::default()
+                },
+                ..Located::default()
+            }))
+        });
+        let in_doubt = Submitted::InDoubt {
+            frame: [3; 32],
+            until: 5,
+        };
+        let answer = approved(&mut cx, &chat, "chat", None, Ok(in_doubt));
+        assert!(answer.borrow().is_none(), "a block may still carry it");
+        is_carried.set(carried);
+        heads.send(tip(6));
+        cx.run_until_parked();
+        match answer.take().expect("no block can carry it now") {
+            Ok(approved) => {
+                assert!(carried & approved.went_through);
+                assert!(approved.said.contains(outcome), "{}", approved.said);
+            }
+            Err(why) => {
+                assert!(!carried, "one that ran is not offered again");
+                assert!(why.contains(outcome), "{why}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_approved_op_whose_answer_was_lost_is_not_offered_again() {
+    let (mut cx, chat, _) = opened();
+    let lost = Error::new(view::methods::refusal::REQUEST_CLOSED, "the node went away");
+    let answer = approved(&mut cx, &chat, "chat", None, Err(lost));
+    let approved = answer.take().expect("told at once");
+    let approved = approved.expect("it may have run");
+    assert!(!approved.went_through);
+    assert!(crate::words::is_outcome(&approved.said));
 }
 
 fn tip(height: u64) -> view::methods::Head {

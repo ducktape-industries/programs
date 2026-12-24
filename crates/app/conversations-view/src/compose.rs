@@ -90,42 +90,40 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         let key = target.key();
-        let held = self.drafts.get(&key);
-        let naming = held.and_then(|draft| draft.typed());
-        let unsent = held.and_then(|draft| draft.failed_send.as_ref());
-        let unsent = unsent.map_or("", |send| &send.body);
+        // the draft the frame drew; none is an event that came the tick
+        // after its composer left the screen
+        let Some(draft) = self.drafts.entity(&key).cloned() else {
+            return;
+        };
+        let naming = draft.get().typed();
         let choices = match (&event, naming) {
             (Event::Action(_), Some((':', typed))) => self.naming_choices(':', &typed),
-            (Event::Action(_), _) => self.mention_choices(unsent),
+            (Event::Action(_), _) => {
+                let draft = draft.get();
+                let unsent = draft.failed_send.as_ref();
+                self.mention_choices(unsent.map_or("", |send| &send.body))
+            }
             (Event::Key(..), Some((sigil, typed))) => self.naming_choices(sigil, &typed),
             _ => Vec::new(),
         };
-        // the draft the frame drew; none is an event that came the tick
-        // after its composer left the screen
-        let Some(draft) = self.drafts.get_mut(&key) else {
-            return;
-        };
         if let Event::Dropped(files) = event {
-            cx.notify();
             return self.attach(&target, files, cx);
         }
-        let drew = draft
-            .drawn_as
-            .as_ref()
-            .and_then(|drawn| drawn.typed.as_ref());
-        let drew_rooms = matches!(drew, Some(('#', _)));
         let changed = matches!(event, Event::Changed(_));
-        let outcome = draft.handle(event, &key, &choices, window);
-        if outcome != Outcome::Unchanged {
-            cx.notify();
-        }
-        let names_a_room = matches!(draft.typed(), Some(('#', _)));
+        let drew_rooms = draft.get().drew_rooms();
+        let (outcome, typed, words) = draft.update(cx, |draft, cx| {
+            let outcome = draft.handle(event, &key, &choices, window);
+            if outcome != Outcome::Unchanged {
+                cx.notify();
+            }
+            (outcome, draft.typed(), !draft.body().is_empty())
+        });
+        let names_a_room = matches!(typed, Some(('#', _)));
         if names_a_room && !drew_rooms {
             self.named.ask_again();
             cx.notify();
         }
-        let words = !draft.body().is_empty();
-        let mentions = draft.typed().filter(|(sigil, _)| *sigil == '@');
+        let mentions = typed.filter(|(sigil, _)| *sigil == '@');
         self.look_for_people(mentions.map(|(_, typed)| typed), cx);
         if let Target::Post { channel, thread } = &target {
             let had = self
@@ -143,8 +141,8 @@ impl Conversation {
         };
         match tag.as_str() {
             "send" => {
-                let submitted = self.drafts.get_mut(&key);
-                if let Some(send) = submitted.and_then(|draft| draft.submitted.take()) {
+                let submitted = draft.as_mut().submitted.take();
+                if let Some(send) = submitted {
                     self.send_what_is_said(target, send, cx);
                 }
             }
@@ -161,8 +159,8 @@ impl Conversation {
         }
     }
 
-    /// Makes the drafts agree with the screen, before every frame: each
-    /// composer the frame draws has its stored draft, whatever wrote the
+    /// Makes the drafts agree with the screen, before it is drawn: each
+    /// composer on it has its stored draft, whatever wrote the
     /// room, the thread or the menu, so the draft a frame lowers is the one
     /// that hears what is typed into it. (An edit's is seeded with its
     /// message where its menu opens.) A draft whose composer is off screen
@@ -176,17 +174,31 @@ impl Conversation {
                 Target::Post { channel, thread }.key()
             };
             shown.push(post(None));
-            shown.extend(room.threads.keys().map(|root| post(Some(*root))));
+            shown.extend(room.threads.roots().map(|root| post(Some(root))));
         }
         shown.extend(self.editing().map(|target| target.key()));
-        self.settle_voices(&shown);
-        self.drafts
-            .retain(|key, draft| shown.contains(key) || !spent(key, draft));
-        for key in shown {
-            let draft = self.drafts.entry(key.clone()).or_default();
-            draft.drawn_as = Some(draft.drawn(&key));
-            draft.box_focus.get_or_insert_with(|| cx.focus_handle());
+        self.settle_voices(&shown, cx);
+        self.settle_microphone(cx);
+        let has_let_go = (self.drafts).retain(|key, draft| {
+            let is_shown = shown.iter().any(|shown| shown == key);
+            is_shown || !spent(key, draft)
+        });
+        if has_let_go {
+            cx.notify();
         }
+        for key in shown {
+            self.drafts.entry(&key, cx);
+        }
+    }
+
+    /// What a draft's change asks of the conversation around it.
+    pub(crate) fn settle_drafts(&mut self, cx: &mut Context<Self>) {
+        self.settle_microphone(cx);
+        self.settle_kept_drafts(cx);
+        self.settle_quotes(cx);
+        self.settle_files(cx);
+        self.settle_deliveries(cx);
+        self.settle_typing(cx);
     }
 
     pub(crate) fn settle_keyboard(&mut self, window: &mut Window) {
@@ -235,9 +247,10 @@ impl Conversation {
             Seal::Sealed => Some(crate::words::SEALED_NO_EDIT),
             Seal::Unknown => Some(crate::words::SEAL_UNREAD),
         };
-        let Some(draft) = self.drafts.get_mut(&key) else {
+        let Some(mut draft) = self.drafts.get_mut(&key) else {
             return;
         };
+        let draft = &mut *draft;
         let (files, message) = draft.take_files(&target);
         draft.in_flight.push(send.clone());
         let host = cx.host();
@@ -250,7 +263,6 @@ impl Conversation {
         {
             draft.sent_call(call, &send);
         }
-        cx.notify();
         cx.spawn(async move |this, cx| {
             let sent = match (unwritten, edit) {
                 (Some(why), _) => Sent::Refused(why.to_owned()),
@@ -259,13 +271,14 @@ impl Conversation {
             };
             let _ = this.update(cx, |chat, cx| {
                 cx.notify();
-                let draft = chat.drafts.entry(key).or_default();
+                let mut draft = chat.drafts.entry(&key, cx);
                 draft.complete_send(&send);
                 match sent {
                     Sent::Landed => {
                         let edited = draft.edited.clone();
                         draft.sent_files(&files);
                         draft.hush();
+                        drop(draft);
                         let editing = chat.menu.as_ref().filter(|m| m.mode == Mode::Editing);
                         let closes = matches!(target, Target::Edit { seq, .. } if editing.is_some_and(|m| m.seq == seq));
                         if closes {
@@ -341,7 +354,7 @@ impl Conversation {
         if legacy {
             self.check_deliveries(cx);
         }
-        for draft in self.drafts.values_mut() {
+        for mut draft in self.drafts.values_mut() {
             match &item {
                 Ok(view::methods::Held::Now { holding, ended }) => draft.held(holding, ended),
                 Ok(view::methods::Held::Ended(end)) => {

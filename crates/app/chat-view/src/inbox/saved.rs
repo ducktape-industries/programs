@@ -98,7 +98,9 @@ impl Inbox {
 
     fn saved_landed(&mut self, cx: &mut Context<Self>) {
         if let Some(refusal) = self.saved.failed().or(self.saved.refused()) {
-            cx.log_refused("the messages the reader saved", refusal);
+            cx.host().log(format!(
+                "Chat: the messages the reader saved refused: {refusal}"
+            ));
         }
         let last = self.saved_shown().len().saturating_sub(1);
         self.saved_cursor = self.saved_cursor.min(last);

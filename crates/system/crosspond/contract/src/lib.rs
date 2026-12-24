@@ -807,6 +807,11 @@ pub enum Query {
         after: Option<String>,
         limit: Option<u32>,
     } = 40,
+    #[ask(Reply::Links { links: Vec<Listed>, next: Option<LinkId> })]
+    Links {
+        after: Option<LinkId>,
+        limit: Option<u32>,
+    } = 41,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -877,6 +882,22 @@ pub enum Reply {
         ports: Vec<(String, Vec<LinkId>)>,
         next: Option<String>,
     } = 38,
+    Links {
+        links: Vec<Listed>,
+        next: Option<LinkId>,
+    } = 39,
+}
+
+/// A link as a list of links names it: `roles` are those this network takes packets for over it,
+/// whether a port names the link or it joined while the door named the role.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Listed {
+    pub link: LinkId,
+    pub network: NetworkId,
+    pub name: String,
+    pub closed: bool,
+    pub refused: Option<String>,
+    pub roles: Vec<String>,
 }
 
 /// A halo that is named in `Halos`, that runs crosspond, or both: with both it speaks for this

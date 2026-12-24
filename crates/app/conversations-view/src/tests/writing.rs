@@ -47,7 +47,7 @@ pub(super) fn post_at(
             channel: channel.to_owned(),
             thread,
         };
-        chat.drafts.entry(target.key()).or_default();
+        chat.drafts.entry(&target.key(), cx);
         cx.notify();
         chat.post_now(target, send, cx);
     });
@@ -216,7 +216,7 @@ fn a_restored_held_call_uses_the_original_ordered_blocks_and_only_its_own_outcom
     };
     let key = target.key();
     cx.update(&view, |chat, _, cx| {
-        let draft = chat.drafts.entry(key.clone()).or_default();
+        let mut draft = chat.drafts.entry(&key, cx);
         let file = conversations::message::Attachment {
             path: "/m/proof.pdf".into(),
             snapshot: [8; 32],
@@ -225,6 +225,7 @@ fn a_restored_held_call_uses_the_original_ordered_blocks_and_only_its_own_outcom
             content_type: "application/pdf".into(),
         };
         draft.unsent_files(&[file], Some("m".into()));
+        drop(draft);
         chat.post_now(
             target.clone(),
             Send {
@@ -237,14 +238,15 @@ fn a_restored_held_call_uses_the_original_ordered_blocks_and_only_its_own_outcom
     });
     cx.run_until_parked();
     cx.update(&view, |chat, _, cx| {
-        let draft = chat.drafts.get_mut(&key).unwrap();
+        let mut draft = chat.drafts.get_mut(&key).unwrap();
         draft.waiting[0].stage = Stage::Direct(None);
-        let bytes = serde_json::to_vec(&draft).unwrap();
+        let bytes = serde_json::to_vec(&*draft).unwrap();
         *draft = serde_json::from_slice(&bytes).unwrap();
         draft.adopt_in_flight();
         let post = &draft.waiting[0];
         let call = post.call.clone().unwrap();
         let attempt = post.attempt();
+        drop(draft);
         chat.project(cx);
         let mut other = session();
         other.signer = "other".into();
@@ -258,7 +260,7 @@ fn a_restored_held_call_uses_the_original_ordered_blocks_and_only_its_own_outcom
             cx,
         );
         chat.control_send(&attempt, Control::Retry, cx);
-        assert_eq!(chat.drafts[&key].waiting[0].stage, Stage::Held);
+        assert_eq!(chat.drafts.get(&key).unwrap().waiting[0].stage, Stage::Held);
         let end = Held::Ended(HeldEnd {
             call,
             answer: Ok(Submitted::Refused {
@@ -269,7 +271,7 @@ fn a_restored_held_call_uses_the_original_ordered_blocks_and_only_its_own_outcom
         });
         chat.deliveries_held(Some(&end), cx);
         assert!(matches!(
-            chat.drafts[&key].waiting[0].stage,
+            chat.drafts.get(&key).unwrap().waiting[0].stage,
             Stage::Failed(_)
         ));
         assert!(chat.waiting_rows(&place()).is_empty());
@@ -287,7 +289,12 @@ fn a_restored_held_call_uses_the_original_ordered_blocks_and_only_its_own_outcom
     assert!(
         matches!(&calls[0],conversations::Op::Post{message_id,blocks,in_timeline:true,..} if message_id=="m" && matches!(blocks.last(),Some(conversations::Block::Attachment(file)) if file.snapshot==[8;32]))
     );
-    view.read(|chat| assert_eq!(chat.drafts[&key].waiting[0].stage, Stage::Registered));
+    view.read(|chat| {
+        assert_eq!(
+            chat.drafts.get(&key).unwrap().waiting[0].stage,
+            Stage::Registered
+        )
+    });
 }
 
 #[test]
@@ -300,7 +307,7 @@ fn failed_upload_waits_for_the_person_and_does_not_sweep_in_the_new_draft() {
     };
     let key = target.key();
     cx.update(&view, |chat, _, cx| {
-        let draft = chat.drafts.get_mut(&key).unwrap();
+        let mut draft = chat.drafts.get_mut(&key).unwrap();
         draft.attach(
             view::methods::Picked {
                 file: 12,
@@ -309,6 +316,7 @@ fn failed_upload_waits_for_the_person_and_does_not_sweep_in_the_new_draft() {
             },
             None,
         );
+        drop(draft);
         chat.post_now(
             target.clone(),
             Send {
@@ -324,8 +332,9 @@ fn failed_upload_waits_for_the_person_and_does_not_sweep_in_the_new_draft() {
     assert!(cx.find("delivery-message-1-sending").is_some());
     cx.simulate_input(&format!("{key}/editor"), "new text");
     cx.update(&view, |chat, _, cx| {
-        let draft = chat.drafts.get_mut(&key).unwrap();
+        let mut draft = chat.drafts.get_mut(&key).unwrap();
         draft.waiting[0].files[0].upload = Upload::Failed("lost".into());
+        drop(draft);
         chat.advance(&target, cx);
     });
     cx.run_until_parked();
@@ -349,8 +358,10 @@ fn a_post_nothing_can_tell_of_any_more_is_sent_again_under_its_own_id() {
     post(&mut cx, &view, None, "lost on the way");
     let row = |view: &Entity<Conversation>| {
         view.read(|chat| {
-            let post = chat.drafts.values().flat_map(|draft| &draft.waiting).next();
-            post.map(|post| (post.message_id.clone(), post.stage.clone()))
+            chat.drafts.values().find_map(|draft| {
+                let post = draft.waiting.first()?;
+                Some((post.message_id.clone(), post.stage.clone()))
+            })
         })
     };
     let (id, stage) = row(&view).expect("the post stays in the list");
@@ -438,10 +449,11 @@ fn an_id_refusal_belongs_to_the_files_that_asked_not_an_earlier_commit() {
     cx.host()
         .handle::<view::methods::HostId>(|_| Err(Error::new("failed", "No ID")));
     cx.update(&view, |chat, _, cx| {
-        let draft = chat.drafts.get_mut(&key).unwrap();
+        let mut draft = chat.drafts.get_mut(&key).unwrap();
         draft.attach(pick(1), None);
         draft.message_id = Some("first".into());
         draft.attachments[0].upload = Upload::Committing;
+        drop(draft);
         chat.post_now(
             target.clone(),
             Send {
@@ -456,7 +468,7 @@ fn an_id_refusal_belongs_to_the_files_that_asked_not_an_earlier_commit() {
     });
     cx.run_until_parked();
     view.read(|chat| {
-        let draft = &chat.drafts[&key];
+        let draft = &chat.drafts.get(&key).unwrap();
         assert_eq!(draft.waiting[0].files[0].upload, Upload::Committing);
         assert!(draft.attachments[0].failed().is_some());
     });
@@ -508,10 +520,11 @@ fn replacement_needs_its_own_file_object_even_when_the_path_exists() {
         })
     });
     cx.update(&view, |chat, _, cx| {
-        let draft = chat.drafts.get_mut(&key).unwrap();
+        let mut draft = chat.drafts.get_mut(&key).unwrap();
         draft.attach(pick(), None);
         draft.message_id = Some("first".into());
         draft.attachments[0].upload = Upload::Failed("lost".into());
+        drop(draft);
         chat.post_now(
             target.clone(),
             Send {
@@ -529,7 +542,7 @@ fn replacement_needs_its_own_file_object_even_when_the_path_exists() {
     let compared = |query: &&files::Query| matches!(query, files::Query::Spans { .. });
     assert_eq!(asked.iter().filter(compared).count(), 1);
     view.read(|chat| {
-        let delivery = &chat.drafts[&key].waiting[0];
+        let delivery = &chat.drafts.get(&key).unwrap().waiting[0];
         assert_ne!(delivery.files[0].id, 1);
         assert!(delivery.files[0].landed().is_none());
     });
@@ -547,7 +560,7 @@ fn a_failed_upload_keeps_how_far_it_got() {
     };
     let key = target.key();
     cx.update(&view, |chat, _, cx| {
-        let draft = chat.drafts.get_mut(&key).unwrap();
+        let mut draft = chat.drafts.get_mut(&key).unwrap();
         draft.attach(
             view::methods::Picked {
                 file: 12,
@@ -602,6 +615,7 @@ fn a_deleted_messages_files_are_left_to_conversations_and_one_still_there_is_nam
             crate::Mode::Delete,
             crate::Spot::Keys,
             window,
+            cx,
         );
         cx.notify();
     });

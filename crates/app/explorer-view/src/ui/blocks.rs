@@ -39,8 +39,9 @@ pub(super) fn block(
     ladder: &Ladder,
 ) -> AnyElement {
     let Some(block) = view.block(height) else {
-        return match &view.opened {
-            Loadable::Ready(None) | Loadable::Reloading(None, _) => {
+        let page = view.block_page(height).map(Entity::get);
+        return match page.as_ref().map(|page| &page.read) {
+            Some(Loadable::Ready(None) | Loadable::Reloading(None, _)) => {
                 let unlisted = view.chain.unlisted_below().filter(|from| height < *from);
                 let why = match unlisted {
                     Some(from) => unindexed(from),
@@ -56,16 +57,19 @@ pub(super) fn block(
                 )
                 .into_any_element()
             }
-            Loadable::Failed(refusal) => failed(&design::sentence(refusal), cx, theme, ladder),
-            Loadable::Idle
-            | Loadable::Loading(_)
-            | Loadable::Ready(Some(_))
-            | Loadable::Reloading(Some(_), _) => {
-                waiting("explorer-block-loading", words::READING_BLOCK, theme)
+            Some(Loadable::Failed(refusal)) => {
+                failed(&design::sentence(refusal), cx, theme, ladder)
             }
+            None
+            | Some(
+                Loadable::Idle
+                | Loadable::Loading(_)
+                | Loadable::Ready(Some(_))
+                | Loadable::Reloading(Some(_), _),
+            ) => waiting("explorer-block-loading", words::READING_BLOCK, theme),
         };
     };
-    let now = view.chain.now();
+    let now = view.now();
     let count = block.txs;
     let empty =
         (count == 0).then(|| quiet("explorer-block-empty", words::NO_BLOCK_TRANSACTIONS, theme));
@@ -110,9 +114,8 @@ pub(super) fn block(
 }
 
 fn title(view: &Explorer, height: u64, cx: Cx, theme: &Theme) -> impl IntoElement {
-    let head = view.status.ready().map_or(0, |status| status.height);
     let previous = height.checked_sub(1);
-    let next = (height < head).then_some(height + 1);
+    let next = (height < view.tip()).then_some(height + 1);
     let back = words::step_back(previous);
     let on = words::step_on(height + 1);
     div()

@@ -41,7 +41,8 @@ fn turn(shown: Shown) -> Act {
 
 fn comes_with_update_all(shown: Shown) -> bool {
     let shelf = shown.on.shelf;
-    let needs = [programs_contract::PROGRAM, release_contract::PROGRAM];
+    let release = shown.following.releaser.program.as_str();
+    let needs = [programs_contract::PROGRAM, release];
     let waits = |id: &&str| shelf.packed(id) == Some(pack::Stands::Differs);
     is_too_old(shown.following) && needs.iter().any(waits)
 }

@@ -36,17 +36,11 @@ pub fn draws(lang: &str) -> bool {
     Picture::of(lang).is_some()
 }
 
+/// One drawing of a block, by its place: whether its reader chose its source, and its diagram there.
 #[derive(Default)]
 struct Block {
     source_chosen: bool,
     diagram: Diagram,
-    revision: u64,
-}
-
-#[derive(Default)]
-struct Held {
-    blocks: BTreeMap<String, Block>,
-    labels: Labels,
 }
 
 /// The fenced blocks a view draws as pictures, by the [`Key`] it gives each; a clone holds the same
@@ -54,29 +48,44 @@ struct Held {
 #[derive(Clone, Default)]
 pub struct Fences {
     screens: Surfaces,
-    held: Rc<RefCell<Held>>,
+    blocks: Rc<RefCell<BTreeMap<String, Entity<Block>>>>,
+    labels: Option<Entity<Labels>>,
 }
 
 impl Fences {
+    /// What a view keeps from its `attach` on: only there can it ask for its labels' sizes. The
+    /// `Default` one draws nothing, and panics if it is asked to.
+    pub fn new(cx: &mut App) -> Self {
+        Self {
+            labels: Some(cx.new(Labels::new)),
+            ..Self::default()
+        }
+    }
+
+    fn labels(&self) -> &Entity<Labels> {
+        let labels = self.labels.as_ref();
+        labels.expect("a view makes its fences in attach, with Fences::new")
+    }
+
+    fn block(&self, place: &str, cx: &mut App) -> Entity<Block> {
+        let mut blocks = self.blocks.borrow_mut();
+        let block = blocks.entry(place.to_owned());
+        block
+            .or_insert_with(|| cx.new(|_| Block::default()))
+            .clone()
+    }
+
     pub fn screens(&self) -> &Surfaces {
         &self.screens
     }
 
-    pub fn revision_under(&self, prefix: &str) -> u64 {
-        let held = self.held.borrow();
-        let under = held.blocks.range(prefix.to_owned()..);
-        let blocks = under.take_while(|(key, _)| key.starts_with(prefix));
-        let revisions = blocks.map(|(_, block)| block.revision);
-        self.screens.revision_under(prefix) + revisions.sum::<u64>()
-    }
-
-    pub fn in_document<V: View>(
+    pub fn in_document(
         &self,
         document: String,
         drawn_as: &str,
         ladder: &Ladder,
         theme: &Theme,
-        cx: &mut Context<V>,
+        cx: &mut App,
     ) -> impl FnMut(&str, &str, &str) -> Option<AnyElement> {
         move |drawn, lang, text| {
             let within = drawn.strip_prefix(drawn_as)?;
@@ -86,14 +95,14 @@ impl Fences {
         }
     }
 
-    pub fn read<V: View>(
+    pub fn read(
         &self,
         key: Key<'_>,
         lang: &str,
         text: &str,
         ladder: &Ladder,
         theme: &Theme,
-        cx: &mut Context<V>,
+        cx: &mut App,
     ) -> Option<AnyElement> {
         if !draws(lang) {
             return None;
@@ -111,20 +120,14 @@ impl Fences {
         };
         Some(self.draw(fence, ladder, theme, cx))
     }
+}
 
-    fn change<V: 'static>(
-        &self,
-        place: &str,
-        cx: &mut Context<V>,
-        change: impl FnOnce(&mut Block) -> bool,
-    ) {
-        let mut held = self.held.borrow_mut();
-        let block = held.blocks.entry(place.to_owned()).or_default();
+fn change(block: &Entity<Block>, app: &mut App, change: impl FnOnce(&mut Block) -> bool) {
+    block.update(app, |block, cx| {
         if change(block) {
-            block.revision += 1;
             cx.notify();
         }
-    }
+    });
 }
 
 #[cfg(test)]

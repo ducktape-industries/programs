@@ -263,7 +263,7 @@ fn a_blob_link_ending_in_lines_opens_the_file_with_those_lines_marked() {
         let open = forge.nav().blob.as_ref().map(|(path, _)| path.clone());
         assert_eq!(open, Some(b"src/lib.rs".to_vec()));
         assert_eq!(forge.marked_lines(b"src/lib.rs"), Some((2, 3)));
-        assert_eq!(forge.editor.line, Some(2));
+        assert_eq!(forge.editor().and_then(|editor| editor.line), Some(2));
     });
     route(&mut cx, &view, &format!("project/blob/{COMMIT}/src/lib.rs"));
     view.read(|forge| assert_eq!(forge.marked_lines(b"src/lib.rs"), None));

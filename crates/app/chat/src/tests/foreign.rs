@@ -65,6 +65,7 @@ impl Program for Heard {
             | role::Query::Status { .. }
             | role::Query::Ports
             | role::Query::Ported { .. }
+            | role::Query::Links { .. }
             | role::Query::Relays { .. }
             | role::Query::Low { .. }
             | role::Query::Door

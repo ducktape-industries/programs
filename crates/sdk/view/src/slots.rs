@@ -476,6 +476,10 @@ pub(crate) fn take_widgets(context: &Context) -> Vec<crate::wire::WidgetCommand>
     std::mem::take(&mut context.0.borrow_mut().widgets)
 }
 
+pub(crate) fn keep_widgets(context: &Context, waiting: Vec<crate::wire::WidgetCommand>) {
+    context.0.borrow_mut().widgets = waiting;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

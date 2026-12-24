@@ -1,14 +1,19 @@
-//! The Code tab as an editor: the files open in tabs, the trail a jump to a
-//! definition leaves, the open file's outline and find, and an edit on its
-//! way to a commit.
+//! The Code tab as an editor, one a repository: its files open in tabs, the trail a jump to a
+//! definition leaves, find, and each edited file on its way to a commit. What an editor cannot do
+//! alone (move the reader, open a change) it tells the view.
+use std::cell::Ref;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
+use view::{Entity, EventEmitter};
 
 use crate::Forge;
 use crate::blob::Lines;
+use crate::commit::Sent;
+use crate::state::{RepoTab, Scope};
+use crate::words;
 use symbols::{Item, Kind, Lookup};
 
 /// A file open in a tab; a tab never pinned is the preview the next file replaces.
@@ -68,8 +73,8 @@ pub(crate) enum Found {
     Failed(String),
 }
 
-/// A file being edited: who edits it and where, the ref and commit it began at, its first blob and
-/// its text so far.
+/// A file being edited: who edits it and where, the ref and commit it began at, its first blob, its
+/// text so far and the commit being written for it.
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Edit {
     #[serde(default)]
@@ -84,12 +89,21 @@ pub(crate) struct Edit {
     /// taken up from its record, so written in though its field is new
     #[serde(default)]
     pub(crate) kept: bool,
+    #[serde(skip)]
+    pub(crate) commit: Option<CommitForm>,
 }
+
+/// Who edits, and the edit's name: one edit among all of a repository.
+pub(crate) type EditKey = (Option<u64>, String);
 
 impl Edit {
     pub(crate) fn name(&self) -> String {
         let (rev, path) = (abi::hex(&self.rev), abi::hex(&self.path));
         format!("edit/{rev}/{path}/{}", self.repo)
+    }
+
+    pub(crate) fn key(&self) -> EditKey {
+        (self.by, self.name())
     }
 
     pub(crate) fn is_written(&self) -> bool {
@@ -100,6 +114,7 @@ impl Edit {
         Self {
             text: self.text.still(),
             kept: true,
+            commit: None,
             ..self.clone()
         }
     }
@@ -127,25 +142,25 @@ pub(crate) enum Saving {
     Failed(String),
 }
 
-/// The commit dialog's fields.
+/// The commit dialog of one edit: its fields, and where the commit has got to once it is asked for.
+#[derive(Clone)]
 pub(crate) struct CommitForm {
     pub(crate) message: TextField,
     pub(crate) branch: TextField,
     pub(crate) destination: Destination,
+    pub(crate) saving: Option<Saving>,
 }
 
+/// One repository's editor.
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct Editor {
-    pub(crate) tabs: BTreeMap<String, Vec<OpenFile>>,
-    pub(crate) outline: bool,
+    pub(crate) repo: String,
+    pub(crate) tabs: Vec<OpenFile>,
     pub(crate) back: Vec<Spot>,
     pub(crate) forward: Vec<Spot>,
     pub(crate) find: Option<TextField>,
-    #[serde(default)]
     pub(crate) edits: Vec<Edit>,
-    /// the one edit a snapshot held before each file had its own
-    #[serde(default, rename = "edit", skip_serializing)]
-    pub(crate) before: Option<Edit>,
     #[serde(skip)]
     pub(crate) found_at: usize,
     #[serde(skip)]
@@ -154,10 +169,6 @@ pub(crate) struct Editor {
     pub(crate) pointed: Option<Pointed>,
     #[serde(skip)]
     pub(crate) choices: Option<Choices>,
-    #[serde(skip)]
-    pub(crate) commit: Option<CommitForm>,
-    #[serde(skip)]
-    pub(crate) saving: Option<Saving>,
     #[serde(skip)]
     pub(crate) target: Option<crate::resolve::Aim>,
     #[serde(skip)]
@@ -168,19 +179,187 @@ pub(crate) struct Editor {
     pub(crate) scroll: UniformListScrollHandle,
 }
 
+/// What an editor tells the view it is part of.
+#[derive(Clone, Debug)]
+pub(crate) enum Told {
+    /// the one definition of the name pressed while it was still looked up
+    Found(Definition),
+    /// an edit is a commit on its branch: the file it was of, and its new blob
+    Committed {
+        by: Option<u64>,
+        path: Option<Vec<u8>>,
+        blob: String,
+        sent: Sent,
+    },
+    NotCommitted {
+        edit: EditKey,
+        path: Vec<u8>,
+        why: String,
+    },
+}
+
+impl EventEmitter<Told> for Editor {}
+
 impl Editor {
-    pub(crate) fn take_up(&mut self, edit: Edit) {
-        let tabs = self.tabs.entry(edit.repo.clone()).or_default();
-        if !tabs.iter().any(|tab| tab.path == edit.path) {
-            tabs.push(OpenFile {
+    pub(crate) fn of(repo: String) -> Self {
+        Self {
+            repo,
+            ..Self::default()
+        }
+    }
+
+    fn holds_nothing(&self) -> bool {
+        let trail = self.back.is_empty() & self.forward.is_empty();
+        self.tabs.is_empty() & self.edits.is_empty() & trail
+    }
+
+    pub(crate) fn take_up(&mut self, mut edit: Edit) {
+        if !self.tabs.iter().any(|tab| tab.path == edit.path) {
+            self.tabs.push(OpenFile {
                 path: edit.path.clone(),
                 oid: edit.base.clone(),
                 pinned: true,
             });
         }
-        let is_it = |held: &Edit| (held.by == edit.by) & (held.name() == edit.name());
-        self.edits.retain(|held| !is_it(held));
+        let held = self.end_edit(&edit.key());
+        edit.commit = held.and_then(|held| held.commit);
         self.edits.push(edit);
+    }
+
+    pub(crate) fn edit(&self, key: &EditKey) -> Option<&Edit> {
+        self.edits.iter().find(|edit| edit.key() == *key)
+    }
+
+    pub(crate) fn edit_mut(&mut self, key: &EditKey) -> Option<&mut Edit> {
+        self.edits.iter_mut().find(|edit| edit.key() == *key)
+    }
+
+    pub(crate) fn end_edit(&mut self, key: &EditKey) -> Option<Edit> {
+        let at = self.edits.iter().position(|edit| edit.key() == *key)?;
+        Some(self.edits.remove(at))
+    }
+
+    pub(crate) fn open_in_tab(&mut self, path: &[u8], oid: &str, pinned: bool) {
+        if let Some(tab) = self.tabs.iter_mut().find(|tab| tab.path == path) {
+            tab.oid = oid.to_owned();
+            tab.pinned |= pinned;
+            return;
+        }
+        let opened = OpenFile {
+            path: path.to_vec(),
+            oid: oid.to_owned(),
+            pinned,
+        };
+        match self.tabs.iter().position(|tab| !tab.pinned) {
+            Some(preview) => self.tabs[preview] = opened,
+            None => self.tabs.push(opened),
+        }
+    }
+
+    pub(crate) fn open_find(&mut self, cx: &mut Context<Self>) {
+        self.find.get_or_insert_with(TextField::default);
+        self.found_at = 0;
+        cx.notify();
+    }
+
+    pub(crate) fn close_find(&mut self, cx: &mut Context<Self>) {
+        self.find = None;
+        cx.notify();
+    }
+
+    pub(crate) fn find_step(&mut self, forward: bool, lines: &[usize], cx: &mut Context<Self>) {
+        let count = lines.len();
+        if count == 0 {
+            return;
+        }
+        let at = self.found_at % count;
+        self.found_at = match forward {
+            true => (at + 1) % count,
+            false => (at + count - 1) % count,
+        };
+        self.scroll
+            .scroll_to_item(lines[self.found_at], ScrollStrategy::Center);
+        cx.notify();
+    }
+
+    pub(crate) fn close_choices(&mut self, cx: &mut Context<Self>) {
+        self.choices = None;
+        cx.notify();
+    }
+
+    fn dismiss_layer(&mut self, cx: &mut Context<Self>) {
+        if self.choices.is_some() {
+            return self.close_choices(cx);
+        }
+        if self.find.is_some() {
+            return self.close_find(cx);
+        }
+        self.pointed = None;
+        self.target = None;
+        cx.notify();
+    }
+
+    /// The reader left the page: what the pointer was on is no longer asked for.
+    pub(crate) fn lay_down(&mut self, cx: &mut Context<Self>) {
+        self.follow_when_found = false;
+        self.target = None;
+        let is_drawn = self.pointed.take().is_some() | self.choices.take().is_some();
+        if is_drawn {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn point(&mut self, pointed: Option<Pointed>, cx: &mut Context<Self>) {
+        let kept = match (&self.pointed, &pointed) {
+            (Some(was), Some(now)) => was.names(now),
+            (was, now) => was.is_none() && now.is_none(),
+        };
+        if !kept {
+            self.pointed = pointed;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn go_to(
+        &mut self,
+        definitions: Vec<Definition>,
+        at: (f32, f32),
+        name: &str,
+        cx: &mut Context<Self>,
+    ) {
+        match definitions.as_slice() {
+            [] => {}
+            [one] => cx.emit(Told::Found(one.clone())),
+            _ => {
+                self.choices = Some(Choices {
+                    name: name.to_owned(),
+                    at,
+                    definitions,
+                });
+                cx.notify();
+            }
+        }
+    }
+
+    fn spot(&self, (path, oid): (Vec<u8>, String)) -> Spot {
+        let line = self.line.unwrap_or(1);
+        Spot { path, oid, line }
+    }
+
+    fn step(&mut self, is_back: bool, here: Option<(Vec<u8>, String)>) -> Option<Spot> {
+        let here = here.map(|here| self.spot(here));
+        let (from, to) = match is_back {
+            true => (&mut self.back, &mut self.forward),
+            false => (&mut self.forward, &mut self.back),
+        };
+        let spot = from.pop()?;
+        to.extend(here);
+        Some(spot)
+    }
+
+    pub(crate) fn mark(&mut self, line: usize, at: ScrollStrategy) {
+        self.line = Some(line);
+        self.scroll.scroll_to_item(line.saturating_sub(1), at);
     }
 }
 
@@ -281,67 +460,157 @@ impl Forge {
         Some(String::from_utf8_lossy(&blob.bytes).into_owned())
     }
 
-    pub(crate) fn seat_edit(&mut self) {
-        let by = self.my_account();
-        let Some(edit) = self.editor.before.take_if(|_| by.is_some()) else {
+    /// The open repository's editor.
+    pub(crate) fn editor_here(&self) -> Option<&Entity<Editor>> {
+        self.editors.get(self.nav.repo.as_ref()?)
+    }
+
+    pub(crate) fn editor(&self) -> Option<Ref<'_, Editor>> {
+        self.editor_here().map(Entity::get)
+    }
+
+    pub(crate) fn in_editor(
+        &mut self,
+        cx: &mut Context<Self>,
+        act: impl FnOnce(&mut Editor, &mut Context<Editor>),
+    ) {
+        if let Some(editor) = self.editor_here().cloned() {
+            editor.update(cx, act);
+        }
+    }
+
+    pub(crate) fn follow_editors(&mut self, cx: &mut Context<Self>) {
+        for editor in self.editors.values() {
+            Self::follow_editor(editor, cx);
+        }
+    }
+
+    fn follow_editor(editor: &Entity<Editor>, cx: &mut Context<Self>) {
+        cx.observe(editor, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(editor, |forge, editor, told: &Told, cx| {
+            forge.editor_told(&editor, told.clone(), cx);
+        })
+        .detach();
+    }
+
+    /// The editor of `repo`, made if the reader was not there before.
+    pub(crate) fn editor_of(&mut self, repo: &str, cx: &mut Context<Self>) -> Entity<Editor> {
+        if let Some(editor) = self.editors.get(repo) {
+            return editor.clone();
+        }
+        let editor = cx.new(|_| Editor::of(repo.to_owned()));
+        Self::follow_editor(&editor, cx);
+        self.editors.insert(repo.to_owned(), editor.clone());
+        editor
+    }
+
+    pub(crate) fn seat_editor(&mut self, cx: &mut Context<Self>) {
+        let open = self.nav.repo.clone();
+        self.editors
+            .retain(|repo, editor| open.as_ref() == Some(repo) || !editor.get().holds_nothing());
+        if let Some(repo) = open {
+            self.editor_of(&repo, cx);
+        }
+    }
+
+    fn editor_told(&mut self, editor: &Entity<Editor>, told: Told, cx: &mut Context<Self>) {
+        let is_here = self.editor_here() == Some(editor);
+        let repo = editor.get().repo.clone();
+        match told {
+            Told::Found(found) if is_here => self.jump(found.path, found.oid, found.line, cx),
+            Told::Found(_) => {}
+            Told::NotCommitted { edit, path, why } => {
+                let open = self.open_edit().map(|open| open.key());
+                let says_it = is_here & (open.as_ref() == Some(&edit));
+                let is_mine = edit.0 == self.whose.account();
+                if is_mine & !says_it {
+                    self.notice = format!("{} · {why}", words::committing(&path, &repo));
+                    cx.notify();
+                }
+            }
+            Told::Committed { by, .. } if by != self.whose.account() => {}
+            Told::Committed {
+                path, blob, sent, ..
+            } => {
+                let open = self.nav.blob.as_ref().map(|(path, _)| path);
+                let on_the_file = open.is_some() & (open == path.as_ref());
+                let is_there = is_here & on_the_file & self.nav.change.is_none();
+                self.committed(repo, path.filter(|_| is_there), blob, sent, cx);
+            }
+        }
+    }
+
+    /// `path` is the file the commit was of, while the reader still has it open.
+    fn committed(
+        &mut self,
+        repo: String,
+        path: Option<Vec<u8>>,
+        blob: String,
+        sent: Sent,
+        cx: &mut Context<Self>,
+    ) {
+        let Sent {
+            target,
+            browsed,
+            message,
+        } = sent;
+        if target == browsed {
+            let shown = path.filter(|_| self.head_name() == browsed);
+            if let Some(path) = shown {
+                self.nav.blob = Some((path, blob));
+                self.sync(cx);
+                cx.notify();
+            }
             return;
-        };
-        self.editor.edits.push(Edit {
-            by,
-            repo: self.repo_name(),
-            ..edit
-        });
+        }
+        let title = message.lines().next().unwrap_or_default().to_owned();
+        let label = format!("Opening “{title}”");
+        self.submit(
+            forge_contract::Op::ChangeOpen {
+                repo: repo.clone(),
+                from: forge_contract::Revision::Ref(target),
+                into: browsed,
+                title,
+                body: String::new(),
+                reviewers: Vec::new(),
+            },
+            Scope::Changes(repo),
+            &label,
+            cx,
+        );
+        if path.is_some() {
+            self.open_tab(RepoTab::Changes, cx);
+        }
     }
 
-    pub(crate) fn edits_of(&self, path: &[u8]) -> impl Iterator<Item = &Edit> {
-        let (by, repo) = (self.my_account(), self.repo_name());
-        let edits = self.editor.edits.iter();
-        edits.filter(move |edit| (edit.by == by) & (edit.repo == repo) & (edit.path == path))
+    pub(crate) fn is_edited(&self, path: &[u8]) -> bool {
+        self.edited_on(path).is_some()
     }
 
-    pub(crate) fn edit_here(&self, path: &[u8]) -> Option<&Edit> {
-        let browsed = self.head_name();
-        self.edits_of(path).find(|edit| edit.rev == browsed)
+    /// The ref `path` is being edited on.
+    pub(crate) fn edited_on(&self, path: &[u8]) -> Option<Vec<u8>> {
+        let editor = self.editor()?;
+        let by = self.my_account();
+        let mut edits = editor.edits.iter();
+        let edit = edits.find(|edit| (edit.by == by) & (edit.path == path))?;
+        Some(edit.rev.clone())
     }
 
-    pub(crate) fn open_edit(&self) -> Option<&Edit> {
+    pub(crate) fn edit_here(&self, path: &[u8]) -> Option<Ref<'_, Edit>> {
+        let (by, browsed) = (self.my_account(), self.head_name());
+        let is_it = |edit: &&Edit| (edit.by == by) & (edit.path == path) & (edit.rev == browsed);
+        Ref::filter_map(self.editor()?, |editor| editor.edits.iter().find(is_it)).ok()
+    }
+
+    pub(crate) fn open_edit(&self) -> Option<Ref<'_, Edit>> {
         let (path, _) = self.nav().blob.as_ref()?;
         self.edit_here(path)
     }
 
-    pub(crate) fn end_edit(&mut self, name: &str) -> Option<Edit> {
-        let by = self.my_account();
-        let is_it = |edit: &Edit| (edit.by == by) & (edit.name() == name);
-        let at = self.editor.edits.iter().position(is_it)?;
-        Some(self.editor.edits.remove(at))
-    }
-
-    pub(crate) fn editor_tabs(&self) -> &[OpenFile] {
-        let repo = self.nav().repo.clone().unwrap_or_default();
-        self.editor
-            .tabs
-            .get(&repo)
-            .map(Vec::as_slice)
+    pub(crate) fn editor_tabs(&self) -> Vec<OpenFile> {
+        self.editor()
+            .map(|editor| editor.tabs.clone())
             .unwrap_or_default()
-    }
-
-    pub(crate) fn open_in_tab(&mut self, path: &[u8], oid: &str, pinned: bool) {
-        let repo = self.nav().repo.clone().unwrap_or_default();
-        let tabs = self.editor.tabs.entry(repo).or_default();
-        if let Some(tab) = tabs.iter_mut().find(|tab| tab.path == path) {
-            tab.oid = oid.to_owned();
-            tab.pinned |= pinned;
-            return;
-        }
-        let opened = OpenFile {
-            path: path.to_vec(),
-            oid: oid.to_owned(),
-            pinned,
-        };
-        match tabs.iter().position(|tab| !tab.pinned) {
-            Some(preview) => tabs[preview] = opened,
-            None => tabs.push(opened),
-        }
     }
 
     pub(crate) fn pick_tab(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -357,22 +626,27 @@ impl Forge {
             self.open_file(tab.path, tab.oid, cx);
             return;
         }
-        let repo = self.nav().repo.clone().unwrap_or_default();
-        if let Some(tab) = self.editor.tabs.entry(repo).or_default().get_mut(index) {
-            tab.pinned = true;
-        }
+        self.in_editor(cx, |editor, cx| {
+            if let Some(tab) = editor.tabs.get_mut(index) {
+                tab.pinned = true;
+            }
+            cx.notify();
+        });
         cx.notify();
     }
 
     pub(crate) fn close_tab(&mut self, index: usize, cx: &mut Context<Self>) {
-        let repo = self.nav().repo.clone().unwrap_or_default();
-        let closing = self.editor_tabs().get(index);
-        let is_edited = closing.is_none_or(|tab| self.edits_of(&tab.path).next().is_some());
-        if is_edited {
+        let Some(closed) = self.editor_tabs().get(index).cloned() else {
+            return;
+        };
+        if self.is_edited(&closed.path) {
             return;
         }
-        let tabs = self.editor.tabs.entry(repo).or_default();
-        let closed = tabs.remove(index);
+        self.in_editor(cx, |editor, cx| {
+            editor.tabs.remove(index);
+            cx.notify();
+        });
+        let tabs = self.editor_tabs();
         let next = tabs.get(index.min(tabs.len().saturating_sub(1))).cloned();
         let showing = self
             .nav()
@@ -387,34 +661,7 @@ impl Forge {
     }
 
     pub(crate) fn toggle_outline(&mut self, cx: &mut Context<Self>) {
-        self.editor.outline = !self.editor.outline;
-        cx.notify();
-    }
-
-    pub(crate) fn open_find(&mut self, cx: &mut Context<Self>) {
-        self.editor.find.get_or_insert_with(TextField::default);
-        self.editor.found_at = 0;
-        cx.notify();
-    }
-
-    pub(crate) fn close_find(&mut self, cx: &mut Context<Self>) {
-        self.editor.find = None;
-        cx.notify();
-    }
-
-    pub(crate) fn find_step(&mut self, forward: bool, lines: &[usize], cx: &mut Context<Self>) {
-        let count = lines.len();
-        if count == 0 {
-            return;
-        }
-        let at = self.editor.found_at % count;
-        self.editor.found_at = match forward {
-            true => (at + 1) % count,
-            false => (at + count - 1) % count,
-        };
-        self.editor
-            .scroll
-            .scroll_to_item(lines[self.editor.found_at], ScrollStrategy::Center);
+        self.layout.outline = !self.layout.outline;
         cx.notify();
     }
 
@@ -436,18 +683,6 @@ impl Forge {
         self.pick_tab(next, cx);
     }
 
-    fn dismiss_layer(&mut self, cx: &mut Context<Self>) {
-        if self.editor.choices.is_some() {
-            return self.close_choices(cx);
-        }
-        if self.editor.find.is_some() {
-            return self.close_find(cx);
-        }
-        self.editor.pointed = None;
-        self.editor.target = None;
-        cx.notify();
-    }
-
     pub(crate) fn editor_key(
         &mut self,
         event: &KeyDownEvent,
@@ -460,7 +695,7 @@ impl Forge {
             modifiers.control || modifiers.platform,
         ) {
             ("f", true) => {
-                self.open_find(cx);
+                self.in_editor(cx, Editor::open_find);
                 window.focus(crate::id("forge-find-field"));
             }
             ("w", true) => {
@@ -471,91 +706,47 @@ impl Forge {
             ("[", true) => self.step_trail(true, cx),
             ("]", true) => self.step_trail(false, cx),
             ("tab", _) if modifiers.control => self.cycle_tab(!modifiers.shift, cx),
-            ("escape", _) => self.dismiss_layer(cx),
+            ("escape", _) => self.in_editor(cx, Editor::dismiss_layer),
             _ => {}
         }
     }
 
-    pub(crate) fn point(&mut self, pointed: Option<Pointed>, cx: &mut Context<Self>) {
-        let kept = match (&self.editor.pointed, &pointed) {
-            (Some(was), Some(now)) => was.names(now),
-            (was, now) => was.is_none() && now.is_none(),
-        };
-        if !kept {
-            self.editor.pointed = pointed;
-            cx.notify();
-        }
-    }
-
-    pub(crate) fn go_to(
-        &mut self,
-        definitions: Vec<Definition>,
-        at: (f32, f32),
-        name: &str,
-        cx: &mut Context<Self>,
-    ) {
-        match definitions.as_slice() {
-            [] => {}
-            [one] => self.jump(one.path.clone(), one.oid.clone(), one.line, cx),
-            _ => {
-                self.editor.choices = Some(Choices {
-                    name: name.to_owned(),
-                    at,
-                    definitions,
-                });
-                cx.notify();
-            }
-        }
-    }
-
-    pub(crate) fn close_choices(&mut self, cx: &mut Context<Self>) {
-        self.editor.choices = None;
-        cx.notify();
-    }
-
     pub(crate) fn jump(&mut self, path: Vec<u8>, oid: String, line: usize, cx: &mut Context<Self>) {
-        if let Some((from_path, from_oid)) = self.nav().blob.clone() {
-            self.editor.back.push(Spot {
-                path: from_path,
-                oid: from_oid,
-                line: self.editor.line.unwrap_or(1),
-            });
-        }
-        self.editor.forward.clear();
+        let here = self.nav.blob.clone();
+        self.in_editor(cx, |editor, cx| {
+            let left = here.map(|here| editor.spot(here));
+            editor.back.extend(left);
+            editor.forward.clear();
+            cx.notify();
+        });
         self.land(Spot { path, oid, line }, cx);
     }
 
-    pub(crate) fn step_trail(&mut self, back: bool, cx: &mut Context<Self>) {
-        let (from, to) = match back {
-            true => (&mut self.editor.back, &mut self.editor.forward),
-            false => (&mut self.editor.forward, &mut self.editor.back),
-        };
-        let Some(spot) = from.pop() else {
-            return;
-        };
-        if let Some((path, oid)) = self.nav.blob.clone() {
-            to.push(Spot {
-                path,
-                oid,
-                line: self.editor.line.unwrap_or(1),
-            });
+    pub(crate) fn step_trail(&mut self, is_back: bool, cx: &mut Context<Self>) {
+        let here = self.nav.blob.clone();
+        let editor = self.editor_here().cloned();
+        let spot = editor.and_then(|editor| {
+            editor.update(cx, |editor, cx| {
+                cx.notify();
+                editor.step(is_back, here)
+            })
+        });
+        if let Some(spot) = spot {
+            self.land(spot, cx);
         }
-        self.land(spot, cx);
     }
 
     fn land(&mut self, spot: Spot, cx: &mut Context<Self>) {
-        self.editor.choices = None;
-        self.editor.pointed = None;
-        self.editor.target = None;
+        self.in_editor(cx, |editor, cx| {
+            editor.lay_down(cx);
+            editor.mark(spot.line, ScrollStrategy::Center);
+            cx.notify();
+        });
         let moved = self
             .nav()
             .blob
             .as_ref()
             .is_none_or(|(path, _)| *path != spot.path);
-        self.editor.line = Some(spot.line);
-        self.editor
-            .scroll
-            .scroll_to_item(spot.line.saturating_sub(1), ScrollStrategy::Center);
         match moved {
             true => self.open_file(spot.path, spot.oid, cx),
             false => cx.notify(),
@@ -568,61 +759,85 @@ impl Forge {
         else {
             return;
         };
-        if self.edits_of(&path).next().is_some() {
+        if self.is_edited(&path) {
             return;
         }
-        self.open_in_tab(&path, &oid, true);
-        self.editor.edits.push(Edit {
+        let edit = Edit {
             by: self.my_account(),
             repo: self.repo_name(),
-            path,
+            path: path.clone(),
             rev: self.head_name(),
             head,
-            base: oid,
+            base: oid.clone(),
             text: TextField::new(text),
             kept: false,
+            commit: None,
+        };
+        self.in_editor(cx, |editor, cx| {
+            editor.open_in_tab(&path, &oid, true);
+            editor.edits.push(edit);
+            cx.notify();
         });
         cx.notify();
     }
 
     pub(crate) fn cancel_edit(&mut self, cx: &mut Context<Self>) {
+        let by = self.my_account();
         let path = (self.nav().blob.clone()).map_or_else(Vec::new, |(path, _)| path);
-        let edit = self.open_edit().or_else(|| self.edits_of(&path).next());
-        if let Some(name) = edit.map(Edit::name) {
-            self.end_edit(&name);
-        }
-        self.editor.commit = None;
-        cx.notify();
-    }
-
-    pub(crate) fn open_commit_form(&mut self, cx: &mut Context<Self>) {
-        let Some(edit) = self.open_edit() else {
-            return;
-        };
-        let name = crate::words::path_text(&edit.path);
-        let file = name.rsplit('/').next().unwrap_or(&name).to_owned();
-        self.editor.commit = Some(CommitForm {
-            message: TextField::new(format!("Update {file}")),
-            branch: TextField::new(format!("edit/{}", file.replace('.', "-"))),
-            destination: Destination::NewBranch,
+        let here = self.open_edit().map(|edit| edit.key());
+        self.in_editor(cx, |editor, cx| {
+            let mut edits = editor.edits.iter();
+            let elsewhere = || {
+                let edit = edits.find(|edit| (edit.by == by) & (edit.path == path));
+                edit.map(Edit::key)
+            };
+            if let Some(key) = here.or_else(elsewhere) {
+                editor.end_edit(&key);
+            }
+            cx.notify();
         });
         cx.notify();
     }
 
-    pub(crate) fn close_commit_form(&mut self, cx: &mut Context<Self>) {
-        if self.editor.saving == Some(Saving::Working) {
+    /// The open edit's commit dialog, as `act` leaves it.
+    fn in_open_edit(&mut self, cx: &mut Context<Self>, act: impl FnOnce(&mut Edit)) {
+        let Some(key) = self.open_edit().map(|edit| edit.key()) else {
             return;
-        }
-        self.editor.commit = None;
-        self.editor.saving = None;
-        cx.notify();
+        };
+        self.in_editor(cx, |editor, cx| {
+            if let Some(edit) = editor.edit_mut(&key) {
+                act(edit);
+            }
+            cx.notify();
+        });
+    }
+
+    pub(crate) fn open_commit_form(&mut self, cx: &mut Context<Self>) {
+        self.in_open_edit(cx, |edit| {
+            let name = words::path_text(&edit.path);
+            let file = name.rsplit('/').next().unwrap_or(&name).to_owned();
+            edit.commit = Some(CommitForm {
+                message: TextField::new(format!("Update {file}")),
+                branch: TextField::new(format!("edit/{}", file.replace('.', "-"))),
+                destination: Destination::NewBranch,
+                saving: None,
+            });
+        });
+    }
+
+    pub(crate) fn close_commit_form(&mut self, cx: &mut Context<Self>) {
+        self.in_open_edit(cx, |edit| {
+            let is_working = |form: &mut CommitForm| form.saving == Some(Saving::Working);
+            edit.commit.take_if(|form| !is_working(form));
+        });
     }
 
     pub(crate) fn pick_destination(&mut self, destination: Destination, cx: &mut Context<Self>) {
-        if let Some(form) = &mut self.editor.commit {
-            form.destination = destination;
-        }
-        cx.notify();
+        self.in_open_edit(cx, |edit| {
+            if let Some(form) = &mut edit.commit {
+                form.destination = destination;
+            }
+        });
     }
 }
 

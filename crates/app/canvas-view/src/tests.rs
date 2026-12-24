@@ -678,11 +678,7 @@ fn under_a_finger_the_viewer_page_draws_the_frames_itself() {
 fn a_block_that_leaves_the_file_as_it_is_draws_nothing() {
     let (mut cx, _framed) = in_a_page("/shared/grida/plan.grida/f1");
     let renders = cx.renders();
-    for height in 2..5 {
-        cx.host().stream::<ChainHeads>().send(view::methods::Head {
-            height,
-            ..view::methods::Head::default()
-        });
+    for _ in 2..5 {
         cx.host().stand::<files::Files>().moved();
         cx.run_until_parked();
     }

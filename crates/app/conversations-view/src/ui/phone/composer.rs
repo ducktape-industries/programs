@@ -55,9 +55,36 @@ pub(super) fn band(
         .editing()
         .filter(|_| chat.menu.as_ref().is_some_and(|menu| menu.pane == pane));
     let edits = editing.is_some();
-    let original = editing.as_ref().and(original(chat, pane));
     let target = editing.unwrap_or(post);
     let key = target.key();
+    if !chat.drafts.contains_key(&key) {
+        return row(div().into_any_element(), cx);
+    }
+    let placeholder = placeholder.to_owned();
+    let (theme, ladder) = (*theme, *ladder);
+    let id = ElementId::Name(format!("{key}/drop").into());
+    cx.part(id, move |chat, _, cx| {
+        let of = (target, pane, edits);
+        composed(chat, of, &placeholder, cx, &theme, &ladder)
+    })
+    .into_any_element()
+}
+
+// The band of one draft, kept until the conversation or that draft moves.
+fn composed(
+    chat: &Conversation,
+    (target, pane, edits): (Target, Pane, bool),
+    placeholder: &str,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let row = |field: AnyElement, cx: &mut Context<Conversation>| match pane {
+        Pane::Timeline => chat.with_close(field, cx, ladder),
+        Pane::Thread(_) => field,
+    };
+    let key = target.key();
+    let original = edits.then(|| original(chat, pane)).flatten();
     let offers_channel = matches!(
         &target,
         Target::Post {
@@ -65,9 +92,8 @@ pub(super) fn band(
             ..
         }
     );
-    let Some(draft) = chat.drafts.get(&key) else {
-        return row(div().into_any_element(), cx);
-    };
+    let held_draft = chat.drafts.get(&key).expect("seated before the frame");
+    let draft = &*held_draft;
     let label = match &target {
         Target::Post { thread: None, .. } => words::NEW_MESSAGE,
         Target::Post {
@@ -97,7 +123,7 @@ pub(super) fn band(
         &handle,
         cx,
     );
-    let pills = pill::pills(chat, draft, cx, theme, ladder);
+    let pills = pill::pills(chat, draft, theme, ladder);
     let line = (!pills.is_empty()).then(|| pill::tall(ladder.touch));
     let field = with_tokens(field, pills);
     let send = press(
@@ -125,8 +151,8 @@ pub(super) fn band(
             Some(attach.into_any_element())
         }
     };
-    let pictures = |file: &conversations_contract::message::Attachment| chat.shown_picture(file);
-    let shows = chat.shows.unwrap_or_default();
+    let pictures = |file: &conversations_contract::message::Attachment| chat.files().picture(file);
+    let shows = chat.shows_of(draft);
     let chips = chips(
         draft, &key, editable, &handle, cx, ladder, &pictures, shows, voices,
     );
@@ -186,12 +212,12 @@ pub(super) fn band(
                 ladder,
             )
         }));
+    let column = column.id(ElementId::Name(format!("{key}/drop").into()));
     match edits {
         true => column.into_any_element(),
         false => {
             let (edge, ground) = (theme.primary, theme.accent_soft);
             column
-                .id(ElementId::Name(format!("{key}/drop").into()))
                 .on_file_drop(dropped(&handle, cx))
                 .file_drag_over(move |style| style.border_color(edge).bg(ground))
                 .into_any_element()
@@ -230,12 +256,12 @@ fn mentions(
     let rows = uniform_list(
         ElementId::Name(format!("{key}/mentions").into()),
         count,
-        move |range, _, cx| {
+        move |range, _, _| {
             range
                 .map(|index| {
                     let choice = &matches[index];
                     let account = crate::names::mentioned(&choice.token);
-                    let wearer = account.map(|account| faces.of(account, cx));
+                    let wearer = account.map(|account| faces.of(account));
                     let tag = format!("mention:{}", choice.token);
                     let pick = presses.as_ref().map(|presses| picks(presses, tag));
                     mention_row(&row_key, choice, wearer, pick, &row_theme, &row_ladder)

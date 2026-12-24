@@ -197,11 +197,11 @@ impl Files {
     }
 
     pub(crate) fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
+        self.whose.changes(&session);
         let signer = crate::sealed::crypt::unhex(&session.signer).filter(|key| !key.is_empty());
-        if session.account == self.reader.account
-            && session.chain_id == self.chain
-            && self.sealing.signer == signer
-        {
+        let sits = session.account.zip(signer);
+        let sat = self.device().map(|device| (device.me, device.signer));
+        if session.account == self.reader.account && session.chain_id == self.chain && sits == sat {
             return;
         }
         self.share(files_sealed::settings::Seat::of(&session), cx);
@@ -210,9 +210,7 @@ impl Files {
             self.follow_accounts(cx);
         }
         self.chain = session.chain_id;
-        self.sealing = Default::default();
-        self.sealing.signer = signer;
-        self.searching = Default::default();
+        self.sit(sits, cx);
         *self.folder = Loadable::Idle;
         *self.file = Loadable::Idle;
         self.reader.account = session.account;
@@ -223,6 +221,7 @@ impl Files {
         self.note = None;
         self.read_reader(cx);
         self.read_page(cx);
+        self.open_as_the_reader_now(cx);
         cx.notify();
     }
 }

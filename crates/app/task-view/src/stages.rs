@@ -3,7 +3,7 @@
 use ::task_contract::{Query, Reply};
 use view::design::Ladder;
 use view::prelude::*;
-use view::{Div, FontWeight, ProgressAsk};
+use view::{Div, FontWeight, ProgressAsk, Stateful};
 
 use crate::ui::caption;
 use crate::{Head, StageRow, Tasks, Word};
@@ -30,18 +30,19 @@ impl Tasks {
     }
 }
 
+pub(crate) fn has_a_line(view: &Tasks, task: &Head) -> bool {
+    !task.stages.is_empty() || card_word(view, task).is_some()
+}
+
 pub(crate) fn line(
     view: &Tasks,
     task: &Head,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
-) -> Option<Div> {
+) -> Stateful<Div> {
     let way = (!task.stages.is_empty()).then(|| way(task, ladder, theme));
     let card = card(view, task, ladder, theme, cx);
-    if way.is_none() && card.is_none() {
-        return None;
-    }
     let refused = view.card_refused.as_ref();
     let refused = refused.filter(|refused| refused.task == task.id);
     let refused = refused.map(|refused| {
@@ -50,20 +51,28 @@ pub(crate) fn line(
             .role(Role::Alert)
             .aria_live(view::accesskit::Live::Assertive)
     });
-    Some(
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .gap(design::space::SM)
-            .px(design::space::BLOCK)
-            .py(design::space::MD)
-            .border_b_1()
-            .border_color(theme.border)
-            .children(way)
-            .children(card)
-            .children(refused),
-    )
+    div()
+        .id("task-way")
+        .flex()
+        .flex_col()
+        .flex_none()
+        .gap(design::space::SM)
+        .px(design::space::BLOCK)
+        .py(design::space::MD)
+        .border_b_1()
+        .border_color(theme.border)
+        .children(way)
+        .children(card)
+        .children(refused)
+}
+
+fn card_word(view: &Tasks, task: &Head) -> Option<&'static str> {
+    let up = view.cards.up(&[task.id.to_string()])?;
+    match (up, finished(task)) {
+        (true, _) => Some(LOWER),
+        (false, false) => Some(RAISE),
+        (false, true) => None,
+    }
 }
 
 fn card(
@@ -74,12 +83,7 @@ fn card(
     cx: &mut Context<Tasks>,
 ) -> Option<Div> {
     let id = task.id;
-    let up = view.cards.up(&[id.to_string()])?;
-    let word = match (up, finished(task)) {
-        (true, _) => LOWER,
-        (false, false) => RAISE,
-        (false, true) => return None,
-    };
+    let word = card_word(view, task)?;
     let press = cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.press_card(id, cx));
     let button = design::button("task-card", word, ladder, theme, press).small();
     Some(div().flex().child(button))

@@ -43,7 +43,6 @@ struct Named {
 pub(crate) fn pills(
     chat: &Conversation,
     draft: &Draft,
-    cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<(String, AnyElement)> {
@@ -65,7 +64,7 @@ pub(crate) fn pills(
         named.entry(token.id).or_insert(whom);
     }
     (named.into_iter())
-        .map(|(id, whom)| (id, pill(chat, whom, cx, theme, ladder)))
+        .map(|(id, whom)| (id, pill(chat, whom, theme, ladder)))
         .collect()
 }
 
@@ -91,16 +90,10 @@ fn looks(style: StyleRefinement) -> Pose {
     }
 }
 
-fn pill(
-    chat: &Conversation,
-    whom: Named,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
+fn pill(chat: &Conversation, whom: Named, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let pixels = |size: Rems| chat.layout.pixels(size);
     let (tall, side) = (tall(ladder.touch), face_side(ladder.touch));
-    let face = design::face(chat.faces().of(whom.account, cx), side, theme);
+    let face = design::face(chat.faces().of(whom.account), side, theme);
     let picked = whom.was_just_picked;
     let clear = StyleRefinement::default().bg(view::Hsla::transparent_black());
     let low = px(pixels(tall) * GROUND_GROWS);

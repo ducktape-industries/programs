@@ -138,6 +138,7 @@ pub mod duck;
 
 mod face;
 pub mod names;
+pub mod wanted;
 pub use face::{Pattern, ink, pattern};
 pub use names::Network;
 

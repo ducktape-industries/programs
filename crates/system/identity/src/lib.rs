@@ -30,25 +30,28 @@ pub use identity_contract::*;
 pub use program::Identity;
 pub use rules::account_key;
 
+use ::program::BlobId;
+
 /// An op as a person reads it: a title and its fields. The source of the
 /// `ducktape.describe` module this program ships (`make wasm-programs`).
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let account = |number: &AccountNumber| field("account", Value::Account(*number));
     let optional = |text: &Option<String>| Value::Text(text.clone().unwrap_or_else(|| "—".into()));
+    let party = |party: &Party| match party {
+        Party::Account(number) => Value::Account(*number),
+        Party::Program(program) => Value::Program(program.clone()),
+    };
     let answers = |ownership: &Ownership| match ownership {
         Ownership::Owner => Value::text("its manager"),
         Ownership::Listed(parties) => Value::List(
             std::iter::once(Value::text("its manager"))
-                .chain(parties.iter().map(|party| match party {
-                    Party::Account(number) => Value::Account(*number),
-                    Party::Program(program) => Value::Program(program.clone()),
-                }))
+                .chain(parties.iter().map(party))
                 .collect(),
         ),
         Ownership::Anyone => Value::text("anyone"),
     };
-    let picture_shown = |picture: &Option<abi::BlobId>| match picture {
+    let picture_shown = |picture: &Option<BlobId>| match picture {
         Some(blob) => Value::Hash(blob.digest().to_vec()),
         None => Value::text("—"),
     };
@@ -99,15 +102,22 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::SetProfile {
             account: number,
-            avatar,
+            avatar: picture,
             bio,
         } => (
             "Set profile".into(),
             vec![
                 account(number),
-                field("avatar", picture_shown(avatar)),
+                field("avatar", picture_shown(picture)),
                 field("bio", optional(bio)),
             ],
+        ),
+        Op::SetAvatar {
+            account: number,
+            avatar: picture,
+        } => (
+            "Set picture".into(),
+            vec![account(number), field("avatar", picture_shown(picture))],
         ),
         Op::SetLook {
             account: number,
@@ -133,6 +143,17 @@ pub fn describe(op: &Op) -> describe::Description {
         } => (
             "Set who it answers".into(),
             vec![account(number), field("answers", answers(ownership))],
+        ),
+        Op::AnswerParty {
+            account: number,
+            party: asked,
+            answered,
+        } => (
+            match answered {
+                true => "Answer one more".into(),
+                false => "Stop answering".into(),
+            },
+            vec![account(number), field("party", party(asked))],
         ),
         Op::SetScript {
             account: number,

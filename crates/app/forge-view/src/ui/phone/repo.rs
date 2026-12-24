@@ -69,7 +69,7 @@ fn copy_button(
     theme: &Theme,
 ) -> impl IntoElement {
     let url = forge.repo_link(name);
-    let said = match forge.copied.as_deref() == Some(url.as_str()) {
+    let said = match forge.on_page.copied.as_deref() == Some(url.as_str()) {
         true => "Address copied",
         false => "Copy the address",
     };
@@ -136,14 +136,14 @@ fn ref_row(
 
 fn strip(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let tabs = RepoTab::ALL;
-    let active = forge.tab_cursor.unwrap_or(forge.nav().tab);
+    let active = forge.on_page.tab_cursor.unwrap_or(forge.nav().tab);
     let at = |tab: RepoTab| tabs.iter().position(|it| *it == tab).unwrap_or(0);
     let bar = design::composite(id("forge-tab-list"), Role::TabList, "Repository")
         .orientation(design::Orientation::Horizontal)
         .wrap()
         .active(at(active), tabs.len())
         .on_move(cx.processor(move |forge, index: usize, _, cx| {
-            forge.tab_cursor = tabs.get(index).copied();
+            forge.on_page.tab_cursor = tabs.get(index).copied();
             cx.notify();
         }))
         .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {

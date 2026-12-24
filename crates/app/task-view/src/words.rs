@@ -34,8 +34,14 @@ pub fn item_of(route: &str) -> String {
     route_of(route).map_or_else(String::new, |task| task.to_string())
 }
 
-pub fn task_linked(link: &str) -> Option<u32> {
+pub fn on_this_chain(link: &str, chain: &str) -> Option<ducklink::Link> {
     let link = ducklink::Link::parse(link).ok()?;
+    let is_here = chain.parse::<ducklink::ChainId>().ok()? == link.chain;
+    is_here.then_some(link)
+}
+
+pub fn task_linked(link: &str, chain: &str) -> Option<u32> {
+    let link = on_this_chain(link, chain)?;
     let [number] = link.tail.as_slice() else {
         return None;
     };
@@ -76,12 +82,15 @@ mod tests {
     }
 
     #[test]
-    fn a_link_to_a_task_alone_names_its_number() {
+    fn a_link_to_a_task_of_this_network_alone_names_its_number() {
         let at = "duck://duckpond-725bcad1/@ducktape-industries";
-        assert_eq!(task_linked(&format!("{at}/task/1624")), Some(1624));
+        let here = |tail: &str| task_linked(&format!("{at}/{tail}"), "duckpond-725bcad1");
+        assert_eq!(here("task/1624"), Some(1624));
         for elsewhere in ["task/1624/9", "pages/1624", "task/x"] {
-            assert_eq!(task_linked(&format!("{at}/{elsewhere}")), None);
+            assert_eq!(here(elsewhere), None);
         }
+        let task = format!("{at}/task/1624");
+        assert_eq!(task_linked(&task, "dachshund-00000000"), None);
     }
 
     #[test]

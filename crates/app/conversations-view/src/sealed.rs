@@ -219,9 +219,9 @@ impl Conversation {
     }
 
     pub(crate) fn opening_older(&self) -> bool {
-        let mut held = self.held(Pane::Timeline);
-        held.find(|row| row.stands())
-            .is_some_and(|oldest| self.opening(oldest))
+        let shown = self.shown(Pane::Timeline);
+        let oldest = shown.held().find(|row| row.stands());
+        oldest.is_some_and(|oldest| self.opening(oldest))
     }
 
     pub(crate) fn opens_first(&self, pane: Pane) -> bool {
@@ -231,7 +231,8 @@ impl Conversation {
     // Rows that follow none the pane drew last are drawn at once, as the first ones are: while one
     // of them is opening, the pane is still loading.
     pub(crate) fn opens_anew(&self, pane: Pane, last: Option<&Folded>) -> bool {
-        let is_opening = self.held(pane).any(|row| self.opening(row));
+        let shown = self.shown(pane);
+        let is_opening = shown.held().any(|row| self.opening(row));
         if !is_opening {
             return false;
         }
@@ -243,7 +244,7 @@ impl Conversation {
         if drew.is_empty() {
             return !last.stamps.has_read();
         }
-        let mut listed = self.held(pane).filter(|row| !self.opening(row));
+        let mut listed = shown.held().filter(|row| !self.opening(row));
         !listed.any(|row| drew.contains(&row.seq))
     }
 
@@ -252,8 +253,8 @@ impl Conversation {
             return;
         }
         let place = self.room_id();
-        let sealed: BTreeSet<u64> = (self.panes().into_iter())
-            .flat_map(|pane| self.held(pane))
+        let sealed: BTreeSet<u64> = (self.on_screen().iter())
+            .flat_map(|shown| shown.held())
             .filter(|row| sealed_row(row))
             .map(|row| row.seq)
             .collect();

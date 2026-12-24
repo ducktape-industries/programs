@@ -33,8 +33,8 @@ impl View for Beside {
 }
 
 impl Render for Beside {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let worn = self.accounts.faces().stirring(AGENT, self.stirs, cx);
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let worn = self.accounts.faces().stirring(AGENT, self.stirs);
         let face = design::stirring(worn, px(32.), &Theme::default());
         div().id("face").child(face)
     }

@@ -2,17 +2,19 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::prelude::*;
+use view::{Paged, Task};
 
 use crate::photo::Photo;
+use crate::policies::OpenSheet;
 use crate::queries::Seat;
 
 pub(crate) const TTL: [u64; 3] = [1, 7, 30];
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Settings {
-    #[serde(skip)]
-    pub(crate) rem: f32,
     pub(crate) session: Session,
+    #[serde(default)]
+    pub(crate) whose: view::Whose,
     pub(crate) section: Section,
     pub(crate) sheet: Option<Sheet>,
     pub(crate) account: Reread<Option<Seat>>,
@@ -34,10 +36,8 @@ pub struct Settings {
     pub(crate) agent: AgentPick,
     pub(crate) answering: BTreeMap<u64, Answering>,
     pub(crate) holdings: Reread<policy_view::Holdings>,
-    pub(crate) policy_sheet: Option<PolicySheet>,
-    pub(crate) policy_form: PolicyForm,
-    pub(crate) policy_items: Reread<policy_view::Items>,
-    pub(crate) policy_write: Form,
+    #[serde(default)]
+    pub(crate) policy: Option<Entity<OpenSheet>>,
     pub(crate) change_photo: Form,
     pub(crate) remove_photo: Form,
     pub(crate) photo_of: Option<u64>,
@@ -57,26 +57,31 @@ pub struct Settings {
     pub(crate) governed: crate::trust::Governed,
 }
 
-/// Invites' device invites: the one just made; a page of the invites this account made that still
-/// stand on identity, each withdrawn by its key; the one write out, the sentence that refused one,
-/// and the copy.
+/// Invites' device invites: the one just made; the invites this account made that still stand on
+/// identity, read while Invites is open, each withdrawn by its key; the one write out, the sentence
+/// that refused one, and the copy.
 #[derive(Default)]
 pub(crate) struct DeviceInviting {
     pub(crate) made: Option<MadeInvite>,
-    pub(crate) standing: Loadable<identity_contract::PageResponse<Vec<u8>>>,
+    pub(crate) standing: Option<Paged<Vec<u8>, Settings>>,
     pub(crate) out: Option<InviteWrite>,
     pub(crate) problem: Option<String>,
     pub(crate) copied: Loadable<()>,
 }
 
-pub(crate) enum InviteWrite {
-    Making,
-    Withdrawing(Vec<u8>),
+/// An invite's write on its way: one being made, or the withdrawal of the one whose key it names.
+pub(crate) struct InviteWrite {
+    pub(crate) withdraws: Option<Vec<u8>>,
+    pub(crate) _sending: Task<()>,
 }
 
 impl DeviceInviting {
+    pub(crate) fn makes(&self) -> bool {
+        (self.out.as_ref()).is_some_and(|out| out.withdraws.is_none())
+    }
+
     pub(crate) fn withdraws(&self, key: &[u8]) -> bool {
-        matches!(&self.out, Some(InviteWrite::Withdrawing(out)) if out == key)
+        (self.out.as_ref()).is_some_and(|out| out.withdraws.as_deref() == Some(key))
     }
 }
 
@@ -123,7 +128,7 @@ impl Settings {
             .into_iter()
             .chain(self.rename_agent.values())
             .chain(self.remove_key.values())
-            .any(|form| form.busy)
+            .any(Form::busy)
             || self.answering.values().any(Answering::busy)
     }
 
@@ -154,7 +159,7 @@ impl Sheet {
     }
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Answering {
     pub(crate) listing: bool,
     pub(crate) pick: Form,
@@ -163,7 +168,7 @@ pub(crate) struct Answering {
 
 impl Answering {
     pub(crate) fn busy(&self) -> bool {
-        self.pick.busy || self.form.busy
+        self.pick.busy() || self.form.busy()
     }
 
     pub(crate) fn stopped(&self) -> &Form {
@@ -192,6 +197,15 @@ impl Choice {
             (identity_contract::Ownership::Anyone, false) => Self::Anyone,
         }
     }
+
+    pub(crate) fn granted(write: &ownership_contract::Writers) -> Self {
+        match write {
+            ownership_contract::Writers::Anyone => Self::Anyone,
+            ownership_contract::Writers::Owner => Self::Manager,
+            ownership_contract::Writers::Listed(_) => Self::Specific,
+        }
+    }
+
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Manager => "Only me",
@@ -241,12 +255,25 @@ impl Section {
     }
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+/// What is typed for one write, the write while it is out, and why the last one stopped. A form let
+/// go of lets its write's answer go with it.
+#[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Form {
     pub(crate) text: TextField,
     #[serde(skip)]
-    pub(crate) busy: bool,
+    pub(crate) sending: Option<Task<()>>,
     pub(crate) problem: Option<Problem>,
+}
+
+impl Form {
+    pub(crate) fn busy(&self) -> bool {
+        self.sending.is_some()
+    }
+
+    pub(crate) fn sends(&mut self, sending: Task<()>) {
+        self.sending = Some(sending);
+        self.problem = None;
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -268,26 +295,8 @@ pub(crate) enum PolicySheet {
     Default(#[serde(with = "view::borsh_bytes")] ownership_contract::Scope),
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub(crate) struct PolicyForm {
-    pub(crate) name: Form,
-    pub(crate) grant: Choice,
-    #[serde(with = "view::borsh_bytes")]
-    pub(crate) listed: Vec<ownership_contract::Party>,
-    pub(crate) person: Form,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Form;
-
-    #[test]
-    fn a_form_handed_over_mid_write_is_not_busy_after_the_restore() {
-        let form = Form {
-            busy: true,
-            ..Form::default()
-        };
-        let restored: Form = serde_json::from_slice(&serde_json::to_vec(&form).unwrap()).unwrap();
-        assert!(!restored.busy);
+impl Default for PolicySheet {
+    fn default() -> Self {
+        Self::Edit(None)
     }
 }

@@ -3,19 +3,18 @@
 //! A phone's rows are titled by what each transaction did, as the Expo app's are; the desk's
 //! list their frames and read no transaction (#378).
 use ::activity_contract::{Frame, PageRequest};
-use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
 pub const SHOWN: usize = 8;
 const ROW_PAYLOAD: u32 = 4 << 10;
 
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Recent {
     pub now: u64,
     pub items: Vec<Signed>,
 }
 
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq)]
 pub struct Signed {
     pub target: String,
     /// What the transaction did, as its program describes it, else its

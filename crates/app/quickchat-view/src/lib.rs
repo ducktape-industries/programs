@@ -9,16 +9,16 @@ mod render;
 mod tests;
 mod words;
 
-use files_sealed::settings::{Seat, Shared};
 use harness_contract::AskableAgent;
 use quickchat_ask::{Asked, Asking};
 use quickchat_contract::QuickchatRow;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use view::Paged;
+use std::rc::Rc;
 use view::accounts::{Accounts, Principal};
-use view::methods::{HostRoute, HostShowing, HostTitle, Session};
+use view::methods::{HostRoute, KeyState, WatchKey};
 use view::prelude::*;
+use view::{Ended, Paged};
 
 pub use lists::QuickchatLists;
 view::export_notifier!(QuickchatLists);
@@ -39,13 +39,40 @@ impl Shown {
     }
 }
 
-/// The agents the reader may ask on this network, as harness answers them (`Askable`).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) enum Agents {
+/// The open quickchat's new name, from its box opening to the name's end: opening another
+/// quickchat puts it away.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Rename {
+    pub(crate) name: TextField,
+    #[serde(skip)]
+    pub(crate) stands: Naming,
+}
+
+#[derive(Default)]
+pub(crate) enum Naming {
     #[default]
-    Unread,
-    Read(Vec<AskableAgent>),
+    Typed,
+    Sent(Rc<()>),
     Refused(String),
+}
+
+/// Why no account is here, as the host says it of this device's key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Nobody {
+    NoAccount,
+    Locked,
+    KeyFailed(String),
+}
+
+impl Rename {
+    pub(crate) fn is_sent(&self) -> bool {
+        matches!(self.stands, Naming::Sent(_))
+    }
+
+    fn went_as(&self, sent: &Rc<()>) -> bool {
+        matches!(&self.stands, Naming::Sent(held) if Rc::ptr_eq(held, sent))
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -53,14 +80,14 @@ pub(crate) enum Agents {
 pub struct Quickchats {
     opened: Option<u64>,
     quickchat: Reread<Option<Shown>>,
-    renaming: bool,
-    name: TextField,
-    failed: Option<String>,
+    rename: Option<Rename>,
+    told: Option<String>,
     draft: TextField,
     asking: BTreeMap<u64, Asking>,
     records: view::unsent::Records,
+    whose: view::Whose,
     #[serde(skip)]
-    submitting: Option<Task<()>>,
+    key: Option<KeyState>,
     #[serde(skip)]
     chain: Option<String>,
     #[serde(skip)]
@@ -68,25 +95,13 @@ pub struct Quickchats {
     #[serde(skip)]
     listed: Option<Paged<QuickchatRow, Quickchats>>,
     #[serde(skip)]
-    agents: Agents,
+    agents: Reread<Vec<AskableAgent>>,
     #[serde(skip)]
     choosing: bool,
     #[serde(skip)]
-    shared: Shared,
-    #[serde(skip)]
-    seat: Option<Seat>,
-    #[serde(skip)]
-    kept_here: Option<u64>,
-    #[serde(skip)]
-    reading_kept: Option<Task<()>>,
-    #[serde(skip)]
-    reading_agents: Option<Task<()>>,
+    picked: agent::Picked,
     #[serde(skip)]
     accounts: Accounts,
-    #[serde(skip)]
-    title: Option<String>,
-    #[serde(skip)]
-    showing: Option<String>,
     #[serde(skip)]
     visits: view::Visits,
 }
@@ -98,8 +113,8 @@ impl View for Quickchats {
     const ICON: &'static str = "icons/message-circle.svg";
     const TAKES: &'static [&'static str] = &["ducktape-industries/quickchat/quickchat"];
     const CAPABILITIES: &'static [Capability] = &[
-        Capability::Host,
         Capability::Chain,
+        Capability::Host,
         Capability::Program,
         Capability::Op,
         Capability::Link,
@@ -136,14 +151,23 @@ impl View for Quickchats {
             Err(refused) => cx.log_refused("the host's item asks", &refused),
         })
         .detach();
+        cx.follow::<WatchKey>((), |view, key, cx| match key {
+            Ok(key) => {
+                view.key = Some(key);
+                cx.notify();
+            }
+            Err(refused) => cx.log_refused("this device's key", &refused),
+        })
+        .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
-            Ok(session) => view.seated(&session, cx),
+            Ok(session) => view.seated(session, cx),
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
         view::unsent::Records::follow(cx);
         self.reread(cx);
         self.read_list(cx);
+        cx.observe_self(|view, _, cx| view.settle(cx)).detach();
     }
 }
 
@@ -159,21 +183,38 @@ impl Quickchats {
         );
     }
 
-    fn seated(&mut self, session: &Session, cx: &mut Context<Self>) {
-        self.chain = Some(session.chain_id.clone());
-        let is_another = self.account != session.account;
-        let seat = Seat::of(session);
-        if is_another | (self.seat != seat) {
-            self.seat = seat.clone();
-            self.share_agent(seat, cx);
+    fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
+        if self.whose.changes(&session) {
+            self.rename = None;
+            self.told = None;
+            cx.notify();
         }
-        if is_another {
-            self.account = session.account;
-            self.read_list(cx);
-            self.read_agents(cx);
-            self.look(cx);
+        if self.chain.as_ref() != Some(&session.chain_id) {
+            self.chain = Some(session.chain_id.clone());
+            cx.notify();
         }
+        self.follow_pick(&session, cx);
+        if self.account == session.account {
+            return;
+        }
+        self.account = session.account;
+        self.read_list(cx);
+        self.agents = Reread::default();
+        self.read_agents(cx);
+        self.look(cx);
         cx.notify();
+    }
+
+    pub(crate) fn nobody(&self) -> Option<Nobody> {
+        if self.chain.is_none() | self.account.is_some() {
+            return None;
+        }
+        match self.key.as_ref()? {
+            KeyState::Opening => None,
+            KeyState::Open(_) | KeyState::Absent => Some(Nobody::NoAccount),
+            KeyState::Closed | KeyState::Password | KeyState::Locked => Some(Nobody::Locked),
+            KeyState::Failed(why) => Some(Nobody::KeyFailed(why.clone())),
+        }
     }
 
     fn read_list(&mut self, cx: &mut Context<Self>) {
@@ -195,44 +236,24 @@ impl Quickchats {
     }
 
     fn read_agents(&mut self, cx: &mut Context<Self>) {
-        self.agents = Agents::Unread;
-        self.reading_agents = None;
         let Some(account) = self.account else {
             return;
         };
-        let host = cx.host();
-        let read = async move {
-            let mut agents = Vec::new();
-            let mut after = None;
-            loop {
-                let page = harness_contract::PageRequest { after, limit: None };
-                let read = host
-                    .query(harness_contract::ask::Askable { account, page })
-                    .await?;
-                agents.extend(read.items);
-                match read.next {
-                    Some(next) => after = Some(next),
-                    None => return Ok::<_, Error>(agents),
-                }
-            }
-        };
-        self.reading_agents = Some(cx.land(read, |view, read, cx| {
-            view.reading_agents = None;
-            view.agents = match read {
-                Ok(agents) => Agents::Read(agents),
-                Err(refused) => Agents::Refused(refused.message),
-            };
-            cx.notify();
-        }));
+        cx.reread(
+            self,
+            |view| &mut view.agents,
+            |_, reading| askable(reading.host(), account),
+            Self::read_agents,
+        );
     }
 
     fn open(&mut self, quickchat: Option<u64>, cx: &mut Context<Self>) {
         if self.opened != quickchat {
             self.opened = quickchat;
-            self.renaming = false;
-            self.failed = None;
+            self.rename = None;
+            self.told = None;
             self.choosing = false;
-            *self.quickchat = Loadable::Idle;
+            self.quickchat = Reread::default();
             self.reread(cx);
         }
         cx.notify();
@@ -256,20 +277,17 @@ impl Quickchats {
     }
 
     fn askable(&self) -> &[AskableAgent] {
-        match &self.agents {
-            Agents::Read(agents) => agents,
-            Agents::Unread | Agents::Refused(_) => &[],
-        }
+        self.agents.ready().map(Vec::as_slice).unwrap_or_default()
     }
 
     fn chosen(&self) -> Option<u64> {
-        if !self.has_read_the_pick() {
+        let agent::Pick::Read(picked) = self.picked.pick else {
             return None;
-        }
+        };
         let agents = self.askable();
         let askable = |picked: &u64| agents.iter().any(|listed| listed.agent == *picked);
-        let picked = self.picked().filter(askable);
-        picked.or_else(|| agents.first().map(|listed| listed.agent))
+        let listed_first = || agents.first().map(|listed| listed.agent);
+        picked.filter(askable).or_else(listed_first)
     }
 
     fn agent_named(&self, agent: u64) -> String {
@@ -330,16 +348,16 @@ impl Quickchats {
     }
 
     fn asked(&mut self, account: u64, text: &str, asked: Asked, cx: &mut Context<Self>) {
-        let elsewhere = self.opened.is_some() | (self.account != Some(account));
+        let asker_is_here = self.whose.account() == Some(account);
         match asked {
             Asked::Opened(quickchat) => {
                 self.posted(account, text);
-                if !elsewhere {
+                if asker_is_here && self.opened.is_none() {
                     self.open(Some(quickchat), cx);
                 }
             }
-            Asked::Refused(why) if elsewhere => {
-                self.failed = Some(words::not_asked(text, &why));
+            Asked::Refused(why) if asker_is_here && self.opened.is_some() => {
+                self.told = Some(words::not_asked(text, &why));
             }
             Asked::Refused(_) => {}
             Asked::InDoubt => self.look(cx),
@@ -359,24 +377,25 @@ impl Quickchats {
             return;
         };
         let named = shown.named.clone().unwrap_or_default();
-        self.name.reset(&named);
-        self.renaming = true;
-        self.failed = None;
+        let mut rename = Rename::default();
+        rename.name.reset(&named);
+        self.rename = Some(rename);
+        self.told = None;
         cx.notify();
     }
 
     fn stop_renaming(&mut self, cx: &mut Context<Self>) {
-        self.renaming = false;
-        self.failed = None;
+        self.rename = None;
+        self.told = None;
         cx.notify();
     }
 
-    fn rename(&mut self, cx: &mut Context<Self>) {
-        let title = self.name.text().trim().to_owned();
-        let Some(quickchat) = self.opened else {
+    fn send_name(&mut self, cx: &mut Context<Self>) {
+        let (Some(quickchat), Some(rename)) = (self.opened, self.rename.as_ref()) else {
             return;
         };
-        let nothing_to_send = title.is_empty() | self.submitting.is_some();
+        let title = rename.name.text().trim().to_owned();
+        let nothing_to_send = title.is_empty() | rename.is_sent();
         if nothing_to_send {
             return;
         }
@@ -385,19 +404,44 @@ impl Quickchats {
         if unchanged {
             return self.stop_renaming(cx);
         }
-        let op = quickchat_contract::Op::Retitle { quickchat, title };
-        let submit = cx.host().ask::<Submit<quickchat_contract::Contract>>(op);
-        self.submitting = Some(cx.land(submit, |view, answer, cx| {
-            view.submitting = None;
-            match design::failure(&answer) {
-                None => {
-                    view.renaming = false;
-                    view.reread(cx);
-                }
-                Some(said) => view.failed = Some(said),
+        let sent = Rc::new(());
+        if let Some(rename) = self.rename.as_mut() {
+            rename.stands = Naming::Sent(sent.clone());
+        }
+        let (host, whose) = (cx.host(), self.whose.clone());
+        cx.spawn(async move |this, cx| {
+            let named = title.clone();
+            let op = quickchat_contract::Op::Retitle { quickchat, title };
+            let answer = host.ask::<Submit<quickchat_contract::Contract>>(op).await;
+            let ended = host.ended(quickchat_contract::PROGRAM, answer).await;
+            let _ = this.update(cx, |view, cx| {
+                view.renamed(&whose, &sent, &named, &ended, cx)
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn renamed(
+        &mut self,
+        whose: &view::Whose,
+        sent: &Rc<()>,
+        name: &str,
+        ended: &Ended,
+        cx: &mut Context<Self>,
+    ) {
+        let said = design::ended(ended);
+        match (
+            self.rename.as_mut().filter(|rename| rename.went_as(sent)),
+            said,
+        ) {
+            (Some(_), None) => self.rename = None,
+            (Some(rename), Some(said)) => rename.stands = Naming::Refused(said),
+            (None, Some(said)) if self.whose == *whose && self.opened.is_some() => {
+                self.told = Some(words::not_renamed(name, &said));
             }
-            cx.notify();
-        }));
+            (None, _) => return,
+        }
         cx.notify();
     }
 
@@ -417,22 +461,32 @@ impl Quickchats {
             (Some(_), Some(shown)) => shown.title().to_owned(),
             (_, _) => Self::NAME.to_owned(),
         };
-        if self.title.as_deref() != Some(title.as_str()) {
-            cx.host().notify::<HostTitle>(title.clone());
-            self.title = Some(title);
-        }
+        cx.set_title(title);
         let showing = self.opened.map(|id| id.to_string()).unwrap_or_default();
         let depth = usize::from(self.opened.is_some());
         self.visits.settle(depth, showing.clone().into_bytes(), cx);
-        if self.showing.as_ref() != Some(&showing) {
-            cx.host().notify::<HostShowing>(showing.clone());
-            self.showing = Some(showing);
-        }
+        cx.set_showing(showing);
     }
 
     fn agent(&self, agent: u64) -> String {
         let names = self.accounts.names();
         words::agent(agent, names.name(&Principal::Account(agent)))
+    }
+}
+
+async fn askable(host: Host, account: u64) -> Result<Vec<AskableAgent>, Error> {
+    let mut agents = Vec::new();
+    let mut after = None;
+    loop {
+        let page = harness_contract::PageRequest { after, limit: None };
+        let read = host
+            .query(harness_contract::ask::Askable { account, page })
+            .await?;
+        agents.extend(read.items);
+        match read.next {
+            Some(next) => after = Some(next),
+            None => return Ok(agents),
+        }
     }
 }
 

@@ -1,11 +1,9 @@
-//! What the reader changes on the Programs page, and how: by its account on
-//! a program that fills no role (the op goes to the programs role), else by
-//! the validators' vote (the op goes to valset wrapped in a `Role` motion for
-//! the programs role), else not at all. The
-//! app's confirm card is the yes for every op; nothing here asks again.
-//! The forms' ops are built by pure functions, each a unit test.
+//! Who reads, and what they change on the Programs page: by their account a program that fills no
+//! role, else by the validators' vote (a `Role` motion for the programs role), else nothing. The
+//! app's confirm card is the yes for every op, and a form's op is built by a pure function.
 use programs_contract::{Change, Contract as Programs, NOTICE, Pending, Scheduled};
 use valset_contract::{Contract as Valset, Motion};
+use view::WeakEntity;
 use view::prelude::*;
 
 use crate::Explorer;
@@ -44,13 +42,11 @@ impl Path {
 }
 
 #[derive(Default)]
-pub(crate) struct Acting {
+pub(crate) struct Reader {
     pub(crate) account: Option<u64>,
-    pub(crate) signer: Option<Vec<u8>>,
-    pub(crate) voices: Vec<Vec<u8>>,
-    pub(crate) hearing: Option<Standing>,
-    pub(crate) form: Option<Form>,
-    pub(crate) busy: bool,
+    signer: Option<Vec<u8>>,
+    voices: Vec<Vec<u8>>,
+    hearing: Option<Standing>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,6 +170,24 @@ impl FormField {
 }
 
 impl Form {
+    fn open(edit: Edit, path: Path, height: String) -> Self {
+        Self {
+            edit,
+            path,
+            code: TextField::default(),
+            height: TextField::new(height),
+            name: TextField::default(),
+            params: TextField::default(),
+            view: false,
+            problem: None,
+        }
+    }
+
+    fn says(&mut self, problem: Option<Problem>, cx: &mut Context<Self>) {
+        self.problem = problem;
+        cx.notify();
+    }
+
     pub(crate) fn asks(&self) -> Vec<Asked> {
         let field = Asked::Field;
         let mut asks = match self.edit {
@@ -239,7 +253,7 @@ impl Form {
     }
 }
 
-impl Acting {
+impl Reader {
     pub(crate) fn votes(&self) -> bool {
         !self.voices.is_empty()
     }
@@ -250,7 +264,7 @@ impl Explorer {
         if self.account_changes(program) {
             return Some(Path::Account);
         }
-        self.acting.votes().then_some(Path::Vote)
+        self.reader.votes().then_some(Path::Vote)
     }
 
     pub(crate) fn edits(&self, network: &Network, name: &str, listed: bool) -> Vec<Offer> {
@@ -270,7 +284,7 @@ impl Explorer {
             word: path.upgrade_word(),
         }];
         let removes = match path {
-            Path::Account if network.is_hook(name) => self.acting.votes().then_some(Path::Vote),
+            Path::Account if network.is_hook(name) => self.reader.votes().then_some(Path::Vote),
             path => Some(path),
         };
         if let Some(path) = removes.filter(|_| !bound) {
@@ -289,82 +303,79 @@ impl Explorer {
     pub(crate) fn cancels(&self, pending: &Pending) -> Option<Path> {
         match pending.by {
             Some(_) if self.account_changes(pending.change.program()) => Some(Path::Account),
-            _ => self.acting.votes().then_some(Path::Vote),
+            _ => self.reader.votes().then_some(Path::Vote),
         }
     }
 
     pub(crate) fn account_changes(&self, program: &str) -> bool {
-        let (Some(network), Some(_)) = (self.network.ready(), self.acting.account) else {
+        let (Some(network), Some(_)) = (self.network.ready(), self.reader.account) else {
             return false;
         };
         network.roles.is_some() && !network.fills_a_role(program)
     }
 
     pub(crate) fn adds(&self) -> bool {
-        self.network.ready().is_some() && self.acting.account.is_some()
+        self.network.ready().is_some() && self.reader.account.is_some()
     }
 
     pub(crate) fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
+        if self.whose.changes(&session) {
+            self.form = None;
+            cx.notify();
+        }
         if self.session_chain != session.chain_id {
             self.session_chain = session.chain_id;
             cx.notify();
         }
         let signer = design::unhex(&session.signer).filter(|key| !key.is_empty());
-        if signer != self.acting.signer || session.account != self.acting.account {
-            self.acting = Acting {
+        if signer != self.reader.signer || session.account != self.reader.account {
+            self.reader = Reader {
                 account: session.account,
                 signer,
-                ..Acting::default()
+                ..Reader::default()
             };
             self.read_voices(cx);
             cx.notify();
         }
     }
 
-    pub(crate) fn read_voices(&mut self, cx: &mut Context<Self>) {
-        let Some(key) = self.acting.signer.clone() else {
+    fn read_voices(&mut self, cx: &mut Context<Self>) {
+        let Some(key) = self.reader.signer.clone() else {
             return;
         };
         let hearing = cx.watch(
             valset_contract::ask::Voices { key },
             |view, answer, cx| match answer {
                 Ok(voices) => {
-                    view.acting.voices = voices;
+                    view.reader.voices = voices;
                     cx.notify();
                 }
                 Err(refusal) => cx.log_refused("whom this key votes for", &refusal),
             },
         );
-        self.acting.hearing = Some(hearing);
+        self.reader.hearing = Some(hearing);
     }
 
     pub(crate) fn open_form(&mut self, edit: Edit, path: Path, cx: &mut Context<Self>) {
         let height = match self.status.ready() {
-            Some(status) => default_height(path, status.height, status.block_time_ms).to_string(),
+            Some(status) => default_height(path, self.tip(), status.block_time_ms).to_string(),
             None => String::new(),
         };
-        self.acting.form = Some(Form {
-            edit,
-            path,
-            code: TextField::default(),
-            height: TextField::new(height),
-            name: TextField::default(),
-            params: TextField::default(),
-            view: false,
-            problem: None,
-        });
+        self.form = Some(cx.new(|_| Form::open(edit, path, height)));
         cx.notify();
     }
 
     pub(crate) fn close_form(&mut self, cx: &mut Context<Self>) {
-        self.acting.form = None;
+        self.form = None;
         cx.notify();
     }
 
     pub(crate) fn add_view(&mut self, view: bool, cx: &mut Context<Self>) {
-        if let Some(form) = &mut self.acting.form {
-            form.view = view;
-            cx.notify();
+        if let Some(form) = &self.form {
+            form.update(cx, |form, cx| {
+                form.view = view;
+                cx.notify();
+            });
         }
     }
 
@@ -373,35 +384,50 @@ impl Explorer {
         network.is_some_and(|network| pending.height <= network.height)
     }
 
+    pub(crate) fn counts_blocks(&self) -> bool {
+        let is_counted =
+            |pending: &programs_contract::Pending| pending.by.is_some() && !self.waits(pending);
+        let network = self.network.ready();
+        self.form.is_some() || network.is_some_and(|network| network.changes.iter().any(is_counted))
+    }
+
+    pub(crate) fn is_changing(&self) -> bool {
+        self.changing.is_some()
+    }
+
     pub(crate) fn submit_form(&mut self, cx: &mut Context<Self>) {
-        let (Some(form), Some(network)) = (&mut self.acting.form, self.network.ready()) else {
+        let (Some(form), Some(network)) = (self.form.clone(), self.network.ready()) else {
             return;
         };
-        let tip = self.status.ready().map_or(0, |status| status.height);
-        match built(form, network, tip) {
-            Ok(op) => {
-                form.problem = None;
-                let path = form.path;
-                self.send(path, op, cx);
-            }
-            Err(problem) => {
-                form.problem = Some(problem);
-                cx.notify();
-            }
+        if self.is_changing() {
+            return;
+        }
+        let tip = self.tip();
+        let path = form.get().path;
+        let op = built(&form.get(), network, tip);
+        let problem = op.as_ref().err().cloned();
+        form.update(cx, |form, cx| form.says(problem, cx));
+        if let Ok(op) = op {
+            self.send(path, op, Some(form.downgrade()), cx);
         }
     }
 
     pub(crate) fn press(&mut self, path: Path, op: programs_contract::Op, cx: &mut Context<Self>) {
-        self.acting.form = None;
-        self.send(path, op, cx);
-    }
-
-    fn send(&mut self, path: Path, op: programs_contract::Op, cx: &mut Context<Self>) {
-        if self.acting.busy {
+        if self.is_changing() {
             return;
         }
-        self.acting.busy = true;
-        self.note = None;
+        self.form = None;
+        self.send(path, op, None, cx);
+    }
+
+    fn send(
+        &mut self,
+        path: Path,
+        op: programs_contract::Op,
+        form: Option<WeakEntity<Form>>,
+        cx: &mut Context<Self>,
+    ) {
+        self.here.note = None;
         let title = programs_contract::describe(&op).title;
         let host = cx.host();
         let send = async move {
@@ -426,29 +452,40 @@ impl Explorer {
                         .map(|vote| format!("{}: {title}.", vote.message()))
                 }
             };
-            Ok(outcome)
+            Ok::<_, Error>(outcome)
         };
-        cx.land(send, Self::landed).detach();
+        self.changing = Some(cx.land(send, move |view, answer, cx| {
+            let outcome = answer.unwrap_or_else(|error| Err(design::sentence(&error)));
+            view.changed(form.as_ref(), outcome, cx);
+        }));
         cx.notify();
     }
 
-    fn landed(&mut self, answer: Result<Result<String, String>, Error>, cx: &mut Context<Self>) {
-        self.acting.busy = false;
-        let problem = match answer {
-            Ok(Ok(message)) => {
-                self.acting.form = None;
-                self.note = Some(Note::Sent(message));
-                cx.notify();
-                return;
-            }
-            Ok(Err(problem)) => problem,
-            Err(error) => design::sentence(&error),
-        };
-        match &mut self.acting.form {
-            Some(form) => form.problem = Some(Problem::whole(problem)),
-            None => self.note = Some(Note::Refused(problem)),
-        }
+    fn changed(
+        &mut self,
+        form: Option<&WeakEntity<Form>>,
+        outcome: Result<String, String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.changing = None;
         cx.notify();
+        let sent_from = form.and_then(WeakEntity::upgrade);
+        let open = self
+            .form
+            .clone()
+            .filter(|open| sent_from.as_ref() == Some(open));
+        match (outcome, open) {
+            (Ok(message), open) => {
+                if open.is_some() {
+                    self.form = None;
+                }
+                self.here.note = Some(Note::Sent(message));
+            }
+            (Err(problem), Some(form)) => {
+                form.update(cx, |form, cx| form.says(Some(Problem::whole(problem)), cx));
+            }
+            (Err(problem), None) => self.here.note = Some(Note::Refused(problem)),
+        }
     }
 }
 

@@ -17,6 +17,7 @@ use view::prelude::*;
 
 use crate::by_vote::{ByVote, Goes};
 use crate::core_row::{self, Core, Newest};
+use crate::shelf::Roster;
 use crate::{names, nodes, old_page, web_app};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +70,8 @@ pub struct Pack {
     pub newest: Option<Newest>,
     pub core: Option<Core>,
     pub brought: Option<BTreeSet<String>>,
+    /// Why what is scheduled and voted could not be read; nothing is changed while it is not known.
+    pub unread: Option<Error>,
 }
 
 /// What the page offers beside what runs.
@@ -205,6 +208,28 @@ fn overruled(landing: &Landing, whose: Whose) -> bool {
 }
 
 impl Pack {
+    pub fn unplanned(roster: Roster, offers: Offers, refusal: Error) -> Self {
+        let Roster {
+            height,
+            runs,
+            renames,
+            roles,
+        } = roster;
+        let mut offered = old_page::replaced(offers.apps, &runs);
+        offered.retain(|app| ![web_app::ID, core_row::ID].contains(&app.id.as_str()));
+        let (offered, names_in_the_pack) = names::as_run_here(offered, &runs, &renames);
+        Self {
+            height,
+            offered,
+            names_in_the_pack,
+            runs,
+            roles,
+            brought: offers.brought,
+            unread: Some(refusal),
+            ..Self::default()
+        }
+    }
+
     pub fn offer(&self, id: &str) -> Option<&Offered> {
         self.offered.iter().find(|app| app.id == id)
     }
@@ -316,6 +341,13 @@ impl Pack {
         }
         if self.waits_for_its_name(id) {
             return Stands::OtherwiseNamed;
+        }
+        if self.unread.is_some() {
+            let is_another = self.runs.contains_key(id) && self.differs(app);
+            return match is_another {
+                true => Stands::Unread,
+                false => Stands::Same,
+            };
         }
         let lands = self
             .landing
@@ -952,6 +984,9 @@ impl Pack {
     }
 
     pub async fn whose(&self, host: &Host, reader: &Reader, app: &Offered) -> Result<Whose, Error> {
+        if let Some(refusal) = &self.unread {
+            return Err(refusal.clone());
+        }
         let voice = !self.voices.is_empty();
         if self.by_vote(&app.id).is_some() {
             return Ok(match voice {
@@ -1284,11 +1319,15 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
 pub async fn read(
     host: &Host,
     reader: &Reader,
-    height: u64,
+    roster: Roster,
     offers: Offers,
-    mut runs: BTreeMap<String, Runs>,
-    renames: &BTreeMap<String, String>,
 ) -> Result<Pack, Error> {
+    let Roster {
+        height,
+        mut runs,
+        renames,
+        roles,
+    } = roster;
     let Offers {
         apps: offered,
         newest,
@@ -1321,8 +1360,7 @@ pub async fn read(
         let goes_by_vote = [web_app::ID, core_row::ID].contains(&app.id.as_str());
         !goes_by_vote || by_vote.iter().any(|item| item.id == app.id)
     });
-    let (offered, names_in_the_pack) = names::as_run_here(offered, &runs, renames);
-    let roles = schedule_view::roles(host).await?;
+    let (offered, names_in_the_pack) = names::as_run_here(offered, &runs, &renames);
     let pending = host
         .query_all(|after| programs_contract::ask::Scheduled {
             page: programs_contract::PageRequest {
@@ -1366,6 +1404,7 @@ pub async fn read(
         newest,
         core,
         brought,
+        unread: None,
     })
 }
 

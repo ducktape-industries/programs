@@ -1,47 +1,26 @@
-//! Members: every account the `identity` program holds, grouped people,
-//! then agents, then programs, and one account read in full: its bio, its
-//! devices, the agents it manages and what its keys signed lately.
-//!
-//! Two trees draw it over this one model, and the root picks one per frame
-//! by the device's pointer (`window.touch()`, in `Render::render`), never
-//! by width:
-//!
-//! - under a pointer, the desk (`ui`): the list, and the chosen account
-//!   docked beside it or floating over it when the window is narrow;
-//! - under a finger, the phone (`ui::phone`): the Expo app's two screens,
-//!   the roster and one member, a page at a time with Back.
-//!
-//! The model holds what both trees read (the roster's state, the page
-//! stack, the links and the badges), and `words` every
-//! sentence they show; neither tree imports from the other.
-//!
-//! An account's own things are changed in Settings. What the reader does here
-//! is about someone else: report the account, block it and, for whoever runs
-//! the network, suspend it (`trust`, over `trust_view`'s dialogs); and set a
-//! status (`status`). The list pages through `identity`'s people, agents and
-//! programs apart, a typed name asks identity which accounts go by it, and
-//! only the account shown is read whole, with its keys' seats from `valset`
-//! and what it did lately from the `activity` program (`activity`).
-//!
-//! Only what the reader chose, and the account shown (`Row`), are kept
-//! across a snapshot; the lists are read anew.
+//! Members: every account the `identity` program holds, listed by kind, and over that list one
+//! account read in full (`member`), one ownership group or one policy (`owned`). `ui` draws it under
+//! a pointer and `ui::phone` under a finger, over this one model; README.md says who holds what.
 mod activity;
+mod member;
 mod owned;
 mod status;
 mod trust;
 mod ui;
 mod words;
 
-use identity_contract::{Account, Face, Sort};
+use identity_contract::{Face, Sort};
 use programs_contract::PageRequest;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use view::accounts::{Accounts, Counts, Found, Names, Principal, Read};
 use view::design::{self, Ladder, Pages};
 use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, Paged, Reading, Stateful};
 
-pub use activity::Recent;
+use member::{Device, Member, Row};
+use owned::Owned;
 
 #[derive(Serialize, Deserialize)]
 pub struct Members {
@@ -53,11 +32,12 @@ pub struct Members {
     counts: Counts,
     #[serde(skip)]
     found: Found,
-    account: Reread<Option<Row>>,
+    // Every account opened stays, at rest while another page is shown: chosen again it shows at once
+    // what it held, and a write sent from its page ends there.
     #[serde(skip)]
-    managed: Option<Paged<Face, Members>>,
+    opened: BTreeMap<u64, Entity<Member>>,
     #[serde(skip)]
-    status: status::State,
+    owned: Owned,
     filter: TextField,
     /// the kind chip that is on; `None` is All. It and the filter narrow the
     /// list together and never touch the page shown.
@@ -78,6 +58,9 @@ pub struct Members {
     /// opens nothing; `None` until they move
     #[serde(skip)]
     cursor: Option<usize>,
+    /// whose typed words and writes the page holds
+    #[serde(skip)]
+    whose: view::Whose,
     /// the reader's own account, from the session
     #[serde(skip)]
     me: Option<u64>,
@@ -88,27 +71,9 @@ pub struct Members {
     /// the chain links are minted on, from the session
     #[serde(skip)]
     chain: String,
-    /// what the selected account signed lately; read again on restore
-    #[serde(skip)]
-    activity: Loadable<Recent>,
-    /// each account's activity as last read: an account chosen again shows
-    /// it at once (the arrows run down the list and back) while `rereading`
-    /// reads it anew
-    #[serde(skip)]
-    seen: std::collections::HashMap<u64, Recent>,
-    #[serde(skip)]
-    rereading: Option<Task<()>>,
-    #[serde(skip)]
-    signs: Option<Vec<Vec<u8>>>,
-    /// the device's pointer is a finger, read from the window each render:
-    /// a phone's activity rows are titled by what each transaction did
-    #[serde(skip)]
-    touch: bool,
     /// the list's dragged width; `None` until the first drag
     #[serde(skip)]
     list: Option<f32>,
-    #[serde(skip)]
-    owned: owned::Owned,
     #[serde(skip)]
     moderation: trust::Moderation,
 }
@@ -120,9 +85,8 @@ impl Default for Members {
             lists: Vec::new(),
             counts: Counts::default(),
             found: Found::default(),
-            account: Reread::default(),
-            managed: None,
-            status: status::State::default(),
+            opened: BTreeMap::new(),
+            owned: Owned::default(),
             filter: TextField::default(),
             only: None,
             pages: Pages::root(Page::Roster),
@@ -130,16 +94,11 @@ impl Default for Members {
             chat: Default::default(),
             filtering: false,
             cursor: None,
+            whose: Default::default(),
             me: None,
             signer: String::new(),
             chain: String::new(),
-            activity: Loadable::default(),
-            seen: Default::default(),
-            rereading: None,
-            signs: None,
-            touch: false,
             list: None,
-            owned: owned::Owned::default(),
             moderation: trust::Moderation::default(),
         }
     }
@@ -238,27 +197,6 @@ impl Group {
     }
 }
 
-/// One account in full, for its page.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-struct Row {
-    #[serde(with = "view::borsh_bytes")]
-    face: Face,
-    bio: Option<String>,
-    devices: Vec<Device>,
-    /// the valset seat of a key this account holds, where it holds one
-    #[serde(with = "view::borsh_bytes")]
-    seat: Option<valset_contract::Role>,
-    harnessed: bool,
-}
-
-impl std::ops::Deref for Row {
-    type Target = Face;
-
-    fn deref(&self) -> &Face {
-        &self.face
-    }
-}
-
 /// What this screen says of any account.
 pub(crate) trait Told {
     fn group(&self) -> Group;
@@ -313,27 +251,6 @@ impl Told for Face {
     /// An agent's standing word: `active`, else why it no longer acts.
     fn life(&self) -> &'static str {
         design::note(&self.kind).unwrap_or(words::ACTIVE)
-    }
-}
-
-/// One key an account acts with.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-struct Device {
-    label: Option<String>,
-    key: Vec<u8>,
-    /// when it joined, in milliseconds
-    added_at: u64,
-}
-
-impl Device {
-    /// Its label, else `Device N` by its place in the account's keys.
-    fn title(&self, index: usize) -> String {
-        self.label.clone().unwrap_or_else(|| words::device(index))
-    }
-
-    /// The key in hex, as the session names the key this device signs with.
-    fn hex(&self) -> String {
-        self.key.iter().map(|byte| format!("{byte:02x}")).collect()
     }
 }
 
@@ -455,16 +372,7 @@ impl View for Members {
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow::<HostSession>((), |view, session, cx| match session {
-            Ok(session) => {
-                let now = (session.account, &session.chain_id, &session.signer);
-                if (view.me, &view.chain, &view.signer) != now {
-                    view.me = session.account;
-                    view.chain = session.chain_id;
-                    view.signer = session.signer;
-                    view.read_moderation(cx);
-                    cx.notify();
-                }
-            }
+            Ok(session) => view.read_as(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
@@ -496,27 +404,18 @@ impl View for Members {
             |view| &mut view.moderation.conversations,
             |_, _| {},
         );
-        self.read(cx);
-        self.read_activity(cx);
-        self.read_status(cx);
-        self.show_owned(cx);
+        self.hold_trust(cx);
+        self.read_lists(cx);
+        self.show(cx);
+        cx.observe_self(Self::settle).detach();
     }
 }
 
 impl Render for Members {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // the pointer is in hand from the first tick, after `attach` read a
-        // restored member's activity: a finger reads it again, titled
-        // SDK gap: attach's window carries no pointer yet; the SDK builds it later
-        if self.touch != window.touch() {
-            self.touch = window.touch();
-            self.seen.clear();
-            self.read_activity(cx);
-        }
-        self.look(cx);
         // a finger draws the phone's screens (the Expo app's), a pointer
         // the desk's: two trees over the one model, picked here once
-        if self.touch {
+        if window.touch() {
             ui::phone::render(self, cx).into_any_element()
         } else {
             ui::render(self, cx).into_any_element()
@@ -529,14 +428,41 @@ impl Members {
         self.accounts.names()
     }
 
-    fn wearer(&self, face: &Face, cx: &mut Context<Self>) -> Wearer {
-        self.accounts.faces().wearing(face, cx)
+    fn wearer(&self, face: &Face) -> Wearer {
+        self.accounts.faces().wearing(face)
     }
 
     fn read(&mut self, cx: &mut Context<Self>) {
         self.read_lists(cx);
-        self.read_account(cx);
-        self.read_managed(cx);
+        if let Some(member) = self.member() {
+            member.update(cx, Member::ask);
+        }
+    }
+
+    fn read_as(&mut self, session: Session, cx: &mut Context<Self>) {
+        if self.whose.changes(&session) {
+            self.hold_trust(cx);
+            for member in self.opened.values() {
+                member.update(cx, Member::drop_draft);
+            }
+        }
+        let now = (session.account, &session.chain_id, &session.signer);
+        if (self.me, &self.chain, &self.signer) == now {
+            return;
+        }
+        self.me = session.account;
+        self.chain = session.chain_id;
+        self.signer = session.signer;
+        self.read_moderation(cx);
+        cx.notify();
+    }
+
+    fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.look(cx);
+        let titled = cx.touch();
+        if let Some(member) = self.member() {
+            member.update(cx, |member, cx| member.titles(titled, cx));
+        }
     }
 
     fn read_lists(&mut self, cx: &mut Context<Self>) {
@@ -579,57 +505,6 @@ impl Members {
 
     pub(crate) fn find_more(&mut self, cx: &mut Context<Self>) {
         Found::show_more(self, cx, |view| &mut view.found, |view| &mut view.accounts);
-    }
-
-    fn read_account(&mut self, cx: &mut Context<Self>) {
-        let Some(number) = self.selected() else {
-            self.account = Reread::default();
-            return;
-        };
-        let another = |shown: &Option<Row>| shown.as_ref().is_some_and(|row| row.number != number);
-        if self.account.ready().is_some_and(another) {
-            self.account = Reread::default();
-        }
-        cx.reread_then(
-            self,
-            |view| &mut view.account,
-            move |_, reading| account(reading.host(), number),
-            Self::read_account,
-            |view, cx| {
-                let unread = view.activity.is_idle() || view.signs != view.selected_keys();
-                if unread {
-                    view.read_activity(cx);
-                }
-            },
-        );
-    }
-
-    fn read_managed(&mut self, cx: &mut Context<Self>) {
-        self.managed = self.selected().map(|by| {
-            let ask = move |reading: &Reading, after| {
-                let page = reading.host().query(identity_contract::ask::Managed {
-                    by,
-                    page: PageRequest { after, limit: None },
-                });
-                async move {
-                    let page = page.await?;
-                    let listed = |account: &&Account| !account.revoked();
-                    let managed = page.items.iter().filter(listed);
-                    Ok((managed.map(Account::face).collect(), page.next))
-                }
-            };
-            Paged::new(ask, managed_slot, cx)
-        });
-    }
-
-    fn selected_keys(&self) -> Option<Vec<Vec<u8>>> {
-        let row = self.selected_row()?;
-        Some(
-            row.devices
-                .iter()
-                .map(|device| device.key.to_vec())
-                .collect(),
-        )
     }
 
     /// Shows `number` in the detail, in place of the one shown: the list's
@@ -693,17 +568,39 @@ impl Members {
         self.moved(cx);
     }
 
-    /// The page moved: read what the member shown signed lately.
     fn moved(&mut self, cx: &mut Context<Self>) {
-        self.show_owned(cx);
-        self.read_status(cx);
-        self.read_moderation(cx);
-        self.activity = Loadable::Idle;
-        self.read_account(cx);
-        self.read_managed(cx);
-        self.read_activity(cx);
+        self.show(cx);
         self.name_place(cx);
         cx.notify();
+    }
+
+    fn show(&mut self, cx: &mut Context<Self>) {
+        let shown = self.selected();
+        for (number, member) in &self.opened {
+            if shown != Some(*number) {
+                member.update(cx, Member::rest);
+            }
+        }
+        self.owned = Owned::open(*self.pages.top(), cx);
+        if let Some(number) = shown {
+            match self.opened.get(&number) {
+                Some(member) => member.update(cx, Member::ask),
+                None => {
+                    let member = cx.new(|cx| Member::open(number, cx));
+                    self.opened.insert(number, member);
+                }
+            }
+        }
+        self.trust_held().update(cx, trust_view::Trust::leave);
+        self.read_moderation(cx);
+    }
+
+    fn open_page(&mut self, page: Page, cx: &mut Context<Self>) {
+        if *self.pages.top() == page {
+            return;
+        }
+        self.pages.push(page);
+        self.moved(cx);
     }
 
     fn go(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -716,7 +613,9 @@ impl Members {
     fn shows_detail(&self) -> bool {
         match *self.pages.top() {
             Page::Roster => false,
-            Page::Member(_) => self.selected_row().is_some(),
+            Page::Member(_) => self
+                .member()
+                .is_some_and(|member| member.get().is_someone()),
             Page::Group(_) | Page::Policy(_) => true,
         }
     }
@@ -729,59 +628,8 @@ impl Members {
         }
     }
 
-    /// Reads the selected account's recent activity, once its keys are
-    /// known; an account with no keys signs nothing and asks nothing.
-    /// Notifies when the detail's activity changes.
-    fn read_activity(&mut self, cx: &mut Context<Self>) {
-        self.rereading = None;
-        self.signs = self.selected_keys();
-        let Some(row) = self.selected_row() else {
-            return;
-        };
-        if row.devices.is_empty() {
-            if !self.activity.is_idle() {
-                self.activity = Loadable::Idle;
-                cx.notify();
-            }
-            return;
-        }
-        let number = row.number;
-        let work = activity::recent(cx.host(), number, self.touch);
-        // held in `activity` or `rereading`, so choosing someone else drops
-        // it unfinished
-        let task = cx.land(work, move |view, result, cx| {
-            if let Ok(recent) = &result {
-                view.seen.insert(number, recent.clone());
-            }
-            match result {
-                // read anew and the same: nothing to draw
-                Ok(recent) if view.activity.ready() == Some(&recent) => {}
-                Err(refusal) if view.activity.ready().is_some() => {
-                    cx.log_refused("the recent activity", &refusal);
-                }
-                result => {
-                    view.activity = Loadable::from(result);
-                    cx.notify();
-                }
-            }
-        });
-        match self.seen.get(&number) {
-            Some(recent) => {
-                if self.activity.ready() != Some(recent) {
-                    self.activity = Loadable::Ready(recent.clone());
-                    cx.notify();
-                }
-                self.rereading = Some(task);
-            }
-            None => {
-                self.activity = Loadable::Loading(task);
-                cx.notify();
-            }
-        }
-    }
-
-    fn selected_row(&self) -> Option<&Row> {
-        self.account.ready()?.as_ref()
+    fn member(&self) -> Option<&Entity<Member>> {
+        self.opened.get(&self.selected()?)
     }
 
     /// The roster's state: its rows, or why there are none to show (nobody
@@ -912,52 +760,9 @@ impl Members {
     }
 }
 
-fn managed_slot(view: &mut Members) -> Option<&mut Paged<Face, Members>> {
-    view.managed.as_mut()
-}
-
 pub(crate) fn known(faces: &[&Face], goes_on: bool) -> String {
     let more = if goes_on { "+" } else { "" };
     format!("{}{more}", faces.len())
-}
-
-const HARNESS: &str = "ducktape-industries/harness";
-
-async fn account(host: Host, number: u64) -> Result<Option<Row>, Error> {
-    let account = host.query(identity_contract::ask::Get { number }).await?;
-    let listed =
-        |account: &Account| !account.revoked() && Sort::of(&account.kind()) != Sort::Linked;
-    let Some(account) = account.filter(listed) else {
-        return Ok(None);
-    };
-    let mut seat = None;
-    for key in account.keys() {
-        let key = key.key.clone();
-        let member = host.query(valset_contract::ask::Membership { key }).await?;
-        seat = seat.or(member.map(|member| member.role));
-    }
-    let harnessed = match account.kind() {
-        identity_contract::Kind::Program {
-            script: Some(script),
-            ..
-        } => {
-            let mut names = view::renamed::Names::default();
-            names.same(&host, &script.calls, HARNESS).await?
-        }
-        _ => false,
-    };
-    let device = |key: &identity_contract::Key| Device {
-        label: key.label.clone(),
-        key: key.key.clone(),
-        added_at: key.added_at,
-    };
-    Ok(Some(Row {
-        bio: account.card.bio.clone(),
-        devices: account.keys().iter().map(device).collect(),
-        face: account.face(),
-        seat,
-        harnessed,
-    }))
 }
 
 export_view!(Members);

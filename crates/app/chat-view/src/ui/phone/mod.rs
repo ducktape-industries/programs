@@ -23,7 +23,7 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
     let page = page(chat);
     let sheet = details::sheet(chat, cx, &theme, ladder)
         .or_else(|| crate::settings::sheet(chat, cx, &theme, ladder))
-        .or_else(|| crate::policies::sheet(chat, cx, ladder, &theme));
+        .or_else(|| crate::policies::sheet(chat, ladder, &theme));
     let pops = chat.visits.pops(chat.pages().depth());
     let own_back = pops && !matches!(page, Page::Rooms | Page::Inbox);
     let back = (own_back || sheet.is_some()).then(|| {

@@ -10,7 +10,7 @@
 //! picks by the session's pointer ([`ladder`]), the page stack ([`Pages`])
 //! and the page frame ([`page`]) a Compact layout is made of, and the sheet
 //! ([`sheet`]). The words every view says of a refusal and of a write that
-//! did not land ([`sentence`], [`failure`]), and of a network that is away ([`away`]), sit here too.
+//! did not land ([`sentence`], [`failure`], [`ended`]), and of a network that is away ([`away`]), sit here too.
 //!
 //! The kit a phone page reaches for, each piece as the Expo app's kit
 //! draws it under a finger and as the desktop always has under a pointer
@@ -32,7 +32,7 @@
 //!   struck through or written, [`wipes_off`] and [`wipes_in`]; a finished row, [`sinks`]
 //! - a press: [`pressed`], [`hit`] for a control smaller than a finger,
 //!   [`dense`] for a dense list's row
-//! - words: [`sentence`], [`failure`], [`away`], [`fingerprint`], [`short_hex`]
+//! - words: [`sentence`], [`failure`], [`ended`], [`away`], [`fingerprint`], [`short_hex`]
 pub use ::design::*;
 
 mod arrivals;
@@ -134,7 +134,7 @@ pub use stirring::{Stirs, nods_off_in_turn, snores, stirring};
 pub use swaps::{closing_lock, struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use wipes::{STRIKE, wipes_in, wipes_off};
-pub use words::{away, failure, sentence};
+pub use words::{away, ended, failure, sentence};
 
 use crate::element::Capitals;
 use crate::prelude::*;
@@ -3353,7 +3353,7 @@ fn splitter<V: 'static>(
     crate::resize_handle(id, line)
         .holds(move |size| {
             let view = view.upgrade()?;
-            let view = view.value.borrow();
+            let view = view.held.value.borrow();
             held(view.as_ref()?, size).map(|held| held.wire(across))
         })
         .on_drag(dragged)

@@ -28,7 +28,7 @@ fn draft_key(at: &Address) -> String {
 
 fn sends_a_picture_alone(cx: &mut TestAppContext, view: &Entity<Conversation>, at: &Address) {
     cx.update(view, |chat, _, cx| {
-        let draft = chat.drafts.entry(draft_key(at)).or_default();
+        let mut draft = chat.drafts.entry(&draft_key(at), cx);
         draft.attach(
             view::methods::Picked {
                 file: 12,
@@ -132,15 +132,18 @@ fn a_picture_sent_alone_rises_once_and_has_one_name_until_it_is_delivered() {
     assert_eq!(waiting_names(&view, &at), ["message-1"], "still going up");
     let key = draft_key(&at);
     cx.update(&view, |chat, _, cx| {
-        let file = &mut chat.drafts.get_mut(&key).unwrap().waiting[0].files[0];
-        file.upload = crate::composer::Upload::Landed(conversations::message::Attachment {
-            path: "/chat/general/message-1/cover.png".into(),
-            snapshot: [8; 32],
-            name: "cover.png".into(),
-            size: 5,
-            content_type: "image/png".into(),
-        });
-        let target = chat.drafts[&key].waiting[0].target.clone();
+        let mut draft = chat.drafts.get_mut(&key).unwrap();
+        let post = &mut draft.waiting[0];
+        post.files[0].upload =
+            crate::composer::Upload::Landed(conversations::message::Attachment {
+                path: "/chat/general/message-1/cover.png".into(),
+                snapshot: [8; 32],
+                name: "cover.png".into(),
+                size: 5,
+                content_type: "image/png".into(),
+            });
+        let target = post.target.clone();
+        drop(draft);
         chat.advance(&target, cx);
     });
     cx.run_until_parked();

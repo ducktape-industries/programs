@@ -7,7 +7,9 @@
 use super::*;
 use crate::api::{Ask, SubmitForge};
 use crate::state::{ChangeTab, Filter, RepoTab};
-use forge::{ChangeFilter, ChangeState, Op, PageRequest, PageResponse, Query, Reply};
+use forge::{
+    ChangeFilter, ChangeState, MergeStanding, MergeWay, Op, PageRequest, PageResponse, Query, Reply,
+};
 use view::methods::{HostId, HostSession, Session};
 use view::methods::{Query as ProgramQuery, Submit};
 use view::testing::TestAppContext;
@@ -156,8 +158,54 @@ fn change_fixture(mode: &str) -> &'static str {
     }
 }
 
+/// What forge answers for how a fixture's change merges, from the fixture itself.
+fn merge_standing(mode: &str) -> MergeStanding {
+    let Reply::Change {
+        change,
+        source_head,
+        target_head,
+        ..
+    } = reply(change_fixture(mode))
+    else {
+        panic!("{mode}: a change")
+    };
+    let heads = source_head.zip(target_head);
+    let way = match heads.filter(|_| change.state == ChangeState::Open) {
+        Some((source, target)) if mode == "diverged" => MergeWay::SquashMerge {
+            expected_into: target,
+            expected_from: source,
+        },
+        Some((source, target)) => MergeWay::Merge {
+            expected_into: target,
+            expected_from: source.clone(),
+            result: source,
+        },
+        None => MergeWay::Blocked {
+            why: "This change is no longer open".to_owned(),
+        },
+    };
+    MergeStanding {
+        way,
+        review_required: false,
+        left: None,
+    }
+}
+
+fn merges(cx: &mut TestAppContext, standing: impl Into<abi::open::Open<MergeStanding>>) {
+    let standing = standing.into();
+    cx.host().handle::<Ask>(move |query| {
+        Ok(match query {
+            Query::MergeStanding { .. } => Reply::MergeStanding(standing.clone()),
+            query => answer(&query, "default"),
+        })
+    });
+    cx.host().stand::<forge::Forge>().moved();
+    cx.run_until_parked();
+}
+
 fn answer(query: &Query, mode: &str) -> Reply {
     match query {
+        Query::MergeStanding { .. } => Reply::MergeStanding(merge_standing(mode).into()),
         Query::RepoCards { .. } if mode == "empty" => reply("repo-cards-empty"),
         Query::RepoCards { .. } if mode == "many" => many_cards(),
         Query::RepoCards { .. } => reply("repo-cards"),
@@ -686,12 +734,6 @@ fn as_an_older_view_left_it(forge: &mut Forge) {
     for form in forge.forms.values_mut() {
         form.began = None;
     }
-    let edit = forge.editor.edits.pop();
-    forge.editor.before = edit.map(|edit| crate::editor::Edit {
-        by: None,
-        repo: String::new(),
-        ..edit
-    });
 }
 
 fn project_open(mode: &'static str) -> TestAppContext {
@@ -1181,7 +1223,9 @@ fn a_repository_opens_with_its_header_ref_picker_and_tabs() {
     assert!(cx.find("forge-ref-refs/heads/conflict").is_some());
     assert!(cx.has_text("Branches 5"), "{:?}", cx.texts());
     assert!(cx.has_text("Tags 1"), "{:?}", cx.texts());
-    cx.update(&view, |forge, _, cx| forge.open_menu(None, cx));
+    cx.update(&view, |forge, window, cx| {
+        forge.close_dropdown(crate::state::Menu::Ref, window, cx)
+    });
     cx.run_until_parked();
     assert!(cx.find("forge-ref-picker-menu").is_none());
 }
@@ -1227,7 +1271,7 @@ fn the_repository_tabs_move_on_an_arrow_and_open_on_enter() {
     cx.run_until_parked();
     view.read(|forge| {
         assert_eq!(forge.nav().tab, RepoTab::Refs);
-        assert_eq!(forge.tab_cursor, None);
+        assert_eq!(forge.on_page.tab_cursor, None);
     });
     assert!(cx.interactivity("forge-tab-refs").aria.active_descendant);
 }
@@ -1604,12 +1648,12 @@ fn an_edit_holds_its_tab_and_a_moved_branch_turns_its_commit_to_a_new_branch() {
     cx.run_until_parked();
     assert!(cx.find("forge-editor-edit").is_some());
     cx.update(&view, |forge, _, cx| {
+        use crate::commit::{Pushed, Sent};
         use crate::editor::{Destination, Saving};
         forge.edit_file(cx);
-        let name = forge
-            .open_edit()
-            .map(|edit| edit.name())
-            .unwrap_or_default();
+        let editor = forge.editor_here().cloned().expect("project's editor");
+        let edit = forge.open_edit().map(|edit| edit.key());
+        let edit = edit.expect("the open file is edited");
         let rev = forge.open_edit().map(|edit| edit.rev.clone());
         assert_eq!(rev, Some(b"refs/heads/clean".to_vec()));
         let at = forge
@@ -1622,17 +1666,24 @@ fn an_edit_holds_its_tab_and_a_moved_branch_turns_its_commit_to_a_new_branch() {
         assert!(forge.open_edit().is_some());
         forge.open_commit_form(cx);
         forge.pick_destination(Destination::Browsed, cx);
-        let clean = b"refs/heads/clean".to_vec();
-        let pushed = Ok(crate::commit::Pushed::Behind);
-        let message = || "m".to_owned();
-        forge.committed(&name, pushed, clean.clone(), clean.clone(), message(), cx);
-        let destination = forge.editor.commit.as_ref().map(|form| form.destination);
-        assert_eq!(destination, Some(Destination::NewBranch));
-        assert!(matches!(forge.editor.saving, Some(Saving::Failed(_))));
-        let refused = Ok(crate::commit::Pushed::Refused("stale info".to_owned()));
-        forge.committed(&name, refused, clean.clone(), clean, message(), cx);
-        let said = match &forge.editor.saving {
-            Some(Saving::Failed(said)) => said.clone(),
+        let sent = || Sent {
+            target: b"refs/heads/clean".to_vec(),
+            browsed: b"refs/heads/clean".to_vec(),
+            message: "m".to_owned(),
+        };
+        editor.update(cx, |editor, cx| {
+            editor.committed(&edit, Ok(Pushed::Behind), sent(), cx)
+        });
+        let form = |forge: &Forge| forge.open_edit().and_then(|edit| edit.commit.clone());
+        let behind = form(forge).expect("the dialog stays open");
+        assert_eq!(behind.destination, Destination::NewBranch);
+        assert!(matches!(behind.saving, Some(Saving::Failed(_))));
+        let refused = Pushed::Refused("stale info".to_owned());
+        editor.update(cx, |editor, cx| {
+            editor.committed(&edit, Ok(refused), sent(), cx)
+        });
+        let said = match form(forge).and_then(|form| form.saving) {
+            Some(Saving::Failed(said)) => said,
             _ => String::new(),
         };
         assert!(said.ends_with("was refused: stale info"), "{said}");
@@ -1660,35 +1711,29 @@ fn an_edited_file_outlives_the_app_that_held_it_and_stands_in_its_own_repository
     };
     let written =
         |view: &Entity<Forge>| view.read(|forge| forge.open_edit().map(|edit| edit.text.text()));
-    for left_by_an_older_view in [false, true] {
-        let (mut cx, view) = booted("default");
-        on_the_file(&mut cx, &view);
-        cx.simulate_click("forge-editor-edit");
-        cx.run_until_parked();
-        let (_, unwritten) = booted_beside("default", 2, &cx);
-        unwritten.read(|forge| assert!(forge.editor.edits.is_empty(), "nothing is written yet"));
-        cx.simulate_input("forge-edit-text", "// mine");
-        cx.run_until_parked();
-        let mine = written(&view);
-        assert!(mine.is_some());
+    let (mut cx, view) = booted("default");
+    on_the_file(&mut cx, &view);
+    cx.simulate_click("forge-editor-edit");
+    cx.run_until_parked();
+    let (_, unwritten) = booted_beside("default", 2, &cx);
+    unwritten.read(|forge| assert!(forge.editors.is_empty(), "nothing is written yet"));
+    cx.simulate_input("forge-edit-text", "// mine");
+    cx.run_until_parked();
+    let mine = written(&view);
+    assert!(mine.is_some());
 
-        let cx = match left_by_an_older_view {
-            true => put_back("default", 2, &cx),
-            false => cx,
-        };
-        let (mut cx, view) = booted_beside("default", 2, &cx);
-        view.read(|forge| {
-            let tabs = &forge.editor.tabs["project"];
-            assert!(tabs.iter().any(|tab| tab.path == b"src/config.rs"));
-            assert!(forge.open_edit().is_none(), "no repository is open");
-        });
-        on_the_file(&mut cx, &view);
-        assert_eq!(written(&view), mine);
-        cx.simulate_click("forge-edit-cancel");
-        cx.run_until_parked();
-        let (_, view) = booted_beside("default", 2, &cx);
-        view.read(|forge| assert!(forge.editor.edits.is_empty(), "cancelled, it is gone"));
-    }
+    let (mut cx, view) = booted_beside("default", 2, &cx);
+    view.read(|forge| {
+        let editor = forge.editors["project"].get();
+        assert!(editor.tabs.iter().any(|tab| tab.path == b"src/config.rs"));
+        assert!(forge.open_edit().is_none(), "no repository is open");
+    });
+    on_the_file(&mut cx, &view);
+    assert_eq!(written(&view), mine);
+    cx.simulate_click("forge-edit-cancel");
+    cx.run_until_parked();
+    let (_, view) = booted_beside("default", 2, &cx);
+    view.read(|forge| assert!(forge.editors.is_empty(), "cancelled, it is gone"));
 }
 
 fn marked(node: &wire::Node) -> Vec<(String, bool)> {
@@ -1900,7 +1945,7 @@ fn refs_carry_their_distance_from_the_default_head_and_open_a_draft() {
 
 #[test]
 fn settings_shows_only_what_the_contract_exposes_and_grants_by_account() {
-    let (mut cx, view) = opened_as("default", 1);
+    let (mut cx, _) = opened_as("default", 1);
     cx.simulate_click("forge-tab-settings");
     cx.run_until_parked();
     assert!(cx.has_text("Allow force pushes"));
@@ -1940,7 +1985,7 @@ fn settings_shows_only_what_the_contract_exposes_and_grants_by_account() {
     );
     cx.simulate_click("forge-grant-pick-2");
     cx.run_until_parked();
-    let filled = view.read(|forge| forge.repo_settings.as_ref().map(|form| form.grant.text()));
+    let filled = cx.field_text("forge-settings-grant-input");
     assert_eq!(filled.as_deref(), Some("2"));
     assert!(
         cx.find("forge-grant-pick-2").is_none(),
@@ -1989,31 +2034,30 @@ fn enter_in_the_grant_field_grants_for_the_owner_only() {
 
 #[test]
 fn the_definition_card_stays_where_the_pointer_came_onto_its_name() {
-    let (mut cx, view) = booted("default");
+    let (mut cx, view) = opened("default");
     let pointed = |x: f32, word: std::ops::Range<usize>| crate::editor::Pointed {
         line: 3,
         word,
         at: (x, 10.),
     };
-    cx.update(&view, |forge, _, cx| {
-        forge.point(Some(pointed(4., 2..6)), cx)
-    });
-    cx.update(&view, |forge, _, cx| {
-        forge.point(Some(pointed(40., 2..6)), cx)
-    });
-    view.read(|forge| assert_eq!(forge.editor.pointed, Some(pointed(4., 2..6))));
-    cx.update(&view, |forge, _, cx| {
-        forge.point(Some(pointed(60., 8..9)), cx)
-    });
-    view.read(|forge| assert_eq!(forge.editor.pointed, Some(pointed(60., 8..9))));
+    let editor = view.read(|forge| forge.editor_here().cloned());
+    let editor = editor.expect("project's editor");
+    let mut onto = |x: f32, word: std::ops::Range<usize>| {
+        cx.update(&editor, |editor, _, cx| {
+            editor.point(Some(pointed(x, word)), cx);
+            editor.pointed.clone()
+        })
+    };
+    assert_eq!(onto(4., 2..6), Some(pointed(4., 2..6)));
+    assert_eq!(onto(40., 2..6), Some(pointed(4., 2..6)));
+    assert_eq!(onto(60., 8..9), Some(pointed(60., 8..9)));
 }
 
 #[test]
 fn the_narrow_window_folds_the_rail_and_the_dock_into_toggles() {
-    let (mut cx, view) = opened("default");
+    let (mut cx, _) = opened("default");
     cx.simulate_resize(720., 600.);
     cx.run_until_parked();
-    view.read(|forge| assert!(forge.layout.narrow));
     assert!(cx.find("forge-toggle-rail").is_some());
     assert!(cx.find("forge-rail").is_none(), "the rail folds away");
     cx.simulate_click("forge-toggle-rail");
@@ -2262,6 +2306,9 @@ mod ci_tests;
 #[path = "link_tests.rs"]
 mod link_tests;
 
+#[path = "apart_tests.rs"]
+mod apart_tests;
+
 #[test]
 fn copy_puts_the_address_on_the_clipboard_without_opening_the_repository() {
     let (mut cx, view) = booted("default");
@@ -2506,7 +2553,7 @@ fn the_ref_menu_takes_the_keys_on_open_and_gives_them_back() {
     let picked = items[1].trim_start_matches("forge-ref-").to_owned();
     view.read(|forge| {
         assert_eq!(forge.nav().rev.as_deref(), Some(picked.as_bytes()));
-        assert_eq!(forge.menu, None);
+        assert_eq!(forge.menu(), None);
     });
     assert_eq!(
         focused(&cx).last().map(String::as_str),
@@ -2524,7 +2571,7 @@ fn the_ref_menu_takes_the_keys_on_open_and_gives_them_back() {
             forge.nav().rev.as_deref(),
             Some(b"refs/heads/main".as_slice())
         );
-        assert_eq!(forge.menu, None);
+        assert_eq!(forge.menu(), None);
     });
 }
 
@@ -3172,7 +3219,7 @@ fn the_ref_picker_filters_its_branches_and_tags() {
     cx.run_until_parked();
     view.read(|forge| {
         assert_eq!(forge.nav().rev.as_deref(), Some(b"refs/tags/v1".as_slice()));
-        assert_eq!(forge.menu, None);
+        assert_eq!(forge.menu(), None);
     });
     cx.simulate_click("forge-ref-picker");
     cx.run_until_parked();
@@ -3251,7 +3298,7 @@ fn a_long_ref_list_keeps_the_picker_in_the_window() {
         Some((4, wire::list::UniformListScrollStrategy::Center)),
         "scrolled to unrelated, the last, with its neighbours"
     );
-    view.read(|forge| assert_eq!(forge.menu_cursor, Some(4)));
+    view.read(|forge| assert_eq!(forge.menu_row(), 4));
 }
 
 #[test]
@@ -3413,10 +3460,16 @@ fn review_bodies_and_replies_render_markdown_on_both_designs() {
 fn a_copy_confirmation_is_dropped_once_the_view_moves() {
     let (mut cx, view) = booted("default");
     cx.update(&view, |forge, _, cx| {
-        forge.copied = Some("duck://testnet-0a1b2c3d/@ducktape-industries/forge/default/1".into());
+        forge.on_page.copied =
+            Some("duck://testnet-0a1b2c3d/@ducktape-industries/forge/default/1".into());
         forge.open_change(Some(1), cx);
     });
-    view.read(|forge| assert!(forge.copied.is_none(), "moving drops what was copied"));
+    view.read(|forge| {
+        assert!(
+            forge.on_page.copied.is_none(),
+            "moving drops what was copied"
+        )
+    });
 }
 
 // Where one answer comes to the first branches alone, the tab asks for the rest until every branch

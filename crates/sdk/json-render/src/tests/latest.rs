@@ -58,7 +58,7 @@ fn a_condition_reads_value_and_its_operands_may_be_directives() {
 
 #[test]
 fn an_ops_follow_ups_run_once_its_send_settles() {
-    let surface = surface_of(r#"{"root":"x","elements":{}}"#);
+    let mut surface = surface_of(r#"{"root":"x","elements":{}}"#);
     let at = Scope::default();
     let ping = press(json!({
         "action": "op", "params": {"program": "chat", "op": {"ping": {}}},
@@ -72,18 +72,18 @@ fn an_ops_follow_ups_run_once_its_send_settles() {
         Value::Null,
         "nothing follows before the send settles"
     );
-    surface.sent(&asked[0], false);
+    surface.ended(&asked[0], &Ended::Lost);
     assert_eq!(surface.state()["said"], json!("failed"));
     surface.handle(&[], &ping, &at);
     let asked = surface.approve();
-    surface.sent(&asked[0], true);
+    surface.ended(&asked[0], &Ended::Applied(Vec::new()));
     assert_eq!(surface.state()["said"], json!("sent"));
     assert_eq!(surface.state()["count"], json!(1));
 }
 
 #[test]
 fn a_built_in_actions_follow_ups_run_in_order() {
-    let surface = surface_of(r#"{"root":"x","elements":{}}"#);
+    let mut surface = surface_of(r#"{"root":"x","elements":{}}"#);
     surface.handle(
         &[],
         &press(json!({

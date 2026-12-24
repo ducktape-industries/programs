@@ -14,7 +14,7 @@ use view::{Div, FontWeight, Stateful, wire};
 use super::parts;
 use crate::Forge;
 use crate::id;
-use crate::state::{ChangeForm, Menu, Sheet, change_key};
+use crate::state::{ChangeForm, Menu, Scope, Sheet, change_key};
 use crate::words::{self, ref_label};
 use forge_contract::Reply;
 
@@ -28,8 +28,14 @@ pub(super) fn render(
     theme: &Theme,
 ) -> AnyElement {
     let (title, verb, scope) = match form.edit {
-        Some(n) => (words::edit_change(n), "Save", change_key(&form.repo, n)),
-        None => (words::NEW_CHANGE.to_owned(), "Open", "changes".to_owned()),
+        Some(n) => {
+            let scope = Scope::Change(change_key(&form.repo, n));
+            (words::edit_change(n), "Save", scope)
+        }
+        None => {
+            let scope = Scope::Changes(form.repo.clone());
+            (words::NEW_CHANGE.to_owned(), "Open", scope)
+        }
     };
     let back = cx.listener(|forge, _: &ClickEvent, _, cx| forge.cancel_change(cx));
     let moved = || parts::caption(words::CHANGE_MOVED, ladder, theme);
@@ -62,7 +68,7 @@ pub(super) fn render(
     .into_any_element()
 }
 
-fn ready(forge: &Forge, form: &ChangeForm, scope: &str) -> bool {
+fn ready(forge: &Forge, form: &ChangeForm, scope: &Scope) -> bool {
     !forge.busy(scope) && (form.edit.is_some() || !form.from.is_empty())
 }
 

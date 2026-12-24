@@ -4,20 +4,23 @@
 //! move, a removal. Which of them the page on screen offers is
 //! [`Files::offered`], made of what a folder takes in it
 //! ([`Files::made_in`]) and what a path takes itself ([`Files::own`]),
-//! which a row's menu offers too (`menu.rs`); a form opens with
-//! [`Files::begin`], its changes are built by [`built`] (pure, unit
-//! tested), sent by [`Files::submit`] and settled by `landed`. A file's
-//! bytes never ride in the commit: each file it puts goes to the network
-//! first as `chunk` blobs (`op.put`, answered once the network holds
-//! them), and the commit names its chunks. The app's confirm card is the
-//! yes for every op; nothing here asks again.
+//! which a row's menu offers too (`menu.rs`). A form is a part of its own
+//! ([`Form`]): [`Files::begin`] opens it, its changes are built by
+//! [`built`] (pure, unit tested), it sends them itself ([`Form::submit`])
+//! and says how they ended ([`Wrote`]), to the end though its sheet was
+//! closed. A file's bytes never ride in the commit: each file it puts goes
+//! to the network first as `chunk` blobs (`op.put`, answered once the
+//! network holds them), and the commit names its chunks. The app's confirm
+//! card is the yes for every op; nothing here asks again.
 use std::collections::BTreeMap;
 
 use files_contract::{BlobId, Change, Content, NodeRow, Ownership, Party};
 use policy_view::link;
-use view::methods::{BlobBody, NewBlob, PutBlobs, Submitted};
+use view::methods::{BlobBody, NewBlob, PutBlobs};
 use view::prelude::*;
+use view::{Ended, Whose};
 
+use crate::sealing::Device;
 use crate::state::{Note, Route, Sheet, child_of, parent_of};
 use crate::upload::{self, Upload};
 use crate::{Files, words};
@@ -129,10 +132,15 @@ impl Write {
     }
 }
 
+/// The sealed folder a form writes below, and this device's member of it.
+#[derive(Clone)]
+pub(crate) struct Below {
+    pub(crate) folder: String,
+    pub(crate) device: Option<Device>,
+}
+
 pub(crate) struct Form {
-    pub(crate) id: u64,
     pub(crate) write: Write,
-    pub(crate) base: Option<BlobId>,
     pub(crate) name: TextField,
     pub(crate) text: TextField,
     pub(crate) upload: Vec<Upload>,
@@ -143,12 +151,52 @@ pub(crate) struct Form {
     pub(crate) problem: Option<String>,
     pub(crate) refused: Option<String>,
     pub(crate) sending: bool,
-    pub(crate) sealed: bool,
+    pub(crate) below: Option<Below>,
+    base: Option<BlobId>,
+    whose: Whose,
+    is_closed: bool,
 }
 
+/// How a form's write ended, where the form has no one to show it to.
+pub(crate) enum Wrote {
+    Landed {
+        changes: Vec<Change>,
+        message: String,
+    },
+    /// Its sheet was closed first: why it did not land.
+    RefusedUnseen(String),
+}
+
+impl EventEmitter<Wrote> for Form {}
+
 impl Form {
+    pub(crate) fn new(
+        write: Write,
+        base: Option<BlobId>,
+        whose: Whose,
+        below: Option<Below>,
+    ) -> Self {
+        Self {
+            write,
+            name: TextField::default(),
+            text: TextField::default(),
+            upload: Vec::new(),
+            contents: Vec::new(),
+            list: ListChoice::default(),
+            listed: TextField::default(),
+            message: TextField::default(),
+            problem: None,
+            refused: None,
+            sending: false,
+            below,
+            base,
+            whose,
+            is_closed: false,
+        }
+    }
+
     pub(crate) fn takes_list(&self) -> bool {
-        self.write.takes_list() && !self.sealed
+        self.write.takes_list() && self.below.is_none()
     }
 
     pub(crate) fn committable(&self) -> bool {
@@ -181,6 +229,165 @@ impl Form {
         }
         built(self).map_or_else(|_| words::MESSAGE.to_owned(), |(message, _)| message)
     }
+
+    pub(crate) fn pick_list(&mut self, choice: ListChoice, cx: &mut Context<Self>) {
+        self.list = choice;
+        cx.notify();
+    }
+
+    /// Its sheet is gone. A write below a seal still reads what was picked and gives it back as it
+    /// ends; any other has nothing left to read.
+    pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
+        self.is_closed = true;
+        let is_still_read = self.below.is_some() && self.sending;
+        if !is_still_read {
+            self.give_back(cx);
+        }
+    }
+
+    fn give_back(&mut self, cx: &mut Context<Self>) {
+        let picked = std::mem::take(&mut self.upload);
+        upload::release(upload::handles(&picked), &cx.host());
+    }
+
+    pub(crate) fn submit(&mut self, cx: &mut Context<Self>) {
+        if self.sending {
+            return;
+        }
+        self.problem = None;
+        self.refused = None;
+        self.upload.iter_mut().for_each(|file| file.refused = None);
+        if self.write.takes_text() {
+            self.contents.clear();
+        }
+        self.sending = true;
+        self.send(cx);
+        cx.notify();
+    }
+
+    fn stop(&mut self, problem: String) {
+        self.sending = false;
+        self.problem = Some(problem);
+    }
+
+    fn send(&mut self, cx: &mut Context<Self>) {
+        let made =
+            built(self).and_then(|(message, changes)| Ok((message, changes, write_list(self)?)));
+        let (message, changes, list) = match made {
+            Ok(made) => made,
+            Err(problem) => return self.stop(problem),
+        };
+        if let Some(below) = self.below.clone() {
+            return self.send_below(below, message, changes, cx);
+        }
+        if let Some(blobs) = files_of(self).into_iter().nth(self.contents.len()) {
+            return self.put(blobs, cx);
+        }
+        let op = files_contract::Op::Commit {
+            base: self.base,
+            message: message.clone(),
+            changes: changes.clone(),
+        };
+        let (host, account) = (cx.host(), self.whose.account());
+        let work = async move {
+            match list {
+                None => {
+                    let answer = host.ask::<Submit<files_contract::Contract>>(op).await;
+                    host.ended(files_contract::PROGRAM, answer).await
+                }
+                Some((path, list)) => {
+                    let write = link::writers(&list);
+                    crate::policies::with_its_list(host, account, op, path, write).await
+                }
+            }
+        };
+        cx.see_out(work, move |form, ended, cx| {
+            form.landed(message, changes, &ended, cx)
+        });
+    }
+
+    fn put(&mut self, blobs: Vec<NewBlob>, cx: &mut Context<Self>) {
+        let size = size(&blobs);
+        if blobs.is_empty() {
+            self.contents.push(Content::Chunks {
+                size,
+                chunks: Vec::new(),
+            });
+            return self.send(cx);
+        }
+        let ask = cx.host().put(PutBlobs { blobs });
+        cx.see_out(ask, move |form, answer, cx| form.held(size, answer, cx));
+    }
+
+    fn held(&mut self, size: u64, answer: Result<Vec<[u8; 32]>, Error>, cx: &mut Context<Self>) {
+        if self.is_closed {
+            return cx.emit(Wrote::RefusedUnseen(words::STOPPED.into()));
+        }
+        match answer {
+            Ok(digests) => {
+                let chunks = digests.into_iter().map(BlobId::Sha256).collect();
+                self.contents.push(Content::Chunks { size, chunks });
+                self.send(cx);
+            }
+            Err(refusal) => {
+                self.sending = false;
+                let why = design::sentence(&refusal);
+                let at = self.contents.len();
+                let mut going = self.upload.iter_mut().filter(|file| file.path.is_ok());
+                match going.nth(at) {
+                    Some(file) => file.refused = Some(why),
+                    None => self.refused = Some(why),
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn send_below(
+        &mut self,
+        below: Below,
+        message: String,
+        changes: Vec<Change>,
+        cx: &mut Context<Self>,
+    ) {
+        let sourced = changes.iter().map(|change| {
+            let source = match change {
+                Change::Put { path, .. } => source_of(self, path),
+                _ => None,
+            };
+            (change.clone(), source)
+        });
+        let work = crate::sealing::write(
+            cx.host(),
+            below.device,
+            below.folder,
+            self.base,
+            message.clone(),
+            sourced.collect(),
+        );
+        cx.see_out(work, move |form, ended, cx| {
+            form.landed(message, changes, &ended, cx)
+        });
+    }
+
+    fn landed(
+        &mut self,
+        message: String,
+        changes: Vec<Change>,
+        ended: &Ended,
+        cx: &mut Context<Self>,
+    ) {
+        self.sending = false;
+        if self.is_closed {
+            self.give_back(cx);
+        }
+        match design::ended(ended) {
+            None => cx.emit(Wrote::Landed { changes, message }),
+            Some(problem) if self.is_closed => cx.emit(Wrote::RefusedUnseen(problem)),
+            Some(problem) => self.refused = Some(problem),
+        }
+        cx.notify();
+    }
 }
 
 pub(crate) fn files_of(form: &Form) -> Vec<Vec<NewBlob>> {
@@ -210,13 +417,6 @@ fn size(blobs: &[NewBlob]) -> u64 {
             BlobBody::Picked { len, .. } => *len,
         })
         .sum()
-}
-
-struct Sent {
-    form: u64,
-    changes: Vec<Change>,
-    message: String,
-    read: Vec<u64>,
 }
 
 impl Files {
@@ -314,15 +514,12 @@ impl Files {
         }
     }
 
-    /// Puts `sheet` in the shown one's place, giving back what that one picked unless a write
-    /// still reads it: that write gives it back as it lands.
+    /// Puts `sheet` in the shown one's place: a form that stood there is closed, and what it sent
+    /// is still told ([`Wrote`]).
     pub(crate) fn show_sheet(&mut self, sheet: Option<Sheet>, cx: &mut Context<Self>) {
         let old = std::mem::replace(&mut self.sheet, sheet);
         if let Some(Sheet::Write(form)) = old {
-            let read_later = form.sealed & form.sending;
-            if !read_later {
-                upload::release(upload::handles(&form.upload), cx);
-            }
+            form.update(cx, Form::close);
         }
     }
 
@@ -330,7 +527,6 @@ impl Files {
         if let Write::Upload { folder } = write {
             return self.pick(folder, cx);
         }
-        let base = self.read_at(write.on());
         let name = match &write {
             Write::Rename { path } => path.clone(),
             _ => String::new(),
@@ -340,34 +536,11 @@ impl Files {
             _ => None,
         };
         let text = text.unwrap_or_default().to_owned();
-        let sealed = self.seal_of(write.on()).is_some();
-        self.forms += 1;
-        let form = Sheet::Write(Box::new(Form {
-            id: self.forms,
-            sealed,
-            write,
-            base,
-            name: TextField::new(name),
-            text: TextField::new(text),
-            upload: Vec::new(),
-            contents: Vec::new(),
-            list: ListChoice::default(),
-            listed: TextField::default(),
-            message: TextField::default(),
-            problem: None,
-            refused: None,
-            sending: false,
-        }));
-        self.show_sheet(Some(form), cx);
-        cx.notify();
-    }
-
-    pub(crate) fn pick_list(&mut self, choice: ListChoice, cx: &mut Context<Self>) {
-        let Some(Sheet::Write(form)) = &mut self.sheet else {
-            return;
-        };
-        form.list = choice;
-        cx.notify();
+        let base = self.read_at(write.on());
+        let mut form = self.form_for(write, base);
+        form.name = TextField::new(name);
+        form.text = TextField::new(text);
+        self.show_form(form, cx);
     }
 
     pub(crate) fn open_upload(
@@ -377,215 +550,51 @@ impl Files {
         upload: Vec<Upload>,
         cx: &mut Context<Self>,
     ) {
-        let sealed = self.seal_of(write.on()).is_some();
-        self.forms += 1;
-        let form = Sheet::Write(Box::new(Form {
-            id: self.forms,
-            sealed,
-            write,
-            base,
-            name: TextField::default(),
-            text: TextField::default(),
-            upload,
-            contents: Vec::new(),
-            list: ListChoice::default(),
-            listed: TextField::default(),
-            message: TextField::default(),
-            problem: None,
-            refused: None,
-            sending: false,
-        }));
-        self.show_sheet(Some(form), cx);
+        let mut form = self.form_for(write, base);
+        form.upload = upload;
+        self.show_form(form, cx);
+    }
+
+    fn form_for(&self, write: Write, base: Option<BlobId>) -> Form {
+        let below = self.seal_of(write.on()).map(|seal| Below {
+            folder: seal.folder.clone(),
+            device: self.device(),
+        });
+        Form::new(write, base, self.whose.clone(), below)
+    }
+
+    fn show_form(&mut self, form: Form, cx: &mut Context<Self>) {
+        let form = cx.new(|_| form);
+        cx.subscribe(&form, Self::wrote).detach();
+        self.show_sheet(Some(Sheet::Write(form)), cx);
         cx.notify();
     }
 
-    pub(crate) fn submit(&mut self, cx: &mut Context<Self>) {
-        let Some(Sheet::Write(form)) = &mut self.sheet else {
-            return;
-        };
-        if form.sending {
-            return;
-        }
-        form.problem = None;
-        form.refused = None;
-        form.upload.iter_mut().for_each(|file| file.refused = None);
-        if form.write.takes_text() {
-            form.contents.clear();
-        }
-        if let Err(problem) = built(form).and_then(|_| write_list(form)) {
-            form.problem = Some(problem);
-            cx.notify();
-            return;
-        }
-        self.send(cx);
-    }
-
-    fn send(&mut self, cx: &mut Context<Self>) {
-        let Some(Sheet::Write(form)) = &mut self.sheet else {
-            return;
-        };
-        if form.sealed {
-            return self.send_sealed(cx);
-        }
-        form.sending = true;
-        if let Some(blobs) = files_of(form).into_iter().nth(form.contents.len()) {
-            let size = size(&blobs);
-            if blobs.is_empty() {
-                form.contents.push(Content::Chunks {
-                    size,
-                    chunks: Vec::new(),
-                });
-                return self.send(cx);
-            }
-            let id = form.id;
-            let ask = cx.host().put(PutBlobs { blobs });
-            cx.land(ask, move |view, answer, cx| view.held(id, size, answer, cx))
-                .detach();
-            cx.notify();
-            return;
-        }
-        let made =
-            built(form).and_then(|(message, changes)| Ok((message, changes, write_list(form)?)));
-        let (message, changes, list) = match made {
-            Ok(made) => made,
-            Err(problem) => {
-                form.sending = false;
-                form.problem = Some(problem);
-                cx.notify();
-                return;
-            }
-        };
-        let op = files_contract::Op::Commit {
-            base: form.base,
-            message: message.clone(),
-            changes: changes.clone(),
-        };
-        let sent = Sent {
-            form: form.id,
-            changes,
-            message,
-            read: Vec::new(),
-        };
-        let host = cx.host();
-        let account = self.reader.account;
-        let work = async move {
-            match list {
-                None => host.ask::<Submit<files_contract::Contract>>(op).await,
-                Some((path, list)) => {
-                    let write = link::writers(&list);
-                    crate::policies::with_its_list(host, account, op, path, write).await
-                }
-            }
-        };
-        cx.land(work, move |view, answer, cx| view.landed(sent, answer, cx))
-            .detach();
-        cx.notify();
-    }
-
-    fn send_sealed(&mut self, cx: &mut Context<Self>) {
-        let on = match &self.sheet {
-            Some(Sheet::Write(form)) => form.write.on().to_owned(),
-            _ => return,
-        };
-        let Some(folder) = self.seal_of(&on).map(|seal| seal.folder.clone()) else {
-            return;
-        };
-        let device = self.device();
-        let Some(Sheet::Write(form)) = &mut self.sheet else {
-            return;
-        };
-        let (message, changes) = match built(form) {
-            Ok(built) => built,
-            Err(problem) => {
-                form.problem = Some(problem);
-                cx.notify();
-                return;
-            }
-        };
-        form.sending = true;
-        let sent = Sent {
-            form: form.id,
-            changes: changes.clone(),
-            message: message.clone(),
-            read: upload::handles(&form.upload),
-        };
-        let changes = changes
-            .into_iter()
-            .map(|change| {
-                let source = match &change {
-                    Change::Put { path, .. } => source_of(form, path),
-                    _ => None,
-                };
-                (change, source)
-            })
-            .collect();
-        let work = crate::sealing::write(cx.host(), device, folder, form.base, message, changes);
-        cx.land(work, move |view, answer, cx| view.landed(sent, answer, cx))
-            .detach();
-        cx.notify();
-    }
-
-    fn held(
+    pub(crate) fn with_form(
         &mut self,
-        form: u64,
-        size: u64,
-        answer: Result<Vec<[u8; 32]>, Error>,
+        act: impl FnOnce(&mut Form, &mut Context<Form>),
         cx: &mut Context<Self>,
     ) {
-        let Some(Sheet::Write(open)) = &mut self.sheet else {
-            return self.stopped(cx);
-        };
-        if open.id != form {
-            return self.stopped(cx);
-        }
-        match answer {
-            Ok(digests) => {
-                let chunks = digests.into_iter().map(BlobId::Sha256).collect();
-                open.contents.push(Content::Chunks { size, chunks });
-                self.send(cx);
-            }
-            Err(refusal) => {
-                open.sending = false;
-                let why = design::sentence(&refusal);
-                let at = open.contents.len();
-                let mut going = open.upload.iter_mut().filter(|file| file.path.is_ok());
-                match going.nth(at) {
-                    Some(file) => file.refused = Some(why),
-                    None => open.refused = Some(why),
-                }
-                cx.notify();
-            }
+        if let Some(form) = self.form().cloned() {
+            form.update(cx, act);
         }
     }
 
-    fn stopped(&mut self, cx: &mut Context<Self>) {
-        self.note = Some(Note::Refused(words::STOPPED.into()));
-        cx.notify();
-    }
-
-    fn landed(&mut self, sent: Sent, answer: Result<Submitted, Error>, cx: &mut Context<Self>) {
-        let problem = design::failure(&answer);
-        let mut form = match &mut self.sheet {
-            Some(Sheet::Write(form)) if form.id == sent.form => Some(form),
-            _ => None,
-        };
-        match &mut form {
-            Some(form) => form.sending = false,
-            None => upload::release(sent.read, cx),
+    fn wrote(&mut self, form: Entity<Form>, wrote: &Wrote, cx: &mut Context<Self>) {
+        let is_anothers = form.get().whose != self.whose;
+        if is_anothers {
+            return;
         }
-        match (problem, form) {
-            (None, form) => {
-                if form.is_some() {
+        match wrote {
+            Wrote::Landed { changes, message } => {
+                if self.form() == Some(&form) {
                     self.show_sheet(None, cx);
                 }
-                sent.changes.iter().for_each(|change| self.follow(change));
-                self.note = Some(Note::Committed(sent.message));
+                changes.iter().for_each(|change| self.follow(change));
+                self.note = Some(Note::Committed(message.clone()));
                 self.read_all(cx);
             }
-            (Some(problem), Some(form)) => {
-                form.refused = Some(problem);
-            }
-            (Some(problem), None) => self.note = Some(Note::Refused(problem)),
+            Wrote::RefusedUnseen(problem) => self.note = Some(Note::Refused(problem.clone())),
         }
         cx.notify();
     }
@@ -672,7 +681,7 @@ fn source_of(form: &Form, path: &str) -> Option<crate::sealed::Source> {
 }
 
 pub(crate) fn write_list(form: &Form) -> Result<Option<(String, Ownership)>, String> {
-    if form.sealed {
+    if form.below.is_some() {
         return Ok(None);
     }
     let folder = match &form.write {
@@ -709,7 +718,7 @@ pub(crate) fn parties(typed: &str) -> Vec<Party> {
 
 fn message(form: &Form, said: String) -> String {
     let typed = form.message.text().trim().to_owned();
-    match (typed.is_empty(), form.sealed) {
+    match (typed.is_empty(), form.below.is_some()) {
         (true, true) => words::SEALED_MESSAGE.to_owned(),
         (true, false) => said,
         (false, _) => typed,

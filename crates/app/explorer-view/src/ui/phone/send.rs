@@ -12,11 +12,8 @@ use crate::{Cx, Explorer, words};
 use super::Look;
 use super::tx::value;
 
-pub(super) fn row(name: &str, cx: Cx, k: &Look) -> Stateful<Div> {
-    let name = name.to_owned();
-    let open = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
-        view.open_send(name.clone(), "", cx)
-    });
+pub(super) fn row(cx: Cx, k: &Look) -> Stateful<Div> {
+    let open = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.open_send("", cx));
     let row = design::row("explorer-send-open", &k.ladder, &k.theme);
     design::pressed(row, &k.ladder)
         .role(Role::Button)
@@ -26,8 +23,7 @@ pub(super) fn row(name: &str, cx: Cx, k: &Look) -> Stateful<Div> {
         .child(div().flex_1().truncate().child(words::SEND_AN_OP))
 }
 
-pub(super) fn sheet(view: &Explorer, cx: Cx, k: &Look) -> Option<AnyElement> {
-    let sending = view.sending.as_ref()?;
+pub(super) fn sheet(view: &Explorer, sending: &Sending, cx: Cx, k: &Look) -> AnyElement {
     let title = words::send_to(&sending.program);
     let reread = cx.listener(|view: &mut Explorer, _: &TextChange, _, cx| view.read_op(cx));
     let input = Input::new("explorer-send-op", &sending.op, words::OP)
@@ -46,7 +42,7 @@ pub(super) fn sheet(view: &Explorer, cx: Cx, k: &Look) -> Option<AnyElement> {
     let dismiss = cx.listener(|view: &mut Explorer, _: &(), _, cx| view.close_send(cx));
     let send = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.send_op(cx));
     let close = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.close_send(cx));
-    let copy = view.send_link().map(|link| {
+    let copy = view.send_link(sending).map(|link| {
         let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
             view.copy(link.clone(), words::LINK, cx)
         });
@@ -79,24 +75,22 @@ pub(super) fn sheet(view: &Explorer, cx: Cx, k: &Look) -> Option<AnyElement> {
         .children(problem)
         .children(copy)
         .child(verbs);
-    Some(
-        design::sheet("explorer-send-sheet", title.clone(), &k.ladder, &k.theme)
-            .on_dismiss(dismiss)
-            .child(
-                div()
-                    .id("explorer-send")
-                    .flex()
-                    .flex_col()
-                    .child(design::sheet_title(
-                        "explorer-send-head",
-                        title,
-                        &k.ladder,
-                        &k.theme,
-                    ))
-                    .child(body),
-            )
-            .into_any_element(),
-    )
+    design::sheet("explorer-send-sheet", title.clone(), &k.ladder, &k.theme)
+        .on_dismiss(dismiss)
+        .child(
+            div()
+                .id("explorer-send")
+                .flex()
+                .flex_col()
+                .child(design::sheet_title(
+                    "explorer-send-head",
+                    title,
+                    &k.ladder,
+                    &k.theme,
+                ))
+                .child(body),
+        )
+        .into_any_element()
 }
 
 fn said(view: &Explorer, sending: &Sending, cx: Cx, k: &Look) -> Option<AnyElement> {

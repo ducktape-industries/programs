@@ -34,7 +34,7 @@ use crate::words;
 
 pub(crate) use lines::Block;
 
-pub(crate) fn render(forge: &mut Forge, cx: &mut Context<Forge>) -> AnyElement {
+pub(crate) fn render(forge: &Forge, cx: &mut Context<Forge>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::TOUCH;
     let page = page(forge, cx, ladder, &theme);
@@ -66,7 +66,7 @@ fn page(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
     let nav = match forge.nav().depth() {
         0 => {
             let me = forge.me_principal();
-            Nav::root(me.map_or_else(Wearer::unknown, |me| forge.faces().by(&me, cx)))
+            Nav::root(me.map_or_else(Wearer::unknown, |me| forge.faces().by(&me)))
         }
         depth => Nav::back(
             depth,
@@ -101,7 +101,7 @@ fn sheet(
                 Menu::Source => "Source",
                 Menu::Target => "Target",
             };
-            parts::ref_sheet(menu, title, forge, cx, ladder, theme)
+            parts::ref_sheet(forge.dropdown()?, title, forge, cx, ladder, theme)
         }
         Overlay::Sheet(Sheet::About) => repo::about_sheet(forge, cx, ladder, theme),
         Overlay::Sheet(Sheet::ChangeActions) => change::actions_sheet(forge, cx, ladder, theme),
@@ -111,6 +111,6 @@ fn sheet(
             repos::new_repository(forge.repo_form()?, forge, cx, ladder, theme)
         }
         Overlay::FinishReview => review::render(forge, forge.review()?, cx, ladder, theme),
-        Overlay::Policy => crate::policies::sheet(forge, cx, ladder, theme)?,
+        Overlay::Policy => crate::policies::sheet(forge, ladder, theme)?,
     })
 }

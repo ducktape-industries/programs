@@ -109,26 +109,28 @@ pub(crate) fn sections(
     cx: &mut Context<Nodes>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Option<Div> {
+) -> Option<Memo> {
     if !view.voting.votes() {
         return None;
     }
-    Some(
+    let (theme, ladder) = (*theme, *ladder);
+    Some(cx.part("nodes-vote", move |view, _, cx| {
         div()
+            .id("nodes-vote")
             .flex()
             .flex_col()
             .gap(design::space::LG)
             .px(design::space::BLOCK)
             .py(design::space::MD)
-            .child(pending(view, cx, theme, ladder))
-            .child(scheduled(view, cx, theme, ladder))
-            .children(web_access(view, cx, theme, ladder))
+            .child(pending(view, cx, &theme, &ladder))
+            .child(scheduled(view, cx, &theme, &ladder))
+            .children(web_access(view, cx, &theme, &ladder))
             .child(quiet(
                 "nodes-change-elsewhere",
                 words::CHANGE_ELSEWHERE,
-                theme,
-            )),
-    )
+                &theme,
+            ))
+    }))
 }
 
 fn line(id: impl Into<ElementId>, title: String, caption: String, theme: &Theme) -> Stateful<Div> {
@@ -220,7 +222,6 @@ fn pending(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder
 fn scheduled(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder) -> Div {
     let voting = &view.voting;
     let names = view.accounts.names();
-    let status = view.status.ready();
     let entries = voting.entries();
     let lines: Vec<AnyElement> = match &*voting.scheduled {
         Loadable::Ready(schedule) | Loadable::Reloading(schedule, _) => {
@@ -228,6 +229,8 @@ fn scheduled(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladd
             if changes.is_empty() {
                 vec![quiet("nodes-scheduled-none", words::NO_CHANGE, theme)]
             } else {
+                let tip = view.tip();
+                let status = tip.status.ready();
                 changes
                     .into_iter()
                     .enumerate()

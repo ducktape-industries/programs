@@ -5,13 +5,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use harness_contract::{Asking, ThreadRow};
 use view::prelude::*;
+use working_view::Turns;
 
 use crate::entries::{Entries, Entry};
-use crate::work::Seat;
-use crate::{Agents, Look, Screen};
+use crate::told::tell;
+use crate::ui::steps::Went;
+use crate::words::read_otherwise;
+use crate::work::Page;
+use crate::{Agents, Look};
 
 const TAIL: u64 = 40;
-const RUNS: usize = 6;
+pub(crate) const RUNS: usize = 6;
 const DRAWN: usize = 12;
 
 /// One conversation's last frames, as entries.
@@ -32,7 +36,14 @@ impl Run {
 pub(crate) struct State {
     runs: BTreeMap<u64, Reread<Option<Run>>>,
     followed: BTreeSet<u64>,
-    pub more: usize,
+    /// The conversations whose asks and answers the page tells, the newest first.
+    pub recorded: Vec<u64>,
+    more: usize,
+    turns: Turns,
+    pub went: design::Moves<(u64, u64), Went>,
+    /// The time its "ago" is counted from.
+    pub now: u64,
+    tip: u64,
 }
 
 /// One entry with the conversation it is from.
@@ -58,6 +69,13 @@ async fn run(host: Host, thread: u64, held: Option<Entries>) -> Result<Option<Ru
 }
 
 impl State {
+    pub(crate) fn at(tip: u64) -> State {
+        State {
+            tip,
+            ..State::default()
+        }
+    }
+
     pub(crate) fn run(&self, conversation: u64) -> Option<&Run> {
         self.runs.get(&conversation)?.ready()?.as_ref()
     }
@@ -108,7 +126,8 @@ impl State {
         let entries = &self.run(conversation)?.entries.all;
         entries.last()?.answer()
     }
-    pub(crate) fn follow_only(&mut self, wanted: &BTreeSet<u64>) {
+
+    fn follow_only(&mut self, wanted: &BTreeSet<u64>) {
         self.followed.retain(|id| wanted.contains(id));
         for (id, slot) in &mut self.runs {
             if !wanted.contains(id) {
@@ -116,84 +135,146 @@ impl State {
             }
         }
     }
-}
 
-impl Agents {
-    pub(crate) fn recorded(&self) -> Vec<u64> {
-        if self.work.opened.ready().is_none() {
-            return Vec::new();
+    /// `recorded` is what the page tells whole, `answered` what it says the last answer of.
+    fn follow(&mut self, recorded: Vec<u64>, answered: Vec<u64>, cx: &mut Context<Self>) {
+        let wanted: BTreeSet<u64> = recorded.iter().copied().chain(answered).collect();
+        if self.recorded != recorded {
+            self.recorded = recorded;
+            cx.notify();
         }
-        let seats = self.work.seats();
-        let mut wanted: Vec<&Seat> = match (self.active_screen(), self.look) {
-            (Screen::Agent(agent), Look::Activity) => {
-                seats.filter(|seat| seat.agent == agent).collect()
-            }
-            (Screen::Agent(agent), Look::Work) => seats
-                .filter(|seat| seat.agent == agent && seat.place.is_none())
-                .collect(),
-            (Screen::Subject, _) => seats
-                .filter(|seat| Some(seat.about.key()) == self.subject)
-                .collect(),
-            _ => return Vec::new(),
-        };
-        wanted.sort_by_key(|seat| u64::MAX - seat.last_moved());
-        let mut wanted: Vec<u64> = wanted.iter().map(|seat| seat.conversation).collect();
-        wanted.truncate(RUNS);
-        if let (true, Screen::Agent(agent), Some(roster)) = (
-            wanted.is_empty() && self.look == Look::Activity,
-            self.active_screen(),
-            self.roster.ready(),
-        ) {
-            let newest = roster.card(agent).and_then(|card| card.newest.as_ref());
-            wanted.extend(newest.map(|newest| newest.thread.id));
-        }
-        wanted
-    }
-
-    pub(crate) fn settle_record(&mut self, cx: &mut Context<Self>) {
-        let mut wanted = self.recorded();
-        let draws_shelves = self.work_of().is_some() && self.active_screen() != Screen::Subject;
-        if draws_shelves {
-            wanted.extend(&self.work.leads_of_finished_rows);
-        }
-        let wanted: BTreeSet<u64> = wanted.into_iter().collect();
-        let unwanted = !self.record.followed.is_subset(&wanted);
-        if unwanted {
-            self.record.follow_only(&wanted);
+        if !self.followed.is_subset(&wanted) {
+            self.follow_only(&wanted);
         }
         for conversation in wanted {
-            if self.record.followed.insert(conversation) {
-                self.read_run(conversation, cx);
+            if self.followed.insert(conversation) {
+                self.read(conversation, cx);
             }
         }
+        self.moved(cx);
     }
 
-    fn read_run(&mut self, conversation: u64, cx: &mut Context<Self>) {
-        if !self.record.followed.contains(&conversation) {
+    fn read(&mut self, conversation: u64, cx: &mut Context<Self>) {
+        if !self.followed.contains(&conversation) {
             return;
         }
-        cx.reread(
+        cx.reread_then(
             self,
-            move |view| view.record.runs.entry(conversation).or_default(),
-            move |view, reading| {
-                let held = view.record.run(conversation);
+            move |record| record.runs.entry(conversation).or_default(),
+            move |record, reading| {
+                let held = record.run(conversation);
                 let held = held.map(|run| run.entries.clone());
                 run(reading.host(), conversation, held)
             },
-            move |view, cx| view.read_run(conversation, cx),
+            move |record, cx| record.read(conversation, cx),
+            Self::moved,
         );
     }
 
-    pub(crate) fn record_again(&mut self, cx: &mut Context<Self>) {
-        let failed = self.record.runs.iter();
-        let failed = failed.filter(|(_, slot)| slot.failed().is_some());
-        for conversation in failed.map(|(id, _)| *id).collect::<Vec<u64>>() {
-            self.read_run(conversation, cx);
+    fn moved(&mut self, cx: &mut Context<Self>) {
+        let working = self.working();
+        let of: fn(&mut Self) -> &mut Turns = |record| &mut record.turns;
+        working_view::follow(self, of, Self::doings, working, cx);
+        self.age(cx);
+    }
+
+    fn ticked(&mut self, tip: u64, cx: &mut Context<Self>) {
+        self.tip = tip;
+        self.age(cx);
+    }
+
+    fn age(&mut self, cx: &mut Context<Self>) {
+        let (now, tip) = (self.now, self.tip);
+        let is_due = {
+            let (drawn, _) = self.drawn(&self.recorded);
+            let mut answered = drawn.iter().filter(|drawn| !drawn.live);
+            answered.any(|drawn| read_otherwise(now, tip, drawn.entry.until))
+        };
+        if is_due {
+            self.now = tip;
+            cx.notify();
         }
     }
 
+    pub(crate) fn read_refused(&mut self, cx: &mut Context<Self>) {
+        let refused = self.runs.iter();
+        let refused = refused.filter(|(_, slot)| slot.failed().is_some());
+        for conversation in refused.map(|(id, _)| *id).collect::<Vec<u64>>() {
+            self.read(conversation, cx);
+        }
+    }
+
+    /// Another page: it opens on as many rows as any does.
+    pub(crate) fn turned(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.more) > 0 {
+            cx.notify();
+        }
+    }
+
+    fn working(&self) -> Vec<u64> {
+        let working = self.recorded.iter().copied();
+        let working = working.filter(|id| self.run(*id).is_some_and(Run::asking));
+        working.collect()
+    }
+
+    fn doings(&self) -> Vec<String> {
+        let working = self.working().into_iter();
+        working.map(|asked| self.doing(asked)).collect()
+    }
+
+    pub(crate) fn doing(&self, conversation: u64) -> String {
+        let turn = self.turns.of(conversation);
+        let state = match turn {
+            Some(_) => harness_contract::ActivityState::Tools,
+            None => harness_contract::ActivityState::Preparing,
+        };
+        match working_view::Doing::of(&state, turn) {
+            working_view::Doing::Tool { words, .. } => words,
+            other => other.words(),
+        }
+    }
+}
+
+impl Agents {
+    fn recorded(&self, page: &Page) -> Vec<u64> {
+        let recorded = self.work().recorded(self.look);
+        let newest = match page {
+            Page::Agents(agent) if recorded.is_empty() && self.look == Look::Activity => *agent,
+            _ => return recorded,
+        };
+        if self.work().opened.ready().is_none() {
+            return recorded;
+        }
+        let roll = self.roll();
+        let card = roll.roster.ready().and_then(|roster| roster.card(newest));
+        let newest = card.and_then(|card| card.newest.as_ref());
+        newest.map(|newest| newest.thread.id).into_iter().collect()
+    }
+
+    pub(crate) fn settle_record(&mut self, cx: &mut Context<Self>) {
+        let (recorded, answered) = match self.work_page() {
+            None => Default::default(),
+            Some(page @ Page::Subject(_)) => (self.recorded(&page), Vec::new()),
+            Some(page) => (self.recorded(&page), self.work().finished()),
+        };
+        tell(&self.record, cx, |record, cx| {
+            record.follow(recorded, answered, cx);
+        });
+    }
+
+    pub(crate) fn record_ticked(&mut self, cx: &mut Context<Self>) {
+        let tip = self.now;
+        tell(&self.record, cx, |record, cx| record.ticked(tip, cx));
+    }
+
+    pub(crate) fn record_again(&mut self, cx: &mut Context<Self>) {
+        tell(&self.record, cx, State::read_refused);
+    }
+
     pub(crate) fn record_more(&mut self, cx: &mut Context<Self>) {
-        self.record.more += DRAWN;
-        cx.notify();
+        tell(&self.record, cx, |record, cx| {
+            record.more += DRAWN;
+            cx.notify();
+        });
     }
 }

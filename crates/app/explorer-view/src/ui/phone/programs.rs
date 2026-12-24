@@ -2,7 +2,7 @@
 //! Programs page under the strip. What the programs role will change
 //! (Scheduled), runs (Running) and lists (Views), and who changes each name
 //! (Access); a program's sheet, and Add. Reads the programs role, the
-//! accounts, the status and the reader's account and voices (`acting`);
+//! accounts, the status and the reader's account and voices (`reader`);
 //! writes a Cancel (`press`), which sheet is open (`sheet`) and the form a
 //! sheet opens (`open_form`).
 use ::programs_contract::{NOTICE, Pending};
@@ -44,7 +44,7 @@ pub(super) fn programs(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         .flatten()
         .collect()
     };
-    let outcome = view.note.as_ref().is_some_and(Note::of_a_write);
+    let outcome = view.here.note.as_ref().is_some_and(Note::of_a_write);
     scroller("explorer-page")
         .children(note(view, cx, k).filter(|_| outcome))
         .children(listed)
@@ -58,7 +58,7 @@ pub(super) fn add(view: &Explorer, page: design::Page, cx: Cx, k: &Look) -> desi
         return page;
     }
     let open = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| {
-        view.sheet = Some(Sheet::Add);
+        view.here.sheet = Some(Sheet::Add);
         cx.notify();
     });
     page.trailing(design::icon_button(
@@ -82,7 +82,7 @@ fn by_words(view: &Explorer, pending: &Pending) -> String {
     if pending.by.is_none() {
         return by;
     }
-    let tip = view.status.ready().map_or(0, |status| status.height);
+    let tip = view.tip();
     format!(
         "{by} · {} to look",
         plural(pending.height.saturating_sub(tip), "block", "blocks")
@@ -132,7 +132,7 @@ fn cancel(view: &Explorer, pending: &Pending, cx: Cx, k: &Look) -> Option<AnyEle
     let path = view.cancels(pending)?;
     let label = path.cancel_word();
     let op = acting::cancel(pending);
-    let press = (!view.acting.busy).then(|| -> Press {
+    let press = (!view.is_changing()).then(|| -> Press {
         Box::new(
             cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
                 view.press(path, op.clone(), cx)
@@ -199,7 +199,7 @@ fn entry_row(
     let open = {
         let name = name.to_owned();
         cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
-            view.sheet = Some(Sheet::Program(name.clone()));
+            view.here.sheet = Some(Sheet::Program(name.clone()));
             cx.notify();
         })
     };
@@ -255,14 +255,14 @@ fn opens_form(
     cx: Cx,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
-        view.sheet = None;
+        view.here.sheet = None;
         view.open_form(edit.clone(), path, cx)
     })
 }
 
 fn closes(cx: Cx) -> impl Fn(&(), &mut Window, &mut App) + 'static {
     cx.listener(|view: &mut Explorer, _: &(), _, cx| {
-        view.sheet = None;
+        view.here.sheet = None;
         cx.notify();
     })
 }

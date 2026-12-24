@@ -284,6 +284,84 @@ fn a_listed_program_counts_only_as_its_own_account() {
     assert_eq!(refused.code, code::UNAUTHORIZED);
 }
 
+fn amended(
+    chain: &MockChain,
+    policy: PolicyId,
+    name: Option<&str>,
+    add: Vec<Party>,
+    remove: Vec<Party>,
+) -> (String, Writers) {
+    let op = Op::Amend {
+        policy,
+        name: name.map(str::to_owned),
+        add,
+        remove,
+    };
+    act(chain, "ada", &op).unwrap();
+    let Reply::Policy(Some(policy)) = ask(chain, Query::Policy { id: policy }) else {
+        panic!("Policy answers the policy made")
+    };
+    (policy.name, policy.write)
+}
+
+#[test]
+fn an_amend_changes_only_the_parties_it_names_and_the_name_it_gives() {
+    let chain = chain();
+    let bot = || Party::Program("bot".into());
+    let team = made(&chain, "ada", "team", Writers::Listed(vec![BOB]));
+    let listed = |name: &str, parties: Vec<Party>| (name.to_owned(), Writers::Listed(parties));
+    let taken_away = amended(&chain, team, None, vec![], vec![BOB]);
+    assert_eq!(taken_away, listed("team", vec![]));
+    for _ in 0..2 {
+        let added = amended(&chain, team, None, vec![bot()], vec![]);
+        assert_eq!(added, listed("team", vec![bot()]), "bob is not let back in");
+    }
+    for _ in 0..2 {
+        let swapped = amended(&chain, team, Some("crew"), vec![BOB], vec![bot()]);
+        assert_eq!(swapped, listed("crew", vec![BOB]));
+    }
+    let in_both = amended(&chain, team, None, vec![BOB], vec![BOB]);
+    assert_eq!(in_both, listed("crew", vec![BOB]));
+    let refused = act(
+        &chain,
+        "bob",
+        &Op::Amend {
+            policy: team,
+            name: None,
+            add: vec![bot()],
+            remove: Vec::new(),
+        },
+    );
+    assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn an_amend_starts_a_list_for_an_owner_alone_and_never_narrows_anyone() {
+    let chain = chain();
+    let mine = made(&chain, "ada", "mine", Writers::Owner);
+    let renamed = amended(&chain, mine, Some("notes"), vec![], vec![BOB]);
+    assert_eq!(renamed, ("notes".to_owned(), Writers::Owner));
+    let started = amended(&chain, mine, None, vec![BOB], vec![]);
+    assert_eq!(started, ("notes".to_owned(), Writers::Listed(vec![BOB])));
+    let open = made(&chain, "ada", "open", Writers::Anyone);
+    for (add, remove) in [(vec![BOB], vec![]), (vec![], vec![BOB])] {
+        let still = amended(&chain, open, None, add, remove);
+        assert_eq!(still, ("open".to_owned(), Writers::Anyone));
+    }
+}
+
+#[test]
+fn an_amend_knows_a_listed_program_under_every_id_it_had() {
+    let mut chain = chain();
+    let bot = |id: &str| Party::Program(id.into());
+    let team = made(&chain, "ada", "team", Writers::Listed(vec![bot("bot")]));
+    renamed(&mut chain, &[("bot", "o/bot")]);
+    let added = amended(&chain, team, None, vec![bot("bot"), bot("o/bot")], vec![]);
+    assert_eq!(added.1, Writers::Listed(vec![bot("o/bot")]), "once");
+    let removed = amended(&chain, team, None, vec![], vec![bot("bot")]);
+    assert_eq!(removed.1, Writers::Listed(vec![]));
+}
+
 #[test]
 fn a_retired_policy_still_protects_until_its_items_are_switched() {
     let chain = chain();
@@ -525,6 +603,12 @@ fn a_program_records_owners_from_before_the_guard_once_and_on_todays_rule() {
                 policy: built_in,
                 name: "changed".into(),
                 write: Writers::Listed(vec![BOB]),
+            },
+            Op::Amend {
+                policy: built_in,
+                name: Some("changed".into()),
+                add: vec![BOB],
+                remove: Vec::new(),
             },
         ] {
             let refused = act(&chain, "ada", &op).unwrap_err();

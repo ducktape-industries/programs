@@ -10,12 +10,6 @@ use crate::Chat;
 pub(crate) type Placings = BTreeMap<String, Option<Parent>>;
 pub(crate) type Positions = BTreeMap<String, Vec<u8>>;
 
-#[derive(Default)]
-pub(crate) struct Grouped {
-    filed: BTreeMap<String, u64>,
-    names: BTreeMap<u64, String>,
-}
-
 pub(crate) enum Place<'a> {
     Top(&'a [u8]),
     Folder(u64),
@@ -114,7 +108,6 @@ impl Chat {
             self.filed = Reread::default();
             self.top_positions = Reread::default();
             self.folders.clear();
-            self.group(Default::default(), cx);
             return;
         };
         cx.stand(
@@ -150,14 +143,12 @@ impl Chat {
     // Each folder a room sits in is read, standing; one that holds no listed room any more is let go.
     fn settle_folders(&mut self, cx: &mut Context<Self>) {
         self.read_top(cx);
-        let filed: BTreeMap<String, u64> = (self.filed.ready().into_iter().flatten())
-            .filter_map(|(address, parent)| match parent {
-                Some(Parent::Folder(folder)) => Some((address.clone(), *folder)),
+        let held: BTreeSet<u64> = (self.filed.ready().into_iter().flatten())
+            .filter_map(|(_, parent)| match parent {
+                Some(Parent::Folder(folder)) => Some(*folder),
                 _ => None,
             })
             .collect();
-        let held: BTreeSet<u64> = filed.values().copied().collect();
-        self.group(filed, cx);
         self.folders.retain(|folder, _| held.contains(folder));
         for folder in held {
             cx.stand(
@@ -165,30 +156,8 @@ impl Chat {
                 move |chat| chat.folders.entry(folder).or_default(),
                 ask::Folder { folder },
                 |folder| folder,
-                move |chat, cx| chat.name_folder(folder, cx),
+                |_, _| {},
             );
         }
-    }
-
-    fn group(&mut self, filed: BTreeMap<String, u64>, cx: &mut Context<Self>) {
-        if self.grouped.filed == filed {
-            return;
-        }
-        let held: BTreeSet<u64> = filed.values().copied().collect();
-        self.grouped.names.retain(|folder, _| held.contains(folder));
-        self.grouped.filed = filed;
-        self.rooms_moved(cx);
-    }
-
-    fn name_folder(&mut self, folder: u64, cx: &mut Context<Self>) {
-        let name = self.folder(folder).map(|folder| folder.name.clone());
-        if self.grouped.names.get(&folder) == name.as_ref() {
-            return;
-        }
-        match name {
-            Some(name) => self.grouped.names.insert(folder, name),
-            None => self.grouped.names.remove(&folder),
-        };
-        self.rooms_moved(cx);
     }
 }

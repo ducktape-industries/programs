@@ -257,14 +257,14 @@ impl Editor {
         let mut over = vec![];
         let mut labels = vec![];
         let scene = &self.paper.scene;
-        let c = self.camera;
+        let c = self.lens.camera;
         let s = c.scale;
         let to = |point| c.screen(point);
-        let visible = between(c.paper([0.; 2]), c.paper(self.size));
-        let drag = self.gesture.as_ref();
+        let visible = between(c.paper([0.; 2]), c.paper(self.lens.sheet.size));
+        let drag = self.hand.gesture.as_ref();
         let pick = ink(t, Color::Blue);
-        let editing = match self.editing {
-            Some((Label::Object(id), _)) if self.panel == Panel::Text => Some(id),
+        let editing = match self.panel.typing().map(|typing| typing.label) {
+            Some(Label::Object(id)) => Some(id),
             _ => None,
         };
         for id in scene.within(visible) {
@@ -309,7 +309,7 @@ impl Editor {
                 if !obj.text().is_empty() {
                     labels.push(self.label(obj, t, words(t, obj, pen), middle(a), None));
                 }
-                if self.hover == Some(id) && !self.selected.contains(&id) {
+                if self.hand.hover == Some(id) && !self.selected.contains(&id) {
                     over.push(draw(
                         Shape::Line {
                             from: start,
@@ -379,7 +379,7 @@ impl Editor {
             if shown {
                 labels.push(self.label(obj, t, words(t, obj, pen), middle(a), Some(a)));
             }
-            let hovered = self.hover == Some(id) && !self.selected.contains(&id);
+            let hovered = self.hand.hover == Some(id) && !self.selected.contains(&id);
             if hovered {
                 over.push(draw(
                     outline(obj.kind, lo, hi, &turn),
@@ -410,7 +410,7 @@ impl Editor {
                 }
             }
         }
-        if let Some(g) = drag.or(self.join.as_ref()) {
+        if let Some(g) = drag.or(self.hand.join.as_ref()) {
             let at = to(g.at);
             let start = to(g.start);
             let a = between(g.start, g.at);
@@ -487,7 +487,7 @@ impl Editor {
         at: Point,
         area: Option<sketch_contract::Area>,
     ) -> AnyElement {
-        let s = self.camera.scale;
+        let s = self.lens.camera.scale;
         let size = text_size(obj) * s;
         let family = match obj.value(Field::Font) {
             Some(Value::Font(Font::Mono)) => fonts::FAMILY_MONO,
@@ -507,7 +507,7 @@ impl Editor {
                 .child(lines.items_center())
                 .into_any_element(),
             None => {
-                let [x, y] = self.camera.screen(at);
+                let [x, y] = self.lens.camera.screen(at);
                 div()
                     .absolute()
                     .left(px(x))
@@ -528,8 +528,8 @@ impl Editor {
         }
     }
     pub fn text_box(&self, kind: Kind, area: sketch_contract::Area) -> view::Div {
-        let s = self.camera.scale;
-        let [x, y] = self.camera.screen(area.origin);
+        let s = self.lens.camera.scale;
+        let [x, y] = self.lens.camera.screen(area.origin);
         let boxed = div()
             .absolute()
             .left(px(x))
@@ -551,7 +551,7 @@ impl Editor {
         let mut ends = obj.ends();
         let endpoint = |end: &sketch_contract::End, field| {
             let p = scene.point(end)?;
-            if let Some(g) = &self.gesture {
+            if let Some(g) = &self.hand.gesture {
                 match &g.drag {
                     Drag::Move(ids) if ids.contains(&end.bound().unwrap_or(obj.id)) => {
                         return Some(p.shift(minus(g.at, g.start)));

@@ -29,7 +29,7 @@ impl View for Laid {
 impl Render for Laid {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<view::Theme>();
-        let surface = self.surfaces.get("laid");
+        let surface = self.surfaces.get("laid", cx);
         crate::render(
             &surface,
             "doc",

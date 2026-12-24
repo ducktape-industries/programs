@@ -1,16 +1,19 @@
-//! How much each agent of the list worked lately: its calls in each of the last seven days, the
-//! small line its row draws, whose place stands before it is read. The hours counted are over, so a
-//! line is read again once an hour and never while its agent works.
+//! An agent as its row of the list shows it, and how much it worked lately: its calls in each of the
+//! last seven days, whose place stands before they are read. The hours counted are over, so they are
+//! read again once an hour and never while an agent works.
 use std::collections::BTreeMap;
 
 use harness_contract::{UsageFacet, UsageSum};
+use view::design::Rim;
+use view::faces::Worn;
 use view::prelude::*;
 use view::wire::Timing;
 use view::{Div, Stateful};
 
 use crate::read::{Card, page};
+use crate::roll::{Drawn, Roll};
 use crate::tokens::HOUR;
-use crate::ui::{face_at_rest, face_at_work};
+use crate::words::{agent_sentence_topic, last_moved};
 use crate::{Agents, Screen, State as Doing, agent_state};
 
 const DAY: u64 = 24 * HOUR;
@@ -26,11 +29,31 @@ pub(crate) struct State {
     drawn: design::Once<u64>,
 }
 
-/// An agent as its row of the list shows it.
-pub(crate) struct Listed<'a> {
-    pub card: &'a Card,
-    pub face: Stateful<Div>,
-    pub lately: Option<Stateful<Div>>,
+/// All that the row of an agent is drawn from: it is drawn again only as some of it moves.
+#[derive(Clone, PartialEq)]
+pub(crate) struct Listed {
+    pub agent: u64,
+    pub name: String,
+    pub model: Option<String>,
+    pub note: Option<&'static str>,
+    pub manager: String,
+    pub is_the_readers: bool,
+    pub open: u64,
+    pub closed: u64,
+    pub state: Doing,
+    pub said: String,
+    /// How long ago it moved, once it has.
+    pub ago: Option<String>,
+    pub worn: Worn,
+    pub rim: Option<Rim>,
+    lately: Option<Lately>,
+}
+
+/// Its calls on each of the last days, once they are read, and how the line of them comes up.
+#[derive(Clone, PartialEq)]
+struct Lately {
+    calls: Option<Vec<u64>>,
+    timing: Option<Timing>,
 }
 
 async fn load(host: Host, from: u64, agents: Vec<u64>) -> Result<Calls, Error> {
@@ -65,13 +88,14 @@ fn stands(card: &Card) -> bool {
     card.setup.standing != identity_contract::Standing::Revoked
 }
 
-impl Agents {
-    fn lists_the_agents(&self) -> bool {
-        match self.active_screen() {
-            Screen::List => !self.desktop,
-            Screen::Stats | Screen::Work | Screen::Subject | Screen::Agent(_) => self.desktop,
-            _ => false,
+impl Roll {
+    pub(crate) fn draw(&mut self, drawn: Drawn, cx: &mut Context<Self>) {
+        self.drawn = drawn;
+        if drawn == Drawn::Every {
+            return self.lately_due(cx);
         }
+        self.lately.data.rest();
+        self.lately.asked = None;
     }
 
     pub(crate) fn lately_due(&mut self, cx: &mut Context<Self>) {
@@ -79,11 +103,11 @@ impl Agents {
         let (Some(from), Some(roster), true) = (
             now.checked_sub(DAYS * DAY),
             self.roster.ready(),
-            self.lists_the_agents(),
+            self.drawn == Drawn::Every,
         ) else {
             return;
         };
-        let agents = (roster.agents.iter())
+        let agents = (roster.cards())
             .filter(|card| stands(card))
             .map(|card| card.setup.agent);
         let asked = Some((from, agents.collect()));
@@ -100,62 +124,94 @@ impl Agents {
         };
         cx.reread(
             self,
-            |view| &mut view.lately.data,
+            |roll| &mut roll.lately.data,
             move |_, reading| load(reading.host(), from, agents),
             Self::read_lately,
         );
     }
+}
 
-    pub(crate) fn rest_lately(&mut self) {
-        if !self.lists_the_agents() {
-            self.lately.data.rest();
-            self.lately.asked = None;
+impl Agents {
+    fn lists_the_agents(&self) -> bool {
+        match self.active_screen() {
+            Screen::List => !self.desktop,
+            Screen::Stats | Screen::Work | Screen::Subject | Screen::Agent(_) => self.desktop,
+            _ => false,
         }
     }
 
-    pub(crate) fn listed<'a>(
-        &self,
-        card: &'a Card,
-        place: usize,
-        size: impl Into<design::Face>,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> Listed<'a> {
-        let face = match stands(card) {
-            true => face_at_work(self, (place, card), size, cx, theme),
-            false => face_at_rest(self, card, size, cx, theme),
-        };
-        Listed {
-            card,
-            face,
-            lately: self.lately_line(card, place, theme, cx),
+    pub(crate) fn draws_of_the_roll(&self) -> Drawn {
+        if self.lists_the_agents() {
+            return Drawn::Every;
         }
+        let opened = self.transcript().map(|shown| shown.thread.agent);
+        Drawn::One(self.screen.agent().or(opened))
     }
 
-    fn lately_line(
-        &self,
-        card: &Card,
-        place: usize,
-        theme: &Theme,
-        cx: &App,
-    ) -> Option<Stateful<Div>> {
+    /// Asked of each agent the list draws, in the order it draws them.
+    pub(crate) fn listed(&self, roll: &Roll, card: &Card, place: usize, cx: &App) -> Listed {
         let agent = card.setup.agent;
-        let id = SharedString::from(format!("agent-{agent}-lately"));
-        let read = (self.lately.data.ready()).and_then(|calls| calls.get(&agent));
-        let Some(calls) = read else {
-            let reads = "Reading its last days";
-            return stands(card).then(|| design::spark(id, reads, &[], theme.faint, None));
+        let (rim, stirs) = match stands(card) {
+            true => self.at_work(card, place, cx),
+            false => (None, None),
         };
-        let tone = match agent_state(card) {
-            Doing::Working => theme.agent,
-            _ => theme.faint,
-        };
-        let timing = self.lately.drawn.plays(agent, cx).then(|| Timing {
+        let model = card.setup.configured.config();
+        Listed {
+            agent,
+            name: card.name.clone(),
+            model: model.map(|(_, config)| config.model.clone()),
+            note: card.note,
+            manager: self.agent_name(card.setup.manager),
+            is_the_readers: Some(card.setup.manager) == self.me,
+            open: card.open,
+            closed: card.closed,
+            state: agent_state(card),
+            said: agent_sentence_topic(card, self.called(), &self.waits),
+            ago: last_moved(card).map(|then| design::ago(roll.now, then)),
+            worn: self.faces().stirring(agent, stirs),
+            rim,
+            lately: roll.lately.of(card, place, cx),
+        }
+    }
+}
+
+impl State {
+    fn of(&self, card: &Card, place: usize, cx: &App) -> Option<Lately> {
+        let agent = card.setup.agent;
+        let calls = self.data.ready().and_then(|calls| calls.get(&agent));
+        if calls.is_none() && !stands(card) {
+            return None;
+        }
+        let comes_up = calls.is_some() && self.drawn.plays(agent, cx);
+        let timing = comes_up.then(|| Timing {
             delay_ms: place as u32 * design::SPARK_STAGGER_MS,
             ..design::SPARKS
         });
+        Some(Lately {
+            calls: calls.cloned(),
+            timing,
+        })
+    }
+}
+
+impl Listed {
+    pub(crate) fn row_id(&self) -> String {
+        format!("agent-{}", self.agent)
+    }
+
+    pub(crate) fn lately(&self, theme: &Theme) -> Option<Stateful<Div>> {
+        let Lately { calls, timing } = self.lately.as_ref()?;
+        let id = SharedString::from(format!("agent-{}-lately", self.agent));
+        let Some(calls) = calls else {
+            let reads = "Reading its last days";
+            return Some(design::spark(id, reads, &[], theme.faint, None));
+        };
+        let tone = match self.state {
+            Doing::Working => theme.agent,
+            _ => theme.faint,
+        };
         let words = crate::words::called_lately(calls.iter().sum(), DAYS);
         let values: Vec<f64> = calls.iter().map(|calls| *calls as f64).collect();
-        Some(design::spark(id, words, &values, tone, timing))
+        Some(design::spark(id, words, &values, tone, timing.clone()))
     }
 }

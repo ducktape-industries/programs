@@ -5,6 +5,10 @@ use std::collections::BTreeMap;
 
 use super::*;
 use conversations::{Block, Mark, Span};
+use view::methods::{
+    BlobSection, Call, ChainHeads, ChainTx, Head, Located, NamedChanges, NamedSubmit, Outcome,
+    Receipt, Sectioned, Submitted, Tx, refusal,
+};
 
 const FLOW: &str = "flowchart LR\n  A[Start] --> B[End]";
 const SCREEN: &str =
@@ -13,6 +17,8 @@ const SCREEN: &str =
 const ASKS: &str = r#"{"root":"send","elements":{"send":{"type":"Button","props":{"label":"Ping"},
     "on":{"press":{"action":"op","params":{"program":"nothing","op":{"ping":{}}}}}}}}"#;
 const ASKED: &str = r#"nothing {"ping":{}}"#;
+const RENAMES: &str = r#"{"root":"send","elements":{"send":{"type":"Button","props":{"label":"Rename"},
+    "on":{"press":{"action":"op","params":{"program":"chat","op":{"rename_channel":{"channel_id":"general","name":"plans"}}}}}}}}"#;
 const SETTLED: &str = "reader/0102/settled";
 
 type Marks = BTreeMap<[u8; 32], bool>;
@@ -175,4 +181,100 @@ fn an_op_settled_before_on_a_folded_screen_is_settled_in_its_thread_and_its_peek
     cx.update(&view, |chat, _, cx| chat.press_link(link_to(4), cx));
     cx.run_until_parked();
     assert_eq!(cancelled(&cx), 2, "and its peek: {:?}", cx.texts());
+}
+
+fn a_rename_approved(answer: impl Fn() -> Result<Submitted, Error> + 'static) -> TestAppContext {
+    let talk = Talk::new();
+    let asking = MsgRow {
+        blocks: vec![fenced("json-render", RENAMES)],
+        ..row(4, 8, "")
+    };
+    talk.rows.borrow_mut().push(asking);
+    let (mut cx, _, _) = open_on(talk, |_| {});
+    cx.host().handle::<Ask<programs::Programs>>(|query| {
+        let programs::Query::Program(program) = query else {
+            panic!("unexpected programs query: {query:?}")
+        };
+        let entry = Some(programs::Entry {
+            code: abi::BlobId::Sha256([1; 32]),
+            program,
+            params: Vec::new(),
+        });
+        Ok(programs::Reply::Program { height: 1, entry })
+    });
+    cx.host().handle::<BlobSection>(|_| {
+        let interface = program::schema::interface::<chat::Chat>();
+        Ok(Some(Sectioned {
+            section: Some(borsh::to_vec(&interface).expect("a schema's bytes")),
+        }))
+    });
+    cx.host().handle::<NamedSubmit>(move |_: Call| answer());
+    let _changes = cx.host().stream::<NamedChanges>();
+    clicked(&mut cx, "chat-message-m4-block-0-send");
+    clicked(&mut cx, "chat-message-m4-block-0-approval-approve");
+    assert_eq!(
+        cx.host().requests::<NamedSubmit>().len(),
+        1,
+        "{:?}",
+        cx.texts()
+    );
+    cx
+}
+
+fn kept_on_the_device(cx: &TestAppContext) -> Vec<u8> {
+    let kept: BTreeMap<[u8; 32], u8> = (cx.host().kept(&format!("{SETTLED}/marks")))
+        .expect("the device keeps it from the moment it is approved");
+    kept.into_values().collect()
+}
+
+#[test]
+fn an_op_whose_answer_never_came_is_not_offered_again_there_or_on_the_next_visit() {
+    let cx = a_rename_approved(|| Err(Error::new(refusal::REQUEST_CLOSED, "the host went away")));
+    assert!(cx.has_text("Not confirmed"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Rename"), "{:?}", cx.texts());
+    assert_eq!(kept_on_the_device(&cx), [2]);
+    let talk = Talk::new();
+    let asking = MsgRow {
+        blocks: vec![fenced("json-render", RENAMES)],
+        ..row(4, 8, "")
+    };
+    talk.rows.borrow_mut().push(asking);
+    let (next, _, _) = open_on(talk, |next| next.host().share_store(&cx.host()));
+    assert!(next.has_text("Not confirmed"), "{:?}", next.texts());
+    assert!(!next.has_text("Rename"), "{:?}", next.texts());
+}
+
+#[test]
+fn an_op_in_doubt_ends_as_the_last_block_that_could_carry_it_says() {
+    let frame = [3; 32];
+    for (is_carried, said) in [(true, "Approved"), (false, "Rename")] {
+        let in_doubt = Submitted::InDoubt { frame, until: 9 };
+        let mut cx = a_rename_approved(move || Ok(in_doubt.clone()));
+        assert!(cx.has_text("Sending…"), "{:?}", cx.texts());
+        assert_eq!(kept_on_the_device(&cx), [2], "its view may close first");
+        cx.host().handle::<ChainTx>(move |_| {
+            let ran = Receipt {
+                program: "chat".into(),
+                outcome: Outcome::Applied { output: Vec::new() },
+                nested: Vec::new(),
+                events: Vec::new(),
+            };
+            Ok(is_carried.then(|| Located {
+                tx: Tx {
+                    hash: frame,
+                    receipt: Some(ran.clone()),
+                    ..Tx::default()
+                },
+                ..Located::default()
+            }))
+        });
+        cx.host().stream::<ChainHeads>().send(Head {
+            height: 10,
+            ..Head::default()
+        });
+        cx.run_until_parked();
+        assert!(cx.has_text(said), "{is_carried}: {:?}", cx.texts());
+        assert!(!cx.has_text("Sending…"));
+        assert_eq!(kept_on_the_device(&cx).len(), usize::from(is_carried));
+    }
 }

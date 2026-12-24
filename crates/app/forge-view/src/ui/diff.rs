@@ -499,8 +499,8 @@ pub(crate) fn render(
         });
     let handle = forge.diff_scroll.clone();
     let lines = if reviewable { rows.lines } else { 0 };
-    let walked = forge.diff_cursor.is_some();
-    let (at, cell) = forge.diff_cursor.unwrap_or_default();
+    let walked = forge.on_page.diff_cursor.is_some();
+    let (at, cell) = forge.on_page.diff_cursor.unwrap_or_default();
     let at = at.min(lines.saturating_sub(1));
     let cells = if lines > 0 {
         anchors(&rows.painted(rows.row_of_line(at))).len()
@@ -516,7 +516,7 @@ pub(crate) fn render(
         .active(at, walkable)
         .cells(cell)
         .on_move(cx.processor(move |forge, index: usize, _, cx| {
-            forge.diff_cursor = Some((index, 0));
+            forge.on_page.diff_cursor = Some((index, 0));
             let row = walk.index_of(reveal.row_of_line(index));
             forge
                 .diff_scroll
@@ -524,16 +524,16 @@ pub(crate) fn render(
             cx.notify();
         }))
         .on_move_cell(cx.processor(move |forge, step: design::CellStep, _, cx| {
-            let (line, cell) = forge.diff_cursor.unwrap_or_default();
+            let (line, cell) = forge.on_page.diff_cursor.unwrap_or_default();
             let row = stepped.painted(stepped.row_of_line(line));
             let last = anchors(&row).len().saturating_sub(1);
-            forge.diff_cursor = Some((line, step.land(cell, last)));
+            forge.on_page.diff_cursor = Some((line, step.land(cell, last)));
             cx.notify();
         }))
         .on_press(
             cx.listener(move |forge, press: &design::Press, window, cx| {
                 let row = pressed.painted(pressed.row_of_line(press.index));
-                let kept = forge.diff_cursor.unwrap_or_default().1;
+                let kept = forge.on_page.diff_cursor.unwrap_or_default().1;
                 if let Some(at) = anchors(&row).get(press.cell.unwrap_or(kept)) {
                     forge.open_comment(at.0.clone(), at.1, at.2, window, cx);
                 }

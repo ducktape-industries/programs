@@ -49,7 +49,7 @@ mod widgets;
 
 // The rows a pane `height` tall shows, counted from the row height as `Chat::screenful` does.
 
-fn page<T>(items: Vec<T>) -> ::chat::PageResponse<T> {
+pub(crate) fn page<T>(items: Vec<T>) -> ::chat::PageResponse<T> {
     ::chat::PageResponse {
         height: 1,
         items,
@@ -65,7 +65,7 @@ fn head_of(resource: &conversations::Resource) -> Option<u64> {
     HEADS.with_borrow(|heads| heads.get(&resource.id).copied())
 }
 
-fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
+pub(crate) fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
     HEADS.with_borrow_mut(|heads| match head_seq {
         0 => heads.remove(id),
         _ => heads.insert(id.to_owned(), head_seq),
@@ -324,7 +324,7 @@ fn revoked_user(number: u64, name: &str) -> identity::Account {
     }
 }
 
-fn configure(cx: &mut TestAppContext) {
+pub(crate) fn configure(cx: &mut TestAppContext) {
     quiet_methods(cx);
     cx.host().handle::<view::methods::FrameAnswer>(|_| Ok(()));
     cx.host()
@@ -506,7 +506,7 @@ fn as_chat(room: ChannelInfo) -> chat::Room {
     }
 }
 
-fn chat_reply(query: Asked) -> Answer {
+pub(crate) fn chat_reply(query: Asked) -> Answer {
     match query {
         Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(vec![
             channel("general", "General", 3),
@@ -734,7 +734,7 @@ fn answer_threads(
     });
 }
 
-fn session() -> Session {
+pub(crate) fn session() -> Session {
     Session {
         signer: "0102".into(),
         account: Some(7),
@@ -744,7 +744,7 @@ fn session() -> Session {
     }
 }
 
-fn seat(cx: &mut TestAppContext) {
+pub(crate) fn seat(cx: &mut TestAppContext) {
     cx.host().stream::<HostSession>().send(session());
     cx.host().stream::<HostVisible>().send(true);
     cx.run_until_parked();

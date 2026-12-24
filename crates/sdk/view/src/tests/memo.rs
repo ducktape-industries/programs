@@ -299,9 +299,7 @@ struct Boxed {
 }
 impl Render for Boxed {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .id("boxed")
-            .child(AnyView::from(self.inner.clone()).cached())
+        div().id("boxed").child(self.inner.clone())
     }
 }
 
@@ -335,10 +333,7 @@ impl Render for Pair {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let left = self.left.clone().expect("attached");
         let right = self.right.clone().expect("attached");
-        div()
-            .id("pair")
-            .child(AnyView::from(left).cached())
-            .child(AnyView::from(right).cached())
+        div().id("pair").child(left).child(right)
     }
 }
 
@@ -351,7 +346,7 @@ fn bump(cx: &mut TestAppContext, counter: &Entity<Counter>) {
 }
 
 #[test]
-fn a_cached_view_lowers_again_only_when_it_or_one_inside_it_notified() {
+fn a_child_entity_is_drawn_again_only_when_it_or_one_inside_it_notified() {
     let mut cx = TestAppContext::new();
     let pair = cx.open::<Pair>();
     cx.memo_checks(false);
@@ -366,7 +361,7 @@ fn a_cached_view_lowers_again_only_when_it_or_one_inside_it_notified() {
 }
 
 #[test]
-fn cached_views_pass_the_debug_check() {
+fn kept_child_entities_pass_the_debug_check() {
     let mut cx = TestAppContext::new();
     let pair = cx.open::<Pair>();
     let inner = pair.read(|pair| pair.inner.clone()).unwrap();

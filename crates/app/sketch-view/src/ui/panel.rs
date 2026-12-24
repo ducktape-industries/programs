@@ -59,7 +59,7 @@ impl Sketches {
     pub(super) fn styles(&self, k: &Kit, cx: Cx) -> Div {
         let e = &self.editor;
         let scene = &e.paper.scene;
-        let affects = |test: fn(Kind) -> bool| match e.tool {
+        let affects = |test: fn(Kind) -> bool| match e.hand.tool {
             Tool::Draw(kind) => test(kind),
             _ if e.selected.is_empty() => true,
             _ => e
@@ -181,10 +181,10 @@ impl Sketches {
         let name = match e.panel {
             Panel::Ask => "Ask an agent",
             Panel::Style => "Styles",
-            Panel::History => "Changes",
+            Panel::History(_) => "Changes",
             Panel::More => "More",
             Panel::Objects => "Find an object",
-            Panel::Text | Panel::None => "",
+            Panel::Text(_) | Panel::None => "",
         };
         let close = cx.listener(|v: &mut Self, _: &ClickEvent, w, cx| {
             v.close();
@@ -207,10 +207,10 @@ impl Sketches {
                 &k.t,
                 close,
             ));
-        let body = match e.panel {
+        let body = match &e.panel {
             Panel::Ask => self.question_panel(k, cx),
             Panel::Style => self.styles(k, cx),
-            Panel::History => self.changes(k, cx),
+            Panel::History(history) => self.changes(history, k, cx),
             Panel::More => self.more(k, cx),
             Panel::Objects => {
                 let kit = *k;
@@ -239,7 +239,7 @@ impl Sketches {
                     .h(widths::SIDE)
                     .child(uniform_list("objects", e.paper.scene.order.len(), draw).flex_1())
             }
-            Panel::Text | Panel::None => column(),
+            Panel::Text(_) | Panel::None => column(),
         };
         div()
             .id("properties")
@@ -273,7 +273,6 @@ impl Sketches {
     }
     fn close(&mut self) {
         let e = &mut self.editor;
-        e.editing = None;
         e.question.queued = false;
         e.panel = Panel::None;
     }
@@ -293,21 +292,21 @@ impl Sketches {
             ));
         }
         pane = pane
-            .child(k.button("history", "Changes", true, cx, |v, cx| v.history(true, cx)))
+            .child(k.button("history", "Changes", true, cx, |v, cx| v.history(cx)))
             .child(k.button(
                 "lock",
-                if e.locked {
+                if e.hand.locked {
                     "Release tool after drawing (Q)"
                 } else {
                     "Keep tool selected (Q)"
                 },
                 true,
                 cx,
-                |v, _| v.editor.locked = !v.editor.locked,
+                |v, _| v.editor.hand.locked = !v.editor.hand.locked,
             ))
             .child(k.button(
                 "multi",
-                if e.multi {
+                if e.hand.multi {
                     "Finish selecting"
                 } else {
                     "Select multiple"
@@ -315,7 +314,7 @@ impl Sketches {
                 true,
                 cx,
                 |v, _| {
-                    v.editor.multi = !v.editor.multi;
+                    v.editor.hand.multi = !v.editor.hand.multi;
                     v.editor.select_tool(Tool::Select);
                 },
             ))
@@ -457,17 +456,17 @@ impl Sketches {
             false => body.child(send),
         }
     }
-    fn changes(&self, k: &Kit, cx: Cx) -> Div {
-        let e = &self.editor;
+    fn changes(&self, history: &History, k: &Kit, cx: Cx) -> Div {
+        let changes = &history.changes;
         let mut pane = column();
-        if e.number() > e.through {
+        if self.editor.number() > history.through {
             pane = pane.child(
                 k.button("refresh", "Show newer changes", true, cx, |v, cx| {
-                    v.history(true, cx)
+                    v.history(cx)
                 }),
             );
         }
-        for row in &e.history.items {
+        for row in changes.rows() {
             let n = row.number;
             let label = format!(
                 "#{n} · account {} · {:?} · {} objects",
@@ -479,16 +478,28 @@ impl Sketches {
                 }),
             );
         }
-        if e.through == 0 {
+        if history.through == 0 {
             pane = pane.child("No changes yet");
         }
-        if e.history.next.is_some() {
+        if let Some(refused) = changes.failed().or(changes.refused()) {
+            let again = k.button("retry-changes", "Retry", true, cx, |v, cx| {
+                if let Some(history) = v.editor.panel.history() {
+                    history.changes.reread(cx);
+                }
+            });
+            return pane.child(refused.message.clone()).child(again);
+        }
+        if changes.goes_on() {
             pane = pane.child(k.button(
                 "more-changes",
                 "Older changes",
-                e.history.reading.is_none(),
+                !changes.is_reading_more(),
                 cx,
-                |v, cx| v.history(false, cx),
+                |v, cx| {
+                    if let Some(history) = v.editor.panel.history() {
+                        history.changes.more(cx);
+                    }
+                },
             ));
         }
         pane

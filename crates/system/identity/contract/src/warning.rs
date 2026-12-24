@@ -59,8 +59,10 @@ pub fn warning(op: &Op) -> Description {
         | Op::AddKey { .. }
         | Op::SetName { .. }
         | Op::SetProfile { .. }
+        | Op::SetAvatar { .. }
         | Op::Resume { .. }
         | Op::SetOwnership { .. }
+        | Op::AnswerParty { .. }
         | Op::Migrate { .. }
         | Op::SetManager { .. }
         | Op::SetStatus { .. }

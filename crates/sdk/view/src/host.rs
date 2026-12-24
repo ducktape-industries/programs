@@ -1,5 +1,6 @@
 //! Driver-owned host requests and cancellable streams.
 use crate::asks::{Asks, QUERY};
+use crate::drawing::Drawing;
 use futures::future::Either;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -62,6 +63,30 @@ pub fn unanswered(failed: &Error) -> bool {
         ::error::code::STALE | ::error::code::NOT_YET
     );
     later || unheard(failed)
+}
+
+/// Whether a send that failed so may have left this device: nobody can say it did not.
+pub(crate) fn may_have_left(failed: &Error) -> bool {
+    use methods::refusal;
+    matches!(
+        failed.code.as_str(),
+        refusal::NODE_FAILED | refusal::REQUEST_CLOSED
+    )
+}
+
+/// How an op that was sent ended ([`Host::ended`]): what a view goes by once nothing can change it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// It ran, and this is its output.
+    Applied(Vec<u8>),
+    /// The program refused it.
+    Refused(Error),
+    /// It never left this device.
+    Unsent(Error),
+    /// It left, no block took it, and none can now.
+    Lost,
+    /// Whether it ran cannot be told: sending it again may run it twice.
+    Unknown,
 }
 
 pub(crate) fn unexpected_reply_variant() -> Error {
@@ -146,10 +171,13 @@ struct Registry {
     misread: std::collections::BTreeSet<String>,
     stands_no_question: bool,
     tells_sessions: bool,
+    drawing: Rc<Drawing>,
 }
 
 impl Registry {
+    #[track_caller]
     fn ask(&mut self, kind: &str, payload: &[u8]) -> u64 {
+        self.drawing.refuses(kind);
         let id = self.next_id;
         self.next_id += 1;
         self.outbox.push(Request {
@@ -182,9 +210,13 @@ impl Host {
     pub(crate) fn standing_nothing(&self) -> Host {
         Host(self.0.clone(), None)
     }
+    pub(crate) fn drawing(&self) -> Rc<Drawing> {
+        self.0.borrow().drawing.clone()
+    }
     pub(crate) fn schemas(&self) -> crate::schema::Schemas {
         self.0.borrow().schemas.clone()
     }
+    #[track_caller]
     fn open(&self, kind: &str, payload: &[u8]) -> (u64, Rc<RefCell<Slot>>) {
         let slot = Rc::new(RefCell::new(Slot {
             kind: kind.to_owned(),
@@ -208,6 +240,7 @@ impl Host {
         }
         registry.diagnostics.remove(&id);
     }
+    #[track_caller]
     pub(crate) fn request(&self, kind: &str, payload: &[u8]) -> Response {
         let (id, slot) = self.open(kind, payload);
         Response {
@@ -216,6 +249,7 @@ impl Host {
             host: self.clone(),
         }
     }
+    #[track_caller]
     pub(crate) fn raw_subscribe(&self, kind: &str, payload: &[u8]) -> Subscription {
         let (id, slot) = self.open(kind, payload);
         slot.borrow_mut().stream = true;
@@ -227,6 +261,7 @@ impl Host {
     }
     /// One request, answered once. The method names the kind and both codecs;
     /// there is no other way to ask, so there is no other codec.
+    #[track_caller]
     pub fn ask<D: Method>(
         &self,
         request: D::Request,
@@ -306,6 +341,33 @@ impl Host {
             std::future::ready(read.transpose())
         })
     }
+    /// How an op `program` was sent ended, told once: as the host answered it, and one in doubt as
+    /// the block that carried it says, once one did or none can.
+    pub async fn ended(&self, program: &str, answer: Result<methods::Submitted, Error>) -> Ended {
+        let (frame, until) = match answer {
+            Ok(methods::Submitted::Applied { output, .. }) => return Ended::Applied(output),
+            Ok(methods::Submitted::Refused { refusal, .. }) => return Ended::Refused(refusal),
+            Ok(methods::Submitted::InDoubt { until: 0, .. }) => return Ended::Unknown,
+            Ok(methods::Submitted::InDoubt { frame, until }) => (frame, until),
+            Err(failed) if may_have_left(&failed) => return Ended::Unknown,
+            Err(refusal) => return Ended::Unsent(refusal),
+        };
+        let tx = || methods::TxRef::Hash(frame);
+        let carried = async || {
+            let asked = methods::TxAsk { tx: tx(), most: 0 };
+            self.ask::<methods::ChainTx>(asked).await
+        };
+        let found = match self.landed_by(program, until, carried).await {
+            Ok(Some(found)) => found,
+            Ok(None) => return Ended::Lost,
+            Err(_) => return Ended::Unknown,
+        };
+        match found.tx.receipt.map(|receipt| receipt.outcome) {
+            Some(methods::Outcome::Applied { output }) => Ended::Applied(output),
+            Some(methods::Outcome::Rejected(refusal)) => Ended::Refused(refusal),
+            None => Ended::Unknown,
+        }
+    }
     pub async fn landed<P: methods::Interface, T>(
         &self,
         op: P::Op,
@@ -376,6 +438,7 @@ impl Host {
         }
     }
     /// A request whose answer nobody waits for.
+    #[track_caller]
     pub fn notify<D: Method>(&self, request: D::Request) {
         let payload = D::encode_request(&request);
         let id = self.0.borrow_mut().ask(D::KIND, &payload);
@@ -460,6 +523,7 @@ impl Host {
     pub(crate) fn hosted_level(&self) -> Option<u32> {
         self.0.borrow().hosted.as_ref().map(|hosted| hosted.level)
     }
+    #[track_caller]
     pub fn log(&self, message: impl AsRef<str>) {
         self.notify::<methods::HostLog>(message.as_ref().to_owned());
     }
@@ -648,6 +712,9 @@ impl Host {
         }
     }
 }
+
+#[cfg(test)]
+mod ended_tests;
 
 #[cfg(test)]
 mod ask_tests {

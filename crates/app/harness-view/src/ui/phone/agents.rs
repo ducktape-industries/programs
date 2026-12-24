@@ -1,17 +1,22 @@
 //! The root: the reader's agents, the rest of the network's, then the revoked in a closed fold,
 //! each a row with its state, what it is doing and how much it worked lately; then the create form.
 //! The first team's page.
+use std::rc::Rc;
+
 use view::design::{Ladder, Orientation};
 use view::prelude::*;
-use working_view::Waits;
+use view::{Div, Memo, Stateful};
 
 use super::parts::{badged, glyph, opening_row, scroller, section};
 use crate::lately::Listed;
-use crate::ui::{Groups, REVOKED, fold, groups, opened, state_badge, waiting};
-use crate::words::{Called, agent_sentence_topic, last_moved, network};
-use crate::{Agents, Look, Screen, agent_state};
+use crate::read::{Card, Groups};
+use crate::roll::Roll;
+use crate::ui::{REVOKED, fold, listed_face, opened, state_badge, waiting};
+use crate::words::network;
+use crate::{Agents, Look, Screen};
 
 const PAGE: &str = "agents-page";
+const LISTED: &str = "agents-listed";
 
 pub(super) fn page(
     view: &Agents,
@@ -20,10 +25,7 @@ pub(super) fn page(
     ladder: &Ladder,
 ) -> AnyElement {
     let caption = network(&view.chain).to_owned();
-    let body = match waiting("agents", &view.roster, cx, theme, ladder) {
-        Some(shown) => shown,
-        None => rows(view, cx, theme, ladder),
-    };
+    let body = listed(cx, theme, ladder);
     super::page(PAGE, "Agents", view, cx, theme, ladder)
         .caption(caption)
         .child(
@@ -64,7 +66,7 @@ pub(super) fn stats(
                     div()
                         .px(design::space::BLOCK)
                         .py(design::space::SM)
-                        .child(crate::ui::stats::body(view, cx, theme, ladder)),
+                        .child(crate::ui::stats::body(cx, theme, ladder)),
                 ),
         )
         .into_any_element()
@@ -77,11 +79,7 @@ pub(super) fn work(
     ladder: &Ladder,
 ) -> AnyElement {
     let caption = network(&view.chain).to_owned();
-    let nobody = (view.roster.ready()).filter(|roster| roster.agents.is_empty());
-    let body = match nobody {
-        Some(roster) => crate::ui::team::empty(view, roster, cx, theme, ladder),
-        None => crate::ui::work::page(view, cx, theme, ladder),
-    };
+    let body = crate::ui::work::page(cx, theme, ladder);
     super::page("agents-work-page", "Agents", view, cx, theme, ladder)
         .caption(caption)
         .child(
@@ -92,20 +90,18 @@ pub(super) fn work(
         .into_any_element()
 }
 
-pub(super) fn subject(
-    view: &Agents,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let title = view.subject_title();
-    super::page("agents-subject-page", title, view, cx, theme, ladder)
-        .child(
+pub(super) fn subject(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    const ID: &str = "agents-subject-page";
+    let (theme, ladder) = (*theme, *ladder);
+    let page = cx.part(ID, move |view, _, cx| {
+        let subject = crate::ui::work::subject(cx, &theme, &ladder);
+        super::page(ID, view.subject_title(), view, cx, &theme, &ladder).child(
             scroller("agents-subject")
                 .pt(design::space::MD)
-                .child(crate::ui::work::subject(view, cx, theme, ladder)),
+                .child(subject),
         )
-        .into_any_element()
+    });
+    page.into_any_element()
 }
 
 type HomeTab = (Screen, &'static str, &'static str);
@@ -157,34 +153,49 @@ fn tabs(
     design::strip(bar.build().flex().children(tabs), ladder, theme)
 }
 
-fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let Some(roster) = view.roster.ready() else {
+fn listed(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    cx.part(LISTED, move |view, _, cx| {
+        let roll = view.roll();
+        let body = match waiting("agents", &roll.roster, cx, &theme, &ladder) {
+            Some(shown) => shown,
+            None => rows(view, &roll, cx, &theme, &ladder),
+        };
+        div().id(LISTED).flex().flex_col().child(body)
+    })
+}
+
+fn rows(
+    view: &Agents,
+    roll: &Roll,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let Some(roster) = roll.roster.ready() else {
         return div().into_any_element();
     };
-    if roster.agents.is_empty() {
+    if roster.is_empty() {
         return crate::ui::team::empty(view, roster, cx, theme, ladder);
     }
     let Groups {
         mine,
         others,
         revoked,
-    } = groups(roster, view.me);
+    } = &roster.groups;
+    let laid = |cards: &[Rc<Card>], from: usize, cx: &mut Context<Agents>| -> Vec<Memo> {
+        let cards = cards.iter().zip(from..);
+        let rows =
+            cards.map(|(card, place)| row(view.listed(roll, card, place, cx), cx, theme, ladder));
+        rows.collect()
+    };
     let standing = mine.len() + others.len();
     let mut list = div().flex().flex_col();
     if !mine.is_empty() {
         let count = mine.len();
         list = list
             .child(section("agents-mine", "My agents", count, theme, ladder))
-            .children(mine.iter().enumerate().map(|(place, card)| {
-                row(
-                    view.listed(card, place, ladder.avatar, theme, cx),
-                    (roster.now, view.called()),
-                    &view.waits,
-                    cx,
-                    theme,
-                    ladder,
-                )
-            }));
+            .children(laid(mine, 0, cx));
     }
     if !others.is_empty() {
         let label = match mine.is_empty() {
@@ -193,16 +204,7 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         };
         list = list
             .child(section("agents-others", label, others.len(), theme, ladder))
-            .children(others.iter().zip(mine.len()..).map(|(card, place)| {
-                row(
-                    view.listed(card, place, ladder.avatar, theme, cx),
-                    (roster.now, view.called()),
-                    &view.waits,
-                    cx,
-                    theme,
-                    ladder,
-                )
-            }));
+            .children(laid(others, mine.len(), cx));
     }
     if !revoked.is_empty() {
         let open = opened(view, REVOKED, false);
@@ -219,16 +221,7 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         .px(design::space::BLOCK);
         list = list.child(head);
         if open {
-            list = list.children(revoked.iter().zip(standing..).map(|(card, place)| {
-                row(
-                    view.listed(card, place, ladder.avatar, theme, cx),
-                    (roster.now, view.called()),
-                    &view.waits,
-                    cx,
-                    theme,
-                    ladder,
-                )
-            }));
+            list = list.children(laid(revoked, standing, cx));
         }
     }
     list.children(more(view, cx, theme, ladder))
@@ -243,29 +236,28 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         .into_any_element()
 }
 
-fn row(
-    listed: Listed<'_>,
-    (now, called): (u64, Called),
-    waits: &Waits,
+fn row(listed: Listed, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    cx.memo(listed.row_id(), listed.clone(), move |_, _, cx| {
+        agent_row(&listed, cx, &theme, &ladder)
+    })
+}
+
+fn agent_row(
+    listed: &Listed,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> impl IntoElement + use<> {
-    let Listed { card, face, lately } = listed;
-    let agent = card.setup.agent;
+) -> Stateful<Div> {
+    let agent = listed.agent;
     let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
         view.go(Screen::Agent(agent), cx)
     });
-    let badge = state_badge(
-        format!("agent-{agent}-state"),
-        agent_state(card),
-        theme,
-        ladder,
-    );
+    let badge = state_badge(format!("agent-{agent}-state"), listed.state, theme, ladder);
     let words = badged(
-        design::row_title(card.name.clone(), ladder, theme),
+        design::row_title(listed.name.clone(), ladder, theme),
         Some(badge),
-        Some(agent_sentence_topic(card, called, waits)),
+        Some(listed.said.clone()),
         theme,
         ladder,
     );
@@ -276,13 +268,12 @@ fn row(
         .items_center()
         .gap(design::space::SM)
         .child(words)
-        .children(lately);
-    let moved = last_moved(card).map(|time| design::ago(now, time));
+        .children(listed.lately(theme));
     opening_row(
-        crate::ui::agent_row_id(card),
-        face,
+        listed.row_id(),
+        listed_face(listed, ladder.avatar, theme),
         words,
-        moved,
+        listed.ago.clone(),
         theme,
         ladder,
         open,

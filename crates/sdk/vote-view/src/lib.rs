@@ -48,7 +48,9 @@ pub async fn submitted(
     motion: Motion,
     answer: Result<Submitted, Error>,
 ) -> Result<RoleVote, String> {
-    let Ok(Submitted::Applied { frame, until, .. }) = answer else {
+    let (Ok(Submitted::Applied { frame, until, .. }) | Ok(Submitted::InDoubt { frame, until })) =
+        answer
+    else {
         return Err(design::failure(&answer).unwrap_or_else(|| RoleVote::Unknown.message()));
     };
     let vote = cast(host, valset_contract::PROGRAM, motion, frame, until).await;
@@ -66,16 +68,27 @@ pub async fn bulked(
     answer: Result<Bulked, Error>,
 ) -> Result<(), Undone> {
     let ran = match &answer {
-        Ok(Bulked::Applied { frame, until, .. } | Bulked::Refused { frame, until, .. }) => {
-            Some((*frame, *until))
-        }
+        Ok(
+            Bulked::Applied { frame, until, .. }
+            | Bulked::Refused { frame, until, .. }
+            | Bulked::InDoubt { frame, until },
+        ) => Some((*frame, *until)),
         _ => None,
     };
     let found = match ran {
         Some((frame, until)) => landed(host, first, frame, until).await,
         None => None,
     };
-    let refused = design::failure(&answer.map(Bulked::submitted));
+    let was_in_doubt = matches!(answer, Ok(Bulked::InDoubt { .. }));
+    let refused = match found.as_ref().filter(|_| was_in_doubt) {
+        Some(found) => found
+            .tx
+            .receipt
+            .as_ref()
+            .and_then(refused_with)
+            .map(design::sentence),
+        None => design::failure(&answer.map(Bulked::submitted)),
+    };
     let untaken = match found {
         Some(found) => untaken(host, changes, steps, found).await,
         None => None,

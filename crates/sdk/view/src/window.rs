@@ -101,6 +101,7 @@ impl Window {
     /// target the command names by an element's own id goes out as that
     /// element's whole path, as [`focus`](Self::focus)'s does.
     pub fn dispatch(&mut self, command: wire::WidgetCommand) {
+        self.app.drawing.refuses("a widget command");
         slots::widget(&self.app.slots, command);
     }
     pub fn request_animation_frame(
@@ -136,9 +137,14 @@ pub(crate) fn send_widgets(
     context: &slots::Context,
     root: Option<&wire::Node>,
     behind: Option<&wire::Node>,
+    draws: bool,
 ) {
     let host = slots::host(context);
-    for mut command in slots::take_widgets(context) {
+    let (now, with_the_draw): (Vec<_>, Vec<_>) = slots::take_widgets(context)
+        .into_iter()
+        .partition(|command| draws || asks_for_keys(command));
+    slots::keep_widgets(context, with_the_draw);
+    for mut command in now {
         if let (Some(root), Some(target)) = (root, target_mut(&mut command)) {
             let found =
                 resolve(root, target).or_else(|| behind.and_then(|behind| resolve(behind, target)));
@@ -148,6 +154,14 @@ pub(crate) fn send_widgets(
         }
         host.notify::<crate::methods::HostWidget>(command);
     }
+}
+
+fn asks_for_keys(command: &wire::WidgetCommand) -> bool {
+    use wire::WidgetCommand as C;
+    matches!(
+        command,
+        C::FocusPrevious | C::FocusNext | C::FocusHandle { .. } | C::Focus { .. }
+    )
 }
 
 fn target_mut(command: &mut wire::WidgetCommand) -> Option<&mut wire::WidgetTarget> {
@@ -481,7 +495,7 @@ mod tests {
             host.drain_outbox().is_empty(),
             "nothing goes out before the frame"
         );
-        super::send_widgets(&app.inner.slots, None, None);
+        super::send_widgets(&app.inner.slots, None, None, true);
         let sent: Vec<_> = host
             .drain_outbox()
             .iter()
@@ -507,7 +521,7 @@ mod tests {
         let handle = app.focus_handle();
         let mut window = app.window();
         handle.focus(&mut window, &mut app);
-        super::send_widgets(&app.inner.slots, None, None);
+        super::send_widgets(&app.inner.slots, None, None, true);
         let requests = app.host().drain_outbox();
         let [request] = requests.as_slice() else {
             panic!("one focus command")

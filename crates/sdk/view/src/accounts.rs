@@ -105,7 +105,7 @@ impl Accounts {
     ) -> Accounts {
         let shown = Shown { of, then };
         let mut accounts = Accounts::default();
-        accounts.faces.portraits = Some(cx.new(|_| Portraits::default()));
+        accounts.faces.portraits = Some(cx.new(Portraits::new));
         let wanted = accounts.names().wanted();
         accounts.keeps = V::CAPABILITIES.contains(&Capability::Store);
         let kept = accounts

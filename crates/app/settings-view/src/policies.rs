@@ -1,12 +1,166 @@
-//! What the Policies pane's presses do: its reads (the reader's policies, and the items on one
-//! policy for its Remove and Move sheets), its sheets, and each op it sends the ownership program.
-//! A refusal lands on the sheet it came from.
-use ownership_contract::{Party, Scope, Writers};
+//! What the Policies pane's presses do: the read of the reader's policies, and the sheet open over
+//! them. A sheet holds what it was given to change, never a copy of the policy it changes: what is
+//! drawn is the policy as it stands with those changes, and those alone are sent.
+use ownership_contract::{Contract as Ownership, Op, Party, Policy, Scope, Writers};
+use policy_view::Items;
 use policy_view::item::{Found, find};
+use serde::{Deserialize, Serialize};
+use view::WeakEntity;
+use view::host::Ended;
 use view::prelude::*;
 
-use crate::state::{Choice, Form, PolicyForm, PolicySheet, Problem, Section};
+use crate::state::{Choice, Form, PolicySheet, Problem, Section};
 use crate::{Settings, words};
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct OpenSheet {
+    pub(crate) sheet: PolicySheet,
+    pub(crate) form: Form,
+    named: String,
+    grant: Option<Choice>,
+    #[serde(with = "view::borsh_bytes")]
+    added: Vec<Party>,
+    #[serde(with = "view::borsh_bytes")]
+    removed: Vec<Party>,
+    pub(crate) person: Form,
+    #[serde(skip)]
+    pub(crate) items: Reread<Items>,
+}
+
+impl OpenSheet {
+    fn new(sheet: PolicySheet, named: Option<&str>) -> Self {
+        let name = Form {
+            text: TextField::new(named.unwrap_or_default().to_owned()),
+            ..Form::default()
+        };
+        Self {
+            sheet,
+            named: named.unwrap_or_default().to_owned(),
+            form: name,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn grant(&self, policy: Option<&Policy>) -> Choice {
+        let stands = policy.map(|policy| Choice::granted(&policy.write));
+        self.grant.or(stands).unwrap_or_default()
+    }
+
+    pub(crate) fn listed(&self, policy: Option<&Policy>) -> Vec<Party> {
+        let stand = stand_on(policy);
+        let kept = stand.iter().filter(|party| !self.removed.contains(party));
+        let added = self.added.iter().filter(|party| !stand.contains(party));
+        kept.chain(added).cloned().collect()
+    }
+
+    fn write(&self, policy: Option<&Policy>) -> Writers {
+        match self.grant(policy) {
+            Choice::Anyone => Writers::Anyone,
+            Choice::Manager => Writers::Owner,
+            Choice::Specific => Writers::Listed(self.listed(policy)),
+        }
+    }
+
+    // What Save sends: nothing where nothing was changed, the whole policy only where who may write
+    // was picked anew, and otherwise the name and the people this sheet changed.
+    fn saves(&self, policy: Option<&Policy>) -> Option<Op> {
+        let name = self.form.text.text().trim().to_owned();
+        let write = self.write(policy);
+        let Some(policy) = policy else {
+            return Some(Op::Create { name, write });
+        };
+        let renamed = Some(name).filter(|name| *name != self.named);
+        let grant = self.grant(Some(policy));
+        if grant != Choice::granted(&policy.write) {
+            return Some(Op::Edit {
+                policy: policy.id,
+                name: renamed.unwrap_or_else(|| policy.name.clone()),
+                write,
+            });
+        }
+        let stand = stand_on(Some(policy));
+        let (add, remove) = match grant {
+            Choice::Specific => (
+                without(&self.added, |party| stand.contains(party)),
+                without(&self.removed, |party| !stand.contains(party)),
+            ),
+            Choice::Manager | Choice::Anyone => (Vec::new(), Vec::new()),
+        };
+        let changed = renamed.is_some() || !add.is_empty() || !remove.is_empty();
+        changed.then_some(Op::Amend {
+            policy: policy.id,
+            name: renamed,
+            add,
+            remove,
+        })
+    }
+
+    fn read_items(&mut self, cx: &mut Context<Self>) {
+        let (PolicySheet::Remove(policy) | PolicySheet::Move(policy)) = self.sheet else {
+            return;
+        };
+        cx.reread(
+            self,
+            |open| &mut open.items,
+            |_, reading| policy_view::items(reading.host(), policy),
+            Self::read_items,
+        );
+    }
+
+    fn look_up(&mut self, cx: &mut Context<Self>) {
+        if self.person.busy() {
+            return;
+        }
+        let typed = self.person.text.text().trim().to_string();
+        if typed.is_empty() {
+            self.person.problem = Some(Problem::Empty);
+            return cx.notify();
+        }
+        let looking = cx.land(find(cx.host(), typed), |open, found, cx| {
+            open.person.sending = None;
+            open.person.problem = match found {
+                Ok(Found::Party(party, _)) => {
+                    open.add(party);
+                    None
+                }
+                Ok(Found::Nobody) => Some(Problem::NoSuchAccount),
+                Ok(Found::Several) => Some(Problem::SeveralAccounts),
+                Err(refusal) => Some(Problem::Refused(design::sentence(&refusal))),
+            };
+            cx.notify();
+        });
+        self.person.sends(looking);
+        cx.notify();
+    }
+
+    fn add(&mut self, party: Party) {
+        self.removed.retain(|removed| *removed != party);
+        if !self.added.contains(&party) {
+            self.added.push(party);
+        }
+        self.person.text.reset("");
+    }
+
+    fn remove(&mut self, party: &Party) {
+        self.added.retain(|added| added != party);
+        if !self.removed.contains(party) {
+            self.removed.push(party.clone());
+        }
+    }
+}
+
+fn stand_on(policy: Option<&Policy>) -> &[Party] {
+    match policy.map(|policy| &policy.write) {
+        Some(Writers::Listed(parties)) => parties,
+        Some(Writers::Anyone | Writers::Owner) | None => &[],
+    }
+}
+
+fn without(parties: &[Party], known: impl Fn(&Party) -> bool) -> Vec<Party> {
+    let left = parties.iter().filter(|party| !known(party));
+    left.cloned().collect()
+}
 
 impl Settings {
     fn owner(&self) -> Option<Party> {
@@ -28,70 +182,46 @@ impl Settings {
 
     pub(crate) fn policies_reseated(&mut self, cx: &mut Context<Self>) {
         self.holdings = Reread::default();
-        self.policy_sheet = None;
         if self.section == Section::Policies {
             self.refresh_policies(cx);
         }
+        if let Some(open) = &self.policy {
+            open.update(cx, OpenSheet::read_items);
+        }
+    }
+
+    // The sheet while its pane is shown. One left with its write out waits there for the answer.
+    pub(crate) fn policy_sheet(&self) -> Option<&Entity<OpenSheet>> {
+        (self.policy.as_ref()).filter(|_| self.section == Section::Policies)
+    }
+
+    fn policy_is_saving(&self) -> bool {
+        (self.policy.as_ref()).is_some_and(|open| open.read(|open| open.form.busy()))
     }
 
     pub(crate) fn open_policy_sheet(&mut self, sheet: PolicySheet, cx: &mut Context<Self>) {
-        if !self.policy_write.busy {
-            self.policy_write = Form::default();
+        if self.policy_is_saving() {
+            return;
         }
-        match &sheet {
-            PolicySheet::Edit(id) => self.policy_form = self.form_for(*id),
-            PolicySheet::Remove(id) | PolicySheet::Move(id) => {
-                self.policy_items = Reread::default();
-                self.read_policy_items(*id, cx);
+        let policy = match &sheet {
+            PolicySheet::Edit(Some(id)) => {
+                (self.holdings.ready()).and_then(|held| held.policy(*id))
             }
-            PolicySheet::Actions(_) | PolicySheet::Default(_) => {}
-        }
-        self.policy_sheet = Some(sheet);
+            _ => None,
+        };
+        let open = OpenSheet::new(sheet, policy.map(|policy| policy.name.as_str()));
+        let open = cx.new(|_| open);
+        open.update(cx, OpenSheet::read_items);
+        self.policy = Some(open);
         cx.notify();
     }
 
-    fn read_policy_items(&mut self, policy: u64, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.policy_items,
-            |_, reading| policy_view::items(reading.host(), policy),
-            move |view, cx| view.read_policy_items(policy, cx),
-        );
-    }
-
-    fn form_for(&self, id: Option<u64>) -> PolicyForm {
-        let Some(holdings) = self.holdings.ready() else {
-            return PolicyForm::default();
-        };
-        let Some(policy) = id.and_then(|id| holdings.policy(id)) else {
-            return PolicyForm::default();
-        };
-        let (grant, listed) = match &policy.write {
-            Writers::Anyone => (Choice::Anyone, Vec::new()),
-            Writers::Owner => (Choice::Manager, Vec::new()),
-            Writers::Listed(parties) => (Choice::Specific, parties.clone()),
-        };
-        PolicyForm {
-            name: Form {
-                text: TextField::new(policy.name.clone()),
-                ..Form::default()
-            },
-            grant,
-            listed,
-            person: Form::default(),
-        }
-    }
-
+    // A write under way holds its sheet, so its refusal has somewhere to be read.
     pub(crate) fn close_policy_sheet(&mut self, cx: &mut Context<Self>) {
-        self.policy_sheet = None;
-        if !self.policy_form.name.busy && !self.policy_form.person.busy {
-            self.policy_form = PolicyForm::default();
+        if !self.policy_is_saving() {
+            self.policy = None;
+            cx.notify();
         }
-        if !self.policy_write.busy {
-            self.policy_write = Form::default();
-        }
-        self.policy_items = Reread::default();
-        cx.notify();
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
@@ -101,90 +231,68 @@ impl Settings {
         if self.key_sheet.is_some() {
             return self.close_key_sheet(cx);
         }
-        match self.policy_sheet {
-            Some(_) => self.close_policy_sheet(cx),
-            None => self.close_sheet(cx),
+        match self.policy_sheet().is_some() {
+            true => self.close_policy_sheet(cx),
+            false => self.close_sheet(cx),
+        }
+    }
+
+    fn on_policy_sheet(
+        &self,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut OpenSheet, &mut Context<OpenSheet>),
+    ) {
+        if let Some(open) = &self.policy {
+            open.update(cx, |open, cx| {
+                change(open, cx);
+                cx.notify();
+            });
         }
     }
 
     pub(crate) fn pick_grant(&mut self, grant: Choice, cx: &mut Context<Self>) {
-        self.policy_form.grant = grant;
-        cx.notify();
+        self.on_policy_sheet(cx, |open, _| open.grant = Some(grant));
     }
 
     pub(crate) fn add_policy_person(&mut self, cx: &mut Context<Self>) {
-        let person = &mut self.policy_form.person;
-        if person.busy {
-            return;
-        }
-        let typed = person.text.text().trim().to_string();
-        if typed.is_empty() {
-            person.problem = Some(Problem::Empty);
-            cx.notify();
-            return;
-        }
-        person.busy = true;
-        person.problem = None;
-        cx.notify();
-        cx.land(find(cx.host(), typed), move |view, found, cx| {
-            let form = &mut view.policy_form;
-            form.person.busy = false;
-            form.person.problem = match found {
-                Ok(Found::Party(party, _)) => {
-                    form.listed(party);
-                    None
-                }
-                Ok(Found::Nobody) => Some(Problem::NoSuchAccount),
-                Ok(Found::Several) => Some(Problem::SeveralAccounts),
-                Err(refusal) => Some(Problem::Refused(
-                    design::failure(&Err(refusal)).expect("an error is never a landed write"),
-                )),
-            };
-            cx.notify();
-        })
-        .detach();
+        self.on_policy_sheet(cx, OpenSheet::look_up);
     }
 
     pub(crate) fn remove_policy_person(&mut self, party: &Party, cx: &mut Context<Self>) {
-        self.policy_form.listed.retain(|listed| listed != party);
-        cx.notify();
+        self.on_policy_sheet(cx, |open, _| open.remove(party));
     }
 
     pub(crate) fn save_policy(&mut self, cx: &mut Context<Self>) {
-        let Some(PolicySheet::Edit(editing)) = self.policy_sheet.clone() else {
+        let Some(open) = self.policy.clone() else {
             return;
         };
-        let form = &mut self.policy_form;
-        let name = form.name.text.text().trim().to_string();
-        if name.is_empty() {
-            form.name.problem = Some(Problem::Empty);
-            cx.notify();
+        let (editing, is_named) = open.read(|open| {
+            let editing = match open.sheet {
+                PolicySheet::Edit(editing) => editing,
+                _ => None,
+            };
+            (editing, !open.form.text.text().trim().is_empty())
+        });
+        if !is_named {
+            return self.on_policy_sheet(cx, |open, _| open.form.problem = Some(Problem::Empty));
+        }
+        let holdings = self.holdings.ready();
+        let policy = editing.and_then(|id| holdings.and_then(|held| held.policy(id)));
+        if editing.is_some() && policy.is_none() {
             return;
         }
-        let write = match form.grant {
-            Choice::Anyone => Writers::Anyone,
-            Choice::Manager => Writers::Owner,
-            Choice::Specific => Writers::Listed(form.listed.clone()),
-        };
-        let op = match editing {
-            Some(policy) => ownership_contract::Op::Edit {
-                policy,
-                name,
-                write,
-            },
-            None => ownership_contract::Op::Create { name, write },
-        };
-        self.land_policy_op(op, |view| &mut view.policy_form.name, cx);
+        match open.read(|open| open.saves(policy)) {
+            Some(op) => self.send_policy(op, cx),
+            None => self.close_policy_sheet(cx),
+        }
     }
 
     pub(crate) fn retire_policy(&mut self, policy: u64, cx: &mut Context<Self>) {
-        let op = ownership_contract::Op::Retire { policy };
-        self.land_policy_op(op, |view| &mut view.policy_write, cx);
+        self.send_policy(Op::Retire { policy }, cx);
     }
 
     pub(crate) fn switch_policy(&mut self, from: u64, to: u64, cx: &mut Context<Self>) {
-        let op = ownership_contract::Op::Switch { from, to };
-        self.land_policy_op(op, |view| &mut view.policy_write, cx);
+        self.send_policy(Op::Switch { from, to }, cx);
     }
 
     pub(crate) fn set_default(
@@ -201,47 +309,49 @@ impl Settings {
             self.close_policy_sheet(cx);
             return;
         }
-        let op = ownership_contract::Op::SetDefault { scope, policy };
-        self.land_policy_op(op, |view| &mut view.policy_write, cx);
+        self.send_policy(Op::SetDefault { scope, policy }, cx);
     }
 
-    fn land_policy_op(
+    fn send_policy(&mut self, op: Op, cx: &mut Context<Self>) {
+        let Some(open) = self.policy.clone().filter(|_| !self.policy_is_saving()) else {
+            return;
+        };
+        let host = cx.host();
+        let sent = async move {
+            let answer = host.ask::<Submit<Ownership>>(op).await;
+            host.ended(ownership_contract::PROGRAM, answer).await
+        };
+        let sheet = open.downgrade();
+        let sending = cx.hear(sent, move |view: &mut Self, ended, cx| {
+            view.policy_sent(&sheet, &ended, cx);
+        });
+        open.update(cx, |open, cx| {
+            open.form.sends(sending);
+            cx.notify();
+        });
+    }
+
+    fn policy_sent(
         &mut self,
-        op: ownership_contract::Op,
-        form: fn(&mut Settings) -> &mut Form,
+        sheet: &WeakEntity<OpenSheet>,
+        ended: &Ended,
         cx: &mut Context<Self>,
     ) {
-        let pending = form(self);
-        if pending.busy {
+        let Some(open) = sheet
+            .upgrade()
+            .filter(|open| self.policy.as_ref() == Some(open))
+        else {
             return;
-        }
-        pending.busy = true;
-        pending.problem = None;
-        cx.notify();
-        let from = self.policy_sheet.clone();
-        let ask = cx.host().ask::<Submit<ownership_contract::Contract>>(op);
-        cx.land(ask, move |view, result, cx| {
-            let problem = design::failure(&result);
-            let landed = problem.is_none();
-            let sent = form(view);
-            sent.busy = false;
-            sent.problem = problem.map(Problem::Refused);
-            if landed && view.policy_sheet == from {
-                view.close_policy_sheet(cx);
-            }
-            view.refresh_policies(cx);
+        };
+        let Some(said) = design::ended(ended) else {
+            self.policy = None;
+            return cx.notify();
+        };
+        open.update(cx, |open, cx| {
+            open.form.sending = None;
+            open.form.problem = Some(Problem::Refused(said));
             cx.notify();
-        })
-        .detach();
-    }
-}
-
-impl PolicyForm {
-    fn listed(&mut self, party: Party) {
-        if !self.listed.contains(&party) {
-            self.listed.push(party);
-        }
-        self.person.text.reset("");
+        });
     }
 }
 

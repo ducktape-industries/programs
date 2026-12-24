@@ -32,33 +32,43 @@ impl Draft {
             None => "prompt/new".to_owned(),
         }
     }
+
+    pub(crate) fn prompt_sent(&self) -> (String, String) {
+        (self.prompt_name(), self.system.text())
+    }
 }
 
 impl Agents {
-    pub(crate) fn settle_prompts(&mut self, cx: &mut Context<Self>) {
-        self.note_prompt();
-        Records::settle(self, cx);
-    }
-
-    fn note_prompt(&mut self) {
+    /// Notes what is written before `Records` looks, as each update the view notified of ends.
+    pub(crate) fn note_prompt(&mut self, cx: &mut Context<Self>) {
         if self.screen != Screen::Create {
             return;
         }
         let name = self.draft.prompt_name();
         let text = self.draft.system.text();
-        let is_ours = self.draft.system.is_typed() | self.prompts.unsent.contains_key(&name);
+        let noted = self.prompts.unsent.get(&name);
+        let is_ours = self.draft.system.is_typed() | noted.is_some();
         let is_as_it_stands = text.trim() == self.draft.prompt.trim();
-        if !is_ours | is_as_it_stands | text.trim().is_empty() {
-            self.prompts.unsent.remove(&name);
+        let is_unsent = is_ours && !is_as_it_stands && !text.trim().is_empty();
+        let text = is_unsent.then_some(text);
+        if noted.map(|prompt| &prompt.text) == text.as_ref() {
             return;
         }
-        let began = &self.draft.prompt;
-        let unsent = self.prompts.unsent.entry(name);
-        let unsent = unsent.or_insert_with(|| Prompt {
-            began: began.clone(),
-            text: String::new(),
-        });
-        unsent.text = text;
+        match text {
+            Some(text) => {
+                let began = &self.draft.prompt;
+                let unsent = self.prompts.unsent.entry(name);
+                let unsent = unsent.or_insert_with(|| Prompt {
+                    began: began.clone(),
+                    text: String::new(),
+                });
+                unsent.text = text;
+            }
+            None => {
+                self.prompts.unsent.remove(&name);
+            }
+        }
+        cx.notify();
     }
 
     pub(crate) fn show_unsent_prompt(&mut self) {
@@ -73,6 +83,14 @@ impl Agents {
 
     pub(crate) fn end_prompt(&mut self) {
         self.prompts.unsent.remove(&self.draft.prompt_name());
+    }
+
+    /// A prompt that was sent waits no more, unless another form went on from it since.
+    pub(crate) fn end_prompt_sent(&mut self, (name, text): &(String, String)) {
+        let is_as_sent = |unsent: &Prompt| unsent.text == *text;
+        if self.prompts.unsent.get(name).is_some_and(is_as_sent) {
+            self.prompts.unsent.remove(name);
+        }
     }
 
     pub(crate) fn cancel_draft(&mut self, cx: &mut Context<Self>) {

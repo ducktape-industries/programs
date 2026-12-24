@@ -4,21 +4,21 @@
 use view::accounts::{Names, Principal};
 use view::design::{Ladder, Nav, Page, space};
 use view::faces::Wearer;
-use view::methods::ClipboardWrite;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::alike::Group;
+use crate::card::Card;
 use crate::describe::{Asks, Said};
-use crate::read::Reply;
+use crate::read::{Reply, Shown};
 use crate::send::Stands;
-use crate::{Requests, Screen, Shown, gather, lists, signature, words};
+use crate::{Requests, Screen, gather, lists, signature, words};
 
 const LIST: f32 = 400.;
 const PANE_KEEPS: f32 = 440.;
 
 pub(crate) fn screen(
-    view: &mut Requests,
+    view: &Requests,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
@@ -66,7 +66,7 @@ fn pane(
 ) -> Page {
     match view.screen {
         Screen::Picked(_) => {
-            let nav = match (docked, view.gathers()) {
+            let nav = match (docked, view.answering.gathers()) {
                 (true, false) => Nav::Child,
                 _ => back(cx),
             };
@@ -84,10 +84,10 @@ fn pane(
                 true => Nav::Child,
                 false => back(cx),
             };
-            match (&view.batch, view.ticked.is_empty()) {
-                (Some(batch), _) => gather::batch(view, batch, nav, ladder, theme, cx),
-                (None, false) => gather::chosen(view, nav, ladder, theme, cx),
-                (None, true) => nothing_picked(view, nav, ladder, theme),
+            match view.answering.batch() {
+                Some(batch) => gather::batch(view, batch, nav, ladder, theme, cx),
+                None if view.answering.gathers() => gather::chosen(view, nav, ladder, theme, cx),
+                None => nothing_picked(view, nav, ladder, theme),
             }
         }
     }
@@ -123,9 +123,8 @@ fn back(cx: &Context<Requests>) -> Nav {
 
 fn nothing_picked(view: &Requests, nav: Nav, ladder: &Ladder, theme: &Theme) -> Page {
     let page = design::page("approval-page", words::REQUEST, nav, ladder, theme);
-    let waits = view
-        .waits()
-        .is_some_and(|waiting| !waiting.asked.is_empty());
+    let lists = view.lists.as_ref();
+    let waits = lists.is_some_and(|lists| !lists.get().numbers().is_empty());
     page.when(waits, |page| {
         page.child(design::empty_state(
             "approval-none-picked",
@@ -148,7 +147,10 @@ pub(crate) fn showing(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> AnyElement {
-    match &*view.request {
+    let Some(card) = view.card.as_ref().map(Entity::get) else {
+        return design::waiting("approvals-reading", words::READING, theme).into_any_element();
+    };
+    match &*card.read {
         Loadable::Idle | Loadable::Loading(_) => {
             design::waiting("approvals-reading", words::READING, theme).into_any_element()
         }
@@ -168,21 +170,22 @@ pub(crate) fn showing(
         )
         .into_any_element(),
         Loadable::Ready(Some(shown)) | Loadable::Reloading(Some(shown), _) => match view.titled {
-            true => under_its_title(view, shown, ladder, theme, cx),
-            false => card(view, shown, ladder, theme, cx),
+            true => under_its_title(view, &card, shown, ladder, theme, cx),
+            false => alone(view, &card, shown, ladder, theme, cx),
         },
     }
 }
 
 fn under_its_title(
     view: &Requests,
+    card: &Card,
     shown: &Shown,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> AnyElement {
     let names = view.names();
-    let wearer = view.accounts.faces().of(shown.asked.asker, cx);
+    let wearer = view.accounts.faces().of(shown.asked.asker);
     let asks = &*shown.asked.asks;
     let whole = asks.is_told_whole_in_a_card(names);
     let signed = shown.signed(view.reader).filter(|_| whole);
@@ -192,7 +195,7 @@ fn under_its_title(
     let (told, verbs) = match asks {
         Asks::One(said) if whole => (
             one_op(names, said, None, ladder, theme),
-            answer(view, shown, ladder, theme, cx),
+            answer(view, card, shown, ladder, theme, cx),
         ),
         _ => (
             summed(names, asks, ladder, theme),
@@ -264,8 +267,9 @@ fn together(count: usize, ladder: &Ladder) -> Stateful<Div> {
         .child(div().min_w_0().child(words::together(count)))
 }
 
-fn card(
+fn alone(
     view: &Requests,
+    card: &Card,
     shown: &Shown,
     ladder: &Ladder,
     theme: &Theme,
@@ -287,7 +291,7 @@ fn card(
         )
         .text_type(ladder.caption)
     });
-    let wearer = view.accounts.faces().of(shown.asked.asker, cx);
+    let wearer = view.accounts.faces().of(shown.asked.asker);
     let standing = div()
         .flex()
         .flex_wrap()
@@ -318,7 +322,7 @@ fn card(
                 .child(why)
                 .child(standing),
         )
-        .child(copy_link(view, ladder, theme, cx));
+        .child(copy_link(card, ladder, theme, cx));
     let asks = match &*shown.asked.asks {
         Asks::One(said) => boxed("approval-op", theme)
             .child(one_op(names, said, None, ladder, theme))
@@ -339,27 +343,20 @@ fn card(
             stopped(view, shown, ladder, theme).map(|said| said.px(space::BLOCK).pb(space::BLOCK)),
         )
         .children(
-            answer(view, shown, ladder, theme, cx)
+            answer(view, card, shown, ladder, theme, cx)
                 .map(|answer| div().px(space::BLOCK).pb(space::BLOCK).child(answer)),
         )
         .into_any_element()
 }
 
 fn copy_link(
-    view: &Requests,
+    card: &Card,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> impl IntoElement + use<> {
-    let link = view.link();
-    let copy = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
-        if let Some(link) = link.clone() {
-            cx.host().notify::<ClipboardWrite>(link);
-            view.copied = view.screen.request();
-            cx.notify();
-        }
-    });
-    let copied = view.copied.is_some() && view.copied == view.screen.request();
+    let copy = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.copy_link(cx));
+    let copied = card.is_copied;
     design::icon_button(
         "approval-copy",
         design::done_icon("link", copied, ladder.icon, theme),
@@ -390,6 +387,7 @@ fn answered_beside(names: &Names, shown: &Shown, told: impl Fn(&Reply) -> bool) 
 
 fn answer(
     view: &Requests,
+    card: &Card,
     shown: &Shown,
     ladder: &Ladder,
     theme: &Theme,
@@ -398,7 +396,7 @@ fn answer(
     let names = view.names();
     let verbs = verbs(view, shown, ladder, theme, cx);
     let signed = shown.signed(view.reader);
-    let moved = view.signed.row(shown.asked.n, signed.is_some(), cx);
+    let moved = card.signed.row((), signed.is_some(), cx);
     let is_new = moved.is_some_and(|moved| !moved.from);
     let held = match (verbs, signed) {
         (Some(verbs), _) => verbs.into_any_element(),
@@ -635,7 +633,7 @@ fn stopped(
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
     let names = view.names();
-    let stop = view.stopped.get(&shown.asked.n)?;
+    let stop = view.answering.stop_of(shown.asked.n)?;
     let why = words::stopped(names, stop, &shown.asked.asks);
     Some(refusal("approval-stopped", why, ladder, theme))
 }
@@ -663,8 +661,9 @@ fn verbs(
     if shown.actions.is_empty() {
         return None;
     }
-    let acting = view.acting();
-    let stands = view.stopped.get(&shown.asked.n).map(|stop| stop.stands);
+    let acting = view.answering.acting_on(shown.asked.n);
+    let stands = view.answering.stop_of(shown.asked.n);
+    let stands = stands.map(|stop| stop.stands);
     let offered = shown.actions.iter().enumerate().filter(|(_, action)| {
         let ran = stands == Some(Stands::Unrecorded);
         !ran || action.label == approvals_contract::APPROVE

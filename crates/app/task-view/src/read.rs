@@ -1,10 +1,13 @@
 //! What the view reads: a page of one status's tasks, each with who takes part, or of those waiting
 //! on an account, a waiting one with its wait; how many tasks each status holds; and of an opened
-//! task its links and their kinds, participants, steps newest first, row, stages and brief.
+//! task its links and their kinds, participants, sessions, steps newest first, row, stages and brief.
 use std::collections::HashMap;
 
+use harness_contract::BoundConversation;
 use view::prelude::*;
+use view::renamed::Names;
 
+use crate::words::on_this_chain;
 use crate::{Head, PAGE, Row, Said, StageRow, Wait, Word};
 use ::task_contract::{PageRequest, Status, Step, TaskRow};
 
@@ -161,22 +164,65 @@ pub(crate) async fn links_page(
     Ok((found.items, found.next))
 }
 
-pub(crate) async fn linked_conversations(host: Host, task: u32) -> Result<Vec<u64>, Error> {
+pub(crate) async fn here_page(
+    host: Host,
+    task: u32,
+    cursor: Option<Vec<u8>>,
+) -> Result<Page<BoundConversation>, Error> {
+    let here = conversations_contract::Address::in_thread(::task_contract::resource(task), None);
+    let found = host
+        .query(harness_contract::ask::BoundHere {
+            at: here,
+            page: after(cursor),
+        })
+        .await?;
+    Ok((found.items, found.next))
+}
+
+pub(crate) async fn linked_page(
+    host: Host,
+    chain: String,
+    task: u32,
+    cursor: Option<Vec<u8>>,
+) -> Result<Page<BoundConversation>, Error> {
+    let conversations = linked_conversations(&host, &chain, task).await?;
+    if conversations.is_empty() {
+        return Ok((Vec::new(), None));
+    }
+    let found = host
+        .query(harness_contract::ask::StandingOf {
+            conversations,
+            page: after(cursor),
+        })
+        .await?;
+    Ok((found.items, found.next))
+}
+
+async fn linked_conversations(host: &Host, chain: &str, task: u32) -> Result<Vec<u64>, Error> {
     let links = host
         .query_all(|cursor| ::task_contract::ask::KindedLinks {
             task,
             page: after(cursor),
         })
         .await?;
-    Ok((links.into_iter())
-        .filter_map(|(link, _)| conversation_linked(&link))
-        .collect())
+    let mut names = Names::default();
+    let mut linked = Vec::new();
+    for (link, _) in links {
+        let Some((program, conversation)) = conversation_linked(&link, chain) else {
+            continue;
+        };
+        let names_harness = names.same(host, &program, harness_contract::PROGRAM);
+        if names_harness.await? {
+            linked.push(conversation);
+        }
+    }
+    Ok(linked)
 }
 
-fn conversation_linked(link: &str) -> Option<u64> {
-    let link = ducklink::Link::parse(link).ok()?;
-    (link.program == harness_contract::PROGRAM).then_some(())?;
-    harness_contract::conversation_of(&link.tail).map(|(_, conversation)| conversation)
+fn conversation_linked(link: &str, chain: &str) -> Option<(String, u64)> {
+    let link = on_this_chain(link, chain)?;
+    let (_, conversation) = harness_contract::conversation_of(&link.tail)?;
+    Some((link.program, conversation))
 }
 
 pub(crate) async fn people_page(
@@ -208,10 +254,7 @@ pub(crate) async fn steps_page(
     Ok((steps, found.next))
 }
 
-pub(crate) async fn read_head(host: Host, opened: Option<u32>) -> Result<Option<Head>, Error> {
-    let Some(task) = opened else {
-        return Ok(None);
-    };
+pub(crate) async fn read_head(host: Host, task: u32) -> Result<Option<Head>, Error> {
     let Some(row) = host.query(::task_contract::ask::Task { task }).await? else {
         return Ok(None);
     };
@@ -250,10 +293,7 @@ impl From<::task_contract::StageMark> for StageRow {
     }
 }
 
-pub(crate) async fn read_brief(host: Host, opened: Option<u32>) -> Result<Option<Said>, Error> {
-    let Some(task) = opened else {
-        return Ok(None);
-    };
+pub(crate) async fn read_brief(host: Host, task: u32) -> Result<Option<Said>, Error> {
     let brief = host.query(::task_contract::ask::Brief { task }).await?;
     Ok(brief.map(|brief| Said {
         what: brief.text,

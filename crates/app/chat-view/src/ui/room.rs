@@ -258,7 +258,7 @@ fn header(
     let peer = chat.dm_peer();
     let mut title = div().flex().items_center().gap(design::space::SM);
     if direct {
-        let face = design::face(chat.dm_peer_face(cx), design::size::AVATAR_LG, theme);
+        let face = design::face(chat.dm_peer_face(), design::size::AVATAR_LG, theme);
         title = title.child(face.id("chat-room-avatar"));
     }
     title = title.child(

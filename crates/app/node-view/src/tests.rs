@@ -1,6 +1,7 @@
 //! Nodes as a view: what it asks the host, and what the list and the picked pane draw from the
 //! answers. The row words themselves are `tests/rows.rs`.
 use super::*;
+use std::collections::BTreeSet;
 use valset::Valset;
 use view::methods::{
     ChainHeads, ChainNetwork, ChainStatus, ChainStorage, ChainTraffic, Head, NetworkStatus,
@@ -10,6 +11,7 @@ use view::testing::{StreamSender, TestAppContext};
 
 mod health;
 mod network;
+mod parts;
 mod phone;
 mod processing;
 mod pulse;
@@ -256,6 +258,29 @@ fn shows(cx: &TestAppContext, text: &str) -> bool {
 fn click(cx: &mut TestAppContext, id: &str) {
     cx.simulate_click(id);
     cx.run_until_parked();
+}
+
+fn point_at(cx: &mut TestAppContext, nodes: &Entity<Nodes>, height: Option<u64>) {
+    cx.update(nodes, |view, _, cx| {
+        tell(&view.history, cx, |history, cx| {
+            history.point_at(height, cx)
+        })
+    });
+    cx.run_until_parked();
+}
+
+fn drawn_until_parked(cx: &mut TestAppContext) -> BTreeSet<String> {
+    cx.memo_checks(false);
+    let mut drawn = BTreeSet::new();
+    loop {
+        let tick = cx.tick(Vec::new());
+        if tick.rendered {
+            drawn.extend(cx.memos_lowered());
+        }
+        if !tick.busy && tick.requests == 0 {
+            return drawn;
+        }
+    }
 }
 
 #[test]

@@ -19,7 +19,7 @@ pub(crate) fn body(
 ) -> Vec<AnyElement> {
     let pane = Pane::Thread(root);
     if chat.inline_post().is_some() {
-        return vec![timeline::list(chat, pane, cx, theme, ladder)];
+        return vec![timeline::list(pane, cx, theme, ladder)];
     }
     let target = Target::Post {
         channel: room.id.clone(),
@@ -35,7 +35,7 @@ pub(crate) fn body(
         ladder,
     );
     let foot = crate::ui::foot::foot(chat, root, cx, theme, ladder);
-    let list = timeline::list(chat, pane, cx, theme, ladder);
+    let list = timeline::list(pane, cx, theme, ladder);
     [list]
         .into_iter()
         .chain(foot)

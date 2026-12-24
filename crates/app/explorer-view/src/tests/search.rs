@@ -257,7 +257,7 @@ fn the_field_arrows_walk_the_suggestions_and_enter_opens_the_row_they_are_on() {
     cx.simulate_command_keys(false);
     cx.run_until_parked();
     let top = |_: &TestAppContext| explorer.read(|view| view.pages.top().clone());
-    let row = |_: &TestAppContext| explorer.read(|view| view.cursor);
+    let row = |_: &TestAppContext| explorer.read(|view| view.here.cursor);
     let claimed = |cx: &TestAppContext| match cx.node("explorer-search") {
         view::wire::Node::Field { claims, .. } => claims.len(),
         _ => panic!("the search is a field"),
@@ -331,6 +331,31 @@ fn a_link_opens_the_page_it_names() {
 }
 
 #[test]
+fn a_link_opens_the_page_of_a_program_named_with_its_owner() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx, Rc::new(RefCell::new(12)));
+    let owned = "ducktape-industries/chat";
+    programs_with(&cx, vec![entry(owned, 0xab)], Vec::new(), Vec::new());
+    let routes = cx.host().stream::<HostRoute>();
+    let explorer = cx.open::<Explorer>();
+    cx.run_until_parked();
+    routes.send(format!("program/{owned}"));
+    cx.run_until_parked();
+    assert!(
+        cx.find("explorer-program").is_some() && cx.has_text("reads and writes the clipboard"),
+        "{:?}",
+        cx.texts()
+    );
+    routes.send(format!("txs/{owned}"));
+    cx.run_until_parked();
+    assert_eq!(
+        explorer.read(|view| view.pages.top().clone()),
+        Route::Transactions(Some(owned.into()))
+    );
+    assert!(cx.find("explorer-note").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_page_copies_its_link_once_the_session_names_a_chain() {
     let mut cx = TestAppContext::new();
     node(&mut cx, Rc::new(RefCell::new(12)));
@@ -369,6 +394,7 @@ fn every_route_reads_back_from_its_path() {
         Route::Block(6230),
         Route::Transactions(None),
         Route::Transactions(Some("chat".into())),
+        Route::Transactions(Some("ducktape-industries/chat".into())),
         Route::Tx {
             height: 11,
             position: 0,
@@ -381,6 +407,7 @@ fn every_route_reads_back_from_its_path() {
         Route::Account(3),
         Route::Programs,
         Route::Program("chat".into()),
+        Route::Program("ducktape-industries/chat".into()),
     ] {
         assert_eq!(
             Route::from_path(&route.path()),

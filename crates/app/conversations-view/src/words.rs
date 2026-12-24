@@ -75,16 +75,20 @@ pub(crate) fn approved_vote(result: &str, frame: &str) -> String {
     format!("{APPROVED}{result} (frame {frame})")
 }
 
-pub(crate) fn approved_applied(frame: &str) -> String {
-    format!("{APPROVED}applied (frame {frame})")
+fn carried_in(frame: Option<&str>) -> String {
+    frame.map_or_else(String::new, |frame| format!(" (frame {frame})"))
+}
+
+pub(crate) fn approved_applied(frame: Option<&str>) -> String {
+    format!("{APPROVED}applied{}", carried_in(frame))
 }
 
 pub(crate) fn approved_refused(why: &str) -> String {
     format!("{APPROVED}refused: {why}")
 }
 
-pub(crate) fn approved_in_doubt(frame: &str) -> String {
-    format!("{APPROVED}sent, no answer yet (frame {frame})")
+pub(crate) fn approved_in_doubt(frame: Option<&str>) -> String {
+    format!("{APPROVED}sent, no answer yet{}", carried_in(frame))
 }
 
 pub(crate) fn is_outcome(line: &str) -> bool {

@@ -1,14 +1,15 @@
 //! The agent's tabs and its dashboard: a range, its figures, four charts over the range and ranked
-//! tables whose rows open the calls behind them, and those calls a page at a time.
-use super::{DAY, Dashboard, Filter, HOUR, Interval, Ranked, Span, Tab, Table};
-use crate::read::{Detail, Roster};
+//! tables whose rows open the calls behind them, and those calls a page at a time. Each table is
+//! drawn apart, since the conversations' names move while no figure does.
+use super::{DAY, Dashboard, Filter, HOUR, Interval, Ranked, Span, State, Tab, Table};
+use crate::read::Detail;
 use crate::ui::{caption, panel, waiting};
 use crate::words::{Called, conversation_label};
 use crate::{Agents, Screen};
 use harness_contract::{UsageCause, UsageFacet, UsageKind, UsageRecord, UsageStat, UsageStatRow};
 use view::design::{Ladder, Orientation, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Rems, Stateful};
+use view::{Div, FontWeight, Memo, Rems, Stateful};
 
 const CELL: f32 = 84.;
 const NAME_AT_LEAST: f32 = 180.;
@@ -17,7 +18,7 @@ const COLUMN_GAP: f32 = 2.;
 const WIDEST_TABLE_CELLS: f32 = 9.;
 
 fn compact(view: &Agents, ladder: &Ladder, cx: &App) -> bool {
-    let gap = f32::from(space::MD.to_pixels(px(view.rem)));
+    let gap = f32::from(space::MD.to_pixels(cx.rem_size()));
     let widest = NAME_AT_LEAST + (CELL + gap) * WIDEST_TABLE_CELLS;
     ladder.touch || !crate::ui::side_fits(view, px(widest), cx)
 }
@@ -105,8 +106,10 @@ pub(crate) fn tabs(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
-    let picked = view.usage.tab;
-    let calls = view.usage.count.ready().copied();
+    let (picked, calls) = {
+        let usage = view.usage();
+        (usage.tab, usage.count.ready().copied())
+    };
     let shown = view.look.tabs();
     let at = shown.iter().position(|tab| *tab == picked);
     let bar = design::composite("agent-tabs", Role::TabList, "Agent")
@@ -141,12 +144,11 @@ pub(crate) fn tabs(
 }
 
 fn range_bar(
-    view: &Agents,
+    state: &State,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
-    let state = &view.usage;
     let picked = Span::ALL.iter().position(|span| *span == state.span);
     let pick = cx.listener(|view: &mut Agents, span: &Span, _, cx| view.usage_span(*span, cx));
     let choices = Span::ALL.map(|span| {
@@ -798,7 +800,7 @@ fn cause_words(cause: UsageCause) -> &'static str {
     }
 }
 
-fn label_of(facet: &UsageFacet, detail: &Detail, called: Called) -> String {
+fn label_of(facet: &UsageFacet, detail: Option<&Detail>, called: Called) -> String {
     match facet {
         UsageFacet::Whole => "Every call".into(),
         UsageFacet::Model { model, summary } => match summary {
@@ -817,8 +819,8 @@ fn label_of(facet: &UsageFacet, detail: &Detail, called: Called) -> String {
             .collect::<Vec<_>>()
             .join(" · "),
         UsageFacet::Conversation { conversation } => detail
-            .threads
-            .iter()
+            .into_iter()
+            .flat_map(|detail| &detail.threads)
             .find(|(row, _)| row.id == *conversation)
             .map_or_else(
                 || format!("Conversation {conversation}"),
@@ -973,27 +975,61 @@ fn header(table: Table) -> (&'static str, Vec<Cell>) {
     }
 }
 
+fn key(table: Table) -> String {
+    header(table).0.to_lowercase().replace(' ', "-")
+}
+
+fn table(agent: u64, table: Table, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    let id = SharedString::from(format!("usage-{}", key(table)));
+    cx.part(id.clone(), move |view, _, cx| {
+        let usage = view.usage();
+        let data = usage.dashboard(agent);
+        let ranked = data.map(|data| {
+            let none = Ranked::default();
+            let ranked = data.table(table).unwrap_or(&none);
+            rows_ranked(
+                view,
+                table,
+                ranked,
+                data.interval,
+                usage.now,
+                cx,
+                &theme,
+                &ladder,
+            )
+        });
+        div()
+            .id(id)
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .children(ranked.into_iter().flatten())
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
-fn table(
+fn rows_ranked(
     view: &Agents,
     table: Table,
     ranked: &Ranked,
-    data: &Dashboard,
-    detail: &Detail,
-    roster: &Roster,
+    interval: Interval,
+    now: u64,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
+) -> Vec<AnyElement> {
     let (title, head) = header(table);
-    let key = title.to_lowercase().replace(' ', "-");
+    let key = key(table);
     let most = ranked
         .rows
         .iter()
         .map(|row| row.stat.tool_runs + row.stat.tool_refused)
         .max()
         .unwrap_or(0);
-    let (now, called) = (roster.now, view.called());
+    let called = view.called();
+    let detail = (table == Table::Conversations).then(|| view.detail());
+    let detail = detail.as_ref().and_then(|detail| detail.data.ready());
     let compact = compact(view, ladder, cx);
     let rows: Vec<_> = ranked
         .rows
@@ -1003,7 +1039,7 @@ fn table(
             let label = label_of(&row.facet, detail, called);
             let filter = Filter {
                 facet: Some(row.facet.clone()),
-                interval: data.interval,
+                interval,
                 label: label.clone(),
             };
             let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
@@ -1041,63 +1077,66 @@ fn table(
         )
         .kind(design::Kind::Quiet)
     });
-    div()
-        .id(SharedString::from(format!("usage-{key}")))
-        .flex()
-        .flex_col()
-        .min_w_0()
-        .child(design::section_head(
-            SharedString::from(format!("usage-{key}-head")),
-            title,
-            ladder,
-            theme,
-        ))
-        .child(cells(
-            SharedString::from(format!("usage-{key}-columns")),
-            head,
-            true,
-            compact,
-            theme,
-            ladder,
-        ))
-        .children(rows)
-        .children(empty)
-        .children(more)
-        .into_any_element()
+    let title = design::section_head(
+        SharedString::from(format!("usage-{key}-head")),
+        title,
+        ladder,
+        theme,
+    );
+    let columns = cells(
+        SharedString::from(format!("usage-{key}-columns")),
+        head,
+        true,
+        compact,
+        theme,
+        ladder,
+    );
+    let mut drawn = vec![title.into_any_element(), columns.into_any_element()];
+    drawn.extend(rows.into_iter().map(IntoElement::into_any_element));
+    drawn.extend(empty.map(IntoElement::into_any_element));
+    drawn.extend(more.map(IntoElement::into_any_element));
+    drawn
 }
 
+const METRICS: &str = "usage-metrics";
+
 pub(crate) fn metrics(
-    view: &Agents,
     agent: u64,
-    detail: &Detail,
-    roster: &Roster,
-    cx: &mut Context<Agents>,
+    cx: &Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let state = &view.usage;
+    let (theme, ladder) = (*theme, *ladder);
+    let metrics = cx.part(METRICS, move |view, _, cx| {
+        dashboard(view, agent, cx, &theme, &ladder)
+    });
+    metrics.into_any_element()
+}
+
+fn dashboard(
+    view: &Agents,
+    agent: u64,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let usage = view.usage();
+    let state = &*usage;
     let body = div()
-        .id("usage-metrics")
+        .id(METRICS)
         .flex()
         .flex_col()
         .gap(space::XL)
-        .child(range_bar(view, cx, theme, ladder));
+        .child(range_bar(state, cx, theme, ladder));
     if let Some(status) = waiting("usage", &state.data, cx, theme, ladder) {
-        return body.child(status).into_any_element();
+        return body.child(status);
     }
-    let data = state
-        .data
-        .ready()
-        .filter(|data| data.agent == agent)
-        .filter(|data| Some(data.interval) == state.interval);
-    let Some(data) = data else {
-        return body
-            .child(design::spinner_after(
-                caption("Reading the selected range", theme).id("range-reading"),
-                "Reading the selected range",
-                theme,
-            ))
-            .into_any_element();
+    let Some(data) = state.dashboard(agent) else {
+        return body.child(design::spinner_after(
+            caption("Reading the selected range", theme).id("range-reading"),
+            "Reading the selected range",
+            theme,
+        ));
     };
     let mut notes = Vec::new();
     if !data.complete {
@@ -1121,19 +1160,12 @@ pub(crate) fn metrics(
     })
     .map(|(id, plot)| chart(id, plot, step, cx, theme, ladder).into_any_element())
     .collect();
-    let mut tables = Vec::new();
-    for each in Table::ALL {
-        let ranked = data.table(each).cloned().unwrap_or_default();
-        tables.push(table(
-            view, each, &ranked, data, detail, roster, cx, theme, ladder,
-        ));
-    }
-    let [models, tools, egress, reasons, conversations]: [AnyElement; 5] = match tables.try_into() {
-        Ok(tables) => tables,
-        Err(_) => return body.into_any_element(),
-    };
+    let ranked = |of: Table| table(agent, of, cx, theme, ladder).into_any_element();
+    let halves = vec![ranked(Table::Egress), ranked(Table::Reasons)];
+    let (models, tools) = (ranked(Table::Models), ranked(Table::Tools));
+    let conversations = ranked(Table::Conversations);
     let per_row = if ladder.touch { 1 } else { 2 };
-    let figure_gap = f32::from(space::LG.to_pixels(px(view.rem)));
+    let figure_gap = f32::from(space::LG.to_pixels(cx.rem_size()));
     let figures_per_row = if ladder.touch {
         2
     } else if crate::ui::side_fits(view, px((CELL + figure_gap) * 8.), cx) {
@@ -1141,7 +1173,7 @@ pub(crate) fn metrics(
     } else {
         4
     };
-    let halves = rows_of(vec![egress, reasons], per_row, space::XL);
+    let halves = rows_of(halves, per_row, space::XL);
     body.children(notes)
         .child(figures(data, state.span, figures_per_row, theme, ladder))
         .child(rows_of(charts, per_row, space::LG))
@@ -1149,7 +1181,6 @@ pub(crate) fn metrics(
         .child(tools)
         .child(halves)
         .child(conversations)
-        .into_any_element()
 }
 
 fn kind_words(record: &UsageRecord) -> (String, String, bool) {
@@ -1202,7 +1233,7 @@ fn kind_words(record: &UsageRecord) -> (String, String, bool) {
 }
 
 fn call_row(
-    view: &Agents,
+    open: bool,
     id: ElementId,
     record: &UsageRecord,
     cx: &mut Context<Agents>,
@@ -1210,14 +1241,9 @@ fn call_row(
     ladder: &Ladder,
 ) -> AnyElement {
     let event = record.event;
-    let open = view.usage.open.contains(&event);
     let (kind, figure, bad) = kind_words(record);
-    let toggle = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-        if !view.usage.open.remove(&event) {
-            view.usage.open.insert(event);
-        }
-        cx.notify();
-    });
+    let toggle =
+        cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.usage_fold(event, cx));
     let line = div()
         .id(id)
         .flex()
@@ -1299,14 +1325,28 @@ fn call_row(
         .into_any_element()
 }
 
+const CALLS: &str = "usage-calls";
+
 pub(crate) fn calls(
-    view: &Agents,
+    agent: u64,
+    cx: &Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let (theme, ladder) = (*theme, *ladder);
+    let calls = cx.part(CALLS, move |view, _, cx| {
+        behind(&view.usage(), agent, cx, &theme, &ladder)
+    });
+    calls.into_any_element()
+}
+
+fn behind(
+    state: &State,
     agent: u64,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
-    let state = &view.usage;
+) -> Stateful<Div> {
     let shown = state.filter.as_ref().map_or_else(
         || "Every call in the range, newest first".to_owned(),
         |filter| filter.label.clone(),
@@ -1321,7 +1361,7 @@ pub(crate) fn calls(
         )
         .kind(design::Kind::Quiet)
     });
-    let body = panel("usage-calls", theme.background, theme).child(
+    let body = panel(CALLS, theme.background, theme).child(
         div()
             .flex()
             .flex_wrap()
@@ -1336,8 +1376,8 @@ pub(crate) fn calls(
             ))
             .children(clear),
     );
-    if let Some(status) = waiting("usage-calls", &state.calls, cx, theme, ladder) {
-        return body.child(status).into_any_element();
+    if let Some(status) = waiting(CALLS, &state.calls, cx, theme, ladder) {
+        return body.child(status);
     }
     let filter = state.filter.as_ref();
     let range = filter.map(|filter| filter.interval).or(state.interval);
@@ -1347,18 +1387,19 @@ pub(crate) fn calls(
         .filter(|calls| calls.of.agent == agent)
         .filter(|calls| Some(calls.of.interval) == range);
     let Some(calls) = calls else {
-        return body
-            .child(design::spinner_after(
-                caption("Reading the calls", theme).id("calls-reading"),
-                "Reading the calls",
-                theme,
-            ))
-            .into_any_element();
+        return body.child(design::spinner_after(
+            caption("Reading the calls", theme).id("calls-reading"),
+            "Reading the calls",
+            theme,
+        ));
     };
     let rows: Vec<_> = view::keyed(calls.shown(filter), |record| {
         format!("usage-call-{}", record.event)
     })
-    .map(|(id, record)| call_row(view, id, record, cx, theme, ladder))
+    .map(|(id, record)| {
+        let open = state.open.contains(&record.event);
+        call_row(open, id, record, cx, theme, ladder)
+    })
     .collect();
     let none = match (rows.is_empty(), calls.next.is_some()) {
         (true, true) => Some("None among these calls; older ones may hold some."),
@@ -1388,5 +1429,4 @@ pub(crate) fn calls(
     body.children(rows)
         .children(none.map(|none| caption(none, theme)))
         .child(div().flex().gap(space::SM).children(newest).children(older))
-        .into_any_element()
 }

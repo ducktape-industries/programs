@@ -5822,6 +5822,7 @@ dependencies = [
 name = "json-render"
 version = "0.1.0"
 dependencies = [
+ "borsh",
  "identity-contract",
  "json-render-spec",
  "regex",
@@ -10185,6 +10186,7 @@ dependencies = [
  "conversations",
  "conversations-contract",
  "ducklink",
+ "error",
  "forge",
  "forge-contract",
  "futures",

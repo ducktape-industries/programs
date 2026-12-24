@@ -246,7 +246,7 @@ fn drawn(chat: &Chat, cx: &mut Context<Chat>) -> Drawn {
     let mut dms = Vec::new();
     for (index, dm) in room_list.dms.iter().enumerate() {
         let peer = dm.peer.clone();
-        let face = chat.faces().by(&peer, cx);
+        let face = chat.faces().by(&peer);
         dms.push(DrawnDm {
             room: drawn_room(chat, dm.info, open, &came),
             name: names.member(&peer),
@@ -349,7 +349,7 @@ fn rooms_list(
             chat.unread_count(info),
             super::room_menu::waits(chat, room),
         );
-        let face = chat.faces().by(&peer, cx);
+        let face = chat.faces().by(&peer);
         let key = crate::names::peer_key(&peer);
         let deps = (
             info.clone(),

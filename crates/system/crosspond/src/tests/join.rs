@@ -234,6 +234,44 @@ fn a_role_the_door_names_is_open_to_a_joined_link_as_to_a_ported_one() {
 }
 
 #[test]
+fn every_link_is_listed_with_the_roles_it_takes_by_a_port_or_by_the_door() {
+    let chain = chain();
+    door(&chain, Some(&[PORT, BOARD]));
+    join(&chain, &built(Vec::new())).unwrap();
+    let joined = LINK;
+    let ported = open(&chain, &[1]);
+    let closed: LinkId = abi::decode(&vote(&chain, &opening(&[1], None)).unwrap()).unwrap();
+    open_port(&chain, PORT, vec![joined, ported]);
+    vote(&chain, &Op::Close { link: closed }).unwrap();
+    let page = |after: Option<LinkId>| {
+        let asked = Query::Links {
+            after,
+            limit: Some(2),
+        };
+        ask(&chain, &asked, |reply| match reply {
+            Reply::Links { links, next } => Some((links, next)),
+            _ => None,
+        })
+    };
+    let listed = |link: LinkId, roles: &[&str]| {
+        let row = link_of(&chain, link).expect("the link has a row");
+        Listed {
+            link,
+            network: row.network,
+            name: row.name,
+            closed: row.closed,
+            refused: row.refused,
+            roles: roles.iter().map(|role| (*role).to_owned()).collect(),
+        }
+    };
+    let first = vec![listed(joined, &[BOARD, PORT]), listed(ported, &[PORT])];
+    assert!(first.iter().all(|link| link.refused.is_some()));
+    assert_eq!(page(None), (first, Some(ported)));
+    assert_eq!(page(Some(ported)), (vec![listed(closed, &[])], None));
+    assert!(link_of(&chain, closed).is_some_and(|row| row.closed));
+}
+
+#[test]
 fn a_joined_networks_packet_for_a_role_outside_the_door_is_refused_in_its_receipt() {
     let chain = chain();
     door(&chain, Some(&["forge"]));

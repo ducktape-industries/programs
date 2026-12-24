@@ -1,6 +1,7 @@
 //! The Transactions tab and one transaction.
 use super::*;
 use crate::decode::{amount, bytes_preview, clip, preview};
+use crate::tx::OpenTx;
 use view::design::Ladder;
 
 // The window's transactions, newest first, or those sent to `program`, followed at the head as
@@ -70,9 +71,10 @@ pub(super) fn tx(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let Some(tx) = view.tx_at(height, position) else {
-        return match &view.located {
-            Loadable::Ready(None) | Loadable::Reloading(None, _) => empty_state(
+    let page = view.tx_page(TxPlace { height, position }).map(Entity::get);
+    let Some((page, tx)) = page.as_deref().and_then(|page| Some((page, page.tx()?))) else {
+        return match page.as_ref().map(|page| &page.read) {
+            Some(Loadable::Ready(None) | Loadable::Reloading(None, _)) => empty_state(
                 "explorer-no-tx",
                 "search-x",
                 words::NO_TRANSACTION,
@@ -81,17 +83,19 @@ pub(super) fn tx(
                 theme,
             )
             .into_any_element(),
-            Loadable::Failed(refusal) => failed(&design::sentence(refusal), cx, theme, ladder),
-            Loadable::Idle
-            | Loadable::Loading(_)
-            | Loadable::Ready(Some(_))
-            | Loadable::Reloading(Some(_), _) => {
-                waiting("explorer-tx-loading", words::READING_TX, theme)
+            Some(Loadable::Failed(refusal)) => {
+                failed(&design::sentence(refusal), cx, theme, ladder)
             }
+            None
+            | Some(
+                Loadable::Idle
+                | Loadable::Loading(_)
+                | Loadable::Ready(Some(_))
+                | Loadable::Reloading(Some(_), _),
+            ) => waiting("explorer-tx-loading", words::READING_TX, theme),
         };
     };
-    view.open(tx, cx);
-    let now = view.chain.now();
+    let now = view.now();
     let code = view
         .runs(&tx.target)
         .map(|entry| short(entry.code.digest()));
@@ -133,7 +137,7 @@ pub(super) fn tx(
                     }),
                 )
                 .child(field("Hash", mono(abi::hex(&tx.hash)), theme))
-                .child(field("From", from(view, tx, cx, theme), theme))
+                .child(field("From", from(view, page, tx, cx, theme), theme))
                 .child(field("Program", program, theme))
                 .child(field(
                     "Anchor",
@@ -256,12 +260,12 @@ fn nested(
     }
 }
 
-fn from(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Div {
+fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, theme: &Theme) -> Div {
     let Some(number) = view.holder(&tx.signer) else {
         return div().child(mono(abi::hex(&tx.signer)));
     };
-    let face = design::face(view.signer(&tx.signer, cx), design::size::AVATAR, theme);
-    let key = words::key_line(number, view.whole(number), &tx.signer);
+    let face = design::face(view.signer(&tx.signer), design::size::AVATAR, theme);
+    let key = words::key_line(number, page.signer(), &tx.signer);
     div()
         .flex()
         .items_center()
@@ -362,7 +366,7 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Th
 }
 
 fn account(view: &Explorer, number: u64, at: &str, cx: Cx, theme: &Theme) -> AnyElement {
-    let wearer = view.accounts.faces().of(number, cx);
+    let wearer = view.accounts.faces().of(number);
     let face = design::face(wearer, design::size::AVATAR_SM, theme);
     let shown = view.name_of(number);
     div()

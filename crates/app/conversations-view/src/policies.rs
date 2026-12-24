@@ -2,17 +2,13 @@
 //! `policy_view::item`): read while its menu or its sheet asks it, and what the reader may do by it.
 //! A message with no record keeps the rule it had before policies: its author edits it.
 use ownership_contract::Party;
-use policy_view::{Editing, Item, Sheet, item};
+use policy_view::Item;
 use view::design::Ladder;
 use view::prelude::*;
 
 use crate::{Conversation, Pane};
 
 const MESSAGE: &str = "chat-message-policy";
-
-pub(crate) fn message_policy(chat: &mut Conversation) -> &mut Editing<Conversation> {
-    &mut chat.message_policy
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Offered {
@@ -28,7 +24,8 @@ impl Conversation {
     }
 
     pub(crate) fn message_item(&self, pane: Pane, seq: u64) -> Option<Item> {
-        let row = self.shown(pane).find(|row| row.seq == seq)?;
+        let shown = self.shown(pane);
+        let row = shown.row(seq)?;
         Some(Item {
             program: conversations_contract::PROGRAM.to_owned(),
             key: conversations_contract::owned_key(&row.message_id),
@@ -40,8 +37,8 @@ impl Conversation {
         let reader = self.reader();
         let menu = self.menu.as_ref().map(|menu| (menu.pane, menu.seq));
         match menu.and_then(|(pane, seq)| self.message_item(pane, seq)) {
-            Some(message) => item::hold(self, message_policy, message, reader, cx),
-            None if self.message_policy.sheet.is_none() => item::let_go(self, message_policy),
+            Some(message) => self.message_policy.hold(message, reader, cx),
+            None if !self.message_policy.sheet_is_open() => self.message_policy.let_go(cx),
             None => {}
         }
     }
@@ -54,7 +51,7 @@ impl Conversation {
     }
 
     pub(crate) fn offered(&self, pane: Pane, seq: u64) -> Offered {
-        let standing = self.shown(pane).any(|row| row.seq == seq && !row.deleted);
+        let standing = (self.shown(pane).row(seq)).is_some_and(|row| !row.deleted);
         let writes = standing && self.may_write();
         let threads = self
             .room
@@ -74,24 +71,12 @@ impl Conversation {
         };
         let reader = self.reader();
         self.menu = None;
-        item::hold(self, message_policy, message, reader, cx);
-        item::open_sheet(self, message_policy, Sheet::About, cx);
+        self.message_policy.hold(message, reader, cx);
+        self.message_policy.open_sheet(cx);
     }
 }
 
-pub(crate) fn sheet(
-    chat: &Conversation,
-    cx: &mut Context<Conversation>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<AnyElement> {
-    item::sheet(
-        &chat.message_policy,
-        MESSAGE,
-        &chat.session.chain_id,
-        message_policy,
-        cx,
-        ladder,
-        theme,
-    )
+pub(crate) fn sheet(chat: &Conversation, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
+    let chain = &chat.session.chain_id;
+    chat.message_policy.sheet(MESSAGE, chain, ladder, theme)
 }

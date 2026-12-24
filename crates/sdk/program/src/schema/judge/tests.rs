@@ -31,7 +31,7 @@ fn live_code_without_an_interface_is_named_as_what_stops_the_judgment() {
 mod was {
     #[derive(borsh::BorshSchema)]
     pub enum Asked {
-        One(Kind),
+        One(u32),
     }
 
     #[derive(borsh::BorshSchema)]

@@ -362,11 +362,10 @@ pub(super) fn block(
             })
         )
     });
+    let rem = cx.rem_size();
     let look = Look {
         key,
-        lead: forge
-            .layout
-            .pixels(GUTTER + if marked { MARKER } else { design::space::SM }),
+        lead: (GUTTER + if marked { MARKER } else { design::space::SM }).to_pixels(rem),
         window: cx.measure(|size| size.width),
         wrapped,
         ladder: *ladder,
@@ -374,11 +373,9 @@ pub(super) fn block(
     };
     let width = match wrapped {
         true => look.window,
-        false => look.window.max(
-            look.lead
-                + widest(&rows, ladder, forge.layout.rem)
-                + forge.layout.pixels(design::space::BLOCK),
-        ),
+        false => look
+            .window
+            .max(look.lead + widest(&rows, ladder, rem) + design::space::BLOCK.to_pixels(rem)),
     };
     let rows = Rc::new(rows);
     let paint = cx.processor(
@@ -399,7 +396,7 @@ pub(super) fn block(
         .into_any_element()
 }
 
-fn widest(rows: &[Item], ladder: &Ladder, rem: f32) -> Pixels {
+fn widest(rows: &[Item], ladder: &Ladder, rem: Pixels) -> Pixels {
     let most = rows
         .iter()
         .filter_map(|row| match row {
@@ -409,7 +406,7 @@ fn widest(rows: &[Item], ladder: &Ladder, rem: f32) -> Pixels {
         })
         .max()
         .unwrap_or(0);
-    ladder.code.size.to_pixels(px(rem)) * (most as f32 * ADVANCE)
+    ladder.code.size.to_pixels(rem) * (most as f32 * ADVANCE)
 }
 
 fn draw(
@@ -456,7 +453,7 @@ fn line_row(
     let handle = line.code.as_ref().and_then(|(source, at)| {
         forge
             .code_sources
-            .source(&source.key, &source.language, || source.text.clone(), cx)
+            .source(&source.key, &source.language, || source.text.clone())
             .map(|handle| (handle, *at))
     });
     let text = view::StyledText::new(line.text.clone());

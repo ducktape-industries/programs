@@ -2312,6 +2312,29 @@
       }
     ],
     [
+      "MergeStanding",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "way",
+                "MergeWay"
+              ],
+              [
+                "review_required",
+                "bool"
+              ],
+              [
+                "left",
+                "Option<MergeLeft>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MergeTested",
       {
         "enum": {
@@ -2375,6 +2398,121 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "MergeWay",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Merge",
+              "MergeWay__Merge"
+            ],
+            [
+              1,
+              "SquashMerge",
+              "MergeWay__SquashMerge"
+            ],
+            [
+              2,
+              "MergeAsk",
+              "MergeWay__MergeAsk"
+            ],
+            [
+              3,
+              "Waiting",
+              "MergeWay__Waiting"
+            ],
+            [
+              4,
+              "Blocked",
+              "MergeWay__Blocked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MergeWay__Blocked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MergeWay__Merge",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "expected_into",
+                "String"
+              ],
+              [
+                "expected_from",
+                "String"
+              ],
+              [
+                "result",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MergeWay__MergeAsk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "expected_from",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MergeWay__SquashMerge",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "expected_into",
+                "String"
+              ],
+              [
+                "expected_from",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MergeWay__Waiting",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -4649,6 +4787,19 @@
       }
     ],
     [
+      "Open<MergeStanding>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<MergeTested>",
       {
         "sequence": {
@@ -6546,6 +6697,11 @@
               69,
               "MergeTested",
               "Query__MergeTested"
+            ],
+            [
+              70,
+              "MergeStanding",
+              "Query__MergeStanding"
             ]
           ]
         }
@@ -7189,6 +7345,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MergeStanding",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
               ]
             ]
           }
@@ -8243,6 +8418,11 @@
               66,
               "MergeTested",
               "Reply__MergeTested"
+            ],
+            [
+              67,
+              "MergeStanding",
+              "Reply__MergeStanding"
             ]
           ]
         }
@@ -8817,6 +8997,18 @@
                 "page",
                 "PageResponse<MergeWaiting>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MergeStanding",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<MergeStanding>"
             ]
           }
         }

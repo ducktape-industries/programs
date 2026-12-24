@@ -82,9 +82,21 @@ impl Chain {
         chain
     }
 
-    fn answers(&self, host: &view::testing::FakeHost) {
+    pub(super) fn answers(&self, host: &view::testing::FakeHost) {
         let asked = self.clone();
         host.handle::<view::methods::Query<pages::Pages>>(move |query| asked.answer(query));
+    }
+
+    fn is_unreadable(&self, host: &view::testing::FakeHost, why: &'static str) {
+        let asked = self.clone();
+        host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
+            Query::Since { page, .. } => {
+                let seq = asked.0.borrow()[&page].feed.len() as u64;
+                Ok(Reply::Since(Since::Behind { seq }))
+            }
+            Query::Page { .. } => Err(view::host::Error::new("unavailable", why)),
+            query => asked.answer(query),
+        });
     }
 
     fn tells_no_edits(&self, host: &view::testing::FakeHost, why: &'static str) {
@@ -771,4 +783,25 @@ fn a_feed_that_does_not_answer_is_said_and_saving_again_reads_it_again() {
     assert_eq!(chain.title(PLANS), "Plans for June");
     assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 2);
     assert!(cx.has_text(words::SAVED));
+}
+
+#[test]
+fn a_page_that_could_not_be_read_again_is_read_at_its_next_change() {
+    let (mut cx, _, chain) = at_plans();
+    let host = cx.host();
+    let (node, heads) = (host.stand::<pages::Pages>(), host.stream::<ChainHeads>());
+    types(&mut cx, "Plans");
+    leaves_in_doubt(&mut cx);
+    chain.is_unreadable(&host, "the page could not be read");
+    chain.edits(16, vec![put_in_front_of_the_title("Team ")]);
+    heads.send(block(UNTIL + 1));
+    cx.run_until_parked();
+    let said = cx.texts();
+    let why = said.iter().any(|text| text.contains("could not be read"));
+    assert!(why, "{said:?}");
+    chain.forgets(&host);
+    chain.edits(16, vec![put_in_front_of_the_title("Our ")]);
+    node.moved();
+    cx.run_until_parked();
+    assert!(cx.has_text(words::MAY_HAVE_LANDED), "{:?}", cx.texts());
 }

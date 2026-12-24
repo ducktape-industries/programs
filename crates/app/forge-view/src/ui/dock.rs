@@ -34,11 +34,11 @@ pub(crate) fn sidebar(
     if forge.change().is_none() {
         return column.child(waiting(words::READING_CHANGE, theme));
     }
-    let who = crate::policies::change_row(forge, cx, ladder, theme)
+    let who = crate::policies::change_row(forge, ladder, theme)
         .map(|row| row.border_b_1().border_color(theme.border));
     column
         .children(who)
-        .child(reviews(forge, cx, theme, ladder))
+        .child(reviews(forge, theme, ladder))
         .child(merge_status(forge, theme))
         .child(comments(forge, cx, theme))
 }
@@ -79,18 +79,12 @@ fn section(key: &str, title: &str, note: Option<String>, theme: &Theme) -> State
 }
 
 /// Each reviewer's latest verdict, then who was asked and has not
-/// answered. Approvals are advisory: the merge is a compare-and-set on
-/// both heads.
-fn reviews(
-    forge: &Forge,
-    cx: &mut Context<Forge>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Stateful<Div> {
+/// answered, beside whether a merge needs an approval here.
+fn reviews(forge: &Forge, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let mut section = section(
         "forge-reviews",
         "Reviews",
-        Some(words::ADVISORY.into()),
+        forge.reviews_weigh().map(str::to_owned),
         theme,
     );
     let Some(Standings {
@@ -112,7 +106,7 @@ fn reviews(
         };
         section = section.child(person(
             forge.principal_name(who),
-            forge.faces().by(who, cx),
+            forge.faces().by(who),
             badge(
                 id(format!("forge-reviewer-verdict-{index}")),
                 label,
@@ -126,7 +120,7 @@ fn reviews(
     for (index, who) in waiting.into_iter().enumerate() {
         section = section.child(person(
             forge.principal_name(who),
-            forge.faces().by(who, cx),
+            forge.faces().by(who),
             badge(
                 id(format!("forge-reviewer-asked-{index}")),
                 words::ASKED,

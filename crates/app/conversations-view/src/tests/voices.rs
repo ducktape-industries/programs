@@ -253,8 +253,8 @@ fn a_recording_is_as_long_as_the_app_says_however_seldom_it_tells() {
     cx.simulate_click(&format!("{}/keep", draft()));
     hands_over(&mut cx, 1, 4_000);
     view.read(|chat| {
-        let voice = chat.drafts[&draft()].attachments[0].voice.as_ref();
-        let levels = &voice.expect("a voice").levels;
+        let voice = &chat.drafts.get(&draft()).unwrap().attachments[0].voice;
+        let levels = &voice.as_ref().expect("a voice").levels;
         assert_eq!(levels[3..], vec![255; levels.len() - 3], "{levels:?}");
     });
 }
@@ -350,7 +350,7 @@ fn a_discarded_recording_leaves_nothing() {
     records(&mut cx, 1, 8);
     cx.simulate_click(&format!("{}/unsay", draft()));
     assert!(cx.find("chat-voice-1").is_none());
-    view.read(|chat| assert!(chat.drafts[&draft()].attachments.is_empty()));
+    view.read(|chat| assert!(chat.drafts.get(&draft()).unwrap().attachments.is_empty()));
 }
 
 #[test]
@@ -369,6 +369,16 @@ fn a_voice_taken_out_of_its_draft_while_it_plays_falls_silent() {
 }
 
 #[test]
+fn leaving_before_the_microphone_opened_lets_it_go() {
+    let (mut cx, view, _, _) = opened_speaking(false);
+    cx.simulate_click(&mic(false));
+    assert!(cx.find("chat-voice-1").is_some());
+    lands(&mut cx, &elsewhere());
+    assert!(cx.find("chat-voice-1").is_none());
+    view.read(|chat| assert!(!chat.microphone_is_held()));
+}
+
+#[test]
 fn leaving_a_conversation_keeps_what_was_said_in_its_draft() {
     let (mut cx, view, talk, _) = opened_speaking(false);
     cx.simulate_click(&mic(false));
@@ -379,8 +389,8 @@ fn leaving_a_conversation_keeps_what_was_said_in_its_draft() {
     };
     assert_eq!(*revision, 2, "told once more since it was told to take");
     view.read(|chat| {
-        let saying = chat.drafts[&draft()].saying.as_ref();
-        let stage = saying.map(|saying| &saying.stage);
+        let saying = &chat.drafts.get(&draft()).unwrap().saying;
+        let stage = saying.as_ref().map(|saying| &saying.stage);
         assert!(matches!(stage, Some(Stage::Ending(_))), "{stage:?}");
     });
     hands_over(&mut cx, 1, 800);
@@ -430,7 +440,7 @@ fn a_recording_alone_leaves_nothing_in_the_store() {
     let (mut cx, view, _, _) = opened_speaking(false);
     cx.simulate_click(&mic(false));
     records(&mut cx, 1, 8);
-    view.read(|chat| assert!(chat.drafts[&draft()].record.is_none()));
+    view.read(|chat| assert!(chat.drafts.get(&draft()).unwrap().record.is_none()));
 }
 
 #[test]
@@ -449,7 +459,13 @@ fn a_voice_whose_upload_broke_goes_again_from_what_was_recorded() {
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<OpPut>().len(), puts + 1);
     uploads(&mut cx);
-    view.read(|chat| assert!(chat.drafts[&draft()].attachments[0].landed().is_some()));
+    view.read(|chat| {
+        assert!(
+            chat.drafts.get(&draft()).unwrap().attachments[0]
+                .landed()
+                .is_some()
+        )
+    });
 }
 
 #[test]
@@ -574,7 +590,8 @@ fn a_voice_plays_in_its_message_is_held_and_ends_and_one_plays_at_a_time() {
         cx.simulate_click(&second);
         assert_eq!(listens(&cx), Some(false));
         view.read(|chat| {
-            let listening = chat.voices.listening.as_ref().expect("the second plays");
+            let files = chat.files();
+            let listening = files.listening.as_ref().expect("the second plays");
             assert!(listening.key.0.contains("/m5/"));
         });
         let ended = MediaState {

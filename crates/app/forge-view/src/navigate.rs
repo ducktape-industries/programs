@@ -1,12 +1,14 @@
-//! Where the reader is: every event that moves between screens, tabs,
-//! files and panels. A move clears the notice and re-syncs the reads.
+//! Where the reader is: every event that moves between screens, tabs, files and panels. A move
+//! drops what was open on the page (`OnPage`) and re-syncs the reads.
 use view::prelude::*;
 
 use crate::Stage;
+use crate::editor::Editor;
 use crate::markdown::Target;
 use crate::select::{BRANCHES, TAGS};
 use crate::state::{
-    ChangeTab, Dock, Filter, Forge, Menu, Overlay, Page, RepoTab, SettingsForm, Sheet, change_key,
+    ChangeTab, Dock, Dropdown, Filter, Forge, Menu, OnPage, Overlay, Page, RepoTab, Sheet,
+    change_key,
 };
 use crate::words;
 use forge_contract::{Query, Reply};
@@ -17,21 +19,25 @@ impl Forge {
     fn moved(&mut self, cx: &mut Context<Self>) {
         self.stepped = true;
         self.notice.clear();
-        self.copied = None;
+        self.on_page = OnPage::default();
         self.nav.gone = None;
-        self.sheet = None;
-        self.details = false;
-        self.repo_policy.sheet = None;
-        self.change_policy.sheet = None;
-        self.settings_policy.sheet = None;
-        self.list_cursor = None;
-        self.repos_cursor = None;
-        self.rail_cursor = None;
-        self.diff_cursor = None;
-        self.tree_walked = false;
-        self.reveal = None;
+        self.close_policy_sheet(cx);
         cx.notify();
         self.sync(cx);
+    }
+
+    /// Lets go of what the page the reader left had asked for as it was drawn.
+    pub(crate) fn settle_page(&mut self, cx: &mut Context<Self>) {
+        let page = self.nav.page();
+        if self.stands == page {
+            return;
+        }
+        self.stands = page;
+        self.leave_links(cx);
+        self.code_sources.close_all(cx);
+        for editor in self.editors.values() {
+            editor.update(cx, Editor::lay_down);
+        }
     }
 
     pub(crate) fn open_repos(&mut self, cx: &mut Context<Self>) {
@@ -43,10 +49,10 @@ impl Forge {
         if self.policy_sheet_open() {
             return Some(Overlay::Policy);
         }
-        if let Some(menu) = self.menu {
+        if let Some(menu) = self.menu() {
             return Some(Overlay::Menu(menu));
         }
-        if let Some(sheet) = self.sheet {
+        if let Some(sheet) = self.on_page.sheet {
             return Some(Overlay::Sheet(sheet));
         }
         if self.repo_form().is_some() {
@@ -104,12 +110,12 @@ impl Forge {
     }
 
     pub(crate) fn open_sheet(&mut self, sheet: Sheet, cx: &mut Context<Self>) {
-        self.sheet = Some(sheet);
+        self.on_page.sheet = Some(sheet);
         cx.notify();
     }
 
     pub(crate) fn close_sheet(&mut self, cx: &mut Context<Self>) {
-        self.sheet = None;
+        self.on_page.sheet = None;
         self.closing = None;
         cx.notify();
     }
@@ -327,8 +333,6 @@ impl Forge {
     }
 
     pub(crate) fn open_tab(&mut self, tab: RepoTab, cx: &mut Context<Self>) {
-        self.menu = None;
-        self.tab_cursor = None;
         let kept = std::mem::take(&mut self.nav);
         self.nav.repo = kept.repo;
         self.nav.rev = kept.rev;
@@ -343,35 +347,15 @@ impl Forge {
             self.nav.folder = None;
             self.nav.blob = None;
         }
-        if tab == RepoTab::Settings && !self.touch {
-            let head = self.default_head();
-            let (allow_force, allow_delete) = self
-                .repo()
-                .map(|(info, _)| {
-                    (
-                        info.repo.settings.allow_force,
-                        info.repo.settings.allow_delete,
-                    )
-                })
-                .unwrap_or((false, false));
-            self.repo_settings = Some(SettingsForm {
-                head,
-                allow_force,
-                allow_delete,
-                grant: Default::default(),
-            });
+        if tab == RepoTab::Settings {
+            self.settings = Default::default();
         }
         self.moved(cx);
     }
 
-    pub(crate) fn open_menu(&mut self, menu: Option<Menu>, cx: &mut Context<Self>) {
-        self.menu = menu;
-        self.sync(cx);
-        cx.notify();
-    }
-
     pub(crate) fn seat_menu(&mut self) {
-        let Some(menu) = self.menu.filter(|_| self.menu_cursor.is_none()) else {
+        let unseated = self.dropdown().filter(|open| open.cursor.is_none());
+        let Some(menu) = unseated.map(|open| open.menu) else {
             return;
         };
         let read = self.menu_query().and_then(|query| self.refs.get(&query));
@@ -380,13 +364,20 @@ impl Forge {
         }
         let picked = self.menu_picked(menu);
         let index = self.menu_list(menu).iter().position(|name| *name == picked);
-        self.menu_cursor = Some(index.unwrap_or(0));
-        self.menu_scroll
-            .scroll_to_item(index.unwrap_or(0), ScrollStrategy::Center);
+        self.menu_mark(index.unwrap_or(0), ScrollStrategy::Center);
+    }
+
+    fn menu_mark(&mut self, index: usize, at: ScrollStrategy) {
+        if let Some(open) = &mut self.on_page.dropdown {
+            open.cursor = Some(index);
+            open.scroll.scroll_to_item(index, at);
+        }
     }
 
     pub(crate) fn menu_of(&mut self, tags: bool, cx: &mut Context<Self>) {
-        self.menu_tags = tags;
+        if let Some(open) = &mut self.on_page.dropdown {
+            open.tags = tags;
+        }
         self.sync(cx);
         self.menu_step(0, cx);
     }
@@ -405,21 +396,29 @@ impl Forge {
         cx: &mut Context<Self>,
     ) {
         let at = event.position();
-        self.menu_at = (at.x.into(), at.y.into());
-        self.menu_search.reset("");
         let picked = self.menu_picked(menu);
-        self.menu_tags = self.menu_offers_tags(menu) && picked.starts_with(b"refs/tags/");
-        self.menu_cursor = None;
-        self.open_menu(Some(menu), cx);
+        self.on_page.dropdown = Some(Dropdown {
+            menu,
+            at: (at.x.into(), at.y.into()),
+            tags: self.menu_offers_tags(menu) && picked.starts_with(b"refs/tags/"),
+            ..Dropdown::default()
+        });
+        self.sync(cx);
+        cx.notify();
         if !self.touch {
             window.focus(crate::id(format!("{}-filter", menu.key())));
         }
     }
 
+    pub(crate) fn menu_at(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(open) = &mut self.on_page.dropdown {
+            open.cursor = Some(index);
+        }
+        cx.notify();
+    }
+
     pub(crate) fn menu_step(&mut self, index: usize, cx: &mut Context<Self>) {
-        self.menu_cursor = Some(index);
-        self.menu_scroll
-            .scroll_to_item(index, ScrollStrategy::Nearest);
+        self.menu_mark(index, ScrollStrategy::Nearest);
         cx.notify();
     }
 
@@ -433,11 +432,7 @@ impl Forge {
         match menu {
             Menu::Ref => self.pick_ref(name, cx),
             Menu::Head if self.touch => self.configure_with(|settings| settings.head = name, cx),
-            Menu::Head => {
-                if let Some(form) = &mut self.repo_settings {
-                    form.head = name;
-                }
-            }
+            Menu::Head => self.change_settings(|settings| settings.head = name, cx),
             Menu::Source | Menu::Target => {
                 if let Some(form) = self.change_form_mut() {
                     match menu {
@@ -457,12 +452,13 @@ impl Forge {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_menu(None, cx);
+        self.on_page.dropdown = None;
+        self.sync(cx);
+        cx.notify();
         window.focus(crate::id(menu.key().to_owned()));
     }
 
     pub(crate) fn pick_ref(&mut self, name: Vec<u8>, cx: &mut Context<Self>) {
-        self.menu = None;
         self.nav.rev = Some(name);
         self.nav.expanded.clear();
         self.nav.cursor = None;
@@ -486,7 +482,11 @@ impl Forge {
         self.source = false;
         self.nav.cursor = Some(path.clone());
         self.nav.marked = None;
-        self.open_in_tab(&path, &oid, self.touch);
+        let is_pinned = self.touch;
+        self.in_editor(cx, |editor, cx| {
+            editor.open_in_tab(&path, &oid, is_pinned);
+            cx.notify();
+        });
         self.nav.blob = Some((path, oid));
         self.moved(cx);
     }
@@ -520,7 +520,7 @@ impl Forge {
         self.open_tab(RepoTab::Code, cx);
     }
 
-    pub(crate) fn land_goto(&mut self) {
+    pub(crate) fn land_goto(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.nav.goto.clone() else {
             return;
         };
@@ -552,7 +552,7 @@ impl Forge {
                 self.nav.expanded.insert(path);
             }
             Some((_, oid)) => {
-                self.reveal_marked(&path);
+                self.reveal_marked(&path, cx);
                 self.nav.blob = Some((path, oid));
             }
             None if self.touch => self.nav.missing = Some(path),
@@ -560,14 +560,14 @@ impl Forge {
         }
     }
 
-    fn reveal_marked(&mut self, path: &[u8]) {
-        let Some((_, first, _)) = self.nav.marked.as_ref().filter(|(at, ..)| at == path) else {
+    fn reveal_marked(&mut self, path: &[u8], cx: &mut Context<Self>) {
+        let Some((first, _)) = self.marked_lines(path) else {
             return;
         };
-        self.editor.line = Some(*first);
-        self.editor
-            .scroll
-            .scroll_to_item(first.saturating_sub(1), ScrollStrategy::Top);
+        self.in_editor(cx, |editor, cx| {
+            editor.mark(first, ScrollStrategy::Top);
+            cx.notify();
+        });
     }
 
     pub(crate) fn marked_lines(&self, path: &[u8]) -> Option<(usize, usize)> {
@@ -589,7 +589,6 @@ impl Forge {
     }
 
     pub(crate) fn open_change(&mut self, n: Option<u64>, cx: &mut Context<Self>) {
-        self.menu = None;
         self.nav.change = n;
         self.nav.change_tab = ChangeTab::default();
         self.nav.diff_path = None;
@@ -601,7 +600,6 @@ impl Forge {
     }
 
     pub(crate) fn open_change_tab(&mut self, tab: ChangeTab, cx: &mut Context<Self>) {
-        self.change_tab_cursor = None;
         self.nav.change_tab = tab;
         self.nav.diff_path = None;
         self.nav.all_files = false;
@@ -610,8 +608,8 @@ impl Forge {
     }
 
     pub(crate) fn open_details(&mut self, cx: &mut Context<Self>) {
-        self.change_tab_cursor = None;
-        self.details = true;
+        self.on_page.change_tab_cursor = None;
+        self.on_page.details = true;
         cx.notify();
     }
 
@@ -628,13 +626,14 @@ impl Forge {
 
     pub(crate) fn single_file(&mut self, path: Option<Vec<u8>>, cx: &mut Context<Self>) {
         let lists = [crate::ui::change::FILE_LIST_ID, crate::ui::diff::STRIP_ID];
-        if path.is_none() && matches!(self.list_cursor, Some((on, ..)) if lists.contains(&on)) {
-            self.list_cursor = None;
+        let cursor = &mut self.on_page.list_cursor;
+        if path.is_none() {
+            cursor.take_if(|(on, ..)| lists.contains(on));
         }
         if path.is_none() {
             self.nav.all_files = false;
         }
-        self.reveal = path.clone();
+        self.on_page.reveal = path.clone();
         self.land_reveal();
         self.nav.diff_path = path;
         cx.notify();
@@ -650,16 +649,16 @@ impl Forge {
         self.nav.change_tab = ChangeTab::Files;
         self.nav.diff_path = Some(path.clone());
         self.moved(cx);
-        self.reveal = Some(path);
+        self.on_page.reveal = Some(path);
         self.land_reveal();
     }
 
     pub(crate) fn land_reveal(&mut self) {
-        let Some(path) = self.reveal.clone() else {
+        let Some(path) = self.on_page.reveal.clone() else {
             return;
         };
         if self.nav.change.is_none() || self.nav.change_tab != ChangeTab::Files {
-            self.reveal = None;
+            self.on_page.reveal = None;
             return;
         }
         let Some(query) = self.diff_query() else {
@@ -673,11 +672,11 @@ impl Forge {
                 .position(|file| crate::select::path_of(file).as_ref() == Some(&path)),
             Stage::Ready(_) | Stage::Failed(_) => None,
         };
-        self.reveal = None;
+        self.on_page.reveal = None;
         if let Some(at) = at {
             self.files_scroll
                 .scroll_to_item(at, ScrollStrategy::Nearest);
-            self.list_cursor = Some((crate::ui::change::FILE_LIST_ID, at, 0));
+            self.on_page.list_cursor = Some((crate::ui::change::FILE_LIST_ID, at, 0));
         }
     }
 

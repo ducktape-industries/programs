@@ -322,6 +322,10 @@ pub enum Event {
         level: f32,
         at_ms: u64,
     },
+    /// Whether the host draws the view's pane: a host fact like `Offset`, told ahead of the tick's other events, on change and ahead of the first tick of a view that opens undrawn. While it is `false` the view lowers no tree and all else it does goes on; a view never told is drawn.
+    Drawn {
+        drawn: bool,
+    },
     // An event this build cannot read, from a host of a later build: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). The view drops it; it never crosses.
@@ -408,6 +412,7 @@ impl Event {
             Self::PressCancel { .. } => crate::PRESS_CANCEL_LEVEL,
             Self::Locale { .. } => crate::LOCALE_LEVEL,
             Self::Level { .. } => crate::SOUND_LEVEL,
+            Self::Drawn { .. } => crate::DRAWN_LEVEL,
             Self::Unknown { .. } => u32::MAX,
         }
     }

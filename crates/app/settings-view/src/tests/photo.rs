@@ -133,10 +133,9 @@ fn a_picked_picture_is_cut_and_saved_as_the_avatar_with_the_bio_kept() {
     let back = cx.interactivity("settings/photo/zoom").aria.numeric_value;
     assert!(back < zoomed, "an arrow zooms out: {back:?}");
     holds_the_square(&cx);
-    let set = identity::Op::SetProfile {
+    let set = identity::Op::SetAvatar {
         account: 7,
         avatar: held(),
-        bio: Some(BIO.into()),
     };
     sets(&cx, set);
     cx.simulate_click("settings/photo/save");
@@ -149,16 +148,15 @@ fn a_picked_picture_is_cut_and_saved_as_the_avatar_with_the_bio_kept() {
 }
 
 #[test]
-fn remove_photo_takes_the_picture_off_and_keeps_the_bio() {
+fn remove_photo_takes_the_picture_off_and_says_nothing_of_the_bio() {
     let mut cx = fixture("ready", false);
     cx.host().handle::<BlobGet>(|_| Ok(Some(png(8, 8))));
     card(&mut cx, held());
     let read = format!("sha256:{}", "09".repeat(32));
     assert_eq!(cx.host().requests::<BlobGet>(), [read], "the picture, once");
-    let set = identity::Op::SetProfile {
+    let set = identity::Op::SetAvatar {
         account: 7,
         avatar: None,
-        bio: Some(BIO.into()),
     };
     sets(&cx, set);
     cx.simulate_click("settings/photo/remove");
@@ -175,10 +173,9 @@ fn a_manager_saves_an_agents_picture_with_the_agents_bio_kept() {
     picks(&mut cx, png(300, 300), "settings/agents/12/photo/change");
     assert!(cx.find("settings/photo").is_some(), "the crop sheet opens");
     holds_the_square(&cx);
-    let set = identity::Op::SetProfile {
+    let set = identity::Op::SetAvatar {
         account: 12,
         avatar: held(),
-        bio: Some(SCOUT_BIO.into()),
     };
     sets(&cx, set);
     cx.simulate_click("settings/photo/save");
@@ -234,10 +231,9 @@ fn on_a_phone_an_agents_sheet_changes_and_removes_its_picture() {
         "row and sheet, once"
     );
     assert!(cx.has_text("Change photo…") && cx.has_text("Remove photo"));
-    let set = identity::Op::SetProfile {
+    let set = identity::Op::SetAvatar {
         account: 12,
         avatar: None,
-        bio: Some(SCOUT_BIO.into()),
     };
     sets(&cx, set);
     cx.simulate_click("settings/agents/12/photo/remove");

@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use identity_contract::{Face, name};
 use view::accounts::{Found, Principal, Read};
-use view::prelude::{Context, ScrollStrategy};
+use view::prelude::*;
 
 use crate::{Explorer, Route};
 
@@ -77,11 +77,11 @@ impl Explorer {
                 |view| &mut view.accounts,
             ),
         }
-        let to_open = self.entered.is_some() && !self.is_looking();
+        let to_open = self.here.entered.is_some() && !self.is_looking();
         if !to_open {
             return;
         }
-        if self.entered.take() == Some(text) {
+        if self.here.entered.take() == Some(text) {
             self.search(cx);
         }
     }
@@ -94,12 +94,23 @@ impl Explorer {
         coming || !self.found.is_of(text)
     }
 
-    pub(crate) fn reach_suggestions(&mut self, rows: Range<usize>, cx: &mut Context<Self>) {
-        let at_the_end = rows.end >= self.suggestions().len();
-        let more = at_the_end && self.found.goes_on() && !self.is_looking();
-        if more {
+    pub(crate) fn show_suggestions(&self, rows: Range<usize>) {
+        let is_news = self.has_more_past(rows.end);
+        self.suggestions_in_sight.note(|end| {
+            *end = rows.end;
+            is_news
+        });
+    }
+
+    pub(crate) fn read_more_suggestions(&mut self, shown: usize, cx: &mut Context<Self>) {
+        if self.has_more_past(shown) {
             Found::show_more(self, cx, |view| &mut view.found, |view| &mut view.accounts);
         }
+    }
+
+    fn has_more_past(&self, shown: usize) -> bool {
+        let is_at_the_end = shown >= self.suggestions().len();
+        is_at_the_end && self.found.goes_on() && !self.is_looking()
     }
 
     pub(crate) fn suggestions(&self) -> Vec<Suggestion> {
@@ -149,7 +160,7 @@ impl Explorer {
     }
 
     pub(crate) fn walked_to(&self) -> Option<Suggestion> {
-        match self.cursor {
+        match self.here.cursor {
             Some((SUGGESTIONS, row)) => self.suggestions().into_iter().nth(row),
             _ => None,
         }
@@ -159,7 +170,7 @@ impl Explorer {
         let Some(last) = self.suggestions().len().checked_sub(1) else {
             return;
         };
-        let row = match self.cursor {
+        let row = match self.here.cursor {
             Some((SUGGESTIONS, row)) => row.min(last),
             _ => 0,
         };
@@ -167,7 +178,7 @@ impl Explorer {
             true => (row + 1).min(last),
             false => row.saturating_sub(1),
         };
-        self.cursor = Some((SUGGESTIONS, row));
+        self.here.cursor = Some((SUGGESTIONS, row));
         self.suggested.scroll_to_item(row, ScrollStrategy::Nearest);
         cx.notify();
     }

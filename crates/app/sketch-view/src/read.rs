@@ -1,7 +1,8 @@
 //! Open at a bounded set of object numbers, a page drawn as it lands, and cross the gap with the same
-//! stream used live.
-use sketch_contract::{Find, Head, Packet, PageRequest, Reason, Snapshot, ask};
+//! stream used live. Each read holds how it ended, so asking again asks for what was refused.
+use sketch_contract::{Change, Find, Head, Packet, PageRequest, Reason, Snapshot, ask};
 use std::collections::BTreeSet;
+use view::Paged;
 use view::prelude::*;
 
 const PAGE: u64 = 100;
@@ -11,6 +12,57 @@ fn page(after: Option<Vec<u8>>) -> PageRequest {
         after,
         limit: Some(PAGE),
     }
+}
+
+/// The read of a board: at most one is on its way, `again` where the board moved under it.
+#[derive(Default)]
+pub enum BoardRead {
+    #[default]
+    Rests,
+    Reading {
+        again: bool,
+        _read: Task<()>,
+    },
+    Missing,
+    Failed(String),
+}
+impl BoardRead {
+    pub fn failed(&self) -> Option<&str> {
+        match self {
+            BoardRead::Failed(why) => Some(why),
+            _ => None,
+        }
+    }
+    pub fn is_missing(&self) -> bool {
+        matches!(self, BoardRead::Missing)
+    }
+    /// The board's head was refused; a read on its way says for itself how it ends.
+    pub fn refused(&mut self, refusal: Error) {
+        let is_reading = matches!(self, BoardRead::Reading { .. });
+        if !is_reading {
+            *self = BoardRead::Failed(refusal.message);
+        }
+    }
+}
+
+/// The read of one change that ends the draft it carries.
+pub enum Settling {
+    Reading { _read: Task<()> },
+    Failed(String),
+}
+impl Settling {
+    pub fn failed(&self) -> Option<&str> {
+        match self {
+            Settling::Reading { .. } => None,
+            Settling::Failed(why) => Some(why),
+        }
+    }
+}
+
+/// The board's changes up to the one it was at when they were asked for, newest first.
+pub struct History {
+    pub through: u64,
+    pub changes: Paged<Change, Sketches>,
 }
 
 pub struct Refresh {
@@ -140,40 +192,32 @@ use crate::{
     scene::{between, enclose},
 };
 impl Sketches {
-    pub fn history(&mut self, reset: bool, cx: &mut Context<Self>) {
+    pub fn history(&mut self, cx: &mut Context<Self>) {
         let Some(board) = self.session.route.board else {
             return;
         };
-        let e = &mut self.editor;
-        e.panel = Panel::History;
-        if reset {
-            e.history = Default::default();
-            e.through = e.number();
-        }
-        let page = PageRequest {
-            after: e.history.next.clone(),
-            limit: None,
-        };
-        let work = cx.host().query(ask::Changes {
-            board,
-            since: 0,
-            through: e.through,
-            newest: true,
-            details: false,
-            page,
-        });
-        e.history.reading = Some(cx.land(work, |v, result, cx| {
-            let list = &mut v.editor.history;
-            list.reading = None;
-            match result {
-                Ok(page) => {
-                    list.items.extend(page.items.into_iter().map(|p| p.change));
-                    list.next = page.next;
-                }
-                Err(e) => v.failure(e, cx),
+        let through = self.editor.number();
+        let changes = move |reading: &Reading, after| {
+            let page = reading.host().query(ask::Changes {
+                board,
+                since: 0,
+                through,
+                newest: true,
+                details: false,
+                page: PageRequest { after, limit: None },
+            });
+            async move {
+                let page = page.await?;
+                let changes = page.items.into_iter().map(|packet| packet.change);
+                Ok((changes.collect(), page.next))
             }
-            cx.notify();
-        }));
+        };
+        let changes = Paged::new(
+            changes,
+            |v: &mut Sketches| Some(&mut v.editor.panel.history()?.changes),
+            cx,
+        );
+        self.editor.panel = Panel::History(Box::new(History { through, changes }));
         cx.notify();
     }
     pub fn locate(&mut self, n: u64, cx: &mut Context<Self>) {
@@ -217,9 +261,10 @@ impl Sketches {
                         format!(" · Deleted: {}", deleted.join(", "))
                     };
                     e.notice = Some(format!("Change {n} · account {author}{suffix}"));
-                    e.panel = Panel::None;
-                    e.target = areas.into_iter().reduce(enclose);
-                    e.fit = true;
+                    if e.panel.typing().is_none() {
+                        e.panel = Panel::None;
+                    }
+                    e.fit_to(areas.into_iter().reduce(enclose));
                 }
                 Err(err) => e.notice = Some(err.message),
             }

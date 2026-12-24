@@ -19,21 +19,21 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
         Screen::List => (agents::page(view, cx, &theme, ladder), None),
         Screen::Stats => (agents::stats(view, cx, &theme, ladder), None),
         Screen::Work => (agents::work(view, cx, &theme, ladder), None),
-        Screen::Subject => (agents::subject(view, cx, &theme, ladder), None),
+        Screen::Subject => (agents::subject(cx, &theme, ladder), None),
         Screen::Agent(agent) => (
-            agent::page(view, agent, cx, &theme, ladder),
+            agent::page(agent, cx, &theme, ladder),
             agent::sheet(view, agent, cx, &theme, ladder),
         ),
-        Screen::Part(agent, part) => (agent::part(view, agent, part, cx, &theme, ladder), None),
+        Screen::Part(agent, part) => (agent::part(agent, part, cx, &theme, ladder), None),
         Screen::Thread(id) => (
-            thread::page(view, id, cx, &theme, ladder),
+            thread::page(id, cx, &theme, ladder),
             thread::sheet(view, cx, &theme, ladder),
         ),
-        Screen::Usage(id) => (thread::usage(view, id, cx, &theme, ladder), None),
+        Screen::Usage(id) => (thread::usage(id, cx, &theme, ladder), None),
         Screen::Create => (create::page(view, cx, &theme, ladder), None),
         Screen::Team => (agents::team(view, cx, &theme, ladder), None),
     };
-    let sheet = crate::policies::sheet(view, cx, ladder, &theme)
+    let sheet = crate::policies::sheet(view, ladder, &theme)
         .or_else(|| crate::ui::payload::sheet(view, cx, &theme, ladder))
         .or(sheet);
     let back = (sheet.is_some() || view.visits.pops(view.depth()))
@@ -54,7 +54,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
 
 fn nav(view: &Agents, cx: &mut Context<Agents>) -> Nav {
     match (view.depth(), view.me) {
-        (0, Some(me)) => Nav::root(view.faces().of(me, cx)),
+        (0, Some(me)) => Nav::root(view.faces().of(me)),
         (0, None) => Nav::Child,
         (depth, _) => Nav::back(
             depth,

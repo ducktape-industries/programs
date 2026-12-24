@@ -69,9 +69,7 @@ fn huddles_show_and_are_asked_for_only_while_huddle_runs() {
     cx.host().runs(&[]);
     cx.run_until_parked();
     let asked_before = huddle_asks(&cx);
-    cx.update(&view, |chat, _, cx| {
-        chat.settle(crate::settle::Moved::ALL, cx);
-    });
+    cx.update(&view, |_, _, cx| cx.notify());
     cx.run_until_parked();
     assert!(cx.find("chat-room-huddle").is_none(), "{:?}", cx.texts());
     assert!(cx.find("chat-room-huddle-live").is_none());

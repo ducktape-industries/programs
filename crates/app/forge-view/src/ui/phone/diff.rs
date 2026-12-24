@@ -16,7 +16,7 @@ use super::lines::{self, Notes, Shown};
 use super::parts;
 use crate::id;
 use crate::select::path_of;
-use crate::state::change_key;
+use crate::state::{Scope, change_key};
 use crate::words::{self, path_text};
 use crate::{Forge, Stage};
 use forge_contract::{FileDiff, Reply};
@@ -72,7 +72,13 @@ pub(super) fn render(
         }
     };
     page.children(parts::notices(forge, ladder, theme))
-        .children(parts::pending(forge, &key, cx, ladder, theme))
+        .children(parts::pending(
+            forge,
+            &Scope::Change(key.clone()),
+            cx,
+            ladder,
+            theme,
+        ))
         .child(body(forge, (&key, path.as_deref()), cx, ladder, theme))
         .child(review_bar(forge, cx, ladder, theme))
         .into_any_element()

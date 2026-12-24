@@ -194,13 +194,10 @@ fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
     let (Some(content), Some(blobs)) = (file.content(), file.chunks.clone()) else {
         return quiet(words::not_text(file.size()));
     };
-    if !view.host_draws_videos {
+    if !view.video.is_drawn_here {
         return quiet(words::VIDEO_UNSUPPORTED.to_owned());
     }
-    let refused = (view.watch_refused.as_ref())
-        .filter(|(refused, _)| *refused == content)
-        .map(|(_, sentence)| sentence.clone());
-    if let Some(sentence) = refused {
+    if let Some(sentence) = view.video.refusal(content) {
         let again = cx
             .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.press_video(content, cx));
         let play = design::button("files-video-again", words::PLAY, &k.ladder, &theme, again);
@@ -212,9 +209,8 @@ fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
             .child(div().child(play.small()))
             .into_any_element();
     }
-    let watching = (view.watching.as_ref()).filter(|watching| watching.content == content);
-    let (piece, paused) = match watching {
-        Some(watching) => ("files-video", watching.paused),
+    let (piece, paused) = match view.video.paused(content) {
+        Some(paused) => ("files-video", paused),
         None => ("files-video-poster", true),
     };
     let heard = cx.listener(move |view: &mut Files, state: &MediaState, _, cx| {

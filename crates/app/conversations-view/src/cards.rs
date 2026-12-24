@@ -28,8 +28,8 @@ impl Conversation {
         if !self.room_unsealed() {
             return Vec::new();
         }
-        let mut found: Vec<(String, u64)> = (self.panes().into_iter())
-            .flat_map(|pane| self.shown(pane))
+        let mut found: Vec<(String, u64)> = (self.on_screen().iter())
+            .flat_map(|shown| shown.rows())
             .flat_map(|row| crate::markup::embedded_in(self, &row.blocks, Some(&row.author)))
             .filter_map(|link| links::link_target(chain, &self.stored, &link))
             .filter(|(_, seq)| *seq != 0)

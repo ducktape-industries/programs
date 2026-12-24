@@ -209,7 +209,7 @@ impl Sketches {
             Asked::Opened(n) => {
                 e.question.opened = Some(n);
                 e.question.note.reset("");
-                if e.panel == Panel::Ask {
+                if matches!(e.panel, Panel::Ask) {
                     e.panel = Panel::None;
                 }
             }

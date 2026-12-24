@@ -5,7 +5,7 @@ use view::motion::{Curve, Leg, Motion, Pose, Timing};
 use view::prelude::*;
 use view::{Div, Stateful, StyleRefinement};
 
-use crate::{Stage, Voice};
+use crate::call::{Call, Stage};
 
 const TALL: f32 = 200.;
 const BODY: f32 = 88.;
@@ -38,7 +38,7 @@ impl At {
     }
 }
 
-impl Voice {
+impl Call {
     pub fn at(&self) -> Option<At> {
         let heard = self.stage == Stage::Live && !self.reconnecting;
         if !heard {

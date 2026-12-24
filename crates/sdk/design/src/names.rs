@@ -1,14 +1,13 @@
 //! What accounts are called on a screen, from the faces identity answered so far. An account asked
 //! for that was not read yet is noted (`Wanted`), so whoever keeps the names (`view::accounts`) asks
 //! identity for the ones a screen shows and no others.
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::future::{Future, poll_fn};
 use std::rc::Rc;
-use std::task::{Poll, Waker};
 
 use identity_contract::{AccountNumber, Face, Kind, LinkId, Profile};
 use program::Principal;
+
+use crate::wanted::Wanted;
 
 /// An account as far as it is known.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -45,39 +44,6 @@ pub enum Holder {
     Account(AccountNumber),
 }
 
-#[derive(Debug, Default)]
-struct Noted {
-    wants: Wants,
-    heard: Option<Waker>,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct Wanted(Rc<RefCell<Noted>>);
-
-impl Wanted {
-    fn note(&self, note: impl FnOnce(&mut Wants) -> bool) {
-        let mut noted = self.0.borrow_mut();
-        let fresh = note(&mut noted.wants);
-        let heard = noted.heard.take_if(|_| fresh);
-        drop(noted);
-        if let Some(heard) = heard {
-            heard.wake();
-        }
-    }
-
-    pub fn next(&self) -> impl Future<Output = Wants> + 'static + use<> {
-        let noted = self.0.clone();
-        poll_fn(move |cx| {
-            let mut noted = noted.borrow_mut();
-            if noted.wants == Wants::default() {
-                noted.heard = Some(cx.waker().clone());
-                return Poll::Pending;
-            }
-            Poll::Ready(std::mem::take(&mut noted.wants))
-        })
-    }
-}
-
 /// What accounts are called. A clone holds what was read when it was made and notes what it is asked
 /// for with the one it was cloned from.
 #[derive(Clone, Debug, Default)]
@@ -91,7 +57,7 @@ pub struct Names {
     logos: Rc<BTreeMap<LinkId, Option<String>>>,
     handles: Rc<BTreeMap<AccountNumber, String>>,
     whole: bool,
-    wanted: Wanted,
+    wanted: Wanted<Wants>,
 }
 
 impl PartialEq for Names {
@@ -137,7 +103,7 @@ impl Names {
         self
     }
 
-    pub fn wanted(&self) -> Wanted {
+    pub fn wanted(&self) -> Wanted<Wants> {
         self.wanted.clone()
     }
 
@@ -431,8 +397,9 @@ pub fn unnamed(principal: &Principal) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::future::Future;
     use std::pin::pin;
-    use std::task::Context;
+    use std::task::{Context, Poll, Waker};
 
     use identity_contract::FOREIGN;
 
@@ -481,15 +448,20 @@ mod tests {
         assert!(pin!(wanted.next()).poll(&mut cx).is_pending());
     }
 
+    fn noted(names: &Names) -> Wants {
+        let mut cx = Context::from_waker(Waker::noop());
+        match pin!(names.wanted().next()).poll(&mut cx) {
+            Poll::Ready(wants) => wants,
+            Poll::Pending => Wants::default(),
+        }
+    }
+
     #[test]
     fn a_kept_face_is_shown_and_still_asked_for() {
         let mut names = Names::empty();
         names.keep([user(5, "bo", Kind::User)]);
         assert_eq!(names.member(&Principal::Account(5)), "bo");
-        assert_eq!(
-            names.wanted().0.borrow().wants.accounts,
-            BTreeSet::from([5])
-        );
+        assert_eq!(noted(&names).accounts, BTreeSet::from([5]));
         names.learn([(5, Some(user(5, "bob", Kind::User)))]);
         assert_eq!(names.member(&Principal::Account(5)), "bob");
     }
@@ -517,7 +489,7 @@ mod tests {
         assert_eq!(names.issued(4, 2), Some(FOREIGN + 2));
         let home = |names: &Names| names.network(&one).map(|home| home.logo.map(str::to_owned));
         assert_eq!(home(&names), Some(None));
-        assert_eq!(names.wanted().0.borrow().wants.logos, BTreeSet::from([1]));
+        assert_eq!(noted(&names).logos, BTreeSet::from([1]));
         assert!(names.learn_logo(1, Some("sha256:07".into())));
         assert_eq!(home(&names), Some(Some("sha256:07".into())));
     }

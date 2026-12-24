@@ -11,7 +11,7 @@ use view::prelude::*;
 use crate::block::Kind;
 use crate::doc::{Row, Todos};
 use crate::page_lines::{self, Line};
-use crate::{Pages, Side};
+use crate::{Kit, Pages, Side};
 
 const OPENING_COLUMNS: usize = 120;
 const LONGEST_WORD_COLUMNS: usize = 30;
@@ -36,7 +36,8 @@ pub(crate) struct Done {
     pub(crate) was: Option<Todos>,
 }
 
-/// What stands around the page: as it changes the app draws the page's lines anew.
+/// What stands around the page: as it changes the app draws the page's lines anew, where each light
+/// would play again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Room {
     lane: bool,
@@ -47,6 +48,7 @@ struct Room {
 pub(crate) struct Fresh {
     edits: BTreeMap<BlockId, Edited>,
     said: BTreeMap<BlockId, Said>,
+    reads_said: BTreeMap<BlockId, Task<()>>,
     todos: Option<(PageId, Todos)>,
     turned: Option<Todos>,
     room: Option<Room>,
@@ -167,7 +169,7 @@ impl Pages {
         let Some(doc) = &self.doc else {
             return false;
         };
-        let seen = self.contents.seen_of(doc.page.id);
+        let seen = self.open_page.contents.seen_of(doc.page.id);
         let line = page_lines::line_of(&doc.rows, block);
         let at = line.and_then(|line| page_lines::position(&doc.laid(), line));
         let is_drawn =
@@ -175,38 +177,58 @@ impl Pages {
         is_drawn && seen.zip(at).is_some_and(|(seen, at)| seen.contains(&at))
     }
 
-    pub(crate) fn done_of(&self, row: &Row) -> Option<Done> {
+    pub(crate) fn told(&self, k: &Kit) -> Option<&Fresh> {
+        k.tells.then_some(&self.open_page.fresh)
+    }
+
+    pub(crate) fn done_of(&self, row: &Row, k: &Kit) -> Option<Done> {
         let now = self.doc.as_ref()?.todos();
-        let was = self.fresh.turned;
+        let was = self.told(k).and_then(|fresh| fresh.turned);
         (row.id == TITLE && now.of > 0).then_some(Done { now, was })
     }
 
-    pub(crate) fn settle_fresh(&mut self) {
-        let room = Room {
-            lane: self.lane_shown,
+    fn room(&self, lane: bool) -> Room {
+        Room {
+            lane,
             alone: matches!(self.side, Side::None),
-        };
-        if self.fresh.room.replace(room) != Some(room) {
-            self.fresh.edits.clear();
-            self.fresh.said.clear();
-            self.fresh.turned = None;
+        }
+    }
+
+    pub(crate) fn tells_in(&self, lane: bool) -> bool {
+        let is_the_same = self.open_page.fresh.room == Some(self.room(lane));
+        if !is_the_same {
+            (self.another_room).note(|noted| !std::mem::replace(noted, true));
+        }
+        is_the_same
+    }
+
+    pub(crate) fn settle_fresh(&mut self, cx: &App) {
+        let room = self.room(crate::ui::blocks::lane_fits(self, cx));
+        let fresh = &mut self.open_page.fresh;
+        if fresh.room.replace(room) != Some(room) {
+            *fresh = Fresh {
+                room: Some(room),
+                todos: fresh.todos,
+                ..Fresh::default()
+            };
         }
         let Some(doc) = &self.doc else {
             return;
         };
         let (page, now) = (doc.page.id, doc.todos());
-        let was = self.fresh.todos.replace((page, now));
+        let was = self.open_page.fresh.todos.replace((page, now));
         if let Some((_, was)) = was.filter(|(of, was)| *of == page && *was != now) {
-            self.fresh.turned = self.in_view(TITLE).then_some(was);
+            self.open_page.fresh.turned = self.in_view(TITLE).then_some(was);
         }
     }
 
     pub(crate) fn forget_undrawn(&mut self) {
-        let mut fresh = std::mem::take(&mut self.fresh);
+        let mut fresh = std::mem::take(&mut self.open_page.fresh);
         fresh.edits.retain(|block, _| self.in_view(*block));
         fresh.said.retain(|block, _| self.in_view(*block));
+        (fresh.reads_said).retain(|block, _| fresh.said.contains_key(block));
         fresh.turned = fresh.turned.filter(|_| self.in_view(TITLE));
-        self.fresh = fresh;
+        self.open_page.fresh = fresh;
     }
 
     pub(crate) fn tell_edits<'a>(&mut self, landed: impl Iterator<Item = &'a Event>) {
@@ -214,7 +236,7 @@ impl Pages {
             for block in event.changes.iter().filter_map(rewrites) {
                 if self.in_view(block) {
                     let (by, seq) = (event.by, event.seq);
-                    self.fresh.edits.insert(block, Edited { by, seq });
+                    self.open_page.fresh.edits.insert(block, Edited { by, seq });
                 }
             }
         }
@@ -226,12 +248,12 @@ impl Pages {
         newest_on_each_block: &[(BlockId, u64)],
         cx: &mut Context<Self>,
     ) {
-        let Some(parts) = self.talk.parts.ready() else {
+        let Some(parts) = self.open_page.talk.parts.ready() else {
             return;
         };
         let newest = parts.iter().map(|part| part.head).max().unwrap_or_default();
-        let heard = self.talk.page_and_newest_heard.replace((page, newest));
-        let Some((_, heard)) = heard.filter(|(of, _)| *of == page) else {
+        let heard = self.open_page.talk.newest_heard.replace(newest);
+        let Some(heard) = heard else {
             return;
         };
         let just_said = newest_on_each_block
@@ -239,24 +261,23 @@ impl Pages {
             .copied()
             .filter(|(_, seq)| *seq > heard);
         for (block, seq) in just_said {
-            let is_open = self.talk.open == Some(block);
+            let is_open = self.open_page.talk.open == Some(block);
             let is_told = self.in_view(block) & !is_open;
             if !is_told {
                 continue;
             }
             let said = Said { seq, opening: None };
-            self.fresh.said.insert(block, said);
-            cx.land(spoken(cx.host(), page, seq), move |view, read, cx| {
-                view.comment_read(block, seq, read, cx)
-            })
-            .detach();
+            self.open_page.fresh.said.insert(block, said);
+            let read = cx.land(spoken(cx.host(), page, seq), move |view, read, cx| {
+                view.comment_read(block, read, cx)
+            });
+            self.open_page.fresh.reads_said.insert(block, read);
         }
     }
 
     fn comment_read(
         &mut self,
         block: BlockId,
-        seq: u64,
         read: Result<Option<(MsgRow, Names)>, Error>,
         cx: &mut Context<Self>,
     ) {
@@ -273,20 +294,19 @@ impl Pages {
                 let opening = opening(&row.blocks, &names, self.me);
                 (row.author, opening)
             });
-        if self.fresh.said(block).is_none_or(|told| told.seq != seq) {
-            return;
-        }
         match told {
             None => self.forget_comment(block),
             told => {
-                (self.fresh.said.entry(block)).and_modify(|said| said.opening = told);
+                let said = self.open_page.fresh.said.entry(block);
+                said.and_modify(|said| said.opening = told);
             }
         }
         cx.notify();
     }
 
     pub(crate) fn forget_comment(&mut self, block: BlockId) {
-        self.fresh.said.remove(&block);
+        self.open_page.fresh.said.remove(&block);
+        self.open_page.fresh.reads_said.remove(&block);
     }
 }
 

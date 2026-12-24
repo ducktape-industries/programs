@@ -15,14 +15,14 @@ use view::{
     relative,
 };
 
+use crate::desk::Shown;
 use crate::groups::Way;
+use crate::menu::{Menu, Naming, Offer, Target, Writing};
 use crate::model::{DeskLine, OpenItem};
+use crate::picks::{spot_of, target_of};
 use crate::resources::{self, Line, Raise, Raised, Wears};
 use crate::workspace::Holder;
-use crate::{
-    DESK, LIST, LOADING, Longer, MENU, Menu, Mode, NAMING, Naming, Offer, Shown, Sidebar, Spot,
-    Target, Writing, spot_of, target_of,
-};
+use crate::{DESK, LIST, LOADING, Longer, MENU, Mode, NAMING, Sidebar, Spot, fits};
 
 pub(crate) type Menus = Rc<[Option<(String, Target)>]>;
 
@@ -42,13 +42,6 @@ impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = design::ladder(window.touch());
-        self.desk_row = ladder.row.to_pixels(window.rem_size());
-        let row = ladder.row_tall.to_pixels(window.rem_size());
-        let fits = cx.measure(move |size| (size.height / row).floor() as u32);
-        if fits != self.fits {
-            self.fits = fits;
-            self.refit(cx);
-        }
         if ladder.touch {
             return self.phone(&theme, &ladder, cx);
         }
@@ -83,7 +76,7 @@ impl Render for Sidebar {
             .children(desk)
             .child(head)
             .child(body);
-        let popup = (self.menu.as_ref()).and_then(|menu| self.popup(menu, &ladder, &theme, cx));
+        let popup = (self.over.menu()).and_then(|menu| self.popup(menu, &ladder, &theme, cx));
         let close = cx.listener(|view, _: &(), window, cx| view.close_menu(window, cx));
         let overlay = modal_overlay("sidebar-menu-overlay", "New", column, popup).on_dismiss(close);
         div()
@@ -128,7 +121,7 @@ impl Sidebar {
             theme,
             opens,
         );
-        let waits = (self.menu.as_ref())
+        let waits = (self.over.menu())
             .is_some_and(|menu| (menu.target == Target::Folder(None)) & menu.at.is_none());
         let new = div()
             .relative()
@@ -214,7 +207,7 @@ impl Sidebar {
     }
 
     fn desk(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let kept = self.rows.shown();
+        let kept = self.desk.rows.shown();
         if kept.is_empty() {
             return Vec::new();
         }
@@ -240,12 +233,13 @@ impl Sidebar {
             Some(height) => desk.h(view::px(height)),
             None => desk.max_h(relative(crate::DESK_SHARE)),
         };
-        let shows = self.desk_shows() as usize;
-        let mut lines = self.rows.lines(&kept);
+        let asked = self.desk_shows(cx);
+        let shows = asked as usize;
+        let mut lines = self.desk.rows.lines(&kept);
         let more = lines.len() > shows;
         lines.truncate(shows);
         let came = self.came_on_desk(&lines, &kept, cx);
-        let front = self.rows.front(&self.windows);
+        let front = self.desk.rows.front(&self.slot.windows);
         let (spots, gaps) = (desk_spots(&lines), desk_gaps(&lines));
         let at = self.picked_at(&spots);
         let ids: Rc<[String]> = lines.iter().map(DeskLine::id).collect();
@@ -286,7 +280,6 @@ impl Sidebar {
             });
         }
         if more {
-            let asked = self.desk_shows();
             let near = cx.listener(move |view, _: &Bounds<Pixels>, _, cx| {
                 view.reach(&Longer::Desk, asked, cx)
             });
@@ -294,7 +287,7 @@ impl Sidebar {
             drawn.child(resources::more(
                 id,
                 0,
-                self.page(ladder),
+                self.page(ladder, cx),
                 ladder,
                 theme,
                 near,
@@ -304,7 +297,7 @@ impl Sidebar {
         let desk = desk.child(design::carried_within(self, list, cx).flex_initial());
         vec![
             desk.into_any_element(),
-            self.desk_edge(theme, cx).into_any_element(),
+            self.desk_edge(ladder, theme, cx).into_any_element(),
         ]
     }
 
@@ -316,11 +309,11 @@ impl Sidebar {
     ) -> HashMap<String, usize> {
         let drawn: Vec<&String> = lines.iter().filter_map(DeskLine::row_key).collect();
         let known = (drawn.iter().copied()).chain(kept.iter().map(|(key, _)| *key));
-        (self.on_desk).turns_of_first(drawn.len(), known.cloned(), cx)
+        (self.desk.came).turns_of_first(drawn.len(), known.cloned(), cx)
     }
 
-    pub(crate) fn page(&self, ladder: &Ladder) -> Rems {
-        view::Rems(ladder.row_tall.0 * self.fits.max(1) as f32)
+    pub(crate) fn page(&self, ladder: &Ladder, cx: &App) -> Rems {
+        view::Rems(ladder.row_tall.0 * fits(cx) as f32)
     }
 
     pub(crate) fn desk_sensor(
@@ -336,19 +329,20 @@ impl Sidebar {
             .on_bounds(heard)
     }
 
-    fn desk_edge(&self, theme: &Theme, cx: &mut Context<Self>) -> ResizeHandle {
+    fn desk_edge(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> ResizeHandle {
         let store = cx.store();
+        let row = ladder.row.to_pixels(cx.rem_size());
         design::edge(
             "sidebar-desk-edge",
             "Resize Desk",
-            |view: &Sidebar, size| {
-                let span = view.desk_span(size.height);
+            move |view: &Sidebar, size| {
+                let span = view.desk_span(size.height, row);
                 let held = design::Held::before(span.from, span.least, span.most);
                 view.desk_height.map(|_| held)
             },
             theme,
             cx,
-            move |view: &mut Sidebar, moved, size| view.size_desk(size.height, moved, &store),
+            move |view: &mut Sidebar, moved, size| view.size_desk(size.height, row, moved, &store),
         )
         .flex_none()
         .flex()
@@ -360,7 +354,7 @@ impl Sidebar {
     fn desk_head(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let unfolded = !self.desk_folded;
         let tidy = (self.tidies() & unfolded).then(|| self.tidy_head(ladder, theme, cx));
-        let clear = (self.rows.clears() & unfolded).then(|| {
+        let clear = (self.desk.rows.clears() & unfolded).then(|| {
             let clear = div()
                 .id("desk-clear")
                 .cursor_pointer()
@@ -402,7 +396,7 @@ impl Sidebar {
             .cursor_pointer()
             .child(design::sidebar_caption(self.tidy_word(), theme))
             .on_click(cx.listener(|view, _, window, cx| view.press_tidy(window, cx)));
-        let waits = (self.menu.as_ref()).is_some_and(|menu| {
+        let waits = (self.over.menu()).is_some_and(|menu| {
             let tidier = matches!(menu.target, Target::Tidier { .. });
             tidier & menu.at.is_none()
         });
@@ -446,15 +440,13 @@ impl Sidebar {
     pub(crate) fn named_by(&self, line: &DeskLine) -> Option<&Writing> {
         match line {
             DeskLine::Head(_) => self.named_in_place(&line.id()),
-            DeskLine::Row { key, .. } => self
-                .naming
-                .as_ref()
+            DeskLine::Row { key, .. } => (self.over.naming())
                 .filter(|writing| writing.naming == Naming::NewGroup((*key).clone())),
         }
     }
 
     pub(crate) fn named_in_place(&self, line: &str) -> Option<&Writing> {
-        (self.naming.as_ref()).filter(|writing| writing.naming.line().as_deref() == Some(line))
+        (self.over.naming()).filter(|writing| writing.naming.line().as_deref() == Some(line))
     }
 
     pub(crate) fn naming_row(
@@ -467,12 +459,9 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let named = cx.listener(|view, _: &(), window, cx| view.named(window, cx));
-        let list = writing.naming.list();
-        let dropped = cx.listener(move |view, event: &KeyDownEvent, window, cx| {
+        let dropped = cx.listener(|view, event: &KeyDownEvent, window, cx| {
             if event.keystroke.key == "escape" {
-                view.naming = None;
-                view.focus_list(list, window);
-                cx.notify();
+                view.drop_the_name(window, cx);
             }
         });
         let label = match writing.naming {
@@ -571,10 +560,10 @@ impl Sidebar {
     }
 
     fn wears(&self, front: Option<&str>, program: &str, item: &str) -> Wears {
-        let key = self.rows.key(program, item);
+        let key = self.desk.rows.key(program, item);
         Wears {
             front: front == Some(key.as_str()),
-            unread: self.rows.is_unread(program, item),
+            unread: self.desk.rows.is_unread(program, item),
         }
     }
 
@@ -625,7 +614,7 @@ impl Sidebar {
             },
         ));
         let (list, made) = self.list(LIST, "Sidebar", spots, menus, at, cx);
-        let front = self.rows.front(&self.windows);
+        let front = self.desk.rows.front(&self.slot.windows);
         let gaps = design::sidebar_gaps(
             (lines.iter()).map(|(depth, line)| (*depth, line.opens_a_group())),
         );
@@ -635,7 +624,7 @@ impl Sidebar {
             let spot = line_spots[index].as_ref().map(|_| spots_before);
             spots_before += usize::from(spot.is_some());
             let renamed = match line {
-                Line::Naming => self.naming.as_ref(),
+                Line::Naming => self.over.naming(),
                 _ => self.named_in_place(&ids[index]),
             };
             if let Some(writing) = renamed {
@@ -646,7 +635,7 @@ impl Sidebar {
                 let (list, asked) = (list.clone(), *asked);
                 let near = cx
                     .listener(move |view, _: &Bounds<Pixels>, _, cx| view.reach(&list, asked, cx));
-                let page = self.page(ladder);
+                let page = self.page(ladder, cx);
                 let id = ids[index].clone();
                 drawn.child(resources::more(id, *depth, page, ladder, theme, near));
                 continue;
@@ -687,7 +676,7 @@ impl Sidebar {
         }
         let previewing = self.previewing.as_ref()?;
         let bounds = self.carrying.drawn(&previewing.key)?;
-        let item = self.rows.open.get(&previewing.key)?;
+        let item = self.desk.rows.open.get(&previewing.key)?;
         let reading = matches!(previewing.shown, Shown::Reading);
         let (title, caption, said) = match &previewing.shown {
             Shown::Reading => (item.shown_title(), LOADING.to_owned(), None),
@@ -795,7 +784,7 @@ impl Sidebar {
                 "lock",
             ),
             Offer::New(at) => {
-                let made = (self.creatables.rows.get(at))
+                let made = (self.slot.creatables.rows.get(at))
                     .map_or_else(String::new, |row| row.label.to_lowercase());
                 (format!("new-{made}"), format!("New {made}"), "plus")
             }
@@ -850,14 +839,14 @@ impl Sidebar {
             ),
             Offer::Star => match &menu.target {
                 Target::Item(item) | Target::Row(item)
-                    if self.rows.is_starred(&item.program, &item.item) =>
+                    if self.desk.rows.is_starred(&item.program, &item.item) =>
                 {
                     ("star".to_owned(), "Unstar".to_owned(), "star-off")
                 }
                 _ => ("star".to_owned(), "Star".to_owned(), "star"),
             },
             Offer::Tidier(at) => {
-                let agent = self.tidy.agents.get(at);
+                let agent = self.tidiers().get(at);
                 let picked = agent.is_some_and(|agent| Some(agent.agent) == self.tidier());
                 let glyph = match picked {
                     true => "check",
@@ -924,7 +913,7 @@ pub(crate) fn raise_on_desk(spots: &[Spot], menus: &Menus, cx: &mut Context<Side
             Raised::Hovered(at) => view.pick(spots[*at].clone(), cx),
             Raised::Menu(at, point) => {
                 if let Some((_, target)) = &menus[*at] {
-                    let at = (!view.phone.held()).then_some(*point);
+                    let at = (!view.phone.held).then_some(*point);
                     view.open_menu(target.clone(), at, window, cx);
                 }
             }

@@ -36,20 +36,16 @@ pub(crate) struct Talk {
     jump: Jump,
     pub(crate) parts: Reread<Vec<conversations_contract::PartHead>>,
     pub(crate) commenters: BTreeMap<BlockId, Commenters>,
-    pub(crate) page_and_newest_heard: Option<(PageId, u64)>,
+    reads_commenters: BTreeMap<BlockId, Task<()>>,
+    pub(crate) newest_heard: Option<u64>,
     pub(crate) open: Option<BlockId>,
     pub(crate) stopped: bool,
     pub(crate) opened_to_write: bool,
-    stored: Reread<conversations_contract::view::Stored>,
 }
 
 impl Talk {
     pub(crate) fn cancel_jump(&mut self) {
         self.jump = Jump::Idle;
-    }
-
-    pub(crate) fn stored(&self) -> conversations_contract::view::Stored {
-        self.stored.ready().cloned().unwrap_or_default()
     }
 
     pub(crate) fn destination(&self) -> Option<u64> {
@@ -172,15 +168,15 @@ impl Pages {
         self.read_working(cx);
     }
 
-    fn open_page(&self) -> Option<PageId> {
-        self.doc.as_ref().map(|doc| doc.page.id)
+    pub(crate) fn stored(&self) -> conversations_contract::view::Stored {
+        self.stored.ready().cloned().unwrap_or_default()
     }
 
     fn read_editing(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
-            |view| &mut view.editing,
-            |view, reading| editing(reading.host(), view.open_page()),
+            |view| &mut view.open_page.editing,
+            |view, reading| editing(reading.host(), view.shown_page()),
             Self::read_editing,
         );
     }
@@ -188,8 +184,8 @@ impl Pages {
     pub(crate) fn read_parts(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
             self,
-            |view| &mut view.talk.parts,
-            |view, reading| parts(reading.host(), view.open_page()),
+            |view| &mut view.open_page.talk.parts,
+            |view, reading| parts(reading.host(), view.shown_page()),
             Self::read_parts,
             Self::read_commenters,
         );
@@ -198,51 +194,51 @@ impl Pages {
     fn read_stored(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
-            |view| &mut view.talk.stored,
+            |view| &mut view.stored,
             |_, reading| stored(reading.host()),
             Self::read_stored,
         );
     }
 
     fn read_commenters(&mut self, cx: &mut Context<Self>) {
-        let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
+        let Some(page) = self.shown_page() else {
             return;
         };
-        let heads: Vec<(BlockId, u64)> = (self.talk.parts.ready().into_iter().flatten())
+        let heads: Vec<(BlockId, u64)> = (self.open_page.talk.parts.ready().into_iter().flatten())
             .filter_map(|part| Some((block_of(part)?, part.head)))
             .collect();
         self.tell_comments(page, &heads, cx);
         let discussed = |block: &BlockId| heads.iter().any(|(held, _)| held == block);
-        self.talk.commenters.retain(|block, _| discussed(block));
+        let talk = &mut self.open_page.talk;
+        talk.commenters.retain(|block, _| discussed(block));
+        talk.reads_commenters.retain(|block, _| discussed(block));
         for (block, head) in heads {
-            let known = self.talk.commenters.entry(block).or_default();
+            let known = talk.commenters.entry(block).or_default();
             if known.asked >= head {
                 continue;
             }
             known.asked = head;
             let read = commenters(cx.host(), page, block);
-            cx.land(read, move |view, answer, cx| {
-                let same_page = view.doc.as_ref().is_some_and(|doc| doc.page.id == page);
-                let known = view.talk.commenters.get_mut(&block);
-                let Some(known) = known.filter(|_| same_page) else {
-                    return;
-                };
+            let read = cx.land(read, move |view, answer, cx| {
+                let known = view.open_page.talk.commenters.entry(block).or_default();
                 match answer {
-                    Ok(by) if known.asked == head => {
+                    Ok(by) => {
                         known.by = by;
                         cx.notify();
                     }
-                    Ok(_) => {}
-                    Err(refusal) => cx.log_refused("who commented on a block", &refusal),
+                    Err(refusal) => {
+                        known.asked = 0;
+                        cx.log_refused("who commented on a block", &refusal);
+                    }
                 }
-            })
-            .detach();
+            });
+            talk.reads_commenters.insert(block, read);
         }
     }
 
     pub(crate) fn discussed_blocks(&self) -> BTreeMap<BlockId, usize> {
         let mut counts = BTreeMap::new();
-        for part in self.talk.parts.ready().into_iter().flatten() {
+        for part in self.open_page.talk.parts.ready().into_iter().flatten() {
             if let Some(block) = block_of(part) {
                 *counts.entry(block).or_default() += part.count as usize;
             }
@@ -251,20 +247,25 @@ impl Pages {
     }
 
     pub(crate) fn only_on_blocks(&self) -> Option<usize> {
-        let parts = self.talk.parts.ready()?;
+        let parts = self.open_page.talk.parts.ready()?;
         let on_page = (parts.iter()).any(|part| part.anchor.is_empty() && part.count > 0);
         let on_blocks: usize = self.discussed_blocks().values().sum();
         (!on_page && on_blocks > 0).then_some(on_blocks)
     }
 
-    pub(crate) fn agents_editing(&self, cx: &mut Context<Self>) -> Vec<pages_contract::Editor> {
-        let open = self.editing.ready().map(Vec::as_slice).unwrap_or_default();
-        let acts_unseen = |by: u64, cx: &mut Context<Self>| {
-            let being = self.faces().of(by, cx).being;
+    pub(crate) fn agents_editing(&self) -> Vec<pages_contract::Editor> {
+        let open = self
+            .open_page
+            .editing
+            .ready()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let acts_unseen = |by: u64| {
+            let being = self.faces().of(by).being;
             matches!(being, Known::Is(Being::Agent { .. } | Being::Program))
         };
         (open.iter())
-            .filter(|editor| acts_unseen(editor.by, cx))
+            .filter(|editor| acts_unseen(editor.by))
             .cloned()
             .collect()
     }
@@ -286,7 +287,7 @@ impl Pages {
                 .await
         };
         let task = cx.land(read, |view, result, cx| {
-            view.talk.cancel_jump();
+            view.open_page.talk.cancel_jump();
             match result {
                 Ok(Some(seq)) => view.show_message(seq),
                 Ok(None) => view.note = Some("This comment is not in Discussion".into()),
@@ -294,12 +295,12 @@ impl Pages {
             }
             cx.notify();
         });
-        self.talk.jump = Jump::Resolving { _read: task };
+        self.open_page.talk.jump = Jump::Resolving { _read: task };
     }
 
     fn show_message(&mut self, seq: u64) {
         self.side = crate::Side::Discussion;
-        self.talk.jump = Jump::To(seq);
+        self.open_page.talk.jump = Jump::To(seq);
     }
 
     pub(crate) fn discussion_asked(&mut self, asked: &view::FrameAsked, cx: &mut Context<Self>) {
@@ -324,9 +325,9 @@ impl Pages {
         let Some(doc) = &self.doc else { return };
         let here =
             conversations_contract::Address::of(pages_contract::discussed::resource(doc.page.id));
-        let taken = landed.at == here && self.talk.destination() == Some(landed.seq);
+        let taken = landed.at == here && self.open_page.talk.destination() == Some(landed.seq);
         if taken {
-            self.talk.cancel_jump();
+            self.open_page.talk.cancel_jump();
             cx.notify();
         }
     }
@@ -335,7 +336,7 @@ impl Pages {
         let page = self.doc.as_ref()?.page.id;
         let at = pages_contract::discussed::block_address(page, block.unwrap_or(TITLE));
         let seq = match block {
-            None => self.talk.destination(),
+            None => self.open_page.talk.destination(),
             Some(_) => None,
         };
         let path = conversations_contract::link::path(&at, seq);
@@ -344,37 +345,37 @@ impl Pages {
     }
 
     pub(crate) fn open_comments(&mut self, block: BlockId, cx: &mut Context<Self>) {
-        self.talk.cancel_jump();
-        self.talk.stopped = false;
-        self.talk.open = (self.talk.open != Some(block)).then_some(block);
+        self.open_page.talk.cancel_jump();
+        self.open_page.talk.stopped = false;
+        self.open_page.talk.open = (self.open_page.talk.open != Some(block)).then_some(block);
         self.forget_comment(block);
-        self.talk.opened_to_write = true;
-        self.focus.lets_go();
+        self.open_page.talk.opened_to_write = true;
+        self.open_page.focus.lets_go();
         cx.notify();
     }
 
     pub(crate) fn show_comments(&mut self, block: BlockId) {
-        self.talk.stopped = false;
-        self.talk.open = Some(block);
-        self.talk.opened_to_write = false;
+        self.open_page.talk.stopped = false;
+        self.open_page.talk.open = Some(block);
+        self.open_page.talk.opened_to_write = false;
         self.forget_comment(block);
     }
 
     pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) {
-        if let Some(block) = self.talk.open.take() {
-            self.pending_focus = Some(block);
+        if let Some(block) = self.open_page.talk.open.take() {
+            self.open_page.pending_focus = Some(block);
         }
         cx.notify();
     }
 
     pub(crate) fn comment_selected(&mut self, cx: &mut Context<Self>) {
-        if let Some(block) = self.selected.ids().first().copied() {
+        if let Some(block) = self.open_page.selected.ids().first().copied() {
             self.open_comments(block, cx);
         }
     }
 
     pub(crate) fn start_comment(&mut self, cx: &mut Context<Self>) {
-        let Some(block) = self.focus.row() else {
+        let Some(block) = self.open_page.focus.row() else {
             return;
         };
         self.open_comments(block, cx);
@@ -382,16 +383,16 @@ impl Pages {
 
     pub(crate) fn reveal_block(&mut self, block: BlockId) {
         self.scroll_to_block(block);
-        self.focus = Focus::on(Some(block));
-        self.pending_focus = Some(block);
+        self.open_page.focus = Focus::on(Some(block));
+        self.open_page.pending_focus = Some(block);
     }
 
     pub(crate) fn scroll_to_block(&mut self, block: BlockId) {
-        self.reveals += 1;
-        self.reveal = Some((block, self.reveals));
+        self.open_page.reveals += 1;
+        self.open_page.reveal = Some((block, self.open_page.reveals));
         let line = (self.doc.as_ref()).and_then(|doc| crate::page_lines::line_of(&doc.rows, block));
         if let Some(line) = line {
-            self.listed.aim(line);
+            self.open_page.listed.aim(line);
         }
     }
 
@@ -436,7 +437,7 @@ mod tests {
         };
         let block = |id: &str| conversations::Part::new(pages::discussed::BLOCK, id);
         let mut view = Pages::default();
-        *view.talk.parts = Loadable::Ready(vec![
+        *view.open_page.talk.parts = Loadable::Ready(vec![
             part(vec![block("5")], 2),
             part(vec![block("6")], 1),
             part(vec![conversations::Part::new("cell", "5")], 4),
@@ -454,10 +455,11 @@ mod tests {
         };
         let block = |id: &str| conversations::Part::new(pages::discussed::BLOCK, id);
         let mut view = Pages::default();
-        *view.talk.parts = Loadable::Ready(vec![part(vec![block("5")], 2)]);
+        *view.open_page.talk.parts = Loadable::Ready(vec![part(vec![block("5")], 2)]);
         assert_eq!(view.only_on_blocks(), Some(2), "comments on blocks alone");
         let on_the_page = pages::discussed::block_address(1, TITLE).anchor;
-        *view.talk.parts = Loadable::Ready(vec![part(on_the_page, 3), part(vec![block("5")], 2)]);
+        *view.open_page.talk.parts =
+            Loadable::Ready(vec![part(on_the_page, 3), part(vec![block("5")], 2)]);
         assert_eq!(view.discussed_blocks(), BTreeMap::from([(5, 2)]));
         assert_eq!(
             view.only_on_blocks(),

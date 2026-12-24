@@ -1,5 +1,5 @@
 //! Reporting a message and blocking who wrote it, through `trust_view`: what a message's menu may
-//! offer of them, and the slot their dialogs keep.
+//! offer of them, and the one part that asks and sends.
 use chat_contract::Principal;
 use trust_view::{About, Asking, Message, Someone, Trust};
 use view::design::Ladder;
@@ -7,18 +7,20 @@ use view::prelude::*;
 
 use crate::{Conversation, Pane};
 
-pub(crate) fn trust(chat: &mut Conversation) -> &mut Trust {
-    &mut chat.trust
-}
-
 impl Conversation {
+    pub(crate) fn hold_trust(&mut self, cx: &mut Context<Self>) {
+        self.trust = Some(cx.new(|_| Trust::default()));
+    }
+
+    pub(crate) fn trust_held(&self) -> &Entity<Trust> {
+        self.trust.as_ref().expect("held since the view attached")
+    }
+
     // The message at `seq`, for whoever may report it: an account that did not write it.
     pub(crate) fn reported(&self, pane: Pane, seq: u64) -> Option<Message> {
         let me = self.my_account()?;
         let resource = crate::place::resource(&self.room_id());
-        let sealed = (self.shown(pane))
-            .find(|row| row.seq == seq)
-            .map(crate::sealed::sealed_row)?;
+        let sealed = (self.shown(pane).row(seq)).map(crate::sealed::sealed_row)?;
         let messages = self.messages(pane);
         let message = messages.iter().find(|message| message.seq == seq)?;
         let by = match message.from {
@@ -56,7 +58,8 @@ impl Conversation {
         };
         self.close_menu();
         let asking = Asking::Report(About::Message(message));
-        trust_view::ask(self, trust, asking, window, cx);
+        self.trust_held()
+            .update(cx, |trust, cx| trust.ask(asking, window, cx));
     }
 
     pub(crate) fn block(
@@ -70,17 +73,17 @@ impl Conversation {
             return;
         };
         self.close_menu();
-        trust_view::ask(self, trust, Asking::Block(who), window, cx);
+        self.trust_held()
+            .update(cx, |trust, cx| trust.ask(Asking::Block(who), window, cx));
     }
 }
 
 pub(crate) fn over(
     chat: &Conversation,
     screen: AnyElement,
-    cx: &mut Context<Conversation>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     let frame = (chat.session.chain_id.as_str(), chat.fits_frame());
-    trust_view::over(&chat.trust, screen, frame, trust, cx, ladder, theme)
+    trust_view::over(chat.trust_held(), screen, frame, ladder, theme)
 }

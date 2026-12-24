@@ -2,7 +2,10 @@
 //! colours read for its ground, and handoff to the device viewer.
 use crate::{
     Conversation,
-    attach::{Enlarged, Opening, Picture, Place, Unread},
+    attach::{
+        Enlarged, Opening, Picture, Place, Unread,
+        files::{Files, Landed},
+    },
     composer::{Attaching, Target, attachments::on_its_way},
 };
 use conversations_contract::message::Attachment;
@@ -31,7 +34,14 @@ pub(crate) struct Gallery {
     detail: Option<Detail>,
     motion: Motion,
     grounds: Vec<Ground>,
-    reading: Option<view::Task<()>>,
+    soaking: Option<Soaking>,
+}
+
+/// The files a gallery's colours are read of, one at a time.
+struct Soaking {
+    files: view::Entity<Files>,
+    reading: Option<Task<()>>,
+    _landed: Subscription,
 }
 
 /// What a file's ground is drawn of.
@@ -194,13 +204,77 @@ impl Gallery {
             detail: None,
             motion: Motion::Idle,
             grounds,
-            reading: None,
+            soaking: None,
         }
     }
 
-    pub(crate) fn landed(&mut self, staged: &Attachment, landed: &Attachment) {
+    fn soaked_from(mut self, files: &view::Entity<Files>, cx: &mut Context<Self>) -> Self {
+        let landed = cx.subscribe(files, |gallery, _, _: &Landed, cx| {
+            gallery.read_grounds(cx);
+        });
+        self.soaking = Some(Soaking {
+            files: files.clone(),
+            reading: None,
+            _landed: landed,
+        });
+        self.read_grounds(cx);
+        self
+    }
+
+    fn read_grounds(&mut self, cx: &mut Context<Self>) {
+        let soaking = self.soaking.as_ref();
+        let Some(soaking) = soaking.filter(|soaking| soaking.reading.is_none()) else {
+            return;
+        };
+        let next = {
+            let files = soaking.files.get();
+            let unread = (self.near())
+                .filter(|&at| files.host_shrinks_pictures && self.grounds[at] == Ground::Unread);
+            let mut read =
+                unread.filter_map(|at| Some((at, files.picture_blobs(&self.files[at])?)));
+            read.next()
+        };
+        let Some((at, picture)) = next else {
+            return;
+        };
+        let ask = picture.map(|blobs| {
+            cx.host().ask::<FileShrink>(ShrinkPicture {
+                blobs,
+                columns: 1,
+                rows: 2,
+            })
+        });
+        let reading = cx.spawn(async move |this, cx| {
+            let ground = match ask {
+                Some(ask) => ask.await.map_or(Ground::Plain, |cells| Ground::of(&cells)),
+                None => Ground::Plain,
+            };
+            let _ = this.update(cx, |gallery, cx| gallery.ground_read(at, ground, cx));
+        });
+        if let Some(soaking) = &mut self.soaking {
+            soaking.reading = Some(reading);
+        }
+    }
+
+    fn ground_read(&mut self, at: usize, ground: Ground, cx: &mut Context<Self>) {
+        self.grounds[at] = ground;
+        if let Some(soaking) = &mut self.soaking {
+            soaking.reading = None;
+        }
+        self.read_grounds(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn landed(
+        &mut self,
+        staged: &Attachment,
+        landed: &Attachment,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(file) = self.files.iter_mut().find(|file| *file == staged) {
             *file = landed.clone();
+            self.read_grounds(cx);
+            cx.notify();
         }
     }
 
@@ -423,12 +497,12 @@ impl Gallery {
 
 impl Conversation {
     fn shows_whole(&self, files: &[Attachment], selected: usize, touch: bool) -> bool {
+        let held = self.files();
         let drawn = |file: &Attachment| {
-            self.shown_files
-                .get(&(file.path.clone(), file.snapshot))
-                .is_some_and(|shown| shown.picture.is_some())
+            let shown = held.shown(file);
+            shown.is_some_and(|shown| shown.picture.is_some())
         };
-        !touch || (self.host_shrinks_pictures && files.get(selected).is_some_and(drawn))
+        !touch || (held.host_shrinks_pictures && files.get(selected).is_some_and(drawn))
     }
 
     pub(crate) fn opens(&self, files: &[Attachment], selected: usize, touch: bool) -> bool {
@@ -449,51 +523,48 @@ impl Conversation {
     }
 
     pub(crate) fn see_staged(&mut self, target: &Target, id: u64, cx: &mut Context<Self>) {
-        let key = target.key();
-        let shows = self.shows.unwrap_or_default();
-        let Some(draft) = self.drafts.get(&key) else {
+        let Some(staged) = self.staged_pictures(&target.key(), id) else {
             return;
         };
-        let staged: Vec<_> = (draft.attachments.iter())
-            .filter(|file| !file.sent && file.is_picture(shows))
-            .filter(|file| {
-                let kept = file.landed().and_then(|landed| self.shown_picture(landed));
-                pictured(file.photo.as_ref(), kept.as_ref()).is_some()
-            })
-            .collect();
-        let Some(selected) = staged.iter().position(|file| file.id == id) else {
-            return;
-        };
-        let named = |file: &&Attaching| match file.landed() {
-            Some(landed) => landed.clone(),
-            None => on_its_way(&key, file),
-        };
-        let files = staged.iter().map(named).collect();
-        let gallery = Gallery {
-            photos: staged.iter().map(|file| file.photo.clone()).collect(),
-            ..Gallery::open(files, selected)
-        };
+        let held = self.files_held().clone();
+        let gallery = cx.new(|cx| staged.soaked_from(&held, cx));
         self.enlarge(Some(Enlarged::Gallery(gallery)));
-        self.read_grounds(cx);
         cx.notify();
     }
 
+    fn staged_pictures(&self, key: &str, id: u64) -> Option<Gallery> {
+        let held = self.files();
+        let shows = held.shows.unwrap_or_default();
+        let draft = self.drafts.get(key)?;
+        let staged: Vec<_> = (draft.attachments.iter())
+            .filter(|file| !file.sent && file.is_picture(shows))
+            .filter(|file| {
+                let kept = file.landed().and_then(|landed| held.picture(landed));
+                pictured(file.photo.as_ref(), kept.as_ref()).is_some()
+            })
+            .collect();
+        let selected = staged.iter().position(|file| file.id == id)?;
+        let named = |file: &&Attaching| match file.landed() {
+            Some(landed) => landed.clone(),
+            None => on_its_way(key, file),
+        };
+        let files = staged.iter().map(named).collect();
+        Some(Gallery {
+            photos: staged.iter().map(|file| file.photo.clone()).collect(),
+            ..Gallery::open(files, selected)
+        })
+    }
+
     pub(crate) fn pictured(&self, gallery: &Gallery, at: usize) -> Option<(view::Img, (u32, u32))> {
-        let kept = self.shown_picture(&gallery.files[at]);
+        let kept = self.files().picture(&gallery.files[at]);
         pictured(gallery.photos[at].as_ref(), kept.as_ref())
     }
 
     fn gallery_ready(&self, files: &[Attachment]) -> bool {
+        let held = self.files();
         files.iter().all(|file| {
-            let key = (file.path.clone(), file.snapshot);
-            let ready = self
-                .shown_files
-                .get(&key)
-                .is_some_and(|shown| shown.chunks.is_some());
-            let failed = self
-                .unread_files
-                .get(&key)
-                .is_some_and(|(_, state)| matches!(state, Unread::Absent | Unread::Failed));
+            let ready = (held.shown(file)).is_some_and(|shown| shown.chunks.is_some());
+            let failed = matches!(held.unread(file), Some(Unread::Absent | Unread::Failed));
             ready || failed
         })
     }
@@ -518,17 +589,15 @@ impl Conversation {
         {
             return;
         }
+        let held = self.files();
         let items = files
             .iter()
             .map(|file| SaveFile {
                 name: file.name.clone(),
-                blobs: self
-                    .shown_files
-                    .get(&(file.path.clone(), file.snapshot))
-                    .and_then(|shown| shown.chunks.clone())
-                    .unwrap_or_default(),
+                blobs: held.chunks(file).unwrap_or_default(),
             })
             .collect();
+        drop(held);
         let ask = cx
             .host()
             .ask::<FilePreview>(PreviewFiles::new(items, selected as u32));
@@ -567,90 +636,42 @@ impl Conversation {
         let Some(file) = files.get(selected).cloned() else {
             return;
         };
-        self.enlarge(Some(Enlarged::Gallery(Gallery::open(files, selected))));
-        if self.plays_video(&file) {
-            self.watch_video(&file, Place::Gallery, cx);
-        }
-        self.read_grounds(cx);
-        cx.notify();
-    }
-
-    fn picture_blobs(&self, file: &Attachment) -> Option<Option<Vec<[u8; 32]>>> {
-        let key = (file.path.clone(), file.snapshot);
-        let unread = self.unread_files.get(&key).map(|(_, unread)| *unread);
-        match (unread, self.shown_files.get(&key)) {
-            (Some(Unread::Reading), _) | (None, None) => None,
-            (Some(Unread::Absent | Unread::Failed), _) => Some(None),
-            (None, Some(shown)) => {
-                Some((shown.picture.as_ref()).and_then(|_| shown.chunks.clone()))
+        let held = self.files_held().clone();
+        let gallery = cx.new(|cx| Gallery::open(files, selected).soaked_from(&held, cx));
+        self.enlarge(Some(Enlarged::Gallery(gallery)));
+        held.update(cx, |files, cx| {
+            if files.plays_video(&file) {
+                files.watch_video(&file, Place::Gallery, cx);
             }
-        }
-    }
-
-    pub(crate) fn read_grounds(&mut self, cx: &mut Context<Self>) {
-        let Some(Enlarged::Gallery(gallery)) = self.enlarged.as_ref() else {
-            return;
-        };
-        let asks = self.host_shrinks_pictures && gallery.reading.is_none();
-        if !asks {
-            return;
-        }
-        let mut found = gallery
-            .near()
-            .filter(|&at| gallery.grounds[at] == Ground::Unread)
-            .filter_map(|at| Some((at, self.picture_blobs(&gallery.files[at])?)));
-        let Some((at, picture)) = found.next() else {
-            return;
-        };
-        let ask = picture.map(|blobs| {
-            cx.host().ask::<FileShrink>(ShrinkPicture {
-                blobs,
-                columns: 1,
-                rows: 2,
-            })
         });
-        let reading = cx.spawn(async move |this, cx| {
-            let ground = match ask {
-                Some(ask) => ask.await.map_or(Ground::Plain, |cells| Ground::of(&cells)),
-                None => Ground::Plain,
-            };
-            let _ = this.update(cx, |chat, cx| chat.ground_read(at, ground, cx));
-        });
-        if let Some(Enlarged::Gallery(gallery)) = self.enlarged.as_mut() {
-            gallery.reading = Some(reading);
-        }
-    }
-
-    fn ground_read(&mut self, at: usize, ground: Ground, cx: &mut Context<Self>) {
-        let Some(Enlarged::Gallery(gallery)) = self.enlarged.as_mut() else {
-            return;
-        };
-        gallery.grounds[at] = ground;
-        gallery.reading = None;
-        self.read_grounds(cx);
         cx.notify();
     }
 
     pub(crate) fn picture_action(&mut self, action: Action, cx: &mut Context<Self>) {
-        let Some(Enlarged::Gallery(gallery)) = self.enlarged.as_ref() else {
+        let Some(Enlarged::Gallery(gallery)) = &self.enlarged else {
             return;
         };
-        let size = self
-            .pictured(gallery, gallery.selected)
-            .map(|(_, size)| size);
-        let Some(Enlarged::Gallery(gallery)) = self.enlarged.as_mut() else {
-            return;
+        let size = {
+            let seen = gallery.get();
+            self.pictured(&seen, seen.selected).map(|(_, size)| size)
         };
-        let state = |g: &Gallery| (g.room, g.selected, g.detail, g.dragging(), g.held());
-        let before = state(gallery);
-        gallery.apply(action, size, self.layout.pixels(design::POINTER.row));
-        let after = state(gallery);
-        if after.1 != before.1 {
+        let row = self.layout.pixels(design::POINTER.row);
+        let stepped = gallery.update(cx, |gallery, cx| {
+            let state = |g: &Gallery| (g.room, g.selected, g.detail, g.dragging(), g.held());
+            let before = state(gallery);
+            gallery.apply(action, size, row);
+            let after = state(gallery);
+            if after != before {
+                cx.notify();
+            }
+            let stepped = after.1 != before.1;
+            if stepped {
+                gallery.read_grounds(cx);
+            }
+            stepped
+        });
+        if stepped {
             self.leave_gallery_video();
-            self.read_grounds(cx);
-        }
-        if after != before {
-            cx.notify();
         }
     }
 }

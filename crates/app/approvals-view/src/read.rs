@@ -211,14 +211,7 @@ impl Source {
         })
     }
 
-    pub(crate) async fn shown(
-        self,
-        opened: Option<u64>,
-        reader: Option<u64>,
-    ) -> Result<Option<Shown>, Error> {
-        let Some(n) = opened else {
-            return Ok(None);
-        };
+    pub(crate) async fn shown(self, n: u64, reader: Option<u64>) -> Result<Option<Shown>, Error> {
         let Some(approval) = self
             .host
             .query(approvals_contract::ask::Approval { n })

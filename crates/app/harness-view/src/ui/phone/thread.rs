@@ -1,13 +1,13 @@
 //! Phone conversation frames, expandable diagnostics and per-frame details.
 use harness_contract::Body;
-use view::FontWeight;
 use view::design::{Ladder, space};
 use view::prelude::*;
+use view::{Div, FontWeight};
 
 use super::agent::confirm_card;
 use super::parts::{actions, fact, notice, scroller};
 use crate::read::Transcript;
-use crate::ui::{closed_badge, meter, state_badge, thread_gone, timeline as drawn, waiting};
+use crate::ui::{closed_badge, meter, state_badge, thread_to_come, timeline};
 use crate::waits::armed_words;
 use crate::words::{
     all_tokens, closes, context_words, conversation_label, first_line, frame_meta, full,
@@ -17,22 +17,31 @@ use crate::words::{
 use crate::{Agents, Arm, Screen, Sheet, links};
 
 const METER: f32 = 80.;
+const PAGE: &str = "thread-page";
+const USAGE: &str = "usage-page";
 
-pub(super) fn page(
+pub(super) fn page(id: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let (theme, ladder) = (*theme, *ladder);
+    let page = cx.part(PAGE, move |view, _, cx| {
+        drawn(view, id, cx, &theme, &ladder)
+    });
+    page.into_any_element()
+}
+
+fn drawn(
     view: &Agents,
     id: u64,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
-    let shown = view.transcript.ready().and_then(Option::as_ref);
-    let called = view.called();
-    let title = match shown {
-        Some(shown) => conversation_label(&shown.thread, called),
+) -> design::Page {
+    let shown = view.transcript();
+    let title = match &shown {
+        Some(shown) => conversation_label(&shown.thread, view.called()),
         None => format!("Conversation {id}"),
     };
-    let mut page = super::page("thread-page", title, view, cx, theme, ladder);
-    if let Some(shown) = shown {
+    let mut page = super::page(PAGE, title, view, cx, theme, ladder);
+    if let Some(shown) = &shown {
         page = page.caption(heading_caption(view, shown)).trailing(actions(
             "thread-actions",
             Sheet::Thread,
@@ -41,16 +50,9 @@ pub(super) fn page(
             ladder,
         ));
     }
-    let body = match (
-        waiting("thread", &view.transcript, cx, theme, ladder),
-        shown,
-    ) {
-        (Some(waiting), _) => waiting,
-        (None, None) => thread_gone(id, theme, ladder).into_any_element(),
-        (None, Some(shown)) => thread(view, shown, cx, theme, ladder),
-    };
+    let body = thread_to_come(view, id, cx, theme, ladder)
+        .unwrap_or_else(|| timeline::conversation(summary, cx, theme, ladder).into_any_element());
     page.child(scroller("thread-scroll").child(body))
-        .into_any_element()
 }
 
 fn heading_caption(view: &Agents, shown: &Transcript) -> String {
@@ -66,13 +68,13 @@ fn heading_caption(view: &Agents, shown: &Transcript) -> String {
     }
 }
 
-fn thread(
+fn summary(
     view: &Agents,
     shown: &Transcript,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
+) -> Div {
     let details = crate::ui::opened(view, "thread-details", false);
     let called = view.called();
     let serving = crate::words::serving_of(view, shown.thread.agent);
@@ -95,11 +97,7 @@ fn thread(
                 let who = held_author(body, called);
                 design::row(format!("held-{index}"), ladder, theme)
                     .min_h(ladder.row_tall)
-                    .child(design::face(
-                        view.author_face(body, cx),
-                        ladder.avatar,
-                        theme,
-                    ))
+                    .child(design::face(view.author_face(body), ladder.avatar, theme))
                     .child(
                         design::row_words(crate::ui::flow().text_type(ladder.body).child(who))
                             .child(
@@ -126,7 +124,7 @@ fn thread(
             .text_color(theme.muted)
             .child(quoted(topic))
     });
-    let summary = div()
+    div()
         .flex()
         .flex_col()
         .children(topic)
@@ -153,8 +151,7 @@ fn thread(
         })
         .children(stopped.map(|words| notice("thread-no-node", words, true, theme, ladder)))
         .children(problem.map(|problem| notice("thread-problem", problem, true, theme, ladder)))
-        .children(held);
-    drawn::conversation(summary, view, shown, cx, theme, ladder)
+        .children(held)
 }
 
 fn strip(
@@ -220,92 +217,94 @@ fn strip(
         .children(fill)
 }
 
-pub(super) fn usage(
+pub(super) fn usage(id: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let (theme, ladder) = (*theme, *ladder);
+    let page = cx.part(USAGE, move |view, _, cx| {
+        usage_page(view, id, cx, &theme, &ladder)
+    });
+    page.into_any_element()
+}
+
+fn usage_page(
     view: &Agents,
     id: u64,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
-    let shown = view.transcript.ready().and_then(Option::as_ref);
-    let called = view.called();
-    let mut page = super::page("usage-page", "Usage and context", view, cx, theme, ladder);
-    if let Some(shown) = shown {
-        page = page.caption(conversation_label(&shown.thread, called));
+) -> design::Page {
+    let shown = view.transcript();
+    let mut page = super::page(USAGE, "Usage and context", view, cx, theme, ladder);
+    if let Some(shown) = &shown {
+        page = page.caption(conversation_label(&shown.thread, view.called()));
     }
-    let body =
-        match (
-            waiting("thread", &view.transcript, cx, theme, ladder),
-            shown,
-        ) {
-            (Some(waiting), _) => waiting,
-            (None, None) => thread_gone(id, theme, ladder).into_any_element(),
-            (None, Some(shown)) => {
-                let row = &shown.thread;
-                let window = shown.reach().and_then(|reached| reached.window.tokens());
-                let threshold = shown.threshold();
-                let summaries = shown.tally.summaries;
-                let newest = view.turns.newest.ready().into_iter().flatten();
-                let turns = newest.filter_map(|frame| match &frame.body {
-                    Body::Turn { usage, .. } => Some((frame, usage)),
-                    _ => None,
-                });
-                let heading = format!("Turns in the last {} frames", crate::turns::FRAMES_READ);
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(fact(
-                        "thread-context",
-                        "Context",
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(space::XS)
-                            .child(context_words(row.context, window))
-                            .children(meter(row.context, window, threshold, METER * 2., theme)),
-                        theme,
-                        ladder,
-                    ))
-                    .child(fact(
-                        "thread-usage",
-                        "Tokens",
-                        usage_words(&shown.tally.usage),
-                        theme,
-                        ladder,
-                    ))
-                    .child(fact(
-                        "thread-summaries",
-                        "Summaries",
-                        design::plural(summaries, "summary", "summaries"),
-                        theme,
-                        ladder,
-                    ))
-                    .child(
-                        div()
-                            .px(space::BLOCK)
-                            .py(space::LG)
-                            .child(crate::ui::context::panel(view, cx, theme, ladder)),
-                    )
-                    .child(design::section_head("usage-turns", heading, ladder, theme))
-                    .children(
-                        view::keyed(turns, |(frame, _)| format!("turn-{}", frame.seq)).map(
-                            |(id, (frame, usage))| {
-                                design::row(id, ladder, theme).min_h(ladder.row_tall).child(
-                                    design::row_words(design::row_title(
-                                        format!("#{} · {}", frame.seq, design::clock(frame.time)),
-                                        ladder,
-                                        theme,
-                                    ))
-                                    .child(design::row_caption(usage_words(usage), ladder, theme)),
-                                )
-                            },
-                        ),
-                    )
-                    .into_any_element()
-            }
-        };
+    let body = match (thread_to_come(view, id, cx, theme, ladder), &shown) {
+        (Some(shown), _) => shown,
+        (None, Some(shown)) => used(view, shown, cx, theme, ladder).into_any_element(),
+        (None, None) => div().into_any_element(),
+    };
     page.child(scroller("usage-scroll").child(body))
-        .into_any_element()
+}
+
+fn used(
+    view: &Agents,
+    shown: &Transcript,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let row = &shown.thread;
+    let window = shown.reach().and_then(|reached| reached.window.tokens());
+    let threshold = shown.threshold();
+    let summaries = shown.tally.summaries;
+    let heading = format!("Turns in the last {} frames", crate::turns::FRAMES_READ);
+    let context = div()
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .child(context_words(row.context, window))
+        .children(meter(row.context, window, threshold, METER * 2., theme));
+    let panel = crate::ui::context::panel(cx, theme, ladder);
+    div()
+        .flex()
+        .flex_col()
+        .child(fact("thread-context", "Context", context, theme, ladder))
+        .child(fact(
+            "thread-usage",
+            "Tokens",
+            usage_words(&shown.tally.usage),
+            theme,
+            ladder,
+        ))
+        .child(fact(
+            "thread-summaries",
+            "Summaries",
+            design::plural(summaries, "summary", "summaries"),
+            theme,
+            ladder,
+        ))
+        .child(div().px(space::BLOCK).py(space::LG).child(panel))
+        .child(design::section_head("usage-turns", heading, ladder, theme))
+        .children(turns(view, theme, ladder))
+}
+
+fn turns(view: &Agents, theme: &Theme, ladder: &Ladder) -> Vec<AnyElement> {
+    let Some(talk) = view.talk() else {
+        return Vec::new();
+    };
+    let newest = talk.turns.newest.ready().into_iter().flatten();
+    let turns = newest.filter_map(|frame| match &frame.body {
+        Body::Turn { usage, .. } => Some((frame, usage)),
+        _ => None,
+    });
+    let rows = view::keyed(turns, |(frame, _)| format!("turn-{}", frame.seq));
+    let rows = rows.map(|(id, (frame, usage))| {
+        let title = format!("#{} · {}", frame.seq, design::clock(frame.time));
+        let words = design::row_words(design::row_title(title, ladder, theme))
+            .child(design::row_caption(usage_words(usage), ladder, theme));
+        let row = design::row(id, ladder, theme).min_h(ladder.row_tall);
+        row.child(words).into_any_element()
+    });
+    rows.collect()
 }
 
 fn short_link(link: &str) -> String {
@@ -324,10 +323,11 @@ pub(super) fn sheet(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let shown = view.transcript.ready().and_then(Option::as_ref)?;
-    match view.sheet? {
-        Sheet::Thread => Some(actions_sheet(view, shown, cx, theme, ladder)),
-        Sheet::Frame(seq) => facts_sheet(view, shown, seq, cx, theme, ladder),
+    let sheet = view.sheet?;
+    let shown = view.transcript()?;
+    match sheet {
+        Sheet::Thread => Some(actions_sheet(view, &shown, cx, theme, ladder)),
+        Sheet::Frame(seq) => facts_sheet(view, &shown, seq, cx, theme, ladder),
         Sheet::Agent => None,
     }
 }
@@ -477,7 +477,7 @@ fn facts_sheet(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let frame = shown.frames.iter().find(|frame| frame.seq == seq)?;
+    let frame = shown.frame(seq)?;
     let (title, facts) = facts(frame);
     let dismiss = cx.listener(|view: &mut Agents, _: &(), _, cx| view.show_sheet(None, cx));
     let rows = facts

@@ -6,20 +6,18 @@ use view::prelude::*;
 
 use super::network::{ceiling, grid, millis, picking, scale};
 use crate::Nodes;
-use crate::health::{Series as Window, processing::phases};
+use crate::health::{History, Series as Window, processing::phases};
 
 pub(super) fn chart(
-    view: &Nodes,
+    health: &History,
     window: &Window,
     span: Span,
-    cadence: f64,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Option<design::Chart> {
-    let Some(Ok(page)) = &window.processing else {
-        return None;
-    };
+    let page = window.processing.as_ref().ok()?;
+    let cadence = window.cadence_ms as f64;
     let range = window.range.first..=window.range.last;
     let columns: Vec<(u64, Vec<f64>)> = page
         .blocks
@@ -43,8 +41,7 @@ pub(super) fn chart(
             .map_or(0., |block| block.total_ms as f64)
             .max(2. * cadence),
     );
-    let picked = view
-        .health
+    let picked = health
         .selected
         .and_then(|height| page.blocks.iter().find(|block| block.height == height));
     let aside = match (picked, slowest) {
@@ -83,13 +80,13 @@ pub(super) fn chart(
     .grid(grid(top, scale))
     .limit(cadence, format!("Cadence {}", millis(cadence)))
     .ticks(design::grouped);
-    Some(picking(view, "processing", chart, cx))
+    Some(picking(health, "processing", chart, cx))
 }
 
-pub(super) fn details(view: &Nodes, window: &Window, theme: &Theme) -> AnyElement {
+pub(super) fn details(selected: Option<u64>, window: &Window, theme: &Theme) -> AnyElement {
     let page = match &window.processing {
-        Some(Ok(page)) => page,
-        Some(Err(error)) => {
+        Ok(page) => page,
+        Err(error) => {
             return design::quiet(
                 format!(
                     "Slow-block processing unavailable: {}",
@@ -98,10 +95,6 @@ pub(super) fn details(view: &Nodes, window: &Window, theme: &Theme) -> AnyElemen
                 theme,
             )
             .into_any_element();
-        }
-        None => {
-            return design::quiet("Slow-block processing has not been read.", theme)
-                .into_any_element();
         }
     };
     div()
@@ -114,7 +107,7 @@ pub(super) fn details(view: &Nodes, window: &Window, theme: &Theme) -> AnyElemen
             theme,
         ))
         .child(metadata(page, theme))
-        .child(inspector(view.health.selected, page, theme))
+        .child(inspector(selected, page, theme))
         .into_any_element()
 }
 

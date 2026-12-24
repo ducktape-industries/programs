@@ -34,7 +34,7 @@ pub(crate) fn presses(
         design::button("settings/photo/change", label, ladder, theme, pressed)
             .kind(Kind::Outline)
             .small()
-            .busy(reading || (view.photo_of == Some(number) && view.change_photo.busy))
+            .busy(reading || (view.photo_of == Some(number) && view.change_photo.busy()))
     });
     let remove = has_picture.then(|| {
         let pressed =
@@ -88,7 +88,7 @@ pub(crate) fn sheet(
     let photo = view.photo.as_ref()?;
     let size = photo.size();
     let crop = photo.crop;
-    let saving = view.change_photo.busy;
+    let saving = view.change_photo.busy();
     let cancel = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.cancel_photo(cx));
     let save = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.save_photo(cx));
     let save_label = match saving {
@@ -115,7 +115,7 @@ pub(crate) fn sheet(
         .gap(design::space::LG)
         .p(design::SHEET_INSET)
         .child(frame(view, photo.preview.clone(), size, crop, cx, theme))
-        .children(zoom(size, crop, view.rem, cx, theme))
+        .children(zoom(size, crop, cx.rem_size(), cx, theme))
         .child(
             div()
                 .text_type(ladder.secondary)
@@ -177,7 +177,7 @@ fn frame(
         .child(ring);
     let dragged =
         cx.listener(|v: &mut Settings, delta: &(Pixels, Pixels), _, cx| v.drag_photo(*delta, cx));
-    let step = design::space::SM.to_pixels(px(view.rem));
+    let step = design::space::SM.to_pixels(cx.rem_size());
     let stepped = cx.listener(move |v: &mut Settings, event: &KeyDownEvent, _, cx| {
         let none = px(0.);
         let by = match event.keystroke.key.as_str() {
@@ -191,7 +191,7 @@ fn frame(
     });
     let pinched =
         cx.listener(|v: &mut Settings, event: &PinchEvent, _, cx| v.pinch_photo(event.delta, cx));
-    let busy = view.change_photo.busy;
+    let busy = view.change_photo.busy();
     div()
         .id("settings/photo/pinch")
         .when(!busy, |frame| frame.on_pinch(pinched))
@@ -210,7 +210,7 @@ fn frame(
 fn zoom(
     size: (u32, u32),
     crop: Crop,
-    rem: f32,
+    root: Pixels,
     cx: &mut Context<Settings>,
     theme: &Theme,
 ) -> Option<impl IntoElement> {
@@ -218,7 +218,6 @@ fn zoom(
     if most <= 1. {
         return None;
     }
-    let root = px(rem);
     let (thumb_side, step) = (
         design::space::BLOCK.to_pixels(root),
         design::space::SM.to_pixels(root),

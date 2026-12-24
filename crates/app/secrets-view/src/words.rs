@@ -4,8 +4,20 @@ pub(crate) const YOURS: &str = "Your secrets";
 pub(crate) const NONE_YET: &str = "No secrets yet";
 pub(crate) const NONE_YET_HINT: &str =
     "Make one, then put its value in. The vault keeps it until you ask for it on a device.";
-pub(crate) const MORE: &str = "More secrets than this page shows";
+pub(crate) const PICK: &str = "Pick a secret";
+pub(crate) const PICK_HINT: &str = "Its value and what asks for it show here.";
+pub(crate) const MORE: &str = "More secrets";
+pub(crate) const READING_MORE: &str = "Reading more secrets";
+pub(crate) const MORE_UNREAD: &str = "More secrets did not read";
 pub(crate) const READING: &str = "Reading";
+pub(crate) const UNREAD: &str = "Your secrets did not read";
+pub(crate) const SIGNED_OUT: &str = "Sign in to keep secrets";
+pub(crate) const SIGNED_OUT_HINT: &str = "A secret belongs to the account that makes it.";
+pub(crate) const NO_SECRET: &str = "You have no secret of this name";
+pub(crate) const NO_SECRET_HINT: &str = "It was removed, or never made.";
+pub(crate) const VALUE_UNREAD: &str = "Where its value stands did not read";
+pub(crate) const WAITING_UNREAD: &str = "What waits for you did not read";
+pub(crate) const HERE_UNREAD: &str = "What this device asked for did not read";
 pub(crate) const NEW: &str = "New secret";
 pub(crate) const NEW_NAME: &str = "Name, like github";
 pub(crate) const NEW_LABEL: &str = "What it is, in a few words";
@@ -36,6 +48,14 @@ pub(crate) const NO_ASK_HINT: &str = "Its asker closed it, or the secret was rem
 
 pub(crate) fn asks_here(who: &str, name: &str) -> String {
     format!("{who} asks for {name} on a device")
+}
+
+pub(crate) fn unread(what: &str, why: &str) -> String {
+    format!("{what}: {why}")
+}
+
+pub(crate) fn refused_of(name: &str, said: &str) -> String {
+    format!("{name}: {said}")
 }
 
 pub(crate) fn untaken(why: &str) -> String {

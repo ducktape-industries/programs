@@ -43,7 +43,13 @@ fn asked(cx: &TestAppContext) -> Vec<Vec<String>> {
 fn true_width(cx: &mut TestAppContext, document: &Entity<Document>) -> f32 {
     cx.update(document, |document, _, cx| {
         let theme = *cx.global::<view::Theme>();
-        match document.fences.laid_out("fence-0", FLOW, &theme) {
+        let fences = &document.fences;
+        let block = fences.block("fence-0", cx);
+        let shown = block
+            .get()
+            .diagram
+            .stands(FLOW, &theme, &fences.labels().get());
+        match shown {
             Some(Shown::Drawn(drawing)) => drawing.width,
             shown => panic!("not drawn: {shown:?}"),
         }

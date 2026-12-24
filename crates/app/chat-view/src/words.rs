@@ -329,7 +329,9 @@ pub(crate) const SEALED_UNOPENED: &str = "🔒 This message doesn't open on this
 pub(crate) const CANT_SEAL_YET: &str = "This app can't seal conversations yet: update it first";
 pub(crate) const PEER_CANT_SEAL: &str = "The other person hasn't opened chat on a device that can seal yet. This conversation seals by itself once they do; your message waits here until then.";
 pub(crate) const DEVICE_NOT_LIVE: &str = "This device's key isn't on the network yet. Your message waits here and goes sealed once it is.";
+pub(crate) const HELD_FOR_ANOTHER: &str = "Not sent: the account here changed while your message waited. Send it again from the account you mean.";
 pub(crate) const SEAL_PENDING: &str = "🔓 Not sealed yet: this conversation seals by itself once you both have opened chat on a device that can seal. Nothing is sent until then.";
+pub(crate) const NO_BLOCK: &str = "no block took it in time.";
 pub(crate) const SEAL_NOT_LANDED: &str =
     "No block took this conversation's seal in time. Send again to seal it.";
 

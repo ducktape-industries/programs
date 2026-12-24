@@ -1,6 +1,9 @@
 //! One delivery from the Send press to the indexed message. The host owns submission; a post known
 //! not to be sent, or one nothing can tell of any more, gives the author another attempt, which
 //! keeps the post's message id, so it is never there twice.
+use std::cell::Ref;
+use std::collections::BTreeMap;
+
 use crate::Conversation;
 use crate::compose::Sent;
 use crate::composer::{Attaching, Draft, Send, Target, Waiting, pending_row};
@@ -96,6 +99,10 @@ impl Waiting {
 
     fn name(&self) -> &str {
         self.message_id.as_deref().unwrap_or(&self.row)
+    }
+
+    fn wants_checking(&self) -> bool {
+        self.here && !self.checking && self.message_id.is_some() && self.unsettled().is_some()
     }
 
     fn wants_a_name(&self) -> bool {
@@ -347,6 +354,12 @@ impl Draft {
         }
     }
 
+    pub fn delivery_of(&self, attempt: &Attempt) -> Option<&Waiting> {
+        self.waiting
+            .iter()
+            .find(|send| send.row == attempt.row && send.number == attempt.number)
+    }
+
     pub fn delivery(&mut self, attempt: &Attempt) -> Option<&mut Waiting> {
         self.waiting
             .iter_mut()
@@ -357,7 +370,7 @@ impl Draft {
 impl Conversation {
     pub(crate) fn capture(&mut self, target: Target, send: Send, cx: &mut Context<Self>) -> bool {
         let key = target.key();
-        let Some(draft) = self.drafts.get_mut(&key) else {
+        let Some(mut draft) = self.drafts.get_mut(&key) else {
             return false;
         };
         self.delivery_number += 1;
@@ -386,20 +399,21 @@ impl Conversation {
         draft.to_channel = false;
         let row = delivery.projection();
         draft.waiting.push(delivery);
+        drop(draft);
         if let Some(row) = row {
             self.hold(&target, row, cx);
         }
         true
     }
 
-    fn delivery_mut(&mut self, attempt: &Attempt) -> Option<&mut Waiting> {
-        self.drafts.get_mut(&attempt.key)?.delivery(attempt)
-    }
-
     pub(crate) fn name_posts(&mut self, target: &Target, cx: &mut Context<Self>) {
-        let Some(draft) = self.drafts.get_mut(&target.key()) else {
+        let Some(draft) = self.drafts.entity(&target.key()) else {
             return;
         };
+        if !draft.get().waiting.iter().any(Waiting::wants_a_name) {
+            return;
+        }
+        let mut draft = draft.as_mut();
         for post in draft.waiting.iter_mut().filter(|post| post.wants_a_name()) {
             post.naming = true;
             let attempt = post.attempt();
@@ -410,10 +424,11 @@ impl Conversation {
     }
 
     fn take_name(&mut self, attempt: &Attempt, id: Result<String, Error>, cx: &mut Context<Self>) {
-        let waiting = self.drafts.get_mut(&attempt.key);
-        let waiting = waiting.map(|draft| &mut draft.waiting);
-        let post = waiting.and_then(|posts| posts.iter_mut().find(|post| post.row == attempt.row));
-        let Some(post) = post else {
+        let Some(mut draft) = self.drafts.get_mut(&attempt.key) else {
+            return;
+        };
+        let mut posts = draft.waiting.iter_mut();
+        let Some(post) = posts.find(|post| post.row == attempt.row) else {
             return;
         };
         post.naming = false;
@@ -445,6 +460,7 @@ impl Conversation {
         }
         let target = post.target.clone();
         let row = is_first_drawn.then(|| post.projection()).flatten();
+        drop(draft);
         if let Some(row) = row {
             self.hold(&target, row, cx);
         }
@@ -452,20 +468,23 @@ impl Conversation {
     }
 
     pub(crate) fn post_minted(&mut self, attempt: Attempt, cx: &mut Context<Self>) {
-        let minted = self
-            .delivery_mut(&attempt)
-            .filter(|post| post.waits_for_its_seal());
-        let Some(post) = minted else {
+        let channel = self.drafts.get(&attempt.key).and_then(|draft| {
+            let post = draft.delivery_of(&attempt)?;
+            (post.waits_for_its_seal()).then(|| post.target.channel().to_owned())
+        });
+        let Some(channel) = channel else {
             return;
         };
-        let channel = post.target.channel().to_owned();
         let seal = self.seal_wanted(&channel, cx);
         if seal == Seal::Unknown {
             return self.project(cx);
         }
         let hears = self.reads.hears;
         let embedded = hears && self.posts_by_embedder(&channel);
-        let Some(post) = self.delivery_mut(&attempt) else {
+        let Some(mut draft) = self.drafts.get_mut(&attempt.key) else {
+            return;
+        };
+        let Some(post) = draft.delivery(&attempt) else {
             return;
         };
         let refused = match (seal, hears) {
@@ -483,6 +502,7 @@ impl Conversation {
             Ok(op) => op,
             Err(why) => {
                 post.stage = Stage::Failed(why);
+                drop(draft);
                 return self.project(cx);
             }
         };
@@ -492,9 +512,11 @@ impl Conversation {
             cx.land(
                 async move { Ok(crate::sealed::post_by_embedder(&host, op).await) },
                 move |chat, sent, cx| {
-                    let Some(post) = chat
-                        .delivery_mut(&attempt)
-                        .filter(|post| post.stage == Stage::Embedded)
+                    let Some(mut draft) = chat.drafts.get_mut(&attempt.key) else {
+                        return;
+                    };
+                    let Some(post) =
+                        (draft.delivery(&attempt)).filter(|post| post.stage == Stage::Embedded)
                     else {
                         return;
                     };
@@ -503,6 +525,7 @@ impl Conversation {
                         Ok(Sent::Refused(why)) => Stage::Failed(why),
                         Err(error) => Stage::Failed(design::sentence(&error)),
                     };
+                    drop(draft);
                     chat.project(cx);
                 },
             )
@@ -519,7 +542,10 @@ impl Conversation {
             cx.land(sent, move |chat, answer, cx| {
                 let authoritative =
                     chat.outbox == Outbox::Held && matches!(answer, Ok(Submitted::Applied { .. }));
-                let Some(post) = chat.delivery_mut(&attempt) else {
+                let Some(mut draft) = chat.drafts.get_mut(&attempt.key) else {
+                    return;
+                };
+                let Some(post) = draft.delivery(&attempt) else {
                     return;
                 };
                 let Stage::Direct(witness) = post.stage else {
@@ -528,11 +554,13 @@ impl Conversation {
                 let carried =
                     matches!(&answer,Ok(Submitted::Refused{frame,..}) if Some(*frame)==witness);
                 post.stage = post.answer(&answer, authoritative || carried);
+                drop(draft);
                 chat.project(cx);
                 chat.check_deliveries(cx);
             })
             .detach();
         }
+        drop(draft);
         self.project(cx);
     }
 }
@@ -565,28 +593,27 @@ impl Conversation {
         if room.indexed.is_empty() {
             return false;
         }
-        let sealed: std::collections::BTreeMap<String, u64> = (room.held_rows())
+        let is_indexed = |post: &Waiting| {
+            let seen = (post.message_id.as_ref()).is_some_and(|id| room.indexed.contains(id));
+            seen && post.here && post.target.channel() == room.id
+        };
+        let sealed: BTreeMap<String, u64> = (room.held().rows())
             .filter(|row| room.indexed.contains(&row.message_id) && crate::sealed::sealed_row(row))
             .map(|row| (row.message_id.clone(), row.seq))
             .collect();
         let mut landed = Vec::new();
-        for draft in self.drafts.values_mut() {
-            draft.waiting.retain(|post| {
-                let seen = post
-                    .message_id
-                    .as_ref()
-                    .is_some_and(|id| room.indexed.contains(id));
-                let gone = seen && post.here && post.target.channel() == room.id;
-                let sealed_at =
-                    (post.message_id.as_ref().filter(|_| gone)).and_then(|id| sealed.get(id));
+        for (_, draft) in self.drafts.entities() {
+            if !draft.get().waiting.iter().any(is_indexed) {
+                continue;
+            }
+            let mut draft = draft.as_mut();
+            for post in (draft.waiting).extract_if(.., |post| is_indexed(post)) {
+                let sealed_at = (post.message_id.as_ref()).and_then(|id| sealed.get(id));
                 if let Some((seq, own)) = sealed_at.zip(post.projection()) {
                     self.opened.hold(&room.id, *seq, own.blocks);
                 }
-                if gone {
-                    landed.push(post.message_id.clone());
-                }
-                !gone
-            });
+                landed.push(post.message_id);
+            }
         }
         room.indexed.clear();
         let left = !landed.is_empty();
@@ -617,11 +644,13 @@ impl Conversation {
     pub(crate) fn project(&mut self, cx: &mut Context<Self>) {
         self.retire_indexed(cx);
         let mut has_failed = false;
-        for draft in self.drafts.values_mut() {
-            for post in &mut draft.waiting {
-                post.here = post.belongs(&self.session);
-                has_failed |= post.tells_a_failure();
-            }
+        for (_, draft) in self.drafts.entities() {
+            draft.update(cx, |draft, _| {
+                for post in &mut draft.waiting {
+                    post.here = post.belongs(&self.session);
+                    has_failed |= post.tells_a_failure();
+                }
+            });
         }
         if has_failed {
             cx.haptic(Haptic::Failed);
@@ -637,24 +666,23 @@ impl Conversation {
     }
 
     pub(crate) fn waiting_rows(&self, channel: &str) -> Vec<MsgRow> {
-        self.drafts
-            .values()
-            .flat_map(|draft| &draft.waiting)
-            .filter(|post| post.belongs(&self.session) && post.target.channel() == channel)
-            .filter_map(Waiting::projection)
-            .collect()
+        let mut rows = Vec::new();
+        for draft in self.drafts.values() {
+            let here = (draft.waiting.iter())
+                .filter(|post| post.belongs(&self.session) && post.target.channel() == channel);
+            rows.extend(here.filter_map(Waiting::projection));
+        }
+        rows
     }
 
-    pub(crate) fn delivery_for(&self, id: &str, thread: Option<u64>) -> Option<&Waiting> {
+    pub(crate) fn delivery_for(&self, id: &str, thread: Option<u64>) -> Option<Ref<'_, Waiting>> {
         let target = Target::Post {
             channel: self.room.as_ref()?.id.clone(),
             thread,
         };
         let draft = self.drafts.get(&target.key())?;
-        draft
-            .waiting
-            .iter()
-            .find(|post| post.here && post.name() == id)
+        let is_it = |post: &&Waiting| post.here && post.name() == id;
+        Ref::filter_map(draft, |draft| draft.waiting.iter().find(is_it)).ok()
     }
 
     pub(crate) fn control_send(
@@ -667,7 +695,7 @@ impl Conversation {
         let Some(room) = &self.room else {
             return;
         };
-        let Some(draft) = self.drafts.get_mut(&attempt.key) else {
+        let Some(mut draft) = self.drafts.get_mut(&attempt.key) else {
             return;
         };
         let Some(post) = draft.delivery(attempt) else {
@@ -688,9 +716,13 @@ impl Conversation {
                 post.is_taken_up = false;
                 post.stage = Stage::Uploading;
                 let target = post.target.clone();
+                drop(draft);
                 self.advance(&target, cx);
             }
-            Control::Discard => self.drop_post(attempt, cx),
+            Control::Discard => {
+                drop(draft);
+                self.drop_post(attempt, cx);
+            }
             Control::Replace(id) => {
                 let failed =
                     (post.files.iter()).find(|file| file.id == id && file.failed().is_some());
@@ -701,16 +733,18 @@ impl Conversation {
                     post.number += 1;
                     post.stage = Stage::Uploading;
                     let target = post.target.clone();
+                    drop(draft);
                     return self.put_again(&target, id, cx);
                 }
                 let attempt = post.attempt();
+                drop(draft);
                 self.replace_file(attempt, id, cx);
             }
         }
     }
 
     fn drop_post(&mut self, attempt: &Attempt, cx: &mut Context<Self>) {
-        if let Some(draft) = self.drafts.get_mut(&attempt.key) {
+        if let Some(mut draft) = self.drafts.get_mut(&attempt.key) {
             for post in (draft.waiting).extract_if(.., |post| post.row == attempt.row) {
                 for file in post.files {
                     crate::attach::release(file.file, cx);
@@ -725,12 +759,14 @@ impl Conversation {
             self.outbox = Outbox::Held;
         }
         let mut changed = false;
-        for draft in self.drafts.values_mut() {
-            for post in &mut draft.waiting {
-                let previous = post.stage.clone();
-                post.held(item);
-                changed |= post.stage != previous;
-            }
+        for (_, draft) in self.drafts.entities() {
+            draft.update(cx, |draft, _| {
+                for post in &mut draft.waiting {
+                    let previous = post.stage.clone();
+                    post.held(item);
+                    changed |= post.stage != previous;
+                }
+            });
         }
         if changed {
             self.project(cx);
@@ -738,11 +774,12 @@ impl Conversation {
     }
 
     pub(crate) fn settle_deliveries(&mut self, cx: &mut Context<Self>) {
-        let unsure: std::collections::BTreeSet<String> = (self.drafts.values())
-            .flat_map(|draft| &draft.waiting)
-            .filter(|post| post.here && post.unsettled().is_some())
-            .filter_map(|post| post.message_id.clone())
-            .collect();
+        let mut unsure = std::collections::BTreeSet::new();
+        for draft in self.drafts.values() {
+            let posts = draft.waiting.iter();
+            let here = posts.filter(|post| post.here && post.unsettled().is_some());
+            unsure.extend(here.filter_map(|post| post.message_id.clone()));
+        }
         self.unsure.retain(|message, _| unsure.contains(message));
         for message_id in unsure {
             if self.unsure.contains_key(&message_id) {
@@ -763,15 +800,19 @@ impl Conversation {
         if self.retire_indexed(cx) {
             cx.notify();
         }
-        for draft in self.drafts.values_mut() {
-            for post in &mut draft.waiting {
+        for (_, draft) in self.drafts.entities() {
+            if !draft.get().waiting.iter().any(Waiting::wants_checking) {
+                continue;
+            }
+            let mut draft = draft.as_mut();
+            for post in draft
+                .waiting
+                .iter_mut()
+                .filter(|post| post.wants_checking())
+            {
                 let Some(frame) = post.unsettled() else {
                     continue;
                 };
-                let wants = post.here && !post.checking;
-                if !wants {
-                    continue;
-                }
                 let Some(message_id) = post.message_id.clone() else {
                     continue;
                 };
@@ -832,7 +873,10 @@ impl Conversation {
                         Ok(futures::join!(message, tx))
                     },
                     move |chat, read, cx| {
-                        let Some(post) = chat.delivery_mut(&attempt) else {
+                        let Some(mut draft) = chat.drafts.get_mut(&attempt.key) else {
+                            return;
+                        };
+                        let Some(post) = draft.delivery(&attempt) else {
                             return;
                         };
                         post.checking = false;
@@ -853,6 +897,7 @@ impl Conversation {
                         let was_there_before = matched & post.is_taken_up;
                         if was_there_before {
                             let message_id = post.message_id.clone();
+                            drop(draft);
                             chat.read_refused(message_id, cx);
                             return chat.drop_post(&attempt, cx);
                         }
@@ -881,6 +926,7 @@ impl Conversation {
                             return;
                         }
                         post.stage = next;
+                        drop(draft);
                         chat.project(cx);
                     },
                 )

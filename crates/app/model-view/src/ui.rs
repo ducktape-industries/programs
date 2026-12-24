@@ -4,12 +4,13 @@
 use view::accounts::Principal;
 use view::design::{Ladder, Nav, space, width};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, Entity, FontWeight, Stateful};
 
-use crate::accounts::{ModelNodes, Press};
+use crate::accounts::{Adding, ModelNodes, Press};
+use crate::form::{Asks, Form};
 use crate::login::Shown;
 use crate::words::Told;
-use crate::{MENU, Models, Picked, Renaming, RowMenu, key, login, registered, words};
+use crate::{MENU, Models, Picked, RowMenu, key, login, registered, words};
 
 const ABOUT: &str = "The model accounts agents run on, in the order calls use them. Agents see the same usage and limits as this page.";
 
@@ -28,9 +29,7 @@ fn pressing(
     press: Press,
     cx: &mut Context<Models>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
-        view.press_account(press.clone(), cx)
-    })
+    cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| view.press(press.clone(), cx))
 }
 
 fn caption(words: impl Into<SharedString>, theme: &Theme, ladder: &Ladder) -> Div {
@@ -51,7 +50,7 @@ fn node_words(view: &Models, placed: &ModelNodes, node: &[u8]) -> (String, Optio
     let owner = placed.owners.get(node).copied();
     let mine = owner.is_some_and(|owner| view.me == Some(owner));
     let named = owner.and_then(|owner| view.owners.names().name(&Principal::Account(owner)));
-    let here = view.accounts.here() == Some(node);
+    let here = view.served.here() == Some(node);
     words::node(node, named, mine, here)
 }
 
@@ -61,7 +60,7 @@ fn same_provider(one: &Told, next: &Told) -> bool {
 
 fn titled(view: &Models, provider: &str, name: &str) -> String {
     let named = |row: &&Told| row.account.provider == provider && row.account.name == name;
-    let held = view.held().iter().find(named);
+    let held = view.served.accounts().iter().find(named);
     held.map_or(name.to_owned(), words::title)
 }
 
@@ -239,12 +238,16 @@ fn sign_in_again(
     let signs_in = lapsed && mine && held.kind == model_contract::Kind::Grant;
     let slug = key(&registered(told));
     signs_in.then(|| {
+        let account = held.clone();
+        let again = cx.listener(move |view: &mut Models, _: &ClickEvent, _, cx| {
+            view.sign_in_again(account.clone(), cx);
+        });
         design::button(
             SharedString::from(format!("account-again-{slug}")),
             "Sign in again",
             ladder,
             theme,
-            pressing(Press::Again(held.clone()), cx),
+            again,
         )
         .kind(design::Kind::Outline)
         .into_any_element()
@@ -367,7 +370,7 @@ fn row(
 
 fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let message = |line: Stateful<Div>| line.p(space::BLOCK).into_any_element();
-    let held = match &*view.accounts.held {
+    let held = match &*view.served.held {
         Loadable::Ready(held) | Loadable::Reloading(held, _) => held,
         Loadable::Failed(refusal) => {
             let line = caption(design::sentence(refusal), theme, ladder);
@@ -387,7 +390,7 @@ fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder)
         let id = SharedString::from(format!("accounts-of-{provider}"));
         let head = design::section_head(
             id,
-            words::provider(provider, view.accounts.ways()),
+            words::provider(provider, view.served.ways()),
             ladder,
             theme,
         );
@@ -461,8 +464,8 @@ fn menu_sheet(
     Some(sheet.on_dismiss(dismiss).child(rows).into_any_element())
 }
 
-fn problem(view: &Models, theme: &Theme) -> Option<AnyElement> {
-    let problem = view.accounts.problem.clone()?;
+fn problem(form: &Form, theme: &Theme) -> Option<AnyElement> {
+    let problem = form.problem.clone()?;
     let line = div()
         .id("account-problem")
         .text_color(theme.danger)
@@ -509,7 +512,7 @@ fn labelled(
 }
 
 fn trigger(
-    view: &Models,
+    draft: &Adding,
     picked: Picked,
     label: &'static str,
     (shown, note): (String, Option<String>),
@@ -522,7 +525,7 @@ fn trigger(
         view.toggle_picker(picked, window, cx);
     });
     let open = move |window: &mut Window, app: &mut App| opening(&(), window, app);
-    let picking = view
+    let picking = draft
         .picking
         .as_ref()
         .filter(|picking| picking.picked == picked);
@@ -551,16 +554,16 @@ fn trigger(
 
 fn ways(
     view: &Models,
+    draft: &Adding,
     cx: &mut Context<Models>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let draft = &view.accounts;
-    let ways = draft.provider_ways();
+    let ways = draft.provider_ways(&view.served);
     if ways.len() < 2 {
         return None;
     }
-    let chosen = draft.offered()?;
+    let chosen = draft.offered(&view.served)?;
     let at = ways.iter().position(|way| way.way == chosen.way);
     let options = ways.iter().map(|way| {
         (
@@ -569,7 +572,7 @@ fn ways(
         )
     });
     let pick = cx.processor(move |view: &mut Models, index: usize, _, cx| {
-        view.press_account(Press::Way(index), cx);
+        view.press(Press::Way(index), cx);
     });
     let ways = choices(
         "account-way",
@@ -590,13 +593,13 @@ fn ways(
 
 fn node_choice(
     view: &Models,
+    draft: &Adding,
     cx: &mut Context<Models>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let label = "Node that holds it";
-    let draft = &view.accounts;
-    let placed = match &*draft.model_nodes {
+    let placed = match &*view.served.model_nodes {
         Loadable::Ready(placed) | Loadable::Reloading(placed, _) => placed,
         Loadable::Failed(refusal) => {
             let line = caption(design::sentence(refusal), theme, ladder);
@@ -608,22 +611,28 @@ fn node_choice(
             return labelled(label, waiting.into_any_element(), theme, ladder);
         }
     };
-    let Some(chosen) = draft.chosen_node() else {
+    let Some(chosen) = draft.chosen_node(&view.served) else {
         let line = caption(NO_NODE, theme, ladder);
         let line = line.id("account-node-none").into_any_element();
         return labelled(label, line, theme, ladder);
     };
     let words = node_words(view, placed, &chosen);
-    trigger(view, Picked::Node, label, words, cx, theme, ladder)
+    trigger(draft, Picked::Node, label, words, cx, theme, ladder)
 }
 
-fn provider_choices(view: &Models, cx: &mut Context<Models>) -> Vec<design::PickerChoice> {
-    let draft = &view.accounts;
-    let picked = draft.offered().map(|offered| offered.provider.as_str());
-    let providers = draft.providers().into_iter().enumerate();
+fn provider_choices(
+    view: &Models,
+    draft: &Adding,
+    cx: &mut Context<Models>,
+) -> Vec<design::PickerChoice> {
+    let served = &view.served;
+    let picked = draft
+        .offered(served)
+        .map(|offered| offered.provider.as_str());
+    let providers = served.providers().into_iter().enumerate();
     let choices = providers.map(|(place, offered)| {
         let provider = offered.provider.as_str();
-        let same = draft.ways().iter().filter(|way| way.provider == provider);
+        let same = served.ways().iter().filter(|way| way.provider == provider);
         let ways: Vec<&str> = same.map(|way| way.name.as_str()).collect();
         let pick = cx.listener(move |view: &mut Models, _: &(), window, cx| {
             view.pick(Press::Provider(place), window, cx);
@@ -637,13 +646,16 @@ fn provider_choices(view: &Models, cx: &mut Context<Models>) -> Vec<design::Pick
     choices.collect()
 }
 
-fn node_choices(view: &Models, cx: &mut Context<Models>) -> Vec<design::PickerChoice> {
-    let draft = &view.accounts;
-    let Some(placed) = draft.model_nodes.ready() else {
+fn node_choices(
+    view: &Models,
+    draft: &Adding,
+    cx: &mut Context<Models>,
+) -> Vec<design::PickerChoice> {
+    let Some(placed) = view.served.model_nodes.ready() else {
         return Vec::new();
     };
-    let chosen = draft.chosen_node();
-    let nodes = draft.nodes().into_iter().enumerate();
+    let chosen = draft.chosen_node(&view.served);
+    let nodes = view.served.nodes().into_iter().enumerate();
     let choices = nodes.map(|(place, node)| {
         let (title, note) = node_words(view, placed, &node);
         let pick = cx.listener(move |view: &mut Models, _: &(), window, cx| {
@@ -663,15 +675,20 @@ fn node_choices(view: &Models, cx: &mut Context<Models>) -> Vec<design::PickerCh
 
 fn picker_list(
     view: &Models,
+    draft: &Adding,
     cx: &mut Context<Models>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let picking = view.picking.as_ref()?;
+    let picking = draft.picking.as_ref()?;
     let over = picking.over?;
     let (label, placeholder, choices) = match picking.picked {
-        Picked::Provider => ("Providers", "Search providers", provider_choices(view, cx)),
-        Picked::Node => ("Nodes", "Search nodes", node_choices(view, cx)),
+        Picked::Provider => (
+            "Providers",
+            "Search providers",
+            provider_choices(view, draft, cx),
+        ),
+        Picked::Node => ("Nodes", "Search nodes", node_choices(view, draft, cx)),
     };
     let moved = cx.processor(|view: &mut Models, index: usize, _, cx| {
         view.move_in_picker(index, cx);
@@ -679,36 +696,59 @@ fn picker_list(
     let closing =
         cx.listener(|view: &mut Models, _: &(), window, cx| view.close_picker(window, cx));
     let id = picker_id(picking.picked);
-    let list = design::picker_list(id, label, over, &view.search, &view.choices, ladder, theme)
-        .placeholder(placeholder)
-        .active(picking.active)
-        .on_move(moved)
-        .on_dismiss(move |window, app| closing(&(), window, app));
+    let list = design::picker_list(
+        id,
+        label,
+        over,
+        &draft.search,
+        &draft.choices,
+        ladder,
+        theme,
+    )
+    .placeholder(placeholder)
+    .active(picking.active)
+    .on_move(moved)
+    .on_dismiss(move |window, app| closing(&(), window, app));
     let list = choices.into_iter().fold(list, design::PickerList::choice);
     Some(list.into_any_element())
 }
 
-fn adding(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let draft = &view.accounts;
-    let busy = draft.sending.is_some();
+fn adding(
+    view: &Models,
+    form: &Form,
+    draft: &Adding,
+    cx: &mut Context<Models>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let busy = form.sending.is_some();
+    let offered = draft.offered(&view.served);
     let mut parts = Vec::new();
     if draft.again.is_none() {
-        let provider = draft.offered().map_or_else(
+        let provider = offered.map_or_else(
             || "Reading".to_owned(),
             |offered| offered.provider_name.clone(),
         );
         let words = (provider, None);
-        let picker = trigger(view, Picked::Provider, "Provider", words, cx, theme, ladder);
+        let picker = trigger(
+            draft,
+            Picked::Provider,
+            "Provider",
+            words,
+            cx,
+            theme,
+            ladder,
+        );
         parts.push(picker);
-        parts.extend(ways(view, cx, theme, ladder));
+        parts.extend(ways(view, draft, cx, theme, ladder));
         let input = Input::new("account-label", &draft.label, "Name");
         let field = design::field(input, ladder, theme)
             .label("Name")
             .caption(NAMED);
         parts.push(field.into_any_element());
     }
-    parts.push(node_choice(view, cx, theme, ladder));
-    if !draft.offered().is_some_and(|offered| offered.plan) {
+    parts.push(node_choice(view, draft, cx, theme, ladder));
+    if !offered.is_some_and(|offered| offered.plan) {
         let input = Input::new("account-key", &draft.key, "API key")
             .secure(true)
             .placeholder("sk-…");
@@ -721,7 +761,7 @@ fn adding(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladde
     match &draft.login {
         Some(_) => {
             parts.push(caption(SIGN_IN, theme, ladder).into_any_element());
-            let terms = draft.offered().and_then(|offered| offered.terms.clone());
+            let terms = offered.and_then(|offered| offered.terms.clone());
             parts.extend(terms.map(|terms| caption(terms, theme, ladder).into_any_element()));
             let open = design::button(
                 "account-open",
@@ -734,14 +774,14 @@ fn adding(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladde
             let input = Input::new("account-pasted", &draft.pasted, "Code");
             let field = design::field(input, ladder, theme).label("Code");
             parts.push(field.into_any_element());
-            parts.extend(problem(view, theme));
+            parts.extend(problem(form, theme));
             let finish = pressing(Press::Finish, cx);
             let finish = design::button("account-finish", "Finish", ladder, theme, finish);
             let finish = finish.kind(design::Kind::Primary).busy(busy);
             parts.push(design::form_verbs(cancel, finish).into_any_element());
         }
         None => {
-            parts.extend(problem(view, theme));
+            parts.extend(problem(form, theme));
             let add = pressing(Press::Add, cx);
             let add = design::button("account-add", "Continue", ladder, theme, add);
             let add = add.kind(design::Kind::Primary).busy(busy);
@@ -755,34 +795,35 @@ fn adding(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladde
         ),
         None => "Add a model account".to_owned(),
     };
-    parts.extend(picker_list(view, cx, theme, ladder));
+    parts.extend(picker_list(view, draft, cx, theme, ladder));
     framed("account-adding", title, parts, theme, ladder)
 }
 
 fn renaming(
     view: &Models,
-    renaming: &Renaming,
+    form: &Form,
+    (account, name): (&model_contract::Registered, &TextField),
     cx: &mut Context<Models>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let save = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.rename(cx));
+    let save = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.confirm(cx));
     let cancel = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.dismiss(cx));
-    let busy = view.accounts.sending.is_some();
+    let busy = form.sending.is_some();
     let cancel = design::button("account-rename-cancel", "Cancel", ladder, theme, cancel);
     let save = design::button("account-rename-save", "Save", ladder, theme, save);
     let verbs = design::form_verbs(
         cancel.kind(design::Kind::Quiet),
         save.kind(design::Kind::Primary).busy(busy),
     );
-    let input = Input::new("account-rename-name", &renaming.name, "Name");
+    let input = Input::new("account-rename-name", name, "Name");
     let field = design::field(input, ladder, theme)
         .label("Name")
         .caption(UNNAMED);
     let mut parts = vec![field.into_any_element()];
-    parts.extend(problem(view, theme));
+    parts.extend(problem(form, theme));
     parts.push(verbs.into_any_element());
-    let title = match view.told(&renaming.account) {
+    let title = match view.told(account) {
         Some(told) => format!("Rename {}", words::title(told)),
         None => "Rename the account".to_owned(),
     };
@@ -791,14 +832,15 @@ fn renaming(
 
 fn removing(
     view: &Models,
+    form: &Form,
     account: &model_contract::Registered,
     cx: &mut Context<Models>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let confirm = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.remove(cx));
+    let confirm = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.confirm(cx));
     let cancel = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.dismiss(cx));
-    let busy = view.accounts.sending.is_some();
+    let busy = form.sending.is_some();
     let cancel = design::button("account-remove-cancel", "Cancel", ladder, theme, cancel);
     let confirm = design::button("account-remove-confirm", "Remove", ladder, theme, confirm);
     let verbs = design::form_verbs(
@@ -806,7 +848,7 @@ fn removing(
         confirm.kind(design::Kind::Primary).busy(busy),
     );
     let mut parts = vec![caption(REMOVES, theme, ladder).into_any_element()];
-    parts.extend(problem(view, theme));
+    parts.extend(problem(form, theme));
     parts.push(verbs.into_any_element());
     let title = match view.told(account) {
         Some(told) => format!("Remove {}?", words::title(told)),
@@ -821,16 +863,16 @@ fn sheet(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let body = match (&view.removing, &view.renaming, view.accounts.shown) {
-        (Some(account), ..) => removing(view, account, cx, theme, ladder),
-        (None, Some(asked), _) => renaming(view, asked, cx, theme, ladder),
-        (None, None, true) => adding(view, cx, theme, ladder),
-        (None, None, false) => {
-            return match ladder.touch {
-                true => menu_sheet(view, cx, theme, ladder),
-                false => None,
-            };
-        }
+    let Some(form) = view.form.as_ref().map(Entity::get) else {
+        return match ladder.touch {
+            true => menu_sheet(view, cx, theme, ladder),
+            false => None,
+        };
+    };
+    let body = match &form.asks {
+        Asks::Add(draft) => adding(view, &form, draft, cx, theme, ladder),
+        Asks::Rename(account, name) => renaming(view, &form, (account, name), cx, theme, ladder),
+        Asks::Remove(account) => removing(view, &form, account, cx, theme, ladder),
     };
     let dismiss = cx.listener(|view: &mut Models, _: &(), _, cx| view.dismiss(cx));
     let sheet = design::sheet("account-form", "Model account", ladder, theme);
@@ -841,12 +883,13 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
     let theme = *cx.global::<Theme>();
     let ladder = &design::ladder(window.touch());
     let add = view.me.map(|_| {
-        let add = pressing(Press::Toggle, cx);
+        let add = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| {
+            view.open_form(Asks::Add(Box::default()), cx);
+        });
         design::button("accounts-add", "Add an account…", ladder, &theme, add)
             .kind(design::Kind::Outline)
     });
-    let uncovered = view.accounts.problem.clone().filter(|_| !view.covered());
-    let problem = uncovered.map(|problem| {
+    let problem = view.problem.clone().map(|problem| {
         div()
             .id("accounts-problem")
             .text_color(theme.danger)

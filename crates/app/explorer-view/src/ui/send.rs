@@ -8,28 +8,19 @@ use view::wire::TextChange;
 
 const OP_W: Pixels = px(560.);
 
-pub(super) fn opener(name: &str, cx: Cx, theme: &Theme) -> AnyElement {
-    let name = name.to_owned();
+pub(super) fn opener(cx: Cx, theme: &Theme) -> AnyElement {
     press(
         "explorer-send-open",
         words::SEND_AN_OP,
         cx,
         theme,
-        move |view, cx| view.open_send(name.clone(), "", cx),
+        |view, cx| view.open_send("", cx),
     )
 }
 
-pub(super) fn form(
-    view: &Explorer,
-    name: &str,
-    cx: Cx,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let sending = view
-        .sending
-        .as_ref()
-        .filter(|sending| sending.program == name)?;
+pub(super) fn form(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
+    let sending = view.sending()?;
+    let sending = sending.get();
     let reread = cx.listener(|view: &mut Explorer, _: &TextChange, _, cx| view.read_op(cx));
     let field = Input::new("explorer-send-op", &sending.op, words::OP)
         .h(design::size::CONTROL)
@@ -43,7 +34,7 @@ pub(super) fn form(
         .on_change(reread);
     let send = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.send_op(cx));
     let close = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.close_send(cx));
-    let copy = view.send_link().map(|link| {
+    let copy = view.send_link(&sending).map(|link| {
         let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
             view.copy(link.clone(), words::LINK, cx)
         });
@@ -65,12 +56,12 @@ pub(super) fn form(
             .bg(theme.surface)
             .child(design::heading(
                 "explorer-send-title",
-                words::send_to(name),
+                words::send_to(&sending.program),
                 3,
                 theme,
             ))
             .child(field)
-            .children(said(view, sending, cx, theme))
+            .children(said(view, &sending, cx, theme))
             .children(sending.problem.as_ref().map(|problem| {
                 div()
                     .id("explorer-send-problem")

@@ -30,7 +30,7 @@ fn ordered<'a>(versions: &'a [Version], runs: &'a [Run]) -> Vec<Item<'a>> {
 pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) -> Stateful<Div> {
     let theme = k.theme;
     let head = design::Section::REGULAR.title_bar(words::HISTORY, close, &k.ladder, &theme);
-    if let Some(n) = view.history.viewing {
+    if let Some(n) = view.open_page.history.viewing {
         return div()
             .id("pages-history")
             .flex_1()
@@ -83,16 +83,24 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
         )
 }
 
+fn unread(refusal: Option<&Error>, k: &Kit) -> Option<Div> {
+    refusal.map(|refusal| design::quiet(design::sentence(refusal), &k.theme).whitespace_normal())
+}
+
 fn freeze(view: &Pages, next: u64, cx: Cx, k: &Kit) -> Div {
     let theme = k.theme;
     let send = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.freeze(cx));
     let changed = cx.listener(|view: &mut Pages, _: &view::wire::TextChange, _, cx| {
-        view.focus.lets_go();
+        view.open_page.focus.lets_go();
         cx.notify();
     });
-    let field = Textarea::new("pages-freeze-note", &view.history.note, words::FREEZE_NOTE)
-        .placeholder(words::FREEZE_NOTE)
-        .on_change(changed);
+    let field = Textarea::new(
+        "pages-freeze-note",
+        &view.open_page.history.note,
+        words::FREEZE_NOTE,
+    )
+    .placeholder(words::FREEZE_NOTE)
+    .on_change(changed);
     div()
         .p(space::MD)
         .flex()
@@ -105,7 +113,7 @@ fn freeze(view: &Pages, next: u64, cx: Cx, k: &Kit) -> Div {
             div().flex().justify_end().child(
                 design::button("pages-freeze", words::freeze(next), &k.ladder, &theme, send)
                     .small()
-                    .busy(view.history.freezing),
+                    .busy(view.is_freezing()),
             ),
         )
 }
@@ -113,7 +121,7 @@ fn freeze(view: &Pages, next: u64, cx: Cx, k: &Kit) -> Div {
 fn version_row(view: &Pages, version: &Version, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let n = version.n;
-    let on = view.history.since == Some(n);
+    let on = view.open_page.history.since == Some(n);
     let compare =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.compare_with(n, cx));
     let shows =
@@ -169,14 +177,18 @@ fn version_row(view: &Pages, version: &Version, cx: Cx, k: &Kit) -> AnyElement {
         .when(!version.note.is_empty(), |row| {
             row.child(div().whitespace_normal().child(version.note.clone()))
         })
+        .children(unread(
+            (view.open_page.history.frozen.failed()).filter(|_| on),
+            k,
+        ))
         .into_any_element()
 }
 
 fn version_page(view: &Pages, n: u64, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.view_version(None, cx));
-    let (title, lines) = match view.history.viewed.ready() {
-        Some(blocks) => version_lines(blocks, &view.history.shapes),
+    let (title, lines) = match view.open_page.history.viewed.ready() {
+        Some(blocks) => version_lines(blocks, &view.open_page.history.shapes),
         None => (String::new(), Vec::new()),
     };
     div()
@@ -204,6 +216,7 @@ fn version_page(view: &Pages, n: u64, cx: Cx, k: &Kit) -> Stateful<Div> {
                 ),
         )
         .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+        .children(unread(view.open_page.history.viewed.failed(), k))
         .children(lines.into_iter().enumerate().map(|(at, (depth, text))| {
             div()
                 .id(ElementId::Name(format!("pages-version-line-{at}").into()))
@@ -236,15 +249,17 @@ fn block_label(view: &Pages, run: &Run) -> String {
 fn run_row(view: &Pages, run: &Run, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let number = run.run;
-    let open = view.history.expanded == Some(number);
-    let unseen = view.history.unseen.contains(&number);
+    let open = view.open_page.history.expanded == Some(number);
+    let unseen = view.open_page.history.unseen.contains(&number);
     let expand =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.expand(number, cx));
     let who = view.name_of(run.by);
-    let wearer = view.faces().of(run.by, cx);
+    let wearer = view.faces().of(run.by);
     let editing = run.state == RunState::Open;
-    let shown = match (open, &view.doc) {
-        (true, Some(doc)) => lines(run, &view.history.shapes, &doc.sync.heard),
+    let refusal = (view.open_page.history.run_unread.as_ref()).filter(|_| open);
+    let is_told = open & refusal.is_none();
+    let shown = match (is_told, &view.doc) {
+        (true, Some(doc)) => lines(run, &view.open_page.history.shapes, &doc.sync.heard),
         _ => Vec::new(),
     };
     div()
@@ -302,6 +317,7 @@ fn run_row(view: &Pages, run: &Run, cx: Cx, k: &Kit) -> AnyElement {
                     ))
                 }),
         )
+        .children(unread(refusal, k))
         .children(shown.iter().map(|line| line_of(line, k)))
         .into_any_element()
 }

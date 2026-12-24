@@ -2,7 +2,8 @@
 //! and their marks, a Workspace line's sheet, the apps of Resources, and the sweep over all three.
 use super::*;
 use view::methods::{
-    HostRoute, HostShowing, LinkOpen, LinkOpenFrom, SlotFolderList, Submit, Submitted,
+    HostRoute, HostSession, HostShowing, LinkOpen, LinkOpenFrom, Session, SlotFolderList, Submit,
+    Submitted,
 };
 use view::wire;
 
@@ -268,6 +269,28 @@ fn the_sheet_of_who_tidies_says_why_it_names_no_one() {
 }
 
 #[test]
+fn the_sheet_of_who_tidies_is_read_anew_as_its_account_is_told_again() {
+    let mut cx = tidying_phone(&Quickchat::default());
+    let chief = format!("sidebar-menu/tidier-{TIDIER}");
+    tap(&mut cx, "desk-tidier");
+    assert!(cx.find(&chief).is_some(), "{:?}", cx.texts());
+    let session = cx.host().stream::<HostSession>();
+    let told = |account| Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        account,
+        connected: true,
+        ..Session::default()
+    };
+    session.send(told(None));
+    cx.run_until_parked();
+    let none = "There is no agent you can ask";
+    assert!(!cx.has_text(none), "{:?}", cx.texts());
+    session.send(told(Some(READER)));
+    cx.run_until_parked();
+    assert!(cx.find(&chief).is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_desk_group_is_a_folder_a_tap_folds_and_what_was_opened_after_it_stands_at_the_edge() {
     const HEAD: &str = "desk-group-Release";
     let mut phone = phone();
@@ -304,7 +327,7 @@ fn a_long_press_on_a_workspace_line_offers_desk_and_star_on_a_sheet() {
     assert!(cx.find("sidebar-menu/desk").is_none(), "Back closes it");
     finger(&mut cx, "filed-chat/notes", true);
     tap(&mut cx, "sidebar-menu/star");
-    assert!(view.read(|sidebar| sidebar.rows.is_starred("chat", "notes")));
+    assert!(view.read(|sidebar| sidebar.desk.rows.is_starred("chat", "notes")));
     turned_to(&mut cx, "desk");
     let star = format!("star-{}", open_key("chat", "notes"));
     let star = cx.find(&star).expect("a starred row ends in its star");

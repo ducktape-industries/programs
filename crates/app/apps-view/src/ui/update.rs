@@ -451,7 +451,18 @@ fn acts(
     Some(group().children(words).children(verbs))
 }
 
+fn unplanned(on: On, app: &str) -> Option<Div> {
+    let pack = &on.shelf.pack;
+    let refusal = pack.unread.as_ref()?;
+    let why = design::sentence(refusal);
+    let words = format!("Whether it can be updated could not be read: {why}");
+    (pack.stands(app) == Stands::Unread).then(|| danger(words, on))
+}
+
 pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
+    if let Some(unplanned) = unplanned(on, app) {
+        return vec![unplanned];
+    }
     let shelf = on.shelf;
     let stands = shelf.packed(app);
     let has_nothing_to_press = matches!(stands, None | Some(Stands::Moving | Stands::Elsewhere));

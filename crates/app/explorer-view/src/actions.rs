@@ -1,10 +1,11 @@
 //! Where the reader goes: a tab or a row, a search, a link opened into the
-//! explorer, and a page's link copied out of it.
+//! explorer, and a page's link copied out of it. A page left takes with it what was asked for it.
 use view::design::Pages;
 use view::prelude::*;
 
-use crate::chain::{self, block_row};
-use crate::state::{Linked, Note, Route, hash_of};
+use crate::block::OpenBlock;
+use crate::chain::block_row;
+use crate::state::{Here, Linked, Note, Route, hash_of};
 use crate::{BlockRow, Explorer};
 
 enum Found {
@@ -17,7 +18,7 @@ impl Explorer {
         if route.listed() {
             self.pages = Pages::root(route);
         } else {
-            if !self.touch {
+            if !cx.touch() {
                 self.pages = Pages::root(self.pages.first().clone());
             }
             self.pages.push(route);
@@ -32,19 +33,19 @@ impl Explorer {
     }
 
     pub(crate) fn dismiss_note(&mut self, cx: &mut Context<Self>) {
-        self.note = None;
+        self.here.note = None;
         cx.notify();
     }
 
     pub(crate) fn close_sheet(&mut self, cx: &mut Context<Self>) {
-        self.sheet = None;
-        self.acting.form = None;
-        self.sending = None;
+        self.here.sheet = None;
+        self.form = None;
+        self.close_send(cx);
         cx.notify();
     }
 
     pub(crate) fn leave_page(&mut self, cx: &mut Context<Self>) {
-        self.acting.form = None;
+        self.form = None;
         self.visits.replaces();
         self.pages.pop();
         self.arrive(cx);
@@ -83,15 +84,9 @@ impl Explorer {
     fn arrive(&mut self, cx: &mut Context<Self>) {
         let top = self.pages.top();
         self.left[top.tab()] = Some(top.clone());
-        self.read_page(cx);
-        self.start_over(cx);
-        self.read_acted(cx);
-        self.read_days(cx);
-        self.note = None;
-        self.cursor = None;
-        self.searching = false;
-        self.sheet = None;
-        self.sending = None;
+        self.rest_pages(cx);
+        self.ask_page(cx);
+        self.here = Here::default();
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         self.search.reset("");
         self.name_place(cx);
@@ -100,7 +95,9 @@ impl Explorer {
 
     pub(crate) fn search(&mut self, cx: &mut Context<Self>) {
         let query = self.search.text().trim().to_string();
-        self.note = None;
+        self.here.note = None;
+        self.here.entered = None;
+        self.here.finding = None;
         cx.notify();
         if query.is_empty() {
             return;
@@ -116,24 +113,21 @@ impl Explorer {
             return self.find_hash(hash, None, cx);
         }
         if self.is_looking() {
-            self.entered = Some(query);
+            self.here.entered = Some(query);
             return;
         }
         if let Some(first) = self.suggestions().into_iter().next() {
             return self.go(first.route, cx);
         }
-        self.note = Some(Note::NotFound(query));
+        self.here.note = Some(Note::NotFound(query));
         cx.notify();
     }
 
     fn find_hash(&mut self, hash: [u8; 32], link: Option<Linked>, cx: &mut Context<Self>) {
         let routed = link.is_some();
         let listed = self.chain.blocks.iter().find(|block| block.id == hash);
-        let known = match (self.tx(&hash), listed) {
-            (Some(tx), _) => Some(Route::Tx {
-                height: tx.height,
-                position: tx.index,
-            }),
+        let known = match (self.place_of(&hash), listed) {
+            (Some(TxPlace { height, position }), _) => Some(Route::Tx { height, position }),
             (None, Some(block)) => Some(Route::Block(block.height)),
             (None, None) => None,
         };
@@ -159,11 +153,17 @@ impl Explorer {
             Ok(host.ask::<ChainTx>(by_hash).await?.map(Found::Tx))
         };
         let listed_from = self.chain.listed_from;
-        cx.land(found, move |view, found, cx| {
+        let typed = self.search.text();
+        self.here.finding = Some(cx.land(found, move |view, found, cx| {
+            let is_asked = routed || view.search.text() == typed;
+            if !is_asked {
+                return;
+            }
             match found {
                 Ok(Some(Found::Block(row))) => {
                     let route = Route::Block(row.height);
-                    view.opened = Loadable::Ready(Some(row));
+                    let ranged = view.ranged.clone();
+                    view.open_block = Some(cx.new(|_| OpenBlock::holding(row, ranged)));
                     if routed {
                         view.visits.routed();
                     }
@@ -174,31 +174,30 @@ impl Explorer {
                         height: located.height,
                         position: located.position,
                     };
-                    view.located = Loadable::Ready(Some(chain::located(located)));
+                    view.hold_tx(located, cx);
                     if routed {
                         view.visits.routed();
                     }
                     view.go(route, cx);
                 }
                 Ok(None) => {
-                    view.note = Some(Note::NoSuchHash { listed_from, link });
+                    view.here.note = Some(Note::NoSuchHash { listed_from, link });
                     view.stay(routed, cx);
                 }
                 Err(refusal) => {
-                    view.note = Some(Note::Refused(design::sentence(&refusal)));
+                    view.here.note = Some(Note::Refused(design::sentence(&refusal)));
                     view.stay(routed, cx);
                 }
             }
             cx.notify();
-        })
-        .detach();
+        }));
     }
 
     pub(crate) fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {
         if let Some((program, op)) = crate::sending::linked(route) {
             self.visits.routed();
-            self.go(Route::Program(program.clone()), cx);
-            return self.open_send(program, &op, cx);
+            self.go(Route::Program(program), cx);
+            return self.open_send(&op, cx);
         }
         if let Some(opened) = Route::from_path(route) {
             self.visits.routed();
@@ -212,7 +211,7 @@ impl Explorer {
         if let Some((hash, link)) = hashed {
             return self.find_hash(hash, Some(link), cx);
         }
-        self.note = Some(Note::Unlinked(route.to_owned()));
+        self.here.note = Some(Note::Unlinked(route.to_owned()));
         self.stay(true, cx);
         cx.notify();
     }
@@ -230,7 +229,7 @@ impl Explorer {
         if !self.chat.runs() {
             return None;
         }
-        let me = self.acting.account?;
+        let me = self.reader.account?;
         if me == account.number {
             return None;
         }
@@ -242,18 +241,17 @@ impl Explorer {
     }
 
     pub(crate) fn copied(&self, what: &str) -> bool {
-        matches!(&self.note, Some(Note::Copied(held)) if held == what)
+        matches!(&self.here.note, Some(Note::Copied(held)) if held == what)
     }
 
     pub(crate) fn copy(&mut self, text: String, what: &'static str, cx: &mut Context<Self>) {
         let ask = cx.host().ask::<ClipboardWrite>(text);
-        cx.land(ask, move |view, copied, cx| {
-            view.note = Some(match copied {
+        self.here.copying = Some(cx.land(ask, move |view, copied, cx| {
+            view.here.note = Some(match copied {
                 Ok(()) => Note::Copied(what.to_owned()),
                 Err(refusal) => Note::Refused(design::sentence(&refusal)),
             });
             cx.notify();
-        })
-        .detach();
+        }));
     }
 }

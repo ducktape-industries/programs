@@ -829,7 +829,10 @@ pub struct TxPage {
 /// The session facts every view is handed: the connection, the
 /// network (`<label>#<salt>`), the seated key (hex), the account it belongs
 /// to (`None` while the host has not resolved one, or the key has none yet;
-/// an item follows when that changes), and the read-only endpoint.
+/// an item follows when that changes), and the read-only endpoint. No
+/// account is nobody else: what waits for one goes only once another is here.
+/// A running view keeps the key it was seated with; one that locks or moves
+/// to another starts the view again.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]

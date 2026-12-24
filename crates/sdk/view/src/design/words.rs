@@ -3,7 +3,7 @@
 //! Expo app's `src/write/words.ts:72-85`).
 
 use crate::bulk;
-use crate::host::Error;
+use crate::host::{Ended, Error, may_have_left};
 use crate::methods::{Submitted, refusal};
 
 /// A refusal as a person reads it: the program's or the node's own
@@ -30,12 +30,27 @@ pub fn sentence(error: &Error) -> String {
 /// doubt, since it may have landed; not sent, because no node was
 /// reached, no node is connected, or the host refused it before the send.
 /// A view shows it where the write was asked for.
+///
+/// It says how things stand as the host answers. [`Host::ended`](crate::Host::ended) waits a write
+/// in doubt out, and [`ended`] says how it ended.
 pub fn failure(answer: &Result<Submitted, Error>) -> Option<String> {
     match answer {
         Ok(Submitted::Applied { .. }) => None,
         Ok(Submitted::Refused { refusal, .. }) => Some(did_not_go_through(refusal)),
         Ok(Submitted::InDoubt { .. }) => Some(IN_DOUBT.into()),
         Err(error) => Some(unsent(error)),
+    }
+}
+
+/// What a write that ended without landing says, or `None` when it landed: the words of [`failure`],
+/// and of one no block took.
+pub fn ended(ended: &Ended) -> Option<String> {
+    match ended {
+        Ended::Applied(_) => None,
+        Ended::Refused(refusal) => Some(did_not_go_through(refusal)),
+        Ended::Unsent(error) => Some(unsent(error)),
+        Ended::Lost => Some(NO_BLOCK.into()),
+        Ended::Unknown => Some(IN_DOUBT.into()),
     }
 }
 
@@ -59,6 +74,8 @@ pub fn away(chain: &str, korean: bool) -> (String, &'static str) {
 const IN_DOUBT: &str =
     "This may have gone through: no answer came back. What you see is read again from the node.";
 
+const NO_BLOCK: &str = "That didn’t go through: no block took it in time.";
+
 fn did_not_go_through(error: &Error) -> String {
     format!("That didn’t go through: {}", sentence(error))
 }
@@ -70,7 +87,7 @@ fn unsent(error: &Error) -> String {
             "Not sent: the node can’t be reached. Check the connection, then try again.".into()
         }
         refusal::NOT_CONNECTED => "Not sent: not connected to a node.".into(),
-        refusal::NODE_FAILED | refusal::REQUEST_CLOSED => IN_DOUBT.into(),
+        _ if may_have_left(error) => IN_DOUBT.into(),
         code if refusal::ALL.contains(&code) => format!("Not sent: {}", sentence(error)),
         _ => did_not_go_through(error),
     }

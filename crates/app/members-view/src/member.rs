@@ -1,0 +1,228 @@
+//! One account's page: the account whole with the valset seat of its keys, the agents it manages,
+//! the policies it owns, its status and what it signed lately. It holds its own reads, and rests
+//! while another page is shown.
+use identity_contract::{Account, Face, Sort};
+use ownership_contract::Party;
+use programs_contract::PageRequest;
+use view::prelude::*;
+use view::{Paged, Reading};
+
+use crate::activity::{self, Recent};
+use crate::owned::Policies;
+use crate::status::Draft;
+use crate::{Members, words};
+
+#[derive(PartialEq)]
+pub(crate) struct Row {
+    face: Face,
+    pub(crate) bio: Option<String>,
+    pub(crate) devices: Vec<Device>,
+    pub(crate) seat: Option<valset_contract::Role>,
+    pub(crate) harnessed: bool,
+}
+
+impl std::ops::Deref for Row {
+    type Target = Face;
+
+    fn deref(&self) -> &Face {
+        &self.face
+    }
+}
+
+#[derive(PartialEq)]
+pub(crate) struct Device {
+    label: Option<String>,
+    key: Vec<u8>,
+    pub(crate) added_at: u64,
+}
+
+impl Device {
+    pub(crate) fn title(&self, index: usize) -> String {
+        self.label.clone().unwrap_or_else(|| words::device(index))
+    }
+
+    pub(crate) fn hex(&self) -> String {
+        self.key.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+}
+
+pub(crate) struct Member {
+    pub(crate) number: u64,
+    pub(crate) account: Reread<Option<Row>>,
+    pub(crate) managed: Paged<Face, Member>,
+    pub(crate) policies: Entity<Policies>,
+    pub(crate) status: Reread<Option<identity_contract::Status>>,
+    pub(crate) draft: Option<Draft>,
+    pub(crate) activity: Reread<Recent>,
+    // the keys `activity` was read for: it is read again once the account holds others
+    signs: Option<Vec<Vec<u8>>>,
+    is_titled: bool,
+    is_shown: bool,
+}
+
+fn managed(by: u64, cx: &mut Context<Member>) -> Paged<Face, Member> {
+    let ask = move |reading: &Reading, after| {
+        let page = reading.host().query(identity_contract::ask::Managed {
+            by,
+            page: PageRequest { after, limit: None },
+        });
+        async move {
+            let page = page.await?;
+            let listed = |account: &&Account| !account.revoked();
+            let managed = page.items.iter().filter(listed);
+            Ok((managed.map(Account::face).collect(), page.next))
+        }
+    };
+    Paged::new(ask, managed_slot, cx)
+}
+
+pub(crate) fn managed_slot(member: &mut Member) -> Option<&mut Paged<Face, Member>> {
+    Some(&mut member.managed)
+}
+
+impl Member {
+    pub(crate) fn open(number: u64, cx: &mut Context<Self>) -> Self {
+        let mut member = Self {
+            number,
+            account: Reread::default(),
+            managed: managed(number, cx),
+            policies: Policies::of(Party::Account(number), cx),
+            status: Reread::default(),
+            draft: None,
+            activity: Reread::default(),
+            signs: None,
+            is_titled: cx.touch(),
+            is_shown: true,
+        };
+        member.read_account(cx);
+        member.read_status(cx);
+        member
+    }
+
+    pub(crate) fn ask(&mut self, cx: &mut Context<Self>) {
+        self.is_shown = true;
+        self.read_account(cx);
+        self.managed.reread(cx);
+        self.policies.update(cx, Policies::ask);
+        self.read_status(cx);
+        self.read_activity(cx);
+    }
+
+    pub(crate) fn rest(&mut self, cx: &mut Context<Self>) {
+        let was_shown = std::mem::take(&mut self.is_shown);
+        if !was_shown {
+            return;
+        }
+        self.account.rest();
+        self.managed.rest();
+        self.policies.update(cx, |policies, _| policies.rest());
+        self.status.rest();
+        self.activity.rest();
+        self.leave_draft();
+    }
+
+    pub(crate) fn row(&self) -> Option<&Row> {
+        self.account.ready()?.as_ref()
+    }
+
+    pub(crate) fn is_someone(&self) -> bool {
+        self.row().is_some()
+    }
+
+    pub(crate) fn titles(&mut self, is_titled: bool, cx: &mut Context<Self>) {
+        if self.is_titled == is_titled {
+            return;
+        }
+        self.is_titled = is_titled;
+        self.activity = Reread::default();
+        self.read_activity(cx);
+        cx.notify();
+    }
+
+    fn keys(&self) -> Option<Vec<Vec<u8>>> {
+        let devices = self.row()?.devices.iter();
+        Some(devices.map(|device| device.key.clone()).collect())
+    }
+
+    fn read_account(&mut self, cx: &mut Context<Self>) {
+        let number = self.number;
+        cx.reread_then(
+            self,
+            |member| &mut member.account,
+            move |_, reading| account(reading.host(), number),
+            Self::read_account,
+            |member, cx| {
+                let is_behind = member.activity.is_idle() || member.signs != member.keys();
+                if member.is_shown && is_behind {
+                    member.read_activity(cx);
+                }
+            },
+        );
+    }
+
+    // An account that holds no key signs nothing, so nothing is asked of it.
+    pub(crate) fn read_activity(&mut self, cx: &mut Context<Self>) {
+        self.signs = self.keys();
+        if self.signs.as_ref().is_none_or(Vec::is_empty) {
+            if !self.activity.is_idle() {
+                self.activity = Reread::default();
+                cx.notify();
+            }
+            return;
+        }
+        let read = activity::recent(cx.host(), self.number, self.is_titled);
+        cx.reread_then(
+            self,
+            |member| &mut member.activity,
+            move |_, _| read,
+            Self::read_activity,
+            |member, cx| {
+                let shown = member.activity.ready();
+                if let Some(refusal) = member.activity.refused().filter(|_| shown.is_some()) {
+                    let name = <Members as View>::NAME;
+                    cx.host()
+                        .log(format!("{name}: the recent activity refused: {refusal}"));
+                }
+            },
+        );
+    }
+}
+
+const HARNESS: &str = "ducktape-industries/harness";
+
+async fn account(host: Host, number: u64) -> Result<Option<Row>, Error> {
+    let account = host.query(identity_contract::ask::Get { number }).await?;
+    let listed =
+        |account: &Account| !account.revoked() && Sort::of(&account.kind()) != Sort::Linked;
+    let Some(account) = account.filter(listed) else {
+        return Ok(None);
+    };
+    let mut seat = None;
+    for key in account.keys() {
+        let key = key.key.clone();
+        let member = host.query(valset_contract::ask::Membership { key }).await?;
+        seat = seat.or(member.map(|member| member.role));
+    }
+    let harnessed = match account.kind() {
+        identity_contract::Kind::Program {
+            script: Some(script),
+            ..
+        } => {
+            let mut names = view::renamed::Names::default();
+            names.same(&host, &script.calls, HARNESS).await?
+        }
+        _ => false,
+    };
+    let device = |key: &identity_contract::Key| Device {
+        label: key.label.clone(),
+        key: key.key.clone(),
+        added_at: key.added_at,
+    };
+    Ok(Some(Row {
+        bio: account.card.bio.clone(),
+        devices: account.keys().iter().map(device).collect(),
+        face: account.face(),
+        seat,
+        harnessed,
+    }))
+}

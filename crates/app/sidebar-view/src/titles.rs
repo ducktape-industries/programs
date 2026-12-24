@@ -1,0 +1,173 @@
+//! What the programs call their things: the title and the end of each item Desk, Workspace or a
+//! trail names, asked of its program while anything here names it, and the icon and tint each
+//! program's view manifest names.
+use std::collections::{BTreeMap, BTreeSet};
+
+use abi::BlobId;
+use view::methods::{BlobManifest, Endings, SlotEndings, SlotTitles, TitleAsk, Titles, refusal};
+use view::prelude::*;
+
+use crate::Sidebar;
+use crate::render::Drawn;
+
+impl Sidebar {
+    pub(crate) fn ask_titles(&mut self, cx: &mut Context<Self>) {
+        let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let opened =
+            (self.desk.rows.open.values()).map(|item| (item.program.clone(), item.item.clone()));
+        let named = (self.workspace_entries().into_iter()).chain(self.trail_entries());
+        for (program, item) in opened.chain(named) {
+            if self.slot.titled.contains(&program) {
+                wanted.entry(program).or_default().insert(item);
+            }
+        }
+        let wanted: BTreeMap<String, Vec<String>> = (wanted.into_iter())
+            .map(|(program, items)| (program, items.into_iter().collect()))
+            .collect();
+        (self.item_asks).retain(|program, (items, _)| wanted.get(program) == Some(&*items));
+        for (program, items) in wanted {
+            if self.item_asks.contains_key(&program) {
+                continue;
+            }
+            let ask = TitleAsk {
+                program: program.clone(),
+                items: items.clone(),
+            };
+            let heard = program.clone();
+            let titles = cx.follow::<SlotTitles>(ask.clone(), move |view, titles, cx| {
+                view.titles_heard(&heard, titles, cx)
+            });
+            let heard = program.clone();
+            let endings = cx.follow::<SlotEndings>(ask, move |view, endings, cx| {
+                view.endings_heard(&heard, endings, cx)
+            });
+            self.item_asks.insert(program, (items, [titles, endings]));
+        }
+    }
+
+    fn endings_heard(
+        &mut self,
+        program: &str,
+        endings: Result<Endings, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        match endings {
+            Ok(endings) => {
+                self.ended.retain(|(ended, _)| ended != program);
+                for item in &endings.items {
+                    self.ended.insert((program.to_owned(), item.clone()));
+                }
+                let writes = self.desk.rows.ended(program, &endings.items);
+                self.write(writes, cx);
+                cx.notify();
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("a program's endings", &refused),
+        }
+    }
+
+    fn titles_heard(
+        &mut self,
+        program: &str,
+        titles: Result<Titles, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        match titles {
+            Ok(titles) => {
+                let asked = (self.item_asks.get(program))
+                    .map_or(&[] as &[String], |(items, _)| items.as_slice());
+                (self.entry_titles).retain(|(of, item), _| of != program || asked.contains(item));
+                for row in &titles.rows {
+                    let named = (program.to_owned(), row.item.clone());
+                    self.entry_titles.insert(named, row.title.clone());
+                }
+                let writes = self.desk.rows.titled(program, &titles.rows);
+                self.write(writes, cx);
+                cx.notify();
+            }
+            Err(refused) => cx.log_refused("a program's titles", &refused),
+        }
+    }
+
+    pub(crate) fn read_icons(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.icons,
+            |view, reading| icons_of(reading.host(), view.slot.faceless()),
+            Self::read_icons,
+            Self::icons_landed,
+        );
+    }
+
+    fn icons_landed(&mut self, cx: &mut Context<Self>) {
+        if let Some(refused) = self.icons.failed().or(self.icons.refused()) {
+            cx.log_refused("the programs' icons", refused);
+        }
+    }
+
+    pub(crate) fn drawn(&self, program: &str) -> Drawn {
+        let told = (self.slot.on_rail(program)).and_then(|row| row.face.as_ref());
+        let (icon, tint) = match told {
+            Some(face) => (face.icon.as_str(), face.tint),
+            None => (self.icons.ready())
+                .and_then(|icons| icons.get(program))
+                .map_or(("", Tint::None), |(icon, tint)| (icon.as_str(), *tint)),
+        };
+        Drawn {
+            icon: (!icon.is_empty()).then(|| icon.to_owned()),
+            tint,
+        }
+    }
+
+    pub(crate) fn icon(&self, program: &str) -> Option<String> {
+        self.drawn(program).icon
+    }
+}
+
+async fn icons_of(
+    host: Host,
+    wanted: BTreeSet<String>,
+) -> Result<BTreeMap<String, (String, Tint)>, Error> {
+    if wanted.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let (_, running, views) = host.query(programs_contract::ask::Roster).await?;
+    let codes: BTreeMap<String, BlobId> = (running.into_iter())
+        .map(|entry| (entry.program, entry.code))
+        .chain(views.into_iter().map(|view| (view.name, view.view)))
+        .collect();
+    let mut asks = Vec::new();
+    for program in wanted {
+        let ask = (codes.get(&program)).map(|code| host.ask::<BlobManifest>(blob_name(code)));
+        asks.push((program, ask));
+    }
+    let mut icons = BTreeMap::new();
+    for (program, ask) in asks {
+        let manifested = match ask {
+            Some(ask) => match ask.await {
+                Err(unreached) if view::host::unreached(&unreached) => return Err(unreached),
+                Err(refusal) => {
+                    host.log(format!("Sidebar: {program}'s manifest: {refusal}"));
+                    None
+                }
+                Ok(manifested) => manifested,
+            },
+            None => None,
+        };
+        let carried = manifested.and_then(|manifested| manifested.view);
+        let manifest = carried.and_then(|carried| carried.manifest);
+        icons.insert(
+            program,
+            (manifest.map(|manifest| (manifest.icon, manifest.tint))).unwrap_or_default(),
+        );
+    }
+    Ok(icons)
+}
+
+fn blob_name(code: &BlobId) -> String {
+    let hash = match code {
+        BlobId::Sha256(_) => "sha256",
+        BlobId::Sha1(_) => "sha1",
+    };
+    format!("{hash}:{}", abi::hex(code.digest()))
+}

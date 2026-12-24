@@ -1,7 +1,7 @@
 //! Expo `app/(tabs)/explorer/block/[height].tsx`: one block over the root.
 //! Its hash, parent, time, proposer and epoch, the steps to the blocks
 //! either side, its transactions. Reads the block from the window, or the
-//! one the node was asked for (`opened`), the validators and the head;
+//! one the node was asked for (`block_page`), the validators and the head;
 //! writes the route (a step, a row, a link).
 use view::design::space;
 use view::prelude::*;
@@ -44,8 +44,9 @@ pub(super) fn by_hash(note: &Note, cx: Cx, k: &Look) -> AnyElement {
 }
 
 fn missing(view: &Explorer, height: u64, cx: Cx, k: &Look) -> AnyElement {
-    match &view.opened {
-        Loadable::Ready(None) | Loadable::Reloading(None, _) => {
+    let page = view.block_page(height).map(Entity::get);
+    match page.as_ref().map(|page| &page.read) {
+        Some(Loadable::Ready(None) | Loadable::Reloading(None, _)) => {
             let unlisted = view.chain.unlisted_below().filter(|from| height < *from);
             let why = match unlisted {
                 Some(from) => unindexed(from),
@@ -54,18 +55,19 @@ fn missing(view: &Explorer, height: u64, cx: Cx, k: &Look) -> AnyElement {
             let title = words::no_block(height);
             empty("explorer-no-block", "blocks", title, why, k)
         }
-        Loadable::Failed(refusal) => refused(&design::sentence(refusal), cx, k),
-        Loadable::Idle
-        | Loadable::Loading(_)
-        | Loadable::Ready(Some(_))
-        | Loadable::Reloading(Some(_), _) => {
-            super::parts::waiting("explorer-block-loading", words::READING_BLOCK, k)
-        }
+        Some(Loadable::Failed(refusal)) => refused(&design::sentence(refusal), cx, k),
+        None
+        | Some(
+            Loadable::Idle
+            | Loadable::Loading(_)
+            | Loadable::Ready(Some(_))
+            | Loadable::Reloading(Some(_), _),
+        ) => super::parts::waiting("explorer-block-loading", words::READING_BLOCK, k),
     }
 }
 
 fn found(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> AnyElement {
-    let now = view.chain.now();
+    let now = view.now();
     let count = block.txs;
     let of = TxList::Block {
         height: block.height,
@@ -73,7 +75,7 @@ fn found(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> AnyElement {
     };
     let refusal = view
         .shown_failed(&of)
-        .map(|sentence| refused(sentence, cx, k));
+        .map(|sentence| refused(&sentence, cx, k));
     let list = match count {
         0 => quiet("explorer-block-empty", words::NO_BLOCK_TRANSACTIONS, k),
         _ => tx_window("explorer-block-txs", of, count, Who::Signer, cx, k),
@@ -158,9 +160,8 @@ fn proposer(view: &Explorer, block: &BlockRow, k: &Look) -> Option<Stateful<Div>
 }
 
 fn steps(view: &Explorer, height: u64, cx: Cx, k: &Look) -> Div {
-    let head = view.status.ready().map(|status| status.height);
     let previous = height.checked_sub(1);
-    let next = head.filter(|head| height < *head).map(|_| height + 1);
+    let next = (height < view.tip()).then_some(height + 1);
     let step = |id: &'static str, label: String, to: Option<u64>| {
         let press = to.map(|to| -> Press {
             Box::new(

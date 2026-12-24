@@ -3,13 +3,22 @@
 The `speech` program's view: a person talks to an agent by voice. The voice
 model (the program's setup) answers what it can
 itself and hands the rest to the agent, whose reply it speaks.
-Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
-`src/ui.rs`.
+The screen, whom it has picked to call and the budget: `src/lib.rs`; one call, from
+Talk to the next Talk: `src/call.rs`; the call's words and open work: `src/talk.rs`;
+what is drawn: `src/ui.rs`.
 
 ## A call
 
+- **One value:** Talk makes a `Call` from whom the screen has picked then: the agent,
+  the room, the huddle, the ring. The call keeps them, and its posts, the replies it
+  speaks and its end follow them alone. A route opened mid-call changes the pick, not
+  the call; the screen shows the call until it ends, then whom was picked since. The
+  next Talk makes another `Call` and lets this one go whole, though one that still
+  posts to its thread or closes its session lasts until that is done.
 - **Where:** the view's route names the direct room (`dm-<a>-<b>`) and,
-  optionally, the ring it answers (`<room>/<ring>`). With no route, it lists
+  optionally, the ring it answers (`<room>/<ring>`), sent only if it rings still as
+  the call opens (speech `Ring`): speech refuses a call that answers one answered,
+  declined or run out. With no route, it lists
   the agents the reader may ask (harness `Askable`) that it has a direct room
   with (chat `Names`), a page at a time with Show more. A room with a person offers no Talk, and speech `Open` refuses a `with` that
   isn't an agent. A refused read says so, with Try again, rather than an empty
@@ -25,9 +34,9 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   session, room, with: agent, node, offer, to, answers }`. The session id is
   `<account>.<random hex>`. The view follows the session's row and hands its
   sealed answer to `voice.accept`, which the host opens with that key. A row
-  opened before sealing ends the call. The host answers `Open` with the last
-  block that may hold it, and a session still missing past that block ends the
-  call: it never reached the network.
+  opened before sealing ends the call. An `Open` in
+  doubt is waited out until the block that carried it says how it ended, and one no
+  block took ends the call: it never reached the network.
 - **Connected:** the view posts a call header in the room, which tells the
   agent once how to answer (in the thread, first paragraph spoken; speech
   `Close` and `Ring` for a call-back), and each ask goes into that header's
@@ -79,7 +88,8 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
 - **Billing:** each `session.usage.updated` records speech `Bill` with the
   service's cumulative seconds, and the call's end records the last.
 - **Failures:** every post, read, bill or close refused, or left with no answer, is a Problem row
-  on the call's timeline, not only a log line. The session, the agent's replies and what voice spent
+  on the call's timeline, not only a log line. An op in doubt is told once its block says how it
+  ended. A post of an earlier call that failed is told on the call that took its place. The session, the agent's replies and what voice spent
   are questions that stand, so a refused one says why once and is answered again by itself: a call
   still connecting connects once its session answers, and a close made meanwhile still ends a live one.
 - **Reconnecting:** a live call whose network drops shows Reconnecting… and

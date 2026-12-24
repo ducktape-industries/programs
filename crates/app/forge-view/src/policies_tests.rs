@@ -497,8 +497,9 @@ fn settings_with_a_record_of_their_own_follow_it_and_their_owner_relinks_them() 
         "{:?}",
         cx.texts()
     );
+    cx.host().never::<ProgramQuery<ownership::Ownership>>();
     cx.update(&view, |forge, _, cx| {
-        forge.settings_policy.standing = Default::default();
+        forge.settings_policy = Default::default();
         cx.notify();
     });
     cx.run_until_parked();

@@ -43,6 +43,27 @@ fn reader_on(
     hooks: Vec<String>,
     block_ms: u64,
 ) -> TestAppContext {
+    seated(account, signer, votes, scheduled, hooks, block_ms).0
+}
+
+pub(super) fn session_of(account: Option<u64>, signer: [u8; 32]) -> Session {
+    Session {
+        connected: true,
+        chain_id: "test#1".into(),
+        signer: abi::hex(&signer),
+        account,
+        endpoint: String::new(),
+    }
+}
+
+pub(super) fn seated(
+    account: Option<u64>,
+    signer: [u8; 32],
+    votes: bool,
+    scheduled: Vec<Pending>,
+    hooks: Vec<String>,
+    block_ms: u64,
+) -> (TestAppContext, view::testing::StreamSender<HostSession>) {
     let mut cx = TestAppContext::new();
     let tip = Rc::new(RefCell::new(12));
     node(&mut cx, tip.clone());
@@ -102,17 +123,11 @@ fn reader_on(
     });
     let session = cx.host().stream::<HostSession>();
     cx.open::<Explorer>();
-    session.send(Session {
-        connected: true,
-        chain_id: "test#1".into(),
-        signer: abi::hex(&signer),
-        account,
-        endpoint: String::new(),
-    });
+    session.send(session_of(account, signer));
     cx.run_until_parked();
     cx.simulate_click("explorer-tab-programs");
     cx.run_until_parked();
-    cx
+    (cx, session)
 }
 
 fn ada() -> TestAppContext {

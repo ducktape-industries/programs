@@ -48,7 +48,6 @@ fn general_is(cx: &mut TestAppContext, view: &Entity<Chat>, change: impl FnOnce(
             .find(|info| info.channel.id == "general")
             .expect("general is listed");
         change(general);
-        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -308,7 +307,6 @@ fn create_with_no_account_says_why_and_neither_a_tap_nor_return_sends() {
     assert!(!cx.has_text("Create an account to create a channel"));
     cx.update(&view, |chat, _, cx| {
         chat.session.account = None;
-        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -351,6 +349,52 @@ fn a_new_channel_who_may_post_and_create_opens_it_in_the_forms_place() {
             Some("channel-1")
         );
     });
+}
+
+#[test]
+fn a_channel_made_once_its_form_was_left_takes_nobody_to_it_nor_the_next_forms_words() {
+    let (mut cx, view) = phone();
+    cx.host().never::<Submit<::chat::Chat>>();
+    cx.simulate_click("New channel");
+    cx.simulate_input("chat-new-name", "random");
+    cx.simulate_click("create");
+    cx.run_until_parked();
+    cx.simulate_back();
+    cx.run_until_parked();
+    cx.simulate_click("New channel");
+    cx.simulate_input("chat-new-name", "design");
+    cx.host()
+        .handle::<Submit<::chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().answer_held::<Submit<::chat::Chat>>();
+    cx.run_until_parked();
+    view.read(|chat| {
+        assert!(chat.room.is_none(), "nobody is moved to it");
+        let written = chat.create.as_ref().map(|create| create.name.text());
+        assert_eq!(written.as_deref(), Some("design"));
+    });
+}
+
+fn form_with(cx: &mut TestAppContext, view: &Entity<Chat>, account: Option<u64>) -> Option<String> {
+    cx.host().stream::<HostSession>().send(Session {
+        account,
+        ..session()
+    });
+    cx.run_until_parked();
+    view.read(|chat| chat.create.as_ref().map(|create| create.name.text()))
+}
+
+#[test]
+fn a_channels_form_stays_while_no_account_is_told_and_goes_with_another_account() {
+    let (mut cx, view) = phone();
+    cx.simulate_click("New channel");
+    cx.simulate_input("chat-new-name", "random");
+    for account in [None, Some(7)] {
+        let written = form_with(&mut cx, &view, account);
+        assert_eq!(written.as_deref(), Some("random"), "{account:?}");
+    }
+    let (mut back, again) = restored(&cx);
+    assert_eq!(form_with(&mut back, &again, Some(10)), None);
+    assert_eq!(form_with(&mut cx, &view, Some(10)), None);
 }
 
 #[test]
@@ -540,7 +584,6 @@ fn details_say_they_are_loading_until_the_channel_and_members_land() {
     cx.simulate_click("Channel details");
     cx.update(&view, |chat, _, cx| {
         chat.room.as_mut().expect("a room is open").members = Default::default();
-        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -549,7 +592,6 @@ fn details_say_they_are_loading_until_the_channel_and_members_land() {
     cx.update(&view, |chat, _, cx| {
         chat.channels = Default::default();
         chat.named = Default::default();
-        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -566,7 +608,6 @@ fn the_owner_removes_a_member_from_their_sheet() {
             time: 0,
         }])
         .into();
-        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -591,7 +632,6 @@ fn the_owner_removes_themselves_from_their_own_row() {
             time: 0,
         }])
         .into();
-        chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();

@@ -5,7 +5,7 @@ use view::motion::Timing;
 use view::prelude::*;
 use view::{Div, Stateful, StyleRefinement, relative};
 
-use crate::{Head, Tasks, held};
+use crate::{Head, Tasks};
 
 const APART: f32 = 84.;
 const CLEAR_OF_A_FACE: f32 = 8.;
@@ -23,15 +23,9 @@ const LANDS_BEFORE_MS: u32 = 40;
 
 pub(crate) type Handed = Option<Moved<Option<u64>>>;
 
-fn face(
-    view: &mut Tasks,
-    account: u64,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Tasks>,
-) -> Stateful<Div> {
+fn face(view: &Tasks, account: u64, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let name = view.who(Some(account));
-    design::face(view.face(account, cx), ladder.icon_row, theme)
+    design::face(view.face(account), ladder.icon_row, theme)
         .id(format!("person-{account}"))
         .role(Role::Image)
         .aria_label(name)
@@ -103,16 +97,15 @@ fn across(theme: &Theme) -> Div {
 }
 
 fn handed_over(
-    view: &mut Tasks,
+    view: &Tasks,
     (had, has, times): (u64, u64, u64),
     ladder: &Ladder,
     theme: &Theme,
-    cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
-    let had = once("had-it", 1., HAD_IT, FLIGHT).child(face(view, had, ladder, theme, cx));
+    let had = once("had-it", 1., HAD_IT, FLIGHT).child(face(view, had, ladder, theme));
     let has = bumps(
         FLIGHT.duration_ms - LANDS_BEFORE_MS,
-        face(view, has, ladder, theme, cx),
+        face(view, has, ladder, theme),
     );
     div()
         .id(("handed", times))
@@ -125,28 +118,29 @@ fn handed_over(
 }
 
 pub(crate) fn faces(
-    view: &mut Tasks,
+    view: &Tasks,
     task: &Head,
     handed: &Handed,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
-    let people = held(view.people.as_ref());
+    let people = view.open.people.as_ref();
     let watched = handed
         .as_ref()
         .and_then(|moved| Some((moved.from?, task.owner?, moved.times)));
     let first = match watched {
-        Some(moved) => Some(handed_over(view, moved, ladder, theme, cx)),
-        None => task.owner.map(|owner| face(view, owner, ladder, theme, cx)),
+        Some(moved) => Some(handed_over(view, moved, ladder, theme)),
+        None => task.owner.map(|owner| face(view, owner, ladder, theme)),
     };
     let had = watched.map(|(had, ..)| had);
-    let others =
-        (people.rows.iter()).filter(|account| ![task.owner, had].contains(&Some(**account)));
+    let others = (people.iter().flat_map(|people| people.rows()))
+        .filter(|account| ![task.owner, had].contains(&Some(**account)));
     let others: Vec<_> = others
-        .map(|account| face(view, *account, ladder, theme, cx))
+        .map(|account| face(view, *account, ladder, theme))
         .collect();
-    let more = people.more.then(|| {
+    let goes_on = people.is_some_and(|people| people.goes_on());
+    let more = goes_on.then(|| {
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_people(cx));
         design::button("more-people", "More", ladder, theme, more).small()
     });

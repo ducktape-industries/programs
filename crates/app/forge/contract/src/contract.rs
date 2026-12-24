@@ -771,6 +771,9 @@ pub enum Query {
         into: Vec<u8>,
         page: PageRequest,
     },
+    #[ask(Reply::MergeStanding(Open<MergeStanding>))]
+    #[tool_query(description = "How change n of repo merges where it stands. way names the op that merges it now with the heads it expects: Merge (the target fast-forwards, its result the source's commit), SquashMerge, or MergeAsk where the repository requires statuses; or it is Waiting in its merge line, or Blocked, with why. Beside it, whether the repository merges only what a named reviewer approved, and why the change, still open, last left its merge line. It judges the change, not you: whether you may merge is Admits', and whether a squash conflicts is found by the op that builds it.", example = crate::examples::merge_standing)]
+    MergeStanding { repo: String, n: u64 },
 }
 
 impl Query {
@@ -843,6 +846,7 @@ impl Query {
             | Query::Words { .. }
             | Query::RepoCard { .. }
             | Query::RefsNamed { .. }
+            | Query::MergeStanding { .. }
             | Query::Commits { .. } => None,
         }
     }
@@ -906,6 +910,7 @@ impl Query {
             | Query::Words { .. }
             | Query::RepoCard { .. }
             | Query::RefsNamed { .. }
+            | Query::MergeStanding { .. }
             | Query::Commits { .. } => None,
         }
     }
@@ -1156,6 +1161,7 @@ pub enum Reply {
         depth: u64,
         page: PageResponse<Open<MergeTested>>,
     },
+    MergeStanding(Open<MergeStanding>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1638,6 +1644,37 @@ pub struct MergeLeft {
     pub into: Vec<u8>,
     pub reason: String,
     pub height: u64,
+}
+
+/// How a change merges where it stands.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct MergeStanding {
+    pub way: MergeWay,
+    /// Only what a named reviewer other than its author approved merges here (`RequireReview`).
+    pub review_required: bool,
+    pub left: Option<MergeLeft>,
+}
+
+/// The op that merges a change now, by its name and with the heads it expects, or why none does:
+/// the change waits in its merge line and merges there, or something stands in its way.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum MergeWay {
+    Merge {
+        expected_into: String,
+        expected_from: String,
+        result: String,
+    },
+    SquashMerge {
+        expected_into: String,
+        expected_from: String,
+    },
+    MergeAsk {
+        expected_from: String,
+    },
+    Waiting,
+    Blocked {
+        why: String,
+    },
 }
 
 /// The squash forge built for a change in a merge line: its source, the commit in front it sits on.

@@ -137,17 +137,17 @@ fn the_programs_land_though_a_head_comes_in_every_block() {
     assert!(cx.has_text("3 programs"), "{:?}", cx.texts());
 }
 
-fn programs_env(height: u64, origin: program::Origin) -> program::Env {
-    program::Env {
+fn programs_env(height: u64, origin: ::program::Origin) -> ::program::Env {
+    ::program::Env {
         height,
         origin,
         sender: None,
-        ..program::MockHost::env(programs::PROGRAM)
+        ..::program::MockHost::env(programs::PROGRAM)
     }
 }
 
-fn programs_swapping(program: &str, at: u64) -> (program::MockHost, BlobId, BlobId) {
-    use program::{MockHost, Origin, Program as _};
+fn programs_swapping(program: &str, at: u64) -> (::program::MockHost, BlobId, BlobId) {
+    use ::program::{MockHost, Origin, Program as _};
     let store = MockHost::default();
     let entry = |code| programs::Entry {
         program: program.into(),
@@ -174,12 +174,12 @@ fn programs_swapping(program: &str, at: u64) -> (program::MockHost, BlobId, Blob
     let scheduled = store
         .exec(programs_env(0, Origin::Root))
         .blob_put(
-            program::HashKind::Sha256,
+            ::program::HashKind::Sha256,
             programs::CODE_KIND,
             b"code".to_vec(),
         )
         .unwrap();
-    let held: program::Sibling = Box::new(|_, _| {
+    let held: ::program::Sibling = Box::new(|_, _| {
         Ok(abi::encode(&blobs::Reply::Held(Some(blobs::Holding {
             bundle: 0,
             len: 9,
@@ -205,7 +205,7 @@ fn programs_swapping(program: &str, at: u64) -> (program::MockHost, BlobId, Blob
 
 #[test]
 fn a_scheduled_swap_shows_once_a_head_reaches_its_height() {
-    use program::Program as _;
+    use ::program::Program as _;
     let mut cx = TestAppContext::new();
     let tip = Rc::new(RefCell::new(12));
     node(&mut cx, tip.clone());
@@ -213,7 +213,7 @@ fn a_scheduled_swap_shows_once_a_head_reaches_its_height() {
     let (store, running, scheduled) = programs_swapping("chat", 14);
     let asked_at = tip.clone();
     cx.host().handle::<Query<Programs>>(move |query| {
-        let env = programs_env(*asked_at.borrow() + 1, program::Origin::Root);
+        let env = programs_env(*asked_at.borrow() + 1, ::program::Origin::Root);
         Ok(Programs::query(&store.query(env), query).unwrap())
     });
     cx.open::<Explorer>();

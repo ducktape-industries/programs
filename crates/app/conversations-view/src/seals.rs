@@ -159,7 +159,7 @@ impl Conversation {
         let Some(room) = &self.room else {
             return Vec::new();
         };
-        let threads = room.threads.keys().copied().map(Some);
+        let threads = room.threads.roots().map(Some);
         let posts = std::iter::once(None).chain(threads);
         posts
             .map(|thread| Target::Post {
@@ -171,7 +171,7 @@ impl Conversation {
     }
 
     fn fail_unsent(&mut self, resource: &str, cx: &mut Context<Self>) {
-        for draft in self.drafts.values_mut() {
+        for mut draft in self.drafts.values_mut() {
             for post in &mut draft.waiting {
                 let here = crate::place::resource(post.target.channel()).key() == resource;
                 let unsent = matches!(
@@ -188,9 +188,10 @@ impl Conversation {
 
     pub(crate) fn drop_files_of_a_sealed_place(&mut self, target: &Target, cx: &mut Context<Self>) {
         let key = target.key();
-        let Some(draft) = self.drafts.get_mut(&key) else {
+        let Some(mut draft) = self.drafts.get_mut(&key) else {
             return;
         };
+        let draft = &mut *draft;
         let composing = !draft.attachments.is_empty();
         let waiting = draft.waiting.iter_mut().filter(|post| post.here);
         let files = draft

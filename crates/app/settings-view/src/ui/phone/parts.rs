@@ -21,7 +21,7 @@ pub(super) fn name_input(
 ) -> Input {
     Input::new(id, &form.text, label)
         .placeholder(prompt)
-        .disabled(form.busy)
+        .disabled(form.busy())
 }
 
 pub(super) fn problem_of(form: &Form, empty: &str) -> Option<String> {

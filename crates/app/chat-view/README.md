@@ -6,8 +6,11 @@ threads, composer, reactions, menus, find and the rest) is not drawn here: chat 
 conversations-view at the room's conversations address (`frame.rs`, `ui/room.rs`) and keeps only
 the room around it, the facts chat owns and the answers to what the frame asks. `lib.rs` picks the
 design once per frame by `window.touch()`; what an event changes lands in `room`, `actions`,
-`search`, `joining` and `policies`, and what chat derives from its state is settled by
-`Chat::settle` (`settle.rs`) when an event moves one of its inputs, never because a frame is drawn.
+`search`, `joining` and `policies`, which call `cx.notify()` and name nothing else. What follows from
+chat's state as a whole (the window's title, the place it shows, what it stands on the node for, the
+rooms `#` names) is brought up to it by `Chat::settle` (`settle.rs`), which chat runs on itself after
+each update that notified and before the draw (`cx.observe_self`); each pass asks and tells only what
+differs from what stands. Drawing only reads.
 Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
 
 ## Where each fact lives
@@ -75,7 +78,7 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   above them, so each frame keeps its one seat for as long as its page is in the stack, and Back
   uncovers it where it stood instead of opening it again at its address.
 - A room or thread once shown keeps its frame in the tree after it is closed, popped or covered
-  (`Frames::room_stood`, `Frames::thread_stood`, set as each frame is drawn): out of sight, under
+  (`Frames::room_stood`, `Frames::thread_stood`, set by `Chat::settle`): out of sight, under
   the same ids, at the place it last stood. A frame that leaves the tree loses its view, and with it
   everything conversations-view received, so the next room or thread only moves the frame to another
   address. chat tells such a frame it is out of sight (`Given::hidden`), and it asks the node nothing
@@ -91,7 +94,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   chat's and leads to the room. On the phone a route shows the room it names with neither over it;
   under a pointer both stay, since they stand beside it.
 - Details (`ui/side.rs`, `ui/phone/details.rs`, `ui/channel_meta.rs`), search (`search.rs`), the
-  inbox (`inbox/`), huddles (`huddles.rs`) and widgets (`widget/`, `ui/widget.rs`) are chat's panes; a text widget reads its
+  inbox (`inbox/`: an entity one reader's saved messages live in, another's once the reader changes,
+  which reads names, faces, rooms and the chain's time from chat as it is drawn), huddles (`huddles.rs`) and widgets (`widget/`, `ui/widget.rs`) are chat's panes; a text widget reads its
   file as chat reads a message (`conversations_contract::document`) and draws it with the markdown crate.
 
 ## The conversation in chat's frame
@@ -100,9 +104,10 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
 `conversations_contract::frame::Given`: the read entry, `fold`, the picked filter `tag`, the `notes`
 and `accessories` revision of a linked room, `inline` when chat itself is embedded inline, the room's `intro`,
 `posts` when chat sends the room's posts (a DM or a sealed room), `whole` for a direct room,
-whose threads are read with it at its foot, and `rooms`, which moves when a listed room, where the
-workspace files it or its folder's name changes (`Chat::rooms_moved`), and not when a room is
-posted in: the frame asks for the order again when a person starts a `#`. It answers each ask the
+whose threads are read with it at its foot, and `rooms`, which moves as what `Chat::named_rooms`
+answers does (`Chat::settle_rooms_named`): a listed room, where the workspace files it, its folder's
+name or the order. A post in a room moves nothing by itself: the order is read again as a room is
+opened or the list lands, and the frame asks for it when a person starts a `#`. It answers each ask the
 frame sends:
 - `THREAD_OPEN`: `Below`, or `Opened` after opening the pane beside the room, its frame's address
   naming the reply the ask names. `Below` on a reply lets the picked tag go, as a link to a message
@@ -135,7 +140,8 @@ frame sends:
   answered from what it kept, with the room's seal unread; any other is held until the seal is
   read, and a seq past where the device has read has it read the room on in that same ask. A
   seq it does not open, or any seq of an open refused or of a seal that cannot be read, is
-  answered none. `seal` moves each time a room's seal is read again (`Chat::seal_landed`), so the
+  answered none. What one reader's keys opened is never answered to the next: the page is read again
+  as theirs. `seal` moves each time a room's seal is read again (`Chat::seal_landed`), so the
   frame asks for those seqs again; a refused open moves nothing, and waits for the seal's next read.
 - `POST`: chat opens a DM first and sends through its seal or the person's (`posting.rs`); a post
   waiting on the peer's device stays held until the room seals.
@@ -190,7 +196,9 @@ A direct room between two people, or a members-only channel of people, can be se
   `SealedPost { message_id, blocks }`. A post to a DM with a person is never sent plain: an unsealed room is sealed first.
   When it cannot be sealed yet (the other person has no chat entry, or this device's isn't live)
   the post stays held, the notice says why, and it goes by itself once the room's seal reads
-  sealed.
+  sealed: chat follows the seal of the open room and of each room a post is held for, whichever is
+  open. A post still held waits while no account is told. Once another account or another network is
+  here it is refused: it goes as its writer or not at all.
 - **Recovering.** A Welcome that doesn't open on this device, or a commit it cannot hear, is recovered by the account's leaf (`mls_view::Program::recover`): this device adopts the newest state of the room another device of the account archived and reads on from it. A device outside its account's device group enters it as its person opens a room that reads as sealed, from the list, a link, search or the inbox (`Seals::opened`), or sends in one, with no other device awake; choosing an unsealed room never does. A send waits for that pass before it posts, goes on by this device's own leaf when the pass was refused, and says why the pass was refused when the post was too.
 - **Device group.** The account's device group, its MLS key and the secrets its devices share are identity's (`FoundDeviceGroup`, `CommitDeviceGroup`, `SetAccountMlsKey`, `ShareSecret`); chat reads them again when identity writes this account's group, a KeyPackage, a departure or a recovery key (`conversations_sealed::kept_by`, followed by `sealing.rs`'s `follow_device`). Each time it keeps the group it also moves the account's seats that stand on an earlier account key and reads the rooms it could not open again. It also seals the account's archive key of the epoch it stands at to each recovery key that waits for it (conversations-sealed's `recovery`), so a person who lost every device reads the account's old messages with their recovery words alone; only a running Chat does this, since a notifier sends no ops.
 

@@ -22,10 +22,8 @@ impl Conversation {
         }
         self.post_debug.enabled = enabled;
         for pane in self.panes() {
-            let cursor = self.cursor_mut(pane);
-            cursor.cell = 0;
-            cursor.controls.clear();
-            cursor.controls_of = None;
+            let cursor = self.cursor(pane);
+            self.set_cursor(pane, crate::state::Cursor { cell: 0, ..cursor });
         }
         cx.notify();
     }

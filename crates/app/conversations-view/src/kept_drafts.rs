@@ -1,10 +1,9 @@
 //! Every draft with something unsent, kept in the device's store for as long as it has: one record a
 //! draft, written as its words change and taken up by the next pane that opens its place. Where the
 //! place is not known to be open to all the record lies sealed, and the view's snapshot has no word.
+use std::cell::Ref;
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Serializer;
-use serde::ser::SerializeMap;
 use serde_json::Value;
 use view::methods::{self, HostId, StoreChanges, StoreSet};
 use view::prelude::*;
@@ -65,17 +64,6 @@ impl Records {
     pub(crate) fn has_read(&self, place: &str) -> bool {
         self.read.contains(place)
     }
-}
-
-pub(crate) fn in_the_snapshot<S: Serializer>(
-    drafts: &BTreeMap<String, Draft>,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    let mut map = serializer.serialize_map(None)?;
-    for (key, draft) in drafts.iter().filter(|(_, draft)| draft.open_to_all) {
-        map.serialize_entry(key, draft)?;
-    }
-    map.end()
 }
 
 fn under(kind: &str, place: &str) -> String {
@@ -143,7 +131,7 @@ fn drafts_in(words: &[u8]) -> Option<BTreeMap<String, Draft>> {
 }
 
 impl Conversation {
-    fn carriers(&self, label: &str) -> impl Iterator<Item = (&String, &Draft)> {
+    fn carriers(&self, label: &str) -> impl Iterator<Item = (&String, Ref<'_, Draft>)> {
         (self.drafts.iter()).filter(move |(_, draft)| draft.record.as_deref() == Some(label))
     }
 
@@ -155,7 +143,7 @@ impl Conversation {
     fn words_under(&self, label: &str) -> Vec<u8> {
         let said: BTreeMap<&String, Value> = (self.carriers(label))
             .filter(|(key, draft)| !says_nothing(key, draft))
-            .map(|(key, draft)| (key, words(draft)))
+            .map(|(key, draft)| (key, words(&draft)))
             .collect();
         match said.is_empty() {
             true => Vec::new(),
@@ -232,22 +220,31 @@ impl Conversation {
         let records = &self.records.by_label;
         let was_refused =
             |label: &str| (records.get(label)).is_some_and(|record| record.refused.is_some());
-        let here = self.drafts.iter_mut();
-        for (_, draft) in here.filter(|(key, _)| Target::is_under(key, place)) {
-            draft.place = Some(place.to_owned());
+        let here = self.drafts.entities();
+        for (_, entity) in here.filter(|(key, _)| Target::is_under(key, place)) {
+            let draft = entity.get();
             let label = draft.record.as_deref().unwrap_or_default();
             let is_left = match seal {
                 Seal::Open => label.starts_with(SEALED) & was_refused(label),
                 Seal::Sealed => label.starts_with(PLAIN),
                 Seal::Unknown => false,
             };
+            let open_to_all = match seal {
+                Seal::Open => true,
+                Seal::Sealed => false,
+                Seal::Unknown => draft.open_to_all,
+            };
+            let is_of_the_place = draft.place.as_deref() == Some(place);
+            let is_marked = is_of_the_place & (draft.open_to_all == open_to_all) & !is_left;
+            drop(draft);
+            if is_marked {
+                continue;
+            }
+            let mut draft = entity.as_mut();
+            draft.place = Some(place.to_owned());
+            draft.open_to_all = open_to_all;
             if is_left {
                 draft.record = None;
-            }
-            match seal {
-                Seal::Open => draft.open_to_all = true,
-                Seal::Sealed => draft.open_to_all = false,
-                Seal::Unknown => {}
             }
         }
     }
@@ -261,10 +258,9 @@ impl Conversation {
                 Err(refusal) => return cx.log_refused("a name for a draft's record", &refusal),
             };
             chat.records.naming.remove(&key);
-            if let Some(draft) = chat.drafts.get_mut(&key) {
-                let label = labelled(draft, &key, &id);
+            if let Some(mut draft) = chat.drafts.get_mut(&key) {
+                let label = labelled(&draft, &key, &id);
                 draft.record.get_or_insert(label);
-                cx.notify();
             }
             chat.settle_kept_drafts(cx);
         })
@@ -280,13 +276,17 @@ impl Conversation {
         let is_refused = record.refused.as_ref() == Some(&words);
         let is_due = !is_asked & !is_refused & (is_plain | record.writing.is_none());
         let is_recorded = is_kept | (is_plain & (is_asked | is_due));
-        let carriers = self.drafts.values_mut();
-        for draft in carriers.filter(|draft| draft.record.as_ref() == Some(&label)) {
-            let is_told = draft.is_recorded == is_recorded;
-            draft.is_recorded = is_recorded;
-            if draft.open_to_all & !is_told {
-                cx.notify();
+        for (_, draft) in self.drafts.entities() {
+            let is_carrier = draft.get().record.as_ref() == Some(&label);
+            if !is_carrier | (draft.get().is_recorded == is_recorded) {
+                continue;
             }
+            draft.update(cx, |draft, cx| {
+                draft.is_recorded = is_recorded;
+                if draft.open_to_all {
+                    cx.notify();
+                }
+            });
         }
         if is_due {
             self.write_record(label, words, cx);
@@ -356,7 +356,7 @@ impl Conversation {
             let mut is_read = true;
             for (label, words) in kept {
                 match words {
-                    Ok(Some(words)) => is_taken_up |= chat.take_up(&place, &label, words),
+                    Ok(Some(words)) => is_taken_up |= chat.take_up(&place, &label, words, cx),
                     Ok(None) => {}
                     Err(refusal) => {
                         is_read = false;
@@ -397,20 +397,25 @@ impl Conversation {
             let Some(words) = words.filter(|words| !is_going_out(words)) else {
                 return;
             };
-            if chat.take_up(&place, &label, words) {
-                cx.notify();
+            if chat.take_up(&place, &label, words, cx) {
                 chat.settle_kept_drafts(cx);
             }
         });
         self.records.reading.insert(of, read);
     }
 
-    fn take_up(&mut self, place: &str, label: &str, words: Vec<u8>) -> bool {
+    fn take_up(
+        &mut self,
+        place: &str,
+        label: &str,
+        words: Vec<u8>,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let is_known = self.records.by_label.contains_key(label);
         let Some(said) = drafts_in(&words).filter(|_| !is_known) else {
             return false;
         };
-        let is_free = |key: &String| self.drafts.get(key).is_none_or(|draft| spent(key, draft));
+        let is_free = |key: &String| self.drafts.get(key).is_none_or(|draft| spent(key, &draft));
         if !said.keys().all(is_free) {
             return false;
         }
@@ -425,18 +430,18 @@ impl Conversation {
             draft.place = Some(place.to_owned());
             draft.open_to_all = label.starts_with(PLAIN);
             draft.record = Some(label.to_owned());
-            self.becomes(&key, draft);
+            self.becomes(&key, draft, cx);
         }
         let record = Record::of(Some(words));
         self.records.by_label.insert(label.to_owned(), record);
         true
     }
 
-    fn becomes(&mut self, key: &str, said: Draft) {
+    fn becomes(&mut self, key: &str, said: Draft, cx: &mut Context<Self>) {
         let numbers = said.waiting.iter().filter_map(|post| post.row_number());
         self.delivery_number = numbers.fold(self.delivery_number, u64::max);
         let is_late = self.outbox != Outbox::Unknown;
-        let draft = self.drafts.entry(key.to_owned()).or_default();
+        let mut draft = self.drafts.entry(key, cx);
         draft.becomes(said);
         if is_late {
             draft.misses_what_the_host_holds();
@@ -484,7 +489,8 @@ impl Conversation {
                 record: said.is_some().then(|| label.to_owned()),
                 ..said.unwrap_or_default()
             };
-            self.becomes(&key, now);
+            drop(draft);
+            self.becomes(&key, now, cx);
         }
         let is_carried = self.carriers(label).next().is_some();
         self.records.by_label.remove(label);

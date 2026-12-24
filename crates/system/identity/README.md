@@ -3,8 +3,9 @@
 identity holds every account that acts, `Account { number, card, control }`: a user's (a
 person holding their own keys), a program account's (managed by the account that created
 it, which suspends, resumes and revokes it and sets the script that runs its actions;
-whom it answers is its `SetOwnership`, which harness asks with `Hears`) and each
-program's own system account (registered by the kernel as it admits the program).
+whom it answers is its `SetOwnership`, or `AnswerParty` for one party more or fewer, which harness
+asks with `Hears`) and each program's own system account (registered by the kernel as it admits the
+program).
 The kernel alone registers and renames these accounts. A direct system request carrying the
 identity role’s inner ask and a dedicated kernel request use the same rules. Registering an
 existing program again leaves its account unchanged.
@@ -59,11 +60,12 @@ faces, `Crossing`, `HomeCard`) says suspended for either.
 ## Pictures
 
 identity holds the avatar each account shows, on that account's own picture line, and lets it go
-when `SetProfile` names another or none, or the account is revoked. So the upload that brought it
-ends there: whoever put the blob sends the blobs program `Taken` and nothing else keeps it. An
-avatar no one holds is refused; one the account already shows never stops a change of its bio. An
-upgrade holds the pictures set before identity did this, by itself (`src/upgrade.rs`), as `Migrate`
-does.
+when `SetProfile` or `SetAvatar` names another or none, or the account is revoked. So the upload
+that brought it ends there: whoever put the blob sends the blobs program `Taken` and nothing else
+keeps it. An avatar no one holds is refused; one the account already shows never stops a change of
+its bio. `SetAvatar` leaves the bio as it is, so whoever changes the picture sends no bio they read
+earlier. An upgrade holds the pictures set before identity did this, by itself (`src/upgrade.rs`),
+as `Migrate` does.
 
 ## Looks
 
@@ -307,8 +309,8 @@ and refuses a card sent as `pictured` whose picture it can't read; one sent as n
 takes the rest of the card and lets go of the line, as a card with no picture does. `Recrossed`, of
 the same fields, is for a card that comes beside no message of its account's own (a changed one, or
 one whose picture came later): it renews an account issued here by the same rules and makes none. The
-copy's `Card.updated_at` stays the time it changed here. The copy is read-only: `SetName` and
-`SetProfile` refuse a foreign account.
+copy's `Card.updated_at` stays the time it changed here. The copy is read-only: `SetName`,
+`SetProfile` and `SetAvatar` refuse a foreign account.
 
 `Crossing { number }` answers what an account is with its card: a person, an agent or a machine with
 its standing, or a program's own account; for one of this network's own accounts it is the card

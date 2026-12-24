@@ -438,6 +438,8 @@ fn a_widget_follows_its_source_and_its_file() {
     cx.run_until_parked();
     assert!(cx.has_text("#Ops at 6"), "{:?}", cx.texts());
     let asked = asked_chat(&cx);
+    let commits = cx.host().stream::<view::methods::Changes<files::Files>>();
+    assert!(!commits.subscribed(), "another file's commit is not heard");
     cx.host().stand::<files::Files>().moved();
     cx.run_until_parked();
     assert_eq!(asked_chat(&cx), asked, "the file is as it was");
@@ -834,8 +836,7 @@ fn board(touch: bool, slots: &[&str]) -> (TestAppContext, Entity<Chat>) {
             panic!("the board reads: {:?}", live.shown);
         };
         *rows = jobs();
-        chat.widgets.now = Some(NOW);
-        chat.settle(crate::settle::Moved::ALL, cx);
+        chat.block_time = Some(NOW);
         cx.notify();
     });
     cx.run_until_parked();

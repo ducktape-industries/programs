@@ -108,7 +108,9 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   a pass ended with nothing left to read, so what stands is as new as the account's
   (`Shared::settled`, false again at each `Shared::open`); a node that did not answer settles nothing.
   Such a pass is made again at the blocks a node then tells (`view::AskAgain`), until one is answered,
-  so a view that follows shared settings declares `Capability::Chain`.
+  so a view that follows shared settings declares `Capability::Chain`. A pass draws the view again
+  only where it moved a value or something the view can ask of `Shared`; a hook that moves what the
+  view draws of its own says `cx.notify()` itself.
 - **Saying so.** `Shared::abreast` says how far this device is with the account's others, for a view
   to show: `InStep`, which is also what a device that heard nothing yet says; `Receiving` while the
   first reading of the folder is midway, or a refused pass is made again; `WaitsForAKey` until another

@@ -38,22 +38,11 @@ fn folder(path: &str, guard: Option<Guard>) -> Folder {
 }
 
 fn form(write: Write, name: &str, text: &str, message: &str) -> Form {
-    Form {
-        id: 1,
-        write,
-        base: None,
-        name: TextField::new(name),
-        text: TextField::new(text),
-        upload: Vec::new(),
-        contents: Vec::new(),
-        list: ListChoice::default(),
-        listed: TextField::default(),
-        message: TextField::new(message),
-        problem: None,
-        refused: None,
-        sending: false,
-        sealed: false,
-    }
+    let mut form = Form::new(write, None, Default::default(), None);
+    form.name = TextField::new(name);
+    form.text = TextField::new(text);
+    form.message = TextField::new(message);
+    form
 }
 
 fn one(built: Result<(String, Vec<Change>), String>) -> (String, [Change; 1]) {

@@ -1,8 +1,10 @@
 //! Who can edit the open repository, its settings and the open change, as the ownership program
 //! says (through `policy_view::item`), and what the reader may do by it. An item with no record
 //! keeps the rule it had before policies; settings with none follow the repository's.
+use std::cell::Ref;
+
 use ownership_contract::Party;
-use policy_view::{Editing, Item, item};
+use policy_view::{Held, Item, Standing};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -14,20 +16,8 @@ const CHANGE: &str = "forge-change-policy";
 const SETTINGS: &str = "forge-settings-policy";
 const SETTINGS_WHO: &str = "Who can change settings";
 
-pub(crate) fn repo_policy(forge: &mut Forge) -> &mut Editing<Forge> {
-    &mut forge.repo_policy
-}
-
-pub(crate) fn change_policy(forge: &mut Forge) -> &mut Editing<Forge> {
-    &mut forge.change_policy
-}
-
-pub(crate) fn settings_policy(forge: &mut Forge) -> &mut Editing<Forge> {
-    &mut forge.settings_policy
-}
-
 impl Forge {
-    fn reader(&self) -> Option<Party> {
+    pub(crate) fn reader(&self) -> Option<Party> {
         self.my_account().map(Party::Account)
     }
 
@@ -58,19 +48,19 @@ impl Forge {
         })
     }
 
-    pub(crate) fn settle_policies(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn hold_policies(&mut self, cx: &mut Context<Self>) {
         let reader = self.reader();
         match self.repo_item() {
-            Some(repo) => item::hold(self, repo_policy, repo, reader.clone(), cx),
-            None => item::let_go(self, repo_policy),
+            Some(repo) => self.repo_policy.hold(repo, reader.clone(), cx),
+            None => self.repo_policy.let_go(cx),
         }
         match self.settings_item() {
-            Some(settings) => item::hold(self, settings_policy, settings, reader.clone(), cx),
-            None => item::let_go(self, settings_policy),
+            Some(settings) => self.settings_policy.hold(settings, reader.clone(), cx),
+            None => self.settings_policy.let_go(cx),
         }
         match self.change_item() {
-            Some(change) => item::hold(self, change_policy, change, reader, cx),
-            None => item::let_go(self, change_policy),
+            Some(change) => self.change_policy.hold(change, reader, cx),
+            None => self.change_policy.let_go(cx),
         }
     }
 
@@ -90,17 +80,25 @@ impl Forge {
     }
 
     pub(crate) fn may_configure(&self) -> bool {
-        let settings = self.settings_policy.standing.ready();
-        let read = match settings.map(|standing| standing.record.is_some()) {
-            Some(true) => self
-                .settings_item()
-                .and_then(|settings| self.settings_policy.admits(&settings)),
+        let settings = self.settings_item();
+        let settings = (settings.as_ref()).and_then(|item| self.settings_policy.standing(item));
+        let recorded = settings.as_ref().map(|standing| standing.record.is_some());
+        let read = match recorded {
+            Some(true) => settings.and_then(|standing| standing.admits),
             Some(false) => self
                 .repo_item()
                 .and_then(|repo| self.repo_policy.admits(&repo)),
             None => None,
         };
         self.by_policy(read, self.owns_repo())
+    }
+
+    pub(crate) fn recorded_policy(&self) -> Option<Ref<'_, Standing>> {
+        let settings = self.settings_item()?;
+        let repo = self.repo_item()?;
+        let recorded = |standing: &Ref<'_, Standing>| standing.record.is_some();
+        let settings = self.settings_policy.standing(&settings).filter(recorded);
+        settings.or_else(|| self.repo_policy.standing(&repo).filter(recorded))
     }
 
     pub(crate) fn may_edit_change(&self) -> bool {
@@ -112,14 +110,15 @@ impl Forge {
 
     pub(crate) fn repo_owner_on_record(&self) -> Option<Party> {
         let repo = self.repo_item()?;
-        self.repo_policy.admits(&repo)?;
-        let standing = self.repo_policy.standing.ready()?;
+        let standing = self.repo_policy.standing(&repo)?;
+        standing.admits?;
         standing.record.as_ref().map(|record| record.owner.clone())
     }
 
     pub(crate) fn may_grant(&self) -> bool {
-        match self.repo_owner_on_record() {
-            Some(_) => self.may_write() && self.repo_policy.owns(),
+        let repo = self.repo_item();
+        match repo.filter(|_| self.repo_owner_on_record().is_some()) {
+            Some(repo) => self.may_write() && self.repo_policy.owns(&repo),
             None => self.owns_repo(),
         }
     }
@@ -135,97 +134,42 @@ impl Forge {
     }
 
     pub(crate) fn policy_sheet_open(&self) -> bool {
-        self.change_policy.sheet.is_some()
-            || self.repo_policy.sheet.is_some()
-            || self.settings_policy.sheet.is_some()
+        self.policies().iter().any(|held| held.sheet_is_open())
+    }
+
+    fn policies(&self) -> [&Held; 3] {
+        [
+            &self.change_policy,
+            &self.repo_policy,
+            &self.settings_policy,
+        ]
     }
 
     pub(crate) fn close_policy_sheet(&mut self, cx: &mut Context<Self>) {
-        item::close_sheet(self, change_policy, cx);
-        item::close_sheet(self, repo_policy, cx);
-        item::close_sheet(self, settings_policy, cx);
+        for held in self.policies() {
+            held.close_sheet(cx);
+        }
     }
 }
 
-pub(crate) fn repo_row(
-    forge: &Forge,
-    cx: &mut Context<Forge>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<Stateful<Div>> {
-    item::row(&forge.repo_policy, REPO, repo_policy, cx, ladder, theme)
+pub(crate) fn repo_row(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
+    forge.repo_policy.row(REPO, ladder, theme)
 }
 
-pub(crate) fn settings_row(
-    forge: &Forge,
-    cx: &mut Context<Forge>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<Stateful<Div>> {
-    let standing = forge.settings_policy.standing.ready()?;
-    standing.record.as_ref()?;
-    item::row_titled(
-        &forge.settings_policy,
-        SETTINGS,
-        SETTINGS_WHO,
-        settings_policy,
-        cx,
-        ladder,
-        theme,
-    )
+pub(crate) fn settings_row(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
+    let settings = forge.settings_policy.standing(&forge.settings_item()?)?;
+    settings.record.as_ref()?;
+    let policy = &forge.settings_policy;
+    policy.row_titled(SETTINGS, SETTINGS_WHO, ladder, theme)
 }
 
-pub(crate) fn change_row(
-    forge: &Forge,
-    cx: &mut Context<Forge>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<Stateful<Div>> {
-    item::row(
-        &forge.change_policy,
-        CHANGE,
-        change_policy,
-        cx,
-        ladder,
-        theme,
-    )
+pub(crate) fn change_row(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
+    forge.change_policy.row(CHANGE, ladder, theme)
 }
 
-pub(crate) fn sheet(
-    forge: &Forge,
-    cx: &mut Context<Forge>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<AnyElement> {
-    item::sheet(
-        &forge.change_policy,
-        CHANGE,
-        &forge.session.chain_id,
-        change_policy,
-        cx,
-        ladder,
-        theme,
-    )
-    .or_else(|| {
-        item::sheet(
-            &forge.repo_policy,
-            REPO,
-            &forge.session.chain_id,
-            repo_policy,
-            cx,
-            ladder,
-            theme,
-        )
-    })
-    .or_else(|| {
-        item::sheet(
-            &forge.settings_policy,
-            SETTINGS,
-            &forge.session.chain_id,
-            settings_policy,
-            cx,
-            ladder,
-            theme,
-        )
-    })
+pub(crate) fn sheet(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
+    let ids = [CHANGE, REPO, SETTINGS];
+    let chain = &forge.session.chain_id;
+    (forge.policies().into_iter().zip(ids))
+        .find_map(|(held, id)| held.sheet(id, chain, ladder, theme))
 }

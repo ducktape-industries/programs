@@ -63,7 +63,7 @@ pub(super) fn screen(
         .children(dm.then(|| person(chat, cx, theme, ladder)).flatten())
         .children(
             (!dm)
-                .then(|| crate::policies::room_row(chat, cx, ladder, theme))
+                .then(|| crate::policies::room_row(chat, ladder, theme))
                 .flatten(),
         )
         .children(
@@ -121,7 +121,7 @@ fn person(
 ) -> Option<AnyElement> {
     let peer = (chat.my_account()).and_then(|me| crate::names::dm_peer_of(me, &chat.room_id()))?;
     let (name, _) = chat.dm_peer()?;
-    let face = design::face(chat.faces().of(peer, cx), ladder.avatar, theme);
+    let face = design::face(chat.faces().of(peer), ladder.avatar, theme);
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         chat.open_link(peer.to_string(), cx);
     });
@@ -257,7 +257,7 @@ fn member_row(
         _ => None,
     };
     let id = member_id(&principal);
-    let face = design::face(chat.faces().by(&principal, cx), ladder.avatar, theme);
+    let face = design::face(chat.faces().by(&principal), ladder.avatar, theme);
     design::row(id.clone(), ladder, theme)
         .when(!notes.is_empty(), |row| row.min_h(ladder.row_tall))
         .child(design::lead(face))

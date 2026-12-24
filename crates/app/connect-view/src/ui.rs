@@ -7,9 +7,9 @@ use view::design::{Kind, Ladder, Nav, fonts, placeholder, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Hsla, Stateful};
 
-use crate::Outside;
 use crate::ways::{self, Here, Leads, Part, Product, Typed, Way, Why};
 use crate::words::Words;
+use crate::{Act, Opened, Outside};
 
 struct Page<'a> {
     view: &'a Outside,
@@ -41,12 +41,12 @@ impl Page<'_> {
             .child(says.into())
     }
 
-    fn wrong(&self, says: &'static str) -> Option<Div> {
+    fn wrong(&self, act: Act, says: &'static str) -> Option<Div> {
         let said = div()
             .text_type(self.ladder.secondary)
             .text_color(self.theme.danger)
             .child(says);
-        self.view.failed.then_some(said)
+        (self.view.failed == Some(act)).then_some(said)
     }
 
     fn block(&self) -> Div {
@@ -108,7 +108,7 @@ impl Page<'_> {
             view.vote(lacks.clone(), cx);
         });
         said.child(self.allow(vote))
-            .children(self.wrong(self.words.not_allowed))
+            .children(self.wrong(Act::Allow, self.words.not_allowed))
     }
 
     fn allow(&self, press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Div {
@@ -147,14 +147,14 @@ impl Page<'_> {
         cx: &mut Context<Outside>,
         under: impl FnOnce(&mut Context<Outside>) -> Div,
     ) -> Div {
-        let open = self.view.opened == Some(product);
+        let open = self.view.is_open(product);
         let name = self.words.product(product);
         let mark = match open {
             true => "chevron-down",
             false => "chevron-right",
         };
         let press = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
-            view.open(product, cx);
+            view.press(product, cx);
         });
         let title =
             design::row_title(name, self.ladder, self.theme).font_weight(FontWeight::MEDIUM);
@@ -195,7 +195,7 @@ impl Page<'_> {
             .child(self.quiet(self.words.first))
             .children(opens)
             .child(self.allow(allow))
-            .children(self.wrong(self.words.not_allowed))
+            .children(self.wrong(Act::Allow, self.words.not_allowed))
     }
 
     fn asks(&self, product: Product, leads: Leads<'_>, cx: &mut Context<Outside>) -> Div {
@@ -265,7 +265,7 @@ impl Page<'_> {
     }
 
     fn line(&self, given: String, cx: &mut Context<Outside>) -> Div {
-        let held = self.view.copied.as_ref() == Some(&given);
+        let held = self.view.has_copied(&given);
         let copied = given.clone();
         let copy = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
             view.copy(copied.clone(), cx);
@@ -354,7 +354,7 @@ impl Page<'_> {
 
     fn connection(&self, held: &Connection, cx: &mut Context<Outside>) -> Div {
         let account = held.account;
-        let leaving = self.view.leaving == Some(account);
+        let leaving = self.view.is_leaving(account);
         let mut through: Vec<String> = (held.products.iter())
             .filter_map(Open::read)
             .map(|product| product.name)
@@ -383,7 +383,7 @@ impl Page<'_> {
             false => (self.words.disconnect, Some(account)),
         };
         let press = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
-            view.leave(next, cx);
+            view.turn_to(next.map_or(Opened::Nothing, Opened::Leaving), cx);
         });
         let end = self.act(
             account_id("leave", account),
@@ -416,7 +416,7 @@ impl Page<'_> {
             self.block()
                 .pt(space::HAIR)
                 .child(stays)
-                .children(self.wrong(self.words.not_disconnected)),
+                .children(self.wrong(Act::Disconnect(account), self.words.not_disconnected)),
         )
     }
 }

@@ -36,7 +36,7 @@ pub(super) fn screen(
     let page = design::page(
         "chat-rooms-page",
         words::CHAT,
-        design::Nav::root(chat.reader_face(cx)),
+        design::Nav::root(chat.reader_face()),
         ladder,
         theme,
     )
@@ -337,7 +337,7 @@ fn dm_row(
         })
         .when(unread, |tail| tail.child(dot(&id, theme)));
     let room = entry.info.channel.id.clone();
-    let face = design::face(chat.faces().by(peer, cx), ladder.avatar, theme);
+    let face = design::face(chat.faces().by(peer), ladder.avatar, theme);
     row(&id, spoken, room, came, cx, theme, ladder)
         .when(agent, |row| row.aria_description(words::AGENT))
         .child(design::lead(face))

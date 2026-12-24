@@ -1,16 +1,20 @@
-//! Nodes: the connected network, its members and the validators' vote, laid out as Compute is.
+//! Nodes: the connected network, its members and the validators' vote, laid out as Compute is. What is
+//! read of the node lives in one entity a subject; the root keeps the pick, the members and the vote.
+use std::cell::Ref;
+
 use identity_contract::{Kind, Standing};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use view::accounts::{Accounts, Holder, Principal};
 use view::methods;
 use view::prelude::*;
 
 mod health;
 mod motions;
+mod peers;
 mod queries;
 mod row;
 mod storage;
+mod tip;
 mod traffic;
 mod ui;
 mod voting;
@@ -18,20 +22,22 @@ mod watch;
 mod web;
 mod words;
 
+use health::History;
+use peers::Peers;
 use queries::Node;
-use row::Row;
+use storage::Storage;
+use tip::Tip;
+use traffic::Traffic;
 use view::design::Pages;
 use voting::Voting;
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct Nodes {
     #[serde(default)]
-    pub(crate) health: health::History,
-    #[serde(skip)]
-    pub(crate) generation: u64,
-    pub(crate) status: Loadable<NodeStatus>,
+    pub(crate) tip: Told<Tip>,
+    #[serde(default)]
+    pub(crate) history: Told<History>,
     pub(crate) nodes: Reread<Vec<Node>>,
-    pub(crate) network: Loadable<NetworkStatus>,
     #[serde(default)]
     pub(crate) pick: Pick,
     #[serde(default)]
@@ -39,21 +45,19 @@ pub struct Nodes {
     #[serde(skip)]
     pub(crate) chain: Option<String>,
     #[serde(skip)]
-    pub(crate) heads_error: Option<Error>,
+    heads: Option<Task<()>>,
     #[serde(skip)]
-    pub(crate) heads: Option<Task<()>>,
-    #[serde(skip)]
-    pub(crate) asking: Asking,
+    following: Option<Subscription>,
     #[serde(skip)]
     pub(crate) accounts: Accounts,
     #[serde(skip)]
     pub(crate) voting: Voting,
     #[serde(skip)]
-    pub(crate) traffic: traffic::Traffic,
+    pub(crate) peers: Told<Peers>,
     #[serde(skip)]
-    pub(crate) storage: storage::Storage,
+    pub(crate) traffic: Told<Traffic>,
     #[serde(skip)]
-    pub(crate) plots: HashMap<String, Bounds<Pixels>>,
+    pub(crate) storage: Told<Storage>,
     #[serde(skip)]
     pub(crate) here: bool,
 }
@@ -75,20 +79,6 @@ pub(crate) enum Screen {
 pub(crate) enum Unheard {
     NotVoting,
     NoNetwork,
-}
-
-#[derive(Default)]
-pub(crate) struct Asking {
-    status: Read,
-    network: Read,
-}
-
-#[derive(Clone, Copy, Default)]
-enum Read {
-    #[default]
-    Idle,
-    Pending,
-    PendingAgain,
 }
 
 impl View for Nodes {
@@ -118,12 +108,7 @@ impl View for Nodes {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
-        self.watch_heads(cx);
-        self.read(cx);
-        self.read_status(cx);
-        self.read_network(cx);
-        self.read_traffic(cx);
-        self.read_storage(true, cx);
+        self.connect(cx);
     }
 }
 
@@ -133,7 +118,52 @@ impl Render for Nodes {
     }
 }
 
+pub(crate) fn log_refused(host: &Host, what: &str, refusal: &Error) {
+    host.log(format!("{}: {what} refused: {refusal}", Nodes::NAME));
+}
+
+pub(crate) fn unread<T: Clone>(slot: &Reread<T>) -> Reread<T> {
+    let shown = slot.ready().cloned();
+    Reread::from(shown.map_or(Loadable::Idle, Loadable::Ready))
+}
+
+type Told<T> = Option<Entity<T>>;
+
+const ATTACHED: &str = "what is read of the node is made as the view attaches";
+
+pub(crate) fn tell<T: 'static>(
+    told: &Told<T>,
+    cx: &mut Context<Nodes>,
+    act: impl FnOnce(&mut T, &mut Context<T>),
+) {
+    told.as_ref().expect(ATTACHED).update(cx, act);
+}
+
+fn read_of<T>(told: &Told<T>) -> Ref<'_, T> {
+    told.as_ref().expect(ATTACHED).get()
+}
+
 impl Nodes {
+    pub(crate) fn tip(&self) -> Ref<'_, Tip> {
+        read_of(&self.tip)
+    }
+
+    pub(crate) fn history(&self) -> Ref<'_, History> {
+        read_of(&self.history)
+    }
+
+    pub(crate) fn peers(&self) -> Ref<'_, Peers> {
+        read_of(&self.peers)
+    }
+
+    pub(crate) fn traffic(&self) -> Ref<'_, Traffic> {
+        read_of(&self.traffic)
+    }
+
+    pub(crate) fn storage(&self) -> Ref<'_, Storage> {
+        read_of(&self.storage)
+    }
+
     pub(crate) fn read(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
@@ -141,85 +171,6 @@ impl Nodes {
             |_, cx| queries::nodes(cx.host()),
             Self::read,
         );
-    }
-
-    pub(crate) fn read_status(&mut self, cx: &mut Context<Self>) {
-        match std::mem::replace(&mut self.asking.status, Read::Pending) {
-            Read::Idle => {}
-            Read::Pending | Read::PendingAgain => {
-                self.asking.status = Read::PendingAgain;
-                return;
-            }
-        }
-        let generation = self.generation;
-        let ask = cx.host().ask::<ChainStatus>(());
-        cx.land(ask, move |view, answer, cx| {
-            if view.generation == generation {
-                view.status_landed(answer, cx);
-            }
-        })
-        .detach();
-    }
-
-    fn status_landed(&mut self, answer: Result<NodeStatus, Error>, cx: &mut Context<Self>) {
-        let pending = std::mem::replace(&mut self.asking.status, Read::Idle);
-        match answer {
-            Err(refusal) if self.status.ready().is_some() => {
-                cx.log_refused("the node's status", &refusal);
-            }
-            answer => {
-                if self.status.arrived(answer) {
-                    cx.notify();
-                }
-                if self.status.ready().is_some() {
-                    self.read_health(cx);
-                    self.pick_here(cx);
-                }
-            }
-        }
-        match pending {
-            Read::PendingAgain => self.read_status(cx),
-            Read::Idle | Read::Pending => {}
-        }
-    }
-
-    pub(crate) fn read_network(&mut self, cx: &mut Context<Self>) {
-        match std::mem::replace(&mut self.asking.network, Read::Pending) {
-            Read::Idle => {}
-            Read::Pending | Read::PendingAgain => {
-                self.asking.network = Read::PendingAgain;
-                return;
-            }
-        }
-        let generation = self.generation;
-        let ask = cx.host().ask::<ChainNetwork>(());
-        cx.land(ask, move |view, answer, cx| {
-            if view.generation != generation {
-                return;
-            }
-            let pending = std::mem::replace(&mut view.asking.network, Read::Idle);
-            let unserved = |refusal: &Error| refusal.code == methods::refusal::UNKNOWN_REQUEST;
-            match answer {
-                Err(refusal) if !unserved(&refusal) => {
-                    cx.log_refused("the validators' votes", &refusal)
-                }
-                answer => {
-                    let refused = answer.as_ref().err().cloned();
-                    let unlogged = view.network.failed().is_none();
-                    if let Some(refusal) = refused.filter(|_| unlogged) {
-                        cx.log_refused("the validators' votes", &refusal);
-                    }
-                    if view.network.arrived(answer) {
-                        cx.notify();
-                    }
-                }
-            }
-            match pending {
-                Read::PendingAgain => view.read_network(cx),
-                Read::Idle | Read::Pending => {}
-            }
-        })
-        .detach();
     }
 
     pub(crate) fn pages(&self) -> Pages<Screen> {
@@ -243,6 +194,7 @@ impl Nodes {
         }
         self.pick = pick;
         self.opened = true;
+        self.pane_moved(cx);
         cx.notify();
     }
 
@@ -252,8 +204,8 @@ impl Nodes {
     }
 
     fn pick_here(&mut self, cx: &mut Context<Self>) {
-        let here = self.status.ready().filter(|_| self.here);
-        let Some(key) = here.map(|status| status.identity.clone()) else {
+        let this = self.tip().this().map(<[u8]>::to_vec);
+        let Some(key) = this.filter(|_| self.here) else {
             return;
         };
         self.here = false;
@@ -265,6 +217,7 @@ impl Nodes {
             true => self.close_page(),
             false => self.voting.confirming.clear(),
         }
+        self.pane_moved(cx);
         cx.notify();
     }
 
@@ -281,38 +234,21 @@ impl Nodes {
         }
     }
 
-    pub(crate) fn answering(&self) -> bool {
-        self.status.ready().is_some() && self.heads_error.is_none()
+    fn member_shown(&self, cx: &App) -> Option<&[u8]> {
+        let stands = self.opened || !cx.touch();
+        match &self.pick {
+            Pick::Member(key) if stands => Some(key),
+            _ => None,
+        }
     }
 
-    pub(crate) fn heard(&self) -> Option<&NetworkStatus> {
-        let this = self.status.ready().map(|status| status.identity.as_slice());
-        self.network.ready().filter(|network| {
-            network
-                .members
-                .iter()
-                .any(|peer| this == Some(peer.key.as_slice()) && peer.signed.is_some())
-        })
-    }
-
-    pub(crate) fn cells(&self, node: &Node) -> Row {
-        self.heard()
-            .map_or(row::BLANK, |network| row::synced(node, network))
-    }
-
-    pub(crate) fn is_this(&self, node: &Node) -> bool {
-        self.status
-            .ready()
-            .is_some_and(|status| status.identity == node.key)
-    }
-
-    pub(crate) fn shows_a_member(&self) -> bool {
-        matches!(self.pick, Pick::Member(_))
-    }
-
-    pub(crate) fn shows_this(&self) -> bool {
-        let this = self.status.ready().map(|status| &status.identity);
-        matches!(&self.pick, Pick::Member(key) if Some(key) == this)
+    pub(crate) fn pane_moved(&mut self, cx: &mut Context<Self>) {
+        let member = self.member_shown(cx).map(<[u8]>::to_vec);
+        let is_this = member.is_some() && member.as_deref() == self.tip().this();
+        let is_member = member.is_some();
+        tell(&self.peers, cx, |peers, cx| peers.stand(is_member, cx));
+        tell(&self.traffic, cx, |traffic, cx| traffic.stand(is_this, cx));
+        tell(&self.storage, cx, |storage, _| storage.stand(is_this));
     }
 
     pub(crate) fn operator(&self, node: &Node) -> Option<String> {
@@ -339,70 +275,14 @@ impl Nodes {
     // tells which.
     pub(crate) fn scheduled(&self) -> Option<Vec<&programs_contract::Pending>> {
         let schedule = self.voting.scheduled.ready()?;
-        let tip = self.status.ready().map_or(0, |status| status.height);
+        if schedule.changes.is_empty() {
+            return Some(Vec::new());
+        }
+        let tip = self.tip().status.ready().map_or(0, |status| status.height);
         let known = |change: &&programs_contract::Pending| {
             change.height > tip || change.height <= schedule.height
         };
         Some(schedule.changes.iter().filter(known).collect())
-    }
-
-    pub(crate) fn follow(&mut self, cx: &mut Context<Self>) {
-        self.read_traffic(cx);
-        self.read_storage(false, cx);
-    }
-
-    pub(crate) fn pick_moment(&mut self, picked: Option<u64>, cx: &mut Context<Self>) {
-        let points = self
-            .health
-            .data
-            .ready()
-            .map(|window| window.points.as_slice());
-        let height = picked.zip(points).and_then(|(picked, points)| {
-            points
-                .iter()
-                .min_by_key(|point| point.height.abs_diff(picked))
-                .map(|point| point.height)
-        });
-        if self.health.pointed == height {
-            return;
-        }
-        self.health.pointed = height;
-        if height.is_some() {
-            self.health.selected = height;
-        }
-        cx.notify();
-    }
-
-    pub(crate) fn plotted(&mut self, plot: String, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
-        let drawn_alike = self
-            .plots
-            .get(&plot)
-            .is_some_and(|known| known.size == bounds.size && known.origin.x == bounds.origin.x);
-        self.plots.insert(plot, bounds);
-        if !drawn_alike {
-            cx.notify();
-        }
-    }
-
-    pub(crate) fn retry_status(&mut self, cx: &mut Context<Self>) {
-        self.status = Loadable::Idle;
-        self.watch_heads(cx);
-        self.health.wanted = None;
-        self.health.data = Loadable::Idle;
-        self.read_status(cx);
-        self.read_network(cx);
-        self.follow(cx);
-        cx.notify();
-    }
-
-    pub(crate) fn unheard(&self) -> Option<Unheard> {
-        match &self.network {
-            Loadable::Failed(_) => Some(Unheard::NoNetwork),
-            network if network.ready().is_some() && self.heard().is_none() => {
-                Some(Unheard::NotVoting)
-            }
-            _ => None,
-        }
     }
 }
 

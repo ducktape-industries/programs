@@ -236,9 +236,27 @@ a block comment this way: conversations leaves an activity notice there with no 
 comment's link, and nothing is copied into the row. A notice with no subject that links anything
 else draws as that link's card where embeds draw, and as its link where they don't.
 
+## Who owns what
+
+Each part keeps its own state and its own reads, and moves alone (view SDK README, entities):
+
+- `Conversation` (`src/state.rs`): the room open and its rows, the menu, find, what stands beside
+  messages. Whatever only follows from it (what to read, whom to ask about, how the list lies) is
+  brought up to it by `settle` (`src/lib.rs`) after it moved and before it is drawn. A draw only reads.
+- `Draft`, one a composer (`src/drafts.rs`): the words, the files staged, the posts on their way. A
+  key press moves its draft, so its composer is drawn again and no message is. What a draft asks of the
+  conversation around it is `settle_drafts`.
+- `Thread`, one an open thread (`src/threads.rs`): its root and replies, its older pages, its list and
+  the links its messages write. An answer lands on the thread that asked for it, so one that comes late
+  never lands on another thread or room.
+- `Files` (`src/attach/files.rs`): each file a message or a draft carries, read once, and the one sound,
+  video or voice that plays.
+- `Gallery` (`src/attach/gallery.rs`): the pictures opened whole over the room, their zoom and colours.
+- `policy_view::Held`: who can edit the message whose menu is open, and the write that changes it.
+
 ## What it holds
 
-What it received, for as long as its frame or pane lives. `Room::held_rows` is every row the open
+What it received, for as long as its frame or pane lives. `Room::held` is every row the open
 conversation holds: the timeline's, then each open thread's root and replies the timeline does not
 list, then the reader's own rows still on their way. What reads something for each row held (its
 files, the proposal it carries, who reacted to it) reads it from there.
@@ -680,6 +698,8 @@ link, the frame protocol, the gates and where a post lands. `tests/seeded.rs` an
 ownership programs: a seeded room read off the chain, a composer post landing, and a posted
 picture every app draws from the one files address.
 
-For a role proposal attachment, Approve sends one vote and answers in the thread with its frame.
+For a proposal attachment, Approve sends the op once and answers in the thread with how it ended,
+an op in doubt once a block says or none can. It is offered again only when it never ran.
+For a role proposal it sends one vote and answers with its frame.
 The answer distinguishes votes still needed, a change applied, a refused change with its reason,
 and an unconfirmed result. Posting that answer again never submits the vote again.

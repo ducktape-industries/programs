@@ -6,7 +6,6 @@ use view::Standing;
 use view::prelude::*;
 
 use crate::queries;
-use crate::settle::Moved;
 use crate::{Chat, Room};
 
 impl Chat {
@@ -35,7 +34,6 @@ impl Chat {
     /// conversations-view lands.
     pub(crate) fn open_at(&mut self, id: String, land: u64, cx: &mut Context<Self>) {
         self.enter(id, land, cx);
-        self.settle(Moved::PLACE, cx);
     }
 
     pub(crate) fn restore(
@@ -52,7 +50,6 @@ impl Chat {
             room.puts_beside(thread, None);
         }
         self.details = None;
-        self.settle(Moved::PLACE, cx);
     }
 
     fn enter(&mut self, id: String, land: u64, cx: &mut Context<Self>) {
@@ -102,7 +99,6 @@ impl Chat {
         };
         room.puts_beside(Some(root), landing);
         self.details = None;
-        self.settle(Moved::PLACE, cx);
         cx.notify();
     }
 
@@ -135,7 +131,6 @@ impl Chat {
             room.puts_beside(None, None);
         }
         self.visits.replaces();
-        self.settle(Moved::PLACE, cx);
         cx.notify();
     }
 
@@ -184,10 +179,7 @@ impl Chat {
         if self.reading_active.is_none() {
             self.read_active(cx);
         }
-        self.rooms_moved(cx);
-        self.settle_filter(cx);
-        self.rooms_moved(cx);
-        self.settle(Moved::CHANNELS, cx);
+        self.read_refused_heads(cx);
     }
 
     fn follow_peer(&self, id: &str, cx: &mut Context<Self>) -> Option<Standing> {
@@ -235,7 +227,7 @@ impl Chat {
 
     /// The window's title: the open room as its header names it, `#name`
     /// for a channel, the peer for a direct room; empty while the name is
-    /// still out, never the room's id. Sent when it changes.
+    /// still out, never the room's id.
     pub(crate) fn settle_title(&mut self, cx: &mut Context<Self>) {
         let title = (self.room.as_ref())
             .and_then(|room| {
@@ -243,10 +235,7 @@ impl Chat {
                 crate::names::room_title(self.names(), self.my_account(), &room.id, name)
             })
             .unwrap_or_default();
-        if self.title.as_deref() != Some(title.as_str()) {
-            cx.host().notify::<HostTitle>(title.clone());
-            self.title = Some(title);
-        }
+        cx.set_title(title);
     }
 
     pub(crate) fn room_info(&self) -> Option<&ChannelInfo> {

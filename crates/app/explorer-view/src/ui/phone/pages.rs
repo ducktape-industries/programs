@@ -10,6 +10,7 @@ use view::design::space;
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::accounts::AccountList;
 use crate::decode::{grouped, plural};
 use crate::state::landed;
 use crate::words::{self, unindexed};
@@ -62,7 +63,7 @@ fn overview(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
             "explorer-latest-txs-list",
             (0..LATEST)
                 .filter_map(|index| view.shown_at(&TxList::Window, index))
-                .map(|tx| tx_line(view, tx, Who::Signer, cx, k))
+                .map(|tx| tx_line(view, &tx, Who::Signer, cx, k))
                 .collect(),
         )
         .into_any_element()
@@ -182,7 +183,7 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
     };
     let refusal = view
         .shown_failed(&of)
-        .map(|sentence| refused(sentence, cx, k));
+        .map(|sentence| refused(&sentence, cx, k));
     let list = match matching {
         0 => quiet("explorer-no-txs", words::no_transactions_in(held(view)), k),
         _ => tx_window(
@@ -220,7 +221,11 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
 }
 
 fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
-    let listed = match landed(view.listed.as_ref()) {
+    let list = view.account_list.as_ref().map(Entity::get);
+    let listed = match list
+        .as_ref()
+        .map_or(Err(None), |list| landed(&list.accounts))
+    {
         Ok(listed) => listed,
         Err(Some(refusal)) => return refused(&design::sentence(&refusal), cx, k),
         Err(None) => {
@@ -233,9 +238,12 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         "explorer-accounts-list",
         listed.rows().len() + usize::from(listed.goes_on()),
         cx.processor(move |view: &mut Explorer, range: Range<usize>, _, cx| {
-            view.reach(range.clone(), cx);
-            let row = |index| match view.listed(index) {
-                Some(account) => account_line(view, account, cx, &look),
+            let Some(list) = view.account_list.as_ref().map(Entity::get) else {
+                return Vec::new();
+            };
+            list.show(range.clone());
+            let row = |index| match list.accounts.rows().get(index) {
+                Some(account) => account_line(view, &list, account, cx, &look),
                 None => list_row("explorer-accounts-more", &look)
                     .child(caption(words::READING_ACCOUNTS, &look)),
             };
@@ -258,12 +266,13 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
 
 fn account_line(
     view: &Explorer,
+    list: &AccountList,
     account: &identity_contract::Account,
     cx: Cx,
     k: &Look,
 ) -> Stateful<Div> {
     let number = account.number;
-    let sent = view.sent_by(number);
+    let sent = list.sent_by(number);
     let about = format!(
         "#{number} · {} · {}",
         view.kind_of(account),
@@ -278,7 +287,7 @@ fn account_line(
         k,
     )
     .child(design::lead(design::face(
-        view.wearer(account, cx),
+        view.wearer(account),
         k.ladder.avatar,
         &k.theme,
     )))

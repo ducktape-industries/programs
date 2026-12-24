@@ -9,11 +9,11 @@ use conversations_contract::message::{Attachment, Mark};
 use conversations_contract::reread::RowsHeld;
 use conversations_contract::{Block, MsgRow};
 use serde::Deserialize;
-use view::Host;
 use view::methods::{
     Call, Description, Field, HostId, NamedSubmit, ProgramDescribe, Submitted, Value,
 };
 use view::prelude::*;
+use view::{Ended, Host};
 
 use crate::attach::{FileKey, Unread};
 use crate::compose::Sent;
@@ -61,7 +61,8 @@ enum Mine {
     Unpressed,
     /// the host is signing and sending the op
     Sending,
-    /// the host sent nothing: the reader cancelled its confirm, or it refused the op
+    /// the op never ran and may be sent again: the reader cancelled its confirm, the host refused
+    /// it, or no block took it
     Unsent(String),
     /// the outcome's reply is being posted
     Posting(String),
@@ -220,7 +221,7 @@ impl Conversation {
     fn card(&self, seq: u64, blocks: &[Block]) -> Option<Card> {
         let file = proposed(blocks)?;
         let key = (file.path.clone(), file.snapshot);
-        let unread = self.unread_files.get(&key).map(|(_, unread)| *unread);
+        let unread = self.files().unread(file);
         let read = match (self.proposals.read.get(&key), unread) {
             (Some(read), _) => read.clone(),
             (None, Some(Unread::Absent | Unread::Failed)) => {
@@ -248,15 +249,15 @@ impl Conversation {
     }
 
     fn card_at(&self, pane: Pane, seq: u64) -> Option<Card> {
-        let row = self.shown(pane).find(|row| row.seq == seq)?;
-        let row = row.clone();
+        let row = self.shown(pane).row(seq)?.clone();
         let live_root = row.thread.is_none() && !row.deleted && self.proposes_here();
         live_root.then(|| self.card(seq, &row.blocks)).flatten()
     }
 
     fn keep_held_proposals(&mut self) {
-        let held: std::collections::BTreeSet<FileKey> = (self.room.iter())
-            .flat_map(|room| room.held_rows())
+        let held = self.room.as_ref().map(|room| room.held());
+        let held: std::collections::BTreeSet<FileKey> = (held.iter())
+            .flat_map(|held| held.rows())
             .filter_map(|row| proposed(&row.blocks))
             .map(|file| (file.path.clone(), file.snapshot))
             .collect();
@@ -272,7 +273,8 @@ impl Conversation {
             return;
         };
         let channel = room.id.clone();
-        let roots = (room.held_rows()).filter(|row| row.thread.is_none() && row.seq != 0);
+        let held = room.held();
+        let roots = (held.rows()).filter(|row| row.thread.is_none() && row.seq != 0);
         let mut files: BTreeMap<FileKey, Option<String>> = BTreeMap::new();
         let mut threads: Vec<(u64, u64)> = Vec::new();
         for row in roots.filter(|row| !row.deleted) {
@@ -281,9 +283,9 @@ impl Conversation {
             };
             let key = (file.path.clone(), file.snapshot);
             let unread = !self.proposals.read.contains_key(&key);
-            let shown = self.shown_files.get(&key);
-            if let Some(shown) = shown.filter(|_| unread) {
-                files.insert(key, shown.text.clone());
+            let text = self.files().shown(file).map(|shown| shown.text.clone());
+            if let Some(text) = text.filter(|_| unread) {
+                files.insert(key, text);
             }
             let answering = self.proposals.answering.get(&(channel.clone(), row.seq));
             let idle = answering.is_none_or(|answering| answering.reading.is_none());
@@ -293,6 +295,7 @@ impl Conversation {
                 threads.push((row.seq, row.reply_count));
             }
         }
+        drop(held);
         for (key, text) in files {
             self.read_proposal(key, text.as_deref(), cx);
         }
@@ -393,27 +396,27 @@ impl Conversation {
         let place = (self.room_id(), seq);
         self.set_mine(&place, Mine::Sending);
         let is_vote = role.is_some() || vote_view::is_role_vote(&target, &bytes);
-        let vote = is_vote.then(|| (target.clone(), bytes.clone()));
+        let vote = is_vote.then(|| bytes.clone());
         let host = cx.host();
         let ask = host.ask::<NamedSubmit>(Call {
-            target,
+            target: target.clone(),
             body: bytes,
         });
-        let result = async move {
-            let sent = ask.await?;
-            Ok(approval_reply(&host, vote, sent).await)
-        };
-        cx.land(result, move |chat, answer, cx| match answer {
-            Ok(answer) => {
-                if answer.went_through {
-                    cx.haptic(Haptic::Done);
+        cx.spawn(async move |this, cx| {
+            let answer = ask.await;
+            let reply = approval_reply(&host, &target, vote, answer).await;
+            let _ = this.update(cx, |chat, cx| match reply {
+                Ok(approved) => {
+                    if approved.went_through {
+                        cx.haptic(Haptic::Done);
+                    }
+                    chat.post_outcome(place, approved.said, cx);
                 }
-                chat.post_outcome(place, answer.said, cx);
-            }
-            Err(refusal) => {
-                chat.set_mine(&place, Mine::Unsent(design::sentence(&refusal)));
-                cx.notify();
-            }
+                Err(why) => {
+                    chat.set_mine(&place, Mine::Unsent(why));
+                    cx.notify();
+                }
+            });
         })
         .detach();
         cx.notify();
@@ -476,37 +479,51 @@ impl Conversation {
 }
 
 /// What an approval came to: the words posted for it, and whether what it approved went through.
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Approved {
     pub said: String,
     pub went_through: bool,
 }
 
+/// How the op a reader approved ended, or why it never ran and may be approved again.
 pub(crate) async fn approval_reply(
     host: &Host,
-    vote: Option<(String, Vec<u8>)>,
-    sent: Submitted,
-) -> Approved {
-    let (went_through, said) = match sent {
-        Submitted::Applied { frame, until, .. } => match vote {
-            Some((voter, vote)) => {
-                let vote = vote_view::resolve(host, &voter, &vote, frame, until).await;
-                let stands = matches!(
-                    vote,
-                    vote_view::RoleVote::Counted { .. } | vote_view::RoleVote::Applied
-                );
-                (
-                    stands,
-                    words::approved_vote(&vote.message(), &abi::hex(&frame)),
-                )
-            }
-            None => (true, words::approved_applied(&abi::hex(&frame))),
-        },
-        Submitted::Refused { refusal, .. } => {
-            (false, words::approved_refused(&design::sentence(&refusal)))
-        }
-        Submitted::InDoubt { frame, .. } => (false, words::approved_in_doubt(&abi::hex(&frame))),
+    target: &str,
+    vote: Option<Vec<u8>>,
+    answer: Result<Submitted, Error>,
+) -> Result<Approved, String> {
+    let taken = match &answer {
+        Ok(
+            Submitted::Applied { frame, until, .. }
+            | Submitted::Refused { frame, until, .. }
+            | Submitted::InDoubt { frame, until },
+        ) => Some((*frame, *until)),
+        Err(_) => None,
     };
-    Approved { said, went_through }
+    let was_refused = matches!(answer, Ok(Submitted::Refused { .. }));
+    if let (Some(vote), Some((frame, until)), false) = (vote, taken, was_refused) {
+        let vote = vote_view::resolve(host, target, &vote, frame, until).await;
+        return Ok(Approved {
+            said: words::approved_vote(&vote.message(), &abi::hex(&frame)),
+            went_through: matches!(
+                vote,
+                vote_view::RoleVote::Counted { .. } | vote_view::RoleVote::Applied
+            ),
+        });
+    }
+    let frame = taken.map(|(frame, _)| abi::hex(&frame));
+    let ended = host.ended(target, answer).await;
+    let said = match &ended {
+        Ended::Applied(_) => words::approved_applied(frame.as_deref()),
+        Ended::Refused(refusal) => words::approved_refused(&design::sentence(refusal)),
+        Ended::Unknown => words::approved_in_doubt(frame.as_deref()),
+        Ended::Unsent(refusal) => return Err(design::sentence(refusal)),
+        Ended::Lost => return Err(design::ended(&ended).unwrap_or_default()),
+    };
+    Ok(Approved {
+        said,
+        went_through: matches!(ended, Ended::Applied(_)),
+    })
 }
 
 async fn read_op(host: &Host, proposed: Proposed) -> Read {

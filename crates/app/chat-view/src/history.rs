@@ -5,7 +5,6 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use view::prelude::*;
 
 use crate::Chat;
-use crate::settle::Moved;
 
 #[derive(BorshSerialize, BorshDeserialize)]
 struct Place {
@@ -27,7 +26,7 @@ impl Chat {
     pub(crate) fn follow_route(&mut self, channel: String, seq: u64, cx: &mut Context<Self>) {
         self.visits.routed();
         self.search_clear();
-        match self.layout.touch {
+        match cx.touch() {
             true => self.restore(channel, (seq > 0).then_some(seq), None, cx),
             false => self.open_at(channel, seq, cx),
         }
@@ -37,10 +36,7 @@ impl Chat {
         self.visits.returned();
         match borsh::from_slice::<Place>(&place) {
             Ok(place) => self.restore(place.room, place.landing, place.thread, cx),
-            Err(_) => {
-                self.close_room();
-                self.settle(Moved::PLACE, cx);
-            }
+            Err(_) => self.close_room(),
         }
         cx.notify();
     }

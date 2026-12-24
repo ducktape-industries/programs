@@ -30,7 +30,7 @@ pub fn render(
         .bg(theme.background)
         .text_color(theme.foreground);
     if chat.inline_post().is_some() {
-        let post = timeline::list(chat, Pane::Timeline, px(0.), cx, theme, ladder);
+        let post = timeline::list(Pane::Timeline, px(0.), cx, theme, ladder);
         return pane.child(post);
     }
     if let Some(root) = chat.alone() {
@@ -43,7 +43,7 @@ pub fn render(
         true => px(chat.layout.composer),
         false => px(0.),
     };
-    let body = timeline::list(chat, Pane::Timeline, beneath, cx, theme, ladder);
+    let body = timeline::list(Pane::Timeline, beneath, cx, theme, ladder);
     let body = body.into_any_element();
     let compose = compose(chat, room, cx, theme, ladder);
     let above = div()
@@ -208,13 +208,9 @@ fn compose(
         thread: None,
     };
     let editable = chat.session.connected;
-    let field = div().shadow_md().child(composer(
-        chat,
-        target,
-        &chat.composer_hint(room),
-        editable,
-        cx,
-    ));
+    let field = div()
+        .shadow_md()
+        .child(composer(target, &chat.composer_hint(room), editable, cx));
     div()
         .id("chat-room-compose")
         .when(chat.fits_frame(), |compose| compose.flex_none())
@@ -286,18 +282,31 @@ pub fn write_gate(
     notice.into_any_element()
 }
 
+/// The composer of `target`, kept until the conversation or its draft moves: a key press draws it
+/// again and nothing beside it.
 pub fn composer(
+    target: Target,
+    hint: &str,
+    editable: bool,
+    cx: &mut Context<Conversation>,
+) -> view::Memo {
+    let hint = hint.to_owned();
+    let id = ElementId::Name(format!("{}/box", target.key()).into());
+    cx.part(id, move |chat, _, cx| {
+        composed(chat, target, &hint, editable, cx)
+    })
+}
+
+fn composed(
     chat: &Conversation,
     target: Target,
     hint: &str,
     editable: bool,
     cx: &mut Context<Conversation>,
-) -> impl IntoElement {
+) -> AnyElement {
     let key = target.key();
-    let draft = chat
-        .drafts
-        .get(&key)
-        .expect("seated by `Chat::render` before the frame");
+    let held_draft = chat.drafts.get(&key).expect("seated before the frame");
+    let draft = &*held_draft;
     let choices = draft.typed().map_or_else(Vec::new, |(sigil, typed)| {
         chat.naming_choices(sigil, &typed)
     });
@@ -321,11 +330,11 @@ pub fn composer(
     let (theme, ladder) = (*cx.global::<Theme>(), &design::POINTER);
     let mic = super::voice::tool(chat, &target, cx, &theme);
     let pieces = crate::composer::Pieces {
-        shows: chat.shows.unwrap_or_default(),
+        shows: chat.shows_of(draft),
         chips: super::voice::chips(chat, &target, draft, cx, &theme, ladder),
         strip: super::voice::strip(chat, &target, draft, cx, &theme, ladder),
         tools: mic.into_iter().collect(),
-        tokens: super::pill::pills(chat, draft, cx, &theme, ladder),
+        tokens: super::pill::pills(chat, draft, &theme, ladder),
     };
     let label = match target {
         Target::Post { thread: None, .. } => words::NEW_MESSAGE,
@@ -344,11 +353,12 @@ pub fn composer(
         editable,
         offers_channel,
         &choices,
-        &|file| chat.shown_picture(file),
+        &|file| chat.files().picture(file),
         pieces,
         cx,
         move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx),
     )
+    .into_any_element()
 }
 
 pub fn selection_bar(

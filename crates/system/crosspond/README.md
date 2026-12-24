@@ -168,6 +168,7 @@ A close ends everything the link holds, and each program that waited is told: ev
 | `Status { to, seq }` | a sent packet's status: `Pending`, `Refused`, `Done` with the other network's result, or `Closed` when its link closed before its ack came back. An account keeps the status of every packet still owed and of its last `MAX_PAGE` (64) ended ones on each link; an older one answers null |
 | `Ports` | each open port and the links it takes; every one of them |
 | `Ported { after, limit }` | the open ports by role after `after`, a page of at most `limit` (64 if omitted or larger) with the role to go on after |
+| `Links { after, limit }` | every link by handle after `after`, closed ones too, a page of at most `limit` (64 if omitted or larger) with the link to go on after: the other network's id and name, whether it is closed, `refused` as `Link` answers it, and `roles`, each role this network takes packets for over it, whether a port names the link or it joined while the door named the role |
 | `Home` | this network's id |
 | `Linked { name, after, limit }` | the ids of the links whose `Open` or `Join` named the other network so, closed ones too, a page at a time |
 | `To { network, after, limit }` | the ids of the links to a network, closed ones too, a page at a time |

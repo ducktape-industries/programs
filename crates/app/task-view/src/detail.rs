@@ -1,5 +1,5 @@
-//! The opened task: its title row (its title opens it apart) and what it waits on stay at the top; the
-//! row folds the preamble (its people, brief, NOW and links); its conversation fills the rest, its
+//! The opened task, each part drawn again alone: its title row and what it waits on on top, the
+//! preamble the row folds (its people, brief, NOW and links), and its conversation in the rest, its
 //! sessions docked beside it where the pane holds both, else folded or pinned over its right edge.
 use std::collections::BTreeMap;
 
@@ -8,9 +8,10 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::panes::{Panes, Placement};
-use crate::ui::{caption, reading_line};
+use crate::rename::{self, Renaming};
+use crate::ui::{caption, counted, reading_line};
 use crate::words::task_title;
-use crate::{Head, Tasks, handover, held, waits};
+use crate::{Head, Tasks, handover, sessions, stages, waits};
 
 const NOW_RISES: f32 = 12.;
 
@@ -41,7 +42,7 @@ fn title_row(
     };
     let fold = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_preamble(cx));
     let apart = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.open_apart(cx));
-    let renaming = (view.renaming.as_ref()).filter(|renaming| renaming.task == task.id);
+    let renaming = view.renames.get(&task.id);
     let renames = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.start_rename(cx));
     let rename = renaming.is_none().then(|| {
         design::icon_button(
@@ -54,8 +55,10 @@ fn title_row(
         )
     });
     let named = match renaming {
-        Some(renaming) => crate::rename::field(renaming, ladder, theme, cx),
-        None => {
+        Some(Renaming::Typed { title, refused }) => {
+            rename::field(task.id, title, refused.as_ref(), ladder, theme, cx)
+        }
+        Some(Renaming::Sent { .. }) | None => {
             let title = design::row_title(task_title(task.id, &task.title), ladder, theme);
             let raised = theme.surface_raised;
             let title = div()
@@ -75,16 +78,16 @@ fn title_row(
                 .into_any_element()
         }
     };
-    let count = view.sessions.count();
+    let sessions = &view.open.sessions;
     let shown = view.placement(cx) != Placement::Folded;
     let (glyph, said) = match shown {
         true => ("panel-right-close", "Hide the sessions"),
         false => ("panel-right-open", "Show the sessions"),
     };
     let toggled = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_sessions(cx));
-    let has_sessions = count > 0;
+    let has_sessions = !sessions.is_empty();
     let folded = has_sessions && !shown;
-    let folded_count = folded.then(|| caption(count.to_string(), ladder, theme));
+    let folded_count = folded.then(|| caption(sessions.counted(), ladder, theme));
     let toggle = has_sessions.then(|| {
         design::icon_button(
             "task-sessions-toggle",
@@ -121,7 +124,7 @@ fn title_row(
 }
 
 fn people(
-    view: &mut Tasks,
+    view: &Tasks,
     task: &Head,
     ladder: &Ladder,
     theme: &Theme,
@@ -146,18 +149,18 @@ fn people(
 }
 
 fn brief_now(
-    view: &mut Tasks,
+    view: &Tasks,
     task: &Head,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Div {
     let side = px(design::width::SIDE as f32);
-    let brief = match view.opened_brief().cloned() {
+    let brief = match view.open.told_brief() {
         Some(brief) => {
             let by = stamp(view, brief.by, brief.time);
             section("Brief", ladder, theme)
-                .child(div().child(brief.what))
+                .child(div().child(brief.what.clone()))
                 .child(caption(by, ladder, theme))
         }
         None => section("Brief", ladder, theme).child(design::quiet("No brief yet.", theme)),
@@ -202,17 +205,12 @@ fn by_kind(rows: &[(String, Option<String>)]) -> Vec<(Option<&str>, Members<'_>)
         .collect()
 }
 
-fn links_row(
-    view: &mut Tasks,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Tasks>,
-) -> Option<Div> {
-    let links = held(view.links.as_ref());
-    if links.rows.is_empty() {
+fn links_row(view: &Tasks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Option<Div> {
+    let links = view.open.links.as_ref()?;
+    if links.rows().is_empty() {
         return None;
     }
-    let fold = links_head(view.links_open, links.count(), ladder, theme, cx);
+    let fold = links_head(view.links_open, counted(links), ladder, theme, cx);
     Some(
         div()
             .flex()
@@ -224,17 +222,17 @@ fn links_row(
 }
 
 fn link_cards(
-    view: &mut Tasks,
+    view: &Tasks,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Option<Div> {
-    let links = held(view.links.as_ref());
-    let folded = !view.links_open || links.rows.is_empty();
+    let links = view.open.links.as_ref()?;
+    let folded = !view.links_open || links.rows().is_empty();
     if folded {
         return None;
     }
-    let groups = by_kind(&links.rows);
+    let groups = by_kind(links.rows());
     let kinded = groups.iter().any(|(kind, _)| kind.is_some());
     let mut cards = div()
         .flex()
@@ -257,7 +255,7 @@ fn link_cards(
             cards = cards.child(card(view, index, link, ladder, theme, cx));
         }
     }
-    if links.more {
+    if links.goes_on() {
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_links(cx));
         cards = cards.child(design::button("more-links", "More", ladder, theme, more).small());
     }
@@ -306,10 +304,10 @@ fn card(
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_pane(&paned));
     let card = LinkCard {
         link,
-        label: view.labels.label(link),
+        label: view.open.labels.label(link),
         caption: None,
         standing: None,
-        unfolded: view.unfolded.contains(link),
+        unfolded: view.open.unfolded.contains(link),
         whole: false,
         arriving: false,
         frame_h,
@@ -341,7 +339,7 @@ fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
 }
 
 fn preamble(
-    view: &mut Tasks,
+    view: &Tasks,
     task: &Head,
     ladder: &Ladder,
     theme: &Theme,
@@ -360,15 +358,61 @@ fn preamble(
         .children(link_cards(view, ladder, theme, cx))
 }
 
+fn unread(
+    view: &Tasks,
+    id: u32,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> AnyElement {
+    if let Some(refusal) = view.open.refusal() {
+        let retry = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.read_anew(cx));
+        let said = design::sentence(refusal);
+        return design::refused("task", said, ladder, theme, retry).into_any_element();
+    }
+    match view.open.head.ready() {
+        Some(_) => div()
+            .p(design::space::BLOCK)
+            .child(design::quiet(format!("No task {id}."), theme))
+            .into_any_element(),
+        None => reading_line("task-reading", theme).into_any_element(),
+    }
+}
+
+fn sessions_pane(
+    view: &Tasks,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Stateful<Div> {
+    let side = sessions::section(view, ladder, theme, cx)
+        .id("task-sessions")
+        .overflow_y_scroll();
+    match view.placement(cx) {
+        Placement::Docked | Placement::Folded => Panes::of(view).sessions.pane(side),
+        Placement::Over => side
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right_0()
+            .w(px(design::width::SIDE as f32))
+            .max_w_full()
+            .bg(theme.background)
+            .border_l_1()
+            .border_color(theme.border)
+            .occlude(),
+    }
+}
+
 pub(crate) fn task_page(
-    view: &mut Tasks,
+    view: &Tasks,
     id: u32,
     beside: bool,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Page {
-    let title = match view.opened_task() {
+    let title = match view.open.head() {
         Some(task) => task_title(task.id, &task.title),
         None => format!("T-{id}"),
     };
@@ -380,81 +424,59 @@ pub(crate) fn task_page(
         ),
     };
     let page = design::page("task-page", title, nav, ladder, theme);
-    let task = match &*view.task {
-        Loadable::Ready(Some(task)) | Loadable::Reloading(Some(task), _) => task.clone(),
-        Loadable::Ready(None) | Loadable::Reloading(None, _) => {
-            return page.child(
-                div()
-                    .p(design::space::BLOCK)
-                    .child(design::quiet(format!("No task {id}."), theme)),
-            );
-        }
-        Loadable::Failed(refusal) => {
-            let retry = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.reread_task(cx));
-            return page.child(design::refused(
-                "task",
-                design::sentence(refusal),
-                ladder,
-                theme,
-                retry,
-            ));
-        }
-        _ => return page.child(reading_line("task-reading", theme)),
+    let Some(task) = view.open.head().cloned() else {
+        return page.child(unread(view, id, ladder, theme, cx));
     };
-    let top = title_row(view, &task, ladder, theme, cx)
-        .id("task-head")
-        .flex_none();
-    let waits = waits::line(view, &task, ladder, theme, cx);
-    let stages = crate::stages::line(view, &task, ladder, theme, cx);
-    let preamble = match view.preamble_open {
-        true => Some(preamble(view, &task, ladder, theme, cx)),
-        false => None,
+    let (ladder, theme) = (*ladder, *theme);
+    let titled = task.clone();
+    let top = cx.part("task-head", move |view, _, cx| {
+        title_row(view, &titled, &ladder, &theme, cx)
+            .id("task-head")
+            .flex_none()
+    });
+    let waiting = view.open.waited.is_some().then(|| task.clone());
+    let waits = waiting.map(|task| {
+        cx.part("task-wait", move |view, _, cx| {
+            waits::line(view, &task, &ladder, &theme, cx)
+        })
+    });
+    let staged = stages::has_a_line(view, &task).then(|| task.clone());
+    let stages = staged.map(|task| {
+        cx.part("task-way", move |view, _, cx| {
+            stages::line(view, &task, &ladder, &theme, cx)
+        })
+    });
+    let preamble = view.preamble_open.then(|| {
+        cx.part(format!("task-preamble-{id}"), move |view, _, cx| {
+            preamble(view, &task, &ladder, &theme, cx)
+        })
+    });
+    let placement = match view.open.sessions.is_empty() {
+        true => Placement::Folded,
+        false => view.placement(cx),
     };
-    let placement = view.placement(cx);
-    let sessions = match placement {
-        Placement::Folded => None,
-        Placement::Docked | Placement::Over => crate::sessions::section(view, ladder, theme, cx),
-    };
-    let beside = Panes::of(view).sessions;
-    let (docked, over) = match (placement, sessions) {
-        (Placement::Docked, Some(side)) => {
-            let edge = design::divider(
-                "task-sessions-resize",
-                "Resize the sessions",
-                |view: &Tasks, size| Panes::of(view).sessions_held(size),
-                theme,
-                cx,
-                |view: &mut Tasks, width| view.sessions_w = width,
-            );
-            let pane = side.id("task-sessions").overflow_y_scroll();
-            (Some((edge, beside.pane(pane))), None)
-        }
-        (Placement::Over, Some(side)) => {
-            let pane = side
-                .id("task-sessions")
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .right_0()
-                .w(px(design::width::SIDE as f32))
-                .max_w_full()
-                .bg(theme.background)
-                .border_l_1()
-                .border_color(theme.border)
-                .overflow_y_scroll()
-                .occlude();
-            (None, Some(pane))
-        }
-        _ => (None, None),
-    };
-    let (edge, docked) = docked.unzip();
+    let sessions = (placement != Placement::Folded).then(|| {
+        cx.part("task-sessions", move |view, _, cx| {
+            sessions_pane(view, &ladder, &theme, cx)
+        })
+    });
+    let edge = (placement == Placement::Docked).then(|| {
+        design::divider(
+            "task-sessions-resize",
+            "Resize the sessions",
+            |view: &Tasks, size| Panes::of(view).sessions_held(size),
+            &theme,
+            cx,
+            |view: &mut Tasks, width| view.sessions_w = width,
+        )
+    });
     let conversation = match talk(view, cx) {
         Some(frame) => frame,
-        None => reading_line("task-talk-reading", theme).into_any_element(),
+        None => reading_line("task-talk-reading", &theme).into_any_element(),
     };
     let conversation = div().flex().flex_col().child(conversation);
     let conversation = match edge.is_some() {
-        true => beside.rest(conversation),
+        true => Panes::of(view).sessions.rest(conversation),
         false => conversation.flex_1().min_w(px(0.)),
     };
     let body = div()
@@ -464,8 +486,7 @@ pub(crate) fn task_page(
         .min_h_0()
         .child(conversation)
         .children(edge)
-        .children(docked)
-        .children(over);
+        .children(sessions);
     page.child(top)
         .children(waits)
         .children(stages)

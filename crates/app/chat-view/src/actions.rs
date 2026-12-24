@@ -157,7 +157,7 @@ impl Chat {
     pub(crate) fn add_member(&mut self, cx: &mut Context<Self>) {
         let Some(principal) = self.typed_member() else {
             self.notice = "A member is an account number".into();
-            return;
+            return cx.notify();
         };
         if let Some(details) = &mut self.details {
             details.member_draft.reset("");
@@ -225,7 +225,7 @@ impl Chat {
                 });
             }
         }
-        self.settle(crate::settle::Moved::PLACE, cx);
+        cx.notify();
     }
 
     pub(crate) fn copy_text(&mut self, text: String, label: &str, cx: &mut Context<Self>) {
@@ -293,10 +293,12 @@ impl Chat {
         let (folders, name) = crate::filed::folders_named(create.name.text().trim());
         if name.is_empty() || name.contains('\0') {
             create.error = "Enter a channel name".to_string();
-            return;
+            return cx.notify();
         }
         create.error.clear();
         create.busy = true;
+        let form = create.form.clone();
+        cx.notify();
         let members_only = create.members_only;
         let invited = create.invited.clone();
         let host = cx.host();
@@ -308,14 +310,17 @@ impl Chat {
         };
         cx.land(created, move |chat, result, cx| {
             cx.notify();
+            let is_open =
+                |create: &mut crate::ChannelCreate| std::rc::Rc::ptr_eq(&create.form, &form);
             let problem = match result {
                 Ok((id, Submitted::Applied { .. })) => {
-                    let asked = chat.create.take().and_then(|create| create.asked);
-                    if let Some(asked) = asked {
-                        asked.made(id.clone());
-                    }
                     chat.file_made(&id, folders, cx);
-                    chat.choose(id, cx);
+                    if let Some(create) = chat.create.take_if(is_open) {
+                        if let Some(asked) = create.asked {
+                            asked.made(id.clone());
+                        }
+                        chat.choose(id, cx);
+                    }
                     return;
                 }
                 // why not, in every view's words, under the name (Expo
@@ -323,9 +328,12 @@ impl Chat {
                 answer => design::failure(&answer.map(|(_, submitted)| submitted))
                     .expect("only a landed write has no failure"),
             };
-            if let Some(create) = &mut chat.create {
-                create.busy = false;
-                create.error = problem;
+            match chat.create.as_mut() {
+                Some(create) if std::rc::Rc::ptr_eq(&create.form, &form) => {
+                    create.busy = false;
+                    create.error = problem;
+                }
+                _ => chat.notice = problem,
             }
         })
         .detach();

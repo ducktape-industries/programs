@@ -34,20 +34,20 @@ impl Page {
 impl Town {
     pub(crate) fn hold_page(&mut self, cx: &mut Context<Self>) {
         let session = &self.runtime.session;
-        let settled = matches!(self.runtime.page, Page::Asking { .. } | Page::Held);
+        let settled = matches!(self.runtime.stay.page, Page::Asking { .. } | Page::Held);
         let asks = session.connected && !settled;
         if !asks {
             return;
         }
         let work = held(cx.host(), session.account.is_some());
         let work = cx.land(work, |town, held, cx| {
-            town.runtime.page = match held {
+            town.runtime.stay.page = match held {
                 Ok(()) => Page::Held,
                 Err(error) => Page::Refused(error.message),
             };
             cx.notify();
         });
-        self.runtime.page = Page::Asking { _work: work };
+        self.runtime.stay.page = Page::Asking { _work: work };
     }
 }
 

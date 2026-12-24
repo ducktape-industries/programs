@@ -17,12 +17,11 @@ use super::parts::{self, Row, Tint, Tone};
 use super::tabs;
 use crate::Forge;
 use crate::Stage;
-use crate::actions::MergeBlock;
 use crate::ci;
 use crate::id;
 use crate::markdown;
 use crate::select::{ChangeEvent, Standings};
-use crate::state::{ChangeTab, Sheet, change_key, verdict_label};
+use crate::state::{ChangeTab, Scope, Sheet, change_key, verdict_label};
 use crate::ui::components::check_mark;
 use crate::ui::{counts, segments};
 use crate::words::{self, path_text};
@@ -89,7 +88,7 @@ pub(super) fn render(
     .child(strip(forge, cx, ladder, theme))
     .children(parts::pending(
         forge,
-        &change_key(&repo, n),
+        &Scope::Change(change_key(&repo, n)),
         cx,
         ladder,
         theme,
@@ -188,7 +187,7 @@ impl Tab {
 }
 
 fn shown(forge: &Forge) -> Tab {
-    match forge.details {
+    match forge.on_page.details {
         true => Tab::Details,
         false => Tab::Of(forge.nav().change_tab),
     }
@@ -321,11 +320,11 @@ fn timeline(
         .children(crate::ui::line::render(forge, ladder, theme, cx))
         .children(body)
         .children(checks(forge, ladder, theme, cx))
-        .children(events(forge, change, cx, ladder, theme))
+        .children(events(forge, change, ladder, theme))
         .child(section_aside(
             "forge-reviews-head",
             "Reviews",
-            words::ADVISORY.to_owned(),
+            forge.reviews_weigh(),
             ladder,
             theme,
         ))
@@ -343,23 +342,17 @@ fn timeline(
 fn section_aside(
     key: &str,
     label: &str,
-    aside: String,
+    aside: Option<&'static str>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    design::section_head(id(key.to_owned()), label.to_owned(), ladder, theme).child(aside)
+    design::section_head(id(key.to_owned()), label.to_owned(), ladder, theme).children(aside)
 }
 
 /// The change's own events from forge's lines that are no review's
 /// (`eventsOf`, as [`Forge::change_event`] reads them): the first opened
 /// it, a later one is how it ended.
-fn events(
-    forge: &Forge,
-    change: &Change,
-    cx: &mut Context<Forge>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Vec<AnyElement> {
+fn events(forge: &Forge, change: &Change, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
     let rows = forge.conversation().into_iter().flatten();
     rows.filter_map(|row| {
         let (by, what) = match forge.change_event(row)? {
@@ -369,7 +362,7 @@ fn events(
             ChangeEvent::Reply | ChangeEvent::Review(_) => return None,
         };
         let who = by.map(|by| forge.principal_name(by)).unwrap_or_default();
-        let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces().by(by, cx));
+        let wearer = by.map_or_else(Wearer::unknown, |by| forge.faces().by(by));
         let said = div().text_color(theme.muted).child(what).into_any_element();
         let line = TimelineLine {
             key: format!("forge-event-{}", row.message_id),
@@ -514,7 +507,7 @@ fn review_line(
     let line = TimelineLine {
         key: format!("forge-review-{}", review.id),
         name: forge.principal_name(&review.author),
-        wearer: forge.faces().by(&review.author, cx),
+        wearer: forge.faces().by(&review.author),
         agent: forge.is_agent(&review.author),
         meta: words::block(review.height),
     };
@@ -606,7 +599,7 @@ fn reply_line(
     let line = TimelineLine {
         key: format!("forge-message-{}", row.message_id),
         name: forge.principal_name(&row.author),
-        wearer: forge.faces().by(&row.author, cx),
+        wearer: forge.faces().by(&row.author),
         agent: forge.is_agent(&row.author),
         meta,
     };
@@ -623,29 +616,23 @@ fn reply_line(
     line.draw(vec![body], ladder, theme)
 }
 
-/// Why Merge is off, on the warning strip over the bar, once the change
-/// has loaded (`Notice kind="warning"`).
+/// What forge says stands by Merge, on the warning strip over the bar (`Notice kind="warning"`).
 fn merge_gate(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
-    let block = forge
-        .merge_block()
-        .filter(|block| *block != MergeBlock::Loading)?;
-    let comparing = matches!(block, MergeBlock::Comparing);
-    let said = block.sentence();
-    let strip = parts::notice(id("forge-merge-block"), said, Tone::Warning, ladder, theme);
-    Some(match comparing {
-        true => strip
-            .child(design::spinner("comparing", said, theme))
-            .into_any_element(),
-        false => strip.into_any_element(),
-    })
+    let strip =
+        |said: String| parts::notice(id("forge-merge-block"), said, Tone::Warning, ladder, theme);
+    if forge.merge_standing().is_none() {
+        let said = words::COMPARING_ENDPOINTS;
+        let asking = strip(said.to_owned()).child(design::spinner("comparing", said, theme));
+        return Some(asking.into_any_element());
+    }
+    Some(strip(forge.merge_said()?).into_any_element())
 }
 
 /// Merge (primary) and Start review, or Finish review once one is under
 /// way, each half the row; 16 in, 12 over, a hairline above.
 fn review_bar(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> Div {
     let merge = cx.listener(|forge, _: &ClickEvent, _, cx| forge.merge(cx));
-    let mergeable =
-        forge.merge_block().is_none() && forge.may_change_repo() && !parts::sending(forge);
+    let mergeable = forge.merge_op().is_some();
     let me = forge.me_principal().is_some();
     let review = match forge.review() {
         Some(_) => {
@@ -702,8 +689,7 @@ fn review_bar(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &T
 fn composer(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> Div {
     let send = cx.listener(|forge, _: &ClickEvent, window, cx| forge.post_reply(window, cx));
     let me = forge.me_principal().is_some();
-    let scope = forge.reply_scope().unwrap_or_default();
-    let Some(reply) = forge.reply() else {
+    let (Some(reply), Some(scope)) = (forge.reply(), forge.reply_scope()) else {
         return div();
     };
     let blank = reply.is_blank();
@@ -951,15 +937,15 @@ fn details(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         .overflow_y_scroll()
         .flex()
         .flex_col()
-        .children(crate::policies::change_row(forge, cx, ladder, theme))
+        .children(crate::policies::change_row(forge, ladder, theme))
         .child(section_aside(
             "forge-details-reviews",
             "Reviews",
-            words::ADVISORY.to_owned(),
+            forge.reviews_weigh(),
             ladder,
             theme,
         ))
-        .children(reviewers(forge, cx, ladder, theme))
+        .children(reviewers(forge, ladder, theme))
         .child(design::section_head(
             id("forge-details-merge"),
             words::MERGE_STATUS,
@@ -973,12 +959,7 @@ fn details(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
 
 /// Each reviewer's latest verdict, then each asked who has not answered
 /// ([`Forge::standings`]).
-fn reviewers(
-    forge: &Forge,
-    cx: &mut Context<Forge>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Vec<AnyElement> {
+fn reviewers(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
     let Some(Standings { answered, asked }) = forge.standings() else {
         return Vec::new();
     };
@@ -990,20 +971,12 @@ fn reviewers(
                 Verdict::RequestChanges => Tint::Danger,
                 Verdict::Comment => Tint::Plain,
             };
-            person_row(
-                forge,
-                who,
-                words::standing(verdict),
-                tint,
-                cx,
-                ladder,
-                theme,
-            )
+            person_row(forge, who, words::standing(verdict), tint, ladder, theme)
         })
         .collect();
     let waiting = asked
         .into_iter()
-        .map(|who| person_row(forge, who, words::ASKED, Tint::Plain, cx, ladder, theme));
+        .map(|who| person_row(forge, who, words::ASKED, Tint::Plain, ladder, theme));
     let rows: Vec<AnyElement> = answered.into_iter().chain(waiting).collect();
     match rows.is_empty() {
         true => vec![
@@ -1025,13 +998,12 @@ fn person_row(
     who: &Principal,
     word: &str,
     tint: Tint,
-    cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     let name = forge.principal_name(who);
     let key = format!("forge-details-{}-{word}", who.account().unwrap_or_default());
-    let wearer = forge.faces().by(who, cx);
+    let wearer = forge.faces().by(who);
     Row::titled(id(key.clone()), name)
         .lead(design::face(wearer, ladder.avatar_inline, theme))
         .tail(parts::badge(
@@ -1142,7 +1114,7 @@ fn link_copied(forge: &Forge, n: u64, ladder: &Ladder, theme: &Theme) -> Option<
         .chain([number.as_str()])
         .collect();
     let link = forge.link(forge_contract::PROGRAM, &segments)?;
-    (forge.copied.as_ref() == Some(&link)).then(|| {
+    (forge.on_page.copied.as_ref() == Some(&link)).then(|| {
         parts::notice(
             id("forge-change-link-copied"),
             "Link copied",
@@ -1205,7 +1177,7 @@ fn actions(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         let copy = cx.listener(move |forge, _: &ClickEvent, _, cx| {
             cx.host()
                 .notify::<view::methods::ClipboardWrite>(link.clone());
-            forge.copied = Some(link.clone());
+            forge.on_page.copied = Some(link.clone());
             forge.close_sheet(cx);
         });
         design::sheet_row(

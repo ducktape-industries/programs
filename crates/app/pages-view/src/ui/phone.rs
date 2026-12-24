@@ -14,10 +14,7 @@ const DETENTS: [f32; 2] = [0.5, 1.0];
 type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
-    let k = &Kit {
-        theme: *cx.global::<Theme>(),
-        ladder: design::TOUCH,
-    };
+    let k = &super::kit(view, design::TOUCH, cx);
     let screen = match view.doc.is_some() {
         true => page(view, cx, k),
         false => places(view, cx, k),
@@ -80,7 +77,7 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         let place = view.home().unwrap_or(pages_contract::Place::Shared);
         view.new_page(place, cx)
     });
-    let reader = (view.me).map_or_else(Wearer::unknown, |me| view.faces().of(me, cx));
+    let reader = (view.me).map_or_else(Wearer::unknown, |me| view.faces().of(me));
     let list = div()
         .id("pages-places-list")
         .flex_1()
@@ -107,14 +104,18 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         &k.ladder,
         &theme,
     )
-    .trailing(design::icon_button(
-        "pages-new",
-        design::icon("plus", k.ladder.icon),
-        words::NEW_PAGE,
-        &k.ladder,
-        &theme,
-        new,
-    ))
+    .trailing(
+        design::icon_button(
+            "pages-new",
+            design::icon("plus", k.ladder.icon),
+            words::NEW_PAGE,
+            &k.ladder,
+            &theme,
+            new,
+        )
+        .enabled(view.making.is_none()),
+    )
+    .children(super::note(view, cx, k))
     .child(design::carried_within(view, list, cx).flex_1())
     .into_any_element()
 }
@@ -166,6 +167,7 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         &theme,
         discussion,
     ))
+    .children(super::note(view, cx, k))
     .children(super::find::bar(view, cx, k))
     .child(
         div()
@@ -174,7 +176,13 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             .min_h_0()
             .child(super::blocks::paper(view, cx, k)),
     )
-    .children(view.focus.row().is_some().then(|| keyboard_bar(cx, k)))
+    .children(
+        view.open_page
+            .focus
+            .row()
+            .is_some()
+            .then(|| keyboard_bar(cx, k)),
+    )
     .into_any_element()
 }
 
@@ -199,7 +207,7 @@ fn keyboard_bar(cx: Cx, k: &Kit) -> AnyElement {
     };
     let turn = |kind: Kind, cx: Cx| -> Press {
         Box::new(cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-            if let Some(row) = view.focus.row() {
+            if let Some(row) = view.open_page.focus.row() {
                 view.turn(row, kind.clone(), cx);
             }
         }))

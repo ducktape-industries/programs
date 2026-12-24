@@ -5,7 +5,7 @@ use view::prelude::*;
 use view::wire::NodeKind;
 use view::{Div, Stateful};
 
-use crate::attach::FileKey;
+use crate::attach::{FileKey, key_of};
 use crate::message::ChatMessage;
 use crate::{Conversation, Mode, Pane, words};
 
@@ -19,10 +19,6 @@ pub(crate) fn holder(pane: Pane, message: &ChatMessage) -> Option<Holder> {
     ))
 }
 
-fn key_of(file: &Attachment) -> FileKey {
-    (file.path.clone(), file.snapshot)
-}
-
 impl Conversation {
     pub(crate) fn learn_hosted(&mut self, cx: &mut Context<Self>) {
         let hosted = cx.host().hosted();
@@ -33,16 +29,18 @@ impl Conversation {
                 chat.reads
                     .offered(has(<view::methods::WatchReadParts as Method>::KIND));
                 chat.host_copies_pictures = has(<ClipboardImage as Method>::KIND);
-                chat.host_shrinks_pictures = has(<FileShrink as Method>::KIND);
                 chat.host_reads_links = has(<view::methods::LinkRead as Method>::KIND);
                 let draws = |node| hosted.as_ref().is_some_and(|hosted| hosted.draws(node));
-                chat.host_plays_videos = draws(NodeKind::Video);
                 chat.host_draws_embeds = draws(NodeKind::Embed);
                 chat.host_plays_voices = draws(NodeKind::Sound);
                 let can = |able: fn(&Hosted) -> bool| hosted.as_ref().is_some_and(able);
                 chat.host_keeps_voices = can(Hosted::records_takes);
                 chat.host_draws_tokens = can(Hosted::draws_field_tokens);
-                chat.shows = Some(view::file_preview::Shows::of(hosted.as_ref()));
+                let mut files = chat.files_mut();
+                files.host_plays_videos = draws(NodeKind::Video);
+                files.host_shrinks_pictures = has(<FileShrink as Method>::KIND);
+                files.shows = Some(view::file_preview::Shows::of(hosted.as_ref()));
+                drop(files);
                 cx.notify();
             });
         })
@@ -56,11 +54,12 @@ impl Conversation {
     }
 
     fn copyable_pictures(&self, pane: Pane, seq: u64) -> Vec<Attachment> {
+        let files = self.files();
         self.kept_files(pane, seq)
             .into_iter()
             .filter(|file| {
-                self.shown_files
-                    .get(&key_of(file))
+                files
+                    .shown(file)
                     .is_some_and(|shown| shown.picture.is_some() && shown.chunks.is_some())
             })
             .collect()
@@ -113,24 +112,29 @@ impl Conversation {
         match at {
             Some(at) => {
                 self.layout.press = at;
-                self.open_menu(pane, seq, rev, Mode::More, self.layout.pressed(), window);
+                self.open_menu(
+                    pane,
+                    seq,
+                    rev,
+                    Mode::More,
+                    self.layout.pressed(),
+                    window,
+                    cx,
+                );
                 self.menu_at_pointer = self
                     .menu
                     .as_ref()
                     .is_some_and(|menu| menu.seq == seq && menu.mode == Mode::More);
             }
             None => {
-                self.show_menu(pane, seq, rev, Mode::More, self.layout.pressed());
+                self.show_menu(pane, seq, rev, Mode::More, self.layout.pressed(), cx);
             }
         }
     }
 
     pub(crate) fn copy_picture(&mut self, file: Attachment, cx: &mut Context<Self>) {
         self.close_menu();
-        let chunks = self
-            .shown_files
-            .get(&key_of(&file))
-            .and_then(|shown| shown.chunks.clone());
+        let chunks = self.files().chunks(&file);
         let Some(blobs) = chunks else {
             return;
         };

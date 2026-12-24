@@ -3,6 +3,7 @@
 //! stays where it is when the data comes.
 use super::*;
 use view::design::{DRAWS, Ink, ROUND, comes_from, fades_from, grows_in_turn};
+use view::faces::Wearer;
 use view::motion::{Motion, Pose, Timing};
 use view::{Rems, StyleRefinement};
 
@@ -130,12 +131,13 @@ impl Draw<'_> {
 
     pub(super) fn face(&self, account: Option<&Value>) -> Option<Div> {
         let account = account?.as_u64()?;
-        let wearer = self.surface.wearer(account);
+        let faces = self.hooks.faces.as_ref();
+        let wearer = faces.map_or_else(Wearer::unknown, |faces| faces.of(account));
         Some(design::face(wearer, FACE, &self.theme))
     }
 
     fn plays(&self, part: String) -> bool {
-        self.surface.plays(part, self.app)
+        self.surface.get().plays(part, self.app)
     }
 
     fn charted(
@@ -146,7 +148,8 @@ impl Draw<'_> {
         tall: Rems,
         drawn: Option<AnyElement>,
     ) -> AnyElement {
-        let waited = self.surface.waited(id, drawn.is_some(), self.app);
+        let surface = self.surface.get();
+        let waited = surface.waited(id, drawn.is_some(), self.app);
         let chart = div()
             .id(id.to_owned())
             .relative()
@@ -836,7 +839,7 @@ impl Draw<'_> {
             .filter(|(_, bars)| bars.is_some());
         let barred: Vec<usize> = barred.map(|(column, _)| column).collect();
         let cell = |row: usize, column: usize| rows[row].get(column).map_or("", String::as_str);
-        let ordered = self.surface.local(id);
+        let ordered = self.surface.get().local(id);
         let by = ordered.as_ref().and_then(|by| by.get("column")?.as_u64());
         let by = by.map(|by| by as usize).filter(|by| *by < columns.len());
         let is_reversed = ordered

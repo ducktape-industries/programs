@@ -1,15 +1,20 @@
 //! The Change screens: the list, the detail header, the conversation, the
 //! reviewer's Files tab, and the one operation a review becomes.
 use super::{
-    answer, booted, booted_beside, change_screen, change_screen_as, focused, opened, opened_as,
-    put_back, refusal,
+    answer, booted, booted_beside, change_screen, change_screen_as, disabled, focused, merges,
+    opened, opened_as, phone_tests, put_back, refusal,
 };
 use crate::api::{Ask, SubmitForge};
 use crate::state::ChangeTab;
-use forge::{LineComment, Op, PageRequest, Query, Reply, Side, Verdict};
+use crate::words;
+use forge::{
+    LineComment, MergeLeft, MergeStanding, MergeWay, Op, PageRequest, Query, Reply, Side, Verdict,
+};
 use std::cell::Cell;
 use std::rc::Rc;
-use view::methods::Submit;
+use view::methods::{
+    ChainHeads, ChainTx, Head, Located, NamedChanges, Outcome, Receipt, Submit, Submitted, Tx,
+};
 use view::wire;
 use view::wire::Node;
 
@@ -128,28 +133,98 @@ fn the_change_header_carries_its_endpoints_and_a_merge_the_program_allows() {
     );
 }
 
-#[test]
-fn a_diverged_comparison_says_why_it_cannot_merge() {
-    let (cx, _view) = change_screen("diverged", ChangeTab::Conversation);
-    assert!(
-        cx.has_text(
-            "The endpoints diverged. Merge with git and push the result, then Merge turns on."
-        ),
-        "{:?}",
-        cx.texts()
-    );
-    let Some(view::wire::Node::Container(node)) = cx.find("forge-merge") else {
-        panic!("the merge button stays visible");
-    };
-    assert_eq!(
-        node.interactivity.as_ref().unwrap().aria.disabled,
-        Some(true)
-    );
-    assert!(node.interactivity.as_ref().unwrap().on_click.is_none());
+const HEAD: &str = "26607f522099476177a45a8058a93108fba5a84d";
+const TARGET: &str = "ebfb8b62a50d6e5f7d10062af7cc5d15fd224e16";
+
+fn on_both_designs() -> [view::testing::TestAppContext; 2] {
+    let (desktop, _) = change_screen_as("default", ChangeTab::Conversation, 9);
+    [desktop, phone_tests::change_as(9)]
+}
+
+fn merges_by(way: MergeWay) -> [Vec<Op>; 2] {
+    on_both_designs().map(|mut cx| {
+        cx.host().never::<SubmitForge>();
+        merges(
+            &mut cx,
+            MergeStanding {
+                way: way.clone(),
+                review_required: false,
+                left: None,
+            },
+        );
+        cx.simulate_click("forge-merge");
+        cx.run_until_parked();
+        assert!(disabled(&cx, "forge-merge"), "it is on its way");
+        cx.host().requests::<SubmitForge>()
+    })
 }
 
 #[test]
-fn merging_submits_the_client_computed_fast_forward() {
+fn merge_sends_the_op_forge_says_merges_the_change() {
+    let squashed = merges_by(MergeWay::SquashMerge {
+        expected_into: TARGET.into(),
+        expected_from: HEAD.into(),
+    });
+    for ops in squashed {
+        assert!(
+            matches!(
+                ops.as_slice(),
+                [Op::SquashMerge { repo, expected_into, expected_from, change: Some(1), .. }]
+                    if repo == "project" && expected_into == TARGET && expected_from == HEAD
+            ),
+            "{ops:?}"
+        );
+    }
+    let asked = merges_by(MergeWay::MergeAsk {
+        expected_from: HEAD.into(),
+    });
+    for ops in asked {
+        assert!(
+            matches!(
+                ops.as_slice(),
+                [Op::MergeAsk { repo, n: 1, expected_from }]
+                    if repo == "project" && expected_from == HEAD
+            ),
+            "{ops:?}"
+        );
+    }
+}
+
+#[test]
+fn what_stands_in_a_merges_way_is_said_in_forges_words_and_keeps_it_off() {
+    for mut cx in on_both_designs() {
+        merges(
+            &mut cx,
+            MergeStanding {
+                way: MergeWay::Blocked {
+                    why: "It waits for a review".into(),
+                },
+                review_required: true,
+                left: Some(MergeLeft {
+                    into: b"refs/heads/main".to_vec(),
+                    reason: "its squash conflicts".into(),
+                    height: 3,
+                }),
+            },
+        );
+        let said = "It waits for a review. It left its merge line: its squash conflicts";
+        assert!(cx.has_text(said), "{:?}", cx.texts());
+        assert!(disabled(&cx, "forge-merge"));
+        assert!(cx.has_text("required") && !cx.has_text("advisory"));
+    }
+}
+
+#[test]
+fn a_way_to_merge_this_view_cannot_read_leaves_merge_off_and_says_so() {
+    for mut cx in on_both_designs() {
+        merges(&mut cx, abi::open::Open::carried(vec![u8::MAX]));
+        assert!(cx.has_text(words::MERGES_ANOTHER_WAY), "{:?}", cx.texts());
+        assert!(disabled(&cx, "forge-merge"));
+    }
+}
+
+#[test]
+fn a_change_its_target_fast_forwards_to_keeps_its_commits() {
     let (mut cx, _) = change_screen_as("default", ChangeTab::Conversation, 9);
     cx.host().never::<SubmitForge>();
     cx.simulate_click("forge-merge");
@@ -814,13 +889,13 @@ fn the_grid_keeps_still_while_its_composer_is_open() {
         let open = open.expect("the composer stays open");
         assert_eq!((open.line, open.new_side), (5, true));
         assert_eq!(open.body.text(), "keep this");
-        assert_eq!(forge.diff_cursor, None, "no walk either");
+        assert_eq!(forge.on_page.diff_cursor, None, "no walk either");
     });
     cx.simulate_click("forge-comment-cancel");
     cx.run_until_parked();
     cx.simulate_focus("forge-diff-lines");
     cx.simulate_key_down("forge-diff-lines", "down");
-    view.read(|forge| assert!(forge.diff_cursor.is_some(), "walks again"));
+    view.read(|forge| assert!(forge.on_page.diff_cursor.is_some(), "walks again"));
 }
 
 #[test]
@@ -1239,6 +1314,51 @@ fn a_change_is_out() -> (view::testing::TestAppContext, view::Entity<crate::Forg
     cx.simulate_submit("forge-change-title");
     cx.run_until_parked();
     (cx, view)
+}
+
+#[test]
+fn a_change_in_doubt_holds_its_form_until_no_block_can_carry_it() {
+    let ends = |found: Option<Located>| {
+        let (mut cx, view) = a_change_is_out();
+        let _changes = cx.host().stream::<NamedChanges>();
+        let heads = cx.host().stream::<ChainHeads>();
+        cx.host().handle::<ChainTx>(move |_| Ok(found.clone()));
+        cx.host().handle::<SubmitForge>(|_| {
+            Ok(Submitted::InDoubt {
+                frame: [3; 32],
+                until: 9,
+            })
+        });
+        cx.host().answer_held::<SubmitForge>();
+        cx.run_until_parked();
+        (cx, view, heads)
+    };
+    let (mut cx, view, heads) = ends(None);
+    let sent = cx.host().requests::<SubmitForge>().len();
+    cx.simulate_submit("forge-change-title");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<SubmitForge>().len(), sent, "held");
+    heads.send(Head {
+        height: 10,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    assert!(says(&cx, "no block took it"), "{:?}", cx.texts());
+    view.read(|forge| assert!(!forge.forms.is_empty(), "its words stay"));
+    let applied = Located {
+        tx: Tx {
+            receipt: Some(Receipt {
+                program: forge::PROGRAM.into(),
+                outcome: Outcome::Applied { output: Vec::new() },
+                events: Vec::new(),
+                nested: Vec::new(),
+            }),
+            ..Tx::default()
+        },
+        ..Located::default()
+    };
+    let (_cx, view, _heads) = ends(Some(applied));
+    view.read(|forge| assert!(forge.forms.is_empty(), "it had landed"));
 }
 
 fn clean_is_gone(cx: &mut view::testing::TestAppContext) {

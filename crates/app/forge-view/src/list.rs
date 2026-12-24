@@ -9,14 +9,14 @@ use view::{Div, Stateful};
 use crate::{Forge, id};
 
 pub(crate) fn cursor(forge: &Forge, id: &'static str) -> (usize, usize) {
-    match forge.list_cursor {
+    match forge.on_page.list_cursor {
         Some((list, row, cell)) if list == id => (row, cell),
         _ => (0, 0),
     }
 }
 
 pub(crate) fn walked(forge: &Forge, id: &'static str) -> bool {
-    matches!(forge.list_cursor, Some((list, ..)) if list == id)
+    matches!(forge.on_page.list_cursor, Some((list, ..)) if list == id)
 }
 
 pub(crate) fn list(
@@ -36,7 +36,7 @@ pub(crate) fn list(
     }
     let list = list
         .on_move(cx.processor(move |forge, index: usize, _, cx| {
-            forge.list_cursor = Some((id_, index, 0));
+            forge.on_page.list_cursor = Some((id_, index, 0));
             cx.notify();
         }))
         .on_press(

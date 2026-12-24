@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use hierarchy_contract::Step;
-use view::methods::{SetSlotTrails, SlotTrails, Trail};
+use view::methods::{SlotTrails, Trail};
 use view::prelude::*;
 
 use crate::Sidebar;
@@ -15,9 +15,9 @@ pub(crate) type Answers = BTreeMap<String, Option<Vec<Step>>>;
 
 impl Sidebar {
     fn trail_items(&self) -> BTreeSet<(String, String)> {
-        let desk = (self.rows.shown().into_iter())
+        let desk = (self.desk.rows.shown().into_iter())
             .map(|(_, item)| (item.program.clone(), item.item.clone()));
-        let panes = (self.windows.windows.iter())
+        let panes = (self.slot.windows.windows.iter())
             .flat_map(|window| &window.panes)
             .map(|pane| (pane.program.clone(), pane.item.clone()));
         desk.chain(panes)
@@ -39,17 +39,10 @@ impl Sidebar {
                 |view| &mut view.trails,
                 ask,
                 |answers| answers.into_iter().collect(),
-                |view, cx| view.trails_landed(cx),
+                |_, _| {},
             ),
             None => self.trails = Reread::default(),
         }
-        self.hand_trails(cx);
-    }
-
-    fn trails_landed(&mut self, cx: &mut Context<Self>) {
-        self.ask_titles(cx);
-        self.hand_trails(cx);
-        cx.notify();
     }
 
     /// The names of what an item sits within, outermost first; none while it is Ungrouped, at the
@@ -96,8 +89,8 @@ impl Sidebar {
             .collect()
     }
 
-    pub(crate) fn hand_trails(&self, cx: &mut Context<Self>) {
-        let shown: BTreeSet<(&str, &str)> = (self.windows.windows.iter())
+    pub(crate) fn trails_of_panes(&self) -> SlotTrails {
+        let shown: BTreeSet<(&str, &str)> = (self.slot.windows.windows.iter())
             .flat_map(|window| &window.panes)
             .map(|pane| (pane.program.as_str(), pane.item.as_str()))
             .collect();
@@ -109,6 +102,6 @@ impl Sidebar {
             })
             .filter(|trail| !trail.within.is_empty())
             .collect();
-        cx.host().notify::<SetSlotTrails>(SlotTrails { rows });
+        SlotTrails { rows }
     }
 }

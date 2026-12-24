@@ -49,7 +49,7 @@ pub(crate) fn view(
         .or_else(|| chat.preview_label(&link));
     let standing = match &message {
         Some(_) => None,
-        None => chat.linked_line(&link, cx),
+        None => chat.linked_line(&link),
     };
     let moved = standing.as_ref().and_then(|_| chat.linked_move(&link, cx));
     let standing = standing.map(|line| LinkStanding {

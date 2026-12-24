@@ -48,12 +48,16 @@ impl View for Reader {
             }
         })
         .detach();
+        cx.observe_self(|reader, _, cx| {
+            let holds = reader.holds.clone();
+            follow_waits(reader, CHAIN, holds, cx);
+        })
+        .detach();
     }
 }
 
 impl Render for Reader {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        follow_waits(self, CHAIN, self.holds.clone(), cx);
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let mut names = Names {
             account: &mut |_| "eddy".into(),
             place: &|channel| (channel == "eng").then(|| "#engineering".into()),

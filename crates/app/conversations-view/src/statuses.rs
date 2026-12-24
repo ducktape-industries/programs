@@ -33,9 +33,12 @@ impl Statuses {
 
 impl Conversation {
     pub(crate) fn follow_statuses(&mut self, cx: &mut Context<Self>) {
-        let held = self.room.iter().flat_map(|room| room.held_rows());
-        let writers: BTreeSet<AccountNumber> =
-            held.filter_map(|row| row.author.account()).collect();
+        let held = self.room.as_ref().map(|room| room.held());
+        let writers: BTreeSet<AccountNumber> = (held.iter())
+            .flat_map(|held| held.rows())
+            .filter_map(|row| row.author.account())
+            .collect();
+        drop(held);
         let statuses = &mut self.statuses;
         statuses.asked.retain(|writer, _| writers.contains(writer));
         statuses.says.retain(|writer, _| writers.contains(writer));

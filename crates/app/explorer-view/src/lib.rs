@@ -1,22 +1,30 @@
 //! Explorer: the chain as this node lists it. Block facts come from the window (`chain.facts`, the
 //! last [`WINDOW`] blocks, followed at the head), a list's transactions a range at a time from
 //! `chain.txs`, one transaction whole from `chain.tx`, the rest from activity and the system programs.
+mod account;
+mod accounts;
 mod acting;
 mod actions;
+mod block;
 mod chain;
 mod days;
 mod decode;
 mod load;
+mod opened;
+mod program;
 mod queries;
 mod sending;
 mod state;
 mod suggest;
+mod tx;
+mod txs;
 pub(crate) mod ui;
 mod watch;
 mod words;
 
-pub use chain::{BlockRow, Chain, Shown, TxList, TxRow};
+pub use chain::{BlockRow, Chain, TxRow};
 pub use state::{Explorer, Network, Note, Route};
+pub use txs::TxList;
 
 use view::accounts::{Accounts, Counts};
 use view::prelude::*;
@@ -54,27 +62,18 @@ impl View for Explorer {
             |view| &mut view.chat,
             |_, _| {},
         );
+        self.hear_tx(cx);
         self.read_all(cx);
+        cx.observe_self(Self::settle).detach();
     }
 }
 
 impl Render for Explorer {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.shown.wanted.clear();
-        self.rem = window.rem_size().into();
-        self.touch = window.touch();
-        self.days.keep_midnights();
-        self.read_manifest(cx);
-        self.read_latest(cx);
-        self.read_listed(cx);
-        self.read_whole(cx);
-        self.read_used(cx);
-        self.look(cx);
-        if self.touch {
-            self.read_rows(cx);
-            ui::phone::render(self, cx)
-        } else {
-            ui::render(self, cx)
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.draw_begins();
+        match cx.touch() {
+            true => ui::phone::render(self, cx),
+            false => ui::render(self, cx),
         }
     }
 }

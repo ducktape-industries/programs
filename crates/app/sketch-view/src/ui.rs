@@ -1,7 +1,7 @@
 //! The board fills the view and its controls float over it where tldraw keeps them. The same paper
 //! is framed in Pages and in a window; only the explicit inline editor takes input.
 use crate::{drawing::ink, gesture::TOOLS, *};
-use design::{Nav, WidthClass, space, spacing, widths};
+use design::{Nav, WidthClass, space, widths};
 use sketch_contract::Color;
 use view::Div;
 
@@ -84,6 +84,11 @@ impl Kit {
             act,
         )
     }
+    fn retry(&self, what: Unread, cx: Cx) -> AnyElement {
+        self.button("retry", "Retry", true, cx, move |v, cx| {
+            v.read_again(what, cx)
+        })
+    }
     fn tools(&self, e: &Editor, more: bool, cx: Cx) -> Div {
         let mut strip = row().gap(space::XXS).justify_center();
         if more {
@@ -118,7 +123,7 @@ impl Kit {
                 tap,
             )
             .rounded_md();
-            strip = strip.child(if e.tool == tool {
+            strip = strip.child(if e.hand.tool == tool {
                 button
                     .toggled(true)
                     .bg(self.pick)
@@ -150,8 +155,6 @@ fn island(t: &Theme) -> Div {
 }
 impl Render for Sketches {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        view::unsent::Slots::settle(self, cx);
-        self.showing(cx);
         let fills_a_phone = w.touch() && !self.session.inline;
         if !fills_a_phone {
             return self.pane(w, cx).into_any_element();
@@ -180,7 +183,7 @@ impl Render for Sketches {
     }
 }
 impl Sketches {
-    fn pane(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn pane(&self, w: &Window, cx: &mut Context<Self>) -> Div {
         let t = *cx.global::<Theme>();
         let rem = w.rem_size();
         let compact =
@@ -204,39 +207,31 @@ impl Sketches {
         let unopened = self.editor.head.is_none();
         let nothing_drawn = self.editor.paper.scene.objects.is_empty();
         if unopened & nothing_drawn {
-            let name = if self.editor.missing {
+            let board = &self.editor.board;
+            let is_refused = board.failed().is_some();
+            let name = if board.is_missing() {
                 "Board not found"
             } else {
-                self.editor.failed.as_deref().unwrap_or("Opening drawing")
+                board.failed().unwrap_or("Opening drawing")
             };
-            let opening = !self.editor.missing && self.editor.failed.is_none();
+            let opening = !board.is_missing() && !is_refused;
             let said = div().id("opening").child(name.to_owned());
             let said = match opening {
                 true => design::spinner_after(said, name.to_owned(), &k.t),
                 false => said,
             };
             let mut empty = column().p(space::BLOCK).child(said);
-            if self.editor.failed.is_some() {
-                empty =
-                    empty.child(k.button("retry", "Retry", true, cx, |v, cx| v.refresh_here(cx)));
+            if is_refused {
+                empty = empty.child(k.retry(Unread::Board, cx));
             }
-            let inaccessible = self.editor.missing || self.editor.failed.is_some();
-            if inaccessible {
+            if !opening {
                 empty =
                     empty.child(k.button("list", "My boards", true, cx, |v, cx| v.leave_board(cx)));
             }
             return root.child(empty);
         }
         let readonly = !self.editable();
-        let e = &mut self.editor;
-        let ready_to_fit = e.fit && e.size.iter().all(|s| *s > 0.);
-        if ready_to_fit {
-            let area = e.target.take().or_else(|| e.paper.scene.whole());
-            e.camera = area
-                .map(|a| Camera::fit(a, e.size, spacing::XL as f32 * 2.))
-                .unwrap_or_default();
-            e.fit = false;
-        }
+        let e = &self.editor;
         let drawing = div()
             .id("paper")
             .role(Role::Group)
@@ -248,14 +243,12 @@ impl Sketches {
             .children(e.paint(&t));
         let measured = cx.listener(|v: &mut Sketches, b: &Bounds<Pixels>, _, cx| {
             let e = &mut v.editor;
-            e.origin = [b.origin.x.into(), b.origin.y.into()];
-            let size = [b.size.width.into(), b.size.height.into()];
-            if e.size != size {
-                e.size = size;
-                let reading = v.session.inline && !e.inline_edit;
-                if reading {
-                    e.fit = true;
-                }
+            let is_resized = e.lens.placed(Sheet::of(b), &e.paper.scene);
+            let reading = v.session.inline && !e.inline_edit;
+            if is_resized && reading {
+                e.fit_to(None);
+            }
+            if is_resized {
                 cx.notify();
             }
         });
@@ -271,7 +264,7 @@ impl Sketches {
             let can_edit = self.session.inline
                 && !self.session.still
                 && self.session.account.is_some()
-                && !self.session.seed.is_empty();
+                && self.session.seed.ready().is_some();
             if can_edit {
                 body = body.child(div().absolute().right(space::SM).bottom(space::SM).child(
                     k.button("edit", "Edit here", true, cx, |v, _| {
@@ -305,7 +298,7 @@ impl Sketches {
             }));
         }
         let side_panel = match self.editor.panel {
-            Panel::None | Panel::Text => false,
+            Panel::None | Panel::Text(_) => false,
             Panel::Style => compact,
             _ => true,
         };
@@ -334,7 +327,7 @@ impl Sketches {
         let typing = !self.editor.question.locked() && !self.editor.question.choosing;
         if self.editable() {
             match self.editor.panel {
-                Panel::Text => w.focus("label"),
+                Panel::Text(_) => w.focus("label"),
                 Panel::Ask if typing => w.focus("question"),
                 Panel::None => w.focus("paper"),
                 _ => {}
@@ -363,19 +356,16 @@ impl Sketches {
             );
         pane = pane.child(k.button("create", "New board", self.can_create(), cx, Self::create));
         let mine = self.mine.as_ref();
-        let refused = mine
-            .and_then(Paged::failed)
-            .map(|refused| refused.message.clone());
-        if let Some(error) = self.editor.failed.clone().or(refused) {
-            pane = pane
-                .child(error)
-                .child(k.button("retry", "Retry", true, cx, |v, cx| {
-                    v.editor.failed = None;
-                    if v.session.seed.is_empty() {
-                        v.seed(cx);
-                    }
-                    v.list(cx)
-                }));
+        if let Creating::Refused(why) = &self.creating {
+            pane = pane.child(why.clone());
+        }
+        if let Some(refused) = self.session.seed.failed() {
+            let again = k.button("retry-seed", "Retry", true, cx, |v, cx| v.seed(cx));
+            pane = pane.child(refused.message.clone()).child(again);
+        }
+        if let Some(refused) = mine.and_then(|mine| mine.failed().or(mine.refused())) {
+            let again = k.button("retry", "Retry", true, cx, |v, cx| v.list(cx));
+            pane = pane.child(refused.message.clone()).child(again);
         }
         if let Some((_, text)) = &self.elsewhere {
             pane = pane.child(self.elsewhere_line(text, k, cx));
@@ -449,7 +439,7 @@ impl Sketches {
                 let e = &mut v.editor;
                 e.cancel();
                 e.inline_edit = false;
-                e.fit = true;
+                e.fit_to(None);
                 e.panel = Panel::None;
             }));
         } else if !k.l.touch {
@@ -457,11 +447,12 @@ impl Sketches {
                 v.leave_board(cx)
             }));
         }
-        let renaming = matches!(e.editing, Some((Label::Title, _))) && e.panel == Panel::Text;
-        let shows_a_bar = renaming || self.session.inline || !k.l.touch;
-        if renaming {
+        let typing = e.panel.typing();
+        let renaming = typing.filter(|typing| matches!(typing.label, Label::Title));
+        let shows_a_bar = renaming.is_some() || self.session.inline || !k.l.touch;
+        if let Some(typing) = renaming {
             bar = bar.child(div().w(widths::SIDE).child(design::field(
-                Textarea::new("label", &e.text, "Board name"),
+                Textarea::new("label", &typing.words, "Board name"),
                 &k.l,
                 &k.t,
             )));
@@ -538,10 +529,9 @@ impl Sketches {
         let mut tools = k.tools(e, false, cx);
         if k.compact {
             tools = tools.child(k.icon("palette", "Styles", true, cx, |v, _| {
-                v.editor.panel = if v.editor.panel == Panel::Style {
-                    Panel::None
-                } else {
-                    Panel::Style
+                v.editor.panel = match v.editor.panel {
+                    Panel::Style => Panel::None,
+                    _ => Panel::Style,
                 }
             }));
         }
@@ -562,17 +552,17 @@ impl Sketches {
         }
         let zoom = island(&k.t)
             .child(k.icon("zoom-out", "Zoom out (⌘-)", true, cx, |v, _| {
-                v.editor.zoom(0.5)
+                v.editor.lens.zoom(0.5)
             }))
             .child(k.button(
                 "scale",
-                format!("{:.0}%", e.camera.scale * 100.),
+                format!("{:.0}%", e.lens.camera.scale * 100.),
                 true,
                 cx,
-                |v, _| v.editor.zoom(v.editor.camera.scale.recip()),
+                |v, _| v.editor.lens.zoom(v.editor.lens.camera.scale.recip()),
             ))
             .child(k.icon("zoom-in", "Zoom in (⌘+)", true, cx, |v, _| {
-                v.editor.zoom(2.)
+                v.editor.lens.zoom(2.)
             }))
             .child(k.icon("maximize", "Zoom to fit (⇧1)", true, cx, |v, _| {
                 v.editor.fit_to(None)
@@ -589,14 +579,12 @@ impl Sketches {
     }
     fn text_editor(&self, k: &Kit, cx: Cx) -> Option<AnyElement> {
         let e = &self.editor;
-        if e.panel != Panel::Text {
-            return None;
-        }
-        let s = e.camera.scale;
-        let (area, obj) = match e.editing? {
-            (Label::Title, _) => return None,
-            (Label::Object(id), _) => (e.paper.scene.area(id)?, e.paper.scene.objects.get(&id)),
-            (Label::New(at), _) => (
+        let typing = e.panel.typing()?;
+        let s = e.lens.camera.scale;
+        let (area, obj) = match typing.label {
+            Label::Title => return None,
+            Label::Object(id) => (e.paper.scene.area(id)?, e.paper.scene.objects.get(&id)),
+            Label::New(at) => (
                 sketch_contract::Area {
                     origin: at,
                     width: e.default_size()[0],
@@ -611,7 +599,7 @@ impl Sketches {
             Some(o) => drawing::words(&k.t, o, k.t.foreground),
             None => k.t.foreground,
         };
-        let field = Textarea::new("label", &e.text, "Text")
+        let field = Textarea::new("label", &typing.words, "Text")
             .w_full()
             .text_size(px(size))
             .line_height(px(size * 1.35))
@@ -653,13 +641,15 @@ impl Sketches {
             .text_size(design::text::CAPTION);
         let touch = k.l.touch && self.editable();
         let update = touch && !self.session.cancel;
-        let hint = touch && matches!(e.tool, Tool::Draw(Kind::Stroke) | Tool::Hand | Tool::Erase);
+        let hint = touch
+            && matches!(
+                e.hand.tool,
+                Tool::Draw(Kind::Stroke) | Tool::Hand | Tool::Erase
+            );
         strip = if let Some((_, text)) = &self.elsewhere {
             strip.child(self.elsewhere_line(text, k, cx))
-        } else if let Some(err) = &e.failed {
-            strip
-                .child(err.clone())
-                .child(k.button("retry", "Retry", true, cx, |v, cx| v.refresh_here(cx)))
+        } else if let Some((what, why)) = self.unread() {
+            strip.child(why.to_owned()).child(k.retry(what, cx))
         } else if let Some((_, err)) = e.rejected.last() {
             strip = strip.child(div().text_color(k.t.danger).child(err.clone()));
             if let Some((label, text)) = self.conflict() {
@@ -692,7 +682,7 @@ impl Sketches {
                 .child(k.icon("x", "Dismiss", true, cx, |v, _| {
                     v.editor.question.opened = None
                 }))
-        } else if e.join.is_some() {
+        } else if e.hand.join.is_some() {
             strip.child("Choose the other end")
         } else if update {
             strip.child("Update the app for freehand drawing and dragging.")

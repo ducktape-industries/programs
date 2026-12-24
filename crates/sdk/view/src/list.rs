@@ -209,6 +209,18 @@ impl ListState {
     pub fn is_following_tail(&self) -> bool {
         self.0.inner.borrow().following_tail
     }
+    pub(crate) fn stands_as_drawn(
+        &self,
+    ) -> impl Fn(&crate::context::AppState) -> bool + 'static + use<> {
+        let state = self.clone();
+        let drawn = |state: &Self| {
+            let inner = state.0.inner.borrow();
+            let hears_scrolls = state.0.scroll_handler.borrow().is_some();
+            (inner.revision, inner.lowered_rows(), hears_scrolls)
+        };
+        let kept = drawn(self);
+        move |_| drawn(&state) == kept
+    }
     pub(crate) fn is(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
     }
@@ -984,7 +996,11 @@ mod tests {
         );
         cx.app_mut().notify();
         cx.tick(vec![]);
-        assert!(matches!(cx.root(), wire::Node::List { commands, .. } if commands.is_empty()));
+        let again = cx.last_frame();
+        assert!(
+            again.root.is_none() && again.patches.is_empty(),
+            "commands the host obeyed by their revision are not sent again"
+        );
     }
 
     #[derive(Default, Serialize, Deserialize)]

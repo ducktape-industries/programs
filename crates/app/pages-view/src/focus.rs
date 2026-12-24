@@ -60,9 +60,9 @@ impl Focus {
 
 impl Pages {
     pub(crate) fn press_lands(&mut self, on: Option<BlockId>, cx: &mut Context<Self>) {
-        let was = self.focus;
-        self.focus.pressed(on);
-        if self.focus != was {
+        let was = self.open_page.focus;
+        self.open_page.focus.pressed(on);
+        if self.open_page.focus != was {
             cx.notify();
         }
     }
@@ -75,7 +75,7 @@ impl Pages {
         let (row, block) = (place.row(), self.line_block(place));
         let line = (self.doc.as_ref()).and_then(|doc| line_of(&doc.rows, block));
         if let Some(line) = line {
-            self.listed.aim(line);
+            self.open_page.listed.aim(line);
         }
         let held = self.doc.as_ref().and_then(|doc| doc.row(row));
         let has_field = held.is_some_and(|held| match place {
@@ -83,14 +83,14 @@ impl Pages {
             Place::Cell(..) => held.block.kind.is_table(),
         });
         match has_field {
-            true => self.focus.types_in(row, block),
-            false => self.focus = Focus::on(Some(row)),
+            true => self.open_page.focus.types_in(row, block),
+            false => self.open_page.focus = Focus::on(Some(row)),
         }
         window.focus(ElementId::Name(place.field().into()));
     }
 
     pub(crate) fn focus_off(&mut self, id: impl Into<ElementId>, window: &mut Window) {
-        self.focus.lets_go();
+        self.open_page.focus.lets_go();
         window.focus(id);
     }
 }

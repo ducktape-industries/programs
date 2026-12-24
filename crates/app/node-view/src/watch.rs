@@ -1,68 +1,94 @@
-//! Node data follows finalized heads; reconnect is an explicit action after failure.
-use crate::Nodes;
-use futures::StreamExt;
+//! What is read of the connected node: made when the view attaches, made anew when the app connects to
+//! another network, and read again at every head.
+use crate::health::History;
+use crate::peers::Peers;
+use crate::storage::Storage;
+use crate::tip::Tip;
+use crate::traffic::Traffic;
+use crate::{Nodes, tell};
 use view::prelude::*;
 
 impl Nodes {
-    pub(crate) fn watch_heads(&mut self, cx: &mut Context<Self>) {
-        let mut stream = cx.host().subscribe::<ChainHeads>(());
-        let generation = self.generation;
-        self.heads = Some(cx.spawn(async move |this, cx| {
-            while let Some(answer) = stream.next().await {
-                if this
-                    .update(cx, |view, cx| {
-                        if view.generation != generation {
-                            return;
-                        }
-                        let said = match answer {
-                            Ok(_) => {
-                                let said = view.heads_error.take().is_some();
-                                view.read_status(cx);
-                                view.read_network(cx);
-                                view.follow(cx);
-                                said
-                            }
-                            Err(refusal) => {
-                                let said = view.heads_error.as_ref() != Some(&refusal);
-                                view.heads_error = Some(refusal);
-                                said
-                            }
-                        };
-                        if said {
-                            cx.notify();
-                        }
-                    })
-                    .is_err()
-                {
-                    return;
-                }
-            }
-            let _ = this.update(cx, |view, cx| {
-                if view.generation == generation {
-                    view.heads_error.get_or_insert_with(|| {
-                        Error::new("unavailable", "The live block stream ended")
-                    });
-                    cx.notify();
-                }
-            });
+    pub(crate) fn connect(&mut self, cx: &mut Context<Self>) {
+        let tip = match self.tip.take() {
+            Some(restored) => restored,
+            None => cx.new(|_| Tip::default()),
+        };
+        let history = match self.history.take() {
+            Some(restored) => restored,
+            None => cx.new(|_| History::default()),
+        };
+        let traffic = cx.new(|_| Traffic::default());
+        self.following = Some(cx.observe(&tip, |view, _, cx| {
+            view.pick_here(cx);
+            view.pane_moved(cx);
         }));
+        tip.update(cx, Tip::read);
+        history.update(cx, |history, cx| history.follow(&tip, cx));
+        traffic.update(cx, Traffic::read);
+        self.tip = Some(tip);
+        self.history = Some(history);
+        self.traffic = Some(traffic);
+        self.peers = Some(cx.new(|_| Peers::default()));
+        self.storage = Some(cx.new(|_| Storage::default()));
+        self.pane_moved(cx);
+        self.read_the_members_and_the_disk(cx);
+        self.watch_heads(cx);
+        self.read(cx);
     }
 
     pub(crate) fn network_changed(&mut self, cx: &mut Context<Self>) {
-        self.generation = self.generation.wrapping_add(1);
-        self.health = Default::default();
-        self.status = Loadable::Idle;
-        self.network = Loadable::Idle;
-        self.nodes = Default::default();
-        self.asking = Default::default();
-        self.traffic = Default::default();
-        self.storage = Default::default();
-        self.heads_error = None;
-        self.watch_heads(cx);
-        self.read(cx);
-        self.read_status(cx);
-        self.read_network(cx);
-        self.follow(cx);
+        let kept = std::mem::take(self);
+        *self = Nodes {
+            pick: kept.pick,
+            opened: kept.opened,
+            here: kept.here,
+            chain: kept.chain,
+            accounts: kept.accounts,
+            ..Nodes::default()
+        };
+        self.connect(cx);
         cx.notify();
+    }
+
+    pub(crate) fn retry(&mut self, cx: &mut Context<Self>) {
+        self.watch_heads(cx);
+        tell(&self.tip, cx, Tip::retry);
+        tell(&self.history, cx, History::retry);
+        tell(&self.traffic, cx, Traffic::read);
+        self.read_the_members_and_the_disk(cx);
+        cx.notify();
+    }
+
+    fn watch_heads(&mut self, cx: &mut Context<Self>) {
+        self.heads = Some(cx.follow_then::<ChainHeads>(
+            (),
+            |view, head, cx| match head {
+                Ok(_) => view.head(cx),
+                Err(refusal) => view.silent(refusal, cx),
+            },
+            |view, refused, cx| {
+                let ended = || Error::new("unavailable", "The live block stream ended");
+                view.silent(refused.unwrap_or_else(ended), cx);
+            },
+        ));
+    }
+
+    fn head(&mut self, cx: &mut Context<Self>) {
+        tell(&self.tip, cx, |tip, cx| {
+            tip.hears(None, cx);
+            tip.read(cx);
+        });
+        tell(&self.traffic, cx, Traffic::at_head);
+        self.read_the_members_and_the_disk(cx);
+    }
+
+    fn silent(&mut self, refusal: Error, cx: &mut Context<Self>) {
+        tell(&self.tip, cx, |tip, cx| tip.hears(Some(refusal), cx));
+    }
+
+    fn read_the_members_and_the_disk(&mut self, cx: &mut Context<Self>) {
+        tell(&self.peers, cx, Peers::read);
+        tell(&self.storage, cx, Storage::read);
     }
 }

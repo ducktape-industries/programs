@@ -22,6 +22,7 @@ mod back;
 mod below;
 mod cards;
 mod debug;
+mod emoji;
 mod faces;
 mod fences;
 mod follows;
@@ -37,6 +38,7 @@ mod linked;
 mod linking;
 mod menus;
 mod origins;
+mod parts;
 mod phone;
 mod pills;
 mod post_debug;
@@ -381,7 +383,7 @@ impl Talk {
             Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
             Query::Renamed { .. } => Reply::Renamed(page(Vec::new())),
             Query::Refused { .. } => Reply::Refused(self.refused.borrow().clone()),
-            Query::Nameable { .. } => Reply::Nameable(Vec::new()),
+            Query::Nameable { accounts, .. } => Reply::Nameable(accounts),
             Query::Reread { read, held } => {
                 let answered = conversations::reread::against(self.answer(read.into()), &held);
                 self.crossed.borrow_mut().extend(whole_rows(&answered));
@@ -536,6 +538,13 @@ fn configure(cx: &mut TestAppContext, talk: &Talk) {
             posting.posted.borrow_mut().push(op);
             Ok(view::testing::applied(Vec::new()))
         });
+}
+
+// The messages the last frame built anew, off the checks that build what is kept.
+fn rows_lowered(cx: &mut TestAppContext) -> Vec<String> {
+    let mut lowered = cx.memos_lowered();
+    lowered.retain(|memo| memo.starts_with("chat-message-"));
+    lowered
 }
 
 fn session() -> Session {

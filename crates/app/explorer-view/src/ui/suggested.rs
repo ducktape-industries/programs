@@ -34,7 +34,7 @@ pub(super) fn suggested(view: &Explorer, cx: Cx, theme: &Theme) -> Option<impl I
             let mut suggestions = view.suggestions().into_iter();
             suggestions.nth(index).map(|suggestion| suggestion.route)
         },
-        |view, range, cx| view.reach_suggestions(range, cx),
+        |view, range| view.show_suggestions(range),
         |view, range, _, theme| {
             let suggestions = view.suggestions();
             suggestions

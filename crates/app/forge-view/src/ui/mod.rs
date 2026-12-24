@@ -26,8 +26,9 @@ use view::prelude::*;
 use view::{Div, FontWeight, Paged, Rems, Stateful};
 
 use crate::Forge;
+use crate::editor::Editor;
 use crate::select::Writer;
-use crate::state::{Dock, Menu, Progress, RepoTab};
+use crate::state::{Dock, Menu, Progress, RepoTab, Scope, is_narrow};
 use crate::words;
 use components::{badge, button, heading, id, quiet, waiting};
 use forge_contract::Reply;
@@ -37,15 +38,16 @@ const DOCK_W: Pixels = px(300.);
 pub(crate) const PAGE_X: Rems = design::rem(20.);
 pub(crate) const TAB_BAR_H: Pixels = px(38.);
 
-pub(crate) fn render(forge: &mut Forge, cx: &mut Context<Forge>) -> impl IntoElement {
+pub(crate) fn render(forge: &Forge, cx: &mut Context<Forge>) -> impl IntoElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::POINTER;
+    let is_wide = !is_narrow(cx);
     let mut columns = div()
         .id(id("forge-columns"))
         .flex()
         .size_full()
         .min_h(px(0.));
-    if forge.layout.tree_visible() && forge.nav().repo.is_some() {
+    if (is_wide || forge.layout.tree_open) && forge.nav().repo.is_some() {
         columns = columns
             .child(repos::rail(forge, cx, &theme, ladder))
             .child(design::divider(
@@ -58,11 +60,8 @@ pub(crate) fn render(forge: &mut Forge, cx: &mut Context<Forge>) -> impl IntoEle
             ));
     }
     columns = columns.child(main(forge, cx, &theme, ladder));
-    if let Some(dock) = forge
-        .nav()
-        .dock
-        .filter(|_| forge.layout.dock_visible() && forge.nav().change.is_none())
-    {
+    let shows_dock = (is_wide || forge.layout.dock_open) && forge.nav().change.is_none();
+    if let Some(dock) = forge.nav().dock.filter(|_| shows_dock) {
         columns = columns.child(panel(forge, dock, cx, &theme, ladder));
     }
     let root = div()
@@ -74,40 +73,34 @@ pub(crate) fn render(forge: &mut Forge, cx: &mut Context<Forge>) -> impl IntoEle
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
         .child(columns)
-        .children(crate::policies::sheet(forge, cx, ladder, &theme))
+        .children(crate::policies::sheet(forge, ladder, &theme))
         .children(editor::commit_sheet(forge, cx, ladder, &theme));
-    let (label, floating) = match forge.menu {
-        None => ("", None),
-        Some(menu @ (Menu::Ref | Menu::Source | Menu::Target)) => (
-            words::PICK_A_REF,
-            Some(components::menu(menu, "Refs", forge, cx, &theme, ladder)),
-        ),
-        Some(menu @ Menu::Head) => (
-            "Pick the default head",
-            Some(components::menu(
-                menu,
-                words::DEFAULT_HEAD,
-                forge,
-                cx,
-                &theme,
-                ladder,
-            )),
-        ),
-    };
-    let (label, floating) = match floating {
-        Some(floating) => (label, Some(floating)),
+    let (label, floating) = match forge.dropdown() {
         None => match editor::choices(forge, cx, &theme) {
             Some(choices) => ("Definitions", Some(choices)),
-            None => (label, None),
+            None => ("", None),
         },
+        Some(open) => {
+            let (label, listed) = match open.menu {
+                Menu::Ref | Menu::Source | Menu::Target => (words::PICK_A_REF, "Refs"),
+                Menu::Head => ("Pick the default head", words::DEFAULT_HEAD),
+            };
+            let menu = components::menu(open, listed, forge, cx, &theme, ladder);
+            (label, Some(menu))
+        }
     };
     let mut root = modal_overlay(id("forge-menu-overlay"), label, root, floating);
-    if let Some(menu) = forge.menu {
+    if let Some(menu) = forge.menu() {
         root = root.on_dismiss(
             cx.listener(move |forge, _: &(), window, cx| forge.close_dropdown(menu, window, cx)),
         );
-    } else if forge.editor.choices.is_some() {
-        root = root.on_dismiss(cx.listener(|forge, _: &(), _, cx| forge.close_choices(cx)));
+    } else if forge
+        .editor()
+        .is_some_and(|editor| editor.choices.is_some())
+    {
+        root = root.on_dismiss(cx.listener(|forge, _: &(), _, cx| {
+            forge.in_editor(cx, Editor::close_choices);
+        }));
     }
     root
 }
@@ -120,7 +113,7 @@ fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         .flex()
         .flex_col()
         .min_h(px(0.));
-    if forge.layout.narrow && forge.nav().repo.is_some() {
+    if is_narrow(cx) && forge.nav().repo.is_some() {
         column = column.child(narrow_bar(forge, cx, theme, ladder));
     }
     if !forge.notice.is_empty() {
@@ -173,7 +166,7 @@ fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         .border_b_1()
         .border_color(theme.border)
         .child(ref_picker(forge, cx, theme));
-    let active = forge.tab_cursor.unwrap_or(forge.nav().tab);
+    let active = forge.on_page.tab_cursor.unwrap_or(forge.nav().tab);
     let at = |tab| {
         RepoTab::ALL
             .iter()
@@ -185,7 +178,7 @@ fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         .wrap()
         .active(at(active), RepoTab::ALL.len())
         .on_move(cx.processor(|forge, index: usize, _, cx| {
-            forge.tab_cursor = Some(RepoTab::ALL[index]);
+            forge.on_page.tab_cursor = Some(RepoTab::ALL[index]);
             cx.notify();
         }))
         .on_press(cx.listener(|forge, press: &design::Press, _, cx| {
@@ -252,11 +245,11 @@ fn title(
         move |forge, _: &ClickEvent, _, cx| {
             cx.host()
                 .notify::<view::methods::ClipboardWrite>(url.clone());
-            forge.copied = Some(name.clone());
+            forge.on_page.copied = Some(name.clone());
             cx.notify();
         }
     });
-    let copied = forge.copied.as_deref() == Some(name);
+    let copied = forge.on_page.copied.as_deref() == Some(name);
     let mut title = div()
         .id(id("forge-repo-header"))
         .flex()
@@ -342,7 +335,7 @@ fn ref_picker(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> AnyEleme
     components::dropdown(
         Menu::Ref.key(),
         label,
-        forge.menu == Some(Menu::Ref),
+        forge.menu() == Some(Menu::Ref),
         theme,
         cx.listener(|forge, event: &ClickEvent, window, cx| {
             forge.open_dropdown(Menu::Ref, event, window, cx)
@@ -480,7 +473,7 @@ pub(crate) fn fact(label: &str, value: impl Into<String>, theme: &Theme) -> AnyE
     design::fact(label.to_owned(), value.into(), &design::POINTER, theme).into_any_element()
 }
 
-pub(crate) fn pending(forge: &Forge, scope: &str, theme: &Theme) -> AnyElement {
+pub(crate) fn pending(forge: &Forge, scope: &Scope, theme: &Theme) -> AnyElement {
     let ops = forge.pending_in(scope);
     if ops.is_empty() {
         return div().into_any_element();
@@ -495,11 +488,7 @@ pub(crate) fn pending(forge: &Forge, scope: &str, theme: &Theme) -> AnyElement {
     for op in ops {
         let (tone, status, waits) = match &op.progress {
             Progress::Submitting => (theme.surface_raised, words::SUBMITTING.to_owned(), true),
-            Progress::Refused(answer) => (
-                theme.danger_soft,
-                design::failure(answer).unwrap_or_default(),
-                false,
-            ),
+            Progress::Refused(why) => (theme.danger_soft, why.clone(), false),
             Progress::Unanswered => (theme.surface_raised, words::UNANSWERED.to_owned(), false),
         };
         column = column.child(

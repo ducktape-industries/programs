@@ -64,6 +64,8 @@ pub(crate) struct Seals {
     pub(crate) tried: BTreeMap<String, Offered>,
     pub(crate) begun: BTreeSet<Vec<u8>>,
     pub(crate) following: BTreeMap<String, Task<()>>,
+    // the one read out of a room no read follows: a newer one takes its place
+    reading: BTreeMap<String, Task<()>>,
     pub(crate) keeping: Option<Task<()>>,
     pub(crate) sealable: BTreeSet<String>,
     pub(crate) device: Entering,
@@ -568,9 +570,27 @@ impl Chat {
             return;
         };
         let (host, slot, room) = (cx.host(), self.seals.slot.clone(), id.clone());
+        let room_read = id.clone();
         let read = async move { read_room(&host, &slot, &room, me, known_people).await };
-        cx.land(read, move |chat, read, cx| chat.seal_read(id, read, cx))
-            .detach();
+        let reading = cx.land(read, move |chat, read, cx| {
+            chat.seal_read(room_read, read, cx)
+        });
+        self.seals.reading.insert(id, reading);
+    }
+
+    // A post held for a room left before it was: the room's seal is followed until the post goes.
+    pub(crate) fn await_seal(&mut self, id: String, cx: &mut Context<Self>) {
+        if !self.seals.following.contains_key(&id) {
+            self.read_seal(id, cx);
+        }
+    }
+
+    // The next reader holds other keys: nothing the last one's opened, tried or read stands.
+    pub(crate) fn seals_replaced(&mut self) {
+        let last = std::mem::take(&mut self.seals);
+        self.seals.slot = last.slot;
+        self.seals.moved = last.moved;
+        self.seals.opened = last.opened;
     }
 
     fn seal_followed(&self, id: &str) -> bool {
@@ -596,6 +616,7 @@ impl Chat {
             },
             move |chat, read, cx| chat.seal_read(landing.clone(), read, cx),
         );
+        self.seals.reading.remove(&id);
         self.seals.following.insert(id, following);
     }
 

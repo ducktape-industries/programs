@@ -1,6 +1,9 @@
 //! A matching board change ends a pending edit, whichever answer reached us first. A submission
 //! left in doubt ends at the change that carries it, or once its frame's last height has passed.
-use crate::{Batch, Label, Panel, Place, Route, Sketches, Status, pending::Step, read};
+use crate::{
+    Batch, Creating, Label, Panel, Place, Route, Settling, Sketches, Status, Typing, pending::Step,
+    read,
+};
 use sketch_contract::{Action, Op, Receipt, Reversal, Value, ask};
 use view::prelude::*;
 
@@ -41,7 +44,8 @@ impl crate::Editor {
 
 impl Sketches {
     pub fn can_create(&self) -> bool {
-        self.creating.is_none() && !self.session.seed.is_empty() && self.session.account.is_some()
+        let is_on_its_way = matches!(self.creating, Creating::Sent(_));
+        !is_on_its_way && self.session.seed.ready().is_some() && self.session.account.is_some()
     }
     pub fn create(&mut self, cx: &mut Context<Self>) {
         if !self.can_create() {
@@ -51,7 +55,7 @@ impl Sketches {
             return;
         };
         let request = self.session.request();
-        self.creating = Some(request.clone());
+        self.creating = Creating::Sent(request.clone());
         self.submit(
             account,
             None,
@@ -222,28 +226,39 @@ impl Sketches {
         cx.notify();
     }
     /// Settles the draft whose change the paper opened with.
-    fn settle(&mut self, place: Place, change: u64, cx: &mut Context<Self>) {
+    pub(super) fn settle(&mut self, place: Place, change: u64, cx: &mut Context<Self>) {
         let read = read::change(cx.host(), place.1, change);
-        cx.land(read, move |v, packets, cx| {
+        let read = cx.land(read, move |v, packets, cx| {
             let Some(e) = v.at(place) else {
                 return;
             };
             match packets {
-                Ok(packets) => e.install(e.number(), packets),
-                Err(refused) => e.failed = Some(refused.message),
+                Ok(packets) => {
+                    e.settling.remove(&change);
+                    e.install(e.number(), packets);
+                }
+                Err(refused) => {
+                    let failed = Settling::Failed(refused.message);
+                    e.settling.insert(change, failed);
+                }
             }
             v.flush(place, cx);
             v.send_when_ready(place, cx);
             v.let_go(place);
             cx.notify();
-        })
-        .detach();
+        });
+        if let Some(e) = self.at(place) {
+            e.settling.insert(change, Settling::Reading { _read: read });
+        }
+    }
+    fn is_creating(&self, key: &str) -> bool {
+        matches!(&self.creating, Creating::Sent(request) if request == key)
     }
     fn created(&mut self, key: &str, board: u64, cx: &mut Context<Self>) {
-        if self.creating.as_deref() != Some(key) {
+        if !self.is_creating(key) {
             return;
         }
-        self.creating = None;
+        self.creating = Creating::No;
         if self.session.route.board.is_none() {
             let route = Route {
                 board: Some(board),
@@ -277,13 +292,14 @@ impl Sketches {
         self.refresh(place, cx);
     }
     fn not_created(&mut self, key: &str, why: String) {
-        if self.creating.as_deref() != Some(key) {
+        if !self.is_creating(key) {
             return;
         }
-        self.creating = None;
-        if self.session.route.board.is_none() {
-            self.editor.failed = Some(why);
+        let is_on_the_shelf = self.session.route.board.is_none();
+        if is_on_the_shelf {
+            self.creating = Creating::Refused(why);
         } else {
+            self.creating = Creating::No;
             self.elsewhere = Some((None, format!("The new board wasn't made: {why}")));
         }
     }
@@ -314,10 +330,13 @@ impl Sketches {
             Label::Object(id) => e.paper.scene.objects.get(&id).map(|o| o.text()),
             Label::New(_) => Some(""),
         };
-        if let Some(value) = value {
-            e.text.reset(value);
-            e.editing = Some((label, e.number()));
-            e.panel = Panel::Text;
+        if let Some(words) = value.map(TextField::new) {
+            let since = e.number();
+            e.panel = Panel::Text(Typing {
+                label,
+                since,
+                words,
+            });
             cx.notify();
         }
     }
@@ -326,12 +345,12 @@ impl Sketches {
             return;
         }
         let e = &mut self.editor;
-        let Some((label, since)) = e.editing.take() else {
+        let Some(typing) = e.panel.typing() else {
             return;
         };
+        let (label, since, text) = (typing.label, typing.since, typing.words.text());
         e.panel = Panel::None;
         cx.notify();
-        let text = e.text.text().to_owned();
         let mut batch = Batch::default();
         match label {
             Label::Title => {
@@ -346,7 +365,7 @@ impl Sketches {
                     .get(&id)
                     .is_none_or(|o| o.text() != text)
                 {
-                    batch.set(id, since, vec![Value::Text(text)]);
+                    batch.set(&e.paper.scene, id, since, vec![Value::Text(text)]);
                 }
             }
             Label::New(at) => {
@@ -397,7 +416,9 @@ impl Sketches {
         }
         self.editor.rejected.pop();
         self.label(label, cx);
-        self.editor.text.reset(&text);
+        if let Some(typing) = self.editor.panel.typing_mut() {
+            typing.words.reset(&text);
+        }
         cx.notify();
     }
 }

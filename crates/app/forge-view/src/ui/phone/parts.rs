@@ -19,7 +19,7 @@ use view::{Div, FontWeight, HighlightStyle, Paged, Stateful, StyledText};
 use crate::id;
 use crate::list;
 use crate::select::{revision_name, summary_of};
-use crate::state::{Menu, Progress};
+use crate::state::{Dropdown, Menu, Progress, Scope};
 use crate::ui::branch::{self, Place};
 use crate::words::{self, ref_label};
 use crate::{Forge, Stage};
@@ -561,10 +561,10 @@ pub(crate) fn notice_action(
 
 /// The writes of `scope` (`parts.tsx` `PendingRows`): each a quiet strip
 /// saying where it is, or, once it did not land, a danger strip saying
-/// why in every view's words (`design::failure`), with Dismiss.
+/// why in every view's words (`design::ended`), with Dismiss.
 pub(crate) fn pending(
     forge: &Forge,
-    scope: &str,
+    scope: &Scope,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
@@ -596,15 +596,13 @@ pub(crate) fn pending(
             match &op.progress {
                 Progress::Submitting => strip(words::SUBMITTING, Tone::Quiet)
                     .child(design::spinner("waiting", words::SUBMITTING, theme)),
-                Progress::Refused(answer) => {
-                    let said = design::failure(answer).unwrap_or_default();
-                    strip(&said, Tone::Danger)
-                        .role(Role::Alert)
-                        .aria_live(view::accesskit::Live::Assertive)
-                        .child(dismissed(Tone::Danger))
-                }
+                Progress::Refused(why) => strip(why, Tone::Danger)
+                    .role(Role::Alert)
+                    .aria_live(view::accesskit::Live::Assertive)
+                    .child(dismissed(Tone::Danger)),
                 Progress::Unanswered => strip(words::UNANSWERED, Tone::Quiet)
                     .role(Role::Status)
+                    .aria_live(view::accesskit::Live::Polite)
                     .child(dismissed(Tone::Quiet)),
             }
             .into_any_element()
@@ -615,7 +613,7 @@ pub(crate) fn pending(
 /// Whether a write of the open change (a review among them) is on its
 /// way: a second built from what is on screen could land twice.
 pub(crate) fn sending(forge: &Forge) -> bool {
-    forge.open_change_key().is_some_and(|key| forge.busy(&key))
+    forge.change_scope().is_some_and(|scope| forge.busy(&scope))
 }
 
 /// What every screen says over its body: the last refusal of a read the
@@ -649,13 +647,13 @@ pub(crate) fn copy_button(
     cx: &mut Context<Forge>,
     (ladder, theme): (&Ladder, &Theme),
 ) -> impl IntoElement {
-    let copied = text.is_some() && forge.copied == text;
+    let copied = text.is_some() && forge.on_page.copied == text;
     let enabled = text.is_some();
     let press = cx.listener(move |forge, _: &ClickEvent, _, cx| {
         let Some(text) = text.clone() else { return };
         cx.host()
             .notify::<view::methods::ClipboardWrite>(text.clone());
-        forge.copied = Some(text);
+        forge.on_page.copied = Some(text);
         cx.notify();
     });
     design::icon_button(
@@ -1121,13 +1119,14 @@ pub(crate) fn commit_row(commit: &CommitInfo, place: Place, ladder: &Ladder, the
 /// the filter, a row per ref with `default` on the default head and a
 /// check on the picked one; a pick closes it.
 pub(crate) fn ref_sheet(
-    menu: Menu,
+    open: &Dropdown,
     title: &str,
     forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
+    let menu = open.menu;
     let close =
         cx.listener(move |forge, _: &(), window, cx| forge.close_dropdown(menu, window, cx));
     let key = menu.key();
@@ -1142,8 +1141,8 @@ pub(crate) fn ref_sheet(
             ladder,
             theme,
         ))
-        .child(ref_sheet_controls(menu, forge, cx, ladder, theme))
-        .child(ref_sheet_list(menu, forge, cx, ladder, theme));
+        .child(ref_sheet_controls(open, forge, cx, ladder, theme))
+        .child(ref_sheet_list(open, forge, cx, ladder, theme));
     design::sheet(id(format!("{key}-sheet")), title.to_owned(), ladder, theme)
         .detents([0.6, 0.92])
         .on_dismiss(close)
@@ -1153,12 +1152,13 @@ pub(crate) fn ref_sheet(
 
 /// The sheet's Branches | Tags and its filter.
 fn ref_sheet_controls(
-    menu: Menu,
+    open: &Dropdown,
     forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
+    let menu = open.menu;
     let key = menu.key();
     let choices = [("branches", "Branches"), ("tags", "Tags")]
         .map(|(slug, word)| (id(format!("{key}-{slug}")), SharedString::from(word)));
@@ -1171,12 +1171,12 @@ fn ref_sheet_controls(
             words::BRANCHES_OR_TAGS,
             ladder,
             theme,
-            Some(usize::from(forge.menu_tags)),
+            Some(usize::from(open.tags)),
             choices,
             pick,
         )
     });
-    let filter = Input::new(id(format!("{key}-filter")), &forge.menu_search, "Filter")
+    let filter = Input::new(id(format!("{key}-filter")), &open.search, "Filter")
         .virtual_keyboard(VirtualKeyboard::Search)
         .placeholder("Filter")
         .on_change(cx.listener(|forge, _: &view::wire::TextChange, _, cx| forge.menu_step(0, cx)));
@@ -1192,15 +1192,16 @@ fn ref_sheet_controls(
 /// The refs the sheet lists, a row each, as one `Menu` composite the
 /// arrows walk (`{key}-menu`); virtual, as a repository can hold many.
 fn ref_sheet_list(
-    menu: Menu,
+    open: &Dropdown,
     forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
+    let menu = open.menu;
     let names = Rc::new(forge.menu_list(menu));
     let count = names.len();
-    let active = forge.menu_cursor.unwrap_or(0).min(count.saturating_sub(1));
+    let active = forge.menu_row().min(count.saturating_sub(1));
     let on = forge
         .menu_query()
         .filter(|query| forge.refs.get(query).is_some_and(Paged::goes_on));
@@ -1210,11 +1211,8 @@ fn ref_sheet_list(
     let pressed = names.clone();
     let composite = design::composite(id(format!("{}-menu", menu.key())), Role::Menu, "Refs")
         .active(active, count)
-        .track_scroll(&forge.menu_scroll)
-        .on_move(cx.processor(|forge, index: usize, _, cx| {
-            forge.menu_cursor = Some(index);
-            cx.notify();
-        }))
+        .track_scroll(&open.scroll)
+        .on_move(cx.processor(|forge, index: usize, _, cx| forge.menu_at(index, cx)))
         .on_press(move |press, window, app| pick(pressed[press.index].clone(), window, app));
     let row = ref_rows(
         menu,
@@ -1223,14 +1221,14 @@ fn ref_sheet_list(
         composite.items(),
         (*ladder, *theme),
     );
-    let paint = cx.processor(move |forge, range: Range<usize>, _, cx| {
+    let paint = cx.processor(move |forge, range: Range<usize>, _, _| {
         if let Some(query) = on.as_ref().filter(|_| range.end > count) {
-            forge.read_on(query, cx);
+            forge.read_on(query);
         }
         range.map(&row).collect::<Vec<AnyElement>>()
     });
     let list = uniform_list(id(format!("{}-items", menu.key())), rows, paint)
-        .track_scroll(&forge.menu_scroll)
+        .track_scroll(&open.scroll)
         .size_full();
     composite
         .build()
@@ -1367,7 +1365,7 @@ fn people_rows(
             forge.close_sheet(cx);
             pick(forge, chosen.clone(), cx);
         });
-        let wearer = forge.faces().by(&person, cx);
+        let wearer = forge.faces().by(&person);
         Row::titled(id(format!("{}-{number}", ask.key)), name)
             .lead(design::face(wearer, ladder.avatar, theme))
             .caption(caption(format!("account {number}"), ladder, theme))

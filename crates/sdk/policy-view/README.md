@@ -26,31 +26,37 @@ and harness-view's "Who can edit" rows; members-view's policy pages). It links
   keeps no count, so this counts one page of `Linked` and says "20+ items" past
   it; a screen asks it once, when a sheet that needs the number opens, never for
   a list.
-- `item` (with `Item`, `Standing`, `Editing`, `Sheet`, `Lens`): "Who can edit"
-  on one item a view keeps. The view holds an `Editing` slot per item it shows
-  a row for and passes a lens to it (`fn(&mut V) -> &mut Editing`).
-  `item::hold(view, lens, item, reader, cx)` reads the item's `Record` and
-  `Effective` policy (and identity's names for the accounts they name) when it
-  is another item or reader than the one held; `item::let_go` empties the slot;
-  `item::moved` reads again on an ownership block that touched them.
-  `Editing::admits(item)` is whether the policy lets the reader change it (its
+- `item` (with `Item`, `Standing`, `Held`): "Who can edit"
+  on one item a view keeps. An item is an entity: its reads, its open sheet, a
+  person looked up in it and the write sent from it are its own, so no answer
+  is told of another item, and it reads again by itself when ownership changes.
+  The view keeps a `Held` for each row it shows. `hold(item, reader, cx)`, from
+  the input that names the item and never while drawing, reads the item's
+  `Record` and `Effective` policy (and identity's names for the accounts they
+  name) when it is another item or reader than the one held; `let_go(cx)` holds
+  none. An item left while its relink or transfer is still out is kept until it
+  is shown again, and says a refusal then: on its row, or in the open sheet.
+  `admits(item)` is whether the policy lets the reader change it (its
   owner, or anyone the policy admits, a program counted as its account), `None`
   before the read lands and for an item with no record, where the view keeps
-  the rule it had before policies. `item::row` draws "Who can edit" with who
+  the rule it had before policies; `standing(item)` is all that was read.
+  `row(id, ..)` draws "Who can edit" with who
   may write it, said once ("Only you", "You and Ada"), the row growing with its
   words (a press for its owner and, once a policy governs it, for anyone), and
-  `item::sheet(editing, id, chain, ..)` the sheet over the view: the governing
+  `sheet(id, chain, ..)` the sheet over the view, which `close_sheet(cx)`
+  closes and `open_sheet(cx)` opens for an item with no row: the governing
   policy's `page`, then for the owner Change
   policy… (`Relink`, among their live policies) and Transfer… (an account found
   by name or `#number`, then a plain confirm that names it). An item with no
   record reads "Open (from before policies)". `item::find` is that lookup.
-  `item::row_titled` is the row under another title (harness-view's "Who can
+  `row_titled` is the row under another title (harness-view's "Who can
   start its conversations"), `item::row_saying` the same row with words of the
   view's own and nothing to press, for an item with no record whose program
   keeps a rule until there is one, and `item::about(standing, reader)` what a
   `Standing` read with `item::standing` says, for a list that reads one per row.
 - `page` (`PolicyPage`): one policy read for a page of its own, in Members and
-  in every item's sheet. `page::open(view, lens, shows, cx)` reads the policy
+  in every item's sheet, an entity that reads for as long as it is kept and
+  again when ownership changes. `PolicyPage::open(shows, cx)` reads the policy
   `Shows` names: `Policy` by its number (Members), or `Effective` for an item
   (the sheet), so a relink or a switch moves the sheet's page with the item. It
   reads identity's name for each account and ownership's `Group` name for each
@@ -59,7 +65,7 @@ and harness-view's "Who can edit" rows; members-view's policy pages). It links
   `Linked` at the old policy and needs both to share an owner, so the owner's
   `Policies` say it), none once it is switched away. It pages `Linked` of each
   of them in turn as Show more asks (a `Paged`, at the program's own page size).
-  `page::moved` reads again on an ownership block that touched them. `page::render(page, id, chain, ..)` draws its owner, its name, who can
+  `page::render(page, id, chain, ..)` draws its owner, its name, who can
   edit (each account or group a link to its Members page,
   `duck://<chain>/identity/<n>` or `.../identity/group/<id>`), whether it is in
   use, retired or replaced (a link to `.../identity/policy/<id>`), and the items
@@ -84,6 +90,6 @@ what a view shows of the ownership role's policies, once for every view: each ki
 owned item and what a person calls it (held to the kinds the programs' owned tables
 claim by a test), a policy, a party and a default's scope in words, and one owner's
 policies, open policy and defaults read whole (`holdings`), with `items` counting the
-items on one policy up to a page of them, `item`: "Who can edit" on one item (its row, its policy's page,
-and for its owner the Relink and Transfer sheets), generic over the view, and `page`:
+items on one policy up to a page of them, `item`: "Who can edit" on one item (its row, its policy's
+page, and for its owner the Relink and Transfer sheets), an entity per item, and `page`:
 one policy's page, each person and group in it a link to Members

@@ -18,7 +18,7 @@ use view::{
 
 use crate::Forge;
 use crate::blob::Lines;
-use crate::editor::{Definition, Destination, Found, Pointed, found};
+use crate::editor::{Definition, Destination, Editor, Found, Pointed, Saving, found};
 use crate::resolve::Opened;
 use crate::ui::components::{button, heading, id, path_text, quiet, ref_label, short_hex};
 use symbols::Item;
@@ -69,7 +69,7 @@ pub(crate) fn tabs(
     for (index, tab) in open.iter().enumerate() {
         let name = file_name(&tab.path);
         let selected = index == at && showing.is_some();
-        let edited = forge.edits_of(&tab.path).next().is_some();
+        let edited = forge.is_edited(&tab.path);
         let close = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.close_tab(index, cx));
         let label = design::tab(
             id(format!("forge-editor-tab-{index}")),
@@ -130,8 +130,11 @@ pub(crate) fn toolbar(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let editing = forge.edit_here(path).is_some();
-    let elsewhere = forge.edits_of(path).next().filter(|_| !editing);
-    let edited_on = elsewhere.map(|edit| ref_label(&edit.rev));
+    let elsewhere = forge.edited_on(path).filter(|_| !editing);
+    let edited_on = elsewhere.map(|rev| ref_label(&rev));
+    let trail = forge.editor();
+    let goes_back = (trail.as_ref()).is_some_and(|editor| !editor.back.is_empty());
+    let goes_forward = trail.is_some_and(|editor| !editor.forward.is_empty());
     let back = cx.listener(|forge, _: &ClickEvent, _, cx| forge.step_trail(true, cx));
     let forward = cx.listener(|forge, _: &ClickEvent, _, cx| forge.step_trail(false, cx));
     let bar = div()
@@ -153,7 +156,7 @@ pub(crate) fn toolbar(
                 theme,
                 back,
             )
-            .enabled(!forge.editor.back.is_empty()),
+            .enabled(goes_back),
         )
         .child(
             design::icon_button(
@@ -164,7 +167,7 @@ pub(crate) fn toolbar(
                 theme,
                 forward,
             )
-            .enabled(!forge.editor.forward.is_empty()),
+            .enabled(goes_forward),
         )
         .child(
             heading(id("forge-blob-title"), path_text(path), 2, theme)
@@ -203,7 +206,7 @@ pub(crate) fn toolbar(
             .small(),
         );
     }
-    let find = cx.listener(|forge, _: &ClickEvent, _, cx| forge.open_find(cx));
+    let find = cx.listener(|forge, _: &ClickEvent, _, cx| forge.in_editor(cx, Editor::open_find));
     let outline = cx.listener(|forge, _: &ClickEvent, _, cx| forge.toggle_outline(cx));
     let edit = cx.listener(|forge, _: &ClickEvent, _, cx| forge.edit_file(cx));
     let is_text = forge.open_is_text();
@@ -225,8 +228,8 @@ pub(crate) fn toolbar(
                 theme,
                 outline,
             )
-            .toggled(forge.editor.outline)
-            .when(forge.editor.outline, |toggle| {
+            .toggled(forge.layout.outline)
+            .when(forge.layout.outline, |toggle| {
                 toggle.bg(theme.surface_raised).text_color(theme.foreground)
             }),
         );
@@ -259,7 +262,9 @@ pub(crate) fn find_bar(
     let count = found_lines.len();
     let step = |forward: bool| {
         let lines = found_lines.clone();
-        move |forge: &mut Forge, cx: &mut Context<Forge>| forge.find_step(forward, &lines, cx)
+        move |forge: &mut Forge, cx: &mut Context<Forge>| {
+            forge.in_editor(cx, |editor, cx| editor.find_step(forward, &lines, cx));
+        }
     };
     let (up_step, down_step, next_step) = (step(false), step(true), step(true));
     let up = cx.listener(move |forge, _: &ClickEvent, _, cx| up_step(forge, cx));
@@ -267,10 +272,10 @@ pub(crate) fn find_bar(
     let next = cx.listener(move |forge, _: &(), _, cx| next_step(forge, cx));
     let escape = cx.listener(|forge, event: &KeyDownEvent, _, cx| {
         if event.keystroke.key == "escape" {
-            forge.close_find(cx);
+            forge.in_editor(cx, Editor::close_find);
         }
     });
-    let close = cx.listener(|forge, _: &ClickEvent, _, cx| forge.close_find(cx));
+    let close = cx.listener(|forge, _: &ClickEvent, _, cx| forge.in_editor(cx, Editor::close_find));
     let said = match (count, field.is_blank()) {
         (_, true) => String::new(),
         (0, false) => "No results".to_owned(),
@@ -396,22 +401,18 @@ pub(crate) fn code(
     let digit = design::type_scale::SECONDARY as f32 * MONO_DIGIT_EM;
     let gutter = design::rem(f64::from(count.to_string().len() as f32 * digit)) + space::BLOCK;
     let name = path_text(path);
-    let source = forge.code_sources.source(
-        &format!("{oid}:{name}"),
-        &name,
-        || lines.rows.join("\n"),
-        cx,
-    );
-    let wanted = forge
-        .editor
-        .find
-        .as_ref()
+    let key = format!("{oid}:{name}");
+    let source = (forge.code_sources).source(&key, &name, || lines.rows.join("\n"));
+    let Some(editor) = forge.editor() else {
+        return div().into_any_element();
+    };
+    let wanted = (editor.find.as_ref())
         .map(TextField::text)
         .unwrap_or_default();
     let matches = Rc::new(found(&lines.rows, &wanted));
-    let current = (!matches.is_empty()).then(|| forge.editor.found_at % matches.len());
-    let pointed = forge.editor.pointed.clone();
-    let target = forge.editor.line;
+    let current = (!matches.is_empty()).then(|| editor.found_at % matches.len());
+    let pointed = editor.pointed.clone();
+    let target = editor.line;
     let marked = forge.marked_lines(path);
     let this = cx.weak_entity();
     let opened = Rc::new(Opened {
@@ -425,7 +426,7 @@ pub(crate) fn code(
         "forge-blob-lines",
         count,
         None,
-        Some(&forge.editor.scroll),
+        Some(&editor.scroll),
         move |index| {
             let row = &lines.rows[index];
             let names: Vec<Range<usize>> = named.get(index).cloned().unwrap_or_default();
@@ -472,14 +473,15 @@ pub(crate) fn code(
                     let Some(word) = names.get(which).cloned() else {
                         return;
                     };
-                    let _ = this.update(app, |forge, cx| {
-                        let aimed_here = forge.editor.pointed.as_ref().is_some_and(|pointed| {
+                    let follow = |editor: &mut Editor, cx: &mut Context<Editor>| {
+                        let aimed_here = editor.pointed.as_ref().is_some_and(|pointed| {
                             pointed.line == index + 1 && pointed.word == word
                         });
                         if aimed_here {
-                            forge.follow(cx);
+                            editor.follow(cx);
                         }
-                    });
+                    };
+                    let _ = this.update(app, |forge, cx| forge.in_editor(cx, follow));
                 }
             };
             let hover = {
@@ -500,15 +502,15 @@ pub(crate) fn code(
                             at: (event.position.x.into(), event.position.y.into()),
                         });
                     let _ = this.update(app, |forge, cx| {
-                        let elsewhere = forge
-                            .editor
-                            .pointed
-                            .as_ref()
-                            .is_some_and(|was| was.line != index + 1);
-                        let this_line_moves = pointed.is_some() || !elsewhere;
-                        if this_line_moves {
-                            forge.aim(pointed, &opened, cx);
-                        }
+                        let browsed = forge.head_oid();
+                        forge.in_editor(cx, |editor, cx| {
+                            let was = editor.pointed.as_ref();
+                            let elsewhere = was.is_some_and(|was| was.line != index + 1);
+                            let this_line_moves = pointed.is_some() || !elsewhere;
+                            if this_line_moves {
+                                editor.aim(pointed, &opened, browsed, cx);
+                            }
+                        });
                     });
                 }
             };
@@ -573,8 +575,9 @@ pub(crate) fn code(
 }
 
 pub(crate) fn card(forge: &Forge, theme: &Theme) -> Option<AnyElement> {
-    let pointed = forge.editor.pointed.as_ref()?;
-    let (name, found) = forge.aimed()?;
+    let editor = forge.editor()?;
+    let pointed = editor.pointed.as_ref()?;
+    let (name, found) = editor.aimed()?;
     let (signature, doc, caption) = match &found {
         Found::Asking => (name.clone(), None, format!("Looking up {name}")),
         Found::Failed(why) => (
@@ -648,7 +651,8 @@ pub(crate) fn card(forge: &Forge, theme: &Theme) -> Option<AnyElement> {
 }
 
 pub(crate) fn choices(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> Option<AnyElement> {
-    let choices = forge.editor.choices.as_ref()?;
+    let editor = forge.editor()?;
+    let choices = editor.choices.as_ref()?;
     let targets: Vec<(Vec<u8>, String, usize)> = choices
         .definitions
         .iter()
@@ -760,7 +764,8 @@ pub(crate) fn outline(
     let Some((path, oid)) = forge.nav().blob.clone() else {
         return div().into_any_element();
     };
-    let line = forge.editor.line.unwrap_or(0) as u64;
+    let line = (forge.editor()).and_then(|editor| editor.line);
+    let line = line.unwrap_or(0) as u64;
     let at = items
         .iter()
         .rposition(|item| item.first <= line && line <= item.last);
@@ -885,8 +890,8 @@ pub(crate) fn commit_sheet(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<view::Sheet> {
-    let form = forge.editor.commit.as_ref()?;
     let edit = forge.open_edit()?;
+    let form = edit.commit.as_ref()?;
     let browsed = forge
         .nav()
         .rev
@@ -907,9 +912,9 @@ pub(crate) fn commit_sheet(
     let dismiss = cx.listener(|forge, _: &(), _, cx| forge.close_commit_form(cx));
     let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| forge.close_commit_form(cx));
     let commit = cx.listener(|forge, _: &ClickEvent, _, cx| forge.commit_edit(cx));
-    let working = forge.editor.saving == Some(crate::editor::Saving::Working);
-    let failed = match &forge.editor.saving {
-        Some(crate::editor::Saving::Failed(said)) => Some(said.clone()),
+    let working = form.saving == Some(Saving::Working);
+    let failed = match &form.saving {
+        Some(Saving::Failed(said)) => Some(said.clone()),
         _ => None,
     };
     let verb = match form.destination {
@@ -985,6 +990,7 @@ pub(crate) fn commit_sheet(
                         div()
                             .id(id("forge-commit-failed"))
                             .role(Role::Alert)
+                            .aria_live(view::accesskit::Live::Assertive)
                             .text_size(design::text::SECONDARY)
                             .text_color(theme.danger)
                             .child(said)

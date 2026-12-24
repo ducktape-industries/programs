@@ -750,8 +750,9 @@ impl Doc {
         self.todos = OnceCell::new();
     }
 
-    pub(crate) fn take_moved(&mut self) -> Moved {
-        std::mem::take(&mut self.moved)
+    pub(crate) fn take_moved(&mut self) -> Option<Moved> {
+        let moved = std::mem::take(&mut self.moved);
+        (moved.shape | !moved.rows.is_empty()).then_some(moved)
     }
 
     pub(crate) fn order(&self) -> Vec<u64> {

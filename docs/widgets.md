@@ -78,8 +78,8 @@ path = "{folder}/summary.md"          # a template over the first row (and `{roo
                                       # an absolute path's doubled `/` count as one
 ```
 
-A path with nothing at it says so in the widget's place ("Nothing at … yet."). The file is looked
-at again on every files block and read again only once its object moved.
+A path with nothing at it says so in the widget's place ("Nothing at … yet."). The file is read
+again only once its object moved.
 
 ## A list in parts
 
@@ -117,14 +117,16 @@ the rest. A row presses as `on_press` says, and assistive tech reads its parts a
 
 ## How it stays current
 
-- The query runs again on every block that writes to the source program (`program.changes`),
-  never on a timer.
-- On every files block chat-view looks at the file again and reads it anew when its object moved.
+- The query stands on the node: it is asked again once an answer it read has moved, never on a
+  timer nor because the source program wrote something else.
+- So does the question of where the file is: another file's commit asks nothing, and the file is
+  read anew when its object moved.
 - The program's schema comes from its code: programs `Program(name)` → `entry.code`, `blob.get`,
   the `ducktape.schema` custom section. It is read once per code and kept on the device (view
   `store`, key `widget-schema/<program>`, with the code it came from), so the code is fetched again
   only once the program runs other code.
-- A widget whose read failed asks again on the next block it hears (files, or its source program).
+- A widget whose read failed asks again once an answer it read before the failure moves, or as its
+  room is opened again.
 
 ## Errors
 

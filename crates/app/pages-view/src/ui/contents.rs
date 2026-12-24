@@ -25,7 +25,7 @@ pub(crate) fn around(view: &Pages, scroll: AnyElement, cx: Cx, k: &Kit) -> AnyEl
         .child(scroll)
         .child(beside);
     let close = cx.listener(|view: &mut Pages, _: &(), _, cx| {
-        view.contents.close();
+        view.open_page.contents.close();
         cx.notify();
     });
     modal_overlay("pages-page", words::CONTENTS, page, over)
@@ -46,7 +46,7 @@ fn drawn(view: &Pages, cx: Cx, k: &Kit) -> (AnyElement, Option<AnyElement>) {
     let entries = doc.map(|doc| contents(&doc.rows)).unwrap_or_default();
     let read = doc.and_then(|doc| {
         let laid = doc.laid();
-        reading(&entries, &view.contents, doc.page.id, &laid.heads)
+        reading(&entries, &view.open_page.contents, doc.page.id, &laid.heads)
     });
     let slot = match (entries.is_empty(), shown(view, cx)) {
         (true, _) => Slot::Empty,
@@ -59,7 +59,7 @@ fn drawn(view: &Pages, cx: Cx, k: &Kit) -> (AnyElement, Option<AnyElement>) {
         Slot::Rail => edge(view, entries, read, cx, k),
     };
     let heard = cx.listener(move |view: &mut Pages, _: &Bounds<Pixels>, _, cx| {
-        if view.contents.heard_slot(slot) {
+        if view.open_page.contents.heard_slot(slot) {
             cx.notify();
         }
     });
@@ -134,8 +134,8 @@ fn edge(
     let ticks: Vec<(bool, u8)> = (entries.iter())
         .map(|entry| (read == Some(entry.block), entry.depth))
         .collect();
-    let peeking = view.contents.peeks();
-    let (shown, over) = match (peeking, view.contents.floats()) {
+    let peeking = view.open_page.contents.peeks();
+    let (shown, over) = match (peeking, view.open_page.contents.floats()) {
         (true, _) => {
             let panel = panel("pages-contents-peek", list(entries, read, cx, k), k);
             (deferred(panel).into_any_element(), None)
@@ -147,7 +147,7 @@ fn edge(
         (false, false) => (rail(&ticks, cx, k), None),
     };
     let moved = cx.listener(|view: &mut Pages, _: &MouseMoveEvent, _, cx| {
-        if view.contents.mouse_moved_on_rail() {
+        if view.open_page.contents.mouse_moved_on_rail() {
             cx.notify();
         }
     });
@@ -155,7 +155,7 @@ fn edge(
         if *hovered {
             return;
         }
-        if view.contents.pointer_left_rail() {
+        if view.open_page.contents.pointer_left_rail() {
             cx.notify();
         }
     });
@@ -175,7 +175,7 @@ fn edge(
 fn rail(ticks: &[(bool, u8)], cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let open = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.contents.open();
+        view.open_page.contents.open();
         cx.notify();
     });
     let ticks = ticks.iter().map(|(here, depth)| {
@@ -223,7 +223,7 @@ fn panel(id: &'static str, list: Stateful<Div>, k: &Kit) -> Stateful<Div> {
 fn over(list: Stateful<Div>, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.contents.close();
+        view.open_page.contents.close();
         cx.notify();
     });
     panel("pages-contents-over", list, k)
@@ -364,8 +364,8 @@ mod tests {
         cx.simulate_click("pages-contents-4");
         cx.run_until_parked();
         cx.update(&pages, |view, _, _| {
-            assert_eq!(view.contents.chosen, Some(4));
-            assert_eq!(view.reveal.map(|(row, _)| row), Some(4));
+            assert_eq!(view.open_page.contents.chosen, Some(4));
+            assert_eq!(view.open_page.reveal.map(|(row, _)| row), Some(4));
         });
         cx.simulate_resize(1000., 1000.);
         cx.run_until_parked();
@@ -378,8 +378,8 @@ mod tests {
         cx.simulate_click("pages-contents-2");
         cx.run_until_parked();
         cx.update(&pages, |view, _, _| {
-            assert_eq!(view.contents.chosen, Some(2));
-            assert!(!view.contents.floats());
+            assert_eq!(view.open_page.contents.chosen, Some(2));
+            assert!(!view.open_page.contents.floats());
         });
         assert!(cx.find("pages-contents-over").is_none());
         assert!(!over_the_page(&cx));
@@ -394,15 +394,15 @@ mod tests {
         cx.simulate_click("pages-contents-rail");
         cx.run_until_parked();
         assert!(over_the_page(&cx));
-        let before = cx.update(&pages, |view, _, _| (view.focus, words_of(view)));
+        let before = cx.update(&pages, |view, _, _| (view.open_page.focus, words_of(view)));
         cx.simulate_dismiss("pages-page");
         cx.run_until_parked();
         cx.update(&pages, |view, _, _| {
-            assert!(!view.contents.floats());
-            assert_eq!(view.contents.chosen, None);
-            assert_eq!(view.focus.row(), None);
-            assert!(view.selected.is_empty());
-            assert_eq!((view.focus, words_of(view)), before);
+            assert!(!view.open_page.contents.floats());
+            assert_eq!(view.open_page.contents.chosen, None);
+            assert_eq!(view.open_page.focus.row(), None);
+            assert!(view.open_page.selected.is_empty());
+            assert_eq!((view.open_page.focus, words_of(view)), before);
         });
         assert!(!over_the_page(&cx));
         assert!(cx.find("pages-contents-over").is_none());
@@ -414,7 +414,7 @@ mod tests {
         let mut cx = TestAppContext::new();
         let pages = opened(&mut cx, 1800.);
         cx.update(&pages, |view, _, cx| {
-            view.contents.open();
+            view.open_page.contents.open();
             cx.notify();
         });
         cx.run_until_parked();
@@ -426,8 +426,8 @@ mod tests {
         cx.simulate_click("pages-contents-5");
         cx.run_until_parked();
         cx.update(&pages, |view, _, _| {
-            assert_eq!(view.contents.chosen, Some(5));
-            assert!(!view.contents.floats());
+            assert_eq!(view.open_page.contents.chosen, Some(5));
+            assert!(!view.open_page.contents.floats());
         });
         assert!(cx.find("pages-contents").is_some());
         assert!(!over_the_page(&cx));
@@ -468,7 +468,9 @@ mod tests {
         assert!(cx.find("pages-contents-rail").is_none());
         assert!(cx.find("pages-contents-over").is_none());
         assert!(!over_the_page(&cx));
-        cx.update(&pages, |view, _, _| assert!(!view.contents.floats()));
+        cx.update(&pages, |view, _, _| {
+            assert!(!view.open_page.contents.floats())
+        });
         mouse_moves_on_the_rail(&mut cx);
         assert!(unfolded(&cx));
         pointer_on_the_rail(&mut cx, false);
@@ -485,8 +487,8 @@ mod tests {
         cx.simulate_click("pages-contents-4");
         cx.run_until_parked();
         cx.update(&pages, |view, _, _| {
-            assert_eq!(view.contents.chosen, Some(4));
-            assert_eq!(view.reveal.map(|(row, _)| row), Some(4));
+            assert_eq!(view.open_page.contents.chosen, Some(4));
+            assert_eq!(view.open_page.reveal.map(|(row, _)| row), Some(4));
         });
         assert!(!unfolded(&cx));
         assert!(cx.find("pages-contents-rail").is_some());
@@ -532,6 +534,8 @@ mod tests {
         the_slot_is_heard(&mut cx, "pages-contents-rail-at");
         assert!(over_the_page(&cx));
         assert!(!unfolded(&cx));
-        cx.update(&pages, |view, _, _| assert!(view.contents.floats()));
+        cx.update(&pages, |view, _, _| {
+            assert!(view.open_page.contents.floats())
+        });
     }
 }

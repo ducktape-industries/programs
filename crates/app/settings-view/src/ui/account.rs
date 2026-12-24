@@ -40,7 +40,7 @@ pub(super) fn account(
         }
         Loadable::Ready(Some(Seat::Stopped(stopped)))
         | Loadable::Reloading(Some(Seat::Stopped(stopped)), _) => {
-            let wearer = view.stopped_face(stopped, cx);
+            let wearer = view.stopped_face(stopped);
             column("settings/account/data")
                 .gap_0()
                 .child(who(&stopped.name, words::AGENT_KEY, wearer, None, theme))
@@ -63,7 +63,7 @@ pub(super) fn account(
         | Loadable::Reloading(Some(Seat::Account(account)), _) => {
             let about = words::about(account.number, &account.kind);
             let keys = super::keys::rows(view, &account.keys, cx, ladder, theme);
-            let wearer = view.own_face(account, cx);
+            let wearer = view.own_face(account);
             let has_picture = account.avatar.is_some();
             let presses =
                 super::photo::presses(view, account.number, has_picture, cx, ladder, theme);
@@ -207,7 +207,7 @@ fn create_account(
         form,
         theme,
     );
-    if !form.busy {
+    if !form.busy() {
         name = name
             .on_submit(cx.listener(|v: &mut Settings, _: &(), _, cx| v.submit_create_account(cx)));
     }
@@ -219,7 +219,7 @@ fn create_account(
             "settings/account/create/submit",
             words::CREATE_ACCOUNT.verb,
             words::CREATE_ACCOUNT.busy,
-            form.busy,
+            form.busy(),
             true,
             theme,
             pressed,
@@ -287,7 +287,7 @@ fn agents(
             "settings/agents/create/submit",
             words::CREATE_AGENT.verb,
             words::CREATE_AGENT.busy,
-            view.create_agent.busy,
+            view.create_agent.busy(),
             false,
             theme,
             create,
@@ -306,7 +306,7 @@ fn agents(
             "settings/agents/key/submit",
             words::ADD_KEY.verb,
             words::ADD_KEY.busy,
-            view.agent_key.busy,
+            view.agent_key.busy(),
             false,
             theme,
             add,
@@ -419,7 +419,7 @@ fn agent(
                 form,
                 theme,
             );
-            match form.busy {
+            match form.busy() {
                 true => input.into_any_element(),
                 false => input.on_submit(submitted).into_any_element(),
             }
@@ -465,7 +465,7 @@ fn agent(
             design::row_caption(words::account_keys(number, agent.keys), ladder, theme)
                 .id(format!("settings/agents/{number}/about")),
         );
-    let face = design::face(view.agent_face(agent, cx), design::size::AVATAR, theme);
+    let face = design::face(view.agent_face(agent), design::size::AVATAR, theme);
     let row = div()
         .id(row_id)
         .flex()
@@ -783,12 +783,12 @@ fn actions(
                 words::RENAME_AGENT
             },
             words::RENAME.busy,
-            renaming.is_some_and(|form| form.busy),
+            renaming.is_some_and(|form| form.busy()),
             false,
             theme,
             renamed,
         ))
-        .when(renaming.is_some_and(|form| !form.busy), |row| {
+        .when(renaming.is_some_and(|form| !form.busy()), |row| {
             row.child(
                 button(
                     format!("settings/agents/{number}/rename-cancel"),
@@ -839,7 +839,7 @@ fn agent_list(
         let pick = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
             v.pick_agent(AgentPick::Agent(number), cx)
         });
-        let face = design::face(view.agent_face(agent, cx), design::size::AVATAR_SM, theme);
+        let face = design::face(view.agent_face(agent), design::size::AVATAR_SM, theme);
         let named = design::row_words(design::row_title(agent.name.clone(), ladder, theme)).child(
             design::row_caption(words::account_keys(number, agent.keys), ladder, theme),
         );
@@ -919,7 +919,7 @@ fn standing_section(
     let revoke = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
         v.set_standing(identity_contract::Op::Revoke { account: number }, cx)
     });
-    let busy = view.agent_standing.busy;
+    let busy = view.agent_standing.busy();
     let buttons = div()
         .flex()
         .flex_wrap()

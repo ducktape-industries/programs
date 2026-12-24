@@ -18,12 +18,17 @@ fn chat_room() -> String {
     Address::of(conversations::Resource::new("chat", "room", "general")).place_key()
 }
 
-fn with_thread(room: &mut Room, root: u64) {
+fn with_thread(room: &mut Room, root: u64, cx: &mut Context<Conversation>) {
     let thread = Thread {
         root,
         ..Thread::default()
     };
-    room.threads.insert(root, thread);
+    room.threads.insert(thread, cx);
+}
+
+fn in_a_view(test: impl FnOnce(&mut Context<Conversation>)) {
+    let (mut cx, view, _talk) = open_on(Talk::new(), |_| {});
+    cx.update(&view, |_, _, cx| test(cx));
 }
 
 fn held(room: &Room) -> Vec<u64> {
@@ -61,42 +66,47 @@ fn an_open_threads_root_is_held_once_whether_or_not_the_timeline_lists_it() {
         replies: Loadable::Ready(vec![reply].into()),
         ..Thread::default()
     };
-    let mut room = Room {
-        threads: [(1, thread)].into(),
-        ..Room::default()
-    };
-    let every_row = |room: &Room| -> Vec<u64> { room.held_rows().map(|row| row.seq).collect() };
-    assert_eq!(every_row(&room), [1, 2]);
-    room.messages = Loadable::Ready(vec![row(1, 7, "a row"), row(3, 7, "a row")].into());
-    assert_eq!(every_row(&room), [1, 3, 2]);
+    in_a_view(|cx| {
+        let mut room = Room::default();
+        room.threads.insert(thread, cx);
+        let every_row =
+            |room: &Room| -> Vec<u64> { room.held().rows().map(|row| row.seq).collect() };
+        assert_eq!(every_row(&room), [1, 2]);
+        room.messages = Loadable::Ready(vec![row(1, 7, "a row"), row(3, 7, "a row")].into());
+        assert_eq!(every_row(&room), [1, 3, 2]);
+    });
 }
 
 #[test]
 fn an_open_threads_root_below_stays_with_every_row_above_it() {
-    let mut room = Room {
-        id: chat_room(),
-        ..room_of_rows(100)
-    };
-    with_thread(&mut room, 60);
-    assert_eq!(room.held_past(20, 10), Some(60));
+    in_a_view(|cx| {
+        let mut room = Room {
+            id: chat_room(),
+            ..room_of_rows(100)
+        };
+        with_thread(&mut room, 60, cx);
+        assert_eq!(room.held_past(20, 10), Some(60));
+    });
 }
 
 #[test]
 fn a_comment_lists_replies_keep_no_row_and_leave_with_their_comment() {
-    let mut room = room_of_rows(100);
-    with_thread(&mut room, 5);
-    with_thread(&mut room, 75);
-    assert_eq!(
-        room.held_past(20, 10),
-        Some(30),
-        "replies under a comment keep no row below"
-    );
-    assert!(room.hold_from(80, 10), "nor any row above");
-    assert!(
-        !room.threads.contains_key(&5),
-        "a comment that left takes its replies with it"
-    );
-    assert!(room.threads.contains_key(&75));
+    in_a_view(|cx| {
+        let mut room = room_of_rows(100);
+        with_thread(&mut room, 5, cx);
+        with_thread(&mut room, 75, cx);
+        assert_eq!(
+            room.held_past(20, 10),
+            Some(30),
+            "replies under a comment keep no row below"
+        );
+        assert!(room.hold_from(80, 10), "nor any row above");
+        assert!(
+            !room.threads.contains(5),
+            "a comment that left takes its replies with it"
+        );
+        assert!(room.threads.contains(75));
+    });
 }
 
 #[test]
@@ -188,7 +198,7 @@ fn a_thread_opened_on_an_old_reply_is_read_back_to_it() {
             chat.toggle_thread(InThread::under(2), cx);
         }
         let room = chat.room.as_mut().expect("the room is open");
-        room.threads.get_mut(&2).expect("its thread").target = 10;
+        room.threads.get_mut(2).expect("its thread").target = 10;
         chat.retry_read(Pane::Thread(2), cx);
     });
     cx.run_until_parked();

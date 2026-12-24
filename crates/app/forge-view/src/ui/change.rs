@@ -10,7 +10,7 @@ use view::{Anchor, AnchoredPositionMode, Div, FontWeight, Point, Stateful};
 
 use crate::Forge;
 use crate::select::{path_of, revision_name};
-use crate::state::{ChangeTab, verdict_label};
+use crate::state::{ChangeTab, Scope, change_key, is_narrow, verdict_label};
 use crate::ui::changes::state_chip;
 use crate::ui::components::{
     badge, button, heading, id, path_text, quiet, short_hex, waiting, window,
@@ -47,7 +47,7 @@ pub(crate) fn render(
     let Reply::Change { change, .. } = reply else {
         return div().into_any_element();
     };
-    let scope = crate::state::change_key(&forge.repo_name(), change.n);
+    let scope = Scope::Change(change_key(&forge.repo_name(), change.n));
     let mut column = div()
         .id(id("forge-change-detail"))
         .flex()
@@ -88,7 +88,7 @@ pub(crate) fn render(
                 .min_h(px(0.))
                 .child(body),
         );
-    if forge.layout.narrow {
+    if is_narrow(cx) {
         if forge.layout.dock_open {
             row = row.child(design::over(
                 id("forge-details-over"),
@@ -149,36 +149,36 @@ fn header(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder
                 .child(words::CLOSING_IS_FINAL),
         );
     }
-    match forge.merge_block() {
-        Some(crate::actions::MergeBlock::NotOpen) => {
-            column = column.child(
-                div()
-                    .id(id("forge-merge-refusal"))
-                    .text_size(design::text::SECONDARY)
-                    .text_color(theme.muted)
-                    .child(crate::actions::MergeBlock::NotOpen.sentence()),
-            );
-        }
-        Some(blocked) => {
-            let comparing = matches!(blocked, crate::actions::MergeBlock::Comparing);
-            let said = blocked.sentence();
-            let strip = div()
-                .id(id("forge-merge-refusal"))
-                .mt(design::space::SM)
-                .px(design::space::LG)
-                .py(design::space::MD)
-                .bg(theme.warning_soft)
-                .text_color(theme.warning)
-                .text_size(design::text::SECONDARY)
-                .child(said);
-            column = column.child(match comparing {
-                true => design::spinner_after(strip, said, theme),
-                false => strip,
-            });
-        }
-        None => {}
+    column
+        .children(merge_said(forge, change, theme))
+        .into_any_element()
+}
+
+fn merge_said(forge: &Forge, change: &Change, theme: &Theme) -> Option<AnyElement> {
+    let refusal = |said: String| {
+        div()
+            .id(id("forge-merge-refusal"))
+            .text_size(design::text::SECONDARY)
+            .child(said)
+    };
+    if change.state != ChangeState::Open {
+        let said = refusal(forge.merge_said()?).text_color(theme.muted);
+        return Some(said.into_any_element());
     }
-    column.into_any_element()
+    let strip = |said: String| {
+        refusal(said)
+            .mt(design::space::SM)
+            .px(design::space::LG)
+            .py(design::space::MD)
+            .bg(theme.warning_soft)
+            .text_color(theme.warning)
+    };
+    if forge.merge_standing().is_none() {
+        let said = words::COMPARING_ENDPOINTS;
+        let asking = design::spinner_after(strip(said.to_owned()), said, theme);
+        return Some(asking.into_any_element());
+    }
+    Some(strip(forge.merge_said()?).into_any_element())
 }
 
 fn closing(forge: &Forge, change: &Change) -> bool {
@@ -198,7 +198,7 @@ fn title_line(
     let open = change.state == ChangeState::Open;
     let edits = forge.may_edit_change();
     let closing = closing(forge, change);
-    let mergeable = forge.merge_block().is_none();
+    let mergeable = forge.merge_op().is_some();
     let mut top = div()
         .id(id("forge-change-head"))
         .flex()
@@ -244,14 +244,17 @@ fn title_line(
             .child(
                 button(id("forge-merge"), "Merge", ladder, theme, merge)
                     .kind(design::Kind::Primary)
-                    .enabled(mergeable && forge.may_change_repo()),
+                    .enabled(mergeable),
             );
     }
     top
 }
 
 fn tabs(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    let active = forge.change_tab_cursor.unwrap_or(forge.nav().change_tab);
+    let active = forge
+        .on_page
+        .change_tab_cursor
+        .unwrap_or(forge.nav().change_tab);
     let at = |tab| {
         ChangeTab::ALL
             .iter()
@@ -263,7 +266,7 @@ fn tabs(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         .wrap()
         .active(at(active), ChangeTab::ALL.len())
         .on_move(cx.processor(|forge, index: usize, _, cx| {
-            forge.change_tab_cursor = Some(ChangeTab::ALL[index]);
+            forge.on_page.change_tab_cursor = Some(ChangeTab::ALL[index]);
             cx.notify();
         }))
         .on_press(cx.listener(|forge, press: &design::Press, _, cx| {

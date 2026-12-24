@@ -19,8 +19,8 @@ use valset::{Motion, Runs, Valset};
 use view::methods::catalog::{CatalogPage, CoreOffer, Offered, PackPage, Packed};
 use view::methods::{
     BlobSection, ChainCatalog, ChainCore, ChainDoor, ChainHeads, ChainPack, ChainStatus, Changes,
-    Head, HostMethods, HostSession, Hosted, Method, NodeStatus, OpCatalogPut, OpCorePut, Sectioned,
-    Session, Submit, refusal,
+    Head, HostMethods, HostSession, Hosted, Method, NamedQuery, NamedSubmit, NodeStatus,
+    OpCatalogPut, OpCorePut, Sectioned, Session, Submit, Submitted, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -28,6 +28,7 @@ use view::testing::TestAppContext;
 
 use crate::{Apps, core_row};
 
+mod parts;
 mod releases;
 
 const CROSSPOND: &str = "ducktape-industries/crosspond";
@@ -220,12 +221,16 @@ struct Network {
     rows: Rows,
     node_refuses: bool,
     releases: Option<Releases>,
+    /// What its host answers otherwise than in every test.
+    otherwise: fn(&TestAppContext),
     /// Whether its programs know only the questions they answered on 20 December.
     founded_then: bool,
 }
 
 /// What a network that runs release follows, and what was sent to it.
 struct Releases {
+    /// The name release runs by here.
+    program: &'static str,
     follows: Vec<release::Follow>,
     linked: Option<Vec<u64>>,
     may_update: Option<bool>,
@@ -339,6 +344,7 @@ impl Default for Network {
             rows: Vec::new(),
             node_refuses: false,
             releases: None,
+            otherwise: |_| {},
             founded_then: false,
         }
     }
@@ -407,6 +413,11 @@ impl Chain {
     fn release(&mut self) -> &mut Releases {
         let releases = self.releases.as_mut();
         releases.expect("a network that runs release")
+    }
+
+    fn holds_release(&self, name: &str) -> bool {
+        let releases = self.releases.as_ref();
+        releases.is_some_and(|releases| releases.is_held && releases.program == name)
     }
 
     fn votes(&mut self, op: Op, rule: Rule) {
@@ -576,6 +587,13 @@ impl Releases {
                 let mut arrivals = self.arrivals.iter_mut();
                 let arrived = arrivals.find(|arrived| arrived.n == arrival);
                 arrived.expect("an arrival").state = release::State::Requesting;
+            }
+            release::Op::Withdraw { arrival } => {
+                let mut arrivals = self.arrivals.iter_mut();
+                let arrived = arrivals.find(|arrived| arrived.n == arrival);
+                let arrived = arrived.expect("an arrival");
+                assert_eq!(arrived.state, release::State::Requesting);
+                arrived.state = release::State::Withdrawn;
             }
             other => panic!("unexpected op: {other:?}"),
         }
@@ -749,13 +767,17 @@ fn programs_answer(
             }
             programs::Query::Roles => {
                 let filled = [("identity", "identity"), ("chat", CHAT)];
-                programs::Reply::Roles(filled.into_iter().chain(fills.iter().copied()).collect())
+                let filled = filled.into_iter().chain(fills.iter().copied());
+                let chain = chain.borrow();
+                let releases = chain.releases.as_ref();
+                let releases = releases.map(|releases| (release::ROLE, releases.program));
+                programs::Reply::Roles(filled.chain(releases).collect())
             }
             programs::Query::Owner(name) => programs::Reply::Owner {
                 height: HEIGHT,
                 holder: Some(match name.as_str() {
                     CROSSPOND => Holder::Account(21),
-                    release::PROGRAM if chain.borrow_mut().release().is_held => Holder::Account(21),
+                    name if chain.borrow().holds_release(name) => Holder::Account(21),
                     _ => Holder::Vote,
                 }),
             },
@@ -806,34 +828,48 @@ fn linked_to(link: u64) -> crosspond::Link {
     }
 }
 
-fn release_answers(cx: &TestAppContext, chain: Held) {
-    cx.host().handle::<Asked<Identity>>(|query| match query {
-        identity::Query::OfProgram { program } => {
-            let account = (program == release::PROGRAM).then_some(RELEASE);
-            Ok(identity::Reply::Number(account))
+fn release_answer(releases: &Releases, query: release::Query) -> Result<release::Reply, Error> {
+    Ok(match query {
+        release::Query::Latest { asker, .. } => {
+            release::Reply::Latest(one_page(releases.newest(asker)))
         }
+        release::Query::Follows { .. } => {
+            release::Reply::Follows(one_page(releases.follows.clone()))
+        }
+        release::Query::Followable { .. } => match releases.linked.clone() {
+            Some(links) => release::Reply::Followable(one_page(links)),
+            None => return Err(is_older_than_that(release::PROGRAM)),
+        },
         other => panic!("unexpected query: {other:?}"),
-    });
+    })
+}
+
+fn release_answers(cx: &TestAppContext, chain: Held) {
+    let held = chain.clone();
+    cx.host()
+        .handle::<Asked<Identity>>(move |query| match query {
+            identity::Query::OfProgram { program } => {
+                let held = held.borrow();
+                let mut releases = held.releases.iter();
+                let is_release = releases.any(|releases| releases.program == program);
+                Ok(identity::Reply::Number(is_release.then_some(RELEASE)))
+            }
+            other => panic!("unexpected query: {other:?}"),
+        });
     cx.host().handle::<Asked<Crosspond>>(|query| match query {
         crosspond::Query::Link { link } => Ok(crosspond::Reply::Link(Some(linked_to(link)))),
         other => panic!("unexpected query: {other:?}"),
     });
-    cx.host().handle::<Asked<Release>>(move |query| {
+    let held = chain.clone();
+    cx.host()
+        .handle::<Asked<Release>>(move |query| release_answer(held.borrow_mut().release(), query));
+    cx.host().handle::<NamedQuery>(move |asked| {
         let mut chain = chain.borrow_mut();
-        let release = chain.release();
-        Ok(match query {
-            release::Query::Latest { asker, .. } => {
-                release::Reply::Latest(one_page(release.newest(asker)))
-            }
-            release::Query::Follows { .. } => {
-                release::Reply::Follows(one_page(release.follows.clone()))
-            }
-            release::Query::Followable { .. } => match release.linked.clone() {
-                Some(links) => release::Reply::Followable(one_page(links)),
-                None => return Err(is_older_than_that(release::PROGRAM)),
-            },
-            other => panic!("unexpected query: {other:?}"),
-        })
+        let releases = chain.release();
+        assert_eq!(asked.target, releases.program);
+        let query = view::methods::decode(&asked.body).unwrap();
+        let answer = release_answer(releases, query)?;
+        Ok(view::methods::encode(&answer))
     });
 }
 
@@ -1047,6 +1083,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     chain.borrow_mut().releases = network.releases;
     release_answers(&cx, chain.clone());
     takes_submits(&cx, &chain, network.programs_rule, network.node_refuses);
+    (network.otherwise)(&cx);
     opened(&mut cx, network.touch);
     (cx, chain)
 }
@@ -1058,6 +1095,17 @@ fn the_old_page() -> programs::View {
     }
 }
 
+fn hears_release(chain: &Held, op: release::Op) -> Submitted {
+    let mut chain = chain.borrow_mut();
+    let goes_beside_votes = !matches!(op, release::Op::Go { .. } | release::Op::Withdraw { .. });
+    let releases = chain.release();
+    releases.takes(op);
+    let program = releases.program;
+    let taken = goes_beside_votes.then(|| receipt(program, done(), vec![]));
+    chain.steps.extend(taken);
+    view::testing::applied(Vec::new())
+}
+
 fn takes_submits(cx: &TestAppContext, chain: &Held, rule: Rule, node_refuses: bool) {
     let held = chain.clone();
     cx.host().handle::<Submit<Programs>>(move |op| {
@@ -1065,13 +1113,12 @@ fn takes_submits(cx: &TestAppContext, chain: &Held, rule: Rule, node_refuses: bo
         Ok(view::testing::applied(Vec::new()))
     });
     let told = chain.clone();
-    cx.host().handle::<Submit<Release>>(move |op| {
-        let mut told = told.borrow_mut();
-        let goes_beside_votes = !matches!(op, release::Op::Go { .. });
-        told.release().takes(op);
-        let taken = goes_beside_votes.then(|| receipt(release::PROGRAM, done(), vec![]));
-        told.steps.extend(taken);
-        Ok(view::testing::applied(Vec::new()))
+    cx.host()
+        .handle::<Submit<Release>>(move |op| Ok(hears_release(&told, op)));
+    let told = chain.clone();
+    cx.host().handle::<NamedSubmit>(move |asked| {
+        assert_eq!(asked.target, told.borrow_mut().release().program);
+        Ok(hears_release(&told, abi::decode(&asked.body).unwrap()))
     });
     let voted = chain.clone();
     cx.host().handle::<Submit<Valset>>(move |op| {
@@ -2004,7 +2051,8 @@ fn a_network_whose_programs_know_only_what_they_did_as_it_was_founded_updates_wh
     let mut cx = network(founded_on_20_december());
     reads(&cx, &["Update all · 3"]);
     press(&mut cx, "apps-update-all");
-    reads(&cx, &[FIRST_JUMP]);
+    let checked = "Checked: the new code fits what runs, once these 2 apps update together. Your validator vote updates both.";
+    reads(&cx, &[&format!("{checked} {FIRST_JUMP}")]);
     press(&mut cx, "apps-update-checked");
     let at = HEIGHT + 2 * NOTICE;
     assert_eq!(

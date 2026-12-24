@@ -112,7 +112,7 @@ impl Now {
     ) -> Stateful<Div> {
         let did = &line.did;
         let who = Principal::Account(did.who);
-        let wearer = self.accounts.faces().of(did.who, cx);
+        let wearer = self.accounts.faces().of(did.who);
         let names = self.accounts.names();
         let link = did.link.clone();
         let opens = cx.listener(move |_, _: &ClickEvent, _, cx| {

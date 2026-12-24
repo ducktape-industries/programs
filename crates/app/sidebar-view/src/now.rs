@@ -9,8 +9,8 @@ use view::motion::{Leg, Motion, Pose, Timing};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, StyleRefinement, relative};
 
-use crate::Sidebar;
 use crate::render::pressable;
+use crate::{Reader, Sidebar};
 
 const SHOWN: usize = 3;
 const SEE_ALL: &str = "See all";
@@ -39,8 +39,8 @@ impl Now {
 
 impl Sidebar {
     pub(crate) fn follow_now(&mut self, cx: &mut Context<Self>) {
-        let reader = Some((self.chain.clone(), self.account));
-        let the_same = self.chain.is_empty() | (self.now.reader == reader);
+        let reader = Some((self.reader.chain.clone(), self.reader.account));
+        let the_same = self.reader.chain.is_empty() | (self.now.reader == reader);
         if the_same {
             return;
         }
@@ -55,7 +55,10 @@ impl Sidebar {
         cx.reread(
             self,
             |view| &mut view.now.did,
-            |view, reading| newest(reading.host(), view.chain.clone(), view.account),
+            |view, reading| {
+                let Reader { chain, account, .. } = &view.reader;
+                newest(reading.host(), chain.clone(), *account)
+            },
             Self::read_now,
         );
     }
@@ -137,8 +140,8 @@ impl Sidebar {
 
     fn now_alone(&self) -> Option<String> {
         let program = subscriptions_contract::PROGRAM;
-        let has_a_screen = (self.rail.rows.iter()).any(|row| row.program == program);
-        let alone = ducklink::mint(&self.chain, program, &["now"])?;
+        let has_a_screen = (self.slot.rail.rows.iter()).any(|row| row.program == program);
+        let alone = ducklink::mint(&self.reader.chain, program, &["now"])?;
         has_a_screen.then_some(alone)
     }
 
@@ -223,22 +226,22 @@ impl Sidebar {
             .map(|moved| moved.from)
             .filter(|before| before.n != newest.n);
         let came = before.is_some();
-        let line = |did: &Did, id: String, cx: &mut Context<Self>| {
+        let line = |did: &Did, id: String| {
             in_a_row(div())
                 .id(ElementId::Name(id.into()))
                 .w_full()
                 .h(height)
-                .children(self.said_of(did, ladder, theme, cx))
+                .children(self.said_of(did, ladder, theme))
         };
         let before = before.map(|before| {
-            line(&before, format!("now-was-{}", before.n), cx)
+            line(&before, format!("now-was-{}", before.n))
                 .absolute()
                 .left_0()
                 .top(Rems(-height.0))
                 .opacity(0.)
                 .motion(design::comes_from(from(1., height).pose, ROLLS))
         });
-        let line = line(newest, format!("now-{}", newest.n), cx).when(came, |line| {
+        let line = line(newest, format!("now-{}", newest.n)).when(came, |line| {
             line.motion(design::comes_from(from(0., height).pose, ROLLS))
         });
         let rolls = div()
@@ -275,19 +278,13 @@ impl Sidebar {
             .cursor_pointer()
             .on_click(opens)
             .motion(rolls(came, each(ladder)))
-            .children(self.said_of(did, ladder, theme, cx));
+            .children(self.said_of(did, ladder, theme));
         let who = self.accounts.names().member(&Principal::Account(did.who));
         pressable(row, format!("{who}: {}", did.words))
     }
 
-    fn said_of(
-        &self,
-        did: &Did,
-        ladder: &Ladder,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> [Div; 3] {
-        let wearer = self.accounts.faces().of(did.who, cx);
+    fn said_of(&self, did: &Did, ladder: &Ladder, theme: &Theme) -> [Div; 3] {
+        let wearer = self.accounts.faces().of(did.who);
         let place = match &did.place {
             Place::Named(name) => name.clone(),
             Place::Program(program) => self.rail_label(program),
@@ -305,7 +302,7 @@ impl Sidebar {
     }
 
     fn rail_label(&self, program: &str) -> String {
-        let row = (self.rail.rows.iter()).find(|row| row.program == program);
+        let row = (self.slot.rail.rows.iter()).find(|row| row.program == program);
         let name = || program.rsplit('/').next().unwrap_or(program).to_owned();
         row.map_or_else(name, |row| row.label.clone())
     }

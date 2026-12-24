@@ -13,6 +13,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Forge;
+use crate::state::is_narrow;
 use crate::tree::{Key, Row, Slot};
 use crate::ui::components::{button, empty_state, id, path_text, quiet, waiting};
 use crate::ui::staged;
@@ -27,7 +28,7 @@ pub(crate) fn render(
     ladder: &Ladder,
 ) -> AnyElement {
     let mut columns = div().id(id("forge-code")).flex().flex_1().min_h(px(0.));
-    if !forge.layout.narrow || forge.nav().blob.is_none() {
+    if !is_narrow(cx) || forge.nav().blob.is_none() {
         columns = columns
             .child(tree(forge, cx, theme, ladder))
             .child(design::divider(
@@ -142,6 +143,7 @@ fn tree_rows(forge: &Forge, rows: Vec<Row>, cx: &mut Context<Forge>, theme: &The
     let marks = Marks {
         open,
         cursor: forge
+            .on_page
             .tree_walked
             .then(|| forge.nav().cursor.clone())
             .flatten(),
@@ -460,14 +462,13 @@ fn source(
 ) -> AnyElement {
     let lines = forge.blob_cache.lines(oid, name, bytes);
     let crate::blob::Symbols { items, names } = forge.blob_cache.symbols(oid, name, bytes);
-    let find = forge.editor.find.as_ref().map(|field| {
-        let found_lines: Rc<Vec<usize>> = Rc::new(
-            crate::editor::found(&lines.rows, &field.text())
-                .into_iter()
-                .map(|(line, _)| line)
-                .collect(),
-        );
-        crate::ui::editor::find_bar(field, found_lines, forge.editor.found_at, cx, theme, ladder)
+    let find = forge.editor().and_then(|editor| {
+        let field = editor.find.as_ref()?;
+        let found = crate::editor::found(&lines.rows, &field.text());
+        let found_lines: Vec<usize> = found.into_iter().map(|(line, _)| line).collect();
+        let found_lines = Rc::new(found_lines);
+        let bar = crate::ui::editor::find_bar;
+        Some(bar(field, found_lines, editor.found_at, cx, theme, ladder))
     });
     let code = crate::ui::editor::code(
         forge,
@@ -479,10 +480,8 @@ fn source(
         cx,
         theme,
     );
-    let outline = forge
-        .editor
-        .outline
-        .then(|| crate::ui::editor::outline(forge, &items, cx, theme));
+    let outline =
+        (forge.layout.outline).then(|| crate::ui::editor::outline(forge, &items, cx, theme));
     div()
         .id(id("forge-editor"))
         .flex_1()

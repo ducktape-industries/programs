@@ -109,8 +109,7 @@ fn delayed_processing_finishes_each_live_read_instead_of_being_cancelled_by_head
             design::grouped(last - 99),
             design::grouped(last)
         )));
-        cx.update(&nodes, |view, _, cx| view.pick_moment(Some(last), cx));
-        cx.run_until_parked();
+        point_at(&mut cx, &nodes, Some(last));
         assert!(
             texts_of(&cx, "nodes-health-detail")
                 .join(" ")

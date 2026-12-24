@@ -122,7 +122,7 @@ fn someone_signed_out_is_told_why_there_is_no_page_yet() {
 /// Seat agents at chosen feet, as assemble_village seats the live roster.
 pub(super) fn residents_at(cx: &mut TestAppContext, town: &Entity<Town>, at: &[(u64, i32, i32)]) {
     cx.update(town, |this, _, cx| {
-        this.runtime.residents = at
+        this.runtime.stay.residents = at
             .iter()
             .map(|&(account, x, y)| village_ui::Resident {
                 key: village::Key::Agent(account),

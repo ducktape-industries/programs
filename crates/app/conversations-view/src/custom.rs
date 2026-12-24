@@ -399,6 +399,7 @@ impl Conversation {
         adding.busy = true;
         adding.problem = None;
         let name = adding.name.text().trim().to_owned();
+        let sent = adding.preview.clone();
         let host = cx.host();
         let put = host.put(PutBlobs {
             blobs: vec![NewBlob {
@@ -420,15 +421,19 @@ impl Conversation {
             host.ask::<Submit<::conversations_contract::Contract>>(op)
                 .await
         };
-        cx.land(add, |chat, result, cx| {
+        cx.land(add, move |chat, result, cx| {
+            let is_this = |adding: &Adding| Arc::ptr_eq(&adding.preview, &sent);
+            let is_open = chat.adding.as_ref().is_some_and(is_this);
             match design::failure(&result) {
-                None => chat.adding = None,
-                Some(said) => {
-                    if let Some(adding) = &mut chat.adding {
+                None if is_open => chat.adding = None,
+                None => {}
+                Some(said) => match chat.adding.as_mut().filter(|_| is_open) {
+                    Some(adding) => {
                         adding.busy = false;
                         adding.problem = Some(said);
                     }
-                }
+                    None => chat.notice = said,
+                },
             }
             cx.notify();
         })

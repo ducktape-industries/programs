@@ -7,7 +7,7 @@ use view::prelude::*;
 use view::{ClickEvent, Div};
 
 use crate::diagram::{Drawing, Label, Piece, Shown, Zoom};
-use crate::{Fences, Picture};
+use crate::{Block, Fences, Picture, change};
 
 const ZOOM_STEP: f32 = 2.;
 const SHOW_SOURCE: &str = "Show source";
@@ -115,12 +115,12 @@ impl Look<'_> {
 }
 
 impl Fences {
-    pub fn draw<V: View>(
+    pub fn draw(
         &self,
         fence: Fence<'_>,
         ladder: &Ladder,
         theme: &Theme,
-        cx: &mut Context<V>,
+        cx: &mut App,
     ) -> AnyElement {
         let Some(picture) = Picture::of(fence.lang) else {
             return fence.code;
@@ -131,34 +131,26 @@ impl Fences {
             ladder,
             theme,
         };
+        let block = self.block(fence.key.place, cx);
         match picture {
-            Picture::Diagram => self.draw_diagram(fence, look, cx),
-            Picture::Screen => self.draw_screen(fence, look, cx),
+            Picture::Diagram => self.draw_diagram(fence, &block, look),
+            Picture::Screen => self.draw_screen(fence, &block, look, cx),
         }
     }
 
-    fn source_chosen(&self, place: &str) -> bool {
-        let held = self.held.borrow();
-        held.blocks
-            .get(place)
-            .is_some_and(|block| block.source_chosen)
-    }
-
-    fn draw_diagram<V: View>(
-        &self,
-        fence: Fence<'_>,
-        look: Look<'_>,
-        cx: &mut Context<V>,
-    ) -> AnyElement {
+    fn draw_diagram(&self, fence: Fence<'_>, block: &Entity<Block>, look: Look<'_>) -> AnyElement {
         let Fence {
             key, lang, text, ..
         } = fence;
         let place = key.place;
+        let (held, labels) = (block.get(), self.labels().get());
         let shown = match look.source {
-            Source::Edited => self.laid_out(place, text, look.theme),
-            Source::Read | Source::Editable => Some(self.lay_out(place, text, look.theme, cx)),
+            Source::Edited => held.diagram.stands(text, look.theme, &labels),
+            Source::Read | Source::Editable => {
+                Some(held.diagram.lay_out(text, look.theme, &labels))
+            }
         };
-        let source_chosen = self.source_chosen(place);
+        let source_chosen = held.source_chosen;
         let shows_source = source_chosen | (look.source == Source::Edited);
         let why = match &shown {
             Some(Shown::Failed(why)) => Some(look.why(place, why.clone())),
@@ -166,8 +158,8 @@ impl Fences {
         };
         let (body, zoom, drawn) = match (shown, shows_source) {
             (Some(Shown::Drawn(drawing)), false) => {
-                let zoom = self.zoom(place);
-                let scaled = self.scaled(place, &drawing, zoom, cx);
+                let zoom = held.diagram.zoom();
+                let scaled = scaled(block, place, &drawing, zoom);
                 (scaled.into_any_element(), zoom, true)
             }
             (Some(Shown::Measuring), false) => (div().into_any_element(), None, true),
@@ -175,11 +167,11 @@ impl Fences {
         };
         let zooms = zoom
             .filter(Zoom::zooms)
-            .map(|zoom| self.zoom_buttons(place, zoom, look, cx));
-        let head =
-            look.head(lang)
-                .children(zooms)
-                .child(self.switch(place, source_chosen, look, cx));
+            .map(|zoom| zoom_buttons(block, place, zoom, look));
+        let head = look
+            .head(lang)
+            .children(zooms)
+            .child(switch(block, place, source_chosen, look));
         look.framed(drawn)
             .child(head)
             .child(body)
@@ -187,20 +179,21 @@ impl Fences {
             .into_any_element()
     }
 
-    fn draw_screen<V: View>(
+    fn draw_screen(
         &self,
         fence: Fence<'_>,
+        block: &Entity<Block>,
         look: Look<'_>,
-        cx: &mut Context<V>,
+        cx: &mut App,
     ) -> AnyElement {
         let Fence {
             key, lang, text, ..
         } = fence;
         let unread = match look.source {
             Source::Edited => None,
-            Source::Read | Source::Editable => self.screens.unread(key.block, text),
+            Source::Read | Source::Editable => self.screens.unread(key.block, text, cx),
         };
-        let source_chosen = self.source_chosen(key.place);
+        let source_chosen = block.get().source_chosen;
         let shows_source = source_chosen | unread.is_some() | (look.source == Source::Edited);
         let head = look.head(match shows_source {
             true => lang,
@@ -209,7 +202,7 @@ impl Fences {
         let head = match look.source {
             Source::Read => head,
             Source::Editable | Source::Edited => {
-                head.child(self.switch(key.place, source_chosen, look, cx))
+                head.child(switch(block, key.place, source_chosen, look))
             }
         };
         if shows_source {
@@ -234,106 +227,95 @@ impl Fences {
                 .into_any_element(),
         }
     }
+}
 
-    fn switch<V: View>(
-        &self,
-        place: &str,
-        source_chosen: bool,
-        look: Look<'_>,
-        cx: &mut Context<V>,
-    ) -> impl IntoElement + use<V> {
-        let (icon, label) = match source_chosen {
-            true => (look.picture.icon(), look.picture.show()),
-            false => ("code", SHOW_SOURCE),
-        };
-        let (fences, of) = (self.clone(), place.to_owned());
-        let turned = cx.listener(move |_: &mut V, _: &ClickEvent, _, cx| {
-            fences.change(&of, cx, |block| {
-                block.source_chosen = !block.source_chosen;
-                true
-            })
+fn switch(
+    block: &Entity<Block>,
+    place: &str,
+    source_chosen: bool,
+    look: Look<'_>,
+) -> impl IntoElement + use<> {
+    let (icon, label) = match source_chosen {
+        true => (look.picture.icon(), look.picture.show()),
+        false => ("code", SHOW_SOURCE),
+    };
+    let block = block.clone();
+    let turned = move |_: &ClickEvent, _: &mut Window, app: &mut App| {
+        change(&block, app, |block| {
+            block.source_chosen = !block.source_chosen;
+            true
         });
+    };
+    design::icon_button(
+        format!("{place}-switch"),
+        design::icon(icon, look.ladder.icon_row),
+        label,
+        look.ladder,
+        look.theme,
+        turned,
+    )
+}
+
+fn zoom_buttons(block: &Entity<Block>, place: &str, zoom: Zoom, look: Look<'_>) -> Div {
+    let button = |name: &str, icon: &'static str, label: &'static str, by: f32| {
+        let block = block.clone();
+        let zoomed = move |_: &ClickEvent, _: &mut Window, app: &mut App| {
+            change(&block, app, |block| block.diagram.zoom_by(by));
+        };
         design::icon_button(
-            format!("{place}-switch"),
+            format!("{place}-{name}"),
             design::icon(icon, look.ladder.icon_row),
             label,
             look.ladder,
             look.theme,
-            turned,
+            zoomed,
         )
-    }
+    };
+    let shrink = button("shrink", "zoom-out", ZOOM_OUT, 1. / ZOOM_STEP);
+    let grow = button("grow", "zoom-in", ZOOM_IN, ZOOM_STEP);
+    div()
+        .flex()
+        .items_center()
+        .child(shrink.enabled(zoom.shrinks()))
+        .child(grow.enabled(zoom.grows()))
+}
 
-    fn zoom(&self, place: &str) -> Option<Zoom> {
-        self.held.borrow().blocks.get(place)?.diagram.zoom()
-    }
-
-    fn zoom_buttons<V: View>(
-        &self,
-        place: &str,
-        zoom: Zoom,
-        look: Look<'_>,
-        cx: &mut Context<V>,
-    ) -> Div {
-        let button = |name: &str, icon: &'static str, label: &'static str, by: f32| {
-            let (fences, of) = (self.clone(), place.to_owned());
-            let zoomed = cx.listener(move |_: &mut V, _: &ClickEvent, _, cx| {
-                fences.change(&of, cx, |block| block.diagram.zoom_by(by))
-            });
-            design::icon_button(
-                format!("{place}-{name}"),
-                design::icon(icon, look.ladder.icon_row),
-                label,
-                look.ladder,
-                look.theme,
-                zoomed,
-            )
-        };
-        let shrink = button("shrink", "zoom-out", ZOOM_OUT, 1. / ZOOM_STEP);
-        let grow = button("grow", "zoom-in", ZOOM_IN, ZOOM_STEP);
+fn scaled(
+    block: &Entity<Block>,
+    place: &str,
+    drawing: &Drawing,
+    zoom: Option<Zoom>,
+) -> impl IntoElement + use<> {
+    let (roomed, zoomed) = (block.clone(), block.clone());
+    let heard = move |bounds: &Bounds<Pixels>, _: &mut Window, app: &mut App| {
+        let room = f32::from(bounds.size.width);
+        change(&roomed, app, |block| block.diagram.heard_room(room));
+    };
+    let pinched = move |pinch: &PinchEvent, _: &mut Window, app: &mut App| {
+        change(&zoomed, app, |block| {
+            block.diagram.zoom_by(1. + pinch.delta)
+        });
+    };
+    let scaled = zoom.map(|zoom| {
+        let scale = zoom.scale;
         div()
-            .flex()
-            .items_center()
-            .child(shrink.enabled(zoom.shrinks()))
-            .child(grow.enabled(zoom.grows()))
-    }
-
-    fn scaled<V: View>(
-        &self,
-        place: &str,
-        drawing: &Drawing,
-        zoom: Option<Zoom>,
-        cx: &mut Context<V>,
-    ) -> impl IntoElement + use<V> {
-        let (fences, of) = (self.clone(), place.to_owned());
-        let heard = cx.listener(move |_: &mut V, bounds: &Bounds<Pixels>, _, cx| {
-            let room = f32::from(bounds.size.width);
-            fences.change(&of, cx, |block| block.diagram.heard_room(room))
-        });
-        let (fences, of) = (self.clone(), place.to_owned());
-        let pinched = cx.listener(move |_: &mut V, pinch: &PinchEvent, _, cx| {
-            fences.change(&of, cx, |block| block.diagram.zoom_by(1. + pinch.delta))
-        });
-        let scaled = zoom.map(|zoom| {
-            let scale = zoom.scale;
-            div()
-                .id(format!("{place}-drawing"))
-                .relative()
-                .flex_none()
-                .w(px(drawing.width * scale))
-                .h(px(drawing.height * scale))
-                .children(drawing.pieces.iter().map(|drawn| piece(drawn, scale)))
-        });
-        let room = div()
-            .id(place.to_owned())
-            .w_full()
-            .flex()
-            .overflow_x_scroll()
-            .on_pinch(pinched)
-            .children(scaled);
-        sensor(format!("{place}-room"), room)
-            .w_full()
-            .on_bounds(heard)
-    }
+            .id(format!("{place}-drawing"))
+            .relative()
+            .flex_none()
+            .w(px(drawing.width * scale))
+            .h(px(drawing.height * scale))
+            .children(drawing.pieces.iter().map(|drawn| piece(drawn, scale)))
+    });
+    let room = div()
+        .id(place.to_owned())
+        .w_full()
+        .flex()
+        .overflow_x_scroll()
+        .on_pinch(pinched)
+        .children(scaled);
+    sensor(format!("{place}-room"), room)
+        .w_full()
+        .on_bounds(heard)
 }
 
 fn piece(piece: &Piece, scale: f32) -> AnyElement {

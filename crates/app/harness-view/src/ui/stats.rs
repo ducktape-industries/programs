@@ -1,15 +1,15 @@
 //! The Stats tab: every agent's usage over a day or a week as figures, token use and cache hit rate
 //! per hour, a row per agent that opens its dashboard, in the order of the column pressed, and the
-//! conversations failing now. A number that moves while it is watched shows it once.
+//! conversations failing now, each drawn apart. A number that moves while it is watched shows once.
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use view::design::{Ladder, Moved, Series, Span, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, StyleRefinement};
 
 use super::{caption, waiting};
-use crate::stats::{Column, Failing, Reads, Stats};
-use crate::tokens::HOUR;
+use crate::stats::{Column, Failing, Order, Reads, State, Stats};
+use crate::tokens::{self, Range, cache_hit};
 use crate::ui::tokens::{range_choice, short};
 use crate::words::{failing_words, place_label};
 use crate::{Agents, Screen};
@@ -25,14 +25,6 @@ fn percent(part: u64, whole: u64) -> String {
         0 => "–".to_owned(),
         whole => format!("{:.1}%", part as f64 * 100. / whole as f64),
     }
-}
-
-fn cache_hit(usage: &harness_contract::Usage) -> (u64, u64) {
-    let read_from_cache = usage.cache_read;
-    (
-        read_from_cache,
-        usage.input + read_from_cache + usage.cache_write,
-    )
 }
 
 fn per_turn(stat: &UsageStat) -> String {
@@ -56,8 +48,9 @@ fn summed(agents: &[AgentUsageStat]) -> UsageStat {
     total
 }
 
-fn head(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> Div {
+fn head(range: Range, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     div()
+        .id(HEAD)
         .flex()
         .flex_wrap()
         .items_center()
@@ -66,10 +59,10 @@ fn head(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         .when(!ladder.touch, |head| {
             head.child(design::heading("stats-title", "Stats", 1, theme))
         })
-        .child(range_choice(view, ladder, theme, cx))
+        .child(range_choice(range, ladder, theme, cx))
 }
 
-fn figures(stats: &Stats, view: &Agents, theme: &Theme, ladder: &Ladder) -> Div {
+fn figures(stats: &Stats, theme: &Theme, ladder: &Ladder) -> Div {
     let total = summed(&stats.agents);
     let (hit, read) = cache_hit(&total.usage);
     let failing = stats.failing.len();
@@ -78,7 +71,7 @@ fn figures(stats: &Stats, view: &Agents, theme: &Theme, ladder: &Ladder) -> Div 
             "tokens",
             "Tokens",
             design::grouped(total.tokens()),
-            format!("in {}", view.tokens.range.label()),
+            format!("in {}", Range::of(stats.span()).label()),
         ),
         (
             "cache",
@@ -121,46 +114,39 @@ fn figures(stats: &Stats, view: &Agents, theme: &Theme, ladder: &Ladder) -> Div 
 
 const HIT_RATE: &str = "stats-cache-chart";
 
-fn hit_rate(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let state = &view.tokens;
-    let hours = state.data.ready().filter(|hours| {
-        let length = hours.to.saturating_sub(hours.from);
-        hours.agent == state.agent && length == state.range.hours() * HOUR
-    });
+fn hit_rate(
+    view: &Agents,
+    state: &tokens::State,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     let title = match state.agent {
         Some(agent) => format!("Cache hit rate per hour · {}", view.agent_name(agent)),
         None => "Cache hit rate per hour".to_owned(),
     };
-    let Some(hours) = hours else {
+    let Some((hours, split)) = state.shown() else {
         let reads = "Reading the cache hit rate";
         return design::chart_to_come(HIT_RATE, title, reads, ladder, theme).into_any_element();
     };
-    let mut by_hour: BTreeMap<u64, (u64, u64)> = BTreeMap::new();
-    for row in &hours.rows {
-        let (hit, read) = cache_hit(&row.usage);
-        let summed = by_hour.entry(row.hour).or_default();
-        summed.0 += hit;
-        summed.1 += read;
-    }
     let share = |(hit, read): (u64, u64)| hit as f64 / read.max(1) as f64;
+    let by_hour = split.hits.iter();
     let points: Vec<(u64, f64)> = by_hour
-        .iter()
-        .filter(|(_, (_, read))| *read > 0)
         .map(|(hour, summed)| (*hour, share(*summed)))
         .collect();
     if points.is_empty() {
         return design::quiet("No input tokens reported in this range.", theme).into_any_element();
     }
-    let (hit, read) = by_hour
-        .values()
-        .fold((0, 0), |(hit, read), each| (hit + each.0, read + each.1));
+    let (hit, read) = split.hits.iter().fold((0, 0), |(hit, read), (_, each)| {
+        (hit + each.0, read + each.1)
+    });
     let when = |hour: u64| match state.range.hours() > 24 {
         true => format!("{} {}", design::day(hour), design::clock(hour)),
         false => design::clock(hour),
     };
-    let picked = view
-        .stats
-        .picked
+    let picked = state
+        .hits
+        .hour
         .and_then(|hour| points.iter().find(|(at, _)| *at == hour).copied());
     let words = |(hour, share): &(u64, f64)| format!("{:.1}% at {}", share * 100., when(*hour));
     let aside = match picked {
@@ -178,7 +164,7 @@ fn hit_rate(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Lad
     let span = Span {
         from: hours.from,
         to: hours.to,
-        picked: view.stats.picked,
+        picked: state.hits.hour,
     };
     let grid = [(0., "0%"), (0.5, "50%"), (1., "100%")]
         .map(|(value, label)| (value, SharedString::from(label)));
@@ -186,15 +172,15 @@ fn hit_rate(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Lad
         .reading(percent(hit, read), aside)
         .tip(picked.as_ref().map(words).unwrap_or_default())
         .grid(grid)
-        .plotted(view.stats.plotted)
+        .plotted(state.hits.plotted)
         .on_bounds(
             cx.listener(|view: &mut Agents, bounds: &Bounds<Pixels>, _, cx| {
-                view.stats_plotted(*bounds, cx)
+                view.tokens_plotted(|tokens| &mut tokens.hits, *bounds, cx)
             }),
         )
         .on_pick(
             cx.listener(|view: &mut Agents, picked: &Option<u64>, _, cx| {
-                view.stats_picked(*picked, cx)
+                view.tokens_pointed(|tokens| &mut tokens.hits, *picked, cx)
             }),
         )
         .into_any_element()
@@ -226,20 +212,19 @@ impl Column {
     }
 
     fn reads(self, stat: &UsageStat) -> Reads {
-        let counted = |count: u64| (design::grouped(count), count as f64);
-        let shared = |part: u64, whole: u64| part as f64 / whole.max(1) as f64;
-        let (words, value) = match self {
-            Column::Agent => (String::new(), 0.),
-            Column::Tokens => (short(stat.tokens()), stat.tokens() as f64),
+        let words = match self {
+            Column::Agent => String::new(),
+            Column::Tokens => short(stat.tokens()),
             Column::HitRate => {
                 let (hit, read) = cache_hit(&stat.usage);
-                (percent(hit, read), shared(hit, read))
+                percent(hit, read)
             }
-            Column::Turns => counted(stat.responses),
-            Column::PerTurn => (per_turn(stat), shared(stat.tokens(), stat.responses)),
-            Column::Failures => counted(stat.model_failures),
-            Column::Compactions => counted(stat.summaries),
+            Column::Turns => design::grouped(stat.responses),
+            Column::PerTurn => per_turn(stat),
+            Column::Failures => design::grouped(stat.model_failures),
+            Column::Compactions => design::grouped(stat.summaries),
         };
+        let value = self.value(stat);
         Reads { words, value }
     }
 }
@@ -258,30 +243,12 @@ fn numbers(ladder: &Ladder) -> &'static [Column] {
     }
 }
 
-fn ordered<'a>(stats: &'a Stats, view: &Agents) -> Vec<&'a AgentUsageStat> {
-    let mut agents: Vec<&AgentUsageStat> = stats.agents.iter().collect();
-    match view.stats.order.by {
-        Column::Agent => {
-            agents.sort_by_cached_key(|row| view.agent_name(row.agent).to_lowercase());
-        }
-        by => {
-            let value = |row: &AgentUsageStat| by.reads(&row.stat).value;
-            agents.sort_by(|one, other| value(other).total_cmp(&value(one)));
-        }
-    }
-    if view.stats.order.reversed {
-        agents.reverse();
-    }
-    agents
-}
-
 fn table_head(
     column: Column,
-    view: &Agents,
+    order: Order,
     cx: &mut Context<Agents>,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let order = view.stats.order;
     let is_picked = order.by == column;
     let glyph = match order.reversed {
         false => "arrow-down",
@@ -441,6 +408,7 @@ fn agent_row(row: &AgentUsageStat, table: &Table, cx: &mut Context<Agents>) -> S
 }
 
 fn by_agent(
+    state: &State,
     stats: &Stats,
     view: &Agents,
     cx: &mut Context<Agents>,
@@ -464,14 +432,14 @@ fn by_agent(
     let table = Table {
         span,
         total: stats.agents.iter().map(|row| row.stat.tokens()).sum(),
-        moves: view.stats.moves.of(shown, cx),
+        moves: state.moves.of(shown, cx),
         view,
         theme,
         ladder,
     };
     let columns = [Column::Agent].iter().chain(numbers(ladder));
     let heads: Vec<_> = columns
-        .map(|column| table_head(*column, view, cx, theme))
+        .map(|column| table_head(*column, state.order, cx, theme))
         .collect();
     let header = div()
         .flex()
@@ -482,8 +450,8 @@ fn by_agent(
         .text_color(theme.muted)
         .children(heads)
         .child(div().flex_none().invisible().child("›"));
-    let rows: Vec<_> = ordered(stats, view)
-        .into_iter()
+    let rows: Vec<_> = state
+        .arranged()
         .map(|row| agent_row(row, &table, cx))
         .collect();
     section.child(header).children(rows)
@@ -573,36 +541,49 @@ fn failing_now(
     )
 }
 
-pub(crate) fn body(
-    view: &Agents,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let shown = div()
-        .id("stats")
-        .flex()
-        .flex_col()
-        .gap(space::XL)
-        .child(head(view, cx, theme, ladder));
-    if let Some(waiting) = waiting("stats", &view.stats.data, cx, theme, ladder) {
-        return shown.child(waiting).into_any_element();
-    }
-    let Some(stats) = view.stats.data.ready() else {
-        return shown.into_any_element();
-    };
-    let filling = (!stats.complete).then(|| {
-        caption(
-            "Harness is still adding the usage recorded before its stats began, so older hours count short.",
-            theme,
-        )
+const STATS: &str = "stats";
+const HEAD: &str = "stats-head";
+const FIGURES: &str = "stats-figures";
+const HITS: &str = "stats-hits";
+const AGENTS: &str = "stats-agents";
+const FAILING: &str = "stats-failing-now";
+
+pub(crate) fn body(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let (theme, ladder) = (*theme, *ladder);
+    let stats = cx.part(STATS, move |view, _, cx| {
+        let state = view.stats();
+        let head = cx.part(HEAD, move |view, _, cx| {
+            head(view.tokens().range, cx, &theme, &ladder)
+        });
+        let shown = div()
+            .id(STATS)
+            .flex()
+            .flex_col()
+            .gap(space::XL)
+            .child(head);
+        if let Some(waiting) = waiting("stats", &state.data, cx, &theme, &ladder) {
+            return shown.child(waiting);
+        }
+        let Some(stats) = state.data.ready() else {
+            return shown;
+        };
+        let filling = (!stats.complete).then(|| {
+            caption(
+                "Harness is still adding the usage recorded before its stats began, so older hours count short.",
+                &theme,
+            )
+        });
+        let hits = cx.part(HITS, move |view, _, cx| {
+            let hit_rate = hit_rate(view, &view.tokens(), cx, &theme, &ladder);
+            div().id(HITS).flex().flex_col().child(hit_rate)
+        });
+        shown
+            .children(filling)
+            .child(div().id(FIGURES).child(figures(stats, &theme, &ladder)))
+            .child(super::tokens::render(cx, &theme, &ladder))
+            .child(hits)
+            .child(div().id(AGENTS).child(by_agent(&state, stats, view, cx, &theme, &ladder)))
+            .child(div().id(FAILING).child(failing_now(stats, view, cx, &theme, &ladder)))
     });
-    shown
-        .children(filling)
-        .child(figures(stats, view, theme, ladder))
-        .child(super::tokens::render(view, cx, theme, ladder))
-        .child(hit_rate(view, cx, theme, ladder))
-        .child(by_agent(stats, view, cx, theme, ladder))
-        .child(failing_now(stats, view, cx, theme, ladder))
-        .into_any_element()
+    stats.into_any_element()
 }

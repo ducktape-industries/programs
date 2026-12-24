@@ -9,7 +9,7 @@ use crate::rules::{
     self, OWNERS, adopted_now, create, edit, id_now, party_now, relink, retire, scope_now,
     set_default, switch, transfer, writers_now,
 };
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Op, PROGRAM, Party, Query, Reply};
 
 pub struct Ownership;
 
@@ -47,6 +47,18 @@ impl Program for Ownership {
                 name,
                 write,
             } => edit(ctx, policy, name, writers_now(ctx, write)?),
+            Op::Amend {
+                policy,
+                name,
+                add,
+                remove,
+            } => {
+                let now = |parties: Vec<Party>| -> Result<Vec<Party>, Error> {
+                    let now = parties.into_iter().map(|party| party_now(ctx, party));
+                    now.collect()
+                };
+                rules::amend(ctx, policy, name, now(add)?, now(remove)?)
+            }
             Op::Retire { policy } => retire(ctx, policy),
             Op::Switch { from, to } => switch(ctx, from, to),
             Op::Relink {

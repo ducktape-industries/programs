@@ -7,6 +7,8 @@
 //! data once per frame.
 
 use crate::interactivity::{EventListener, Interactivity};
+use crate::measured::Read;
+use crate::memo::Why;
 use crate::{App, Window, slots, wire};
 use gpui::{
     ElementId, ListHorizontalSizingBehavior, ListSizingBehavior, Overflow, ScrollStrategy,
@@ -122,7 +124,6 @@ pub struct Lowering<'a> {
     row: Option<usize>,
     lists: Vec<(crate::ListState, Vec<wire::ElementIdWire>)>,
     lowered: usize,
-    opaque: Vec<bool>,
     entities: Vec<u64>,
     within: Vec<Vec<crate::memo::Key>>,
     tooltip: bool,
@@ -148,7 +149,6 @@ impl<'a> Lowering<'a> {
             row: None,
             lists: Vec::new(),
             lowered: 0,
-            opaque: Vec::new(),
             entities: Vec::new(),
             within: Vec::new(),
             tooltip: false,
@@ -165,7 +165,6 @@ impl<'a> Lowering<'a> {
             row: None,
             lists: Vec::new(),
             lowered: 0,
-            opaque: Vec::new(),
             entities: Vec::new(),
             within: Vec::new(),
             tooltip: true,
@@ -175,10 +174,6 @@ impl<'a> Lowering<'a> {
 
     pub(crate) fn lowered(&self) -> usize {
         self.lowered
-    }
-
-    pub(crate) fn opaque(&mut self) {
-        self.opaque.iter_mut().for_each(|opaque| *opaque = true);
     }
 
     pub(crate) fn entity(
@@ -239,6 +234,7 @@ impl<'a> Lowering<'a> {
             id,
             deps,
             same,
+            by_deps,
             build,
         } = memo;
         if self.tooltip {
@@ -254,18 +250,36 @@ impl<'a> Lowering<'a> {
             let mut memos = self.app.inner.memos.borrow_mut();
             (memos.entries.remove(&key), memos.frame)
         };
-        let kept = kept.filter(|kept| same(&*kept.deps, &*deps));
-        if let Some(kept) = &kept {
+        let stands = kept.ok_or(Why::New).and_then(|kept| {
+            if !same(&*kept.deps, &*deps) {
+                return Err(Why::Deps);
+            }
+            let app = &self.app.inner;
+            let mut reads = (kept.reads.iter())
+                .filter(|read| !matches!(read, Read::State { id, .. } if by_deps.contains(id)));
+            match reads.find_map(|read| read.moved_in(app)) {
+                Some(why) => Err(why),
+                None => Ok(kept),
+            }
+        });
+        if let Ok(kept) = &stands {
             debug_assert!(
                 kept.seen != frame,
                 "two memos at {key:?}: give each its own id"
             );
         }
-        let checks = self.app.inner.memo_checks.get();
-        let kept = kept.filter(|kept| checks || slots::replay(self.slots(), &kept.journal));
-        let Some(entry) = kept else {
-            self.app.inner.memos.borrow_mut().anew.push(key.id.clone());
-            return self.lower_anew(key, deps, build, frame);
+        let checks = self.app.inner.drawing.checks();
+        let stands = stands.and_then(|kept| {
+            let is_routed = checks || slots::replay(self.slots(), &kept.journal);
+            is_routed.then_some(kept).ok_or(Why::Routes)
+        });
+        let entry = match stands {
+            Ok(entry) => entry,
+            Err(why) => {
+                let anew = (key.id.clone(), why);
+                self.app.inner.memos.borrow_mut().anew.push(anew);
+                return self.lower_anew(key, deps, build, frame);
+            }
         };
         let mut path = key.path.clone();
         path.extend(wire::identity::segment(
@@ -293,11 +307,7 @@ impl<'a> Lowering<'a> {
                 }
                 self.app.inner.measured.again(&entry.reads);
                 let mut memos = self.app.inner.memos.borrow_mut();
-                for inner in &entry.within {
-                    if let Some(kept) = memos.entries.get_mut(inner) {
-                        kept.seen = frame;
-                    }
-                }
+                memos.keeps(&key, &entry.within);
                 let entry = crate::memo::Entry {
                     seen: frame,
                     ..entry
@@ -320,15 +330,17 @@ impl<'a> Lowering<'a> {
         frame: u64,
     ) -> wire::Node {
         let dense_from = self.app.inner.dense.borrow().len();
-        self.opaque.push(false);
         self.within.push(Vec::new());
         slots::begin_journal(self.slots());
         self.app.inner.measured.open();
+        let render = self.app.renders();
+        let kept_from = (self.app.inner.memos.borrow_mut()).lowers(key.clone(), render);
+        let around = self.app.inner.kept_from.replace(kept_from);
         let element = build(self.window, self.app);
         let mut node = self.lower_element(element);
+        self.app.inner.kept_from.set(around);
         let journal = slots::end_journal(self.slots());
         let reads = self.app.inner.measured.close();
-        let opaque = self.opaque.pop().expect("its own mark");
         let within = self.within.pop().expect("its own memos");
         if let Some(open) = self.within.last_mut() {
             open.push(key.clone());
@@ -339,20 +351,18 @@ impl<'a> Lowering<'a> {
             "memo {} lowers to a node with no id: give the element it builds one",
             key.id
         );
-        if !opaque {
-            let dense = self.app.inner.dense.borrow()[dense_from..].to_vec();
-            let shell = crate::memo::shell(&mut node);
-            let entry = crate::memo::Entry {
-                deps,
-                shell,
-                journal,
-                dense,
-                seen: frame,
-                within,
-                reads,
-            };
-            self.app.inner.memos.borrow_mut().entries.insert(key, entry);
-        }
+        let dense = self.app.inner.dense.borrow()[dense_from..].to_vec();
+        let shell = crate::memo::shell(&mut node);
+        let entry = crate::memo::Entry {
+            deps,
+            shell,
+            journal,
+            dense,
+            seen: frame,
+            within,
+            reads,
+        };
+        self.app.inner.memos.borrow_mut().entries.insert(key, entry);
         node
     }
 
@@ -417,7 +427,6 @@ impl<'a> Lowering<'a> {
     }
 
     pub(crate) fn draws_list(&mut self, state: &crate::ListState) {
-        self.opaque();
         if let Some((_, first)) = self.lists.iter().find(|(drawn, _)| drawn.is(state)) {
             panic!(
                 "one ListState drawn by two lists: {first:?} and {:?}; each list takes a state \
@@ -426,6 +435,15 @@ impl<'a> Lowering<'a> {
             );
         }
         self.lists.push((state.clone(), self.authored_path.clone()));
+        self.shows(state.stands_as_drawn());
+    }
+
+    pub(crate) fn shows(&self, stand: impl Fn(&crate::context::AppState) -> bool + 'static) {
+        self.app.inner.measured.shows(stand);
+    }
+
+    pub(crate) fn drawn_by(&self) -> Option<u64> {
+        self.entities.last().copied()
     }
 
     pub(crate) fn current_path(&self) -> &[wire::ElementIdWire] {
@@ -793,12 +811,15 @@ impl Element for Input {
         let field = this.field.state().clone();
         crate::text::lowered_generation(field.generation);
         let (bound, heard, quiet) = (this.field, this.on_change, this.quiet);
+        let drawn_by = lowering.drawn_by();
         let on_change = Some(lowering.route(
             slots::Kind::Change,
             move |change: &wire::TextChange, window: &mut Window, app: &mut App| {
                 bound.apply(change);
-                if !quiet {
-                    app.notify();
+                match drawn_by {
+                    Some(entity) if !quiet => app.notified(entity),
+                    None if !quiet => app.notify(),
+                    Some(_) | None => {}
                 }
                 if let Some(heard) = &heard {
                     heard(change, window, app);

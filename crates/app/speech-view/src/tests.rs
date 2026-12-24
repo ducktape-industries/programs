@@ -5,14 +5,20 @@ use std::rc::Rc;
 
 use chat::{PageResponse, Principal};
 use conversations::{Block, MsgRow, Span};
-use speech::{Session as Row, Standing};
+use huddle_contract::words::Fragment;
+use speech::{Ring, RingAnswer, Session as Row, Standing};
+use view::WeakEntity;
 use view::methods::{
-    AudioDevices, ChainHeads, Head, LiveSendObject, OpFarewell, Session, Submitted, VoiceItem,
+    AudioDevice, AudioDevices, AudioKind, ChainHeads, ChainTx, Head, HostRandom, LiveSendObject,
+    Located, MicrophoneDevices, NamedChanges, OpAllow, OpFarewell, Outcome, Receipt, Session,
+    Submitted, Tx, VoiceAcceptAnswer, VoiceConnect, VoiceFarewellEvent, VoiceItem, VoiceJoinRoom,
+    VoiceOutputRoute, VoiceSealOffer, VoiceSealed, VoiceSendEvent,
 };
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 
 use super::*;
+use crate::call::{CHANNEL, HUDDLE, NEVER_OPENED};
 
 mod screens;
 
@@ -324,16 +330,27 @@ fn rigged_view() -> (TestAppContext, Entity<Voice>) {
     (cx, voice)
 }
 
-fn live(cx: &mut TestAppContext) {
+fn offered(cx: &mut TestAppContext) {
     cx.simulate_click("talk");
     cx.run_until_parked();
-    let call = cx.host().stream::<VoiceConnect>();
-    call.send(VoiceItem::Offer {
+    cx.host().stream::<VoiceConnect>().send(VoiceItem::Offer {
         sdp: "v=0 offer".into(),
     });
     cx.run_until_parked();
-    call.send(VoiceItem::Connected);
+}
+
+fn live(cx: &mut TestAppContext) {
+    offered(cx);
+    cx.host()
+        .stream::<VoiceConnect>()
+        .send(VoiceItem::Connected);
     cx.run_until_parked();
+}
+
+fn the_call(cx: &mut TestAppContext, voice: &Entity<Voice>) -> WeakEntity<Call> {
+    cx.update(voice, |voice, _, _| {
+        voice.talking.as_ref().expect("a call was made").downgrade()
+    })
 }
 
 fn working(tool: Option<&str>) -> harness::Reply {
@@ -568,35 +585,67 @@ fn the_host_holds_the_close_from_before_the_session_opens_until_it_is_closed() {
     );
 }
 
-fn no_session_yet(cx: &TestAppContext) {
-    cx.host()
-        .handle::<Asked<SpeechProgram>>(|query| match query {
-            speech::Query::Session { .. } => Ok(speech::Reply::Session(None)),
-            query => Ok(open_row(query)),
-        });
+fn at(height: u64) -> Head {
+    Head {
+        height,
+        ..Head::default()
+    }
 }
 
-#[test]
-fn an_open_that_never_landed_ends_the_call_once_no_block_can_hold_it() {
+/// A call whose `Open` the host answers in doubt, a block up to 9 able to hold it still.
+fn opening_in_doubt() -> TestAppContext {
     let mut cx = rigged();
-    no_session_yet(&cx);
+    let _ = cx.host().stream::<ChainHeads>();
+    let _ = cx.host().stream::<NamedChanges>();
+    cx.host().handle::<ChainTx>(|_| Ok(None));
     cx.host().handle::<Submit<SpeechProgram>>(|_| {
         Ok(Submitted::InDoubt {
             frame: [0; 32],
             until: 9,
         })
     });
-    cx.simulate_click("talk");
-    cx.run_until_parked();
-    cx.host().stream::<VoiceConnect>().send(VoiceItem::Offer {
-        sdp: "v=0 offer".into(),
-    });
-    cx.run_until_parked();
+    offered(&mut cx);
+    cx
+}
+
+#[test]
+fn an_open_in_doubt_ends_or_goes_on_as_the_block_that_carried_it_says() {
+    let applied = Outcome::Applied { output: Vec::new() };
+    let refused = Outcome::Rejected(Error::new("wrong_state", "the budget is spent"));
+    for (outcome, refusal) in [(applied, None), (refused, Some("the budget is spent"))] {
+        let mut cx = opening_in_doubt();
+        assert!(cx.host().requests::<VoiceAcceptAnswer>().is_empty());
+        cx.host().handle::<ChainTx>(move |_| {
+            let receipt = Receipt {
+                program: speech::PROGRAM.into(),
+                outcome: outcome.clone(),
+                events: Vec::new(),
+                nested: Vec::new(),
+            };
+            let tx = Tx {
+                receipt: Some(receipt),
+                ..Tx::default()
+            };
+            Ok(Some(Located {
+                tx,
+                ..Located::default()
+            }))
+        });
+        cx.host().stream::<ChainHeads>().send(at(10));
+        cx.run_until_parked();
+        let accepted = cx.host().requests::<VoiceAcceptAnswer>().len();
+        assert_eq!(accepted, usize::from(refusal.is_none()));
+        assert_eq!(cx.has_text("Call ended"), refusal.is_some());
+        if let Some(refusal) = refusal {
+            assert!(shows(&cx, refusal), "{:?}", cx.texts());
+        }
+    }
+}
+
+#[test]
+fn an_open_that_never_landed_ends_the_call_once_no_block_can_hold_it() {
+    let mut cx = opening_in_doubt();
     let heads = cx.host().stream::<ChainHeads>();
-    let at = |height| Head {
-        height,
-        ..Head::default()
-    };
     heads.send(at(9));
     cx.run_until_parked();
     assert!(!cx.has_text("Call ended"), "{:?}", cx.texts());
@@ -1041,7 +1090,7 @@ fn a_call_ended_before_its_thread_landed_still_posts_there_after_the_next_call_s
 }
 
 #[test]
-fn a_call_hung_up_before_it_connects_owes_its_thread_nothing() {
+fn a_call_hung_up_before_it_connects_owes_its_thread_nothing_and_is_let_go() {
     let (mut cx, voice) = rigged_view();
     cx.simulate_click("talk");
     cx.run_until_parked();
@@ -1052,14 +1101,15 @@ fn a_call_hung_up_before_it_connects_owes_its_thread_nothing() {
     cx.simulate_click("hang-up");
     cx.run_until_parked();
     assert!(cx.has_text("You hung up"), "{:?}", cx.texts());
+    let first = the_call(&mut cx, &voice);
     cx.simulate_click("talk");
     cx.run_until_parked();
-    let left = cx.update(&voice, |voice, _, _| voice.left.len());
-    assert_eq!(left, 0);
+    assert!(first.upgrade().is_none());
+    assert!(posts(&cx).is_empty());
 }
 
 #[test]
-fn a_thread_root_that_never_lands_retires_what_its_call_still_owed() {
+fn a_call_is_kept_until_its_thread_has_landed_or_never_will() {
     let (mut cx, voice) = rigged_view();
     cx.host().never::<Submit<conversations::Conversations>>();
     live(&mut cx);
@@ -1069,10 +1119,10 @@ fn a_thread_root_that_never_lands_retires_what_its_call_still_owed() {
         reason: "the other side hung up".into(),
     });
     cx.run_until_parked();
+    let first = the_call(&mut cx, &voice);
     cx.simulate_click("talk");
     cx.run_until_parked();
-    let owed = cx.update(&voice, |voice, _, _| voice.left.len());
-    assert_eq!(owed, 1);
+    assert!(first.upgrade().is_some());
     cx.host()
         .handle::<Asked<conversations::Conversations>>(|query| match query {
             conversations::Query::MessageById { .. } => Ok(conversations::Reply::Message(None)),
@@ -1083,13 +1133,34 @@ fn a_thread_root_that_never_lands_retires_what_its_call_still_owed() {
     cx.host()
         .answer_held::<Submit<conversations::Conversations>>();
     cx.run_until_parked();
-    let left = cx.update(&voice, |voice, _, _| voice.left.len());
-    assert_eq!(left, 0);
+    assert!(first.upgrade().is_none());
     let threaded: Vec<_> = posts(&cx)
         .into_iter()
         .filter(|(_, thread)| thread.is_some())
         .collect();
     assert!(threaded.is_empty(), "{threaded:?}");
+}
+
+#[test]
+fn a_call_whose_thread_is_refused_once_the_next_began_says_so_on_the_next() {
+    let mut cx = rigged();
+    cx.host().never::<Submit<conversations::Conversations>>();
+    live(&mut cx);
+    cx.host().stream::<VoiceConnect>().send(VoiceItem::Closed {
+        reason: "the other side hung up".into(),
+    });
+    cx.run_until_parked();
+    offered(&mut cx);
+    let said = "the last call's asks may not have reached the agent";
+    assert!(!shows(&cx, said), "{:?}", cx.texts());
+    cx.host().refuse::<Submit<conversations::Conversations>>(
+        "needs_gesture",
+        "this op asks the person and needs a press or key",
+    );
+    cx.host()
+        .answer_held::<Submit<conversations::Conversations>>();
+    cx.run_until_parked();
+    assert!(shows(&cx, said), "{:?}", cx.texts());
 }
 
 #[test]
@@ -1402,7 +1473,7 @@ fn a_huddle_call_joins_the_lent_room_tells_who_speaks_and_asks_in_the_huddles_th
     cx.simulate_click("room-dm-17-18");
     cx.run_until_parked();
     let picked = cx.update(&voice, |voice, _, _| {
-        (voice.with, voice.room.clone(), voice.barred.clone())
+        (voice.with, voice.room.clone(), voice.barred_words())
     });
     assert_eq!(picked, (Some(AGENT), Some("team".to_owned()), None));
     cx.simulate_click("talk");
@@ -1526,14 +1597,10 @@ fn a_post_that_lands_between_two_reads_is_no_problem_and_one_that_failed_is() {
         *draft.borrow_mut() = None;
         standing.moved();
         cx.run_until_parked();
-        let problems = cx.update(&voice, |voice, _, _| {
-            voice
-                .talk
-                .rows
-                .iter()
-                .filter(|row| matches!(row.step, crate::talk::Step::Problem { .. }))
-                .count()
-        });
+        let call = the_call(&mut cx, &voice).upgrade().expect("it goes on");
+        let problem_row =
+            |row: &&crate::talk::Row| matches!(row.step, crate::talk::Step::Problem { .. });
+        let problems = call.read(|call| call.talk.rows.iter().filter(problem_row).count());
         assert_eq!(problems, usize::from(problem), "failed: {failed}");
     }
 }
@@ -1557,6 +1624,140 @@ fn a_huddle_in_a_room_that_hasnt_seated_the_agent_offers_no_talk() {
     let barred = barred.expect("the agent can't post there");
     assert!(barred.starts_with("chief can't answer here"), "{barred}");
     assert!(shows(&cx, "chief can't answer here"));
+}
+
+#[test]
+fn a_route_opened_mid_call_takes_none_of_the_calls_posts_replies_or_its_end() {
+    let mut cx = rigged();
+    let later = Error::new("later", "not yet");
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(move |query| match query {
+            conversations::Query::RepliesBetween { .. } => Err(later.clone()),
+            query => Ok(chat_reply(query)),
+        });
+    live(&mut cx);
+    cx.host().stream::<HostRoute>().send("dm-18-21".into());
+    cx.run_until_parked();
+    let call = cx.host().stream::<VoiceConnect>();
+    call.send(VoiceItem::Event(delegated("c1", "What shipped?")));
+    cx.run_until_parked();
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(|query| Ok(chat_reply(query)));
+    cx.host().stand::<conversations::Conversations>().moved();
+    cx.run_until_parked();
+    assert_eq!(spoken(&cx).len(), 1, "the agent called is heard still");
+    assert!(cx.has_text("Voice · with chief"), "{:?}", cx.texts());
+    call.send(VoiceItem::Closed {
+        reason: "the other side hung up".into(),
+    });
+    cx.run_until_parked();
+    let posted = cx.host().requests::<Submit<conversations::Conversations>>();
+    assert_eq!(posted.len(), 3, "its header, the ask and its end");
+    for op in posted {
+        let conversations::Op::PostText { at, text, .. } = op else {
+            panic!("a call posts text alone: {op:?}");
+        };
+        assert_eq!(at.resource, chat::room(ROOM));
+        assert!(text.starts_with("<@17> "), "{text}");
+    }
+    assert!(cx.has_text("Voice · with tech"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Call ended"), "{:?}", cx.texts());
+}
+
+fn answers_sent(cx: &TestAppContext) -> Vec<Option<String>> {
+    let ops = cx.host().requests::<Submit<SpeechProgram>>();
+    let answers = ops.into_iter().filter_map(|op| match op {
+        speech::Op::Open { answers, .. } => Some(answers),
+        _ => None,
+    });
+    answers.collect()
+}
+
+#[test]
+fn a_call_answers_the_ring_of_its_route_only_while_it_rings() {
+    let mut cx = rigged();
+    let answer = Rc::new(RefCell::new(None));
+    let answered = answer.clone();
+    cx.host()
+        .handle::<Asked<SpeechProgram>>(move |query| match query {
+            speech::Query::Ring { id } if id == "back-1" => Ok(speech::Reply::Ring(Some(Ring {
+                by: AGENT,
+                to: ME,
+                room: ROOM.into(),
+                reason: "The release is out.".into(),
+                at: 1,
+                answer: answered.borrow().clone(),
+            }))),
+            query => Ok(open_row(query)),
+        });
+    cx.host()
+        .stream::<HostRoute>()
+        .send("dm-17-18/back-1".into());
+    cx.run_until_parked();
+    live(&mut cx);
+    *answer.borrow_mut() = Some(RingAnswer::Session("18.abcd".into()));
+    cx.host().stream::<VoiceConnect>().send(VoiceItem::Closed {
+        reason: "hung up".into(),
+    });
+    cx.run_until_parked();
+    offered(&mut cx);
+    assert_eq!(answers_sent(&cx), [Some("back-1".to_owned()), None]);
+}
+
+#[test]
+fn who_may_answer_in_one_huddle_is_not_said_of_the_next() {
+    let (mut cx, voice) = rigged_view();
+    let rooms = |query| match query {
+        chat::Query::Channel { channel_id } if channel_id == "open" => {
+            let chat::Reply::Channel(Some(mut info)) =
+                huddle_room(chat::Query::Channel { channel_id })
+            else {
+                panic!("the room is there");
+            };
+            info.channel.post_policy = chat::PostPolicy::Open;
+            Ok(chat::Reply::Channel(Some(info)))
+        }
+        chat::Query::Seated { .. } => Ok(chat::Reply::Seated(Vec::new())),
+        query => Ok(huddle_room(query)),
+    };
+    cx.host().handle::<Asked<chat::Chat>>(rooms);
+    let route = cx.host().stream::<HostRoute>();
+    route.send("huddle/call-1/team".into());
+    cx.run_until_parked();
+    cx.host().never::<Asked<chat::Chat>>();
+    cx.simulate_click("room-dm-17-18");
+    cx.run_until_parked();
+    cx.host().handle::<Asked<chat::Chat>>(rooms);
+    route.send("huddle/call-2/open".into());
+    cx.run_until_parked();
+    cx.simulate_click("room-dm-17-18");
+    cx.run_until_parked();
+    cx.host().answer_held::<Asked<chat::Chat>>();
+    cx.run_until_parked();
+    let barred = cx.update(&voice, |voice, _, _| voice.barred_words());
+    assert_eq!(barred, None);
+    assert!(cx.find("talk").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_top_up_saved_late_leaves_the_sheet_opened_since() {
+    let mut cx = rigged();
+    cx.simulate_click("voice-budget");
+    cx.run_until_parked();
+    cx.host().never::<Submit<SpeechProgram>>();
+    cx.simulate_click("voice-budget-save");
+    cx.run_until_parked();
+    cx.simulate_click("voice-budget-cancel");
+    cx.run_until_parked();
+    cx.simulate_click("voice-budget");
+    cx.run_until_parked();
+    cx.host().handle::<Submit<SpeechProgram>>(|_| Ok(applied()));
+    cx.host().answer_held::<Submit<SpeechProgram>>();
+    cx.run_until_parked();
+    assert!(cx.find("voice-budget-save").is_some(), "{:?}", cx.texts());
+    cx.simulate_click("voice-budget-save");
+    cx.run_until_parked();
+    assert!(cx.find("voice-budget-save").is_none(), "{:?}", cx.texts());
 }
 
 #[test]

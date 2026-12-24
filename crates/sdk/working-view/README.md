@@ -53,8 +53,8 @@ What an agent is doing in a conversation, and beside which message: what every c
   set time` until the node has said), a change of forge as forge labels it, a check by its name, a file by
   its own name, an account by its name; never a block's number, a commit's id or a whole path. A link reads
   as its own program labels it, and as its program and path where that labels nothing. A view keeps a
-  `Waits`, says where it is (`SaysWaits`), calls `follow_waits` with exactly the holds it draws, hands
-  `Waits::ticked` each head, and draws again when that says a time moved.
+  `Waits`, says where it is (`SaysWaits`), calls `follow_waits` with exactly the holds it draws,
+  once what it draws has changed and never while it draws, hands `Waits::ticked` each head, and draws again when that says a time moved.
 
 Tests (`src/tests.rs`) hold `spot`, `Doing`, `mark_key`, `work_link` and `Stood`, and
 `src/tests/waits.rs` each kind of wait in its words. `src/tests/widths.rs` lays a drawn line out at a phone's

@@ -10,9 +10,9 @@ use ::program::{Cause, Env, MockHost, Program};
 use huddle::{Huddle as Calls, Op};
 use identity_contract::mock::{HostIdentity as _, Roster};
 use view::methods::{
-    HostId, HostRoute, HostSession, HostUnfloat, LiveAnnounce, LiveMode, LiveTrack, LiveTracks,
-    LowerHostCard, OpFarewell, Query as Ask, RaiseHostCard, Session, Submit, WatchHostCards,
-    Watching, refusal,
+    ChainHeads, ChainTx, Head, HostId, HostRoute, HostSession, HostUnfloat, LiveAnnounce, LiveMode,
+    LiveTrack, LiveTracks, Located, LowerHostCard, NamedChanges, OpFarewell, Outcome, Query as Ask,
+    RaiseHostCard, Receipt, Session, Submit, Tx, WatchHostCards, Watching, refusal,
 };
 use view::testing::{Relay, Standings, StreamSender, TestAppContext};
 use view::wire::{MediaState, MediaStatus, Node, RemoteMedia, TrackState};
@@ -157,6 +157,25 @@ fn voice(query: programs::Query, runs_as: Option<&str>) -> programs::Reply {
     }
 }
 
+/// The view's questions answered as `chain` has it at `now`.
+fn answers(cx: &TestAppContext, chain: &MockHost, now: &Rc<Cell<u64>>) {
+    let (asked, at) = (chain.clone(), now.clone());
+    cx.host().handle::<Ask<Calls>>(move |query| {
+        Calls::query(&asked.query(env(at.get())), query)
+            .map_err(|refusal| view::host::Error::new(refusal.code, refusal.message))
+    });
+}
+
+fn reads_as(account: u64, signer: &str) -> Session {
+    Session {
+        connected: true,
+        chain_id: "lab-0a1b2c3d".into(),
+        signer: signer.into(),
+        account: Some(account),
+        endpoint: String::new(),
+    }
+}
+
 /// The view open as account `me`, over `chain` at `now`.
 fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
     let (mut cx, ticks) = hosted();
@@ -179,11 +198,7 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
             }
             query => panic!("unexpected chat query: {query:?}"),
         });
-    let (asked, at) = (chain.clone(), now.clone());
-    cx.host().handle::<Ask<Calls>>(move |query| {
-        Calls::query(&asked.query(env(at.get())), query)
-            .map_err(|refusal| view::host::Error::new(refusal.code, refusal.message))
-    });
+    answers(&cx, &chain, &now);
     let (ran, at, log) = (chain.clone(), now.clone(), sent.clone());
     cx.host().handle::<Submit<Calls>>(move |op| {
         log.borrow_mut().push(op.clone());
@@ -220,13 +235,7 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
     }
-    sessions.send(Session {
-        connected: true,
-        chain_id: "lab-0a1b2c3d".into(),
-        signer: "0102".into(),
-        account: Some(me),
-        endpoint: String::new(),
-    });
+    sessions.send(reads_as(me, "0102"));
     cx.run_until_parked();
     Line {
         cx,
@@ -1498,6 +1507,49 @@ fn turned_away_or_unanswered_the_door_says_so_and_asks_again() {
     );
 }
 
+/// Let in while nobody looks at the pane: your microphone opens at once and her voice as it comes,
+/// and both go as the call ends. After it the pane rests as any other does.
+#[test]
+fn let_in_with_nobody_looking_you_are_in_the_call_until_it_ends() {
+    let mut line = line(false);
+    let tracks = line.tracks();
+    adas_alone(&mut line);
+    line.route.send(format!("call/{ADAS}"));
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-ask");
+    line.cx.run_until_parked();
+    line.cx.simulate_drawn(false);
+    line.block(
+        ADA,
+        Op::Admit {
+            call: ADAS.into(),
+            account: ME,
+        },
+    );
+    assert_eq!(
+        line.pieces().microphone,
+        Some((track(ADAS, "mic/1".into()), false))
+    );
+    line.arrives(&tracks, ADA);
+    assert_eq!(line.pieces().voices, ["mic/2"]);
+    tracks.refuse("not_granted", "the grant was taken back");
+    line.cx.run_until_parked();
+    let pieces = line.pieces();
+    assert!(
+        pieces.microphone.is_none() && pieces.voices.is_empty(),
+        "{pieces:?}"
+    );
+    let renders = line.cx.renders();
+    line.block(
+        BO,
+        Op::Start {
+            call: "call-bo".into(),
+            invited: vec![ME],
+        },
+    );
+    assert_eq!(line.cx.renders(), renders);
+}
+
 /// The link opened again after a turn away asks anew: what was answered
 /// before is not said until you ask.
 #[test]
@@ -2002,12 +2054,7 @@ fn an_obsolete_success_leaves_only_its_own_call() {
         .update(&line.view, |view, _, cx| view.leave_room(cx));
     let _new = pending_public_start(&mut line);
     line.cx.update(&line.view, |view, _, cx| {
-        view.start_finished(
-            old,
-            "obsolete".into(),
-            Ok(view::testing::applied(Vec::new())),
-            cx,
-        );
+        view.start_finished(old, "obsolete".into(), view::Ended::Applied(Vec::new()), cx);
         assert!(view.call.is_none());
         assert!(view.starting.is_some());
     });
@@ -2036,12 +2083,7 @@ fn changing_principal_cancels_pending_start_without_using_the_new_signer() {
             Ok("obsolete".into()),
             cx,
         );
-        view.start_finished(
-            old,
-            "obsolete".into(),
-            Ok(view::testing::applied(Vec::new())),
-            cx,
-        );
+        view.start_finished(old, "obsolete".into(), view::Ended::Applied(Vec::new()), cx);
         assert!(view.starting.is_none());
         assert!(view.call.is_none());
         assert_eq!(view.screen, crate::Screen::Entry);
@@ -2348,6 +2390,175 @@ fn a_place_with_a_live_call_joins_it_unasked() {
         line.sent.borrow()
     );
     assert!(line.posted.borrow().is_empty(), "one start post, Ada's");
+}
+
+#[test]
+fn a_place_link_read_after_a_later_one_takes_the_person_nowhere() {
+    let mut line = line(false);
+    for (who, call, channel) in [(ADA, ADAS, "lobby"), (BO, "call-bo", "den")] {
+        let place = huddle::Place {
+            channel: channel.into(),
+            thread: None,
+        };
+        line.block(
+            who,
+            Op::StartIn {
+                call: call.into(),
+                place,
+                invited: vec![],
+            },
+        );
+    }
+    line.cx.host().never::<Ask<Calls>>();
+    line.route.send("place/lobby".into());
+    line.cx.run_until_parked();
+    answers(&line.cx, &line.chain, &line.now);
+    line.route.send("place/den".into());
+    line.cx.run_until_parked();
+    line.cx.host().answer_held::<Ask<Calls>>();
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    assert_eq!(line.sent.borrow().as_slice(), [joined("call-bo")]);
+}
+
+#[test]
+fn a_call_to_a_person_left_before_their_room_opened_starts_nothing() {
+    let mut line = line(false);
+    line.cx.host().never::<Submit<chat::Chat>>();
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-invite");
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-menu-1");
+    line.cx.run_until_parked();
+    line.cx
+        .update(&line.view, |view, _, cx| view.leave_room(cx));
+    line.cx
+        .host()
+        .handle::<Submit<chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
+    line.cx.host().answer_held::<Submit<chat::Chat>>();
+    line.cx.run_until_parked();
+    assert!(line.sent.borrow().is_empty(), "{:?}", line.sent.borrow());
+    assert_eq!(line.pieces().microphone, None);
+}
+
+#[test]
+fn what_rings_one_account_never_shows_to_the_next() {
+    let mut line = line(false);
+    let sessions = line.cx.host().stream::<HostSession>();
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![BO],
+        },
+    );
+    line.cx.host().never::<Ask<Calls>>();
+    sessions.send(reads_as(BO, "0304"));
+    line.cx.run_until_parked();
+    answers(&line.cx, &line.chain, &line.now);
+    sessions.send(reads_as(ME, "0102"));
+    line.cx.run_until_parked();
+    line.cx.host().answer_held::<Ask<Calls>>();
+    line.cx.run_until_parked();
+    assert!(!line.cx.has_text("ada is calling"), "{:?}", line.cx.texts());
+}
+
+/// What the block that carried an op sent in doubt says of it.
+fn carried(outcome: Outcome) -> Located {
+    Located {
+        tx: Tx {
+            receipt: Some(Receipt {
+                program: huddle::PROGRAM.into(),
+                outcome,
+                events: Vec::new(),
+                nested: Vec::new(),
+            }),
+            ..Tx::default()
+        },
+        ..Located::default()
+    }
+}
+
+#[test]
+fn a_call_started_in_doubt_goes_on_as_the_block_that_carried_it_says() {
+    let refused = Outcome::Rejected(view::host::Error::new("wrong_state", "too many calls"));
+    let applied = Outcome::Applied { output: Vec::new() };
+    let said = crate::words::call_trouble("too many calls");
+    let unread = crate::words::call_trouble(crate::words::NO_BLOCK);
+    for (found, note) in [
+        (Some(carried(applied)), None),
+        (Some(carried(refused)), Some(said)),
+        (None, Some(unread)),
+    ] {
+        let mut line = line(false);
+        let heads = line.cx.host().stream::<ChainHeads>();
+        let _ = line.cx.host().stream::<NamedChanges>();
+        line.cx.host().handle::<Submit<Calls>>(|_| {
+            Ok(view::methods::Submitted::InDoubt {
+                frame: [7; 32],
+                until: 9,
+            })
+        });
+        line.cx.host().handle::<ChainTx>(|_| Ok(None));
+        line.cx.simulate_click("huddle-join");
+        line.cx.run_until_parked();
+        line.cx.simulate_click("huddle-start");
+        line.cx.run_until_parked();
+        line.cx.update(&line.view, |view, _, _| {
+            assert!(
+                view.call.is_none() && view.note().is_none(),
+                "nothing said yet"
+            );
+        });
+        line.cx.host().handle::<ChainTx>(move |_| Ok(found.clone()));
+        heads.send(Head {
+            height: 10,
+            ..Head::default()
+        });
+        line.cx.run_until_parked();
+        line.cx.update(&line.view, |view, _, _| {
+            assert_eq!(view.call.is_some(), note.is_none());
+            assert_eq!(view.note(), note);
+        });
+    }
+}
+
+#[test]
+fn an_invite_refused_once_you_are_in_another_call_says_nothing_there() {
+    let mut line = line(false);
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME],
+        },
+    );
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-start");
+    line.cx.run_until_parked();
+    line.cx.host().never::<Submit<Calls>>();
+    line.cx
+        .update(&line.view, |view, _, cx| view.invite(BO, cx));
+    line.cx.run_until_parked();
+    line.route.send(format!("call/{ADAS}"));
+    line.cx.run_until_parked();
+    line.cx.host().handle::<Submit<Calls>>(|op| match op {
+        Op::Invite { .. } => Ok(view::methods::Submitted::Refused {
+            frame: [0; 32],
+            until: 0,
+            refusal: view::host::Error::new("wrong_state", "too many are in it"),
+        }),
+        _ => Ok(view::testing::applied(Vec::new())),
+    });
+    line.cx.host().answer_held::<Submit<Calls>>();
+    line.cx.run_until_parked();
+    line.cx.update(&line.view, |view, _, _| {
+        let call = view.call.as_ref().map(|call| call.id.as_str());
+        assert_eq!((call, view.note()), (Some(ADAS), None));
+    });
 }
 
 #[test]

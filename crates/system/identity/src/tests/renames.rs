@@ -141,3 +141,25 @@ fn a_script_and_whom_an_account_answers_read_as_the_id_a_renamed_program_runs_un
         }
     }
 }
+
+#[test]
+fn a_party_is_the_same_program_under_every_id_it_had() {
+    let (store, _, agents) = named_by(1);
+    follow(&store, "harness", "o/harness");
+    let answered = |program: &str, answered| {
+        let op = Op::AnswerParty {
+            account: agents[0],
+            party: Party::Program(program.into()),
+            answered,
+        };
+        run(&store, &signed(&store, ALICE), op).unwrap();
+        match query(&store, Query::Answers { account: agents[0] }) {
+            Reply::Answers(Some(answers)) => answers,
+            other => panic!("{other:?}"),
+        }
+    };
+    let renamed = || Ownership::Listed(vec![Party::Program("o/harness".into())]);
+    assert_eq!(answered("harness", true), renamed());
+    assert_eq!(answered("o/harness", true), renamed());
+    assert_eq!(answered("harness", false), Ownership::Owner);
+}

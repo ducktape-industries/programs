@@ -8,7 +8,7 @@
 //! where the form is checked, and both designs show it as it is.
 use forge_contract::{
     ChangeState, CheckState, CommitStatus, Comparison, Content, DiffHunk, FileDiff, FileStatus,
-    Mergeability, Verdict,
+    MergeLeft, Mergeability, Verdict,
 };
 use view::design;
 
@@ -157,6 +157,10 @@ pub(crate) const README_NOT_TEXT: &str = "This README is not text.";
 pub(crate) const FILTER_FILES: &str = "Filter files";
 pub(crate) const NOTHING_HERE: &str = "Nothing here";
 pub(crate) const NO_FILE_KEPT: &str = "This tree holds no file the filter keeps.";
+pub(crate) fn committing(path: &[u8], repo: &str) -> String {
+    format!("Committing {} in {repo}", path_text(path))
+}
+
 pub(crate) const BINARY_FILE: &str = "Binary file";
 pub(crate) const TOO_LARGE_TO_SHOW: &str = "Too large to show";
 pub(crate) const SUBMODULE_POINTS_AWAY: &str = "This entry points at another repository.";
@@ -314,8 +318,14 @@ pub(crate) const LINE_COMMENTS: &str = "Line comments";
 pub(crate) const NOBODY_REVIEWED: &str = "Nobody has reviewed this change yet.";
 pub(crate) const NOBODY_ON_A_LINE: &str = "Nobody has written on a line of this change yet.";
 pub(crate) const ADVISORY: &str = "advisory";
+pub(crate) const REQUIRED: &str = "required";
+pub(crate) const MERGES_ANOTHER_WAY: &str = "This repository merges in a way this version of the app does not know: update it to merge here";
 pub(crate) const ASKED: &str = "asked";
 pub(crate) const OUTDATED: &str = "outdated";
+
+pub(crate) fn left_its_line(left: &MergeLeft) -> String {
+    format!("It left its merge line: {}", left.reason)
+}
 
 pub(crate) fn merge_status(mergeability: Mergeability) -> &'static str {
     match mergeability {

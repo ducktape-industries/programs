@@ -1,119 +1,123 @@
-//! The selected profile's custom status and its edit transaction.
-use crate::Members;
+//! A member's custom status, and the draft typed over it. The draft and its write belong to the
+//! member they are about: a write left under way ends on that member's page, whatever is shown.
+use view::accounts::Names;
 use view::prelude::*;
 
-#[derive(Default)]
-pub(crate) struct State {
-    number: Option<u64>,
-    value: Reread<Option<identity_contract::Status>>,
-    editor: Option<Editor>,
-    writing: Option<Task<()>>,
-}
+use crate::Members;
+use crate::member::Member;
 
-struct Editor {
+pub(crate) struct Draft {
     text: TextField,
-    problem: Option<String>,
+    stands: Stands,
 }
 
-impl Members {
-    pub(crate) fn read_status(&mut self, cx: &mut Context<Self>) {
-        let number = self.selected();
-        if self.status.number != number {
-            self.status = State {
-                number,
-                ..State::default()
-            };
+enum Stands {
+    Typed,
+    Out { _sent: Task<()> },
+    Refused(String),
+}
+
+impl Draft {
+    fn is_out(&self) -> bool {
+        matches!(self.stands, Stands::Out { .. })
+    }
+
+    fn problem(&self) -> Option<&str> {
+        match &self.stands {
+            Stands::Refused(problem) => Some(problem),
+            Stands::Typed | Stands::Out { .. } => None,
         }
-        let Some(number) = number else { return };
+    }
+}
+
+impl Member {
+    pub(crate) fn read_status(&mut self, cx: &mut Context<Self>) {
+        let account = self.number;
         cx.reread(
             self,
-            |view| &mut view.status.value,
+            |member| &mut member.status,
             move |_, reading| {
-                reading
-                    .host()
-                    .query(identity_contract::ask::Status { account: number })
+                let host = reading.host();
+                host.query(identity_contract::ask::Status { account })
             },
             Self::read_status,
         );
     }
 
+    pub(crate) fn drop_draft(&mut self, cx: &mut Context<Self>) {
+        self.draft = None;
+        cx.notify();
+    }
+
+    // As the page leaves the screen: only a write under way keeps its draft, to end beside it.
+    pub(crate) fn leave_draft(&mut self) {
+        self.draft.take_if(|draft| !draft.is_out());
+    }
+
     fn edit_status(&mut self, cx: &mut Context<Self>) {
-        let text = self
-            .status
-            .value
-            .ready()
-            .and_then(|status| status.as_ref())
-            .map(|status| status.text.clone())
-            .unwrap_or_default();
-        self.status.editor = Some(Editor {
+        let status = self.status.ready().and_then(Option::as_ref);
+        let text = status.map(|status| status.text.clone()).unwrap_or_default();
+        self.draft = Some(Draft {
             text: TextField::new(text),
-            problem: None,
+            stands: Stands::Typed,
         });
         cx.notify();
     }
 
     fn cancel_status(&mut self, cx: &mut Context<Self>) {
-        if self.status.writing.is_some() {
-            return;
-        }
-        self.status.editor = None;
+        self.leave_draft();
         cx.notify();
     }
 
-    fn submit_status(&mut self, clear: bool, cx: &mut Context<Self>) {
-        if self.status.writing.is_some() {
-            return;
+    fn save_status(&mut self, cx: &mut Context<Self>) {
+        let draft = self.draft.as_ref();
+        let text = draft.map(|draft| draft.text.text().to_string());
+        if text.is_some() {
+            self.set_status(text, cx);
         }
-        let Some(number) = self.status.number else {
+    }
+
+    fn clear_status(&mut self, cx: &mut Context<Self>) {
+        self.set_status(None, cx);
+    }
+
+    fn set_status(&mut self, text: Option<String>, cx: &mut Context<Self>) {
+        let account = self.number;
+        let Some(draft) = self.draft.as_mut().filter(|draft| !draft.is_out()) else {
             return;
         };
-        let text = if clear {
-            None
-        } else {
-            self.status
-                .editor
-                .as_ref()
-                .map(|editor| editor.text.text().to_string())
-        };
-        let op = identity_contract::Op::SetStatus {
-            account: number,
-            text,
-        };
-        if let Some(editor) = &mut self.status.editor {
-            editor.problem = None;
-        }
-        let task = cx.land(
-            cx.host().ask::<Submit<identity_contract::Contract>>(op),
-            move |view, answer, cx| {
-                if view.status.number != Some(number) {
-                    return;
-                }
-                view.status.writing = None;
-                match design::failure(&answer) {
-                    None => {
-                        view.status.editor = None;
-                    }
-                    Some(problem) => {
-                        if let Some(editor) = &mut view.status.editor {
-                            editor.problem = Some(problem);
-                        }
-                    }
-                }
-                view.read_status(cx);
-                cx.notify();
-            },
-        );
-        self.status.writing = Some(task);
+        let op = identity_contract::Op::SetStatus { account, text };
+        let host = cx.host();
+        let answer = host.ask::<Submit<identity_contract::Contract>>(op);
+        let ended = async move { host.ended(identity_contract::PROGRAM, answer.await).await };
+        let sent = cx.hear(ended, |member, ended, cx| {
+            match (design::ended(&ended), &mut member.draft) {
+                (None, draft) => *draft = None,
+                (Some(problem), Some(draft)) => draft.stands = Stands::Refused(problem),
+                (Some(_), None) => {}
+            }
+            cx.notify();
+        });
+        draft.stands = Stands::Out { _sent: sent };
         cx.notify();
     }
 }
 
+fn does(
+    member: &Entity<Member>,
+    act: fn(&mut Member, &mut Context<Member>),
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<> {
+    let member = member.clone();
+    move |_, _, cx| member.update(cx, act)
+}
+
 pub(crate) fn section(
     view: &Members,
-    cx: &mut Context<Members>,
+    member: &Entity<Member>,
     ladder: &design::Ladder,
     theme: &Theme,
 ) -> AnyElement {
+    let read = member.get();
     let mut section = match ladder.touch {
         true => div()
             .id("members-status")
@@ -127,11 +131,8 @@ pub(crate) fn section(
             .id("members-status")
             .child(design::row_title("Custom status", ladder, theme)),
     };
-    let status = view.status.value.ready().and_then(|status| status.as_ref());
-    match &*view.status.value {
+    let status = match &*read.status {
         Loadable::Failed(error) => {
-            let retry =
-                cx.listener(|view: &mut Members, _: &ClickEvent, _, cx| view.read_status(cx));
             return section
                 .child(design::quiet(design::sentence(error), theme))
                 .child(design::button(
@@ -139,7 +140,7 @@ pub(crate) fn section(
                     "Retry status",
                     ladder,
                     theme,
-                    retry,
+                    does(member, Member::read_status),
                 ))
                 .into_any_element();
         }
@@ -152,10 +153,10 @@ pub(crate) fn section(
                 ))
                 .into_any_element();
         }
-        _ => {}
-    }
-    if let Some(status) = status {
-        section = section
+        Loadable::Ready(status) | Loadable::Reloading(status, _) => status,
+    };
+    section = match status {
+        Some(status) => section
             .child(div().id("members-status-text").child(status.text.clone()))
             .child(
                 div()
@@ -163,73 +164,49 @@ pub(crate) fn section(
                     .text_size(design::text::CAPTION)
                     .text_color(theme.muted)
                     .child(setter(status, view.names())),
-            );
-    } else {
-        section = section.child(design::quiet("No status set", theme));
-    }
-    let busy = view.status.writing.is_some();
-    match &view.status.editor {
-        None => {
-            let edit =
-                cx.listener(|view: &mut Members, _: &ClickEvent, _, cx| view.edit_status(cx));
-            section = section.child(
-                div().flex().child(
-                    design::button("members-status-edit", "Edit status", ladder, theme, edit)
-                        .kind(design::Kind::Outline),
-                ),
-            );
-        }
-        Some(editor) => {
-            let enter =
-                cx.listener(|view: &mut Members, _: &(), _, cx| view.submit_status(false, cx));
-            let input = Input::new("members-status-input", &editor.text, "Custom status")
-                .disabled(busy)
-                .on_submit(enter);
-            section = section.child(
-                design::field(input, ladder, theme)
-                    .label("Custom status")
-                    .when_some(editor.problem.clone(), |field, problem| {
-                        field.problem(problem)
-                    }),
-            );
-            let save = cx.listener(|view: &mut Members, _: &ClickEvent, _, cx| {
-                view.submit_status(false, cx)
-            });
-            let clear = cx
-                .listener(|view: &mut Members, _: &ClickEvent, _, cx| view.submit_status(true, cx));
-            let cancel =
-                cx.listener(|view: &mut Members, _: &ClickEvent, _, cx| view.cancel_status(cx));
-            section = section.child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(design::space::SM)
-                    .child(
-                        design::button("members-status-save", "Save status", ladder, theme, save)
-                            .enabled(!busy)
-                            .busy(busy),
-                    )
-                    .child(
-                        design::button(
-                            "members-status-clear",
-                            "Clear status",
-                            ladder,
-                            theme,
-                            clear,
-                        )
-                        .enabled(!busy),
-                    )
-                    .child(
-                        design::button("members-status-cancel", "Cancel", ladder, theme, cancel)
-                            .enabled(!busy),
-                    ),
-            );
-        }
-    }
-    section.into_any_element()
+            ),
+        None => section.child(design::quiet("No status set", theme)),
+    };
+    let Some(draft) = &read.draft else {
+        let edit = does(member, Member::edit_status);
+        let edit = design::button("members-status-edit", "Edit status", ladder, theme, edit)
+            .kind(design::Kind::Outline);
+        return section.child(div().flex().child(edit)).into_any_element();
+    };
+    let busy = draft.is_out();
+    let entered = member.clone();
+    let enter = move |_: &(), _: &mut Window, cx: &mut App| entered.update(cx, Member::save_status);
+    let input = Input::new("members-status-input", &draft.text, "Custom status")
+        .disabled(busy)
+        .on_submit(enter);
+    let field = design::field(input, ladder, theme)
+        .label("Custom status")
+        .when_some(draft.problem().map(str::to_owned), |field, problem| {
+            field.problem(problem)
+        });
+    let save = does(member, Member::save_status);
+    let clear = does(member, Member::clear_status);
+    let cancel = does(member, Member::cancel_status);
+    let verbs = div()
+        .flex()
+        .flex_wrap()
+        .gap(design::space::SM)
+        .child(
+            design::button("members-status-save", "Save status", ladder, theme, save)
+                .enabled(!busy)
+                .busy(busy),
+        )
+        .child(
+            design::button("members-status-clear", "Clear status", ladder, theme, clear)
+                .enabled(!busy),
+        )
+        .child(
+            design::button("members-status-cancel", "Cancel", ladder, theme, cancel).enabled(!busy),
+        );
+    section.child(field).child(verbs).into_any_element()
 }
 
-fn setter(status: &identity_contract::Status, names: &view::accounts::Names) -> String {
+fn setter(status: &identity_contract::Status, names: &Names) -> String {
     let parties: Vec<String> = status
         .set_by
         .iter()

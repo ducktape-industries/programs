@@ -5,15 +5,15 @@ use view::prelude::*;
 
 use crate::queries::PAGE;
 use crate::state::{
-    self, Anchor, ChangeTab, Forge, Menu, Nav, Progress, RepoTab, SettingsForm, Sheet, Talk,
+    self, Anchor, ChangeTab, Dropdown, Forge, Menu, Nav, Progress, RepoTab, Scope, Sheet, Talk,
 };
 use crate::words::{self, ref_label};
 use conversations_contract::MsgRow;
 use forge_contract::Principal;
 use forge_contract::{
     Bounds, Change, ChangeState, ChangeSummary, CheckState, CommitInfo, CommitStatus, Comparison,
-    FileDiff, PageRequest, PageResponse, Query, Reply, RepoCard, RepoInfo, Review, Revision, Side,
-    Tally, Verdict,
+    FileDiff, MergeStanding, MergeWay, Op, PageRequest, PageResponse, Query, Reply, RepoCard,
+    RepoInfo, Review, Revision, Side, Tally, Verdict,
 };
 use identity_contract::{Kind, Ownership, Party};
 use view::Paged;
@@ -347,6 +347,23 @@ impl Forge {
         }
     }
 
+    pub(crate) fn dropdown(&self) -> Option<&Dropdown> {
+        self.on_page.dropdown.as_ref()
+    }
+
+    pub(crate) fn menu(&self) -> Option<Menu> {
+        self.dropdown().map(|open| open.menu)
+    }
+
+    /// The row of the open dropdown the arrows are on, or its first.
+    pub(crate) fn menu_row(&self) -> usize {
+        self.dropdown().and_then(|open| open.cursor).unwrap_or(0)
+    }
+
+    pub(crate) fn menu_on_tags(&self) -> bool {
+        self.dropdown().is_some_and(|open| open.tags)
+    }
+
     /// The branches (or `tags`) a dropdown lists, in its order: the
     /// default branch first, each kept while its name holds what the
     /// dropdown's filter box does, in any case.
@@ -358,7 +375,8 @@ impl Forge {
         let first = (stands && !tags).then_some(&default);
         let rest = listed.iter().map(|info| &info.name);
         let rest = rest.filter(|name| first != Some(*name));
-        let needle = self.menu_search.text().trim().to_lowercase();
+        let search = self.dropdown().map(|open| open.search.text());
+        let needle = search.unwrap_or_default().trim().to_lowercase();
         let found = |name: &&Vec<u8>| ref_label(name).to_lowercase().contains(&needle);
         first
             .into_iter()
@@ -379,12 +397,12 @@ impl Forge {
     }
 
     fn menu_lists(&self, menu: Menu) -> Option<bool> {
-        let tags = self.menu_offers_tags(menu) && self.menu_tags;
+        let tags = self.menu_offers_tags(menu) && self.menu_on_tags();
         (!tags || menu != Menu::Head).then_some(tags)
     }
 
     pub(crate) fn menu_query(&self) -> Option<Query> {
-        let tags = self.menu_lists(self.menu?)?;
+        let tags = self.menu_lists(self.menu()?)?;
         Some(self.refs_under(kind(tags)))
     }
 
@@ -404,9 +422,8 @@ impl Forge {
             Menu::Ref => self.head_name(),
             Menu::Head if self.touch => self.default_head(),
             Menu::Head => self
-                .repo_settings
-                .as_ref()
-                .map(|form| form.head.clone())
+                .repo()
+                .map(|(info, _)| self.settings.over(&info.repo.settings).head)
                 .unwrap_or_default(),
             Menu::Source => form.map(|form| form.from.clone()).unwrap_or_default(),
             Menu::Target => form.map(|form| form.into.clone()).unwrap_or_default(),
@@ -603,6 +620,97 @@ impl Forge {
         }
     }
 
+    pub(crate) fn merge_query(&self) -> Option<Query> {
+        Some(Query::MergeStanding {
+            repo: self.nav.repo.clone()?,
+            n: self.nav.change?,
+        })
+    }
+
+    /// How forge says the open change merges: none until it answers, and an error where it
+    /// refused or named a way this view cannot read.
+    pub(crate) fn merge_standing(&self) -> Option<Result<MergeStanding, String>> {
+        match self.stage(&self.merge_query()?) {
+            Stage::Ready(Reply::MergeStanding(standing)) => Some(
+                standing
+                    .read()
+                    .ok_or_else(|| words::MERGES_ANOTHER_WAY.to_owned()),
+            ),
+            Stage::Failed(refusal) => Some(Err(design::sentence(refusal))),
+            Stage::Ready(_) | Stage::Loading => None,
+        }
+    }
+
+    /// What stands by Merge: what keeps the change from merging, and why it last left its line.
+    pub(crate) fn merge_said(&self) -> Option<String> {
+        let standing = match self.merge_standing()? {
+            Ok(standing) => standing,
+            Err(refusal) => return Some(refusal),
+        };
+        let why = match standing.way {
+            MergeWay::Blocked { why } => Some(why),
+            _ => None,
+        };
+        let left = standing.left.map(|left| words::left_its_line(&left));
+        let said: Vec<String> = why.into_iter().chain(left).collect();
+        (!said.is_empty()).then(|| said.join(". "))
+    }
+
+    /// The op a press of Merge sends: the one forge names, for a reader who may send it and has
+    /// nothing on its way for this change.
+    pub(crate) fn merge_op(&self) -> Option<Op> {
+        let sending = self.change_scope().is_some_and(|scope| self.busy(&scope));
+        if sending || !self.may_change_repo() {
+            return None;
+        }
+        let repo = self.nav.repo.clone()?;
+        let (open, ..) = self.change()?;
+        let (n, into, from) = (open.n, open.into.clone(), open.from.clone());
+        let change = Some(n);
+        match self.merge_standing()?.ok()?.way {
+            MergeWay::Merge {
+                expected_into,
+                expected_from,
+                result,
+            } => Some(Op::Merge {
+                repo,
+                into,
+                from,
+                expected_into,
+                expected_from,
+                result,
+                change,
+            }),
+            MergeWay::SquashMerge {
+                expected_into,
+                expected_from,
+            } => Some(Op::SquashMerge {
+                repo,
+                into,
+                from,
+                expected_into,
+                expected_from,
+                message: None,
+                change,
+            }),
+            MergeWay::MergeAsk { expected_from } => Some(Op::MergeAsk {
+                repo,
+                n,
+                expected_from,
+            }),
+            MergeWay::Waiting | MergeWay::Blocked { .. } => None,
+        }
+    }
+
+    /// Whether a merge needs an approval here, once forge has said so.
+    pub(crate) fn reviews_weigh(&self) -> Option<&'static str> {
+        let standing = self.merge_standing()?.ok()?;
+        Some(match standing.review_required {
+            true => words::REQUIRED,
+            false => words::ADVISORY,
+        })
+    }
+
     pub(crate) fn diff_query(&self) -> Option<Query> {
         let (_, source_head, _, _) = self.change()?;
         Some(Query::Diff {
@@ -663,12 +771,12 @@ impl Forge {
 
     pub(crate) fn people_sought(&self) -> Option<String> {
         if self.touch {
-            let open = matches!(self.sheet, Some(Sheet::Grant | Sheet::Reviewers));
+            let open = matches!(self.on_page.sheet, Some(Sheet::Grant | Sheet::Reviewers));
             return open.then(|| self.people_search.text().trim().to_owned());
         }
         let on_settings = self.nav.change.is_none() && self.nav.tab == RepoTab::Settings;
         if on_settings {
-            return self.repo_settings.as_ref().and_then(SettingsForm::sought);
+            return self.settings.sought();
         }
         self.change_form().map(|_| String::new())
     }
@@ -685,9 +793,9 @@ impl Forge {
         conversations_contract::document::read(&row.blocks, self.names(), mentions)
     }
 
-    pub(crate) fn writer_face(&self, writer: &Writer, cx: &mut Context<Self>) -> Wearer {
+    pub(crate) fn writer_face(&self, writer: &Writer) -> Wearer {
         match writer {
-            Writer::Party(Party::Account(number)) => self.faces().of(*number, cx),
+            Writer::Party(Party::Account(number)) => self.faces().of(*number),
             Writer::Party(Party::Program(program)) => Wearer::program(program.clone()),
             Writer::Everyone => Wearer::unknown(),
         }
@@ -723,18 +831,16 @@ impl Forge {
         self.reviews.get_mut(&key)
     }
 
-    pub(crate) fn pending_in(&self, scope: &str) -> Vec<&state::Pending> {
-        let by = self.my_account();
-        let is_theirs =
-            |op: &&state::Pending| op.of.as_ref().is_some_and(|thing| thing.key().by != by);
-        let here = self.pending.iter().filter(|op| op.scope == scope);
-        here.filter(|op| !is_theirs(op)).collect()
+    pub(crate) fn pending_in(&self, scope: &Scope) -> Vec<&state::Pending> {
+        let by = self.whose.account();
+        let here = self.pending.iter().filter(|op| op.scope == *scope);
+        here.filter(|op| op.by == by).collect()
     }
 
     /// Whether a write of `scope` is still on its way: a second built from
     /// what is on screen could land twice. One that did not land is not, so
     /// a refusal never holds the controls off.
-    pub(crate) fn busy(&self, scope: &str) -> bool {
+    pub(crate) fn busy(&self, scope: &Scope) -> bool {
         self.pending_in(scope)
             .iter()
             .any(|op| op.progress == Progress::Submitting)
@@ -748,8 +854,20 @@ impl Forge {
     }
 
     /// Where the open change's reply shows while it is on its way.
-    pub(crate) fn reply_scope(&self) -> Option<String> {
-        Some(format!("{}/reply", self.open_change_key()?))
+    pub(crate) fn reply_scope(&self) -> Option<Scope> {
+        Some(Scope::Reply(self.open_change_key()?))
+    }
+
+    pub(crate) fn change_scope(&self) -> Option<Scope> {
+        Some(Scope::Change(self.open_change_key()?))
+    }
+
+    pub(crate) fn changes_scope(&self) -> Scope {
+        Scope::Changes(self.repo_name())
+    }
+
+    pub(crate) fn settings_scope(&self) -> Scope {
+        Scope::Settings(self.repo_name())
     }
 
     // ------------------------------------------------------ the open change

@@ -168,3 +168,24 @@ fn back_lets_go_of_a_dialog_before_the_page() {
     assert!(cx.find("trust-dialog").is_none());
     assert!(cx.find("members-member").is_some());
 }
+
+#[test]
+fn an_unblock_refused_after_another_account_is_shown_is_told_on_the_page_it_was_for() {
+    let blocked = Stands {
+        blocked: true,
+        ..Stands::default()
+    };
+    let (mut cx, _) = shown(false, blocked);
+    cx.host().never::<Submit<Identity>>();
+    cx.simulate_click("members-unblock");
+    cx.host().stream::<HostRoute>().send("9".into());
+    cx.run_until_parked();
+    cx.host()
+        .refuse::<Submit<Identity>>("unauthorized", "Not yours to unblock");
+    cx.host().answer_held::<Submit<Identity>>();
+    cx.run_until_parked();
+    assert!(cx.find("members-trust-refused").is_none());
+    cx.host().stream::<HostRoute>().send("11".into());
+    cx.run_until_parked();
+    assert!(cx.find("members-trust-refused").is_some());
+}

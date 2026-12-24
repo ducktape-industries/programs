@@ -256,7 +256,7 @@ fn hit(
         .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(marked(&row.text, &chat.search.query, theme));
-    let face = design::face(chat.faces().by(&row.author, cx), ladder.avatar, theme);
+    let face = design::face(chat.faces().by(&row.author), ladder.avatar, theme);
     design::row(key, ladder, theme)
         .min_h(ladder.row_tall)
         .role(Role::Button)

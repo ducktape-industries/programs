@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use conversations_contract::{Address, ReadPosition};
 use futures::future::try_join_all;
 use view::Task;
+use view::host::unanswered;
 use view::methods::{ReadPlaces, WatchReadPlaces, refusal};
 use view::prelude::*;
 
@@ -25,7 +26,7 @@ const PLACES_A_PAGE: usize = 20;
 
 impl Sidebar {
     pub(crate) fn follow_read_places(&mut self, cx: &mut Context<Self>) {
-        let programs: Vec<String> = (self.rail.rows.iter())
+        let programs: Vec<String> = (self.slot.rail.rows.iter())
             .map(|row| row.program.clone())
             .filter(|program| !self.involved.following.contains_key(program))
             .collect();
@@ -81,10 +82,8 @@ impl Sidebar {
             return cx.log_refused(asked, refused);
         }
         let lit = lit.ready().cloned().unwrap_or_default();
-        self.rows.heard_involved(lit);
-        self.settle_items(cx);
-        self.settle(cx);
-        self.walk_pressed(cx);
+        self.desk.rows.heard_involved(lit);
+        cx.notify();
     }
 }
 
@@ -108,7 +107,16 @@ async fn filed(host: &Host, at: Address) -> Result<Option<Lit>, Error> {
     let resource = at.resource.clone();
     let label = host
         .query(conversations_contract::ask::Label { resource })
-        .await?;
+        .await;
+    let label = match label {
+        Ok(label) => label,
+        Err(unread) if unanswered(&unread) => return Err(unread),
+        Err(refused) => {
+            let place = conversations_contract::link::path(&at, None).join("/");
+            host.log(format!("Sidebar: the label of {place} refused: {refused}"));
+            None
+        }
+    };
     Ok(label.map(|label| Lit {
         program: at.resource.program.clone(),
         item: label.path.join("/"),

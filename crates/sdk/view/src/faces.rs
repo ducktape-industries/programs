@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use ::design::names::{Names, Read, unnamed};
+use ::design::wanted::Wanted;
 use identity_contract::{Account, AccountNumber, Being, Face, Look, Shown};
 use program::Principal;
 use program::abi::BlobId;
@@ -14,7 +15,7 @@ use crate::feed::AskAgain;
 use crate::host::unanswered;
 use crate::methods::BlobGet;
 use crate::pictures::blob_get_id;
-use crate::{AppContext, Context, Entity, Image, SharedString, Task};
+use crate::{Context, Entity, Image, SharedString, Task};
 
 /// An account's picture, as far as it is known.
 #[derive(Clone, Debug)]
@@ -173,25 +174,21 @@ impl From<&Account> for Card {
 }
 
 impl Card {
-    pub(crate) fn worn(
-        &self,
-        portraits: Option<&Entity<Portraits>>,
-        cx: &mut impl AppContext,
-    ) -> Wearer {
+    pub(crate) fn worn(&self, portraits: Option<&Entity<Portraits>>) -> Wearer {
         let avatar = self.avatar;
         Wearer {
             being: self.being.map_or(Known::Unsaid, Known::Is),
             name: self.name.clone(),
             picture: match portraits {
-                Some(portraits) => portraits.update(cx, |held, cx| held.picture(avatar, cx)),
+                Some(portraits) => portraits.read(|held| held.picture(avatar)),
                 None => Picture::Coming,
             },
         }
     }
 }
 
-/// An entity (`cx.new(|_| Portraits::default())`): the pictures faces are drawn from. A view asks it
-/// for each face it draws, the first ask reads, and the view redraws when an answer lands.
+/// An entity (`cx.new(Portraits::new)`): the pictures faces are drawn from. A draw notes each one it
+/// lacks, which is read once the draw is done, and what drew it is drawn again when it lands.
 #[derive(Default)]
 pub struct Portraits {
     held: BTreeMap<BlobId, Option<Arc<Image>>>,
@@ -199,13 +196,31 @@ pub struct Portraits {
     /// Those no node answered for, each asked again at a later block: `heads` stands for that long.
     unanswered: BTreeSet<BlobId>,
     heads: Option<Task<()>>,
+    wanted: Wanted<BTreeSet<BlobId>>,
+    _heeding: Option<Task<()>>,
 }
 
 impl Portraits {
-    fn looks(&mut self, shown: &[Open<Shown>], cx: &mut Context<Self>) -> Looks {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let wanted = Wanted::<BTreeSet<BlobId>>::default();
+        let heeding = cx.heed(&wanted, |portraits, blobs, cx| {
+            for blob in blobs {
+                if portraits.is_unasked(blob) {
+                    portraits.read(blob, cx);
+                }
+            }
+        });
+        Self {
+            wanted,
+            _heeding: Some(heeding),
+            ..Self::default()
+        }
+    }
+
+    fn looks(&self, shown: &[Open<Shown>]) -> Looks {
         let pictures: Vec<(Look, Picture)> = (shown.iter())
             .filter_map(Open::read)
-            .map(|shown| (shown.look, self.picture(Some(shown.picture), cx)))
+            .map(|shown| (shown.look, self.picture(Some(shown.picture))))
             .collect();
         let still_coming = |(_, picture): &(Look, Picture)| *picture == Picture::Coming;
         if pictures.iter().any(still_coming) {
@@ -215,19 +230,22 @@ impl Portraits {
         pictures.into_iter().filter_map(drawn).collect()
     }
 
-    fn picture(&mut self, avatar: Option<BlobId>, cx: &mut Context<Self>) -> Picture {
+    fn picture(&self, avatar: Option<BlobId>) -> Picture {
         let Some(blob) = avatar else {
             return Picture::Unset;
         };
-        if let Some(read) = self.held.get(&blob) {
-            return read.clone().map_or(Picture::Unset, Picture::Drawn);
+        if self.is_unasked(blob) {
+            self.wanted.note(|blobs| blobs.insert(blob));
         }
-        let asked_again = self.heads.is_some() && self.unanswered.contains(&blob);
-        let to_read = !asked_again && !self.reading.contains_key(&blob);
-        if to_read {
-            self.read(blob, cx);
+        match self.held.get(&blob) {
+            Some(read) => read.clone().map_or(Picture::Unset, Picture::Drawn),
+            None => Picture::Coming,
         }
-        Picture::Coming
+    }
+
+    fn is_unasked(&self, blob: BlobId) -> bool {
+        let is_asked_again = self.heads.is_some() && self.unanswered.contains(&blob);
+        !is_asked_again && !self.held.contains_key(&blob) && !self.reading.contains_key(&blob)
     }
 
     fn read(&mut self, id: BlobId, cx: &mut Context<Self>) {
@@ -303,7 +321,7 @@ impl Faces {
         face.map(|face| face.name.as_str())
     }
 
-    pub fn of(&self, account: AccountNumber, cx: &mut impl AppContext) -> Wearer {
+    pub fn of(&self, account: AccountNumber) -> Wearer {
         match self.names.read(account) {
             Read::Coming => Wearer::unknown(),
             Read::Nobody => Wearer {
@@ -311,25 +329,20 @@ impl Faces {
                 name: unnamed(&Principal::Account(account)).into(),
                 picture: Picture::Unset,
             },
-            Read::Is(face) => Card::from(face).worn(self.portraits.as_ref(), cx),
+            Read::Is(face) => self.wearing(face),
         }
     }
 
-    pub fn wearing(&self, card: impl Into<Card>, cx: &mut impl AppContext) -> Wearer {
-        card.into().worn(self.portraits.as_ref(), cx)
+    pub fn wearing(&self, card: impl Into<Card>) -> Wearer {
+        card.into().worn(self.portraits.as_ref())
     }
 
-    /// Account `account`'s face at `stirs`; its first ask reads the pictures it shows for that.
-    pub fn stirring(
-        &self,
-        account: AccountNumber,
-        stirs: Option<Stirs>,
-        cx: &mut impl AppContext,
-    ) -> Worn {
-        let wearer = self.of(account, cx);
+    /// Account `account`'s face at `stirs`; its first draw reads the pictures it shows for that.
+    pub fn stirring(&self, account: AccountNumber, stirs: Option<Stirs>) -> Worn {
+        let wearer = self.of(account);
         let looks = match (self.names.read(account), &self.portraits) {
             (Read::Is(face), Some(portraits)) if stirs.is_some() => {
-                portraits.update(cx, |portraits, cx| portraits.looks(&face.looks.0, cx))
+                portraits.read(|portraits| portraits.looks(&face.looks.0))
             }
             _ => Looks::default(),
         };
@@ -341,9 +354,9 @@ impl Faces {
     }
 
     /// The one who did something: an account's, or the chain's own.
-    pub fn by(&self, principal: &Principal, cx: &mut impl AppContext) -> Wearer {
+    pub fn by(&self, principal: &Principal) -> Wearer {
         match principal {
-            Principal::Account(account) => self.of(*account, cx),
+            Principal::Account(account) => self.of(*account),
             Principal::Root => Wearer::chain(),
         }
     }

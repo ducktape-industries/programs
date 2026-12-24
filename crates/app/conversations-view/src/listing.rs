@@ -1,9 +1,11 @@
 //! A pane's list as both designs keep it (the desktop's grid and the
 //! phone's rows draw over it): which rows it holds and under which keys,
 //! the list state those keys splice, where a landed room opens, and the
-//! intro, closing line and unread marker around the rows.
-use std::collections::HashMap;
+//! intro, closing line and unread marker around the rows. A pane is laid once the conversation, or
+//! its thread, moved (`Conversation::lay`), and the drawing reads how it lies.
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
+use std::rc::Rc;
 
 use view::motion::Motion;
 use view::prelude::*;
@@ -65,12 +67,14 @@ impl Conversation {
     }
 
     pub(crate) fn arrives(&self, pane: Pane, id: &str) -> bool {
-        let drawn = self.drawn(pane).borrow();
-        drawn.arriving.as_ref().is_some_and(|post| post.id == id)
+        let drawn = self.drawn(pane);
+        let arriving = &drawn.borrow().arriving;
+        arriving.as_ref().is_some_and(|post| post.id == id)
     }
 
     pub(crate) fn rises(&self, pane: Pane, id: &str) -> Option<Motion> {
-        let drawn = self.drawn(pane).borrow();
+        let drawn = self.drawn(pane);
+        let drawn = drawn.borrow();
         let arriving = drawn.arriving.as_ref().filter(|post| post.id == id)?;
         let below = match arriving.own {
             true => OWN_POST_RISES,
@@ -78,9 +82,55 @@ impl Conversation {
         };
         Some(design::arrives_from(below))
     }
+
+    pub(crate) fn lay_panes(&mut self, cx: &mut Context<Self>) {
+        for pane in self.panes() {
+            self.lay(pane, cx);
+        }
+    }
+
+    pub(crate) fn lay(&mut self, pane: Pane, cx: &mut Context<Self>) {
+        let listing = self.lists(pane, cx).then(|| listing(self, pane, cx));
+        self.drawn(pane).borrow_mut().listing = listing;
+    }
+
+    pub(crate) fn listing(&self, pane: Pane) -> Option<Listing> {
+        self.drawn(pane).borrow().listing.clone()
+    }
+
+    // Whether the pane shows its rows in a list of its own: a thread of a place without threads is
+    // drawn in the timeline's flow, a thread shown alone leaves no timeline, a phone shows no row
+    // until all are read and a desktop shows those it has.
+    fn lists(&self, pane: Pane, cx: &App) -> bool {
+        let Some(room) = &self.room else { return false };
+        let alone = self.alone().filter(|_| self.inline_post().is_none());
+        let is_drawn = match (pane, alone) {
+            (Pane::Timeline, alone) => alone.is_none(),
+            (Pane::Thread(root), Some(alone)) => root == alone,
+            (Pane::Thread(root), None) => self.boxed_below_its_message(root),
+        };
+        if !is_drawn || self.opens_first(pane) {
+            return false;
+        }
+        if !cx.touch() {
+            let messages = self.messages(pane);
+            return !messages.is_empty() || self.steps_only(pane, &messages);
+        }
+        let thread = pane.root().and_then(|root| room.threads.get(root));
+        let rows = match pane {
+            Pane::Timeline => Some(&room.messages),
+            Pane::Thread(_) => thread.as_ref().map(|thread| &thread.replies),
+        };
+        !rows.is_some_and(|rows| matches!(rows, Loadable::Loading(_) | Loadable::Failed(_)))
+    }
 }
 
+#[derive(Clone)]
 pub(crate) struct Listing {
+    pub messages: Rc<[ChatMessage]>,
+    pub groups: BTreeMap<String, crate::bursts::Burst>,
+    // where each message stands among the pane's own, before a folded run took its rows
+    pub original_indices: Vec<usize>,
     pub shape: Shape,
     pub steps_only: bool,
     pub intro: Option<String>,
@@ -94,27 +144,23 @@ pub(crate) struct Listing {
     pub held_draft: Option<conversations_contract::Holder>,
 }
 
-pub(crate) fn listing(
-    chat: &Conversation,
-    pane: Pane,
-    messages: &[ChatMessage],
-    cx: &mut Context<Conversation>,
-) -> Listing {
+fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> Listing {
+    let crate::bursts::Projection {
+        messages,
+        groups,
+        original_indices,
+    } = chat.burst_projection(pane);
+    let messages = &messages;
     let room = chat.room.as_ref();
     let shape = Shape::of(chat, pane);
     let lead =
         pane == Pane::Timeline && room.is_some_and(|room| !room.has_older && room.filter.is_none());
     let intro = lead.then(|| chat.intro.clone()).flatten();
     let lead = usize::from(intro.is_some());
-    let thread = pane.root().and_then(|root| room?.threads.get(&root));
-    let root_rows = usize::from(chat.root_row(pane).is_some());
-    let bare = messages.len() <= root_rows
-        && thread.is_some_and(|thread| {
-            thread
-                .replies
-                .ready()
-                .is_some_and(|replies| replies.is_empty())
-        });
+    let thread = pane.root().and_then(|root| room?.threads.get(root));
+    let replies = thread.as_ref().and_then(|thread| thread.replies.ready());
+    let root_rows = usize::from(chat.has_root_row(pane));
+    let bare = messages.len() <= root_rows && replies.is_some_and(|replies| replies.is_empty());
     let answering = chat.answering(pane);
     let activity = crate::working::ends(chat, pane);
     let (held_draft, busy) = match chat.busy(pane) {
@@ -135,17 +181,17 @@ pub(crate) fn listing(
         Shape::Thread => thread_landing(chat, pane, messages),
         Shape::Tail | Shape::Tagged => None,
     };
-    let whole = thread.is_some_and(|thread| thread.replies.ready().is_some());
-    let state = list_state(chat, pane, (shape, whole), &keys, landing);
-    settle_arriving(chat, pane, (shape, whole), messages, &state, cx);
-    state.set_scroll_handler(cx.listener(move |chat, event, _window, cx| {
-        chat.list_scrolled(pane, event, cx);
-    }));
+    let whole = replies.is_some();
+    let state = list_state(chat, pane, (shape, whole), &keys, landing, cx);
+    settle_arriving(chat, pane, (shape, whole), messages, &state);
     let unread = unread_seq(
         messages,
         (pane == Pane::Timeline).then_some(chat.reads.boundary),
     );
     Listing {
+        messages: messages.clone(),
+        groups,
+        original_indices,
         shape,
         steps_only,
         intro,
@@ -192,9 +238,11 @@ fn list_state(
     (shape, whole): (Shape, bool),
     keys: &[String],
     landing: impl FnOnce() -> Option<usize>,
+    cx: &mut Context<Conversation>,
 ) -> ListState {
     let in_page = matches!(chat.list_fit(pane), ListFit::Whole);
-    let mut drawn = chat.drawn(pane).borrow_mut();
+    let drawn = chat.drawn(pane);
+    let mut drawn = drawn.borrow_mut();
     let at = |item_ix| ListOffset {
         item_ix,
         offset_in_item: px(0.),
@@ -213,6 +261,9 @@ fn list_state(
         return state;
     }
     let state = ListState::new(keys.len(), shape.alignment(), px(OVERDRAW));
+    state.set_scroll_handler(cx.listener(move |chat, event, _window, cx| {
+        chat.list_scrolled(pane, event, cx);
+    }));
     state.set_follow_mode(shape.follow(whole));
     if let Some(item_ix) = landing() {
         state.scroll_to(at(item_ix));
@@ -229,15 +280,11 @@ fn settle_arriving(
     (shape, whole): (Shape, bool),
     messages: &[ChatMessage],
     state: &ListState,
-    cx: &App,
 ) {
     let newest = messages.last();
     let id = newest.map(|post| &post.id);
-    let mut drawn = chat.drawn(pane).borrow_mut();
-    let stood = drawn.stood.until(cx);
-    if !stood {
-        drawn.arriving = None;
-    }
+    let drawn = chat.drawn(pane);
+    let mut drawn = drawn.borrow_mut();
     if drawn.newest.as_ref() == id {
         return;
     }
@@ -249,7 +296,7 @@ fn settle_arriving(
     let own = newest.is_some_and(|post| me.as_ref() == Some(&post.from));
     let in_page = matches!(chat.list_fit(pane), ListFit::Whole);
     let in_sight = own || in_page || state.is_following_tail();
-    let rises = stood && came_after && ends_at_newest && in_sight;
+    let rises = came_after && ends_at_newest && in_sight;
     let post = newest.filter(|_| rises);
     drawn.arriving = post.map(|post| Arriving {
         id: post.id.clone(),
@@ -278,14 +325,14 @@ fn aim(drawn: &mut Drawn, state: &ListState, keys: &[String], in_page: bool) {
 }
 
 pub(crate) fn first_row(chat: &Conversation, pane: Pane) -> String {
-    let room = chat.room.as_ref();
-    let oldest = match pane {
-        Pane::Timeline => room.and_then(|room| room.messages.ready()?.first()),
-        Pane::Thread(root) => chat
-            .thread(root)
-            .and_then(|thread| thread.replies.ready()?.first()),
+    let first = |rows: Option<&crate::stamped::Stamped<Vec<conversations_contract::MsgRow>>>| {
+        rows.and_then(|rows| rows.first()).map(|row| row.seq)
     };
-    format!("chat-first-row-{}", oldest.map_or(0, |row| row.seq))
+    let oldest = match pane {
+        Pane::Timeline => (chat.room.as_ref()).and_then(|room| first(room.messages.ready())),
+        Pane::Thread(root) => (chat.thread(root)).and_then(|thread| first(thread.replies.ready())),
+    };
+    format!("chat-first-row-{}", oldest.unwrap_or(0))
 }
 
 pub(crate) fn edged(

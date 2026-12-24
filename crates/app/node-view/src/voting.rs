@@ -10,7 +10,7 @@
 use abi::hex;
 use programs_contract::{Change, Entry, Pending};
 use valset_contract::{Contract as Valset, Motion, Op, Setting, Voted};
-use view::methods::Submitted;
+use view::Ended;
 use view::prelude::*;
 
 use crate::Nodes;
@@ -27,7 +27,7 @@ pub(crate) struct Voting {
     pub(crate) scheduled: Reread<Schedule>,
     pub(crate) web: Reread<Web>,
     pub(crate) confirming: Vec<Asked>,
-    pub(crate) busy: bool,
+    casting: Option<Task<()>>,
     pub(crate) outcome: Option<Result<String, String>>,
     pub(crate) pressed_on: Option<Vec<u8>>,
 }
@@ -44,7 +44,7 @@ impl Voting {
     }
 
     pub(crate) fn pressable(&self) -> bool {
-        !self.busy && self.motions.ready().is_some()
+        self.casting.is_none() && self.motions.ready().is_some()
     }
 
     pub(crate) fn voters(&self, motion: &Motion) -> &[Vec<u8>] {
@@ -213,7 +213,6 @@ impl Nodes {
     }
 
     fn vote(&mut self, asked: Vec<Asked>, cx: &mut Context<Self>) {
-        self.voting.busy = true;
         self.voting.outcome = None;
         self.voting.pressed_on = self.open();
         let host = cx.host();
@@ -227,14 +226,14 @@ impl Nodes {
             }
             Ok(last)
         };
-        cx.land(outcome, |view, answer, cx| {
-            view.voting.busy = false;
+        let casting = cx.land(outcome, |view, answer, cx| {
+            view.voting.casting = None;
             let said = answer.unwrap_or_else(|error| Err(design::sentence(&error)));
             let closed = view.voting.pressed_on.is_some() && view.voting.pressed_on != view.open();
             view.voting.outcome = (said.is_err() || !closed).then_some(said);
             cx.notify();
-        })
-        .detach();
+        });
+        self.voting.casting = Some(casting);
     }
 
     pub(crate) fn dismiss_outcome(&mut self, cx: &mut Context<Self>) {
@@ -250,19 +249,23 @@ async fn cast(host: &Host, motion: Motion) -> Result<String, String> {
             let vote = vote_view::submitted(host, motion, answer).await?;
             Ok(vote.message())
         }
-        _ => said(answer),
+        _ => said(host.ended(valset_contract::PROGRAM, answer).await),
     }
 }
 
-pub(crate) fn said(answer: Result<Submitted, Error>) -> Result<String, String> {
-    match answer {
-        Ok(Submitted::Applied { output, .. }) => Ok(match abi::decode::<Voted>(&output) {
-            Ok(Voted::Enacted) => "Enacted".to_owned(),
-            Ok(Voted::Counted { votes, needed }) => format!("Vote counted: {votes} of {needed}"),
-            Err(_) => "Voted".to_owned(),
-        }),
-        answer => Err(design::failure(&answer).expect("only a landed write has no failure")),
+pub(crate) fn said(ended: Ended) -> Result<String, String> {
+    if let Some(why) = design::ended(&ended) {
+        return Err(why);
     }
+    let voted = match ended {
+        Ended::Applied(output) => abi::decode::<Voted>(&output).ok(),
+        _ => None,
+    };
+    Ok(match voted {
+        Some(Voted::Enacted) => "Enacted".to_owned(),
+        Some(Voted::Counted { votes, needed }) => format!("Vote counted: {votes} of {needed}"),
+        None => "Voted".to_owned(),
+    })
 }
 
 pub(crate) fn motions_on(node: &Node) -> Vec<(&'static str, &'static str, Motion)> {

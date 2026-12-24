@@ -1,7 +1,7 @@
 //! What a person drew or typed that the network has not answered, by the board and account it is
 //! for: it outlives the board being shown and the view's instance.
 use crate::{
-    Editor, Elsewhere, Label, Panel, Place, Sketches,
+    BoardRead, Editor, Elsewhere, Label, Panel, Place, Sketches, Typing,
     agent::Question,
     pending::{Basis, Draft, Paper},
     scene::Selection,
@@ -51,7 +51,7 @@ impl Editor {
     fn unsent(&self) -> bool {
         !self.paper.pending.is_empty()
             || !self.rejected.is_empty()
-            || self.editing.is_some()
+            || self.panel.typing().is_some()
             || self.question.unsent()
     }
     pub(crate) fn kept(&self) -> Option<Unsent> {
@@ -62,9 +62,8 @@ impl Editor {
             drafts: self.paper.pending.clone(),
             allocated: self.paper.allocated(),
             rejected: self.rejected.clone(),
-            typed: self
-                .editing
-                .map(|(label, since)| (label, since, self.text.text().to_owned())),
+            typed: (self.panel.typing())
+                .map(|typing| (typing.label, typing.since, typing.words.text())),
             asked: Asked {
                 note: q.note.text().to_owned(),
                 agent: q.chosen,
@@ -99,9 +98,12 @@ impl From<Unsent> for Editor {
         };
         e.question.note.reset(&kept.asked.note);
         if let Some((label, since, text)) = kept.typed {
-            e.text.reset(&text);
-            e.editing = Some((label, since));
-            e.panel = Panel::Text;
+            let words = TextField::new(text);
+            e.panel = Panel::Text(Typing {
+                label,
+                since,
+                words,
+            });
         }
         e
     }
@@ -131,13 +133,13 @@ impl Sketches {
         };
         e.cancel();
         e.jump = None;
-        e.history = Default::default();
         e.notice = None;
-        e.failed = None;
-        e.panel = match e.editing {
-            Some(_) => Panel::Text,
-            None => Panel::None,
-        };
+        if e.board.failed().is_some() {
+            e.board = BoardRead::Rests;
+        }
+        if e.panel.typing().is_none() {
+            e.panel = Panel::None;
+        }
         if e.unsent() {
             self.left.insert(place, e);
         }

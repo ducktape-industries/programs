@@ -50,7 +50,7 @@ pub(super) fn page(
         cx.notify();
     });
     let faces = view.accounts.faces();
-    let reader = view.me.map_or_else(Wearer::unknown, |me| faces.of(me, cx));
+    let reader = view.me.map_or_else(Wearer::unknown, |me| faces.of(me));
     let page = design::page(
         "members-roster",
         words::MEMBERS,
@@ -237,15 +237,7 @@ fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Them
                 index,
                 cursor: cursor == Some(index),
             };
-            list = list.child(member_row(
-                view,
-                id,
-                row,
-                (&items, place),
-                cx,
-                ladder,
-                theme,
-            ));
+            list = list.child(member_row(view, id, row, (&items, place), ladder, theme));
             index += 1;
         }
         list = list.children(list_more(&group, listed.goes_on, cx, ladder, theme));
@@ -266,7 +258,6 @@ fn member_row(
     id: ElementId,
     row: &Face,
     (items, place): (&design::Items, Place),
-    cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -299,7 +290,7 @@ fn member_row(
         .aria_description(description)
         .aria_selected(place.cursor)
         .child(design::lead(design::face(
-            view.wearer(row, cx),
+            view.wearer(row),
             ladder.avatar,
             theme,
         )))

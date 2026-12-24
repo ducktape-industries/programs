@@ -64,11 +64,16 @@ impl Slide {
 
 impl crate::Pages {
     pub(crate) fn slide_table(&mut self, table: u64, by: f32, most: f32, cx: crate::Cx) {
-        let was = self.table_x.get(&table).copied().unwrap_or_default();
+        let was = self
+            .open_page
+            .table_x
+            .get(&table)
+            .copied()
+            .unwrap_or_default();
         let now = slid(was, by, most);
         let moved = (now - was).abs() > 0.;
         if moved {
-            self.table_x.insert(table, now);
+            self.open_page.table_x.insert(table, now);
             cx.notify();
         }
     }

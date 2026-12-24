@@ -3,8 +3,8 @@
 use ::program::Scheme;
 
 use crate::{
-    Being, Consent, Crossing, DeviceKind, HomeCard, Op, Ownership, PageRequest, Query, Reference,
-    Script, Sort,
+    Being, Consent, Crossing, DeviceKind, HomeCard, Op, Ownership, PageRequest, Party, Query,
+    Reference, Script, Sort,
 };
 
 fn key() -> Vec<u8> {
@@ -186,6 +186,13 @@ pub(crate) fn set_look() -> Op {
     }
 }
 
+pub(crate) fn set_avatar() -> Op {
+    Op::SetAvatar {
+        account: 21,
+        avatar: None,
+    }
+}
+
 pub(crate) fn suspend() -> Op {
     Op::Suspend { account: 40 }
 }
@@ -208,6 +215,14 @@ pub(crate) fn set_ownership() -> Op {
     Op::SetOwnership {
         account: 40,
         ownership: Ownership::Owner,
+    }
+}
+
+pub(crate) fn answer_party() -> Op {
+    Op::AnswerParty {
+        account: 40,
+        party: Party::Account(17),
+        answered: true,
     }
 }
 

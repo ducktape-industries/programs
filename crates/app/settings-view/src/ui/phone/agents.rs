@@ -121,7 +121,7 @@ fn agent_row(
     let open = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
         v.open_sheet(Sheet::Actions(number), cx)
     });
-    let face = design::face(view.agent_face(agent, cx), ladder.avatar, theme);
+    let face = design::face(view.agent_face(agent), ladder.avatar, theme);
     design::row(row_id, ladder, theme)
         .min_h(ladder.row_tall)
         .role(Role::Button)
@@ -219,7 +219,7 @@ fn agent_sheet(
         words::account(number),
         words::standing(agent.standing())
     );
-    let face = design::face(view.agent_face(agent, cx), ladder.avatar_sheet, theme);
+    let face = design::face(view.agent_face(agent), ladder.avatar_sheet, theme);
     let head = design::sheet_head(format!("settings/agents/{number}/head"), theme).child(named(
         face,
         name_line(&agent.name, ladder.body),
@@ -406,7 +406,7 @@ fn standing_row(
         cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.set_standing(op.clone(), cx));
     design::sheet_row(
         format!("settings/agents/{}/{slug}", agent.number),
-        if view.agent_standing.busy {
+        if view.agent_standing.busy() {
             words::WORKING
         } else {
             word
@@ -416,7 +416,7 @@ fn standing_row(
         press,
     )
     .icon(glyph)
-    .busy(view.agent_standing.busy)
+    .busy(view.agent_standing.busy())
 }
 
 fn rename(
@@ -446,7 +446,7 @@ fn rename(
         .child(verbs(
             &format!("settings/agents/{number}/rename"),
             words::RENAME.verb,
-            form.busy.then_some(words::RENAME.busy),
+            form.busy().then_some(words::RENAME.busy),
             save,
             cancel,
             ladder,
@@ -644,7 +644,7 @@ fn create_agent(
         verbs(
             "settings/agents/create",
             words::CREATE_AGENT.verb,
-            form.busy.then_some(words::CREATE_AGENT.busy),
+            form.busy().then_some(words::CREATE_AGENT.busy),
             create,
             cancel,
             ladder,
@@ -668,7 +668,7 @@ fn add_key(
         words::KEY_REQUEST,
     )
     .placeholder(words::ADD_KEY.prompt)
-    .read_only(form.busy);
+    .read_only(form.busy());
     let add = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.submit_agent_key(cx));
     let cancel = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.close_sheet(cx));
     add_sheet(
@@ -688,7 +688,7 @@ fn add_key(
         verbs(
             "settings/agents/key",
             words::ADD_KEY.verb,
-            form.busy.then_some(words::ADD_KEY.busy),
+            form.busy().then_some(words::ADD_KEY.busy),
             add,
             cancel,
             ladder,

@@ -271,25 +271,17 @@ fn said_in(what: &What) -> Option<&str> {
 
 #[derive(Default)]
 pub struct Held {
-    task: Option<u32>,
     steps: Vec<Step>,
 }
 
 impl Held {
     pub fn page(
         &mut self,
-        task: u32,
         steps: Vec<Step>,
         next: Option<Vec<u8>>,
         label: &dyn Fn(&str) -> String,
         told: &Told,
     ) -> Rows {
-        if self.task != Some(task) {
-            *self = Held {
-                task: Some(task),
-                ..Held::default()
-            };
-        }
         let page: BTreeSet<u32> = steps.iter().map(|step| step.seq).collect();
         let reached = page.first().copied().map(u64::from);
         for step in steps {
@@ -485,7 +477,7 @@ mod tests {
             step(5, 37, checked("aaaaaaa1", "crates", "passed")),
             step(4, 21, What::Note("between".into())),
         ];
-        let first = held.page(1111, newer, Some(vec![4]), &named, &Told::default());
+        let first = held.page(newer, Some(vec![4]), &named, &Told::default());
         assert_eq!(keys(&first), [checks_of("aaaaaaa1").as_str(), "step-4"]);
         assert_eq!(first.reached, Some(4), "the oldest step the page read");
         let older = vec![
@@ -494,7 +486,7 @@ mod tests {
             step(1, 21, What::Note("before".into())),
             step(0, 21, What::Note("opened".into())),
         ];
-        let second = held.page(1111, older, None, &named, &Told::default());
+        let second = held.page(older, None, &named, &Told::default());
         assert_eq!(
             keys(&second),
             [checks_of("aaaaaaa1").as_str(), "step-1", "step-0"],
@@ -512,7 +504,7 @@ mod tests {
             step(5, 37, checked("aaaaaaa1", "crates", "passed")),
             note(4),
         ];
-        let again = held.page(1111, again, Some(vec![4]), &named, &Told::default());
+        let again = held.page(again, Some(vec![4]), &named, &Told::default());
         assert_eq!(
             keys(&again),
             [checks_of("aaaaaaa1").as_str(), "step-4"],
@@ -530,14 +522,14 @@ mod tests {
             note(4),
             note(3),
         ];
-        held.page(1111, first, Some(vec![3]), &named, &Told::default());
+        held.page(first, Some(vec![3]), &named, &Told::default());
         let top = vec![
             step(7, 37, checked("aaaaaaa1", "crates", "passed")),
             step(6, 15, said(Some(SPEC), 1)),
             step(5, 37, checked("aaaaaaa1", "crates", "failed")),
             note(4),
         ];
-        let again = held.page(1111, top, Some(vec![4]), &named, &Told::default());
+        let again = held.page(top, Some(vec![4]), &named, &Told::default());
         assert_eq!(
             keys(&again),
             [checks_of("aaaaaaa1").as_str(), "said-6", "step-4"]
@@ -552,7 +544,7 @@ mod tests {
             step(8, 17, said(Some(SPEC), 2)),
             step(7, 37, checked("aaaaaaa1", "crates", "passed")),
         ];
-        let grown = held.page(1111, grown, Some(vec![7]), &named, &Told::default());
+        let grown = held.page(grown, Some(vec![7]), &named, &Told::default());
         assert_eq!(
             keys(&grown),
             [checks_of("aaaaaaa1").as_str(), "said-6"],
@@ -568,14 +560,14 @@ mod tests {
             step(9, 15, said(Some(SPEC), 4)),
             step(8, 17, said(Some(SPEC), 3)),
         ];
-        let top = held.page(1111, top, Some(vec![8]), &named, &Told::default());
+        let top = held.page(top, Some(vec![8]), &named, &Told::default());
         assert!(top.items.is_empty(), "the run may go on below the page");
         let below = vec![
             step(4, 15, said(Some(SPEC), 2)),
             step(3, 17, said(Some(SPEC), 1)),
             note(2),
         ];
-        let below = held.page(1111, below, Some(vec![2]), &named, &Told::default());
+        let below = held.page(below, Some(vec![2]), &named, &Told::default());
         assert_eq!(
             keys(&below),
             ["said-3", "step-2"],
@@ -586,7 +578,7 @@ mod tests {
             step(6, 15, said(Some(SPEC), 6)),
             step(5, 15, said(Some(SPEC), 5)),
         ];
-        let gap = held.page(1111, gap, Some(vec![5]), &named, &Told::default());
+        let gap = held.page(gap, Some(vec![5]), &named, &Told::default());
         assert_eq!(keys(&gap), ["said-8", "step-7", "said-3"]);
         assert_eq!(gap.items[2].pieces[1], Piece::Text("4 posts".into()));
     }
@@ -598,9 +590,9 @@ mod tests {
             step(3, 15, said(Some(SPEC), 2)),
             step(2, 17, said(Some(SPEC), 1)),
         ];
-        let cut = held.page(1111, newer, Some(vec![2]), &named, &Told::default());
+        let cut = held.page(newer, Some(vec![2]), &named, &Told::default());
         assert!(cut.items.is_empty(), "the run may go on below the page");
-        let older = held.page(1111, vec![note(1)], Some(vec![1]), &named, &Told::default());
+        let older = held.page(vec![note(1)], Some(vec![1]), &named, &Told::default());
         assert_eq!(keys(&older), ["said-2", "step-1"]);
         assert_eq!(older.items[0].actors, [15, 17]);
     }
@@ -692,15 +684,15 @@ mod tests {
         let steps = [step(2, 21, pushed), step(1, 21, opened)];
         let body = crate::told::Fact::Opened(CHANGE.into());
         let commit = crate::told::Fact::Commit(CHANGE.into(), "bbbbbbb2".into());
-        assert_eq!(told.wanted(1111, &steps), [commit.clone(), body.clone()]);
+        assert_eq!(told.wanted(&steps), [commit.clone(), body.clone()]);
         let words = "## Rows say what they did\n\nEach row reads forge.\n\nNo copy is kept.";
         let found = vec![
             (commit, "Fix the fold".into()),
             (body.clone(), words.into()),
         ];
-        told.keep(1111, found);
+        told.keep(found);
         assert_eq!(
-            told.wanted(1111, &steps),
+            told.wanted(&steps),
             [body],
             "a change's body can be edited, so it is read again; a commit's message is held"
         );
@@ -720,11 +712,6 @@ mod tests {
                 vec![Piece::Text("Each row reads forge.".into())],
                 vec![Piece::Text("No copy is kept.".into())]
             ]
-        );
-        assert_eq!(
-            told.wanted(1112, &steps).len(),
-            2,
-            "another task reads its own"
         );
     }
 

@@ -90,6 +90,7 @@ impl Render for Hurdles {
         let ladder = design::ladder(window.touch());
         let korean = window.language("en", &["ko"]) == "ko";
         div()
+            .id("hurdles-card")
             .w_full()
             .child(self.panel(korean, &ladder, &theme, cx))
             .child(self.why(korean, &ladder, &theme))

@@ -29,7 +29,8 @@
 //! sets (`codec/write.rs`). A host that reads a frame from an untrusted
 //! module runs [`sanitize`] first.
 
-pub const WIRE_LEVEL: u32 = 99;
+pub const WIRE_LEVEL: u32 = 100;
+pub const DRAWN_LEVEL: u32 = 100;
 pub const SOUND_LEVEL: u32 = 96;
 pub const DRAWN_TOKEN_LEVEL: u32 = 96;
 pub const BODIES_LEVEL: u32 = 95;
@@ -144,7 +145,7 @@ pub use frame_sanitize::{MAX_DEPTH, Refused, sanitize, sanitize_tree};
 mod codec;
 pub(crate) use codec::bounded_vec;
 pub(crate) use codec::fell;
-pub use codec::{decode, decode_asked, decode_item, encode, try_encode};
+pub use codec::{decode, decode_asked, decode_filling, decode_item, encode, try_encode};
 
 #[cfg(test)]
 mod tests;

@@ -412,6 +412,16 @@ it was sent from, the edit never landed; standing as the edit left it, it landed
 changed those same blocks since, nothing tells. The words then stay on the page unsent, with the
 reason, until the reader saves them.
 
+Every other op the view sends (a page made, moved or deleted, a version, one's own place shown or
+hidden) is told by its end (`Host::ended`): where the node gave no answer, the view waits until a
+block is found to have carried the op or none can any more, and says which. Until then the page
+being deleted or frozen shows it is on its way, also when its reader comes back to it, and **New
+page** waits. A page made after its maker went elsewhere is not opened over what she reads.
+
+A page asked for is read while the one on the screen stays whole. As it opens, all that was of the
+one before goes with it (`crates/app/pages-view/src/open_page.rs`): what was found, selected or
+half asked for, and its reads still on their way. Its unsent words alone are kept.
+
 A block someone removes while this view holds unsent words in it stays on the page here, and goes
 back under its own id with the next save. A row of a table someone removes takes its unsent words
 with it.
@@ -468,7 +478,9 @@ the top. The sidebar notifier reads the first pages of a place, as many as the w
 shows, and the title of each page asked for. A `[[` menu lists the first pages of the places, then
 the ones `Search` finds by title, and an `@` menu the people identity finds by name; every other
 name drawn is asked of identity for the accounts drawn alone. Of the open page the view keeps its
-editors (`Editing`), its comment counts (conversations `Parts`) and who works for each block
+row (`Page`), which says that it moved, that it was deleted or that this account may no longer read
+it; its pictures, each on its file, so one replaced is drawn anew; its editors (`Editing`), its
+comment counts (conversations `Parts`) and who works for each block
 (harness `MarksInParts`). While an agent's mark at a block runs a tool of the kind that looks, a
 soft light passes over the block: it says that the block is read, never which line. Each stands on
 the node, which answers again as a block moves the answer, wherever the answering program keeps it:

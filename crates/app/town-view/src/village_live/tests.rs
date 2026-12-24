@@ -264,7 +264,7 @@ fn lived_in(world: World) -> (TestAppContext, Entity<Town>, Rc<RefCell<World>>) 
 
 fn standing(town: &Entity<Town>) -> Vec<(String, Point)> {
     town.read(|town| {
-        let residents = town.runtime.residents.iter();
+        let residents = town.runtime.stay.residents.iter();
         residents.map(|r| (r.name.clone(), r.feet)).collect()
     })
 }
@@ -472,7 +472,7 @@ fn a_dialogue_offers_the_dm_and_the_three_latest_places_the_walker_may_open() {
     residents_at(&mut cx, &town, &[(21, 960, 700)]);
     assert_eq!(asked(&cx), 3, "pages of two until three places are found");
     let offered: Vec<_> = town.read(|town| {
-        let actions = town.actions(&town.runtime.residents[0]).into_iter();
+        let actions = town.actions(&town.runtime.stay.residents[0]).into_iter();
         actions.map(|(label, _)| label).collect()
     });
     assert_eq!(

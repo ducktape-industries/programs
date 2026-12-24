@@ -72,10 +72,8 @@ impl Conversation {
             return None;
         }
         let names = self.names();
-        let mut messages: Vec<_> = self
-            .panes()
-            .into_iter()
-            .flat_map(|pane| self.shown(pane))
+        let mut messages: Vec<_> = (self.on_screen().iter())
+            .flat_map(|shown| shown.rows())
             .filter(|row| crate::message::agent(names, &row.author) && !row.deleted)
             .map(|row| row.source_message_id().to_owned())
             .collect();

@@ -57,7 +57,6 @@ impl View for Settings {
 
 impl Render for Settings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.rem = window.rem_size().into();
         if window.touch() {
             ui::phone::render(self, cx).into_any_element()
         } else {

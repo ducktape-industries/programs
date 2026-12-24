@@ -364,6 +364,42 @@ pub(crate) fn edit(ctx: &ExecCtx, id: PolicyId, name: String, write: Writers) ->
     Ok(())
 }
 
+pub(crate) fn amend(
+    ctx: &ExecCtx,
+    id: PolicyId,
+    name: Option<String>,
+    add: Vec<Party>,
+    remove: Vec<Party>,
+) -> Result<(), Error> {
+    let policy = changeable(ctx, id, &me(ctx)?)?;
+    let write = match policy.write {
+        Writers::Anyone => Writers::Anyone,
+        Writers::Owner if add.is_empty() => Writers::Owner,
+        Writers::Owner => Writers::Listed(with(Vec::new(), add)),
+        Writers::Listed(mut parties) => {
+            parties.retain(|party| !remove.contains(party));
+            Writers::Listed(with(parties, add))
+        }
+    };
+    keep_policy(
+        ctx,
+        &Policy {
+            name: name.unwrap_or(policy.name),
+            write,
+            ..policy
+        },
+    )
+}
+
+fn with(mut parties: Vec<Party>, add: Vec<Party>) -> Vec<Party> {
+    for party in add {
+        if !parties.contains(&party) {
+            parties.push(party);
+        }
+    }
+    parties
+}
+
 pub(crate) fn retire(ctx: &ExecCtx, id: PolicyId) -> Result<(), Error> {
     let policy = changeable(ctx, id, &me(ctx)?)?;
     if policy.retired {

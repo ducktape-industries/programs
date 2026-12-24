@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use files_contract::{BlobId, Change, Content, EntryRow, PageRequest};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
-use view::host::Page;
+use view::host::{Ended, Page};
 use view::prelude::*;
 use view::{Div, Paged, Stateful, Web};
 
@@ -37,6 +37,13 @@ struct Peer {
     room: String,
 }
 
+#[derive(Default)]
+struct Held {
+    room: Room,
+    _read: Option<Task<()>>,
+    _write: Option<Task<()>>,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Canvas {
     #[serde(default)]
@@ -58,15 +65,11 @@ pub struct Canvas {
     #[serde(skip)]
     look: Theme,
     #[serde(skip)]
-    rooms: BTreeMap<String, Room>,
+    rooms: BTreeMap<String, Held>,
     #[serde(skip)]
     peers: BTreeMap<u32, Peer>,
     #[serde(skip)]
     last_peer: u32,
-    #[serde(skip)]
-    reads: BTreeMap<String, Task<()>>,
-    #[serde(skip)]
-    writes: BTreeMap<String, Task<()>>,
 }
 
 impl View for Canvas {
@@ -87,6 +90,8 @@ impl View for Canvas {
     const OPENS: &'static [&'static str] = &[EXTENSION];
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.look = *cx.global::<Theme>();
+        cx.observe_global::<Theme>(Self::look).detach();
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => {
                 view.visits.routed();
@@ -106,19 +111,9 @@ impl View for Canvas {
         })
         .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
-            Ok(session) if session.connected => view.every_room(|| Input::Again, cx),
+            Ok(session) if session.connected => view.try_again(cx),
             Ok(_) => {}
             Err(refusal) => cx.log_refused("the session", &refusal),
-        })
-        .detach();
-        cx.follow::<ChainHeads>((), |view, head, cx| match head {
-            Ok(head) => view.every_room(
-                || Input::Head {
-                    height: head.height,
-                },
-                cx,
-            ),
-            Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
         if self.room.is_empty() {
@@ -132,7 +127,6 @@ impl Render for Canvas {
         if self.room.is_empty() {
             return self.shelf(window, cx);
         }
-        self.look(cx.global::<Theme>());
         let viewer = web(
             format!("grida-viewer-{}", self.room),
             viewer::page(&self.room, &file_of(&self.room), window.touch(), &self.look),
@@ -177,6 +171,7 @@ impl Render for Canvas {
 fn said(kept: Kept) -> String {
     match kept {
         Kept::Unsaved(why) => format!("Your changes aren't saved. {why}"),
+        Kept::Unsure => "Your changes may not be saved: no answer came back.".to_owned(),
         Kept::Unread(why) => format!("This canvas couldn't be read. {why}"),
     }
 }
@@ -438,7 +433,7 @@ impl Canvas {
 
     fn in_place(&self, viewer: Web, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.global::<Theme>();
-        let document = (self.rooms.get(&self.room)).and_then(Room::document);
+        let document = self.on_screen().and_then(Room::document);
         let wanted = self.frame.as_deref();
         let gone = match (document, wanted) {
             (Some(document), Some(id)) => !(document.frames().iter()).any(|frame| frame.id == id),
@@ -475,7 +470,7 @@ impl Canvas {
     fn viewing(&self, viewer: Web, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.global::<Theme>();
         let ladder = design::ladder(window.touch());
-        let page_says_it = (self.rooms.get(&self.room)).is_some_and(Room::never_read);
+        let page_says_it = self.on_screen().is_some_and(Room::never_read);
         let kept = match page_says_it {
             true => None,
             false => self.kept(window, cx),
@@ -578,7 +573,7 @@ impl Canvas {
     }
 
     fn kept(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        let said = said(self.rooms.get(&self.room)?.kept()?);
+        let said = said(self.on_screen()?.kept()?);
         let theme = *cx.global::<Theme>();
         let ladder = design::ladder(window.touch());
         let again = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
@@ -594,8 +589,12 @@ impl Canvas {
         )
     }
 
+    fn on_screen(&self) -> Option<&Room> {
+        self.rooms.get(&self.room).map(|held| &held.room)
+    }
+
     fn frames(&self) -> Vec<Frame> {
-        (self.rooms.get(&self.room)).map_or_else(Vec::new, Room::frames)
+        self.on_screen().map_or_else(Vec::new, Room::frames)
     }
 
     fn step_frame(&mut self, by: isize, cx: &mut Context<Self>) {
@@ -626,10 +625,12 @@ impl Canvas {
         cx.notify();
     }
 
-    fn look(&mut self, theme: &Theme) {
-        if self.look != *theme {
-            self.look = *theme;
-            self.tell_viewers(&Told::look(theme));
+    fn look(&mut self, cx: &mut Context<Self>) {
+        let look = *cx.global::<Theme>();
+        if self.look != look {
+            self.look = look;
+            self.tell_viewers(&Told::look(&look));
+            cx.notify();
         }
     }
 
@@ -723,15 +724,15 @@ impl Canvas {
         self.step(&room, Input::Closed(at), cx);
     }
 
-    fn every_room(&mut self, input: impl Fn() -> Input, cx: &mut Context<Self>) {
+    fn try_again(&mut self, cx: &mut Context<Self>) {
         let rooms: Vec<String> = self.rooms.keys().cloned().collect();
         for room in rooms {
-            self.step(&room, input(), cx);
+            self.step(&room, Input::Again, cx);
         }
     }
 
     fn step(&mut self, room: &str, input: Input, cx: &mut Context<Self>) {
-        let stepped = self.rooms.entry(room.to_owned()).or_default();
+        let stepped = &mut self.rooms.entry(room.to_owned()).or_default().room;
         let shown = |room: &Room| (room.holds(), room.kept().map(said));
         let before = shown(stepped);
         let commands = stepped.step(input);
@@ -739,11 +740,9 @@ impl Canvas {
             cx.notify();
         }
         self.run(room, commands, cx);
-        let quiet = self.rooms.get(room).is_some_and(Room::is_quiet);
-        if quiet {
+        let is_quiet = (self.rooms.get(room)).is_some_and(|held| held.room.is_quiet());
+        if is_quiet {
             self.rooms.remove(room);
-            self.reads.remove(room);
-            self.writes.remove(room);
         }
     }
 
@@ -819,7 +818,9 @@ impl Canvas {
                 view.step(&named, Input::Read(read), cx);
             },
         );
-        self.reads.insert(room.to_owned(), task);
+        if let Some(held) = self.rooms.get_mut(room) {
+            held._read = Some(task);
+        }
     }
 
     fn write(
@@ -838,7 +839,9 @@ impl Canvas {
             let written = written.unwrap_or_else(unsent);
             view.step(&named, Input::Written { write, written }, cx);
         });
-        self.writes.insert(room.to_owned(), task);
+        if let Some(held) = self.rooms.get_mut(room) {
+            held._write = Some(task);
+        }
     }
 }
 
@@ -910,20 +913,20 @@ async fn commit(
     base: Option<BlobId>,
     message: String,
     changes: Vec<Change>,
-) -> Result<Written, Error> {
+) -> Written {
     let commit = files_contract::Op::Commit {
         base,
         message,
         changes,
     };
-    Ok(
-        match host.ask::<Submit<files_contract::Contract>>(commit).await? {
-            Submitted::Applied { until, .. } | Submitted::InDoubt { until, .. } => {
-                Written::Pending { until }
-            }
-            Submitted::Refused { .. } => Written::Refused,
-        },
-    )
+    let answer = host.ask::<Submit<files_contract::Contract>>(commit).await;
+    match host.ended(files_contract::PROGRAM, answer).await {
+        Ended::Applied(_) => Written::Landed,
+        Ended::Refused(_) => Written::Refused,
+        Ended::Lost => Written::Lost,
+        Ended::Unsent(refusal) => Written::Unsent(design::sentence(&refusal)),
+        Ended::Unknown => Written::Unknown,
+    }
 }
 
 async fn write_room(
@@ -949,13 +952,9 @@ async fn write_room(
     if stands != over {
         return Ok(Written::Overtaken);
     }
-    commit(
-        &host,
-        base,
-        format!("Canvas: {path}"),
-        vec![put(path, content)],
-    )
-    .await
+    let message = format!("Canvas: {path}");
+    let ended = commit(&host, base, message, vec![put(path, content)]).await;
+    Ok(ended)
 }
 
 export_view!(Canvas);

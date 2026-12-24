@@ -794,6 +794,10 @@ pub(crate) fn refs_named() -> Query {
     }
 }
 
+pub(crate) fn merge_standing() -> Query {
+    Query::MergeStanding { repo: repo(), n: 1 }
+}
+
 pub(crate) fn let_checks_go() -> Op {
     Op::LetChecksGo {
         after: None,

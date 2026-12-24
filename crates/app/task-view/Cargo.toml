@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
+error = { path = "../../sdk/error" }
 scene-view = { path = "../../sdk/scene-view" }
 task-contract = { path = "../task/contract" }
 conversations-contract = { path = "../conversations/contract" }

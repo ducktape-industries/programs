@@ -11,9 +11,10 @@ use halo_contract as halo;
 use program::requires;
 use programs::{Change, Entry, Programs, Scheduled};
 use valset::{CoreUpdate, Motion, Op, Voted, Waiting};
+use view::Ended;
 use view::methods::{
-    BlobSection, Description, Field, HostSession, ProgramDescribe, Sectioned, Session, Submit,
-    Submitted, Value,
+    BlobSection, Description, Field, HostSession, NamedChanges, ProgramDescribe, Sectioned,
+    Session, Submit, Submitted, Value,
 };
 
 const CODE: [u8; 32] = [0x7e; 32];
@@ -306,9 +307,9 @@ fn a_row_says_who_operates_a_node_on_an_agent() {
     let mut profiles = operators().to_vec();
     profiles.push(parked);
     let keys = vec![
+        (vec![10; 32], 10),
         (OTHER.to_vec(), 11),
         (UNLISTED.to_vec(), 12),
-        (vec![9; 32], 10),
     ];
     serve_identity(&cx, keys, profiles);
     cx.open::<Nodes>();
@@ -713,10 +714,10 @@ fn respond_voter(cx: &mut TestAppContext) {
 
 #[test]
 fn a_vote_says_what_it_came_to() {
-    let applied = |voted: Voted| Ok(view::testing::applied(abi::encode(&voted)));
+    let applied = |voted: Voted| Ended::Applied(abi::encode(&voted));
     assert_eq!(said(applied(Voted::Enacted)), Ok("Enacted".into()));
     assert_eq!(
-        said(Ok(view::testing::applied(Vec::new()))),
+        said(Ended::Applied(Vec::new())),
         Ok("Voted".into()),
         "landed, its output unreadable"
     );
@@ -727,71 +728,83 @@ fn a_vote_says_what_it_came_to() {
         })),
         Ok("Vote counted: 1 of 2".into())
     );
-    let refusal = |code: &str, message: &str| Error::new(code, message);
+    let refusal = Error::new("unauthorized", "only a validator votes");
     assert_eq!(
-        said(Ok(Submitted::Refused {
-            frame: [0; 32],
-            until: 0,
-            refusal: refusal("unauthorized", "only a validator votes"),
-        })),
+        said(Ended::Refused(refusal)),
         Err("That didn’t go through: only a validator votes".into())
     );
-    assert_eq!(
-        said(Err(refusal(
-            methods::refusal::RPC_CLIENT,
-            "connection refused"
-        ))),
-        Err("Not sent: the node can’t be reached. Check the connection, then try again.".into())
-    );
-    assert_eq!(
-        said(Err(refusal(
-            methods::refusal::NOT_CONNECTED,
-            "No node is connected."
-        ))),
-        Err("Not sent: not connected to a node.".into())
-    );
-    assert_eq!(
-        said(Err(refusal(
-            methods::refusal::CONSENT_REFUSED,
-            "not confirmed"
-        ))),
-        Err("That didn’t go through: not confirmed".into())
-    );
-    assert_eq!(
-        said(Err(refusal(
-            "bad_signature",
-            "The frame's signature does not verify."
-        ))),
-        Err("That didn’t go through: The frame's signature does not verify.".into())
-    );
-    assert_eq!(
-        said(Err(refusal(methods::refusal::NODE_FAILED, "the node stopped"))),
-        Err(
-            "This may have gone through: no answer came back. What you see is read again from the node."
-                .into()
-        )
-    );
-    for code in [
-        methods::refusal::SESSION_LOCKED,
-        methods::refusal::STALE_CONNECTION,
-        methods::refusal::HOST_FAULT,
-    ] {
-        assert_eq!(
-            said(Err(refusal(code, "No key is unlocked."))),
-            Err("Not sent: No key is unlocked.".into()),
-            "{code}"
-        );
-    }
-    assert_eq!(
-        said(Ok(Submitted::InDoubt {
-            frame: [0; 32],
-            until: 0
-        })),
-        Err(
-            "This may have gone through: no answer came back. What you see is read again from the node."
-                .into()
-        )
-    );
+}
+
+#[test]
+fn a_vote_in_doubt_waits_for_the_last_block_that_could_carry_it() {
+    let mut cx = sheet(&THIS, 2, Vec::new(), Vec::new());
+    let heads = cx.host().stream::<ChainHeads>();
+    let _changes = cx.host().stream::<NamedChanges>();
+    cx.host().handle::<ChainTx>(|_| Ok(None));
+    cx.host().handle::<Submit<Valset>>(|_| {
+        Ok(Submitted::InDoubt {
+            frame: [3; 32],
+            until: 4201,
+        })
+    });
+    click(&mut cx, "nodes-door-open");
+    assert_eq!(submitted(&cx).len(), 1);
+    let unknown = design::ended(&Ended::Unknown).expect("words for a vote no one can tell of");
+    let lost = design::ended(&Ended::Lost).expect("words for a vote no block carried");
+    assert!(!cx.has_text(&unknown) && !cx.has_text(&lost));
+    heads.send(Head {
+        height: 4202,
+        ..head()
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text(&lost), "{:?}", cx.texts());
+}
+
+fn connected_to(cx: &mut TestAppContext, chain: &str) {
+    cx.host().stream::<HostSession>().send(Session {
+        connected: true,
+        chain_id: chain.into(),
+        signer: abi::hex(&THIS),
+        account: Some(1),
+        endpoint: String::new(),
+    });
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_vote_waiting_for_its_yes_is_gone_once_the_app_connects_to_another_network() {
+    let mut cx = sheet(&THIS, 1, Vec::new(), Vec::new());
+    click(&mut cx, "nodes-door-open");
+    assert!(cx.find("nodes-confirm").is_some());
+    connected_to(&mut cx, "Other network");
+    assert!(cx.find("nodes-confirm").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("nodes-door").is_some(), "the key votes there too");
+    assert!(submitted(&cx).is_empty());
+}
+
+#[test]
+fn the_votes_left_of_a_press_are_never_sent_to_another_network() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    let unoffered = WebNow {
+        offered: false,
+        ..TURNED_OFF
+    };
+    let (mut cx, _) = sheet_with_web(cx, unoffered);
+    cx.host().never::<Submit<Valset>>();
+    click(&mut cx, "nodes-web-turn");
+    click(&mut cx, "nodes-confirm-yes");
+    assert_eq!(submitted(&cx), [offers_http()]);
+    connected_to(&mut cx, "Other network");
+    let counted = Voted::Counted {
+        votes: 1,
+        needed: 2,
+    };
+    cx.host()
+        .handle::<Submit<Valset>>(move |_| Ok(view::testing::applied(abi::encode(&counted))));
+    cx.host().answer_held::<Submit<Valset>>();
+    cx.run_until_parked();
+    assert_eq!(submitted(&cx), [offers_http()]);
 }
 
 fn switched(servers: egress::Servers) -> Op {

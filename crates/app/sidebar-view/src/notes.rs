@@ -98,7 +98,8 @@ impl Sidebar {
             (Abreast::WaitsForAKey, true) => Some(WAITS_FOR_THEM),
             (Abreast::Refused, _) => Some(REFUSED),
         };
-        started_again.into_iter().chain(behind)
+        let is_this_readers = self.desk_ready();
+        (started_again.into_iter().chain(behind)).filter(move |_| is_this_readers)
     }
 
     pub(crate) fn note(&self, note: Note, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {

@@ -9,7 +9,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use view::methods::{
-    ChainStatus, HostRandom, HostSession, KeySign, NodeStatus, Query as Ask, Signing,
+    ChainStatus, HostRandom, HostSession, KeySign, NodeStatus, Query as Ask, Signing, Submit,
 };
 
 use super::*;
@@ -325,6 +325,59 @@ fn sealed_finance(net: &Network) -> TestAppContext {
     press(&mut cx, "files/seal/seal");
     assert!(cx.has_text(words::SEALED), "{:?}", cx.texts());
     cx
+}
+
+const FULL: &str = "the ledger is full";
+
+fn refuses_what_it_held(cx: &mut TestAppContext) {
+    cx.host().refuse::<Submit<files::Files>>("refused", FULL);
+    cx.host().answer_held::<Submit<files::Files>>();
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_seal_that_ends_after_its_form_closed_leaves_the_next_form_alone() {
+    let net = seeded();
+    let dev = net.me();
+    guarded(&net, dev, FOLDER);
+    guarded(&net, dev, "/shared/legal");
+    let read = policy(&net, dev, "Finance", ownership::Writers::Owner);
+    let mut cx = rigged(&net);
+    press(&mut cx, "files/place/shared");
+    press(&mut cx, "files/entry/finance");
+    press(&mut cx, "files/seal/begin");
+    for role in ["read", "recover", "audit"] {
+        press(&mut cx, &format!("files/seal/{role}/{read}"));
+    }
+    cx.host().never::<Submit<files::Files>>();
+    press(&mut cx, "files/seal/seal");
+    press(&mut cx, "files/seal/cancel");
+    press(&mut cx, "files/crumb:/shared");
+    press(&mut cx, "files/entry/legal");
+    press(&mut cx, "files/seal/begin");
+    refuses_what_it_held(&mut cx);
+    assert!(cx.find("files/seal").is_some(), "the next form stays open");
+    assert!(cx.find("files/seal/refused").is_none());
+    assert!(shows(&cx, FULL), "the page says it: {:?}", cx.texts());
+}
+
+#[test]
+fn a_device_one_reader_left_setting_up_says_nothing_to_the_next() {
+    let net = seeded();
+    sealed_finance(&net);
+    let mut laptop = rigged(&net);
+    press(&mut laptop, "files/place/shared");
+    press(&mut laptop, "files/entry/finance");
+    laptop.host().never::<Submit<files::Files>>();
+    press(&mut laptop, "files/sealed/act");
+    press(&mut laptop, "files/crumb:/shared");
+    laptop.host().stream::<HostSession>().send(Session {
+        account: Some(net.person("ada")),
+        ..net.session()
+    });
+    laptop.run_until_parked();
+    refuses_what_it_held(&mut laptop);
+    assert!(!shows(&laptop, FULL), "{:?}", laptop.texts());
 }
 
 #[test]

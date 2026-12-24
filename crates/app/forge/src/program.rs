@@ -375,6 +375,9 @@ impl Program for Forge {
                 Reply::RefsUnder(refs_under(ctx, repo, prefix, &listing)?.into())
             }
             Query::RefsNamed { repo, names } => Reply::RefsNamed(refs_named(ctx, repo, names)?),
+            Query::MergeStanding { repo, n } => {
+                Reply::MergeStanding(crate::merging::standing(ctx, &bounds, repo, *n)?.into())
+            }
         })
     }
 }

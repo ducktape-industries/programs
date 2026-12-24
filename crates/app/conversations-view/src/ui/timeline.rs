@@ -6,9 +6,9 @@ use std::rc::Rc;
 use view::list as gpui_list;
 use view::prelude::*;
 
-use crate::listing::{Listing, listing};
+use crate::listing::Listing;
 use crate::message::{ChatMessage, new_day};
-use crate::state::Spot;
+use crate::state::{Cursor, Spot};
 use crate::tagged::Filter;
 use crate::ui::room::selection_bar;
 use crate::ui::{message, quiet};
@@ -19,33 +19,49 @@ use view::{Div, Stateful};
 
 /// A pane's messages: the room's timeline or the open thread. Around the
 /// list: paging older, the copy range's bar, the way back to the latest
-/// message, and the edit field.
+/// message, and the edit field. Kept until the conversation, or the thread it reads, moves.
 pub fn list(
+    pane: Pane,
+    beneath: Pixels,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> view::Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    cx.part(id(pane), move |chat, _, cx| {
+        drawn(chat, pane, beneath, cx, &theme, &ladder)
+    })
+}
+
+fn id(pane: Pane) -> &'static str {
+    match pane {
+        Pane::Timeline => "chat-timeline",
+        Pane::Thread(_) => "chat-thread-messages",
+    }
+}
+
+fn drawn(
     chat: &Conversation,
     pane: Pane,
     beneath: Pixels,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
-) -> impl IntoElement {
-    let messages = chat.messages(pane);
+) -> view::Stateful<Div> {
     let fits = chat.list_fit(pane).fits();
     let content = div()
-        .id(match pane {
-            Pane::Timeline => "chat-timeline",
-            Pane::Thread(_) => "chat-thread-messages",
-        })
+        .id(id(pane))
         .when(fits, |el| el.flex_initial())
         .when(!fits, |el| el.flex_1())
         .min_h(px(0.))
         .flex()
         .flex_col();
-    let has_rows =
-        !chat.opens_first(pane) && (!messages.is_empty() || chat.steps_only(pane, &messages));
-    if let Some(nothing) = (!has_rows)
-        .then(|| nothing_yet(chat, pane, theme, ladder))
-        .flatten()
-    {
+    let listing = chat.listing(pane);
+    let nothing = match &listing {
+        Some(_) => None,
+        None => nothing_yet(chat, pane, theme, ladder),
+    };
+    if let Some(nothing) = nothing {
         return content
             .pb(beneath)
             .child(nothing)
@@ -68,7 +84,7 @@ pub fn list(
     };
     content
         .when(rows_under_the_list, |el| el.pb(beneath))
-        .when(has_rows, |el| {
+        .when_some(listing, |el, listing| {
             el.child(
                 div()
                     .relative()
@@ -77,7 +93,7 @@ pub fn list(
                     .when(fits, |el| el.flex_initial())
                     .when(!fits, |el| el.flex_1())
                     .min_h(px(0.))
-                    .child(rows(chat, pane, messages.clone(), inset, cx, theme, ladder))
+                    .child(rows(chat, pane, listing, inset, cx, theme, ladder))
                     .when_some(
                         jump_to_latest(chat, pane, inset, cx, theme, ladder),
                         |el, jump| el.child(jump),
@@ -106,9 +122,10 @@ fn nothing_yet(
     if let Some(game) = chat.game(pane) {
         return Some(away(game).into_any_element());
     }
+    let thread = pane.root().and_then(|root| room.threads.get(root));
     let rows = match pane {
         Pane::Timeline => Some(&room.messages),
-        Pane::Thread(root) => room.threads.get(&root).map(|thread| &thread.replies),
+        Pane::Thread(_) => thread.as_ref().map(|thread| &thread.replies),
     };
     let is_loading = rows.is_some_and(|rows| matches!(rows, Loadable::Loading(_)));
     if is_loading || chat.opens_first(pane) {
@@ -194,6 +211,9 @@ fn grid(
     let pressed = messages.clone();
     let cell_row = active_id.clone();
     let pressed_groups = groups.clone();
+    let stepped = messages.clone();
+    let stepped_groups = groups.clone();
+    let pressed_row = active_id.clone();
     let composite = design::composite(
         match pane {
             Pane::Timeline => "chat-message-list",
@@ -209,20 +229,25 @@ fn grid(
     .cells(cell)
     .on_move(cx.processor(move |chat, index: usize, _, cx| {
         chat.let_go();
-        let cursor = chat.cursor_mut(pane);
-        cursor.id = Some(moved_to[index].id.clone());
-        cursor.cell = 0;
+        chat.set_cursor(pane, Cursor::on(moved_to[index].id.clone()));
         reveal.scroll_to_reveal_item(index + usize::from(lead));
         cx.notify();
     }))
     .on_move_cell(cx.processor(move |chat, step: design::CellStep, _, cx| {
-        let cursor = chat.cursor_mut(pane);
-        let last = cursor
-            .id
-            .clone()
-            .or_else(|| cell_row.clone())
-            .map_or(0, |id| cursor.controls_of(&id).len());
-        cursor.cell = step.land(cursor.cell, last);
+        let cursor = chat.cursor(pane);
+        let row = cursor.id.as_ref().or(cell_row.as_ref());
+        let message = stepped.iter().find(|message| Some(&message.id) == row);
+        let folded = |message: &&ChatMessage| {
+            let burst = stepped_groups.get(&message.id);
+            burst.is_some_and(|burst| !burst.expanded)
+        };
+        let last = message
+            .filter(|message| !folded(message))
+            .map_or(0, |message| {
+                message::controls(chat, message, pane, cx).len()
+            });
+        let cell = step.land(cursor.cell, last);
+        chat.set_cursor(pane, Cursor { cell, ..cursor });
         cx.notify();
     }))
     .on_press(cx.listener(move |chat, press: &design::Press, window, cx| {
@@ -245,7 +270,11 @@ fn grid(
         };
         let control = match press.cell.unwrap_or(chat.cursor(pane).cell) {
             0 => None,
-            cell => Some(chat.cursor(pane).controls_of(&id).get(cell - 1).cloned()),
+            cell if pressed_row.as_ref() == Some(&id) => {
+                let controls = message::controls(chat, message, pane, cx);
+                Some(controls.get(cell - 1).cloned())
+            }
+            _ => Some(None),
         };
         cx.notify();
         match control {
@@ -274,7 +303,7 @@ fn grid(
         let Some((seq, rev, mode)) = shortcut.or(menu) else {
             return;
         };
-        chat.open_menu(pane, seq, rev, mode, Spot::Keys, window);
+        chat.open_menu(pane, seq, rev, mode, Spot::Keys, window, cx);
         cx.notify();
     });
     let shortcuts = chat.editing().is_none();
@@ -287,7 +316,7 @@ fn grid(
 fn rows(
     chat: &Conversation,
     pane: Pane,
-    _messages: Rc<[ChatMessage]>,
+    listing: Listing,
     inset: Pixels,
     cx: &mut Context<Conversation>,
     theme: &Theme,
@@ -300,11 +329,11 @@ fn rows(
         true => ListSizingBehavior::Infer,
         false => ListSizingBehavior::Auto,
     };
-    let projection = chat.burst_projection(pane);
-    let groups = projection.groups;
-    let original_indices = projection.original_indices;
-    let messages = projection.messages;
+    chat.drawn(pane).borrow_mut().stands(cx);
     let Listing {
+        messages,
+        groups,
+        original_indices,
         shape,
         steps_only,
         intro,
@@ -315,7 +344,7 @@ fn rows(
         activity,
         busy,
         held_draft,
-    } = listing(chat, pane, &messages, cx);
+    } = listing;
     let lead = intro.is_some();
     let (grid, active_id, cell, items) = grid(chat, pane, &messages, lead, &groups, &state, cx);
     let theme = *theme;
@@ -347,7 +376,7 @@ fn rows(
                         let held = held.map(|holder| {
                             super::answering::hold(seen, pane, holder, None, look, cx)
                         });
-                        let face = message::still_face(seen, &draft.author, cx, &theme);
+                        let face = message::still_face(seen, &draft.author, &theme);
                         let frame = |row: Stateful<Div>| row.px_4();
                         super::answering::row(seen, draft, look, frame, face, held)
                     }
@@ -370,11 +399,6 @@ fn rows(
             let set = (at + 1, messages.len());
             if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
                 let id = message.id.clone();
-                if active.is_some() {
-                    let cursor = chat.cursor_mut(pane);
-                    cursor.controls.clear();
-                    cursor.controls_of = Some(id.clone());
-                }
                 let row = super::bursts::row(pane, burst.clone(), None, cx, &theme, &ladder);
                 let row = div()
                     .id(format!("chat-message-{id}-row"))
@@ -416,7 +440,7 @@ fn rows(
             let body = cx.memo(row, deps, move |chat, _, cx| {
                 body_of(chat, message, pane, (active, worn), cx, &theme, &ladder)
             });
-            let body = body.into_any_element();
+            let body = body.by_deps_of(chat.files_held()).into_any_element();
             let row = message::row(chat, &shown, pane, set, body, cx);
             let seq = shown.seq;
             let unfolded_below = pane == Pane::Timeline;
@@ -461,14 +485,7 @@ fn body_of(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let id = message.id.clone();
-    let (body, controls) = message::card(chat, message, pane, (active, worn), cx, theme, ladder);
-    if active.is_some() {
-        let cursor = chat.cursor_mut(pane);
-        cursor.controls = controls;
-        cursor.controls_of = Some(id);
-    }
-    body
+    message::card(chat, message, pane, (active, worn), cx, theme, ladder)
 }
 
 fn marked(

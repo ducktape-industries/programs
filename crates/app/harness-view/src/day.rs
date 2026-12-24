@@ -5,25 +5,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use view::TouchPhase;
 use view::prelude::*;
 
+use crate::Agents;
 use crate::tokens::HOUR;
-use crate::work::{About, DRAWN, MORE, Seat};
-use crate::{Agents, Screen};
-
-#[derive(Default)]
-pub(crate) struct State {
-    hand: Option<Hand>,
-    track: Option<Bounds<Pixels>>,
-    dragged: Option<Across>,
-    panned: Option<Across>,
-    pub came: design::Arrivals<String>,
-}
+use crate::told::tell;
+use crate::work::{self, About, DRAWN, Lead, MORE, Seat};
 
 /// How far across the window what holds the hand is, while it holds it: past the track's ends too.
-type Across = Pixels;
+pub(crate) type Across = Pixels;
 
 /// The time the reader holds the hand at on one agent's day. None stands at now.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Hand {
+pub(crate) struct Hand {
     agent: u64,
     at: u64,
     rows: usize,
@@ -54,7 +46,7 @@ pub(crate) struct Part {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Past {
     pub about: About,
-    pub seat: Seat,
+    pub lead: Lead,
     pub moved: u64,
 }
 
@@ -113,27 +105,27 @@ fn past_of<'a>(seats: impl Iterator<Item = &'a Seat>, by: u64) -> Vec<Past> {
         };
         let newer = past
             .get(&seat.about)
-            .is_none_or(|held| (held.moved, held.seat.conversation) < (moved, seat.conversation));
+            .is_none_or(|held| (held.moved, held.lead.conversation) < (moved, seat.conversation));
         if newer {
-            let (about, seat) = (seat.about.clone(), seat.clone());
-            past.insert(about.clone(), Past { about, seat, moved });
+            let (about, lead) = (seat.about.clone(), Lead::of(seat));
+            past.insert(about.clone(), Past { about, lead, moved });
         }
     }
     let mut past: Vec<Past> = past.into_values().collect();
-    past.sort_by_key(|past| std::cmp::Reverse((past.moved, past.seat.conversation)));
+    past.sort_by_key(|past| std::cmp::Reverse((past.moved, past.lead.conversation)));
     past
 }
 
-impl Agents {
+impl work::State {
     fn seats_of_the_agent(&self) -> impl Iterator<Item = &Seat> {
-        let agent = self.active_screen().agent();
-        let opened = self.work.opened.ready().into_iter();
-        let seats = opened.flat_map(|()| self.work.seats());
+        let agent = self.agent();
+        let opened = self.opened.ready().into_iter();
+        let seats = opened.flat_map(move |()| self.seats());
         seats.filter(move |seat| Some(seat.agent) == agent)
     }
 
     pub(crate) fn worked(&self) -> Option<Worked> {
-        let (from, to) = self.work.span()?;
+        let (from, to) = self.span()?;
         let hours = self.seats_of_the_agent().flat_map(|seat| &seat.hours);
         let hours: BTreeSet<u64> = hours
             .copied()
@@ -143,15 +135,13 @@ impl Agents {
     }
 
     pub(crate) fn day(&self) -> Option<Day> {
-        let (worked, now) = (self.worked()?, self.now);
+        let (worked, now) = (self.shows.worked.clone()?, self.now);
         Some(Day { worked, now })
     }
 
     fn hand(&self) -> Option<Hand> {
-        let Screen::Agent(agent) = self.active_screen() else {
-            return None;
-        };
-        self.day.hand.filter(|hand| hand.agent == agent)
+        let agent = self.agent();
+        self.hand.filter(|hand| Some(hand.agent) == agent)
     }
 
     pub(crate) fn hand_on(&self, day: &Day) -> u64 {
@@ -163,78 +153,100 @@ impl Agents {
     }
 
     pub(crate) fn past(&self) -> Option<(Vec<Past>, bool)> {
-        let (hand, _) = (self.hand()?, self.day()?);
+        let hand = self.hand()?;
         let mut past = past_of(self.seats_of_the_agent(), hand.at);
         let more = past.len() > hand.rows;
         past.truncate(hand.rows);
         Some((past, more))
     }
 
-    pub(crate) fn past_more(&mut self, cx: &mut Context<Self>) {
-        if let Some(hand) = self.day.hand.as_mut() {
+    fn past_more(&mut self, cx: &mut Context<Self>) {
+        if let Some(hand) = self.hand.as_mut() {
             hand.rows += MORE;
-            cx.notify();
+            self.asked_otherwise(cx);
         }
     }
 
     fn hand_stands(&self) -> Option<Across> {
-        let (track, day) = (self.day.track?, self.day()?);
+        let (track, day) = (self.track?, self.day()?);
         Some(track.origin.x + track.size.width * day.share(self.hand_on(&day)))
     }
 
-    pub(crate) fn hand_dragged(&mut self, by: Pixels, cx: &mut Context<Self>) {
-        let Some(from) = self.day.dragged.or_else(|| self.hand_stands()) else {
+    fn hand_dragged(&mut self, by: Pixels, cx: &mut Context<Self>) {
+        let Some(from) = self.dragged.or_else(|| self.hand_stands()) else {
             return;
         };
-        self.day.dragged = Some(from + by);
+        self.dragged = Some(from + by);
         self.hand_put(from + by, cx);
-    }
-
-    pub(crate) fn hand_let_go(&mut self) {
-        self.day.dragged = None;
     }
 
     /// A finger that pans over the day, wherever on it: sideways it takes the hand along, and one
     /// that goes up or down scrolls the page.
-    pub(crate) fn finger_panned(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+    fn finger_panned(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         let by = event.delta.pixel_delta(px(1.));
         let at = match event.touch_phase {
             TouchPhase::Started => Some(event.position.x + by.x),
-            TouchPhase::Moved | TouchPhase::Ended => self.day.panned.map(|at| at + by.x),
+            TouchPhase::Moved | TouchPhase::Ended => self.panned.map(|at| at + by.x),
             TouchPhase::Cancelled => None,
         };
         let at = at.filter(|_| by.y == px(0.));
         let goes_on = matches!(event.touch_phase, TouchPhase::Started | TouchPhase::Moved);
-        self.day.panned = at.filter(|_| goes_on);
+        self.panned = at.filter(|_| goes_on);
         if let Some(at) = at.filter(|_| by.x != px(0.)) {
             self.hand_put(at, cx);
         }
     }
 
-    pub(crate) fn hand_put(&mut self, across: Across, cx: &mut Context<Self>) {
-        let Some(track) = self.day.track else {
+    fn hand_put(&mut self, across: Across, cx: &mut Context<Self>) {
+        let Some(track) = self.track else {
             return;
         };
         let into = f32::from(across - track.origin.x) / f32::from(track.size.width);
         self.move_hand(|day, _| day.time_at(into.into()), cx);
     }
 
-    pub(crate) fn hand_stepped(&mut self, to: fn(u64) -> u64, cx: &mut Context<Self>) {
+    fn hand_stepped(&mut self, to: fn(u64) -> u64, cx: &mut Context<Self>) {
         self.move_hand(|day, at| day.within(to(at)), cx);
     }
 
     fn move_hand(&mut self, to: impl FnOnce(&Day, u64) -> u64, cx: &mut Context<Self>) {
-        let (Screen::Agent(agent), Some(day)) = (self.active_screen(), self.day()) else {
+        let (Some(agent), Some(day)) = (self.agent(), self.day()) else {
             return;
         };
         let at = to(&day, self.hand_on(&day));
         let rows = self.hand().map_or(DRAWN, |hand| hand.rows);
-        self.day.hand = (at < day.now).then_some(Hand { agent, at, rows });
-        cx.notify();
+        self.hand = (at < day.now).then_some(Hand { agent, at, rows });
+        self.asked_otherwise(cx);
+    }
+}
+
+impl Agents {
+    pub(crate) fn past_more(&mut self, cx: &mut Context<Self>) {
+        tell(&self.work, cx, work::State::past_more);
     }
 
-    pub(crate) fn track_at(&mut self, bounds: Bounds<Pixels>) {
-        self.day.track = Some(bounds);
+    pub(crate) fn hand_dragged(&mut self, by: Pixels, cx: &mut Context<Self>) {
+        tell(&self.work, cx, |work, cx| work.hand_dragged(by, cx));
+    }
+
+    pub(crate) fn hand_let_go(&mut self, cx: &mut Context<Self>) {
+        tell(&self.work, cx, |work, _| work.dragged = None);
+    }
+
+    pub(crate) fn finger_panned(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        tell(&self.work, cx, |work, cx| work.finger_panned(event, cx));
+    }
+
+    pub(crate) fn hand_put(&mut self, across: Across, cx: &mut Context<Self>) {
+        tell(&self.work, cx, |work, cx| work.hand_put(across, cx));
+    }
+
+    pub(crate) fn hand_stepped(&mut self, to: fn(u64) -> u64, cx: &mut Context<Self>) {
+        tell(&self.work, cx, |work, cx| work.hand_stepped(to, cx));
+    }
+
+    pub(crate) fn track_at(&mut self, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
+        tell(&self.work, cx, |work, _| work.track = Some(bounds));
     }
 }
 
@@ -258,7 +270,7 @@ mod tests {
         let seats = [seat(1, &[1, 5]), seat(2, &[3]), seat(3, &[6])];
         let by = |hour: u64| {
             let past = past_of(seats.iter(), hour * HOUR);
-            let row = |past: &Past| (past.seat.conversation, past.moved / HOUR);
+            let row = |past: &Past| (past.lead.conversation, past.moved / HOUR);
             past.iter().map(row).collect::<Vec<_>>()
         };
         assert_eq!(by(0), []);

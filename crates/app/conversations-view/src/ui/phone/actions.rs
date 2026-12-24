@@ -192,7 +192,7 @@ fn quick(
         .collect();
     let all = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
-        chat.show_menu(pane, seq, rev, Mode::Reactions, chat.layout.pressed());
+        chat.show_menu(pane, seq, rev, Mode::Reactions, chat.layout.pressed(), cx);
     });
     let all = div()
         .id("chat-actions-all-reactions")
@@ -348,12 +348,12 @@ fn rows(
     let reopen = |mode: Mode, cx: &mut Context<Conversation>| -> Press {
         Box::new(cx.listener(move |chat, _: &ClickEvent, window, cx| {
             cx.notify();
-            open(chat, pane, seq, rev, mode, window)
+            open(chat, pane, seq, rev, mode, window, cx)
         }))
     };
     if chat.is_sealed(pane, seq) {
         let proof = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-            chat.show_menu(pane, seq, rev, Mode::Proof, chat.layout.pressed());
+            chat.show_menu(pane, seq, rev, Mode::Proof, chat.layout.pressed(), cx);
             cx.notify();
         });
         rows.push(row(
@@ -426,8 +426,9 @@ pub(super) fn open(
     rev: u32,
     mode: Mode,
     window: &mut Window,
+    cx: &mut Context<Conversation>,
 ) {
-    if !chat.show_menu(pane, seq, rev, mode, chat.layout.pressed()) {
+    if !chat.show_menu(pane, seq, rev, mode, chat.layout.pressed(), cx) {
         return;
     }
     match chat.editing() {

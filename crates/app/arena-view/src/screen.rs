@@ -17,15 +17,16 @@ impl Pulse {
         if ui.seat.account.is_none() {
             return Prompt::Says("Sign in to fly", None);
         }
-        if ui.status.is_none() {
+        if self.lobby_refused().is_some() {
             return Prompt::Says("Court unavailable", Some("Check court"));
         }
-        if ui.opening.is_some() {
-            return Prompt::Waits("Opening the court");
-        }
-        let Some(lobby) = &ui.lobby else {
+        let Some(lobby) = ui.lobby.ready() else {
             return Prompt::Waits("Checking the court");
         };
+        let is_opening = ui.opening.is_some() && lobby.court != Court::Ready;
+        if is_opening {
+            return Prompt::Waits("Opening the court");
+        }
         if let Some(failure) = &lobby.failure {
             return Prompt::Fails(cause(failure));
         }
@@ -162,13 +163,12 @@ impl Pulse {
     }
 
     fn arena(
-        &mut self,
+        &self,
         ladder: &Ladder,
         t: &Theme,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        self.animate(w, cx);
         let mut body = div()
             .id("arena")
             .focusable()
@@ -220,8 +220,10 @@ impl Pulse {
         if !says_nothing {
             body = body.child(bar);
         }
-        if let Some(message) = &self.ui.warning {
-            body = body.child(div().text_color(t.warning).child(message.clone()));
+        let unread = (!joined).then(|| self.lobby_refused()).flatten();
+        let warning = (self.ui.warning.clone()).or_else(|| unread.map(Error::to_string));
+        if let Some(message) = warning {
+            body = body.child(div().text_color(t.warning).child(message));
         }
         let mut stage = div().relative().flex_1().min_h_0().overflow_hidden();
         let solo = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| v.practice(w, cx));

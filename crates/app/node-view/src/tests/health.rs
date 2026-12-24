@@ -17,8 +17,7 @@ fn pointing_along_a_chart_redraws_its_mark_and_keeps_its_lines() {
     let nodes = cx.open::<Nodes>();
     cx.run_until_parked();
     cx.simulate_bounds("history-interval-sensor", (300., 400.), (340., 118.));
-    cx.update(&nodes, |view, _, cx| view.pick_moment(Some(4150), cx));
-    cx.run_until_parked();
+    point_at(&mut cx, &nodes, Some(4150));
     assert!(rendered(&cx));
     assert!(
         cx.memos_kept()
@@ -72,12 +71,10 @@ fn pointing_at_a_block_picks_it_on_every_chart() {
     respond(&mut cx);
     let nodes = cx.open::<Nodes>();
     cx.run_until_parked();
-    cx.update(&nodes, |view, _, cx| view.pick_moment(Some(4150), cx));
-    cx.run_until_parked();
+    point_at(&mut cx, &nodes, Some(4150));
     assert!(detail(&cx).contains("Block 4,150 at"));
     assert!(shows(&cx, "at 4,150"));
-    cx.update(&nodes, |view, _, cx| view.pick_moment(None, cx));
-    cx.run_until_parked();
+    point_at(&mut cx, &nodes, None);
     assert!(
         detail(&cx).contains("Block 4,150 at"),
         "leaving keeps the block picked"

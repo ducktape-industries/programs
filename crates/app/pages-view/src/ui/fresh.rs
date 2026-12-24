@@ -94,13 +94,7 @@ pub(super) fn light(edited: Edited, theme: &Theme) -> Stateful<Div> {
         .motion(design::clears_from(lit, CLEARS))
 }
 
-pub(super) fn name_tag(
-    view: &Pages,
-    edited: Edited,
-    people: &[Person],
-    cx: Cx,
-    k: &Kit,
-) -> Stateful<Div> {
+pub(super) fn name_tag(view: &Pages, edited: Edited, people: &[Person], k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let is_named = (people.iter()).any(|person| person.editing & (person.account == edited.by));
     let name = view.name_of(edited.by);
@@ -120,7 +114,7 @@ pub(super) fn name_tag(
         .opacity(0.)
         .motion(design::clears_from(seen(), CLEARS))
         .child(design::face(
-            view.faces().of(edited.by, cx),
+            view.faces().of(edited.by),
             k.ladder.avatar_inline,
             &theme,
         ))
@@ -159,7 +153,7 @@ pub(super) fn bubble(
         true => k.ladder.avatar_inline,
         false => k.ladder.avatar,
     };
-    let face = design::face(view.faces().by(author, cx), face_size, &theme);
+    let face = design::face(view.faces().by(author), face_size, &theme);
     let on_the_first_line = div()
         .flex_none()
         .h(role.line_h())

@@ -71,7 +71,8 @@ fn whose_drawn(
     ladder: &Ladder,
 ) -> Vec<(bool, AnyElement)> {
     let names = chat.names();
-    let sites = |file: &conversations_contract::message::Attachment| chat.holds_a_site(file);
+    let files = chat.files();
+    let sites = |file: &conversations_contract::message::Attachment| files.holds_a_site(file);
     let depths = conversations_contract::list_depths(blocks);
     let chain = &chat.session.chain_id;
     pieces(
@@ -82,8 +83,8 @@ fn whose_drawn(
         whose.author,
         &sites,
         chat.host_draws_embeds,
-        chat.shows.unwrap_or_default(),
-        chat.host_plays_videos,
+        files.shows.unwrap_or_default(),
+        files.host_plays_videos,
     )
     .into_iter()
     .map(|(index, piece)| (index, piece, whose.at(index, blocks)))

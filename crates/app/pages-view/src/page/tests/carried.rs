@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 
 use hierarchy::{Child, Filing, Hierarchy, Parent, Spot};
+use view::methods::{ChainHeads, ChainTx, Head, NamedChanges};
 
 use super::beside::{Filed, shared, workspace_answers};
 use super::left::seated;
@@ -192,6 +193,33 @@ fn a_page_whose_move_is_refused_goes_back_and_says_why() {
     cx.run_until_parked();
     assert_eq!(drawn(&cx), ["page 1", "page 2", "page 3"]);
     assert!(shown(&mut cx, &pages).0.is_some());
+}
+
+#[test]
+fn a_move_in_doubt_stands_where_it_was_let_go_until_its_end_is_known() {
+    let mut cx = TestAppContext::new();
+    let filed = under_the_first(vec![2]);
+    let heads = cx.host().stream::<ChainHeads>();
+    let _ = cx.host().stream::<NamedChanges>();
+    cx.host().handle::<ChainTx>(|_| Ok(None));
+    let (pages, _node) = the_third_carried_above_the_second(&mut cx, &filed);
+    cx.host().handle::<Submit<Hierarchy>>(|_| {
+        Ok(Submitted::InDoubt {
+            frame: FRAME,
+            until: UNTIL,
+        })
+    });
+    cx.host().answer_held::<Submit<Hierarchy>>();
+    cx.run_until_parked();
+    assert_eq!(drawn(&cx), ["page 1", "page 3", "page 2"]);
+    assert_eq!(shown(&mut cx, &pages).0, None);
+    heads.send(Head {
+        height: UNTIL + 1,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    assert_eq!(drawn(&cx), ["page 1", "page 2", "page 3"]);
+    assert!(shown(&mut cx, &pages).0.is_some(), "no block took it");
 }
 
 #[test]

@@ -146,12 +146,20 @@ pub mod unsent;
 pub use cards::{Cards, ProgressAsk};
 mod visits;
 pub use visits::Visits;
+mod whose;
+pub use whose::Whose;
 pub use wire::methods;
+mod said;
+
+mod drawing;
+
 mod context;
-pub use context::{App, AppContext, AsyncApp, Callback, Context, Entity, Released, WeakEntity};
+pub use context::{
+    App, AppContext, AsyncApp, Callback, Context, Entity, EntityMut, Released, WeakEntity,
+};
 mod executor;
 pub use executor::Task;
-pub use host::Host;
+pub use host::{Ended, Host};
 pub use window::{AnimationFrame, AnimationFrameRequest, Window};
 mod slots;
 

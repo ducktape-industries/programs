@@ -39,7 +39,7 @@ impl Conversation {
         let thread = self.alone();
         self.enlarge(None);
         self.opening = None;
-        self.silence();
+        self.files_mut().silence();
         self.route_landing = None;
         let place = self.leave_room()?;
         Some(Opens::Left { place, thread })

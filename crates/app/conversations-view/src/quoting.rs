@@ -116,8 +116,7 @@ impl Conversation {
     }
 
     pub(crate) fn may_quote(&self, pane: Pane, seq: u64) -> bool {
-        self.shown(pane)
-            .any(|row| row.seq == seq && !row.deleted && row.seq != 0)
+        (self.shown(pane).row(seq)).is_some_and(|row| !row.deleted && row.seq != 0)
     }
 
     pub(crate) fn quote_message(
@@ -136,9 +135,10 @@ impl Conversation {
         };
         let thread = pane.root();
         let key = Target::Post { channel, thread }.key();
-        let draft = self.drafts.entry(key.clone()).or_default();
+        let mut draft = self.drafts.entry(&key, cx);
         draft.quote = Some(link);
         draft.quote_preview = None;
+        drop(draft);
         self.close_menu();
         crate::composer::focus(window, &key);
         cx.notify();
@@ -173,9 +173,10 @@ impl Conversation {
         let stored = &self.stored;
         let unsealed = self.room_unsealed();
         let composing = self.composing();
-        let mut wanted: Vec<_> = (self.panes().into_iter())
+        let shown = self.on_screen();
+        let mut wanted: Vec<_> = (shown.iter())
             .filter(|_| unsealed)
-            .flat_map(|pane| self.shown(pane))
+            .flat_map(|shown| shown.rows())
             .flat_map(|row| &row.blocks)
             .filter_map(|block| links::quoted_reference(chain, stored, block))
             .map(|(_, source)| source)
@@ -183,11 +184,11 @@ impl Conversation {
             .chain(
                 (composing.iter())
                     .filter(|_| unsealed)
-                    .filter_map(|target| self.drafts.get(&target.key()))
-                    .filter_map(|draft| draft.quote.as_deref())
-                    .filter_map(|link| links::link_target(chain, stored, link)),
+                    .filter_map(|target| self.drafts.get(&target.key())?.quote.clone())
+                    .filter_map(|link| links::link_target(chain, stored, &link)),
             )
             .collect();
+        drop(shown);
         wanted.sort();
         wanted.dedup();
         if wanted != self.quotes.wanted {
@@ -195,14 +196,15 @@ impl Conversation {
             self.quotes.wanted = wanted;
             self.quotes.followed = None;
         }
-        for draft in self.drafts.values_mut() {
-            draft.quote_preview = draft
-                .quote
-                .as_deref()
+        for (_, draft) in self.drafts.entities() {
+            let preview = (draft.get().quote.as_deref())
                 .and_then(|link| links::link_target(chain, stored, link))
                 .and_then(|source| self.quotes.rows.get(&source))
                 .and_then(|row| row.as_ref())
                 .map(|row| said(self.accounts.names(), row));
+            if draft.get().quote_preview != preview {
+                draft.as_mut().quote_preview = preview;
+            }
         }
         let settled = self.quotes.wanted.is_empty() || self.quotes.followed.is_some();
         if !settled {

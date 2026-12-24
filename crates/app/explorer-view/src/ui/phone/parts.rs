@@ -148,7 +148,11 @@ impl Tone {
 }
 
 pub(super) fn note(view: &Explorer, cx: Cx, k: &Look) -> Option<Stateful<Div>> {
-    let note = view.note.as_ref().filter(|note| !note.said_in_place())?;
+    let note = view
+        .here
+        .note
+        .as_ref()
+        .filter(|note| !note.said_in_place())?;
     let tone = match note {
         Note::Sent(_) => Tone::Success,
         Note::Refused(_) => Tone::Danger,
@@ -469,7 +473,7 @@ pub(super) fn module_face(name: &str, size: Face, k: &Look) -> Div {
 }
 
 pub(super) fn block_lines(view: &Explorer, most: usize, cx: Cx, k: &Look) -> Vec<Stateful<Div>> {
-    let now = view.chain.now();
+    let now = view.now();
     lines(&view.chain.blocks, most)
         .into_iter()
         .map(|line| match line {
@@ -564,10 +568,10 @@ pub(super) fn tx_window(
         SharedString::from(format!("{id}-rows")),
         count,
         cx.processor(move |view: &mut Explorer, range: Range<usize>, _, cx| {
-            view.want(of.clone(), range.clone(), cx);
+            view.drew(&of, range.clone());
             range
                 .map(|index| match view.shown_at(&of, index) {
-                    Some(tx) => tx_line(view, tx, who, cx, &look),
+                    Some(tx) => tx_line(view, &tx, who, cx, &look),
                     None => reading_line(index, &look),
                 })
                 .collect::<Vec<_>>()
@@ -597,7 +601,6 @@ fn reading_line(index: usize, k: &Look) -> Stateful<Div> {
 }
 
 pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -> Stateful<Div> {
-    view.describe(tx, cx);
     let (height, position) = (tx.height, tx.index);
     let applied = tx.applied;
     let label = match applied {
@@ -640,6 +643,6 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
     opens(row, label, Route::Tx { height, position }, cx, k)
         .child(mark(applied, k))
         .child(title_and_caption(title, place))
-        .child(tail(ago(view.chain.now(), tx.time), k))
+        .child(tail(ago(view.now(), tx.time), k))
         .child(chevron(k))
 }

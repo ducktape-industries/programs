@@ -1,9 +1,12 @@
-//! One network drawing per route, whether framed by a document or open on its own.
+//! One network drawing per route, whether framed by a document or open on its own. A board's
+//! `Editor` holds its paper (`pending`), its reads (`read`), what is shown of it (`lens`), the hand
+//! over it (`gesture`), the panel open on it and the question asked about it (`agent`).
 mod agent;
 mod drawing;
 mod gesture;
 mod input;
 mod keep;
+mod lens;
 mod pending;
 mod read;
 mod records;
@@ -14,10 +17,12 @@ mod ui;
 mod writes;
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use gesture::{Batch, Drag, Gesture, Tool};
+use gesture::{Batch, Drag, Gesture, Hand, Tool};
+use lens::{Lens, Sheet};
 use pending::{Paper, Settlement, Status};
-use scene::{Camera, Selection};
-use sketch_contract::{Board, Change, Field, Head, Kind, PageRequest, Point, Snapshot, Value, ask};
+use read::{BoardRead, History, Settling};
+use scene::Selection;
+use sketch_contract::{Board, Field, Head, Kind, PageRequest, Point, Snapshot, Value, ask};
 use std::collections::BTreeMap;
 use view::Paged;
 use view::prelude::*;
@@ -39,16 +44,45 @@ impl Route {
         Self { board, change }
     }
 }
-#[derive(Default, PartialEq)]
+#[derive(Default)]
 enum Panel {
     #[default]
     None,
     More,
     Style,
-    History,
+    History(Box<History>),
     Ask,
-    Text,
+    Text(Typing),
     Objects,
+}
+/// Words being typed on the board, and the change they were read at.
+struct Typing {
+    label: Label,
+    since: u64,
+    words: TextField,
+}
+impl Panel {
+    fn is_none(&self) -> bool {
+        matches!(self, Panel::None)
+    }
+    fn history(&mut self) -> Option<&mut History> {
+        match self {
+            Panel::History(history) => Some(history),
+            _ => None,
+        }
+    }
+    fn typing(&self) -> Option<&Typing> {
+        match self {
+            Panel::Text(typing) => Some(typing),
+            _ => None,
+        }
+    }
+    fn typing_mut(&mut self) -> Option<&mut Typing> {
+        match self {
+            Panel::Text(typing) => Some(typing),
+            _ => None,
+        }
+    }
 }
 #[derive(Clone, Copy, BorshSerialize, BorshDeserialize)]
 enum Label {
@@ -60,58 +94,42 @@ enum Label {
 type Place = (u64, u64);
 /// What went unsaved away from what is shown, and the board it was for.
 type Elsewhere = (Option<Place>, String);
-struct Listing<T> {
-    items: Vec<T>,
-    next: Option<Vec<u8>>,
-    reading: Option<Task<()>>,
-}
-impl<T> Default for Listing<T> {
-    fn default() -> Self {
-        Self {
-            items: vec![],
-            next: None,
-            reading: None,
-        }
-    }
-}
 #[derive(Default)]
 struct Editor {
     place: Option<Place>,
     visit: Option<u64>,
     head: Option<Head>,
+    watch: Option<Standing>,
+    board: BoardRead,
+    settling: BTreeMap<u64, Settling>,
     paper: Paper,
     selected: Selection,
-    camera: Camera,
-    origin: [f32; 2],
-    size: [f32; 2],
-    fit: bool,
-    watch: Option<Standing>,
-    reading: Option<Task<()>>,
-    again: bool,
-    missing: bool,
-    failed: Option<String>,
-    tool: Tool,
-    locked: bool,
-    multi: bool,
-    space: bool,
-    gesture: Option<Gesture>,
-    join: Option<Gesture>,
+    lens: Lens,
+    hand: Hand,
     style: Vec<Value>,
     copy: Option<Batch>,
     panel: Panel,
-    history: Listing<Change>,
     jump: Option<Task<()>>,
-    text: TextField,
-    editing: Option<(Label, u64)>,
     question: agent::Question,
     rejected: Vec<(pending::Draft, String)>,
     notice: Option<String>,
-    target: Option<sketch_contract::Area>,
-    through: u64,
     inline_edit: bool,
-    hover: Option<u64>,
-    grip: Option<view::CursorStyle>,
     is_recorded: bool,
+}
+/// The board asked for: on its way under its request, or why it was not made.
+#[derive(Default)]
+enum Creating {
+    #[default]
+    No,
+    Sent(String),
+    Refused(String),
+}
+/// What the board shown still wants of the network and could not read.
+#[derive(Clone, Copy)]
+enum Unread {
+    Board,
+    Seed,
+    Change(u64),
 }
 #[derive(Default)]
 pub struct Sketches {
@@ -121,7 +139,7 @@ pub struct Sketches {
     left: BTreeMap<Place, Editor>,
     elsewhere: Option<Elsewhere>,
     mine: Option<Paged<Board, Sketches>>,
-    creating: Option<String>,
+    creating: Creating,
     copied: Option<String>,
     quickchat: view::Running,
     slots: view::unsent::Slots,
@@ -134,16 +152,16 @@ struct Session {
     inline: bool,
     still: bool,
     framed: bool,
-    seed: String,
+    seed: Loadable<String>,
     sequence: u64,
     cancel: bool,
     ready: bool,
-    showing: Option<(String, String)>,
 }
 impl Session {
     fn request(&mut self) -> String {
         self.sequence += 1;
-        format!("{}:{}", self.seed, self.sequence)
+        let seed = self.seed.ready().map(String::as_str).unwrap_or_default();
+        format!("{seed}:{}", self.sequence)
     }
     fn link(&self, board: u64) -> Option<String> {
         ducklink::mint(&self.chain, sketch_contract::PROGRAM, &[&board.to_string()])
@@ -173,7 +191,7 @@ impl View for Sketches {
                 v.open(Route::parse(&route), cx);
                 cx.notify();
             }
-            Err(e) => v.failure(e, cx),
+            Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
         view::Visits::follow(cx, |v| &mut v.visits, |v, place, cx| v.return_to(place, cx));
@@ -205,11 +223,11 @@ impl View for Sketches {
                 v.session.account = s.account;
                 v.session.chain = s.chain_id;
                 v.mine = None;
-                v.creating = None;
+                v.creating = Creating::No;
                 v.enter(cx);
                 v.follow_left(cx);
             }
-            Err(e) => v.failure(e, cx),
+            Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
         cx.follow_framing(|v, frame, cx| {
@@ -230,31 +248,44 @@ impl View for Sketches {
         })
         .detach();
         self.seed(cx);
+        view::unsent::Slots::follow(cx);
+        cx.observe_self(|v, _, cx| v.showing(cx)).detach();
     }
 }
 export_view!(Sketches);
 
 impl Sketches {
     fn seed(&mut self, cx: &mut Context<Self>) {
-        cx.land(
-            cx.host().ask::<HostRandom>(16),
-            |v, bytes, cx| match bytes {
-                Ok(bytes) => {
-                    v.session.seed = bytes.iter().map(|b| format!("{b:02x}")).collect();
-                    cx.notify();
-                }
-                Err(e) => v.failure(e, cx),
-            },
-        )
-        .detach();
+        let random = cx.host().ask::<HostRandom>(16);
+        let seed = async move { random.await.map(|bytes| abi::hex(&bytes)) };
+        cx.load(self, seed, |v| &mut v.session.seed);
     }
-    fn failure(&mut self, e: Error, cx: &mut Context<Self>) {
-        self.editor.failed = Some(e.message);
+    fn unread(&self) -> Option<(Unread, &str)> {
+        let e = &self.editor;
+        let board = e.board.failed().map(|why| (Unread::Board, why));
+        let draws = self.session.account.is_some() && !self.session.still;
+        let seed = self.session.seed.failed().filter(|_| draws);
+        let seed = seed.map(|refusal| (Unread::Seed, refusal.message.as_str()));
+        let change = e.settling.iter().find_map(|(change, settling)| {
+            let why = settling.failed()?;
+            Some((Unread::Change(*change), why))
+        });
+        board.or(seed).or(change)
+    }
+    fn read_again(&mut self, what: Unread, cx: &mut Context<Self>) {
+        let Some(place) = self.editor.place else {
+            return;
+        };
+        match what {
+            Unread::Board => self.refresh(place, cx),
+            Unread::Seed => self.seed(cx),
+            Unread::Change(change) => self.settle(place, change, cx),
+        }
         cx.notify();
     }
     fn editable(&self) -> bool {
         self.session.account.is_some()
-            && !self.session.seed.is_empty()
+            && self.session.seed.ready().is_some()
             && self.editor.head.is_some()
             && self.session.framed
             && !self.session.still
@@ -291,11 +322,14 @@ impl Sketches {
         cx.notify();
     }
     fn enter(&mut self, cx: &mut Context<Self>) {
+        let sheet = self.editor.lens.sheet;
         self.put_by(cx);
         if let Some(mine) = &mut self.mine {
             mine.rest();
         }
-        self.session.showing = None;
+        if let Creating::Refused(_) = self.creating {
+            self.creating = Creating::No;
+        }
         cx.notify();
         if !self.session.ready {
             return;
@@ -307,6 +341,7 @@ impl Sketches {
         let place = (account, board);
         self.editor = self.take_up(place);
         self.editor.visit = self.session.route.change;
+        self.editor.goes_on(sheet);
         self.follow(place, cx);
         self.refresh(place, cx);
     }
@@ -331,14 +366,15 @@ impl Sketches {
             let held = e.head.as_ref().map(|h| h.board.change);
             match head {
                 Ok(Some(head)) => {
-                    let behind = held.is_none_or(|held| held < head.board.change);
-                    if behind {
+                    let is_behind = held.is_none_or(|held| held < head.board.change);
+                    let is_heard_again = e.board.failed().is_some();
+                    if is_behind || is_heard_again {
                         v.refresh(place, cx);
                     }
                 }
                 Ok(None) => v.refresh(place, cx),
                 Err(refused) => {
-                    e.failed = Some(refused.message);
+                    e.board.refused(refused);
                     cx.notify();
                 }
             }
@@ -347,34 +383,33 @@ impl Sketches {
             e.watch = Some(watch);
         }
     }
-    fn refresh_here(&mut self, cx: &mut Context<Self>) {
-        if let Some(place) = self.editor.place {
-            self.refresh(place, cx);
-        }
-    }
     fn refresh(&mut self, place: Place, cx: &mut Context<Self>) {
         let Some(e) = self.at(place) else {
             return;
         };
-        if e.reading.is_some() {
-            e.again = true;
+        if let BoardRead::Reading { again, .. } = &mut e.board {
+            *again = true;
             return;
         }
         let since = e.head.as_ref().map(|h| h.board.change);
         let host = cx.host();
-        e.reading = Some(cx.spawn(async move |this, cx| {
+        let read = cx.spawn(async move |this, cx| {
             let result = read::refresh(host, place.1, place.0, since, |rows| {
                 let _ = this.update(cx, |v, cx| v.drawn(place, rows, cx));
             });
             let result = result.await;
             let _ = this.update(cx, |v, cx| v.refreshed(place, result, cx));
-        }));
+        });
+        e.board = BoardRead::Reading {
+            again: false,
+            _read: read,
+        };
         cx.notify();
     }
     fn drawn(&mut self, place: Place, rows: Vec<Snapshot>, cx: &mut Context<Self>) {
         if let Some(e) = self.at(place) {
             e.paper.scene.apply(rows);
-            e.fit = true;
+            e.fit_to(None);
             cx.notify();
         }
     }
@@ -387,28 +422,26 @@ impl Sketches {
         let Some(e) = self.at(place) else {
             return;
         };
-        e.reading = None;
-        e.failed = None;
-        let again = std::mem::take(&mut e.again);
+        let read_on = std::mem::take(&mut e.board);
+        let again = matches!(read_on, BoardRead::Reading { again: true, .. });
         let mut visit = None;
         let read = matches!(result, Ok(Some(_)));
         match result {
             Ok(Some(read)) => {
-                if read.opened {
-                    e.fit = true;
-                }
                 let held = e.number();
                 e.install(held, read.packets);
-                e.missing = false;
+                if read.opened {
+                    e.fit_to(None);
+                }
                 e.head = Some(read.head);
                 if !again {
                     e.paper.read_again();
                 }
                 visit = e.visit.take();
             }
-            Ok(None) => e.missing = true,
+            Ok(None) => e.board = BoardRead::Missing,
             Err(err) => {
-                e.failed = Some(err.message);
+                e.board = BoardRead::Failed(err.message);
                 if e.head.is_none() {
                     e.paper.undrawn();
                 }
@@ -446,26 +479,14 @@ impl Sketches {
         cx.notify();
     }
     fn showing(&mut self, cx: &mut Context<Self>) {
-        let title = self
-            .editor
-            .head
-            .as_ref()
-            .map(|h| title(&h.board))
-            .unwrap_or_else(|| Self::NAME.into());
-        let id = self
-            .session
-            .route
-            .board
-            .map(|id| id.to_string())
-            .unwrap_or_default();
-        let depth = usize::from(self.session.route.board.is_some());
+        let board = self.session.route.board;
+        let id = board.map(|id| id.to_string()).unwrap_or_default();
+        let depth = usize::from(board.is_some());
         self.visits.settle(depth, id.clone().into_bytes(), cx);
-        let pair = (title, id);
-        let moved = self.session.ready && self.session.showing.as_ref() != Some(&pair);
-        if moved {
-            cx.host().notify::<HostTitle>(pair.0.clone());
-            cx.host().notify::<HostShowing>(pair.1.clone());
-            self.session.showing = Some(pair);
+        if self.session.ready {
+            let head = self.editor.head.as_ref();
+            cx.set_title(head.map_or_else(|| Self::NAME.to_owned(), |head| title(&head.board)));
+            cx.set_showing(id);
         }
     }
 }
@@ -477,6 +498,16 @@ fn title(board: &Board) -> String {
     }
 }
 impl Editor {
+    fn fit_to(&mut self, area: Option<sketch_contract::Area>) {
+        self.lens.fit(area, &self.paper.scene);
+    }
+    /// Draws on `sheet`, the paper another board leaves behind it: the pane is told where its paper
+    /// lies only as that moves.
+    fn goes_on(&mut self, sheet: Sheet) {
+        if sheet.is_sized() {
+            self.lens.placed(sheet, &self.paper.scene);
+        }
+    }
     fn number(&self) -> u64 {
         self.head
             .as_ref()
@@ -495,7 +526,7 @@ impl Editor {
     }
     fn settled(&mut self, s: &Settlement) {
         s.selection(&mut self.selected);
-        for g in self.gesture.iter_mut().chain(self.join.iter_mut()) {
+        for g in self.hand.gestures() {
             match &mut g.drag {
                 Drag::Move(ids) | Drag::Erase(ids) | Drag::Marquee(ids) => s.selection(ids),
                 Drag::Resize(id, _) | Drag::Reconnect(id, _) => s.id(id),
@@ -503,7 +534,12 @@ impl Editor {
                 _ => {}
             }
         }
-        if let Some((Label::Object(id), since)) = &mut self.editing {
+        if let Some(Typing {
+            label: Label::Object(id),
+            since,
+            ..
+        }) = self.panel.typing_mut()
+        {
             s.id(id);
             *since = s.version(*id, Field::Text, *since);
         }

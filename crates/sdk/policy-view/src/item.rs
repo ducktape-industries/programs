@@ -1,6 +1,8 @@
 //! "Who can edit" on one item a view keeps, alike in every view that links it: whose it is and its
 //! policy in words, and for its owner the sheets that relink it to another of their policies and
-//! transfer it. Generic over the view through a lens to the slot (`Editing`) the view keeps.
+//! transfer it. An item is an entity (`Editing`) its view keeps through a `Held`.
+use std::cell::Ref;
+
 use identity_contract::name;
 use ownership_contract::{
     Contract as Ownership, PageRequest, Party, Policy, PolicyId, Record, Writers,
@@ -9,7 +11,7 @@ use view::accounts::Names;
 use view::design::{Kind as ButtonKind, Ladder, SHEET_INSET};
 use view::host::Error;
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{AppContext, Div, Stateful};
 
 use crate::page::{self, PolicyPage};
 use crate::{Holdings, holdings, party, writers};
@@ -57,109 +59,408 @@ pub struct Standing {
     pub admits: Option<bool>,
 }
 
-// The sheet open over the view: what the item's row says, the owner's policies to relink it to,
-// or the transfer (an account found, then a confirm that names it).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sheet {
-    About,
-    Relink,
-    Transfer,
-}
-
-// The slot a view keeps per item it shows a row for.
-pub struct Editing<V> {
-    pub item: Option<Item>,
+// One item, whoever shows it: what is read of it, the sheet open on it, and the write sent from
+// one. An answer lands here, so it is never told of another item.
+struct Editing {
+    item: Item,
     // whom `standing` was read for
-    pub reader: Option<Party>,
-    pub standing: Reread<Standing>,
-    pub sheet: Option<Sheet>,
+    reader: Option<Party>,
+    standing: Reread<Standing>,
+    open: Open,
     // the owner's policies, read when Change policy… opens
-    pub holdings: Reread<Holdings>,
-    pub person: TextField,
-    // whom a transfer goes to, found by what was typed, with their name
-    pub found: Option<(Party, String)>,
-    pub busy: bool,
-    pub problem: Option<String>,
-    pub page: PolicyPage<V>,
+    holdings: Reread<Holdings>,
+    person: TextField,
+    write: Write,
 }
 
-impl<V> Default for Editing<V> {
-    fn default() -> Self {
-        Editing {
-            item: None,
-            reader: None,
-            standing: Reread::default(),
-            sheet: None,
-            holdings: Reread::default(),
-            person: TextField::default(),
-            found: None,
-            busy: false,
-            problem: None,
-            page: PolicyPage::default(),
+// The sheet open on the item: what its row says (with the governing policy's page, once one
+// governs it), the owner's policies to relink it to, or the transfer.
+enum Open {
+    Nothing,
+    About(Option<Entity<PolicyPage>>),
+    Relink,
+    Transfer(Transfer),
+}
+
+// A transfer asks for a person, finds them, then confirms by their name.
+enum Transfer {
+    Asked { problem: Option<String> },
+    Finding { _lookup: Task<()> },
+    Found(Party, String),
+}
+
+// The last relink or transfer sent for the item: a refusal stays until another is tried.
+enum Write {
+    Nothing,
+    Sent { _answer: Task<()> },
+    Refused(String),
+}
+
+// The item a view shows "Who can edit" for, and those it left while a write of theirs was out:
+// each keeps its outcome until it is shown again.
+#[derive(Default)]
+pub struct Held {
+    shown: Option<Entity<Editing>>,
+    left: Vec<Entity<Editing>>,
+}
+
+impl Held {
+    // `item` is the one shown, for `reader`: read when it is another item or reader than the one
+    // held, else only its words are kept.
+    pub fn hold<V: 'static>(&mut self, item: Item, reader: Option<Party>, cx: &mut Context<V>) {
+        if let Some(shown) = &self.shown {
+            let (same, named) = {
+                let shown = shown.get();
+                (shown.is(&item, &reader), shown.item.label == item.label)
+            };
+            if same {
+                if !named {
+                    shown.as_mut().item = item;
+                }
+                return;
+            }
+        }
+        self.leave();
+        let left = (self.left.iter()).position(|left| left.get().is(&item, &reader));
+        self.shown = Some(match left {
+            Some(at) => self.left.remove(at),
+            None => cx.new(|cx| Editing::new(item, reader, cx)),
+        });
+        cx.notify();
+    }
+
+    // No item is shown any more.
+    pub fn let_go<V: 'static>(&mut self, cx: &mut Context<V>) {
+        if self.shown.is_some() {
+            self.leave();
+            cx.notify();
         }
     }
-}
 
-pub type Lens<V> = fn(&mut V) -> &mut Editing<V>;
+    fn leave(&mut self) {
+        let owed = |left: &Entity<Editing>| !matches!(left.get().write, Write::Nothing);
+        self.left.retain(owed);
+        let Some(shown) = self.shown.take() else {
+            return;
+        };
+        let sent = matches!(shown.get().write, Write::Sent { .. });
+        if sent {
+            shown.as_mut().open = Open::Nothing;
+            self.left.push(shown);
+        }
+    }
 
-impl<V> Editing<V> {
+    // What ownership says of `item`, once read; `None` for an item not held.
+    pub fn standing(&self, item: &Item) -> Option<Ref<'_, Standing>> {
+        let shown = self.shown.as_ref()?.get();
+        Ref::filter_map(shown, |shown| {
+            shown.standing.ready().filter(|_| shown.item.is(item))
+        })
+        .ok()
+    }
+
     // Whether its policy lets the reader change `item`, once read; `None` before then, and for an
     // item with no record.
     pub fn admits(&self, item: &Item) -> Option<bool> {
-        let held = self.item.as_ref().is_some_and(|held| held.is(item));
-        let standing = self.standing.ready().filter(|_| held)?;
-        standing.admits
+        self.standing(item)?.admits
     }
 
-    pub fn owns(&self) -> bool {
-        self.standing.ready().is_some_and(|standing| standing.owns)
+    pub fn owns(&self, item: &Item) -> bool {
+        self.standing(item).is_some_and(|standing| standing.owns)
+    }
+
+    pub fn sheet_is_open(&self) -> bool {
+        (self.shown.as_ref()).is_some_and(|shown| !matches!(shown.get().open, Open::Nothing))
+    }
+
+    // The sheet over the row, for an item whose row is not drawn: opened from a menu.
+    pub fn open_sheet<C: AppContext>(&self, cx: &mut C) {
+        if let Some(shown) = &self.shown {
+            shown.update(cx, |shown, cx| shown.open_about(cx));
+        }
+    }
+
+    // The sheet closes (its Cancel, a dismiss, Back) and a write in flight keeps going; whether
+    // one was open.
+    pub fn close_sheet<C: AppContext>(&self, cx: &mut C) -> bool {
+        let is_open = self.sheet_is_open();
+        if let Some(shown) = self.shown.as_ref().filter(|_| is_open) {
+            shown.update(cx, |shown, cx| shown.close(cx));
+        }
+        is_open
+    }
+
+    pub fn row(&self, id: &str, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
+        self.row_titled(id, WHO, ladder, theme)
+    }
+
+    // The row under its own title, for an item whose policy decides something else than an edit
+    // ("Who can start its conversations").
+    pub fn row_titled(
+        &self,
+        id: &str,
+        title: &'static str,
+        ladder: &Ladder,
+        theme: &Theme,
+    ) -> Option<Stateful<Div>> {
+        let editing = self.shown.as_ref()?;
+        let shown = editing.get();
+        let refused = match (&shown.open, &shown.write) {
+            (Open::Nothing, Write::Refused(problem)) => Some(problem.clone()),
+            _ => None,
+        };
+        let row = row_telling(id, title, shown.said(), refused, ladder, theme);
+        if !(shown.owns() || shown.governed()) {
+            return Some(row);
+        }
+        Some(
+            row.role(Role::Button)
+                .focusable()
+                .on_click(press(editing, Editing::open_about))
+                .child(design::chevron(ladder, theme)),
+        )
+    }
+
+    // The sheet open over the view, if one is: `id` leads every id in it.
+    pub fn sheet(
+        &self,
+        id: &str,
+        chain: &str,
+        ladder: &Ladder,
+        theme: &Theme,
+    ) -> Option<AnyElement> {
+        let editing = self.shown.as_ref()?;
+        let shown = editing.get();
+        let drawn = Drawn {
+            editing,
+            shown: &shown,
+            id,
+            chain,
+            ladder,
+            theme,
+        };
+        let read = shown.standing.ready().is_some();
+        let (title, body) = match &shown.open {
+            Open::Nothing => return None,
+            Open::Relink if read => (relink_title(&shown.item), drawn.relinking()),
+            Open::Transfer(transfer) if read => {
+                (transfer_title(&shown.item), drawn.transferring(transfer))
+            }
+            Open::About(page) => (about_title(&shown.item), drawn.about(page.as_ref())),
+            Open::Relink | Open::Transfer(_) => (about_title(&shown.item), drawn.about(None)),
+        };
+        let close = editing.clone();
+        let sheet = design::sheet(format!("{id}/sheet"), title, ladder, theme)
+            .on_dismiss(move |_: &(), _, cx| close.update(cx, Editing::close))
+            .child(body);
+        Some(sheet.into_any_element())
     }
 }
 
-// `item` is the one the slot shows, for `reader`: read when it is another item or reader than the
-// one held, else only its words are kept.
-pub fn hold<V: 'static>(
-    view: &mut V,
-    lens: Lens<V>,
-    item: Item,
-    reader: Option<Party>,
-    cx: &mut Context<V>,
-) {
-    let editing = lens(view);
-    let same = editing.item.as_ref().is_some_and(|held| held.is(&item));
-    if same && editing.reader == reader {
-        editing.item = Some(item);
-        return;
-    }
-    *editing = Editing {
-        item: Some(item),
-        reader,
-        ..Editing::default()
-    };
-    reread(view, lens, cx);
+fn press(
+    editing: &Entity<Editing>,
+    pressed: impl Fn(&mut Editing, &mut Context<Editing>) + 'static,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    let editing = editing.clone();
+    move |_, _, cx| editing.update(cx, |editing, cx| pressed(editing, cx))
 }
 
-// Nothing is shown of an item any more: the slot empties.
-pub fn let_go<V>(view: &mut V, lens: Lens<V>) {
-    let editing = lens(view);
-    if editing.item.is_some() {
-        *editing = Editing::default();
+impl Editing {
+    fn new(item: Item, reader: Option<Party>, cx: &mut Context<Self>) -> Self {
+        let mut editing = Editing {
+            item,
+            reader,
+            standing: Reread::default(),
+            open: Open::Nothing,
+            holdings: Reread::default(),
+            person: TextField::default(),
+            write: Write::Nothing,
+        };
+        editing.read(cx);
+        editing
     }
-}
 
-// The held item's standing, read again with what is shown kept.
-pub fn reread<V: 'static>(view: &mut V, lens: Lens<V>, cx: &mut Context<V>) {
-    let editing = lens(view);
-    let Some(item) = editing.item.clone() else {
-        return;
-    };
-    let reader = editing.reader.clone();
-    cx.reread(
-        view,
-        move |view| &mut lens(view).standing,
-        |_, reading| standing(reading.host(), item, reader),
-        move |view, cx| reread(view, lens, cx),
-    );
+    fn is(&self, item: &Item, reader: &Option<Party>) -> bool {
+        self.item.is(item) && self.reader == *reader
+    }
+
+    fn read(&mut self, cx: &mut Context<Self>) {
+        let (item, reader) = (self.item.clone(), self.reader.clone());
+        cx.reread_then(
+            self,
+            |editing| &mut editing.standing,
+            |_, reading| standing(reading.host(), item, reader),
+            |editing, cx| editing.read(cx),
+            |editing, cx| editing.show_page(cx),
+        );
+    }
+
+    fn owns(&self) -> bool {
+        (self.standing.ready()).is_some_and(|standing| standing.owns)
+    }
+
+    fn governed(&self) -> bool {
+        (self.standing.ready()).is_some_and(|standing| standing.policy.is_some())
+    }
+
+    fn sending(&self) -> bool {
+        matches!(self.write, Write::Sent { .. })
+    }
+
+    fn open_about(&mut self, cx: &mut Context<Self>) {
+        self.open = Open::About(None);
+        self.show_page(cx);
+        cx.notify();
+    }
+
+    fn show_page(&mut self, cx: &mut Context<Self>) {
+        let waits = matches!(self.open, Open::About(None)) && self.governed();
+        if !waits {
+            return;
+        }
+        let shows = page::Shows::Governing {
+            program: self.item.program.clone(),
+            key: self.item.key.clone(),
+        };
+        self.open = Open::About(Some(PolicyPage::open(shows, cx)));
+        cx.notify();
+    }
+
+    fn open_relink(&mut self, cx: &mut Context<Self>) {
+        self.try_again();
+        self.open = Open::Relink;
+        self.read_holdings(cx);
+        cx.notify();
+    }
+
+    fn open_transfer(&mut self, cx: &mut Context<Self>) {
+        self.try_again();
+        self.person.reset("");
+        self.open = Open::Transfer(Transfer::Asked { problem: None });
+        cx.notify();
+    }
+
+    fn try_again(&mut self) {
+        if !self.sending() {
+            self.write = Write::Nothing;
+        }
+    }
+
+    fn close(&mut self, cx: &mut Context<Self>) {
+        self.open = Open::Nothing;
+        self.try_again();
+        cx.notify();
+    }
+
+    fn read_holdings(&mut self, cx: &mut Context<Self>) {
+        let record = self.standing.ready().and_then(|read| read.record.as_ref());
+        let Some(owner) = record.map(|record| record.owner.clone()) else {
+            return;
+        };
+        cx.reread(
+            self,
+            |editing| &mut editing.holdings,
+            |_, reading| holdings(reading.host(), owner),
+            |editing, cx| editing.read_holdings(cx),
+        );
+    }
+
+    fn relink(&mut self, policy: PolicyId, cx: &mut Context<Self>) {
+        let op = ownership_contract::Op::Relink {
+            program: self.item.program.clone(),
+            key: self.item.key.clone(),
+            policy,
+        };
+        self.send(op, cx);
+    }
+
+    // The account typed in the Transfer sheet, found: the sheet asks to confirm it next.
+    fn find_owner(&mut self, cx: &mut Context<Self>) {
+        let asks = matches!(self.open, Open::Transfer(Transfer::Asked { .. }));
+        if !asks || self.sending() {
+            return;
+        }
+        let typed = self.person.text().trim().to_owned();
+        let step = match typed.is_empty() {
+            true => Transfer::Asked {
+                problem: Some(EMPTY.to_owned()),
+            },
+            false => {
+                let found = find(cx.host(), typed);
+                let lookup = cx.land(found, |editing, found, cx| {
+                    let problem = match found {
+                        Ok(Found::Party(party, name)) => {
+                            editing.open = Open::Transfer(Transfer::Found(party, name));
+                            return cx.notify();
+                        }
+                        Ok(Found::Nobody) => NOBODY.to_owned(),
+                        Ok(Found::Several) => SEVERAL.to_owned(),
+                        Err(refusal) => design::sentence(&refusal),
+                    };
+                    let problem = Some(problem);
+                    editing.open = Open::Transfer(Transfer::Asked { problem });
+                    cx.notify();
+                });
+                Transfer::Finding { _lookup: lookup }
+            }
+        };
+        self.open = Open::Transfer(step);
+        cx.notify();
+    }
+
+    fn transfer(&mut self, cx: &mut Context<Self>) {
+        let Open::Transfer(Transfer::Found(to, _)) = &self.open else {
+            return;
+        };
+        let op = ownership_contract::Op::Transfer {
+            program: self.item.program.clone(),
+            key: self.item.key.clone(),
+            to: to.clone(),
+        };
+        self.send(op, cx);
+    }
+
+    fn send(&mut self, op: ownership_contract::Op, cx: &mut Context<Self>) {
+        if self.sending() {
+            return;
+        }
+        let ask = cx.host().ask::<Submit<Ownership>>(op);
+        let answer = cx.land(ask, |editing, answer, cx| {
+            editing.write = match design::failure(&answer) {
+                Some(problem) => Write::Refused(problem),
+                None => Write::Nothing,
+            };
+            let sent_from = matches!(
+                editing.open,
+                Open::Relink | Open::Transfer(Transfer::Found(..))
+            );
+            if sent_from && matches!(editing.write, Write::Nothing) {
+                editing.open = Open::Nothing;
+            }
+            cx.notify();
+        });
+        self.write = Write::Sent { _answer: answer };
+        cx.notify();
+    }
+
+    fn said(&self) -> String {
+        match &*self.standing {
+            Loadable::Ready(standing) | Loadable::Reloading(standing, _) => {
+                about(standing, self.reader.as_ref())
+            }
+            Loadable::Failed(refusal) => design::sentence(refusal),
+            Loadable::Idle | Loadable::Loading(_) => READING.to_owned(),
+        }
+    }
+
+    fn told(&self) -> Vec<String> {
+        match &*self.standing {
+            Loadable::Ready(standing) | Loadable::Reloading(standing, _) => {
+                facts(standing, self.reader.as_ref())
+            }
+            _ => vec![self.said()],
+        }
+    }
 }
 
 // What ownership says of `item`, for `reader`.
@@ -297,179 +598,6 @@ pub async fn find(host: Host, typed: String) -> Result<Found, Error> {
     })
 }
 
-pub fn open_sheet<V: 'static>(view: &mut V, lens: Lens<V>, sheet: Sheet, cx: &mut Context<V>) {
-    let editing = lens(view);
-    if !editing.busy {
-        editing.problem = None;
-    }
-    editing.found = None;
-    editing.person.reset("");
-    editing.sheet = Some(sheet);
-    if sheet == Sheet::Relink {
-        read_holdings(view, lens, cx);
-    }
-    let about = sheet == Sheet::About;
-    let governed = governed(lens(view));
-    let item = lens(view).item.clone();
-    if let Some(item) = item.filter(|_| about && governed) {
-        let shows = page::Shows::Governing {
-            program: item.program,
-            key: item.key,
-        };
-        page::open(view, move |view: &mut V| &mut lens(view).page, shows, cx);
-    }
-    cx.notify();
-}
-
-// The sheet closes (its Cancel, a dismiss, Back); a write in flight keeps going.
-pub fn close_sheet<V: 'static>(view: &mut V, lens: Lens<V>, cx: &mut Context<V>) {
-    let editing = lens(view);
-    editing.sheet = None;
-    editing.found = None;
-    editing.page = PolicyPage::default();
-    if !editing.busy {
-        editing.problem = None;
-    }
-    cx.notify();
-}
-
-fn read_holdings<V: 'static>(view: &mut V, lens: Lens<V>, cx: &mut Context<V>) {
-    let owner = lens(view)
-        .standing
-        .ready()
-        .and_then(|standing| standing.record.as_ref())
-        .map(|record| record.owner.clone());
-    let Some(owner) = owner else {
-        return;
-    };
-    cx.reread(
-        view,
-        move |view| &mut lens(view).holdings,
-        |_, reading| holdings(reading.host(), owner),
-        move |view, cx| read_holdings(view, lens, cx),
-    );
-}
-
-// The held item is linked to the owner's policy `policy`.
-pub fn relink<V: 'static>(view: &mut V, lens: Lens<V>, policy: PolicyId, cx: &mut Context<V>) {
-    let Some(item) = lens(view).item.clone() else {
-        return;
-    };
-    let op = ownership_contract::Op::Relink {
-        program: item.program,
-        key: item.key,
-        policy,
-    };
-    send(view, lens, op, cx);
-}
-
-// The account typed in the Transfer sheet, found: the sheet asks to confirm it next.
-pub fn find_owner<V: 'static>(view: &mut V, lens: Lens<V>, cx: &mut Context<V>) {
-    let editing = lens(view);
-    if editing.busy {
-        return;
-    }
-    let typed = editing.person.text().trim().to_owned();
-    if typed.is_empty() {
-        editing.problem = Some(EMPTY.to_owned());
-        cx.notify();
-        return;
-    }
-    editing.busy = true;
-    editing.problem = None;
-    cx.notify();
-    let found = find(cx.host(), typed);
-    cx.land(found, move |view, found, cx| {
-        let editing = lens(view);
-        editing.busy = false;
-        match found {
-            Ok(Found::Party(party, name)) => editing.found = Some((party, name)),
-            Ok(Found::Nobody) => editing.problem = Some(NOBODY.to_owned()),
-            Ok(Found::Several) => editing.problem = Some(SEVERAL.to_owned()),
-            Err(refusal) => editing.problem = Some(design::sentence(&refusal)),
-        }
-        cx.notify();
-    })
-    .detach();
-}
-
-// The held item goes to the account its Transfer sheet found.
-pub fn transfer<V: 'static>(view: &mut V, lens: Lens<V>, cx: &mut Context<V>) {
-    let editing = lens(view);
-    let (Some(item), Some((to, _))) = (editing.item.clone(), editing.found.clone()) else {
-        return;
-    };
-    let op = ownership_contract::Op::Transfer {
-        program: item.program,
-        key: item.key,
-        to,
-    };
-    send(view, lens, op, cx);
-}
-
-fn send<V: 'static>(view: &mut V, lens: Lens<V>, op: ownership_contract::Op, cx: &mut Context<V>) {
-    let editing = lens(view);
-    if editing.busy {
-        return;
-    }
-    editing.busy = true;
-    editing.problem = None;
-    let from = editing.sheet;
-    cx.notify();
-    let ask = cx.host().ask::<Submit<Ownership>>(op);
-    cx.land(ask, move |view, result, cx| {
-        let problem = design::failure(&result);
-        let editing = lens(view);
-        editing.busy = false;
-        if problem.is_none() && editing.sheet == from {
-            editing.sheet = None;
-            editing.found = None;
-        }
-        editing.problem = problem;
-        cx.notify();
-    })
-    .detach();
-}
-
-pub fn row<V: 'static>(
-    editing: &Editing<V>,
-    id: &str,
-    lens: Lens<V>,
-    cx: &mut Context<V>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<Stateful<Div>> {
-    row_titled(editing, id, WHO, lens, cx, ladder, theme)
-}
-
-// The row under its own title, for an item whose policy decides something else than an edit
-// ("Who can start its conversations").
-pub fn row_titled<V: 'static>(
-    editing: &Editing<V>,
-    id: &str,
-    title: &'static str,
-    lens: Lens<V>,
-    cx: &mut Context<V>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<Stateful<Div>> {
-    editing.item.as_ref()?;
-    let row = row_saying(id, title, said(editing), ladder, theme);
-    let opens = editing.owns() || governed(editing);
-    if !opens {
-        return Some(row);
-    }
-    let press = cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| {
-        open_sheet(view, lens, Sheet::About, cx)
-    });
-    Some(
-        row.role(Role::Button)
-            .focusable()
-            .on_click(press)
-            .child(design::chevron(ladder, theme)),
-    )
-}
-
 // The row saying `words`, with nothing to press: for an item with no record whose program keeps a
 // rule of its own until there is one.
 pub fn row_saying(
@@ -479,6 +607,18 @@ pub fn row_saying(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
+    row_telling(id, title, words, None, ladder, theme)
+}
+
+fn row_telling(
+    id: &str,
+    title: &'static str,
+    words: String,
+    refused: Option<String>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let refused = refused.map(|problem| note(problem, theme.danger, ladder));
     design::row(id.to_owned(), ladder, theme)
         .min_h(ladder.row_tall)
         .flex_none()
@@ -487,25 +627,9 @@ pub fn row_saying(
         ))
         .child(
             design::row_words(design::row_title(title, ladder, theme))
-                .child(caption(words, ladder, theme)),
+                .child(caption(words, ladder, theme))
+                .children(refused),
         )
-}
-
-fn governed<V>(editing: &Editing<V>) -> bool {
-    editing
-        .standing
-        .ready()
-        .is_some_and(|standing| standing.policy.is_some())
-}
-
-pub(crate) fn said<V>(editing: &Editing<V>) -> String {
-    match &*editing.standing {
-        Loadable::Ready(standing) | Loadable::Reloading(standing, _) => {
-            about(standing, editing.reader.as_ref())
-        }
-        Loadable::Failed(refusal) => design::sentence(refusal),
-        Loadable::Idle | Loadable::Loading(_) => READING.to_owned(),
-    }
 }
 
 pub fn about(standing: &Standing, reader: Option<&Party>) -> String {
@@ -530,51 +654,6 @@ pub(crate) fn facts(standing: &Standing, reader: Option<&Party>) -> Vec<String> 
     ]
 }
 
-fn told<V>(editing: &Editing<V>) -> Vec<String> {
-    match &*editing.standing {
-        Loadable::Ready(standing) | Loadable::Reloading(standing, _) => {
-            facts(standing, editing.reader.as_ref())
-        }
-        _ => vec![said(editing)],
-    }
-}
-
-fn about_body<V: 'static>(
-    editing: &Editing<V>,
-    id: &str,
-    chain: &str,
-    lens: Lens<V>,
-    cx: &mut Context<V>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> AnyElement {
-    if editing.page.shows.is_some() {
-        let page = page::render(
-            &editing.page,
-            id,
-            chain,
-            move |view: &mut V| &mut lens(view).page,
-            cx,
-            ladder,
-            theme,
-        );
-        return page.into_any_element();
-    }
-    div()
-        .id(format!("{id}/about"))
-        .flex()
-        .flex_col()
-        .gap(design::space::XXS)
-        .px(SHEET_INSET)
-        .py(design::space::LG)
-        .children(
-            told(editing)
-                .into_iter()
-                .map(|line| note(line, theme.foreground, ladder)),
-        )
-        .into_any_element()
-}
-
 fn caption(text: String, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .text_type(ladder.caption)
@@ -582,261 +661,214 @@ fn caption(text: String, ladder: &Ladder, theme: &Theme) -> Div {
         .child(text)
 }
 
-fn title(sheet: Sheet, item: &Item) -> String {
-    match sheet {
-        Sheet::About => format!("{WHO} {}", item.label),
-        Sheet::Relink => format!("Change the policy of {}", item.label),
-        Sheet::Transfer => format!("Transfer {}", item.label),
-    }
+fn about_title(item: &Item) -> String {
+    format!("{WHO} {}", item.label)
 }
 
-// The sheet open over the view, if one is: `id` leads every id in it.
-pub fn sheet<V: 'static>(
-    editing: &Editing<V>,
-    id: &str,
-    chain: &str,
-    lens: Lens<V>,
-    cx: &mut Context<V>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Option<AnyElement> {
-    let open = editing.sheet?;
-    let item = editing.item.as_ref()?;
-    let (shown, body) = match (open, editing.standing.ready()) {
-        (Sheet::Relink, Some(_)) => (open, relinking(editing, item, id, lens, cx, ladder, theme)),
-        (Sheet::Transfer, Some(_)) => (
-            open,
-            transferring(editing, item, id, lens, cx, ladder, theme),
-        ),
-        _ => (
-            Sheet::About,
-            about_sheet(editing, id, chain, lens, cx, ladder, theme),
-        ),
-    };
-    let close = cx.listener(move |view: &mut V, _: &(), _, cx| close_sheet(view, lens, cx));
-    let sheet = design::sheet(format!("{id}/sheet"), title(shown, item), ladder, theme)
-        .on_dismiss(close)
-        .child(body);
-    Some(sheet.into_any_element())
+fn relink_title(item: &Item) -> String {
+    format!("Change the policy of {}", item.label)
 }
 
-fn about_sheet<V: 'static>(
-    editing: &Editing<V>,
-    id: &str,
-    chain: &str,
-    lens: Lens<V>,
-    cx: &mut Context<V>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> AnyElement {
-    let to = |sheet: Sheet| {
-        cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| open_sheet(view, lens, sheet, cx))
-    };
-    let relink = design::sheet_row(
-        format!("{id}/relink"),
-        "Change policy…",
-        ladder,
-        theme,
-        to(Sheet::Relink),
-    )
-    .icon("shield");
-    let transfer = design::sheet_row(
-        format!("{id}/transfer"),
-        "Transfer…",
-        ladder,
-        theme,
-        to(Sheet::Transfer),
-    )
-    .icon("send");
-    div()
-        .flex()
-        .flex_col()
-        .child(design::sheet_title(
-            format!("{id}/head"),
-            editing
-                .item
-                .as_ref()
-                .map(|item| title(Sheet::About, item))
-                .unwrap_or_default(),
-            ladder,
-            theme,
-        ))
-        .child(about_body(editing, id, chain, lens, cx, ladder, theme))
-        .when(editing.owns(), |column| {
-            column.child(relink).child(transfer)
-        })
-        .into_any_element()
+fn transfer_title(item: &Item) -> String {
+    format!("Transfer {}", item.label)
 }
 
-fn relinking<V: 'static>(
-    editing: &Editing<V>,
-    item: &Item,
-    id: &str,
-    lens: Lens<V>,
-    cx: &mut Context<V>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> AnyElement {
-    let linked = editing
-        .standing
-        .ready()
-        .and_then(|standing| standing.record.as_ref())
-        .map(|record| record.policy);
-    let rows: Vec<AnyElement> = match &*editing.holdings {
-        Loadable::Ready(holdings) | Loadable::Reloading(holdings, _) => {
-            relink_rows(holdings, linked, id, lens, cx, ladder, theme)
-        }
-        Loadable::Failed(refusal) => {
-            vec![line(design::sentence(refusal), theme.danger, ladder).into_any_element()]
-        }
-        Loadable::Idle | Loadable::Loading(_) => {
-            vec![line(POLICIES, theme.muted, ladder).into_any_element()]
-        }
-    };
-    let busy = editing.busy.then(|| line(WORKING, theme.muted, ladder));
-    div()
-        .flex()
-        .flex_col()
-        .child(design::sheet_title(
-            format!("{id}/relink/head"),
-            title(Sheet::Relink, item),
-            ladder,
-            theme,
-        ))
-        .child(line(RELINK_HELP, theme.muted, ladder))
-        .children(rows)
-        .children(busy)
-        .children(refused(editing, ladder, theme))
-        .into_any_element()
+// The open sheet being drawn.
+struct Drawn<'a> {
+    editing: &'a Entity<Editing>,
+    shown: &'a Editing,
+    id: &'a str,
+    chain: &'a str,
+    ladder: &'a Ladder,
+    theme: &'a Theme,
 }
 
-fn relink_rows<V: 'static>(
-    holdings: &Holdings,
-    linked: Option<PolicyId>,
-    id: &str,
-    lens: Lens<V>,
-    cx: &mut Context<V>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Vec<AnyElement> {
-    holdings
-        .live()
-        .map(|policy| {
-            let to = policy.id;
-            let press =
-                cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| relink(view, lens, to, cx));
-            let who = holdings.writers(policy);
-            let hint = match linked == Some(to) {
-                true => format!("In use · {who}"),
-                false => who,
-            };
-            design::sheet_row(
-                format!("{id}/relink/{to}"),
-                policy.name.clone(),
+impl Drawn<'_> {
+    fn about(&self, page: Option<&Entity<PolicyPage>>) -> AnyElement {
+        let (id, ladder, theme) = (self.id, self.ladder, self.theme);
+        let body = match page {
+            Some(page) => page::render(page, id, self.chain, ladder, theme).into_any_element(),
+            None => div()
+                .id(format!("{id}/about"))
+                .flex()
+                .flex_col()
+                .gap(design::space::XXS)
+                .px(SHEET_INSET)
+                .py(design::space::LG)
+                .children(
+                    (self.shown.told().into_iter())
+                        .map(|line| note(line, theme.foreground, ladder)),
+                )
+                .into_any_element(),
+        };
+        let owner = self.shown.owns().then(|| {
+            let relink = design::sheet_row(
+                format!("{id}/relink"),
+                "Change policy…",
                 ladder,
                 theme,
-                press,
+                press(self.editing, Editing::open_relink),
             )
-            .hint(hint)
+            .icon("shield");
+            let transfer = design::sheet_row(
+                format!("{id}/transfer"),
+                "Transfer…",
+                ladder,
+                theme,
+                press(self.editing, Editing::open_transfer),
+            )
+            .icon("send");
+            [relink.into_any_element(), transfer.into_any_element()]
+        });
+        self.titled("head", about_title(&self.shown.item))
+            .child(body)
+            .children(self.refused())
+            .children(owner.into_iter().flatten())
             .into_any_element()
-        })
-        .collect()
-}
+    }
 
-fn transferring<V: 'static>(
-    editing: &Editing<V>,
-    item: &Item,
-    id: &str,
-    lens: Lens<V>,
-    cx: &mut Context<V>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> AnyElement {
-    let busy = editing.busy;
-    let cancel =
-        cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| close_sheet(view, lens, cx));
-    let body = match &editing.found {
-        Some((_, name)) => {
-            let confirm =
-                cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| transfer(view, lens, cx));
-            let said = format!(
-                "{name} becomes the owner of {}. You can't take it back: only {name} can give it \
-                 back to you.",
-                item.label
-            );
-            div()
-                .id(format!("{id}/transfer/confirm"))
-                .flex()
-                .flex_col()
-                .gap(design::space::LG)
-                .p(SHEET_INSET)
-                .child(note(said, theme.foreground, ladder))
-                .children(
-                    editing
-                        .problem
-                        .clone()
-                        .map(|problem| note(problem, theme.danger, ladder)),
+    fn relinking(&self) -> AnyElement {
+        let (ladder, theme) = (self.ladder, self.theme);
+        let rows: Vec<AnyElement> = match &*self.shown.holdings {
+            Loadable::Ready(holdings) | Loadable::Reloading(holdings, _) => {
+                self.relink_rows(holdings)
+            }
+            Loadable::Failed(refusal) => {
+                vec![line(design::sentence(refusal), theme.danger, ladder).into_any_element()]
+            }
+            Loadable::Idle | Loadable::Loading(_) => {
+                vec![line(POLICIES, theme.muted, ladder).into_any_element()]
+            }
+        };
+        let sending = self.shown.sending();
+        self.titled("relink/head", relink_title(&self.shown.item))
+            .child(line(RELINK_HELP, theme.muted, ladder))
+            .children(rows)
+            .children(sending.then(|| line(WORKING, theme.muted, ladder)))
+            .children(self.refused())
+            .into_any_element()
+    }
+
+    fn relink_rows(&self, holdings: &Holdings) -> Vec<AnyElement> {
+        let record = (self.shown.standing.ready()).and_then(|read| read.record.as_ref());
+        let linked = record.map(|record| record.policy);
+        holdings
+            .live()
+            .map(|policy| {
+                let to = policy.id;
+                let who = holdings.writers(policy);
+                let hint = match linked == Some(to) {
+                    true => format!("In use · {who}"),
+                    false => who,
+                };
+                design::sheet_row(
+                    format!("{}/relink/{to}", self.id),
+                    policy.name.clone(),
+                    self.ladder,
+                    self.theme,
+                    press(self.editing, move |editing, cx| editing.relink(to, cx)),
                 )
-                .child(verbs(
-                    &format!("{id}/transfer"),
-                    "Transfer",
-                    busy.then_some(WORKING),
-                    confirm,
-                    cancel,
-                    ladder,
-                    theme,
-                ))
-        }
-        None => {
-            let input = Input::new(
-                format!("{id}/transfer/person"),
-                &editing.person,
-                PERSON.to_owned(),
+                .hint(hint)
+                .into_any_element()
+            })
+            .collect()
+    }
+
+    fn transferring(&self, transfer: &Transfer) -> AnyElement {
+        let body = match transfer {
+            Transfer::Found(_, name) => self.confirming(name),
+            Transfer::Asked { problem } => {
+                self.finding(problem.clone(), self.shown.sending().then_some(WORKING))
+            }
+            Transfer::Finding { .. } => self.finding(None, Some(FINDING)),
+        };
+        self.titled("transfer/head", transfer_title(&self.shown.item))
+            .child(body)
+            .into_any_element()
+    }
+
+    fn confirming(&self, name: &str) -> Stateful<Div> {
+        let (id, ladder, theme) = (self.id, self.ladder, self.theme);
+        let said = format!(
+            "{name} becomes the owner of {}. You can't take it back: only {name} can give it \
+             back to you.",
+            self.shown.item.label
+        );
+        let refused = match &self.shown.write {
+            Write::Refused(problem) => Some(note(problem.clone(), theme.danger, ladder)),
+            Write::Nothing | Write::Sent { .. } => None,
+        };
+        div()
+            .id(format!("{id}/transfer/confirm"))
+            .flex()
+            .flex_col()
+            .gap(design::space::LG)
+            .p(SHEET_INSET)
+            .child(note(said, theme.foreground, ladder))
+            .children(refused)
+            .child(verbs(
+                &format!("{id}/transfer"),
+                "Transfer",
+                self.shown.sending().then_some(WORKING),
+                press(self.editing, Editing::transfer),
+                press(self.editing, Editing::close),
+                ladder,
+                theme,
+            ))
+    }
+
+    fn finding(&self, problem: Option<String>, busy: Option<&str>) -> Stateful<Div> {
+        let (id, ladder, theme) = (self.id, self.ladder, self.theme);
+        let submit = self.editing.clone();
+        let input = Input::new(
+            format!("{id}/transfer/person"),
+            &self.shown.person,
+            PERSON.to_owned(),
+        )
+        .placeholder("Ada or #12")
+        .disabled(busy.is_some());
+        let input = match busy {
+            Some(_) => input,
+            None => input.on_submit(move |_: &(), _, cx| submit.update(cx, Editing::find_owner)),
+        };
+        div()
+            .id(format!("{id}/transfer/find"))
+            .flex()
+            .flex_col()
+            .gap(design::space::LG)
+            .p(SHEET_INSET)
+            .child(note(TRANSFER_HELP, theme.muted, ladder))
+            .child(
+                design::field(input, ladder, theme)
+                    .label(PERSON)
+                    .when_some(problem, design::Field::problem),
             )
-            .placeholder("Ada or #12")
-            .disabled(busy);
-            let input = match busy {
-                true => input,
-                false => input.on_submit(
-                    cx.listener(move |view: &mut V, _: &(), _, cx| find_owner(view, lens, cx)),
-                ),
-            };
-            let find =
-                cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| find_owner(view, lens, cx));
-            div()
-                .id(format!("{id}/transfer/find"))
-                .flex()
-                .flex_col()
-                .gap(design::space::LG)
-                .p(SHEET_INSET)
-                .child(note(TRANSFER_HELP, theme.muted, ladder))
-                .child(
-                    design::field(input, ladder, theme)
-                        .label(PERSON)
-                        .when_some(editing.problem.clone(), design::Field::problem),
-                )
-                .child(verbs(
-                    &format!("{id}/find"),
-                    "Find",
-                    busy.then_some(FINDING),
-                    find,
-                    cancel,
-                    ladder,
-                    theme,
-                ))
-        }
-    };
-    div()
-        .flex()
-        .flex_col()
-        .child(design::sheet_title(
-            format!("{id}/transfer/head"),
-            title(Sheet::Transfer, item),
-            ladder,
-            theme,
+            .child(verbs(
+                &format!("{id}/find"),
+                "Find",
+                busy,
+                press(self.editing, Editing::find_owner),
+                press(self.editing, Editing::close),
+                ladder,
+                theme,
+            ))
+    }
+
+    fn titled(&self, head: &str, title: String) -> Div {
+        div().flex().flex_col().child(design::sheet_title(
+            format!("{}/{head}", self.id),
+            title,
+            self.ladder,
+            self.theme,
         ))
-        .child(body)
-        .into_any_element()
+    }
+
+    fn refused(&self) -> Option<Div> {
+        match &self.shown.write {
+            Write::Refused(problem) => Some(line(problem.clone(), self.theme.danger, self.ladder)),
+            Write::Nothing | Write::Sent { .. } => None,
+        }
+    }
 }
 
 fn note(text: impl Into<SharedString>, tone: Hsla, ladder: &Ladder) -> Div {
@@ -851,11 +883,6 @@ fn line(text: impl Into<SharedString>, tone: Hsla, ladder: &Ladder) -> Div {
         .px(SHEET_INSET)
         .py(design::space::SM)
         .child(note(text, tone, ladder))
-}
-
-fn refused<V>(editing: &Editing<V>, ladder: &Ladder, theme: &Theme) -> Option<Div> {
-    let said = editing.problem.clone()?;
-    Some(line(said, theme.danger, ladder))
 }
 
 fn verbs(

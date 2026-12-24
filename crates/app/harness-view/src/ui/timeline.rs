@@ -1,72 +1,102 @@
-//! Each recorded frame is drawn in place with its sender and unassociated payload.
+//! A conversation's column: its summary, then a row a recorded frame with its sender and payload,
+//! and one for the reply forming. A frame's row is drawn from `Recorded` alone, so that what is said
+//! or written next draws none of those above it.
+use std::collections::BTreeSet;
+use std::rc::Rc;
+
 use harness_contract::{Body, Forming, Frame, Partial, Said};
 use view::design::Ladder;
 use view::design::{fonts, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Memo, Stateful};
 
 use super::{copy_chip, flow, fold, opened};
 use crate::read::Transcript;
+use crate::results::Kept;
+use crate::talk::Talk;
 use crate::timeline;
 use crate::words::{
     author, flow_failed, flow_words, frame_meta, mentions, size_words, stop_words, usage_words,
 };
 use crate::{Agents, Sheet};
 
+const COLUMN: &str = "thread-column";
+const SUMMARY: &str = "thread-summary";
+const FORMING: &str = "thread-partial";
+
+/// What stands above the frames, as a pointer's screen or a finger's lays it.
+pub(super) type Summary = fn(&Agents, &Transcript, &mut Context<Agents>, &Theme, &Ladder) -> Div;
+
 pub(super) fn conversation(
-    summary: Div,
+    summary: Summary,
+    cx: &Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    cx.part(COLUMN, move |view, _, cx| {
+        div()
+            .id(COLUMN)
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .when(!ladder.touch, |column| column.gap(space::BLOCK))
+            .child(summarized(summary, cx, &theme, &ladder))
+            .children(refused(view, cx, &theme, &ladder))
+            .children(transcript(view, cx, &theme, &ladder))
+    })
+}
+
+fn summarized(summary: Summary, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    cx.part(SUMMARY, move |view, _, cx| {
+        let shown = view.transcript();
+        let shown = shown.map(|shown| summary(view, &shown, cx, &theme, &ladder));
+        div()
+            .id(SUMMARY)
+            .max_h(view::relative(0.5))
+            .min_h_0()
+            .overflow_y_scroll()
+            .children(shown)
+    })
+}
+
+/// Why the frames on screen were not read.
+fn refused(
     view: &Agents,
-    shown: &Transcript,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
-    div()
-        .id("thread-column")
-        .flex_1()
-        .min_w_0()
-        .min_h_0()
-        .flex()
-        .flex_col()
-        .when(!ladder.touch, |column| column.gap(space::BLOCK))
-        .child(
-            div()
-                .id("thread-summary")
-                .max_h(view::relative(0.5))
-                .min_h_0()
-                .overflow_y_scroll()
-                .child(summary),
-        )
-        .child(transcript(view, shown, cx, theme, ladder))
-        .into_any_element()
+) -> Option<impl IntoElement + use<>> {
+    let why = design::sentence(view.talk()?.unread.as_ref()?);
+    let retry = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.read_again(cx));
+    Some(design::refused("thread-unread", why, ladder, theme, retry))
 }
 
 fn transcript(
     view: &Agents,
-    shown: &Transcript,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> impl IntoElement + use<> {
+) -> Option<impl IntoElement + use<>> {
     let (theme, ladder) = (*theme, *ladder);
-    let rows = view.rows_for(&shown.thread);
-    view.forget_drawn();
-    rows.set_scroll_handler(cx.listener(|view, event, _, cx| {
-        view.transcript_scrolled(event, cx);
-    }));
-    list(
+    let rows = view.talk()?.rows.clone();
+    let frames = list(
         "thread-transcript",
         rows,
         cx.processor(move |view, index: usize, _window, cx| {
-            let drawn = row(view, index as u64 + 1, cx, &theme, &ladder);
-            view.read_wanted(cx);
-            drawn
+            row(view, index as u64 + 1, cx, &theme, &ladder)
         }),
+    );
+    Some(
+        frames
+            .with_sizing_behavior(ListSizingBehavior::Auto)
+            .flex_1()
+            .min_h(px(0.))
+            .w_full(),
     )
-    .with_sizing_behavior(ListSizingBehavior::Auto)
-    .flex_1()
-    .min_h(px(0.))
-    .w_full()
 }
 
 fn row(
@@ -76,29 +106,124 @@ fn row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let Some(Some(shown)) = view.transcript.ready() else {
+    let Some(talk) = view.talk() else {
         return div().into_any_element();
     };
-    let agent = view.agent_name(shown.thread.agent);
+    let Some(shown) = talk.shown() else {
+        return div().into_any_element();
+    };
     if seq > shown.thread.frames {
-        let Some(partial) = &shown.partial else {
-            return div().into_any_element();
+        let agent = view.agent_name(shown.thread.agent);
+        return forming(&talk, agent, cx, theme, ladder).into_any_element();
+    }
+    talk.drew(seq);
+    let Some(frame) = shown.frame(seq) else {
+        return match talk.unread {
+            Some(_) => unread(seq, theme, ladder),
+            None => reading(seq, theme, ladder),
         };
-        return partial_row(partial, &agent, theme, ladder).into_any_element();
-    }
-    view.drew(seq);
-    if seq < shown.from {
-        view.want_earlier(seq);
-        return reading(seq, theme, ladder);
-    }
-    if seq >= shown.next() {
-        view.want_later(seq);
-        return reading(seq, theme, ladder);
-    }
-    let Some(frame) = shown.frames.iter().find(|frame| frame.seq == seq) else {
-        return div().into_any_element();
     };
-    entry_row(view, frame, shown, &agent, cx, theme, ladder)
+    let (theme, ladder) = (*theme, *ladder);
+    let recorded = Recorded::of(view, &talk, shown, frame);
+    let id = SharedString::from(format!("entry-{seq}"));
+    let drawn = cx.memo(id, recorded.clone(), move |_, _, cx| {
+        entry_row(&recorded, cx, &theme, &ladder)
+    });
+    drawn.into_any_element()
+}
+
+fn forming(
+    talk: &Talk,
+    agent: String,
+    cx: &Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Memo {
+    let (theme, ladder, forming) = (*theme, *ladder, talk.forming.clone());
+    cx.memo(
+        FORMING,
+        (talk.id, agent.clone()),
+        move |_, _, _| match &forming.get().partial {
+            Some(partial) => partial_row(partial, &agent, &theme, &ladder).into_any_element(),
+            None => div().into_any_element(),
+        },
+    )
+}
+
+/// All that a frame's row is drawn from: it is drawn again only as some of it moves.
+#[derive(Clone, PartialEq)]
+struct Recorded {
+    frame: Rc<Frame>,
+    by: String,
+    /// What was said to the agent, with whom it mentions by name.
+    words: Option<String>,
+    /// What the blob its result is kept as says.
+    result: Option<Kept>,
+    /// The size of what it left out of the model's view.
+    withheld: Option<u64>,
+    /// Its thoughts that are unfolded.
+    unfolded: BTreeSet<usize>,
+    is_copied: bool,
+}
+
+impl Recorded {
+    fn of(view: &Agents, talk: &Talk, shown: &Transcript, frame: &Rc<Frame>) -> Recorded {
+        let (seq, called) = (frame.seq, view.called());
+        let heard = || Some(mentions(&frame.body.text(), called));
+        #[allow(deprecated)]
+        let (by, words) = match &frame.body {
+            Body::Post { author: who, text } | Body::Light { author: who, text } => {
+                (author(who, called), Some(mentions(text, called)))
+            }
+            Body::Heard { items } => {
+                let first = items.first().map(|told| &told.envelope.author);
+                let by = author(first.unwrap_or(&program::Principal::Root), called);
+                (by, heard())
+            }
+            Body::Harness { .. } => (author(&program::Principal::Root, called), heard()),
+            Body::Turn { .. } => (view.agent_name(shown.thread.agent), None),
+            Body::Compaction { .. } | Body::Notice { .. } => ("harness".to_owned(), None),
+            Body::Result { tool, .. }
+            | Body::Read { tool, .. }
+            | Body::Receipt { tool, .. }
+            | Body::Arrived { tool, .. }
+            | Body::Refused { tool, .. } => (tool.clone(), None),
+        };
+        let result = match &frame.body {
+            Body::Read { blob, .. } => Some(talk.results.get(blob)),
+            _ => None,
+        };
+        let said = match &frame.body {
+            Body::Turn { said, .. } => said.len(),
+            _ => 0,
+        };
+        let is_unfolded = |index: &usize| opened(view, &thought(seq, *index), false);
+        let mut withheld = shown.withheld.iter();
+        Recorded {
+            frame: frame.clone(),
+            by,
+            words,
+            result,
+            withheld: withheld
+                .find(|withheld| withheld.seq == seq)
+                .map(|withheld| withheld.size),
+            unfolded: (0..said).filter(is_unfolded).collect(),
+            is_copied: view.just_copied(&frame_meta(frame)),
+        }
+    }
+}
+
+fn thought(seq: u64, index: usize) -> String {
+    format!("thinking-{seq}-{index}")
+}
+
+fn unread(seq: u64, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    design::quiet("Not read", theme)
+        .id(SharedString::from(format!("entry-{seq}-unread")))
+        .text_type(ladder.caption)
+        .px(space::SM)
+        .py(space::XS)
+        .into_any_element()
 }
 
 fn reading(seq: u64, theme: &Theme, ladder: &Ladder) -> AnyElement {
@@ -120,7 +245,6 @@ fn small(words: impl Into<SharedString>, theme: &Theme, ladder: &Ladder) -> Div 
         .child(words.into())
 }
 
-#[allow(clippy::too_many_arguments)]
 fn entry(
     seq: u64,
     head: Vec<AnyElement>,
@@ -191,96 +315,34 @@ fn said_by(
     ]
 }
 
-#[allow(clippy::too_many_arguments)]
 fn entry_row(
-    view: &Agents,
-    frame: &Frame,
-    shown: &Transcript,
-    agent: &str,
+    recorded: &Recorded,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
-    let meta = |seq: u64, words: String, cx: &mut Context<Agents>| {
-        (!ladder.touch).then(|| {
-            copy_chip(
-                SharedString::from(format!("meta-{seq}")),
-                words.clone(),
-                view.just_copied(&words),
-                cx,
-                theme,
-                ladder,
-            )
-            .into_any_element()
-        })
-    };
-    let called = view.called();
-    match &frame.body {
-        #[allow(deprecated)]
-        Body::Post { .. } | Body::Light { .. } => {
-            let (Body::Post { author: who, text } | Body::Light { author: who, text }) =
-                &frame.body
-            else {
-                return div().into_any_element();
-            };
-            let name = author(who, called);
-            let meta = meta(frame.seq, frame_meta(frame), cx);
-            let role = match who {
-                program::Principal::Root => "System",
-                _ => "User",
-            };
-            let head = said_by(name, role.into(), frame.time, theme, ladder);
-            let text = div()
+) -> Stateful<Div> {
+    let frame: &Frame = &recorded.frame;
+    let seq = frame.seq;
+    #[allow(deprecated)]
+    let (what, held) = match &frame.body {
+        Body::Post { .. } | Body::Light { .. } | Body::Heard { .. } | Body::Harness { .. } => {
+            let words = div()
                 .min_w_0()
                 .w_full()
                 .whitespace_normal()
-                .child(mentions(text, called));
-            entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
+                .children(recorded.words.clone());
+            (role(&frame.body).to_owned(), words)
         }
-        Body::Heard { items } => {
-            let who = items.first().map_or(program::Principal::Root, |told| {
-                told.envelope.author.clone()
-            });
-            let name = author(&who, called);
-            let meta = meta(frame.seq, frame_meta(frame), cx);
-            let head = said_by(name, "User".into(), frame.time, theme, ladder);
-            let text = div()
-                .min_w_0()
-                .w_full()
-                .whitespace_normal()
-                .child(mentions(&frame.body.text(), called));
-            entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
-        }
-        Body::Harness { .. } => {
-            let name = author(&program::Principal::Root, called);
-            let meta = meta(frame.seq, frame_meta(frame), cx);
-            let head = said_by(name, "System".into(), frame.time, theme, ladder);
-            let text = div()
-                .min_w_0()
-                .w_full()
-                .whitespace_normal()
-                .child(mentions(&frame.body.text(), called));
-            entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
-        }
-        Body::Turn { .. } => {
-            let Body::Turn {
-                said, stop, usage, ..
-            } = &frame.body
-            else {
-                return div().into_any_element();
-            };
-            let meta = meta(frame.seq, frame_meta(frame), cx);
-            let head = said_by(
-                agent.to_owned(),
-                format!("Assistant · {}", stop_words(*stop)),
-                frame.time,
-                theme,
-                ladder,
-            );
+        Body::Turn {
+            said, stop, usage, ..
+        } => {
             let saids = said
                 .iter()
                 .enumerate()
-                .map(|(index, said)| said_block(view, frame.seq, index, said, cx, theme, ladder))
+                .map(|(index, said)| {
+                    let open = recorded.unfolded.contains(&index);
+                    said_block((seq, index, open), said, cx, theme, ladder)
+                })
                 .collect::<Vec<_>>();
             let usage = (!ladder.touch).then(|| {
                 div()
@@ -296,67 +358,64 @@ fn entry_row(
                 .gap(space::XS)
                 .children(saids)
                 .children(usage);
-            entry(frame.seq, head, meta, held, cx, theme, ladder).into_any_element()
+            (format!("Assistant · {}", stop_words(*stop)), held)
         }
         Body::Compaction { .. } => {
-            let meta = meta(frame.seq, frame_meta(frame), cx);
-            let head = said_by(
-                "harness".into(),
-                "System · summary".into(),
-                frame.time,
-                theme,
-                ladder,
-            );
             let text = wrapped_mono(&frame.body.text(), theme, ladder);
-            entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
+            ("System · summary".to_owned(), text)
         }
         Body::Notice { .. } => {
-            let meta = meta(frame.seq, frame_meta(frame), cx);
-            let head = said_by(
-                "harness".into(),
-                "System · notice".into(),
-                frame.time,
-                theme,
-                ladder,
-            );
             let text = flow().child(frame.body.text());
-            entry(frame.seq, head, meta, text, cx, theme, ladder)
-                .bg(theme.danger_soft)
-                .into_any_element()
+            ("System · notice".to_owned(), text)
         }
-        Body::Result { .. }
-        | Body::Read { .. }
-        | Body::Receipt { .. }
-        | Body::Arrived { .. }
-        | Body::Refused { .. } => {
-            let (tool, call, what) = match &frame.body {
-                Body::Result { tool, call, .. } => (tool.clone(), call, "result"),
-                Body::Refused { tool, call, .. } => (tool.clone(), call, "refused"),
-                Body::Receipt { tool, call, .. } => (tool.clone(), call, "accepted"),
-                Body::Arrived { tool, call, .. } | Body::Read { tool, call, .. } => {
-                    (tool.clone(), call, "arrived")
-                }
-                _ => return div().into_any_element(),
-            };
-            let meta = meta(frame.seq, frame_meta(frame), cx);
-            let head = said_by(
-                tool.clone(),
-                format!("System · {what} · {call}"),
-                frame.time,
-                theme,
-                ladder,
-            );
-            let text = result_part(view, frame, shown, cx, theme, ladder);
-            entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
+        Body::Result { call, .. } => came(recorded, "result", call, cx, theme, ladder),
+        Body::Refused { call, .. } => came(recorded, "refused", call, cx, theme, ladder),
+        Body::Receipt { call, .. } => came(recorded, "accepted", call, cx, theme, ladder),
+        Body::Arrived { call, .. } | Body::Read { call, .. } => {
+            came(recorded, "arrived", call, cx, theme, ladder)
         }
+    };
+    let head = said_by(recorded.by.clone(), what, frame.time, theme, ladder);
+    let meta = (!ladder.touch).then(|| {
+        let chip = SharedString::from(format!("meta-{seq}"));
+        let is_copied = recorded.is_copied;
+        copy_chip(chip, frame_meta(frame), is_copied, cx, theme, ladder).into_any_element()
+    });
+    let is_notice = matches!(frame.body, Body::Notice { .. });
+    entry(seq, head, meta, held, cx, theme, ladder).when(is_notice, |row| row.bg(theme.danger_soft))
+}
+
+/// Who a frame said to the agent is from, as the conversation tells it.
+#[allow(deprecated)]
+fn role(body: &Body) -> &'static str {
+    match body {
+        Body::Harness { .. }
+        | Body::Post {
+            author: program::Principal::Root,
+            ..
+        }
+        | Body::Light {
+            author: program::Principal::Root,
+            ..
+        } => "System",
+        _ => "User",
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+fn came(
+    recorded: &Recorded,
+    what: &str,
+    call: &str,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> (String, Div) {
+    let result = result_part(recorded, cx, theme, ladder);
+    (format!("System · {what} · {call}"), result)
+}
+
 fn said_block(
-    view: &Agents,
-    seq: u64,
-    index: usize,
+    (seq, index, open): (u64, usize, bool),
     said: &Said,
     cx: &mut Context<Agents>,
     theme: &Theme,
@@ -370,10 +429,8 @@ fn said_block(
             .child(text.clone())
             .into_any_element(),
         Said::Thinking { text, .. } => {
-            let key = format!("thinking-{seq}-{index}");
-            let open = opened(view, &key, false);
             let line = fold(
-                key,
+                thought(seq, index),
                 open,
                 small("Thinking", theme, ladder),
                 Some(design::plural(text.chars().count() as u64, "char", "chars")),
@@ -433,21 +490,20 @@ fn said_block(
 }
 
 fn result_part(
-    view: &Agents,
-    frame: &Frame,
-    shown: &Transcript,
+    recorded: &Recorded,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> impl IntoElement + use<> {
+) -> Div {
+    let frame: &Frame = &recorded.frame;
     let read = match &frame.body {
         Body::Read { blob, .. } => Some(*blob),
         _ => None,
     };
     let (text, failed, refused, sized) = match &frame.body {
         Body::Result { text, failed, .. } => (text.clone(), *failed, false, true),
-        Body::Read { blob, .. } => {
-            let kept = view.read_result(blob, cx);
+        Body::Read { .. } => {
+            let kept = recorded.result.as_ref().unwrap_or(&Kept::Reading);
             (kept.words().to_owned(), kept.failed(), false, kept.landed())
         }
         Body::Refused { problem, .. } => (problem.clone(), true, true, false),
@@ -455,22 +511,15 @@ fn result_part(
         Body::Receipt { .. } => (frame.body.text(), false, false, true),
         _ => (String::new(), false, false, false),
     };
-    let withheld = shown
-        .withheld
-        .iter()
-        .find(|withheld| withheld.seq == frame.seq)
-        .map(|withheld| {
-            design::badge(
-                SharedString::from(format!("frame-{}-withheld", frame.seq)),
-                format!(
-                    "Read in parts · {}",
-                    design::plural(withheld.size, "byte", "bytes")
-                ),
-                ladder,
-                theme.agent,
-                theme.agent_soft,
-            )
-        });
+    let withheld = recorded.withheld.map(|size| {
+        design::badge(
+            SharedString::from(format!("frame-{}-withheld", frame.seq)),
+            format!("Read in parts · {}", design::plural(size, "byte", "bytes")),
+            ladder,
+            theme.agent,
+            theme.agent_soft,
+        )
+    });
     let label = match (refused, sized, failed) {
         (true, _, _) => "Refused".to_owned(),
         (false, false, true) => "Failed result".to_owned(),

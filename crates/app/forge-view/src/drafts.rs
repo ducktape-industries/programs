@@ -5,12 +5,13 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use view::Entity;
 use view::prelude::*;
 use view::unsent::{Records, Writes};
 
-use crate::editor::Edit;
+use crate::editor::{Edit, Editor};
 use crate::state::{
-    ChangeForm, ChangeTab, Forge, NewRepo, Pending, Progress, RepoTab, ReviewSession, Said,
+    ChangeForm, ChangeTab, Forge, NewRepo, Pending, Progress, RepoTab, ReviewSession, Said, Scope,
     change_key,
 };
 use crate::words;
@@ -38,13 +39,13 @@ impl Thing {
         }
     }
 
-    pub(crate) fn scope(&self) -> String {
+    pub(crate) fn scope(&self) -> Scope {
         let key = self.key();
         let change = key.change.map(|n| change_key(&key.repo, n));
         match (self, change) {
-            (Self::Reply(_), Some(change)) => format!("{change}/reply"),
-            (_, Some(change)) => change,
-            (_, None) => "changes".to_owned(),
+            (Self::Reply(_), Some(change)) => Scope::Reply(change),
+            (_, Some(change)) => Scope::Change(change),
+            (_, None) => Scope::Changes(key.repo.clone()),
         }
     }
 
@@ -125,9 +126,13 @@ impl Writes for Forge {
             .map(|(key, reply)| Written::Reply(key.clone(), reply.still()));
         let drafts = forms.chain(reviews).chain(replies);
         let mine = drafts.filter(|draft| draft.thing().is_some_and(|thing| thing.key().by == by));
-        let edits = (self.editor.edits.iter())
-            .filter(|edit| (edit.by == by) & edit.is_written())
-            .map(|edit| Written::Edit(edit.still()));
+        let edits = self.editors.values().flat_map(|editor| {
+            let editor = editor.get();
+            let written = editor.edits.iter();
+            let written = written.filter(|edit| (edit.by == by) & edit.is_written());
+            let written = written.map(|edit| Written::Edit(edit.still()));
+            written.collect::<Vec<_>>()
+        });
         mine.chain(edits)
             .map(|written| {
                 let unanswered = (written.thing()).is_some_and(|thing| self.is_unanswered(&thing));
@@ -141,9 +146,9 @@ impl Writes for Forge {
             .collect()
     }
 
-    fn take_up(&mut self, name: &str, words: Option<&[u8]>, _: &mut Context<Self>) {
+    fn take_up(&mut self, name: &str, words: Option<&[u8]>, cx: &mut Context<Self>) {
         let Some(words) = words else {
-            return self.let_go(name);
+            return self.let_go(name, cx);
         };
         let Ok(kept) = serde_json::from_slice::<Kept>(words) else {
             return;
@@ -154,6 +159,7 @@ impl Writes for Forge {
                 self.next_pending += 1;
                 self.pending.push(Pending {
                     id: self.next_pending,
+                    by: thing.key().by,
                     scope: thing.scope(),
                     label: kept.written.sending_as(),
                     progress: Progress::Unanswered,
@@ -181,13 +187,19 @@ impl Writes for Forge {
             Written::Reply(key, reply) => {
                 self.replies.insert(key, reply.fresh());
             }
-            Written::Edit(edit) => self.editor.take_up(edit.fresh()),
+            Written::Edit(edit) => {
+                let editor = self.editor_of(&edit.repo, cx);
+                editor.update(cx, |editor, cx| {
+                    editor.take_up(edit.fresh());
+                    cx.notify();
+                });
+            }
         }
     }
 }
 
 impl Forge {
-    fn let_go(&mut self, name: &str) {
+    fn let_go(&mut self, name: &str, cx: &mut Context<Self>) {
         let by = self.my_account();
         let is_it = |thing: Thing| (thing.key().by == by) & (thing.name() == name);
         self.forms.retain(|key, _| !is_it(Thing::Form(key.clone())));
@@ -198,9 +210,14 @@ impl Forge {
                 reply.reset("");
             }
         }
-        self.editor
-            .edits
-            .retain(|edit| (edit.by != by) | (edit.name() != name));
+        let key = (by, name.to_owned());
+        let holds = |editor: &&Entity<Editor>| editor.get().edit(&key).is_some();
+        if let Some(editor) = self.editors.values().find(holds) {
+            editor.update(cx, |editor, cx| {
+                editor.end_edit(&key);
+                cx.notify();
+            });
+        }
     }
 
     fn holds(&self, thing: &Thing) -> bool {
@@ -221,14 +238,14 @@ impl Forge {
             .retain(|op| (op.of.as_ref() != Some(thing)) | (op.progress != Progress::Unanswered));
     }
 
-    pub(crate) fn settle_drafts(&mut self, cx: &mut Context<Self>) {
+    /// A draft that went out unanswered is said so only while it is still there.
+    pub(crate) fn drop_answered_records(&mut self) {
         let mut pending = std::mem::take(&mut self.pending);
         pending.retain(|op| {
-            let is_there = op.of.as_ref().is_some_and(|thing| self.holds(thing));
+            let is_there = op.of.as_ref().is_none_or(|thing| self.holds(thing));
             is_there | (op.progress != Progress::Unanswered)
         });
         self.pending = pending;
-        Records::settle(self, cx);
     }
 
     pub(crate) fn draft_key(&self) -> Option<DraftKey> {
@@ -319,19 +336,19 @@ impl Forge {
         }
     }
 
-    pub(crate) fn draws(&self, scope: &str) -> bool {
+    pub(crate) fn draws(&self, scope: &Scope) -> bool {
         let tab = (self.nav.change.is_none()).then_some(self.nav.tab);
-        let in_a_repo = self.nav.repo.is_some();
+        let is_open = |repo: &String| self.nav.repo.as_ref() == Some(repo);
         let talks = self.touch | (self.nav.change_tab == ChangeTab::Conversation);
-        let reply = self.reply_scope().filter(|_| talks);
+        let open = self.open_change_key();
         match scope {
-            "repos" => !in_a_repo,
-            "changes" => in_a_repo & matches!(tab, Some(RepoTab::Changes | RepoTab::Refs)),
-            "settings" => in_a_repo & (tab == Some(RepoTab::Settings)),
-            scope => {
-                let open = self.open_change_key();
-                (open.as_deref() == Some(scope)) | (reply.as_deref() == Some(scope))
+            Scope::Repos => self.nav.repo.is_none(),
+            Scope::Changes(repo) => {
+                is_open(repo) & matches!(tab, Some(RepoTab::Changes | RepoTab::Refs))
             }
+            Scope::Settings(repo) => is_open(repo) & (tab == Some(RepoTab::Settings)),
+            Scope::Change(change) => open.as_ref() == Some(change),
+            Scope::Reply(change) => talks & (open.as_ref() == Some(change)),
         }
     }
 

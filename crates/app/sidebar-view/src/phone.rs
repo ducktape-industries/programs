@@ -2,14 +2,15 @@
 //! phone's dock (`View::PLACES`, `host.route`) and told back (`host.showing`), each under its title.
 //! A program pressed in Resources shows its list one level in.
 use view::design::{self, Ladder, Orientation, space};
-use view::methods::{HostShowing, SlotRow};
+use view::methods::SlotRow;
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, relative};
 
+use crate::menu::Target;
 use crate::model::{DeskLine, OpenItem};
 use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, raise_on_desk};
 use crate::resources::{self, Line, Wears, end_mark};
-use crate::{DESK, Longer, MENU, Mode, Sidebar, Target};
+use crate::{DESK, Longer, MENU, Mode, Sidebar};
 
 const TILE: Rems = design::rem(44.);
 const TILE_ICON: Rems = design::rem(22.);
@@ -70,11 +71,11 @@ impl Place {
     }
 }
 
-/// What the phone shows: its place, the place it last told the shell, the program whose list
-/// Resources is in, Desk's and Resources' second tab, and the words an app is looked for by.
+/// What the phone shows: whether a finger holds the sidebar at all, its place, the program whose
+/// list Resources is in, Desk's and Resources' second tab, and the words an app is looked for by.
 pub(crate) struct Phone {
     pub(crate) place: Place,
-    told: Option<Place>,
+    pub(crate) held: bool,
     within: Option<String>,
     unread_alone: bool,
     new_alone: bool,
@@ -85,7 +86,7 @@ impl Default for Phone {
     fn default() -> Self {
         Self {
             place: Place::default(),
-            told: None,
+            held: false,
             within: None,
             unread_alone: false,
             new_alone: false,
@@ -95,16 +96,20 @@ impl Default for Phone {
 }
 
 impl Phone {
-    pub(crate) fn mode(&self) -> Option<Mode> {
-        self.told.and(self.place.mode())
+    pub(crate) fn at_its_place(&self) -> Phone {
+        Phone {
+            place: self.place,
+            held: self.held,
+            ..Phone::default()
+        }
     }
 
-    pub(crate) fn held(&self) -> bool {
-        self.told.is_some()
+    pub(crate) fn mode(&self) -> Option<Mode> {
+        self.place.mode().filter(|_| self.held)
     }
 
     pub(crate) fn entered(&self, program: &str) -> bool {
-        self.held() & (self.within.as_deref() == Some(program))
+        self.held & (self.within.as_deref() == Some(program))
     }
 }
 
@@ -117,12 +122,19 @@ struct Tabs {
 }
 
 impl Sidebar {
+    pub(crate) fn tell_place(&mut self, cx: &mut Context<Self>) {
+        self.phone.held = cx.touch();
+        if self.phone.held {
+            cx.set_showing(self.phone.place.route());
+        }
+    }
+
     pub(crate) fn turn_to(&mut self, route: &str, cx: &mut Context<Self>) {
         let Some(place) = Place::of(route) else {
             return;
         };
         self.phone.place = place;
-        self.menu = None;
+        self.over.close_menu();
         self.enter(None, cx);
         if let Some(mode) = place.mode() {
             self.set_mode(mode, cx);
@@ -135,12 +147,11 @@ impl Sidebar {
             return;
         }
         (self.phone.within, self.picked) = (program, None);
-        self.follow_unfolded(cx);
         cx.notify();
     }
 
     fn press_app(&mut self, program: String, cx: &mut Context<Self>) {
-        match self.by_level(&program) {
+        match self.slot.by_level(&program) {
             Some(_) => self.enter(Some(program), cx),
             None => self.open_app(&program, cx),
         }
@@ -152,17 +163,15 @@ impl Sidebar {
     }
 
     fn entered_app(&self) -> Option<&SlotRow> {
-        let mut apps = self
-            .offered()
-            .filter(|row| self.phone.entered(&row.program));
+        let mut apps = (self.slot.offered()).filter(|row| self.phone.entered(&row.program));
         apps.next().filter(|row| {
-            (self.phone.place == Place::Resources) & self.by_level(&row.program).is_some()
+            (self.phone.place == Place::Resources) & self.slot.by_level(&row.program).is_some()
         })
     }
 
     pub(crate) fn draws_the_list(&self) -> bool {
         match self.phone.place {
-            _ if !self.phone.held() => true,
+            _ if !self.phone.held => true,
             Place::Workspace => true,
             Place::Resources => self.entered_app().is_some(),
             Place::Desk => false,
@@ -170,23 +179,19 @@ impl Sidebar {
     }
 
     fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.menu.is_some() {
+        match self.over.menu().is_some() {
             true => self.close_menu(window, cx),
             false => self.enter(None, cx),
         }
     }
 
     pub(crate) fn phone(
-        &mut self,
+        &self,
         theme: &Theme,
         ladder: &Ladder,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let place = self.phone.place;
-        if self.phone.told != Some(place) {
-            self.phone.told = Some(place);
-            cx.host().notify::<HostShowing>(place.route().to_owned());
-        }
         let theme = &on_the_window(*theme);
         let entered = self.entered_app();
         let body = match (place, entered) {
@@ -225,7 +230,7 @@ impl Sidebar {
         ladder: &Ladder,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let menu = self.menu.as_ref()?;
+        let menu = self.over.menu()?;
         let title = match &menu.target {
             Target::Item(item) | Target::Row(item) => item.title.clone(),
             Target::Group(group) => group.clone(),
@@ -264,9 +269,9 @@ impl Sidebar {
         ladder: &Ladder,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let says = match (&self.tidy.reading_agents, &self.tidy.agents_refused) {
-            (Some(_), _) => crate::LOADING,
-            (None, Some(why)) => {
+        let says = match (self.waits_for_its_tidiers(), &self.tidy.agents_refused) {
+            (true, _) => crate::LOADING,
+            (false, Some(why)) => {
                 let again = cx.listener(|view, _: &ClickEvent, _, cx| {
                     view.read_tidiers(cx);
                     cx.notify();
@@ -274,7 +279,7 @@ impl Sidebar {
                 return design::refused("desk-tidiers", why.clone(), ladder, theme, again)
                     .into_any_element();
             }
-            (None, None) => "There is no agent you can ask",
+            (false, None) => "There is no agent you can ask",
         };
         design::row("desk-tidiers-none", ladder, theme)
             .role(Role::Status)
@@ -284,14 +289,14 @@ impl Sidebar {
     }
 
     fn phone_desk(&self, theme: &Theme, ladder: &Ladder, cx: &mut Context<Self>) -> AnyElement {
-        let kept = self.rows.shown();
+        let kept = self.desk.rows.shown();
         let rows: Vec<(&String, &OpenItem)> = (kept.iter().copied())
             .filter(|(_, item)| {
-                !self.phone.unread_alone | self.rows.is_unread(&item.program, &item.item)
+                !self.phone.unread_alone | self.desk.rows.is_unread(&item.program, &item.item)
             })
             .collect();
-        let shows = self.desk_shows();
-        let mut lines = self.rows.lines(&rows);
+        let shows = self.desk_shows(cx);
+        let mut lines = self.desk.rows.lines(&rows);
         let more = lines.len() > shows as usize;
         lines.truncate(shows as usize);
         let came = self.came_on_desk(&lines, &kept, cx);
@@ -315,7 +320,7 @@ impl Sidebar {
             .children(self.phone_tidy_status(theme, ladder, cx));
         if rows.is_empty() {
             let none_kept = kept.is_empty();
-            let is_told = self.loaded & !(none_kept & self.waits_for_its_desk());
+            let is_told = self.desk_ready() & !(none_kept & self.waits_for_its_desk());
             let says = match (is_told, none_kept) {
                 (false, _) => return page("phone-desk", 0, column, theme),
                 (true, true) => design::empty_state(
@@ -392,7 +397,7 @@ impl Sidebar {
                 view.reach(&Longer::Desk, shows, cx)
             });
             let id = Longer::Desk.mark(shows);
-            let line = resources::more(id, 0, self.page(ladder), ladder, theme, near);
+            let line = resources::more(id, 0, self.page(ladder, cx), ladder, theme, near);
             children.push(line.into_any_element());
         }
         let list = list.flex_none().children(children);
@@ -408,7 +413,7 @@ impl Sidebar {
     ) -> Stateful<Div> {
         let whole = !self.phone.unread_alone;
         let tidies = whole & self.tidies();
-        let clears = whole & self.rows.clears();
+        let clears = whole & self.desk.rows.clears();
         let tidy = tidies.then(|| {
             let press = cx.listener(|view, _: &ClickEvent, window, cx| view.press_tidy(window, cx));
             design::button("desk-tidy", self.tidy_word(), ladder, theme, press)
@@ -493,12 +498,12 @@ impl Sidebar {
         ladder: &Ladder,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let unread = self.rows.is_unread(&item.program, &item.item);
+        let unread = self.desk.rows.is_unread(&item.program, &item.item);
         let said = item.shown_title();
         let title = design::row_title(said.clone(), ladder, theme)
             .when(unread, |title| title.font_weight(theme.strong));
         let words = design::row_words(title).child(design::row_caption(
-            self.program_label(&item.program),
+            self.slot.label(&item.program),
             ladder,
             theme,
         ));
@@ -586,9 +591,9 @@ impl Sidebar {
         ladder: &Ladder,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let refused = self.refused.clone()?;
+        let refused = self.workspace.refused.first()?.clone();
         let clears = cx.listener(|view, _: &ClickEvent, _, cx| {
-            view.refused = None;
+            view.workspace.refusal_heard();
             cx.notify();
         });
         let row = to_the_edge(design::row("phone-refused", ladder, theme))
@@ -612,7 +617,7 @@ impl Sidebar {
         ladder: &Ladder,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let mut apps: Vec<&SlotRow> = self.offered().collect();
+        let mut apps: Vec<&SlotRow> = self.slot.offered().collect();
         apps.sort_by_cached_key(|row| row.label.to_lowercase());
         let is_new = |row: &&SlotRow| row.badge > 0;
         let (count, new) = (apps.len(), apps.iter().filter(|row| is_new(row)).count());
@@ -771,7 +776,7 @@ impl Sidebar {
         match icon {
             Some(icon) => tile.child(view::svg().path(icon).size(glyph).text_color(ink)),
             None => {
-                let label = self.program_label(program);
+                let label = self.slot.label(program);
                 let initial: String = (label.chars().take(1))
                     .flat_map(char::to_uppercase)
                     .collect();

@@ -243,6 +243,7 @@ fn a_page_asked_before_a_programs_list_restarts_at_a_new_head_is_dropped() {
     let read = rows_of(&held, &to_chat(&cx));
     cx.host().never::<ChainTxs>();
     cx.simulate_range("explorer-transactions", 0..read + 1);
+    cx.run_until_parked();
     let stale = to_chat(&cx).len() - 1;
     assert!(
         to_chat(&cx)[stale].before.is_some(),

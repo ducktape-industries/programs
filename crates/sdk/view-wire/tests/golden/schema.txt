@@ -1112,6 +1112,8 @@ Event enum
     handler: U32
     level: F32
     at_ms: U64
+  48 Drawn struct
+    drawn: Bool
 FontFallbacks NewTypeStruct(Seq(Str))
 FontStyle enum
   0 Normal: Unit

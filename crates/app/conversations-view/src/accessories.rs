@@ -71,8 +71,8 @@ impl Conversation {
             self.offered.asked_at = self.offered.given;
             self.offered.asked.clear();
         }
-        let messages: BTreeSet<String> = (self.panes().into_iter())
-            .flat_map(|pane| self.shown(pane))
+        let messages: BTreeSet<String> = (self.on_screen().iter())
+            .flat_map(|shown| shown.rows())
             .map(|row| row.message_id.clone())
             .filter(|id| !self.offered.asked.contains(id))
             .collect();
@@ -137,8 +137,8 @@ impl Conversation {
         let Some(place) = self.room.as_ref().map(|room| room.id.clone()) else {
             return;
         };
-        let shown = self.shown(pane).find(|row| row.seq == seq);
-        let Some(message) = shown.map(|row| row.message_id.clone()) else {
+        let shown = self.shown(pane);
+        let Some(message) = shown.row(seq).map(|row| row.message_id.clone()) else {
             return;
         };
         let Some(held) = self.accessory_in(&message, slot) else {

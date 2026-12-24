@@ -1,8 +1,9 @@
 //! Cross the two orderings of an answer and a replay with changes from a second author.
 mod kept;
+mod parts;
 
 use super::*;
-use sketch::{Action, Area, Cell, Object, Packet, Reason, Snapshot};
+use sketch::{Action, Area, Cell, Change, Object, Packet, Reason, Snapshot};
 fn rect() -> Batch {
     let p = Point::default();
     Gesture {
@@ -72,9 +73,9 @@ fn pen_returns_to_start_but_cancel_publishes_nothing() {
         start: a,
         at: a,
     };
-    editor.gesture = Some(gesture());
+    editor.hand.gesture = Some(gesture());
     editor.cancel();
-    assert!(editor.gesture.is_none());
+    assert!(editor.hand.gesture.is_none());
     assert!(editor.paper.pending.is_empty());
     let batch = gesture().release(&editor.paper.scene, &[], editor.default_size());
     let Action::Add { points, .. } = &batch.actions[0] else {
@@ -90,7 +91,7 @@ fn a_waiting_question_resolves_only_its_own_object_and_edits_do_not_double_draw(
         let temp = *selection.first().unwrap();
         let mut question = p.freeze(selection, 0);
         let mut text = Batch::default();
-        text.set(temp, 0, vec![Value::Text("hello".into())]);
+        text.set(&p.scene, temp, 0, vec![Value::Text("hello".into())]);
         p.stage("b".into(), text, 0);
         assert_eq!(p.ready(8, Default::default()).len(), 1);
         if answer_first {
@@ -293,7 +294,7 @@ fn a_frame_is_passive_until_chosen_and_an_older_phone_can_tap() {
     cx.simulate_key_down("paper", "r");
     cx.update(&editor, |v, _, _| {
         assert!(v.editable());
-        assert!(v.editor.tool == Tool::Draw(Kind::Rectangle));
+        assert!(v.editor.hand.tool == Tool::Draw(Kind::Rectangle));
         assert!(!v.session.cancel);
     });
     cx.simulate_click("paper");
@@ -504,7 +505,7 @@ fn the_opening_cut_a_pushed_head_and_a_reconnect_each_replay_only_the_gap() {
 }
 #[test]
 fn zoom_keeps_the_pointer_fixed_and_hit_testing_uses_the_resized_ink() {
-    let mut c = Camera::default();
+    let mut c = scene::Camera::default();
     let point = Point { x: -15, y: 95 };
     let before = c.screen(point);
     c.zoom(before, 2.);
@@ -558,7 +559,7 @@ fn doubt_ends_once_the_head_passes_its_last_height_for_an_edit_and_for_a_new_boa
     cx.run_until_parked();
     cx.update(&editor, |v, _, _| {
         assert!(v.can_create());
-        assert_eq!(v.editor.failed.as_deref(), Some(writes::NEVER_LANDED));
+        assert!(matches!(&v.creating, Creating::Refused(why) if why == writes::NEVER_LANDED));
     });
     assert_eq!(cx.host().requests::<Submit<sketch::Sketch>>().len(), 2);
 }
@@ -865,7 +866,6 @@ fn shown(state: &str) -> TestAppContext {
     cx.simulate_bounds("paper-bounds", (0., 0.), (size.0, size.1));
     cx.run_until_parked();
     cx.update(&entity, |v, _, cx| {
-        v.editor.fit = true;
         match what {
             "selected" => v.editor.selected = Selection::from([1]),
             "properties" => {
@@ -879,6 +879,7 @@ fn shown(state: &str) -> TestAppContext {
             }
             _ => {}
         }
+        v.editor.fit_to(None);
         cx.notify();
     });
     cx.run_until_parked();
@@ -906,7 +907,7 @@ fn a_press_while_a_menu_is_open_closes_it_and_still_draws() {
         },
     );
     cx.run_until_parked();
-    cx.update(&editor, |v, _, _| assert!(v.editor.panel == Panel::None));
+    cx.update(&editor, |v, _, _| assert!(v.editor.panel.is_none()));
     assert_eq!(cx.host().requests::<Submit<sketch::Sketch>>().len(), 1);
 }
 #[test]

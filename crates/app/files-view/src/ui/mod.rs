@@ -76,7 +76,7 @@ pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
                 .child(body(view, layout, cx, k)),
         );
     let form = form::sheet(view, cx, k);
-    let policy = crate::policies::sheet(view, cx, &k.ladder, &k.theme);
+    let policy = crate::policies::sheet(view, &k.ladder, &k.theme);
     let seal = crate::sealing::sheet(view, cx, &k.ladder, &k.theme);
     let files = files.children(form).children(policy).children(seal);
     menu::over(view, files, cx, k)
@@ -436,7 +436,7 @@ pub(crate) fn list_choices(form: &Form, cx: Cx, k: &Kit) -> Stateful<Div> {
         choices,
         cx.processor(|view: &mut Files, index: usize, _, cx| {
             if let Some(choice) = ListChoice::ALL.get(index) {
-                view.pick_list(*choice, cx);
+                view.with_form(|form, cx| form.pick_list(*choice, cx), cx);
             }
         }),
     )

@@ -15,7 +15,9 @@ use crate::Chat;
 pub(crate) struct Places {
     pub(crate) positions: BTreeMap<String, ReadPosition>,
     listed: BTreeMap<String, u64>,
-    heading: Option<(Vec<String>, view::Task<()>)>,
+    // the rooms whose heads were asked for, and the read while it is out: refused, they are asked
+    // for again as the list next lands
+    heading: Option<(Vec<String>, Option<view::Task<()>>)>,
     parts: BTreeMap<String, PartRead>,
     following: Option<view::Task<()>>,
     carrying: Option<view::Task<()>>,
@@ -91,7 +93,7 @@ impl Chat {
             self.reads.places.following = Some(follow);
         }
         self.reads.places.carrying = Some(self.carry_reads(cx));
-        self.list_reads(cx);
+        cx.notify();
     }
 
     pub(crate) fn list_reads(&mut self, cx: &mut Context<Self>) {
@@ -116,6 +118,13 @@ impl Chat {
         self.read_heads(unlisted, cx);
     }
 
+    pub(crate) fn read_refused_heads(&mut self, cx: &mut Context<Self>) {
+        let refused = (self.reads.places.heading).take_if(|(_, out)| out.is_none());
+        if refused.is_some() {
+            self.list_reads(cx);
+        }
+    }
+
     fn read_heads(&mut self, rooms: Vec<String>, cx: &mut Context<Self>) {
         let places = &mut self.reads.places;
         let out = places
@@ -135,15 +144,18 @@ impl Chat {
             .query(conversations_contract::ask::Heads { resources });
         let listing = rooms.clone();
         let task = cx.land(read, move |chat, read, cx| {
-            chat.reads.places.heading = None;
             let heads: BTreeMap<String, u64> = match read {
                 Ok(heads) => (heads.into_iter())
                     .filter_map(|(room, head)| Some((chat_contract::room_of(&room.key())?, head)))
                     .collect(),
                 Err(refusal) => {
+                    if let Some((_, out)) = &mut chat.reads.places.heading {
+                        *out = None;
+                    }
                     return cx.log_refused("the listed rooms' newest messages", &refusal);
                 }
             };
+            chat.reads.places.heading = None;
             let mut starts = Vec::new();
             for id in listing {
                 let head = heads.get(&id).copied().unwrap_or_default();
@@ -154,9 +166,9 @@ impl Chat {
                 chat.reads.places.listed.insert(id, head);
             }
             chat.follow_listed(starts, cx);
-            chat.reads_changed(cx);
+            cx.notify();
         });
-        self.reads.places.heading = Some((rooms, task));
+        self.reads.places.heading = Some((rooms, Some(task)));
     }
 
     fn follow_listed(&mut self, starts: Vec<ReadStart>, cx: &mut Context<Self>) {
@@ -189,17 +201,12 @@ impl Chat {
                 cx.follow::<WatchReadParts>(query, move |chat, result, cx| match result {
                     Ok(parts) if parts.len() == rooms.len() => {
                         chat.reads.places.parts = rooms.iter().cloned().zip(parts).collect();
-                        chat.reads_changed(cx);
+                        cx.notify();
                     }
                     Ok(_) => cx.host().log("host.read_parts: missing room positions"),
                     Err(refusal) => cx.log_refused("the listed rooms' positions", &refusal),
                 }),
             );
-    }
-
-    fn reads_changed(&mut self, cx: &mut Context<Self>) {
-        self.settle(crate::settle::Moved::READS, cx);
-        cx.notify();
     }
 
     fn counts_landed(&mut self, counts: NoticeCounts, cx: &mut Context<Self>) {
@@ -213,7 +220,7 @@ impl Chat {
                 unread => notices.insert(room, unread),
             };
         }
-        self.reads_changed(cx);
+        cx.notify();
     }
 
     fn places_landed(&mut self, places: ReadPlaces, cx: &mut Context<Self>) {
@@ -229,7 +236,7 @@ impl Chat {
             });
         }
         held.loaded = true;
-        self.reads_changed(cx);
+        cx.notify();
     }
 
     pub(crate) fn take_entry(&mut self, cx: &mut Context<Self>) {

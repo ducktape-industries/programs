@@ -15,20 +15,20 @@ const PLACES: usize = 3;
 pub(crate) struct Live {
     agents: Reread<Vec<Agent>>,
     records: Reread<Records>,
-    near: Option<u64>,
+    near: Near,
+}
+
+// The agent the walker stands by, and the conversations it may be met in.
+#[derive(Default)]
+struct Near {
+    agent: Option<u64>,
     bound: Loadable<Vec<Bound>>,
 }
 
 impl Town {
-    pub(crate) fn clear_village(&mut self) {
-        self.runtime.village = Live::default();
-        self.runtime.residents.clear();
-        self.runtime.proximity.clear();
-    }
-
     pub(crate) fn follow_village(&mut self, cx: &mut Context<Self>) {
         let signed_in = self.runtime.session.account.is_some();
-        let unasked = signed_in && self.runtime.village.agents.is_idle();
+        let unasked = signed_in && self.runtime.stay.village.agents.is_idle();
         if unasked {
             self.read_agents(cx);
         }
@@ -37,7 +37,7 @@ impl Town {
     pub(crate) fn read_agents(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
             self,
-            |town| &mut town.runtime.village.agents,
+            |town| &mut town.runtime.stay.village.agents,
             |_, reading| directory::agents(reading.host()),
             Self::read_agents,
             Self::read_records,
@@ -45,31 +45,31 @@ impl Town {
     }
 
     fn read_records(&mut self, cx: &mut Context<Self>) {
-        let village = &self.runtime.village;
+        let village = &self.runtime.stay.village;
         if let Some(refusal) = village.agents.failed().or(village.agents.refused()) {
             cx.log_refused("the village's agents", refusal);
         }
         let Some(agents) = village.agents.ready().cloned() else {
             return;
         };
-        self.assemble(cx);
+        self.assemble();
         cx.reread_then(
             self,
-            |town| &mut town.runtime.village.records,
+            |town| &mut town.runtime.stay.village.records,
             move |_, reading| residents::records(reading.host(), agents),
             Self::read_records,
             |town, cx| {
-                let records = &town.runtime.village.records;
+                let records = &town.runtime.stay.village.records;
                 if let Some(refusal) = records.failed().or(records.refused()) {
                     cx.log_refused("the residents' records", refusal);
                 }
-                town.assemble(cx);
+                town.assemble();
             },
         );
     }
 
-    fn assemble(&mut self, cx: &mut Context<Self>) {
-        let village = &self.runtime.village;
+    fn assemble(&mut self) {
+        let village = &self.runtime.stay.village;
         let Some(agents) = village.agents.ready() else {
             return;
         };
@@ -78,7 +78,7 @@ impl Town {
             .map(|agent| (agent.account, village.record(agent.account)))
             .collect();
         let plan = resident_seats::plan(&rows, &Default::default());
-        self.runtime.residents = agents
+        self.runtime.stay.residents = agents
             .iter()
             .filter_map(|agent| {
                 let (x, y) = plan.placements.get(&agent.account)?.slot.feet;
@@ -89,19 +89,20 @@ impl Town {
                 })
             })
             .collect();
-        self.refresh_proximity(cx);
     }
 
     pub(crate) fn greeting(&self, account: u64) -> Option<String> {
-        self.runtime.village.record(account)?.greeting.clone()
+        self.runtime.stay.village.record(account)?.greeting.clone()
     }
 
     pub(crate) fn read_bound(&mut self, cx: &mut Context<Self>) {
-        let near = self.runtime.proximity.selected();
-        let near = near.map(|Key::Agent(account)| *account);
-        self.runtime.village.near = near;
-        self.runtime.village.bound = Loadable::Idle;
-        let Some(agent) = near else { return };
+        let near = self.runtime.stay.proximity.selected();
+        let agent = near.map(|Key::Agent(account)| *account);
+        self.runtime.stay.village.near = Near {
+            agent,
+            bound: Loadable::Idle,
+        };
+        let Some(agent) = agent else { return };
         let session = &self.runtime.session;
         let (chain, account) = (session.chain_id.clone(), session.account);
         let leads = move |place: &str| {
@@ -109,16 +110,18 @@ impl Town {
             talk.link(&chain, account).is_some()
         };
         let bound = directory::bound(cx.host(), agent, PLACES, leads);
-        cx.load(self, bound, |town| &mut town.runtime.village.bound);
+        cx.load(self, bound, |town| {
+            &mut town.runtime.stay.village.near.bound
+        });
     }
 
     pub(crate) fn actions(&self, resident: &Resident) -> Vec<(String, Talk)> {
         let Key::Agent(account) = resident.key;
-        let (village, session) = (&self.runtime.village, &self.runtime.session);
+        let (village, session) = (&self.runtime.stay.village, &self.runtime.session);
         let leads =
             |(_, talk): &(String, Talk)| talk.link(&session.chain_id, session.account).is_some();
-        let bound = village.bound.ready();
-        let bound = bound.filter(|_| village.near == Some(account));
+        let near = Some(&village.near).filter(|near| near.agent == Some(account));
+        let bound = near.and_then(|near| near.bound.ready());
         let places = bound.into_iter().flatten().map(|(id, place)| {
             let label = format!("Conversation {id} · {place}");
             (label, Talk::Place(place.clone()))

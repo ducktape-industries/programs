@@ -17,6 +17,8 @@ use crate::{Conversation, links, words};
 
 #[derive(Default)]
 pub(crate) struct Peek {
+    // the newest press, until the app says whether it opened the link or it is previewed here
+    pressed: Option<Task<()>>,
     open: Option<Peeking>,
 }
 
@@ -49,12 +51,16 @@ impl Conversation {
             return self.open_link(link, cx);
         }
         let pressing = cx.host().press_link(&link);
-        cx.land(pressing, move |chat, pressed, cx| match pressed {
+        self.peek.pressed = Some(cx.land(pressing, move |chat, pressed, cx| match pressed {
             Ok(Pressed::Opened) => {}
             Ok(Pressed::Preview { at }) => chat.peek(link, at, cx),
             Err(refusal) => cx.log_refused("the link press", &refusal),
-        })
-        .detach();
+        }));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn peeked(&self) -> Option<&str> {
+        self.peek.open.as_ref().map(|peeking| peeking.link.as_str())
     }
 
     pub(crate) fn close_peek(&mut self) -> bool {

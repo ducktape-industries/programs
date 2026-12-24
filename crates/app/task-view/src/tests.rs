@@ -14,7 +14,9 @@ use view::testing::TestAppContext;
 use view::wire::Node;
 
 use super::*;
+use crate::river::Period;
 
+mod parts;
 mod stages;
 mod waits;
 
@@ -138,6 +140,7 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
         Query::NewestInStatus { .. } if empty => Ok(Reply::Tasks(page(Vec::new()))),
         Query::NewestInStatus { status, .. } => Ok(in_status(listed(), status)),
         Query::Counts => Ok(counted(empty)),
+        Query::AwaitedBy { .. } => Ok(Reply::Tasks(page(Vec::new()))),
         Query::Numbered { tasks, .. } => {
             let rows = listed().into_iter().filter(|row| tasks.contains(&row.id));
             Ok(Reply::Tasks(page(rows.collect())))
@@ -258,28 +261,13 @@ fn said(seq: u64, thread: Option<u64>) -> What {
     announced(None, address, conversations::POSTED_KIND, event)
 }
 
-fn account(number: u64) -> Option<identity::Account> {
-    let name = match number {
-        21 => "tech",
-        15 => "orthory",
-        17 => "chief",
-        18 => "eddy",
-        56 => "reviewer",
-        _ => return None,
-    };
-    let card = identity::Card {
-        name: name.into(),
-        avatar: None,
-        bio: None,
-        updated_at: 0,
-    };
-    let control = identity::mock::user(number);
-    Some(identity::Account {
-        number,
-        card,
-        control,
-    })
-}
+const PEOPLE: [(u64, &str); 5] = [
+    (15, "orthory"),
+    (17, "chief"),
+    (18, "eddy"),
+    (21, "tech"),
+    (56, "reviewer"),
+];
 
 fn named(cx: &TestAppContext) {
     pictured(cx, None);
@@ -287,12 +275,14 @@ fn named(cx: &TestAppContext) {
 
 fn pictured(cx: &TestAppContext, avatar: Option<harness::BlobId>) {
     cx.host().handle::<Asked<identity::Identity>>(move |query| {
-        let accounts = [15, 17, 18, 21, 56].into_iter().filter_map(account);
-        let faces = accounts.map(|account| identity::Face {
+        let faces = PEOPLE.map(|(number, name)| identity::Face {
             avatar,
-            ..account.face()
+            ..identity::Face::from(identity::Profile {
+                number,
+                name: name.into(),
+                kind: identity::Kind::User,
+            })
         });
-        let faces: Vec<identity::Face> = faces.collect();
         let found = identity::mock::found(&faces, &query);
         Ok(found.unwrap_or(identity::Reply::Account(None)))
     });
@@ -627,12 +617,19 @@ fn a_rows_faces_say_who_takes_part_and_only_a_finger_presses_them() {
     }
 }
 
+/// What the last frame drew anew, by id; an entity has none.
+fn parts_drawn(cx: &mut TestAppContext) -> Vec<String> {
+    let mut lowered = cx.memos_lowered();
+    lowered.retain(|part| !part.starts_with("entity "));
+    lowered
+}
+
 #[test]
 fn pointing_at_one_rows_faces_draws_that_row_and_keeps_the_others() {
     let mut cx = opened_with(false, false);
     cx.simulate_hover("task-1111-people", true);
     cx.run_until_parked();
-    assert_eq!(cx.memos_lowered(), ["task-1111"]);
+    assert_eq!(parts_drawn(&mut cx), ["task-1111"]);
     assert!(cx.memos_kept().iter().any(|row| row == "task-1112"));
 }
 
@@ -1086,11 +1083,14 @@ fn the_panes_keep_their_places_over_a_run_of_widths_with_nothing_drawn_again() {
 #[test]
 fn a_snapshot_from_before_the_conversation_moved_restores_the_task_it_had_open() {
     #[derive(Default, Serialize, Deserialize)]
+    struct Titled {
+        title: String,
+    }
+    #[derive(Default, Serialize, Deserialize)]
     struct Before {
         opened: Option<u32>,
         period: Period,
-        task: Reread<Option<super::Head>>,
-        brief: Reread<Option<Said>>,
+        task: Reread<Option<Titled>>,
         talk: bool,
     }
     impl View for Before {

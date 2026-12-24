@@ -3,7 +3,7 @@
 //! then heights that move like the kernel's.
 
 use super::*;
-use forge::{ChangeFilter, Query, ReviewDraft, Revision, Verdict};
+use forge::{ChangeFilter, MergeStanding, MergeWay, Query, ReviewDraft, Revision, Verdict};
 use gitcore::Tag;
 
 pub const REPO: &str = "project";
@@ -380,6 +380,24 @@ pub fn change(n: u64) -> Query {
         repo: REPO.into(),
         n,
         page: PageRequest::first(128),
+    }
+}
+
+pub fn merge_standing(rig: &Rig, n: u64) -> MergeStanding {
+    let query = Query::MergeStanding {
+        repo: REPO.into(),
+        n,
+    };
+    match abi::decode::<Reply>(&rig.query(&query).unwrap()).unwrap() {
+        Reply::MergeStanding(standing) => standing.read().expect("a way this forge knows"),
+        other => panic!("{other:?}"),
+    }
+}
+
+pub fn merge_blocked(rig: &Rig, n: u64) -> String {
+    match merge_standing(rig, n).way {
+        MergeWay::Blocked { why } => why,
+        way => panic!("{way:?}"),
     }
 }
 

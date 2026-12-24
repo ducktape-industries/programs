@@ -43,6 +43,14 @@ impl Chat {
         );
     }
 
+    // A search held with no hits, one taken up from the view's state or asked as another reader.
+    pub(crate) fn settle_search(&mut self, cx: &mut Context<Self>) {
+        let unanswered = !self.search.query.is_empty() && self.search.hits.is_idle();
+        if unanswered {
+            self.search_now(cx);
+        }
+    }
+
     pub(crate) fn search_more(&mut self, cx: &mut Context<Self>) {
         let Loadable::Ready(hits) = &self.search.hits else {
             return;

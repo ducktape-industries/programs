@@ -6,27 +6,27 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::{processing, pulse};
-use crate::health::{Range, Sample, Series as Window};
+use crate::health::{History, Sample, Series as Window};
 use crate::row::Status;
 use crate::words::{self, EpochPlace};
-use crate::{Nodes, motions};
+use crate::{Nodes, motions, tell};
 
 const SECOND: f64 = 1_000.;
 
-type History = (&'static str, &'static str);
+type Titled = (&'static str, &'static str);
 
-const INTERVAL: History = ("interval", "Block interval");
-const COUNT: History = ("count", "Transactions per block");
-const THROUGHPUT: History = ("throughput", "Transactions per second");
+const INTERVAL: Titled = ("interval", "Block interval");
+const COUNT: Titled = ("count", "Transactions per block");
+const THROUGHPUT: Titled = ("throughput", "Transactions per second");
 
 pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
     let pane = div().id("nodes-network-pane").flex().flex_col();
-    let pane = match view.status.ready().cloned() {
-        Some(status) => pane
-            .child(summary(view, &status, ladder, theme))
+    let pane = match view.tip().status.ready().is_some() {
+        true => pane
+            .child(summary(ladder, theme, cx))
             .children(pulse::strip(view, ladder, theme, cx))
-            .child(history(view, &status, ladder, theme, cx)),
-        None => pane.child(design::section(theme).child(design::waiting(
+            .child(history(ladder, theme, cx)),
+        false => pane.child(design::section(theme).child(design::waiting(
             "nodes-network-loading",
             words::READING_STATUS,
             theme,
@@ -35,8 +35,8 @@ pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Cont
     div().child(pane.children(motions::sections(view, cx, theme, ladder)))
 }
 
-pub(super) fn block_time(view: &Nodes, status: &NodeStatus) -> (String, String) {
-    let window = view.health.data.ready();
+pub(super) fn block_time(history: &History, status: &NodeStatus) -> (String, String) {
+    let window = history.data.ready();
     let intervals: Vec<u64> = window
         .map(|window| {
             window
@@ -70,17 +70,30 @@ fn seconds(ms: f64) -> String {
 }
 
 pub(super) fn synced(view: &Nodes) -> Option<(u64, u64)> {
-    view.heard()?;
+    let tip = view.tip();
+    tip.heard()?;
     let nodes = view.nodes.ready()?;
     let validators: Vec<_> = nodes.iter().filter(|node| node.validator).collect();
     let synced = validators
         .iter()
-        .filter(|node| view.cells(node).status == Status::InSync)
+        .filter(|node| tip.cells(node).status == Status::InSync)
         .count();
     Some((synced as u64, validators.len() as u64))
 }
 
-fn summary(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+fn summary(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
+    let (ladder, theme) = (*ladder, *theme);
+    cx.part("nodes-status", move |view, _, _| {
+        let tip = view.tip();
+        match tip.status.ready() {
+            Some(status) => summed_up(view, status, &ladder, &theme),
+            None => div().id("nodes-status"),
+        }
+    })
+}
+
+fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let (tip, health) = (view.tip(), view.history());
     let epoch = EpochPlace::of(status);
     let motions = view
         .voting
@@ -103,7 +116,7 @@ fn summary(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) ->
             ladder.caption,
         ))
         .children(after.map(|fact| format!(" · {fact}")));
-    let answering = view.answering();
+    let answering = tip.answering();
     let tone = match answering {
         true => design::Tone::Good,
         false => design::Tone::Danger,
@@ -138,14 +151,14 @@ fn summary(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) ->
         )),
         None => height,
     };
-    let (time, time_note) = block_time(view, status);
-    let (rate, count) = throughput(view);
+    let (time, time_note) = block_time(&health, status);
+    let (rate, count) = throughput(&health);
     let validators = match synced(view) {
         Some((synced, of)) => {
             let nodes = view.nodes.ready().map_or(&[][..], |nodes| nodes.as_slice());
             let quiet = nodes
                 .iter()
-                .filter(|node| matches!(view.cells(node).status, Status::Quiet { .. }))
+                .filter(|node| matches!(tip.cells(node).status, Status::Quiet { .. }))
                 .count() as u64;
             let residents = nodes.iter().filter(|node| !node.validator).count() as u64;
             design::figure(
@@ -172,10 +185,7 @@ fn summary(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) ->
             ladder,
             theme,
         )
-        .note(
-            view.unheard()
-                .map_or(words::READING_MEMBERS, words::unheard),
-        ),
+        .note(tip.unheard().map_or(words::READING_MEMBERS, words::unheard)),
     };
     let cells = vec![
         height.into_any_element(),
@@ -205,8 +215,8 @@ fn summary(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) ->
         .child(design::figures(cells, ladder))
 }
 
-fn throughput(view: &Nodes) -> (String, String) {
-    let Some(window) = view.health.data.ready() else {
+fn throughput(history: &History) -> (String, String) {
+    let Some(window) = history.data.ready() else {
         return (
             words::NO_VALUE.to_owned(),
             words::READING_HISTORY.to_owned(),
@@ -234,52 +244,46 @@ fn throughput(view: &Nodes) -> (String, String) {
     (rate, format!("{} in this window", design::grouped(total)))
 }
 
-fn history(
-    view: &Nodes,
-    status: &NodeStatus,
+fn history(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
+    let (ladder, theme) = (*ladder, *theme);
+    cx.part("nodes-health", move |view, _, cx| {
+        windowed(&view.history(), &ladder, &theme, cx)
+    })
+}
+
+fn windowed(
+    health: &History,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
-    let range = view.health.data.ready().map_or_else(
-        || Range::for_status(status, view.health.end),
-        |window| window.range,
-    );
-    let older = range.first.checked_sub(1);
-    let next = range
-        .last
-        .saturating_add(u64::from(range.limit - 1))
-        .min(status.height);
-    let newer = (next < status.height).then_some(next);
-    let has_newer = range.last < status.height;
+    let blocks = health.range().map_or(String::new(), |range| {
+        format!(
+            "Blocks {}–{}",
+            design::grouped(range.first),
+            design::grouped(range.last)
+        )
+    });
     let choices = [
         ("nodes-history-older", "Older"),
         ("nodes-history-newer", "Newer"),
         ("nodes-history-live", "Latest"),
     ]
     .map(|(id, label)| (ElementId::from(id), SharedString::from(label)));
-    let pick = cx.processor(
-        move |view: &mut Nodes, index: usize, _window, cx| match index {
-            0 if older.is_some() => view.health_range(older, cx),
-            1 if has_newer => view.health_range(newer, cx),
-            2 => view.health_range(None, cx),
-            _ => {}
-        },
-    );
-    let live = view.health.end.is_none().then_some(2);
+    let pick = cx.processor(|view: &mut Nodes, index: usize, _window, cx| {
+        tell(&view.history, cx, |history, cx| match index {
+            0 => history.older(cx),
+            1 => history.newer(cx),
+            _ => history.latest(cx),
+        })
+    });
+    let live = health.is_live().then_some(2);
     let controls = div()
         .flex()
         .flex_wrap()
         .items_center()
         .gap(design::space::MD)
-        .child(design::quiet(
-            format!(
-                "Blocks {}–{}",
-                design::grouped(range.first),
-                design::grouped(range.last)
-            ),
-            theme,
-        ))
+        .child(design::quiet(blocks, theme))
         .child(design::segmented(
             "nodes-history",
             "History window",
@@ -295,7 +299,7 @@ fn history(
                 "Refresh",
                 ladder,
                 theme,
-                cx.listener(|view: &mut Nodes, _, _, cx| view.retry_status(cx)),
+                cx.listener(|view: &mut Nodes, _, _, cx| view.retry(cx)),
             )
             .kind(design::Kind::Quiet)
             .small(),
@@ -306,9 +310,9 @@ fn history(
             design::row_title(words::HISTORY, ladder, theme),
             controls,
         ));
-    match &view.health.data {
+    match &*health.data {
         Loadable::Ready(window) | Loadable::Reloading(window, _) => {
-            charts(view, window, status, block, ladder, theme, cx)
+            charts(health, window, block, ladder, theme, cx)
         }
         Loadable::Failed(refusal) => block.child(design::quiet(
             format!("History unavailable: {}", design::sentence(refusal)),
@@ -325,11 +329,9 @@ fn history(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn charts(
-    view: &Nodes,
+    health: &History,
     window: &Window,
-    status: &NodeStatus,
     block: Stateful<Div>,
     ladder: &Ladder,
     theme: &Theme,
@@ -342,7 +344,7 @@ fn charts(
     let span = Span {
         from: first.height.min(window.range.first),
         to: last.height.max(window.range.last) + 1,
-        picked: view.health.pointed,
+        picked: health.pointed,
     };
     let missing: Vec<(u64, u64)> = absent(points, window.range.first, window.range.last);
     let unknown: Vec<(u64, u64)> = points
@@ -351,14 +353,14 @@ fn charts(
         .map(|point| (point.height, point.height + 1))
         .chain(missing.iter().copied())
         .collect();
-    let cadence = status.block_time_ms as f64;
+    let cadence = window.cadence_ms as f64;
     let interval = Series {
         points: measured(points, |point| point.interval_ms.map(|ms| ms as f64)),
         top: ceiling(peak(points, |point| point.interval_ms.map(|ms| ms as f64)).max(2. * cadence)),
         step: false,
     };
     let interval_top = interval.top;
-    let interval = drawn(view, INTERVAL, interval, span, millis, ladder, theme, cx)
+    let interval = drawn(health, INTERVAL, interval, span, millis, ladder, theme, cx)
         .grid(grid(interval_top, scale))
         .limit(cadence, format!("Cadence {}", millis(cadence)))
         .gaps(unknown.clone());
@@ -368,7 +370,7 @@ fn charts(
         step: true,
     };
     let count_top = count.top;
-    let count = drawn(view, COUNT, count, span, whole, ladder, theme, cx)
+    let count = drawn(health, COUNT, count, span, whole, ladder, theme, cx)
         .grid(grid(count_top, whole))
         .gaps(missing);
     let rate = Series {
@@ -377,7 +379,7 @@ fn charts(
         step: false,
     };
     let rate_top = rate.top;
-    let rate = drawn(view, THROUGHPUT, rate, span, tenths, ladder, theme, cx)
+    let rate = drawn(health, THROUGHPUT, rate, span, tenths, ladder, theme, cx)
         .grid(grid(rate_top, tenths))
         .gaps(unknown);
     let mut shown = vec![
@@ -385,13 +387,13 @@ fn charts(
         count.into_any_element(),
         rate.into_any_element(),
     ];
-    if let Some(processing) = processing::chart(view, window, span, cadence, ladder, theme, cx) {
+    if let Some(processing) = processing::chart(health, window, span, ladder, theme, cx) {
         shown.push(processing.into_any_element());
     }
     placed(block, shown, ladder)
         .child(design::quiet(words::CHART_NOTE, theme))
-        .child(selected(view, points, ladder, theme, cx))
-        .child(processing::details(view, window, theme))
+        .child(selected(health, points, ladder, theme, cx))
+        .child(processing::details(health.selected, window, theme))
 }
 
 fn placed(block: Stateful<Div>, shown: Vec<AnyElement>, ladder: &Ladder) -> Stateful<Div> {
@@ -472,9 +474,9 @@ fn tenths(value: f64) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn drawn(
-    view: &Nodes,
-    (id, title): History,
+fn drawn(
+    health: &History,
+    (id, title): Titled,
     series: Series,
     span: Span,
     words: fn(f64) -> String,
@@ -482,7 +484,7 @@ pub(super) fn drawn(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> design::Chart {
-    let live = view.health.end.is_none();
+    let live = health.is_live();
     let now = match (series.points.last(), live) {
         (Some((_, value)), true) => format!("{} now", words(*value)),
         (Some((height, value)), false) => {
@@ -507,33 +509,37 @@ pub(super) fn drawn(
     let chart = design::chart(format!("history-{id}"), title, series, span, ladder, theme)
         .reading(now, aside)
         .ticks(design::grouped);
-    picking(view, id, chart, cx)
+    picking(health, id, chart, cx)
 }
 
 pub(super) fn picking(
-    view: &Nodes,
+    health: &History,
     id: &'static str,
     chart: design::Chart,
     cx: &mut Context<Nodes>,
 ) -> design::Chart {
     let plot = format!("history-{id}");
-    let plotted = view.plots.get(&plot).copied();
+    let plotted = health.plots.get(&plot).copied();
     chart
         .plotted(plotted)
         .on_bounds(
             cx.listener(move |view: &mut Nodes, bounds: &Bounds<Pixels>, _, cx| {
-                view.plotted(plot.clone(), *bounds, cx)
+                tell(&view.history, cx, |history, cx| {
+                    history.plotted(plot.clone(), *bounds, cx)
+                })
             }),
         )
         .on_pick(
             cx.listener(|view: &mut Nodes, picked: &Option<u64>, _, cx| {
-                view.pick_moment(*picked, cx)
+                tell(&view.history, cx, |history, cx| {
+                    history.point_at(*picked, cx)
+                })
             }),
         )
 }
 
 fn selected(
-    view: &Nodes,
+    health: &History,
     points: &[Sample],
     ladder: &Ladder,
     theme: &Theme,
@@ -541,7 +547,7 @@ fn selected(
 ) -> Div {
     let index = points
         .iter()
-        .position(|point| Some(point.height) == view.health.selected);
+        .position(|point| Some(point.height) == health.selected);
     let previous = index
         .and_then(|index| index.checked_sub(1))
         .map(|index| points[index].height);
@@ -550,8 +556,7 @@ fn selected(
         .map(|point| point.height);
     let choose = |height: Option<u64>, cx: &mut Context<Nodes>| {
         cx.listener(move |view: &mut Nodes, _, _, cx| {
-            view.health.selected = height;
-            cx.notify();
+            tell(&view.history, cx, |history, cx| history.select(height, cx))
         })
     };
     let detail = index.map_or_else(

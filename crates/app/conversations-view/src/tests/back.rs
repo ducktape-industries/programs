@@ -100,7 +100,7 @@ fn a_thread_frame_reads_its_thread_alone_and_going_back_crosses_no_message_again
     assert!(cx.has_text("first of two"));
     view.read(|chat| {
         let room = chat.room.as_ref().expect("the room is open");
-        let open: Vec<u64> = room.threads.keys().copied().collect();
+        let open: Vec<u64> = room.threads.roots().collect();
         assert_eq!(open, [2], "the thread left stands no question");
     });
     go(&mut cx, &thread(1));

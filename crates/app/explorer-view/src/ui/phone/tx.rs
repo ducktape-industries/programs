@@ -1,15 +1,14 @@
 //! Expo `app/(tabs)/explorer/tx/[hash].tsx`, board `10-transaction`: one
 //! transaction over the root. Where it sits and how it ran, its hash, who
 //! sent it to what, its anchor and time; its op in its program's words;
-//! the runs its messages caused. Reads the transaction from the window or
-//! the one the node was asked for (`located`), the accounts and the
-//! programs role; asks its program to describe it (`open`); writes the
-//! route (a link).
+//! the runs its messages caused. Reads the transaction's page (`OpenTx`), the
+//! accounts and the programs role; writes the route (a link).
 use view::design::space;
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::decode::{amount, bytes_preview, clip, date, preview, short};
+use crate::tx::OpenTx;
 use crate::words;
 use crate::{Cx, Explorer, Note, Route, TxRow};
 
@@ -22,12 +21,14 @@ use super::parts::{
 const NEST_STEP: Pixels = px(16.);
 
 pub(super) fn tx(view: &Explorer, height: u64, position: u32, cx: Cx, k: &Look) -> AnyElement {
-    let Some(tx) = view.tx_at(height, position) else {
+    let place = TxPlace { height, position };
+    let page = view.tx_page(place).map(Entity::get);
+    let page = page.as_deref();
+    let Some((opened, tx)) = page.and_then(|page| Some((page, page.tx()?))) else {
         return over("explorer-tx", "Transaction", view, cx, k)
-            .child(missing(view, height, position, cx, k))
+            .child(missing(page, place, cx, k))
             .into_any_element();
     };
-    view.open(tx, cx);
     let copy = copy_link(view, &Route::Tx { height, position }, cx, k);
     let page = over("explorer-tx", "Transaction", view, cx, k).caption(format!(
         "{} · {}",
@@ -38,7 +39,8 @@ pub(super) fn tx(view: &Explorer, height: u64, position: u32, cx: Cx, k: &Look) 
         Some(copy) => page.trailing(copy),
         None => page,
     };
-    page.child(found(view, tx, cx, k)).into_any_element()
+    page.child(found(view, opened, tx, cx, k))
+        .into_any_element()
 }
 
 pub(super) fn by_hash(note: &Note, cx: Cx, k: &Look) -> AnyElement {
@@ -54,26 +56,27 @@ pub(super) fn by_hash(note: &Note, cx: Cx, k: &Look) -> AnyElement {
     )
 }
 
-fn missing(view: &Explorer, height: u64, position: u32, cx: Cx, k: &Look) -> AnyElement {
-    match &view.located {
-        Loadable::Ready(None) | Loadable::Reloading(None, _) => empty(
+fn missing(page: Option<&OpenTx>, place: TxPlace, cx: Cx, k: &Look) -> AnyElement {
+    match page.map(|page| &page.read) {
+        Some(Loadable::Ready(None) | Loadable::Reloading(None, _)) => empty(
             "explorer-no-tx",
             "search-x",
             words::NO_TRANSACTION,
-            words::no_transaction_at(height, position),
+            words::no_transaction_at(place.height, place.position),
             k,
         ),
-        Loadable::Failed(refusal) => refused(&design::sentence(refusal), cx, k),
-        Loadable::Idle
-        | Loadable::Loading(_)
-        | Loadable::Ready(Some(_))
-        | Loadable::Reloading(Some(_), _) => {
-            super::parts::waiting("explorer-tx-loading", words::READING_TX, k)
-        }
+        Some(Loadable::Failed(refusal)) => refused(&design::sentence(refusal), cx, k),
+        None
+        | Some(
+            Loadable::Idle
+            | Loadable::Loading(_)
+            | Loadable::Ready(Some(_))
+            | Loadable::Reloading(Some(_), _),
+        ) => super::parts::waiting("explorer-tx-loading", words::READING_TX, k),
     }
 }
 
-fn found(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> AnyElement {
+fn found(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> AnyElement {
     let block = linked(
         "explorer-tx-block",
         words::in_block(tx.height),
@@ -108,7 +111,7 @@ fn found(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> AnyElement {
         .child(key_value(
             "explorer-field-from",
             "From",
-            from(view, tx, cx, k),
+            from(view, page, tx, cx, k),
             k,
         ))
         .child(key_value(
@@ -121,7 +124,7 @@ fn found(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> AnyElement {
         .child(key_value(
             "explorer-field-time",
             "Time",
-            time_and_age(tx.time, view.chain.now(), k),
+            time_and_age(tx.time, view.now(), k),
             k,
         ))
         .child(section("explorer-operation-heading", "Operation", None, k))
@@ -207,16 +210,12 @@ fn nested(runs: &[Receipt], depth: usize, at: &str, k: &Look, lines: &mut Vec<An
     }
 }
 
-fn from(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Div {
+fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> Div {
     let Some(number) = view.holder(&tx.signer) else {
         return data(abi::hex(&tx.signer));
     };
-    let which = words::key_line(number, view.whole(number), &tx.signer);
-    let face = design::face(
-        view.signer(&tx.signer, cx),
-        k.ladder.avatar_inline,
-        &k.theme,
-    );
+    let which = words::key_line(number, page.signer(), &tx.signer);
+    let face = design::face(view.signer(&tx.signer), k.ladder.avatar_inline, &k.theme);
     div()
         .flex()
         .items_center()
@@ -324,7 +323,7 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, k: &Look) 
 }
 
 fn account_value(view: &Explorer, number: u64, at: &str, cx: Cx, k: &Look) -> AnyElement {
-    let wearer = view.accounts.faces().of(number, cx);
+    let wearer = view.accounts.faces().of(number);
     let face = design::face(wearer, k.ladder.avatar_inline, &k.theme);
     let shown = view.name_of(number);
     div()

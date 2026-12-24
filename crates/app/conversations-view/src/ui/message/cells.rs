@@ -1,0 +1,98 @@
+//! The controls of a message's row in the order they are drawn: the cells the arrows step through
+//! after its words. A drawn control asks here whether the arrows are on it, a key which control a
+//! cell is.
+use conversations_contract::frame::Slot;
+use view::prelude::*;
+
+use crate::message::ChatMessage;
+use crate::threads_open::StripShows;
+use crate::{Control, Conversation, Pane};
+
+pub(super) struct Cells {
+    active: Option<usize>,
+    controls: Vec<Control>,
+}
+
+impl Cells {
+    pub(super) fn of(
+        chat: &Conversation,
+        message: &ChatMessage,
+        pane: Pane,
+        active: Option<usize>,
+        cx: &App,
+    ) -> Self {
+        let controls = active.map(|_| controls(chat, message, pane, cx));
+        Self {
+            active,
+            controls: controls.unwrap_or_default(),
+        }
+    }
+
+    pub(super) fn on_the_words(&self) -> bool {
+        self.active == Some(0)
+    }
+
+    pub(super) fn on(&self, control: &Control) -> bool {
+        let at = self.active.and_then(|cell| cell.checked_sub(1));
+        at.and_then(|at| self.controls.get(at)) == Some(control)
+    }
+}
+
+pub(crate) fn controls(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    cx: &App,
+) -> Vec<Control> {
+    let accessory = |slot| {
+        let pressed = crate::ui::accessory::pressable(chat, message, slot);
+        pressed.then_some(Control::Accessory(slot))
+    };
+    let lock = crate::ui::proof::lock(chat, message);
+    let mut controls = Vec::new();
+    match message.show_author {
+        true => {
+            controls.extend(message.from.account().map(Control::Profile));
+            controls.extend((lock.filter(|lock| lock.opens)).map(|_| Control::Proof));
+            let block = chat.post_debug.block(message.height);
+            controls.extend(block.map(crate::links::block_link).map(Control::Height));
+            controls.extend(accessory(Slot::Byline));
+        }
+        false => match lock {
+            Some(lock) => controls.extend(lock.opens.then_some(Control::Proof)),
+            None => controls.extend(accessory(Slot::Gutter)),
+        },
+    }
+    let post = message.system.as_ref();
+    let door = post.and_then(|post| super::program_door(chat, message, post));
+    controls.extend(door.map(Control::ProgramOpen));
+    if let Some(card) = chat.proposal(message) {
+        let verbs = crate::ui::proposal::verbs(&card);
+        controls.extend(verbs.into_iter().map(|verb| verb.control));
+    }
+    let folds = crate::folds::toggle(chat, pane, message).is_some();
+    controls.extend(folds.then(|| Control::Fold(message.id.clone())));
+    controls.extend(accessory(Slot::Under));
+    let marks = crate::working::beside(chat, pane, message.seq, cx);
+    controls.extend(marks.iter().map(|shown| Control::Work {
+        agent: shown.agent,
+        conversation: shown.conversation,
+    }));
+    let offered = chat.offered(pane, message.seq);
+    if offered.react && !message.reactions.is_empty() {
+        controls.extend(message.reactions.iter().map(super::reacts_with));
+        controls.push(Control::AddReaction);
+    }
+    let replies = super::opens_replies(chat, message, pane);
+    controls.extend(replies.then(|| Control::Replies(message.in_thread())));
+    let standing = !message.pending && !message.deleted;
+    if standing && chat.strip_shows(pane, message.seq) == StripShows::Always {
+        controls.extend((offered.thread).then(|| Control::Thread(message.in_thread())));
+        if offered.react {
+            controls.extend([Control::ThumbsUp, Control::React]);
+        }
+        controls.extend((chat.may_save(pane, message.seq)).then_some(Control::Save));
+        controls.push(Control::More);
+    }
+    controls
+}

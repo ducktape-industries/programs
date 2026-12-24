@@ -1,5 +1,5 @@
 //! What a followed network sent for an app: what it changes, why it was not put on by itself, and
-//! having it brought here where its bytes are not here yet (README).
+//! having it brought here where its bytes are not here yet, or stopping that (README).
 use view::Div;
 use view::design::Kind;
 use view::prelude::*;
@@ -78,6 +78,21 @@ fn fetch(on: On, update: &Update, cx: &mut Context<Apps>) -> Option<Div> {
     Some(div().flex().child(verb))
 }
 
+fn stop(on: On, update: &Update, cx: &mut Context<Apps>) -> Option<Div> {
+    if !update.is_the_readers_to_stop() {
+        return None;
+    }
+    let arrival = update.arrival;
+    let pressed = cx.listener(move |view: &mut Apps, _: &ClickEvent, _, cx| {
+        view.stop_fetching(arrival, cx);
+    });
+    let (id, label) = ("apps-stop-fetching", "Stop fetching");
+    let verb = design::button(id, label, on.ladder, on.theme, pressed)
+        .enabled(on.view.busy.is_none())
+        .busy(on.view.busy == Some(Busy::Stopping));
+    Some(div().flex().child(verb))
+}
+
 pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
     let Some(update) = on.shelf.released(app) else {
         return Vec::new();
@@ -96,10 +111,14 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
     };
     let is_anothers = update.waits_to_be_fetched() && !update.yours;
     let anothers = is_anothers.then(|| design::quiet(NOT_YOURS_TO_FETCH, on.theme));
+    let said = on
+        .view
+        .said(&[Busy::Fetching { all: false }, Busy::Stopping]);
     let facts = facts
         .children(stands_words(on, update))
         .children(anothers)
-        .children(problems(on.view.said(&[Busy::Fetching { all: false }]), on))
-        .children(fetch(on, update, cx));
+        .children(problems(said, on))
+        .children(fetch(on, update, cx))
+        .children(stop(on, update, cx));
     [facts].into_iter().chain(lands).collect()
 }

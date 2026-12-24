@@ -15,6 +15,7 @@
 //! - `ops.rs`: the repository ops; `changes.rs` the change ops
 //! - `queries.rs`, `reads.rs`, `diffs.rs`, `change_queries.rs`: the answers
 //!   to its repository, object and change questions
+//! - `merging.rs`: the op that merges a change where it stands, or what stands in its way
 //! - `objects.rs`: git objects over the store's blobs; `file_limit.rs`: the most bytes a new file
 //!   holds, asked of every blob before it is stored
 //! - `description.rs`: [`describe()`], an op in a person's words
@@ -41,6 +42,7 @@ mod let_checks_go;
 mod line;
 mod links;
 mod listing;
+mod merging;
 mod objects;
 mod ops;
 mod previews;

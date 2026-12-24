@@ -40,9 +40,9 @@ request asks never changes.
 
 Waiting is read whole, since a request can be alike with any other that waits. History is read a
 page at a time as it is scrolled (`view::Paged`). Each says that it is empty only once its read has
-answered, and shows a refused read's sentence with Try again. Both are read again when another
-account signs in, when approvals changes and when an answer lands. With one request waiting there
-is nothing to tick.
+answered, and shows a refused read's sentence with Try again. Another account that signs in gets its
+own lists, and each read is made again as an answer it asked for changes. With one request waiting
+there is nothing to tick.
 
 History holds only what the reader answered. A request another signer closed, or its asker
 withdrew, before the reader answered is in neither list.
@@ -122,8 +122,8 @@ comes from its start to its end.
   means by its order. An op refused on its way in turn goes in turn at the next press too: one the
   app asks about itself takes a press of its own, which a bulk sent first would spend. An op that
   ran while its `Ran` did not land is told as that, cannot be declined, and offers
-  Record it, which sends `Ran` alone. The view knows this while it is open; opened anew, it sees an
-  open request like any other.
+  Record it, which sends `Ran` alone. The view knows this while it is open and the same account
+  reads it; opened anew, or by another account, it sees an open request like any other.
 - Approve of several ops is one `LinkOp`, the kernel's bulk of them all and `Ran { n }`. It is never
   sent apart: all of them land or none does. A network that runs no bulk yet can take none of them,
   and the card says so.
@@ -131,13 +131,33 @@ comes from its start to its end.
   each send that program's own op alone, and the program settles the request in the frame it
   applies.
 
+An op the app sent without hearing how it ended (`InDoubt`) stays as sending until a block that wrote
+the program carries it, or until no block can any more (`host.ended`). One no block took is told and
+offered again. One the app cannot follow is told as not known yet, and offers nothing.
+
 A refused send leaves the request as it was, and the card says why, naming the op at fault when
 there were several. Decisions are made by a refusal's code, and by the program an `unknown_program`
 names, never by a sentence.
 
+## Who holds what
+
+`Requests` (`lib.rs`) holds the screen, the tab, who reads and the names, and opens the rest:
+
+- `Card` (`card.rs`) is the one request on the screen: its read, whether its link was copied, and its
+  signature's moves. It is made anew for another request. When another account signs in it drops what
+  it read before it asks again, so a verb offered to one account is never pressed by the next.
+- `Lists` (`lists.rs`) is one reader's two lists, made anew for another reader. The names its rows
+  are sorted with come to it as the view's names change.
+- `Answering` (`answering.rs`) is what the reader ticked or the batch sent from it, the one send that
+  is out, and why each that stopped did. It goes whole once another account is here, a send still out
+  with it: the rest of what one account began is never signed by another. While no account is told it
+  waits for the one it is of.
+
+A draw reads these and starts nothing.
+
 ## Tests
 
 `src/tests.rs` drives the card against a fake host that keeps a book of requests, `src/tests/lists.rs`
-the lists and the window's history, `src/tests/many.rs` the gathering and what each press sends, and
-`src/tests/signed.rs` the signature.
+the lists and the window's history, `src/tests/many.rs` the gathering and what each press sends,
+`src/tests/reader.rs` a card whose reader changes, and `src/tests/signed.rs` the signature.
 The rule for alike has its own tests in `src/alike.rs`.
