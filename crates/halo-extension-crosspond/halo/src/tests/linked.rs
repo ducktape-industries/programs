@@ -1,6 +1,7 @@
 //! Two networks' relays run whole against each other: each network is crosspond on a MockChain with
-//! its closes in core's own logs, and this drives the calls each relay's runs make, a head at a
-//! time, the lane between them in memory. As in halo, a run is cut once its stream's far end ends.
+//! its closes in core's own logs, and this drives the calls each relay's runs make, the lane between
+//! them in memory. As in halo, a head hands each follow what moved and what a run left open, and a
+//! run is cut once its stream's far end ends.
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use abi::prove::{Changes, Prove};
@@ -192,6 +193,21 @@ impl Side {
             Err(error) => self.refused.push((landing, error.clone())),
         }
         ran
+    }
+
+    fn followed(&self, ask: &halo::FollowAsk) -> State {
+        let under = |key: &[u8]| ask.prefixes.iter().any(|prefix| key.starts_with(prefix));
+        let program = ask.program.as_str();
+        let codes = self.speaks.iter();
+        let codes = codes.map(|(role, spoken)| (role.clone().into_bytes(), abi::encode(spoken)));
+        match program {
+            programs_contract::PROGRAM => codes.collect(),
+            halo_contract::PROGRAM => self.chain.host(program).borrow().state.clone(),
+            _ => {
+                let rows = self.chain.host(program).borrow().state.clone();
+                rows.into_iter().filter(|(key, _)| under(key)).collect()
+            }
+        }
     }
 
     fn state(&self) -> State {
@@ -465,12 +481,55 @@ struct Run {
     calls: VecDeque<Called>,
     ends: Vec<halo::StreamId>,
     handed: Option<halo::StreamId>,
+    follow: Option<u32>,
+}
+
+struct Followed {
+    ask: halo::FollowAsk,
+    handed: Option<State>,
+    open: bool,
+}
+
+impl Followed {
+    fn work(&mut self, rows: State, height: u64) -> Vec<halo::Event> {
+        let (id, since) = (self.ask.id, height - 1);
+        let mut work = Vec::new();
+        if std::mem::take(&mut self.open) {
+            work.push(halo::Event::Unanswered {
+                id,
+                since,
+                height,
+                why: String::new(),
+                writes: Vec::new(),
+            });
+        }
+        match self.handed.replace(rows) {
+            None => work.push(halo::Event::Seeded {
+                id,
+                since,
+                height,
+                entries: Vec::new(),
+                after: halo::Seeding::Load,
+            }),
+            Some(handed) if self.handed.as_ref() != Some(&handed) => {
+                work.push(halo::Event::Changed {
+                    id,
+                    since,
+                    height,
+                    writes: Vec::new(),
+                });
+            }
+            Some(_) => {}
+        }
+        work
+    }
 }
 
 struct Rig {
     sides: Vec<Side>,
     ends: Vec<End>,
     runs: Vec<Run>,
+    follows: BTreeMap<(usize, Vec<u8>), BTreeMap<u32, Followed>>,
     silent: BTreeSet<Vec<u8>>,
     cut: BTreeSet<Vec<u8>>,
     pools: BTreeSet<usize>,
@@ -495,6 +554,7 @@ impl Rig {
             sides: Vec::new(),
             ends: Vec::new(),
             runs: Vec::new(),
+            follows: BTreeMap::new(),
             silent: BTreeSet::new(),
             cut: BTreeSet::new(),
             pools: BTreeSet::new(),
@@ -613,16 +673,46 @@ impl Rig {
         if self.sides[side].predates_letters {
             return;
         }
-        let head = halo::Event::Head {
-            since: height - 1,
-            height,
-        };
-        for node in self.sides[side].nodes() {
-            if !self.sides[side].holding.contains_key(&node) {
-                self.spawn(side, node, &head);
+        let mut nodes = self.sides[side].nodes();
+        nodes.retain(|node| !self.sides[side].holding.contains_key(node));
+        for node in &nodes {
+            let place = (side, node.clone());
+            let placed = self.follows.contains_key(&place);
+            if !placed {
+                self.follows.insert(place, BTreeMap::new());
+                self.spawn(side, node.clone(), &halo::Event::Placed { id: 1 }, None);
             }
         }
         self.pump().await;
+        let mut hears: fn(&Followed) -> bool = |_| true;
+        while self.hands(side, &nodes, height, hears) {
+            self.pump().await;
+            hears = |followed| followed.handed.is_none();
+        }
+    }
+
+    fn hands(
+        &mut self,
+        side: usize,
+        nodes: &[Vec<u8>],
+        height: u64,
+        hears: fn(&Followed) -> bool,
+    ) -> bool {
+        let mut work = Vec::new();
+        for node in nodes {
+            let of = &self.sides[side];
+            let follows = self.follows.get_mut(&(side, node.clone())).unwrap();
+            for (id, followed) in follows.iter_mut().filter(|(_, followed)| hears(followed)) {
+                let rows = of.followed(&followed.ask);
+                let events = followed.work(rows, height).into_iter();
+                work.extend(events.map(|event| (node.clone(), event, *id)));
+            }
+        }
+        let any = !work.is_empty();
+        for (node, event, id) in work {
+            self.spawn(side, node, &event, Some(id));
+        }
+        any
     }
 
     async fn beats(&mut self, count: usize) {
@@ -653,7 +743,13 @@ impl Rig {
         }
     }
 
-    fn spawn(&mut self, side: usize, node: Vec<u8>, event: &halo::Event) -> usize {
+    fn spawn(
+        &mut self,
+        side: usize,
+        node: Vec<u8>,
+        event: &halo::Event,
+        follow: Option<u32>,
+    ) -> usize {
         let of = &self.sides[side];
         let host = MockHost::placed();
         let rows = of.chain.host(CROSSPOND).clone();
@@ -677,6 +773,7 @@ impl Rig {
             calls: VecDeque::new(),
             ends: Vec::new(),
             handed: None,
+            follow,
         });
         let step = start::<crate::CrosspondHalo>(exec, &abi::encode(event));
         self.stepped(at, step);
@@ -689,8 +786,13 @@ impl Rig {
         match step {
             Step::Parked(suspended) => run.parked = Some(suspended),
             Step::Done(ended) => {
-                let side = run.side;
-                self.failed.extend(ended.err().map(|error| (side, error)));
+                let (place, follow) = ((run.side, run.node.clone()), run.follow);
+                if let Err(error) = ended {
+                    let handed = follow.and_then(|id| self.follows.get_mut(&place)?.get_mut(&id));
+                    handed.into_iter().for_each(|followed| followed.open = true);
+                    let failed = error.code != program::code::NOT_YET;
+                    self.failed.extend(failed.then_some((place.0, error)));
+                }
                 self.ended(at);
             }
         }
@@ -767,6 +869,20 @@ impl Rig {
         let payload = &call.payload;
         let side = &mut self.sides[of];
         Some(match call.target.as_str() {
+            halo::FOLLOW => {
+                let ask: halo::FollowAsk = abi::decode(payload).unwrap();
+                let follows = self.follows.entry((of, node)).or_default();
+                let asked_already = follows.get(&ask.id).is_some_and(|held| held.ask == ask);
+                if !asked_already {
+                    let asked = Followed {
+                        ask,
+                        handed: None,
+                        open: false,
+                    };
+                    follows.insert(asked.ask.id, asked);
+                }
+                Ok(abi::encode(&()))
+            }
             halo::LAND if self.pools.contains(&of) => return None,
             halo::LAND => {
                 let (program, op): (String, Vec<u8>) = abi::decode(payload).unwrap();
@@ -879,7 +995,7 @@ impl Rig {
             from,
             meta,
         };
-        let there = self.spawn(side, to, &halo::Event::Lane { lane, arrived });
+        let there = self.spawn(side, to, &halo::Event::Lane { lane, arrived }, None);
         match self.runs[there].parked.is_some() {
             true => {
                 self.runs[there].ends.push(mine + 1);
@@ -1152,6 +1268,19 @@ fn two_ends_carry_a_packet_and_its_ack_and_then_say_nothing_however_many_epochs_
         ));
         rig.unrefused();
         rig.stays_silent().await;
+    });
+}
+
+#[test]
+fn a_network_no_row_of_which_moves_starts_no_run_however_many_epochs_pass() {
+    run(async |mut rig: Rig| {
+        rig.rounds(3).await;
+        rig.sides[HERE].post(LINK, "the last word");
+        rig.settles().await;
+        assert_eq!(rig.sides[THERE].posts(), ["the last word"]);
+        let started = rig.runs.len();
+        rig.stays_silent().await;
+        assert_eq!(rig.runs.len(), started);
     });
 }
 
@@ -1648,6 +1777,7 @@ fn a_role_an_earlier_build_kept_without_its_height_is_told_once_more() {
             .borrow_mut()
             .state
             .insert(spoken, abi::encode(&none));
+        rig.follows.clear();
         rig.rounds(4).await;
         assert_eq!(rig.sides[THERE].heard(gone), Some(none));
         rig.stays_silent().await;
@@ -2190,5 +2320,63 @@ fn a_long_blob_arrives_though_each_writer_lets_its_letter_go_once_written() {
         assert!(told[0].contains("Received"), "{told:?}");
         assert_eq!(rig.outlived, 0);
         rig.unrefused();
+    });
+}
+
+#[test]
+fn a_blob_whose_stream_is_cut_on_its_way_is_asked_for_again() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let body = b"a pack cut on its way".to_vec();
+        let blob = rig.sides[THERE].holds("pack", &body);
+        let len = body.len() as u64;
+        let offer = Op::Offer {
+            link: LINK,
+            port: PACKS.into(),
+            blobs: vec![(blob, len)],
+        };
+        rig.sides[THERE].by_board(&offer).unwrap();
+        rig.settles().await;
+        rig.loses.insert(THERE);
+        let request = rig.sides[HERE].asks(LINK, blob, body.len());
+        rig.beats(2).await;
+        rig.loses.clear();
+        let coming = rig.opens(THERE, HERE).await;
+        let blob = Letter::Blob {
+            request,
+            kind: "pack".into(),
+            len,
+        };
+        rig.says(coming, &blob);
+        rig.says(coming, &Letter::Part(body[..7].to_vec()));
+        rig.pump().await;
+        rig.beats(2).await;
+        rig.outlives(coming ^ 1);
+        assert_eq!(rig.outlived, 1);
+        rig.rounds(3).await;
+        let told = rig.sides[HERE].posts();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].contains("Received"), "{told:?}");
+    });
+}
+
+#[test]
+fn a_link_whose_relays_were_taken_away_starts_no_run_until_one_is_named() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let relays: Vec<Relay> = (rig.sides[HERE].relays(LINK).iter())
+            .map(|key| relay(key))
+            .collect();
+        let named = |relays| Op::Relays { link: LINK, relays };
+        rig.sides[HERE].vote(&named(Vec::new()));
+        rig.sides[HERE].post(LINK, "held until a relay is named");
+        rig.rounds(2).await;
+        let started = rig.runs.len();
+        rig.beats(3).await;
+        assert_eq!(rig.runs.len(), started);
+        assert_eq!(rig.sides[THERE].posts(), Vec::<String>::new());
+        rig.sides[HERE].vote(&named(relays));
+        rig.rounds(2).await;
+        assert_eq!(rig.sides[THERE].posts(), ["held until a relay is named"]);
     });
 }

@@ -20,10 +20,10 @@ use crate::{
     role_bound, settled,
 };
 use crate::{announced, held};
-use programs_contract::{tables::ROLES, the_votes_alone};
+use programs_contract::tables::{PROGRAMS, ROLES};
+use programs_contract::the_votes_alone;
 use scheduler_contract::run_apart;
 
-pub(crate) const PROGRAMS: Map<ProgramId, Entry> = Map::new("p/");
 pub(crate) const VIEWS: Map<ProgramId, View> = Map::new("v/");
 pub(crate) const HOOKS: Set<ProgramId> = Set::new("h/");
 // Who holds each name that has a record: written by a name's first change (`schedule`), by

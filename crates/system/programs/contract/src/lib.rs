@@ -15,6 +15,8 @@ pub use store::{PageRequest, PageResponse, PageRows};
 pub mod tables {
     use store::Map;
 
+    /// The code each program runs now, with its params.
+    pub const PROGRAMS: Map<abi::ProgramId, super::Entry> = Map::new("p/");
     /// The program that fills each role now.
     pub const ROLES: Map<String, abi::ProgramId> = Map::new("r/");
 }

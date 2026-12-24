@@ -12,6 +12,13 @@ use crate::relay::{Sought, prove};
 use crate::wire::{Speech, Stream, Told};
 
 pub(crate) async fn speak(ctx: &Ctx) -> Result<(), Error> {
+    match hosted::named(ctx).await? {
+        true => hosted::alone(ctx, "speaking", spoken_as_now(ctx)).await,
+        false => Ok(()),
+    }
+}
+
+async fn spoken_as_now(ctx: &Ctx) -> Result<(), Error> {
     let crosspond = hosted::crosspond(ctx)?;
     let mut roles: Vec<String> = (ctx.env().roles.iter())
         .map(|(role, _)| role.to_string())
@@ -89,6 +96,10 @@ pub(crate) async fn spoken(ctx: &Ctx, role: &str) -> Result<Told, Error> {
 }
 
 pub(crate) async fn carry(ctx: &Ctx) -> Result<(), Error> {
+    hosted::alone(ctx, "carrying", carried(ctx)).await
+}
+
+async fn carried(ctx: &Ctx) -> Result<(), Error> {
     let crosspond = hosted::crosspond(ctx)?;
     let key = hosted::placement(ctx).await?.node;
     let ours = placed::halos(ctx, &crosspond)?
@@ -100,15 +111,20 @@ pub(crate) async fn carry(ctx: &Ctx) -> Result<(), Error> {
     for request in placed::open(ctx, &crosspond)? {
         let _ = hosted::land(ctx, &Op::Claim { request }).await;
     }
+    let mut coming = !placed::open(ctx, &crosspond)?.is_empty();
     for request in placed::claims(ctx, &crosspond, &key)? {
         let Some(carriage) = placed::carriage(ctx, &crosspond, request)? else {
             continue;
         };
-        if hosted::holds(ctx, &carriage).await? {
-            hosted::land(ctx, &Op::Received { request }).await?;
+        match hosted::holds(ctx, &carriage).await? {
+            true => hosted::land(ctx, &Op::Received { request }).await?,
+            false => coming = true,
         }
     }
-    Ok(())
+    match coming {
+        true => Err(hosted::not_yet("a blob asked of a link is still to come")),
+        false => Ok(()),
+    }
 }
 
 pub fn part_bytes() -> usize {

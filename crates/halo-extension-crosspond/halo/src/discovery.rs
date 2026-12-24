@@ -1,7 +1,7 @@
 //! Follow the founding introduction. The peer's public node supplies a proof, never a trusted relay:
 //! its Halos row opens the link, and its Meeting row names the coordinators its halos meet at.
 use abi::prove::{Asked, Found, Prove, Proved};
-use abi::role::halo::{FOLLOW, FollowAsk, HTTP, http};
+use abi::role::halo::{HTTP, http};
 use crosspond::placed;
 use crosspond_contract::{
     Attempt, Discovery, Header, Introduction, LinkId, Op, PROGRAM, StateProof, halos_key,
@@ -11,15 +11,6 @@ use program::{Ctx, Error, kernel::error_from, wrong_state};
 
 use crate::hosted;
 use crate::relay::{Sought, Walked, walk};
-
-pub(crate) async fn follow(ctx: &Ctx) -> Result<(), Error> {
-    let ask = FollowAsk {
-        id: 0,
-        program: hosted::crosspond(ctx)?,
-        prefixes: vec![placed::introduction_key()],
-    };
-    ctx.call_raw(FOLLOW, abi::encode(&ask)).await.map(drop)
-}
 
 pub(crate) fn request(origin: &str, rows: Vec<Asked>) -> (http::Head, Vec<u8>) {
     let head = http::Head {

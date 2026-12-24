@@ -9,9 +9,9 @@ use ::program::{
 
 use abi::BlobId;
 use abi::carrier::halo::{Granted, Held};
-
 use abi::open::Open;
 use abi::role::halo::Code;
+use halo_contract::tables::{ACCEPTS, GRANTS, OWNER_GRANTS, UNRUNNABLE};
 use identity_contract::AccountNumber;
 use store::{Item, Map};
 
@@ -28,18 +28,12 @@ pub(crate) const OWNED: Map<(AccountNumber, Vec<u8>), u64> = Map::new("o/");
 pub(crate) const PLACED_AS: Map<(Vec<u8>, String), PlacementId> = Map::new("a/");
 pub(crate) const CODES: Map<String, Code> = Map::new(abi::role::halo::CODES);
 pub(crate) const OPTIONAL: Map<String, Vec<Capability>> = Map::new(abi::role::halo::OPTIONAL);
-pub(crate) const GRANTS: Map<String, Grants> = Map::new(abi::role::halo::GRANTS);
 pub(crate) const GRANTS_COPIED_KEY: &str = "rc";
-pub(crate) const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub(crate) const LACKS: Map<Vec<u8>, Vec<(Capability, String)>> = Map::new("lacks/");
-pub(crate) const UNRUNNABLE: Map<(Vec<u8>, PlacementId), (BlobId, String)> =
-    Map::new("unrunnable/");
 pub(crate) const RUNS: Map<Vec<u8>, Open<Runs>> = Map::new("ru/");
 pub(crate) const ACCEPTS_MIGRATED: Item<Vec<u8>> = Item::new("ma");
 pub(crate) const PLACERS_OF: Map<String, u64> = Map::new("y/");
 pub(crate) const FOLLOWING: Map<String, String> = Map::new("following/");
-pub(crate) const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> =
-    Map::new(abi::role::halo::OWNER_GRANTS);
 pub(crate) const CHAIN_PLACES: Map<Vec<u8>, bool> = Map::new("h/");
 pub(crate) const NODES_SEEDED: Item<Vec<u8>> = Item::new("mo");
 pub(crate) const NEXT_PLACEMENT: Item<PlacementId> = Item::new("np");

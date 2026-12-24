@@ -1,8 +1,9 @@
-//! crosspond's placed code: on each head it writes each linked network's relay what that network
-//! lacks, each link beside the others, as one-way letters it never waits on, keeps what its protocol
-//! roles speak and claims the blobs asked of links, and it takes the letters linked relays write it.
+//! crosspond's placed code: as the rows it follows move, it writes each linked network's relay what
+//! that network lacks, as one-way letters it never waits on, keeps what its protocol roles speak and
+//! claims the blobs asked of links, and it takes the letters linked relays write it.
 mod carried;
 mod discovery;
+mod follows;
 mod hosted;
 mod letters;
 mod owed;
@@ -47,18 +48,17 @@ async fn arrived(ctx: &Ctx, lane: &str, arrived: Arrived) -> Result<(), Error> {
 }
 
 impl Placed for CrosspondHalo {
-    const HEADS: Heads = Heads::Each;
+    const HEADS: Heads = Heads::None;
 }
 
 impl Awaiting for CrosspondHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         match event {
-            Event::Placed { .. } | Event::Unfinished { .. } => discovery::follow(&ctx).await,
-            Event::Seeded { .. } | Event::Changed { .. } | Event::Unanswered { .. } => {
-                discovery::requested(&ctx).await
+            Event::Placed { .. } | Event::Unfinished { .. } => follows::begin(&ctx).await,
+            Event::Seeded { id, .. } | Event::Changed { id, .. } | Event::Unanswered { id, .. } => {
+                follows::moved(&ctx, id).await
             }
-            Event::Cut { .. } => Ok(()),
-            Event::Head { .. } => relay::every_link(&ctx).await,
+            Event::Cut { .. } | Event::Head { .. } => Ok(()),
             Event::Lane {
                 lane,
                 arrived: came,

@@ -9,9 +9,10 @@ use crate::{Op, Place, Rows, light};
 
 use crate::queries::{Owed, Relays, Waits, link_of, owed_page, page, waits};
 use crate::state::{
-    AWAITED, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOME, JOINED, LINKS, LOWS,
-    OPENED, OUTBOX, PAIRED, PEER_READS, PORTS, READS, RECEIPTS, RECORDING, RELAYS, SETTLED_AT,
-    SPOKE, SPOKEN, STOOD, UNCLAIMED, WROTE, Wrote,
+    AWAITED, CARRIAGES, CLAIMS, CLOSED, DOOR, FORMATS, GENESIS, HALOS, HEARD, HEARING, HOME,
+    JOINED, LETTERS, LINKS, LOWS, MEETING, MEETS, NAMED, OPEN_TO, OPENED, OUTBOX, PAIRED,
+    PEER_READS, PORTS, READS, RECEIPTS, RECORDING, RELAYS, REPEATED, REPORTED, SETTLED_AT, SPOKE,
+    SPOKEN, STANDS, STANDS_FROM, STOOD, TAKEN, UNCLAIMED, UNTOLD, WRITTEN, WROTE, Wrote,
 };
 use crate::{
     AccountNumber, Carriage, Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened, Relay,
@@ -20,6 +21,58 @@ use crate::{
 
 pub fn introduction_key() -> Vec<u8> {
     crate::state::INTRODUCTION.key()
+}
+
+pub fn rows_of_halos() -> Vec<Vec<u8>> {
+    vec![NAMED.key(), HALOS.key(), MEETING.key()]
+}
+
+pub fn rows_of_links() -> Vec<Vec<u8>> {
+    let tables = [
+        RELAYS.prefix(),
+        MEETS.prefix(),
+        OPEN_TO.prefix(),
+        UNTOLD.prefix(),
+    ];
+    let named = [NAMED.key(), HALOS.key()];
+    named.into_iter().chain(tables.map(Vec::from)).collect()
+}
+
+pub fn rows_of_carriages(node: &[u8]) -> Vec<Vec<u8>> {
+    vec![
+        HALOS.key(),
+        UNCLAIMED.prefix().into(),
+        CLAIMS.key(&node.to_vec()),
+    ]
+}
+
+pub fn rows_of_link(link: LinkId) -> Vec<Vec<u8>> {
+    vec![
+        LINKS.key(&link),
+        RELAYS.key(&link),
+        OPENED.key(&link),
+        LETTERS.key(&link),
+        FORMATS.key(&link),
+        TAKEN.key(&link),
+        STOOD.key(&link),
+        WRITTEN.key(&link),
+        REPEATED.key(&link),
+        REPORTED.key(&link),
+        STANDS_FROM.key(&link),
+        SETTLED_AT.key(&link),
+        PEER_READS.key(&link),
+        AWAITED.key(&link),
+        HEARING.key(&link),
+        RECORDING.key(&link),
+        CLOSED.key(&link),
+        UNTOLD.key(&link),
+        CLAIMS.prefix().into(),
+        NAMED.key(),
+        HALOS.key(),
+        GENESIS.key(),
+        STANDS.key(),
+        SPOKE.key(),
+    ]
 }
 
 pub fn introduction(ctx: &QueryCtx, program: &str) -> Result<Option<crate::Introduction>, Error> {
@@ -40,14 +93,14 @@ pub fn halos(ctx: &QueryCtx, program: &str) -> Result<Vec<Relay>, Error> {
 }
 
 pub fn named(ctx: &QueryCtx, program: &str) -> Result<Vec<Relay>, Error> {
-    match crate::state::NAMED.row_of(ctx, program)? {
+    match NAMED.row_of(ctx, program)? {
         Some(named) => Ok(named),
         None => halos(ctx, program),
     }
 }
 
 pub fn meeting(ctx: &QueryCtx, program: &str) -> Result<Option<crate::Coordinators>, Error> {
-    crate::state::MEETING.row_of(ctx, program)
+    MEETING.row_of(ctx, program)
 }
 
 pub fn meets(
@@ -55,15 +108,15 @@ pub fn meets(
     program: &str,
     link: LinkId,
 ) -> Result<Option<crate::Coordinators>, Error> {
-    crate::state::MEETS.row_of(ctx, program, &link)
+    MEETS.row_of(ctx, program, &link)
 }
 
 pub fn taken(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<crate::Taken>, Error> {
-    crate::state::TAKEN.row_of(ctx, program, &link)
+    TAKEN.row_of(ctx, program, &link)
 }
 
 pub fn written(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Option<u64>>, Error> {
-    crate::state::WRITTEN.row_of(ctx, program, &link)
+    WRITTEN.row_of(ctx, program, &link)
 }
 
 pub fn since(ctx: &QueryCtx, program: &str, link: LinkId, mine: &Taken) -> Result<u64, Error> {
@@ -71,7 +124,7 @@ pub fn since(ctx: &QueryCtx, program: &str, link: LinkId, mine: &Taken) -> Resul
 }
 
 pub fn repeated(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<bool, Error> {
-    crate::state::REPEATED.row_of(ctx, program, &link)
+    REPEATED.row_of(ctx, program, &link)
 }
 
 pub fn behind(theirs: Option<&Taken>, since: u64) -> bool {
@@ -134,10 +187,10 @@ pub fn unheard(ctx: &QueryCtx, program: &str, link: LinkId, mine: &Taken) -> Res
 }
 
 pub fn stands(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<u64>, Error> {
-    let Some(network) = crate::state::STANDS.row_of(ctx, program)? else {
+    let Some(network) = STANDS.row_of(ctx, program)? else {
         return Ok(None);
     };
-    let link = crate::state::STANDS_FROM.row_of(ctx, program, &link)?;
+    let link = STANDS_FROM.row_of(ctx, program, &link)?;
     Ok(Some(network.max(link.unwrap_or(0))))
 }
 
@@ -160,15 +213,15 @@ pub fn stuck(
 }
 
 pub fn formats_told(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Version>, Error> {
-    crate::state::FORMATS.row_of(ctx, program, &link)
+    FORMATS.row_of(ctx, program, &link)
 }
 
 pub fn untold(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<bool, Error> {
-    crate::state::UNTOLD.row_of(ctx, program, &link)
+    UNTOLD.row_of(ctx, program, &link)
 }
 
 pub fn closed(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<bool, Error> {
-    crate::state::CLOSED.row_of(ctx, program, &link)
+    CLOSED.row_of(ctx, program, &link)
 }
 
 pub fn written_at(ctx: &QueryCtx, program: &str, row: &[u8]) -> Result<Option<u64>, Error> {
@@ -184,7 +237,7 @@ pub fn letters(
     program: &str,
     link: LinkId,
 ) -> Result<Option<crate::Letters>, Error> {
-    crate::state::LETTERS.row_of(ctx, program, &link)
+    LETTERS.row_of(ctx, program, &link)
 }
 
 pub fn row(ctx: &QueryCtx, program: &str, key: Vec<u8>) -> Result<Option<Vec<u8>>, Error> {
@@ -196,7 +249,7 @@ pub fn reported(
     program: &str,
     link: LinkId,
 ) -> Result<Option<(u64, crate::Taken)>, Error> {
-    crate::state::REPORTED.row_of(ctx, program, &link)
+    REPORTED.row_of(ctx, program, &link)
 }
 
 pub fn door(ctx: &QueryCtx, program: &str) -> Result<Option<Door>, Error> {

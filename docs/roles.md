@@ -635,10 +635,10 @@ before it reads the row still and leaves the end unread (`store::Shrunk`).
 
 | Role | Rows | Read by |
 |---|---|---|
-| `halo` | `n/` each listed node, `g/` each program's placement on a node, `t/` each placement's terms, `e/` the op each program hears its lost nodes by (`NODES`, `PLACED_FOR`, `TERMS` and `HEARS` of `crates/system/halo/contract`) | every program's node code, through `crates/lib/halo-queue`: who owns its node, the nodes it was taken off, whose calls its slot takes, whether it hears its lost nodes yet |
+| `halo` | `n/` each listed node, `g/` each program's placement on a node, `t/` each placement's terms, `e/` the op each program hears its lost nodes by, `coordinators` the coordinators the network meets at, `r/` what each program's slots need, `m/` and `w/` what each node can do and what its owner allows, `unrunnable/` the slots whose node said it cannot run their code (`NODES`, `PLACED_FOR`, `TERMS`, `HEARS`, `COORDINATORS`, `GRANTS`, `ACCEPTS`, `OWNER_GRANTS` and `UNRUNNABLE` of `crates/system/halo/contract`) | every program's node code, through `crates/lib/halo-queue`: who owns its node, the nodes it was taken off, whose calls its slot takes, whether it hears its lost nodes yet; crosspond's node code, which tells linked networks which halos relay and where they meet as either moves (`rows_of_running` names the rows a slot's running is decided by) |
 | `identity` | `k/` the account each key acts as and `device/` each device's entry (`OF_KEY` and `DEVICES` of `crates/system/identity/contract`) | files' node code, which publishes its node's key again when the node's own row moves |
 | `notifications` | `seq`, `change/`, `notice/`, `received/` and `ends/` (`tables` of `crates/app/attribution/contract`) | push's node code, which sends each new notice to its devices; the app, which takes a notice down as the change it waits on ends it |
-| `programs` | `r/` the program each role names (`ROLES` of `tables` of `crates/system/programs/contract`) | push's node code, which starts over at the notifications role's next filler |
+| `programs` | `p/` the code each program runs, `r/` the program each role names (`PROGRAMS` and `ROLES` of `tables` of `crates/system/programs/contract`) | push's node code, which starts over at the notifications role's next filler; crosspond's node code, which says what each protocol role speaks as its program's code moves |
 
 ## Filling a role with another program
 

@@ -604,7 +604,8 @@ fn a_node_is_told_its_rows_as_they_were_written_past_what_this_build_reads() {
 
 #[test]
 fn until_migrate_seeds_it_a_node_listed_before_owners_switched_it_reads_as_before() {
-    use crate::placements::{CHAIN_PLACES, OWNER_GRANTS};
+    use crate::placements::CHAIN_PLACES;
+    use halo_contract::tables::OWNER_GRANTS;
     let chain = placed();
     owned_by(&chain, 20, OPERATOR);
     let told = vec![Capability::Http, Capability::Process, Capability::Lane];

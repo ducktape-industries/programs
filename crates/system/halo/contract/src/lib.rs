@@ -12,7 +12,7 @@ pub use abi::role::halo::{
 use abi::role::halo::{QUERY, QueryAsk, SUBMIT};
 use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use placements::slots_key;
+pub use placements::{rows_of_running, slots_key};
 use program::{Ctx, Error, ExecCtx, Reply as Wanted, decoded, unexpected_reply};
 pub use tables::{HEARS, NODES, PLACED_FOR, TERMS};
 

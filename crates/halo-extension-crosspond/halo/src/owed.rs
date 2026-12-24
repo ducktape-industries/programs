@@ -33,6 +33,7 @@ pub(crate) struct Wanted {
     pub(crate) pictures: Vec<(AccountNumber, BlobId)>,
     pub(crate) hearing: Vec<String>,
     pub(crate) carriages: Vec<u64>,
+    pub(crate) one_is_coming: bool,
 }
 
 #[derive(Default)]
@@ -411,6 +412,7 @@ pub(crate) async fn wanted(ctx: &Ctx, link: LinkId) -> Result<Wanted, Error> {
         }
         let name = format!("carriage/{request}").into_bytes();
         if hosted::lock(ctx, name.clone()).await? == Lock::Busy {
+            wanted.one_is_coming = true;
             continue;
         }
         hosted::unlock(ctx, name).await?;

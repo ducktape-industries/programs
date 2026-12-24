@@ -3,11 +3,10 @@
 //! by one, from where the founding left it.
 
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized};
-use store::Item;
+use halo_contract::tables::COORDINATORS;
 
 use crate::{Coordinator, Coordinators, MAX_PAGE};
 
-pub(crate) const COORDINATORS: Item<Coordinators> = Item::new("coordinators");
 const KEY: usize = 32;
 
 pub(crate) fn found(ctx: &ExecCtx, founded: Coordinators) -> Result<(), Error> {

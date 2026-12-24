@@ -1,13 +1,13 @@
 //! The host calls the relay makes: its lane's streams and kept peers (`lane`), proofs of its rows
 //! (`prove`), the set changes its node kept (`prove.changes`), other programs' answers (`query`), the
-//! node's own ops (`submit`, `land`), the node it runs on (`placement`), its locks and blobs.
+//! rows it hears of (`follow`), the node's own ops (`submit`, `land`), its node, locks and blobs.
 use abi::BlobId;
 use abi::prove::{Changes, Prove, ProveChanges, Proved};
 use abi::role;
 use abi::role::halo::{
-    BLOBS, BlobsAsk, Coordinator, KeptPeer, LAND, LANE as LANE_TARGET, LOCK, LaneAsk, Lock,
-    LockAsk, MAX_PAGE, PLACEMENT, PROVE, PROVE_CHANGES, Placement, QUERY, QueryAsk, SUBMIT,
-    StreamId,
+    BLOBS, BlobsAsk, Coordinator, FOLLOW, FollowAsk, KeptPeer, LAND, LANE as LANE_TARGET, LOCK,
+    LaneAsk, Lock, LockAsk, MAX_PAGE, PLACEMENT, PROVE, PROVE_CHANGES, Placement, QUERY, QueryAsk,
+    SUBMIT, StreamId,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 use crosspond_contract::{Carriage, Coordinators, Op};
@@ -26,6 +26,10 @@ pub(crate) fn crosspond(ctx: &Ctx) -> Result<String, Error> {
         .bound(role::CROSSPOND)
         .map_err(program::kernel::error_from)?;
     Ok(bound.clone())
+}
+
+pub(crate) async fn follow(ctx: &Ctx, ask: &FollowAsk) -> Result<(), Error> {
+    ctx.call_raw(FOLLOW, abi::encode(ask)).await.map(drop)
 }
 
 async fn lane(ctx: &Ctx, ask: &LaneAsk) -> Result<Vec<u8>, Error> {
@@ -163,6 +167,12 @@ pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
     decoded(&ctx.call_raw(PLACEMENT, Vec::new()).await?)
 }
 
+pub(crate) async fn named(ctx: &Ctx) -> Result<bool, Error> {
+    let node = placement(ctx).await?.node;
+    let named = crosspond::placed::named(ctx, &crosspond(ctx)?)?;
+    Ok(named.iter().any(|relay| relay.key == node))
+}
+
 pub(crate) async fn lock(ctx: &Ctx, name: Vec<u8>) -> Result<Lock, Error> {
     decoded(
         &ctx.call_raw(LOCK, abi::encode(&LockAsk::Take { name }))
@@ -173,6 +183,23 @@ pub(crate) async fn lock(ctx: &Ctx, name: Vec<u8>) -> Result<Lock, Error> {
 pub(crate) async fn unlock(ctx: &Ctx, name: Vec<u8>) -> Result<(), Error> {
     let ask = LockAsk::Release { name };
     ctx.call_raw(LOCK, abi::encode(&ask)).await.map(drop)
+}
+
+pub(crate) fn not_yet(why: impl Into<String>) -> Error {
+    Error::new(program::code::NOT_YET, why)
+}
+
+pub(crate) async fn alone(
+    ctx: &Ctx,
+    name: &str,
+    work: impl Future<Output = Result<(), Error>>,
+) -> Result<(), Error> {
+    if lock(ctx, name.into()).await? == Lock::Busy {
+        return Err(not_yet(format!("another run is at {name}")));
+    }
+    let ran = work.await;
+    unlock(ctx, name.into()).await?;
+    ran
 }
 
 pub(crate) async fn put(ctx: &Ctx, kind: String, body: Vec<u8>) -> Result<Vec<BlobId>, Error> {

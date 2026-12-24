@@ -20,6 +20,7 @@ use crate::wire::{Ask, Frames, Meta, Paired, Told, framed};
 
 mod discovery;
 mod fetched;
+mod follows;
 mod linked;
 
 const HOME: LinkId = 1;
@@ -597,7 +598,10 @@ fn a_links_relay_opens_nothing_while_an_earlier_run_still_holds_its_lock() {
     let busy = Ok(abi::encode(&abi::role::halo::Lock::Busy));
     let env = program::MockHost::env("relays");
     let step = program::awaiting::resume(parked, env, calls[0].ticket, busy);
-    assert!(matches!(step, program::awaiting::Step::Done(Ok(()))));
+    let program::awaiting::Step::Done(Err(left_open)) = step else {
+        panic!("a relay that found its link's lock held leaves its work open");
+    };
+    assert_eq!(left_open.code, program::code::NOT_YET);
     assert!(host.take_calls().is_empty());
 }
 

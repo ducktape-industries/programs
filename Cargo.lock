@@ -4461,6 +4461,7 @@ dependencies = [
  "keyscheme",
  "pack",
  "program",
+ "programs-contract",
  "protocol",
  "scheduler",
  "store",

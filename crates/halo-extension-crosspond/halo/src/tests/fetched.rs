@@ -80,7 +80,7 @@ fn claimed() -> Carriage {
     }
 }
 
-fn placement() -> Placement {
+pub(super) fn placement() -> Placement {
     Placement {
         id: 1,
         node: OURS.to_vec(),
@@ -103,7 +103,7 @@ fn held(len: u64) -> Option<Holding> {
     })
 }
 
-fn a_halo_with_a_claimed_request() -> MockHost {
+pub(super) fn a_halo_with_a_claimed_request() -> MockHost {
     let crosspond = MockHost::default();
     let ctx = crosspond.exec(env());
     let ours = Relay {
@@ -132,17 +132,18 @@ fn a_halo_with_a_claimed_request() -> MockHost {
     host
 }
 
+type Made = Vec<(String, Vec<u8>)>;
+
 fn calls_until_a_proof_or_the_end<P: Awaiting>(
     blobs_holds: Option<Holding>,
-) -> Vec<(String, Vec<u8>)> {
+) -> (Made, Result<(), String>) {
     let host = a_halo_with_a_claimed_request();
     let mut made = Vec::new();
     let mut step = start::<P>(host.exec(env()), &[]);
     loop {
         let parked = match step {
             Step::Done(ended) => {
-                ended.unwrap();
-                return made;
+                return (made, ended.map(drop).map_err(|error| error.code));
             }
             Step::Parked(parked) => parked,
         };
@@ -161,7 +162,7 @@ fn calls_until_a_proof_or_the_end<P: Awaiting>(
             }
             LOCK => abi::encode(&Lock::Taken),
             LAND => Vec::new(),
-            _ => return made,
+            _ => return (made, Ok(())),
         };
         step = resume(parked, env(), called.ticket, Ok(answer));
     }
@@ -173,24 +174,28 @@ fn targets(made: &[(String, Vec<u8>)]) -> Vec<&str> {
 
 #[test]
 fn a_claimed_blob_is_received_once_blobs_holds_it_at_the_length_asked() {
-    let unheld = calls_until_a_proof_or_the_end::<Carries>(None);
-    assert_eq!(targets(&unheld), [PLACEMENT, QUERY]);
-    let of_another_length = calls_until_a_proof_or_the_end::<Carries>(held(LEN + 1));
-    assert_eq!(targets(&of_another_length), [PLACEMENT, QUERY]);
-    let brought = calls_until_a_proof_or_the_end::<Carries>(held(LEN));
-    assert_eq!(targets(&brought), [PLACEMENT, QUERY, LAND]);
-    let landed: (String, Vec<u8>) = abi::decode(&brought[2].1).unwrap();
+    let not_yet = Err("not_yet".to_owned());
+    for still_to_come in [None, held(LEN + 1)] {
+        let (asked, ended) = calls_until_a_proof_or_the_end::<Carries>(still_to_come);
+        assert_eq!(targets(&asked), [LOCK, PLACEMENT, QUERY, LOCK]);
+        assert_eq!(ended, not_yet);
+    }
+    let (brought, ended) = calls_until_a_proof_or_the_end::<Carries>(held(LEN));
+    assert_eq!(ended, Ok(()));
+    assert_eq!(targets(&brought), [LOCK, PLACEMENT, QUERY, LAND, LOCK]);
+    let landed: (String, Vec<u8>) = abi::decode(&brought[3].1).unwrap();
     let received = Op::Received { request: REQUEST };
     assert_eq!(landed, ("crosspond".to_owned(), abi::encode(&received)));
 }
 
 #[test]
 fn a_claimed_blob_is_asked_of_its_link_until_blobs_holds_it() {
-    let asking = calls_until_a_proof_or_the_end::<Wants>(None);
+    let (asking, _) = calls_until_a_proof_or_the_end::<Wants>(None);
     assert_eq!(targets(&asking), [PLACEMENT, QUERY, LOCK, LOCK, PROVE]);
     let proving: Prove = abi::decode(&asking[4].1).unwrap();
     assert_eq!(proving.rows.len(), 1);
     assert_eq!(proving.rows[0].key, carriage_key(REQUEST));
-    let brought = calls_until_a_proof_or_the_end::<Wants>(held(LEN));
+    let (brought, ended) = calls_until_a_proof_or_the_end::<Wants>(held(LEN));
+    assert_eq!(ended, Ok(()));
     assert_eq!(targets(&brought), [PLACEMENT, QUERY]);
 }

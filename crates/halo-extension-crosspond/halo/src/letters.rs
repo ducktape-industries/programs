@@ -46,7 +46,10 @@ pub(crate) async fn deliver(
     owed.wanted = wanted(ctx, link).await?;
     owed.records = recording(ctx, &crosspond, link, &version)?;
     if owed.is_empty() {
-        return Ok(Went::Through);
+        return Ok(match owed.wanted.one_is_coming {
+            true => Went::Said,
+            false => Went::Through,
+        });
     }
     if owed.told_already(ctx, &crosspond, link)? {
         return Ok(Went::Nowhere);
@@ -254,7 +257,7 @@ pub(crate) async fn closing(
     hosted::submit(ctx, &wrote).await?;
     collected(ctx, link, &mut posted.stream).await?;
     all_said(&unsaid)?;
-    Ok(Went::Through)
+    Ok(Went::Said)
 }
 
 fn reads_a(version: &Version, key: Vec<u8>, value: Vec<u8>) -> bool {

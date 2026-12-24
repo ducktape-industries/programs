@@ -1,0 +1,82 @@
+use std::collections::BTreeSet;
+
+use super::*;
+use crate::placed::{
+    introduction_key, rows_of_carriages, rows_of_halos, rows_of_link, rows_of_links,
+};
+
+const LINK: LinkId = 7;
+
+const WAKE_NO_RELAY: [&str; 48] = [
+    "asked-whole",
+    "asked/",
+    "by-name/",
+    "by-network/",
+    "cards/",
+    "carriages/",
+    "door",
+    "given-to/",
+    "given/",
+    "heard/",
+    "holder",
+    "home",
+    "joined-roles/",
+    "later/",
+    "low/",
+    "next-carriage",
+    "next-link",
+    "offered/",
+    "offers/",
+    "open-to-noted",
+    "out/",
+    "paired/",
+    "people/",
+    "ports/",
+    "pruned-below/",
+    "reads",
+    "receipts/",
+    "records/",
+    "relayed/",
+    "replies/",
+    "said/",
+    "sent/",
+    "served/",
+    "servings/",
+    "settled/",
+    "spoken/",
+    "statuses/",
+    "stuck/",
+    "telling/",
+    "tells/",
+    "trust-period/",
+    "trusted-since/",
+    "unrecorded/",
+    "unspoken/",
+    "unwritten/",
+    "watch/",
+    "written-at/",
+    "wrote/",
+];
+
+#[test]
+fn each_table_wakes_the_relay_that_reads_it_or_is_named_as_waking_none() {
+    let node = [1; 32];
+    let followed = [
+        vec![introduction_key()],
+        rows_of_halos(),
+        rows_of_links(),
+        rows_of_carriages(&node),
+        rows_of_link(LINK),
+    ]
+    .concat();
+    let wakes = |table: &str| followed.iter().any(|row| row.starts_with(table.as_bytes()));
+    let moving: Vec<&str> = moves::TABLES.iter().map(|table| table.name).collect();
+    let tables = crate::kept::TABLES.iter().map(|table| table.name);
+    let read = tables.filter(|table| !moving.contains(table));
+    let quiet: BTreeSet<&str> = read.filter(|table| !wakes(table)).collect();
+    assert_eq!(
+        quiet,
+        BTreeSet::from(WAKE_NO_RELAY),
+        "a relay decides from rows it follows: name the table in placed's rows_of_link, or here when a row that is followed moves with it"
+    );
+}

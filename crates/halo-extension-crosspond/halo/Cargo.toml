@@ -11,6 +11,7 @@ license.workspace = true
 crosspond-contract = { path = "../../system/crosspond/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 halo-contract = { path = "../../system/halo/contract" }
+programs-contract = { path = "../../system/programs/contract" }
 abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }

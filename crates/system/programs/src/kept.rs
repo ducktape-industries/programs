@@ -2,11 +2,11 @@
 
 use crate::rules::{
     ASKED, BRINGS, BY, CALLED, FOLDED, HOOKS, INDEXED, LANDED, NAMES, NAMESPACES, OWNERS, PREPARED,
-    PROGRAMS, RENAMED, SCHEDULE, TOLD, TOUCHING, TURN, UNLANDED, UNLANDED_SO_FAR, UPDATERS, VIEWS,
-    WAITING, WAITING_KEPT,
+    RENAMED, SCHEDULE, TOLD, TOUCHING, TURN, UNLANDED, UNLANDED_SO_FAR, UPDATERS, VIEWS, WAITING,
+    WAITING_KEPT,
 };
 use ::program::schema::Table;
-use programs_contract::tables::ROLES;
+use programs_contract::tables::{PROGRAMS, ROLES};
 
 pub(crate) const TABLES: &[Table] = &[
     PROGRAMS.table(),

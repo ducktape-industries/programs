@@ -1,6 +1,6 @@
-//! The near end: on each head, every link's relays and the coordinators they meet at kept on the
-//! lane, and for each link, one run at a time, a letter of what the other end lacks (`letters`); a
-//! link without a peer confirms or joins. The proofs and ops letters and older relays' asks carry.
+//! The near end: every link's relays and the coordinators they meet at kept on the lane, and for
+//! each link, one run at a time until it owes nothing, a letter of what the other end lacks
+//! (`letters`); a link without a peer confirms or joins. The proofs and ops those letters carry.
 use std::pin::Pin;
 
 use abi::prove::{Asked, Change, Changes, Found, Prove, Proved};
@@ -13,12 +13,11 @@ use crosspond_contract::{
     cards_key, commitment_key, halos_key, low_key, max_landing, max_packet, opened_key, people_key,
     settled_key,
 };
-use program::awaiting::all;
 use program::{Ctx, Error};
 
 use crate::owed::Counted;
 use crate::wire::{Ask, Meta, Paired, Stream, Told};
-use crate::{carried, hosted, letters};
+use crate::{follows, hosted, letters};
 
 pub(crate) struct Proof {
     pub(crate) height: u64,
@@ -26,13 +25,15 @@ pub(crate) struct Proof {
     pub(crate) found: Vec<Found>,
 }
 
-pub(crate) async fn every_link(ctx: &Ctx) -> Result<(), Error> {
-    let crosspond = hosted::crosspond(ctx)?;
-    let node = hosted::placement(ctx).await?.node;
-    let named = placed::named(ctx, &crosspond)?;
-    if named.iter().all(|relay| relay.key != node) {
-        return Ok(());
+pub(crate) async fn links(ctx: &Ctx) -> Result<(), Error> {
+    match hosted::named(ctx).await? {
+        true => hosted::alone(ctx, "network", every_link(ctx)).await,
+        false => Ok(()),
     }
+}
+
+async fn every_link(ctx: &Ctx) -> Result<(), Error> {
+    let crosspond = hosted::crosspond(ctx)?;
     let mut links = Vec::new();
     let mut after = None;
     loop {
@@ -43,51 +44,53 @@ pub(crate) async fn every_link(ctx: &Ctx) -> Result<(), Error> {
         };
         after = Some(next);
     }
-    let mut runs: Vec<Run> = vec![Box::pin(network(ctx, &crosspond, &links))];
-    for (link, relays) in &links {
-        runs.push(Box::pin(alone(ctx, *link, relays)));
+    for (link, _) in &links {
+        follows::link(ctx, *link).await?;
     }
-    all(runs).await.into_iter().collect()
+    keep(ctx, &crosspond, &links).await
+}
+
+pub(crate) async fn link(ctx: &Ctx, link: LinkId) -> Result<(), Error> {
+    let relays = relays_of(ctx, link)?;
+    let is_reached_by_us = !relays.is_empty() && hosted::named(ctx).await?;
+    match is_reached_by_us {
+        true => alone(ctx, link, &relays).await,
+        false => Ok(()),
+    }
 }
 
 pub(crate) type Run<'a> = Pin<Box<dyn Future<Output = Result<(), Error>> + 'a>>;
 
-async fn network(ctx: &Ctx, crosspond: &str, links: &[(LinkId, Vec<Relay>)]) -> Result<(), Error> {
-    let name = b"network".to_vec();
-    if hosted::lock(ctx, name.clone()).await? == Lock::Busy {
-        return Ok(());
-    }
-    let ran = [
-        carried::speak(ctx).await,
-        carried::carry(ctx).await,
-        meet(ctx, crosspond).await,
-        keep(ctx, crosspond, links).await,
-    ];
-    hosted::unlock(ctx, name).await?;
-    ran.into_iter().collect()
-}
-
 pub(crate) enum Went {
     Through,
+    Said,
     Wrote {
         counted: Counted,
         unsaid: Option<String>,
     },
     Nowhere,
+    Ended,
 }
 
 pub(crate) async fn alone(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
     let name = format!("relay/{link}").into_bytes();
+    let owes = || {
+        hosted::not_yet(format!(
+            "link {link} still owes the other end or waits on it"
+        ))
+    };
     if hosted::lock(ctx, name.clone()).await? == Lock::Busy {
-        return Ok(());
+        return Err(owes());
     }
-    let (kept, counted) = match relay(ctx, link, relays).await {
-        Ok(Went::Through) => (stuck(ctx, link, Way::Writing, None).await, None),
+    let went = relay(ctx, link, relays).await;
+    let settled = matches!(went, Ok(Went::Through | Went::Ended));
+    let (kept, counted) = match went {
+        Ok(Went::Through | Went::Said) => (stuck(ctx, link, Way::Writing, None).await, None),
         Ok(Went::Wrote { counted, unsaid }) => {
             let kept = stuck(ctx, link, Way::Writing, unsaid).await;
             (kept, Some(counted))
         }
-        Ok(Went::Nowhere) => (Ok(()), None),
+        Ok(Went::Nowhere | Went::Ended) => (Ok(()), None),
         Err(error) => {
             let kept = stuck(ctx, link, Way::Writing, Some(error.message)).await;
             (kept, None)
@@ -97,7 +100,11 @@ pub(crate) async fn alone(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(
     if let Some(counted) = counted {
         counted.recorded(ctx, link).await?;
     }
-    kept
+    kept?;
+    match settled {
+        true => Ok(()),
+        false => Err(owes()),
+    }
 }
 
 pub(crate) async fn stuck(
@@ -118,7 +125,14 @@ pub fn reason(why: Option<&str>) -> Option<&str> {
     why.map(|why| why.split_once(": ").map_or(why, |(reason, _)| reason))
 }
 
-async fn meet(ctx: &Ctx, crosspond: &str) -> Result<(), Error> {
+pub(crate) async fn meet(ctx: &Ctx) -> Result<(), Error> {
+    match hosted::named(ctx).await? {
+        true => hosted::alone(ctx, "meeting", met(ctx, &hosted::crosspond(ctx)?)).await,
+        false => Ok(()),
+    }
+}
+
+async fn met(ctx: &Ctx, crosspond: &str) -> Result<(), Error> {
     let coordinators = hosted::coordinators(ctx).await?;
     let mut speaking = Vec::new();
     for relay in placed::named(ctx, crosspond)? {
@@ -276,7 +290,7 @@ pub(crate) async fn due_acks(
 
 async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Result<Went, Error> {
     if ours.closed {
-        return Ok(Went::Nowhere);
+        return Ok(Went::Ended);
     }
     let network = placed::home(ctx, &hosted::crosspond(ctx)?)?;
     let pairing = Meta::Pairing {
@@ -294,7 +308,7 @@ async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Resu
         Err(error) => Err(error),
     };
     hosted::finish(ctx, there.id).await?;
-    settled.map(|()| Went::Through)
+    settled.map(|()| Went::Said)
 }
 
 async fn pairings(ctx: &Ctx, there: &mut Stream) -> Result<Vec<Paired>, Error> {

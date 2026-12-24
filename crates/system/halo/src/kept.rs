@@ -1,14 +1,14 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
-use crate::coordinators::COORDINATORS;
 use crate::placements::{
-    ACCEPTS, ACCEPTS_MIGRATED, CHAIN_PLACES, CLAIMED, CODES, FOLLOWING, GRANTS, LACKS,
-    NEXT_PLACEMENT, NO_ACCOUNT, NODE_OF, NODES_SEEDED, OPTIONAL, OWNED, OWNER_GRANTS, PLACED,
-    PLACED_AS, PLACERS_OF, RUNS, SLOTS, UNRUNNABLE,
+    ACCEPTS_MIGRATED, CHAIN_PLACES, CLAIMED, CODES, FOLLOWING, LACKS, NEXT_PLACEMENT, NO_ACCOUNT,
+    NODE_OF, NODES_SEEDED, OPTIONAL, OWNED, PLACED, PLACED_AS, PLACERS_OF, RUNS, SLOTS,
 };
 use crate::rules::{LANES, NEXT};
 use ::program::schema::Table;
-use halo_contract::tables::{HEARS, NODES, PLACED_FOR, TERMS};
+use halo_contract::tables::{
+    ACCEPTS, COORDINATORS, GRANTS, HEARS, NODES, OWNER_GRANTS, PLACED_FOR, TERMS, UNRUNNABLE,
+};
 
 pub(crate) const TABLES: &[Table] = &[
     NODES.table(),
