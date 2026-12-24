@@ -34,8 +34,8 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
 ## Delivery
 
 - Forge's `main` is this repository's one branch of record. Its CI (`.forge/workflows`) runs the
-  interfaces check, rustfmt, the license every crate states and clippy
-  (`lint.toml`), the harness tests and the wasm build,
+  interfaces check, rustfmt, the license every crate states, the lock files of
+  `examples` and `fuzz` and clippy (`lint.toml`), the harness tests and the wasm build,
   every program and view built and packed as the founding does but with the
   fast profile (`make WASM_PROFILE=fast wasm-founding`, `gates.toml`; release
   bytes are built once where they ship, by a deploy's `make wasm-program` and
@@ -44,7 +44,7 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   since tests found a local network (`tests.toml`). Every job that builds runs
   cargo as `target-used cargo` and ends with `target-used sweep`, so its cache
   line keeps only the units its build used. A change opened or given a new
-  head runs `lint.toml` alone, so its author sees a format or lint failure
+  head runs `lint.toml` alone, so its author sees a format, lock or lint failure
   before asking to merge; forge's merge line runs the required `lint.toml` and
   `gates.toml` jobs and `interfaces.toml#schema` once on the change's squash
   before it lands; and a push to `main` runs `tests.toml` and
