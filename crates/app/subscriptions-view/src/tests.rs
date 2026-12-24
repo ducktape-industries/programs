@@ -311,6 +311,17 @@ fn a_hand_picks_a_thing_and_a_press_on_the_picked_one_or_its_title_opens_it() {
 }
 
 #[test]
+fn the_only_card_of_an_agent_is_named_and_a_press_on_it_opens_its_thing() {
+    let net = Net::of(a_busy_network());
+    net.begins(on_the_film(9, HAL));
+    let mut cx = opened(&net);
+    assert_eq!(label(&cx, "now-card-9"), "Ship the film: thinking");
+    cx.simulate_click("now-card-9");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<LinkOpen>(), [THE_FILM]);
+}
+
+#[test]
 fn the_pick_stays_with_its_thing_and_goes_to_the_oldest_once_that_ends() {
     let net = ada_at_three_things();
     let mut cx = opened(&net);
@@ -491,6 +502,15 @@ fn how_long_ago_follows_the_chains_time_and_draws_only_where_it_reads_otherwise(
 }
 
 #[test]
+fn a_block_by_which_only_one_at_work_acted_longer_ago_draws_nothing() {
+    let mut cx = opened(&ada_at_three_things());
+    at(&mut cx, 122);
+    let renders = cx.renders();
+    at(&mut cx, 123);
+    assert_eq!(cx.renders(), renders, "her last act is in no line");
+}
+
+#[test]
 fn the_end_of_the_list_reads_on_past_a_page_the_reader_may_see_nothing_of() {
     let net = at_rest_under(Kept::default());
     let everyone = (1..=20).map(|n| did(60 + n, 200 + n, MERGED, "merged"));
@@ -576,6 +596,26 @@ fn a_phone_says_now_over_its_page_and_a_window_whose_bar_says_it_does_not() {
     cx.simulate_click("now-hand-12");
     cx.run_until_parked();
     assert_eq!(picked(&cx, ADA), "Faster lists");
+}
+
+#[test]
+fn a_finger_feels_every_row_it_passes_whoever_works() {
+    let net = ada_at_three_things();
+    let mut cx = opened(&net);
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    let ticks = |cx: &TestAppContext, key: &str| cx.interactivity(key).detent;
+    assert!(ticks(&cx, &format!("now-title-{ADA}")));
+    cx.simulate_click(&format!("now-count-{ADA}"));
+    cx.run_until_parked();
+    assert!(ticks(&cx, "now-line-10"));
+    for ended in [10, 11, 12] {
+        net.ends(ended);
+    }
+    work_moves(&mut cx);
+    assert!(ticks(&cx, "now-asleep-said"));
+    assert!(ticks(&cx, &format!("now-{CLO}")));
 }
 
 #[test]

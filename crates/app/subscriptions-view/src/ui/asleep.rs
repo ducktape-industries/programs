@@ -120,7 +120,7 @@ impl Now {
                     .line_clamp(measures.asleep_lines)
                     .child(line.did.words.clone()),
             );
-        div()
+        let said = div()
             .id("now-asleep-said")
             .min_w_0()
             .cursor_pointer()
@@ -128,6 +128,7 @@ impl Now {
             .aria_label(format!("{who}: {}", line.did.words))
             .focusable()
             .on_click(opens(&line.did.link, cx))
-            .child(said)
+            .child(said);
+        design::pressed_row(said, &look.ladder)
     }
 }

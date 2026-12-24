@@ -144,7 +144,10 @@ impl Now {
         let lines = self.lines.as_ref().map_or(&[][..], Paged::rows);
         let reads_otherwise = self.now.is_none_or(|drawn| {
             let aged = |at: u64| design::ago(drawn, at) != design::ago(time, at);
-            lines.iter().any(|line| line.did.at.is_some_and(aged))
+            let mut listed = lines
+                .iter()
+                .filter(|line| !self.at_work.works(line.did.who));
+            listed.any(|line| line.did.at.is_some_and(aged))
         });
         if reads_otherwise {
             self.now = Some(time);

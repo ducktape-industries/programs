@@ -37,7 +37,8 @@ impl SaysWork for Reader {
 
 impl View for Reader {
     const NAME: &'static str = "Reader";
-    const CAPABILITIES: &'static [Capability] = &[Capability::Program, Capability::Blob];
+    const CAPABILITIES: &'static [Capability] =
+        &[Capability::Program, Capability::Blob, Capability::Store];
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         follow_work(self, CHAIN, cx);

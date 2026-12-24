@@ -24,6 +24,10 @@ fn title(work: &Work) -> String {
     }
 }
 
+fn card_name(work: &Work, doing: &Doing) -> String {
+    format!("{}: {}", title(work), doing.act())
+}
+
 fn tool(doing: &Doing) -> &str {
     let by_kind = match (doing, doing.kind()) {
         (Doing::Thinking, _) => "brain",
@@ -202,14 +206,14 @@ impl Now {
         let picked = div()
             .id(format!("now-title-{agent}"))
             .min_w_0()
+            .role(Role::Group)
             .aria_label(now.clone())
             .child(rolled(room, was, words(now)));
         match &work.link {
-            Some(link) => picked
-                .cursor_pointer()
-                .role(Role::Button)
-                .focusable()
-                .on_click(opens(link, cx)),
+            Some(link) => {
+                let picked = picked.cursor_pointer().role(Role::Button).focusable();
+                design::pressed_row(picked.on_click(opens(link, cx)), &look.ladder)
+            }
             None => picked,
         }
     }
@@ -220,7 +224,12 @@ impl Now {
         let card = self.card(work, doing, true, look, cx);
         let card = card.flex_none().w(rem(measures.card)).h(rem(CARD_TALL));
         let card = match &work.link {
-            Some(link) => card.cursor_pointer().on_click(opens(link, cx)),
+            Some(link) => card
+                .cursor_pointer()
+                .role(Role::Button)
+                .aria_label(card_name(work, doing))
+                .focusable()
+                .on_click(opens(link, cx)),
             None => card,
         };
         let said = self.does(hands.agent, doing, look).min_w_0();
@@ -265,7 +274,7 @@ impl Now {
                 .w_full()
                 .h(rem(CARD_TALL));
             let id = format!("now-hand-{}", work.conversation);
-            strip = strip.place(id, format!("{}: {}", title(work), doing.act()), card);
+            strip = strip.place(id, card_name(work, doing), card);
         }
         let middle = measures.middle_of(hands.place, count);
         let (_, doing) = &hands.works[hands.place];
@@ -296,7 +305,9 @@ impl Now {
 
     fn laid_out(&self, hands: &Hands<'_>, look: &Look, cx: &mut Context<Self>) -> Div {
         let Look {
-            theme, measures, ..
+            theme,
+            ladder,
+            measures,
         } = look;
         let hovered = theme.surface;
         let lines = hands
@@ -311,13 +322,12 @@ impl Now {
                     .size(rem(CARD_LAID))
                     .mt(rem(-1.));
                 let turn = hands.is_moved.then_some(place);
-                let said = title(work);
                 let does = small_words(doing, look).flex_none();
                 let words = div()
                     .min_w_0()
                     .text_type(measures.laid)
                     .line_clamp(2)
-                    .child(said.clone());
+                    .child(title(work));
                 let words = match measures.is_narrow {
                     true => div().flex_col().child(words).child(does),
                     false => div().items_end().gap(space::BLOCK).child(words).child(does),
@@ -341,16 +351,20 @@ impl Now {
                     .px(space::SM)
                     .py(rem(above))
                     .hover(move |style| style.bg(hovered))
-                    .aria_label(format!("{said}: {}", doing.act()))
+                    .role(Role::Group)
+                    .aria_label(card_name(work, doing))
                     .child(card)
                     .child(words);
                 match &work.link {
-                    Some(link) => line
-                        .cursor_pointer()
-                        .motion(design::ripples(theme.accent, design::changes()))
-                        .role(Role::Button)
-                        .focusable()
-                        .on_click(opens(link, cx)),
+                    Some(link) => {
+                        let line = line
+                            .cursor_pointer()
+                            .motion(design::ripples(theme.accent, design::changes()))
+                            .role(Role::Button)
+                            .focusable()
+                            .on_click(opens(link, cx));
+                        design::pressed_row(line, ladder)
+                    }
                     None => line,
                 }
             });

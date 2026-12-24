@@ -29,7 +29,8 @@ the work itself (harness-view, and conversations-view in a frame given `story`) 
   tool says for itself (`Doing::icon`). A view keeps an
   `AtWork`, says where it is (`SaysWork`) and calls `follow_work` with its chain: only work that begins, ends,
   is asked for or is named anew, or a turn whose words move, draws it again; `work_moved` tells the view when what is
-  worked on was read again.
+  worked on was read again. Such a view declares `Program`, `Blob` and `Store`: a message is read by its program's
+  own interface, which the SDK keeps on the device (`crates/sdk/view/README.md`).
 - `Doing`: one word for each harness state: `thinking…` while the agent asks its model; the tool
   it called last in words with how many tools the turn has called (`searching code · tool 9`)
   while it runs tools, and that tool's kind, as harness's `TurnsNow` says them; `writing…`, `waiting…`, `retrying…`, `stopped`, and `received, waiting its turn` while a
