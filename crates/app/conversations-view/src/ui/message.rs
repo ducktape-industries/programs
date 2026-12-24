@@ -659,7 +659,7 @@ fn action_strip(
     let actions = div()
         .id(format!("chat-message-{id}-actions"))
         .absolute()
-        .right_2()
+        .right(design::space::SM)
         .top(gap(message, chat.full_width) - STRIP_OVERHANG)
         .bg(theme.background)
         .border_1()
@@ -684,7 +684,16 @@ fn action_strip(
         let open = acts(pane, seq, rev, Control::Thread(at), cx);
         let id = format!("chat-message-{id}-thread");
         cell(
-            action_button(id, "💬", "Open thread", theme, true, active, open).into_any_element(),
+            action_button(
+                id,
+                design::icon("message-square", design::POINTER.icon_row),
+                "Open thread",
+                theme,
+                true,
+                active,
+                open,
+            )
+            .into_any_element(),
             "thread",
             true,
         )
@@ -718,7 +727,7 @@ fn action_strip(
         .child(cell(
             action_button(
                 format!("chat-message-{id}-react"),
-                "😀",
+                design::icon("face-slightly-smiling-plus", design::POINTER.icon_row),
                 "Manage reactions",
                 theme,
                 reacts,
@@ -753,7 +762,7 @@ fn action_strip(
         .child(cell(
             action_button(
                 format!("chat-message-{id}-more"),
-                "⋯",
+                design::icon("ellipsis", design::POINTER.icon_row),
                 "More message actions",
                 theme,
                 true,
@@ -787,13 +796,17 @@ fn said(
     let blocks = match message.system.is_some() {
         true => blocks.into_iter().map(|(_, block)| block).collect(),
         false => {
-            let column = || div().flex().flex_col().gap_1();
+            let column = || div().flex().flex_col().gap(design::space::XXS);
             vec![crate::folds::body(chat, pane, message, blocks, column, cx)]
         }
     };
     let blocks: Vec<AnyElement> = match message.unconfirmed() {
         true => {
-            let said = div().flex().flex_col().gap_1().children(blocks);
+            let said = div()
+                .flex()
+                .flex_col()
+                .gap(design::space::XXS)
+                .children(blocks);
             vec![design::unconfirmed(said, theme).into_any_element()]
         }
         false => blocks,
@@ -879,7 +892,7 @@ fn proposal_controls(
 ) -> Option<AnyElement> {
     let card = chat.proposal(message)?;
     let id = format!("chat-message-{}-proposal", message.id);
-    let mut verbs = div().flex().flex_wrap().gap_1();
+    let mut verbs = div().flex().flex_wrap().gap(design::space::XXS);
     for verb in crate::ui::proposal::verbs(&card) {
         let active = cells.on(&verb.control);
         let pressed = format!("{id}-{}", verb.suffix);
@@ -1172,7 +1185,13 @@ fn replies(
     let mark = crate::ui::answering::mark(&message.id, &answering, theme)
         .map(|mark| mark.text_size(design::text::CAPTION));
     if chat.flat() {
-        return mark.map(|mark| div().flex().pt_1().child(mark).into_any_element());
+        return mark.map(|mark| {
+            div()
+                .flex()
+                .pt(design::space::XXS)
+                .child(mark)
+                .into_any_element()
+        });
     }
     let shown_from_its_thread = shown_from_its_thread(message, pane);
     let at = message.in_thread();
@@ -1190,12 +1209,22 @@ fn replies(
             active,
             open,
         );
-        let link = div().flex().items_center().gap_2().pt_1();
+        let link = div()
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .pt(design::space::XXS);
         return Some(link.child(cell(&id, true, button)).into_any_element());
     }
     let open_below = pane == Pane::Timeline && chat.threaded(pane, message.seq);
     if message.reply_count == 0 && !open_below {
-        return mark.map(|mark| div().flex().pt_1().child(mark).into_any_element());
+        return mark.map(|mark| {
+            div()
+                .flex()
+                .pt(design::space::XXS)
+                .child(mark)
+                .into_any_element()
+        });
     }
     if opens_replies(chat, message, pane) {
         let active = cells.on(&Control::Replies(at));
@@ -1218,8 +1247,8 @@ fn replies(
             div()
                 .flex()
                 .items_center()
-                .gap_2()
-                .pt_1()
+                .gap(design::space::SM)
+                .pt(design::space::XXS)
                 .child(cell(&id, true, button))
                 .children(mark)
                 .into_any_element(),
@@ -1229,8 +1258,8 @@ fn replies(
         .id(format!("chat-message-{}-reply-separator", message.id))
         .flex()
         .items_center()
-        .gap_2()
-        .pt_1()
+        .gap(design::space::SM)
+        .pt(design::space::XXS)
         .child(
             div()
                 .text_size(design::text::CAPTION)
@@ -1277,7 +1306,7 @@ fn header(
         .id(format!("chat-message-{}-header", message.id))
         .flex()
         .items_center()
-        .gap_1()
+        .gap(design::space::XXS)
         .children(face)
         .child(author);
     if let Some(origin) = crate::origins::draw(message, theme, ladder) {
@@ -1434,7 +1463,7 @@ fn reactions(
         .id(format!("chat-message-{}-reactions", message.id))
         .flex()
         .flex_wrap()
-        .gap_1();
+        .gap(design::space::XXS);
     for reaction in &message.reactions {
         let control = reacts_with(reaction);
         let active = cells.on(&control);
@@ -1506,8 +1535,8 @@ fn block_view(
                 .id(id)
                 .flex()
                 .flex_col()
-                .gap_1()
-                .pt_2()
+                .gap(design::space::XXS)
+                .pt(design::space::SM)
                 .border_t_1()
                 .border_color(theme.border)
                 .text_size(design::text::SECONDARY)
@@ -1573,7 +1602,7 @@ fn block_view(
             None => div()
                 .border_l_2()
                 .border_color(theme.border_strong)
-                .pl_2()
+                .pl(design::space::SM)
                 .cursor_text()
                 .text_color(theme.muted)
                 .child(rich_line(id, spans, names, &chat.custom, found, cx, theme))
@@ -1592,7 +1621,7 @@ fn block_view(
         Block::Notice(notice) => div()
             .id(format!("{key}-notice"))
             .flex()
-            .gap_2()
+            .gap(design::space::SM)
             .cursor_text()
             .text_size(design::text::SECONDARY)
             .text_color(theme.muted)
@@ -1621,7 +1650,7 @@ fn block_view(
                 .id(format!("{key}-item"))
                 .cursor_text()
                 .flex()
-                .gap_2()
+                .gap(design::space::SM)
                 .child(
                     div()
                         .min_w(LIST_MARKER)

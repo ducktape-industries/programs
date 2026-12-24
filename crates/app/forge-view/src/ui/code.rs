@@ -8,7 +8,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use view::Rems;
-use view::design::{space, text};
+use view::design::space;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -95,19 +95,17 @@ fn tree_column(forge: &Forge, theme: &Theme) -> Stateful<Div> {
         .flex_col()
         .min_h(px(0.))
         .child(
-            div().id(id("forge-tree-header")).p_2().child(
-                Input::new(
-                    id("forge-tree-search"),
-                    &forge.tree_search,
-                    "Filter the file tree",
+            div().id(id("forge-tree-header")).p(space::SM).child(
+                design::field_box(
+                    Input::new(
+                        id("forge-tree-search"),
+                        &forge.tree_search,
+                        "Filter the file tree",
+                    ),
+                    &design::POINTER,
+                    theme,
                 )
-                .h(design::size::ROW)
                 .w_full()
-                .px_2()
-                .border_1()
-                .border_color(theme.border_strong)
-                .bg(theme.surface)
-                .text_color(theme.foreground)
                 .placeholder(words::FILTER_FILES),
             ),
         )
@@ -172,7 +170,7 @@ fn tree_rows(forge: &Forge, rows: Vec<Row>, cx: &mut Context<Forge>, theme: &The
         .min_h(px(0.))
         .flex()
         .flex_col()
-        .pb_2()
+        .pb(space::SM)
         .role(Role::Tree)
         .aria_label("Files")
         .focusable()
@@ -206,12 +204,11 @@ fn tree_row(
     };
     let is_dir = kind == EntryKind::Directory;
     let expanded = is_dir && marks.expanded.contains(&entry.path);
-    let glyph = match kind {
-        EntryKind::Directory if expanded => "▾",
-        EntryKind::Directory => "▸",
-        EntryKind::Gitlink => "◆",
-        EntryKind::Symlink => "↪",
-        EntryKind::Executable | EntryKind::File => "",
+    let mark = match kind {
+        EntryKind::Directory => Some(design::fold_mark(expanded, GLYPH).into_any_element()),
+        EntryKind::Gitlink => Some(design::icon("package", GLYPH).into_any_element()),
+        EntryKind::Symlink => Some(design::icon("link", GLYPH).into_any_element()),
+        EntryKind::Executable | EntryKind::File => None,
     };
     let row = entry.clone();
     let selected = marks.open.as_deref() == Some(&entry.path[..]);
@@ -222,10 +219,10 @@ fn tree_row(
         .w_full()
         .flex()
         .items_center()
-        .gap_1()
+        .gap(space::XXS)
         .min_h(design::size::ROW)
         .pl(indent)
-        .pr_2()
+        .pr(space::SM)
         .role(Role::TreeItem)
         .aria_label(entry.name.clone())
         .aria_level(entry.depth + 1)
@@ -238,9 +235,8 @@ fn tree_row(
             div()
                 .w(GLYPH)
                 .flex_none()
-                .text_size(text::CAPTION)
                 .text_color(theme.muted)
-                .child(glyph),
+                .children(mark),
         )
         .child(div().flex_1().truncate().child(entry.name.clone()));
     if is_dir {
@@ -389,8 +385,8 @@ fn blob_content(
             .flex_1()
             .min_h(px(0.))
             .overflow_y_scroll()
-            .px_5()
-            .py_4()
+            .px(space::BLOCK)
+            .py(space::LG)
             .child(crate::schemas::draw(forge, oid, &record, cx, ladder, theme))
             .into_any_element();
     }
@@ -400,8 +396,8 @@ fn blob_content(
             .flex_1()
             .min_h(px(0.))
             .overflow_y_scroll()
-            .px_5()
-            .py_4()
+            .px(space::BLOCK)
+            .py(space::LG)
             .child(markdown::desktop::render_blocks(
                 "forge-blob-markdown",
                 &forge.labelled(&forge.blob_cache.doc(oid, &blob.bytes)),

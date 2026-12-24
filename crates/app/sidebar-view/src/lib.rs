@@ -160,7 +160,7 @@ struct Handed {
     trails: Option<SlotTrails>,
 }
 
-const LOADING: &str = "Loading";
+const LOADING: &str = "Reading";
 const TRY_AGAIN: &str = "Try again";
 const SETTINGS_GROUP: &str = "Settings";
 const NAMING: &str = "folder-naming";

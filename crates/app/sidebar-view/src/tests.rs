@@ -4320,7 +4320,7 @@ fn direct_messages_is_headed_for_a_seated_reader_who_has_no_direct_room() {
         cx.find("head-direct").is_some(),
         "the head shows whether or not there is a room under it"
     );
-    assert!(!cx.has_text("Loading"), "no room is an answer, not a wait");
+    assert!(!cx.has_text("Reading"), "no room is an answer, not a wait");
     tree.personal.borrow_mut().push("chat/dm-7-9".to_owned());
     tree.height.set(tree.height.get() + 1);
     node.moved();
@@ -5404,7 +5404,7 @@ fn a_folder_in_the_middle_of_workspace_reads_its_next_page_as_it_is_scrolled_to_
     assert_eq!(rooms_drawn(&cx, of), fits);
     let mark = |asked: u32| format!("more-held-Folder(1)-{asked}");
     assert!(
-        drawn_after(&cx, "Loading", "notes"),
+        drawn_after(&cx, "Reading", "notes"),
         "the folder goes on above the line after it"
     );
     assert!(!cx.has_text("Show more"), "nothing is there to press");

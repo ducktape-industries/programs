@@ -48,14 +48,6 @@ pub(crate) fn asking_lower(state: Asking) -> String {
     lower(&asking(state))
 }
 
-pub(crate) fn upper_first(words: &str) -> String {
-    let mut chars = words.chars();
-    chars
-        .next()
-        .map(|first| first.to_uppercase().chain(chars).collect())
-        .unwrap_or_default()
-}
-
 pub(crate) fn lower(words: &str) -> String {
     let mut chars = words.chars();
     chars
@@ -80,7 +72,7 @@ pub(crate) fn conversation_label(thread: &ThreadRow, called: Called) -> String {
         None => format!("Conversation {}", thread.id),
         Some(place) => {
             let place = place_label(thread.agent, &place, called);
-            format!("{} · {}", upper_first(&place), thread.id)
+            format!("{} · {}", design::capital(&place), thread.id)
         }
     }
 }
@@ -456,7 +448,7 @@ pub(crate) fn configured_words(configured: &Configured) -> String {
 
 pub(crate) fn server_tools_words(tools: &[ServerTool]) -> String {
     match tools {
-        [] => "none".to_owned(),
+        [] => "None".to_owned(),
         tools => {
             let words: Vec<&str> = tools.iter().map(|tool| tool.word()).collect();
             words.join(", ")
@@ -474,7 +466,7 @@ pub(crate) fn listen_words(listen: &[String], called: Called) -> String {
         })
         .collect();
     match rooms.is_empty() {
-        true => "none: what reaches it".to_owned(),
+        true => "None, only what is said to it".to_owned(),
         false => rooms.join(", "),
     }
 }
@@ -695,7 +687,7 @@ pub(crate) fn status(shown: &Transcript, serving: Option<usize>) -> Status {
 fn idle_words(shown: &Transcript) -> String {
     shown.thread.last_stop.map_or_else(
         || "Nothing asked yet".to_owned(),
-        |stop| upper_first(stop_words(stop)),
+        |stop| design::capital(stop_words(stop)),
     )
 }
 
@@ -861,7 +853,7 @@ pub(crate) fn waiting_words(shown: &Transcript) -> Option<(String, bool)> {
 pub(crate) fn compacts_words(threshold: Option<u64>) -> String {
     match threshold {
         Some(tokens) => format!("{} tokens", design::grouped(tokens)),
-        None => "when the window fills".to_owned(),
+        None => "When the window fills".to_owned(),
     }
 }
 

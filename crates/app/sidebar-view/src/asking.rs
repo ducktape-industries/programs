@@ -73,7 +73,7 @@ fn choice(
 ) -> Stateful<Div> {
     let theme = *theme;
     let (height, inset) = match ladder.touch {
-        true => (ladder.sheet_row, design::SHEET_INSET),
+        true => (ladder.sheet_row, space::BLOCK),
         false => (ladder.control, space::LG),
     };
     let row = div()
@@ -283,14 +283,14 @@ impl Sidebar {
         }
         let line = design::field(self.line(ask, tongue, cx), ladder, theme);
         let line = div()
-            .px(design::SHEET_INSET)
+            .px(space::BLOCK)
             .pt(space::XXS)
             .pb(space::SM)
             .child(line);
         let said = self.said(ask, tongue, ladder, theme, cx);
         let edge = said.is_some().then(|| {
             div()
-                .mx(design::SHEET_INSET)
+                .mx(space::BLOCK)
                 .border_t_1()
                 .border_color(theme.border)
         });
@@ -312,9 +312,9 @@ impl Sidebar {
         let go = div()
             .flex()
             .flex_col()
-            .px(design::SHEET_INSET)
+            .px(space::BLOCK)
             .pt(space::SM)
-            .pb(design::SHEET_INSET)
+            .pb(space::BLOCK)
             .child(self.go(ladder, theme, cx));
         let body = body
             .child(line)

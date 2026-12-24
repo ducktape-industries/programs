@@ -3,7 +3,7 @@
 //! policy and set a default. It reads the state and writes only through `policies.rs`.
 use ownership_contract::{Party, Policy, PolicyId, Scope};
 use policy_view::{Holdings, KINDS, PROGRAMS};
-use view::design::{Kind as ButtonKind, Ladder, SHEET_INSET};
+use view::design::{Kind as ButtonKind, Ladder};
 use view::prelude::*;
 use view::{Div, ElementId, Stateful, Svg};
 
@@ -398,7 +398,7 @@ fn edit(
                 .flex()
                 .flex_col()
                 .gap(design::space::LG)
-                .p(SHEET_INSET)
+                .p(design::space::BLOCK)
                 .child(
                     design::field(name, ladder, theme)
                         .label(NAME)
@@ -560,7 +560,7 @@ fn remove(
                 .flex()
                 .flex_col()
                 .gap(design::space::LG)
-                .p(SHEET_INSET)
+                .p(design::space::BLOCK)
                 .child(items(open, ladder, theme))
                 .child(note(KEPT, theme.muted, ladder))
                 .children(refused(&open.form, ladder, theme))
@@ -622,7 +622,7 @@ fn switch(
                 .flex()
                 .flex_col()
                 .gap(design::space::SM)
-                .px(SHEET_INSET)
+                .px(design::space::BLOCK)
                 .py(design::space::LG)
                 .child(items(open, ladder, theme))
                 .child(note(
@@ -726,7 +726,7 @@ fn refused(form: &Form, ladder: &Ladder, theme: &Theme) -> Option<Div> {
     let said = problem_text(form, "")?;
     Some(
         div()
-            .px(SHEET_INSET)
+            .px(design::space::BLOCK)
             .pb(design::space::SM)
             .child(note(said, theme.danger, ladder)),
     )

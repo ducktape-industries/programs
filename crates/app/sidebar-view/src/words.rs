@@ -54,7 +54,7 @@ impl Tongue {
 
     pub(crate) fn reading(self) -> &'static str {
         match self {
-            Tongue::English => "Loading",
+            Tongue::English => "Reading",
             Tongue::Korean => "불러오는 중",
         }
     }

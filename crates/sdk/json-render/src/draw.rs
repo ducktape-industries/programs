@@ -621,7 +621,7 @@ impl Draw<'_> {
             "Tabs" => self.tabs(id, element, props, scope, children),
             "Accordion" => self.accordion(id, props, scope),
             "Collapsible" => self.collapsible(id, props, scope, children),
-            "Dialog" | "Drawer" => self.dialog(id, element, props, scope, children),
+            "Dialog" | "Drawer" => self.dialog(id, props, scope, children),
             "Carousel" => self.carousel(id, props),
             "Table" => self.table(id, props, scope),
             "Heading" => self.heading(id, props),
@@ -703,7 +703,6 @@ impl Draw<'_> {
             .flex_col()
             .gap(space::SM)
             .p(space::MD)
-            .rounded_lg()
             .border_1()
             .border_color(self.theme.border)
             .bg(self.theme.surface)
@@ -948,7 +947,6 @@ impl Draw<'_> {
                 click,
             )
             .px(space::SM)
-            .rounded_md()
             .border_1()
             .border_color(self.theme.border);
         div()
@@ -974,7 +972,6 @@ impl Draw<'_> {
     fn dialog(
         &self,
         id: &str,
-        element: &Element,
         props: &Map<String, Value>,
         scope: &Scope,
         children: Vec<AnyElement>,
@@ -997,7 +994,6 @@ impl Draw<'_> {
             &self.theme,
             close,
         );
-        let drawer = element.kind == "Drawer";
         let head = div()
             .flex()
             .items_start()
@@ -1016,7 +1012,6 @@ impl Draw<'_> {
             .border_color(self.theme.border_strong)
             .role(Role::Dialog)
             .aria_label(text(props, "title").unwrap_or_default())
-            .when(drawer, |panel| panel.rounded_b_none())
             .child(head)
             .children(children)
             .into_any_element()
@@ -1106,7 +1101,6 @@ impl Draw<'_> {
             .min_w(px(0.))
             .grid()
             .grid_cols_max_content(width.max(1) as u16)
-            .rounded_md()
             .border_1()
             .border_color(self.theme.border)
             .children(cells.collect::<Vec<_>>());
@@ -1150,7 +1144,6 @@ impl Draw<'_> {
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_type(self.ladder.code)
                 .px(space::XXS)
-                .rounded_sm()
                 .bg(self.theme.code)
                 .text_color(self.theme.foreground),
             _ => line
@@ -1178,7 +1171,6 @@ impl Draw<'_> {
             .items_center()
             .justify_center()
             .gap(space::XS)
-            .rounded_md()
             .bg(self.theme.surface_raised)
             .role(Role::Image)
             .aria_label(alt.clone())
@@ -1213,7 +1205,6 @@ impl Draw<'_> {
             foreground,
             background,
         )
-        .rounded_md()
         .when(outlined, |badge| {
             badge.border_1().border_color(theme.border)
         })
@@ -1238,7 +1229,6 @@ impl Draw<'_> {
             .flex()
             .gap(space::SM)
             .p(space::SM)
-            .rounded_md()
             .border_1()
             .border_color(ink)
             .bg(soft)
@@ -1315,7 +1305,7 @@ impl Draw<'_> {
         };
         match flag(props, "rounded").unwrap_or(false) {
             true => block.rounded_full(),
-            false => block.rounded_md(),
+            false => block,
         }
         .into_any_element()
     }
@@ -1345,7 +1335,6 @@ impl Draw<'_> {
         div()
             .px(space::SM)
             .py(space::XS)
-            .rounded_md()
             .border_1()
             .border_color(self.theme.border)
             .bg(self.theme.surface_raised)
@@ -1561,7 +1550,6 @@ impl Draw<'_> {
             .flex()
             .flex_col()
             .p(space::XXS)
-            .rounded_md()
             .border_1()
             .border_color(self.theme.border)
             .bg(self.theme.surface_raised)
@@ -1696,22 +1684,7 @@ impl Draw<'_> {
             )];
             effects.extend(touches.iter().cloned());
             let click = self.click(effects, Self::on(element, "change"), scope);
-            let dot = div()
-                .size(rems(1.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .border_1()
-                .border_color(if picked {
-                    self.theme.primary
-                } else {
-                    self.theme.border_strong
-                })
-                .when(picked, |dot| {
-                    dot.child(div().size(rems(0.5)).rounded_full().bg(self.theme.primary))
-                });
+            let dot = design::radio(picked, &self.theme);
             design::focus_shown(
                 div()
                     .id(format!("{id}-option-{at}"))
@@ -1834,7 +1807,7 @@ impl Draw<'_> {
     ) -> AnyElement {
         let kind = match text(props, "variant").as_deref() {
             Some("secondary") => Kind::Outline,
-            Some("danger") => Kind::Plain,
+            Some("danger") => Kind::Danger,
             _ => Kind::Primary,
         };
         let press = Self::on(element, "press");
@@ -1896,8 +1869,7 @@ impl Draw<'_> {
             &self.ladder,
             foreground,
             background,
-        )
-        .rounded_md();
+        );
         let badge = match settled {
             Settled::Sending => design::spinner_after(badge, words, &theme),
             Settled::Approved | Settled::Cancelled | Settled::InDoubt => badge,
@@ -2219,16 +2191,20 @@ impl Draw<'_> {
         );
         let change = text(props, "change").map(|change| {
             let (ink, arrow) = match text(props, "changeType").as_deref() {
-                Some("positive") => (self.theme.success, "↑"),
-                Some("negative") => (self.theme.danger, "↓"),
-                _ => (self.theme.muted, ""),
+                Some("positive") => (self.theme.success, Some("arrow-up")),
+                Some("negative") => (self.theme.danger, Some("arrow-down")),
+                _ => (self.theme.muted, None),
             };
             div()
                 .id(format!("{id}-change"))
                 .text_type(self.ladder.secondary)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(ink)
-                .child(format!("{arrow}{change}"))
+                .flex()
+                .items_center()
+                .gap(space::HAIR)
+                .children(arrow.map(|arrow| design::icon(arrow, design::text::SECONDARY)))
+                .child(change)
         });
         div()
             .id(id.to_owned())
@@ -2400,7 +2376,6 @@ impl Draw<'_> {
                 .id(format!("{id}-detail"))
                 .w_full()
                 .p(space::SM)
-                .rounded_md()
                 .bg(self.theme.code)
                 .overflow_x_scroll()
                 .font_family(design::fonts::FAMILY_MONO)

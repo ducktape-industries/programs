@@ -64,7 +64,7 @@ fn a_silent_row_is_not_taken_for_a_button_by_its_line_standing_mid_height() {
 #[test]
 fn a_forms_button_as_wide_as_what_scrolls_is_no_row_of_it() {
     let theme = Theme::light();
-    for kind in [Kind::Plain, Kind::Primary, Kind::Quiet, Kind::Danger] {
+    for kind in [Kind::Outline, Kind::Primary, Kind::Quiet, Kind::Danger] {
         let keep = || button("keep", "Keep it", &TOUCH, &theme, |_, _, _| {}).kind(kind);
         passed(|| keep().into_any_element());
         passed(|| keep().small().into_any_element());

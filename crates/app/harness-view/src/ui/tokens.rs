@@ -166,7 +166,7 @@ fn used(
         ));
     }
     block.child(chart).child(legend).child(design::row_caption(
-        "Reported model tokens (input, output, cache read and written), summed per hour.",
+        "Tokens in, out and cached, by the hour",
         ladder,
         theme,
     ))
@@ -195,7 +195,6 @@ fn entry(
             div()
                 .flex_none()
                 .size(design::rem(10.))
-                .rounded_sm()
                 .bg(design::shade(theme, layer)),
         )
         .child(div().flex_1().min_w_0().truncate().child(label.to_owned()))

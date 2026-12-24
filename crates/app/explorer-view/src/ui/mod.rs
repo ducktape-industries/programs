@@ -71,8 +71,8 @@ pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
             div()
                 .id("explorer-note")
                 .motion(design::appears())
-                .px_5()
-                .py_2()
+                .px(design::space::BLOCK)
+                .py(design::space::SM)
                 .border_b_1()
                 .border_color(theme.border)
                 .bg(theme.surface)
@@ -149,7 +149,7 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
                     items.click(index),
                 )
                 .h_full()
-                .mx_1(),
+                .mx(design::space::XXS),
                 Role::Tab,
                 active,
             )
@@ -161,7 +161,7 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
         .flex_wrap()
         .items_center()
         .justify_between()
-        .px_3()
+        .px(design::space::MD)
         .border_b_1()
         .border_color(theme.border)
         .child(bar.build().h(BAR_H).flex().items_center().children(tabs))
@@ -175,19 +175,17 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
                 .flex()
                 .items_center()
                 .child(
-                    Input::new("explorer-search", &view.search, words::SEARCH)
-                        .w_full()
-                        .h(design::size::CONTROL)
-                        .px_2()
-                        .border_1()
-                        .border_color(theme.border)
-                        .bg(theme.background)
-                        .text_size(design::text::SECONDARY)
-                        .placeholder(words::SEARCH_HINT)
-                        .claims(arrows(view))
-                        .on_key(walk)
-                        .on_submit(submit)
-                        .on_change(changed),
+                    design::field_box(
+                        Input::new("explorer-search", &view.search, words::SEARCH),
+                        &design::POINTER,
+                        theme,
+                    )
+                    .w_full()
+                    .placeholder(words::SEARCH_HINT)
+                    .claims(arrows(view))
+                    .on_key(walk)
+                    .on_submit(submit)
+                    .on_change(changed),
                 )
                 .children(suggested(view, cx, theme)),
         )
@@ -226,22 +224,22 @@ fn page(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
 fn quiet(id: &'static str, text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
     design::quiet(text, theme)
         .id(id)
-        .px_5()
-        .py_4()
+        .px(design::space::BLOCK)
+        .py(design::space::LG)
         .into_any_element()
 }
 
 fn waiting(id: &'static str, text: &'static str, theme: &Theme) -> AnyElement {
     design::waiting(id, text, theme)
-        .px_5()
-        .py_4()
+        .px(design::space::BLOCK)
+        .py(design::space::LG)
         .into_any_element()
 }
 
 fn failed(sentence: &str, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let retry = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.read_all(cx));
     design::refused("explorer", sentence.to_owned(), ladder, theme, retry)
-        .m_5()
+        .m(design::space::BLOCK)
         .into_any_element()
 }
 
@@ -250,14 +248,17 @@ fn heading(id: &str, title: &str, right: Option<AnyElement>, theme: &Theme) -> S
         .id(SharedString::from(id.to_string()))
         .child(design::section_bar(
             design::heading(format!("{id}-title"), title.to_owned(), 2, theme),
-            div().flex().items_center().gap_3().children(right),
+            div()
+                .flex()
+                .items_center()
+                .gap(design::space::MD)
+                .children(right),
         ))
 }
 
 fn caption(text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
-    mono(text)
+    design::quiet(text, theme)
         .text_size(design::text::CAPTION)
-        .text_color(theme.muted)
         .into_any_element()
 }
 
@@ -283,10 +284,10 @@ fn row(id: ElementId, label: String, theme: &Theme) -> Stateful<Div> {
         .id(id)
         .flex()
         .items_center()
-        .gap_4()
+        .gap(design::space::LG)
         .w_full()
         .h(ROW_H)
-        .px_5()
+        .px(design::space::BLOCK)
         .border_b_1()
         .border_color(theme.border)
         .hover(|s| s.bg(theme.hover))
@@ -458,7 +459,7 @@ fn signer(view: &Explorer, key: &[u8], theme: &Theme) -> impl IntoElement {
     div()
         .flex()
         .items_center()
-        .gap_2()
+        .gap(design::space::SM)
         .w(SIGNER_W)
         .flex_shrink_0()
         .child(design::face(view.signer(key), design::size::AVATAR, theme))
@@ -466,14 +467,14 @@ fn signer(view: &Explorer, key: &[u8], theme: &Theme) -> impl IntoElement {
         .children(number.map(|number| {
             mono(format!("#{number}"))
                 .text_size(design::text::CAPTION)
-                .text_color(theme.faint)
+                .text_color(theme.muted)
         }))
 }
 
 fn block_row(block: &BlockRow, now: u64, theme: &Theme) -> Stateful<Div> {
     let id = SharedString::from(format!("explorer-block-{}", block.height)).into();
     row(id, format!("Block {}", block.height), theme)
-        .when(block.txs == 0, |row| row.text_color(theme.faint))
+        .when(block.txs == 0, |row| row.text_color(theme.muted))
         .child(
             mono(grouped(block.height))
                 .w(HEIGHT_W)
@@ -492,7 +493,7 @@ fn block_row(block: &BlockRow, now: u64, theme: &Theme) -> Stateful<Div> {
                 .w(AGE_W)
                 .flex()
                 .justify_end()
-                .text_color(theme.faint),
+                .text_color(theme.muted),
         )
 }
 
@@ -513,7 +514,7 @@ fn line_row(line: &Line, now: u64, theme: &Theme) -> Stateful<Div> {
                 text.clone(),
                 theme,
             )
-            .text_color(theme.faint)
+            .text_color(theme.muted)
             .child(mono(text))
         }
     }
@@ -630,13 +631,13 @@ fn reading_row(index: usize, theme: &Theme) -> Stateful<Div> {
         .items_center()
         .w_full()
         .h(ROW_H)
-        .px_5()
+        .px(design::space::BLOCK)
         .border_b_1()
         .border_color(theme.border)
-        .text_color(theme.faint)
+        .text_color(theme.muted)
         .aria_label(words::READING_TX.to_owned())
         .aria_selected(false)
-        .gap_2()
+        .gap(design::space::SM)
         .child(words::READING_TX)
         .child(design::spinner("spinner", words::READING_TX, theme))
 }
@@ -681,9 +682,9 @@ fn newer(cx: Cx, theme: &Theme) -> impl IntoElement {
         .id("explorer-newer")
         .flex()
         .items_center()
-        .gap_3()
-        .px_5()
-        .py_2()
+        .gap(design::space::MD)
+        .px(design::space::BLOCK)
+        .py(design::space::SM)
         .border_b_1()
         .border_color(theme.border)
         .bg(theme.surface)
@@ -740,7 +741,7 @@ fn frame_row(view: &Explorer, frame: &activity_contract::Frame, theme: &Theme) -
                 .w(AGE_W)
                 .flex()
                 .justify_end()
-                .text_color(theme.faint),
+                .text_color(theme.muted),
         )
 }
 
@@ -766,22 +767,16 @@ fn titled(kind: &str, title: String, theme: &Theme) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
-        .gap_1()
-        .px_5()
-        .py_4()
+        .gap(design::space::XXS)
+        .px(design::space::BLOCK)
+        .py(design::space::LG)
         .child(
-            mono(kind.to_string())
+            div()
+                .child(kind.to_string())
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted),
         )
-        .child(
-            div()
-                .id("explorer-title")
-                .text_size(design::text::TITLE)
-                .role(Role::Heading)
-                .aria_level(1)
-                .child(title),
-        )
+        .child(design::heading("explorer-title", title, 1, theme))
 }
 
 fn press(
@@ -795,7 +790,7 @@ fn press(
     div()
         .id(id.into())
         .flex_shrink_0()
-        .px_2()
+        .px(design::space::SM)
         .h(design::size::CONTROL)
         .flex()
         .items_center()

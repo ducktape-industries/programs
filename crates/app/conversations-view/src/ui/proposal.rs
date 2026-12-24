@@ -134,7 +134,6 @@ pub(crate) fn card(
         .flex()
         .flex_col()
         .gap(space::XS)
-        .rounded_md()
         .border_1()
         .border_color(theme.warning)
         .bg(theme.warning_soft)

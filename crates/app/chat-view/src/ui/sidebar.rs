@@ -35,8 +35,8 @@ pub fn render(
                 .id("chat-sidebar-search-row")
                 .flex()
                 .items_center()
-                .gap_1()
-                .p_2()
+                .gap(design::space::XXS)
+                .p(design::space::SM)
                 .child(search(chat, cx, theme, ladder))
                 .child(crate::settings::gear(
                     "chat-sidebar-settings",
@@ -57,17 +57,16 @@ fn search(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -
         cx.notify();
         chat.search_submit(cx)
     });
-    let input = Input::new(
-        "chat-sidebar-search",
-        &chat.search.draft,
-        words::SEARCH_MESSAGES,
+    let input = design::field_box(
+        Input::new(
+            "chat-sidebar-search",
+            &chat.search.draft,
+            words::SEARCH_MESSAGES,
+        ),
+        &design::POINTER,
+        theme,
     )
-    .h(design::size::CONTROL)
     .flex_1()
-    .px_2()
-    .py_1()
-    .bg(theme.sidebar_raised)
-    .text_color(theme.sidebar_foreground)
     .placeholder("Search messages…")
     .on_submit(submit);
     let searching = !chat.search.query.is_empty() || !chat.search.draft.is_blank();
@@ -78,7 +77,7 @@ fn search(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -
     div()
         .flex()
         .items_center()
-        .gap_1()
+        .gap(design::space::XXS)
         .flex_1()
         .child(input)
         .when(searching, |el| {
@@ -105,15 +104,15 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
         .overflow_y_scroll()
         .flex()
         .flex_col()
-        .gap_1()
-        .p_2()
+        .gap(design::space::XXS)
+        .p(design::space::SM)
         .child(inbox_row(chat, cx, theme, ladder))
         .child(section_header(
             "chat-sidebar-channels-header",
             words::CHANNELS,
             div()
                 .flex()
-                .gap_1()
+                .gap(design::space::XXS)
                 .child(browse_channels(cx, theme))
                 .child(new_channel(chat, cx, theme)),
             theme,
@@ -313,7 +312,12 @@ fn rooms_list(
             chat.press_spot(&picked[press.index], cx)
         }));
     let items = rooms.items();
-    let mut box_ = rooms.build().on_key_down(keys).flex().flex_col().gap_1();
+    let mut box_ = rooms
+        .build()
+        .on_key_down(keys)
+        .flex()
+        .flex_col()
+        .gap(design::space::XXS);
     let gaps = design::sidebar_gaps(plain.iter().map(|line| match line {
         Line::Room { depth, .. } => (*depth, false),
         Line::Folder(_) => (0, true),
@@ -484,7 +488,7 @@ fn section_title(id: impl Into<ElementId>, label: &str, theme: &Theme) -> Statef
         .motion(design::slides())
         .flex()
         .items_center()
-        .gap_1()
+        .gap(design::space::XXS)
         .px(design::space::SM)
         .pt(design::space::SM)
         .pb(design::space::XXS)
@@ -497,8 +501,8 @@ fn section_title(id: impl Into<ElementId>, label: &str, theme: &Theme) -> Statef
 fn quiet(id: impl Into<ElementId>, text: impl Into<String>, theme: &Theme) -> impl IntoElement {
     div()
         .id(id)
-        .px_1()
-        .py_1()
+        .px(design::space::XXS)
+        .py(design::space::XXS)
         .text_size(design::text::CAPTION)
         .text_color(theme.sidebar_muted)
         .child(text.into())

@@ -23,7 +23,7 @@ use crate::usage::Tab;
 use crate::words::{
     PROBLEM_CAPTION, about, agent_sentence, answers, compacts_words, context_short, file_link,
     full, may_change, model_more, no_sessions, prompt, prompt_words, reach, read_at, removes,
-    renames, revokes, thinking_words, threshold_source, tools_words, upper_first, window_words,
+    renames, revokes, thinking_words, threshold_source, tools_words, window_words,
 };
 use crate::words::{configured_words, listen_words, runs_here, server_tools_words, serving_of};
 use crate::{AGENT_MENU, AgentMenu, Agents, Arm, Screen, State, agent_state, standing_toggle};
@@ -204,7 +204,7 @@ fn who(
     let called = view.called();
     let name = called.name(agent);
     let state = card.map_or(State::Idle, agent_state);
-    let sentence = card.map(|card| upper_first(&agent_sentence(card, called, &view.waits)));
+    let sentence = card.map(|card| design::capital(&agent_sentence(card, called, &view.waits)));
     div()
         .flex()
         .flex_wrap()
@@ -360,9 +360,9 @@ fn setup_fold(
         .child(fact("Tools", tools_words(detail, &name), &theme).w(FACT))
         .child(fact("Answers", answers(&detail.ownership, called), &theme).w(FACT));
     let file = match file_link(&view.chain, &setup.path) {
-        Some(link) => {
-            design::link("agent-file", setup.path.clone(), link, ladder, &theme).into_any_element()
-        }
+        Some(link) => design::link("agent-file", setup.path.clone(), link, ladder, &theme)
+            .font_family(design::fonts::FAMILY_MONO)
+            .into_any_element(),
         None => div().child(setup.path.clone()).into_any_element(),
     };
     let writers = detail

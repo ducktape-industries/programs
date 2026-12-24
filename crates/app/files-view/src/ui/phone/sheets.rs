@@ -83,7 +83,7 @@ pub(super) fn form(form: &Form, cx: Cx, k: &Kit) -> AnyElement {
         .flex()
         .flex_col()
         .gap(space::LG)
-        .p(design::SHEET_INSET)
+        .p(space::BLOCK)
         .children(removes)
         .children(naming(form, cx, k))
         .children(text(form, k))

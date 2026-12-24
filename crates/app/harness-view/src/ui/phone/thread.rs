@@ -10,9 +10,8 @@ use crate::read::Transcript;
 use crate::ui::{closed_badge, meter, state_badge, thread_to_come, timeline};
 use crate::waits::armed_words;
 use crate::words::{
-    all_tokens, closes, context_words, conversation_label, first_line, frame_meta, full,
-    held_author, held_rest, mentions, no_node_words, quoted, snapshot_words, status, usage_words,
-    waiting_words,
+    all_tokens, closes, context_words, conversation_label, first_line, full, held_author,
+    held_rest, mentions, no_node_words, quoted, snapshot_words, status, usage_words, waiting_words,
 };
 use crate::{Agents, Arm, Screen, Sheet, links};
 
@@ -129,15 +128,18 @@ fn summary(
         .flex_col()
         .children(topic)
         .child(strip(shown, serving, theme, ladder))
-        .child(crate::ui::fold(
-            "thread-details".into(),
-            details,
-            div().child("Status details"),
-            None,
-            cx,
-            theme,
-            ladder,
-        ))
+        .child(
+            crate::ui::fold(
+                "thread-details".into(),
+                details,
+                div().child("Status details"),
+                None,
+                cx,
+                theme,
+                ladder,
+            )
+            .px(space::BLOCK),
+        )
         .children(
             waiting_words(shown)
                 .filter(|(_, lost)| details || *lost)
@@ -476,7 +478,7 @@ fn facts_sheet(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let frame = shown.frame(seq)?;
-    let (title, facts) = facts(frame);
+    let facts = facts(frame);
     let dismiss = cx.listener(|view: &mut Agents, _: &(), _, cx| view.show_sheet(None, cx));
     let rows = facts
         .into_iter()
@@ -501,7 +503,7 @@ fn facts_sheet(
                     .pb(space::BLOCK)
                     .child(design::sheet_title(
                         "frame-sheet-head",
-                        title,
+                        format!("Entry {}", design::grouped(seq)),
                         ladder,
                         theme,
                     ))
@@ -511,9 +513,9 @@ fn facts_sheet(
     )
 }
 
-fn facts(frame: &harness_contract::Frame) -> (String, Vec<(String, String)>) {
+fn facts(frame: &harness_contract::Frame) -> Vec<(String, String)> {
     let mut facts = vec![
-        ("Frame".to_owned(), format!("#{}", frame.seq)),
+        ("Entry".to_owned(), format!("#{}", frame.seq)),
         ("Block".to_owned(), design::grouped(frame.height)),
         (
             "Time".to_owned(),
@@ -522,7 +524,15 @@ fn facts(frame: &harness_contract::Frame) -> (String, Vec<(String, String)>) {
     ];
     if let Body::Turn { config, usage, .. } = &frame.body {
         facts.push(("Configuration".to_owned(), snapshot_words(config)));
-        facts.push(("Tokens".to_owned(), usage_words(usage)));
+        facts.extend(
+            [
+                ("Input tokens", usage.input),
+                ("Output tokens", usage.output),
+                ("Cache read tokens", usage.cache_read),
+                ("Cache write tokens", usage.cache_write),
+            ]
+            .map(|(label, tokens)| (label.to_owned(), design::grouped(tokens))),
+        );
     }
     if let Body::Result { call, .. }
     | Body::Read { call, .. }
@@ -532,5 +542,5 @@ fn facts(frame: &harness_contract::Frame) -> (String, Vec<(String, String)>) {
     {
         facts.push(("Call".to_owned(), call.clone()));
     }
-    (frame_meta(frame), facts)
+    facts
 }

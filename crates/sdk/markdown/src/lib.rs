@@ -20,13 +20,32 @@ pub use parse::parse;
 pub enum Block {
     Heading(usize, Text),
     Paragraph(Text),
-    // marker (`•`, `3.`, `☐`, `☑` or a footnote's `[1]`), then its body
-    Item(String, Vec<Block>),
+    Item(Marker, Vec<Block>),
     Code(String, String),
     Quote(Vec<Block>),
     Rule,
     // the header row first
     Table(Vec<Vec<Text>>),
+}
+
+// What stands before a list item: `•`, `3.` or a footnote's `[1]`, or a task's
+// box, which is drawn as the kit's tick, never typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Marker {
+    Sign(String),
+    Task { done: bool },
+}
+
+impl Marker {
+    fn drawn(&self, theme: &Theme) -> AnyElement {
+        match self {
+            Marker::Sign(sign) => sign.clone().into_any_element(),
+            Marker::Task { done } => view::design::tick(*done, theme)
+                .role(Role::Image)
+                .aria_label(if *done { "Done" } else { "Not done" })
+                .into_any_element(),
+        }
+    }
 }
 
 // One run of prose and its marked ranges.

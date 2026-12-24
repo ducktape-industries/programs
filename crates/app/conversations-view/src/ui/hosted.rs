@@ -118,7 +118,6 @@ pub(crate) fn piece(
             .into_any_element(),
         Piece::State { text, tone } => div()
             .px(design::space::XS)
-            .rounded_sm()
             .border_1()
             .border_color(ink(*tone, theme))
             .text_color(ink(*tone, theme))
@@ -133,7 +132,6 @@ pub(crate) fn piece(
                 div()
                     .id(format!("{id}-mark-{index}"))
                     .size(px(8.))
-                    .rounded_sm()
                     .bg(ink(*tone, theme))
                     .role(Role::Image)
                     .aria_label(named.clone())
@@ -141,7 +139,7 @@ pub(crate) fn piece(
             div()
                 .flex()
                 .items_center()
-                .gap(px(2.))
+                .gap(design::space::HAIR)
                 .children(marks)
                 .into_any_element()
         }
@@ -208,7 +206,7 @@ fn line(
         .child(div().child(format!("· {}", design::date(row.time))));
     let mut drawn = div()
         .id(id.clone())
-        .px_4()
+        .px(design::space::LG)
         .py(design::space::XS)
         .flex()
         .flex_col()

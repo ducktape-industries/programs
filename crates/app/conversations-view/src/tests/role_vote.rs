@@ -107,7 +107,7 @@ fn approved(
 
 #[test]
 fn an_approved_op_in_doubt_is_told_as_the_last_block_leaves_it() {
-    for (carried, outcome) in [(true, "applied"), (false, "no block took it")] {
+    for (carried, outcome) in [(true, "applied"), (false, "didn’t take it in time")] {
         let (mut cx, chat, _) = opened();
         let heads = cx.host().stream::<ChainHeads>();
         let _changes = cx.host().stream::<NamedChanges>();

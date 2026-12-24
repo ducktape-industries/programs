@@ -138,16 +138,13 @@ fn list_pane(
                 .px(space::BLOCK)
                 .pb(space::MD)
                 .child(
-                    Input::new("members-filter", &view.filter, words::FILTER_LABEL)
-                        .h(size::CONTROL)
-                        .w_full()
-                        .px_2()
-                        .py_1()
-                        .border_1()
-                        .border_color(theme.border_strong)
-                        .bg(theme.surface)
-                        .text_color(theme.foreground)
-                        .placeholder(words::FILTER_HINT),
+                    design::field_box(
+                        Input::new("members-filter", &view.filter, words::FILTER_LABEL),
+                        ladder,
+                        theme,
+                    )
+                    .w_full()
+                    .placeholder(words::FILTER_HINT),
                 )
                 .child(chips(view, cx, ladder, theme)),
         )
@@ -340,14 +337,14 @@ fn member_row(
                 .child(
                     div()
                         .truncate()
-                        .when(dim, |name| name.text_color(theme.faint))
+                        .when(dim, |name| name.text_color(theme.muted))
                         .child(row.name.clone()),
                 )
                 .when(me, |line| {
                     line.child(
                         div()
                             .text_size(text::CAPTION)
-                            .text_color(theme.faint)
+                            .text_color(theme.muted)
                             .child(words::YOU),
                     )
                 }),
@@ -404,11 +401,12 @@ fn detail(
         .child(devices(row, ladder, theme));
     detail = detail.children(manages(view, member, cx, theme, ladder));
     let (count, policies) = crate::owned::policy_rows(view, &read.policies, cx, ladder, theme);
+    let policies = div().flex().flex_col().mx(-space::BLOCK).children(policies);
     detail = detail.child(section(
         "members-policies",
         words::POLICIES,
         count,
-        policies,
+        vec![policies.into_any_element()],
         ladder,
         theme,
     ));
@@ -647,7 +645,7 @@ fn devices(row: &Row, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
                     div()
                         .ml_auto()
                         .text_type(ladder.caption)
-                        .text_color(theme.faint)
+                        .text_color(theme.muted)
                         .child(words::added(device.added_at)),
                 )
                 .into_any_element()
@@ -805,7 +803,7 @@ fn activity(recent: &Loadable<Recent>, theme: &Theme, ladder: &Ladder) -> impl I
                         .flex()
                         .justify_end()
                         .text_size(text::CAPTION)
-                        .text_color(theme.faint)
+                        .text_color(theme.muted)
                         .child(design::ago(recent.now, signed.time)),
                 )
                 .into_any_element()

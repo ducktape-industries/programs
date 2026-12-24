@@ -154,9 +154,9 @@ pub(crate) fn account(number: u64) -> String {
 }
 
 pub(crate) const THREAD: &str = "Thread";
-pub(crate) const LOADING_MESSAGES: &str = "Loading messages…";
-pub(crate) const LOADING_THREAD: &str = "Loading the thread…";
-pub(crate) const LOADING_OLDER: &str = "Loading older messages";
+pub(crate) const LOADING_MESSAGES: &str = "Reading messages";
+pub(crate) const LOADING_THREAD: &str = "Reading the thread";
+pub(crate) const LOADING_OLDER: &str = "Reading older messages";
 pub(crate) const SHOW_OLDER: &str = "Show older messages";
 pub(crate) const SHOW_OLDER_REPLIES: &str = "Show older replies";
 pub(crate) const NO_REPLIES: &str = "No replies yet";
@@ -426,7 +426,7 @@ pub(crate) const ENCRYPTION: &str = "Encryption details";
 pub(crate) const DOES_NOT_OPEN: &str = "🔒 This message doesn't open on this device";
 pub(crate) const YOU_WROTE: &str = "You wrote";
 pub(crate) const NETWORK_HOLDS: &str = "What the network holds";
-pub(crate) const NETWORK_HOLDS_NONE: &str = "The network holds no bytes of this message.";
+pub(crate) const NETWORK_HOLDS_NONE: &str = "The network keeps nothing of this message.";
 pub(crate) const READING_HELD: &str = "Reading what the network holds";
 pub(crate) const PUBLIC_KEYS: &str = "Public keys in this conversation";
 

@@ -9,7 +9,7 @@ Open the door and Close the door for a reader whose key votes.
 
 ## The list
 
-The network first (its chain id, Connected or Live updates unavailable, the block, the block time,
+The network first (its chain id, Connected or Not live, the block, the block time,
 the motions waiting and an epoch meter), then Validators and Residents with their counts. A
 member's row says its key, its state (In sync, N behind, Quiet, or Doesn't propose for a
 resident), this node, where it is reached, the newest block it signed as `chain.network` has it,

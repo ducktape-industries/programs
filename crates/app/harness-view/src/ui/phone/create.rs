@@ -25,7 +25,7 @@ pub(super) fn page(
         ),
         false => (
             "Create an agent".to_owned(),
-            "account, file, harness · one confirm",
+            "one confirmation makes its account and its file",
         ),
     };
     let advance = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.advance(cx));

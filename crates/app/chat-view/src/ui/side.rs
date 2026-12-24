@@ -160,7 +160,7 @@ fn seal_section(
     let caption = |said: &'static str| {
         div()
             .text_size(design::text::CAPTION)
-            .text_color(theme.faint)
+            .text_color(theme.muted)
             .child(said)
     };
     if chat.sealed(&id) {
@@ -186,7 +186,7 @@ fn seal_section(
     let offer = design::section(theme)
         .child(section(words::SEALING, theme))
         .child(caption(words::SEAL_CHANNEL_CAPTION))
-        .child(div().pt_2().child(button));
+        .child(div().pt(design::space::SM).child(button));
     Some(offer.into_any_element())
 }
 
@@ -210,7 +210,7 @@ fn leave(
         theme,
         leave,
     );
-    Some(div().pt_2().child(button).into_any_element())
+    Some(div().pt(design::space::SM).child(button).into_any_element())
 }
 
 fn agents_section(
@@ -320,7 +320,7 @@ fn member_adder(
         .into_any_element(),
         div()
             .text_size(design::text::CAPTION)
-            .text_color(theme.faint)
+            .text_color(theme.muted)
             .child("Select a member below to remove it from this channel.")
             .into_any_element(),
     ]
@@ -331,12 +331,7 @@ fn section(name: &'static str, theme: &Theme) -> impl IntoElement {
 }
 
 fn field(id: &'static str, value: &TextField, label: &'static str, theme: &Theme) -> Input {
-    Input::new(id, value, label)
-        .h(design::size::CONTROL)
-        .px(design::space::SM)
-        .border_1()
-        .border_color(theme.border_strong)
-        .bg(theme.background)
+    design::field_box(Input::new(id, value, label), &design::POINTER, theme)
 }
 
 fn members(chat: &Chat, removable: bool, cx: &mut Context<Chat>, theme: &Theme) -> Vec<AnyElement> {
@@ -345,7 +340,7 @@ fn members(chat: &Chat, removable: bool, cx: &mut Context<Chat>, theme: &Theme) 
         let none = div()
             .id("chat-details-no-members")
             .text_size(design::text::CAPTION)
-            .text_color(theme.faint)
+            .text_color(theme.muted)
             .child(words::NO_MEMBERS);
         return vec![none.into_any_element()];
     }

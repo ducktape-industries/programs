@@ -185,10 +185,10 @@ fn body(
             .flex()
             .items_center()
             .gap(design::space::XS)
-            .child("Loading replies")
+            .child("Reading replies")
             .child(view::design::spinner(
                 "replies-spinner",
-                "Loading replies",
+                "Reading replies",
                 theme,
             ));
         body.push(loading.into_any_element());

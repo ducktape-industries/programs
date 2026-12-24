@@ -242,17 +242,18 @@ pub(crate) fn field(
         words::SEARCH_SEALED,
     )
     .w_full()
+    .placeholder(words::SEARCH_SEALED)
     .on_submit(submit);
     let found = (searching.found.as_ref())
         .filter(|found| found.folder == seal.folder)
         .map(|found| found_rows(shown, found, cx, ladder, theme));
     Some(
         div()
-            .px_5()
-            .pt_2()
+            .px(design::space::BLOCK)
+            .pt(design::space::SM)
             .flex()
             .flex_col()
-            .gap_1()
+            .gap(design::space::XXS)
             .child(design::field(input, ladder, theme))
             .child(design::quiet(words::search_caption(seal.company), theme))
             .children(found),

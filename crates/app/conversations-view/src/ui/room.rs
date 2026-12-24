@@ -95,9 +95,9 @@ fn names_unread(chat: &Conversation, theme: &Theme) -> Option<impl IntoElement> 
     Some(
         div()
             .id("chat-names-unread")
-            .mx_3()
-            .my_2()
-            .p_2()
+            .mx(design::space::MD)
+            .my(design::space::SM)
+            .p(design::space::SM)
             .bg(theme.warning_soft)
             .text_color(theme.warning)
             .role(Role::Status)
@@ -131,14 +131,14 @@ fn notice(
     Some(
         div()
             .id("chat-room-notice")
-            .mx_3()
-            .my_2()
-            .p_2()
+            .mx(design::space::MD)
+            .my(design::space::SM)
+            .p(design::space::SM)
             .bg(theme.danger_soft)
             .text_color(theme.danger)
             .flex()
             .items_center()
-            .gap_2()
+            .gap(design::space::SM)
             .child(div().flex_1().min_w_0().child(said))
             .child(button(
                 "chat-room-notice-dismiss",
@@ -167,9 +167,9 @@ fn confirmation(
         div()
             .id("chat-room-confirmation")
             .motion(view::design::appears())
-            .mx_3()
-            .my_2()
-            .px_2()
+            .mx(design::space::MD)
+            .my(design::space::SM)
+            .px(design::space::SM)
             .h(design::size::CONTROL)
             .border_1()
             .border_color(theme.border)
@@ -178,7 +178,7 @@ fn confirmation(
             .text_color(theme.muted)
             .flex()
             .items_center()
-            .gap_2()
+            .gap(design::space::SM)
             .child(div().flex_1().child(chat.confirmation.clone()))
             .child(design::icon_button(
                 "chat-room-confirmation-dismiss",
@@ -237,7 +237,7 @@ fn compose(
     div()
         .id("chat-room-compose")
         .when(chat.fits_frame(), |compose| compose.flex_none())
-        .p_3()
+        .p(design::space::MD)
         .when(is_under_a_line, |compose| compose.pt(design::space::HAIR))
         .block_mouse_except_scroll()
         .child(chat.with_close(field, cx, ladder))
@@ -285,9 +285,9 @@ pub fn write_gate(
     };
     let mut notice = div()
         .id(refusal_id)
-        .mx_3()
-        .my_2()
-        .p_3()
+        .mx(design::space::MD)
+        .my(design::space::SM)
+        .p(design::space::MD)
         .bg(match gate {
             Gate::Closed | Gate::Sealed => theme.surface,
             Gate::NoAccount | Gate::Locked | Gate::Opening | Gate::Failed => theme.warning_soft,
@@ -295,7 +295,7 @@ pub fn write_gate(
         .text_color(theme.muted)
         .flex()
         .items_center()
-        .gap_2()
+        .gap(design::space::SM)
         .child(div().flex_1().min_w_0().child(why));
     if gate == Gate::Locked {
         let unlock = cx.listener(|_, _: &ClickEvent, _window, cx| {
@@ -404,8 +404,8 @@ pub fn selection_bar(
         .id("chat-selection-bar")
         .flex()
         .items_center()
-        .gap_2()
-        .p_2()
+        .gap(design::space::SM)
+        .p(design::space::SM)
         .bg(theme.accent_soft)
         .occlude()
         .child(div().flex_1().child(format!(

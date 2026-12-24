@@ -224,18 +224,16 @@ fn grant_field(
         .gap(design::space::SM)
         .items_center()
         .children(form.map(|form| {
-            Input::new(
-                id("forge-settings-grant-input"),
-                &form.grant,
-                words::GRANT_WRITE_ACCESS,
+            design::field_box(
+                Input::new(
+                    id("forge-settings-grant-input"),
+                    &form.grant,
+                    words::GRANT_WRITE_ACCESS,
+                ),
+                &design::POINTER,
+                theme,
             )
-            .h(design::size::CONTROL)
             .w(GRANT_W)
-            .px_2()
-            .border_1()
-            .border_color(theme.border_strong)
-            .bg(theme.background)
-            .text_color(theme.foreground)
             .placeholder(words::SEARCH_MEMBERS)
             .when(forge.may_grant(), |input| {
                 input.on_submit(cx.listener(|forge, _: &(), _, cx| forge.grant(cx)))
@@ -263,7 +261,7 @@ fn grant_field(
                 div()
                     .flex()
                     .flex_wrap()
-                    .gap_1()
+                    .gap(design::space::XXS)
                     .py(design::space::SM)
                     .children(matches),
             )
@@ -296,7 +294,7 @@ fn writers(
                     theme,
                     retry,
                 )
-                .m_2()
+                .m(design::space::SM)
                 .into_any_element(),
             ]
         }

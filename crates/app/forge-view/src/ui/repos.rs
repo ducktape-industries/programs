@@ -200,7 +200,7 @@ fn repo_title(
         Some(head) => div()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(design::space::SM)
             .min_w(px(0.))
             .children(words::checks(head.checks).map(|(word, tone)| {
                 design::status(id(format!("forge-repo-{name}-checks")), word, tone, theme)
@@ -215,7 +215,7 @@ fn repo_title(
                     .flex_none()
                     .font_family(design::fonts::FAMILY_MONO)
                     .text_size(design::text::CAPTION)
-                    .text_color(theme.faint)
+                    .text_color(theme.muted)
                     .child(short_hex(&head.oid)),
             ),
         None => quiet().child(words::NO_COMMITS_YET),
@@ -230,7 +230,7 @@ fn repo_title(
             div()
                 .flex()
                 .items_center()
-                .gap_2()
+                .gap(design::space::SM)
                 .child(
                     div()
                         .min_w(px(0.))
@@ -273,7 +273,7 @@ fn copy_button(
         .min_h(PRESS_TARGET)
         .flex()
         .items_center()
-        .px_1p5()
+        .px(design::space::XS)
         .border_1()
         .border_color(theme.border)
         .bg(theme.background)
@@ -311,7 +311,7 @@ fn repo_facts(
             column(div(), OWNER_W)
                 .flex()
                 .items_center()
-                .gap_1p5()
+                .gap(design::space::XS)
                 .child(
                     design::face(wearer, design::size::AVATAR, theme)
                         .border_1()
@@ -609,7 +609,7 @@ pub(crate) fn rail(
         let row = div()
             .id(id(format!("forge-rail-repo-{name}")))
             .h(design::size::CONTROL)
-            .px(RAIL_X)
+            .px(design::space::LG)
             .flex()
             .items_center()
             .when(selected, |item| {
@@ -629,45 +629,38 @@ pub(crate) fn rail(
     column.child(list.children(more)).into_any_element()
 }
 
-const RAIL_X: Pixels = px(14.);
-
 fn rail_home(cx: &mut Context<Forge>, theme: &Theme) -> Stateful<Div> {
     let home = cx.listener(|forge, _: &ClickEvent, _, cx| forge.open_repos(cx));
     div()
         .id(id("forge-rail-header"))
         .flex()
         .items_center()
-        .px(RAIL_X)
+        .px(design::space::LG)
         .pt(design::space::LG)
         .pb(design::space::SM)
         .child(
-            div()
-                .id(id("forge-rail-home"))
-                .flex_1()
-                .text_size(design::text::SECONDARY)
-                .text_color(theme.muted)
-                .hover(|style| style.text_color(theme.foreground))
-                .role(Role::Button)
-                .focusable()
-                .on_click(home)
-                .child("← All repositories"),
+            design::back_to(
+                id("forge-rail-home"),
+                "All repositories",
+                &design::POINTER,
+                theme,
+                home,
+            )
+            .flex_1(),
         )
 }
 
 fn rail_search(forge: &Forge, theme: &Theme) -> Div {
     div().px(design::space::LG).pb(design::space::SM).child(
-        Input::new(
-            id("forge-rail-search"),
-            &forge.search,
-            "Filter repositories",
+        design::field_box(
+            Input::new(
+                id("forge-rail-search"),
+                &forge.search,
+                "Filter repositories",
+            ),
+            &design::POINTER,
+            theme,
         )
-        .h(design::size::CONTROL)
-        .px_2()
-        .py_1()
-        .border_1()
-        .border_color(theme.border_strong)
-        .bg(theme.background)
-        .text_color(theme.foreground)
         .placeholder("Search repositories"),
     )
 }
@@ -690,24 +683,23 @@ fn header(
         .py(design::space::BLOCK)
         .child(heading(id("forge-repos-title"), "Repositories", 1, theme))
         .children(count.map(|count| {
-            design::mono(count)
+            div()
+                .child(count)
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
         }))
         .child(
-            Input::new(
-                id(search_id.to_owned()),
-                &forge.search,
-                "Filter repositories",
+            design::field_box(
+                Input::new(
+                    id(search_id.to_owned()),
+                    &forge.search,
+                    "Filter repositories",
+                ),
+                &design::POINTER,
+                theme,
             )
             .ml(design::space::LG)
-            .h(design::size::CONTROL)
             .w(SEARCH_W)
-            .px_2()
-            .border_1()
-            .border_color(theme.border_strong)
-            .bg(theme.background)
-            .text_color(theme.foreground)
             .placeholder(words::FILTER_BY_NAME),
         )
         .child(div().flex_1())
@@ -796,18 +788,16 @@ fn dialog(
                         .gap(design::space::XS)
                         .child(caption("Name"))
                         .child(
-                            Input::new(
-                                id("forge-new-repo-name"),
-                                &form.name,
-                                words::REPOSITORY_NAME,
+                            design::field_box(
+                                Input::new(
+                                    id("forge-new-repo-name"),
+                                    &form.name,
+                                    words::REPOSITORY_NAME,
+                                ),
+                                &design::POINTER,
+                                theme,
                             )
-                            .h(design::size::CONTROL)
                             .w_full()
-                            .px_2()
-                            .border_1()
-                            .border_color(theme.border_strong)
-                            .bg(theme.background)
-                            .text_color(theme.foreground)
                             .placeholder(words::NAME_RULE)
                             .disabled(sending)
                             .on_change(typed)
@@ -838,7 +828,7 @@ fn dialog(
         div()
             .flex()
             .justify_end()
-            .gap_2()
+            .gap(design::space::SM)
             .child(
                 button(id("forge-new-repo-cancel"), "Cancel", ladder, theme, cancel)
                     .kind(design::Kind::Quiet),

@@ -35,7 +35,7 @@ use forge_contract::Reply;
 use view::design::Ladder;
 
 const DOCK_W: Pixels = px(300.);
-pub(crate) const PAGE_X: Rems = design::rem(20.);
+pub(crate) const PAGE_X: Rems = design::space::BLOCK;
 pub(crate) const TAB_BAR_H: Pixels = px(38.);
 
 pub(crate) fn render(forge: &Forge, cx: &mut Context<Forge>) -> impl IntoElement {
@@ -120,10 +120,10 @@ fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         column = column.child(
             div()
                 .id(id("forge-notice"))
-                .m_2()
-                .p_2()
+                .px(design::space::BLOCK)
+                .py(design::space::SM)
                 .bg(theme.danger_soft)
-                .text_color(theme.foreground)
+                .text_color(theme.danger)
                 .text_size(design::text::SECONDARY)
                 .child(forge.notice.clone()),
         );
@@ -142,8 +142,8 @@ fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
 fn no_account(theme: &Theme) -> AnyElement {
     div()
         .id(id("forge-no-account"))
-        .m_2()
-        .p_3()
+        .px(design::space::BLOCK)
+        .py(design::space::MD)
         .bg(theme.warning_soft)
         .text_color(theme.muted)
         .text_size(design::text::SECONDARY)
@@ -274,7 +274,6 @@ fn title(
                 .flex()
                 .items_center()
                 .gap(design::space::XS)
-                .font_family(design::fonts::FAMILY_MONO)
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
                 .child(format!(
@@ -297,7 +296,7 @@ fn title(
                 .truncate()
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_size(design::text::CAPTION)
-                .text_color(theme.faint)
+                .text_color(theme.muted)
                 .child(url),
         )
         .child(
@@ -357,9 +356,9 @@ fn narrow_bar(
     div()
         .id(id("forge-narrow-bar"))
         .flex()
-        .gap_1()
-        .px_2()
-        .py_1()
+        .gap(design::space::XXS)
+        .px(design::space::SM)
+        .py(design::space::XXS)
         .border_b_1()
         .border_color(theme.border)
         .child(
@@ -402,9 +401,9 @@ fn panel(
                 .id(id("forge-dock-header"))
                 .flex()
                 .items_center()
-                .gap_2()
-                .px_3()
-                .py_2()
+                .gap(design::space::SM)
+                .px(design::space::MD)
+                .py(design::space::SM)
                 .child(heading(id("forge-dock-title"), dock.label(), 2, theme))
                 .child(div().flex_1())
                 .child(button(
@@ -421,8 +420,8 @@ fn panel(
                 .flex_1()
                 .min_h(px(0.))
                 .overflow_y_scroll()
-                .px_3()
-                .pb_3()
+                .px(design::space::MD)
+                .pb(design::space::MD)
                 .child(body),
         )
         .into_any_element()
@@ -436,7 +435,7 @@ fn about(forge: &Forge, theme: &Theme) -> AnyElement {
         .id(id("forge-about"))
         .flex()
         .flex_col()
-        .gap_2()
+        .gap(design::space::SM)
         .child(fact(
             words::DEFAULT_HEAD,
             components::ref_label(&info.repo.settings.head),
@@ -479,26 +478,32 @@ pub(crate) fn pending(forge: &Forge, scope: &Scope, theme: &Theme) -> AnyElement
         .id(id(format!("forge-pending-{scope}")))
         .flex()
         .flex_col()
-        .gap_1()
-        .px_2()
-        .py_1();
+        .gap(design::space::XXS)
+        .px(design::space::BLOCK)
+        .py(design::space::XXS);
     for op in ops {
-        let (tone, status, waits) = match &op.progress {
-            Progress::Submitting => (theme.surface_raised, words::SUBMITTING.to_owned(), true),
-            Progress::Refused(why) => (theme.danger_soft, why.clone(), false),
-            Progress::Unanswered => (theme.surface_raised, words::UNANSWERED.to_owned(), false),
+        let (tone, status, ink, waits) = match &op.progress {
+            Progress::Submitting => {
+                let said = words::SUBMITTING.to_owned();
+                (theme.surface_raised, said, theme.muted, true)
+            }
+            Progress::Refused(why) => (theme.danger_soft, why.clone(), theme.danger, false),
+            Progress::Unanswered => {
+                let said = words::UNANSWERED.to_owned();
+                (theme.surface_raised, said, theme.muted, false)
+            }
         };
         column = column.child(
             div()
                 .id(id(format!("forge-pending-{}", op.id)))
                 .flex()
                 .items_center()
-                .gap_2()
-                .p_1()
+                .gap(design::space::SM)
+                .p(design::space::XXS)
                 .bg(tone)
                 .text_size(design::text::SECONDARY)
                 .child(op.label.clone())
-                .child(quiet(status.clone(), theme))
+                .child(design::quiet(status.clone(), theme).text_color(ink))
                 .when(waits, |line| {
                     line.child(design::spinner("waiting", status, theme))
                 }),
@@ -559,7 +564,7 @@ pub(crate) fn refused(
     let query = query.clone();
     let retry = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.retry(query.clone(), cx));
     view::design::refused(element_id, design::sentence(refusal), ladder, theme, retry)
-        .m_2()
+        .m(design::space::SM)
         .into_any_element()
 }
 
@@ -571,8 +576,8 @@ pub(crate) fn scroller(name: &str) -> Stateful<Div> {
         .overflow_y_scroll()
         .flex()
         .flex_col()
-        .gap_1()
-        .p_2()
+        .gap(design::space::XXS)
+        .p(design::space::SM)
 }
 
 pub(crate) fn bold(text: impl Into<String>) -> AnyElement {

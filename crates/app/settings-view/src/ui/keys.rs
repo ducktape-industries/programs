@@ -161,7 +161,7 @@ pub(crate) fn sheet(
     });
     let refused = form.and_then(|form| form.problem.as_ref()).map(|problem| {
         line("refused", words::problem_text(problem, ""), theme.danger)
-            .px(design::SHEET_INSET)
+            .px(design::space::BLOCK)
             .py(design::space::SM)
     });
     let cancel = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.close_key_sheet(cx));

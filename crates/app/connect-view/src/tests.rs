@@ -355,7 +355,7 @@ fn codex_is_given_its_own_line_and_another_product_the_address_alone() {
     assert!(cx.has_text(&format!("codex mcp add mina-1f0c2ab4 --url {NEAR}{MCP}")));
     cx.simulate_click("connect-other");
     assert!(cx.has_text(&format!("{NEAR}{MCP}")), "{:?}", cx.texts());
-    assert!(!cx.has_text("Help ↗"));
+    assert!(!cx.has_text("Help"));
     cx.simulate_click("connect-other");
     assert!(!cx.has_text(&format!("{NEAR}{MCP}")));
 }

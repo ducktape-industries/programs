@@ -232,8 +232,6 @@ pub mod height {
         pub const ROW_TALL: f64 = 56.;
         /// a control on one line (`theme.ts:74` `control`)
         pub const CONTROL: f64 = 44.;
-        /// the one action a screen leads with (`theme.ts:75` `primary`)
-        pub const PRIMARY: f64 = 48.;
         /// a small button (`theme.ts:76` `small`)
         pub const SMALL: f64 = 36.;
         /// the smallest box a finger presses, each way (`theme.ts:71` `hit`)
@@ -312,7 +310,7 @@ pub struct Palette {
     pub foreground: Color,
     /// secondary text
     pub muted: Color,
-    /// faint text: placeholders, disabled
+    /// placeholders, what is disabled and a mark beside words; words to be read are `muted`
     pub faint: Color,
     /// the accent itself: the live dot, the focus ring, the selection bar
     pub accent: Color,

@@ -449,7 +449,7 @@ fn waiting_row(
         .border_b_1()
         .border_color(theme.border)
         .when(opened, |row| row.bg(theme.accent_soft))
-        .children(tick.map(|tick| tick.pt(space::XS)))
+        .children(tick.map(|tick| tick.when(!ladder.touch, |tick| tick.mt(space::SM))))
         .child(words)
 }
 
@@ -623,6 +623,7 @@ fn answered_row(
         .child(answer);
     let row = div()
         .id(format!("approval-answered-{n}-at-{height}"))
+        .w_full()
         .flex()
         .flex_col()
         .gap(space::XXS)

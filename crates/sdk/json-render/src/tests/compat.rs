@@ -77,7 +77,7 @@ fn the_playground_components_draw_as_upstream_draws_them() {
     assert!(cx.find("doc-trend-plot").is_some());
     assert!(shows(&cx, "Feb"));
     assert!(shows(&cx, "$125,000"));
-    assert!(shows(&cx, "↑+12.5%"));
+    assert!(shows(&cx, "+12.5%"));
     assert!(shows(&cx, "Select..."));
     assert_eq!(
         cx.style("doc-plan-group").flex_direction,

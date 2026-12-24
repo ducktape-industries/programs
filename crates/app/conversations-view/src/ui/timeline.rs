@@ -65,7 +65,7 @@ fn drawn(
         let end = match super::strip::stands(chat) {
             true => None,
             false => {
-                let frame = |row: Stateful<Div>| row.px_4();
+                let frame = |row: Stateful<Div>| row.px(design::space::LG);
                 Some(crate::working::draw_end(
                     chat, pane, theme, ladder, cx, frame,
                 ))
@@ -136,7 +136,7 @@ fn nothing_yet(
     if let Some(refusal) = rows.and_then(Loadable::failed) {
         return Some(
             quiet(design::sentence(refusal), theme)
-                .p_4()
+                .p(design::space::LG)
                 .into_any_element(),
         );
     }
@@ -167,7 +167,7 @@ fn older(chat: &Conversation, theme: &Theme) -> Option<AnyElement> {
     }
     let label = div()
         .id("chat-load-older")
-        .px_2()
+        .px(design::space::SM)
         .bg(theme.background)
         .text_color(theme.muted)
         .flex()
@@ -186,7 +186,7 @@ fn older(chat: &Conversation, theme: &Theme) -> Option<AnyElement> {
         .right_0()
         .flex()
         .justify_center()
-        .p_2()
+        .p(design::space::SM)
         .child(label);
     Some(row.into_any_element())
 }
@@ -397,15 +397,17 @@ fn rows(
                             (face, design::space::MD)
                         }
                     };
-                    let frame = |row: Stateful<Div>| row.px_4().gap(gap);
+                    let frame = |row: Stateful<Div>| row.px(design::space::LG).gap(gap);
                     super::answering::row(seen, draft, look, frame, face, held)
                 }
                 None if activity_at == Some(after - usize::from(bare)) => {
-                    crate::working::draw_end(chat, pane, &theme, &ladder, cx, |row| row.px_4())
+                    crate::working::draw_end(chat, pane, &theme, &ladder, cx, |row| {
+                        row.px(design::space::LG)
+                    })
                 }
                 None => match &busy {
                     Some(holder) => {
-                        let frame = |row: Stateful<Div>| row.px_4();
+                        let frame = |row: Stateful<Div>| row.px(design::space::LG);
                         super::answering::busy(chat, pane, holder, (&theme, &ladder), frame, cx)
                     }
                     None => div().into_any_element(),
@@ -569,16 +571,15 @@ fn jump_to_latest(
         .left_0()
         .right_0()
         .bottom(inset)
-        .pb_3()
+        .pb(design::space::MD)
         .flex()
         .justify_center()
-        .child(div().bg(theme.background).shadow_lg().child(super::button(
-            button,
-            "Jump to latest",
-            ladder,
-            theme,
-            latest,
-        )));
+        .child(
+            div()
+                .bg(theme.background)
+                .shadow_lg()
+                .child(super::button(button, "Latest", ladder, theme, latest)),
+        );
     Some(jump.into_any_element())
 }
 
@@ -588,9 +589,9 @@ fn day_marker(id: &str, day: String, theme: &Theme) -> impl IntoElement {
         .id(format!("chat-day-{id}"))
         .flex()
         .items_center()
-        .gap_2()
-        .px_3()
-        .py_1()
+        .gap(design::space::SM)
+        .px(design::space::MD)
+        .py(design::space::XXS)
         .text_size(design::text::CAPTION)
         .text_color(theme.muted)
         .child(rule())
@@ -603,7 +604,7 @@ fn again_marker(id: &str, theme: &Theme) -> impl IntoElement {
     let line = div()
         .flex()
         .items_center()
-        .gap_2()
+        .gap(design::space::SM)
         .child(rule())
         .child(words::STARTED_AGAIN)
         .child(rule());
@@ -611,8 +612,8 @@ fn again_marker(id: &str, theme: &Theme) -> impl IntoElement {
         .id(format!("chat-again-{id}"))
         .flex()
         .flex_col()
-        .px_3()
-        .py_1()
+        .px(design::space::MD)
+        .py(design::space::XXS)
         .text_size(design::text::CAPTION)
         .text_color(theme.muted)
         .text_center()
@@ -625,9 +626,9 @@ fn unread_marker(theme: &Theme) -> impl IntoElement {
         .id("chat-unread-marker")
         .flex()
         .items_center()
-        .gap_2()
-        .px_3()
-        .py_1()
+        .gap(design::space::SM)
+        .px(design::space::MD)
+        .py(design::space::XXS)
         .text_size(design::text::SECONDARY)
         .text_color(theme.accent_foreground)
         .child(div().h(px(1.)).flex_1().bg(theme.accent))
@@ -637,9 +638,9 @@ fn unread_marker(theme: &Theme) -> impl IntoElement {
 fn intro_row(text: &str, theme: &Theme) -> impl IntoElement {
     div()
         .id("chat-timeline-intro")
-        .px_6()
-        .pt_6()
-        .pb_3()
+        .px(design::space::XL)
+        .pt(design::space::XL)
+        .pb(design::space::MD)
         .text_size(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(text.to_owned())
@@ -655,15 +656,15 @@ fn filtered_nothing(chat: &Conversation, filter: &Filter, pane: Pane, theme: &Th
     };
     quiet(said, theme)
         .id("chat-filter-empty")
-        .p_4()
+        .p(design::space::LG)
         .into_any_element()
 }
 
 fn no_replies(theme: &Theme) -> impl IntoElement {
     div()
         .id("chat-thread-no-replies")
-        .px_4()
-        .py_3()
+        .px(design::space::LG)
+        .py(design::space::MD)
         .text_size(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(words::NO_REPLIES)

@@ -559,7 +559,7 @@ pub(crate) fn face<E: ParentElement>(
         design::sidebar_title(format!("{name} /"), false, theme)
             .text_type(ladder.body)
             .id(SharedString::from(format!("place-{key}")))
-            .text_color(theme.faint)
+            .text_color(theme.muted)
             .flex_none()
     });
     let into = titled(into, icon, place, title, strong, ladder, theme);

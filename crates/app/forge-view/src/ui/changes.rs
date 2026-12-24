@@ -239,21 +239,22 @@ fn change_row(
                         .child(div().text_color(theme.muted).child(format!("#{n}"))),
                 )
                 .child(
-                    design::mono(format!(
-                        "{} · {author}",
-                        words::endpoints(
-                            &crate::select::revision_name(&summary.from),
-                            &summary.into
-                        )
-                    ))
-                    .text_size(design::text::CAPTION)
-                    .text_color(theme.muted),
+                    div()
+                        .child(format!(
+                            "{} · {author}",
+                            words::endpoints(
+                                &crate::select::revision_name(&summary.from),
+                                &summary.into
+                            )
+                        ))
+                        .text_size(design::text::CAPTION)
+                        .text_color(theme.muted),
                 ),
         );
     if asked {
         line = line.child(badge(
             id(format!("forge-change-requested-{n}")),
-            words::REVIEW_REQUESTED,
+            design::capital(words::REVIEW_REQUESTED),
             ladder,
             theme.accent_foreground,
             theme.accent_soft,
@@ -280,7 +281,7 @@ pub(crate) fn state_chip(state: ChangeState, n: u64, theme: &Theme, ladder: &Lad
     };
     badge(
         id(format!("forge-change-state-{n}")),
-        words::change_state(state),
+        design::capital(words::change_state(state)),
         ladder,
         foreground,
         background,
@@ -349,18 +350,16 @@ fn filters(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladde
     }
     bar.child(
         div().ml_auto().flex_none().w(SEARCH_W).child(
-            Input::new(
-                id("forge-changes-search"),
-                &forge.change_search,
-                "Search changes",
+            design::field_box(
+                Input::new(
+                    id("forge-changes-search"),
+                    &forge.change_search,
+                    "Search changes",
+                ),
+                &design::POINTER,
+                theme,
             )
-            .h(design::size::CONTROL)
             .w(SEARCH_W)
-            .px_2()
-            .border_1()
-            .border_color(theme.border_strong)
-            .bg(theme.background)
-            .text_color(theme.foreground)
             .placeholder(words::SEARCH_TITLES),
         ),
     )
@@ -380,9 +379,9 @@ pub(crate) fn form(
         .id(id("forge-change-form"))
         .flex()
         .flex_col()
-        .gap_2()
-        .m_3()
-        .p_3()
+        .gap(design::space::SM)
+        .m(design::space::BLOCK)
+        .p(design::space::LG)
         .border_1()
         .border_color(theme.border_strong)
         .bg(theme.surface)
@@ -413,7 +412,7 @@ pub(crate) fn form(
     card.child(
         div()
             .flex()
-            .gap_2()
+            .gap(design::space::SM)
             .child(div().flex_1())
             .child(button(
                 id("forge-change-cancel"),
@@ -449,34 +448,31 @@ fn form_fields(form: &ChangeForm, forge: &Forge, cx: &mut Context<Forge>, theme:
     div()
         .flex()
         .flex_col()
-        .gap_2()
+        .gap(design::space::SM)
         .child(
-            Input::new(id("forge-change-title"), &form.title, "Change title")
-                .h(design::size::CONTROL)
-                .w_full()
-                .px_2()
-                .border_1()
-                .border_color(theme.border_strong)
-                .bg(theme.background)
-                .text_color(theme.foreground)
-                .placeholder(words::TITLE_PROMPT)
-                .disabled(sending)
-                .on_change(title)
-                .when(forge.may_write(), |title| {
-                    title.on_submit(cx.listener(|forge, _: &(), _, cx| forge.submit_change(cx)))
-                }),
+            design::field_box(
+                Input::new(id("forge-change-title"), &form.title, "Change title"),
+                &design::POINTER,
+                theme,
+            )
+            .w_full()
+            .placeholder(words::TITLE_PROMPT)
+            .disabled(sending)
+            .on_change(title)
+            .when(forge.may_write(), |title| {
+                title.on_submit(cx.listener(|forge, _: &(), _, cx| forge.submit_change(cx)))
+            }),
         )
         .child(
-            Textarea::new(id("forge-change-body"), &form.body, "Change body")
-                .placeholder(words::BODY_PROMPT)
-                .disabled(sending)
-                .min_h(design::size::CONTROL * 4.)
-                .w_full()
-                .px_2()
-                .border_1()
-                .border_color(theme.border_strong)
-                .bg(theme.background)
-                .text_color(theme.foreground),
+            design::field_box(
+                Textarea::new(id("forge-change-body"), &form.body, "Change body"),
+                &design::POINTER,
+                theme,
+            )
+            .placeholder(words::BODY_PROMPT)
+            .disabled(sending)
+            .min_h(design::size::CONTROL * 4.)
+            .w_full(),
         )
 }
 
@@ -501,7 +497,7 @@ fn reviewers(
         .flex()
         .flex_wrap()
         .items_center()
-        .gap_1()
+        .gap(design::space::XXS)
         .child(quiet("Reviewers", theme))
         .children(people_picker(
             forge,

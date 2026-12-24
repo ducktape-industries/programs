@@ -7,7 +7,7 @@ use view::{Div, Stateful};
 use crate::{Board, Compute, Offer, Place, Placed, Run};
 
 const NUMBER: Column = Column::Fixed(design::widths::NUMBER);
-const STATE: Column = Column::Share(1.);
+const STATE: Column = Column::Fixed(design::widths::LABEL);
 const WHO: Column = Column::Share(1.3);
 const WHAT: Column = Column::Share(2.);
 const SINCE: Column = Column::Share(0.8);
@@ -25,11 +25,16 @@ fn add_computer(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     )
 }
 
-fn queued_title(board: &Board) -> String {
+fn queued_runs(board: &Board) -> Runs<'_> {
     let count = design::grouped(board.queued.len() as u64);
-    match board.queued_more {
-        true => format!("Queued, the oldest {count}"),
-        false => format!("Queued {count}"),
+    Runs {
+        title: "Queued",
+        count: match board.queued_more {
+            true => format!("the oldest {count}"),
+            false => count,
+        },
+        empty: "No run waits for a node.",
+        listed: &board.queued,
     }
 }
 
@@ -47,9 +52,20 @@ fn running_count(board: &Board) -> String {
     counted(held, more | board.more)
 }
 
-fn running_title(offer: &Offer) -> String {
-    let held = counted(offer.running.len(), offer.running_more);
-    format!("Running {held}")
+struct Runs<'a> {
+    title: &'static str,
+    count: String,
+    empty: &'static str,
+    listed: &'a [Run],
+}
+
+fn running_runs(offer: &Offer) -> Runs<'_> {
+    Runs {
+        title: "Running",
+        count: counted(offer.running.len(), offer.running_more),
+        empty: "This node runs nothing now.",
+        listed: &offer.running,
+    }
 }
 
 fn caption(board: &Board) -> String {
@@ -146,14 +162,7 @@ fn offers_pane(
         .flex_col()
         .overflow_y_scroll()
         .child(
-            div()
-                .flex()
-                .justify_between()
-                .px(design::space::BLOCK)
-                .py(design::space::SM)
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .child("Offers")
+            design::section_head("compute-offers", "Offers", ladder, theme)
                 .child(design::grouped(board.offers.len() as u64)),
         );
     for offer in &board.offers {
@@ -321,44 +330,47 @@ fn phone_row(
             ladder,
             theme,
         ));
-    design::pressed(
-        design::row(id, ladder, theme).flex_none().child(words),
-        ladder,
-    )
-    .role(Role::Button)
-    .aria_label(format!("Open run {}", run.id))
-    .focusable()
-    .on_click(opens(run.id, cx))
+    let is_open = view.place.run() == Some(run.id);
+    let row = design::row(id, ladder, theme)
+        .flex_none()
+        .when(is_open, |row| row.bg(theme.accent_soft))
+        .child(words);
+    design::pressed(row, ladder)
+        .role(Role::Button)
+        .aria_label(format!("Open run {}", run.id))
+        .focusable()
+        .on_click(opens(run.id, cx))
 }
 
 fn runs_section(
     view: &Compute,
-    (title, empty): (&str, &str),
-    runs: &[Run],
-    touch: bool,
+    runs: Runs,
+    narrow: bool,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Compute>,
 ) -> Div {
-    let mut shown = div().flex().flex_col().child(
-        div()
-            .px(design::space::BLOCK)
-            .py(design::space::SM)
-            .child(design::row_title(title.to_owned(), ladder, theme)),
-    );
-    if runs.is_empty() {
+    let head = design::section_head(
+        ElementId::Name(format!("runs-{}", runs.title).into()),
+        runs.title,
+        ladder,
+        theme,
+    )
+    .child(runs.count);
+    let mut shown = div().flex().flex_col().child(head);
+    if runs.listed.is_empty() {
         return shown.child(
             div()
                 .px(design::space::BLOCK)
                 .py(design::space::SM)
-                .child(design::quiet(empty.to_owned(), theme)),
+                .child(design::quiet(runs.empty, theme)),
         );
     }
-    if !touch {
+    if !narrow {
         shown = shown.child(table_head(ladder, theme));
     }
-    for run in runs {
-        shown = match touch {
+    for run in runs.listed {
+        shown = match narrow {
             true => shown.child(phone_row(view, run, ladder, theme, cx)),
             false => shown.child(table_row(view, run, ladder, theme, cx)),
         };
@@ -435,6 +447,7 @@ fn desktop(
 ) -> Div {
     let chosen = (view.place.node()).and_then(|node| board.offer(node));
     let chosen = chosen.or_else(|| board.offers.first());
+    let narrow = view.place.run().is_some();
     let left = offers_pane(board, chosen, ladder, theme, cx)
         .w(design::widths::SIDE)
         .flex_none()
@@ -448,14 +461,12 @@ fn desktop(
         .min_w(px(0.))
         .overflow_y_scroll();
     if let Some(offer) = chosen {
-        let title = running_title(offer);
         right = right
             .child(offer_head(offer, ladder, theme))
             .child(runs_section(
                 view,
-                (&title, "This node runs nothing now."),
-                &offer.running,
-                false,
+                running_runs(offer),
+                narrow,
                 ladder,
                 theme,
                 cx,
@@ -463,9 +474,8 @@ fn desktop(
     }
     right = right.child(runs_section(
         view,
-        (&queued_title(board), "No run waits for a node."),
-        &board.queued,
-        false,
+        queued_runs(board),
+        narrow,
         ladder,
         theme,
         cx,
@@ -508,15 +518,7 @@ fn phone_home(
     theme: &Theme,
     cx: &mut Context<Compute>,
 ) -> Stateful<Div> {
-    let queued = runs_section(
-        view,
-        (&queued_title(board), "No run waits for a node."),
-        &board.queued,
-        true,
-        ladder,
-        theme,
-        cx,
-    );
+    let queued = runs_section(view, queued_runs(board), true, ladder, theme, cx);
     offers_pane(board, None, ladder, theme, cx).child(queued)
 }
 
@@ -537,8 +539,7 @@ fn phone_offer(
         .child(offer_head(offer, ladder, theme))
         .child(runs_section(
             view,
-            (&running_title(offer), "This node runs nothing now."),
-            &offer.running,
+            running_runs(offer),
             true,
             ladder,
             theme,

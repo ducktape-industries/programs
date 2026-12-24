@@ -93,8 +93,8 @@ fn the_phone_roster_groups_people_agents_and_programs_and_says_what_each_is() {
         "User",
         "Program",
         "managed by eddy",
-        "active",
-        "suspended",
+        "Active",
+        "Suspended",
         "  5",
     ] {
         assert!(cx.has_text(text), "{text}: {texts:?}");
@@ -147,7 +147,7 @@ fn a_phone_roster_with_nobody_in_it_says_so() {
     cx.open::<Members>();
     on_a_phone(&mut cx);
     assert!(cx.has_text("No accounts"));
-    assert!(cx.has_text("The identity program of this network holds no accounts yet."));
+    assert!(cx.has_text("People and agents show here once they join."));
     assert!(cx.find("members-chips").is_none());
 }
 
@@ -310,8 +310,8 @@ fn an_agent_opens_over_its_manager_and_its_manager_over_that() {
         "account 9 · Agent · external · managed by ",
         "eddy",
         " · 1 device",
-        "active",
-        "Suspend, revoke, rename and keys live in Account → Agents, for the manager.",
+        "Active",
+        "Its manager renames, suspends or revokes it, and keeps its keys, in Account → Agents.",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -358,7 +358,7 @@ fn a_member_page_with_no_such_account_says_so() {
     for text in [
         "Account 11",
         "No account #11",
-        "Identity holds no account by this number.",
+        "No account has this number.",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }

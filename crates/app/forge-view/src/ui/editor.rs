@@ -520,7 +520,7 @@ pub(crate) fn code(
             div()
                 .id(id(format!("forge-blob-line-{}", index + 1)))
                 .flex()
-                .gap_3()
+                .gap(space::MD)
                 .when(lit, |row| row.bg(theme.accent_soft))
                 .child(
                     div()
@@ -528,7 +528,7 @@ pub(crate) fn code(
                         .w(gutter)
                         .flex_none()
                         .role(Role::ListMarker)
-                        .pr_2()
+                        .pr(space::SM)
                         .flex()
                         .justify_end()
                         .border_r_1()
@@ -629,7 +629,7 @@ pub(crate) fn card(forge: &Forge, theme: &Theme) -> Option<AnyElement> {
                 .id("found-caption")
                 .pt(space::XXS)
                 .text_size(design::text::CAPTION)
-                .text_color(theme.faint)
+                .text_color(theme.muted)
                 .child(caption.clone());
             match found {
                 Found::Asking => design::spinner_after(line, caption, theme),
@@ -745,7 +745,7 @@ fn choice(
         .child(
             div()
                 .text_size(design::text::CAPTION)
-                .text_color(theme.faint)
+                .text_color(theme.muted)
                 .child(format!(
                     "{}:{}",
                     path_text(&definition.path),
@@ -817,7 +817,7 @@ pub(crate) fn outline(
                         .flex_none()
                         .font_family(design::fonts::FAMILY_MONO)
                         .text_size(design::text::CAPTION)
-                        .text_color(theme.faint)
+                        .text_color(theme.muted)
                         .child(item.kind.keyword().trim_end_matches("_rules!")),
                 )
                 .child(div().min_w(px(0.)).truncate().child(shown));
@@ -939,18 +939,18 @@ pub(crate) fn commit_sheet(
     Some(
         design::sheet("forge-commit", "Commit changes", ladder, theme)
             .on_dismiss(dismiss)
+            .child(design::sheet_title(
+                id("forge-commit-head"),
+                "Commit changes",
+                ladder,
+                theme,
+            ))
             .child(
                 div()
-                    .w(px(460.))
                     .flex()
                     .flex_col()
                     .gap(space::LG)
-                    .child(heading(
-                        id("forge-commit-title"),
-                        "Commit changes",
-                        2,
-                        theme,
-                    ))
+                    .p(space::BLOCK)
                     .child(
                         div()
                             .font_family(design::fonts::FAMILY_MONO)

@@ -73,7 +73,6 @@ fn bar(parts: &[Part], theme: &Theme) -> Stateful<Div> {
         .flex()
         .w_full()
         .h(px(10.))
-        .rounded_sm()
         .overflow_hidden()
         .bg(theme.border)
         .children(
@@ -135,7 +134,6 @@ fn part_row(
                             div()
                                 .flex_none()
                                 .size(design::rem(10.))
-                                .rounded_sm()
                                 .bg(design::shade(theme, layer)),
                         )
                         .child(flow().child(part.label)),
@@ -195,11 +193,19 @@ fn frame_row(
         .map(|row| design::pressed_row(row, ladder))
         .child(flow().text_color(theme.muted).child(format!("#{seq}")))
         .child(flow().child(what))
-        .child(flow().text_color(theme.muted).child(format!(
-            "{} · {}\u{a0}›",
-            short(frame.tokens),
-            percent(frame.tokens, total)
-        )))
+        .child(
+            flow()
+                .flex()
+                .items_center()
+                .gap(space::XXS)
+                .text_color(theme.muted)
+                .child(format!(
+                    "{} · {}",
+                    short(frame.tokens),
+                    percent(frame.tokens, total)
+                ))
+                .child(design::chevron(ladder, theme)),
+        )
 }
 
 pub(crate) fn panel(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {

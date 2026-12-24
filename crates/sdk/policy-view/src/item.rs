@@ -8,7 +8,7 @@ use ownership_contract::{
     Contract as Ownership, PageRequest, Party, Policy, PolicyId, Record, Writers,
 };
 use view::accounts::Names;
-use view::design::{Kind as ButtonKind, Ladder, SHEET_INSET};
+use view::design::{Kind as ButtonKind, Ladder};
 use view::host::Error;
 use view::prelude::*;
 use view::{AppContext, Div, Stateful};
@@ -18,9 +18,9 @@ use crate::{Holdings, holdings, party, writers};
 
 // The row's title, and the menu item a view opens its sheet from.
 pub const WHO: &str = "Who can edit";
-pub(crate) const READING: &str = "Reading who can edit it…";
-pub(crate) const BEFORE: &str = "Open (from before policies)";
-const POLICIES: &str = "Reading your policies…";
+pub(crate) const READING: &str = "Reading who can edit it";
+pub(crate) const BEFORE: &str = "Anyone (no policy yet)";
+const POLICIES: &str = "Reading your policies";
 const RELINK_HELP: &str = "Pick the policy that says who may change it beside you.";
 const TRANSFER_HELP: &str = "Who should own it: their name or account number.";
 const PERSON: &str = "New owner";
@@ -693,7 +693,7 @@ impl Drawn<'_> {
                 .flex()
                 .flex_col()
                 .gap(design::space::XXS)
-                .px(SHEET_INSET)
+                .px(design::space::BLOCK)
                 .py(design::space::LG)
                 .children(
                     (self.shown.told().into_iter())
@@ -803,7 +803,7 @@ impl Drawn<'_> {
             .flex()
             .flex_col()
             .gap(design::space::LG)
-            .p(SHEET_INSET)
+            .p(design::space::BLOCK)
             .child(note(said, theme.foreground, ladder))
             .children(refused)
             .child(verbs(
@@ -836,7 +836,7 @@ impl Drawn<'_> {
             .flex()
             .flex_col()
             .gap(design::space::LG)
-            .p(SHEET_INSET)
+            .p(design::space::BLOCK)
             .child(note(TRANSFER_HELP, theme.muted, ladder))
             .child(
                 design::field(input, ladder, theme)
@@ -880,7 +880,7 @@ fn note(text: impl Into<SharedString>, tone: Hsla, ladder: &Ladder) -> Div {
 
 fn line(text: impl Into<SharedString>, tone: Hsla, ladder: &Ladder) -> Div {
     div()
-        .px(SHEET_INSET)
+        .px(design::space::BLOCK)
         .py(design::space::SM)
         .child(note(text, tone, ladder))
 }

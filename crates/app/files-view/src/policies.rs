@@ -188,10 +188,13 @@ pub(crate) fn row(
     };
     let guarding = view.guardable().map(|_| {
         let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.guard(cx));
-        div().px_5().py_2().child(
-            design::button(GUARD.to_owned(), words::GUARD, ladder, theme, press)
-                .kind(design::Kind::Outline),
-        )
+        let guard = design::button(GUARD.to_owned(), words::GUARD, ladder, theme, press);
+        div()
+            .px(design::space::BLOCK)
+            .py(design::space::SM)
+            .flex()
+            .when(ladder.touch, Styled::flex_col)
+            .child(guard)
     });
     Some(
         div()

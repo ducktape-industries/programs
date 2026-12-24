@@ -7,6 +7,13 @@ use crate::host::{Ended, Error, may_have_left};
 use crate::methods::{Submitted, refusal};
 use crate::schema::Unread;
 
+/// The words with their first letter raised, as a badge or a line that opens says them.
+pub fn capital(words: &str) -> String {
+    let mut letters = words.chars();
+    let first = letters.next().map(char::to_uppercase);
+    first.into_iter().flatten().chain(letters).collect()
+}
+
 /// A refusal as a person reads it: the program's or the node's own
 /// sentence, but a program off the roster comes back as its bare id, so it
 /// is said in full (`crates/mobile-core/src/lib.rs:104-118`): "This network
@@ -90,7 +97,7 @@ pub fn away(chain: &str, korean: bool) -> (String, &'static str) {
 const IN_DOUBT: &str =
     "This may have gone through: no answer came back. What you see is read again from the node.";
 
-const NO_BLOCK: &str = "That didn’t go through: no block took it in time.";
+const NO_BLOCK: &str = "That didn’t go through: the network didn’t take it in time. Try again.";
 
 fn did_not_go_through(error: &Error) -> String {
     format!("That didn’t go through: {}", sentence(error))

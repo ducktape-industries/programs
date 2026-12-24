@@ -213,7 +213,7 @@ fn a_modal_opening_leaves_its_base_where_it_was() {
             .id("base")
             .child(crate::uniform_list("rows", 1, |_, _, _| vec![div()]));
         let overlay = modal_overlay("overlay", "Dialog", base, open.then(div))
-            .p_6()
+            .p(px(24.))
             .backdrop(gpui::hsla(0., 0., 0., 0.5));
         crate::Lowering::new(&mut window, &mut app).lower(overlay)
     };

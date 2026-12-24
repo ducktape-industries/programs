@@ -1,13 +1,12 @@
 //! Add emoji: the picture the reader picked, shrunk to fit a small square, beside the name it
 //! goes by; Add puts the picture and adds it to the network's set, chat's refusal under the
-//! name. A dialog over the desktop's window, a sheet on a phone.
+//! name. The kit's sheet on a phone and at the desk.
 use view::Div;
 use view::design::Ladder;
 use view::prelude::*;
 
 use crate::{Conversation, words};
 
-const CARD_WIDTH: Pixels = px(400.);
 const PREVIEW: Pixels = px(64.);
 
 fn body(
@@ -58,52 +57,23 @@ fn body(
                 .min_w(px(0.))
                 .child(design::field(name, ladder, theme).into_element()),
         );
-    let buttons = div()
-        .flex()
-        .justify_end()
-        .gap(design::space::SM)
-        .child(
-            design::button("chat-emoji-cancel", words::CANCEL, ladder, theme, cancel)
-                .enabled(!busy),
-        )
-        .child(
-            design::button("chat-emoji-save", words::ADD_EMOJI, ladder, theme, add)
-                .kind(design::Kind::Primary)
-                .enabled(can_add)
-                .busy(busy),
-        );
+    let cancel = design::button("chat-emoji-cancel", words::CANCEL, ladder, theme, cancel)
+        .kind(design::Kind::Quiet)
+        .enabled(!busy);
+    let add = design::button("chat-emoji-save", words::ADD_EMOJI, ladder, theme, add)
+        .kind(design::Kind::Primary)
+        .enabled(can_add)
+        .busy(busy);
     Some(
         div()
             .flex()
             .flex_col()
-            .gap(design::space::MD)
+            .gap(design::space::LG)
+            .p(design::space::BLOCK)
             .child(named)
             .children(problem)
-            .child(buttons),
+            .child(design::form_verbs(cancel, add)),
     )
-}
-
-pub(crate) fn dialog(
-    chat: &Conversation,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let body = body(chat, cx, theme, ladder)?;
-    let card = div()
-        .id("chat-emoji-card")
-        .w(CARD_WIDTH)
-        .flex()
-        .flex_col()
-        .gap_2()
-        .p_5()
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.background)
-        .shadow_lg()
-        .child(div().text_size(design::text::TITLE).child(words::ADD_EMOJI))
-        .child(body);
-    Some(card.into_any_element())
 }
 
 pub(crate) fn sheet(
@@ -117,14 +87,11 @@ pub(crate) fn sheet(
         chat.cancel_emoji();
         cx.notify();
     });
+    let head = design::sheet_title("chat-emoji-head", words::ADD_EMOJI, ladder, theme);
     Some(
         design::sheet("chat-emoji-sheet", words::ADD_EMOJI, ladder, theme)
             .on_dismiss(close)
-            .child(
-                body.px(design::space::BLOCK)
-                    .pt(design::space::SM)
-                    .pb(design::space::XL),
-            )
+            .child(div().flex().flex_col().child(head).child(body))
             .into_any_element(),
     )
 }

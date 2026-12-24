@@ -60,7 +60,7 @@ pub(crate) fn line(
             .id("chat-room-rules")
             .pb(design::space::XXS)
             .text_type(ladder.caption)
-            .text_color(theme.faint)
+            .text_color(theme.muted)
             .cursor_pointer()
             .role(Role::Button)
             .focusable()

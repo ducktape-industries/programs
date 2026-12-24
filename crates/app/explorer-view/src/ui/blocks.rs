@@ -93,9 +93,9 @@ pub(super) fn block(
                     "Time",
                     div()
                         .flex()
-                        .gap_2()
+                        .gap(design::space::SM)
                         .child(date(block.time))
-                        .child(mono(words::age(now, block.time)).text_color(theme.faint)),
+                        .child(mono(words::age(now, block.time)).text_color(theme.muted)),
                     theme,
                 ))
                 .children(proposer(view, &block, theme))
@@ -131,8 +131,8 @@ fn title(view: &Explorer, height: u64, cx: Cx, theme: &Theme) -> impl IntoElemen
         .child(
             div()
                 .flex()
-                .gap_2()
-                .px_5()
+                .gap(design::space::SM)
+                .px(design::space::BLOCK)
                 .children(copy_button(view, &Route::Block(height), cx, theme))
                 .child(step("explorer-previous", back, previous, cx, theme))
                 .child(step("explorer-next", on, next, cx, theme)),
@@ -146,31 +146,12 @@ fn step(
     cx: Cx,
     theme: &Theme,
 ) -> impl IntoElement {
-    let button = div()
-        .id(id)
-        .px_3()
-        .h(design::size::CONTROL)
-        .flex()
-        .items_center()
-        .border_1()
-        .border_color(theme.border)
-        .text_size(design::text::SECONDARY)
-        .text_color(if to.is_some() {
-            theme.foreground
-        } else {
-            theme.faint
-        })
-        .role(Role::Button)
-        .child(text);
-    match to {
-        Some(to) => {
-            let go =
-                cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| view.step(to, cx));
-            let hover = theme.hover;
-            button.focusable().hover(move |s| s.bg(hover)).on_click(go)
+    let go = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
+        if let Some(to) = to {
+            view.step(to, cx);
         }
-        None => button.aria_disabled(true),
-    }
+    });
+    design::button(id, text, &design::POINTER, theme, go).enabled(to.is_some())
 }
 
 fn parent(block: &BlockRow, cx: Cx, theme: &Theme) -> impl IntoElement {
@@ -181,7 +162,7 @@ fn parent(block: &BlockRow, cx: Cx, theme: &Theme) -> impl IntoElement {
     div()
         .flex()
         .items_center()
-        .gap_2()
+        .gap(design::space::SM)
         .child(
             link(
                 "explorer-parent".into(),
@@ -206,9 +187,9 @@ fn proposer(view: &Explorer, block: &BlockRow, theme: &Theme) -> Option<impl Int
         "Proposer",
         div()
             .flex()
-            .gap_2()
+            .gap(design::space::SM)
             .child(mono(words::validator(place)))
-            .child(mono(words::validator_key(key)).text_color(theme.faint)),
+            .child(mono(words::validator_key(key)).text_color(theme.muted)),
         theme,
     ))
 }

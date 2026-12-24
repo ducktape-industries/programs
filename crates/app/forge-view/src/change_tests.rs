@@ -116,7 +116,7 @@ fn the_change_header_carries_its_endpoints_and_a_merge_the_program_allows() {
     let (cx, view) = change_screen_as("default", ChangeTab::Conversation, 9);
     view.read(|forge| assert_eq!(forge.nav().change, Some(1)));
     assert!(cx.has_text("Review this change"), "{:?}", cx.texts());
-    assert!(cx.has_text("#1") && cx.has_text("open"));
+    assert!(cx.has_text("#1") && cx.has_text("Open"));
     assert!(cx.has_text("Ada wants feature → main · head 26607f52…a84d"));
     let Some(view::wire::Node::Container(node)) = cx.find("forge-merge") else {
         panic!("the merge button is a native container");
@@ -353,7 +353,7 @@ fn a_change_merged_on_screen_runs_into_its_target_once_and_one_opened_merged_sta
 #[test]
 fn a_merged_change_wears_its_state_and_offers_nothing_more() {
     let (cx, _view) = change_screen("merged", ChangeTab::Conversation);
-    assert!(cx.has_text("merged"), "{:?}", cx.texts());
+    assert!(cx.has_text("Merged"), "{:?}", cx.texts());
     assert!(
         cx.texts()
             .iter()
@@ -487,7 +487,7 @@ fn a_write_between_two_pages_of_a_change_starts_the_read_over() {
 #[test]
 fn a_review_pinned_before_a_push_reads_as_outdated() {
     let (cx, _view) = change_screen("outdated", ChangeTab::Conversation);
-    assert!(cx.has_text("outdated"), "{:?}", cx.texts());
+    assert!(cx.has_text("Outdated"), "{:?}", cx.texts());
 }
 
 fn counted(cx: &view::testing::TestAppContext, at: &str) -> String {
@@ -671,10 +671,9 @@ fn a_264_file_change_lists_the_files_on_screen_and_opens_one_by_keyboard() {
             .active_descendant,
         "→ reaches the tick"
     );
-    let ring = &cx.style("forge-viewed-src/gen/file_200.rs").border_widths;
     assert_eq!(
-        super::pixels(ring.top),
-        Some(2.),
+        cx.style("forge-viewed-src/gen/file_200.rs").border_color,
+        Some(view::Theme::light().accent),
         "drawn where the arrows are"
     );
     cx.simulate_key_down("forge-file-tree-list", "space");
@@ -1375,7 +1374,11 @@ fn a_change_in_doubt_holds_its_form_until_no_block_can_carry_it() {
         ..Head::default()
     });
     cx.run_until_parked();
-    assert!(says(&cx, "no block took it"), "{:?}", cx.texts());
+    assert!(
+        says(&cx, "the network didn’t take it in time"),
+        "{:?}",
+        cx.texts()
+    );
     view.read(|forge| assert!(!forge.forms.is_empty(), "its words stay"));
     let applied = Located {
         tx: Tx {
@@ -1894,8 +1897,8 @@ fn a_change_shows_checks_on_its_exact_head_only() {
         "Ada / build.sh#lane",
         "Rae / check.toml#check",
         "desktop:20261021-081734-1",
-        "passed",
-        "pending",
+        "Passed",
+        "Pending",
     ] {
         assert!(shows(&cx, said), "{said}: {:?}", cx.texts());
     }

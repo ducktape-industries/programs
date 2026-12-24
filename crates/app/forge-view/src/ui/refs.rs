@@ -61,7 +61,7 @@ pub(crate) fn render(
     if forge.comparing_refs() {
         let comparing =
             design::waiting(id("forge-refs-comparing"), words::COMPARING_BRANCHES, theme);
-        column = column.child(comparing.px_2());
+        column = column.child(comparing.px(design::space::SM));
     }
     let names: Vec<Vec<u8>> = listed.rows().iter().map(|info| info.name.clone()).collect();
     let rows = listed.count();
@@ -93,7 +93,7 @@ pub(crate) fn render(
             _ => {}
         },
     );
-    let list = list.p_2();
+    let list = list.p(design::space::SM);
     let start: Route<Vec<u8>> = Rc::new(cx.listener(|forge, name: &Vec<u8>, window, cx| {
         forge.start_change(name.clone(), window, cx)
     }));
@@ -115,6 +115,7 @@ pub(crate) fn render(
                 None => div()
                     .id(id("forge-refs-forbidden"))
                     .min_h(design::size::CONTROL)
+                    .px(design::space::SM)
                     .flex()
                     .items_center()
                     .child(quiet(forbidden.clone().unwrap_or_default(), &theme))
@@ -171,7 +172,7 @@ fn ref_row(
         ))
         .cell(badge(
             id(format!("forge-ref-kind-{label}")),
-            if tag { "tag" } else { "branch" },
+            if tag { "Tag" } else { "Branch" },
             ladder,
             theme.muted,
             theme.surface_raised,
@@ -194,7 +195,7 @@ fn ref_row(
         line = line.control(
             button(
                 id(format!("forge-compare-{label}")),
-                "Compare →",
+                "Compare",
                 ladder,
                 theme,
                 press(start),
@@ -205,7 +206,7 @@ fn ref_row(
     }
     div()
         .id(id(format!("forge-ref-slot-{label}")))
-        .pb_1()
+        .pb(design::space::XXS)
         .child(line)
         .into_any_element()
 }

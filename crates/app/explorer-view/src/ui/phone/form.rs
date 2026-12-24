@@ -36,7 +36,7 @@ pub(super) fn sheet(view: &Explorer, cx: Cx, k: &Look) -> Option<AnyElement> {
         .flex()
         .flex_col()
         .gap(space::LG)
-        .p(design::SHEET_INSET)
+        .p(space::BLOCK)
         .children(fields(&form, cx, k))
         .children(notes)
         .children(problem)
@@ -102,11 +102,11 @@ fn program_or_view(form: &Form, cx: Cx, k: &Look) -> AnyElement {
         [
             (
                 ElementId::from("explorer-form-program"),
-                SharedString::from("program"),
+                SharedString::from("Program"),
             ),
             (
                 ElementId::from("explorer-form-view"),
-                SharedString::from("view"),
+                SharedString::from("View"),
             ),
         ],
         pick,

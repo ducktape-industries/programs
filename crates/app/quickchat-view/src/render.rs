@@ -49,7 +49,7 @@ impl Render for Quickchats {
                 .child(
                     div()
                         .flex_none()
-                        .p(design::space::MD)
+                        .p(design::space::BLOCK)
                         .border_t_1()
                         .border_color(theme.border)
                         .child(self.composer(ladder, &theme, cx)),
@@ -111,7 +111,7 @@ impl Quickchats {
             .items_center()
             .justify_between()
             .gap(design::space::SM)
-            .px(design::space::MD)
+            .px(design::space::BLOCK)
             .py(design::space::SM)
             .child(div().font_weight(FontWeight::MEDIUM).child(words::LIST))
             .child(new);
@@ -134,7 +134,7 @@ impl Quickchats {
                     .into_any_element()
             }
             Listing::Reading => div()
-                .p(design::space::MD)
+                .p(design::space::BLOCK)
                 .child(design::waiting("quickchat-reading", words::READING, theme))
                 .into_any_element(),
             Listing::Refused(why) => {
@@ -168,7 +168,7 @@ impl Quickchats {
                                         .into_any_element()
                                 }
                                 None => div()
-                                    .px(design::space::MD)
+                                    .px(design::space::BLOCK)
                                     .child(design::spinner_after(
                                         design::quiet(words::READING, &theme).id("reading"),
                                         words::READING,
@@ -202,15 +202,15 @@ impl Quickchats {
         let chosen = self.chosen();
         let named = chosen.map(|agent| self.agent_named(agent));
         let label = named.as_deref().map_or(words::DRAFT.to_owned(), words::ask);
-        let input = Input::new("quickchat-draft", &self.draft, label.clone())
-            .placeholder(label)
-            .flex_1()
-            .h(design::size::CONTROL)
-            .px(design::space::SM)
-            .border_1()
-            .border_color(theme.border_strong)
-            .disabled(sending)
-            .on_submit(cx.listener(|view: &mut Quickchats, _: &(), _, cx| view.send(cx)));
+        let input = design::field_box(
+            Input::new("quickchat-draft", &self.draft, label.clone()),
+            ladder,
+            theme,
+        )
+        .placeholder(label)
+        .flex_1()
+        .disabled(sending)
+        .on_submit(cx.listener(|view: &mut Quickchats, _: &(), _, cx| view.send(cx)));
         let send = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.send(cx));
         let send = design::button("quickchat-send", words::SEND, ladder, theme, send)
             .kind(design::Kind::Primary)
@@ -220,14 +220,11 @@ impl Quickchats {
             let toggle = cx
                 .listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.toggle_choosing(cx));
             let said = named.clone().unwrap_or_else(|| words::CHOOSE.to_owned());
-            design::button("quickchat-agent", said, ladder, theme, toggle)
-                .small()
-                .selected(self.choosing)
+            design::button("quickchat-agent", said, ladder, theme, toggle).selected(self.choosing)
         });
         let field = div()
             .w_full()
             .flex()
-            .items_center()
             .gap(design::space::SM)
             .children(chip)
             .child(input)
@@ -343,7 +340,7 @@ impl Quickchats {
         let naming = self.rename.as_ref().map(|rename| {
             div()
                 .flex_none()
-                .p(design::space::MD)
+                .p(design::space::BLOCK)
                 .border_b_1()
                 .border_color(theme.border)
                 .child(name_field(rename, ladder, theme, cx))
@@ -371,7 +368,7 @@ impl Quickchats {
         name_refused.or(self.told.as_ref()).cloned().map(|why| {
             div()
                 .id("quickchat-refused")
-                .px(design::space::MD)
+                .px(design::space::BLOCK)
                 .py(design::space::XS)
                 .text_size(design::text::SECONDARY)
                 .text_color(theme.danger)
@@ -454,7 +451,7 @@ impl Quickchats {
         };
         let head = div()
             .flex_none()
-            .px(design::space::MD)
+            .px(design::space::BLOCK)
             .py(design::space::SM)
             .flex()
             .items_center()
@@ -487,14 +484,14 @@ fn name_field(
     theme: &Theme,
     cx: &mut Context<Quickchats>,
 ) -> Div {
-    let input = Input::new("quickchat-name", &rename.name, words::RENAME)
-        .flex_1()
-        .h(design::size::CONTROL)
-        .px(design::space::SM)
-        .border_1()
-        .border_color(theme.border_strong)
-        .disabled(rename.is_sent())
-        .on_submit(cx.listener(|view: &mut Quickchats, _: &(), _, cx| view.send_name(cx)));
+    let input = design::field_box(
+        Input::new("quickchat-name", &rename.name, words::RENAME),
+        ladder,
+        theme,
+    )
+    .flex_1()
+    .disabled(rename.is_sent())
+    .on_submit(cx.listener(|view: &mut Quickchats, _: &(), _, cx| view.send_name(cx)));
     let cancel = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.stop_renaming(cx));
     div()
         .flex_1()

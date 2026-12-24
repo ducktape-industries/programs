@@ -56,14 +56,14 @@ pub(super) fn card(
         .w(px(WIDTH))
         .flex()
         .flex_col()
-        .gap_2()
-        .p_3()
+        .gap(design::space::SM)
+        .p(design::space::MD)
         .child(who(chat, &author, account, cx, theme, ladder))
         .child(
             div()
                 .flex()
                 .justify_end()
-                .gap_2()
+                .gap(design::space::SM)
                 .children(send)
                 .child(profile),
         )
@@ -81,13 +81,18 @@ pub(crate) fn who(
     let names = chat.names();
     let name = names.member(author);
     let agent = crate::message::agent(names, author);
-    let mut who = div().flex().flex_col().items_start().gap_1().child(
-        div()
-            .id("chat-card-name")
-            .text_size(design::text::BODY)
-            .font_weight(view::FontWeight::SEMIBOLD)
-            .child(name.clone()),
-    );
+    let mut who = div()
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(design::space::XXS)
+        .child(
+            div()
+                .id("chat-card-name")
+                .text_size(design::text::BODY)
+                .font_weight(view::FontWeight::SEMIBOLD)
+                .child(name.clone()),
+        );
     if let Some(label) = names.badge(author) {
         let (foreground, background) = match agent {
             true => (theme.agent, theme.agent_soft),
@@ -139,8 +144,15 @@ pub(crate) fn who(
     div()
         .flex()
         .flex_col()
-        .gap_2()
-        .child(div().flex().items_center().gap_2().child(face).child(who))
+        .gap(design::space::SM)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(design::space::SM)
+                .child(face)
+                .child(who),
+        )
         .children(answers)
         .into_any_element()
 }

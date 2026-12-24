@@ -111,7 +111,7 @@ fn sheet(
         )
         .children(foot.map(|foot| {
             div()
-                .px(design::SHEET_INSET)
+                .px(design::space::BLOCK)
                 .py(design::space::LG)
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
@@ -199,7 +199,7 @@ fn nothing(why: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     div()
         .id("huddle-sheet-none")
         .h(ladder.sheet_row)
-        .px(design::SHEET_INSET)
+        .px(design::space::BLOCK)
         .flex()
         .items_center()
         .text_type(ladder.body)

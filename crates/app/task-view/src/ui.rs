@@ -270,6 +270,7 @@ pub(crate) fn fold_head(
         .children(count)
         .child(design::fold_mark(!folded, ladder.icon_row));
     let head = design::section_head(format!("section-{id}"), named, ladder, theme)
+        .when(ladder.touch, |head| head.min_h(ladder.hit))
         .motion(design::slides())
         .flex_none()
         .border_b_1()

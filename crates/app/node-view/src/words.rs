@@ -109,7 +109,7 @@ pub(crate) struct Door {
 pub(crate) fn pulse(answering: bool) -> &'static str {
     match answering {
         true => "Connected",
-        false => "Live updates unavailable",
+        false => "Not live",
     }
 }
 

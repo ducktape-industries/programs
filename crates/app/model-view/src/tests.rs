@@ -800,6 +800,6 @@ fn a_node_that_could_not_make_the_account_says_why_and_registers_nothing() {
         Ok(borsh::to_vec(&failed).unwrap())
     });
     continue_with_a_key(&mut cx);
-    assert!(shows(&cx, "the key was refused"), "{:?}", cx.texts());
+    assert!(shows(&cx, "The key was refused"), "{:?}", cx.texts());
     assert!(sent.borrow().is_empty());
 }

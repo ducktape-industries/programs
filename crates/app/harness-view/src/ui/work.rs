@@ -10,7 +10,7 @@ use view::{Div, FontWeight, Memo, Stateful};
 use super::subject::{Text, inset, recorded};
 use super::waiting;
 use crate::waits::held_by;
-use crate::words::{Called, place_label, upper_first};
+use crate::words::{Called, place_label};
 use crate::work::{self, About, Lead, Named, Shelf, Shelved, Stands};
 use crate::{Agents, Look, Screen};
 
@@ -270,7 +270,7 @@ pub(super) fn line_pair(
 fn known_as(lead: &Lead, called: Called) -> String {
     match &lead.place {
         None => format!("Conversation {}", lead.conversation),
-        Some(place) => upper_first(&place_label(lead.agent, place, called)),
+        Some(place) => design::capital(&place_label(lead.agent, place, called)),
     }
 }
 

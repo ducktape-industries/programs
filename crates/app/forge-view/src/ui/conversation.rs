@@ -131,13 +131,14 @@ fn review_card(
                     .border_l_1()
                     .border_color(theme.border_strong)
                     .child(
-                        design::mono(words::line_comment(
-                            &comment.path,
-                            comment.line,
-                            &comment.body,
-                        ))
-                        .text_size(design::text::CAPTION)
-                        .text_color(theme.muted),
+                        div()
+                            .child(words::line_comment(
+                                &comment.path,
+                                comment.line,
+                                &comment.body,
+                            ))
+                            .text_size(design::text::CAPTION)
+                            .text_color(theme.muted),
                     ),
             ),
         );
@@ -188,7 +189,7 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
     if let Some(refusal) = lines.failed() {
         return div()
             .id(id("forge-conversation-refused"))
-            .p_2()
+            .p(design::space::SM)
             .bg(theme.danger_soft)
             .text_size(design::text::SECONDARY)
             .child(design::sentence(refusal))
@@ -355,7 +356,8 @@ fn check_group(
         .items_center()
         .gap(design::space::SM)
         .child(
-            design::mono(words::checked_on(&group.commit))
+            div()
+                .child(words::checked_on(&group.commit))
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted),
         );
@@ -416,14 +418,15 @@ fn check_row(
                 .child(words::reported(&reporter, &status.context)),
         )
         .children(words::check_caption(status).map(|caption| {
-            design::mono(caption)
+            div()
+                .child(caption)
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
         }))
         .child(div().flex_1())
         .child(badge(
             id(format!("{row_id}-state")),
-            status.state.word(),
+            design::capital(status.state.word()),
             ladder,
             foreground,
             background,

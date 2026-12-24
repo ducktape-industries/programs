@@ -52,7 +52,7 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
             .then(|| crate::policies::row(view, cx, &k.ladder, &k.theme))
             .flatten();
         let badge = crate::sealing::badge(view, path, &k.ladder, &k.theme)
-            .map(|badge| div().px_5().pt_2().flex().child(badge));
+            .map(|badge| div().px(space::BLOCK).pt(space::SM).flex().child(badge));
         let stands = listing
             .writes
             .then(|| crate::sealing::boxed(view, path, cx, &k.ladder, &k.theme))
@@ -111,7 +111,7 @@ fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) ->
             let sealed = folder.sealed.is_some();
             entry_row(view, id, entry, (listing.columns, marked, sealed), cx, k)
         });
-    list.mt_2()
+    list.mt(space::SM)
         .border_t_1()
         .border_color(k.theme.border)
         .children(listing.columns.then(|| heads(k)))

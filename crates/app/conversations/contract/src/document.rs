@@ -120,7 +120,9 @@ fn words_of(block: &markdown::Block, words: &mut Vec<String>) {
             words.push(text.text.clone());
         }
         markdown::Block::Item(marker, body) => {
-            words.push(marker.clone());
+            if let markdown::Marker::Sign(sign) = marker {
+                words.push(sign.clone());
+            }
             for block in body {
                 words_of(block, words);
             }
@@ -281,11 +283,11 @@ fn nest(blocks: &mut Vec<markdown::Block>, depth: usize, item: markdown::Block) 
     }
 }
 
-fn list_marker(marker: ListMarker) -> String {
-    match marker {
+fn list_marker(marker: ListMarker) -> markdown::Marker {
+    markdown::Marker::Sign(match marker {
         ListMarker::Bullet => "•".into(),
         ListMarker::Ordered(number) => format!("{number}."),
-    }
+    })
 }
 
 fn plain(words: &str) -> markdown::Block {
@@ -372,7 +374,7 @@ mod tests {
         let markdown::Block::Item(marker, item) = &document[1] else {
             panic!("not an item: {:?}", document[1]);
         };
-        assert_eq!(marker, "•");
+        assert_eq!(marker, &markdown::Marker::Sign("•".into()));
         assert_eq!(paragraph(&item[0]).text, "one");
         let markdown::Block::Quote(lines) = &document[2] else {
             panic!("not a quote: {:?}", document[2]);
@@ -401,7 +403,8 @@ mod tests {
         else {
             panic!("two items and a line: {document:?}");
         };
-        assert_eq!((first.as_str(), second.as_str()), ("1.", "2."));
+        assert_eq!(first, &markdown::Marker::Sign("1.".into()));
+        assert_eq!(second, &markdown::Marker::Sign("2.".into()));
         assert_eq!(plain.text, "plain stays trimmed");
         let [
             markdown::Block::Paragraph(_),

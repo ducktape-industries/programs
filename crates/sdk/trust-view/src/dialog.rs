@@ -1,6 +1,6 @@
 //! A dialog over a screen: a title, what it does in plain words, what it asks for, and its verbs
 //! at the foot, on a scrim that lets it go.
-use view::design::{self, Ladder, SHEET_INSET, space};
+use view::design::{self, Ladder, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
@@ -22,7 +22,7 @@ impl Dialog {
     ) -> Self {
         let title = title.into();
         let inset = match ladder.touch {
-            true => SHEET_INSET,
+            true => space::BLOCK,
             false => space::BLOCK,
         };
         let card = div()

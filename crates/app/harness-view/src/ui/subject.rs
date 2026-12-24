@@ -23,7 +23,7 @@ use super::{opened, placeholders, toggler, waiting_as};
 use crate::places::Opening;
 use crate::record::{self, Drawn, Went, Words};
 use crate::waits::{held_by, made_stands};
-use crate::words::{Called, place_label, upper_first, when};
+use crate::words::{Called, place_label, when};
 use crate::work::{Lead, Named, Stands};
 use crate::{Agents, Screen};
 
@@ -34,7 +34,7 @@ const ROW_FACE_UNDER_A_FINGER: Face = Face::of(28.);
 pub(super) const FACE_COLUMN: Rems = design::rem(36.);
 pub(super) const EDGE_OF_A_CARD: Rems = design::rem(52.);
 const COLUMN: Rems = design::rem(720.);
-const TITLE: Type = Type::lined(18., 25.);
+const TITLE: Type = Type::lined(17., 25.);
 const MADE: usize = 3;
 
 pub(super) fn face(ladder: &Ladder) -> Face {
@@ -212,7 +212,7 @@ fn answered_at(record: &record::State, drawn: &Drawn, place: &Place) -> Option<S
     let named = || match place {
         Place::Channel { .. } | Place::Thread { .. } => record.room_name(place).map(str::to_owned),
         Place::Resource { .. } | Place::Part { .. } => {
-            Some(upper_first(&resource_called(&resource)))
+            Some(design::capital(&resource_called(&resource)))
         }
     };
     asked_there.or_else(named)
@@ -258,7 +258,7 @@ fn made_key(drawn: &Drawn) -> String {
 fn program_called(link: &str) -> String {
     let link = ducklink::Link::parse(link).ok();
     let program = link.map(|link| link.program).unwrap_or_default();
-    upper_first(program.rsplit('/').next().unwrap_or_default())
+    design::capital(program.rsplit('/').next().unwrap_or_default())
 }
 
 impl Whole {
@@ -838,7 +838,7 @@ fn kind(view: &Agents, lead: &Lead) -> (bool, Option<String>) {
                 true => resource_called(&resource),
                 false => resource.kind,
             };
-            return (false, Some(upper_first(&kind)));
+            return (false, Some(design::capital(&kind)));
         }
     };
     let called = view.called();
@@ -849,7 +849,7 @@ fn kind(view: &Agents, lead: &Lead) -> (bool, Option<String>) {
     let room = room.unwrap_or_else(|| "a chat room".to_owned());
     let kind = match threaded {
         true => format!("A thread in {room}"),
-        false => upper_first(&room),
+        false => design::capital(&room),
     };
     (true, Some(kind))
 }
@@ -1040,7 +1040,7 @@ fn foot(
         .border_1()
         .border_color(theme.border_strong)
         .text_type(ladder.body)
-        .text_color(theme.faint);
+        .text_color(theme.muted);
     design::pressed(foot, ladder)
         .role(Role::Button)
         .aria_label(label.clone())

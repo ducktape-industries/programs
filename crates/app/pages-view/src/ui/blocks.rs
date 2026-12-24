@@ -396,7 +396,6 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .items_start()
         .gap(space::SM)
         .pl(rem(24. * indent as f64))
-        .rounded_sm()
         .role(Role::Group)
         .aria_label(words::BLOCK)
         .on_mouse_move(moved)
@@ -491,7 +490,6 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             .bg(theme.surface_raised)
             .border_1()
             .border_color(theme.border)
-            .rounded_md()
             .shadow_md()
             .occlude()
             .cursor_pointer()
@@ -1269,7 +1267,7 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                     .border_l_2()
                     .border_color(theme.border_strong)
                     .pl(space::MD),
-                Kind::Callout(_) => boxed.bg(theme.surface).p(space::MD).rounded_md(),
+                Kind::Callout(_) => boxed.bg(theme.surface).p(space::MD),
                 Kind::Title => match view.done_of(row, k) {
                     Some(done) => {
                         fresh::done_after_the_titles_last_word(boxed, &row.field.text(), done, k)
@@ -1279,17 +1277,19 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                 Kind::Code { lang } if fence_view::draws(lang) => {
                     return fence(view, row, lang, boxed.into_any_element(), cx, k);
                 }
-                Kind::Code { lang } => boxed.bg(theme.surface).p(space::MD).rounded_md().when(
-                    !lang.is_empty(),
-                    |code| {
-                        code.child(
-                            div()
-                                .text_size(design::text::CAPTION)
-                                .text_color(theme.muted)
-                                .child(lang.clone()),
-                        )
-                    },
-                ),
+                Kind::Code { lang } => {
+                    boxed
+                        .bg(theme.surface)
+                        .p(space::MD)
+                        .when(!lang.is_empty(), |code| {
+                            code.child(
+                                div()
+                                    .text_size(design::text::CAPTION)
+                                    .text_color(theme.muted)
+                                    .child(lang.clone()),
+                            )
+                        })
+                }
                 _ => boxed,
             }
             .into_any_element()
@@ -1709,7 +1709,6 @@ fn table_line_row(
         .items_start()
         .gap(space::SM)
         .pl(rem(24. * indent as f64))
-        .rounded_sm()
         .role(Role::Group)
         .aria_label(words::BLOCK)
         .on_mouse_move(moved)
@@ -1763,7 +1762,6 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: &App, k: &Kit) -> AnyElement 
             .flex_1()
             .p(space::MD)
             .bg(theme.surface)
-            .rounded_md()
             .text_color(theme.muted)
             .child(words)
             .into_any_element()
@@ -1784,7 +1782,6 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: &App, k: &Kit) -> AnyElement 
         .h(rem(f64::from(height)))
         .max_w_full()
         .flex_none()
-        .rounded_md()
         .object_fit(ObjectFit::Contain)
         .with_loading(move || div().size_full().bg(theme.surface).into_any_element())
         .with_fallback(move || quiet(fallback.clone()))
@@ -1819,7 +1816,6 @@ fn toolbar(cx: Cx, k: &Kit) -> AnyElement {
         .bg(theme.surface_raised)
         .border_1()
         .border_color(theme.border)
-        .rounded_md()
         .shadow_md()
         .child(
             design::button(
@@ -1928,7 +1924,6 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         .bg(theme.background)
         .border_1()
         .border_color(theme.border)
-        .rounded_md()
         .shadow_md()
         .occlude()
         .role(Role::ListBox)

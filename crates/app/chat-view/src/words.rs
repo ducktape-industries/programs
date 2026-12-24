@@ -69,8 +69,8 @@ pub(crate) const INBOX: &str = "Inbox";
 pub(crate) const DIRECT_MESSAGES: &str = "Direct messages";
 // search's head over the rooms whose names match
 pub(crate) const ROOMS: &str = "Rooms";
-pub(crate) const LOADING_ROOMS: &str = "Loading rooms…";
-pub(crate) const LOADING_CHANNELS: &str = "Loading channels";
+pub(crate) const LOADING_ROOMS: &str = "Reading the rooms";
+pub(crate) const LOADING_CHANNELS: &str = "Reading the channels";
 pub(crate) const SEARCH_MESSAGES: &str = "Search messages";
 pub(crate) const SEARCHING: &str = "Searching";
 pub(crate) const MORE_RESULTS: &str = "More results";
@@ -83,7 +83,7 @@ pub(crate) const AGENT: &str = "Agent";
 pub(crate) const FIND_SOMEONE: &str = "Find a person or agent";
 pub(crate) const SEARCH_PEOPLE: &str = "Search by name or number";
 pub(crate) const NO_ONE_MATCHES: &str = "Nobody matches that name or number";
-pub(crate) const LOADING_PEOPLE: &str = "Loading people";
+pub(crate) const LOADING_PEOPLE: &str = "Reading the people";
 pub(crate) const MORE_PEOPLE: &str = "Show more";
 pub(crate) const DM_NEEDS_ACCOUNT: &str = "Create an account to message someone";
 pub(crate) const CREATE_NEEDS_ACCOUNT: &str = "Create an account to create a channel";
@@ -187,7 +187,7 @@ pub(crate) const NO_DESCRIPTION: &str = "No description";
 pub(crate) const DESCRIPTION_HINT: &str = "What this channel is for";
 pub(crate) const INSTRUCTIONS_HINT: &str = "Guidance for agents, or a files path";
 pub(crate) const INSTRUCTIONS_DELIVERY: &str =
-    "Agents receive changes before their next eligible message from this channel.";
+    "Agents read a change before they next answer in this channel.";
 pub(crate) const NO_RULES: &str = "No agent instructions";
 pub(crate) const SET_RULES: &str = "Save instructions";
 pub(crate) const CLEAR_RULES: &str = "Clear instructions";
@@ -231,7 +231,7 @@ pub(crate) fn managed_notices(name: &str) -> String {
 }
 
 pub(crate) const WIDGET: &str = "Widget";
-pub(crate) const WIDGET_LOADING: &str = "Loading";
+pub(crate) const WIDGET_LOADING: &str = "Reading";
 pub(crate) const WIDGET_EMPTY: &str = "Nothing to show.";
 pub(crate) const WIDGET_NOT_TEXT: &str =
     "The widget’s file is not text: save the widget file as UTF-8 text";
@@ -311,7 +311,7 @@ pub(crate) const PEER_CANT_SEAL: &str = "The other person hasn't opened chat on 
 pub(crate) const DEVICE_NOT_LIVE: &str = "This device's key isn't on the network yet. Your message waits here and goes sealed once it is.";
 pub(crate) const HELD_FOR_ANOTHER: &str = "Not sent: the account here changed while your message waited. Send it again from the account you mean.";
 pub(crate) const SEAL_PENDING: &str = "🔓 Not sealed yet: this conversation seals by itself once you both have opened chat on a device that can seal. Nothing is sent until then.";
-pub(crate) const NO_BLOCK: &str = "no block took it in time.";
+pub(crate) const NO_BLOCK: &str = "the network didn’t take it in time.";
 pub(crate) const SEAL_NOT_LANDED: &str =
     "No block took this conversation's seal in time. Send again to seal it.";
 

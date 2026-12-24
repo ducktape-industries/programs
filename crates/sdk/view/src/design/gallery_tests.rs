@@ -299,7 +299,7 @@ impl crate::Render for Gallery {
             .border_1()
             .border_color(t.border)
             .child(sheet_title("form-head", "Add member", l, t))
-            .child(div().p(SHEET_INSET).child(form_verbs(
+            .child(div().p(design::space::BLOCK).child(form_verbs(
                 button("form-cancel", "Cancel", l, t, none).kind(Kind::Quiet),
                 button("form-add", "Add", l, t, none).kind(Kind::Primary),
             )));

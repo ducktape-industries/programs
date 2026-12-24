@@ -96,22 +96,26 @@ pub(crate) fn field(
         cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.let_rename_go(task, cx));
     let input = Input::new("task-rename", title, "Title").on_submit(submit);
     let refused = refused.map(|said| crate::ui::caption(said.clone(), ladder, theme));
-    let row = div()
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .child(design::field(input, ladder, theme)),
-        )
-        .child(design::button("task-rename-save", "Rename", ladder, theme, save).small())
-        .child(
-            design::button("task-rename-cancel", "Cancel", ladder, theme, cancel)
-                .small()
-                .kind(design::Kind::Quiet),
-        );
+    let field = design::field(input, ladder, theme);
+    let save = design::button("task-rename-save", "Rename", ladder, theme, save)
+        .kind(design::Kind::Primary);
+    let cancel = design::button("task-rename-cancel", "Cancel", ladder, theme, cancel)
+        .kind(design::Kind::Quiet);
+    let row = match ladder.touch {
+        true => div()
+            .flex()
+            .flex_col()
+            .gap(design::space::SM)
+            .child(field)
+            .child(design::form_verbs(cancel, save)),
+        false => div()
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .child(div().flex_1().min_w(px(0.)).child(field))
+            .child(cancel)
+            .child(save),
+    };
     div()
         .flex()
         .flex_col()

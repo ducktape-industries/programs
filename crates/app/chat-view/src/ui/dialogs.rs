@@ -1,21 +1,13 @@
-//! The desktop's dialogs: creating a channel, and New message, whom a
+//! The desktop's dialogs, each the kit's sheet: creating a channel, and New message, whom a
 //! direct message goes to.
 
 use view::prelude::*;
-use view::{Div, Stateful};
 
 use crate::room_list::DmChoice;
 use crate::words;
 use crate::{ChannelCreate, Chat};
 use view::design::Ladder;
 
-pub(crate) const CARD_MAX_WIDTH: f32 = 480.;
-
-pub(crate) const INSET: Pixels = px(24.);
-
-pub(crate) fn within(card: Stateful<Div>) -> impl IntoElement {
-    fitted(card, |size, style| style.max_h(size.height - INSET * 2.))
-}
 pub(crate) const DM_PICK_FIELD: &str = "chat-dm-pick-search";
 pub(crate) const INVITE_FIELD: &str = "chat-create-invite";
 
@@ -36,65 +28,69 @@ pub fn channel_create(
         cx.notify();
         chat.create_channel(cx)
     });
-    let card = div()
-        .id("chat-create-card")
-        .max_w(px(CARD_MAX_WIDTH))
+    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
+        chat.create = None;
+        cx.notify();
+    });
+    let cancel = design::button("chat-create-cancel", words::CANCEL, ladder, theme, cancel)
+        .kind(design::Kind::Quiet)
+        .enabled(!busy);
+    let submit = design::button(
+        "chat-create-submit",
+        "Create channel",
+        ladder,
+        theme,
+        submit,
+    )
+    .kind(design::Kind::Primary)
+    .enabled(can_submit);
+    let invited = design::field(invite_input(create), ladder, theme)
+        .label(words::INVITE_PEOPLE)
+        .into_any_element();
+    let form = div()
+        .id("chat-create-form")
+        .flex_1()
+        .min_h(px(0.))
+        .overflow_y_scroll()
         .flex()
         .flex_col()
-        .gap_2()
-        .p_5()
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.background)
-        .shadow_lg()
-        .child(
+        .gap(design::space::LG)
+        .p(design::space::BLOCK)
+        .child(name_field(create, can_submit, cx, theme, ladder))
+        .children((!chat.holds_account()).then(|| {
             div()
-                .text_size(design::text::TITLE)
-                .child("Create a channel"),
-        )
-        .child(caption("Channel name", theme))
-        .child(name_field(create, can_submit, cx, theme))
-        .children(notes(chat, create, theme))
-        .child(caption(words::INVITE_PEOPLE, theme))
-        .child(invites(
-            chat,
-            create,
-            invite_input(create)
-                .h(design::size::CONTROL)
-                .px_2()
-                .py_1()
-                .border_1()
-                .border_color(theme.border_strong)
-                .bg(theme.surface)
-                .into_any_element(),
-            cx,
-            theme,
-            ladder,
-        ))
+                .text_size(design::text::SECONDARY)
+                .text_color(theme.muted)
+                .child(words::CREATE_NEEDS_ACCOUNT)
+        }))
+        .child(invites(chat, create, invited, cx, theme, ladder))
         .child(
             div()
                 .flex()
                 .flex_wrap()
-                .gap_2()
+                .gap(design::space::SM)
                 .child(members_only(create, cx, theme, ladder))
                 .child(div().flex_1())
-                .child(
-                    design::button("chat-create-cancel", words::CANCEL, ladder, theme, cancel)
-                        .enabled(!busy),
-                )
-                .child(
-                    design::button(
-                        "chat-create-submit",
-                        "Create channel",
-                        ladder,
-                        theme,
-                        submit,
-                    )
-                    .kind(design::Kind::Primary)
-                    .enabled(can_submit),
-                ),
+                .child(design::form_verbs(cancel, submit)),
         );
-    Some(card.into_any_element())
+    let card = div()
+        .id("chat-create-card")
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(design::sheet_title(
+            "chat-create-head",
+            "Create a channel",
+            ladder,
+            theme,
+        ))
+        .child(form);
+    let sheet = design::sheet("chat-create-sheet", "Create a channel", ladder, theme);
+    let sheet = match busy {
+        true => sheet,
+        false => sheet.on_dismiss(dismiss),
+    };
+    Some(sheet.child(card).into_any_element())
 }
 
 pub(crate) fn invite_input(create: &ChannelCreate) -> Input {
@@ -154,7 +150,13 @@ pub(crate) fn invites(
         let offer = design::button(id, choice.name, ladder, theme, add).enabled(!create.busy);
         offers.push(offer.into_any_element());
     }
-    let chosen = (!invited.is_empty()).then(|| div().flex().flex_wrap().gap_1().children(invited));
+    let chosen = (!invited.is_empty()).then(|| {
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(design::space::XXS)
+            .children(invited)
+    });
     let offered = (!offers.is_empty()).then(|| {
         div()
             .id("chat-create-invite-offers")
@@ -162,7 +164,7 @@ pub(crate) fn invites(
             .overflow_y_scroll()
             .flex()
             .flex_wrap()
-            .gap_1()
+            .gap(design::space::XXS)
             .children(offers)
             .children(more_people(chat, cx, theme, ladder))
     });
@@ -170,7 +172,7 @@ pub(crate) fn invites(
         .id("chat-create-invites")
         .flex()
         .flex_col()
-        .gap_2()
+        .gap(design::space::SM)
         .children(chosen)
         .child(field)
         .children(offered)
@@ -179,46 +181,27 @@ pub(crate) fn invites(
 
 const OFFERS_TALLEST: f32 = 160.;
 
-fn caption(text: &'static str, theme: &Theme) -> impl IntoElement {
-    div()
-        .text_size(design::text::SECONDARY)
-        .text_color(theme.muted)
-        .child(text)
-}
-
 fn name_field(
     create: &ChannelCreate,
     can_submit: bool,
     cx: &mut Context<Chat>,
     theme: &Theme,
-) -> Input {
-    let name = Input::new("chat-create-name", &create.name, "Name the new channel")
-        .placeholder("Channel name");
-    form_field(name, create, can_submit, cx, theme)
-}
-
-fn form_field(
-    input: Input,
-    create: &ChannelCreate,
-    can_submit: bool,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-) -> Input {
-    let input = input
-        .h(design::size::CONTROL)
-        .px_2()
-        .py_1()
-        .border_1()
-        .border_color(theme.border_strong)
-        .bg(theme.surface)
-        .disabled(create.busy);
-    match can_submit {
+    ladder: &Ladder,
+) -> impl IntoElement {
+    let input =
+        Input::new("chat-create-name", &create.name, "Name the new channel").disabled(create.busy);
+    let input = match can_submit {
         true => input.on_submit(cx.listener(|chat, _: &(), _window, cx| {
             cx.notify();
             chat.create_channel(cx)
         })),
         false => input,
-    }
+    };
+    let problem = (!create.error.is_empty()).then(|| create.error.clone());
+    design::field(input, ladder, theme)
+        .label("Channel name")
+        .when_some(problem, design::Field::problem)
+        .into_element()
 }
 
 fn members_only(
@@ -245,25 +228,6 @@ fn members_only(
     .into_any_element()
 }
 
-fn notes(chat: &Chat, create: &ChannelCreate, theme: &Theme) -> Vec<AnyElement> {
-    let note = |text: String, color| {
-        div()
-            .text_size(design::text::SECONDARY)
-            .text_color(color)
-            .child(text)
-            .into_any_element()
-    };
-    let mut notes = Vec::new();
-    if !create.error.is_empty() {
-        notes.push(note(create.error.clone(), theme.danger));
-    }
-    if !chat.holds_account() {
-        let why = words::CREATE_NEEDS_ACCOUNT.to_owned();
-        notes.push(note(why, theme.muted));
-    }
-    notes
-}
-
 pub fn dm_pick(
     chat: &Chat,
     cx: &mut Context<Chat>,
@@ -284,42 +248,52 @@ pub fn dm_pick(
         chat.dm_pick = None;
         cx.notify();
     });
-    let field = Input::new(DM_PICK_FIELD, &pick.query, words::FIND_SOMEONE)
-        .h(design::size::CONTROL)
-        .px_2()
-        .py_1()
-        .border_1()
-        .border_color(theme.border_strong)
-        .bg(theme.surface)
-        .placeholder(words::SEARCH_PEOPLE)
-        .on_submit(submit);
+    let field = design::field_box(
+        Input::new(DM_PICK_FIELD, &pick.query, words::FIND_SOMEONE),
+        &design::POINTER,
+        theme,
+    )
+    .placeholder(words::SEARCH_PEOPLE)
+    .on_submit(submit);
+    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
+        chat.dm_pick = None;
+        cx.notify();
+    });
     let card = div()
         .id("chat-dm-pick-card")
-        .w_full()
-        .max_w(px(CARD_MAX_WIDTH))
+        .size_full()
         .flex()
         .flex_col()
-        .gap_2()
-        .p_5()
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.background)
-        .shadow_lg()
-        .child(
-            div()
-                .text_size(design::text::TITLE)
-                .child(words::NEW_MESSAGE),
-        )
-        .child(field)
-        .child(choices_list(chat, &choices, at, cx, theme, ladder))
-        .child(div().flex().child(div().flex_1()).child(design::button(
-            "chat-dm-pick-cancel",
-            words::CANCEL,
+        .child(design::sheet_title(
+            "chat-dm-pick-head",
+            words::NEW_MESSAGE,
             ladder,
             theme,
-            cancel,
-        )));
-    Some(within(card).into_any_element())
+        ))
+        .child(
+            div()
+                .flex_1()
+                .min_h(px(0.))
+                .flex()
+                .flex_col()
+                .gap(design::space::LG)
+                .p(design::space::BLOCK)
+                .child(field)
+                .child(choices_list(chat, &choices, at, cx, theme, ladder))
+                .child(div().flex().justify_end().child(design::button(
+                    "chat-dm-pick-cancel",
+                    words::CANCEL,
+                    ladder,
+                    theme,
+                    cancel,
+                ))),
+        );
+    Some(
+        design::sheet("chat-dm-pick-sheet", words::NEW_MESSAGE, ladder, theme)
+            .on_dismiss(dismiss)
+            .child(card)
+            .into_any_element(),
+    )
 }
 
 fn choices_list(
@@ -380,7 +354,7 @@ fn choices_list(
         .build()
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(design::space::XXS)
         .children(choices.iter().enumerate().map(|(index, choice)| {
             let wearer = chat.faces().by(&choice.peer);
             choice_row(choice, (index, index == at), &items, wearer, theme, ladder)
@@ -424,9 +398,9 @@ fn choice_row(
         .id(id.clone())
         .flex()
         .items_center()
-        .gap_2()
+        .gap(design::space::SM)
         .min_h(design::size::CONTROL)
-        .px_1()
+        .px(design::space::XXS)
         .cursor_pointer()
         .hover(|s| s.bg(theme.surface_raised))
         .when(active, |row| row.bg(theme.surface_raised))

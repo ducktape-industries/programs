@@ -149,8 +149,8 @@ fn scrolled(id: &'static str, content: AnyElement) -> Stateful<Div> {
 fn hint(sentence: &'static str, k: &Kit) -> AnyElement {
     design::quiet(sentence, &k.theme)
         .id("files-hint")
-        .px_5()
-        .py_4()
+        .px(space::BLOCK)
+        .py(space::LG)
         .into_any_element()
 }
 
@@ -194,7 +194,7 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
                     made.click(index),
                 )
                 .h_full()
-                .mx_1(),
+                .mx(space::XXS),
                 Role::Tab,
                 active,
             )
@@ -205,7 +205,7 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
         .h(BAR_H)
         .flex()
         .items_center()
-        .px_3()
+        .px(space::MD)
         .border_b_1()
         .border_color(k.theme.border)
         .child(
@@ -221,8 +221,8 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
 fn note(view: &Files, cx: &App, k: &Kit) -> Option<Stateful<Div>> {
     let line = |said: String| {
         div()
-            .px_5()
-            .py_2()
+            .px(space::BLOCK)
+            .py(space::SM)
             .border_b_1()
             .border_color(k.theme.border)
             .bg(k.theme.surface)
@@ -285,8 +285,8 @@ fn crumbs(path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
         .flex_wrap()
         .items_center()
         .gap(space::XS)
-        .px_5()
-        .pt_3()
+        .px(space::BLOCK)
+        .pt(space::MD)
         .font_family(design::fonts::FAMILY_MONO)
         .text_size(design::text::SECONDARY)
         .role(Role::Navigation)
@@ -380,15 +380,15 @@ fn line(label: &'static str, value: impl IntoElement, k: &Kit) -> Div {
 
 fn reading(id: &'static str, sentence: &'static str, k: &Kit) -> AnyElement {
     design::waiting(id, sentence, &k.theme)
-        .px_5()
-        .py_4()
+        .px(space::BLOCK)
+        .py(space::LG)
         .into_any_element()
 }
 
 fn refused(name: &str, refusal: &Error, cx: Cx, k: &Kit) -> AnyElement {
     let retry = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.read_page(cx));
     design::refused(name, design::sentence(refusal), &k.ladder, &k.theme, retry)
-        .m_5()
+        .m(space::BLOCK)
         .into_any_element()
 }
 
@@ -412,9 +412,9 @@ fn page_actions(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
         div()
             .flex()
             .flex_wrap()
-            .gap_2()
-            .px_5()
-            .py_2()
+            .gap(space::SM)
+            .px(space::BLOCK)
+            .py(space::SM)
             .children(save)
             .children(buttons),
     )

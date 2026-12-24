@@ -358,7 +358,7 @@ pub(super) fn time_and_age(time: u64, now: u64, k: &Look) -> Div {
         .flex()
         .flex_wrap()
         .child(data(format!("{} ", date(time))))
-        .child(data(words::age(now, time)).text_color(k.theme.faint))
+        .child(data(words::age(now, time)).text_color(k.theme.muted))
 }
 
 pub(super) fn linked(
@@ -494,7 +494,7 @@ fn block_line(block: &BlockRow, now: u64, cx: Cx, k: &Look) -> Stateful<Div> {
                 .text_color(if carries {
                     k.theme.foreground
                 } else {
-                    k.theme.faint
+                    k.theme.muted
                 }),
             tail(short(&block.id), k),
         ))
@@ -522,7 +522,7 @@ fn empty_run(newest: u64, oldest: u64, k: &Look) -> Stateful<Div> {
         .child(
             mono(words::empty_run(oldest, newest))
                 .text_type(k.ladder.secondary)
-                .text_color(k.theme.faint),
+                .text_color(k.theme.muted),
         )
 }
 
@@ -593,7 +593,7 @@ fn reading_line(index: usize, k: &Look) -> Stateful<Div> {
         SharedString::from(format!("explorer-tx-reading-{index}")),
         k,
     )
-    .text_color(k.theme.faint)
+    .text_color(k.theme.muted)
     .gap(space::XS)
     .child(words::READING_TX)
     .child(design::spinner("spinner", words::READING_TX, &k.theme))

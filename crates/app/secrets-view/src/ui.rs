@@ -86,7 +86,10 @@ fn phone_page(
 }
 
 fn reading(theme: &Theme) -> AnyElement {
-    design::waiting("secrets-reading", words::READING, theme).into_any_element()
+    div()
+        .p(design::space::BLOCK)
+        .child(design::waiting("secrets-reading", words::READING, theme))
+        .into_any_element()
 }
 
 fn body(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<Secrets>) -> AnyElement {
@@ -179,12 +182,8 @@ fn beside_the_list(
         .into_any_element()
 }
 
-fn field(id: &'static str, text: &TextField, hint: &str, theme: &Theme) -> Input {
-    Input::new(id, text, hint)
-        .h(design::size::CONTROL)
-        .px(design::space::SM)
-        .border_1()
-        .border_color(theme.border_strong)
+fn field(id: &'static str, text: &TextField, hint: &str, ladder: &Ladder, theme: &Theme) -> Input {
+    design::field_box(Input::new(id, text, hint), ladder, theme)
 }
 
 fn list_pane(
@@ -281,8 +280,20 @@ fn new_secret(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<S
         .flex_col()
         .gap(design::space::XS)
         .p(design::space::BLOCK)
-        .child(field("secret-new-name", name, words::NEW_NAME, theme))
-        .child(field("secret-new-label", label, words::NEW_LABEL, theme))
+        .child(field(
+            "secret-new-name",
+            name,
+            words::NEW_NAME,
+            ladder,
+            theme,
+        ))
+        .child(field(
+            "secret-new-label",
+            label,
+            words::NEW_LABEL,
+            ladder,
+            theme,
+        ))
         .child(
             design::button("secret-make", words::MAKE, ladder, theme, make)
                 .kind(design::Kind::Primary)
@@ -330,12 +341,8 @@ fn detail_pane(
         ));
     let unread = secret.mine.waiting.failed();
     if unread.is_some() || !waiting.is_empty() {
-        pane = pane.child(design::section_head(
-            "secret-waiting",
-            words::WAITING,
-            ladder,
-            theme,
-        ));
+        pane = pane
+            .child(design::section_head("secret-waiting", words::WAITING, ladder, theme).px_0());
     }
     if let Some(refusal) = unread {
         pane = pane.child(danger(words::unread(
@@ -346,13 +353,16 @@ fn detail_pane(
     for waiting in &waiting {
         pane = pane.child(ask_card(view, waiting, None, ladder, theme, cx));
     }
-    pane.child(design::section_head(
-        "secret-here",
-        words::HERE,
-        ladder,
-        theme,
-    ))
-    .child(here_box(view, secret, ladder, theme, cx))
+    pane.child(design::section_head("secret-here", words::HERE, ladder, theme).px_0())
+        .child(here_box(view, secret, ladder, theme, cx))
+}
+
+fn verb(ladder: &Ladder) -> Div {
+    let row = div().flex();
+    match ladder.touch {
+        true => row.flex_col(),
+        false => row,
+    }
 }
 
 fn kept_badge(open: &OpenSecret, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
@@ -362,7 +372,7 @@ fn kept_badge(open: &OpenSecret, ladder: &Ladder, theme: &Theme) -> Option<State
         (false, true) => (words::KEPT, theme.success, theme.success_soft),
         (false, false) => (words::NO_VALUE, theme.warning, theme.warning_soft),
     };
-    Some(design::badge("secret-kept", kept, ladder, tone, soft))
+    Some(design::badge("secret-kept", kept, ladder, tone, soft).self_start())
 }
 
 fn value_box(
@@ -380,7 +390,7 @@ fn value_box(
         let start = cx.listener(move |_: &mut Secrets, _: &ClickEvent, _, cx| {
             put.update(cx, Put::start);
         });
-        return div().child(
+        return verb(ladder).child(
             design::button("secret-put-new", words::PUT_NEW, ladder, theme, start)
                 .kind(design::Kind::Outline),
         );
@@ -398,7 +408,7 @@ fn value_box(
         .flex()
         .gap(design::space::XS)
         .child(
-            field("secret-value", &held.typed, words::VALUE, theme)
+            field("secret-value", &held.typed, words::VALUE, ladder, theme)
                 .secure(true)
                 .flex_1()
                 .disabled(busy)
@@ -446,6 +456,7 @@ fn ask_card(
             theme.warning,
             theme.warning_soft,
         )
+        .self_start()
     });
     let put = put.filter(|_| waiting.lost);
     div()
@@ -484,7 +495,7 @@ fn here_box(
         let ask = cx.listener(move |view: &mut Secrets, _: &ClickEvent, _, cx| {
             view.ask_here(named.clone(), cx)
         });
-        return div().child(
+        return verb(ladder).child(
             design::button("secret-ask-here", words::ASK_HERE, ladder, theme, ask)
                 .kind(design::Kind::Outline)
                 .busy(busy),

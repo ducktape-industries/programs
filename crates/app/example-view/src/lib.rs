@@ -119,35 +119,21 @@ impl Render for Agents {
         let theme = *cx.global::<Theme>();
         let ladder = &design::ladder(window.touch());
         let creating = self.creating.is_some();
-        let name = Input::new("name", &self.name, "Name of the new agent")
-            .flex_1()
-            .h(design::size::CONTROL)
-            .px(design::space::SM)
-            .border_1()
-            .border_color(theme.border_strong)
-            .placeholder("Agent name")
-            .disabled(creating)
-            .on_submit(cx.listener(|view: &mut Agents, _: &(), _, cx| view.create(cx)));
+        let name = design::field_box(
+            Input::new("name", &self.name, "Name of the new agent"),
+            ladder,
+            &theme,
+        )
+        .flex_1()
+        .placeholder("Agent name")
+        .disabled(creating)
+        .on_submit(cx.listener(|view: &mut Agents, _: &(), _, cx| view.create(cx)));
         let pressed = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.create(cx));
-        let create = div()
-            .id("create")
-            .h(design::size::CONTROL)
-            .px(design::space::MD)
-            .flex()
-            .items_center()
-            .bg(theme.surface)
-            .role(Role::Button)
-            .focusable()
-            .aria_label(if creating { "Creating" } else { "Create" })
-            .aria_disabled(creating)
-            .when(!creating, |button| button.on_click(pressed))
-            .child(design::said_in_turn(
-                &["Create", "Creating"],
-                usize::from(creating),
-            ))
-            .when(creating, |button| {
-                design::spinner_after(button.aria_busy(true), "Creating", &theme)
-            });
+        let label = if creating { "Creating" } else { "Create" };
+        let create = design::button("create", label, ladder, &theme, pressed)
+            .kind(design::Kind::Primary)
+            .turns(["Create", "Creating"])
+            .busy(creating);
         let agents = match &*self.agents {
             Loadable::Idle | Loadable::Loading(_) => {
                 design::waiting("example-reading", "Reading", &theme).into_any_element()
@@ -172,7 +158,7 @@ impl Render for Agents {
                 .id("agents")
                 .flex_1()
                 .overflow_y_scroll()
-                .mr(-design::space::LG)
+                .mr(-design::space::BLOCK)
                 .children(
                     keyed(agents, |agent| format!("agent-{}", agent.number)).map(|(id, agent)| {
                         div()
@@ -197,8 +183,8 @@ impl Render for Agents {
             .size_full()
             .flex()
             .flex_col()
-            .gap(design::space::MD)
-            .p(design::space::LG)
+            .gap(design::space::LG)
+            .p(design::space::BLOCK)
             .bg(theme.background)
             .text_color(theme.foreground)
             .text_size(design::text::BODY)

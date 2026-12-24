@@ -655,7 +655,15 @@ pub(crate) fn seal_button(
         .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.begin_seal(path.clone(), cx));
     let button = design::button("files/seal/begin", words::SEAL_FOLDER, ladder, theme, press)
         .kind(design::Kind::Outline);
-    Some(div().px_5().py_2().child(button).into_any_element())
+    Some(
+        div()
+            .px(space::BLOCK)
+            .py(space::SM)
+            .flex()
+            .when(ladder.touch, Styled::flex_col)
+            .child(button)
+            .into_any_element(),
+    )
 }
 const LAYOUTS: [Layout; 2] = [Layout::Company, Layout::Shared];
 
@@ -962,16 +970,20 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
     .kind(design::Kind::Primary)
     .enabled(form.ready().is_some() || form.sending)
     .busy(form.sending);
+    let foot = div()
+        .flex()
+        .flex_col()
+        .gap(space::LG)
+        .px(space::BLOCK)
+        .pb(space::BLOCK)
+        .child(layout)
+        .child(design::quiet(words::SEALED_EMPTY_ONLY, theme))
+        .children(refused)
+        .child(design::form_verbs(cancel, seal));
     Some(
         design::sheet("files/seal", title, ladder, theme)
             .on_dismiss(dismiss)
-            .child(
-                body.children(picks)
-                    .child(layout)
-                    .child(design::quiet(words::SEALED_EMPTY_ONLY, theme))
-                    .children(refused)
-                    .child(design::form_verbs(cancel, seal)),
-            )
+            .child(body.children(picks).child(foot))
             .into_any_element(),
     )
 }
@@ -1003,7 +1015,7 @@ fn choices(
             theme,
             pick,
         )
-        .icon(if chosen { "circle-check" } else { "circle" })
+        .picked(chosen)
         .hint(holdings.writers(policy))
     });
     div()

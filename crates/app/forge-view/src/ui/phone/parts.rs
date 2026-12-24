@@ -39,12 +39,6 @@ pub(crate) const CHIP: Rems = design::rem(32.);
 /// The label column of a key/value row (`Facts.tsx` `KeyValue`).
 /// A change row's state dot (`parts.tsx` `StateDot`).
 const DOT: Pixels = px(8.);
-/// A checkbox's or a radio's box, its edge, and what it draws when on
-/// (`Toggle.tsx` `Checkbox`, `Radio`).
-const TICK_BOX: Rems = design::rem(20.);
-const TICK_EDGE: Pixels = px(1.5);
-const TICK_ICON: Rems = design::rem(14.);
-const RADIO_DOT: Pixels = px(9.);
 
 // ------------------------------------------------------------------ text
 
@@ -757,55 +751,6 @@ pub(crate) fn share(share: f32, button: impl IntoElement) -> Div {
     cell
 }
 
-/// A checkbox (`Toggle.tsx` `Checkbox`): a 20 box, a `border_strong`
-/// edge, ink with its check drawn once ticked; its press reaches a finger's box
-/// and stops there, so a row around it does not open too.
-// SDK gap: the kit's `Checkbox`; the SDK builds it later
-pub(crate) fn checkbox(
-    id: impl Into<ElementId>,
-    on: bool,
-    label: impl Into<SharedString>,
-    ladder: &Ladder,
-    theme: &Theme,
-    toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    let press = design::hit(id, TICK_BOX, TICK_BOX, TICK_EDGE, ladder)
-        .role(Role::CheckBox)
-        .aria_label(label.into())
-        .aria_toggled(on.into())
-        .focusable()
-        .consumes_click()
-        .on_click(toggle);
-    design::tick(on, TICK_BOX, TICK_ICON, theme)
-        .relative()
-        .border(TICK_EDGE)
-        .child(press)
-}
-
-/// A radio's mark (`Toggle.tsx` `Radio`): a 20 ring, ink with a 9 dot
-/// once picked. The row it sits in is the radio: it carries the press
-/// and the state.
-// SDK gap: the kit's `Radio` mark; the SDK builds it later
-pub(crate) fn radio_mark(on: bool, theme: &Theme) -> Div {
-    let edge = if on {
-        theme.foreground
-    } else {
-        theme.border_strong
-    };
-    div()
-        .size(TICK_BOX)
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_full()
-        .border(TICK_EDGE)
-        .border_color(edge)
-        .when(on, |ring| {
-            ring.child(div().size(RADIO_DOT).rounded_full().bg(theme.foreground))
-        })
-}
-
 /// One filter chip (`Choice.tsx` `Chips`): its label, and its count in
 /// the data face.
 // SDK gap: the kit's `Chips`; the SDK builds it later
@@ -911,7 +856,7 @@ pub(crate) fn strip_tab(
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_size(ladder.tiny.size)
                 .font_weight(FontWeight::NORMAL)
-                .text_color(theme.faint)
+                .text_color(theme.muted)
                 .child(count.to_string())
         }),
     );
@@ -1012,7 +957,7 @@ pub(crate) fn state_badge(
     };
     badge(
         id(key.to_owned()),
-        words::change_state(state),
+        design::capital(words::change_state(state)),
         tint,
         ladder,
         theme,
@@ -1253,7 +1198,7 @@ fn ref_rows(
         if *name == head {
             let badge = design::badge(
                 id(format!("{}-default", menu.key())),
-                "default",
+                "Default",
                 &ladder,
                 theme.muted,
                 theme.surface_raised,

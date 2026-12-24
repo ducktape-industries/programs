@@ -447,7 +447,7 @@ fn an_account_shows_its_devices_and_what_it_used() {
     cx.simulate_submit("explorer-search");
     cx.run_until_parked();
     let texts = cx.texts();
-    assert!(cx.has_text("account 3   User   1 device"), "{texts:?}");
+    assert!(cx.has_text("account 3 · User · 1 device"), "{texts:?}");
     assert!(
         cx.has_text("laptop") && cx.has_text("last used 1s ago"),
         "{texts:?}"
@@ -581,7 +581,7 @@ fn accounts_say_what_each_is_as_members_does() {
     cx.simulate_click("explorer-account-5");
     cx.run_until_parked();
     assert!(
-        cx.has_text("account 5   Agent · external · managed by Ada · suspended   0 devices"),
+        cx.has_text("account 5 · Agent · external · managed by Ada · suspended · 0 devices"),
         "{:?}",
         cx.texts()
     );

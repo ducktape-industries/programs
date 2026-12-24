@@ -125,10 +125,7 @@ impl OpenLink {
     pub(crate) fn oldest(&self, now: Option<u64>) -> Option<String> {
         let packet = self.owed.ready()?.rows.first()?;
         let age = now.map_or_else(String::new, |now| {
-            format!(
-                ", sent {} before the tip",
-                took(now.saturating_sub(packet.sent))
-            )
+            format!(", sent {} ago", took(now.saturating_sub(packet.sent)))
         });
         Some(format!("oldest seq {}{age}", packet.seq))
     }

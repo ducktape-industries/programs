@@ -87,11 +87,11 @@ fn actual_gpui_styled_payloads_roundtrip_and_patch_without_replacing_children() 
         .text_color(gpui::rgb(0xabcdef));
     let row = StyleRefinement::default()
         .flex()
-        .gap_2()
-        .p_4()
-        .rounded_md()
+        .gap(px(8.))
+        .p(px(16.))
+        .rounded(px(6.))
         .bg(gpui::rgb(0x112233));
-    let wider = row.clone().p_6().w(px(f32::INFINITY));
+    let wider = row.clone().p(px(24.)).w(px(f32::INFINITY));
     let node = |style| {
         Node::Container(view_wire::ContainerNode {
             id: None,
@@ -129,7 +129,7 @@ fn actual_gpui_styled_payloads_roundtrip_and_patch_without_replacing_children() 
     view_wire::sanitize(&mut frame, &mut styles).unwrap();
     view_wire::apply(&mut old, frame.patches, &styles).unwrap();
     assert_eq!(old, changed);
-    assert_eq!(styles[StyleId(3)], row.clone().p_6().w(px(0.)));
+    assert_eq!(styles[StyleId(3)], row.clone().p(px(24.)).w(px(0.)));
     let Node::Container(container) = old else {
         unreachable!()
     };

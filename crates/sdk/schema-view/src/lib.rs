@@ -251,6 +251,7 @@ impl Drawing<'_> {
                             .id(id(format!("{}-sha256", self.name)))
                             .font_family(design::fonts::FAMILY_MONO)
                             .text_type(ladder.code)
+                            .max_w_full()
                             .child(sha256),
                     ),
             )
@@ -336,7 +337,7 @@ impl Drawing<'_> {
                     .flex_none()
                     .font_family(design::fonts::FAMILY_MONO)
                     .text_type(ladder.code)
-                    .text_color(theme.faint)
+                    .text_color(theme.muted)
                     .child(variant.tag.to_string()),
             )
             .child(
@@ -379,10 +380,8 @@ impl Drawing<'_> {
             .flex()
             .items_baseline()
             .gap(space::SM)
-            .py(match ladder.touch {
-                true => space::SM,
-                false => space::XXS,
-            })
+            .when(ladder.touch, |row| row.min_h(ladder.hit).items_center())
+            .py(space::XXS)
             .font_family(design::fonts::FAMILY_MONO)
             .text_type(ladder.code)
             .child(

@@ -5,7 +5,7 @@ use view::design::{Ladder, Ring, space};
 use view::prelude::*;
 use view::{Div, ElementId, Stateful, relative};
 
-use crate::story::{Did, Step, capital, runs, taken, totals};
+use crate::story::{Did, Step, runs, taken, totals};
 use crate::{Doing, picture};
 
 pub const LOG: &str = "Open the full log";
@@ -70,7 +70,7 @@ pub fn under_way(
         .text_color(theme.agent)
         .when(watched, |now| now.motion(design::arrives()))
         .children(kind)
-        .child(words(capital(&doing.act())));
+        .child(words(design::capital(&doing.act())));
     let last = did.len().saturating_sub(1);
     let drawn = |(index, did)| over(index, did, watched && index == last, theme, ladder);
     let shown = div().id("steps");

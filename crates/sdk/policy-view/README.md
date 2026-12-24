@@ -48,7 +48,7 @@ and harness-view's "Who can edit" rows; members-view's policy pages). It links
   policy's `page`, then for the owner Change
   policy… (`Relink`, among their live policies) and Transfer… (an account found
   by name or `#number`, then a plain confirm that names it). An item with no
-  record reads "Open (from before policies)". `item::find` is that lookup.
+  record reads "Anyone (no policy yet)". `item::find` is that lookup.
   `row_titled` is the row under another title (harness-view's "Who can
   start its conversations"), `item::row_saying` the same row with words of the
   view's own and nothing to press, for an item with no record whose program

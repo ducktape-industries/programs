@@ -98,9 +98,7 @@ impl Look<'_> {
                 .border_1()
                 .border_color(self.theme.border)
                 .p(space::MD),
-            (Source::Editable | Source::Edited, _) => {
-                column.bg(self.theme.surface).p(space::MD).rounded_md()
-            }
+            (Source::Editable | Source::Edited, _) => column.bg(self.theme.surface).p(space::MD),
         }
     }
 

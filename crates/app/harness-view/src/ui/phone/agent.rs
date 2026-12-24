@@ -20,7 +20,7 @@ use crate::usage::Tab;
 use crate::words::{
     Called, PROBLEM_CAPTION, agent_sentence, answers, compacts_line, file_link, lower, may_change,
     model_more, no_node_words, no_sessions, prompt, prompt_words, reach, read_at, removes, renames,
-    revokes, thinking_words, tools_words, upper_first, window_words,
+    revokes, thinking_words, tools_words, window_words,
 };
 use crate::words::{configured_words, listen_words, runs_here, server_tools_words, serving_of};
 use crate::{Agents, Arm, Part, Screen, Sheet, State, agent_state, standing_toggle};
@@ -182,7 +182,7 @@ fn who(
     let called = view.called();
     let name = called.name(agent);
     let state = card.map_or(State::Idle, agent_state);
-    let sentence = card.map(|card| upper_first(&agent_sentence(card, called, &view.waits)));
+    let sentence = card.map(|card| design::capital(&agent_sentence(card, called, &view.waits)));
     let mut about = Vec::new();
     if let Some((_, config)) = setup.configured.config() {
         about.push(config.model.clone());
@@ -645,7 +645,7 @@ fn file_part(
             fact(
                 "part-writers",
                 "Who may change it",
-                upper_first(&may_change(writers, &setup.path, view.called())),
+                design::capital(&may_change(writers, &setup.path, view.called())),
                 theme,
                 ladder,
             )
@@ -915,7 +915,7 @@ fn renaming(
         .flex()
         .flex_col()
         .gap(space::LG)
-        .p(design::SHEET_INSET)
+        .p(space::BLOCK)
         .child(
             design::field(
                 Input::new("agent-rename-name", &view.rename, "New name"),
@@ -974,7 +974,7 @@ pub(super) fn confirm_card(
         .flex()
         .flex_col()
         .gap(space::LG)
-        .p(design::SHEET_INSET)
+        .p(space::BLOCK)
         .child(
             div()
                 .text_type(ladder.secondary)

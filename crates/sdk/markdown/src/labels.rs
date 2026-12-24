@@ -77,6 +77,7 @@ fn text_labelled(text: &Text, label: &dyn Fn(&str) -> Option<String>) -> Text {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Marker;
 
     const PAGE: &str = "duck://net-1/@o/pages/42";
     const ROOM: &str = "duck://net-1/chat/general";
@@ -110,7 +111,7 @@ mod tests {
                 (" now", bold.clone()),
             ])),
             Block::Item(
-                "•".into(),
+                Marker::Sign("•".into()),
                 vec![Block::Quote(vec![Block::Paragraph(prose(&[(
                     ROOM,
                     link(ROOM),

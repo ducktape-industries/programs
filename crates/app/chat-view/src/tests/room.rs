@@ -74,7 +74,8 @@ fn create_channel_leaves_the_home_where_it_was() {
         let mut out = Vec::new();
         paths(cx.root(), &mut Vec::new(), &mut out);
         let root = wire::ElementIdWire::Name("chat-root".into());
-        out.retain(|path| path.contains(&root));
+        let sheet = wire::ElementIdWire::Name("chat-create-sheet".into());
+        out.retain(|path| path.contains(&root) && !path.contains(&sheet));
         out
     };
     let (mut cx, view) = opened();

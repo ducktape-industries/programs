@@ -71,7 +71,8 @@ fn section(key: &str, title: &str, note: Option<String>, theme: &Theme) -> State
                         .child(title.to_owned()),
                 )
                 .children(note.map(|note| {
-                    design::mono(note)
+                    div()
+                        .child(note)
                         .text_size(design::text::CAPTION)
                         .text_color(theme.muted)
                 })),
@@ -109,7 +110,7 @@ fn reviews(forge: &Forge, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
             forge.faces().by(who),
             badge(
                 id(format!("forge-reviewer-verdict-{index}")),
-                label,
+                design::capital(label),
                 ladder,
                 foreground,
                 background,
@@ -175,11 +176,7 @@ fn merge_status(forge: &Forge, theme: &Theme) -> Stateful<Div> {
     };
     section = section.child(fact("Mergeability", said, theme));
     if let Some(comparison) = comparison {
-        section = section.child(fact(
-            "Distance",
-            design::mono(words::distance(comparison)),
-            theme,
-        ));
+        section = section.child(fact("Distance", words::distance(comparison), theme));
     }
     let head =
         |oid: &Option<String>| design::mono(oid.as_deref().map_or(words::GONE.into(), short_hex));
@@ -253,7 +250,8 @@ fn comment_row(
     theme: &Theme,
 ) -> Stateful<Div> {
     let theme = *theme;
-    design::mono(text)
+    div()
+        .child(text)
         .id(element_id)
         .truncate()
         .text_size(design::text::CAPTION)

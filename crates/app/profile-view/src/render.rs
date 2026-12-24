@@ -59,7 +59,7 @@ impl Editor {
             return page.child(design::quiet(design::sentence(error), theme));
         }
         let (Some(logo), Some(access)) = (self.logo.ready(), self.access.ready()) else {
-            return page.child(design::waiting("profile-loading", "Loading", theme));
+            return page.child(design::waiting("profile-loading", "Reading", theme));
         };
         if *access == Access::Unsupported {
             return page.child(design::quiet("This network does not support logos.", theme));

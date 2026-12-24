@@ -214,8 +214,7 @@ pub(crate) fn back(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let go = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.back(cx));
-    let label = format!("‹ {label}");
-    design::button(id, label, ladder, theme, go).kind(design::Kind::Quiet)
+    design::back_to(id, label, ladder, theme, go)
 }
 
 pub(crate) fn panel(id: &'static str, background: Hsla, theme: &Theme) -> Stateful<Div> {
@@ -304,7 +303,7 @@ fn dotted(
             .px(space::XS)
             .text_type(ladder.tiny)
             .font_weight(FontWeight::MEDIUM),
-        false => tag.px_1().py_0p5().text_type(ladder.caption),
+        false => tag.px(space::XXS).py(space::HAIR).text_type(ladder.caption),
     }
     .child(div().size(DOT).flex_none().rounded_full().bg(foreground))
     .child(label)
@@ -552,13 +551,7 @@ pub(crate) fn fold(
         .focusable()
         .on_click(toggle)
         .map(|row| design::pressed_row(row, ladder))
-        .child(
-            div()
-                .flex_none()
-                .text_type(ladder.caption)
-                .text_color(theme.faint)
-                .child(if open { "▾" } else { "▸" }),
-        )
+        .child(design::fold_mark(open, ladder.icon_row).text_color(theme.faint))
         .child(label)
         .children(caption.map(|caption| {
             div()
@@ -615,9 +608,9 @@ pub(crate) fn copy_chip(
         .min_h(ladder.hit)
         .font_family(fonts::FAMILY_MONO)
         .text_type(ladder.caption)
-        .text_color(theme.faint)
+        .text_color(theme.muted)
         .cursor_pointer()
-        .hover(move |style| style.text_color(theme.muted))
+        .hover(move |style| style.text_color(theme.foreground))
         .role(Role::Button)
         .aria_label(format!("Copy {words}"))
         .focusable()

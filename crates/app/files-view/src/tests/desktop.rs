@@ -1834,8 +1834,9 @@ fn the_history_lands_though_a_commit_comes_in_every_block() {
 }
 
 // A markdown file draws as its document: its heading, its table (the
-// separator gone, the bold cell kept), its nested list and its quote; a
-// relative link opens the file it names, beside its folder.
+// separator gone, the bold cell kept), its nested list, its quote and its tasks,
+// each saying whether it is done; a relative link opens the file it names,
+// beside its folder.
 #[test]
 fn a_markdown_file_draws_as_its_document_and_a_relative_link_opens_its_file() {
     let net = with_guide();
@@ -1861,6 +1862,13 @@ fn a_markdown_file_draws_as_its_document_and_a_relative_link_opens_its_file() {
         "the nested item"
     );
     assert!(cx.find("files-markdown-5-quote").is_some());
+    let said = |key: &str| {
+        let mark = &cx.node(key).children()[0];
+        mark.interactivity()
+            .and_then(|mark| mark.aria.label.as_deref().map(str::to_owned))
+    };
+    assert_eq!(said("files-markdown-6-marker").as_deref(), Some("Done"));
+    assert_eq!(said("files-markdown-7-marker").as_deref(), Some("Not done"));
     cx.simulate_rich_click("files-markdown-1", 0);
     cx.run_until_parked();
     assert!(cx.has_text(NOTES), "{:?}", cx.texts());

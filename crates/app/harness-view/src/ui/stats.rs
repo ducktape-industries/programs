@@ -405,7 +405,7 @@ fn agent_row(row: &AgentUsageStat, table: &Table, cx: &mut Context<Agents>) -> S
                 .child(name),
         )
         .children(cells)
-        .child(div().flex_none().text_color(theme.muted).child("›"))
+        .child(design::chevron(ladder, theme).flex_none())
 }
 
 fn by_agent(
@@ -452,7 +452,7 @@ fn by_agent(
         .text_type(ladder.caption)
         .text_color(theme.muted)
         .children(heads)
-        .child(div().flex_none().invisible().child("›"));
+        .child(design::chevron(ladder, theme).flex_none().invisible());
     let rows: Vec<_> = state
         .arranged()
         .map(|row| agent_row(row, &table, cx))
@@ -514,7 +514,7 @@ fn failing_row(
                 )
                 .child(caption(failing_words(&failing.error), theme).truncate()),
         )
-        .child(div().flex_none().text_color(theme.muted).child("›"))
+        .child(design::chevron(ladder, theme).flex_none())
 }
 
 fn failing_now(

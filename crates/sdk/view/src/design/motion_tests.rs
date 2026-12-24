@@ -68,13 +68,7 @@ fn nothing_that_answers_a_person_keeps_moving() {
     }
     let theme = Theme::light();
     for ladder in [&POINTER, &TOUCH] {
-        for kind in [
-            Kind::Primary,
-            Kind::Plain,
-            Kind::Outline,
-            Kind::Danger,
-            Kind::Quiet,
-        ] {
+        for kind in [Kind::Primary, Kind::Outline, Kind::Danger, Kind::Quiet] {
             let (node, _) =
                 drawn(|| button("save", "Save", ladder, &theme, |_, _, _| {}).kind(kind));
             assert!(!repeats(&node));
@@ -83,7 +77,8 @@ fn nothing_that_answers_a_person_keeps_moving() {
     let side = text::BODY;
     for on in [true, false] {
         assert!(!repeats(&drawn(|| struck_icon("mic", on, side)).0));
-        assert!(!repeats(&drawn(|| tick(on, side, side, &theme)).0));
+        assert!(!repeats(&drawn(|| tick(on, &theme)).0));
+        assert!(!repeats(&drawn(|| radio(on, &theme)).0));
         let pair = || swapped_icon(icon("plus", side), icon("x", side), on, side);
         assert!(!repeats(&drawn(pair).0));
     }
@@ -189,7 +184,7 @@ fn a_locks_shackle_drops_shut_and_the_whole_lock_answers_as_it_lands() {
 fn a_tick_draws_its_check_from_nothing() {
     let theme = Theme::light();
     for (on, share, ground) in [(false, 0., theme.background), (true, 1., theme.primary)] {
-        let (tick, styles) = drawn(|| tick(on, rem(16.), rem(12.), &theme));
+        let (tick, styles) = drawn(|| tick(on, &theme));
         assert_eq!(look(&tick, &styles).background, Some(ground.into()));
         let stroke = &tick.children()[0].children()[0];
         assert_eq!(glyphs(stroke), ["icons/check.svg"]);

@@ -864,7 +864,7 @@ fn ref_row(
     if line.default {
         row = row.tail(design::badge(
             id(format!("forge-ref-default-{label}")),
-            "default",
+            "Default",
             ladder,
             theme.muted,
             theme.surface_raised,

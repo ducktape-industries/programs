@@ -3,14 +3,14 @@
 //! text it is; an image is its alt text, quiet; nothing is fetched.
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd, TextMergeStream};
 
-use crate::{Block, Marks, Text};
+use crate::{Block, Marker, Marks, Text};
 
 enum Frame {
     Root,
     Quote,
     // the next ordinal of an ordered list
     List(Option<u64>),
-    Item(String),
+    Item(Marker),
 }
 
 #[derive(Default)]
@@ -140,16 +140,16 @@ impl Builder {
                 let marker = match self.frames.last_mut() {
                     Some((Frame::List(Some(next)), _)) => {
                         *next += 1;
-                        format!("{}.", *next - 1)
+                        Marker::Sign(format!("{}.", *next - 1))
                     }
-                    _ => "•".to_owned(),
+                    _ => Marker::Sign("•".to_owned()),
                 };
                 self.frames.push((Frame::Item(marker), Vec::new()));
             }
             Tag::FootnoteDefinition(label) => {
                 self.flush();
                 self.frames
-                    .push((Frame::Item(format!("[{label}]")), Vec::new()));
+                    .push((Frame::Item(Marker::Sign(format!("[{label}]"))), Vec::new()));
             }
             Tag::HtmlBlock
             | Tag::MetadataBlock(_)
@@ -253,7 +253,7 @@ impl Builder {
             }
             Event::TaskListMarker(done) => {
                 if let Some((Frame::Item(marker), _)) = self.frames.last_mut() {
-                    *marker = if done { "☑" } else { "☐" }.to_owned();
+                    *marker = Marker::Task { done };
                 }
             }
         }
@@ -291,6 +291,10 @@ mod tests {
         }
     }
 
+    fn sign(sign: &str) -> Marker {
+        Marker::Sign(sign.to_owned())
+    }
+
     fn para(text: &str) -> Block {
         Block::Paragraph(plain(text))
     }
@@ -307,13 +311,13 @@ mod tests {
                 Block::Heading(1, plain("Title")),
                 para("One line carried on."),
                 Block::Item(
-                    "•".into(),
-                    vec![para("a"), Block::Item("•".into(), vec![para("nested")])]
+                    sign("•"),
+                    vec![para("a"), Block::Item(sign("•"), vec![para("nested")])]
                 ),
-                Block::Item("☐".into(), vec![para("todo")]),
-                Block::Item("☑".into(), vec![para("done")]),
-                Block::Item("3.".into(), vec![para("third")]),
-                Block::Item("4.".into(), vec![para("fourth")]),
+                Block::Item(Marker::Task { done: false }, vec![para("todo")]),
+                Block::Item(Marker::Task { done: true }, vec![para("done")]),
+                Block::Item(sign("3."), vec![para("third")]),
+                Block::Item(sign("4."), vec![para("fourth")]),
                 Block::Quote(vec![
                     para("quoted still"),
                     Block::Quote(vec![para("deeper")])
@@ -436,7 +440,7 @@ mod tests {
         };
         assert_eq!(text.text, "See [the logo] and [image][1].");
         assert!(text.runs.iter().all(|(_, m)| m.quiet && m.link.is_none()));
-        assert_eq!(marker, "[1]");
+        assert_eq!(marker, &sign("[1]"));
         assert_eq!(note, &vec![para("A note.")]);
     }
 

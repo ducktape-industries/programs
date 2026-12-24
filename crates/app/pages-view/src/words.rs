@@ -154,10 +154,6 @@ pub(crate) fn blocks(n: usize) -> String {
     }
 }
 
-pub(crate) fn place_line(program: &str) -> String {
-    format!("program · {program}")
-}
-
 pub(crate) fn on_blocks(n: usize) -> String {
     match n {
         1 => "Nothing on the page yet. 1 comment on its blocks: open a block's count to read it."

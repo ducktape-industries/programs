@@ -255,7 +255,6 @@ impl Page<'_> {
                     self.ladder,
                     self.theme,
                 )
-                .font_family(fonts::FAMILY_UI)
                 .text_color(self.theme.foreground)
             }))
     }

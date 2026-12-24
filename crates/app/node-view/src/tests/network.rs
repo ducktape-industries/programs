@@ -153,7 +153,7 @@ fn a_closed_head_stream_explicitly_marks_live_updates_unavailable() {
     let (mut cx, heads) = ready();
     heads.close();
     cx.run_until_parked();
-    assert!(cx.has_text("Live updates unavailable") && reads_aloud(cx.root(), "4,200"));
+    assert!(cx.has_text("Not live") && reads_aloud(cx.root(), "4,200"));
     assert!(
         cx.has_text("Live updates unavailable: The live block stream ended. Refresh to reconnect.")
     );

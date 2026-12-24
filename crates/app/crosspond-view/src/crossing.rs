@@ -18,6 +18,14 @@ fn short(network: &NetworkId) -> String {
     format!("{}…{}", &hex[..4], &hex[hex.len() - 4..])
 }
 
+fn count(links: &Paged<Listed, Links>) -> String {
+    let read = links.rows().len() as u64;
+    match links.goes_on() {
+        true => format!("over {read}"),
+        false => design::grouped(read),
+    }
+}
+
 fn counted(links: &Paged<Listed, Links>) -> String {
     let read = links.rows().len() as u64;
     match links.goes_on() {
@@ -42,7 +50,7 @@ fn holder_words(holder: &Reread<Holder>, names: &Names) -> String {
             let numbers: Vec<String> = numbers.iter().map(|n| format!("account {n}")).collect();
             format!("any of {}", numbers.join(", "))
         }
-        Holder::Vote => "the validators' vote alone".into(),
+        Holder::Vote => "the validators' vote".into(),
     }
 }
 
@@ -91,21 +99,25 @@ fn block(theme: &Theme) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(design::space::SM)
-        .px(design::space::BLOCK)
         .py(design::space::LG)
         .border_b_1()
         .border_color(theme.border)
 }
 
-fn head(title: &str, aside: String, ladder: &Ladder, theme: &Theme) -> Div {
-    div()
-        .flex()
-        .flex_wrap()
-        .justify_between()
-        .gap(design::space::MD)
-        .child(design::row_title(title.to_owned(), ladder, theme))
-        .child(crate::ui::caption(aside, ladder, theme))
+fn section(head: Stateful<Div>) -> Div {
+    div().flex().flex_col().child(head)
+}
+
+fn none(words: impl Into<SharedString>, theme: &Theme) -> Div {
+    said(words, theme).pb(design::space::LG)
+}
+
+fn said(words: impl Into<SharedString>, theme: &Theme) -> Div {
+    design::quiet(words, theme).px(design::space::BLOCK)
+}
+
+fn head(title: &'static str, aside: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    design::section_head(title, title, ladder, theme).child(aside)
 }
 
 pub(crate) fn page(
@@ -124,11 +136,11 @@ pub(crate) fn page(
     let refusal = view.links.as_ref().and_then(|links| links.failed());
     if let Some(refusal) = refusal {
         let words = format!("Crosspond did not read: {}", refusal.message);
-        return root.child(block(theme).child(design::quiet(words, theme)));
+        return root.child(block(theme).child(said(words, theme)));
     }
     let read = view.links.as_ref().filter(|links| !links.is_loading());
     let Some(links) = read else {
-        return root.child(block(theme).child(design::quiet("Reading crosspond.", theme)));
+        return root.child(block(theme).child(said("Reading", theme)));
     };
     let listed = links_listed(view, links, ladder, theme, cx);
     let ports = ports(view, links, ladder, theme);
@@ -159,26 +171,23 @@ fn links_listed(
     theme: &Theme,
     cx: &mut Context<Links>,
 ) -> Div {
-    let held_by = holder_words(&view.holder, view.accounts.names());
-    let mut listed = block(theme).child(head(
-        "Links",
-        format!("{} · holder {held_by}", counted(links)),
-        ladder,
-        theme,
-    ));
+    let mut listed = section(head("Links", count(links), ladder, theme));
     if links.rows().is_empty() {
-        listed = listed.child(design::quiet("No link to another network.", theme));
+        listed = listed.child(none("No link to another network.", theme));
     }
     let open = view.open_link();
     for (at, link) in links.rows().iter().enumerate() {
         let id = link.link;
         let is_open = open == Some(id);
         let (state, tone) = match link.closed {
-            true => ("closed", Tone::Quiet),
-            false => ("open", Tone::Good),
+            true => ("Closed", Tone::Quiet),
+            false => ("Open", Tone::Good),
         };
-        let refused = link.refused.as_deref().unwrap_or("no relay refused");
-        let caption = format!("{} · {refused}", short(&link.network));
+        let network = short(&link.network);
+        let caption = match &link.refused {
+            Some(refused) => format!("{network} · {refused}"),
+            None => network,
+        };
         let pick =
             cx.listener(move |view: &mut Links, _: &ClickEvent, _, cx| view.pick_link(id, cx));
         let row = design::row(
@@ -230,10 +239,10 @@ fn links_listed(
 fn row_of(open: &OpenLink, ladder: &Ladder, theme: &Theme) -> Vec<Div> {
     let Some(row) = open.row.ready() else {
         let words = unread("The link", &open.row);
-        return vec![block(theme).child(design::quiet(words, theme))];
+        return vec![block(theme).child(said(words, theme))];
     };
     let Some(link) = row else {
-        return vec![block(theme).child(design::quiet("The link has no row.", theme))];
+        return vec![block(theme).child(said("The link has no row.", theme))];
     };
     let refused = (link.refused.as_ref()).map(|refused| not_through(refused, ladder, theme));
     let figures = figures(open, link, ladder, theme);
@@ -293,7 +302,7 @@ fn not_through(refused: &str, ladder: &Ladder, theme: &Theme) -> Div {
         theme,
     ))
     .child(crate::ui::caption(
-        "the link's record of its last relay; crosspond keeps no history",
+        "What the last attempt answered.",
         ladder,
         theme,
     ));
@@ -302,6 +311,7 @@ fn not_through(refused: &str, ladder: &Ladder, theme: &Theme) -> Div {
             .flex()
             .items_center()
             .gap(design::space::MD)
+            .px(design::space::BLOCK)
             .child(design::status("crosspond-refused", "", Tone::Danger, theme))
             .child(words),
     )
@@ -317,14 +327,14 @@ fn queue(
     let Some(owed) = open.owed.ready() else {
         let words = unread("The queue", &open.owed);
         let head = head("Queue", String::new(), ladder, theme);
-        return block(theme).child(head).child(design::quiet(words, theme));
+        return section(head).child(none(words, theme));
     };
     let over = if owed.goes_on { "over " } else { "" };
     let aside = match open.oldest(now) {
         Some(oldest) => format!("{over}{} owed · {oldest}", owed.rows.len()),
         None => "nothing owed".into(),
     };
-    let mut queue = block(theme).child(head("Queue", aside, ladder, theme));
+    let mut queue = section(head("Queue", aside, ladder, theme));
     let shown = match (ladder.touch, open.queue_whole) {
         (true, false) => QUEUE_SHOWN.min(owed.rows.len()),
         _ => owed.rows.len(),
@@ -393,13 +403,13 @@ fn queue(
 
 fn receipts(open: &OpenLink, from: String, ladder: &Ladder, theme: &Theme) -> Div {
     let aside = format!("packets taken from {from}");
-    let mut receipts = block(theme).child(head("Receipts", aside, ladder, theme));
+    let mut receipts = section(head("Receipts", aside, ladder, theme));
     let Some(kept) = open.receipts.ready() else {
         let words = unread("The receipts", &open.receipts);
-        return receipts.child(design::quiet(words, theme));
+        return receipts.child(none(words, theme));
     };
     if kept.rows.is_empty() {
-        receipts = receipts.child(design::quiet("No receipt kept.", theme));
+        receipts = receipts.child(none("No receipt kept.", theme));
     }
     for receipt in &kept.rows {
         let (word, said, tone) = result_words(receipt);
@@ -430,7 +440,7 @@ fn receipts(open: &OpenLink, from: String, ladder: &Ladder, theme: &Theme) -> Di
         return receipts;
     }
     let caption = format!("The first {} are shown.", kept.rows.len());
-    receipts.child(design::quiet(caption, theme))
+    receipts.child(none(caption, theme).pt(design::space::SM))
 }
 
 fn ports(view: &Links, links: &Paged<Listed, Links>, ladder: &Ladder, theme: &Theme) -> Div {
@@ -441,7 +451,7 @@ fn ports(view: &Links, links: &Paged<Listed, Links>, ladder: &Ladder, theme: &Th
         ),
         false => "each open port and the links it takes from".into(),
     };
-    let mut ports = block(theme).child(head("Ports", aside, ladder, theme));
+    let mut ports = section(head("Ports", aside, ladder, theme));
     let mut takes: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for link in links.rows() {
         for role in &link.roles {
@@ -464,7 +474,13 @@ fn ports(view: &Links, links: &Paged<Listed, Links>, ladder: &Ladder, theme: &Th
         );
     }
     let held_by = holder_words(&view.holder, view.accounts.names());
-    ports.child(head("Holder", held_by, ladder, theme))
+    ports.child(
+        design::row("crosspond-holder", ladder, theme)
+            .child(design::row_words(design::row_title(
+                "Holder", ladder, theme,
+            )))
+            .child(design::row_caption(held_by, ladder, theme)),
+    )
 }
 
 pub(crate) fn packet(

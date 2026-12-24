@@ -168,7 +168,7 @@ impl Voice {
                 return list.child(unread);
             }
             let words = match rooms.is_loading() {
-                true => "Reading the agents you can call…",
+                true => "Reading the agents you can call",
                 false => "No agents to call yet: write to an agent first, then call them here.",
             };
             return list.child(
@@ -237,7 +237,7 @@ impl Voice {
                     cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.open_thread(cx));
                 let thread = div().flex_none().child(design::icon_button(
                     SharedString::from(format!("voice-thread-{at}")),
-                    "↗",
+                    design::icon("arrow-up-right", ladder.icon_row),
                     "Open in thread",
                     ladder,
                     theme,
@@ -285,7 +285,8 @@ impl Voice {
                                 unfold,
                             )
                             .kind(Kind::Quiet)
-                            .small(),
+                            .small()
+                            .flush(),
                         ),
                     );
                 }
@@ -700,20 +701,19 @@ impl Voice {
         let close = cx.listener(|view: &mut Voice, _: &(), _, cx| view.close_budget(cx));
         let cancel = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.close_budget(cx));
         let save = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.save_budget(cx));
-        let cancel = design::button("voice-budget-cancel", "Cancel", ladder, theme, cancel);
+        let cancel = design::button("voice-budget-cancel", "Cancel", ladder, theme, cancel)
+            .kind(Kind::Quiet);
         let save =
             design::button("voice-budget-save", "Save", ladder, theme, save).kind(Kind::Primary);
-        let verbs = match cx.touch() {
-            true => design::form_verbs(cancel, save),
-            false => div()
-                .flex()
-                .justify_end()
-                .gap(design::space::SM)
-                .child(cancel)
-                .child(save),
-        };
+        let verbs = design::form_verbs(cancel, save);
         design::sheet("voice-budget-sheet", "Budget", ladder, theme)
             .on_dismiss(close)
+            .child(design::sheet_title(
+                "voice-budget-head",
+                "Budget",
+                ladder,
+                theme,
+            ))
             .child(
                 div()
                     .flex()
@@ -776,6 +776,7 @@ impl Voice {
             .items_center()
             .gap(design::space::SM)
             .min_h(ladder.row)
+            .px(design::space::BLOCK)
             .child(
                 div()
                     .flex_none()

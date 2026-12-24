@@ -38,7 +38,6 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
         .bg(theme.background)
         .border_1()
         .border_color(theme.border)
-        .rounded_md()
         .overflow_hidden()
         .occlude()
         .role(Role::Group)
@@ -107,7 +106,7 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
 }
 
 pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) -> Stateful<Div> {
-    let head = design::Section::COMPACT.title_bar(words::DISCUSSION, close, &k.ladder, &k.theme);
+    let head = design::title_bar(words::DISCUSSION, close, &k.ladder, &k.theme);
     let frame = (view.embedded_conversation_link(None)).map(|link| {
         view::embed("pages-discussion-frame", link)
             .body()
@@ -136,7 +135,7 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
 fn on_blocks(n: usize, k: &Kit) -> Stateful<Div> {
     div()
         .id("pages-discussion-on-blocks")
-        .px(space::MD)
+        .px(space::BLOCK)
         .py(space::SM)
         .text_color(k.theme.muted)
         .text_size(design::text::SECONDARY)

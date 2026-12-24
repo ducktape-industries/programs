@@ -78,7 +78,7 @@ pub(super) fn reaction_button(
         .flex()
         .items_center()
         .justify_center()
-        .gap_1()
+        .gap(design::space::XXS)
         .border_1()
         .border_color(if mine { theme.accent } else { theme.border })
         .bg(if mine {
@@ -120,7 +120,9 @@ pub(super) fn reaction_button(
                 false => reactors_tip(control, who.into(), theme),
             }
         }
-        Face::Add => control.aria_label(words::ADD_REACTION).child("+"),
+        Face::Add => control
+            .aria_label(words::ADD_REACTION)
+            .child(design::icon("plus", design::text::SECONDARY)),
     };
     if enabled {
         design::item(
@@ -184,7 +186,7 @@ pub(super) fn replies_button(
     let button = div()
         .id(id)
         .h(px(REPLIES_HEIGHT))
-        .px_2()
+        .px(design::space::SM)
         .flex()
         .items_center()
         .gap(design::space::XS)
@@ -205,6 +207,7 @@ pub(super) fn replies_button(
         .consumes_click()
         .children(mark.dot(theme))
         .child(count)
-        .child(div().text_color(theme.muted).child("Open thread →"));
+        .child(div().text_color(theme.muted).child("Open thread"))
+        .child(design::icon("chevron-right", design::text::SECONDARY).text_color(theme.muted));
     design::item(button, Role::Button, active)
 }

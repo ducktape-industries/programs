@@ -1182,7 +1182,7 @@ fn an_unborn_repository_says_how_to_push_and_holds_no_refs() {
     assert!(cx.has_text("No commits yet"));
     press(&mut cx, "forge-tab-refs");
     assert!(cx.has_text("No refs"));
-    assert!(cx.has_text("This repository is unborn: nothing has been pushed to it yet."));
+    assert!(cx.has_text("Nothing has been pushed to this repository yet."));
 }
 
 #[test]
@@ -1418,7 +1418,7 @@ fn a_change_lists_its_checks_under_its_body() {
         "{:?}",
         cx.texts()
     );
-    assert!(cx.has_text("passed"), "{:?}", cx.texts());
+    assert!(cx.has_text("Passed"), "{:?}", cx.texts());
     assert!(cx.find("forge-checks-preview-stale").is_none());
     for moved in ["outdated", "target-moved"] {
         let cx = change(moved);

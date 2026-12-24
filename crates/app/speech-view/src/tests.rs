@@ -1272,6 +1272,7 @@ fn a_refused_bill_close_and_budget_are_read_as_a_sentence_and_logged_with_their_
     cx.run_until_parked();
     cx.simulate_click("voice-budget-save");
     cx.run_until_parked();
+    assert!(shows(&cx, "Speech takes this from its owner"));
     assert!(logged(&cx, "the budget: not_yours: speech takes this"));
     assert!(!shows(&cx, "not_yours"), "{:?}", cx.texts());
 }

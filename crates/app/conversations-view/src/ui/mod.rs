@@ -42,8 +42,6 @@ use crate::Conversation;
 use crate::words;
 use view::design::Ladder;
 
-pub(crate) const INSET: Pixels = px(24.);
-
 impl Conversation {
     fn with_close(
         &self,
@@ -161,37 +159,14 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
             chat.with_close(offline, cx, ladder)
         })
         .children(crate::policies::sheet(chat, ladder, &theme))
+        .children(emoji_add::sheet(chat, cx, &theme, ladder))
         .children(voice::pieces(chat, cx))
         .into_any_element();
     let screen = with_menu(chat, screen, cx, &theme, ladder);
     let screen = picking::over(chat, screen, cx, &theme, ladder);
     let screen = attachment::over(chat, screen, cx, &theme, ladder);
     let screen = crate::peek::over(chat, screen, cx, &theme, ladder);
-    let screen = crate::trust::over(chat, screen, ladder, &theme);
-    with_adding(chat, screen, cx, &theme, ladder)
-}
-
-fn with_adding(
-    chat: &Conversation,
-    screen: AnyElement,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
-        chat.cancel_emoji();
-        cx.notify();
-    });
-    let card = emoji_add::dialog(chat, cx, theme, ladder);
-    modal_overlay("chat-emoji-overlay", words::ADD_EMOJI, screen, card)
-        .fit_base(chat.fits_frame())
-        .flex()
-        .items_center()
-        .justify_center()
-        .p(INSET)
-        .backdrop(hsla(0., 0., 0., 0.55))
-        .on_dismiss(dismiss)
-        .into_any_element()
+    crate::trust::over(chat, screen, ladder, &theme)
 }
 
 fn with_menu(

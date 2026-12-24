@@ -618,7 +618,7 @@ fn file_strip(
         .h(px(
             count.min(STRIP_ROWS) as f32 * STRIP_ROW_H + 2. * STRIP_PAD
         ))
-        .px_2()
+        .px(design::space::SM)
         .py(px(STRIP_PAD))
         .border_b_1()
         .border_color(theme.border);
@@ -641,7 +641,7 @@ fn file_strip(
                 .h(px(STRIP_ROW_H))
                 .flex()
                 .items_center()
-                .gap_2()
+                .gap(design::space::SM)
                 .text_size(design::text::SECONDARY)
                 .when(shown, |row| row.bg(theme.surface_raised))
                 .when(walked && index == active && !shown, |row| {
@@ -723,7 +723,7 @@ fn paint_row(
             .px(design::space::BLOCK)
             .font_family(design::fonts::FAMILY_MONO)
             .text_size(design::text::CAPTION)
-            .text_color(theme.faint)
+            .text_color(theme.muted)
             .child(row.text.clone())
             .into_any_element(),
         Kind::Line => line_row(row, index, reviewable, active, made, theme),
@@ -758,7 +758,7 @@ fn line_row(
         .w_full()
         .flex()
         .items_center()
-        .gap_1()
+        .gap(design::space::XXS)
         .px(design::space::BLOCK)
         .bg(background)
         .when(reviewable, |body| body.h(ROW_H).role(Role::Row))
@@ -838,19 +838,17 @@ fn note_row(
         (NoteKind::Field, Some(composer)) => {
             let stage = composer.stage.clone();
             slice.child(
-                Input::new(id("forge-comment-body"), &composer.body, "Line comment")
-                    .h(ROW_H - px(4.))
-                    .flex_1()
-                    .px_2()
-                    .border_1()
-                    .border_color(theme.border_strong)
-                    .bg(theme.background)
-                    .text_size(design::text::SECONDARY)
-                    .text_color(theme.foreground)
-                    .placeholder(words::COMMENT_PROMPT)
-                    .on_submit(move |_: &(), window: &mut Window, app: &mut App| {
-                        stage(&(), window, app)
-                    }),
+                design::field_box(
+                    Input::new(id("forge-comment-body"), &composer.body, "Line comment"),
+                    &design::POINTER,
+                    theme,
+                )
+                .min_h(ROW_H - px(4.))
+                .flex_1()
+                .placeholder(words::COMMENT_PROMPT)
+                .on_submit(move |_: &(), window: &mut Window, app: &mut App| {
+                    stage(&(), window, app)
+                }),
             )
         }
         (NoteKind::Error, Some(composer)) => slice.child(

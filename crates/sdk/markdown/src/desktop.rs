@@ -10,7 +10,7 @@ use view::{
 
 use view::wire::{Mark, TextMark};
 
-use crate::{Block, DrawFence, OnLink, Text, id};
+use crate::{Block, DrawFence, Marker, OnLink, Text, id};
 
 // A list item's marker column: room for a two-digit number and its dot.
 const LIST_MARKER_W: Pixels = px(18.);
@@ -94,7 +94,7 @@ pub fn render_blocks(
     fence: &mut DrawFence<'_>,
 ) -> AnyElement {
     column(name, blocks, theme, on_link, fence)
-        .gap_2()
+        .gap(design::space::SM)
         .text_size(design::text::BODY)
         .text_color(theme.foreground)
         .into_any_element()
@@ -107,7 +107,11 @@ fn column(
     on_link: &OnLink,
     fence: &mut DrawFence<'_>,
 ) -> Stateful<Div> {
-    let mut out = div().id(id(name.to_owned())).flex().flex_col().gap_2();
+    let mut out = div()
+        .id(id(name.to_owned()))
+        .flex()
+        .flex_col()
+        .gap(design::space::SM);
     for (at, each) in blocks.iter().enumerate() {
         out = out.child(block(&format!("{name}-{at}"), each, theme, on_link, fence));
     }
@@ -136,10 +140,13 @@ pub fn block(
                 .font_weight(FontWeight::SEMIBOLD)
                 .role(Role::Heading)
                 .aria_level(*level)
-                .pt_2()
+                .pt(design::space::SM)
                 .child(rich(key.to_owned(), text, theme, on_link));
             if *level <= 2 {
-                heading = heading.pb_1().border_b_1().border_color(theme.border);
+                heading = heading
+                    .pb(design::space::XXS)
+                    .border_b_1()
+                    .border_color(theme.border);
             }
             heading.into_any_element()
         }
@@ -150,7 +157,7 @@ pub fn block(
         }
         Block::Quote(body) => div()
             .id(id(format!("{key}-quote")))
-            .pl_3()
+            .pl(design::space::MD)
             .border_l_1()
             .border_color(theme.border_strong)
             .text_color(theme.muted)
@@ -163,7 +170,7 @@ pub fn block(
 
 fn item(
     key: &str,
-    marker: &str,
+    marker: &Marker,
     body: &[Block],
     theme: &Theme,
     on_link: &OnLink,
@@ -175,7 +182,7 @@ fn item(
     let line = div()
         .id(id(format!("{key}-li")))
         .flex()
-        .gap_2()
+        .gap(design::space::SM)
         .child(
             div()
                 .id(id(format!("{key}-marker")))
@@ -184,11 +191,11 @@ fn item(
                 .text_color(theme.muted)
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_size(design::text::SECONDARY)
-                .child(marker.to_owned()),
+                .child(marker.drawn(theme)),
         )
         .child(
             column(key, said, theme, on_link, fence)
-                .gap_1()
+                .gap(design::space::XXS)
                 .flex_1()
                 .min_w(px(0.)),
         );
@@ -206,7 +213,7 @@ fn item(
             false => div()
                 .id(id(under_key))
                 .flex()
-                .gap_2()
+                .gap(design::space::SM)
                 .child(div().min_w(LIST_MARKER_W).flex_none())
                 .child(div().flex_1().min_w(px(0.)).child(drawn)),
         }
@@ -214,7 +221,7 @@ fn item(
     div()
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(design::space::XXS)
         .child(line)
         .children(under)
         .into_any_element()
@@ -241,7 +248,7 @@ pub fn code_with(
         .flex()
         .flex_col()
         .items_start()
-        .p_2()
+        .p(design::space::SM)
         .overflow_x_scroll()
         .child(
             div()
@@ -273,8 +280,8 @@ fn table(key: &str, rows: &[Vec<Text>], theme: &Theme, on_link: &OnLink) -> AnyE
         (0..width).map(move |c| {
             div()
                 .min_w(px(0.))
-                .px_2()
-                .py_1()
+                .px(design::space::SM)
+                .py(design::space::XXS)
                 .when(r > 0, |cell| cell.border_t_1().border_color(theme.border))
                 .when(c > 0, |cell| cell.border_l_1().border_color(theme.border))
                 .when(r == 0, |cell| {

@@ -285,16 +285,24 @@ fn radios(group: Group, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) 
             }
         }));
     let items = radios.items();
-    let mut radios = radios.build().flex().flex_col();
+    let mut radios = radios
+        .build()
+        .flex()
+        .flex_col()
+        .when(!ladder.touch, |rows| rows.mx(-design::space::BLOCK));
     for (index, (choice, (label, about))) in rows.into_iter().enumerate() {
         let on = chosen == Some(choice);
         let row = design::row(format!("{id}-{}", slug(choice)), ladder, theme)
             .min_h(ladder.row_tall)
             .child(
-                design::row_words(design::row_title(label, ladder, theme))
-                    .child(design::row_caption(about, ladder, theme)),
+                design::row_words(design::row_title(label, ladder, theme)).child(
+                    div()
+                        .text_type(ladder.caption)
+                        .text_color(theme.muted)
+                        .child(about),
+                ),
             )
-            .child(mark(on, theme))
+            .child(design::radio(on, theme))
             .aria_toggled(on.into())
             .map(|row| match writes {
                 true => design::pressed(row.cursor_pointer(), ladder),
@@ -311,18 +319,4 @@ fn slug(choice: Choice) -> &'static str {
         Choice::Mentions => "mentions",
         Choice::Off => "off",
     }
-}
-
-pub(crate) fn mark(on: bool, theme: &Theme) -> Div {
-    div()
-        .size(px(14.))
-        .flex_none()
-        .rounded_full()
-        .border_1()
-        .border_color(if on {
-            theme.foreground
-        } else {
-            theme.border_strong
-        })
-        .when(on, |dot| dot.bg(theme.foreground))
 }

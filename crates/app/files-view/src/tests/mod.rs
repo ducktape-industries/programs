@@ -247,7 +247,7 @@ pub(crate) const MESSAGING_001: &str =
     include_str!("../../../../protocols/messaging/versions/001.schema");
 
 // A markdown file: a heading, a paragraph with a relative link, a table
-// whose first cell is bold, nested lists and a quote.
+// whose first cell is bold, nested lists, a quote and two tasks.
 pub(crate) const GUIDE: &str = "# Guide
 
 Read [the notes](../notes.txt) first.
@@ -262,6 +262,9 @@ Read [the notes](../notes.txt) first.
 - two
 
 > quoted
+
+- [x] shipped
+- [ ] told
 ";
 
 // The seeded network with `GUIDE` at `/home/dev/docs/guide.md`.

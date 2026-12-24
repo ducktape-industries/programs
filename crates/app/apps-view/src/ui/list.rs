@@ -140,7 +140,9 @@ pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Di
     } = on;
     let query = view.search.text().trim().to_lowercase();
     let changed = cx.listener(|_: &mut Apps, _: &view::wire::TextChange, _, cx| cx.notify());
-    let input = Input::new("apps-search", &view.search, "Search apps").on_change(changed);
+    let input = Input::new("apps-search", &view.search, "Search apps")
+        .placeholder("Search apps")
+        .on_change(changed);
     let field = design::field(input, ladder, theme).lead("search");
     let is_filtered = query.is_empty() && shelf.offers_apps();
     let filters = is_filtered.then(|| filters(on, cx));
@@ -182,16 +184,14 @@ pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Di
         };
         let counted = (counted > 0).then(|| design::grouped(counted as u64));
         side = side.child(
-            div()
-                .flex_shrink_0()
-                .flex()
-                .justify_between()
-                .px(design::space::BLOCK)
-                .py(design::space::SM)
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .child(group_name(group))
-                .children(counted),
+            design::section_head(
+                format!("apps-group-{}", group_name(group)),
+                group_name(group),
+                ladder,
+                theme,
+            )
+            .flex_shrink_0()
+            .children(counted),
         );
         for app in listed {
             side = side.child(row(on, app, chosen == Some(app), cx));

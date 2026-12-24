@@ -115,7 +115,7 @@ pub(crate) fn sheet(
         .flex_col()
         .items_center()
         .gap(design::space::LG)
-        .p(design::SHEET_INSET)
+        .p(design::space::BLOCK)
         .child(frame(view, photo.preview.clone(), size, crop, cx, theme))
         .children(zoom(size, crop, cx.rem_size(), cx, theme))
         .child(

@@ -11,7 +11,7 @@
 //! `submit_rename_agent`, `set_standing`, `pick_ownership`,
 //! `submit_listed_person`, `remove_listed_person`).
 use identity_contract::{Ownership, Party, Standing};
-use view::design::{Kind as ButtonKind, Ladder, SHEET_INSET};
+use view::design::{Kind as ButtonKind, Ladder};
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -114,7 +114,7 @@ fn agent_row(
         false => format!("{keys} · answers {}", words::answers(&agent.ownership)),
     };
     let tone = if revoked {
-        theme.faint
+        theme.muted
     } else {
         theme.foreground
     };
@@ -156,7 +156,7 @@ fn standing_badge(agent: &Agent, ladder: &Ladder, theme: &Theme) -> Stateful<Div
     };
     design::badge(
         format!("settings/agents/{}/standing", agent.number),
-        words::standing(standing),
+        design::capital(words::standing(standing)),
         ladder,
         foreground,
         background,
@@ -289,7 +289,7 @@ fn actions(
         .photo_stopped(number)
         .and_then(|form| form.problem.as_ref())
         .map(|problem| {
-            div().px(SHEET_INSET).child(note(
+            div().px(design::space::BLOCK).child(note(
                 words::problem_text(problem, ""),
                 theme.danger,
                 ladder,
@@ -376,7 +376,7 @@ fn actions(
             .danger(),
         )
         .children(view.agent_standing.problem.as_ref().map(|problem| {
-            div().px(SHEET_INSET).child(note(
+            div().px(design::space::BLOCK).child(note(
                 words::problem_text(problem, ""),
                 theme.danger,
                 ladder,
@@ -437,7 +437,7 @@ fn rename(
         .listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.cancel_rename_agent(number, cx));
     let form = column(format!("settings/agents/{number}/rename/form"))
         .gap(design::space::LG)
-        .p(SHEET_INSET)
+        .p(design::space::BLOCK)
         .child(
             design::field(input, ladder, theme)
                 .label(label)
@@ -483,7 +483,7 @@ fn answers_form(
     };
     column(format!("settings/agents/{number}/answering"))
         .gap(design::space::LG)
-        .p(SHEET_INSET)
+        .p(design::space::BLOCK)
         .pb(design::space::BLOCK)
         .child({
             let said = format!("{}{saving}", words::WHO_IT_ANSWERS);
@@ -508,7 +508,8 @@ fn answers_form(
                     theme,
                     done,
                 )
-                .kind(ButtonKind::Quiet),
+                .kind(ButtonKind::Quiet)
+                .flush(),
             ),
         )
         .into_any_element()
@@ -720,7 +721,7 @@ fn add_sheet(
         .child(
             column(format!("{id}/form"))
                 .gap(design::space::LG)
-                .p(SHEET_INSET)
+                .p(design::space::BLOCK)
                 .child(field)
                 .child(verbs),
         )

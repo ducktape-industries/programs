@@ -27,7 +27,10 @@ pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> AnyElement 
     let body = match section {
         Section::Account => account::account(view, cx, &theme, ladder),
         Section::Agents => account::agents_pane(view, cx, &theme, ladder),
-        Section::Policies => policies::pane(view, cx, ladder, &theme),
+        Section::Policies => div()
+            .mx(-design::space::BLOCK)
+            .child(policies::pane(view, cx, ladder, &theme))
+            .into_any_element(),
         Section::Invites => invites(view, cx, &theme, ladder),
     };
     let sheet = photo::sheet(view, cx, ladder, &theme)
@@ -189,7 +192,7 @@ fn node_invite(
                 "Make node invite",
                 "Making",
                 minting,
-                true,
+                design::Kind::Primary,
                 theme,
                 mint,
             ),
@@ -205,7 +208,10 @@ fn node_invite(
                 .py(design::space::MD)
                 .border_b_1()
                 .border_color(theme.border)
-                .child(design::row_title("Made", ladder, theme).id("settings/invite/minted-label"))
+                .child(
+                    design::section_head("settings/invite/minted-label", "Made", ladder, theme)
+                        .px_0(),
+                )
                 .children(invite.notes.iter().enumerate().map(|(i, note)| {
                     secondary(format!("settings/invite/note/{i}"), &note.message, theme)
                 }))
@@ -371,7 +377,7 @@ fn made_invite(
             .busy(device.out.is_some()),
         );
     let title = |title: &'static str| {
-        design::row_title(title, ladder, theme).id("settings/device-invite/made-label")
+        design::section_head("settings/device-invite/made-label", title, ladder, theme).px_0()
     };
     let line = |id: &str, text: &str| said(id, text, ladder, theme);
     let once = line("settings/device-invite/once", DEVICE_INVITE_ONCE);
@@ -514,11 +520,13 @@ fn standing_invites(
     });
     let refused = standing.refused().map(design::sentence);
     let refused = refused.map(|said| refusal_line("device-invites", &said, theme));
+    let (label, title) = ("settings/device-invites/label", "Unused invites");
     column("settings/device-invites")
         .py(design::space::MD)
-        .child(
-            design::row_title("Unused invites", ladder, theme).id("settings/device-invites/label"),
-        )
+        .child(match ladder.touch {
+            true => design::section_head(label, title, ladder, theme).px_0(),
+            false => group(label, title, None, theme),
+        })
         .children(none)
         .children(rows)
         .children(refused)
@@ -562,11 +570,9 @@ fn problem(key: &str, form: &Form, empty: &str, theme: &Theme) -> Option<Statefu
 fn refusal_line(key: &str, sentence: &str, theme: &Theme) -> Stateful<Div> {
     div()
         .id(format!("settings/{key}/refused"))
-        .bg(theme.danger_soft)
-        .border_1()
-        .border_color(theme.danger)
-        .px(design::space::MD)
-        .py(design::space::SM)
+        .w_full()
+        .text_size(design::text::SECONDARY)
+        .text_color(theme.danger)
         .child(
             div()
                 .id(format!("settings/{key}/why"))
@@ -592,78 +598,30 @@ fn said(id: &str, text: &str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
 }
 
 fn field(id: &str, name: &str, hint: &str, form: &Form, theme: &Theme) -> Input {
-    Input::new(id.to_owned(), &form.text, name.to_owned())
-        .h(design::size::CONTROL)
-        .w(design::widths::SIDE)
-        .px_2()
-        .border_1()
-        .border_color(theme.border_strong)
-        .bg(theme.background)
-        .placeholder(hint.to_owned())
-        .disabled(form.busy())
+    design::field_box(
+        Input::new(id.to_owned(), &form.text, name.to_owned()),
+        &design::POINTER,
+        theme,
+    )
+    .w(design::widths::SIDE)
+    .placeholder(hint.to_owned())
+    .disabled(form.busy())
 }
 
 fn submit(
     id: &str,
-    label: &str,
-    busy_label: &str,
+    label: &'static str,
+    busy_label: &'static str,
     busy: bool,
-    primary: bool,
+    kind: design::Kind,
     theme: &Theme,
     pressed: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    let words = [label, busy_label];
-    let at = usize::from(busy);
-    let button = plain(id, words[at], design::said_in_turn(&words, at), theme);
-    let button = match primary {
-        true => inked(button, theme),
-        false => button,
-    };
-    button
-        .aria_disabled(busy)
-        .when(busy, |b| {
-            let b = b.opacity(0.5).tab_stop(false).aria_busy(true);
-            design::spinner_after(b, busy_label.to_owned(), theme)
-        })
-        .when(!busy, |b| b.on_click(pressed))
-}
-
-fn button(id: impl Into<String>, label: impl Into<String>, theme: &Theme) -> Stateful<Div> {
-    let label = label.into();
-    plain(id, &label, label.clone(), theme)
-}
-
-fn plain(
-    id: impl Into<String>,
-    name: &str,
-    words: impl IntoElement,
-    theme: &Theme,
-) -> Stateful<Div> {
-    let theme = *theme;
-    div()
-        .id(id.into())
-        .h(design::size::CONTROL)
-        .px(design::space::MD)
-        .flex()
-        .flex_none()
-        .items_center()
-        .whitespace_nowrap()
-        .text_size(design::text::SECONDARY)
-        .bg(theme.background)
-        .border_1()
-        .border_color(theme.border_strong)
-        .hover(move |style| style.bg(theme.surface))
-        .role(Role::Button)
-        .aria_label(name.to_owned())
-        .focusable()
-        .child(words)
-}
-
-fn inked(button: Stateful<Div>, theme: &Theme) -> Stateful<Div> {
-    let button = button
-        .bg(theme.primary)
-        .border_color(theme.primary)
-        .text_color(theme.primary_foreground)
-        .hover(|style| style.opacity(0.9));
-    design::focus_shown_on_ink(button, theme)
+) -> AnyElement {
+    let turns = [label, busy_label];
+    let label = turns[usize::from(busy)];
+    design::button(id.to_owned(), label, &design::POINTER, theme, pressed)
+        .turns(turns)
+        .kind(kind)
+        .busy(busy)
+        .into_any_element()
 }

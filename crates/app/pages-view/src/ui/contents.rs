@@ -182,7 +182,6 @@ fn rail(ticks: &[(bool, u8)], cx: Cx, k: &Kit) -> AnyElement {
         div()
             .h(px(2.))
             .w(px(12. - 4. * f32::from((*depth).min(2))))
-            .rounded_sm()
             .bg(match here {
                 true => theme.accent,
                 false => theme.border_strong,

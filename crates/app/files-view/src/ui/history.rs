@@ -127,8 +127,8 @@ pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement 
             .child(
                 design::quiet(words::NO_SUCH_SNAPSHOT, &k.theme)
                     .id("files-no-snapshot")
-                    .px_5()
-                    .py_4(),
+                    .px(space::BLOCK)
+                    .py(space::LG),
             )
             .into_any_element();
     };
@@ -158,8 +158,8 @@ fn changes(row: &SnapshotRow, snapshot: &Snapshot, k: &Kit) -> AnyElement {
     if let Some(note) = words::changes_note(row, &snapshot.changes) {
         return design::quiet(note, &k.theme)
             .id("files-changes-note")
-            .px_5()
-            .py_3()
+            .px(space::BLOCK)
+            .py(space::MD)
             .into_any_element();
     }
     let lines = view::keyed(&snapshot.changes, |entry| {

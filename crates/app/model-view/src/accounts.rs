@@ -559,7 +559,7 @@ async fn made(
         .map_err(|_| "the node answered something that is not a made account".to_owned())?;
     match answer {
         Answer::Made { base, kind, sealed } => Ok((base, kind, sealed)),
-        Answer::Failed(why) => Err(why),
+        Answer::Failed(why) => Err(design::capital(&why)),
     }
 }
 

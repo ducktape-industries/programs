@@ -22,16 +22,14 @@ pub(super) fn form(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> O
     let sending = view.sending()?;
     let sending = sending.get();
     let reread = cx.listener(|view: &mut Explorer, _: &TextChange, _, cx| view.read_op(cx));
-    let field = Input::new("explorer-send-op", &sending.op, words::OP)
-        .h(design::size::CONTROL)
-        .w(OP_W)
-        .px_2()
-        .border_1()
-        .border_color(theme.border_strong)
-        .bg(theme.background)
-        .text_size(design::text::SECONDARY)
-        .placeholder(words::OP_HINT)
-        .on_change(reread);
+    let field = design::field_box(
+        Input::new("explorer-send-op", &sending.op, words::OP),
+        &design::POINTER,
+        theme,
+    )
+    .w(OP_W)
+    .placeholder(words::OP_HINT)
+    .on_change(reread);
     let send = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.send_op(cx));
     let close = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.close_send(cx));
     let copy = view.send_link(&sending).map(|link| {
@@ -48,9 +46,9 @@ pub(super) fn form(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> O
             .id("explorer-send")
             .flex()
             .flex_col()
-            .gap_2()
-            .px_5()
-            .py_3()
+            .gap(design::space::SM)
+            .px(design::space::BLOCK)
+            .py(design::space::MD)
             .border_b_1()
             .border_color(theme.border)
             .bg(theme.surface)
@@ -72,7 +70,7 @@ pub(super) fn form(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> O
             .child(
                 div()
                     .flex()
-                    .gap_2()
+                    .gap(design::space::SM)
                     .child(
                         design::button("explorer-send-submit", words::SEND, ladder, theme, send)
                             .kind(design::Kind::Primary)
@@ -113,7 +111,7 @@ fn described(view: &Explorer, said: &Description, cx: Cx, theme: &Theme) -> AnyE
         div()
             .flex()
             .items_center()
-            .gap_4()
+            .gap(design::space::LG)
             .child(
                 mono(field.label.clone())
                     .w(design::widths::LABEL)
@@ -130,10 +128,10 @@ fn described(view: &Explorer, said: &Description, cx: Cx, theme: &Theme) -> AnyE
     });
     div()
         .id("explorer-send-said")
-        .p_4()
+        .p(design::space::LG)
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(design::space::XXS)
         .bg(theme.background)
         .border_1()
         .border_color(theme.border)

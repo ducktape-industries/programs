@@ -542,7 +542,7 @@ fn an_account_with_no_activity_says_so() {
 fn an_account_identity_does_not_hold_says_so() {
     let cx = opened("account/99");
     shows(&cx, "No account #99");
-    shows(&cx, "Identity holds no account by this number.");
+    shows(&cx, "No account has this number.");
 }
 
 #[test]
@@ -657,7 +657,7 @@ fn a_program_whose_view_asks_nothing_counts_none_and_says_so() {
 #[test]
 fn a_program_page_opens_the_programs_transactions() {
     let mut cx = opened("program/chat");
-    shows(&cx, "Transactions →");
+    shows(&cx, "Transactions");
     click(&mut cx, "explorer-program-txs");
     shows(&cx, "Transactions · chat");
     assert!(
@@ -669,7 +669,7 @@ fn a_program_page_opens_the_programs_transactions() {
 #[test]
 fn a_view_only_entry_has_no_way_to_transactions() {
     let cx = opened("program/explorer");
-    shows(&cx, "view only");
+    shows(&cx, "View only");
     assert!(cx.find("explorer-program-txs").is_none());
 }
 

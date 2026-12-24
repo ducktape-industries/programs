@@ -33,8 +33,8 @@ pub(crate) fn confirm(
             .flex()
             .flex_wrap()
             .items_center()
-            .gap_2()
-            .p_3()
+            .gap(design::space::SM)
+            .p(design::space::MD)
             .border_1()
             .border_color(theme.warning)
             .bg(theme.warning_soft)
@@ -44,7 +44,7 @@ pub(crate) fn confirm(
                     .min_w(px(240.))
                     .flex()
                     .flex_col()
-                    .gap_1()
+                    .gap(design::space::XXS)
                     .children(asked)
                     .child(
                         div()
@@ -86,8 +86,8 @@ pub(crate) fn outcome(
             .id("nodes-outcome")
             .flex()
             .items_center()
-            .gap_2()
-            .px_2()
+            .gap(design::space::SM)
+            .px(design::space::BLOCK)
             .min_h(design::size::CONTROL)
             .bg(background)
             .text_color(color)
@@ -139,10 +139,9 @@ fn line(id: impl Into<ElementId>, title: String, caption: String, theme: &Theme)
         .flex()
         .flex_wrap()
         .items_center()
-        .gap_x_3()
-        .gap_y_1()
-        .px_2()
-        .py_1()
+        .gap_x(design::space::MD)
+        .gap_y(design::space::XXS)
+        .py(design::space::XXS)
         .min_h(design::size::CONTROL + design::space::SM)
         .border_b_1()
         .border_color(theme.border)
@@ -201,8 +200,7 @@ fn pending(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder
         )],
         Loadable::Idle | Loadable::Loading(_) => vec![
             design::waiting("nodes-motions-loading", words::READING_MOTIONS, theme)
-                .px_2()
-                .py_1()
+                .py(design::space::XXS)
                 .into_any_element(),
         ],
     };
@@ -270,8 +268,7 @@ fn scheduled(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladd
         )],
         Loadable::Idle | Loadable::Loading(_) => vec![
             design::waiting("nodes-scheduled-loading", words::READING_SCHEDULE, theme)
-                .px_2()
-                .py_1()
+                .py(design::space::XXS)
                 .into_any_element(),
         ],
     };
@@ -315,8 +312,7 @@ fn web_access(
         Loadable::Failed(refusal) => quiet("nodes-web-refused", design::sentence(refusal), theme),
         Loadable::Idle | Loadable::Loading(_) => {
             design::waiting("nodes-web-loading", words::READING_WEB, theme)
-                .px_2()
-                .py_1()
+                .py(design::space::XXS)
                 .into_any_element()
         }
     };
@@ -355,7 +351,6 @@ fn head(
 fn quiet(id: &'static str, text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
     design::quiet(text, theme)
         .id(id)
-        .px_2()
-        .py_1()
+        .py(design::space::XXS)
         .into_any_element()
 }

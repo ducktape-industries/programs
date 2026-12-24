@@ -168,7 +168,6 @@ fn fixed() -> Vec<(String, String)> {
         ("width-column", width::COLUMN),
         ("width-side", width::SIDE),
         ("width-detail", width::DETAIL),
-        ("touch-primary", height::touch::PRIMARY),
         ("touch-small", height::touch::SMALL),
         ("touch-segmented", height::touch::SEGMENTED),
         ("touch-badge", height::touch::BADGE),

@@ -124,19 +124,19 @@ fn header(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder
         .pt(design::space::LG)
         .pb(design::space::MD)
         .child(
-            div()
-                .id(id("forge-change-back"))
-                .text_size(design::text::SECONDARY)
-                .text_color(theme.muted)
-                .hover(|style| style.text_color(theme.foreground))
-                .role(Role::Link)
-                .focusable()
-                .on_click(back)
-                .child(format!("← {} · Changes", forge.repo_name())),
+            design::back_to(
+                id("forge-change-back"),
+                format!("{} · Changes", forge.repo_name()),
+                ladder,
+                theme,
+                back,
+            )
+            .self_start(),
         )
         .child(title_line(forge, change, cx, theme, ladder))
         .child(
-            design::mono(meta)
+            div()
+                .child(meta)
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted),
         );
@@ -356,6 +356,7 @@ fn files(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder)
 
 pub(crate) const FILE_LIST_ID: &str = "forge-file-tree-list";
 const FILE_ROW_H: f32 = 30.;
+const RING: Pixels = px(2.);
 
 fn file_tree(
     forge: &Forge,
@@ -396,7 +397,8 @@ fn file_tree(
         .px(design::space::BLOCK)
         .h(px(36.))
         .child(
-            design::mono(design::plural(*total_files, "file", "files"))
+            div()
+                .child(design::plural(*total_files, "file", "files"))
                 .id(id("forge-files-title"))
                 .min_w(px(0.))
                 .truncate()
@@ -523,31 +525,17 @@ fn file_row(
     let theme = *theme;
     let check = div()
         .id(id(format!("forge-viewed-{label}")))
-        .size(px(14.))
         .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .border_1()
-        .border_color(if viewed {
-            theme.primary
-        } else {
-            theme.border_strong
+        .m(-RING)
+        .border(RING)
+        .border_color(match walked && active == Some(1) {
+            true => theme.accent,
+            false => view::Hsla::transparent_black(),
         })
-        .when(viewed, |check| {
-            design::focus_shown_on_ink(
-                check.bg(theme.primary).text_color(theme.primary_foreground),
-                &theme,
-            )
-        })
-        .when(walked && active == Some(1), |check| {
-            check.border_2().border_color(theme.accent)
-        })
-        .text_size(px(10.))
         .aria_label(format!("Viewed {label}"))
         .aria_toggled(viewed.into())
         .occlude()
-        .children(viewed.then(|| design::icon("check", design::rem(10.))));
+        .child(design::tick(viewed, &theme));
     let mut press = div()
         .id(id(format!("forge-file-{label}-open")))
         .flex_1()
@@ -696,13 +684,14 @@ fn review_bar(
     };
     let opener = button(
         id("forge-finish-review"),
-        "Finish review ⌄",
+        "Finish review",
         ladder,
         theme,
         finishing,
     )
     .kind(design::Kind::Primary)
-    .enabled(forge.may_write());
+    .enabled(forge.may_write())
+    .drops(review.finishing);
     let panel = review
         .finishing
         .then(|| finish_panel(forge, review, cx, theme, ladder));
@@ -808,15 +797,14 @@ fn finish_panel(
 }
 
 fn review_body(body: &TextField, theme: &Theme) -> impl IntoElement + use<> {
-    Textarea::new(id("forge-review-body"), body, words::REVIEW_BODY)
-        .min_h(design::size::CONTROL * 2.5)
-        .w_full()
-        .px_2()
-        .border_1()
-        .border_color(theme.border_strong)
-        .bg(theme.background)
-        .text_color(theme.foreground)
-        .placeholder(words::REVIEW_PROMPT)
+    design::field_box(
+        Textarea::new(id("forge-review-body"), body, words::REVIEW_BODY),
+        &design::POINTER,
+        theme,
+    )
+    .min_h(design::size::CONTROL * 2.5)
+    .w_full()
+    .placeholder(words::REVIEW_PROMPT)
 }
 
 fn verdicts(
@@ -844,18 +832,6 @@ fn verdicts(
     for (index, (verdict, slug, about)) in VERDICTS.into_iter().enumerate() {
         let on = verdict == picked;
         let pick = items.click(index);
-        let dot = div()
-            .size(px(14.))
-            .mt(px(2.))
-            .flex_none()
-            .rounded_full()
-            .border_1()
-            .border_color(if on {
-                theme.foreground
-            } else {
-                theme.border_strong
-            })
-            .when(on, |dot| dot.bg(theme.foreground));
         let row = div()
             .id(id(format!("forge-verdict-{slug}")))
             .flex()
@@ -866,7 +842,7 @@ fn verdicts(
                 true => row.on_click(pick),
                 false => row.aria_disabled(true),
             })
-            .child(dot)
+            .child(design::radio(on, &theme).mt(design::space::HAIR))
             .child(
                 div().flex().flex_col().child(verdict_label(verdict)).child(
                     div()

@@ -171,7 +171,8 @@ fn range_bar(
         theme,
         cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_refresh(cx)),
     )
-    .kind(design::Kind::Quiet);
+    .kind(design::Kind::Quiet)
+    .flush();
     let custom = (state.span == Span::Custom).then(|| {
         div()
             .flex()
@@ -1273,7 +1274,7 @@ fn call_row(
             format!("Conversation {}", record.conversation),
             theme,
         ))
-        .child(design::quiet(if open { "▾" } else { "▸" }, theme));
+        .child(design::fold_mark(open, ladder.icon_row).text_color(theme.muted));
     if !open {
         return line.into_any_element();
     }

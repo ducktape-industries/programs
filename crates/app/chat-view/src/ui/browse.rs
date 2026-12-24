@@ -21,44 +21,50 @@ pub(crate) fn dialog(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let field = input(chat)?
-        .h(design::size::CONTROL)
-        .px_2()
-        .py_1()
-        .border_1()
-        .border_color(theme.border_strong)
-        .bg(theme.surface);
+    let field = design::field_box(input(chat)?, ladder, theme);
     let close = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        chat.browse = None;
+        cx.notify();
+    });
+    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
         chat.browse = None;
         cx.notify();
     });
     let card = div()
         .id("chat-browse-card")
-        .w_full()
-        .max_w(px(super::dialogs::CARD_MAX_WIDTH))
+        .size_full()
         .flex()
         .flex_col()
-        .gap_2()
-        .p_5()
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.background)
-        .shadow_lg()
-        .child(
-            div()
-                .text_size(design::text::TITLE)
-                .child(words::BROWSE_CHANNELS),
-        )
-        .child(field)
-        .child(list(chat, cx, theme, ladder))
-        .child(div().flex().child(div().flex_1()).child(design::button(
-            "chat-browse-done",
-            words::DONE,
+        .child(design::sheet_title(
+            "chat-browse-head",
+            words::BROWSE_CHANNELS,
             ladder,
             theme,
-            close,
-        )));
-    Some(super::dialogs::within(card).into_any_element())
+        ))
+        .child(
+            div()
+                .flex_1()
+                .min_h(px(0.))
+                .flex()
+                .flex_col()
+                .gap(design::space::LG)
+                .p(design::space::BLOCK)
+                .child(field)
+                .child(list(chat, cx, theme, ladder))
+                .child(div().flex().justify_end().child(design::button(
+                    "chat-browse-done",
+                    words::DONE,
+                    ladder,
+                    theme,
+                    close,
+                ))),
+        );
+    Some(
+        design::sheet("chat-browse-sheet", words::BROWSE_CHANNELS, ladder, theme)
+            .on_dismiss(dismiss)
+            .child(card)
+            .into_any_element(),
+    )
 }
 
 pub(crate) fn list(
@@ -70,7 +76,7 @@ pub(crate) fn list(
     let note = |id: &'static str, text: &'static str| {
         div()
             .id(id)
-            .p_1()
+            .p(design::space::XXS)
             .text_size(design::text::SECONDARY)
             .text_color(theme.muted)
             .child(text)
@@ -78,7 +84,7 @@ pub(crate) fn list(
     };
     if chat.channels.ready().is_none() {
         return design::waiting("chat-browse-loading", words::LOADING_CHANNELS, theme)
-            .p_1()
+            .p(design::space::XXS)
             .into_any_element();
     }
     let rows = chat.browsed();
@@ -95,7 +101,7 @@ pub(crate) fn list(
         .overflow_y_scroll()
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(design::space::XXS)
         .children(rows)
         .into_any_element()
 }
@@ -138,7 +144,7 @@ fn browsed_row(
         .min_w_0()
         .flex()
         .flex_col()
-        .px_1()
+        .px(design::space::XXS)
         .cursor_pointer()
         .hover(|s| s.bg(theme.surface_raised))
         .role(Role::Button)
@@ -156,8 +162,8 @@ fn browsed_row(
         .flex_none()
         .flex()
         .items_center()
-        .gap_2()
-        .py_1()
+        .gap(design::space::SM)
+        .py(design::space::XXS)
         .min_h(design::size::CONTROL)
         .child(named)
         .child(div().flex_none().child(button))

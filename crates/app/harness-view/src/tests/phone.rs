@@ -264,13 +264,7 @@ fn a_conversation_hides_where_each_entry_is_and_a_long_press_opens_its_facts() {
     touch(&mut cx, "entry-1", false);
     assert!(cx.find("frame-sheet").is_none());
     long_press(&mut cx, "entry-1");
-    for text in [
-        "#1 · block 9,001 · timestamp 1760000001000",
-        "Frame",
-        "#1",
-        "Block",
-        "9,001",
-    ] {
+    for text in ["Entry 1", "Entry", "#1", "Block", "9,001"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     tap(&mut cx, &["fact-0"]);
@@ -432,7 +426,7 @@ fn the_create_form_is_one_page_and_a_refused_create_keeps_nothing() {
         .refuse::<Submit<files::Files>>("stale", "the file changed since the base snapshot");
     tap(&mut cx, &["agents-create"]);
     assert!(
-        cx.has_text("account, file, harness · one confirm"),
+        cx.has_text("one confirmation makes its account and its file"),
         "{:?}",
         cx.texts()
     );

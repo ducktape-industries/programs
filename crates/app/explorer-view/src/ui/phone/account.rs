@@ -169,7 +169,7 @@ fn devices(
             div().truncate().child(label),
             mono(format!("{} {}", scheme(key.scheme), short(&key.key)))
                 .text_type(k.ladder.caption)
-                .text_color(k.theme.faint),
+                .text_color(k.theme.muted),
         ))
         .child(tail(used, k))
         .into_any_element()

@@ -56,13 +56,13 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
             .into_any_element()
         })
         .children(crate::policies::sheet(chat, ladder, &theme))
+        .children(dialogs::channel_create(chat, cx, &theme, ladder))
+        .children(dialogs::dm_pick(chat, cx, &theme, ladder))
+        .children(browse::dialog(chat, cx, &theme, ladder))
         .into_any_element();
     let screen = room_menu::over(chat, screen, cx, &theme, ladder);
     let screen = crate::settings::over(chat, screen, cx, &theme, ladder);
     let screen = notices::over(chat, screen, cx, &theme, ladder);
-    let screen = with_create(chat, screen, cx, &theme, ladder);
-    let screen = with_dm_pick(chat, screen, cx, &theme, ladder);
-    let screen = with_browse(chat, screen, cx, &theme, ladder);
     match fits {
         true => div()
             .id("chat-fit")
@@ -71,74 +71,6 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
             .into_any_element(),
         false => screen,
     }
-}
-
-fn with_create(
-    chat: &Chat,
-    screen: AnyElement,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
-        chat.create = None;
-        cx.notify();
-    });
-    let create = dialogs::channel_create(chat, cx, theme, ladder);
-    let overlay = modal_overlay("chat-create-overlay", "Create channel", screen, create)
-        .flex()
-        .items_center()
-        .justify_center()
-        .p_6()
-        .backdrop(hsla(0., 0., 0., 0.55));
-    match chat.create.as_ref().is_some_and(|create| create.busy) {
-        true => overlay.into_any_element(),
-        false => overlay.on_dismiss(dismiss).into_any_element(),
-    }
-}
-
-fn with_dm_pick(
-    chat: &Chat,
-    screen: AnyElement,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
-        chat.dm_pick = None;
-        cx.notify();
-    });
-    let pick = dialogs::dm_pick(chat, cx, theme, ladder);
-    modal_overlay("chat-dm-pick-overlay", words::NEW_MESSAGE, screen, pick)
-        .flex()
-        .items_center()
-        .justify_center()
-        .p(dialogs::INSET)
-        .backdrop(hsla(0., 0., 0., 0.55))
-        .on_dismiss(dismiss)
-        .into_any_element()
-}
-
-fn with_browse(
-    chat: &Chat,
-    screen: AnyElement,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
-        chat.browse = None;
-        cx.notify();
-    });
-    let card = browse::dialog(chat, cx, theme, ladder);
-    modal_overlay("chat-browse-overlay", words::BROWSE_CHANNELS, screen, card)
-        .flex()
-        .items_center()
-        .justify_center()
-        .p(dialogs::INSET)
-        .backdrop(hsla(0., 0., 0., 0.55))
-        .on_dismiss(dismiss)
-        .into_any_element()
 }
 
 fn connected(

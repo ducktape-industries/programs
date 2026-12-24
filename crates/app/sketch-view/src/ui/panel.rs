@@ -95,7 +95,7 @@ impl Sketches {
             .bg(k.t.background)
             .border_1()
             .border_color(k.t.border)
-            .rounded_md()
+            .rounded(design::rem(5.))
             .child(grid);
         let pen = ink(&k.t, color);
         if affects(|kind| kind.anchor() && kind != Kind::Text) {
@@ -260,7 +260,7 @@ impl Sketches {
             .bg(k.t.background)
             .border_1()
             .border_color(k.t.border)
-            .rounded_md()
+            .rounded(design::rem(5.))
             .child(header)
             .child(
                 div()

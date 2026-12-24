@@ -342,7 +342,7 @@ fn entry_row(
             let usage = (!ladder.touch).then(|| {
                 div()
                     .text_type(ladder.caption)
-                    .text_color(theme.faint)
+                    .text_color(theme.muted)
                     .child(usage_words(usage))
             });
             let held = div()

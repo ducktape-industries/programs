@@ -136,10 +136,7 @@ fn it_shows_a_stuck_link_its_queue_and_a_packet_opened_beside_it() {
         "Letters do not get through: no member node serves crosspond"
     ));
     assert!(has(&cx, "12,026"));
-    assert!(has(
-        &cx,
-        "6 owed · oldest seq 2, sent 1 h 0 min before the tip"
-    ));
+    assert!(has(&cx, "6 owed · oldest seq 2, sent 1 h 0 min ago"));
     assert!(!has(&cx, "Packet 7"));
 
     cx.simulate_click("crosspond-packet-7");
@@ -198,7 +195,7 @@ fn a_head_that_moves_no_shown_age_draws_nothing() {
             ..Head::default()
         });
         cx.run_until_parked();
-        (cx.renders() - before, has(&cx, "sent 1 h 1 min before"))
+        (cx.renders() - before, has(&cx, "sent 1 h 1 min ago"))
     };
     for past in 1..=3 {
         assert_eq!(head(past), (0, false));
@@ -210,8 +207,13 @@ fn a_head_that_moves_no_shown_age_draws_nothing() {
 fn a_network_that_joined_through_the_door_is_listed_with_the_roles_it_takes() {
     let stranger = listed(STRANGER, "stranger", &["board", "chat"]);
     let mut cx = opened(DESKTOP, vec![stuck(), stranger], Rc::new(Cell::new(7)));
-    assert!(has(&cx, "2 links"));
+    assert!(has(&cx, "2"));
     assert!(has(&cx, "sealpond, stranger"));
+    assert!(
+        cx.texts().iter().any(|shown| shown == "0404…0404"),
+        "a link with no refusal on record says nothing of its letters: {:?}",
+        cx.texts()
+    );
     assert!(cx.find("crosspond-port-board").is_some());
 
     cx.simulate_click("crosspond-link-1");
@@ -247,7 +249,7 @@ fn a_closed_link_is_listed_as_closed_and_an_open_one_opens_first() {
     };
     let cx = opened(DESKTOP, vec![gone, stuck()], Rc::new(Cell::new(7)));
     assert!(has(&cx, "gone"));
-    assert!(has(&cx, "closed"));
+    assert!(has(&cx, "Closed"));
     assert!(has(&cx, "packets taken from sealpond"));
 }
 
@@ -263,7 +265,7 @@ fn links_past_crossponds_page_are_read_when_asked_for() {
     cx.run_until_parked();
     assert!(cx.find("crosspond-link-64").is_some());
     assert!(cx.find("crosspond-links-more").is_none());
-    assert!(has(&cx, "65 links"));
+    assert!(has(&cx, "65"));
 }
 
 #[test]

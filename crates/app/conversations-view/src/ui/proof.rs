@@ -113,7 +113,7 @@ pub(crate) fn sheet(
         cx.notify();
     });
     let body = div()
-        .px(design::SHEET_INSET)
+        .px(design::space::BLOCK)
         .pb(design::space::BLOCK)
         .child(facts);
     Some(

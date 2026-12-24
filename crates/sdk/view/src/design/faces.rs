@@ -60,7 +60,6 @@ pub fn name_tag(
         .flex_none()
         .h(NAME_TAG_H)
         .px(space::XS)
-        .rounded_sm()
         .bg(tone(::design::ink(name)))
         .text_color(gpui::white())
         .text_size(rem(10.))

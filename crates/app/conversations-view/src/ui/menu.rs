@@ -150,8 +150,8 @@ pub fn editing(
     Some(
         div()
             .id("chat-message-editing")
-            .px_4()
-            .py_1()
+            .px(design::space::LG)
+            .py(design::space::XXS)
             .child(crate::ui::room::composer(
                 target,
                 words::EDIT_MESSAGE,
@@ -505,8 +505,8 @@ fn delete(
     div()
         .flex()
         .flex_col()
-        .gap_1()
-        .p_3()
+        .gap(design::space::XXS)
+        .p(design::space::MD)
         .child(
             div()
                 .text_size(design::text::BODY)
@@ -599,10 +599,10 @@ impl RenderOnce for Item {
             .id(self.id)
             .w_full()
             .h(px(ROW))
-            .px_2()
+            .px(design::space::SM)
             .flex()
             .items_center()
-            .gap_2()
+            .gap(design::space::SM)
             .bg(self.bg)
             .text_color(color)
             .role(self.role)

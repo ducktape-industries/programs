@@ -81,18 +81,12 @@ pub struct Did {
 
 impl Did {
     pub fn words(&self) -> String {
-        let doing = capital(&self.doing);
+        let doing = view::design::capital(&self.doing);
         match self.times {
             1 => doing,
             times => format!("{doing}, {times} times"),
         }
     }
-}
-
-pub(crate) fn capital(words: &str) -> String {
-    let mut chars = words.chars();
-    let first = chars.next().map(char::to_uppercase);
-    first.into_iter().flatten().chain(chars).collect()
 }
 
 /// What an answer says, where and when.

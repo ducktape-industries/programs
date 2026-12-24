@@ -155,6 +155,10 @@ fn indented(depth: usize) -> Rems {
     design::rem(4. + 16. * depth as f64)
 }
 
+fn worded(depth: usize) -> Rems {
+    design::rem(16. + 16. * depth as f64)
+}
+
 fn rest_row(
     mine: bool,
     under: Option<PageId>,
@@ -173,7 +177,7 @@ fn rest_row(
         .listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.more_pages(mine, under, cx));
     let refused = refused.map(|refused| {
         div()
-            .pl(indented(depth))
+            .pl(worded(depth))
             .pr(space::BLOCK)
             .text_color(theme.muted)
             .text_size(design::text::SECONDARY)
@@ -188,7 +192,7 @@ fn rest_row(
         .min_h(k.ladder.row)
         .flex()
         .items_center()
-        .pl(indented(depth))
+        .pl(worded(depth))
         .pr(space::BLOCK)
         .text_color(theme.muted)
         .text_size(design::text::SECONDARY)

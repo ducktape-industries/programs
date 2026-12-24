@@ -92,7 +92,7 @@ pub(super) fn row(
                 .on_click(open)
                 .map(|row| design::pressed_row(row, ladder))
                 .child(div().flex_1().min_w_0().child(label))
-                .child(div().flex_none().text_color(theme.muted).child("›")),
+                .child(design::chevron(ladder, theme).flex_none()),
         )
         .child(
             div()
@@ -251,6 +251,9 @@ fn detail(
                 .focusable()
                 .cursor_pointer()
                 .min_h(ladder.hit)
+                .flex()
+                .items_center()
+                .gap(space::XS)
                 .on_click(cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
                     if let Some(opened) = &mut view.payload {
                         opened.raw_open = !opened.raw_open;
@@ -258,11 +261,8 @@ fn detail(
                     }
                 }))
                 .map(|row| design::pressed_row(row, ladder))
-                .child(if raw_open {
-                    "▾ Raw payload"
-                } else {
-                    "▸ Raw payload"
-                }),
+                .child(design::fold_mark(raw_open, ladder.icon_row).text_color(theme.faint))
+                .child("Raw payload"),
         )
         .when(raw_open, |body| {
             body.child(
@@ -298,7 +298,7 @@ pub(super) fn sheet(
     Some(
         design::sheet("payload-sheet", "Recorded payload", ladder, theme)
             .on_dismiss(dismiss)
-            .child(div().min_w_0().p(design::SHEET_INSET).child(body))
+            .child(div().min_w_0().p(space::BLOCK).child(body))
             .into_any_element(),
     )
 }

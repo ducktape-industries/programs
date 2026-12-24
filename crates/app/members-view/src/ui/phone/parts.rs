@@ -27,7 +27,7 @@ pub(super) fn name_line(row: &Face, me: bool, role: Type, ladder: &Ladder, theme
         .min_w_0()
         .text_type(role)
         .when(design::note(&row.kind).is_some(), |line| {
-            line.text_color(theme.faint)
+            line.text_color(theme.muted)
         })
         .child(div().min_w_0().truncate().child(row.name.clone()))
         .when(me, |line| {
@@ -36,7 +36,7 @@ pub(super) fn name_line(row: &Face, me: bool, role: Type, ladder: &Ladder, theme
                     .flex_none()
                     .text_type(ladder.secondary)
                     .font_weight(FontWeight::NORMAL)
-                    .text_color(theme.faint)
+                    .text_color(theme.muted)
                     .child(format!("  {}", words::YOU)),
             )
         })

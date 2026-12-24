@@ -2,6 +2,7 @@
 //! `src/network/words.ts`, mobile dev 266633c). A form's words live in `acting.rs`, and why a
 //! program page lists no capability in `state.rs` (`Unlisted::sentence`).
 use ::programs_contract::{Change, NOTICE, Pending};
+use view::design;
 use view::methods::Manifested;
 
 use crate::decode::{ago, grouped, plural, scheme, short, size};
@@ -48,13 +49,13 @@ pub(crate) fn built_from(source: &::programs_contract::Provenance) -> String {
     }
 }
 
-pub(crate) const ALL_BLOCKS: &str = "All blocks →";
-pub(crate) const ALL_TRANSACTIONS: &str = "All transactions →";
+pub(crate) const ALL_BLOCKS: &str = "All blocks";
+pub(crate) const ALL_TRANSACTIONS: &str = "All transactions";
 
 pub(crate) const NO_BLOCK_HERE: &str = "This node keeps no finalized block at this height.";
 pub(crate) const NO_BLOCK_TRANSACTIONS: &str = "No transactions in this block.";
 pub(crate) const NO_TRANSACTION: &str = "Transaction not found";
-pub(crate) const NO_ACCOUNT_HERE: &str = "Identity holds no account by this number.";
+pub(crate) const NO_ACCOUNT_HERE: &str = "No account has this number.";
 pub(crate) const NO_ACTIVITY: &str = "No activity recorded.";
 /// The press under an account's newest activity that reads the page past it.
 pub(crate) const SHOW_OLDER: &str = "Show older";
@@ -76,7 +77,7 @@ pub(crate) const LINK_COPIED: &str = "Link copied";
 pub(crate) const COPIED: &str = "Copied";
 
 pub(crate) fn entry_kind(listed: bool) -> &'static str {
-    if listed { VIEW_ONLY } else { "program" }
+    if listed { "View only" } else { "Program" }
 }
 
 pub(crate) fn code_size(blob: &Manifested, listed: bool) -> String {
@@ -116,11 +117,14 @@ pub(crate) fn min_width(pixels: u32) -> String {
 }
 
 pub(crate) fn step_back(previous: Option<u64>) -> String {
-    format!("← {}", previous.map_or(String::new(), grouped))
+    match previous {
+        Some(height) => format!("Previous {}", grouped(height)),
+        None => "Previous".to_owned(),
+    }
 }
 
 pub(crate) fn step_on(next: u64) -> String {
-    format!("{} →", grouped(next))
+    format!("Next {}", grouped(next))
 }
 
 pub(crate) fn recorded(transactions: u64) -> String {
@@ -165,16 +169,9 @@ pub(crate) fn account_wait(minutes: Option<u64>) -> String {
 
 pub(crate) fn changed_by(fills_a_role: bool) -> String {
     match fills_a_role {
-        true => first_up(VALIDATORS_VOTE),
-        false => first_up(ANY_ACCOUNT),
+        true => design::capital(VALIDATORS_VOTE),
+        false => design::capital(ANY_ACCOUNT),
     }
-}
-
-fn first_up(words: &str) -> String {
-    let mut letters = words.chars();
-    letters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(letters).collect()
-    })
 }
 
 pub(crate) fn code_words(code: &abi::BlobId) -> String {
@@ -262,7 +259,7 @@ pub(crate) fn no_transactions_in(blocks: u64) -> String {
     format!("No transactions in {}.", last_blocks(blocks))
 }
 
-pub(crate) const TO_TRANSACTIONS: &str = "Transactions →";
+pub(crate) const TO_TRANSACTIONS: &str = "Transactions";
 
 pub(crate) fn transactions_read(read: u64, ended: bool, blocks: u64) -> String {
     match (ended, read) {

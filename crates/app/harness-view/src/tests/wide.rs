@@ -46,7 +46,7 @@ fn a_narrow_window_stacks_stats_and_agents_then_opens_one_detail() {
     assert_eq!(cx.style("agents-panes").flex_direction, column);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
-    assert!(cx.has_text("‹ Agents"));
+    assert!(cx.has_text("Agents"));
     assert!(cx.find("agents-mine").is_none());
     cx.simulate_click("agent-back");
     cx.run_until_parked();

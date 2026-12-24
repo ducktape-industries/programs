@@ -191,15 +191,14 @@ fn fields(
     .child(labelled(
         "System prompt",
         "Each paragraph is its own system block; harness adds its ducktape manual after them.",
-        Textarea::new("create-system", &draft.system, "System prompt")
-            .min_h(size::CONTROL * 4.)
-            .w_full()
-            .px(space::SM)
-            .border_1()
-            .border_color(theme.border_strong)
-            .bg(theme.background)
-            .text_color(theme.foreground)
-            .placeholder("What this agent does, and how"),
+        design::field_box(
+            Textarea::new("create-system", &draft.system, "System prompt"),
+            &design::POINTER,
+            theme,
+        )
+        .min_h(size::CONTROL * 4.)
+        .w_full()
+        .placeholder("What this agent does, and how"),
         theme,
     ))
     .child(answers(draft, cx, theme, ladder))

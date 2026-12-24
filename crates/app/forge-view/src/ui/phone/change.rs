@@ -921,14 +921,19 @@ fn file_row(
         .child(shown.clone());
     Row::new(id(format!("forge-file-{shown}")), title)
         .caption(facts)
-        .tail(parts::checkbox(
-            id(format!("forge-viewed-{shown}")),
-            read,
-            format!("Viewed {shown}"),
-            ladder,
-            theme,
-            tick,
-        ))
+        .tail(
+            design::tick_box(
+                id(format!("forge-viewed-{shown}")),
+                format!("Viewed {shown}"),
+                read,
+                true,
+                ladder,
+                theme,
+                tick,
+            )
+            .justify_end()
+            .consumes_click(),
+        )
 }
 
 // ------------------------------------------------------------------ Details
@@ -1015,7 +1020,7 @@ fn person_row(
         .lead(design::face(wearer, ladder.avatar_inline, theme))
         .tail(parts::badge(
             id(format!("{key}-badge")),
-            word.to_owned(),
+            design::capital(word),
             tint,
             ladder,
             theme,
@@ -1195,7 +1200,7 @@ fn close_for_good(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme
         );
     div().flex().flex_col().child(head).child(
         crate::ui::change::close_for_good(forge, cx, theme, ladder)
-            .px(design::SHEET_INSET)
+            .px(design::space::BLOCK)
             .py(design::space::SM),
     )
 }
@@ -1274,7 +1279,7 @@ fn checks(
                     let row_id = format!("forge-check-{key}-{reporter}-{}", status.context);
                     let state = parts::badge(
                         id(format!("{row_id}-state")),
-                        status.state.word(),
+                        design::capital(status.state.word()),
                         check_tint(&status.state),
                         ladder,
                         theme,

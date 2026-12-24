@@ -196,4 +196,4 @@ pub(super) fn back(cx: &mut Context<Huddle>, theme: &Theme, touch: bool) -> impl
     )
 }
 
-const LOADING: &str = "Loading public huddles";
+const LOADING: &str = "Reading public huddles";

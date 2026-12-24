@@ -70,7 +70,7 @@ pub(super) fn sheet(view: &Explorer, sending: &Sending, cx: Cx, k: &Look) -> Any
         .flex()
         .flex_col()
         .gap(space::LG)
-        .p(design::SHEET_INSET)
+        .p(space::BLOCK)
         .child(field)
         .children(said(view, sending, cx, k))
         .children(problem)

@@ -29,7 +29,7 @@ pub fn timeline_head(
                 .min_w(px(0.))
                 .child(quiet(what.to_owned(), theme)),
         )
-        .child(mono(when).text_size(text::CAPTION).text_color(theme.faint))
+        .child(mono(when).text_size(text::CAPTION).text_color(theme.muted))
 }
 
 pub fn timeline_event(
@@ -71,7 +71,7 @@ pub fn reply_box(
             Textarea::new(field, reply, "Reply")
                 .min_h(size::CONTROL)
                 .flex_1()
-                .px_2()
+                .px(space::SM)
                 .py(space::XS)
                 .border_1()
                 .border_color(theme.border_strong)

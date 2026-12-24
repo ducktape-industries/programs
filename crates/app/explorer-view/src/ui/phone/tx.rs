@@ -135,7 +135,7 @@ fn found(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> AnyEle
 
 fn program(view: &Explorer, tx: &TxRow, k: &Look) -> Div {
     let code = view.runs(&tx.target).map(|entry| {
-        data(format!("code {}", short(entry.code.digest()))).text_color(k.theme.faint)
+        data(format!("code {}", short(entry.code.digest()))).text_color(k.theme.muted)
     });
     div()
         .flex()
@@ -162,12 +162,12 @@ fn status(run: &Receipt, id: &str, k: &Look) -> Div {
         .flex_col()
         .items_start()
         .gap(space::XXS)
-        .child(div().w_full().flex().justify_center().child(badge))
+        .child(badge)
         .children(refusal.map(|refusal| div().child(refusal.message.clone())))
         .children(refusal.map(|refusal| {
             data(refusal.code.clone())
                 .text_type(k.ladder.caption)
-                .text_color(k.theme.faint)
+                .text_color(k.theme.muted)
         }))
 }
 
@@ -239,7 +239,7 @@ fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> Div {
                 .child(
                     data(which)
                         .text_type(k.ladder.caption)
-                        .text_color(k.theme.faint),
+                        .text_color(k.theme.muted),
                 ),
         )
 }
@@ -339,6 +339,6 @@ fn account_value(view: &Explorer, number: u64, at: &str, cx: Cx, k: &Look) -> An
             cx,
             k,
         ))
-        .child(data(format!("#{number}")).text_color(k.theme.faint))
+        .child(data(format!("#{number}")).text_color(k.theme.muted))
         .into_any_element()
 }

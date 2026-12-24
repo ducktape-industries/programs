@@ -59,7 +59,7 @@ impl Kit {
         };
         let b = design::icon_button(id, glyph, name.to_owned(), &self.l, &self.t, tap)
             .enabled(enabled)
-            .rounded_md();
+            .rounded(design::rem(5.));
         match press {
             Press::Choice(true) => b.toggled(true).bg(self.t.accent_soft).into_any_element(),
             Press::Choice(false) => b.toggled(false).into_any_element(),
@@ -122,7 +122,7 @@ impl Kit {
                 &self.t,
                 tap,
             )
-            .rounded_md();
+            .rounded(design::rem(5.));
             strip = strip.child(if e.hand.tool == tool {
                 button
                     .toggled(true)
@@ -152,7 +152,7 @@ fn island(t: &Theme) -> Div {
         .bg(t.background)
         .border_1()
         .border_color(t.border)
-        .rounded_md()
+        .rounded(design::rem(5.))
 }
 impl Render for Sketches {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -500,13 +500,10 @@ impl Sketches {
             Self::share,
         );
         let ask = self.quickchat.runs().then(|| {
-            div().bg(k.t.agent_soft).rounded_md().child(k.button(
-                "ask",
-                "Ask agent",
-                true,
-                cx,
-                Self::compose,
-            ))
+            div()
+                .bg(k.t.agent_soft)
+                .rounded(design::rem(5.))
+                .child(k.button("ask", "Ask agent", true, cx, Self::compose))
         });
         let mut corner = div()
             .absolute()

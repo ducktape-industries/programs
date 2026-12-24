@@ -17,7 +17,7 @@ fn the_agent_page_says_when_its_conversations_compact_and_where_that_comes_from(
             "650,000 tokens",
             Some("the agent's configuration"),
         ),
-        (None, "when the window fills", None),
+        (None, "When the window fills", None),
     ];
     for (agent, words, source) in cases {
         let (mut cx, _) = seated(compacting(agent), EDDY);

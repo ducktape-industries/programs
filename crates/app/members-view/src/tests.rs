@@ -336,8 +336,8 @@ fn choosing_a_person_shows_their_devices_the_agents_they_manage_and_their_activi
         "0102",
         "Manages",
         "account 9 · Agent",
-        "active",
-        "suspended",
+        "Active",
+        "Suspended",
         "Recent activity",
         "newest first",
         "chat",
@@ -377,11 +377,11 @@ fn an_agent_names_its_manager_its_standing_and_its_devices() {
         "account 9",
         "Agent · external · managed by",
         "eddy",
-        "active",
+        "Active",
         "1 device",
         "sandbox",
         "block 12 · 1",
-        "Suspend, revoke, rename and keys live in Account → Agents, for the manager.",
+        "Its manager renames, suspends or revokes it, and keeps its keys, in Account → Agents.",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -429,10 +429,10 @@ fn open_dm_is_offered_only_while_chat_runs() {
 fn a_suspended_agent_stays_listed_dimmed_and_a_revoked_agent_or_user_is_not_listed() {
     let (cx, _) = ready();
     let theme = Theme::light();
-    assert_eq!(color_of(&cx, "members-row-10", "relay"), Some(theme.faint));
+    assert_eq!(color_of(&cx, "members-row-10", "relay"), Some(theme.muted));
     assert!(cx.find("members-row-13").is_none(), "{:?}", cx.texts());
     assert!(cx.find("members-row-14").is_none(), "{:?}", cx.texts());
-    assert_ne!(color_of(&cx, "members-row-9", "scout"), Some(theme.faint));
+    assert_ne!(color_of(&cx, "members-row-9", "scout"), Some(theme.muted));
 }
 
 #[test]
@@ -517,7 +517,7 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
     ]));
     feed.moved();
     cx.run_until_parked();
-    assert!(cx.has_text("suspended") && !cx.has_text("ada"));
+    assert!(cx.has_text("Suspended") && !cx.has_text("ada"));
     cx.simulate_input("members-filter", "sc");
     cx.simulate_click("members-chip-2");
     let bytes = cx.snapshot().unwrap();

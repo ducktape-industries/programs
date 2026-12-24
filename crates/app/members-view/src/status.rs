@@ -125,8 +125,10 @@ pub(crate) fn section(
             .flex_col()
             .gap(design::space::SM)
             .px(design::space::BLOCK)
-            .py(design::space::LG)
-            .child(div().text_color(theme.muted).child("Custom status")),
+            .pb(design::space::LG)
+            .child(
+                design::section_head("members-status-head", "Custom status", ladder, theme).px_0(),
+            ),
         false => design::section(theme)
             .id("members-status")
             .child(design::row_title("Custom status", ladder, theme)),
@@ -169,8 +171,8 @@ pub(crate) fn section(
     };
     let Some(draft) = &read.draft else {
         let edit = does(member, Member::edit_status);
-        let edit = design::button("members-status-edit", "Edit status", ladder, theme, edit)
-            .kind(design::Kind::Outline);
+        let edit =
+            design::button("members-status-edit", "Edit status", ladder, theme, edit).small();
         return section.child(div().flex().child(edit)).into_any_element();
     };
     let busy = draft.is_out();
@@ -180,7 +182,6 @@ pub(crate) fn section(
         .disabled(busy)
         .on_submit(enter);
     let field = design::field(input, ladder, theme)
-        .label("Custom status")
         .when_some(draft.problem().map(str::to_owned), |field, problem| {
             field.problem(problem)
         });
@@ -193,6 +194,7 @@ pub(crate) fn section(
         .gap(design::space::SM)
         .child(
             design::button("members-status-save", "Save status", ladder, theme, save)
+                .kind(design::Kind::Primary)
                 .enabled(!busy)
                 .busy(busy),
         )
@@ -201,7 +203,9 @@ pub(crate) fn section(
                 .enabled(!busy),
         )
         .child(
-            design::button("members-status-cancel", "Cancel", ladder, theme, cancel).enabled(!busy),
+            design::button("members-status-cancel", "Cancel", ladder, theme, cancel)
+                .kind(design::Kind::Quiet)
+                .enabled(!busy),
         );
     section.child(field).child(verbs).into_any_element()
 }

@@ -64,62 +64,6 @@ fn titled(view: &Models, provider: &str, name: &str) -> String {
     held.map_or(name.to_owned(), words::title)
 }
 
-fn pick(id: impl Into<ElementId>, picked: bool, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    let row = div()
-        .id(id)
-        .flex()
-        .items_center()
-        .gap(space::LG)
-        .min_h(ladder.row)
-        .px(space::LG)
-        .border_1()
-        .border_color(match picked {
-            true => theme.foreground,
-            false => theme.border,
-        });
-    design::pressed_row(row, ladder)
-        .role(Role::Button)
-        .aria_toggled(picked.into())
-        .focusable()
-}
-
-fn choices(
-    id: &'static str,
-    label: &'static str,
-    ladder: &Ladder,
-    theme: &Theme,
-    picked: Option<usize>,
-    options: impl IntoIterator<Item = (ElementId, SharedString)>,
-    on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    if !ladder.touch {
-        return design::segmented(id, label, ladder, theme, picked, options, on_pick);
-    }
-    let options: Vec<_> = options.into_iter().collect();
-    let active = picked.unwrap_or(0);
-    let group = design::composite(id, Role::RadioGroup, label)
-        .wrap()
-        .active(active, options.len())
-        .on_move(on_pick);
-    let items = group.items();
-    let rows: Vec<_> = options
-        .into_iter()
-        .enumerate()
-        .map(|(index, (id, words))| {
-            let row = pick(id, Some(index) == picked, theme, ladder)
-                .justify_center()
-                .child(div().min_w_0().child(words));
-            items.item(index, row, Role::RadioButton)
-        })
-        .collect();
-    group
-        .build()
-        .flex()
-        .flex_col()
-        .gap(space::XS)
-        .children(rows)
-}
-
 fn identity(
     view: &Models,
     told: &Told,
@@ -158,7 +102,9 @@ fn identity(
             view.ask_login(asked.clone(), node.clone(), cx);
         });
         let id = SharedString::from(format!("account-email-{slug}"));
-        design::button(id, "Show email", ladder, theme, press).kind(design::Kind::Quiet)
+        design::button(id, "Show email", ladder, theme, press)
+            .kind(design::Kind::Quiet)
+            .flush()
     });
     let title = words::title(told);
     let name = div().font_weight(FontWeight::MEDIUM).child(title);
@@ -369,7 +315,11 @@ fn row(
 }
 
 fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let message = |line: Stateful<Div>| line.p(space::BLOCK).into_any_element();
+    let message = |line: Stateful<Div>| {
+        let line = line.py(space::BLOCK);
+        line.when(ladder.touch, |line| line.px(space::BLOCK))
+            .into_any_element()
+    };
     let held = match &*view.served.held {
         Loadable::Ready(held) | Loadable::Reloading(held, _) => held,
         Loadable::Failed(refusal) => {
@@ -395,7 +345,7 @@ fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder)
             theme,
         );
         let count = design::plural(same.len() as u64, "account", "accounts");
-        body = body.child(head.child(count));
+        body = body.child(head.child(count).when(!ladder.touch, |head| head.px_0()));
         for (place, told) in same.iter().enumerate() {
             body = body.child(row(view, told, place, cx, theme, ladder));
         }
@@ -481,19 +431,14 @@ fn framed(
     ladder: &Ladder,
 ) -> AnyElement {
     let body = div().flex().flex_col().gap(space::LG).children(parts);
-    let frame = div().id(id).flex().flex_col();
     let head = SharedString::from(format!("{id}-head"));
-    match ladder.touch {
-        true => frame
-            .child(design::sheet_title(head, title, ladder, theme))
-            .child(body.p(design::SHEET_INSET))
-            .into_any_element(),
-        false => frame
-            .gap(space::LG)
-            .child(design::heading(head, title, 2, theme))
-            .child(body)
-            .into_any_element(),
-    }
+    div()
+        .id(id)
+        .flex()
+        .flex_col()
+        .child(design::sheet_title(head, title, ladder, theme))
+        .child(body.p(space::BLOCK))
+        .into_any_element()
 }
 
 fn labelled(
@@ -574,7 +519,7 @@ fn ways(
     let pick = cx.processor(move |view: &mut Models, index: usize, _, cx| {
         view.press(Press::Way(index), cx);
     });
-    let ways = choices(
+    let ways = design::segmented(
         "account-way",
         "Sign in with",
         ladder,

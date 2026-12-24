@@ -32,7 +32,7 @@ const REFUSED: Refused = Refused::Invalid("a node names a style its table does n
 
 #[test]
 fn a_style_two_nodes_share_is_one_entry_and_a_new_one_crosses_alone() {
-    let row = StyleRefinement::default().flex().gap_2();
+    let row = StyleRefinement::default().flex().gap(px(8.));
     let bold = row.clone().font_weight(gpui::FontWeight::BOLD);
     let mut styles = Interner::default();
 

@@ -72,7 +72,7 @@ fn a_conversation_is_called_by_its_place_in_few_words_and_opens_there() {
                 cx.run_until_parked();
                 no_key_is_drawn(&cx);
             }
-            let title = format!("{} · 7", crate::words::upper_first(called));
+            let title = format!("{} · 7", design::capital(called));
             assert!(cx.has_text(&title), "{title}: {:?}", cx.texts());
             let opener = match phone {
                 true => {

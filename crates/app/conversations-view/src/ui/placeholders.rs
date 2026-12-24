@@ -26,7 +26,7 @@ pub(crate) fn messages(chat: &Conversation, pane: Pane, theme: &Theme) -> Statef
             if chat.full_width {
                 let lines = div()
                     .w_full()
-                    .px_4()
+                    .px(design::space::LG)
                     .pt(design::space::XL)
                     .child(placeholder::line(body, TITLE, fill))
                     .child(placeholder::line(body, CAPTION, fill));
@@ -35,7 +35,7 @@ pub(crate) fn messages(chat: &Conversation, pane: Pane, theme: &Theme) -> Statef
             div()
                 .flex()
                 .gap(design::space::MD)
-                .px_4()
+                .px(design::space::LG)
                 .pt(design::space::SM + design::space::XXS)
                 .pb(design::space::HAIR)
                 .child(

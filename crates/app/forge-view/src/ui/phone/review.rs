@@ -113,7 +113,7 @@ fn verdicts(
                     let label = verdict_label(verdict);
                     let row = Row::titled(id(format!("forge-verdict-{slug}")), label)
                         .caption(parts::caption(said, ladder, theme))
-                        .tail(parts::radio_mark(on, theme))
+                        .tail(design::radio(on, theme))
                         .press(ladder, theme)
                         .aria_toggled(on.into());
                     items.item(index, row, Role::RadioButton)

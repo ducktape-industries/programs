@@ -941,7 +941,7 @@ fn a_person_creates_an_agent_and_adds_its_key() {
     let mut cx = fixture("ready", false);
     cx.simulate_click("settings/nav/agents");
     cx.run_until_parked();
-    for text in ["Scout", "active", "account 12 · 0 keys"] {
+    for text in ["Scout", "Active", "account 12 · 0 keys"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     cx.host().handle::<Submit<Identity>>(|op| {
@@ -1103,7 +1103,7 @@ fn an_agent_harness_runs_under_its_new_name_still_opens_in_agents() {
 fn an_external_agent_takes_a_key_and_runs_on_harness_from_its_row() {
     let mut cx = with_scout("ready", scout());
     for text in [
-        "external",
+        "External",
         "Add a key…",
         "Run it on harness…",
         "Who it answers",
@@ -1279,7 +1279,7 @@ fn a_manager_renames_suspends_and_revokes_an_agent() {
     cx.simulate_click("settings/agents/12/suspend");
     cx.run_until_parked();
     assert_eq!(sent(&cx), 2);
-    assert!(cx.has_text("suspended"), "{:?}", cx.texts());
+    assert!(cx.has_text("Suspended"), "{:?}", cx.texts());
     assert!(cx.find("settings/agents/12/resume").is_some());
     let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let logged = log.clone();

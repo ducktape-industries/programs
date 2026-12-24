@@ -231,7 +231,7 @@ fn no_account(view: &Settings, ladder: &Ladder, theme: &Theme) -> Stateful<Div> 
     match view.session.account {
         Some(number) if !view.session.signer.is_empty() => quiet(
             "settings/account/none",
-            format!("Identity holds no account {number}."),
+            format!("There is no account {number}."),
             ladder,
             theme,
         ),

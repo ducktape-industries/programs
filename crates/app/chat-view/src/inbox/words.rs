@@ -2,7 +2,7 @@
 pub(crate) const DESK: &str = "Inbox";
 pub(crate) const SAVED_MESSAGES: &str = "Saved messages";
 pub(crate) const SAVED_ACTIONS: &str = "Saved message actions";
-pub(crate) const LOADING_SAVED: &str = "Loading what you saved";
+pub(crate) const LOADING_SAVED: &str = "Reading what you saved";
 pub(crate) const NOTHING_SAVED: &str = "Nothing saved";
 pub(crate) const NOTHING_SAVED_DETAIL: &str =
     "Save a message from its menu in any room, and it waits for you here.";

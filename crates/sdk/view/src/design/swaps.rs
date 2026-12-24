@@ -1,7 +1,7 @@
 //! Glyphs that become one another in place: a pair crossing, a glyph struck through, a check drawn
 //! as a pen draws it, a lock whose shackle drops shut. Both ends stay in the tree, so nothing plays when a screen first shows one
 //! and each change plays once from the look that stood.
-use super::{CHANGE, DROP, HAIRLINE, KICK, LATCH, STROKE, eases, icon};
+use super::{CHANGE, DROP, HAIRLINE, KICK, LATCH, STROKE, eases, icon, rem};
 use crate::prelude::*;
 use crate::{Div, Rems, Stateful, Svg, Theme};
 use gpui::relative;
@@ -118,20 +118,23 @@ pub fn closing_lock(is_closed: bool, side: Rems, theme: &Theme) -> Stateful<Div>
         .child(whole)
 }
 
-pub fn tick(on: bool, side: Rems, mark: Rems, theme: &Theme) -> Stateful<Div> {
+const TICK: Rems = rem(16.);
+const TICK_MARK: Rems = rem(12.);
+
+pub fn tick(on: bool, theme: &Theme) -> Stateful<Div> {
     let (ground, edge, share) = match on {
         true => (theme.primary, theme.primary, 1.),
         false => (theme.background, theme.border_strong, 0.),
     };
-    let check = icon("check", mark).text_color(theme.primary_foreground);
+    let check = icon("check", TICK_MARK).text_color(theme.primary_foreground);
     let paper = div()
         .relative()
-        .size(mark)
+        .size(TICK_MARK)
         .flex_none()
         .child(uncovered("stroke", check, share).left_0());
     div()
         .id("tick")
-        .size(side)
+        .size(TICK)
         .flex_none()
         .flex()
         .items_center()
@@ -141,4 +144,26 @@ pub fn tick(on: bool, side: Rems, mark: Rems, theme: &Theme) -> Stateful<Div> {
         .bg(ground)
         .motion(eases(CHANGE))
         .child(paper)
+}
+
+const RADIO_DOT: Rems = rem(8.);
+
+pub fn radio(on: bool, theme: &Theme) -> Stateful<Div> {
+    let (edge, dot) = match on {
+        true => (theme.primary, theme.primary),
+        false => (theme.border_strong, theme.background),
+    };
+    div()
+        .id("radio")
+        .size(TICK)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .border(HAIRLINE)
+        .border_color(edge)
+        .bg(theme.background)
+        .motion(eases(CHANGE))
+        .child(div().size(RADIO_DOT).rounded_full().bg(dot))
 }

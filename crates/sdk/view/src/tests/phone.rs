@@ -178,7 +178,7 @@ fn page_draws_back_by_the_ladder_and_clears_the_controls_an_older_host_floats() 
         );
     }
     let height = |cx: &TestAppContext| cx.style("rooms-title").min_size.height;
-    assert_eq!(height(&cx), Some(design::POINTER.control.into()));
+    assert_eq!(height(&cx), Some(design::rem(50.).into()));
     assert_ne!(
         cx.style("rooms-title").padding.right,
         Some(FLOATED_CONTROLS.into())

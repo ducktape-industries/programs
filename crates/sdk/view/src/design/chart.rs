@@ -456,7 +456,7 @@ impl IntoElement for Chart {
                 .absolute()
                 .whitespace_nowrap()
                 .text_type(ladder.tiny)
-                .text_color(theme.faint)
+                .text_color(theme.muted)
                 .child(text)
         };
         let head = div()
@@ -464,6 +464,7 @@ impl IntoElement for Chart {
             .flex_wrap()
             .items_baseline()
             .gap(space::SM)
+            .pb(space::XS)
             .text_type(ladder.secondary)
             .child(
                 div()

@@ -125,7 +125,13 @@ fn keys_head(view: &Settings, count: usize, theme: &Theme) -> Stateful<Div> {
             cx.host()
                 .notify::<view::methods::HostShow>(view::methods::Place::AddDevice)
         };
-        button("settings/keys/add-device", words::ADD_DEVICE, theme).on_click(open)
+        design::button(
+            "settings/keys/add-device",
+            words::ADD_DEVICE,
+            &design::POINTER,
+            theme,
+            open,
+        )
     });
     div()
         .id("settings/keys/head")
@@ -220,7 +226,7 @@ fn create_account(
             words::CREATE_ACCOUNT.verb,
             words::CREATE_ACCOUNT.busy,
             form.busy(),
-            true,
+            design::Kind::Primary,
             theme,
             pressed,
         ));
@@ -288,7 +294,7 @@ fn agents(
             words::CREATE_AGENT.verb,
             words::CREATE_AGENT.busy,
             view.create_agent.busy(),
-            false,
+            design::Kind::Outline,
             theme,
             create,
         ));
@@ -307,7 +313,7 @@ fn agents(
             words::ADD_KEY.verb,
             words::ADD_KEY.busy,
             view.agent_key.busy(),
-            false,
+            design::Kind::Outline,
             theme,
             add,
         ));
@@ -445,7 +451,7 @@ fn agent(
                 .when(!editing, |line| {
                     line.child(design::badge(
                         format!("settings/agents/{number}/standing"),
-                        label,
+                        design::capital(label),
                         ladder,
                         foreground,
                         background,
@@ -616,7 +622,7 @@ fn people(
                 words::REMOVE,
                 words::WORKING,
                 busy,
-                false,
+                design::Kind::Outline,
                 theme,
                 remove,
             ))
@@ -659,7 +665,7 @@ fn people(
                     words::ADD_PERSON.verb,
                     words::ADD_PERSON.busy,
                     busy,
-                    false,
+                    design::Kind::Outline,
                     theme,
                     add,
                 ))
@@ -669,7 +675,7 @@ fn people(
             "Add someone",
             words::ADD_PERSON.busy,
             busy,
-            false,
+            design::Kind::Outline,
             theme,
             add,
         )),
@@ -707,7 +713,7 @@ fn actions(
             words::CHANGE_PHOTO,
             words::OPENING,
             view.photo_opening(number),
-            false,
+            design::Kind::Outline,
             theme,
             pressed,
         )
@@ -720,7 +726,7 @@ fn actions(
             words::REMOVE_PHOTO,
             words::REMOVING,
             view.photo_removing(number),
-            false,
+            design::Kind::Outline,
             theme,
             pressed,
         )
@@ -728,9 +734,9 @@ fn actions(
     let chain = view.session.chain_id.clone();
     let opens = move |id: String, label: String, link: Option<String>| {
         link.map(|link| {
-            button(id, label, theme).on_click(
-                move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link),
-            )
+            let open =
+                move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
+            design::button(id, label, &design::POINTER, theme, open)
         })
     };
     if let Some(script) = agent.harnessed() {
@@ -763,12 +769,13 @@ fn actions(
         v.open_key_for(number, false, cx);
         window.focus("settings/agents/key/request");
     });
-    let key = button(
+    let key = design::button(
         format!("settings/agents/{number}/key/open"),
         words::ADD_A_KEY,
+        &design::POINTER,
         theme,
-    )
-    .on_click(keyed);
+        keyed,
+    );
     div()
         .id(format!("settings/agents/{number}/actions"))
         .flex()
@@ -784,20 +791,20 @@ fn actions(
             },
             words::RENAME.busy,
             renaming.is_some_and(|form| form.busy()),
-            false,
+            design::Kind::Outline,
             theme,
             renamed,
         ))
         .when(renaming.is_some_and(|form| !form.busy()), |row| {
             row.child(
-                button(
+                design::button(
                     format!("settings/agents/{number}/rename-cancel"),
                     words::CANCEL,
+                    &design::POINTER,
                     theme,
+                    cancel,
                 )
-                .border_color(theme.background)
-                .text_color(theme.muted)
-                .on_click(cancel),
+                .kind(design::Kind::Quiet),
             )
         })
         .children(change)
@@ -856,7 +863,7 @@ fn agent_list(
             .child(named)
             .child(design::badge(
                 format!("settings/agents/{number}/row-standing"),
-                words::standing(standing),
+                design::capital(words::standing(standing)),
                 ladder,
                 foreground,
                 background,
@@ -929,22 +936,19 @@ fn standing_section(
             toggle_label,
             words::WORKING,
             busy,
-            false,
+            design::Kind::Outline,
             theme,
             toggled,
         ))
-        .child(
-            submit(
-                &format!("settings/agents/{number}/revoke"),
-                words::REVOKE,
-                words::WORKING,
-                busy,
-                false,
-                theme,
-                revoke,
-            )
-            .text_color(theme.danger),
-        );
+        .child(submit(
+            &format!("settings/agents/{number}/revoke"),
+            words::REVOKE,
+            words::WORKING,
+            busy,
+            design::Kind::Danger,
+            theme,
+            revoke,
+        ));
     design::section(theme)
         .child(design::section_bar(
             design::row_title(words::STANDING, ladder, theme),

@@ -5,7 +5,7 @@ use super::{Ladder, rem, space};
 use crate::prelude::*;
 use crate::{Div, FontWeight, Hsla, Rems, Stateful, relative};
 
-const DOT: Rems = rem(6.);
+pub(super) const DOT: Rems = rem(6.);
 const TRACK: Rems = rem(4.);
 const WARNING_FROM: f32 = 0.8;
 const DANGER_FROM: f32 = 1.;

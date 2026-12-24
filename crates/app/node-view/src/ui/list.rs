@@ -215,24 +215,27 @@ fn network_row(
             theme,
         ))
     });
-    let mut shown = row(
+    let silent = (!answering).then(|| {
+        let said = words::live_updates(tip.silent.as_ref());
+        design::row_caption(said, ladder, theme)
+            .whitespace_normal()
+            .into_any_element()
+    });
+    row(
         "nodes-network".into(),
         "blocks",
         design::row_title(status.chain_id.clone(), ladder, theme).into_any_element(),
         design::status("nodes-pulse", words::pulse(answering), tone, theme).into_any_element(),
         caption.join(" · "),
-        meter.into_iter().collect(),
+        silent.into_iter().chain(meter).collect(),
         picked(view, ladder, &Pick::Network),
         Pick::Network,
         format!("Show {}", status.chain_id),
         ladder,
         theme,
         cx,
-    );
-    if let Some(silent) = (!answering).then(|| words::live_updates(tip.silent.as_ref())) {
-        shown = shown.child(design::row_caption(silent, ladder, theme));
-    }
-    shown.into_any_element()
+    )
+    .into_any_element()
 }
 
 fn members(

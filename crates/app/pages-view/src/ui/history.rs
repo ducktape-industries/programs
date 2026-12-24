@@ -29,7 +29,7 @@ fn ordered<'a>(versions: &'a [Version], runs: &'a [Run]) -> Vec<Item<'a>> {
 
 pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) -> Stateful<Div> {
     let theme = k.theme;
-    let head = design::Section::REGULAR.title_bar(words::HISTORY, close, &k.ladder, &theme);
+    let head = design::title_bar(words::HISTORY, close, &k.ladder, &theme);
     if let Some(n) = view.open_page.history.viewing {
         return div()
             .id("pages-history")
@@ -63,7 +63,7 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
-                .p(space::MD)
+                .p(space::SM)
                 .flex()
                 .flex_col()
                 .gap(space::SM)
@@ -74,6 +74,7 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
                 .when(empty, |list| {
                     list.child(
                         div()
+                            .p(space::SM)
                             .text_color(theme.muted)
                             .text_size(design::text::SECONDARY)
                             .child(words::NO_HISTORY),
@@ -102,7 +103,7 @@ fn freeze(view: &Pages, next: u64, cx: Cx, k: &Kit) -> Div {
     .placeholder(words::FREEZE_NOTE)
     .on_change(changed);
     div()
-        .p(space::MD)
+        .p(space::BLOCK)
         .flex()
         .flex_col()
         .gap(space::SM)
@@ -196,7 +197,7 @@ fn version_page(view: &Pages, n: u64, cx: Cx, k: &Kit) -> Stateful<Div> {
         .flex_1()
         .min_h_0()
         .overflow_y_scroll()
-        .p(space::MD)
+        .p(space::BLOCK)
         .flex()
         .flex_col()
         .gap(space::SM)
@@ -268,7 +269,6 @@ fn run_row(view: &Pages, run: &Run, cx: Cx, k: &Kit) -> AnyElement {
         .flex()
         .flex_col()
         .gap(space::XS)
-        .rounded_md()
         .when(open, |row| row.bg(theme.surface))
         .child(
             div()

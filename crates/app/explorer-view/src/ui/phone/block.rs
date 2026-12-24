@@ -155,7 +155,7 @@ fn proposer(view: &Explorer, block: &BlockRow, k: &Look) -> Option<Stateful<Div>
         .flex()
         .flex_wrap()
         .child(data(format!("{} ", words::validator(place))))
-        .child(data(words::validator_key(key)).text_color(k.theme.faint));
+        .child(data(words::validator_key(key)).text_color(k.theme.muted));
     Some(key_value("explorer-field-proposer", "Proposer", value, k))
 }
 

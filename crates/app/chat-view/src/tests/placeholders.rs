@@ -21,7 +21,7 @@ fn rooms_read_before_the_session_wait_for_it_under_their_placeholders() {
     cx.open::<Chat>();
     cx.run_until_parked();
     assert!(!cx.has_text("Not connected"), "{:?}", cx.texts());
-    busy(&cx, "chat-sidebar-loading", "Loading rooms…");
+    busy(&cx, "chat-sidebar-loading", "Reading the rooms");
 }
 
 #[test]
@@ -33,7 +33,7 @@ fn before_the_host_hands_a_session_the_panes_draw_their_placeholders() {
     cx.open::<Chat>();
     cx.run_until_parked();
     assert!(!cx.has_text("Not connected"), "{:?}", cx.texts());
-    busy(&cx, "chat-sidebar-loading", "Loading rooms…");
+    busy(&cx, "chat-sidebar-loading", "Reading the rooms");
 }
 
 #[test]
@@ -43,7 +43,7 @@ fn a_phone_before_its_session_draws_placeholders_and_none_of_its_rows() {
     cx.open::<Chat>();
     cx.simulate_touch(true);
     cx.run_until_parked();
-    busy(&cx, "chat-rooms-loading", "Loading rooms…");
+    busy(&cx, "chat-rooms-loading", "Reading the rooms");
     let texts = cx.texts();
     assert!(
         !texts.iter().any(|text| text.contains("more channel")),
@@ -71,5 +71,5 @@ fn the_rooms_draw_placeholders_until_they_land() {
     cx.host().never::<Ask<::conversations::Conversations>>();
     cx.open::<Chat>();
     seat(&mut cx);
-    busy(&cx, "chat-sidebar-loading", "Loading rooms…");
+    busy(&cx, "chat-sidebar-loading", "Reading the rooms");
 }

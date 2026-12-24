@@ -7,7 +7,7 @@ use view::Rems;
 use view::design::Ladder;
 
 const DAY_SIDE: f32 = 21.;
-const DAYS_PADDING: Rems = design::rem(20.);
+const DAYS_PADDING: Rems = design::space::BLOCK;
 
 pub(super) fn accounts(
     view: &Explorer,
@@ -46,7 +46,7 @@ pub(super) fn accounts(
                     words::READING_ACCOUNTS.into(),
                     theme,
                 )
-                .child(div().text_color(theme.faint).child(words::READING_ACCOUNTS)),
+                .child(div().text_color(theme.muted).child(words::READING_ACCOUNTS)),
             };
             range.map(row).collect()
         },
@@ -84,7 +84,7 @@ fn account_row(
     .child(face)
     .child(div().flex_1().truncate().child(name.clone()))
     .child(div().text_color(theme.muted).child(view.kind_of(account)))
-    .child(mono(format!("#{}", account.number)).text_color(theme.faint))
+    .child(mono(format!("#{}", account.number)).text_color(theme.muted))
     .child(div().w(DEVICES_W).text_color(theme.muted).child(plural(
         account.keys().len() as u64,
         "device",
@@ -118,13 +118,16 @@ fn acted(
     let list = rows("explorer-activity-list", "Activity", view);
     let older = more.then(|| {
         let read = |view: &mut Explorer, cx: &mut Context<Explorer>| read_older(view, cx);
-        div().px_5().py_2().child(press(
-            "explorer-activity-older",
-            words::SHOW_OLDER,
-            cx,
-            theme,
-            read,
-        ))
+        div()
+            .px(design::space::BLOCK)
+            .py(design::space::SM)
+            .child(press(
+                "explorer-activity-older",
+                words::SHOW_OLDER,
+                cx,
+                theme,
+                read,
+            ))
     });
     div()
         .children(acted.is_behind().then(|| newer(cx, theme)))
@@ -147,7 +150,11 @@ fn days(
     };
     let (of, now) = (page.days.drawn()?, view.now());
     let days = days::days(of, now, room, ladder, theme, cx)?;
-    Some(days.px(DAYS_PADDING).py_4().into_any_element())
+    Some(
+        days.px(DAYS_PADDING)
+            .py(design::space::LG)
+            .into_any_element(),
+    )
 }
 
 pub(super) fn account(
@@ -211,7 +218,7 @@ pub(super) fn account(
 fn title(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> impl IntoElement {
     let name = &account.card.name;
     let about = format!(
-        "account {}   {}   {}",
+        "account {} · {} · {}",
         account.number,
         view.kind_of(account),
         plural(account.keys().len() as u64, "device", "devices")
@@ -220,25 +227,19 @@ fn title(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> impl Into
     div()
         .flex()
         .items_center()
-        .gap_4()
-        .px_5()
-        .py_4()
+        .gap(design::space::LG)
+        .px(design::space::BLOCK)
+        .py(design::space::LG)
         .child(face)
         .child(
             div()
                 .flex()
                 .flex_col()
-                .gap_1()
+                .gap(design::space::XXS)
+                .child(design::heading("explorer-title", name.clone(), 1, theme))
                 .child(
                     div()
-                        .id("explorer-title")
-                        .text_size(design::text::TITLE)
-                        .role(Role::Heading)
-                        .aria_level(1)
-                        .child(name.clone()),
-                )
-                .child(
-                    mono(about)
+                        .child(about)
                         .text_size(design::text::CAPTION)
                         .text_color(theme.muted),
                 ),
@@ -260,20 +261,23 @@ fn side(view: &Explorer, page: &OpenAccount, account: &Account, theme: &Theme) -
         div()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(design::space::SM)
             .h(ROW_H)
-            .px_5()
+            .px(design::space::BLOCK)
             .border_b_1()
             .border_color(theme.border)
-            .child(div().child(label))
+            .child(div().min_w_0().truncate().child(label))
             .child(
                 mono(format!("{} {}", scheme(key.scheme), short(&key.key)))
                     .flex_1()
+                    .min_w_0()
+                    .truncate()
                     .text_size(design::text::CAPTION)
-                    .text_color(theme.faint),
+                    .text_color(theme.muted),
             )
             .child(
                 mono(words::last_used(now, last))
+                    .flex_none()
                     .text_size(design::text::CAPTION)
                     .text_color(theme.muted),
             )
@@ -286,7 +290,7 @@ fn side(view: &Explorer, page: &OpenAccount, account: &Account, theme: &Theme) -
             .flex()
             .items_center()
             .h(ROW_H)
-            .px_5()
+            .px(design::space::BLOCK)
             .border_b_1()
             .border_color(theme.border)
             .child(mono(abi::shown_name(program).to_owned()).flex_1())

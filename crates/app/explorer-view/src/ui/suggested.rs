@@ -71,7 +71,7 @@ fn suggestion_row(suggestion: &Suggestion, theme: &Theme) -> Stateful<Div> {
         Kind::Program | Kind::View => mono(suggestion.name.clone()),
     };
     let number = match suggestion.route {
-        Route::Account(number) => Some(mono(format!("#{number}")).text_color(theme.faint)),
+        Route::Account(number) => Some(mono(format!("#{number}")).text_color(theme.muted)),
         _ => None,
     };
     row(

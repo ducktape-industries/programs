@@ -101,9 +101,9 @@ pub(super) fn tx(
         .map(|entry| short(entry.code.digest()));
     let program = div()
         .flex()
-        .gap_2()
+        .gap(design::space::SM)
         .child(mono(abi::shown_name(&tx.target).to_owned()))
-        .children(code.map(|code| mono(format!("code {code}")).text_color(theme.faint)));
+        .children(code.map(|code| mono(format!("code {code}")).text_color(theme.muted)));
     let title = clip(&tx.title());
     let copy = copy_button(view, &Route::Tx { height, position }, cx, theme);
     div()
@@ -115,7 +115,7 @@ pub(super) fn tx(
                 .border_b_1()
                 .border_color(theme.border)
                 .child(div().flex_1().child(titled("Transaction", title, theme)))
-                .children(copy.map(|copy| div().px_5().child(copy))),
+                .children(copy.map(|copy| div().px(design::space::BLOCK).child(copy))),
         )
         .child(
             design::section(theme)
@@ -154,9 +154,9 @@ pub(super) fn tx(
                     "Time",
                     div()
                         .flex()
-                        .gap_2()
+                        .gap(design::space::SM)
                         .child(date(tx.time))
-                        .child(mono(words::age(now, tx.time)).text_color(theme.faint)),
+                        .child(mono(words::age(now, tx.time)).text_color(theme.muted)),
                     theme,
                 )),
         )
@@ -164,8 +164,8 @@ pub(super) fn tx(
         .child(
             div()
                 .id("explorer-operation-heading")
-                .px_5()
-                .py_2()
+                .px(design::space::BLOCK)
+                .py(design::space::SM)
                 .text_size(design::text::SECTION)
                 .font_weight(FontWeight::SEMIBOLD)
                 .role(Role::Heading)
@@ -190,15 +190,15 @@ fn status(run: &Receipt, id: &str, theme: &Theme, ladder: &Ladder) -> Div {
     let refusal = refusal.map(|refusal| {
         div()
             .flex()
-            .gap_2()
+            .gap(design::space::SM)
             .min_w_0()
             .child(div().truncate().child(refusal.message.clone()))
-            .child(mono(refusal.code.clone()).text_color(theme.faint))
+            .child(mono(refusal.code.clone()).text_color(theme.muted))
     });
     div()
         .flex()
         .items_center()
-        .gap_2()
+        .gap(design::space::SM)
         .min_w_0()
         .child(design::badge(
             format!("{id}-status"),
@@ -221,15 +221,21 @@ fn messages(run: &Receipt, theme: &Theme, ladder: &Ladder) -> Option<impl IntoEl
             .child(
                 div()
                     .id("explorer-messages-heading")
-                    .px_5()
-                    .py_2()
+                    .px(design::space::BLOCK)
+                    .py(design::space::SM)
                     .text_size(design::text::SECTION)
                     .font_weight(FontWeight::SEMIBOLD)
                     .role(Role::Heading)
                     .aria_level(2)
                     .child("Messages"),
             )
-            .child(div().id("explorer-messages").mx_5().mb_4().children(rows)),
+            .child(
+                div()
+                    .id("explorer-messages")
+                    .mx(design::space::BLOCK)
+                    .mb(design::space::LG)
+                    .children(rows),
+            ),
     )
 }
 
@@ -247,7 +253,7 @@ fn nested(
             div()
                 .flex()
                 .items_center()
-                .gap_4()
+                .gap(design::space::LG)
                 .min_h(ROW_H)
                 .pl(NEST_W * depth as f32)
                 .border_b_1()
@@ -269,7 +275,7 @@ fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, theme: &Theme) -> Di
     div()
         .flex()
         .items_center()
-        .gap_2()
+        .gap(design::space::SM)
         .child(face)
         .child(
             link(
@@ -281,7 +287,7 @@ fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, theme: &Theme) -> Di
             )
             .aria_label(view.spoken(number)),
         )
-        .child(mono(key).text_color(theme.faint))
+        .child(mono(key).text_color(theme.muted))
 }
 
 fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> impl IntoElement {
@@ -295,7 +301,7 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> impl IntoEle
             div()
                 .flex()
                 .items_center()
-                .gap_4()
+                .gap(design::space::LG)
                 .child(
                     mono(field.label.clone())
                         .w(design::widths::LABEL)
@@ -314,12 +320,12 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> impl IntoEle
         .collect();
     div()
         .id("explorer-operation")
-        .mx_5()
-        .mb_4()
-        .p_4()
+        .mx(design::space::BLOCK)
+        .mb(design::space::LG)
+        .p(design::space::LG)
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(design::space::XXS)
         .bg(theme.surface)
         .border_1()
         .border_color(theme.border)
@@ -354,7 +360,7 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Th
             .flex()
             .flex_wrap()
             .items_center()
-            .gap_3()
+            .gap(design::space::MD)
             .children(
                 items
                     .iter()
@@ -372,7 +378,7 @@ fn account(view: &Explorer, number: u64, at: &str, cx: Cx, theme: &Theme) -> Any
     div()
         .flex()
         .items_center()
-        .gap_2()
+        .gap(design::space::SM)
         .child(face)
         .child(
             link(
@@ -384,6 +390,6 @@ fn account(view: &Explorer, number: u64, at: &str, cx: Cx, theme: &Theme) -> Any
             )
             .aria_label(view.spoken(number)),
         )
-        .child(mono(format!("#{number}")).text_color(theme.faint))
+        .child(mono(format!("#{number}")).text_color(theme.muted))
         .into_any_element()
 }

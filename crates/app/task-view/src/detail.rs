@@ -100,7 +100,7 @@ fn title_row(
         .opened(shown)
     });
     let (word, tone) = waits::stands(task.status, task.wait.as_ref());
-    div()
+    let row = div()
         .flex()
         .items_center()
         .gap(design::space::SM)
@@ -108,8 +108,11 @@ fn title_row(
         .py(design::space::MD)
         .border_b_1()
         .border_color(theme.border)
-        .child(div().flex_1().min_w(px(0.)).child(named))
-        .children(rename)
+        .child(div().flex_1().min_w(px(0.)).child(named));
+    if ladder.touch && matches!(renaming, Some(Renaming::Typed { .. })) {
+        return row;
+    }
+    row.children(rename)
         .child(design::status("task-status", word, tone, theme))
         .child(design::icon_button(
             "task-fold",
@@ -280,7 +283,9 @@ fn links_head(
         .gap(design::space::SM)
         .child(shown)
         .child(design::fold_mark(open, ladder.icon_row));
-    let head = design::section_head("task-links", "Links", ladder, theme).child(end);
+    let head = design::section_head("task-links", "Links", ladder, theme)
+        .when(ladder.touch, |head| head.min_h(ladder.hit))
+        .child(end);
     design::pressed_row(head, ladder)
         .role(Role::Button)
         .aria_label(format!("{action} the links"))

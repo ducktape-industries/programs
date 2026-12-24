@@ -18,8 +18,8 @@
 //! - a list: [`row`], its words ([`row_words`], [`row_title`],
 //!   [`row_caption`]), [`lead`], [`chevron`], [`section_head`]
 //! - a form: [`field`], [`button`] (`.small()`, `.busy(..)`), [`form_verbs`]
-//! - a sheet: [`sheet`], [`sheet_head`], [`sheet_title`], [`sheet_row`],
-//!   [`SHEET_INSET`]
+//! - a sheet: [`sheet`], [`sheet_head`], [`sheet_title`], [`sheet_row`], all at the page's own
+//!   edge, `space::BLOCK`
 //! - a choice: [`strip`] of [`tab`]s, [`segmented`], [`switch`]
 //! - a state: [`empty_state`], [`refused`], [`quiet`], and work under way: [`spinner`], [`dots`],
 //!   [`gleams`], [`bar`], [`top_bar`]
@@ -94,8 +94,8 @@ use answers::done_ground;
 pub use answers::{Answers, copies, done_icon, done_line, done_mark, done_words};
 pub use arrivals::{Arrivals, Stood};
 pub use blocks::{
-    Column, Section, cell, fact, figures, legend, section, section_bar, share_part, share_row,
-    share_track, status_line, table_head, table_row, widths,
+    Column, cell, fact, figures, legend, section, section_bar, share_part, share_row, share_track,
+    status_line, table_head, table_row, title_bar, widths,
 };
 pub use bump::bumps;
 pub use carried::{CarriedRows, Carries, Carrying, Lands, LetGo, carried_within};
@@ -150,12 +150,12 @@ use slides::strip_of;
 pub use stars::star;
 pub use steps::{Step, step};
 pub use stirring::{Stirs, nods_off_in_turn, snores, stirring};
-pub use swaps::{closing_lock, struck_icon, swapped_icon, tick};
+pub use swaps::{closing_lock, radio, struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use under_hand::{Hand, HandOver, UnderHand, rises, under_hand};
 pub use wakes::{hops, woken_ground};
 pub use wipes::{STRIKE, wipes_in, wipes_off};
-pub use words::{away, ended, failure, sentence, unread};
+pub use words::{away, capital, ended, failure, sentence, unread};
 
 use crate::element::Capitals;
 use crate::prelude::*;
@@ -510,8 +510,8 @@ pub const fn ladder(touch: bool) -> Ladder {
 /// the Expo kit's `Sheet` (`Sheet.tsx`): its panel on the window's ground
 /// under a `border_strong` hairline, edge to edge, so a row's ground and a
 /// hairline reach both sides; what it holds pads itself ([`sheet_head`],
-/// [`sheet_row`]). Under a pointer the panel pads its content by
-/// [`space::BLOCK`]. `design::sheet("actions", "Message actions", ladder,
+/// [`sheet_row`]). Under a pointer the same content stands in a card, a
+/// little lower. `design::sheet("actions", "Message actions", ladder,
 /// theme).on_dismiss(..).child(..)`; the host draws the scrim and the
 /// handle, docks or centres it by the body's width class, and makes it as
 /// tall as what it holds unless `.detents(..)` gives it snap points.
@@ -525,20 +525,14 @@ pub fn sheet(
     if ladder.touch {
         sheet.border_t_1().border_color(theme.border_strong)
     } else {
-        sheet.p(space::BLOCK)
+        sheet.pt(space::LG).pb(space::XS)
     }
 }
-
-/// How far a sheet's head, its rows and a form sheet's body sit in from
-/// its sides (the Expo kit's `SheetHead` and `SheetRow`, `Sheet.tsx:148`,
-/// `:162`; a form's body, `Agents.tsx:194`, `programs.tsx:465`). A form
-/// sheet's body: `div().flex().flex_col().gap(space::LG).p(SHEET_INSET)`.
-pub const SHEET_INSET: Rems = rem(20.);
 
 const SHEET_ROW_GAP: Rems = rem(14.);
 
 /// What a sheet is about, at its top (the Expo kit's `SheetHead`,
-/// `Sheet.tsx:144-152`): 4 over, 12 under, 20 in from each side, a
+/// `Sheet.tsx:144-152`): 4 over, 12 under, the page's edge in from each side, a
 /// hairline under it. The caller adds its lines (who and when in
 /// `ladder.caption`, then the subject in `ladder.body`); a form sheet's
 /// head is [`sheet_title`].
@@ -549,7 +543,7 @@ pub fn sheet_head(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
         .flex_col()
         .pt(space::XXS)
         .pb(space::LG)
-        .px(SHEET_INSET)
+        .px(space::BLOCK)
         .border_b_1()
         .border_color(theme.border)
 }
@@ -573,7 +567,8 @@ pub fn sheet_title(
 }
 
 /// A form sheet's foot (`Agents.tsx:224-232`, `programs.tsx:506-509`):
-/// `cancel`, then `verb` taking the rest of the row, 8 apart. The buttons
+/// `cancel`, then `verb`, 8 apart: under a finger the verb takes the rest
+/// of the row, under a pointer both sit at its right end. The buttons
 /// are the caller's as built; Expo's are a quiet Cancel and the primary
 /// verb: `design::form_verbs(design::button("add-cancel", "Cancel",
 /// &ladder, &theme, cancel).kind(Kind::Quiet), design::button("add",
@@ -583,11 +578,13 @@ where
     C: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     V: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
-    div()
-        .flex()
-        .gap(space::SM)
-        .child(cancel)
-        .child(div().flex_1().flex().flex_col().child(verb))
+    let foot = div().flex().gap(space::SM);
+    match verb.ladder.touch {
+        true => foot
+            .child(cancel)
+            .child(div().flex_1().flex().flex_col().child(verb)),
+        false => foot.justify_end().child(cancel).child(verb),
+    }
 }
 
 /// One action of a sheet (the Expo kit's `SheetRow`, `Sheet.tsx:154-175`):
@@ -613,6 +610,7 @@ where
         icon: None,
         done: None,
         hint: None,
+        picked: None,
         danger: false,
         busy: false,
         ladder: *ladder,
@@ -628,6 +626,7 @@ pub struct SheetRow<F> {
     icon: Option<SharedString>,
     done: Option<(SharedString, Option<u64>)>,
     hint: Option<SharedString>,
+    picked: Option<bool>,
     danger: bool,
     busy: bool,
     ladder: Ladder,
@@ -653,6 +652,12 @@ where
     /// on one line; the label gives way to it.
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
         self.hint = Some(hint.into());
+        self
+    }
+    /// The row is one choice of a radio group: [`radio`] leads it, filled
+    /// when `on`.
+    pub fn picked(mut self, on: bool) -> Self {
+        self.picked = Some(on);
         self
     }
     /// The row destroys something (Delete, Remove): its glyph and its
@@ -694,9 +699,15 @@ where
             .flex()
             .items_center()
             .gap(SHEET_ROW_GAP)
-            .px(SHEET_INSET)
-            .map(|row| pressed(row, &ladder))
-            .role(Role::Button);
+            .px(space::BLOCK)
+            .map(|row| pressed(row, &ladder));
+        let row = match self.picked {
+            Some(on) => row
+                .role(Role::RadioButton)
+                .aria_toggled(on.into())
+                .child(radio(on, &theme)),
+            None => row.role(Role::Button),
+        };
         let row = match self.busy {
             true => row.aria_busy(true),
             false => row.focusable().on_click(self.click),
@@ -724,6 +735,7 @@ where
             .children(self.hint.map(|hint| {
                 div()
                     .flex_none()
+                    .max_w(relative(0.6))
                     .truncate()
                     .text_type(ladder.caption)
                     .text_color(theme.muted)
@@ -900,6 +912,27 @@ pub fn field<C: FieldControl>(control: C, ladder: &Ladder, theme: &Theme) -> Fie
     }
 }
 
+/// The box of a [`field`] alone, for a control that shares its row with
+/// others (a search over a list, a draft beside its Send): the control
+/// itself, to be sized where it stands.
+pub fn field_box<C: FieldControl>(control: C, ladder: &Ladder, theme: &Theme) -> C {
+    grounded(
+        control.text_inset(px(0.)).border_1(),
+        ladder.control,
+        theme.border_strong,
+        theme,
+    )
+    .text_type(ladder.body)
+}
+
+fn grounded<C: FieldControl>(control: C, height: Rems, edge: Hsla, theme: &Theme) -> C {
+    control
+        .border_color(edge)
+        .min_h(height)
+        .bg(theme.background)
+        .text_color(theme.foreground)
+}
+
 /// A [`field`] being built.
 pub struct Field<C> {
     control: C,
@@ -976,11 +1009,7 @@ impl<C: FieldControl> IntoElement for Field<C> {
             Some(_) => control.border_2(),
             None => control.border_1(),
         };
-        let control = control
-            .border_color(edge)
-            .min_h(height)
-            .bg(theme.background)
-            .text_color(theme.foreground);
+        let control = grounded(control, height, edge, &theme);
         let control = match self.mono {
             true => control
                 .font_family(fonts::FAMILY_MONO)
@@ -1126,6 +1155,31 @@ pub fn chevron(ladder: &Ladder, theme: &Theme) -> crate::Svg {
     icon("chevron-right", ladder.icon_row).text_color(theme.faint)
 }
 
+pub fn back_to(
+    id: impl Into<ElementId>,
+    place: impl Into<SharedString>,
+    ladder: &Ladder,
+    theme: &Theme,
+    back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let theme = *theme;
+    div()
+        .id(id)
+        .min_h(ladder.hit)
+        .flex()
+        .items_center()
+        .gap(space::XXS)
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .cursor_pointer()
+        .hover(move |style| style.text_color(theme.foreground))
+        .role(Role::Button)
+        .focusable()
+        .on_click(back)
+        .child(icon("chevron-left", ladder.icon_row))
+        .child(place.into())
+}
+
 pub fn sidebar_row(
     id: impl Into<ElementId>,
     raised: bool,
@@ -1190,7 +1244,7 @@ pub fn sidebar_mark(
             .text_size(text::CAPTION)
             .text_color(theme.sidebar_muted)
             .child(count),
-        None => mark.size_2().rounded_full().bg(theme.accent),
+        None => mark.size(parts::DOT).rounded_full().bg(theme.accent),
     }
 }
 
@@ -1566,16 +1620,13 @@ pub fn field_focus_within<E: InteractiveElement>(
 /// What a [`Button`] is among its neighbours.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Kind {
-    /// a surface fill
+    /// what a screen offers: the window's ground in a hairline box
     #[default]
-    Plain,
+    Outline,
     /// the one action a screen leads with: the primary fill
     Primary,
     /// a choice among many: no fill, muted text
     Quiet,
-    /// a secondary action beside the primary one: the window's ground in a
-    /// hairline box
-    Outline,
     /// an action that destroys: the danger tone on its soft fill
     Danger,
 }
@@ -1599,11 +1650,16 @@ where
     selected: Option<bool>,
     item: Option<bool>,
     small: bool,
+    flush: bool,
     busy: bool,
     result: Option<(SharedString, Option<u64>)>,
     turns: Vec<&'static str>,
+    opens: Option<Opens>,
     click: F,
 }
+
+/// Whether what a [`Button`] opens is open, and the mark that says it.
+type Opens = (bool, fn(bool, Rems) -> Stateful<Div>);
 
 pub fn button<F>(
     id: impl Into<ElementId>,
@@ -1621,13 +1677,15 @@ where
         ladder: *ladder,
         theme: *theme,
         enabled: true,
-        kind: Kind::Plain,
+        kind: Kind::Outline,
         selected: None,
         item: None,
         small: false,
+        flush: false,
         busy: false,
         result: None,
         turns: Vec::new(),
+        opens: None,
         click,
     }
 }
@@ -1664,6 +1722,12 @@ where
         self.small = true;
         self
     }
+    /// A quiet button under a column of text: its label starts where the
+    /// text does, its press still as wide as its box.
+    pub fn flush(mut self) -> Self {
+        self.flush = true;
+        self
+    }
     /// An op in flight (`Button.tsx:20-21`): the click is dropped, the
     /// button says it is busy and the in-progress mark moves beside its
     /// label, as the Expo kit's spinner does. Under a finger it keeps its
@@ -1674,6 +1738,17 @@ where
     }
     pub fn turns(mut self, words: impl Into<Vec<&'static str>>) -> Self {
         self.turns = words.into();
+        self
+    }
+    /// The button shows and puts away what stands under it: after its label the chevron that
+    /// turns, and `aria_expanded`.
+    pub fn folds(mut self, open: bool) -> Self {
+        self.opens = Some((open, fold_mark));
+        self
+    }
+    /// The button drops a panel or a menu over the page: [`Self::folds`]'s sign, pointing down.
+    pub fn drops(mut self, open: bool) -> Self {
+        self.opens = Some((open, drop_mark));
         self
     }
     pub fn result(mut self, said: impl Into<SharedString>, answer: Option<u64>) -> Self {
@@ -1815,21 +1890,12 @@ where
                 theme.foreground,
             ),
             (Kind::Quiet, false) => (Plate::default(), theme.muted),
-            (Kind::Plain, false) => (
-                Plate {
-                    ground: Some(theme.surface),
-                    hovered: Some(theme.surface_raised),
-                    held: Some(theme.accent_soft),
-                    ..Default::default()
-                },
-                theme.foreground,
-            ),
             (Kind::Outline, false) => (
                 Plate {
                     ground: Some(theme.background),
                     edge: Some(theme.border_strong),
                     hovered: Some(theme.surface),
-                    ..Default::default()
+                    held: Some(theme.surface_raised),
                 },
                 theme.foreground,
             ),
@@ -1845,16 +1911,20 @@ where
             (_, false) => (theme.primary_foreground, RING),
             (_, true) => (theme.accent, RING - HAIRLINE),
         });
-        let (across, over) = (gpui::rems(0.5), gpui::rems(0.25));
+        let (across, over) = (space::SM, space::XXS);
         let mut element = div()
             .id(self.id)
             .when_some(named, |element, named| element.aria_label(named))
             .relative()
             .px(across)
+            .when(self.flush, |element| {
+                element.ml(-(across + of_px(HAIRLINE)))
+            })
             .py(over)
             .min_h(self.ladder.hit)
             .flex()
             .items_center()
+            .justify_center()
             .gap(space::SM)
             .text_type(self.ladder.label)
             .text_color(tone)
@@ -1862,7 +1932,12 @@ where
             .role(Role::Button)
             .children(plate.drawn(bordered, enabled, &self.ladder))
             .children(answered)
-            .child(words);
+            .child(words)
+            .when_some(self.opens, |element, (open, mark)| {
+                element
+                    .aria_expanded(open)
+                    .child(mark(open, self.ladder.icon_row))
+            });
         if let Some(on) = self.selected {
             element = element.aria_toggled(on.into());
         }
@@ -1916,7 +1991,9 @@ where
             selected,
             item,
             small,
+            flush,
             busy,
+            opens,
             click,
             ..
         } = self;
@@ -1929,32 +2006,28 @@ where
             (_, true, true) => (None, Some(theme.foreground), theme.foreground),
             (Kind::Quiet, true, false) => (None, None, theme.muted),
             (Kind::Danger, true, false) => (Some(theme.danger_soft), None, theme.danger),
-            (Kind::Plain | Kind::Outline, true, false) => {
-                (None, Some(theme.border_strong), theme.foreground)
-            }
+            (Kind::Outline, true, false) => (None, Some(theme.border_strong), theme.foreground),
         };
         let plate = Plate {
             ground,
             edge,
             ..Default::default()
         };
-        let (height, inset, words) = match (small, kind) {
-            (true, _) => (
+        let (height, inset, words) = match small {
+            true => (
                 rem(::design::height::touch::SMALL),
                 space::LG,
                 ladder.secondary,
             ),
-            (false, Kind::Primary) => (
-                rem(::design::height::touch::PRIMARY),
-                space::BLOCK,
-                ladder.label,
-            ),
-            (false, _) => (ladder.control, space::BLOCK, ladder.label),
+            false => (ladder.control, space::BLOCK, ladder.label),
         };
         let live = enabled && !busy;
         let face = div()
             .relative()
-            .h(height)
+            .map(|face| match small {
+                true => face.h(height),
+                false => face.min_h(height),
+            })
             .px(inset)
             .flex()
             .items_center()
@@ -1970,6 +2043,7 @@ where
             .children(plate.drawn(true, live, &ladder))
             .children(answered)
             .child(says)
+            .children(opens.map(|(open, mark)| mark(open, ladder.icon_row)))
             .when(busy, |button| {
                 button.child(spinner_toned("busy", label.clone(), tone))
             });
@@ -1978,6 +2052,7 @@ where
             enabled,
             busy,
             item,
+            open: opens.map(|(open, _)| open),
             named,
         };
         if !small {
@@ -1985,7 +2060,7 @@ where
                 Kind::Primary => theme.primary_foreground,
                 _ => theme.accent,
             };
-            let face = face.id(id);
+            let face = face.id(id).when(flush, |face| face.ml(-inset));
             let plated = ground.is_some() || edge.is_some();
             let face = match (live, plated) {
                 (true, true) => pressed(face, &ladder).focus_visible(move |style| {
@@ -2000,6 +2075,7 @@ where
         let press_box = div()
             .id(id)
             .h(ladder.hit)
+            .when(flush, |press| press.ml(-inset))
             .my(-reach)
             .flex()
             .flex_col()
@@ -2021,6 +2097,7 @@ struct ButtonPress {
     enabled: bool,
     busy: bool,
     item: Option<bool>,
+    open: Option<bool>,
 }
 
 impl ButtonPress {
@@ -2032,6 +2109,7 @@ impl ButtonPress {
         let element = element
             .role(Role::Button)
             .when_some(self.named, |element, named| element.aria_label(named))
+            .when_some(self.open, |element, open| element.aria_expanded(open))
             .when_some(self.selected, |element, on| element.aria_toggled(on.into()));
         match (self.enabled, self.busy) {
             (true, false) => takes_press(element, self.item, click),
@@ -2083,7 +2161,7 @@ where
         false => element
             .min_w(ladder.hit)
             .min_h(ladder.hit)
-            .px_1()
+            .px(space::XXS)
             .text_color(theme.muted)
             .cursor_pointer()
             .hover(move |style| style.text_color(theme.foreground)),
@@ -2279,8 +2357,8 @@ pub fn tab(
             .text_type(ladder.small)
             .whitespace_nowrap(),
         false => tab
-            .px_2()
-            .py_1()
+            .px(space::SM)
+            .py(space::XXS)
             .min_h(ladder.hit)
             .text_type(ladder.label)
             .border_b_2()
@@ -2980,7 +3058,9 @@ fn segment(
         .h(ladder.row)
         .px(space::MD)
         .flex()
+        .flex_auto()
         .items_center()
+        .justify_center()
         .border_l_1()
         .border_color(theme.border_strong)
         .text_type(ladder.label)
@@ -3125,7 +3205,7 @@ fn check_target(
         .role(Role::CheckBox)
         .aria_label(label)
         .aria_toggled(on.into())
-        .child(tick(on, rem(16.), rem(12.), theme).rounded_sm())
+        .child(tick(on, theme))
 }
 
 fn pressed_check(
@@ -3461,7 +3541,7 @@ pub fn badge(
             .px(space::XS)
             .text_type(ladder.tiny)
             .font_weight(FontWeight::MEDIUM),
-        false => tag.px_1().py_0p5().text_type(ladder.caption),
+        false => tag.px(space::XXS).py(space::HAIR).text_type(ladder.caption),
     }
     .child(label.into())
 }
@@ -3493,8 +3573,8 @@ pub fn count(
         .child(count.to_string())
 }
 
-/// A link: subdued mono text that underlines under the pointer and opens
-/// `href` through `link.visit`, in a box no smaller than [`Ladder::hit`]
+/// A link: subdued text that underlines under the pointer and opens `href` through `link.visit`
+/// (one that shows an address sets the data face itself), in a box no smaller than [`Ladder::hit`]
 /// with the text centred down it. Its text is its name; a caller that
 /// says more adds `.aria_label(..)`. Its click consumes the press: a
 /// clickable card under it does not hear it.
@@ -3515,7 +3595,6 @@ pub fn link(
         .items_center()
         .text_type(ladder.caption)
         .text_color(theme.muted)
-        .font_family(fonts::FAMILY_MONO)
         .whitespace_nowrap()
         .cursor_pointer()
         .hover(move |style| style.text_color(theme.foreground).text_decoration_1())
@@ -4037,12 +4116,12 @@ mod tests {
                 lower_styled(button("save", "Save", &TOUCH, &theme, |_, _, _| {}).kind(kind));
             (look(&node, &styles), look(&node.children()[0], &styles))
         };
-        let (plain, plate) = looks(Kind::Plain);
-        assert_eq!(plain.size.height, Some(rem(44.).into()));
+        let (outline, plate) = looks(Kind::Outline);
+        assert_eq!(outline.min_size.height, Some(rem(44.).into()));
         assert_eq!(plate.border_color, Some(theme.border_strong));
         assert_eq!(plate.background, None);
         let (primary, plate) = looks(Kind::Primary);
-        assert_eq!(primary.size.height, Some(rem(48.).into()));
+        assert_eq!(primary.min_size.height, outline.min_size.height);
         assert_eq!(plate.background, Some(theme.primary.into()));
     }
 
@@ -4429,7 +4508,7 @@ mod tests {
                 button("save", "Save", &TOUCH, &theme, |_, _, _| {}).kind(kind),
             ))
         };
-        assert_eq!(label(Kind::Plain), medium);
+        assert_eq!(label(Kind::Outline), medium);
         assert_eq!(label(Kind::Quiet), None);
         let tag = |ladder: &Ladder| {
             weight(lower_styled(badge(
@@ -4532,14 +4611,11 @@ mod tests {
             Some(style.px(px(across)).py(px(over)))
         };
         let plain = button("save", "Save", &POINTER, &theme, |_, _, _| {});
-        assert_eq!(
-            shown(plain.into_any_element()),
-            edged(theme.accent, 5.5, 2.25)
-        );
+        assert_eq!(shown(plain.into_any_element()), edged(theme.accent, 7., 3.));
         let ink = button("send", "Send", &POINTER, &theme, |_, _, _| {}).kind(Kind::Primary);
         assert_eq!(
             shown(ink.into_any_element()),
-            edged(theme.primary_foreground, 4.5, 1.25)
+            edged(theme.primary_foreground, 6., 2.)
         );
         let own = div()
             .id("menu")

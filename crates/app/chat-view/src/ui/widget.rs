@@ -134,14 +134,14 @@ pub(crate) fn pinned(
         .id(key(Slot::Pinned, "fold"))
         .flex()
         .items_center()
-        .gap_2()
+        .gap(design::space::SM)
         .role(Role::Button)
         .focusable()
         .cursor_pointer()
         .aria_expanded(open)
         .on_click(fold)
         .map(|head| design::pressed_row(head, ladder))
-        .child(if open { "▾" } else { "▸" })
+        .child(design::fold_mark(open, ladder.icon_row))
         .child(
             div()
                 .font_weight(FontWeight::SEMIBOLD)
@@ -157,16 +157,16 @@ pub(crate) fn pinned(
     Some(
         div()
             .id(key(Slot::Pinned, "card"))
-            .mx_3()
-            .my_2()
-            .p_2()
+            .mx(design::space::MD)
+            .my(design::space::SM)
+            .p(design::space::SM)
             .border_1()
             .border_color(theme.border)
             .bg(theme.surface)
             .text_type(ladder.body)
             .flex()
             .flex_col()
-            .gap_2()
+            .gap(design::space::SM)
             .child(head)
             .children(body)
             .into_any_element(),
@@ -379,7 +379,7 @@ impl Draw<'_> {
     fn entry(
         &self,
         part: String,
-        said: String,
+        said: impl IntoElement,
         label: Option<String>,
         row: &Value,
         cx: &mut Context<Chat>,
@@ -387,7 +387,7 @@ impl Draw<'_> {
         let theme = self.theme;
         let entry = div()
             .id(key(self.slot, part))
-            .px_1()
+            .px(design::space::XXS)
             .py(design::space::XXS)
             .child(said);
         let Some(target) = self.shape.target(row, &scope(self.chat, None)) else {
@@ -397,6 +397,9 @@ impl Draw<'_> {
             chat.open_widget_target(target.clone(), cx);
         });
         let entry = entry
+            .when(self.ladder.touch, |entry| {
+                entry.min_h(self.ladder.hit).flex().items_center()
+            })
             .role(Role::Link)
             .focusable()
             .cursor_pointer()
@@ -424,8 +427,13 @@ impl Draw<'_> {
             .map(|(at, row)| {
                 let done = self.shape.checked.as_ref().is_some_and(|f| holds(f, row));
                 let item = self.item(row);
-                let said = format!("{} {item}", if done { "☑" } else { "☐" });
                 let label = words::checked(&item, done);
+                let said = div()
+                    .flex()
+                    .items_center()
+                    .gap(design::space::SM)
+                    .child(design::tick(done, self.theme))
+                    .child(div().min_w_0().child(item));
                 self.entry(at.to_string(), said, Some(label), row, cx)
             })
             .collect();
@@ -451,8 +459,8 @@ impl Draw<'_> {
                     .flex_col()
                     .flex_shrink_0()
                     .w(px(COLUMN_W))
-                    .gap_1()
-                    .p_2()
+                    .gap(design::space::XXS)
+                    .p(design::space::SM)
                     .bg(theme.surface_raised)
                     .child(head)
                     .children(entries),
@@ -461,7 +469,7 @@ impl Draw<'_> {
         div()
             .id(key(self.slot, "columns"))
             .flex()
-            .gap_2()
+            .gap(design::space::SM)
             .overflow_x_scroll()
             .children(columns)
             .into_any_element()
@@ -475,7 +483,7 @@ impl Draw<'_> {
                 .id(id)
                 .flex_1()
                 .min_w(px(0.))
-                .px_1()
+                .px(design::space::XXS)
                 .role(role)
                 .child(child)
         };

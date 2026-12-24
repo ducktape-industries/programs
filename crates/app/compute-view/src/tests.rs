@@ -161,11 +161,11 @@ fn a_desktop_shows_the_offers_beside_the_chosen_nodes_runs_and_the_queue() {
             "rust-1.96.1",
             "/nix/store",
             "no network",
-            "Running 1",
+            "Running",
             "#41",
             "tech · account 21",
             "check 7 programs/gates/gates",
-            "Queued 1",
+            "Queued",
             "#42",
             "account 17",
         ],
@@ -259,7 +259,7 @@ fn a_phone_goes_from_compute_to_a_node_to_a_run_and_every_page_fits() {
     cx.run_until_parked();
     has(
         &cx,
-        &[&format!("node {SHORT}"), "Queued 1", "#42 · account 17"],
+        &[&format!("node {SHORT}"), "Queued", "#42 · account 17"],
     );
     let fits = |cx: &TestAppContext| {
         let dense = cx.dense().to_vec();
@@ -268,7 +268,7 @@ fn a_phone_goes_from_compute_to_a_node_to_a_run_and_every_page_fits() {
     fits(&cx);
     cx.simulate_click(&format!("offer-{SHORT}"));
     cx.run_until_parked();
-    has(&cx, &["Running 1", "#41 · tech · account 21"]);
+    has(&cx, &["Running", "#41 · tech · account 21"]);
     fits(&cx);
     cx.simulate_click("run-41");
     cx.run_until_parked();

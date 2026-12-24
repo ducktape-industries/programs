@@ -5,7 +5,7 @@ use super::*;
 use gpui::{StyleRefinement, px};
 
 fn row_style() -> StyleRefinement {
-    StyleRefinement::default().flex().gap_2().p_4()
+    StyleRefinement::default().flex().gap(px(8.)).p(px(16.))
 }
 
 #[derive(Default, Serialize, Deserialize)]

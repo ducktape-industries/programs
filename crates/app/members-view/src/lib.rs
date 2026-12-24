@@ -270,7 +270,7 @@ fn standing_badge(
     };
     Some(design::badge(
         id,
-        row.life(),
+        design::capital(row.life()),
         ladder,
         foreground,
         background,

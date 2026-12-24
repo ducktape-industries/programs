@@ -166,7 +166,7 @@ impl RenderOnce for ActionButton {
             .items_center()
             .justify_center()
             .h(design::size::CONTROL)
-            .px_2()
+            .px(design::space::SM)
             .text_size(design::text::SECONDARY);
         let mut button = match self.primary {
             true => {
@@ -246,7 +246,7 @@ fn format_bar<V: 'static>(
 ) -> Div {
     let pressed = draft.formats();
     let presses = presses(editable, editor_id, handle, cx);
-    let mut bar = div().flex().items_center().gap(px(2.));
+    let mut bar = div().flex().items_center().gap(design::space::HAIR);
     for (tag, label) in FORMATS {
         bar = bar.child(Mark {
             id: ElementId::Name(format!("{key}/{tag}").into()),
@@ -435,8 +435,8 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
             div()
                 .flex()
                 .items_center()
-                .gap_2()
-                .p_2()
+                .gap(design::space::SM)
+                .p(design::space::SM)
                 .bg(cx.global::<Theme>().danger_soft)
                 .text_color(cx.global::<Theme>().danger)
                 .child(div().flex_1().child(words::UNSENT))
@@ -458,7 +458,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         rows.push(
             div()
                 .id(ElementId::Name(format!("{key}/held").into()))
-                .p_2()
+                .p(design::space::SM)
                 .bg(raised)
                 .text_color(muted)
                 .child(held.why.clone())
@@ -487,7 +487,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .flex_none()
         .flex()
         .items_center()
-        .gap(px(2.))
+        .gap(design::space::HAIR)
         .h(design::size::CONTROL);
     if takes_files {
         let attach = attaches(editable, &handle, cx);
@@ -561,7 +561,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let theme = *cx.global::<Theme>();
     let column = field_box(draft, key, label, theme.border_strong, &theme)
         .relative()
-        .gap_1()
+        .gap(design::space::XXS)
         .p(design::space::SM)
         .children(rows)
         .children(formats)

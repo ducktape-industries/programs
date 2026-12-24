@@ -603,7 +603,7 @@ impl Voice {
             return;
         }
         match (why, &mut self.budget) {
-            (Some(why), Some(budget)) => budget.problem = Some(why),
+            (Some(why), Some(budget)) => budget.problem = Some(design::capital(&why)),
             (_, budget) => *budget = None,
         }
         cx.notify();
@@ -643,7 +643,7 @@ fn why_not(host: &Host, what: &str, ended: &Ended) -> Option<String> {
     match ended {
         Ended::Applied(_) => None,
         Ended::Refused(refusal) | Ended::Unsent(refusal) => Some(refused(host, what, refusal)),
-        Ended::Lost => Some(failed(host, what, "no block took it in time")),
+        Ended::Lost => Some(failed(host, what, "the network didn’t take it in time")),
         Ended::Unknown => {
             let why = "no answer came back, so it may or may not have gone through";
             Some(failed(host, what, why))

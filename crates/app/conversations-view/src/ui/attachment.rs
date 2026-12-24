@@ -9,7 +9,6 @@ use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Img, Stateful};
 
-use super::INSET;
 use super::button;
 use crate::attach::gallery::{InPlace, PicturePlace, opens_in_place};
 use crate::attach::{Enlarged, Picture, Place, Unread, Watching};
@@ -18,6 +17,7 @@ use crate::{Conversation, words};
 
 pub(crate) const FILE_W: Pixels = px(360.);
 pub(crate) const PICTURE_H: Pixels = px(240.);
+const INSET: Pixels = px(24.);
 const WHOLE: &str = "chat-picture";
 pub(crate) const WHOLE_OVERLAY: &str = "chat-picture-overlay";
 

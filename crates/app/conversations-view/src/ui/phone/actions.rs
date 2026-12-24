@@ -43,11 +43,8 @@ pub(super) fn reactors(
         chat.close_menu();
         cx.notify();
     });
-    let head = design::sheet_head("chat-reactors-head", theme).child(
-        div()
-            .text_type(ladder.body)
-            .child(format!("{emoji} {}", reaction.count)),
-    );
+    let count = format!("{emoji} {}", reaction.count);
+    let head = design::sheet_title("chat-reactors-head", count, ladder, theme);
     let shown = chat.reactors_shown.as_ref()?;
     let row = |id: String, text: String| {
         div()
@@ -336,7 +333,7 @@ pub(super) fn about(
         .id("chat-actions-about")
         .flex()
         .items_center()
-        .px(design::SHEET_INSET)
+        .px(design::space::BLOCK)
         .motion(design::appears_in_turn(Some(0), design::stands()))
         .child(line)
 }
@@ -596,8 +593,8 @@ fn delete_dialog(
         .w_full()
         .flex()
         .flex_col()
-        .pt(design::SHEET_INSET)
-        .px(design::SHEET_INSET)
+        .pt(design::space::BLOCK)
+        .px(design::space::BLOCK)
         .pb(design::space::LG)
         .border_1()
         .border_color(theme.border_strong)

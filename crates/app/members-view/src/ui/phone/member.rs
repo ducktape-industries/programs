@@ -266,7 +266,7 @@ fn device_row(
         .flex_none()
         .font_family(design::fonts::FAMILY_MONO)
         .text_type(ladder.caption)
-        .text_color(theme.faint)
+        .text_color(theme.muted)
         .child(words::added(device.added_at));
     design::row(format!("members-device-{index}"), ladder, theme)
         .min_h(ladder.row_tall)

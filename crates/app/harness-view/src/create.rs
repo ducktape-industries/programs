@@ -97,7 +97,7 @@ struct Made {
     me: u64,
 }
 
-pub(crate) const CREATE_INTRO: &str = "A new account you manage, handed to harness.";
+pub(crate) const CREATE_INTRO: &str = "A new agent account, managed by you.";
 pub(crate) const EDIT_INTRO: &str = "Saving writes the configuration file's system prompt and keeps its front matter, which the agent's Setup edits; the next model call reads it.";
 
 pub(crate) fn proposed_path(name: &str) -> String {

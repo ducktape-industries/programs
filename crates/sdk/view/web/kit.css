@@ -140,7 +140,7 @@ html, body { margin: 0; }
 [data-ladder="touch"] .kit-button, .kit[data-ladder="touch"] .kit-button { height: var(--control); min-height: 0; padding: 0 var(--space-block); justify-content: center; gap: var(--space-sm); font-size: var(--type-label-size); line-height: var(--type-label-line); font-weight: 500; background: none; border: 1px solid var(--border-strong); color: var(--foreground); }
 [data-ladder="touch"] .kit-button:hover { background: none; }
 [data-ladder="touch"] .kit-button:active { opacity: 0.6; background: none; }
-[data-ladder="touch"] .kit-button[data-kind="primary"] { height: var(--touch-primary); background: var(--primary); border: 1px solid var(--primary); color: var(--primary-foreground); }
+[data-ladder="touch"] .kit-button[data-kind="primary"] { background: var(--primary); border: 1px solid var(--primary); color: var(--primary-foreground); }
 [data-ladder="touch"] .kit-button[data-kind="primary"]:disabled { background: var(--surface-raised); border-color: var(--surface-raised); color: var(--faint); opacity: 1; }
 [data-ladder="touch"] .kit-button[data-kind="quiet"] { border-color: transparent; color: var(--muted); font-weight: normal; }
 [data-ladder="touch"] .kit-button[aria-pressed="true"]:not([data-kind="primary"]) { border-color: var(--foreground); color: var(--foreground); background: none; font-weight: 500; }

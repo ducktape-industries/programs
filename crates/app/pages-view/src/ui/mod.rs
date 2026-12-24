@@ -214,18 +214,8 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .flex()
         .flex_col()
         .children(note(view, cx, k))
-        .child(div().p(space::MD).child(search))
+        .child(div().px(space::BLOCK).py(space::MD).child(search))
         .child(design::carried_within(view, tree, cx).flex_1())
-        .child(
-            div()
-                .p(space::MD)
-                .border_t_1()
-                .border_color(theme.border)
-                .child(
-                    design::mono(words::place_line(pages_contract::PROGRAM))
-                        .text_color(theme.muted),
-                ),
-        )
 }
 
 fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
@@ -465,8 +455,9 @@ fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
             .flex()
             .items_center()
             .gap(space::MD)
-            .bg(k.theme.warning_soft)
-            .child(div().flex_1().child(note))
+            .bg(k.theme.danger_soft)
+            .text_color(k.theme.danger)
+            .child(div().flex_1().min_w_0().child(note))
             .child(design::icon_button(
                 "pages-note-close",
                 design::icon("x", k.ladder.icon_row),

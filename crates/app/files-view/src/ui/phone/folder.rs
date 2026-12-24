@@ -34,11 +34,16 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
         },
     };
     let policy = crate::policies::row(view, cx, &k.ladder, &k.theme);
-    let badge = crate::sealing::badge(view, path, &k.ladder, &k.theme)
-        .map(|badge| div().px_4().pt_2().flex().child(badge));
+    let badge = crate::sealing::badge(view, path, &k.ladder, &k.theme).map(|badge| {
+        div()
+            .px(design::space::BLOCK)
+            .pt(design::space::SM)
+            .flex()
+            .child(badge)
+    });
     let stands = crate::sealing::boxed(view, path, cx, &k.ladder, &k.theme);
-    let search =
-        crate::searching::field(view, path, cx, &k.ladder, &k.theme).map(|search| search.px_4());
+    let search = crate::searching::field(view, path, cx, &k.ladder, &k.theme)
+        .map(|search| search.px(design::space::BLOCK));
     let seal = crate::sealing::seal_button(view, path, cx, &k.ladder, &k.theme);
     let scroller = scroller("files-page")
         .children(badge)

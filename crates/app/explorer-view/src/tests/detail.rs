@@ -17,7 +17,7 @@ fn a_program_row_opens_its_page_with_its_capabilities_first() {
     let cx = opened("explorer-program-chat");
     let texts = cx.texts();
     assert!(cx.find("explorer-program").is_some(), "{texts:?}");
-    assert!(cx.has_text("chat") && cx.has_text("program"), "{texts:?}");
+    assert!(cx.has_text("chat") && cx.has_text("Program"), "{texts:?}");
     assert!(cx.has_text("6 capabilities"), "{texts:?}");
     for (capability, allows) in [
         (
@@ -56,7 +56,7 @@ fn a_program_row_opens_its_page_with_its_capabilities_first() {
         cx.has_text("Nothing is scheduled for it.") && !cx.has_text("forge"),
         "forge's removal is another program's: {texts:?}"
     );
-    assert!(cx.has_text("Transactions →"), "{texts:?}");
+    assert!(cx.has_text("Transactions"), "{texts:?}");
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn a_view_only_entry_opens_its_page() {
     let cx = opened("explorer-view-explorer");
     let texts = cx.texts();
     assert!(cx.find("explorer-program").is_some(), "{texts:?}");
-    assert!(cx.has_text("view only"), "{texts:?}");
+    assert!(cx.has_text("View only"), "{texts:?}");
     assert!(cx.has_text("2 capabilities") && cx.has_text("wakes on a timer"));
     assert!(cx.has_text("1.1 MB"), "{texts:?}");
     assert!(

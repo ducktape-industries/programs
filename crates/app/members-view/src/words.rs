@@ -12,8 +12,7 @@ pub(crate) const FILTER_LABEL: &str = "Filter members";
 pub(crate) const FILTER_HINT: &str = "Filter by name or number";
 pub(crate) const READING_ROSTER: &str = "Reading the roster";
 pub(crate) const NO_ACCOUNTS: &str = "No accounts";
-pub(crate) const NO_ACCOUNTS_WHY: &str =
-    "The identity program of this network holds no accounts yet.";
+pub(crate) const NO_ACCOUNTS_WHY: &str = "People and agents show here once they join.";
 pub(crate) const NOTHING_MATCHES: &str = "Nothing matches";
 pub(crate) const ALL: &str = "All";
 pub(crate) const YOU: &str = "you";
@@ -32,15 +31,14 @@ pub(crate) const RECENT_ACTIVITY: &str = "Recent activity";
 pub(crate) const NO_DEVICES: &str = "No devices";
 pub(crate) const READING_ACTIVITY: &str = "Reading its activity";
 pub(crate) const NO_ACTIVITY: &str = "No activity recorded.";
-pub(crate) const NO_ACCOUNT_WHY: &str = "Identity holds no account by this number.";
+pub(crate) const NO_ACCOUNT_WHY: &str = "No account has this number.";
 pub(crate) const RESIZE_LIST: &str = "Resize the member list";
 pub(crate) const CHOOSE_MEMBER: &str = "Choose a member";
 pub(crate) const CLOSE: &str = "Close";
 pub(crate) const NEWEST_FIRST: &str = "newest first";
 pub(crate) const MANAGED_IN_SETTINGS: &str =
-    "Suspend, revoke, rename and keys live in Account → Agents, for the manager.";
-pub(crate) const MANAGED_IN_AGENTS: &str =
-    "Rename, suspend and revoke live in Agents, for the manager; its photo in Account → Agents.";
+    "Its manager renames, suspends or revokes it, and keeps its keys, in Account → Agents.";
+pub(crate) const MANAGED_IN_AGENTS: &str = "Its manager renames, suspends or revokes it in Agents, and changes its photo in Account → Agents.";
 
 pub(crate) fn managed_where(harnessed: bool) -> &'static str {
     match harnessed {

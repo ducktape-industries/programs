@@ -198,7 +198,7 @@ pub(crate) const ROOT_COMMIT: &str = "root commit";
 pub(crate) const NO_TAGS: &str = "No tags";
 pub(crate) const PUSH_A_TAG: &str = "A tag names a commit that stays put, like a release.";
 pub(crate) const NO_REFS: &str = "No refs";
-pub(crate) const UNBORN: &str = "This repository is unborn: nothing has been pushed to it yet.";
+pub(crate) const UNBORN: &str = "Nothing has been pushed to this repository yet.";
 pub(crate) const BROWSING: &str = "browsing";
 
 pub(crate) fn forbids(allow_force: bool, allow_delete: bool) -> Option<String> {
@@ -324,8 +324,8 @@ pub(crate) const NOBODY_ON_A_LINE: &str = "Nobody has written on a line of this 
 pub(crate) const ADVISORY: &str = "advisory";
 pub(crate) const REQUIRED: &str = "required";
 pub(crate) const MERGES_ANOTHER_WAY: &str = "This repository merges in a way this version of the app does not know: update it to merge here";
-pub(crate) const ASKED: &str = "asked";
-pub(crate) const OUTDATED: &str = "outdated";
+pub(crate) const ASKED: &str = "Asked";
+pub(crate) const OUTDATED: &str = "Outdated";
 
 pub(crate) fn left_its_line(left: &MergeLeft) -> String {
     format!("It left its merge line: {}", left.reason)

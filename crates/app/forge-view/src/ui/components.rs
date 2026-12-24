@@ -16,7 +16,7 @@ use view::wire::{
     self,
     keyboard::{Key, Named},
 };
-use view::{AnchoredPositionMode, Div, Edges, Point, Stateful, accesskit};
+use view::{AnchoredPositionMode, Div, Edges, Point, Rems, Stateful, accesskit};
 
 pub(crate) const PRESS_TARGET: Pixels = px(24.);
 
@@ -138,9 +138,9 @@ impl RenderOnce for Row {
             .w_full()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(design::space::SM)
             .min_h(design::size::CONTROL)
-            .px_2()
+            .px(design::space::SM)
             .when(self.selected, |item| item.bg(chosen))
             .when(
                 self.walked && self.active.is_some() && !self.selected,
@@ -164,7 +164,7 @@ impl RenderOnce for Row {
             .size_full()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(design::space::SM)
             .when(self.selected, |press| {
                 press.aria_current(accesskit::AriaCurrent::True)
             })
@@ -241,7 +241,7 @@ pub(crate) fn grid(
 
 pub(crate) fn loading(id: impl Into<ElementId>, text: &str, theme: &Theme) -> AnyElement {
     view::design::waiting(id, text.to_owned(), theme)
-        .p_3()
+        .p(design::space::MD)
         .into_any_element()
 }
 
@@ -269,6 +269,7 @@ const MENU_W: Pixels = px(320.);
 const MENU_ROWS: usize = 12;
 const MENU_MIN_ROWS: usize = 5;
 const CHECK_W: Pixels = px(12.);
+const MENU_MARK: Rems = design::rem(12.);
 
 pub(crate) fn dropdown(
     key: &str,
@@ -301,7 +302,7 @@ pub(crate) fn dropdown(
         .focusable()
         .on_click(on_open)
         .child(name_cell(label.clone()))
-        .child(div().text_color(theme.faint).child("⌄"));
+        .child(design::drop_mark(open, MENU_MARK).text_color(theme.faint));
     match open {
         true => button.into_any_element(),
         false => whole_name(button, label, theme).into_any_element(),
@@ -404,7 +405,7 @@ pub(crate) fn menu(
         }))
         .h(design::size::ROW)
         .w_full()
-        .px_2()
+        .px(design::space::SM)
         .border_1()
         .border_color(theme.border_strong)
         .bg(theme.surface)
@@ -624,7 +625,7 @@ fn menu_item(
                 .children(selected.then(|| design::icon("check", design::rem(12.)))),
         )
         .child(name_cell(label.clone()).flex_1())
-        .children(note.map(|note| div().text_color(theme.faint).child(note.to_owned())));
+        .children(note.map(|note| div().text_color(theme.muted).child(note.to_owned())));
     design::item(whole_name(item, label, &theme), Role::MenuItemRadio, active)
 }
 
@@ -652,7 +653,7 @@ pub(crate) fn tab(
         .children(count.map(|count| {
             div()
                 .text_size(design::text::CAPTION)
-                .text_color(theme.faint)
+                .text_color(theme.muted)
                 .child(count.to_string())
         }));
     design::item(tab, Role::Tab, active).into_any_element()

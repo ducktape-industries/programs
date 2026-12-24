@@ -81,7 +81,15 @@ fn shown_as(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> Option<AnyElement> 
         shown_choices(),
         pick,
     );
-    Some(div().px_5().pt_3().child(toggle).into_any_element())
+    Some(
+        div()
+            .px(design::space::BLOCK)
+            .pt(design::space::MD)
+            .flex()
+            .when(k.ladder.touch, Styled::flex_col)
+            .child(toggle)
+            .into_any_element(),
+    )
 }
 
 pub(super) fn shown_choices() -> [(ElementId, SharedString); 2] {
@@ -92,7 +100,10 @@ pub(super) fn shown_choices() -> [(ElementId, SharedString); 2] {
 }
 
 fn body(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElement {
-    let body = div().id("files-file-body").px_5().py_3();
+    let body = div()
+        .id("files-file-body")
+        .px(design::space::BLOCK)
+        .py(design::space::MD);
     if let NodeRow::Symlink { target } = node {
         return body
             .child(line(words::TARGET, data(target.clone()), k))
@@ -118,7 +129,7 @@ fn body(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElem
     };
     let cut = (!file.whole).then(|| {
         div()
-            .pb_2()
+            .pb(design::space::SM)
             .text_size(design::text::SECONDARY)
             .text_color(k.theme.muted)
             .child(words::cut(file.size()))
@@ -139,7 +150,7 @@ fn body(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElem
             let edit = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
                 view.edit_in_pages(&path, cx)
             });
-            div().pb_3().child(
+            div().pb(design::space::MD).child(
                 design::button(
                     "files-edit-in-pages",
                     words::EDIT_IN_PAGES,
@@ -173,7 +184,7 @@ fn body(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElem
             div()
                 .id("files-text")
                 .cursor_text()
-                .p_3()
+                .p(design::space::MD)
                 .border_1()
                 .border_color(k.theme.border)
                 .bg(k.theme.surface)
@@ -204,7 +215,7 @@ fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
         return div()
             .flex()
             .flex_col()
-            .gap_2()
+            .gap(design::space::SM)
             .child(quiet(sentence))
             .child(div().child(play.small()))
             .into_any_element();
@@ -310,8 +321,8 @@ fn zoom(view: &Files, cx: Cx, k: &Kit) -> Div {
         .flex()
         .flex_wrap()
         .items_center()
-        .gap_2()
-        .pb_3()
+        .gap(design::space::SM)
+        .pb(design::space::MD)
         .child(
             design::button("files-zoom-out", words::ZOOM_OUT, &k.ladder, &k.theme, out)
                 .kind(design::Kind::Outline)

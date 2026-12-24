@@ -37,7 +37,7 @@ pub(super) fn screen(
         return page
             .child(waiting(
                 "chat-details-loading",
-                "Loading the channel",
+                "Reading the channel",
                 theme,
                 ladder,
             ))
@@ -188,7 +188,7 @@ fn members(
         rows.push(
             waiting(
                 "chat-details-members-loading",
-                "Loading members",
+                "Reading the members",
                 theme,
                 ladder,
             )
@@ -471,12 +471,7 @@ pub(super) fn sheet(
         chat.close_details_sheet();
         cx.notify();
     });
-    let head = design::sheet_head("chat-details-sheet-head", theme).child(
-        div()
-            .text_type(ladder.body)
-            .font_weight(FontWeight::MEDIUM)
-            .child(title.clone()),
-    );
+    let head = design::sheet_title("chat-details-sheet-head", title.clone(), ladder, theme);
     Some(
         design::sheet("chat-details-sheet", title, ladder, theme)
             .on_dismiss(close)

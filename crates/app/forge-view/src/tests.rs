@@ -2247,7 +2247,7 @@ fn judgment_is_its_own_query_keyed_by_the_readers_account() {
             .any(|query| matches!(query, Query::ReviewRequests { principal, .. } if *principal == forge::Principal::Account(2))),
         "the reader is their account, from the session"
     );
-    assert!(cx.has_text("review requested"), "{:?}", cx.texts());
+    assert!(cx.has_text("Review requested"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -2627,8 +2627,10 @@ fn a_dropdown_leaves_the_window_where_it_was() {
     let window = |cx: &TestAppContext| {
         let mut out = Vec::new();
         paths(cx.root(), &mut Vec::new(), &mut out);
-        let root = wire::ElementIdWire::Name("forge".into());
-        out.retain(|path| path.contains(&root));
+        let named = |name: &str| wire::ElementIdWire::Name(name.into());
+        let marks = [named("folded"), named("unfolded")];
+        out.retain(|path| path.contains(&named("forge")));
+        out.retain(|path| !marks.iter().any(|mark| path.contains(mark)));
         out
     };
     let (mut cx, _view) = opened("default");

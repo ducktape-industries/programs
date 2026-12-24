@@ -202,25 +202,23 @@ fn strip(
     let summaries = shown.tally.summaries;
     let usage = design::button(
         "thread-usage-toggle",
-        if usage_open { "Usage ▾" } else { "Usage ▸" },
+        "Usage",
         ladder,
         theme,
         toggler("usage".into(), cx),
     )
-    .kind(design::Kind::Quiet);
+    .kind(design::Kind::Quiet)
+    .folds(usage_open);
     let context_open = opened(view, crate::context::OPEN, false);
     let context = design::button(
         "thread-context-toggle",
-        if context_open {
-            "Context ▾"
-        } else {
-            "Context ▸"
-        },
+        "Context",
         ladder,
         theme,
         toggler(crate::context::OPEN.into(), cx),
     )
-    .kind(design::Kind::Quiet);
+    .kind(design::Kind::Quiet)
+    .folds(context_open);
     let line = div()
         .flex()
         .flex_wrap()

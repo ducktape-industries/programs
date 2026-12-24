@@ -38,13 +38,19 @@ pub(super) fn sheet(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
     Some(
         design::sheet("files/write", title.clone(), &k.ladder, &k.theme)
             .on_dismiss(dismiss)
+            .child(design::sheet_title(
+                "files/write/head",
+                title,
+                &k.ladder,
+                &k.theme,
+            ))
             .child(
                 div()
                     .id("files/write/body")
                     .flex()
                     .flex_col()
-                    .gap_3()
-                    .child(design::heading("files/write/title", title, 2, &k.theme))
+                    .gap(space::MD)
+                    .p(space::BLOCK)
                     .children(removes)
                     .children(naming(form, cx, k))
                     .children(text(form, k))
@@ -62,7 +68,7 @@ fn labelled(label: &'static str, field: impl IntoElement, k: &Kit) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(space::XXS)
         .child(
             div()
                 .text_size(design::text::SECONDARY)
@@ -135,7 +141,7 @@ fn list(form: &Form, cx: Cx, k: &Kit) -> Option<Div> {
     let field = div()
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(space::XXS)
         .child(choices)
         .children(below);
     Some(labelled(words::WHO_WRITES, field, k))
@@ -159,7 +165,7 @@ fn picked(form: &Form, k: &Kit) -> Option<Stateful<Div>> {
             .min_h(ROW_H)
             .flex()
             .items_center()
-            .gap_3()
+            .gap(space::MD)
             .border_b_1()
             .border_color(k.theme.border)
             .child(
@@ -185,7 +191,7 @@ fn picked(form: &Form, k: &Kit) -> Option<Stateful<Div>> {
             .children(upload::sent(&form.upload).is_empty().then(|| {
                 div()
                     .id("files/upload/none")
-                    .py_2()
+                    .py(space::SM)
                     .text_size(design::text::SECONDARY)
                     .text_color(k.theme.danger)
                     .child(words::NOTHING_TO_UPLOAD)
@@ -218,7 +224,7 @@ fn buttons(form: &Form, cx: Cx, k: &Kit) -> Div {
     div()
         .flex()
         .justify_end()
-        .gap_2()
+        .gap(space::SM)
         .child(
             design::button(
                 "files/write/cancel",

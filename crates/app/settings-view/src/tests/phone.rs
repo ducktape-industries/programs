@@ -156,11 +156,7 @@ fn an_account_identity_does_not_hold_says_so() {
     });
     cx.simulate_click("settings/account-retry");
     cx.run_until_parked();
-    assert!(
-        cx.has_text("Identity holds no account 7."),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("There is no account 7."), "{:?}", cx.texts());
 }
 
 #[test]
@@ -261,9 +257,9 @@ fn a_person_reads_each_agent_and_whom_it_answers() {
         &[
             "Agents act as accounts you manage. You answer for what they do.",
             "Scout",
-            "active",
+            "Active",
             "account 12 · 0 keys · answers only me",
-            "external",
+            "External",
             "Connect an external agent",
             "An agent another machine runs with its own key. To have this network run one, create it in Agents.",
         ],

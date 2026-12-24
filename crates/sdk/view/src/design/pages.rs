@@ -771,6 +771,8 @@ impl PageHeader {
 
 impl gpui::prelude::FluentBuilder for PageHeader {}
 
+const TITLE_BAR: Rems = rem(50.);
+
 impl IntoElement for PageHeader {
     type Element = Div;
     fn into_element(self) -> Self::Element {
@@ -795,7 +797,7 @@ impl IntoElement for PageHeader {
         });
         let title_row = div()
             .id(page_part_key(&id, "title"))
-            .min_h(ladder.control)
+            .min_h(TITLE_BAR)
             .flex()
             .items_center()
             .gap(space::SM)

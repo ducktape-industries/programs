@@ -69,10 +69,10 @@ mod tests {
                 .child(face(TOUCH.avatar, fill))
                 .child(line(TOUCH.body, TITLE, fill))
         });
-        let (node, _) = lower(region("loading", "Loading messages…").children(rows));
+        let (node, _) = lower(region("loading", "Reading messages").children(rows));
         let held = node.interactivity().expect("a group");
         assert_eq!(held.role, Some(Role::Group));
-        assert_eq!(held.aria.label.as_deref(), Some("Loading messages…"));
+        assert_eq!(held.aria.label.as_deref(), Some("Reading messages"));
         assert!(held.aria.busy);
         let pulse = held
             .motion

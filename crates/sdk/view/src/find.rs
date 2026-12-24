@@ -343,21 +343,20 @@ impl Bar {
             },
             command: false,
         };
-        let input = Input::new(ElementId::Name(id.clone().into()), &field, label.clone())
-            .placeholder(label.clone())
-            .claims([
-                claim(Named::Enter, false),
-                claim(Named::Enter, true),
-                claim(Named::Escape, false),
-            ])
-            .on_key(keys)
-            .h(design::size::CONTROL)
-            .flex_1()
-            .min_w_0()
-            .px(space::SM)
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.surface);
+        let input = design::field_box(
+            Input::new(ElementId::Name(id.clone().into()), &field, label.clone()),
+            ladder,
+            theme,
+        )
+        .placeholder(label.clone())
+        .claims([
+            claim(Named::Enter, false),
+            claim(Named::Enter, true),
+            claim(Named::Escape, false),
+        ])
+        .on_key(keys)
+        .flex_1()
+        .min_w_0();
         let input = match changed {
             Some(changed) => input.on_change(changed),
             None => input,
@@ -414,7 +413,7 @@ impl Bar {
             .flex_none()
             .items_center()
             .gap(space::SM)
-            .px(space::MD)
+            .px(space::BLOCK)
             .py(space::SM)
             .border_b_1()
             .border_color(theme.border)

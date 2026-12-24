@@ -100,7 +100,7 @@ fn beside(parts: impl IntoIterator<Item = Option<AnyElement>>) -> AnyElement {
     div()
         .flex()
         .items_center()
-        .gap_3()
+        .gap(design::space::MD)
         .children(parts.into_iter().flatten())
         .into_any_element()
 }
@@ -185,7 +185,7 @@ fn named(network: &Network, name: &str, theme: &Theme, ladder: &Ladder) -> Div {
         .min_w_0()
         .flex()
         .items_center()
-        .gap_2()
+        .gap(design::space::SM)
         .overflow_hidden()
         .child(mono(name.to_owned()))
         .children(hook.then(|| chip(format!("explorer-hook-{name}"), "hook", theme, ladder)))
@@ -235,8 +235,8 @@ pub(super) fn program(
     let title = div()
         .flex()
         .items_center()
-        .gap_3()
-        .pr_5()
+        .gap(design::space::MD)
+        .pr(design::space::BLOCK)
         .child(titled(
             words::entry_kind(listed),
             abi::shown_name(name).to_owned(),
@@ -290,7 +290,7 @@ pub(super) fn program(
         .flex_1()
         .flex()
         .items_center()
-        .gap_3()
+        .gap(design::space::MD)
         .min_w_0()
         .child(
             mono(id)
@@ -317,7 +317,7 @@ pub(super) fn program(
         .flex()
         .flex_wrap()
         .items_center()
-        .gap_2()
+        .gap(design::space::SM)
         .child(changers(network, name, theme));
     let declares = manifest.map(|manifest| {
         let mut words = manifest.name.clone();
@@ -539,7 +539,7 @@ fn scheduled(
                 .flex_1()
                 .flex()
                 .items_center()
-                .gap_2()
+                .gap(design::space::SM)
                 .child(mono(program.to_string()))
                 .child(muted(&by, theme))
                 .children(window.map(|window| muted(&window, theme))),
@@ -594,16 +594,14 @@ fn form(
     let tip = view.tip();
     let title = form.title();
     let field = |field: FormField| {
-        Input::new(field.id(), form.text(field), field.label())
-            .h(design::size::CONTROL)
-            .w(px(field_width(field)))
-            .px_2()
-            .border_1()
-            .border_color(theme.border_strong)
-            .bg(theme.background)
-            .text_size(design::text::SECONDARY)
-            .placeholder(field.hint())
-            .into_any_element()
+        design::field_box(
+            Input::new(field.id(), form.text(field), field.label()),
+            &design::POINTER,
+            theme,
+        )
+        .w(px(field_width(field)))
+        .placeholder(field.hint())
+        .into_any_element()
     };
     let kind = |view_kind: bool, label: &str| {
         let pick = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
@@ -624,7 +622,7 @@ fn form(
         .into_iter()
         .flat_map(|asked| match asked {
             Asked::Field(asked) => vec![field(asked)],
-            Asked::Kind => vec![kind(false, "program"), kind(true, "view")],
+            Asked::Kind => vec![kind(false, "Program"), kind(true, "View")],
         })
         .collect();
     let notes = form.notes(network, tip);
@@ -636,9 +634,9 @@ fn form(
             .id("explorer-form")
             .flex()
             .flex_col()
-            .gap_2()
-            .px_5()
-            .py_3()
+            .gap(design::space::SM)
+            .px(design::space::BLOCK)
+            .py(design::space::MD)
             .border_b_1()
             .border_color(theme.border)
             .bg(theme.surface)
@@ -648,7 +646,7 @@ fn form(
                     .flex()
                     .flex_wrap()
                     .items_center()
-                    .gap_2()
+                    .gap(design::space::SM)
                     .children(fields),
             )
             .children(notes.into_iter().map(|note| {
@@ -667,7 +665,7 @@ fn form(
             .child(
                 div()
                     .flex()
-                    .gap_2()
+                    .gap(design::space::SM)
                     .child(
                         design::button("explorer-form-submit", submit, ladder, theme, send)
                             .kind(design::Kind::Primary)
@@ -695,9 +693,9 @@ fn line(id: ElementId, theme: &Theme) -> Stateful<Div> {
         .id(id)
         .flex()
         .items_center()
-        .gap_4()
+        .gap(design::space::LG)
         .h(ROW_H)
-        .px_5()
+        .px(design::space::BLOCK)
         .border_b_1()
         .border_color(theme.border)
 }

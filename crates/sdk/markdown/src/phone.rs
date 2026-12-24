@@ -12,7 +12,7 @@ use view::{
 
 use view::wire::{Mark, TextMark};
 
-use crate::{Block, DrawFence, OnLink, Text, id};
+use crate::{Block, DrawFence, Marker, OnLink, Text, id};
 
 // A list item's marker column and how far its marker sits down to meet
 // the body's first line (`Document.tsx` `item`).
@@ -177,7 +177,7 @@ fn heading(
 // body a column of its own.
 fn item(
     key: &str,
-    marker: &str,
+    marker: &Marker,
     body: &[Block],
     look: Look<'_>,
     on_link: &OnLink,
@@ -200,7 +200,7 @@ fn item(
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
-                .child(marker.to_owned()),
+                .child(marker.drawn(theme)),
         )
         .child(
             column(key, said, look, on_link, fence)

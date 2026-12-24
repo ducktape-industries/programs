@@ -115,7 +115,13 @@ pub(crate) fn open_in(program: &str) -> String {
 }
 
 pub(crate) fn runs_badge(kind: &Kind) -> Option<String> {
-    view::design::runs(kind)
+    let runs = view::design::runs(kind)?;
+    Some(match kind {
+        Kind::Program {
+            script: Some(_), ..
+        } => runs,
+        _ => view::design::capital(&runs),
+    })
 }
 
 pub(crate) fn key_for(number: u64, created: bool) -> String {

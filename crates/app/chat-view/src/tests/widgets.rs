@@ -535,11 +535,11 @@ fn a_phone_shows_the_pinned_card_in_the_room_and_the_side_widget_in_details() {
     cx.simulate_click("chat-rooms-channel-general");
     cx.run_until_parked();
     assert!(cx.has_text("#General at 3"), "{:?}", cx.texts());
-    assert!(!cx.has_text("☑ Ops"), "the side widget waits in details");
+    assert!(!cx.has_text("Ops"), "the side widget waits in details");
     cx.simulate_click("chat-room-details");
     cx.run_until_parked();
-    assert!(cx.has_text("☑ Ops"), "{:?}", cx.texts());
-    assert!(cx.has_text("☐ General"));
+    assert!(cx.has_text("Ops"), "{:?}", cx.texts());
+    assert!(cx.has_text("General"));
     let row = cx.interactivity("chat-widget-side-1");
     assert_eq!(row.role, Some(view::Role::Link));
     assert_eq!(row.aria.label.as_deref(), Some("Ops, done"));

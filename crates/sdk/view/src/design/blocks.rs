@@ -18,64 +18,48 @@ pub mod widths {
 
 const SWATCH: Rems = rem(10.);
 
-pub struct Section {
-    inset: Rems,
-    gap: Rems,
+fn ruled(body: Div, theme: &Theme, control: Option<&Ladder>) -> Div {
+    let frame = body
+        .px(space::BLOCK)
+        .border_b_1()
+        .border_color(theme.border);
+    match control {
+        Some(ladder) if ladder.touch => frame.flex_none(),
+        _ => frame.py(space::MD),
+    }
 }
 
-impl Section {
-    pub const REGULAR: Self = Self {
-        inset: space::BLOCK,
-        gap: space::MD,
-    };
-    pub const COMPACT: Self = Self {
-        inset: space::MD,
-        gap: space::SM,
-    };
+fn bar(title: impl IntoElement, aside: Option<AnyElement>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(space::MD)
+        .child(title)
+        .children(aside)
+}
 
-    fn ruled(&self, body: Div, theme: &Theme, control: Option<&Ladder>) -> Div {
-        let frame = body.px(self.inset).border_b_1().border_color(theme.border);
-        match control {
-            Some(ladder) if ladder.touch => frame.flex_none(),
-            _ => frame.py(self.gap),
-        }
-    }
-
-    fn bar(&self, title: impl IntoElement, aside: Option<AnyElement>) -> Div {
-        div()
-            .flex()
-            .items_center()
-            .gap(self.gap)
-            .child(title)
-            .children(aside)
-    }
-
-    pub fn title_bar(
-        &self,
-        title: impl Into<SharedString>,
-        action: Option<AnyElement>,
-        ladder: &Ladder,
-        theme: &Theme,
-    ) -> Div {
-        let title = div()
-            .flex_1()
-            .min_w_0()
-            .overflow_hidden()
-            .font_weight(FontWeight::MEDIUM)
-            .child(title.into());
-        let control = action.as_ref().map(|_| ladder);
-        self.ruled(self.bar(title, action), theme, control)
-    }
+pub fn title_bar(
+    title: impl Into<SharedString>,
+    action: Option<AnyElement>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let title = div()
+        .flex_1()
+        .min_w_0()
+        .overflow_hidden()
+        .font_weight(FontWeight::MEDIUM)
+        .child(title.into());
+    let control = action.as_ref().map(|_| ladder);
+    ruled(bar(title, action), theme, control)
 }
 
 pub fn section(theme: &Theme) -> Div {
-    let column = div().flex().flex_col().gap(space::SM);
-    Section::REGULAR.ruled(column, theme, None)
+    ruled(div().flex().flex_col().gap(space::SM), theme, None)
 }
 
 pub fn section_bar(title: impl IntoElement, aside: impl IntoElement) -> Div {
-    Section::REGULAR
-        .bar(title, Some(aside.into_any_element()))
+    bar(title, Some(aside.into_any_element()))
         .flex_wrap()
         .justify_between()
 }
