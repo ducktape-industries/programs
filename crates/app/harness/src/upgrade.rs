@@ -55,6 +55,10 @@ pub(crate) const MOVES: &[Move] = &[
         page: |ctx, after| crate::tallies::adopt_page(ctx, after, 100),
     },
     Move {
+        name: "usage windows by provider let go",
+        page: |ctx, _| Ok(crate::usage::windows_let_go(ctx, 64)),
+    },
+    Move {
         name: "usage",
         page: |ctx, _| Ok(moves::more(crate::usage::index_page(ctx, 64)?)),
     },

@@ -43,6 +43,7 @@ harness: conversations by channel
 harness: open conversations by place
 harness: waits not over
 harness: tallies
+harness: usage windows by provider let go
 harness: usage
 harness: usage by hour
 harness: usage stats

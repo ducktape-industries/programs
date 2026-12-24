@@ -1,4 +1,6 @@
-//! Timestamped execution evidence, independent of transcript payloads and lifetime tallies.
+//! Timestamped execution evidence, independent of transcript payloads and lifetime tallies. An
+//! earlier build kept each provider's window under the records' own prefix, by the provider's name:
+//! those rows go before a walk reads the records whole.
 pub(crate) mod egress;
 pub(crate) mod hours;
 pub(crate) mod stats;
@@ -10,7 +12,7 @@ use scheduler_contract::Schedule as _;
 
 #[cfg(test)]
 mod hours_tests;
-use program::{Error, ExecCtx, QueryCtx};
+use program::{Error, ExecCtx, QueryCtx, Range};
 
 use store::{Item, Map};
 
@@ -233,6 +235,19 @@ pub(crate) fn index_page(ctx: &program::ExecCtx, limit: u64) -> Result<bool, Err
             Ok(false)
         }
     }
+}
+
+const PAST_EVERY_AGENT: u64 = 1 << 56;
+
+pub(crate) fn windows_let_go(ctx: &ExecCtx, limit: u64) -> Option<Vec<u8>> {
+    let mut named = Range::prefix(RECORDS.prefix());
+    named.start = RECORDS.key(&PAST_EVERY_AGENT);
+    let rows = ctx.scan(named.limit(limit));
+    let left = rows.len() as u64 == limit;
+    for row in rows {
+        ctx.delete(row.key);
+    }
+    moves::more(left)
 }
 
 pub(crate) fn ended(ctx: &ExecCtx, thread: u64, call: &str) {

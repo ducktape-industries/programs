@@ -437,6 +437,10 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
     let kept = tally(chain, thread);
     TALLIES.remove(&run(), &thread);
+    let windows: store::Map<String, u64> = store::Map::new("usage/");
+    let provider = "anthropic".to_owned();
+    windows.put(&run(), &provider, &1);
     moves::walked(run, crate::upgrade::MOVES);
     assert_eq!(tally(chain, thread), kept);
+    assert!(!windows.has(&run(), &provider));
 }

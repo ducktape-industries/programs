@@ -20,18 +20,45 @@ fn tables(schema: &BorshSchemaContainer) -> Vec<String> {
         .collect()
 }
 
+fn what_became<'r>(retired: &'r str, program: &str, table: &str) -> Option<&'r str> {
+    let mut lines = retired.lines().filter(|line| !line.starts_with('#'));
+    lines.find_map(|line| {
+        let mut words = line.splitn(3, ' ');
+        let names_it = words.next() == Some(program) && words.next() == Some(table);
+        names_it.then(|| words.next().unwrap_or_default().trim())
+    })
+}
+
 fn unexplained(program: &str, was: &[String], is: &[String], retired: &str) -> Vec<String> {
-    let explained = |table: &str| {
-        (retired.lines().filter(|line| !line.starts_with('#'))).any(|line| {
-            let mut words = line.splitn(3, ' ');
-            let names_it = words.next() == Some(program) && words.next() == Some(table);
-            names_it && words.next().is_some_and(|why| !why.trim().is_empty())
-        })
-    };
+    let explained =
+        |table: &str| what_became(retired, program, table).is_some_and(|why| !why.is_empty());
     (was.iter())
         .filter(|table| !is.contains(table) && !explained(table))
         .map(|table| format!("{program} {table}"))
         .collect()
+}
+
+fn retaken(program: &str, is: &[String], retired: &str) -> Vec<String> {
+    (is.iter())
+        .filter(|table| what_became(retired, program, table).is_some())
+        .map(|table| format!("{program} {table}"))
+        .collect()
+}
+
+#[test]
+fn no_table_takes_a_prefix_a_retired_one_left() {
+    let is = ["usage/".to_owned(), "o/".to_owned()];
+    let retired = "harness usage/ cleared by a walk";
+    assert_eq!(retaken("harness", &is, retired), ["harness usage/"]);
+    assert!(retaken("chat", &is, retired).is_empty());
+    for program in programs().chain(founding::UNFOUNDED.iter().copied()) {
+        let is = tables(&founding::schema(program).unwrap());
+        let taken = retaken(program, &is, RETIRED_TABLES);
+        assert!(
+            taken.is_empty(),
+            "a network may hold a retired table's rows under these prefixes: {taken:?}"
+        );
+    }
 }
 
 #[test]

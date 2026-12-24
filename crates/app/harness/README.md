@@ -1330,6 +1330,11 @@ work remains countable. Old request clocks, egress, cleared final errors and unr
 usage cannot be reconstructed. The UI makes these gaps explicit and refreshes on command;
 it never presents lifetime or loaded-conversation tallies as an interval total.
 
+The records are kept under `usage/` by agent number. An earlier build kept each provider's usage
+window under the same prefix, by the provider's name, and no code reads those rows. An upgrade's
+walk lets them go before it fills the sums below, since a row keyed by a name refuses every read of
+the records whole.
+
 Every saved attributed model or summary record with reported tokens is also added to hourly sums, by the
 hour of its time: per agent and model (`usage-hour/`), and per agent's conversation
 (`usage-thread-hour/`), each with the summed tokens and the count of records. A model's provider

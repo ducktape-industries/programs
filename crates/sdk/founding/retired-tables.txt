@@ -4,3 +4,5 @@
 # nothing reads them once the table is gone. So a table goes with its reason here: the walk that
 # moves or clears its rows (crates/sdk/moves), or why no network can hold any. Writing interfaces/
 # again fails until it is said.
+# No table takes a prefix named here: a network may still hold the old rows under it, and a read of
+# the new table whole refuses at the first of them.
