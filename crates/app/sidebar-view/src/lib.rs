@@ -2,6 +2,7 @@
 //! over what they opened and what they were told of; then Workspace, the network's one hierarchy and
 //! the reader's direct rooms, or Resources, every program on the rail with its Ungrouped and list.
 mod acts;
+mod choices;
 mod desk;
 mod groups;
 mod involved;
@@ -81,6 +82,8 @@ pub struct Sidebar {
     account: Option<u64>,
     #[serde(skip)]
     shared: Shared,
+    #[serde(skip)]
+    choices: Option<view::methods::Choices>,
     #[serde(skip)]
     shared_seat: Option<files_sealed::settings::Seat>,
     #[serde(skip)]
@@ -605,6 +608,7 @@ impl View for Sidebar {
             Err(refusal) => cx.log_refused("the slot's windows", &refusal),
         })
         .detach();
+        self.follow_choices(cx);
         self.read_renames(cx);
         self.follow_quickchat(cx);
         let hosted = cx.host().hosted();

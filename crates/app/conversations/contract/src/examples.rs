@@ -2,8 +2,8 @@
 //! them: what an agent edits rather than build one from the schema.
 use crate::message::Status;
 use crate::{
-    Address, Block, Hooks, Mark, Notice, Notices, Op, PageRequest, Part, Principal, Query,
-    Resource, Span, Tags,
+    Address, Block, DraftWrite, Hooks, Mark, Notice, Notices, Op, PageRequest, Part, Principal,
+    Query, Resource, Span, Tags,
 };
 
 fn folder() -> Resource {
@@ -107,6 +107,23 @@ pub(crate) fn report() -> Op {
 
 pub(crate) fn settle_report() -> Op {
     Op::SettleReport { number: 1 }
+}
+
+pub(crate) fn keep_drafts() -> Op {
+    Op::KeepDrafts {
+        drafts: vec![DraftWrite {
+            place: [7; 32],
+            over: None,
+            sealed: Some(vec![1, 2, 3]),
+        }],
+    }
+}
+
+pub(crate) fn kept_drafts() -> Query {
+    Query::KeptDrafts {
+        account: 7,
+        places: vec![[7; 32]],
+    }
 }
 
 pub(crate) fn reports() -> Query {
@@ -421,6 +438,15 @@ pub(crate) fn register_link_place() -> Op {
     }
 }
 
+pub(crate) fn register_linking() -> Op {
+    Op::RegisterLinking {
+        linking: Tags {
+            query: 36,
+            reply: 25,
+        },
+    }
+}
+
 pub(crate) fn place_of() -> Query {
     Query::PlaceOf {
         object: Resource::new("ducktape-industries/pages", "block", "7.5"),
@@ -515,6 +541,18 @@ pub(crate) fn thread_links() -> Query {
             after: None,
             limit: Some(20),
         },
+    }
+}
+
+pub(crate) fn linking() -> Query {
+    let room = crate::Resource::new("ducktape-industries/chat", "room", "general");
+    Query::Linking {
+        at: crate::Address::of(room),
+        between: vec![crate::Between {
+            from: 12,
+            before: None,
+        }],
+        page: twenty(),
     }
 }
 

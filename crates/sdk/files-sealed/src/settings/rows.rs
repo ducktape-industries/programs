@@ -63,6 +63,15 @@ impl Keys {
         Ok(Row { id, sealed })
     }
 
+    pub fn row_names(&self, name: &[u8]) -> Result<Vec<[u8; 32]>, Error> {
+        let folder = self.folder();
+        let under = |key| folder.row_id(key, name);
+        let names = self.keys.values().rev().map(under);
+        names
+            .collect::<Option<_>>()
+            .ok_or_else(|| fault("cannot name this row"))
+    }
+
     pub fn open_row(&self, row: &Row) -> Result<Vec<u8>, Unopened> {
         let envelope = borsh::from_slice(&row.sealed).map_err(|_| Unopened::Foreign)?;
         let Envelope::Under { epoch, bytes } = envelope;

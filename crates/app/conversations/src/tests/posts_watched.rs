@@ -54,7 +54,7 @@ fn watch_posts_with_a_deliver_is_refused_and_an_empty_one_drops_a_watch_kept_fro
 
 const HERE: &str = "duck://net-725bcad1";
 
-fn at_home(chat: &Talk) {
+pub(super) fn at_home(chat: &Talk) {
     let mut genesis = [0u8; 32];
     genesis[..4].copy_from_slice(&[0x72, 0x5b, 0xca, 0xd1]);
     chat.store.borrow_mut().siblings.insert(
@@ -67,7 +67,7 @@ fn at_home(chat: &Talk) {
     );
 }
 
-fn asked_at_home(chat: &Talk, asked: Query) -> Reply {
+pub(super) fn asked_at_home(chat: &Talk, asked: Query) -> Reply {
     let env = Env {
         roles: MockHost::roles_with(abi::role::CROSSPOND, "crosspond"),
         ..chat.env(Origin::Root, None)

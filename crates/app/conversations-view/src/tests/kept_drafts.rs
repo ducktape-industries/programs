@@ -16,17 +16,17 @@ fn draft() -> String {
     target.key()
 }
 
-fn typed(cx: &mut TestAppContext, words: &str) {
+pub(super) fn typed(cx: &mut TestAppContext, words: &str) {
     cx.simulate_input(&format!("{}/editor", draft()), words);
     cx.run_until_parked();
 }
 
-fn sent(cx: &mut TestAppContext) {
+pub(super) fn sent(cx: &mut TestAppContext) {
     cx.simulate_click(&format!("{}/send", draft()));
     cx.run_until_parked();
 }
 
-fn said(cx: &TestAppContext) -> String {
+pub(super) fn said(cx: &TestAppContext) -> String {
     let words = cx.field_text(&format!("{}/editor", draft()));
     words.expect("a composer")
 }

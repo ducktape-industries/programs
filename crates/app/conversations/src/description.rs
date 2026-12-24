@@ -113,6 +113,10 @@ pub fn describe(op: &Op) -> Description {
             "Settle a report",
             vec![field("report", Value::text(number.to_string()))],
         ),
+        Op::KeepDrafts { drafts } => (
+            "Keep unsent words for your other devices",
+            vec![field("drafts", Value::text(drafts.len().to_string()))],
+        ),
         Op::React {
             resource,
             seq: at,
@@ -282,6 +286,7 @@ pub fn describe(op: &Op) -> Description {
         Op::RegisterPartLabel { .. } => ("Say what the parts of its resources are called", vec![]),
         Op::RegisterPlaceOf { .. } => ("Say where its objects are discussed", vec![]),
         Op::RegisterLinkPlace { .. } => ("Say which place its links name", vec![]),
+        Op::RegisterLinking { .. } => ("Say which of its things link a message", vec![]),
         Op::Switch { switch, on } => (
             "Turn a conversation switch",
             vec![

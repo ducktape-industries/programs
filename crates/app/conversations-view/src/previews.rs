@@ -1,6 +1,7 @@
 //! A bare link, or one in a row the embedder supplies, reads as the label its program gives it
 //! (`view::labels`), and what a bare link holds is read once (`link.read`) while it is shown.
 use crate::Conversation;
+use crate::linking::Drawing;
 use conversations_contract::{Block, Mark};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -67,13 +68,14 @@ impl Conversation {
         let mut labelled = Vec::new();
         let mut shown_links = BTreeSet::new();
         let mut embedded = BTreeSet::new();
+        let mut drawing = Drawing::default();
         let unsealed = self.room_unsealed();
-        for row in self
-            .panes()
-            .into_iter()
-            .filter(|_| unsealed)
-            .flat_map(|pane| self.shown(pane))
-        {
+        for row in (self.panes().into_iter()).flat_map(|pane| self.shown(pane)) {
+            let embeds = crate::markup::embedded_in(self, &row.blocks, Some(&row.author));
+            drawing.of(row, embeds.iter().map(|link| self.as_named_now(link)));
+            if !unsealed {
+                continue;
+            }
             let carded = !crate::markup::embeds_links(Some(&row.author), self.host_draws_embeds);
             for block in &row.blocks {
                 let Block::Paragraph(spans) = block else {
@@ -101,14 +103,15 @@ impl Conversation {
                     }
                 }
             }
-            for link in crate::markup::embedded_in(self, &row.blocks, Some(&row.author)) {
+            for link in embeds {
                 embedded.insert(link.clone());
                 if !labelled.contains(&link) {
                     labelled.push(link);
                 }
             }
         }
-        for link in self.thread_links() {
+        self.settle_linking(&drawing, cx);
+        for link in self.thread_links().into_iter().chain(self.linking_shown()) {
             if !labelled.contains(&link) {
                 labelled.push(link);
             }

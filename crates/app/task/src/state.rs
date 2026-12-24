@@ -1,9 +1,10 @@
 //! Every table task keeps: tasks by number, each one's links, steps, brief, stages and participants,
-//! the indexes its listings page over, how many each status holds, the open ones listening at each
-//! subscribed address, waits, and each account's tasks as its panels read them.
+//! the indexes its listings page over, how many each status holds, the messages linked, the open ones
+//! listening at each subscribed address, waits, and each account's tasks as its panels read them.
 use hierarchy_contract::keeping::Keepers;
 use store::{Item, Map, Set};
 
+use crate::said::Place;
 use crate::{AccountNumber, BriefRow, Stages, Stamp, Step, TaskId, TaskRow, Wait};
 
 pub const TASKS: Map<TaskId, TaskRow> = Map::new("t/");
@@ -37,6 +38,8 @@ pub const SHELVES: Set<(AccountNumber, u8, u64, TaskId)> = Set::new("sh/");
 pub const SHELVED: Item<Option<Vec<u8>>> = Item::new("shelved");
 pub const STAGES: Map<TaskId, Stages> = Map::new("sg/");
 pub const FINISHED: Set<(AccountNumber, u64, TaskId)> = Set::new("f/");
+pub const LINKING: Set<(Place, u64, TaskId, String)> = Set::new("lg/");
+pub const MESSAGES_LINKED: Map<(TaskId, String), (Place, u64)> = Map::new("lm/");
 
 pub(crate) const KEEPERS: Keepers = Keepers {
     kept: Map::new("keeper/"),
@@ -75,6 +78,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SHELVED.table(),
     STAGES.table(),
     FINISHED.table(),
+    LINKING.table(),
+    MESSAGES_LINKED.table(),
     KEEPERS.kept.table(),
     KEEPERS.learned.table(),
     moves::TABLES[0],

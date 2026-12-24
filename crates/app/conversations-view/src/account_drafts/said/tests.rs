@@ -1,0 +1,94 @@
+//! Words of two devices that wrote apart, joined: each part of either is still there, and a message
+//! only one of them still names is not gone on with.
+use conversations_contract::message::Attachment;
+
+use super::*;
+use crate::composer::Upload;
+
+fn words(text: &str) -> Words {
+    Words {
+        text: text.into(),
+        ..Words::default()
+    }
+}
+
+fn mentions(text: &str, id: &str) -> Words {
+    let end = text.len() as u32;
+    let range = TextRange { start: 0, end };
+    let id = id.into();
+    Words {
+        tokens: vec![TextToken { range, id }],
+        ..words(text)
+    }
+}
+
+fn file(name: &str) -> Attaching {
+    let landed = Attachment {
+        path: format!("/chat/room/{name}"),
+        snapshot: [0; 32],
+        name: name.into(),
+        size: 1,
+        content_type: "image/png".into(),
+    };
+    Attaching {
+        id: 0,
+        name: name.into(),
+        original: name.into(),
+        size: 1,
+        content_type: "image/png".into(),
+        upload: Upload::Landed(landed),
+        file: None,
+        sent: false,
+        stopped: None,
+        photo: None,
+        voice: None,
+    }
+}
+
+fn pictured(text: &str, message: &str, names: &[&str]) -> Words {
+    Words {
+        message_id: Some(message.into()),
+        filed: names.iter().map(|name| (*name).to_owned()).collect(),
+        files: names.iter().map(|name| file(name)).collect(),
+        ..words(text)
+    }
+}
+
+#[test]
+fn words_that_hold_the_others_stand_for_both() {
+    let (short, long) = (words("a question"), words("a question, asked whole"));
+    assert_eq!(short.clone().joined_with(long.clone()), long);
+    assert_eq!(long.clone().joined_with(short), long);
+    assert_eq!(long.clone().joined_with(Words::default()), long);
+    assert_eq!(Words::default().joined_with(long.clone()), long);
+}
+
+#[test]
+fn words_written_apart_are_both_kept_and_a_name_in_the_later_ones_stays_one() {
+    let joined = mentions("@ada", "<@1>").joined_with(mentions("@bo", "<@2>"));
+    assert_eq!(joined.text, "@ada\n\n@bo");
+    let named = joined.tokens.iter().map(|token| {
+        let named = &joined.text[token.range.range()];
+        (named, token.id.as_str())
+    });
+    let named: Vec<(&str, &str)> = named.collect();
+    assert_eq!(named, [("@ada", "<@1>"), ("@bo", "<@2>")]);
+}
+
+#[test]
+fn pictures_of_one_message_stay_under_it_and_those_of_two_are_filed_anew() {
+    let one = pictured("a", "m1", &["1.png"]);
+    let more = pictured("a", "m1", &["1.png", "2.png"]);
+    assert_eq!(one.clone().joined_with(more.clone()), more);
+    let joined = one.joined_with(pictured("a", "m2", &["3.png"]));
+    assert_eq!(joined.files, [file("1.png"), file("3.png")]);
+    assert_eq!((joined.message_id, joined.filed), (None, Vec::new()));
+}
+
+#[test]
+fn a_message_the_account_no_longer_names_may_have_been_sent_so_it_is_not_gone_on_with() {
+    let here = pictured("said since", "m1", &["1.png"]);
+    let stands = Words::default().joined_with(here.clone());
+    assert_eq!(stands.message_id, None);
+    assert_eq!((stands.text, stands.files), (here.text, here.files));
+}

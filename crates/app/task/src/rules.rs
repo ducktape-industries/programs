@@ -7,8 +7,9 @@ use store::standings::{On, Stage, Standing};
 
 use crate::attributed::report;
 use crate::discussed::{bind_for, close_bound, follow, retell, take_back, tell, wake};
-use crate::filed::register_opened;
+use crate::filed::{Made, made_in, register_opened};
 use crate::heard::{announce_progress, announce_status, hear_link, hear_links, hears, unhear_link};
+use crate::said::{Message, message};
 use crate::stages::ended;
 use crate::state::{
     BRIEFS, BY_STATUS, COUNTS, FILING, FINISHED, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
@@ -147,10 +148,38 @@ fn address(link: String) -> Result<String, Error> {
     Ok(link)
 }
 
-fn keep_link(ctx: &ExecCtx, id: TaskId, link: &str, at: Stamp) {
+fn keep_link(
+    ctx: &ExecCtx,
+    id: TaskId,
+    link: &str,
+    message: Option<&Message>,
+    at: Stamp,
+) -> Result<(), Error> {
     let key = (id, link.to_owned());
     LINKS.insert(ctx, &key);
     LINKED_AT.put(ctx, &key, &at);
+    crate::said::keep(ctx, id, link, message)
+}
+
+fn linked_as_opened(
+    ctx: &QueryCtx,
+    links: Vec<String>,
+    asked_by: Option<(String, Message)>,
+) -> Vec<(String, Option<Message>)> {
+    let mut linked: Vec<_> = (links.into_iter())
+        .map(|link| {
+            let message = message(ctx, &link);
+            (link, message)
+        })
+        .collect();
+    if let Some((link, message)) = asked_by {
+        let message = Some(message);
+        let linked_already = linked.iter().any(|(_, named)| *named == message);
+        if !linked_already {
+            linked.insert(0, (link, message));
+        }
+    }
+    linked
 }
 
 fn involve(ctx: &ExecCtx, id: TaskId, account: AccountNumber) {
@@ -195,6 +224,10 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
         .into_iter()
         .map(address)
         .collect::<Result<Vec<_>, Error>>()?;
+    let made = match opening.parent {
+        Some(parent) => made_in(ctx, parent)?,
+        None => Made::default(),
+    };
     let at = stamp(ctx)?;
     let id = NEXT.get(ctx)?.unwrap_or(1);
     NEXT.put(ctx, &(id + 1));
@@ -229,11 +262,11 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
         );
         step(ctx, &mut task, at, What::Brief(brief));
     }
-    for link in links {
+    for (link, message) in linked_as_opened(ctx, links, made.asked_by) {
         if LINKS.has(ctx, &(id, link.clone())) {
             continue;
         }
-        keep_link(ctx, id, &link, at);
+        keep_link(ctx, id, &link, message.as_ref(), at)?;
         hear_link(ctx, id, &link)?;
         step(ctx, &mut task, at, What::Linked(link));
     }
@@ -246,7 +279,7 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
     kept(ctx, &task, at, &opened)?;
     report(ctx, &task)?;
     crate::panels::register(ctx);
-    register_opened(ctx, id, opening.parent)?;
+    register_opened(ctx, id, made.under)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
 }
@@ -412,7 +445,7 @@ pub(crate) fn link(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Error>
         return Ok(());
     }
     let at = stamp(ctx)?;
-    keep_link(ctx, id, &link, at);
+    keep_link(ctx, id, &link, message(ctx, &link).as_ref(), at)?;
     if !task.status.is_finished() {
         hear_link(ctx, id, &link)?;
     }
@@ -433,6 +466,7 @@ pub(crate) fn unlink(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Erro
     LINKED_AT.remove(ctx, &key);
     LINK_KINDS.remove(ctx, &key);
     crate::state::CLOSED.remove(ctx, &key);
+    crate::said::forget(ctx, id, &link)?;
     if !task.status.is_finished() {
         unhear_link(ctx, id, &link)?;
     }

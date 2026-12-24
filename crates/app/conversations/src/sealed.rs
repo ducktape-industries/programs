@@ -81,6 +81,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::RegisterPartLabel { .. }
         | Op::RegisterPlaceOf { .. }
         | Op::RegisterLinkPlace { .. }
+        | Op::RegisterLinking { .. }
         | Op::Switch { .. }
         | Op::Retell { .. }
         | Op::Migrate { .. }
@@ -89,6 +90,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::SealDevices { .. }
         | Op::CommitDevices { .. }
         | Op::SettleReport { .. }
+        | Op::KeepDrafts { .. }
         | Op::RetireTurns { .. }
         | Op::IndexSeats { .. }
         | Op::CarryOn

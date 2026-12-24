@@ -159,7 +159,9 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::RegisterPartLabel { .. }
         | Op::RegisterPlaceOf { .. }
         | Op::RegisterLinkPlace { .. }
+        | Op::RegisterLinking { .. }
         | Op::SettleReport { .. }
+        | Op::KeepDrafts { .. }
         | Op::RetireTurns { .. }
         | Op::IndexSeats { .. }
         | Op::CarryOn
@@ -178,6 +180,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Speakers { at, .. }
         | Query::Started { at, .. }
         | Query::Writers { at, .. }
+        | Query::Linking { at, .. }
         | Query::PlaceLabel { at } => names.address(at),
         Query::ThreadAttention { resource, .. }
         | Query::MessagesAround { resource, .. }
@@ -267,6 +270,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Drawn { .. }
         | Query::Reports { .. }
         | Query::NewReports
+        | Query::KeptDrafts { .. }
         | Query::KeptAs { .. } => Ok(()),
     }
 }
@@ -338,6 +342,8 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::MlsSealed(_)
         | Reply::Swept { .. }
         | Reply::NewReports(_)
+        | Reply::KeptDrafts(_)
+        | Reply::Linking(_)
         | Reply::Label(_)
         | Reply::Parts(_)
         | Reply::Switches(_)

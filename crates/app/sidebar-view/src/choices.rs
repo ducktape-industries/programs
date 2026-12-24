@@ -1,0 +1,76 @@
+//! What the person chose about the app itself, its language and its look, on each of their devices:
+//! the app says its own choices (`slot.choices`), the shared settings Desk keeps hold the account's,
+//! and of one thing the later choice stands (`Choice::is_later_than`), here and there alike.
+use files_sealed::settings::{self, Field, Kind, Shared, Value, Write};
+use view::methods::{Choice, TakeChoices, WatchSlotChoices, refusal};
+use view::prelude::*;
+
+use crate::Sidebar;
+
+const APP: &str = "app/";
+
+pub(super) fn field() -> Field {
+    settings::children(APP, Kind::TextList)
+}
+
+pub(super) fn is_choice(key: &str) -> bool {
+    key.starts_with(APP)
+}
+
+fn kept(shared: &Shared) -> Vec<Choice> {
+    let keys = shared.keys(APP).into_iter();
+    keys.filter_map(|key| {
+        let said = shared.value::<Vec<String>>(&key)?;
+        let [number, value] = <[String; 2]>::try_from(said).ok()?;
+        Some(Choice {
+            name: key.strip_prefix(APP)?.to_owned(),
+            number: number.parse().ok()?,
+            value,
+        })
+    })
+    .collect()
+}
+
+fn field_of(choice: Choice) -> (String, Value) {
+    let said = vec![choice.number.to_string(), choice.value];
+    let name = format!("{APP}{}", choice.name);
+    (name, Some(settings::encode(&said)))
+}
+
+fn later(of: &[Choice], than: &[Choice]) -> Vec<Choice> {
+    let is_later = |choice: &&Choice| {
+        let standing = than.iter().find(|standing| standing.name == choice.name);
+        standing.is_none_or(|standing| choice.is_later_than(standing))
+    };
+    of.iter().filter(is_later).cloned().collect()
+}
+
+impl Sidebar {
+    pub(super) fn follow_choices(&mut self, cx: &mut Context<Self>) {
+        cx.follow::<WatchSlotChoices>((), |view, choices, cx| match choices {
+            Ok(choices) => {
+                view.choices = Some(choices);
+                view.settle_choices(cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("what the person chose about the app", &refused),
+        })
+        .detach();
+    }
+
+    pub(super) fn settle_choices(&mut self, cx: &mut Context<Self>) {
+        let Some(here) = self.choices.as_ref().filter(|_| self.shared.settled()) else {
+            return;
+        };
+        let kept = kept(&self.shared);
+        let (tells, takes) = (later(&here.choices, &kept), later(&kept, &here.choices));
+        if !takes.is_empty() {
+            let choices = view::methods::Choices { choices: takes };
+            cx.host().notify::<TakeChoices>(choices);
+        }
+        if !tells.is_empty() {
+            let fields = tells.into_iter().map(field_of).collect();
+            self.share_edits(vec![(Write::Edit, fields)], cx);
+        }
+    }
+}

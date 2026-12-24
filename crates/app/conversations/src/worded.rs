@@ -3,14 +3,16 @@
 //! is made of (whose face, the text alone, its first picture and what a typed answer is posted as).
 //! A report's notice is in words alone: its number and who made it.
 use ::program::{Error, QueryCtx, unexpected_reply};
-use abi::open::Open;
+use abi::open::{Later, Open};
 use identity_contract as role;
-use notifications_contract::{Change, Drawn, Filed, Picture, Reason, Said, Words, for_the_seat};
+use notifications_contract::{
+    Change, Drawn, Filed, Picture, Reason, Said, Sealed, Words, for_the_seat,
+};
 
 use crate::address::{MESSAGE as MESSAGE_PART, Part};
 use crate::attributed::{CHANNEL, DIRECT, HERE, MESSAGE, REPORT, THREAD, WATCH};
-use crate::state::MESSAGE_IDS;
-use crate::{Address, Block, MsgRow, Op, Principal};
+use crate::state::{MESSAGE_IDS, MLS_BODIES};
+use crate::{Address, Block, MsgRow, Op, Principal, SealedPost};
 
 pub(crate) struct Told {
     pub(crate) by: Option<String>,
@@ -81,10 +83,19 @@ fn made(ctx: &QueryCtx, change: &Change) -> Result<Option<(Words, Option<Said>)>
             },
             picture: picture(ctx, &row.blocks)?,
             answer: answer(ctx, change, &row, at, to_one)?,
+            sealed: Later(sealed(ctx, &row)?),
         }),
         None => None,
     };
     Ok(Some((words, said)))
+}
+
+pub(crate) fn sealed(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<Sealed>, Error> {
+    let message = MLS_BODIES.get(ctx, &(row.root_key.clone(), row.seq))?;
+    Ok(message.map(|message| Sealed {
+        form: SealedPost::FORM.to_owned(),
+        message,
+    }))
 }
 
 pub(crate) fn picture(ctx: &QueryCtx, blocks: &[Block]) -> Result<Option<Picture>, Error> {

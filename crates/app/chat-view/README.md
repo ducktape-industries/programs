@@ -68,7 +68,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   (`threads-below`, shared the same way; `threads_open.rs`, the Chat settings gear,
   `settings.rs`); beside, the pane (`ui/side.rs`;
   the phone's thread page, `ui/phone/thread.rs`) is a second frame at the thread's address, which
-  conversations-view draws alone. Fold long messages is the same gear's other switch (`folds.rs`).
+  conversations-view draws alone. Fold long messages is the same gear's other switch
+  (`fold`, shared the same way; `folds.rs`).
 - On the phone a page over the room (its thread, its details) covers the room's page rather than
   replacing it (`ui/phone/mod.rs`): the room and its thread stay drawn, hidden, under the pages
   above them, so each frame keeps its one seat for as long as its page is in the stack, and Back
@@ -183,8 +184,8 @@ A direct room between two people, or a members-only channel of people, can be se
 - **Posting.** conversations-view hands chat each post of a room it posts in (`Given::posts`,
   `POST`), and refuses an edit in a sealed room itself. chat commits when the room is Behind (a key
   or a device entry of one of its readers left in identity, counted there in the block it left)
-  or owes its first commit, and sends `PostMls`: an application message whose plaintext is `Said { message_id,
-  blocks }`. A post to a DM with a person is never sent plain: an unsealed room is sealed first.
+  or owes its first commit, and sends `PostMls`: an application message whose plaintext is conversations'
+  `SealedPost { message_id, blocks }`. A post to a DM with a person is never sent plain: an unsealed room is sealed first.
   When it cannot be sealed yet (the other person has no chat entry, or this device's isn't live)
   the post stays held, the notice says why, and it goes by itself once the room's seal reads
   sealed.

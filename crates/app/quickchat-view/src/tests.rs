@@ -1,18 +1,20 @@
 //! The quickchat view and its notifier against a fake host: the reader's quickchats beside the
-//! open one, kept current as they move; the composer asking the agent kept on this device;
+//! open one, kept current as they move; the composer asking the agent the reader picked;
 //! a routed quickchat's header, renamed in place; and the notifier's list and titles.
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use files_sealed::settings::{self, Declared, Kind, Values};
 use quickchat::{PageResponse, Query, QuickchatRow, Reply, Stamp, Title, Titler};
 use view::methods::{
     AnswerList, AnswerTitles, HostRandom, HostRoute, HostSession, HostShowing, HostTitle,
-    ListAsked, ListRow, Listing, Session, StoreSet, Submitted, TitleAnswer, TitleAsked,
-    WatchListAsks, WatchTitleAsks,
+    ListAsked, ListRow, Listing, Session, Submitted, TitleAnswer, TitleAsked, WatchListAsks,
+    WatchTitleAsks,
 };
 use view::prelude::{Query as Asked, Submit};
 use view::testing::{TestAppContext, TestNotifier};
 
+use super::agent::AGENT;
 use super::*;
 
 const ORTHORY: u64 = 15;
@@ -442,7 +444,7 @@ fn a_question_refused_while_another_quickchat_is_open_says_so_there() {
 }
 
 #[test]
-fn the_agent_chip_keeps_the_choice_on_this_device() {
+fn the_agent_chip_keeps_the_choice_where_the_devices_share_it() {
     let held: Held = Rc::new(RefCell::new(Vec::new()));
     let mut cx = routed(&held, "");
     let asked = cx.host().requests::<Asked<harness::Harness>>();
@@ -453,11 +455,33 @@ fn the_agent_chip_keeps_the_choice_on_this_device() {
     assert!(cx.has_text("chief"), "{:?}", cx.texts());
     cx.simulate_click("quickchat-agent-17");
     cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<StoreSet>(),
-        [(AGENT.to_owned(), Some(view::methods::encode(&17u64)))]
-    );
     assert!(cx.has_text(&words::opens_with("chief")), "{:?}", cx.texts());
+    assert_eq!(
+        cx.host().kept::<u64>(AGENT),
+        None,
+        "not this device's alone"
+    );
+    let values = cx.host().kept::<Values>("files-settings/values").unwrap();
+    let declared = Declared::new(vec![settings::field(AGENT, Kind::Number)]).unwrap();
+    let picked = values.value(&declared, AGENT);
+    assert_eq!(picked, Some(settings::encode(&17u64)));
+    let listed = [(TECH, "tech"), (17, "chief")];
+    let cx = routed_beside(&held, "", &listed, &cx);
+    assert!(cx.has_text(&words::opens_with("chief")), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_pick_outlasts_the_one_an_earlier_build_kept_on_the_device() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let listed = [(TECH, "tech"), (17, "chief"), (39, "chiikawa")];
+    let mut cx = routed_as(&held, "", &listed, Some(17));
+    cx.simulate_click("quickchat-agent");
+    cx.run_until_parked();
+    cx.simulate_click("quickchat-agent-39");
+    cx.run_until_parked();
+    let cx = routed_beside(&held, "", &listed, &cx);
+    let said = words::opens_with("chiikawa");
+    assert!(cx.has_text(&said), "{:?}", cx.texts());
 }
 
 #[test]

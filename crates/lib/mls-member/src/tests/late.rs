@@ -62,6 +62,21 @@ fn says(from: &mut Member, text: &[u8], to: [&mut Member; 2]) {
 }
 
 #[test]
+fn a_reader_of_a_room_the_account_shares_a_leaf_in_opens_a_peers_post_with_no_emulation_state() {
+    let Late { laptop, mut bo, .. } = late();
+    let reader = laptop.reader(ROOM).unwrap();
+    let from_bo = bo.say(ROOM, b"to the account").unwrap();
+    let mut past = Past::open(&reader).unwrap();
+    assert_eq!(past.binding(), None);
+    let heard = past.hear(&from_bo);
+    assert!(
+        matches!(&heard, Ok(Heard::Said(said, _)) if said == b"to the account"),
+        "{:?}",
+        heard.err()
+    );
+}
+
+#[test]
 fn a_late_device_reads_the_adopted_epoch_through_its_share_and_rebinds_before_it_speaks() {
     let Late {
         mut laptop,

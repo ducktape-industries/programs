@@ -2,6 +2,17 @@
   "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/task>>",
   "definitions": [
     [
+      "((String, u64), u64)",
+      {
+        "tuple": {
+          "elements": [
+            "(String, u64)",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "()",
       {
         "primitive": 0
@@ -47,6 +58,17 @@
           "elements": [
             "String",
             "String"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "u64"
           ]
         }
       }
@@ -160,6 +182,25 @@
       }
     ],
     [
+      "Address",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "anchor",
+                "Vec<Part>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Announcement",
       {
         "struct": {
@@ -208,6 +249,25 @@
               [
                 "event",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Between",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "before",
+                "Option<u64>"
               ]
             ]
           }
@@ -809,6 +869,29 @@
               [
                 "seq",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Linking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "link",
+                "String"
               ]
             ]
           }
@@ -1609,6 +1692,19 @@
       }
     ],
     [
+      "Open<Linking>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Panel>",
       {
         "sequence": {
@@ -2362,6 +2458,25 @@
       }
     ],
     [
+      "PageRows<Open<Linking>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Linking>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Panel",
       {
         "struct": {
@@ -2573,6 +2688,25 @@
               [
                 "rows",
                 "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Part",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
               ]
             ]
           }
@@ -2911,6 +3045,11 @@
               32,
               "ParticipantsOf",
               "Query__ParticipantsOf"
+            ],
+            [
+              33,
+              "Linking",
+              "Query__Linking"
             ]
           ]
         }
@@ -3221,6 +3360,29 @@
           "fields": {
             "unnamed_fields": [
               "LinkStandings"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Linking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "between",
+                "Vec<Between>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
             ]
           }
         }
@@ -3646,6 +3808,11 @@
               24,
               "AccountsOf",
               "Reply__AccountsOf"
+            ],
+            [
+              25,
+              "Linking",
+              "Reply__Linking"
             ]
           ]
         }
@@ -3838,6 +4005,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Vec<String>, Option<Standing>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Linking",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Linking>>"
             ]
           }
         }
@@ -4501,6 +4680,14 @@
                 "()"
               ],
               [
+                "lg/",
+                "()"
+              ],
+              [
+                "lm/",
+                "((String, u64), u64)"
+              ],
+              [
                 "keeper/",
                 "u64"
               ],
@@ -4752,10 +4939,36 @@
       }
     ],
     [
+      "Vec<Between>",
+      {
+        "sequence": {
+          "elements": "Between",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Candidate>>",
       {
         "sequence": {
           "elements": "Open<Candidate>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Linking>>",
+      {
+        "sequence": {
+          "elements": "Open<Linking>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -4782,6 +4995,19 @@
       {
         "sequence": {
           "elements": "Open<PanelRow>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Part>",
+      {
+        "sequence": {
+          "elements": "Part",
           "length_range": {
             "end": 4294967295,
             "start": 0

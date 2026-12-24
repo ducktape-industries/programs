@@ -476,6 +476,16 @@
       }
     ],
     [
+      "Later<Option<NoticeSealed>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<NoticeSealed>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<bool>",
       {
         "tuple": {
@@ -665,6 +675,29 @@
               [
                 "answer",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "sealed",
+                "Later<Option<NoticeSealed>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeSealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "form",
+                "String"
+              ],
+              [
+                "message",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1194,6 +1227,26 @@
               1,
               "Some",
               "NoticePicture"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NoticeSealed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NoticeSealed"
             ]
           ]
         }

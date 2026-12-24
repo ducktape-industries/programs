@@ -25,6 +25,7 @@ pub(crate) struct Records {
     naming: BTreeSet<String>,
     by_label: BTreeMap<String, Record>,
     reading: BTreeMap<String, Task<()>>,
+    read: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -60,6 +61,10 @@ impl Records {
     pub(crate) fn ask_again(&mut self) {
         self.open = None;
     }
+
+    pub(crate) fn has_read(&self, place: &str) -> bool {
+        self.read.contains(place)
+    }
 }
 
 pub(crate) fn in_the_snapshot<S: Serializer>(
@@ -82,15 +87,17 @@ fn labelled(draft: &Draft, key: &str, id: &str) -> String {
     format!("{}/{id}", under(kind, &draft.place_under(key)))
 }
 
+fn is_of(place: &str, label: &str) -> bool {
+    let within = |kind| label.strip_prefix(&under(kind, place));
+    let id = within(PLAIN).or_else(|| within(SEALED));
+    id.is_some_and(|id| id.is_empty() | id.starts_with('/'))
+}
+
 async fn labels_of(host: &Host, place: &str) -> Result<Vec<String>, Error> {
     let mut labels = Vec::new();
     for kind in [PLAIN, SEALED] {
-        let place = under(kind, place);
-        let is_of_the_place = |label: &String| {
-            (label.strip_prefix(&place)).is_some_and(|id| id.is_empty() | id.starts_with('/'))
-        };
-        let listed = view::store::list(host, &place).await?;
-        labels.extend(listed.into_iter().filter(is_of_the_place));
+        let listed = view::store::list(host, &under(kind, place)).await?;
+        labels.extend(listed.into_iter().filter(|label| is_of(place, label)));
     }
     Ok(labels)
 }
@@ -164,6 +171,7 @@ impl Conversation {
             self.menu.take_if(|menu| menu.mode == Mode::Editing);
             self.drafts.clear();
             self.records = Records::default();
+            self.account_drafts = Default::default();
         }
     }
 
@@ -178,8 +186,9 @@ impl Conversation {
         }
         cx.follow::<StoreChanges>((), |chat, label, cx| {
             let label = label.unwrap_or_default();
-            if chat.records.by_label.contains_key(&label) {
-                chat.read_record(label, cx);
+            match chat.records.by_label.contains_key(&label) {
+                true => chat.read_record(label, cx),
+                false => chat.read_new_record(label, cx),
             }
         })
         .detach();
@@ -215,6 +224,7 @@ impl Conversation {
         for label in labels {
             self.keep_record(label, cx);
         }
+        self.settle_account_drafts(cx);
     }
 
     fn mark_drafts_of(&mut self, place: &str) {
@@ -322,6 +332,7 @@ impl Conversation {
     }
 
     fn read_drafts_of(&mut self, place: String, cx: &mut Context<Self>) {
+        self.records.read.remove(&place);
         let host = cx.host();
         let of = place.clone();
         let read = async move {
@@ -342,16 +353,52 @@ impl Conversation {
                 }
             };
             let mut is_taken_up = false;
+            let mut is_read = true;
             for (label, words) in kept {
                 match words {
                     Ok(Some(words)) => is_taken_up |= chat.take_up(&place, &label, words),
                     Ok(None) => {}
-                    Err(refusal) => cx.log_refused("a kept draft", &refusal),
+                    Err(refusal) => {
+                        is_read = false;
+                        cx.log_refused("a kept draft", &refusal);
+                    }
                 }
+            }
+            if is_read {
+                chat.records.read.insert(place);
             }
             if is_taken_up {
                 chat.project(cx);
                 chat.check_deliveries(cx);
+            }
+            chat.settle_kept_drafts(cx);
+        });
+        self.records.reading.insert(of, read);
+    }
+
+    fn read_new_record(&mut self, label: String, cx: &mut Context<Self>) {
+        let place = (self.records.open.clone()).filter(|place| is_of(place, &label));
+        let Some(place) = place.filter(|place| self.records.has_read(place)) else {
+            return;
+        };
+        let host = cx.host();
+        let under = label.clone();
+        let read = async move { kept_under(&host, &under).await };
+        let of = label.clone();
+        let read = cx.land(read, move |chat, read, cx| {
+            chat.records.reading.remove(&label);
+            let words = match read {
+                Ok(words) => words,
+                Err(refusal) => return cx.log_refused("a kept draft", &refusal),
+            };
+            let said = |words: &Vec<u8>| drafts_in(words).unwrap_or_default();
+            let is_going_out =
+                |words: &Vec<u8>| said(words).values().any(|draft| draft.is_sending());
+            let Some(words) = words.filter(|words| !is_going_out(words)) else {
+                return;
+            };
+            if chat.take_up(&place, &label, words) {
+                cx.notify();
                 chat.settle_kept_drafts(cx);
             }
         });

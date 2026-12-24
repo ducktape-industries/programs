@@ -181,6 +181,71 @@ fn a_snapshot_taken_on_entering_an_epoch_opens_its_messages_after_the_device_use
     assert!(matches!(past.hear(&removed), Ok(Heard::Removed)));
 }
 
+fn two_and_an_offer() -> (Member, Member, Vec<u8>) {
+    let (mut ada, mut bo, cy) = (member(1), member(2), member(3));
+    ada.found(ROOM).unwrap();
+    let package = bo.key_package(false).unwrap();
+    let (_, welcome) = ada.propose(ROOM, &[package], &[]).unwrap();
+    ada.settle(ROOM, true).unwrap();
+    bo.join(ROOM, &welcome.unwrap()).unwrap();
+    let offer = cy.key_package(false).unwrap();
+    (ada, bo, offer)
+}
+
+#[test]
+fn a_reader_opens_what_is_said_in_its_epoch_and_follows_no_commit() {
+    let (mut ada, bo, cy) = two_and_an_offer();
+    let reader = bo.reader(ROOM).unwrap();
+    let hello = ada.say(ROOM, b"hello").unwrap();
+    let heard = Past::open(&reader).unwrap().hear(&hello);
+    assert!(matches!(heard, Ok(Heard::Said(said, _)) if said == b"hello"));
+
+    let followed = |held: &[u8], commit: &[u8]| Past::open(held).unwrap().hear(commit);
+    let whole = bo.snapshot(ROOM).unwrap();
+    let (adds, _) = ada.propose(ROOM, &[cy], &[]).unwrap();
+    let (moves, _) = ada.advertise(ROOM).unwrap();
+    for commit in [adds, moves] {
+        assert!(matches!(followed(&whole, &commit), Ok(Heard::Moved)));
+        assert!(followed(&reader, &commit).is_err());
+    }
+}
+
+#[test]
+fn a_reader_holds_the_messages_of_one_epoch_and_no_secret_of_another() {
+    let (mut ada, mut bo, cy) = two_and_an_offer();
+    let before = ada.say(ROOM, b"before").unwrap();
+    let (commit, _) = ada.advertise(ROOM).unwrap();
+    ada.settle(ROOM, true).unwrap();
+    assert!(matches!(bo.hear(ROOM, &commit), Ok(Heard::Moved)));
+    bo.propose(ROOM, &[cy], &[]).unwrap();
+
+    let reader = bo.reader(ROOM).unwrap();
+    let lent: Snapshot = borsh::from_slice(&reader).unwrap();
+    let held = bo.provider.storage().values.read().unwrap().clone();
+    let shared = (lent.values.iter()).filter(|(key, value)| held.get(key) == Some(value));
+    let shared: Vec<String> = shared
+        .map(|(key, _)| {
+            let label = key.iter().take_while(|byte| byte.is_ascii_alphabetic());
+            label.map(|byte| *byte as char).collect()
+        })
+        .collect();
+    let messages_and_who_says_them = [
+        "ConfirmationTag",
+        "GroupContext",
+        "InterimTranscriptHash",
+        "MessageSecrets",
+        "MlsGroupJoinConfig",
+        "OwnLeafNodeIndex",
+        "Tree",
+    ];
+    assert_eq!(shared, messages_and_who_says_them);
+
+    let mut reader = Past::open(&reader).unwrap();
+    let now = ada.say(ROOM, b"now").unwrap();
+    assert!(matches!(reader.hear(&now), Ok(Heard::Said(said, _)) if said == b"now"));
+    assert!(reader.hear(&before).is_err());
+}
+
 #[test]
 fn a_state_kept_by_the_build_before_virtual_clients_loads_hears_and_speaks() {
     let mut ada = Member::load(b"net", 1, group_of, include_bytes!("kept/ada")).unwrap();

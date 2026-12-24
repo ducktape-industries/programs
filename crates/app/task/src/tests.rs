@@ -13,7 +13,11 @@ const PAGE_TALK: &str = "duck://net-725bcad1/@ducktape-industries/conversations/
 const BLOCK_TALK: &str = "duck://net-725bcad1/@ducktape-industries/conversations/%40ducktape-industries/pages/page/1795920001/block%3A5";
 const BLOCK: &str = "duck://net-725bcad1/@ducktape-industries/pages/1795920001/5/comments";
 const ROOM: &str = "duck://net-725bcad1/@ducktape-industries/chat/general";
-const MESSAGE: &str = "duck://net-725bcad1/@ducktape-industries/chat/general/3";
+pub(crate) const MESSAGE: &str = "duck://net-725bcad1/@ducktape-industries/chat/general/3";
+const REPLY: &str = "duck://net-725bcad1/@ducktape-industries/chat/general/6";
+const NEXT_MESSAGE: &str = "duck://net-725bcad1/@ducktape-industries/chat/general/5";
+const DIRECT_MESSAGE: &str = "duck://net-725bcad1/@ducktape-industries/chat/dm-15-21/4";
+const CHAT_RENAMED: &str = "o/chat";
 const OTHER_TASK: &str = "duck://net-725bcad1/@ducktape-industries/task/1105";
 
 const WORKSPACE: &str = "workspace-tree";
@@ -53,6 +57,10 @@ fn general() -> conversations::Resource {
     conversations::Resource::new("ducktape-industries/chat", "room", "general")
 }
 
+fn direct() -> conversations::Resource {
+    conversations::Resource::new("ducktape-industries/chat", "room", "dm-15-21")
+}
+
 fn at_block(id: &str) -> conversations::Address {
     let block = conversations::Part::new("block", id);
     conversations::Address::at(the_page(), vec![block])
@@ -65,6 +73,18 @@ fn named(link: &str) -> Option<(conversations::Address, Option<u64>)> {
         MESSAGE => Some((
             conversations::Address::in_thread(general(), Some(3)),
             Some(3),
+        )),
+        REPLY => Some((
+            conversations::Address::in_thread(general(), Some(3)),
+            Some(6),
+        )),
+        NEXT_MESSAGE => Some((
+            conversations::Address::in_thread(general(), Some(5)),
+            Some(5),
+        )),
+        DIRECT_MESSAGE => Some((
+            conversations::Address::in_thread(direct(), Some(4)),
+            Some(4),
         )),
         OTHER_TASK => Some((conversations::Address::of(resource(1105)), None)),
         _ => None,
@@ -95,8 +115,22 @@ fn notice_once_sent(message_id: &str) -> Option<conversations::MsgRow> {
     })
 }
 
-fn conversations_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
+pub(crate) fn conversations_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
     match abi::decode(asked) {
+        Ok(conversations::Query::KeptAs { program }) => {
+            let kept = match program.as_str() {
+                "ducktape-industries/chat" | CHAT_RENAMED => "chat".to_owned(),
+                _ => program,
+            };
+            Ok(abi::encode(&conversations::Reply::KeptAs(kept)))
+        }
+        Ok(conversations::Query::PlaceLabel { at }) => {
+            let label = (at.resource == general()).then(|| conversations::Label {
+                title: "General".into(),
+                path: vec!["general".into()],
+            });
+            Ok(abi::encode(&conversations::Reply::Label(label)))
+        }
         Ok(conversations::Query::LinkedAt { link }) => {
             Ok(abi::encode(&conversations::Reply::LinkedAt(named(&link))))
         }
@@ -105,7 +139,7 @@ fn conversations_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
             Ok(abi::encode(&conversations::Reply::Message(row)))
         }
         _ => Err(::program::invalid(
-            "this conversations answers LinkedAt and MessageById alone",
+            "this conversations answers LinkedAt, KeptAs, PlaceLabel and MessageById alone",
         )),
     }
 }
@@ -166,7 +200,7 @@ fn forge_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
     Ok(abi::encode(&reply))
 }
 
-fn crosspond_answers(_: Env, _: &[u8]) -> Result<Vec<u8>, Error> {
+pub(crate) fn crosspond_answers(_: Env, _: &[u8]) -> Result<Vec<u8>, Error> {
     let mut genesis = [0u8; 32];
     genesis[..4].copy_from_slice(&[0x72, 0x5b, 0xca, 0xd1]);
     Ok(abi::encode(&crosspond_contract::Reply::Home(genesis)))
@@ -2804,6 +2838,251 @@ fn a_task_opened_under_a_parent_is_registered_as_task_with_that_parent_to_file_i
         "where it sits is the workspace's to decide, so the open never waits on it"
     );
     assert_eq!(task(&host, 1590).title, "file tasks where they were asked");
+}
+
+const MESSAGE_PATH: &str = "@ducktape-industries/chat/general/3";
+const ITS_ROOM: &str = "@ducktape-industries/chat/general";
+
+fn linked(host: &MockHost, id: TaskId) -> Vec<String> {
+    let asked = Query::Links {
+        task: id,
+        page: page(),
+    };
+    let Reply::Links(links) = ask(host, asked) else {
+        panic!("Links answers a task's links");
+    };
+    links.items
+}
+
+const EVERY: conversations::Between = conversations::Between {
+    from: 0,
+    before: None,
+};
+
+fn linking_page(
+    host: &MockHost,
+    room: conversations::Resource,
+    between: &[conversations::Between],
+    page: PageRequest,
+) -> crate::PageRows<abi::open::Open<conversations::Linking>> {
+    let asked = Query::Linking {
+        at: conversations::Address::of(room),
+        between: between.to_vec(),
+        page,
+    };
+    let Reply::Linking(told) = ask(host, asked) else {
+        panic!("Linking answers what links the messages asked about");
+    };
+    told
+}
+
+fn read_open(one: abi::open::Open<conversations::Linking>) -> (u64, u64, String) {
+    let one = one.read().unwrap();
+    (one.root, one.seq, one.link)
+}
+
+fn told_between(
+    host: &MockHost,
+    room: conversations::Resource,
+    between: &[conversations::Between],
+) -> Vec<(u64, u64, String)> {
+    let told = linking_page(host, room, between, page());
+    told.items.into_iter().map(read_open).collect()
+}
+
+fn linking(host: &MockHost) -> Vec<(u64, u64, String)> {
+    told_between(host, general(), &[EVERY])
+}
+
+fn shown(id: TaskId) -> (u64, u64, String) {
+    let link = format!("duck://net-725bcad1/@ducktape-industries/task/{id}");
+    (3, 3, link)
+}
+
+#[test]
+fn a_task_opened_under_a_message_links_it_and_sits_under_what_it_was_said_in() {
+    let host = host_numbered_from(1590);
+    send(&host, ORTHORY, open_under(MESSAGE_PATH)).unwrap();
+    let under = hierarchy::Parent::Entry(ITS_ROOM.into());
+    assert_eq!(told_the_workspace(&host), [registered_under(1590, under)]);
+    assert_eq!(linked(&host, 1590), [MESSAGE]);
+    assert!(steps(&host, 1590).contains(&What::Linked(MESSAGE.into())));
+    assert_eq!(linking(&host), [shown(1590)]);
+}
+
+#[test]
+fn a_message_its_opener_links_too_is_linked_once() {
+    let host = host_numbered_from(1590);
+    let Op::OpenUnder {
+        title,
+        owner,
+        requester,
+        now,
+        brief,
+        parent,
+        ..
+    } = open_under(MESSAGE_PATH)
+    else {
+        panic!("open_under opens under a parent");
+    };
+    let links = vec![PAGE.to_owned(), MESSAGE.to_owned()];
+    let op = Op::OpenUnder {
+        title,
+        owner,
+        requester,
+        now,
+        links,
+        brief,
+        parent,
+    };
+    send(&host, ORTHORY, op).unwrap();
+    let mut kept = linked(&host, 1590);
+    kept.sort();
+    assert_eq!(kept, [PAGE, MESSAGE]);
+}
+
+#[test]
+fn a_task_asked_for_in_a_direct_room_links_the_message_and_is_filed_nowhere() {
+    let host = host_numbered_from(1590);
+    let asked_by = "@ducktape-industries/chat/dm-15-21/4";
+    send(&host, ORTHORY, open_under(asked_by)).unwrap();
+    assert_eq!(told_the_workspace(&host), [registered(&[1590])]);
+    assert_eq!(linked(&host, 1590), [DIRECT_MESSAGE]);
+}
+
+#[test]
+fn a_linked_message_answers_with_its_tasks_finished_ones_too_until_they_unlink_it() {
+    let host = host_numbered_from(1104);
+    let first = open_linking(&host, MESSAGE);
+    let second = open_linking(&host, MESSAGE);
+    open_linking(&host, PAGE_TALK);
+    assert_eq!(linking(&host), [shown(first), shown(second)]);
+    let by_its_new_name = conversations::Resource::new(CHAT_RENAMED, "room", "general");
+    assert_eq!(
+        told_between(&host, by_its_new_name, &[EVERY]),
+        [shown(first), shown(second)],
+        "a rename of the room's program loses none"
+    );
+    let done = Op::SetStatus {
+        task: first,
+        status: Status::Done,
+    };
+    send(&host, TECH, done).unwrap();
+    assert_eq!(linking(&host), [shown(first), shown(second)]);
+    let unlink = Op::Unlink {
+        task: first,
+        link: MESSAGE.into(),
+    };
+    send(&host, TECH, unlink).unwrap();
+    assert_eq!(linking(&host), [shown(second)]);
+}
+
+#[test]
+fn a_reply_is_found_with_the_message_its_thread_opened_on_a_page_at_a_time() {
+    let host = host_numbered_from(1104);
+    let of_the_reply = open_linking(&host, REPLY);
+    let of_its_root = open_linking(&host, MESSAGE);
+    let of_the_next = open_linking(&host, NEXT_MESSAGE);
+    open_linking(&host, DIRECT_MESSAGE);
+    let row = |root: u64, seq: u64, id: TaskId| (root, seq, shown(id).2);
+    let thread = [row(3, 3, of_its_root), row(3, 6, of_the_reply)];
+    let next = row(5, 5, of_the_next);
+    let one = conversations::Between::one;
+    let before = |before: u64| conversations::Between {
+        from: 0,
+        before: Some(before),
+    };
+    assert_eq!(told_between(&host, general(), &[one(3)]), thread);
+    assert_eq!(told_between(&host, general(), &[before(5)]), thread);
+    assert_eq!(told_between(&host, general(), &[one(6)]), []);
+    let next_first = [next, thread[0].clone(), thread[1].clone()];
+    let asked = [one(5), before(4)];
+    assert_eq!(told_between(&host, general(), &asked), next_first);
+    let mut after = None;
+    let mut read = Vec::new();
+    loop {
+        let page = PageRequest {
+            after,
+            limit: Some(1),
+        };
+        let told = linking_page(&host, general(), &asked, page);
+        read.extend(told.items.into_iter().map(read_open));
+        after = told.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(read, next_first);
+}
+
+#[test]
+fn an_upgrade_notes_the_messages_linked_before_they_were_noted() {
+    let host = host_numbered_from(1104);
+    let answers = Box::new(attribution_answers);
+    let seat = attribution::PROGRAM.into();
+    host.borrow_mut().siblings.insert(seat, answers);
+    let id = open_linking(&host, MESSAGE);
+    let done = Op::SetStatus {
+        task: id,
+        status: Status::Done,
+    };
+    send(&host, TECH, done).unwrap();
+    let ctx = host.exec(env());
+    crate::said::forget(&ctx, id, MESSAGE).unwrap();
+    assert!(linking(&host).is_empty());
+    moves::walked(|| host.exec(env()), crate::upgrade::MOVES);
+    assert_eq!(linking(&host), [shown(id)]);
+}
+
+#[test]
+fn conversations_is_told_whom_to_ask_for_the_tasks_of_a_message() {
+    let host = hosted();
+    host.attempt(|| Task::init(&host.exec(env()), &[])).unwrap();
+    let told: Vec<_> = sent_to(&host, conversations::PROGRAM)
+        .iter()
+        .filter_map(|payload| match abi::decode(payload) {
+            Ok(conversations::Op::RegisterLinking { linking }) => Some(linking),
+            _ => None,
+        })
+        .collect();
+    let [tags] = told.as_slice() else {
+        panic!("one registration: {told:?}");
+    };
+    let asked = [
+        vec![tags.query],
+        abi::encode(&(
+            conversations::Address::of(general()),
+            vec![EVERY],
+            PageRequest::every(),
+        )),
+    ];
+    let query: Query = abi::decode(&asked.concat()).unwrap();
+    let answer = abi::encode(&ask(&host, query));
+    assert_eq!(answer[0], tags.reply);
+}
+
+#[test]
+fn an_upgrade_tells_conversations_all_it_may_ask_as_a_founding_does() {
+    let registered = |host: &MockHost| -> Vec<conversations::Op> {
+        let sent = sent_to(host, conversations::PROGRAM).into_iter();
+        let ops = sent.map(|payload| abi::decode(&payload).unwrap());
+        let registers = |op: &conversations::Op| {
+            matches!(
+                op,
+                conversations::Op::Register { .. }
+                    | conversations::Op::RegisterHearing { .. }
+                    | conversations::Op::RegisterLinking { .. }
+            )
+        };
+        ops.filter(registers).collect()
+    };
+    let host = hosted();
+    host.attempt(|| Task::init(&host.exec(env()), &[])).unwrap();
+    let founding = registered(&host);
+    assert_eq!(founding.len(), 3);
+    let old = ::program::blob_id(abi::HashKind::Sha256, "program", b"old").unwrap();
+    <Task as Program>::upgraded(&host.exec(env()), old).unwrap();
+    assert_eq!(registered(&host), founding);
 }
 
 fn registered_under(task: u32, under: hierarchy::Parent) -> hierarchy::Op {

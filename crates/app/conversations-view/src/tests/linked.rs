@@ -2,7 +2,6 @@
 //! reply field, read from the programs' own answers and harness's, on a wide pane and a phone.
 use super::*;
 use ::store::standings::{LinkStandings, On, Stage, Standing, Standings, Tone};
-use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations::{Block, Mark, Span};
 use harness::{Asking, BoundConversation, WaitFor};
@@ -51,7 +50,7 @@ impl program::Program for Tasks {
 /// The tasks the fake network holds and who works at each.
 #[derive(Clone, Default)]
 pub(super) struct Works {
-    standings: Rc<RefCell<Vec<(u64, Standing)>>>,
+    pub(super) standings: Rc<RefCell<Vec<(u64, Standing)>>>,
     offers: Rc<RefCell<Vec<u64>>>,
     offers_refused: Rc<std::cell::Cell<bool>>,
     there: Rc<RefCell<Vec<(u64, BoundConversation)>>>,
@@ -63,14 +62,14 @@ pub(super) fn task(n: u64) -> String {
     ducklink::mint(&session().chain_id, TASK, &[&n.to_string()]).expect("a task's link")
 }
 
-fn standing(stage: Stage, minutes_ago: u64) -> Standing {
+pub(super) fn standing(stage: Stage, minutes_ago: u64) -> Standing {
     Standing {
         stage,
         since: NOW - minutes_ago * MINUTE,
     }
 }
 
-fn done() -> Stage {
+pub(super) fn done() -> Stage {
     Stage::Over {
         word: "Done".into(),
         tone: Tone::Good,
@@ -248,7 +247,7 @@ fn a_thread_linking(tasks: &[u64], works: &Works) -> (TestAppContext, Entity<Con
 
 const FOOT: &str = "chat-thread-2-foot";
 
-fn foot_says(cx: &TestAppContext) -> Vec<String> {
+pub(super) fn foot_says(cx: &TestAppContext) -> Vec<String> {
     let mut said = Vec::new();
     let mut nodes = vec![cx.node(FOOT)];
     while let Some(node) = nodes.pop() {
@@ -566,7 +565,7 @@ fn stands_whole(cx: &TestAppContext, index: u64) -> Option<bool> {
     Some(whole)
 }
 
-fn tasks_wrote(cx: &mut TestAppContext) {
+pub(super) fn tasks_wrote(cx: &mut TestAppContext) {
     let change = Change {
         height: 9,
         keys: Vec::new(),

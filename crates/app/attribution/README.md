@@ -109,6 +109,9 @@ and its reply answers `Option<Open<Drawn>>`: the words, and beside them what the
 (`Said`), for a reader that draws it rather than prints it. That is who said it, the room it was said
 in, left out where it was said to the recipient alone, the text by itself, its picture as the blobs
 that hold it in order, and `answer`: an op of that program, whole but for its last field, a text.
+Where what was said is sealed to its readers, the network cannot say it: `text` then says why the notice
+came, and `sealed` carries the MLS message the network holds and the name of the form it holds, for a
+reader that opens it on the device (`crates/sdk/sealed-notice`).
 `Told` hands `Said` on as it came, with the program that gave it by the name it runs under now. A
 reader that takes an answer on the notice puts the borsh of what the person typed after those bytes
 and sends the op to that program as the person, so it needs to know no program's ops and can send a

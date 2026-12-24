@@ -259,6 +259,10 @@ impl Draft {
             remaining = &remaining[len..];
         }
         text.push_str(remaining);
+        self.says(text, tokens);
+    }
+
+    pub(crate) fn says(&mut self, text: String, tokens: Vec<wire::TextToken>) {
         self.field.reset_with_tokens(text, tokens);
         self.restyle();
         self.cleared.clear();

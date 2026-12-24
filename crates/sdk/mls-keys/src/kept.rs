@@ -29,6 +29,9 @@ pub trait Store {
     async fn remove(&self, name: &str) -> Result<(), Error>;
     async fn shares_turns(&self) -> bool;
     async fn turn(&self, name: &str) -> Result<Self::Turn, Error>;
+    async fn lend(&self, _group: Vec<u8>, _reader: Option<Vec<u8>>) -> Result<(), Error> {
+        Ok(())
+    }
     fn log(&self, line: &str);
 }
 
@@ -209,6 +212,10 @@ impl Kept {
     fn read<T>(&self, read: impl FnOnce(&Member) -> T) -> T {
         read(&self.member.borrow())
     }
+
+    fn group_of(&self, place: &str) -> Vec<u8> {
+        (self.group_id)(&self.chain, place)
+    }
 }
 
 pub async fn keep_sealed<S: Store>(
@@ -315,6 +322,7 @@ impl<S: Store> Keys for KeptAt<'_, S> {
     }
 
     async fn forget(&self, place: String) -> Result<(), Error> {
+        self.store.lend(self.kept.group_of(&place), None).await?;
         self.kept.change(|member| {
             member.forget(&place);
             Ok(())
@@ -484,5 +492,11 @@ impl<S: Store> Keys for KeptAt<'_, S> {
 
     async fn emulations(&self) -> Result<Vec<Vec<u8>>, Error> {
         Ok(self.kept.read(Member::emulations))
+    }
+
+    async fn lend(&self, place: String) -> Result<(), Error> {
+        let reader = self.kept.read(|member| member.reader(&place));
+        let group = self.kept.group_of(&place);
+        self.store.lend(group, Some(reader.map_err(refused)?)).await
     }
 }

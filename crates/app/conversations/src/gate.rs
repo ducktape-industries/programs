@@ -40,6 +40,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::AddEmoji { .. }
         | Op::RemoveEmoji { .. }
         | Op::Save { .. }
+        | Op::KeepDrafts { .. }
         | Op::Listen { .. }
         | Op::SetNotices { .. }
         | Op::Watch { .. }
@@ -69,6 +70,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::RegisterPartLabel { .. }
         | Op::RegisterPlaceOf { .. }
         | Op::RegisterLinkPlace { .. }
+        | Op::RegisterLinking { .. }
         | Op::Switch { .. }
         | Op::Retell { .. }
         | Op::Relay { .. }

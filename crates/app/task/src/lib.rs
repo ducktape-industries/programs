@@ -9,6 +9,7 @@ mod kept;
 mod panels;
 mod program;
 mod rules;
+mod said;
 mod stages;
 mod state;
 #[cfg(test)]

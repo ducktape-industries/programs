@@ -340,7 +340,8 @@ pub(crate) struct Tidy {
     pub(crate) quickchat: Running,
     pub(crate) refused: Option<(u64, String)>,
     pub(crate) agents: Vec<harness_contract::AskableAgent>,
-    reading_agents: Option<Task<()>>,
+    pub(crate) agents_refused: Option<String>,
+    pub(crate) reading_agents: Option<Task<()>>,
     asking: Option<Task<()>>,
     reading: Option<(Awaited, Task<()>)>,
     pub(crate) in_doubt: bool,
@@ -391,6 +392,54 @@ impl Sidebar {
     pub(crate) fn agent_name(&self, agent: u64) -> String {
         let name = self.accounts.faces().name(agent);
         name.map_or_else(|| format!("Agent {agent}"), str::to_owned)
+    }
+
+    pub(crate) fn tidies(&self) -> bool {
+        (self.rows.clears() | self.tidying().is_some()) & self.tidy.quickchat.runs()
+    }
+
+    pub(crate) fn tidy_word(&self) -> &'static str {
+        match self.tidying() {
+            Some(_) => "Tidying…",
+            None => "Tidy",
+        }
+    }
+
+    pub(crate) fn tidy_says(&self) -> Option<(String, bool)> {
+        let stands = self.tidy.quickchat.runs() | self.tidy.undoable;
+        if !stands {
+            return None;
+        }
+        let says = match (self.tidying(), self.tidied(), &self.tidy.refused) {
+            (Some(tidying), _, _) => {
+                let agent = self.agent_name(tidying.agent);
+                let words = match self.tidy.in_doubt {
+                    true => format!("{agent}: not yet known whether the ask went through"),
+                    false => format!("{agent} is tidying in quickchat"),
+                };
+                (words, false)
+            }
+            (None, Some(tidied), _) => {
+                let agent = self.agent_name(tidied.agent);
+                match tidied.end {
+                    End::Applied(undo) => {
+                        let removed = undo.removed;
+                        match self.tidy.undoable {
+                            true => (format!("Tidied by {agent} · {removed} removed"), true),
+                            false => return None,
+                        }
+                    }
+                    End::Unread(why) => (format!("{agent}'s tidy did not read: {why}"), false),
+                    End::Said(words) => (format!("{agent} did not tidy: {words}"), false),
+                }
+            }
+            (None, None, Some((agent, why))) => {
+                let agent = self.agent_name(*agent);
+                (format!("{agent} was not asked: {why}"), false)
+            }
+            (None, None, None) => return None,
+        };
+        Some(says)
     }
 
     pub(crate) fn press_tidy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -455,7 +504,7 @@ impl Sidebar {
         cx.notify();
     }
 
-    fn read_tidiers(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn read_tidiers(&mut self, cx: &mut Context<Self>) {
         let Some(account) = self.account else {
             return;
         };
@@ -477,9 +526,13 @@ impl Sidebar {
         };
         self.tidy.reading_agents = Some(cx.land(read, |view, read, cx| {
             view.tidy.reading_agents = None;
+            view.tidy.agents_refused = None;
             match read {
                 Ok(agents) => view.tidy.agents = agents,
-                Err(refusal) => cx.log_refused("the agents that may tidy Desk", &refusal),
+                Err(refusal) => {
+                    cx.log_refused("the agents that may tidy Desk", &refusal);
+                    view.tidy.agents_refused = Some(design::sentence(&refusal));
+                }
             }
             cx.notify();
         }));

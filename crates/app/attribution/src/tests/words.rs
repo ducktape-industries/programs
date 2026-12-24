@@ -1,6 +1,6 @@
 //! A notice reads finished: in the words the program that reported it gives it now.
 use super::*;
-use abi::open::Open;
+use abi::open::{Later, Open};
 
 const WORDER: &str = "worder";
 const RENAMED: &str = "worder-now";
@@ -94,6 +94,7 @@ fn made_of(text: String) -> Said {
         text,
         picture: None,
         answer: Some(vec![7]),
+        sealed: Later(None),
     }
 }
 

@@ -49,6 +49,14 @@ pub struct NoticePicture {
     pub chunks: Vec<BlobId>,
 }
 
+/// What was said, where its readers alone open it: the MLS message as the network holds it, and the
+/// name of the form it holds. A device opens it with a reader of its group it kept.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct NoticeSealed {
+    pub form: String,
+    pub message: Vec<u8>,
+}
+
 /// What a notice of something someone said is made of, for a reader that draws it: whose face, the
 /// text alone, the picture, and what a typed answer is sent as.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -58,6 +66,8 @@ pub struct NoticeSaid {
     pub text: String,
     pub picture: Option<NoticePicture>,
     pub answer: Option<Vec<u8>>,
+    /// There where `text` is not what was said, for it was said sealed.
+    pub sealed: Later<Option<NoticeSealed>>,
 }
 
 /// A notice's words and what it is made of, as the program that reported it gives both at once.

@@ -29,6 +29,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) linked: crate::linked::Linked,
     #[serde(skip)]
+    pub(crate) linkings: crate::linking::Linkings,
+    #[serde(skip)]
     pub(crate) offers: crate::offers::Offers,
     #[serde(skip)]
     pub(crate) chat: view::Running,
@@ -79,6 +81,8 @@ pub struct Conversation {
     pub(crate) writer: Option<u64>,
     #[serde(skip)]
     pub(crate) records: crate::kept_drafts::Records,
+    #[serde(skip)]
+    pub(crate) account_drafts: crate::account_drafts::AccountDrafts,
     #[serde(default)]
     pub(crate) delivery_number: u64,
     #[serde(skip)]

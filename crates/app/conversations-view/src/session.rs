@@ -91,6 +91,7 @@ impl Conversation {
         self.begin_reads(cx);
         let joined = !prev.connected && self.session.connected;
         if joined {
+            self.tell_refused_drafts_again();
             self.retry_refused(cx);
         }
     }
@@ -118,9 +119,11 @@ impl Conversation {
             return;
         }
         self.reads.visible = visible;
-        if !visible {
-            self.reads.reset();
+        match visible {
+            true => self.tell_refused_drafts_again(),
+            false => self.reads.reset(),
         }
+        self.settle_account_drafts(cx);
         cx.notify();
     }
 

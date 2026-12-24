@@ -359,11 +359,15 @@ fn a_thing_has_one_name_whichever_device_seals_it_and_a_name_of_its_own() {
 fn a_device_that_left_makes_out_no_name_made_since() {
     let (left, next) = (keys(0, false), keys(1, false));
     let (before, after) = (sealed(&left, 1, b"12"), sealed(&next, 2, b"30"));
-    let folder = left.folder();
-    let names = left.keys.values().map(|key| folder.row_id(key, b"a place"));
-    let names: Vec<_> = names.flatten().collect();
+    let names = left.row_names(b"a place").unwrap();
     assert_eq!(names, [before.id]);
     assert!(!names.contains(&after.id));
+    let whole = next.row_names(b"a place").unwrap();
+    assert_eq!(
+        whole,
+        [after.id, before.id],
+        "the name it has now comes first"
+    );
     assert_eq!(next.open_row(&before).unwrap(), b"12");
     assert_eq!(next.open_row(&after).unwrap(), b"30");
 }

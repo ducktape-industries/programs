@@ -2633,6 +2633,10 @@ methods! {
     HostHaptic, "host.haptic", Haptic, ();
     HostFelt, "host.felt", Haptic, bool;
     FileShrink, "file.shrink", ShrinkPicture, Vec<[u8; 4]>;
+    /// `slot.choices`: a subscription for the slot's view: what the person chose about the app itself and finds on each of their devices ([`Choices`]), each thing once and none they never chose, an item at subscribe and one per change. The view keeps them where their other devices read them. `unknown_request` before.
+    WatchSlotChoices, "slot.choices", (), Choices;
+    /// `slot.choices_taken`: what the person's devices keep of them. The host takes each choice made after its own ([`Choice::is_later_than`]) of a thing it knows and in words it reads, and leaves the rest. `unknown_request` before.
+    TakeChoices, "slot.choices_taken", Choices, ();
 }
 
 /// One thing of the asking view's program as `host.card` shows it: its link path, decoded, and how
@@ -2949,6 +2953,31 @@ pub struct SlotPane {
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct SlotDoorless {
     pub programs: Vec<String>,
+}
+/// One thing the person chose about the app itself: the app's own name for the thing, how many choices of it this one follows, and what they chose, in words the app alone reads. One made before the app counted them has the number 0.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Choice {
+    pub name: String,
+    pub number: u64,
+    pub value: String,
+}
+
+impl Choice {
+    /// Whether this choice takes the place of `other`, one of the same thing. Two devices that chose apart may have given one number: then what was chosen says which stands, the same one on every device.
+    pub fn is_later_than(&self, other: &Self) -> bool {
+        (self.number, &self.value) > (other.number, &other.value)
+    }
+}
+/// What the person chose about the app itself, each thing once.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Choices {
+    pub choices: Vec<Choice>,
 }
 /// The rail as the slot's view sees it.
 #[derive(
@@ -3797,8 +3826,8 @@ impl Capability {
                 "코드로 색을 입힐 글을 한 줄씩 앱에 건넵니다",
             ),
             Self::Slot => (
-                "fills the sidebar: sees which items your windows show and which notices you got, and opens them",
-                "사이드바를 채웁니다. 창에 무엇이 보이는지, 어떤 알림이 왔는지 보고 그것을 엽니다",
+                "fills the sidebar: sees which items your windows show and which notices you got, opens them, and carries the app's language and colours between your devices",
+                "사이드바를 채웁니다. 창에 무엇이 보이는지, 어떤 알림이 왔는지 보고 그것을 열며, 앱의 언어와 색을 내 기기 사이에 옮깁니다",
             ),
             Self::Text => (
                 "asks the app how big its text draws",

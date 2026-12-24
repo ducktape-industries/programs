@@ -1,6 +1,7 @@
 //! Quickchat: the reader's quickchats newest first beside the open one, whose header (its title,
 //! which its opener renames in place, and its agent) sits over its conversation drawn by
 //! conversations-view; the composer that opens a new one; and the notifier that tells the sidebar.
+mod agent;
 mod kept;
 mod lists;
 mod render;
@@ -8,6 +9,7 @@ mod render;
 mod tests;
 mod words;
 
+use files_sealed::settings::{Seat, Shared};
 use harness_contract::AskableAgent;
 use quickchat_ask::{Asked, Asking};
 use quickchat_contract::QuickchatRow;
@@ -15,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::Paged;
 use view::accounts::{Accounts, Principal};
-use view::methods::{HostRoute, HostShowing, HostTitle};
+use view::methods::{HostRoute, HostShowing, HostTitle, Session};
 use view::prelude::*;
 
 pub use lists::QuickchatLists;
@@ -46,8 +48,6 @@ pub(crate) enum Agents {
     Refused(String),
 }
 
-const AGENT: &str = "agent";
-
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Quickchats {
@@ -72,9 +72,13 @@ pub struct Quickchats {
     #[serde(skip)]
     choosing: bool,
     #[serde(skip)]
-    kept: Option<u64>,
+    shared: Shared,
     #[serde(skip)]
-    keeping: Option<Task<()>>,
+    seat: Option<Seat>,
+    #[serde(skip)]
+    kept_here: Option<u64>,
+    #[serde(skip)]
+    reading_kept: Option<Task<()>>,
     #[serde(skip)]
     reading_agents: Option<Task<()>>,
     #[serde(skip)]
@@ -95,6 +99,7 @@ impl View for Quickchats {
     const TAKES: &'static [&'static str] = &["ducktape-industries/quickchat/quickchat"];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
+        Capability::Chain,
         Capability::Program,
         Capability::Op,
         Capability::Link,
@@ -132,7 +137,7 @@ impl View for Quickchats {
         })
         .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
-            Ok(session) => view.seated(session.chain_id, session.account, cx),
+            Ok(session) => view.seated(&session, cx),
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
@@ -154,10 +159,16 @@ impl Quickchats {
         );
     }
 
-    fn seated(&mut self, chain: String, account: Option<u64>, cx: &mut Context<Self>) {
-        self.chain = Some(chain);
-        if self.account != account {
-            self.account = account;
+    fn seated(&mut self, session: &Session, cx: &mut Context<Self>) {
+        self.chain = Some(session.chain_id.clone());
+        let is_another = self.account != session.account;
+        let seat = Seat::of(session);
+        if is_another | (self.seat != seat) {
+            self.seat = seat.clone();
+            self.share_agent(seat, cx);
+        }
+        if is_another {
+            self.account = session.account;
             self.read_list(cx);
             self.read_agents(cx);
             self.look(cx);
@@ -185,21 +196,10 @@ impl Quickchats {
 
     fn read_agents(&mut self, cx: &mut Context<Self>) {
         self.agents = Agents::Unread;
-        self.kept = None;
-        self.keeping = None;
         self.reading_agents = None;
         let Some(account) = self.account else {
             return;
         };
-        let kept = cx.store().get::<u64>(AGENT);
-        self.keeping = Some(cx.land(kept, |view, kept, cx| {
-            view.keeping = None;
-            match kept {
-                Ok(kept) => view.kept = kept,
-                Err(refused) => cx.log_refused("the quickchat agent kept here", &refused),
-            }
-            cx.notify();
-        }));
         let host = cx.host();
         let read = async move {
             let mut agents = Vec::new();
@@ -263,13 +263,13 @@ impl Quickchats {
     }
 
     fn chosen(&self) -> Option<u64> {
-        if self.keeping.is_some() {
+        if !self.has_read_the_pick() {
             return None;
         }
         let agents = self.askable();
-        let askable = |kept: &u64| agents.iter().any(|listed| listed.agent == *kept);
-        let kept = self.kept.filter(askable);
-        kept.or_else(|| agents.first().map(|listed| listed.agent))
+        let askable = |picked: &u64| agents.iter().any(|listed| listed.agent == *picked);
+        let picked = self.picked().filter(askable);
+        picked.or_else(|| agents.first().map(|listed| listed.agent))
     }
 
     fn agent_named(&self, agent: u64) -> String {
@@ -287,9 +287,7 @@ impl Quickchats {
 
     fn choose(&mut self, agent: u64, cx: &mut Context<Self>) {
         self.choosing = false;
-        self.keeping = None;
-        self.kept = Some(agent);
-        cx.store().set(AGENT, &agent);
+        self.pick(agent, cx);
         cx.notify();
     }
 

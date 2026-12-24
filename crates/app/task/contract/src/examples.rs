@@ -274,6 +274,18 @@ pub(crate) fn participants_of() -> Query {
     }
 }
 
+pub(crate) fn linking() -> Query {
+    let room = conversations_contract::Resource::new("ducktape-industries/chat", "room", "general");
+    Query::Linking {
+        at: conversations_contract::Address::of(room),
+        between: vec![conversations_contract::Between {
+            from: 12,
+            before: None,
+        }],
+        page: first_page(),
+    }
+}
+
 pub(crate) fn set_link_kind() -> Op {
     Op::SetLinkKind {
         task: 1104,
@@ -340,9 +352,9 @@ pub(crate) fn open_under() -> Op {
         owner: Some(21),
         requester: Some(15),
         now: "reading task's Open and the workspace's File".into(),
-        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/chat/general/42".into()],
+        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/1796200001".into()],
         brief: "A task made in a work room sits under that room in Workspace.".into(),
-        parent: "@ducktape-industries/chat/channel-18df9127f1a3eef4-1792310773949584".into(),
+        parent: "@ducktape-industries/chat/general/42".into(),
     }
 }
 

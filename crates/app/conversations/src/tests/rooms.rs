@@ -1,8 +1,9 @@
 //! A resource program for the tests: rooms whose access, opener and posters a test sets, answering
 //! conversations' discussable and may_post hooks as a real program answers them, and keeping the
 //! posts it hears.
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSerialize};
-use store::Map;
+use store::{Map, PageRequest, PageRows};
 
 use ::program::{Error, ExecCtx, MockChain, Origin, Principal, Program, QueryCtx};
 
@@ -22,6 +23,7 @@ pub(super) struct Row {
 const ROWS: Map<String, Row> = Map::new("rooms/");
 const HEARD: Map<u64, Told> = Map::new("heard/");
 const HELD: Map<u64, Moved> = Map::new("held/");
+const LINKED: Map<u64, (crate::Address, crate::Linking)> = Map::new("linked/");
 
 pub(super) struct Rooms;
 
@@ -56,6 +58,7 @@ pub(super) enum RoomsOp {
     Handed {
         through: Vec<u8>,
     } = 7,
+    Link(crate::Address, crate::Linking) = 8,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Debug)]
@@ -106,6 +109,11 @@ pub(super) enum RoomsQuery {
     LinkPlace {
         tail: Vec<String>,
     } = 11,
+    Linking {
+        at: crate::Address,
+        between: Vec<crate::Between>,
+        page: PageRequest,
+    } = 12,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Debug)]
@@ -122,6 +130,7 @@ pub(super) enum RoomsReply {
     Hearing(Option<crate::Hearing>) = 7,
     Place(Option<crate::Address>) = 8,
     Members(Vec<u64>) = 9,
+    Linking(PageRows<Open<crate::Linking>>) = 10,
 }
 
 pub(super) fn hooks() -> Hooks {
@@ -169,6 +178,13 @@ pub(super) fn link_place_tags() -> Tags {
     }
 }
 
+pub(super) fn linking_tags() -> Tags {
+    Tags {
+        query: 12,
+        reply: 10,
+    }
+}
+
 fn change(ctx: &ExecCtx, id: &str, edit: impl FnOnce(&mut Row)) -> Result<(), Error> {
     let id = id.to_owned();
     let mut row = ROWS
@@ -192,6 +208,10 @@ impl Program for Rooms {
             RoomsOp::Told(posted) => {
                 let next = HEARD.all(ctx)?.len() as u64;
                 HEARD.put(ctx, &next, &posted);
+            }
+            RoomsOp::Link(at, linking) => {
+                let next = LINKED.all(ctx)?.len() as u64;
+                LINKED.put(ctx, &next, &(at, linking));
             }
             RoomsOp::Seat { id, who, member } => change(ctx, &id, |row| {
                 row.posters.retain(|poster| *poster != who);
@@ -343,6 +363,14 @@ impl Program for Rooms {
                         .is_some_and(|row| row.opener == who || row.posters.contains(&who))
                 };
                 RoomsReply::Members(accounts.into_iter().filter(counted).collect())
+            }
+            RoomsQuery::Linking { at, between, page } => {
+                let every: Vec<_> = (LINKED.all(ctx)?.into_iter())
+                    .filter(|(_, (said_in, _))| *said_in == at)
+                    .map(|(_, (_, linking))| Open::from(linking))
+                    .collect();
+                let listing = page.listing(ctx, PageRequest::scope_of(&(at, between)))?;
+                RoomsReply::Linking(listing.slice(&every)?.into())
             }
             RoomsQuery::Heard => RoomsReply::Heard(
                 HEARD

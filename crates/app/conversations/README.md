@@ -287,6 +287,19 @@ a quote or in a fold's summary is left out. `IndexThreadLinks { limit }`, from
 anyone, notes the messages kept before that, a page a block, booking its own next page, and does nothing once
 done; an upgrade walks it by itself (`src/upgrade.rs`). A sealed message's links are never seen here, so none is noted.
 
+## What links a message
+
+A thing may link a message with nobody writing the thing's link in the conversation, as a task links the
+message it was asked for in. `Query::Linking { at, between, page }` answers those links for a conversation's
+messages (`src/linking.rs`): each message's seq, its root (the message its thread opened on, or itself) and the
+duck:// link of the thing. `at` is the conversation without a thread, and `between` the stretches of its timeline
+asked about, so a reader asks for the messages it holds; a stretch covers the threads that opened in it too.
+conversations keeps none of these links: each is a fact of the program whose thing it is, which registers with
+`RegisterLinking { linking }`, sent as itself, the tags of its query asked with the same three fields and
+answering the same `PageRows`. A program answers for its own things alone, a link of any other program or network in
+its answer is dropped, and one that does not answer is left out, so none hides another's. The answers are read
+in the frame of the reader's own question, so a view that lets it stand is asked again when a program's links move.
+
 ## Who spoke last, and what started since
 
 `Query::Speakers { at, page }` answers, for a thread or for a place or part with no thread named, the
@@ -509,6 +522,17 @@ and one in a direct room its reader is no peer of is left out. `Query::SavedIn {
 resource, page }` answers the seqs of the resource's messages the account saved, in seq order, for the
 marks the room shows; a direct room answers only its peers. Chat's Inbox reads `Saved` for its Saved tab.
 
+What an account has begun to write and not sent follows it to every device of its own.
+`Op::KeepDrafts { drafts }` keeps a row a place for the sender's account (`src/drafts.rs`): `place`, a
+name only that account's devices make out, and `sealed`, bytes only they open, so nobody else learns
+where or what one is writing, only that a row moved; `sealed: None` takes the row away. Each write says
+which row it replaces (`over`, the number the row was kept as, none where none stands), and where another
+stands by then the whole op is refused as `stale`: a device takes in what another kept before it writes
+over it. The numbers of an account go on rising, so a row taken away and kept again is never taken for the
+one before. `Query::KeptDrafts { account, places }` answers that account alone, a row or none for each
+place asked. How the view names and seals a row, and joins the words of two devices, is
+conversations-view's (its README).
+
 A reader holding these lists reads again only what a block wrote, named by `view`'s helpers from
 the block's keys: `listening_written(keys, account, stored)`, the resources whose listening by the
 account was chosen or dropped, each read again by `Chosen`; `posted_in_written(keys, account,
@@ -654,6 +678,9 @@ the post a typed answer goes out as, whole but for its text: beside the message 
 thread anywhere else threads are taken. That post's id is `answer-<the notice's number>`, so an answer sent twice is
 one message, and there is none once it stands, in a sealed conversation, or where the recipient may not post. The
 room is left out where it was said to the recipient alone, whose name for the place is whoever wrote.
+A sealed conversation's notice has no line of the message, which no one here can read: it says why it came, and
+carries the message as this program holds it (`MLS_BODIES`) under the name of its form (`SealedPost::FORM`), which
+the recipient's device opens (`docs/sealed-rooms.md`, Notices).
 
 conversations tells the role each reaction as an object of its own, kind `reaction`
 (`attributed::REACTION`), one for each message, emoji and reacting account (`reaction_id`, whose

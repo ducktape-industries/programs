@@ -14,7 +14,9 @@ pub use crate::seats::{DOORS, INDEXING, SEATS};
 
 use store::{Item, Map, Owned, Renamed, Set};
 
-use crate::{AccountNumber, Block, Emoji, MsgRow, Notices, Principal, Reaction, plain_text, tags};
+use crate::{
+    AccountNumber, Block, Emoji, KeptDraft, MsgRow, Notices, Principal, Reaction, plain_text, tags,
+};
 
 pub const WRITTEN: Map<String, u8> = Map::new("written/");
 pub const ACCESS: Map<RootKey, crate::Access> = Map::new("access/");
@@ -73,6 +75,8 @@ pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
 pub const ATTACHED: Map<(String, [u8; 32], RootKey, Seq), BlobId> = Map::new("attached/");
 pub const SAVED: Set<(AccountNumber, u64, RootKey, Seq)> = Set::new("saved/");
 pub const SAVED_AT: Map<(AccountNumber, RootKey, Seq), u64> = Map::new("saved-at/");
+pub const DRAFTS: Map<(AccountNumber, [u8; 32]), KeptDraft> = Map::new("draft/");
+pub const DRAFT_LAST: Map<AccountNumber, u64> = Map::new("draft-last/");
 pub const PART_HEADS: Map<(RootKey, String), (u64, Seq)> = Map::new("part-head/");
 pub const SEQ_PLACES: Map<(RootKey, Seq), String> = Map::new("seq-place/");
 pub const REPORTS: Map<u64, crate::ReportRow> = Map::new("report/");
@@ -91,6 +95,7 @@ const OWN: &[Table] = &[
     PART_LABELS.table(),
     PLACES_OF.table(),
     LINK_PLACES.table(),
+    crate::linking::LINKING.table(),
     WRITTEN.table(),
     HANDING.table(),
     crate::thread_links::THREAD_LINKS.table(),
@@ -136,6 +141,8 @@ const OWN: &[Table] = &[
     EMOJIS.table(),
     ATTACHED.table(),
     SAVED_AT.table(),
+    DRAFTS.table(),
+    DRAFT_LAST.table(),
     PART_HEADS.table(),
     SEQ_PLACES.table(),
     SWITCHES.table(),

@@ -157,6 +157,100 @@ fn desks_unread_tab_leaves_only_what_is_unread() {
 }
 
 #[test]
+fn clear_on_a_phone_leaves_the_starred_and_is_offered_only_over_the_whole_desk() {
+    let mut phone = phone();
+    on_desk(&mut phone, &["notes", "general"]);
+    let Workspace { mut cx, view, .. } = phone;
+    finger(&mut cx, &row("notes"), true);
+    tap(&mut cx, "sidebar-menu/star");
+    tap(&mut cx, "desk-tabs-1");
+    assert!(cx.find("desk-clear").is_none(), "{:?}", cx.texts());
+    tap(&mut cx, "desk-tabs-0");
+    tap(&mut cx, "desk-clear");
+    assert_eq!(by_hand::desk_reads(&view), ["notes"]);
+    assert!(
+        cx.find("desk-clear").is_none(),
+        "nothing is left to clear: {:?}",
+        cx.texts()
+    );
+}
+
+fn tidying_phone(quickchat: &Quickchat) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    tidy_host(&cx, quickchat);
+    let openings = seated(&mut cx);
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    openings.send(opened(0, "programs", "a", "Roster"));
+    openings.send(opened(0, "programs", "b", "Plans"));
+    cx.run_until_parked();
+    cx
+}
+
+#[test]
+fn tidy_on_a_phone_is_stopped_by_a_second_tap_and_its_undo_stands_over_the_list() {
+    let quickchat = Quickchat::default();
+    (quickchat.borrow_mut()).push(posted(1, READER, "Tidy my Desk.", Vec::new()));
+    let mut cx = tidying_phone(&quickchat);
+    let talk = cx.host().stand::<conversations::Conversations>();
+    let chief = format!("sidebar-menu/tidier-{TIDIER}");
+    tap(&mut cx, "desk-tidy");
+    tap(&mut cx, &chief);
+    assert!(cx.has_text("Tidying…"), "{:?}", cx.texts());
+    let says = "chief is tidying in quickchat";
+    assert!(cx.has_text(says), "{:?}", cx.texts());
+    tap(&mut cx, "desk-tidy");
+    assert!(!cx.has_text(says), "{:?}", cx.texts());
+
+    tap(&mut cx, "desk-tidy");
+    assert!(cx.find(&chief).is_none(), "who tidies is kept");
+    assert!(cx.has_text(says), "{:?}", cx.texts());
+    let answer = conversations::Block::Code {
+        lang: Some("desk-tidy".into()),
+        text: r#"{"remove": [1, 2]}"#.into(),
+    };
+    (quickchat.borrow_mut()).push(posted(2, TIDIER, "Both are finished.", vec![answer]));
+    talk.moved();
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("Tidied by chief · 2 removed"),
+        "an emptied Desk can still be put back: {:?}",
+        cx.texts()
+    );
+    tap(&mut cx, "desk-tidy-undo");
+    assert!(super::on_desk(&cx, "a") & super::on_desk(&cx, "b"));
+    assert!(cx.find("desk-tidy-status").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_sheet_of_who_tidies_says_why_it_names_no_one() {
+    let mut cx = tidying_phone(&Quickchat::default());
+    cx.host().handle::<Asked<harness::Harness>>(|_| {
+        let unknown = error::code::UNKNOWN_PROGRAM;
+        Err(view::host::Error::new(
+            unknown,
+            "ducktape-industries/harness",
+        ))
+    });
+    tap(&mut cx, "desk-tidier");
+    assert!(
+        cx.find("desk-tidiers-refused").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    cx.host().handle::<Asked<harness::Harness>>(|_| {
+        Ok(harness::Reply::Askable(harness::PageResponse {
+            height: 1,
+            items: Vec::new(),
+            next: None,
+        }))
+    });
+    tap(&mut cx, "desk-tidiers-retry");
+    let none = "There is no agent you can ask";
+    assert!(cx.has_text(none), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_desk_group_is_a_folder_a_tap_folds_and_what_was_opened_after_it_stands_at_the_edge() {
     const HEAD: &str = "desk-group-Release";
     let mut phone = phone();

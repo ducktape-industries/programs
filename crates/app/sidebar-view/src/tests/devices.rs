@@ -1,15 +1,21 @@
 //! Desk on a person's two devices, over the rig's real files, ownership and identity: what a second
-//! device shows once it joins, and that a row taken off on one stays off the other.
+//! device shows once it joins, that a row taken off on one stays off the other, and that what the
+//! person chose about the app on one is every device's.
 use std::cell::{Cell, RefCell};
 
 use attribution::{Attribution, Kind, Notice, PageResponse, Strength};
 use rig::Network;
-use view::methods::{HostRandom, HostSession, WatchSlotUnread, WatchSlotWindows};
+use view::methods::{
+    Choice, Choices, HostRandom, HostSession, TakeChoices, WatchSlotChoices, WatchSlotUnread,
+    WatchSlotWindows,
+};
 use view::prelude::Entity;
+use view::testing::StreamSender;
 
 use super::*;
 
 type Notices = Rc<RefCell<Vec<Notice>>>;
+type TheApp = Rc<RefCell<Vec<Choice>>>;
 
 struct Device {
     net: Network,
@@ -17,10 +23,34 @@ struct Device {
     cx: TestAppContext,
     sidebar: Entity<Sidebar>,
     openings: Openings,
+    app: TheApp,
+    says: StreamSender<WatchSlotChoices>,
+    said: Vec<Choice>,
+}
+
+fn takes(app: &TheApp, taken: Choices) {
+    let mut chosen = app.borrow_mut();
+    for choice in taken.choices {
+        match chosen.iter_mut().find(|own| own.name == choice.name) {
+            Some(own) if choice.is_later_than(own) => *own = choice,
+            Some(_) => {}
+            None => chosen.push(choice),
+        }
+    }
 }
 
 impl Device {
     fn opens(
+        net: &Network,
+        signer: Vec<u8>,
+        notices: Option<&Notices>,
+        store: &TestAppContext,
+    ) -> Self {
+        Self::opens_in(&TheApp::default(), net, signer, notices, store)
+    }
+
+    fn opens_in(
+        app: &TheApp,
         net: &Network,
         signer: Vec<u8>,
         notices: Option<&Notices>,
@@ -46,17 +76,27 @@ impl Device {
         let slot_windows = cx.host().stream::<WatchSlotWindows>();
         let centre = cx.host().stream::<WatchSlotUnread>();
         let openings = openings(&cx);
+        let says = cx.host().stream::<WatchSlotChoices>();
+        let taking = app.clone();
+        cx.host().handle::<TakeChoices>(move |taken| {
+            takes(&taking, taken);
+            Ok(())
+        });
         let sidebar = cx.open::<Sidebar>();
         cx.run_until_parked();
         session.send(net.session());
         slot_windows.send(filer_here());
         centre.send(unread(&[]));
+        says.send(Choices::default());
         let mut device = Self {
             net: net.clone(),
             signer,
             cx,
             sidebar,
             openings,
+            app: app.clone(),
+            says,
+            said: Vec::new(),
         };
         device.turn();
         device
@@ -65,6 +105,30 @@ impl Device {
     fn turn(&mut self) {
         self.net.sign_with(&self.signer);
         self.cx.run_until_parked();
+        while *self.app.borrow() != self.said {
+            self.said.clone_from(&self.app.borrow());
+            let choices = self.said.clone();
+            self.says.send(Choices { choices });
+            self.cx.run_until_parked();
+        }
+    }
+
+    fn chooses(&self, name: &str, number: u64, value: &str) {
+        let choice = Choice {
+            name: name.into(),
+            number,
+            value: value.into(),
+        };
+        self.app.borrow_mut().retain(|own| own.name != name);
+        self.app.borrow_mut().push(choice);
+    }
+
+    fn chosen(&self) -> Vec<String> {
+        let chosen = self.app.borrow();
+        let lines = (chosen.iter()).map(|own| format!("{} {} {}", own.name, own.number, own.value));
+        let mut lines: Vec<String> = lines.collect();
+        lines.sort();
+        lines
     }
 
     fn opened(&mut self, room: &str) {
@@ -340,4 +404,66 @@ fn a_device_an_earlier_build_served_takes_in_the_notices_that_came_before_anothe
     settle(&net, &mut [&mut desktop, &mut phone]);
     assert_eq!(desktop.desk(), ["plan", "walk", "p2"]);
     assert_eq!(phone.desk(), ["plan", "walk", "p2"]);
+}
+
+#[test]
+fn a_language_chosen_on_one_device_is_the_others_too_and_the_later_choice_stands() {
+    let net = network();
+    let key = net.key_of(net.me());
+    let mut desktop = Device::opens(&net, key, None, &TestAppContext::new());
+    desktop.chooses("language", 0, "ko");
+    settle(&net, &mut [&mut desktop]);
+    let key = net.another_key(net.me());
+    let mut phone = Device::opens(&net, key, None, &TestAppContext::new());
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    for device in [&desktop, &phone] {
+        assert_eq!(device.chosen(), ["language 0 ko"]);
+    }
+
+    phone.chooses("language", 1, "en");
+    phone.chooses("look", 1, "paper");
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    for device in [&desktop, &phone] {
+        assert_eq!(device.chosen(), ["language 1 en", "look 1 paper"]);
+    }
+}
+
+#[test]
+fn what_two_devices_chose_apart_comes_to_one_choice_on_both() {
+    let net = network();
+    let key = net.key_of(net.me());
+    let mut desktop = Device::opens(&net, key, None, &TestAppContext::new());
+    let key = net.another_key(net.me());
+    let mut phone = Device::opens(&net, key, None, &TestAppContext::new());
+    settle(&net, &mut [&mut desktop, &mut phone]);
+    phone.chooses("language", 1, "en");
+    desktop.chooses("language", 1, "ko");
+    settle(&net, &mut [&mut phone, &mut desktop]);
+    for device in [&desktop, &phone] {
+        assert_eq!(device.chosen(), ["language 1 ko"]);
+    }
+}
+
+#[test]
+fn a_choice_goes_on_through_the_app_to_the_devices_of_another_network() {
+    let (home, work) = (network(), network());
+    let app = TheApp::default();
+    let on = |net: &Network| {
+        let key = net.key_of(net.me());
+        Device::opens_in(&app, net, key, None, &TestAppContext::new())
+    };
+    let (mut desktop_at_home, mut desktop_at_work) = (on(&home), on(&work));
+    settle(&home, &mut [&mut desktop_at_home]);
+    settle(&work, &mut [&mut desktop_at_work]);
+    let key = home.another_key(home.me());
+    let mut phone = Device::opens(&home, key, None, &TestAppContext::new());
+    let key = work.another_key(work.me());
+    let mut laptop = Device::opens(&work, key, None, &TestAppContext::new());
+    settle(&home, &mut [&mut desktop_at_home, &mut phone]);
+    settle(&work, &mut [&mut desktop_at_work, &mut laptop]);
+
+    phone.chooses("look", 1, "paper");
+    settle(&home, &mut [&mut phone, &mut desktop_at_home]);
+    settle(&work, &mut [&mut desktop_at_work, &mut laptop]);
+    assert_eq!(laptop.chosen(), ["look 1 paper"]);
 }

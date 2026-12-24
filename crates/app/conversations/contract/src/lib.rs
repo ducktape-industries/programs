@@ -7,6 +7,7 @@ pub mod attributed;
 pub mod citations;
 #[cfg(feature = "document")]
 pub mod document;
+mod drafts;
 mod examples;
 pub mod foreign;
 pub mod frame;
@@ -14,6 +15,7 @@ pub mod hearing;
 mod index;
 mod legacy;
 pub mod link;
+mod linking;
 mod live;
 pub mod message;
 mod moved;
@@ -28,6 +30,7 @@ mod reports;
 pub mod reread;
 mod restarts;
 mod saved;
+mod sealed_post;
 mod speakers;
 mod state;
 pub mod text;
@@ -45,11 +48,13 @@ pub use address::{Address, Part, Resource};
 pub use attached::PUT_FOR;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crosspond_contract::LinkId;
+pub use drafts::{DraftWrite, KeptDraft};
 pub use foreign::{foreign_handle, foreign_of, is_foreign};
 pub use hearing::{Hearer, Hearing, Hears, Level};
 pub use identity_contract::{Category, FOREIGN, Kind, Profile, Standing};
 pub use index::{Place, SearchAt};
 pub use legacy::AccountKey;
+pub use linking::{Between, Linking};
 pub use live::typing_room;
 pub use message::{
     Block, Citation, CitationSource, EveryBlock, ListMarker, Mark, Notice, RoomMention, Span,
@@ -71,6 +76,7 @@ pub use reports::{ReportRow, Settled};
 pub use reread::{RowHeld, RowNow, Rows};
 pub use restarts::Restart;
 pub use saved::SavedMessage;
+pub use sealed_post::SealedPost;
 use serde::{Deserialize, Serialize};
 pub use speakers::{Speaker, Speakers};
 pub use state::{Authored, MESSAGE_IDS, RootKey, Seq, newest_first};
@@ -338,6 +344,10 @@ pub enum Op {
     } = 60,
     #[tool_op(description = "Mark a report dealt with, which takes its notice off every operator. Whoever operates the network (identity's Operates).", example = examples::settle_report)]
     SettleReport { number: u64 } = 61,
+    #[tool_op(description = "For your own account: what you have begun to write somewhere and not sent yet, so that every device of yours goes on with the same words. Each draft is a place under a name, and bytes, that only your own devices make out (sealed null takes the kept one away), and over, the number KeptDrafts answers for the one it replaces, null where none is kept. Where another stands by then the whole op is refused as stale, so what another device kept since is taken in first and nothing is written over unseen.", example = examples::keep_drafts)]
+    KeepDrafts { drafts: Vec<DraftWrite> } = 62,
+    #[tool_op(description = "From a program, as itself: name the tags of the query that says which links the program keeps to the messages of a conversation and of the reply it answers, asked as Linking is (at, between, and a page) and answering what Linking answers (PageRows of Linking, each in an Open). The program names every link it keeps to a message LinkedAt finds in that conversation, with root the thread LinkedAt finds it in, or the message itself where it is in none; a link to a place and no message of it is not one. Linking brokers it.", example = examples::register_linking)]
+    RegisterLinking { linking: Tags } = 63,
 }
 
 #[derive(
@@ -845,6 +855,19 @@ pub enum Query {
         before: Option<u64>,
         page: PageRequest,
     } = 101,
+    #[ask(Reply::KeptDrafts(Vec<Option<KeptDraft>>))]
+    #[tool_query(description = "What an account's devices keep of what it has begun to write (KeepDrafts), one answer for each place asked, in order: the number it was kept as and its sealed bytes, null where none is kept. For that account alone.", example = examples::kept_drafts)]
+    KeptDrafts {
+        account: AccountNumber,
+        places: Vec<[u8; 32]>,
+    } = 102,
+    #[ask(Reply::Linking(PageRows<Open<Linking>>))]
+    #[tool_query(description = "What links the messages of a conversation, though no message there writes its link: for each link a program keeps to one of them (a task to the message it was asked for in), the message's seq, its root (the message its thread opened on, itself where it opened one or is in none) and the duck:// link of the thing that links it. at names a conversation you may read, a resource or a part of one, and no thread of it. between names stretches of its timeline, each from a seq on and up to, not including, before (null: to the newest), and answers for the messages there with everything said in their threads. Each program that registered RegisterLinking answers for its own things, in the programs' order, and one that does not answer is left out. A page may hold few or none and still have next.", example = examples::linking)]
+    Linking {
+        at: Address,
+        between: Vec<Between>,
+        page: PageRequest,
+    } = 103,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -944,6 +967,8 @@ pub enum Reply {
     SomeReactors(Vec<SomeReactors>) = 85,
     ReactorsOf(PageRows<Principal>) = 86,
     Writers(PageRows<Writer>) = 87,
+    KeptDrafts(Vec<Option<KeptDraft>>) = 88,
+    Linking(PageRows<Open<Linking>>) = 89,
 }
 
 #[derive(
@@ -1392,6 +1417,8 @@ fn op_variants_only_append() {
             "CarryOn",
             "Report",
             "SettleReport",
+            "KeepDrafts",
+            "RegisterLinking",
         ]
     );
 }

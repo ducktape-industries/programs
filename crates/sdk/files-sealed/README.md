@@ -74,7 +74,11 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   under, and its reader joins those rows into one; every row still opens through the key chain. A
   row under a key that replaced the holder's opens as `Unopened::Newer`: read the folder again. Where
   the folder still stands as the holder has it, the row is of one that was closed and started again,
-  which nobody opens: pass over it.
+  which nobody opens: pass over it. A reader that asks for a thing by its name asks for each name
+  the keys it holds give it (`Keys::row_names`, the newest key's first), and one that writes it
+  takes the rows under the older ones away. A view that follows its settings has these keys at hand
+  (`Shared::row_keys`): none while it holds none, and none from the moment the folder moves until it
+  has read it again, so a row another device kept under a newer key is never taken for one taken away.
   After a departure (`is_shared_with_the_gone`) seal nothing until a view has replaced the key.
 - **Starting again.** Where no device that still acts for the account was given the current key
   (files' `FolderHolders`), a settings folder is closed and founded again by this pass, and the values

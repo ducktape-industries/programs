@@ -319,6 +319,9 @@ fn content(
         .child(body(chat, message, pane, cx, theme, ladder))
         .children(proposal_controls(chat, message, pane, cx, theme, ladder))
         .children(crate::ui::link_card::cards(chat, message, theme, ladder))
+        .children(crate::ui::embedded::linking(
+            chat, message, pane, cx, theme, ladder,
+        ))
         .children(marks(chat, message, pane, cx, theme, ladder))
         .children(reacted.then(|| reactions(chat, message, pane, cx, theme, ladder)))
         .children(threaded.then(|| {

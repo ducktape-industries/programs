@@ -240,6 +240,11 @@ fn a_dm_seals_on_a_device_and_its_first_commit_adds_the_other_persons_published_
         told, "",
         "its notice says who wrote and why, never a line that reads as the message"
     );
+    let carried = crate::worded::sealed(&chat.reads(), &shown)
+        .unwrap()
+        .unwrap();
+    assert_eq!(carried.form, crate::SealedPost::FORM);
+    assert_eq!(carried.message, posts[0].message, "and what opens to it");
 
     let stale = {
         let mut late = handset(&registry, 2, phone(2));

@@ -590,6 +590,10 @@ impl Rows {
         (self.open.get(&self.key(program, item))).is_some_and(|row| row.favourite)
     }
 
+    pub(crate) fn clears(&self) -> bool {
+        self.open.values().any(|row| !row.favourite)
+    }
+
     pub(crate) fn cleared(&self) -> Writes {
         Writes {
             dropped: (self.open.iter())

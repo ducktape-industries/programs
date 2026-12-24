@@ -67,13 +67,23 @@ fn deliver() -> Vec<u8> {
     vec![abi::encode(&Op::Announced(activity))[0]]
 }
 
-fn place_of(ctx: &QueryCtx, link: &str) -> Result<Option<Address>, Error> {
+pub(crate) fn named_at(
+    ctx: &QueryCtx,
+    link: &str,
+) -> Result<Option<(Address, Option<u64>)>, Error> {
+    let Ok(parsed) = ducklink::Link::parse(link) else {
+        return Ok(None);
+    };
+    let names_a_task = ctx.same_program(&parsed.program, crate::PROGRAM)?;
+    if names_a_task {
+        return Ok(None);
+    }
     let program = conversations_contract::PROGRAM;
     let asked = conversations_contract::Query::LinkedAt {
         link: link.to_owned(),
     };
     match ctx.query::<_, conversations_contract::Reply>(program, &asked)? {
-        conversations_contract::Reply::LinkedAt(named) => Ok(named.map(|(place, _)| place)),
+        conversations_contract::Reply::LinkedAt(named) => Ok(named),
         other => Err(unexpected_reply(program, "LinkedAt", &other)),
     }
 }
@@ -114,11 +124,7 @@ fn heard_as(ctx: &QueryCtx, link: &str) -> Result<Heard, Error> {
         return Ok(unheard);
     }
     let tail: Vec<&str> = parsed.tail.iter().map(String::as_str).collect();
-    let another_task = ctx.same_program(&parsed.program, crate::PROGRAM)?;
-    let place = match another_task {
-        true => None,
-        false => place_of(ctx, link)?,
-    };
+    let place = named_at(ctx, link)?.map(|(place, _)| place);
     let spoken = place.as_ref().and_then(spoken_at);
     let mut paths = Vec::new();
     for named in ducklink::path(&parsed.program, &tail)
@@ -351,7 +357,7 @@ fn heard_on(
     crate::waits::wake(ctx, &task, activity, &address, woken, at)
 }
 
-fn own_address(ctx: &QueryCtx, task: TaskId) -> Option<String> {
+pub(crate) fn own_address(ctx: &QueryCtx, task: TaskId) -> Option<String> {
     let number = task.to_string();
     ducklink::path(&ctx.env().program, &[number.as_str()])
 }
@@ -453,8 +459,7 @@ fn hear_a_page_of_links(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
 }
 
 pub(crate) fn register_again(ctx: &ExecCtx) {
-    crate::discussed::register_hooks(ctx);
-    crate::discussed::register_hearing(ctx);
+    crate::discussed::register_answers(ctx);
     subscribe(ctx);
     crate::kept::keep(ctx);
 }

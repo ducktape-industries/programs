@@ -122,21 +122,38 @@ macro_rules! changes {
     };
 }
 
+pub const UNKNOWN: &str = "unknown_request";
+
 fn unknown() -> Error {
-    Error::new("unknown_request", "a call this keeper does not know")
+    Error::new(UNKNOWN, "a call this keeper does not know")
 }
 
 macro_rules! calls {
     (
         $($variant:ident => $kind:ident fn $name:ident($($arg:ident: $ty:ty),*) -> $answer:ty;)*
         [retired: $($retired:ident),*]
+        $($late:ident => $late_kind:ident fn $late_name:ident($($late_arg:ident: $late_ty:ty),*) -> $late_answer:ty;)*
     ) => {
         #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
         pub enum Call {
             $($variant { $($arg: $ty),* },)*
             $($retired,)*
+            $($late { $($late_arg: $late_ty),* },)*
         }
 
+        served! {
+            $($variant => $kind fn $name($($arg: $ty),*) -> $answer;)*
+            $($late => $late_kind fn $late_name($($late_arg: $late_ty),*) -> $late_answer;)*
+            [retired: $($retired),*]
+        }
+    };
+}
+
+macro_rules! served {
+    (
+        $($variant:ident => $kind:ident fn $name:ident($($arg:ident: $ty:ty),*) -> $answer:ty;)*
+        [retired: $($retired:ident),*]
+    ) => {
         impl Call {
             pub fn changes(&self) -> bool {
                 match self {
@@ -237,4 +254,5 @@ calls! {
     Share => read fn share(emulation: Vec<u8>) -> Vec<u8>;
     Emulations => read fn emulations() -> Vec<Vec<u8>>;
     [retired: Enter, Door]
+    Lend => read fn lend(place: String) -> ();
 }

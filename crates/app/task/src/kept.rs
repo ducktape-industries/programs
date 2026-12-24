@@ -47,6 +47,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Waits { .. }
         | Query::AwaitedBy { .. }
         | Query::ParticipantsOf { .. }
+        | Query::Linking { .. }
         | Query::Counts => return Ok(()),
         Query::LinkPreviews(_)
         | Query::LinkStandings(_)

@@ -197,6 +197,44 @@ impl Listing {
         }
     }
 
+    /// One page over several listings read one after another, each at a key that grows: `read`
+    /// answers a page of the one it is handed, and the cursor resumes inside that one.
+    pub fn each<K, S, P>(
+        &self,
+        parts: impl IntoIterator<Item = (K, S)>,
+        mut read: impl FnMut(&K, S, &PageRequest) -> Result<P, Error>,
+    ) -> Result<PageResponse<P::Row>, Error>
+    where
+        K: BorshSerialize + BorshDeserialize + PartialOrd,
+        P: Page,
+    {
+        let resumed: Option<(K, Option<Vec<u8>>)> = match &self.after {
+            Some(after) => {
+                Some(abi::decode(after).map_err(|_| invalid("a page cursor does not decode"))?)
+            }
+            None => None,
+        };
+        let mut items = Vec::new();
+        for (at, part) in parts {
+            let after = match &resumed {
+                Some((from, _)) if at < *from => continue,
+                Some((from, after)) if at == *from => after.clone(),
+                _ => None,
+            };
+            let left = self.limit.saturating_sub(items.len() as u64);
+            if left == 0 {
+                return Ok(self.page(items, Some(abi::encode(&(at, None::<Vec<u8>>)))));
+            }
+            let page = read(&at, part, &PageRequest::resume(after, left))?;
+            let (rows, next) = page.into_parts();
+            items.extend(rows);
+            if next.is_some() {
+                return Ok(self.page(items, Some(abi::encode(&(at, next)))));
+            }
+        }
+        Ok(self.page(items, None))
+    }
+
     /// A page of an in-memory list: the cursor's position is the big-endian
     /// offset of the next item.
     pub fn slice<T: Clone>(&self, values: &[T]) -> Result<PageResponse<T>, Error> {
@@ -472,6 +510,36 @@ mod tests {
         assert!(!scan.admits(b"b/2"));
         assert!(scan.admits(b"c/1/2"));
         assert!(!scan.admits(b"c/2/2"));
+    }
+
+    #[test]
+    fn several_listings_page_as_one_and_resume_inside_the_one_a_page_ended_in() {
+        let kept: [(u8, Vec<u32>); 4] = [
+            (1, vec![10, 11, 12]),
+            (2, vec![]),
+            (4, vec![40]),
+            (7, vec![70, 71]),
+        ];
+        for limit in 1..=7 {
+            let mut read = Vec::new();
+            let mut after = None;
+            loop {
+                let page = listing(&PageRequest::resume(after, limit))
+                    .each(kept.clone(), |_, rows, page| listing(page).slice(&rows))
+                    .unwrap();
+                assert!(page.items.len() as u64 <= limit);
+                read.extend(page.items);
+                after = page.next;
+                if after.is_none() {
+                    break;
+                }
+            }
+            assert_eq!(read, [10, 11, 12, 40, 70, 71], "{limit} a page");
+        }
+        let bad = listing(&PageRequest::default()).next(vec![1]);
+        let read = listing(&PageRequest::resume(Some(bad), 2))
+            .each(kept, |_, rows, page| listing(page).slice(&rows));
+        assert!(read.is_err());
     }
 
     #[test]

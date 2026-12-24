@@ -1,6 +1,7 @@
 //! The view against a fake host: every method it asks is answered here, and each test opens one
 //! conversation by its link and drives the frame the way a person or an embedding view would.
 use super::*;
+use abi::open::Open;
 use chat::Principal;
 use conversations::{Access, Address, MsgRow};
 use std::cell::RefCell;
@@ -13,6 +14,7 @@ use view::methods::Query as Ask;
 use view::methods::{HostRoute, HostSession, HostVisible, Session, Submit};
 
 mod accessories;
+mod account_drafts;
 mod arriving;
 mod attachments;
 mod away;
@@ -32,6 +34,7 @@ mod held;
 mod kept_drafts;
 mod linear;
 mod linked;
+mod linking;
 mod menus;
 mod origins;
 mod phone;
@@ -113,6 +116,8 @@ struct Talk {
     crossed: Rc<RefCell<Vec<u64>>>,
     reacted: Rc<RefCell<Vec<conversations::SomeReactors>>>,
     saved: Rc<RefCell<Vec<u64>>>,
+    linking: Rc<RefCell<Vec<conversations::Linking>>>,
+    asked_linking: Rc<RefCell<Vec<Vec<conversations::Between>>>>,
 }
 
 fn whole_rows(answered: &conversations::Reply) -> Vec<u64> {
@@ -143,6 +148,8 @@ impl Talk {
             crossed: Rc::default(),
             reacted: Rc::default(),
             saved: Rc::default(),
+            linking: Rc::default(),
+            asked_linking: Rc::default(),
         }
     }
 
@@ -194,6 +201,26 @@ impl Talk {
             }
         }
         written
+    }
+
+    fn linking(
+        &self,
+        between: Vec<conversations::Between>,
+        limit: u64,
+    ) -> conversations::PageRows<Open<conversations::Linking>> {
+        let linking = self.linking.borrow();
+        let asked = |root: u64| between.iter().any(|between| between.holds(root));
+        let mut rows: Vec<_> = (linking.iter())
+            .filter(|linking| asked(linking.root))
+            .map(Open::of)
+            .collect();
+        let more = rows.len() as u64 > limit;
+        rows.truncate(limit as usize);
+        self.asked_linking.borrow_mut().push(between);
+        conversations::PageRows {
+            items: rows,
+            next: more.then(Vec::new),
+        }
     }
 
     fn quoted(&self, (resource, seq): &(conversations::Resource, u64)) -> Option<MsgRow> {
@@ -347,6 +374,9 @@ impl Talk {
             Query::SavedIn { .. } => Reply::SavedIn(page(self.saved.borrow().clone())),
             Query::Busy { .. } => Reply::Busy(self.busy.clone()),
             Query::ThreadLinks { at, .. } => Reply::ThreadLinks(page(self.thread_links(&at))),
+            Query::Linking { between, page, .. } => {
+                Reply::Linking(self.linking(between, page.limit()))
+            }
             Query::Switches { .. } => Reply::Switches(self.switches.borrow().clone()),
             Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
             Query::Renamed { .. } => Reply::Renamed(page(Vec::new())),

@@ -64,6 +64,7 @@ pub(crate) struct Seen {
     linked: Vec<Option<working_view::Line>>,
     moved: Vec<Option<design::Moved<crate::linked::Drawn>>>,
     offers: Vec<crate::offers::Stands>,
+    linking: Vec<String>,
     fold: crate::folds::Fold,
     note: Option<String>,
     accessories: Vec<crate::accessories::Held>,
@@ -99,6 +100,10 @@ impl Seen {
         cx: &mut Context<Conversation>,
     ) -> Self {
         let seq = message.seq;
+        let carded: Vec<String> =
+            (crate::markup::embedded_in(chat, &message.blocks, Some(&message.from)).into_iter())
+                .chain(chat.linking_under(seq).iter().cloned())
+                .collect();
         Self {
             delivery: pending_delivery(chat, message).map(|post| post.stage.clone()),
             pointed: chat.pointed((pane, seq)),
@@ -167,30 +172,18 @@ impl Seen {
             embeds: chat.host_draws_embeds,
             labels: crate::previews::bare_links(&message.blocks)
                 .into_iter()
-                .map(str::to_owned)
-                .chain(crate::markup::embedded_in(
-                    chat,
-                    &message.blocks,
-                    Some(&message.from),
-                ))
-                .map(|link| chat.preview_label(&link).map(str::to_owned))
+                .chain(carded.iter().map(String::as_str))
+                .map(|link| chat.preview_label(link).map(str::to_owned))
                 .collect(),
-            cards: crate::markup::embedded_in(chat, &message.blocks, Some(&message.from))
-                .into_iter()
-                .map(|link| chat.message_card(&link))
+            cards: carded.iter().map(|link| chat.message_card(link)).collect(),
+            linked: (carded.iter())
+                .map(|link| chat.linked_line(link, cx))
                 .collect(),
-            linked: crate::markup::embedded_in(chat, &message.blocks, Some(&message.from))
-                .into_iter()
-                .map(|link| chat.linked_line(&link, cx))
+            moved: (carded.iter())
+                .map(|link| chat.linked_move(link, cx))
                 .collect(),
-            moved: crate::markup::embedded_in(chat, &message.blocks, Some(&message.from))
-                .into_iter()
-                .map(|link| chat.linked_move(&link, cx))
-                .collect(),
-            offers: crate::markup::embedded_in(chat, &message.blocks, Some(&message.from))
-                .into_iter()
-                .map(|link| chat.offer_stands(&link))
-                .collect(),
+            offers: carded.iter().map(|link| chat.offer_stands(link)).collect(),
+            linking: chat.linking_under(seq).to_vec(),
             fold: chat.fold_of(pane, message),
             note: chat.note_of(&message.id).map(str::to_owned),
             accessories: chat.accessories_of(&message.id).to_vec(),
@@ -760,6 +753,7 @@ fn content(
     };
     let proposal = proposal_controls(chat, &message, pane, cells, cx, theme, ladder);
     let link_cards = crate::ui::link_card::cards(chat, &message, theme, ladder);
+    let linking = crate::ui::embedded::linking(chat, &message, pane, cx, theme, ladder);
     let fold = fold_control(chat, &message, pane, cells, cx, theme, ladder);
     let under = accessory(
         chat,
@@ -788,6 +782,7 @@ fn content(
         .children(blocks)
         .children(proposal)
         .children(link_cards)
+        .children(linking)
         .children(fold)
         .children(edited_mark(&message, theme))
         .children(note_mark(chat, &message, theme))

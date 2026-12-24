@@ -389,6 +389,8 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Nameable(_)
         | Reply::Reports(_)
         | Reply::NewReports(_)
+        | Reply::KeptDrafts(_)
+        | Reply::Linking(_)
         | Reply::OldSeats { .. }
         | Reply::Refused(_)
         | Reply::ThreadLinks(_)

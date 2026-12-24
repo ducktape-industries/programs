@@ -447,6 +447,19 @@ fn a_direct_rooms_thread_links_are_read_by_its_peers_alone() {
 }
 
 #[test]
+fn what_links_a_direct_rooms_messages_is_asked_by_its_peers_alone() {
+    let chat = rooms_with(listing(&[]));
+    let asked = Query::Linking {
+        at: at(DM, None),
+        between: vec![crate::Between::one(1)],
+        page: PageRequest::every(),
+    };
+    let signed = |number| Origin::Signed(key_of(number));
+    assert!(chat.read_as(signed(2), asked.clone()).is_ok());
+    assert!(chat.read_as(signed(3), asked).is_err());
+}
+
+#[test]
 fn a_direct_rooms_title_is_answered_to_its_readers_alone() {
     let chat = rooms(&[]);
     let named = |number: u64, query: Query| match chat
@@ -482,4 +495,31 @@ fn a_query_for_an_account_holds_no_as_naming_another() {
     let asked = ::program::reads_for(3, abi::encode(&for_bo));
     let refused = ::program::query::<crate::Conversations>(&chat.store.query(harness), &asked);
     assert_eq!(refused.unwrap_err().code, code::INVALID_INPUT);
+}
+
+#[test]
+fn what_an_account_has_begun_to_write_is_read_by_that_account_alone() {
+    let chat = rooms(&["harness"]);
+    let asked = || Query::KeptDrafts {
+        account: 2,
+        places: vec![[7; 32]],
+    };
+    let bo = Origin::Signed(key_of(2));
+    let harness = || Origin::Program("harness".into());
+    let reads = [
+        chat.read_as(bo, asked()),
+        chat.read_as(Origin::Root, asked()),
+        chat.read_as(harness(), as_reader(BO, asked())),
+    ];
+    for answer in reads {
+        assert_eq!(answer.unwrap(), Reply::KeptDrafts(vec![None]));
+    }
+    let others = [
+        chat.read_as(Origin::Signed(key_of(3)), asked()),
+        chat.read_as(Origin::Signed(LONE_KEY.to_vec()), asked()),
+        chat.read_as(harness(), as_reader(CY, asked())),
+    ];
+    for answer in others {
+        assert_eq!(refused(answer), code::UNAUTHORIZED);
+    }
 }

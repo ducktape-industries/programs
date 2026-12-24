@@ -14,7 +14,7 @@ pub use program::{Cause, Env, ProgramId};
 pub use store::{PageRequest, PageResponse};
 pub use words::{
     NoticeDrawn as Drawn, NoticeFiled as Filed, NoticePicture as Picture, NoticeSaid as Said,
-    NoticeWords as Words, Reported, Told, Worded, WordsAsk, for_the_seat,
+    NoticeSealed as Sealed, NoticeWords as Words, Reported, Told, Worded, WordsAsk, for_the_seat,
 };
 
 pub const ROLE: &str = "notifications";

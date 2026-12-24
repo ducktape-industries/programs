@@ -2,6 +2,7 @@
 //! its messages, threads below them and composer, in a pane of its own or framed by the view whose
 //! place it is (`read.rs` and `conversations_contract::frame` say what the two hand each other).
 mod accessories;
+mod account_drafts;
 mod account_reads;
 mod actions;
 mod attach;
@@ -22,6 +23,7 @@ mod hosted;
 mod kept;
 mod kept_drafts;
 mod linked;
+mod linking;
 mod links;
 mod listing;
 mod markup;

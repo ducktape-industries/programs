@@ -4,7 +4,7 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::attributed::report_a_page;
-use crate::discussed::{register_hearing, register_hooks, withdraw_a_page};
+use crate::discussed::{register_answers, withdraw_a_page};
 use crate::filed::register_a_page;
 use crate::heard::{forget_old, hear_a_page, leave_a_page_no_link_names, subscribe};
 use crate::rules::file_a_page;
@@ -53,11 +53,14 @@ pub(crate) const MOVES: &[Move] = &[
         name: "notices of posts withdrawn",
         page: |ctx, after| withdraw_a_page(ctx, &page(after)),
     },
+    Move {
+        name: "messages linked",
+        page: |ctx, after| crate::said::keep_a_page(ctx, &page(after)),
+    },
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
-    register_hooks(ctx);
-    register_hearing(ctx);
+    register_answers(ctx);
     moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 

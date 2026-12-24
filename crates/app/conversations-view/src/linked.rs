@@ -1,6 +1,6 @@
 //! How what the shown links name stands (`working_view::Stood`): each linked program's own word
 //! (`link_standings`), the agents bound there (harness's `StandingAt`) and what their turns do; and
-//! the links each open thread's messages write, whose unfinished ones its foot lists.
+//! the links of each open thread, written there or linking it (`linking`), whose unfinished ones its foot lists.
 use std::collections::BTreeSet;
 
 use harness_contract::BoundConversation;
@@ -49,8 +49,8 @@ impl SaysWaits for Conversation {
 /// The first page of a listing, and whether more follows it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Walked<T> {
-    items: Vec<T>,
-    more: bool,
+    pub(crate) items: Vec<T>,
+    pub(crate) more: bool,
 }
 
 impl<T> Walked<T> {
@@ -101,6 +101,7 @@ impl Conversation {
         }
         let asked: BTreeSet<String> = (embedded.into_iter())
             .chain(self.thread_links())
+            .chain(self.linking_shown())
             .filter(|link| self.names_a_thing_here(link))
             .collect();
         let chain = self.session.chain_id.clone();
@@ -308,6 +309,7 @@ impl Conversation {
         let links: BTreeSet<&String> = (written.into_iter())
             .flat_map(|written| &written.items)
             .map(|(_, link)| link)
+            .chain(self.linking_thread(root))
             .collect();
         let me = self.my_account();
         let mut works: Vec<(bool, Stood, String)> = (links.into_iter())

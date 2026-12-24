@@ -1,6 +1,6 @@
-//! What chat keeps between runs: which workspace folders the reader closed and where threads open,
-//! shared across the account's devices through files-sealed settings; on this device per reader,
-//! the rooms opened here and whether long messages fold.
+//! What chat keeps between runs: which workspace folders the reader closed, where threads open and
+//! whether long messages fold, shared across the account's devices through files-sealed settings;
+//! on this device per reader, the rooms opened here.
 use std::collections::BTreeSet;
 
 use files_sealed::settings::{self, Kind, Seat, Shared, Sharing, Write};
@@ -45,6 +45,9 @@ impl Sharing for Chat {
                 _ => ThreadsOpen::BesideTheRoom,
             };
         }
+        if keys.iter().any(|key| key == FOLDING) {
+            self.folds.on = self.shared.value(FOLDING).unwrap_or_default();
+        }
         cx.notify();
     }
 }
@@ -63,6 +66,7 @@ impl Chat {
         let fields = vec![
             settings::children(CLOSED, Kind::Flag),
             settings::field(THREADS_BELOW, Kind::Flag),
+            settings::field(FOLDING, Kind::Flag),
         ];
         let seat = Seat::of(&self.session);
         if let Err(refusal) = Shared::open(self, PROGRAM, fields, seat, cx) {
@@ -70,33 +74,27 @@ impl Chat {
         }
         let folded = store::get::<BTreeSet<u64>>(&cx.host(), FOLDED_IN_AN_EARLIER_BUILD);
         let below = store::get::<bool>(&cx.host(), THREADS_BELOW);
-        let earlier = async move { Ok::<_, Error>((folded.await?, below.await?)) };
+        let folding = store::get::<bool>(&cx.host(), FOLDING);
+        let earlier = async move { Ok::<_, Error>((folded.await?, below.await?, folding.await?)) };
         cx.land(earlier, |chat, earlier, cx| {
-            let (folded, below) = match earlier {
+            let (folded, below, folding) = match earlier {
                 Ok(earlier) => earlier,
                 Err(refusal) => return cx.log_refused("the kept chat settings", &refusal),
             };
             let mut first: Vec<_> = (folded.unwrap_or_default().into_iter())
                 .map(|folder| (closed(folder), Some(settings::encode(&true))))
                 .collect();
-            if let Some(below) = below {
-                first.push((THREADS_BELOW.to_owned(), Some(settings::encode(&below))));
-            }
+            let switches = [(THREADS_BELOW, below), (FOLDING, folding)];
+            let kept = switches
+                .into_iter()
+                .filter_map(|(key, on)| Some((key, on?)));
+            first.extend(kept.map(|(key, on)| (key.to_owned(), Some(settings::encode(&on)))));
             if first.is_empty() {
                 return;
             }
             if let Err(refusal) = Shared::edit(chat, Write::Offer, first, cx) {
                 cx.log_refused("offering the kept chat settings", &refusal);
             }
-        })
-        .detach();
-        let folding = store::get::<bool>(&cx.host(), FOLDING);
-        cx.land(folding, |chat, folding, cx| match folding {
-            Ok(on) => {
-                chat.folds.on = on.unwrap_or_default();
-                cx.notify();
-            }
-            Err(refusal) => cx.log_refused("the fold setting", &refusal),
         })
         .detach();
         let settled = format!("{reads}/{SETTLED}");
@@ -165,8 +163,12 @@ impl Chat {
         }
     }
 
-    pub(crate) fn save_folding(&self, cx: &mut Context<Self>) {
-        store::set(&cx.host(), FOLDING, Some(&self.folds.on));
+    pub(crate) fn save_folding(&mut self, cx: &mut Context<Self>) {
+        let on = settings::encode(&self.folds.on);
+        let edit = vec![(FOLDING.to_owned(), Some(on))];
+        if let Err(refusal) = Shared::edit(self, Write::Edit, edit, cx) {
+            cx.log_refused("sharing whether long messages fold", &refusal);
+        }
     }
 
     pub(crate) fn save_threads_open(&mut self, cx: &mut Context<Self>) {

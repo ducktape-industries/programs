@@ -1,0 +1,17 @@
+[package]
+name = "sealed-notice"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# The words of a notice said sealed, opened on the device it came to. An app takes this and reads the
+# notices of every program that seals its words, each form a program gives them being read here.
+[dependencies]
+conversations-contract = { path = "../../app/conversations/contract" }
+mls-check = { path = "../../lib/mls-check" }
+mls-member = { path = "../../lib/mls-member" }
+notifications-contract = { path = "../../app/attribution/contract" }
+
+[dev-dependencies]
+borsh.workspace = true

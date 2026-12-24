@@ -1,10 +1,28 @@
-//! A link a view opens, under its block: the SDK's link card, at most a third of the pane tall, or whole where
-//! its reader answers on it (`offers`). A message's card is titled by its place and captioned by its words
-//! (`cards`); any other says how its thing stands and turns to the new line when that changes (`linked`).
+//! A thing a link names, as the SDK's link card: under the block that writes the link, or under the message the
+//! thing itself links (`linking`), at most a third of the pane tall or whole where its reader answers (`offers`).
+//! A message's is titled by its place (`cards`); any other says how its thing stands, turning as it moves (`linked`).
 use view::design::{Ladder, LinkCard, LinkMoved, LinkStanding};
 use view::prelude::*;
 
-use crate::Conversation;
+use crate::message::ChatMessage;
+use crate::{Conversation, Pane};
+
+pub(crate) fn linking(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let arriving = chat.arrives(pane, &message.id);
+    (chat.linking_under(message.seq).iter())
+        .map(|link| {
+            let id = format!("chat-message-{}-linking-{link}", message.id);
+            view(chat, id, link.clone(), arriving, cx, theme, ladder)
+        })
+        .collect()
+}
 
 pub(crate) fn view(
     chat: &Conversation,

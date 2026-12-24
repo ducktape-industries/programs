@@ -200,6 +200,16 @@ read (`host.read_places`, `host.read_parts`, `host.notice_counts`, `slot.unread`
 device received stays unread until some device reads it, where `fresh: false` filed it read. A
 host lists what it answers in `host.methods` and refuses the rest `unknown_request`.
 
+At wire level 98 what the person chose about the app itself, such as its language and its colours,
+is the same on each of their devices. The app owns the choices and counts them: a `Choice` is a
+thing's name, how many choices of it came before, and what was chosen, in words the app alone reads.
+`slot.choices` says this device's to the sidebar's view, an item at subscribe and one per change;
+the view keeps them where the person's other devices read them, and hands back what those chose
+(`slot.choices_taken`). Of one thing the later choice stands (`Choice::is_later_than`), by the same
+rule in the view and in the app, so neither clocks nor which device spoke last decide it, and a
+person's networks agree through the app they all share. The host leaves a thing it does not know.
+Older hosts omit these methods from `host.methods` and refuse them with `unknown_request`.
+
 At wire level 92 a host signs identity's `SealToRecoveryKey` for the program that submits it
 without asking the person, as it signs that program's other device group ops. A host before
 `RECOVERY_SEAL_LEVEL` cannot read the op and asks the person to approve it, so a view seals to

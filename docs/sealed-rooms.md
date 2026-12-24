@@ -153,7 +153,7 @@ sealed post as `chat::SEALED` ("🔒 Sealed message"); `TextSearch` and `TagSear
 rooms out, and a sealed post's notice says who wrote it and why it reached its reader, with no line
 of it.
 
-The plaintext of a post is `Said { message_id, blocks }` (chat-view `sealing.rs`), so a post's
+The plaintext of a post is `SealedPost { message_id, blocks }` (conversations' contract), so a post's
 text is bound to its id. A device keeps what it opened, sealed under its own store key, since
 MLS lets each message key be used once.
 
@@ -235,6 +235,27 @@ client that signs keeps the same rows (chat-view is one). Its keys and seals:
   same content as version 1. A device refuses a version it does not know and says to update. Each
   version ever written keeps a saved example under `crates/lib/mls-member/src/kept`, opened by the
   tests, so an openmls that writes or reads these otherwise is caught before it ships.
+
+## Notices
+
+A notice of a sealed post says who wrote and why it came, for the program that words it cannot read the
+post. Beside that it carries the post's MLS message and the name of the form it holds
+(`notifications_contract::Sealed`; conversations' is `SealedPost::FORM`), which the network shows the
+same readers in `MlsSealed`. The device opens it:
+
+- A device lends a reader of a room (mls-keys' `Lend`, `Member::reader`) once it has read the room on to
+  its group's current epoch, once an epoch in each run of the app. The reader opens every post that comes
+  after in that epoch, one the app itself heard first included, for a push may be worded after the app
+  read its post. A device that takes no reader still reads its rooms, and is asked again as it next reads
+  one. It lends rooms alone, never a device group.
+- `crates/sdk/sealed-notice` answers the words of a sealed notice from a lent reader. It takes them only
+  if the message opens to a post by the notice's author with the notice's message id, as a row is opened.
+- What cannot be opened reads in the network's words: a room not opened since the device kept readers, one
+  whose group moved on while the app was closed, or a form the build does not know.
+
+Where a device keeps its readers, and when the system lets them be read, is the app's. One that words a
+notice on a locked phone keeps them readable while it is locked, so whoever takes them from such a phone
+reads what those rooms said since the readers were lent, in that epoch, and can write nothing.
 
 ## Account leaves
 

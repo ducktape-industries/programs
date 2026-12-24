@@ -94,6 +94,16 @@ impl Reader {
         }
     }
 
+    pub(crate) fn is(&self, ctx: &QueryCtx, account: AccountNumber) -> Result<(), Error> {
+        let kernel = matches!(self.asking, Asking::Kernel);
+        if kernel || self.account(ctx)? == Some(Principal::Account(account)) {
+            return Ok(());
+        }
+        Err(unauthorized(format!(
+            "what account {account} has begun to write is read by that account alone"
+        )))
+    }
+
     fn admits(&self, ctx: &QueryCtx, access: Option<Access>) -> Result<bool, Error> {
         let Some(access) = access else {
             return Ok(true);

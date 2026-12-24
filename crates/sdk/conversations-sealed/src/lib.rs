@@ -90,6 +90,7 @@ pub struct Local {
     enrolled: RefCell<Option<Vec<u8>>>,
     writes: Cell<bool>,
     owes: Cell<bool>,
+    lent: RefCell<BTreeMap<String, u64>>,
 }
 
 impl Local {

@@ -12,12 +12,12 @@ use program::{Book, IdentityAnswers, Interface, MockChain, Origin, ProgramId};
 use view::methods::{HostRandom, Query, ReadPlace, Submit, Submitted};
 use view::testing::{FakeHost, StreamSender, TestNotifier};
 
-const ADA: u64 = 1;
-const LAPTOP: &[u8] = b"laptop";
-const PHONE: &[u8] = b"phone";
+pub(crate) const ADA: u64 = 1;
+pub(crate) const LAPTOP: &[u8] = b"laptop";
+pub(crate) const PHONE: &[u8] = b"phone";
 const NOTICES: &str = notifications_contract::PROGRAM;
 
-fn signed(key: &[u8]) -> Origin {
+pub(crate) fn signed(key: &[u8]) -> Origin {
     Origin::Signed(key.to_vec())
 }
 
@@ -72,23 +72,25 @@ fn genesis() -> programs_contract::Genesis {
 }
 
 #[derive(Clone)]
-struct World {
-    chain: Rc<MockChain>,
+pub(crate) struct World {
+    pub(crate) chain: Rc<MockChain>,
     departed: Rc<Cell<u64>>,
 }
 
 impl World {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let mut chain = MockChain::default();
         let files = chain.seat::<Files>(files::PROGRAM);
         files.borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
         chain.seat::<attribution::Attribution>(NOTICES);
+        chain.seat::<conversations::Conversations>(conversations::PROGRAM);
         chain.seat::<access::Access>(access::PROGRAM);
         chain.seat::<ownership::Ownership>(ownership::PROGRAM);
         chain.seat::<programs::Programs>(programs::PROGRAM);
         let seated = [
             files::PROGRAM,
             NOTICES,
+            conversations::PROGRAM,
             access::PROGRAM,
             ownership::PROGRAM,
             programs::PROGRAM,
@@ -114,7 +116,7 @@ impl World {
         host.handle::<Query<P>>(move |asked| chain.query_as(signed(key), P::NAME, &asked));
     }
 
-    fn node(&self, host: &FakeHost, key: &'static [u8]) {
+    pub(crate) fn node(&self, host: &FakeHost, key: &'static [u8]) {
         self.answers::<Files>(host, key);
         self.answers::<attribution::Attribution>(host, key);
         let world = self.clone();

@@ -8,7 +8,7 @@ use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use discussed::{TASK, resource};
 pub use store::progress::StageMark;
-pub use store::{PageRequest, PageResponse};
+pub use store::{PageRequest, PageResponse, PageRows};
 
 pub const PROGRAM: &str = "ducktape-industries/task";
 
@@ -275,7 +275,7 @@ pub enum Op {
     },
     #[tool_op(description = "Delete, as task and from where the last call stopped, the notices task once sent for posts: of up to limit more steps, each one that records a post has its notice at task/<n> deleted in conversations, where one still stands; no other notice is touched and no step is written. Returns whether the walk has passed every step; an upgrade walks it by itself, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::withdraw_post_notices)]
     WithdrawPostNotices { limit: u32 },
-    #[tool_op(description = "Open a task as Open does and file it in the workspace under the resource it was made in. parent is that resource's address as the workspace files it: its duck:// path on this network without duck:// and the network, such as chat/<room id>, @ducktape-industries/pages/<id> or @ducktape-industries/task/<n>. task registers the new task with the program filling the hierarchy role, as itself, with parent as what it goes under: the workspace files it last under parent where it holds a filing there and leaves it Ungrouped where it does not (a direct room, a removed resource). Everyone on the network reads a task opened under a private page or in any Personal Workspace, title and NOW included, as it is left Ungrouped there: to keep one to yourself, open it yourself as its requester and owner and move it into your own Personal Workspace, which takes it only while no other account has changed it, so never one opened for you by another account. Otherwise the task sits wherever its parent sits and moves with it, and a parent filed nowhere yet holds it in Ungrouped. A parent not in its one spelling refuses the whole open; on a network that fills no hierarchy role the task opens and nothing is told. Returns its number. Anyone.", returns = u32, example = crate::examples::open_under)]
+    #[tool_op(description = "Open a task as Open does and file it in the workspace under the resource it was made in. parent is where it was asked for: the duck:// path, without duck:// and the network, of the message that asked for it (@ducktape-industries/chat/<room id>/<seq>, or another resource's message as LinkedAt reads its link), or, where no message did, of the resource it was made in as the workspace files it (@ducktape-industries/chat/<room id>, @ducktape-industries/pages/<id>, @ducktape-industries/task/<n>). A task whose parent is a message links that message, so the conversation shows the task under it with nobody writing its link there, and goes under the resource the message was said in; links need not repeat it. task registers the new task with the program filling the hierarchy role, as itself, with that resource as what it goes under: the workspace files it last under it where it holds a filing there and leaves it Ungrouped where it does not (a direct room, a removed resource). Everyone on the network reads a task opened under a private page or in any Personal Workspace, title and NOW included, as it is left Ungrouped there: to keep one to yourself, open it yourself as its requester and owner and move it into your own Personal Workspace, which takes it only while no other account has changed it, so never one opened for you by another account. Otherwise the task sits wherever its parent sits and moves with it, and a parent filed nowhere yet holds it in Ungrouped. A parent not in its one spelling refuses the whole open; on a network that fills no hierarchy role the task opens and nothing is told. Returns its number. Anyone.", returns = u32, example = crate::examples::open_under)]
     OpenUnder {
         title: String,
         owner: Option<AccountNumber>,
@@ -458,6 +458,13 @@ pub enum Query {
         each: u32,
         page: PageRequest,
     },
+    #[ask(Reply::Linking(PageRows<Open<conversations_contract::Linking>>))]
+    #[tool_query(description = "What conversations asks task for its own Linking: the tasks that link messages of the conversation at names, finished ones too, stretch by stretch of between in the order asked and by root and seq in each, with the message's root (the one its thread opened on, or itself) and seq and the task's duck:// link. A task kept in a Personal Workspace is left out. Ask conversations Linking instead, which has every program's.", example = crate::examples::linking)]
+    Linking {
+        at: conversations_contract::Address,
+        between: Vec<conversations_contract::Between>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -488,6 +495,7 @@ pub enum Reply {
     Stages(Option<Open<Stages>>),
     LinkProgress(::store::progress::Progresses),
     AccountsOf(PageResponse<(TaskId, Vec<AccountNumber>)>),
+    Linking(PageRows<Open<conversations_contract::Linking>>),
 }
 
 #[test]
@@ -563,7 +571,8 @@ fn query_and_reply_variants_only_append() {
             "Stages",
             "LinkProgress",
             "Finished",
-            "ParticipantsOf"
+            "ParticipantsOf",
+            "Linking"
         ]
     );
     assert_eq!(
@@ -593,7 +602,8 @@ fn query_and_reply_variants_only_append() {
             "Panels",
             "Stages",
             "LinkProgress",
-            "AccountsOf"
+            "AccountsOf",
+            "Linking"
         ]
     );
 }

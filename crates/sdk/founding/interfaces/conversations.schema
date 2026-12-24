@@ -485,6 +485,25 @@
       }
     ],
     [
+      "Between",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "before",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -892,6 +911,29 @@
       }
     ],
     [
+      "DraftWrite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "[u8; 32]"
+              ],
+              [
+                "over",
+                "Option<u64>"
+              ],
+              [
+                "sealed",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Emoji",
       {
         "struct": {
@@ -1264,6 +1306,25 @@
       }
     ],
     [
+      "KeptDraft",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "KeyPackageRow",
       {
         "struct": {
@@ -1302,6 +1363,16 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Later<Option<NoticeSealed>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<NoticeSealed>"
+          ]
         }
       }
     ],
@@ -1417,6 +1488,29 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Linking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "link",
+                "String"
               ]
             ]
           }
@@ -2438,6 +2532,29 @@
               [
                 "answer",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "sealed",
+                "Later<Option<NoticeSealed>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeSealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "form",
+                "String"
+              ],
+              [
+                "message",
+                "Vec<u8>"
               ]
             ]
           }
@@ -2819,6 +2936,16 @@
               61,
               "SettleReport",
               "Op__SettleReport"
+            ],
+            [
+              62,
+              "KeepDrafts",
+              "Op__KeepDrafts"
+            ],
+            [
+              63,
+              "RegisterLinking",
+              "Op__RegisterLinking"
             ]
           ]
         }
@@ -3182,6 +3309,21 @@
       }
     ],
     [
+      "Op__KeepDrafts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "drafts",
+                "Vec<DraftWrite>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Listen",
       {
         "struct": {
@@ -3530,6 +3672,21 @@
             "named_fields": [
               [
                 "link_place",
+                "Tags"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RegisterLinking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "linking",
                 "Tags"
               ]
             ]
@@ -3954,6 +4111,19 @@
       }
     ],
     [
+      "Open<Linking>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<NoticeDrawn>",
       {
         "sequence": {
@@ -4319,6 +4489,26 @@
       }
     ],
     [
+      "Option<KeptDraft>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "KeptDraft"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Label>",
       {
         "enum": {
@@ -4413,6 +4603,26 @@
               1,
               "Some",
               "NoticePicture"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NoticeSealed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NoticeSealed"
             ]
           ]
         }
@@ -5154,6 +5364,25 @@
               [
                 "items",
                 "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<Linking>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Linking>>"
               ],
               [
                 "next",
@@ -5958,6 +6187,16 @@
               101,
               "RepliesBetween",
               "Query__RepliesBetween"
+            ],
+            [
+              102,
+              "KeptDrafts",
+              "Query__KeptDrafts"
+            ],
+            [
+              103,
+              "Linking",
+              "Query__Linking"
             ]
           ]
         }
@@ -6643,6 +6882,25 @@
       }
     ],
     [
+      "Query__KeptDrafts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "places",
+                "Vec<[u8; 32]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__KeyPackages",
       {
         "struct": {
@@ -6750,6 +7008,29 @@
               [
                 "link",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Linking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "between",
+                "Vec<Between>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -8365,6 +8646,16 @@
               87,
               "Writers",
               "Reply__Writers"
+            ],
+            [
+              88,
+              "KeptDrafts",
+              "Reply__KeptDrafts"
+            ],
+            [
+              89,
+              "Linking",
+              "Reply__Linking"
             ]
           ]
         }
@@ -8690,6 +8981,18 @@
       }
     ],
     [
+      "Reply__KeptDrafts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<KeptDraft>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__KeyPackages",
       {
         "struct": {
@@ -8768,6 +9071,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<(Address, Option<u64>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Linking",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Linking>>"
             ]
           }
         }
@@ -10188,6 +10503,10 @@
                 "Tags"
               ],
               [
+                "linking/",
+                "Tags"
+              ],
+              [
                 "written/",
                 "u8"
               ],
@@ -10365,6 +10684,14 @@
               ],
               [
                 "saved-at/",
+                "u64"
+              ],
+              [
+                "draft/",
+                "KeptDraft"
+              ],
+              [
+                "draft-last/",
                 "u64"
               ],
               [
@@ -10801,6 +11128,19 @@
       }
     ],
     [
+      "Vec<Between>",
+      {
+        "sequence": {
+          "elements": "Between",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<BlobId>",
       {
         "sequence": {
@@ -10831,6 +11171,19 @@
       {
         "sequence": {
           "elements": "Citation",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<DraftWrite>",
+      {
+        "sequence": {
+          "elements": "DraftWrite",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -10918,10 +11271,36 @@
       }
     ],
     [
+      "Vec<Open<Linking>>",
+      {
+        "sequence": {
+          "elements": "Open<Linking>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Restart>>",
       {
         "sequence": {
           "elements": "Open<Restart>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<KeptDraft>>",
+      {
+        "sequence": {
+          "elements": "Option<KeptDraft>",
           "length_range": {
             "end": 4294967295,
             "start": 0

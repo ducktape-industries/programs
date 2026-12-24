@@ -4,6 +4,7 @@
 pub mod form;
 pub mod kept;
 pub mod random;
+mod reader;
 
 use std::collections::BTreeMap;
 
@@ -72,10 +73,12 @@ pub fn changes(group: &mls_groups::Group, wanted: &[Target]) -> (Vec<u32>, Vec<V
     (removes, leafless)
 }
 
+type Rows = Vec<(Vec<u8>, Vec<u8>)>;
+
 #[derive(BorshSerialize, BorshDeserialize)]
 struct Kept {
     signature_key: Vec<u8>,
-    values: Vec<(Vec<u8>, Vec<u8>)>,
+    values: Rows,
     cursors: BTreeMap<String, u64>,
     pending: BTreeMap<String, Vec<u8>>,
 }
@@ -83,7 +86,7 @@ struct Kept {
 #[derive(BorshSerialize, BorshDeserialize)]
 struct Snapshot {
     group: Vec<u8>,
-    values: Vec<(Vec<u8>, Vec<u8>)>,
+    values: Rows,
 }
 
 fn holds_part(key: &[u8], part: &[u8]) -> bool {
@@ -301,7 +304,7 @@ impl Member {
     }
 
     pub fn kept(&self) -> Vec<u8> {
-        let mut values: Vec<(Vec<u8>, Vec<u8>)> = match self.provider.storage().values.read() {
+        let mut values: Rows = match self.provider.storage().values.read() {
             Ok(values) => values.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
             Err(_) => Vec::new(),
         };
@@ -395,7 +398,7 @@ impl Member {
             .map_err(refused("leaf key"))?;
         let values = (self.provider.storage().values.read())
             .map_err(|_| Refused("MLS storage is poisoned".to_owned()))?;
-        let mut taken: Vec<(Vec<u8>, Vec<u8>)> = (values.iter())
+        let mut taken: Rows = (values.iter())
             .filter(|(key, _)| {
                 holds_part(key, &id) || own.as_deref().is_some_and(|own| holds_part(key, own))
             })
@@ -407,6 +410,17 @@ impl Member {
             values: taken,
         };
         borsh::to_vec(&snapshot).map_err(refused("snapshot"))
+    }
+
+    pub fn reader(&self, place: &str) -> Result<Vec<u8>, Refused> {
+        let group = self.group(place)?;
+        let mut nobody = Member::new(&self.chain, self.account, self.group_id)?;
+        nobody.found(place)?;
+        let reader = Snapshot {
+            group: group.group_id().as_slice().to_vec(),
+            values: reader::rows(&self.provider, &nobody.provider, group.group_id())?,
+        };
+        borsh::to_vec(&reader).map_err(refused("reader"))
     }
 
     pub fn adopt(&mut self, place: &str, snapshot: &[u8]) -> Result<(), Refused> {

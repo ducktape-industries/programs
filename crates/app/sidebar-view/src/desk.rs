@@ -7,7 +7,7 @@ use files_sealed::settings::{self, Edits, Field, Kind, Seat, Shared, Sharing, Va
 use view::prelude::*;
 
 use crate::model::{FOLLOWS_SHARED, NOTICED, OPEN, OpenItem, Writes, hex, open_key};
-use crate::tidy;
+use crate::{choices, tidy};
 
 const PROGRAM: &str = "sidebar";
 pub(crate) const ROW: &str = "desk/row/";
@@ -27,7 +27,11 @@ pub(super) fn fields() -> Vec<Field> {
         settings::children(FOLDED, Kind::Text).joins_with(ROW),
         settings::field(TAKEN_IN, Kind::Number),
     ];
-    rows.into_iter().chain(tidy::fields()).collect()
+    let of_the_app = [choices::field()];
+    (rows.into_iter())
+        .chain(tidy::fields())
+        .chain(of_the_app)
+        .collect()
 }
 
 fn name(prefix: &str, open: &str) -> String {
@@ -129,6 +133,9 @@ impl Sharing for crate::Sidebar {
     }
 
     fn shared_changed(&mut self, keys: Vec<String>, cx: &mut Context<Self>) {
+        if keys.iter().any(|key| choices::is_choice(key)) {
+            self.settle_choices(cx);
+        }
         if !keys.iter().any(|key| key.starts_with("desk/")) {
             return;
         }
@@ -155,6 +162,7 @@ impl Sharing for crate::Sidebar {
     }
 
     fn shared_settled(&mut self, cx: &mut Context<Self>) {
+        self.settle_choices(cx);
         if !self.loaded {
             return;
         }
@@ -267,9 +275,9 @@ impl crate::Sidebar {
         }
     }
 
-    fn share_edits(&mut self, edits: Edits, cx: &mut Context<Self>) {
+    pub(super) fn share_edits(&mut self, edits: Edits, cx: &mut Context<Self>) {
         if let Err(refusal) = Shared::edits(self, edits, cx) {
-            cx.log_refused("sharing Desk", &refusal);
+            cx.log_refused("sharing with the account's devices", &refusal);
         }
     }
 }

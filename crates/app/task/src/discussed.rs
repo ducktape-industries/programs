@@ -11,7 +11,7 @@ use conversations_contract::{
 
 use crate::state::{PARTICIPANTS, STEPS, TASKS, WITHDRAWING};
 
-use crate::{Happened, PageRequest, Query, Reply, Stamp, TaskId, TaskRow, What};
+use crate::{Happened, PageRequest, PageRows, Query, Reply, Stamp, TaskId, TaskRow, What};
 
 const CONVERSATIONS: &str = conversations_contract::PROGRAM;
 const HARNESS: &str = harness_contract::PROGRAM;
@@ -69,12 +69,17 @@ fn send(ctx: &ExecCtx, target: &str, op: &impl BorshSerialize) {
 }
 
 pub(crate) fn register(ctx: &ExecCtx) {
-    register_hooks(ctx);
-    register_hearing(ctx);
+    register_answers(ctx);
     switch_threads(ctx, false);
 }
 
-pub(crate) fn register_hooks(ctx: &ExecCtx) {
+pub(crate) fn register_answers(ctx: &ExecCtx) {
+    register_hooks(ctx);
+    register_hearing(ctx);
+    register_linking(ctx);
+}
+
+fn register_hooks(ctx: &ExecCtx) {
     send(
         ctx,
         CONVERSATIONS,
@@ -99,7 +104,7 @@ fn switch_threads(ctx: &ExecCtx, on: bool) {
     send(ctx, CONVERSATIONS, &op);
 }
 
-pub(crate) fn register_hearing(ctx: &ExecCtx) {
+fn register_hearing(ctx: &ExecCtx) {
     let hearing = tags(
         &Query::Hearing {
             kind: String::new(),
@@ -111,6 +116,24 @@ pub(crate) fn register_hearing(ctx: &ExecCtx) {
         ctx,
         CONVERSATIONS,
         &conversations_contract::Op::RegisterHearing { hearing },
+    );
+}
+
+fn register_linking(ctx: &ExecCtx) {
+    let asked = Query::Linking {
+        at: Address::of(resource(0)),
+        between: Vec::new(),
+        page: PageRequest::default(),
+    };
+    let nothing = PageRows {
+        items: Vec::new(),
+        next: None,
+    };
+    let linking = tags(&asked, &Reply::Linking(nothing));
+    send(
+        ctx,
+        CONVERSATIONS,
+        &conversations_contract::Op::RegisterLinking { linking },
     );
 }
 

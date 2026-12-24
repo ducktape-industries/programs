@@ -1412,6 +1412,26 @@ fn every_method() -> Vec<Sampled> {
                 programs: vec!["conversations".into()],
             },
         ),
+        exchange::<methods::WatchSlotChoices>(
+            (),
+            methods::Choices {
+                choices: vec![methods::Choice {
+                    name: "language".into(),
+                    number: 2,
+                    value: "\"ko\"".into(),
+                }],
+            },
+        ),
+        exchange::<methods::TakeChoices>(
+            methods::Choices {
+                choices: vec![methods::Choice {
+                    name: "look".into(),
+                    number: 3,
+                    value: "{\"preset\":\"paper\"}".into(),
+                }],
+            },
+            (),
+        ),
         exchange::<WatchSlotUnread>(
             (),
             SlotUnread {

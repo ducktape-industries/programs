@@ -156,6 +156,7 @@ pub struct Shared {
     started_again: bool,
     seen: Option<State>,
     keys: Option<Rc<Keys>>,
+    has_moved: bool,
     goes_on_from: Option<Place>,
     watched: Option<Watched>,
     standing: Vec<Standing>,
@@ -182,6 +183,10 @@ impl Shared {
 
     pub fn lost(&self) -> bool {
         self.lost
+    }
+
+    pub fn row_keys(&self) -> Option<Rc<Keys>> {
+        self.keys.clone().filter(|_| !self.has_moved)
     }
 
     pub fn abreast(&self) -> Abreast {
@@ -340,6 +345,7 @@ impl Shared {
         shared.started_again = false;
         shared.seen = None;
         shared.keys = None;
+        shared.has_moved = false;
         shared.goes_on_from = None;
         shared.watched = None;
         shared.standing.clear();
@@ -356,6 +362,7 @@ impl Shared {
                 };
                 let standing = cx.watch(folder, |view: &mut V, answer, cx| {
                     if answer.is_ok_and(|state| state != view.shared().seen) {
+                        view.shared().has_moved = true;
                         Self::kick(view, cx);
                     }
                 });
@@ -511,6 +518,7 @@ impl Shared {
                 let settled = match passed.followed {
                     Ok(Some(followed)) => {
                         shared.keys = followed.keys;
+                        shared.has_moved = shared.again;
                         shared.exchanged |= followed.held;
                         shared.lost = followed.lost;
                         shared.started_again |= followed.started_again;

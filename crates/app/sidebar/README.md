@@ -317,6 +317,15 @@ Undo, on any device, writes back the rows it changed and clears `desk/tidied`; i
 while every row stands as the tidy left it, so a row moved, regrouped, added or removed since takes
 it away. Pressing Tidy while it is tidying clears the record.
 
+The same settings hold what the person chose about the app itself, its language and its colours
+(`app/<name>`: the number and the words of a `Choice`; `sidebar-view/src/choices.rs`), so each is the
+same on every device they use. The app owns the choices and says its own (`slot.choices`); the view
+keeps a later one for the account, and hands the app one another device made later
+(`slot.choices_taken`), by the wire's one rule (`Choice::is_later_than`). It waits for the settings
+to settle first, so a device that joins takes the account's before it says its own. An app before
+wire level 98 says none, and its choices stay on its device. So do the choices of an app that shows no
+sidebar, since nothing there carries them.
+
 The device store keeps four kinds of key:
 
 - `open/<hex program>.<hex item>`: the rows kept here before Desk followed the account; read
@@ -503,8 +512,14 @@ app's dock.
   program with no list opens. The programs unfolded on a computer stay as they are.
 - An op the network refused is said on every place, and a tap takes it away.
 - A long press on a row or a line opens on a sheet what a right click opens in a menu.
-- Clear, Tidy, dragging, the preview and Desk's height stay on a computer; a group is moved from its
-  menu.
+- Clear and Tidy stand at the end of the line of All and Unread, which stays while the rows scroll, and do
+  what a computer's do: one tap on Clear takes every unstarred row off Desk with nothing to undo it, and a
+  tap on Tidy while it is tidying stops it. They stand over All alone, since they act on the whole Desk and
+  Unread shows a part of it. The chevron beside Tidy opens on a sheet who tidies, which says so while it
+  reads them, when the read is refused, with the way to try again, and when there is no agent to ask. What
+  Tidy is doing, why it did not and its Undo stand on the line under them, over All and Unread both, also
+  when nothing is left on Desk.
+- Dragging, the preview and Desk's height stay on a computer; a group is moved from its menu.
 
 A network that seats no such view, or whose view names no places, keeps the app's own list of
 programs on the phone.

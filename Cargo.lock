@@ -6494,6 +6494,7 @@ dependencies = [
  "openmls_traits",
  "rand_chacha 0.10.0",
  "rand_core 0.10.1",
+ "serde",
  "serde_json",
 ]
 
@@ -8201,6 +8202,7 @@ dependencies = [
  "conversations",
  "conversations-contract",
  "ducklink",
+ "files-sealed",
  "harness",
  "harness-contract",
  "identity",
@@ -8979,6 +8981,17 @@ dependencies = [
  "sha2 0.10.9",
  "x-wing",
  "x25519-dalek 3.0.0",
+]
+
+[[package]]
+name = "sealed-notice"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "conversations-contract",
+ "mls-check",
+ "mls-member",
+ "notifications-contract",
 ]
 
 [[package]]

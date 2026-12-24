@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -17,6 +17,8 @@ const ROOM: &str = "dm-1-2";
 struct Memory {
     secrets: Rc<RefCell<BTreeMap<String, [u8; 32]>>>,
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
+    lent: Rc<RefCell<BTreeMap<Vec<u8>, Vec<u8>>>>,
+    lends_nothing: Rc<Cell<bool>>,
     shares: bool,
     seed: u8,
 }
@@ -53,6 +55,16 @@ impl Store for Memory {
     }
 
     async fn turn(&self, _name: &str) -> Result<(), Error> {
+        Ok(())
+    }
+
+    async fn lend(&self, group: Vec<u8>, reader: Option<Vec<u8>>) -> Result<(), Error> {
+        if self.lends_nothing.get() {
+            return Err(crate::kept::fault("the store is locked"));
+        }
+        let mut lent = self.lent.borrow_mut();
+        lent.remove(&group);
+        lent.extend(reader.map(|reader| (group, reader)));
         Ok(())
     }
 
@@ -208,6 +220,36 @@ fn a_label_opens_only_what_was_sealed_under_it() {
 }
 
 #[test]
+fn a_reader_is_lent_to_the_store_by_its_group_until_the_place_is_forgotten() {
+    let store = Memory::default();
+    let ada = kept(&store, 1);
+    let ada = ada.at(&store);
+    let asked = Asked(Here(&ada));
+    block_on(async {
+        let refused = asked.lend(room()).await.unwrap_err();
+        assert_eq!(refused.code, "wrong_state", "it holds no such group");
+        let turn = ada.turn().await.unwrap();
+        ada.found(room()).await.unwrap();
+        turn.end().await.unwrap();
+        asked.lend(room()).await.unwrap();
+    });
+    let group = group_id(b"net", &room());
+    let lent = store.lent.borrow().get(&group).cloned().unwrap();
+    assert_eq!(mls_member::Past::open(&lent).unwrap().epoch(), 0);
+    block_on(async {
+        let turn = ada.turn().await.unwrap();
+        store.lends_nothing.set(true);
+        assert!(asked.lend(room()).await.is_err(), "the store took nothing");
+        assert!(ada.forget(room()).await.is_err(), "its reader is still out");
+        assert_eq!(ada.epoch(room()).await.unwrap(), Some(0));
+        store.lends_nothing.set(false);
+        ada.forget(room()).await.unwrap();
+        turn.end().await.unwrap();
+    });
+    assert!(store.lent.borrow().is_empty());
+}
+
+#[test]
 fn a_call_the_keeper_does_not_know_is_refused_as_unknown() {
     assert_eq!(read(&[255]).unwrap_err().code, "unknown_request");
 }
@@ -234,8 +276,10 @@ fn only_the_calls_that_change_the_member_are_marked_so() {
 
 #[test]
 fn a_retired_call_keeps_its_number_and_is_unknown_with_or_without_what_it_once_carried() {
+    let lend = Call::Lend { place: room() };
     let last = borsh::to_vec(&Call::Emulations {}).unwrap()[0];
     let retired = [(Call::Enter, last + 1), (Call::Door, last + 2)];
+    assert_eq!(borsh::to_vec(&lend).unwrap()[0], last + 3, "after them");
     let place = borsh::to_vec("room").unwrap();
     for (call, number) in retired {
         assert_eq!(borsh::to_vec(&call).unwrap(), [number]);

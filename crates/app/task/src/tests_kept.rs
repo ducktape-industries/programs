@@ -344,6 +344,46 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
 }
 
 #[test]
+fn a_kept_task_is_not_shown_where_it_was_asked_for() {
+    let host = host();
+    {
+        let mut held = host.borrow_mut();
+        let conversations: Sibling = Box::new(crate::tests::conversations_answers);
+        let crosspond: Sibling = Box::new(crate::tests::crosspond_answers);
+        held.siblings
+            .insert(conversations::PROGRAM.into(), conversations);
+        held.siblings.insert("crosspond".into(), crosspond);
+    }
+    let link = |task: TaskId| Op::Link {
+        task,
+        link: crate::tests::MESSAGE.into(),
+    };
+    for task in [1, 2] {
+        send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
+        send(&host, ORTHORY, link(task)).unwrap();
+    }
+    told(&host, 1).unwrap();
+    let shown = || -> Vec<_> {
+        let general = conversations::Resource::new("ducktape-industries/chat", "room", "general");
+        let asked = Query::Linking {
+            at: conversations::Address::of(general),
+            between: vec![conversations::Between::one(3)],
+            page: PageRequest::every(),
+        };
+        let env = with_workspace(MockHost::env(PROGRAM).from_program(conversations::PROGRAM, None));
+        let roles = MockHost::roles_and(env.roles.clone(), abi::role::CROSSPOND, "crosspond");
+        let env = Env { roles, ..env };
+        let Reply::Linking(told) = Task::query(&host.query(env), asked).unwrap() else {
+            panic!("Linking answers what links the messages asked about");
+        };
+        (told.items.into_iter())
+            .map(|one| one.read().unwrap().link)
+            .collect()
+    };
+    assert_eq!(shown(), ["duck://net-725bcad1/@ducktape-industries/task/2"]);
+}
+
+#[test]
 fn a_panel_leaves_out_a_task_kept_for_another_account() {
     let host = host();
     for _ in ["kept", "shared"] {

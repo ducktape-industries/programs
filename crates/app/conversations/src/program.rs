@@ -152,6 +152,7 @@ impl Program for Conversations {
                 note,
             } => crate::reports::report(ctx, resource, seq, note),
             Op::SettleReport { number } => crate::reports::settle(ctx, number),
+            Op::KeepDrafts { drafts } => crate::drafts::keep(ctx, drafts),
             Op::React {
                 resource,
                 seq,
@@ -322,6 +323,7 @@ impl Program for Conversations {
             Op::RegisterLinkPlace { link_place } => {
                 crate::opened::register_link_place(ctx, link_place)
             }
+            Op::RegisterLinking { linking } => crate::linking::register(ctx, linking),
             Op::Switch { switch, on } => crate::opened::switch(ctx, switch, on),
             Op::Retell { kind, id } => crate::opened::retell(ctx, kind, id),
             Op::Move { program, limit } => crate::moved::run(ctx, &program, limit),
@@ -983,6 +985,17 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let started = crate::started::between(ctx, &root_key, (after, before), limit)?;
             (Reply::Started(started), vec![])
         }
+        Query::Linking { at, between, page } => {
+            let (root_key, root) = place(&at)?;
+            if root.is_some() {
+                return Err(::program::invalid(
+                    "Linking reads a timeline: name a thread by the message it opened on, in between",
+                ));
+            }
+            reader.room(ctx, &root_key)?;
+            let linking = crate::linking::at(ctx, at, &between, &page)?;
+            (Reply::Linking(linking), vec![])
+        }
         Query::DeviceGroup { program, account } => (
             Reply::DeviceGroup(crate::legacy::device_group(ctx, &program, account)?),
             vec![],
@@ -1098,6 +1111,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         }
         Query::Reports { page } => (
             Reply::Reports(crate::reports::reports(ctx, reader, &page)?),
+            vec![],
+        ),
+        Query::KeptDrafts { account, places } => (
+            Reply::KeptDrafts(crate::drafts::kept(ctx, reader, account, places)?),
             vec![],
         ),
         Query::NewReports => (

@@ -62,6 +62,7 @@ impl Conversation {
         cx.follow::<ChainHeads>((), |chat, head, cx| match head {
             Ok(head) => {
                 chat.retry_unreached(cx);
+                chat.drafts_ticked(head.height, cx);
                 if chat.due.is_some_and(|until| head.height > until) {
                     chat.due = None;
                     chat.check_deliveries(cx);

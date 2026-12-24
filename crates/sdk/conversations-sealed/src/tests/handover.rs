@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use conversations::{Address, Block};
+use conversations::{Address, Block, SealedPost};
 use futures::executor::block_on;
 use futures::future::{join_all, poll_fn};
 use futures::lock::{Mutex, OwnedMutexGuard};
@@ -45,6 +45,8 @@ struct Machine {
     draws: Cell<u8>,
     secrets: Rc<RefCell<BTreeMap<String, [u8; 32]>>>,
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
+    lent: Rc<RefCell<BTreeMap<Vec<u8>, Vec<u8>>>>,
+    lends_nothing: Cell<bool>,
     windows: Option<Turns>,
     sent: Rc<RefCell<Vec<String>>>,
     recovered: Vec<recovery::Opened>,
@@ -137,6 +139,16 @@ impl Store for Machine {
             .or_default()
             .clone();
         Ok(Some(turn.lock_owned().await))
+    }
+
+    async fn lend(&self, group: Vec<u8>, reader: Option<Vec<u8>>) -> Result<(), Error> {
+        if self.lends_nothing.get() {
+            return Err(fault("the store is locked"));
+        }
+        let mut lent = self.lent.borrow_mut();
+        lent.remove(&group);
+        lent.extend(reader.map(|reader| (group, reader)));
+        Ok(())
     }
 
     fn log(&self, line: &str) {
@@ -274,6 +286,8 @@ impl Hand {
                 draws: Cell::new(0),
                 secrets: Rc::default(),
                 kept: Rc::default(),
+                lent: Rc::default(),
+                lends_nothing: Cell::new(false),
                 windows: None,
                 sent: Rc::default(),
                 recovered: Vec::new(),
@@ -595,6 +609,50 @@ fn a_post_just_arrived_opens_in_the_one_ask_that_names_it() {
     let (_chain, laptop, desk) = talking();
     laptop.say("on Saturday?").unwrap();
     assert_eq!(desk.opens_as_asked(), ["hello", "hi", "on Saturday?"]);
+}
+
+#[test]
+fn what_a_device_lent_opens_the_posts_that_come_after_whether_or_not_it_heard_them_itself() {
+    let (_chain, laptop, desk) = talking();
+    laptop.say("on Saturday?").unwrap();
+    assert_eq!(desk.reads(), ["hello", "hi", "on Saturday?"]);
+    laptop.say("or Sunday").unwrap();
+    let lent = desk.machine.lent.borrow().clone();
+    let groups: Vec<&Vec<u8>> = lent.keys().collect();
+    let room = conversations::group_id(b"net", DM);
+    assert_eq!(groups, [&room], "the room's alone, no device group's");
+    let asked = conversations::ask::MlsSealed {
+        resource: chat::room(DM),
+        after: 0,
+        limit: PAGE,
+    };
+    let rows = block_on(desk.machine.query(asked)).unwrap();
+    let said = |row: &MlsRow| {
+        let mut reader = mls_member::Past::open(&lent[&room]).unwrap();
+        let mls_member::Heard::Said(plain, sender) = reader.hear(&row.message).unwrap() else {
+            panic!("a post is said");
+        };
+        let opened = SealedPost::opened(&plain, &sender, b"net", ADA, &row.message_id);
+        opened.unwrap()[0].spans()[0].text.clone()
+    };
+    let came: Vec<String> = rows.iter().rev().take(2).map(said).collect();
+    assert_eq!(came, ["or Sunday", "on Saturday?"]);
+}
+
+#[test]
+fn a_room_whose_reader_the_device_did_not_take_is_read_and_lends_it_at_the_next_read() {
+    let (_chain, laptop, desk) = talking();
+    desk.machine.lent.borrow_mut().clear();
+    let desk = desk.closed();
+    desk.machine.lends_nothing.set(true);
+    laptop.say("on Saturday?").unwrap();
+    assert_eq!(desk.reads(), ["hello", "hi", "on Saturday?"]);
+    assert!(desk.machine.lent.borrow().is_empty());
+
+    desk.machine.lends_nothing.set(false);
+    laptop.say("or Sunday").unwrap();
+    assert_eq!(desk.reads(), ["hello", "hi", "on Saturday?", "or Sunday"]);
+    assert_eq!(desk.machine.lent.borrow().len(), 1);
 }
 
 #[test]

@@ -20,7 +20,7 @@ use crate::Conversation;
 use crate::kept::PROGRAM;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// One reader's record as this device follows it, and the one step under way.
 #[derive(Default)]

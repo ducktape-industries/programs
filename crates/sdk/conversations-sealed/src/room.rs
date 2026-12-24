@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use conversations_contract::{
-    Address, Block, Group, MlsRow, Op, Principal, generation_of, place_at,
+    Address, Block, Group, MlsRow, Op, Principal, SealedPost, generation_of, place_at,
 };
 use error::Error;
 use futures::future::try_join_all;
@@ -48,12 +48,6 @@ pub struct Standing {
     pub may_commit: bool,
     pub lost: bool,
     pub within: bool,
-}
-
-#[derive(borsh::BorshSerialize, borsh::BorshDeserialize)]
-struct Said {
-    message_id: String,
-    blocks: Vec<Block>,
 }
 
 #[derive(Default)]
@@ -192,7 +186,25 @@ async fn read_in_turn<C: Client>(
     }
     forget_ended::<C>(host, held, place, current).await?;
     let reached = reach::<C>(host, held, &now, group.epoch).await?;
-    Ok(reached && keys.epoch(now).await? == Some(group.epoch))
+    let reads = reached && keys.epoch(now.clone()).await? == Some(group.epoch);
+    if reads {
+        lend::<C>(host, held, now, group.epoch).await;
+    }
+    Ok(reads)
+}
+
+async fn lend<C: Client>(host: &C::Host, held: &Held<C>, named: String, epoch: u64) {
+    let lent = held.local.lent.borrow().get(&named).copied();
+    if lent == Some(epoch) {
+        return;
+    }
+    let settled = match held.keys(host).lend(named.clone()).await {
+        Ok(()) => true,
+        Err(refused) => refused.code == mls_keys::UNKNOWN,
+    };
+    if settled {
+        held.local.lent.borrow_mut().insert(named, epoch);
+    }
 }
 
 async fn enter_ended<C: Client>(
@@ -275,10 +287,7 @@ fn said_blocks<C: Client>(
     let Principal::Account(author) = &row.author else {
         return None;
     };
-    let said = borsh::from_slice::<Said>(plain).ok()?;
-    let theirs = said.message_id == row.message_id
-        && sender == conversations_contract::credential(&held.chain, *author);
-    theirs.then_some(said.blocks)
+    SealedPost::opened(plain, sender, &held.chain, *author, &row.message_id)
 }
 
 pub async fn kept_posts<C: Client>(
@@ -552,7 +561,7 @@ pub async fn post<C: Client>(
         commit::<C>(host, held, place).await?;
         now = current::<C>(host, held, place).await?;
     }
-    let said = Said {
+    let said = SealedPost {
         message_id: post.message_id.clone(),
         blocks: post.blocks.clone(),
     };

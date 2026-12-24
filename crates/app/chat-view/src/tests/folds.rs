@@ -1,12 +1,18 @@
 //! Fold long messages is off until the reader turns it on behind the Chat settings gear, is kept
-//! on the device, and reaches the room conversations-view draws as `Given::fold`.
+//! in the settings the account's devices share, and reaches the room conversations-view draws as
+//! `Given::fold`.
 use super::*;
+use files_sealed::settings::{self, Declared, Kind, Values};
 use view::methods::{self, StoreGet, StoreSet};
 
 fn kept(cx: &TestAppContext) -> Option<bool> {
     let sets = cx.host().requests::<StoreSet>();
-    let (_, value) = sets.into_iter().rfind(|(key, _)| key == "fold")?;
-    Some(methods::decode(&value.expect("a set, not a removal")).unwrap())
+    let shared = |(key, _): &(String, _)| key == "files-settings/values";
+    let (_, values) = sets.into_iter().rfind(shared)?;
+    let values: Values = methods::decode(&values.expect("a set, not a removal")).unwrap();
+    let declared = Declared::new(vec![settings::field("fold", Kind::Flag)]).unwrap();
+    let on = values.value(&declared, "fold")?;
+    Some(methods::decode(&on).unwrap())
 }
 
 #[test]
@@ -29,7 +35,7 @@ fn folding_is_off_until_the_reader_turns_it_on_and_the_room_is_handed_it() {
     assert!(cx.has_text("Fold long messages"));
     cx.simulate_click("chat-settings-fold-switch");
     cx.run_until_parked();
-    assert_eq!(kept(&cx), Some(true), "kept on the device");
+    assert_eq!(kept(&cx), Some(true), "kept where the devices share it");
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     assert!(super::frame::given(&cx).fold, "on, the room folds");
@@ -43,7 +49,7 @@ fn folding_is_off_until_the_reader_turns_it_on_and_the_room_is_handed_it() {
 }
 
 #[test]
-fn the_kept_setting_folds_from_the_start() {
+fn what_an_earlier_build_kept_on_the_device_folds_from_the_start() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     cx.host().handle::<StoreGet>(|key| {
@@ -56,6 +62,7 @@ fn the_kept_setting_folds_from_the_start() {
     seat(&mut cx);
     cx.run_until_parked();
     assert!(view.read(|chat| chat.folds.on), "read back from the device");
+    assert_eq!(kept(&cx), Some(true), "and offered to the account's others");
 }
 
 #[test]

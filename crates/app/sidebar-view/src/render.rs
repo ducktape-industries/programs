@@ -18,7 +18,6 @@ use view::{
 use crate::groups::Way;
 use crate::model::{DeskLine, OpenItem};
 use crate::resources::{self, Line, Raise, Raised, Wears};
-use crate::tidy::End;
 use crate::workspace::Holder;
 use crate::{
     DESK, LIST, LOADING, Longer, MENU, Menu, Mode, NAMING, Naming, Offer, Shown, Sidebar, Spot,
@@ -222,7 +221,6 @@ impl Sidebar {
         if kept.is_empty() {
             return Vec::new();
         }
-        let clears = kept.iter().any(|(_, item)| !item.favourite);
         let whole = self.desk_sensor(
             "sidebar-desk-drawn",
             |view, bounds| view.desk_drawn.whole = bounds,
@@ -236,7 +234,7 @@ impl Sidebar {
             .flex()
             .flex_col()
             .child(whole)
-            .child(self.desk_head(clears, ladder, theme, cx));
+            .child(self.desk_head(ladder, theme, cx));
         if self.desk_folded {
             return vec![desk.into_any_element()];
         }
@@ -362,17 +360,10 @@ impl Sidebar {
         .h(design::space::SM)
     }
 
-    fn desk_head(
-        &self,
-        clears: bool,
-        ladder: &Ladder,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    fn desk_head(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let unfolded = !self.desk_folded;
-        let tidies = (clears | self.tidying().is_some()) & self.tidy.quickchat.runs();
-        let tidy = (tidies & unfolded).then(|| self.tidy_head(ladder, theme, cx));
-        let clear = (clears & unfolded).then(|| {
+        let tidy = (self.tidies() & unfolded).then(|| self.tidy_head(ladder, theme, cx));
+        let clear = (self.rows.clears() & unfolded).then(|| {
             let clear = div()
                 .id("desk-clear")
                 .cursor_pointer()
@@ -409,14 +400,10 @@ impl Sidebar {
     }
 
     fn tidy_head(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        let words = match self.tidying() {
-            Some(_) => "Tidying…",
-            None => "Tidy",
-        };
         let tidy = div()
             .id("desk-tidy")
             .cursor_pointer()
-            .child(design::sidebar_caption(words, theme))
+            .child(design::sidebar_caption(self.tidy_word(), theme))
             .on_click(cx.listener(|view, _, window, cx| view.press_tidy(window, cx)));
         let waits = (self.menu.as_ref()).is_some_and(|menu| {
             let tidier = matches!(menu.target, Target::Tidier { .. });
@@ -437,39 +424,7 @@ impl Sidebar {
     }
 
     fn tidy_status(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        let stands = self.tidy.quickchat.runs() | self.tidy.undoable;
-        if !stands {
-            return None;
-        }
-        let (words, undoes) = match (self.tidying(), self.tidied(), &self.tidy.refused) {
-            (Some(tidying), _, _) => {
-                let agent = self.agent_name(tidying.agent);
-                let words = match self.tidy.in_doubt {
-                    true => format!("{agent}: not yet known whether the ask went through"),
-                    false => format!("{agent} is tidying in quickchat"),
-                };
-                (words, false)
-            }
-            (None, Some(tidied), _) => {
-                let agent = self.agent_name(tidied.agent);
-                match tidied.end {
-                    End::Applied(undo) => {
-                        let removed = undo.removed;
-                        match self.tidy.undoable {
-                            true => (format!("Tidied by {agent} · {removed} removed"), true),
-                            false => return None,
-                        }
-                    }
-                    End::Unread(why) => (format!("{agent}'s tidy did not read: {why}"), false),
-                    End::Said(words) => (format!("{agent} did not tidy: {words}"), false),
-                }
-            }
-            (None, None, Some((agent, why))) => {
-                let agent = self.agent_name(*agent);
-                (format!("{agent} was not asked: {why}"), false)
-            }
-            (None, None, None) => return None,
-        };
+        let (words, undoes) = self.tidy_says()?;
         let undo = undoes.then(|| {
             let undo = div()
                 .id("desk-tidy-undo")

@@ -421,17 +421,31 @@ there and what it does, what it waits on, `Stopped` where nothing says what it w
 program's word once it is over (`linked.rs`). What it waits on is worded by `working-view`'s `Hold`, the same
 on every screen. A thread's foot, over its reply field, lists the
 work its messages link that is not finished (`ui/foot.rs`): one line, the work waiting on the reader first,
-else the one that moved last, with the rest counted beside it and unfolded by pressing the count;
-pressing a line opens its work, and the foot goes once all of it is over. The view keeps none of it and
-nobody writes it: whether a thing is over is its program's (`link_standings`, read by
+else the one that moved last, with the rest counted beside it and unfolded by pressing the count, and with it
+the work that links them (below); pressing a line opens its work, and the foot goes once all of it is over. The
+view keeps none of it and nobody writes it: whether a thing is over is its program's (`link_standings`, read by
 `view::labels::Standings`), who is there is harness's (`StandingAt` over every link shown, one standing
 question, with `TurnsNow` for the ones at work), and which links a thread's messages write, loaded
 here or not, is conversations' (`ThreadLinks`). How they compose is `working-view`'s `Stood`. Until harness has
 answered for a link, one its program says is under way shows its address and is left out of the foot. A link to a
-message keeps the message under its title, and a sealed conversation's threads have no foot, since the
-network reads no links there. A listing longer than a screen is asked again twice as long until it is whole.
+message keeps the message under its title. In a sealed conversation the network reads no links, so a thread's
+foot there lists only the work that links its messages. A listing longer than a screen is asked again twice as
+long until it is whole.
 A card whose link comes to stand another way while it is on screen turns its line over and is washed once in
 the new state's tone (`Linked.moves`); another tool its agent takes up changes the words alone.
+
+## What links a message
+
+A thing may link a message with nobody writing the thing's link there, as a task does the message it was asked
+for in, and then its card stands under that message, on every screen (`linking.rs`, conversations' `Linking`,
+one standing question). The view names no program for it. It asks for the messages it holds: the stretch of the
+timeline loaded, and each thread open or shown in part whose first message is outside it. The card yields where a
+message on screen of the same thread draws one for the same thing by writing its link, as opening the
+thread may show, so a thing is carded once in a thread; a link that spells its program by a former name counts as the same.
+A deleted message shows none. The card is the same as a written link's: how the thing stands, its chevron, its
+answers. It does not depend on who wrote the message, since the link is told by a program of this network and not by
+an author, but an app that draws no views in a message shows none. In a sealed conversation it stands too, since the
+link is public at the thing's own program and asking for it tells nothing of what was said.
 
 ## A card the reader answers on
 
@@ -536,20 +550,22 @@ known open is unknown again once it is left. A file picked before the answer is 
 is known open and given back otherwise, since a put blob is already readable.
 
 **An unsent draft outlives its pane and the app.** A snapshot lasts no longer than the app runs, so
-every draft with something unsent (`compose::says_nothing` says which) also has a record in the device's
-store, under its place and an id of its own (`src/kept_drafts.rs`). The record is written as its
-words change and goes once nothing in it is unsent. When a place opens, each of its records whose
-composer holds nothing is taken up; one whose composer is in use stays for the next time, so two
-panes that write in one place lose neither's words. A draft that several panes show is one record:
-what one of them changes, sends or clears, the others show too (`store.changes`), except a pane that
-is sending it, was typed in since, or holds the only copy of a recording: a voice being said is in no
-record, nor is the sound of one whose upload broke (`Draft::is_busy`). A post taken up from a record goes on as one a former view left:
-it is looked for in the place, dropped where the place has it, and otherwise offered again under the
-same message id. A record counts as written once its write is asked for, as the app makes a write it
-was asked for even where the pane is gone, and until the store refuses it; so newer words replace a
-write still out, and typing redraws nothing. A sealed record counts only once the store has it, since
-its words are sealed before the write is asked for, and newer ones wait for that. A refused read is
-asked again when the place next opens, and a refused write then or with the next words.
+every draft with something unsent (`compose::says_nothing` says which) also has a record in the
+device's store, under its place and an id of its own (`src/kept_drafts.rs`). The record is written
+as its words change and goes once nothing in it is unsent. When a place opens, each of its records
+whose composer holds nothing is taken up; one whose composer is in use stays for the next time, so
+two panes that write in one place lose neither's words. A draft that several panes show is one
+record: what one of them changes, sends or clears, the others show too (`store.changes`), one whose
+composer holds nothing takes up what another begins, except a pane that is sending it, was typed in
+since, or holds the only copy of a recording: a voice being said is in no record, nor is the sound
+of one whose upload broke (`Draft::is_busy`). A post taken up from a record goes on as one a former
+view left: it is looked for in the place, dropped where the place has it, and otherwise offered
+again under the same message id. A record counts as written once its write is asked for, as the app
+makes a write it was asked for even where the pane is gone, and until the store refuses it; so newer
+words replace a write still out, and typing redraws nothing. A sealed record counts only once the
+store has it, since its words are sealed before the write is asked for, and newer ones wait for
+that. A refused read is asked again when the place next opens, and a refused write then or with the
+next words.
 
 A draft is its writer's. The app starts the view anew as another key is seated, over that account's
 own store. Where the same key comes to another account while the view runs, the view drops the
@@ -561,6 +577,35 @@ leaving pane's snapshot on the device as it is, so only a draft written where th
 open goes in it, and only such a draft's record lies as it is (`drafts/`). The others' are sealed
 (`sealed-drafts/`, files-sealed `keep_sealed`), and a draft whose place turns out sealed has its
 record taken away and kept sealed instead.
+
+**An unsent draft goes on on every device of its writer** (`src/account_drafts.rs`). Conversations
+keeps a row a composer for the account (`KeepDrafts`, `KeptDrafts`), named and sealed by the key this
+view's settings folder is shared by (files-sealed, `Shared::row_keys`), so what is told says to nobody
+else where or what one is writing, in a sealed place as in an open one. While a composer is drawn its
+row is followed.
+
+- *What goes up* is what another device can go on with (`said::Words`): the words with the names in
+  them, the quote, and the files that are up. An edit of a posted message, a post on its way or refused,
+  a file still going up and a voice being said stay on the device that holds them.
+- *When.* As the words stand unmoved from one block to the next, so a person who walks away from a
+  screen left open has them on the phone; as the pane leaves the screen, or the place gives way to
+  another, at once, so one who types and puts the phone away does too; and as nothing is left, so a
+  draft that was sent or cleared is offered nowhere. Never a letter at a time, and never on a clock.
+- *What comes down* stands where nothing moved here since this device last took in or told the draft.
+  Where words moved on both, one that holds the other stands, and otherwise both do, the account's
+  first, with the files of both: joined once the ones here rest, so nobody's typing is interrupted.
+  A message id only one side still names is let go, since a post may have gone out under it.
+- *What says whether words moved* is kept in the device's store as the row's own sealed bytes
+  (`account-drafts/`): the row last taken in and the one last told. Each row counts the writes of each
+  device it grew from, so a device that stopped before it heard its words landed knows whether the
+  account's grew from them. It is kept after the words' own record, so a device that stops between the
+  two never takes its older words for newer ones.
+- *Who goes first.* A write names the row it replaces and is refused where another stands, and the
+  refused one takes that in first. A write that never came to stand by the last block that may carry
+  it is told again.
+
+Beside a conversations that keeps no drafts, or while the device holds no key, a draft stays on its
+device as before.
 
 The composer is drawn only where the reader may write (`Access`). A sealed conversation, one
 conversations holds a sealed group for (`Group`) or seals to its peers (`Sealing`), shows "This

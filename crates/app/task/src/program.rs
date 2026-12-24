@@ -141,6 +141,9 @@ impl Program for Task {
             Query::ParticipantsOf { tasks, each, page } => {
                 Reply::AccountsOf(participants_of(ctx, &tasks, each, &page)?)
             }
+            Query::Linking { at, between, page } => {
+                Reply::Linking(crate::said::linking(ctx, &at, &between, &page)?)
+            }
         };
         crate::kept::reply_shown(ctx, reply)
     }

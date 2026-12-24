@@ -17,6 +17,8 @@ quickchat-contract = { path = "../quickchat/contract" }
 quickchat-ask = { path = "../../lib/quickchat-ask" }
 conversations-contract = { path = "../conversations/contract" }
 harness-contract = { path = "../harness/contract" }
+# the agent the reader picked, one for all of the account's devices
+files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # the conversation's duck:// link, which the embedded frame opens
 ducklink = { workspace = true }
 serde.workspace = true
@@ -34,3 +36,4 @@ store = { path = "../../sdk/store" }
 [package.metadata.ducktape]
 ships = true
 rides = "quickchat"
+host_random = true

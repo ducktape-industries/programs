@@ -26,6 +26,17 @@ room is bound to and whether it holds that epoch's state (`Binding`), and every 
 emulation epochs it registered (`Emulations`) and gives each one's state (`Share`) for the
 account's other devices to keep.
 
+`lend` hands the store a reader of the group a place names (`Store::lend`), for a part of the device
+that opens what is said while no view runs, such as what words a push on a phone. A reader
+(`Member::reader`) is the group as its members see it and the message secrets of the epoch it was taken
+in, copied row by row by name (mls-member's `reader.rs`), so a row openmls comes to keep is lent only
+once it is named there. It opens that epoch's messages and holds no secret of another epoch: it follows
+no commit, signs nothing, and using it moves nothing in the member. The view names the place, so a
+holder never lends a group whose messages are not a person's to read on a lock screen, such as an
+account's device group. `lend` answers once the store took the reader, and refuses where it did not. A
+place is forgotten only once its reader was taken back. A store that lends nowhere keeps none (the
+default), and an older holder refuses the call `unknown_request`.
+
 `group_id` is how a program whose groups a host keeps names them: the chain and the place,
 `abi`-encoded, as chat's and conversations' groups are named.
 
