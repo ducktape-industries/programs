@@ -1,11 +1,12 @@
-//! What a level holds, read and changed over both tables that keep it: `o/`, one order of folders
-//! and entries, and `l/`, where earlier builds kept its folders apart from its entries. A row still in
-//! `l/` stands where its move puts it, folders before entries, so a level reads the same before,
-//! during and after the walk.
+//! What a level holds, over both tables that keep it: `o/`, one order of folders and entries, and
+//! `l/`, where earlier builds kept its folders apart from its entries. A child's own row in `f/` or
+//! `e/` says where it sits; an `l/` row that disagrees was left by a build that could not see it, and
+//! counts nowhere. One that stands is read where its move puts it: before, during and after the walk.
 use ::program::kernel::Order;
 use ::program::{Error, ExecCtx, QueryCtx, Range};
 use store::PageRequest;
 
+use crate::rules::{filed_under, holder, take_out, under};
 use crate::state::{ENTRIES, FOLDERS, Holder, LEVELS, ORDER};
 use crate::{Child, address};
 
@@ -13,6 +14,7 @@ const FOLDERS_LIST: u8 = 0;
 const ENTRIES_LIST: u8 = 1;
 
 pub(crate) type Row = (Holder, Vec<u8>, Child);
+type Apart = (Holder, u8, Vec<u8>, Child);
 
 fn list_of(child: &Child) -> u8 {
     match child {
@@ -34,22 +36,48 @@ pub(crate) fn standing(
     child: Child,
 ) -> Vec<u8> {
     let list = list_of(&child);
-    let apart = (held_by, list, position, child);
-    let stands_apart = LEVELS.has(ctx, &apart);
+    let row = (held_by, position, child);
+    let apart = (row.0.clone(), list, row.1.clone(), row.2.clone());
+    let stands_apart = LEVELS.has(ctx, &apart) && !ORDER.has(ctx, &row);
     match stands_apart {
-        true => in_one_order(list, apart.2),
-        false => apart.2,
+        true => in_one_order(list, row.1),
+        false => row.1,
     }
+}
+
+fn stands(ctx: &QueryCtx, apart: &Apart) -> Result<bool, Error> {
+    let (held_by, list, position, child) = apart;
+    let own_row = match child {
+        Child::Folder(folder) => FOLDERS
+            .get(ctx, folder)?
+            .map(|row| (under(row.parent), row.position)),
+        Child::Entry(filed) => ENTRIES
+            .get(ctx, &address::read(filed)?.key())?
+            .map(|row| (row.parent, row.position)),
+    };
+    let Some((parent, placed)) = own_row else {
+        return Ok(false);
+    };
+    let named_as_it_is_read = placed == in_one_order(*list, position.clone());
+    let same_position = placed == *position || named_as_it_is_read;
+    let same_place = holder(&parent)? == *held_by && same_position;
+    let in_order = (held_by.clone(), placed, child.clone());
+    Ok(same_place && !ORDER.has(ctx, &in_order))
 }
 
 pub(crate) fn scan(ctx: &QueryCtx, ordered: Range, apart: Range) -> Result<Vec<Row>, Error> {
     let mut rows = ORDER.scan(ctx, ordered.clone())?;
-    let in_order = LEVELS.scan(ctx, apart)?.into_iter();
-    let in_order = in_order
-        .map(|(held_by, list, position, child)| (held_by, in_one_order(list, position), child));
-    let mut left_apart: Vec<Row> = in_order
-        .filter(|row| ordered.admits(&ORDER.key(row)))
-        .collect();
+    let mut left_apart = Vec::new();
+    for apart in LEVELS.scan(ctx, apart)? {
+        if !stands(ctx, &apart)? {
+            continue;
+        }
+        let (held_by, list, position, child) = apart;
+        let row = (held_by, in_one_order(list, position), child);
+        if ordered.admits(&ORDER.key(&row)) {
+            left_apart.push(row);
+        }
+    }
     if left_apart.is_empty() {
         return Ok(rows);
     }
@@ -75,20 +103,35 @@ pub(crate) fn insert(ctx: &ExecCtx, row: &Row) {
 pub(crate) fn remove(ctx: &ExecCtx, row: &Row) {
     ORDER.remove(ctx, row);
     let (held_by, position, child) = row;
-    let Some((list, position)) = position.split_first() else {
-        return;
-    };
-    let apart = (held_by.clone(), *list, position.to_vec(), child.clone());
-    if LEVELS.has(ctx, &apart) {
-        LEVELS.remove(ctx, &apart);
+    let as_kept_apart = position.split_first().map(|(_, position)| position);
+    for position in as_kept_apart.into_iter().chain([position.as_slice()]) {
+        let apart = (
+            held_by.clone(),
+            list_of(child),
+            position.to_vec(),
+            child.clone(),
+        );
+        if LEVELS.has(ctx, &apart) {
+            LEVELS.remove(ctx, &apart);
+        }
     }
 }
 
 pub(crate) fn into_one_order_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     let walked = LEVELS.range(ctx, &PageRequest::first(limit))?;
-    for row in walked.items {
-        LEVELS.remove(ctx, &row);
-        let (held_by, list, position, child) = row;
+    for apart in walked.items {
+        let stood = stands(ctx, &apart)?;
+        LEVELS.remove(ctx, &apart);
+        if !stood {
+            continue;
+        }
+        let (held_by, list, position, child) = apart;
+        if let Child::Entry(filed) = &child
+            && filed_under(ctx, filed)?.is_none()
+        {
+            take_out(ctx, filed)?;
+            continue;
+        }
         let position = in_one_order(list, position);
         keep_position(ctx, &child, &position)?;
         ORDER.insert(ctx, &(held_by, position, child));

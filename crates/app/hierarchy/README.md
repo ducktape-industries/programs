@@ -208,6 +208,13 @@ rows into the one order, 100 a run, every level's folders first and then its ent
 every op and query reads a row still kept apart where the walk will put it (`levels.rs`), so a level
 reads the same before the walk, during it and after.
 
+Where a child sits is said by its own row in `f/` or `e/`. A network that ran a build knowing only the
+one order over rows still kept apart moved, removed and filed again what it could not see there, so an
+`l/` row counts only where the child's own row names that holder and position and the one order does
+not hold it there already. A folder renamed or described before the walk reaches it names the position
+the walk will give it, and its `l/` row counts too. Every other one is read by nothing and dropped by the walk, which also takes
+out each entry such a build left in a folder it deleted, as `sweep` does.
+
 ## Tables
 
 `next` (the next folder's number), `f/` folders, `e/` entries by program and rest of path, `o/` each
