@@ -1700,9 +1700,14 @@ and the time it spent rendering, lowering, diffing and encoding).
 Keys go where the host sends them: `simulate_focus` (or a click, or the
 view's own `Window::focus`) puts the keyboard on a node, and a key goes
 down its focus path to the capture listeners and back up it; a key at a
-node off that path fails the test. A click goes out from the node pressed
-through every node around it with a click, as gpui passes it, until one
-consumes it (`consumes_click`), hides what is behind it (`occlude`), or the
+node off that path fails the test. A dialog that opens takes the keyboard to
+its first Tab stop; under a finger (`simulate_touch(true)`) it keeps it on
+itself, so no soft keyboard comes up, and a field in it has the keyboard
+only where the view asks for it. A dialog that closes with the keyboard in
+it gives it back to what held it as the dialog opened. A click goes out from
+the node pressed through every node around it with a click, as gpui passes
+it, until one consumes it (`consumes_click`), hides what is behind it
+(`occlude`), or the
 press leaves a dialog's layer. A field's text is the host's: it takes a
 frame's text when the field is new or its generation moved, and tells the
 view when what it took differs; `simulate_input` types into that text; a

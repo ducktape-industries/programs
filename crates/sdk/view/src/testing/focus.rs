@@ -1,9 +1,6 @@
-//! Where the keyboard is, by the host's rules: a node holds focus when a
-//! test focuses it, when a press lands on it or inside it, when the view
-//! moves focus there itself (`Window::focus`, `FocusHandle::focus`,
-//! `Window::focus_next`), when Tab moves it, or when a dialog opens and
-//! takes the keyboard; it loses focus when it leaves the tree. Keys go down
-//! the focus path and back up it, and nowhere else.
+//! Where the keyboard is, by the host's rules, and where a test, a press, the view
+//! (`Window::focus`), Tab or an opening dialog moves it. A dialog takes it to its first Tab stop
+//! under a pointer and to itself under a finger, and gives it back to what held it as it closes.
 
 use super::{authored_path, chain};
 use crate::wire::{ElementIdWire, Node, WidgetCommand};
@@ -12,6 +9,7 @@ use crate::wire::{ElementIdWire, Node, WidgetCommand};
 pub(super) enum Focus {
     Path(Vec<ElementIdWire>),
     Handle(u64),
+    Dialog(Vec<ElementIdWire>),
 }
 
 impl Focus {
@@ -23,6 +21,7 @@ impl Focus {
                 Self::Handle(handle) => node
                     .interactivity()
                     .is_some_and(|interactivity| interactivity.focus_handle == Some(*handle)),
+                Self::Dialog(path) => modal_layer(&[*node]) && authored_path(chain) == *path,
             }
         })
     }
@@ -100,13 +99,7 @@ fn tab_stop(node: &Node) -> bool {
 }
 
 pub(super) fn tab(root: &Node, focus: Option<&Focus>, forward: bool) -> Option<Focus> {
-    let held = focus.and_then(|focus| focus.chain(root));
-    let trap = held.and_then(|held| {
-        open_dialogs(root)
-            .into_iter()
-            .rev()
-            .find(|dialog| in_modal_layer(&held, dialog))
-    });
+    let trap = trap(root, focus);
     let mut stops = Vec::new();
     chain(root, &mut |chain| {
         let trapped = trap
@@ -117,31 +110,42 @@ pub(super) fn tab(root: &Node, focus: Option<&Focus>, forward: bool) -> Option<F
         }
         false
     });
+    if stops.is_empty() {
+        return focus.cloned();
+    }
     let at = focus.and_then(|focus| stops.iter().position(|stop| stop == focus));
     let next = match (at, forward) {
         (Some(at), true) => (at + 1) % stops.len(),
         (Some(at), false) => (at + stops.len() - 1) % stops.len(),
         (None, true) => 0,
-        (None, false) => stops.len().checked_sub(1)?,
+        (None, false) => stops.len() - 1,
     };
     stops.into_iter().nth(next)
 }
 
+pub(super) fn trap(root: &Node, focus: Option<&Focus>) -> Option<Vec<ElementIdWire>> {
+    let held = focus?.chain(root)?;
+    open_dialogs(root)
+        .into_iter()
+        .rev()
+        .find(|dialog| in_modal_layer(&held, dialog))
+}
+
 fn in_modal_layer(chain: &[&Node], dialog: &[ElementIdWire]) -> bool {
-    chain
-        .windows(2)
-        .enumerate()
-        .any(|(at, pair)| match pair[0] {
-            Node::Overlay { children, .. } => {
-                children.len() == 2
-                    && std::ptr::eq(pair[1], &children[1])
-                    && authored_path(&chain[..=at]) == dialog
-            }
-            Node::Sheet { child, .. } => {
-                std::ptr::eq(pair[1], &**child) && authored_path(&chain[..=at]) == dialog
-            }
-            _ => false,
-        })
+    (0..chain.len()).any(|at| modal_layer(&chain[at..]) && authored_path(&chain[..=at]) == dialog)
+}
+
+pub(super) fn modal_layer(chain: &[&Node]) -> bool {
+    let layer = match chain.first() {
+        Some(Node::Overlay { children, .. }) => children.get(1),
+        Some(Node::Sheet { child, .. }) => Some(&**child),
+        _ => None,
+    };
+    layer.is_some_and(|layer| {
+        chain
+            .get(1)
+            .is_none_or(|inside| std::ptr::eq(layer, *inside))
+    })
 }
 
 pub(super) fn pressed(chain: &[&Node]) -> Option<Focus> {
@@ -172,6 +176,7 @@ pub(super) fn entered(
     root: &Node,
     dialog: &[ElementIdWire],
     focus: Option<&Focus>,
+    touch: bool,
 ) -> Option<Focus> {
     let inside = |chain: &[&Node]| in_modal_layer(chain, dialog);
     if focus
@@ -180,8 +185,8 @@ pub(super) fn entered(
     {
         return None;
     }
-    chain(root, &mut |chain| {
-        inside(chain) && tab_stop(chain.last().unwrap())
-    })
-    .map(|chain| Focus::at(&chain))
+    let stop = chain(root, &mut |chain| {
+        !touch && inside(chain) && tab_stop(chain.last().unwrap())
+    });
+    Some(stop.map_or_else(|| Focus::Dialog(dialog.to_vec()), |chain| Focus::at(&chain)))
 }

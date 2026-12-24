@@ -377,7 +377,8 @@ impl Sidebar {
                 is_on,
                 ladder,
                 theme,
-            );
+            )
+            .aria_selected(is_on);
             items.item(at, row, Role::ListBoxOption)
         });
         let rows: Vec<_> = rows.collect();

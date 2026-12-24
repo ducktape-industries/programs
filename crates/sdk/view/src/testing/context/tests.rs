@@ -500,7 +500,12 @@ impl Render for Dialog {
                         .child("Confirm"),
                 )
         });
-        crate::modal_overlay("dialog", "Confirm", base, modal)
+        crate::modal_overlay("dialog", "Confirm", base, modal).on_dismiss(cx.listener(
+            |view: &mut Self, _: &(), _, cx| {
+                view.open = false;
+                cx.notify();
+            },
+        ))
     }
 }
 
@@ -510,6 +515,67 @@ fn a_dialog_that_opens_takes_the_keyboard() {
     cx.open::<Dialog>();
     cx.simulate_click("screen");
     assert_eq!(cx.focused().and_then(Node::key), Some("confirm"));
+}
+
+#[test]
+fn a_dialog_that_opens_under_a_finger_keeps_the_keyboard_on_itself() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_touch(true);
+    cx.open::<Dialog>();
+    cx.simulate_click("screen");
+    assert_eq!(cx.focused().and_then(Node::key), Some("dialog"));
+    cx.simulate_tab(true);
+    assert_eq!(cx.focused().and_then(Node::key), Some("confirm"));
+}
+
+#[test]
+fn escape_dismisses_a_dialog_that_holds_the_keyboard_itself() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_touch(true);
+    cx.open::<Dialog>();
+    cx.simulate_click("screen");
+    cx.simulate_key_down("dialog", "escape");
+    assert!(cx.find("confirm").is_none());
+    assert_eq!(
+        cx.focused().and_then(Node::key),
+        Some("screen"),
+        "what held it as the dialog opened"
+    );
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Notice {
+    open: bool,
+}
+impl View for Notice {
+    const NAME: &'static str = "Notice";
+}
+impl Render for Notice {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl crate::IntoElement {
+        let open = cx.listener(|view: &mut Self, _: &ClickEvent, _, cx| {
+            view.open = true;
+            cx.notify();
+        });
+        let base = crate::div()
+            .id("screen")
+            .role(Role::Button)
+            .focusable()
+            .on_click(open)
+            .child("Open");
+        let modal = (self.open).then(|| crate::div().id("card").child("Copying"));
+        crate::modal_overlay("dialog", "Copying", base, modal)
+    }
+}
+
+#[test]
+fn a_dialog_with_no_tab_stop_keeps_the_keyboard_as_tab_is_pressed() {
+    let mut cx = TestAppContext::new();
+    cx.open::<Notice>();
+    cx.simulate_click("screen");
+    for forward in [true, false] {
+        cx.simulate_tab(forward);
+        assert_eq!(cx.focused().and_then(Node::key), Some("dialog"));
+    }
 }
 
 #[test]

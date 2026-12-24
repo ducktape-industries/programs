@@ -89,6 +89,7 @@ pub struct TestAppContext {
     dense: Vec<Vec<wire::ElementIdWire>>,
     reports: Vec<TickReport>,
     focus: Option<Focus>,
+    dialog_openers: HashMap<Vec<wire::ElementIdWire>, Option<Focus>>,
     globals: crate::context::Globals,
     ticks: u64,
     fields: HashMap<Vec<wire::ElementIdWire>, HostField>,
@@ -212,6 +213,7 @@ impl TestAppContext {
         self.tree = None;
         self.fields.clear();
         self.sensors.clear();
+        self.dialog_openers.clear();
         self.styles = wire::Styles::default();
         self.ticks = 0;
         let (width, height) = self.viewport.unwrap_or(VIEWPORT);
@@ -358,7 +360,8 @@ impl TestAppContext {
         self.dense = driver.app_mut().inner.dense.borrow().clone();
         self.ticks += 1;
         let host = driver.host();
-        let dialogs = self.tree.as_ref().map(focus::open_dialogs);
+        let dialog_with_focus =
+            (self.tree.as_ref()).and_then(|root| focus::trap(root, self.focus.as_ref()));
         let mut hosted = Frame {
             styles: frame.styles.clone(),
             root: frame.root.clone(),
@@ -402,7 +405,7 @@ impl TestAppContext {
             encode,
             whole,
         };
-        self.move_focus(&frame, dialogs.unwrap_or_default());
+        self.move_focus(&frame, dialog_with_focus);
         let mut told = self.adopt();
         told.extend(self.replace(&frame));
         self.forget_sensors();
@@ -479,10 +482,23 @@ impl TestAppContext {
         }
         self.sensors.retain(|path, _| shown.contains(path));
     }
-    fn move_focus(&mut self, frame: &Frame, open_before: Vec<Vec<wire::ElementIdWire>>) {
+    fn move_focus(&mut self, frame: &Frame, dialog_with_focus: Option<Vec<wire::ElementIdWire>>) {
         let Some(root) = self.tree.as_ref() else {
             return;
         };
+        let open = focus::open_dialogs(root);
+        if let Some(closed) = dialog_with_focus.filter(|dialog| !open.contains(dialog)) {
+            self.focus = self.dialog_openers.remove(&closed).flatten();
+        }
+        self.dialog_openers
+            .retain(|dialog, _| open.contains(dialog));
+        let opened: Vec<_> = (open.into_iter())
+            .filter(|dialog| !self.dialog_openers.contains_key(dialog))
+            .collect();
+        for dialog in &opened {
+            self.dialog_openers
+                .insert(dialog.clone(), self.focus.clone());
+        }
         for request in &frame.requests {
             if request.kind == <crate::methods::HostWidget as crate::methods::Method>::KIND
                 && let Ok(command) = wire::decode::<wire::WidgetCommand>(&request.payload)
@@ -491,10 +507,8 @@ impl TestAppContext {
                 self.focus = Some(focus);
             }
         }
-        for dialog in focus::open_dialogs(root) {
-            if !open_before.contains(&dialog)
-                && let Some(entered) = focus::entered(root, &dialog, self.focus.as_ref())
-            {
+        for dialog in &opened {
+            if let Some(entered) = focus::entered(root, dialog, self.focus.as_ref(), self.touch) {
                 self.focus = Some(entered);
             }
         }
@@ -1474,29 +1488,15 @@ fn consumed_at(
     for (at, node) in chain.iter().enumerate().rev() {
         if let Node::Overlay {
             on_dismiss: Some(message),
-            children,
             ..
-        } = node
-            && plain
-            && keystroke.key == "escape"
-            && chain.get(at + 1).is_some_and(|inside| {
-                children
-                    .get(1)
-                    .is_some_and(|layer| std::ptr::eq(layer, *inside))
-            })
-        {
-            return Some((at + 1, Some(Event::Message(*message))));
         }
-        if let Node::Sheet {
+        | Node::Sheet {
             on_dismiss: Some(message),
-            child,
             ..
         } = node
             && plain
             && keystroke.key == "escape"
-            && chain
-                .get(at + 1)
-                .is_some_and(|inside| std::ptr::eq(&**child, *inside))
+            && focus::modal_layer(&chain[at..])
         {
             return Some((at + 1, Some(Event::Message(*message))));
         }
