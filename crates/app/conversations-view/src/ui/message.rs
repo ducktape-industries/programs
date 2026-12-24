@@ -26,7 +26,7 @@ use crate::words;
 use cells::Cells;
 pub(crate) use cells::controls;
 use controls::{Face, action_button, reaction_button, replies_button};
-use fence_view::{Fence, Key, Source};
+use fence_view::{Fence, Key, Source, Stance};
 use rich::{rich_line, said_line};
 use view::design::Ladder;
 use view::faces::Worn;
@@ -205,6 +205,8 @@ fn answering_under(chat: &Conversation, pane: Pane, seq: u64) -> Vec<String> {
 
 #[derive(PartialEq)]
 pub(crate) struct Shared {
+    full_width: bool,
+    me: Option<Principal>,
     debug: crate::post_debug::PostDebug,
     names: Names,
     writable: bool,
@@ -218,6 +220,8 @@ pub(crate) struct Shared {
 impl Shared {
     pub(crate) fn of(chat: &Conversation) -> std::rc::Rc<Self> {
         std::rc::Rc::new(Self {
+            full_width: chat.full_width,
+            me: chat.me(),
             debug: chat.post_debug,
             names: chat.names().clone(),
             writable: chat.may_write(),
@@ -1013,6 +1017,7 @@ fn piece_view(
                 lang,
                 text,
                 source: Source::Read,
+                stance: Stance::Boxed,
                 code: code_panel(chat, place, lang, text, cx, theme),
             };
             chat.fences.draw(fence, &design::POINTER, theme, cx)

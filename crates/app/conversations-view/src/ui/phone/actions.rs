@@ -35,11 +35,16 @@ pub(super) fn sheet(
         chat.close_menu();
         cx.notify();
     });
+    let has_no_name_to_press = chat.full_width && !message.show_author;
+    let about = has_no_name_to_press
+        .then(|| crate::post_debug::about(chat, message, theme, ladder))
+        .flatten();
     let body = div()
         .id("chat-actions")
         .flex()
         .flex_col()
         .child(head(chat, message, theme, ladder))
+        .children(about)
         .children(
             chat.offered(pane, message.seq)
                 .react

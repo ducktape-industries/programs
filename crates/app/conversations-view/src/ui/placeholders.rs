@@ -47,8 +47,14 @@ pub(crate) fn messages(pane: Pane, theme: &Theme) -> Stateful<Div> {
 }
 
 // The phone's messages while they are read, as its rows lay out (`phone/message.rs`): the
-// author's face in its column, then the author's line over the body's, the newest at the foot.
-pub(crate) fn phone_messages(pane: Pane, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+// author's face in its column, then the author's line over the body's, the newest at the foot; or
+// where words take the whole width, both lines from the row's edge (`phone/full.rs`).
+pub(crate) fn phone_messages(
+    pane: Pane,
+    full_width: bool,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     let fill = theme.surface_raised;
     let ladder = *ladder;
     let (id, label) = loading(pane);
@@ -60,6 +66,14 @@ pub(crate) fn phone_messages(pane: Pane, theme: &Theme, ladder: &Ladder) -> Stat
         .justify_end()
         .overflow_hidden()
         .children((0..ROWS).map(move |_| {
+            if full_width {
+                return div()
+                    .w_full()
+                    .px(design::space::BLOCK)
+                    .pt(design::space::BLOCK)
+                    .child(placeholder::line(ladder.caption, TITLE, fill))
+                    .child(placeholder::line(ladder.body, CAPTION, fill));
+            }
             div()
                 .w_full()
                 .flex()

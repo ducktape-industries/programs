@@ -12,7 +12,7 @@ use view::{AppContext, Ended, Host, TextField};
 
 use crate::catalog::{OP_ACTION, follow_ups};
 use crate::checks;
-use crate::draw::{Hooks, OpRequest, render};
+use crate::draw::{Hooks, OpRequest, Stance, render};
 use crate::expr::{self, Scope};
 use crate::pointer::{self, Write};
 use crate::send::sending;
@@ -59,9 +59,22 @@ impl Surfaces {
         theme: &Theme,
         cx: &mut App,
     ) -> AnyElement {
+        self.draw_as(Stance::Boxed, key, source, ladder, theme, cx)
+    }
+
+    pub fn draw_as(
+        &self,
+        stance: Stance,
+        key: &str,
+        source: &str,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut App,
+    ) -> AnyElement {
         let surface = self.get(key, cx);
         let faces = self.0.borrow().faces.clone();
         let hooks = Hooks {
+            stance,
             submit: Some(sending(&surface)),
             faces: faces.map(|faces| faces.get().clone()),
         };

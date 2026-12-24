@@ -1,9 +1,10 @@
 //! A thread (Expo `app/(tabs)/chat/[channel]/thread/[root].tsx`, boards 50/51): the root, its replies,
-//! its unfinished linked work (`ui/foot.rs`) and the composer that replies in it; the same body drawn
-//! under its root when threads open below, and only the replies, in flow, where the place has none.
+//! its unfinished linked work (`ui/foot.rs`, or `strip.rs` where words take the whole width) and the
+//! composer that replies in it; the same body drawn under its root when threads open below, and only
+//! the replies, in flow, where the place has none.
 use view::prelude::*;
 
-use super::{composer, timeline};
+use super::{composer, strip, timeline};
 use crate::composer::Target;
 use crate::words;
 use crate::{Conversation, Pane, Room};
@@ -34,7 +35,10 @@ pub(crate) fn body(
         theme,
         ladder,
     );
-    let foot = crate::ui::foot::foot(chat, root, cx, theme, ladder);
+    let foot = match strip::stands(chat) {
+        true => strip::strip(chat, pane, cx, theme, ladder),
+        false => crate::ui::foot::foot(chat, root, cx, theme, ladder),
+    };
     let list = timeline::list(pane, cx, theme, ladder);
     [list]
         .into_iter()

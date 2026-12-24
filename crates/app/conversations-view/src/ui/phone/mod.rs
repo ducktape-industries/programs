@@ -10,14 +10,25 @@ use view::design::Ladder;
 mod actions;
 mod card;
 mod composer;
+mod field;
+mod full;
 mod message;
 mod parts;
 mod picker;
 pub(crate) mod rich;
 mod room;
+mod strip;
 mod thread;
 pub(crate) use thread::{body as thread_body, replies as thread_replies};
 mod timeline;
+
+pub(crate) fn beside_its_words() -> view::Rems {
+    full::beside_its_words()
+}
+
+pub(crate) fn says_over_the_field(chat: &Conversation) -> bool {
+    strip::stands(chat)
+}
 
 pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement {
     let theme = *cx.global::<Theme>();

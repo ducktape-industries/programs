@@ -1,0 +1,92 @@
+//! The composer's field where words take the whole width: one line on a soft ground, what attaches
+//! at its left and the microphone or Send at its right, growing with what is written. A thread's
+//! offers its share to the channel once it holds the keyboard or something to send.
+use view::design::{Ladder, space};
+use view::prelude::*;
+use view::{Div, Rems, Stateful};
+
+use crate::composer::{Draft, field_box, text_and_files};
+
+const LINES: f32 = 5.;
+const EDGES: Rems = design::rem(2.);
+
+/// What stands in the field's box.
+pub(super) struct Parts {
+    pub(super) field: Textarea,
+    pub(super) strip: Option<AnyElement>,
+    pub(super) files: Option<Stateful<Div>>,
+    pub(super) tick: Option<Stateful<Div>>,
+    pub(super) attach: Option<AnyElement>,
+    pub(super) send: AnyElement,
+}
+
+pub(super) fn soft(
+    draft: &Draft,
+    key: &str,
+    label: &str,
+    parts: Parts,
+    edge: Rems,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let ground = theme.surface_raised;
+    let border = match draft.note.is_empty() {
+        true => ground,
+        false => theme.danger,
+    };
+    let card = field_box(draft, key, label, border, theme).bg(ground);
+    let line = ladder.body.line.unwrap_or(ladder.body.size);
+    let around = Rems((ladder.hit.0 - line.0) / 2.);
+    let field = parts
+        .field
+        .min_h(ladder.hit)
+        .max_h(line * LINES + around * 2.)
+        .py(around);
+    let files = parts.files.map(|files| files.px(space::XS).pt(space::LG));
+    let holds_files = files.is_some();
+    let text = text_and_files(key, field, parts.strip, files);
+    let Some(tick) = parts.tick else {
+        let card = card.child(
+            div()
+                .flex()
+                .items_end()
+                .when(parts.attach.is_none(), |row| row.pl(space::LG))
+                .children(parts.attach)
+                .child(text.flex_1().min_w_0())
+                .child(parts.send),
+        );
+        return placed(card, edge);
+    };
+    let holds = [
+        draft.holds_something(),
+        draft.to_channel,
+        holds_files,
+        draft.saying.is_some(),
+    ];
+    let is_open = holds.contains(&true);
+    let share = tick
+        .flex_none()
+        .h(ladder.hit)
+        .px(ladder.hit - space::LG)
+        .text_type(ladder.small)
+        .text_color(theme.muted);
+    let corner = || div().absolute().bottom_0().occlude();
+    let card = card
+        .relative()
+        .child(text.flex_none())
+        .child(share)
+        .children(parts.attach.map(|attach| corner().left_0().child(attach)))
+        .child(corner().right_0().child(parts.send));
+    let card = match is_open {
+        true => card.px(space::LG),
+        false => {
+            let one_line = card.h(ladder.hit + EDGES).px(ladder.hit).overflow_hidden();
+            design::field_focus_within(one_line, theme, |lit| lit.h_auto().px(space::LG))
+        }
+    };
+    placed(card, edge)
+}
+
+fn placed(card: Stateful<Div>, edge: Rems) -> Div {
+    div().pl(edge).pr(space::BLOCK).py(space::XS).child(card)
+}

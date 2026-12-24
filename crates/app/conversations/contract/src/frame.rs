@@ -60,6 +60,7 @@ pub struct Given {
     pub compose: bool,
     pub latest: bool,
     pub hidden: bool,
+    pub full_width: bool,
 }
 
 impl BorshDeserialize for Given {
@@ -83,6 +84,7 @@ impl BorshDeserialize for Given {
         let compose = bool::deserialize(&mut rest).unwrap_or_default();
         let latest = bool::deserialize(&mut rest).unwrap_or_default();
         let hidden = bool::deserialize(&mut rest).unwrap_or_default();
+        let full_width = bool::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -100,6 +102,7 @@ impl BorshDeserialize for Given {
             compose,
             latest,
             hidden,
+            full_width,
         })
     }
 }
@@ -127,7 +130,7 @@ pub struct Notes {
 pub enum Slot {
     /// beside the time, on a row that shows its author
     Byline,
-    /// the face column, on a row that shows no author
+    /// beside the words, on a row that shows no author
     Gutter,
     /// under the message's body
     Under,
@@ -440,12 +443,19 @@ mod tests {
             compose: true,
             latest: true,
             hidden: true,
+            full_width: true,
         };
         let mut previous = encode(&now);
         previous.pop();
+        let before_full_width = Given {
+            full_width: false,
+            ..now.clone()
+        };
+        assert_eq!(decode::<Given>(&previous), Some(before_full_width.clone()));
+        previous.pop();
         let before_hidden = Given {
             hidden: false,
-            ..now.clone()
+            ..before_full_width
         };
         assert_eq!(decode::<Given>(&previous), Some(before_hidden.clone()));
         previous.pop();
@@ -490,6 +500,7 @@ mod tests {
             compose: true,
             latest: true,
             hidden: true,
+            full_width: true,
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }

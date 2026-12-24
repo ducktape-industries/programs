@@ -538,6 +538,7 @@ impl Whole {
                 unfolded: made.unfolded,
                 whole: false,
                 arriving: false,
+                boxed: true,
                 frame_h: |size| size.height / 3.,
             };
             design::link_card(&id, card, ladder, theme, toggle, open)

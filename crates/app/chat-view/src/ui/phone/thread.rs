@@ -23,7 +23,13 @@ pub(super) fn screen(
         theme,
     );
     let page = match chat.info(&room.id) {
-        Some(info) => page.caption(format!("#{}", info.channel.name)),
+        Some(info) => {
+            let room = format!("#{}", info.channel.name);
+            match chat.draws_full_width(cx) {
+                true => page.mark(beside_the_title(room, theme, ladder)),
+                false => page.caption(room),
+            }
+        }
         None => page,
     };
     let Some(root) = room.thread else {
@@ -40,5 +46,15 @@ pub(super) fn screen(
             Some(root),
             cx,
         ))
+        .into_any_element()
+}
+
+fn beside_the_title(room: String, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    div()
+        .min_w_0()
+        .truncate()
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .child(room)
         .into_any_element()
 }

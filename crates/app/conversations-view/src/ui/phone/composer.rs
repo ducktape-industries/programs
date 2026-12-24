@@ -7,6 +7,7 @@ use view::Rems;
 use view::prelude::*;
 use view::{Deferred, Div, Stateful};
 
+use super::field::{self, Parts};
 use super::parts::{self, NoticeKind};
 use crate::composer::{
     Click, Draft, Handle, MentionChoice, Presses, Target, chips, dropped, editor, editor_id,
@@ -142,7 +143,10 @@ fn composed(
             let attach = tool_button(
                 &key,
                 "attach",
-                "paperclip",
+                match chat.full_width {
+                    true => "plus",
+                    false => "paperclip",
+                },
                 words::ATTACH,
                 click,
                 theme,
@@ -168,8 +172,9 @@ fn composed(
         .when(chat.fits_frame(), |column| column.flex_none())
         .flex()
         .flex_col()
-        .border_t_1()
-        .border_color(theme.border)
+        .when(!chat.full_width, |column| {
+            column.border_t_1().border_color(theme.border)
+        })
         .bg(crate::threads_open::shade(chat.on_thread_shade(pane), theme).rest)
         .children(mentions(
             chat, draft, &choices, &key, presses, theme, ladder,
@@ -188,6 +193,7 @@ fn composed(
                 attach,
                 last,
                 edits,
+                chat.full_width.then(|| super::full::edge(chat, pane)),
                 theme,
                 ladder,
             )
@@ -388,6 +394,7 @@ fn field_row(
     attach: Option<AnyElement>,
     last: Last,
     editing: bool,
+    full_width: Option<Rems>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
@@ -396,12 +403,8 @@ fn field_row(
         true => theme.border_strong,
         false => theme.danger,
     };
-    let field = field.px(design::space::LG).text_type(ladder.body);
+    let field = field.text_type(ladder.body);
     let field = field.when_some(line, |field, line| field.line_height(line));
-    let strip = strip.map(|strip| {
-        let strip = div().flex_none().px(design::space::LG).child(strip);
-        strip.into_any_element()
-    });
     let (sends, name, click) = match last {
         Last::Send(click) if editing => (true, "Save edit", click),
         Last::Send(click) => (true, words::SEND, click),
@@ -422,6 +425,22 @@ fn field_row(
     let send = design::icon_button("send", glyph, name, ladder, theme, click)
         .filled(live && sends)
         .enabled(live);
+    if let Some(edge) = full_width {
+        let parts = Parts {
+            field,
+            strip,
+            files: chips,
+            tick,
+            attach,
+            send: send.into_any_element(),
+        };
+        return field::soft(draft, key, label, parts, edge, theme, ladder);
+    }
+    let field = field.px(design::space::LG);
+    let strip = strip.map(|strip| {
+        let strip = div().flex_none().px(design::space::LG).child(strip);
+        strip.into_any_element()
+    });
     let Some(tick) = tick else {
         let tallest = lines.map(|lines| lines + design::space::MD * 2.);
         let field = field

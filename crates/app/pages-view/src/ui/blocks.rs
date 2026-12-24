@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use fence_view::{Fence, Key, Source};
+use fence_view::{Fence, Key, Source, Stance};
 use view::design::{self, space};
 use view::faces::Wearer;
 use view::prelude::*;
@@ -1056,6 +1056,7 @@ fn fence(view: &Pages, row: &Row, lang: &str, code: AnyElement, cx: Cx, k: &Kit)
         lang,
         text: &row.field.text(),
         source,
+        stance: Stance::Boxed,
         code,
     };
     view.fences.draw(fence, &k.ladder, &k.theme, cx)
@@ -1165,6 +1166,7 @@ fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
         unfolded: view.embed_open(row, link),
         whole: false,
         arriving: false,
+        boxed: true,
         frame_h: |_| px(EMBED_MAX_H),
     };
     let id = format!("pages-embed-{row}");

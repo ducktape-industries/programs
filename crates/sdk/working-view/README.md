@@ -19,7 +19,8 @@ the work itself (harness-view) draws harness's `Gists` with.
   it called last in words with how many tools the turn has called (`searching code · tool 9`)
   while it runs tools, and that tool's kind, as harness's `TurnsNow` says them; `writing…`, `waiting…`, `retrying…`, `stopped`, and `received, waiting its turn` while a
   conversation busy elsewhere holds a message said here. The words are the
-  tool's own, so this crate names no tool.
+  tool's own, so this crate names no tool. `act` says them without how many tools the turn has
+  called, for a line that has no room for a count.
 - `mark_key`: one mark's identity, its conversation and its place's key, since harness's
   `Marks` holds one row for each conversation and place: a conversation working in one place
   while it holds a message said in another has two marks. A view names each mark's element by it
@@ -47,7 +48,7 @@ the work itself (harness-view) draws harness's `Gists` with.
   work among it, which the view answers from its own `Faces`, and `line` draws it: its state word whole,
   then what holds it, then the thing's title. The title alone is cut, down to half of what the state word
   leaves, and what holds the thing is cut only past that; a title shorter than its half takes no more than
-  its own width.
+  its own width. A view that lays a thing out in more than one line takes the pieces instead: `words` and `ago`.
 - `Hold`, `Waits` and `follow_waits` (`src/waits.rs`): the one wording of a wait, for every view that says
   one, of harness's own (`Hold::of`) and of what a program says holds its thing (`Hold::by`). It is said for
   a person: a block as the time it comes (`until about 2:50 AM`, corrected once it is a minute off, `until a

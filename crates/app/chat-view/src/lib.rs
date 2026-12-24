@@ -9,6 +9,7 @@ mod filed;
 mod filters;
 mod folds;
 mod frame;
+mod full_width;
 mod history;
 mod huddles;
 mod inbox;

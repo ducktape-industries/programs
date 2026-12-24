@@ -71,6 +71,7 @@ pub(crate) fn view(
         unfolded: chat.card_open(&id, &link),
         whole: chat.offer_stands(&link).whole,
         arriving,
+        boxed: !chat.full_width,
         frame_h: crate::peek::embed_cap,
     };
     design::link_card(&id, card, ladder, theme, toggle, open).into_any_element()

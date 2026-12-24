@@ -28,6 +28,7 @@ mod fences;
 mod follows;
 mod forming;
 mod frame;
+mod full_width;
 mod gates;
 mod haptics;
 mod hearing;

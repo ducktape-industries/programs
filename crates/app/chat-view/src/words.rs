@@ -57,6 +57,8 @@ pub(crate) fn members(count: u64) -> String {
 pub(crate) const CHAT_SETTINGS: &str = "Chat settings";
 pub(crate) const FOLD_LONG_MESSAGES: &str = "Fold long messages";
 pub(crate) const FOLD_LONG_MESSAGES_ABOUT: &str = "Messages over ten lines of text show ten, with Show more. Pictures, files and quotes always show whole.";
+pub(crate) const FULL_WIDTH_MESSAGES: &str = "Full-width messages";
+pub(crate) const FULL_WIDTH_MESSAGES_ABOUT: &str = "Words take the whole width, and yours stand in a box on the right. Off, each message stands beside its face.";
 pub(crate) const THREADS_BELOW: &str = "Open threads below their message";
 pub(crate) const THREADS_BELOW_ABOUT: &str =
     "A thread unfolds under its message in the room. Off, it opens in a pane beside the room.";

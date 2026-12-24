@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use harness_contract::BoundConversation;
 use view::labels::Standings;
 use view::prelude::*;
-use working_view::{Hold, Line, Names, SaysWaits, Stood, Turns, Waits};
+use working_view::{Hold, Line, Names, SaysWaits, Stands, Stood, Turns, Waits};
 
 use crate::{Conversation, Thread, links, place};
 
@@ -96,6 +96,7 @@ impl ThreadLinks {
 pub(crate) struct Unfinished {
     pub(crate) link: String,
     pub(crate) line: Line,
+    pub(crate) agent: Option<u64>,
 }
 
 impl Conversation {
@@ -336,6 +337,10 @@ impl Conversation {
             .map(|(_, stood, link)| Unfinished {
                 line: self.line(&stood),
                 link,
+                agent: match stood.stands {
+                    Stands::Working { agent, .. } => Some(agent),
+                    Stands::Held(_) | Stands::Stopped | Stands::Said { .. } => None,
+                },
             })
             .collect()
     }

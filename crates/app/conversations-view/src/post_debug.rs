@@ -1,6 +1,7 @@
-//! The conversation's debug setting controls block metadata and recorded agent diagnostics.
-use crate::Conversation;
+//! The conversation's debug setting controls block metadata and recorded agent diagnostics: a line
+//! over a post's words, or where words take the whole width, with the post's origin in a sheet.
 use crate::message::ChatMessage;
+use crate::{Conversation, words};
 use view::design::Ladder;
 use view::prelude::*;
 
@@ -63,6 +64,44 @@ impl Conversation {
         }
         Some(parts.join(" · "))
     }
+}
+
+pub(crate) fn about(
+    chat: &Conversation,
+    message: &ChatMessage,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let origin = message.origin.as_ref().map(|origin| {
+        let said: Vec<&str> = (origin.label.iter().chain(&origin.about))
+            .map(String::as_str)
+            .collect();
+        said.join(" · ")
+    });
+    let said: Vec<String> = (origin.into_iter())
+        .chain(chat.post_debug_line(message))
+        .collect();
+    if said.is_empty() {
+        return None;
+    }
+    let title = div()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(words::THIS_MESSAGE);
+    let about = div()
+        .id(format!("chat-message-{}-about", message.id))
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(design::space::XXS)
+        .px(design::space::BLOCK)
+        .py(design::space::MD)
+        .border_b_1()
+        .border_color(theme.border)
+        .text_type(ladder.secondary)
+        .child(title)
+        .children(said.into_iter().map(|said| div().child(said)));
+    Some(about.into_any_element())
 }
 
 pub(crate) fn draw(

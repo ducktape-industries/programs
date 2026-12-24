@@ -1539,9 +1539,13 @@ pub fn focus_shown_on_ink<E: InteractiveElement>(element: E, theme: &Theme) -> E
     element.focus_visible(|_| focus_ring(theme.primary_foreground))
 }
 
-pub fn field_focus_within<E: InteractiveElement>(element: E, theme: &Theme) -> E {
+pub fn field_focus_within<E: InteractiveElement>(
+    element: E,
+    theme: &Theme,
+    style: impl FnOnce(StyleRefinement) -> StyleRefinement,
+) -> E {
     let mark = field_mark(theme.accent);
-    element.focus_within(move |_| mark)
+    element.focus_within(move |_| style(mark))
 }
 
 /// What a [`Button`] is among its neighbours.
@@ -3482,7 +3486,8 @@ pub fn link(
 /// grows to in a view of a size. Its chevron unfolds the frame; pressing its words opens the link
 /// in a pane. A `whole` card stands as tall as what it holds once unfolded, its label written out
 /// and its frame told so (`Given::titled`). A folded one under a message that is `arriving` unfolds
-/// itself once the message stands.
+/// itself once the message stands. One that is not `boxed` stands on what holds it: no border, its
+/// words from the edge and its chevron at their end.
 pub struct LinkCard<'a> {
     pub link: &'a str,
     pub label: Option<&'a str>,
@@ -3491,6 +3496,7 @@ pub struct LinkCard<'a> {
     pub unfolded: bool,
     pub whole: bool,
     pub arriving: bool,
+    pub boxed: bool,
     pub frame_h: fn(gpui::Size<Pixels>) -> Pixels,
 }
 
@@ -3583,10 +3589,15 @@ pub fn link_card(
         .items_center()
         .when(stands_whole, |head| head.items_start())
         .gap(space::SM)
-        .p(space::XS)
-        .children(washed)
-        .child(unfold)
-        .child(opens);
+        .py(space::XS)
+        .children(washed);
+    let head = match card.boxed {
+        true => head.px(space::XS).child(unfold).child(opens),
+        false => {
+            let unfold = unfold.justify_end().text_color(theme.muted);
+            head.child(opens).child(unfold)
+        }
+    };
     let given = crate::Given {
         inline: true,
         titled: stands_whole,
@@ -3600,11 +3611,12 @@ pub fn link_card(
             let tallest = card.frame_h;
             return fitted(frame, move |size, style| style.max_h(tallest(size))).into_any_element();
         }
-        let under_the_words = (!ladder.touch).then(|| div().w(ladder.hit).flex_none());
+        let is_set_in = card.boxed && !ladder.touch;
+        let under_the_words = is_set_in.then(|| div().w(ladder.hit).flex_none());
         div()
             .flex()
             .gap(space::SM)
-            .px(space::XS)
+            .when(card.boxed, |frame| frame.px(space::XS))
             .children(under_the_words)
             .child(div().flex_1().min_w_0().child(frame.flows()))
             .into_any_element()
@@ -3615,8 +3627,9 @@ pub fn link_card(
         .w_full()
         .flex()
         .flex_col()
-        .border_1()
-        .border_color(theme.border)
+        .when(card.boxed, |card| {
+            card.border_1().border_color(theme.border)
+        })
         .child(head)
         .children(frame);
     let unfolds = unfold::Unfolds {
@@ -4416,12 +4429,14 @@ mod tests {
     #[test]
     fn a_box_around_a_field_is_marked_one_pixel_inside_its_edge_while_focus_is_within() {
         let theme = Theme::light();
-        let (node, styles) = lower_styled(field_focus_within(div().id("box").border_1(), &theme));
+        let field = field_focus_within(div().id("box").border_1(), &theme, |lit| lit.h_auto());
+        let (node, styles) = lower_styled(field);
         let lit = interactivity(&node)
             .focus_within
             .map(|style| styles[style].clone())
             .expect("a look while focus is within");
         assert_eq!(lit.border_color, Some(theme.accent));
+        assert_eq!(lit.size.height, Some(gpui::Length::Auto));
         let marks: Vec<_> = lit
             .box_shadow
             .iter()

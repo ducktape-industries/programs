@@ -136,6 +136,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   or the conversation it left, where it stood. The host's own `host.visible` does not say this: a
   frame under a hidden box keeps the answer it had. An embedder that only covers a frame it still
   counts as open leaves this false, and the conversation stays live under the cover.
+- `Given { full_width: true, .. }`: on a phone the embedder gives words the whole width (Words at the
+  whole width of a phone, below). An embedder sends it for a phone's screen alone.
 - `THREAD_OPEN` (`ThreadOpen { at, root, seq }`): asked when a press or a link opens a thread and an
   embedder hears the frame. `root` is the message the thread stands under, and `seq` the reply it
   lands on: the one pressed or linked, none where the thread was opened by its root.
@@ -186,7 +188,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
 - `ACCESSORIES` (`AccessoriesAsk { at, batch, slots, messages }`, answered
   `Accessories { items }`): what the embedder draws for the rows held, in the slots this view
   places (`accessories.rs`, `ui/accessory.rs`): `Byline` beside the time of a row that shows its
-  author, `Gutter` in the face column of a row that shows none, `Under` below the body. Each
+  author, `Gutter` beside the words of a row that shows none (its face column, or the margin where
+  words take the whole width), `Under` below the body. Each
   `Accessory { message, slot, pieces, hint, action }` is one target: its pieces but a `Link`, its
   hint on hover, and one press for the whole of it where it carries an action; the first answered
   for a slot is the one drawn. A batch starts when the place opens or `accessories` moves, with
@@ -376,6 +379,33 @@ counted), and `conversation N` for one bound nowhere. A room whose title is not 
 words, and one that has none for this reader is `a room`. A pointer over the words reads the
 resource's title, the conversation's topic and its number, a line each. The place's key and harness's
 `Place::words`, which agents read, are never drawn.
+
+## Words at the whole width of a phone
+
+`Given::full_width` turns this on for one frame, and off the phone draws what `ui/phone/message.rs`
+always drew. The type stays the size it is and what stood around the words goes
+(`ui/phone/full.rs`):
+
+- The reader's own words stand in a soft box at the right with their time at its left, under no face
+  and no name. Anyone else's run from edge to edge under one line: a small face, the name and the time.
+- A post that goes on its author's run has no such line. Its marks (the dots, the lock, an embedder's
+  own) stand in the right margin, or beside the box of the reader's own, so nothing below them moves.
+- Where a post was written from, and what debug mode says of it, stand on no line of the message. They
+  open with the card a press on its name opens, and a post without a name shows them over the actions a
+  held press opens (`post_debug::about`).
+- A screen or a diagram in a message stands on the message's own ground (`json_render::Stance::Bare`),
+  and so does a link's card (`LinkCard::boxed`): no border, its words from the edge, its chevron at
+  their end.
+- What is under way stands once, over the field (`ui/phone/strip.rs`), in place of the marks under
+  messages, the end row and a thread's foot: who is at work in the conversation the pane shows, one
+  that moves before one that waits, then in a thread the unfinished work its messages link in the
+  foot's order. One thing is one line and a press opens it. More are the first with the rest counted,
+  and a press unfolds them. Marks are read a page at a time for the whole conversation, so where more
+  follow, the count says so (`3+`, or `more` past one) and Show more ends the rows, or stands alone
+  where none of those read is the pane's.
+- The field is one line on a soft ground, a plus at its left and the microphone or Send at its right
+  (`ui/phone/field.rs`). It grows with its words. A thread's offers its share to the channel once it
+  holds the keyboard or something to send.
 
 ## Debug mode
 

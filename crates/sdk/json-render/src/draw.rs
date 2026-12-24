@@ -18,9 +18,20 @@ use json_render_spec::overrun;
 
 mod charts;
 
-/// What a hosting view lends a spec beyond itself.
+/// How a screen stands in what draws it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stance {
+    /// Each card in a box of its own.
+    #[default]
+    Boxed,
+    /// On the ground of what holds it: a card has no box and the bars of a lying chart are thin.
+    Bare,
+}
+
+/// What a hosting view lends a spec beyond itself, and how the spec stands in it.
 #[derive(Clone, Default)]
 pub struct Hooks {
+    pub stance: Stance,
     /// sends an op the reader approved; with none, the card says this view sends no ops
     pub submit: Option<Submit>,
     /// whose face stands for an account the spec names; with none, each is one nobody knows
@@ -596,7 +607,18 @@ impl Draw<'_> {
     }
 
     fn card(&self, id: &str, props: &Map<String, Value>, children: Vec<AnyElement>) -> AnyElement {
-        let card = self.panel(id.to_owned());
+        let title = text(props, "title").map(|title| self.title(title));
+        let about = text(props, "description").map(|words| self.muted(words));
+        let head: Vec<Div> = title.into_iter().chain(about).collect();
+        let card = match self.hooks.stance {
+            Stance::Boxed => self.panel(id.to_owned()).children(head),
+            Stance::Bare => {
+                let one_line = div().flex().flex_wrap().items_end().gap(space::SM);
+                let heads = (!head.is_empty()).then(|| one_line.children(head));
+                let bare = div().id(id.to_owned()).flex().flex_col().gap(space::SM);
+                bare.children(heads)
+            }
+        };
         let card = match text(props, "maxWidth").as_deref() {
             Some("sm") => card.w_full().max_w(rems(20.)),
             Some("md") => card.w_full().max_w(rems(24.)),
@@ -606,8 +628,6 @@ impl Draw<'_> {
         card.when(flag(props, "centered").unwrap_or(false), |card| {
             card.mx_auto()
         })
-        .children(text(props, "title").map(|title| self.title(title)))
-        .children(text(props, "description").map(|words| self.muted(words)))
         .children(children)
         .into_any_element()
     }

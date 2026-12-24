@@ -375,8 +375,8 @@ impl Page {
         self.caption = Some(caption.into());
         self
     }
-    /// A state drawn right after the title rather than said: a dot on a page
-    /// that is live.
+    /// What stands on the title's own line, right after it: a dot on a page
+    /// that is live, the room a thread is in.
     pub fn mark(mut self, mark: impl IntoElement) -> Self {
         self.mark = Some(mark.into_any_element());
         self

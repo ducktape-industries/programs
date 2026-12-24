@@ -22,8 +22,10 @@ app host draws (`text.measure`).
 - A block a view lays out itself (a message, a page's block): `fences.draw(Fence { .. }, ladder,
   theme, cx)`, with the `code` that stands where the picture does not and the block's `source`:
   `Read` where it is only read, `Editable` where the reader may switch to its source and write it,
-  and `Edited` while they do, when it stays code and nothing is laid out. `fences.read(key, ..)`
-  draws one only read, with `markdown`'s code.
+  and `Edited` while they do, when it stays code and nothing is laid out. Its `stance` is
+  json-render's: `Boxed`, or `Bare` where a picture stands on the ground of what holds it, a screen's
+  cards and a diagram without a box. `fences.read(key, ..)` draws one only read, `Boxed`, with
+  `markdown`'s code.
 
 ## A block and its places
 

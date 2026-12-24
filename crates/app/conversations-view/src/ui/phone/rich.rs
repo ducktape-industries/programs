@@ -18,7 +18,7 @@ use crate::markup::{Piece, folded_key, nested, opens, pieces};
 use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line, rising_line};
 use crate::ui::message::Whose;
 use conversations_contract::{Block, MsgRow, Span};
-use fence_view::{Fence, Key, Source};
+use fence_view::{Fence, Key, Source, Stance};
 use view::accounts::Names;
 use view::design::Ladder;
 
@@ -141,6 +141,10 @@ fn piece_view(
                 lang,
                 text,
                 source: Source::Read,
+                stance: match chat.full_width {
+                    true => Stance::Bare,
+                    false => Stance::Boxed,
+                },
                 code: code_panel(chat, place, lang, text, cx, theme, ladder),
             };
             chat.fences.draw(fence, ladder, theme, cx)

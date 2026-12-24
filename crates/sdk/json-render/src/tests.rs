@@ -3,6 +3,7 @@ mod compat;
 mod kept;
 mod latest;
 mod layout;
+mod stance;
 mod waits;
 
 use std::cell::RefCell;
@@ -263,7 +264,7 @@ impl Render for Doc {
         let sent = self.sent.clone();
         let hooks = Hooks {
             submit: Some(Rc::new(move |op, _, _| sent.borrow_mut().push(op))),
-            faces: None,
+            ..Hooks::default()
         };
         let surface = self.surfaces.get("one", cx);
         crate::render(
@@ -380,10 +381,7 @@ impl View for Mute {
 impl Render for Mute {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<view::Theme>();
-        let hooks = Hooks {
-            submit: None,
-            faces: None,
-        };
+        let hooks = Hooks::default();
         let surface = self.surfaces.get("one", cx);
         crate::render(
             &surface,

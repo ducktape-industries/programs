@@ -1,0 +1,294 @@
+//! What is under way in a conversation whose words take the whole width: one quiet line over its
+//! field that says who answers here, then the work a thread's messages link that is not finished.
+//! A press opens the one it says, or unfolds them all where there are more.
+use view::design::{Ladder, space};
+use view::prelude::*;
+use view::{Div, Rems, Stateful, relative};
+use working_view::Shown;
+
+use super::full;
+use crate::linked::Unfinished;
+use crate::{Conversation, Pane, words};
+
+const LINE: Rems = design::rem(28.);
+const NAME_KEEPS: f32 = 0.5;
+
+/// What a press on one thing opens.
+enum Opens {
+    Agent { agent: u64, conversation: u64 },
+    Work(String),
+}
+
+/// One thing under way: who and what on the folded line, a title over a caption unfolded.
+struct Item {
+    id: String,
+    who: String,
+    what: String,
+    title: String,
+    caption: String,
+    moves: bool,
+    opens: Opens,
+}
+
+pub(super) fn stands(chat: &Conversation) -> bool {
+    chat.full_width && chat.inline_post().is_none()
+}
+
+pub(super) fn strip(
+    chat: &Conversation,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    if !stands(chat) {
+        return None;
+    }
+    let items = items(chat, pane, cx);
+    let more = crate::working::more(chat);
+    let look = (theme, ladder);
+    let unfolded_in = chat.room.as_ref().and_then(|room| room.under_way);
+    let shown = match (items.len(), more) {
+        (0, false) => return None,
+        (0, true) => Some(the_rest(chat, pane, cx, look).into_any_element()),
+        (1, false) => folded(chat, items, pane, None, cx, look),
+        _ if unfolded_in == Some(pane) => unfolded(chat, items, pane, cx, look),
+        (said, more) => {
+            let others = words::and_others(said as u64 - 1, more);
+            folded(chat, items, pane, Some(others), cx, look)
+        }
+    };
+    let strip = div()
+        .id(format!("chat-under-way-{pane:?}"))
+        .w_full()
+        .flex_none()
+        .role(Role::Group)
+        .aria_label(words::UNDER_WAY)
+        .children(shown);
+    Some(strip.into_any_element())
+}
+
+fn items(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> Vec<Item> {
+    let answers = crate::working::under_way(chat, pane, cx);
+    let linked = pane.root().map(|root| chat.unfinished(root));
+    let linked = linked.into_iter().flatten().enumerate();
+    (answers.into_iter().map(answer))
+        .chain(linked.map(|(at, work)| work_item(chat, pane, at, work)))
+        .collect()
+}
+
+fn answer(shown: Shown) -> Item {
+    let doing = shown.doing.act();
+    Item {
+        id: format!("chat-working-{}", shown.key),
+        who: shown.name.clone(),
+        what: doing.clone(),
+        title: shown.name,
+        caption: doing,
+        moves: shown.doing.under_way(),
+        opens: Opens::Agent {
+            agent: shown.agent,
+            conversation: shown.conversation,
+        },
+    }
+}
+
+fn work_item(chat: &Conversation, pane: Pane, at: usize, work: Unfinished) -> Item {
+    let title = chat.preview_label(&work.link).unwrap_or(&work.link);
+    let stands = work.line.words();
+    let agent = work.agent.map(chat_contract::Principal::Account);
+    let agent = agent.map(|agent| crate::ui::answering::name(chat, &agent));
+    Item {
+        id: format!("chat-under-way-{pane:?}-{at}"),
+        what: title.to_owned(),
+        title: title.to_owned(),
+        caption: match work.line.ago() {
+            Some(ago) => format!("{stands} · {ago}"),
+            None => stands.clone(),
+        },
+        moves: agent.is_some(),
+        who: agent.unwrap_or(stands),
+        opens: Opens::Work(work.link),
+    }
+}
+
+impl Opens {
+    fn press(
+        self,
+        cx: &mut Context<Conversation>,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> + 'static {
+        cx.listener(
+            move |chat: &mut Conversation, _: &ClickEvent, _, cx| match &self {
+                Opens::Agent {
+                    agent,
+                    conversation,
+                } => chat.open_work(*agent, *conversation, cx),
+                Opens::Work(link) => chat.open_in_pane(link.clone(), cx),
+            },
+        )
+    }
+}
+
+fn turn(
+    pane: Pane,
+    unfolds: bool,
+    cx: &mut Context<Conversation>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> + 'static {
+    cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
+        let Some(room) = &mut chat.room else { return };
+        room.under_way = unfolds.then_some(pane);
+        cx.notify();
+    })
+}
+
+fn line(chat: &Conversation, pane: Pane, theme: &Theme, ladder: &Ladder) -> Div {
+    div()
+        .relative()
+        .w_full()
+        .h(LINE)
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .pl(full::edge(chat, pane))
+        .pr(space::BLOCK)
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+}
+
+fn press(id: String, ladder: &Ladder) -> Stateful<Div> {
+    design::hit(id, ladder.hit, LINE, px(0.), ladder)
+        .role(Role::Button)
+        .focusable()
+}
+
+fn folded(
+    chat: &Conversation,
+    items: Vec<Item>,
+    pane: Pane,
+    others: Option<String>,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> Option<AnyElement> {
+    let first = items.into_iter().next()?;
+    let what = div()
+        .id("what")
+        .flex_1()
+        .min_w_0()
+        .truncate()
+        .child(first.what.clone());
+    let what = match first.moves {
+        true => design::gleams(what, theme.foreground, theme),
+        false => what,
+    };
+    let line = line(chat, pane, theme, ladder)
+        .child(
+            div()
+                .flex_none()
+                .max_w(relative(NAME_KEEPS))
+                .truncate()
+                .child(first.who.clone()),
+        )
+        .child(what);
+    let says = format!("{}, {}", first.who, first.what);
+    let line = match others {
+        Some(others) => {
+            let unfold = press(format!("chat-under-way-{pane:?}-fold"), ladder)
+                .aria_label(format!("{says}, {others}"))
+                .aria_expanded(false)
+                .on_click(turn(pane, true, cx));
+            line.child(div().flex_none().child(others))
+                .child(design::icon("chevron-up", ladder.icon_row).text_color(theme.muted))
+                .child(unfold)
+        }
+        None => {
+            let open = press(first.id, ladder)
+                .aria_label(format!("Open {says}"))
+                .on_click(first.opens.press(cx));
+            line.child(open)
+        }
+    };
+    Some(line.into_any_element())
+}
+
+fn unfolded(
+    chat: &Conversation,
+    items: Vec<Item>,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> Option<AnyElement> {
+    let fold = press(format!("chat-under-way-{pane:?}-fold"), ladder)
+        .aria_label(words::FOLD_UNFINISHED)
+        .aria_expanded(true)
+        .on_click(turn(pane, false, cx));
+    let head = line(chat, pane, theme, ladder)
+        .child(div().flex_1().min_w_0().truncate().child(words::UNDER_WAY))
+        .child(design::icon("chevron-down", ladder.icon_row).text_color(theme.muted))
+        .child(fold);
+    let edge = full::edge(chat, pane);
+    let rows: Vec<_> = (items.into_iter())
+        .map(|item| row(item, edge, cx, theme, ladder))
+        .collect();
+    let more = (crate::working::more(chat)).then(|| the_rest(chat, pane, cx, (theme, ladder)));
+    let rows = div()
+        .id(format!("chat-under-way-{pane:?}-rows"))
+        .flex()
+        .flex_col()
+        .overflow_y_scroll()
+        .children(rows)
+        .children(more);
+    let rows = fitted(rows, |size, style| {
+        style.max_h(crate::threads_open::composer_tallest(size.height))
+    });
+    Some(div().child(head).child(rows).into_any_element())
+}
+
+fn the_rest(
+    chat: &Conversation,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> Div {
+    let more = crate::working::show_more(pane, cx, theme, ladder);
+    let edge = full::edge(chat, pane);
+    div().flex().pl(edge).py(space::XS).child(more)
+}
+
+fn row(
+    item: Item,
+    edge: Rems,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let caption = div()
+        .w_full()
+        .truncate()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(item.caption.clone());
+    let row = div()
+        .id(item.id)
+        .w_full()
+        .flex_none()
+        .min_h(ladder.hit)
+        .pl(edge)
+        .pr(space::BLOCK)
+        .py(space::XS)
+        .flex()
+        .flex_col()
+        .justify_center()
+        .role(Role::Button)
+        .aria_label(format!("Open {}, {}", item.title, item.caption))
+        .focusable()
+        .on_click(item.opens.press(cx))
+        .child(
+            div()
+                .w_full()
+                .truncate()
+                .text_type(ladder.small)
+                .child(item.title),
+        )
+        .child(caption);
+    design::pressed(row, ladder)
+}

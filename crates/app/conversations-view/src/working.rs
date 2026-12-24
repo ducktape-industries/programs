@@ -177,7 +177,7 @@ fn doings(chat: &Conversation) -> Vec<Doing> {
         .collect()
 }
 
-fn more(chat: &Conversation) -> bool {
+pub(crate) fn more(chat: &Conversation) -> bool {
     let page = chat.room.as_ref().and_then(|room| room.working.ready());
     page.is_some_and(|work| work.more)
 }
@@ -208,6 +208,18 @@ fn standing_at(chat: &Conversation, pane: Pane, at: Spot) -> impl Iterator<Item 
 
 pub(crate) fn ends(chat: &Conversation, pane: Pane) -> bool {
     more(chat) || standing_at(chat, pane, Spot::End).next().is_some()
+}
+
+pub(crate) fn under_way(chat: &Conversation, pane: Pane, cx: &App) -> Vec<Shown> {
+    let in_the_pane = |work: &&Mark| working_view::spot(work, pane.root(), |_| true).is_some();
+    let stands_still =
+        |shown: &Shown| matches!(shown.doing, Doing::Waiting | Doing::Held | Doing::Stopped);
+    let mut under_way: Vec<Shown> = (works(chat).iter())
+        .filter(in_the_pane)
+        .map(|work| shown(chat, work, cx))
+        .collect();
+    under_way.sort_by_key(stands_still);
+    under_way
 }
 
 pub(crate) fn pressable(
@@ -246,13 +258,6 @@ pub(crate) fn draw_end(
             pressable(id, shown, cx, theme, ladder)
         })
         .collect();
-    let expand = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        let rows_per_page = chat.working_rows(cx);
-        let Some(room) = &mut chat.room else { return };
-        let limit = room.working_limit.unwrap_or(rows_per_page);
-        room.working_limit = Some(limit.saturating_add(rows_per_page));
-        cx.notify();
-    });
     frame(
         div()
             .id(format!("chat-working-end-{pane:?}"))
@@ -272,14 +277,23 @@ pub(crate) fn draw_end(
             .gap(design::space::XS)
             .children(faces),
     )
-    .when(more, |end| {
-        end.child(crate::ui::button(
-            format!("working-more-{pane:?}"),
-            "Show more",
-            ladder,
-            theme,
-            expand,
-        ))
-    })
+    .children(more.then(|| show_more(pane, cx, theme, ladder)))
     .into_any_element()
+}
+
+pub(crate) fn show_more(
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
+    let expand = cx.listener(move |chat, _: &ClickEvent, _, cx| {
+        let rows_per_page = chat.working_rows(cx);
+        let Some(room) = &mut chat.room else { return };
+        let limit = room.working_limit.unwrap_or(rows_per_page);
+        room.working_limit = Some(limit.saturating_add(rows_per_page));
+        cx.notify();
+    });
+    let id = format!("working-more-{pane:?}");
+    crate::ui::button(id, "Show more", ladder, theme, expand)
 }

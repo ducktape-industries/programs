@@ -12,7 +12,7 @@ mod url;
 
 use json_render_spec::{catalog, pointer, spec};
 
-pub use draw::{Hooks, OpRequest, Submit, render};
+pub use draw::{Hooks, OpRequest, Stance, Submit, render};
 pub use expr::Scope;
 pub use json_render_spec::{
     CATALOG, Component, Element, FENCE, Hydrator, Issue, Prop, PropKind, Spec, VERSION, check,

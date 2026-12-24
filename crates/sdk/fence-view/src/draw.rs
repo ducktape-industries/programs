@@ -1,6 +1,7 @@
 //! One fenced block drawn: a diagram at the scale it picks for the room layout gives it, zoomed by two
 //! buttons or a pinch and scrolled sideways past that room, or a json-render screen; the switch to its
 //! source, its source while edited, and why a source draws nothing.
+use json_render::Stance;
 use rusty_mermaid_core::TextAnchor;
 use view::design::{self, Ladder, space};
 use view::prelude::*;
@@ -53,12 +54,13 @@ impl<'a> Key<'a> {
 }
 
 /// One fenced block: its key, its language, its text, what its reader may do with that text here,
-/// and the code that stands where its picture does not.
+/// how its picture stands, and the code that stands where its picture does not.
 pub struct Fence<'a> {
     pub key: Key<'a>,
     pub lang: &'a str,
     pub text: &'a str,
     pub source: Source,
+    pub stance: Stance,
     pub code: AnyElement,
 }
 
@@ -77,6 +79,7 @@ pub enum Source {
 struct Look<'a> {
     picture: Picture,
     source: Source,
+    stance: Stance,
     ladder: &'a Ladder,
     theme: &'a Theme,
 }
@@ -86,6 +89,7 @@ impl Look<'_> {
         let column = div().w_full().min_w_0().flex().flex_col().gap(space::SM);
         match (self.source, drawn) {
             (Source::Read, false) => column,
+            (Source::Read, true) if self.stance == Stance::Bare => column,
             (Source::Read, true) => column
                 .border_1()
                 .border_color(self.theme.border)
@@ -128,6 +132,7 @@ impl Fences {
         let look = Look {
             picture,
             source: fence.source,
+            stance: fence.stance,
             ladder,
             theme,
         };
@@ -213,8 +218,13 @@ impl Fences {
                 .children(unread.map(|why| look.why(key.place, why)))
                 .into_any_element();
         }
-        let Look { ladder, theme, .. } = look;
-        let screen = self.screens.draw(key.block, text, ladder, theme, cx);
+        let Look {
+            stance,
+            ladder,
+            theme,
+            ..
+        } = look;
+        let screen = (self.screens).draw_as(stance, key.block, text, ladder, theme, cx);
         match look.source {
             Source::Read => screen,
             Source::Editable | Source::Edited => div()

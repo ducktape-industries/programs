@@ -13,6 +13,7 @@ use view::design::Ladder;
 use view::prelude::*;
 
 pub use draw::{Fence, Key, Source};
+pub use json_render::Stance;
 
 use diagram::{Diagram, Labels};
 
@@ -116,6 +117,7 @@ impl Fences {
             lang,
             text,
             source: Source::Read,
+            stance: Stance::Boxed,
             code,
         };
         Some(self.draw(fence, ladder, theme, cx))

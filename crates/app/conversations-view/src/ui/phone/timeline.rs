@@ -67,7 +67,12 @@ fn drawn(
     let is_loading = read.is_some_and(|read| matches!(read, Loadable::Loading(_)));
     if is_loading || chat.opens_first(pane) {
         return frame
-            .child(crate::ui::placeholders::phone_messages(pane, theme, ladder))
+            .child(crate::ui::placeholders::phone_messages(
+                pane,
+                chat.full_width,
+                theme,
+                ladder,
+            ))
             .into_any_element();
     }
     if let Some(refusal) = read.and_then(Loadable::failed) {
@@ -134,7 +139,7 @@ fn filtered_state(
         .filtered()
         .filter(|filter| pane == Pane::Timeline && filter.pages.rows().is_empty())?;
     if filter.pages.is_loading() {
-        let held = crate::ui::placeholders::phone_messages(pane, theme, ladder);
+        let held = crate::ui::placeholders::phone_messages(pane, chat.full_width, theme, ladder);
         return Some(held.into_any_element());
     }
     if let Some(refusal) = filter.pages.failed() {
@@ -222,6 +227,9 @@ fn rows(
                         let held = held.map(|holder| {
                             crate::ui::answering::hold(seen, pane, holder, None, look, cx)
                         });
+                        if seen.full_width {
+                            return super::full::typing(seen, draft, pane, held, look);
+                        }
                         let face = message::still_face(seen, &draft.author, &theme, &ladder);
                         let frame = |row: view::Stateful<view::Div>| row.px(design::space::BLOCK);
                         crate::ui::answering::row(seen, draft, look, frame, face, held)

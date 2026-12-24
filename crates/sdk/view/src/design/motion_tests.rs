@@ -219,6 +219,10 @@ fn a_row_comes_in_after_the_ones_before_it_and_no_batch_makes_the_last_wait_long
 }
 
 fn linked(arriving: bool, ladder: &Ladder) -> wire::Node {
+    linking(arriving, true, ladder).0
+}
+
+fn linking(arriving: bool, boxed: bool, ladder: &Ladder) -> Drawn {
     let card = LinkCard {
         link: "duck://net-1/@ducktape-industries/task/7",
         label: Some("Mend the door"),
@@ -227,10 +231,34 @@ fn linked(arriving: bool, ladder: &Ladder) -> wire::Node {
         unfolded: false,
         whole: false,
         arriving,
+        boxed,
         frame_h: |_| px(300.),
     };
     let theme = Theme::light();
-    drawn(|| link_card("link", card, ladder, &theme, |_, _, _| {}, |_, _, _| {})).0
+    drawn(|| link_card("link", card, ladder, &theme, |_, _, _| {}, |_, _, _| {}))
+}
+
+fn keyed<'a>(node: &'a wire::Node, key: &str) -> Option<&'a wire::Node> {
+    let within = || node.children().iter().find_map(|child| keyed(child, key));
+    (node.key() == Some(key)).then_some(node).or_else(within)
+}
+
+#[test]
+fn a_link_card_without_its_box_has_no_border_and_its_chevron_after_its_words() {
+    for (boxed, order) in [
+        (true, ["link-unfold", "link-open"]),
+        (false, ["link-open", "link-unfold"]),
+    ] {
+        let (node, styles) = linking(false, boxed, &TOUCH);
+        let card = keyed(&node, "link-card").expect("the card");
+        let border = look(card, &styles).border_widths.left;
+        assert_eq!(border.is_some(), boxed);
+        let head = &card.children()[0];
+        let inset = look(head, &styles).padding.left;
+        assert_eq!(inset.is_some(), boxed, "its words from the edge");
+        let keys: Vec<_> = head.children().iter().filter_map(wire::Node::key).collect();
+        assert_eq!(keys, order);
+    }
 }
 
 fn starts_after(node: &wire::Node) -> Vec<u32> {

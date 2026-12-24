@@ -264,7 +264,11 @@ pub(crate) fn card(
         Carried::Known(voice) => Some(voice),
         Carried::Reading => None,
     };
-    let margins = design::space::BLOCK * 2. + ladder.avatar.side + design::space::MD;
+    let beside = match chat.full_width {
+        true => super::phone::beside_its_words(),
+        false => ladder.avatar.side + design::space::MD,
+    };
+    let margins = design::space::BLOCK * 2. + beside;
     let wide = up_to_the_widest(chat, margins, cx);
     let plate = plate(chat, &id, file, voice, wide, cx, (theme, ladder));
     let files = chat.files();

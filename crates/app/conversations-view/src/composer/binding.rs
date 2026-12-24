@@ -604,7 +604,7 @@ pub(crate) fn field_box(
             super::draft::focus(window, &focused)
         })
         .when_some(draft.box_focus.as_ref(), |within, focus| {
-            design::field_focus_within(within.track_focus(focus), &theme)
+            design::field_focus_within(within.track_focus(focus), &theme, |lit| lit)
         })
 }
 

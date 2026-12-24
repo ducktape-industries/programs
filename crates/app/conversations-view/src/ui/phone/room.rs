@@ -1,8 +1,9 @@
-//! The open conversation on a phone: its notices, the timeline and the composer band, under its
-//! title when the view has a pane of its own and bare when a frame embeds it.
+//! The open conversation on a phone: its notices, the timeline, what is under way where words take
+//! the whole width, and the composer band, under its title when the view has a pane of its own and
+//! bare when a frame embeds it.
 use view::prelude::*;
 
-use super::{composer, parts, timeline};
+use super::{composer, parts, strip, timeline};
 use crate::composer::Target;
 use crate::{Conversation, Pane, Room};
 use view::design::Ladder;
@@ -39,6 +40,7 @@ pub(super) fn screen(
     };
     let hint = chat.composer_hint(room);
     let band = composer::band(chat, Pane::Timeline, post, &hint, cx, theme, ladder);
+    let under_way = strip::strip(chat, Pane::Timeline, cx, theme, ladder);
     let place = div()
         .id("chat-room-place")
         .map(|room| chat.frame_box(room))
@@ -48,6 +50,7 @@ pub(super) fn screen(
         .children(parts::room_notice(chat, cx, theme, ladder))
         .children(parts::confirmation(chat, cx, theme, ladder))
         .child(timeline::list(Pane::Timeline, cx, theme, ladder))
+        .children(under_way)
         .child(band)
         .into_any_element();
     if chat.framed {

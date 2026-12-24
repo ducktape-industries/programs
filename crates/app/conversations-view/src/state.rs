@@ -38,6 +38,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) folds: crate::folds::Folds,
     #[serde(skip)]
+    pub(crate) full_width: bool,
+    #[serde(skip)]
     pub(crate) peek: crate::peek::Peek,
     #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
@@ -359,6 +361,8 @@ pub struct Room {
     pub(crate) forming: Reread<Stamped<Vec<crate::forming::Forming>>>,
     #[serde(skip)]
     pub(crate) working_limit: Option<u64>,
+    #[serde(skip)]
+    pub(crate) under_way: Option<Pane>,
     #[serde(skip)]
     pub(crate) spare: Option<usize>,
     pub(crate) id: String,

@@ -9,7 +9,7 @@ use view::design;
 use view::prelude::*;
 use view::testing::TestAppContext;
 
-use crate::{Fence, Fences, Key, Source};
+use crate::{Fence, Fences, Key, Source, Stance};
 
 #[derive(Clone, PartialEq)]
 struct Block {
@@ -65,6 +65,7 @@ impl Render for Document {
                     lang: block.lang,
                     text: block.text,
                     source: block.source,
+                    stance: Stance::Boxed,
                     code: code.into_any_element(),
                 };
                 let fences = document.fences.clone();

@@ -316,6 +316,10 @@ impl Line {
         joined(&self.spans)
     }
 
+    pub fn ago(&self) -> Option<&str> {
+        self.ago.as_deref()
+    }
+
     pub fn stands_as(&self, other: &Line) -> bool {
         match (&self.lead, &other.lead) {
             (Lead::Face(_), Lead::Face(_)) => true,

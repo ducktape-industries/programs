@@ -16,6 +16,8 @@ const BAR_SHADES: [f32; 6] = [1.0, 0.8, 0.6, 0.7, 0.9, 0.5];
 
 const LYING_ROW: Rems = design::rem(26.);
 const LYING_BAR: Rems = design::rem(14.);
+const BARE_LYING_ROW: Rems = design::rem(22.);
+const BARE_LYING_BAR: Rems = design::rem(4.);
 const LYING_NAMES: f32 = 0.6;
 const FACE: Rems = design::rem(18.);
 const VALUE_GAP: f32 = 7.;
@@ -122,6 +124,13 @@ fn plotted(area: [f32; 2], values: &[Option<f64>], low: f64, high: f64) -> Vec<[
 }
 
 impl Draw<'_> {
+    fn lying(&self) -> (Rems, Rems) {
+        match self.hooks.stance {
+            Stance::Boxed => (LYING_ROW, LYING_BAR),
+            Stance::Bare => (BARE_LYING_ROW, BARE_LYING_BAR),
+        }
+    }
+
     fn series_tone(&self, place: usize) -> Hsla {
         let theme = &self.theme;
         let tones = [theme.agent, theme.accent, theme.warning, theme.success];
@@ -189,6 +198,7 @@ impl Draw<'_> {
             false => "No data yet",
         };
         let bar = || div().flex_none().bg(fill);
+        let (row, thick) = self.lying();
         let shapes = div().size_full().flex();
         let shapes = match frame {
             Frame::Columns => shapes
@@ -206,7 +216,7 @@ impl Draw<'_> {
                 })),
             Frame::Rows => shapes.flex_col().children(TO_COME.map(|share| {
                 div()
-                    .h(LYING_ROW)
+                    .h(row)
                     .flex()
                     .items_center()
                     .gap(space::LG)
@@ -214,7 +224,7 @@ impl Draw<'_> {
                     .child(
                         div()
                             .flex_1()
-                            .child(bar().w(gpui::relative(share)).h(LYING_BAR)),
+                            .child(bar().w(gpui::relative(share)).h(thick)),
                     )
             })),
             Frame::Ring => {
@@ -249,7 +259,7 @@ impl Draw<'_> {
         let data = records(props, "data");
         let lies = text(props, "direction").as_deref() == Some("horizontal");
         let (frame, tall) = match lies {
-            true => (Frame::Rows, LYING_ROW * TO_COME.len() as f32),
+            true => (Frame::Rows, self.lying().0 * TO_COME.len() as f32),
             false => (Frame::Columns, design::of_px(px(PLOT_HEIGHT))),
         };
         let drawn = (!data.is_empty()).then(|| match lies {
@@ -312,9 +322,10 @@ impl Draw<'_> {
         let top = figures.iter().copied().fold(f64::EPSILON, f64::max);
         let said: Vec<String> = data.iter().map(|point| field_of(point, "value")).collect();
         let widest = said.iter().map(|said| said.chars().count()).max();
+        let (row, thick) = self.lying();
         let names = data.iter().map(|point| {
             div()
-                .h(LYING_ROW)
+                .h(row)
                 .flex()
                 .items_center()
                 .gap(space::SM)
@@ -335,7 +346,7 @@ impl Draw<'_> {
                     .flex_none()
                     .min_w(px(2.))
                     .w(gpui::relative((figure / top).clamp(0., 1.) as f32))
-                    .h(LYING_BAR)
+                    .h(thick)
                     .bg(self.theme.primary)
                     .motion(grows(narrow(), turn));
                 let value = design::counted(
@@ -345,7 +356,7 @@ impl Draw<'_> {
                     turn.map(grows_in_turn),
                 );
                 div()
-                    .h(LYING_ROW)
+                    .h(row)
                     .flex()
                     .items_center()
                     .child(bar)

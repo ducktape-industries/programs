@@ -1,12 +1,13 @@
-//! Phone message rows: sender profile controls, blocks, reactions and threads.
-//! A body tap stays in the room; a long press opens message actions.
+//! Phone message rows: sender profile controls, blocks, reactions and threads, beside the sender's
+//! face or, where words take the whole width, as `full.rs` lays them out. A body tap stays in the
+//! room; a long press opens message actions.
 use view::Rems;
 use view::prelude::*;
 use view::{Div, Stateful};
 use view::{FontWeight, HighlightStyle, UnderlineStyle};
 
 use super::parts::HAIRLINE;
-use super::rich;
+use super::{full, rich};
 use crate::message::{ChatMessage, SystemLine};
 use crate::state::Spot;
 use crate::ui::message::{RowDeps, Seen, Shared};
@@ -67,20 +68,6 @@ pub(super) fn row(
         super::actions::open(chat, pane, seq, own.rev, mode, window, cx);
     });
     let worn = crate::worn::worn(chat, pane, message, cx);
-    let face = design::stirring(worn.clone(), ladder.avatar, theme);
-    let gutter = match message.show_author {
-        true => None,
-        false => {
-            crate::ui::accessory::pressed(chat, message, Slot::Gutter, pane, cx, (theme, ladder))
-        }
-    };
-    let drawn = crate::ui::message::in_gutter(chat, message, theme, ladder);
-    let locked = (!message.show_author)
-        .then(|| lock(chat, message, pane, cx, theme, ladder))
-        .flatten()
-        .map(|lock| crate::ui::message::beside_the_first_line(lock, ladder));
-    let gutter = drawn.or(locked).or(gutter);
-    let gutter = gutter.map(|gutter| div().flex().justify_center().child(gutter));
     let row = div()
         .id(format!("chat-message-{}-row", message.id))
         .when_some(chat.rises(pane, &message.id), |row, motion| {
@@ -89,12 +76,6 @@ pub(super) fn row(
         .relative()
         .w_full()
         .flex()
-        .gap(design::space::MD)
-        .px(design::space::BLOCK)
-        .pt(match message.show_author {
-            true => design::space::MD,
-            false => design::space::HAIR,
-        })
         .pb(design::space::HAIR)
         .when(pointed == crate::state::Pointed::Tapped, |row| {
             row.bg(crate::threads_open::shade(chat.on_thread_shade(pane), theme).hover)
@@ -114,44 +95,19 @@ pub(super) fn row(
         .active(|row| row.bg(theme.surface_raised))
         .on_click(actions)
         .on_aux_click(held)
-        .on_key_down(keys)
-        .child(
-            div()
-                .w(ladder.avatar.side)
-                .flex_none()
-                .children(message.show_author.then(|| {
-                    let avatar = div()
-                        .id(format!("chat-message-{}-avatar", message.id))
-                        .h(ladder.hit)
-                        .w(ladder.avatar.side)
-                        .flex()
-                        .items_center()
-                        .child(design::network_badge(
-                            face,
-                            message.home(),
-                            ladder.avatar.side,
-                            theme,
-                        ));
-                    profile(avatar, message, pane, cx, theme, ladder)
-                }))
-                .children(gutter)
-                .when(chat.holds_a_thread_below(pane, seq), |column| {
-                    column
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .child(crate::ui::below::down_the_row(&message.id, theme))
-                }),
-        )
+        .on_key_down(keys);
+    let look = (theme, ladder);
+    let row = match chat.full_width {
+        true => full::edges(row, chat, message, pane),
+        false => beside_the_face(row, chat, (message, &worn), pane, cx, look),
+    };
+    let in_the_margin = (chat.full_width)
+        .then(|| full::in_the_margin(chat, message, pane, cx, theme, ladder))
+        .flatten();
+    let row = row
         .children(chat.appearance(pane, message, cx))
-        .child(kept_content(
-            chat,
-            (message, worn),
-            pane,
-            shared,
-            cx,
-            (theme, ladder),
-        ));
+        .child(kept_content(chat, (message, worn), pane, shared, cx, look))
+        .children(in_the_margin);
     let row = crate::swipe::shifted(chat, message, pane, row, ladder);
     let row = design::dense(row);
     let row = match message.pending {
@@ -171,7 +127,65 @@ pub(super) fn row(
                 .into_any_element()
         }
     };
-    crate::swipe::around(chat, message, pane, row, cx, (theme, ladder))
+    crate::swipe::around(chat, message, pane, row, cx, look)
+}
+
+fn beside_the_face(
+    row: Stateful<Div>,
+    chat: &Conversation,
+    (message, worn): (&ChatMessage, &view::faces::Worn),
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> Stateful<Div> {
+    let gutter = match message.show_author {
+        true => None,
+        false => {
+            crate::ui::accessory::pressed(chat, message, Slot::Gutter, pane, cx, (theme, ladder))
+        }
+    };
+    let drawn = crate::ui::message::in_gutter(chat, message, theme, ladder);
+    let locked = (!message.show_author)
+        .then(|| lock(chat, message, pane, cx, theme, ladder))
+        .flatten()
+        .map(|lock| crate::ui::message::beside_the_first_line(lock, ladder));
+    let gutter = drawn.or(locked).or(gutter);
+    let gutter = gutter.map(|gutter| div().flex().justify_center().child(gutter));
+    let face = message.show_author.then(|| {
+        let face = design::stirring(worn.clone(), ladder.avatar, theme);
+        let avatar = div()
+            .id(format!("chat-message-{}-avatar", message.id))
+            .h(ladder.hit)
+            .w(ladder.avatar.side)
+            .flex()
+            .items_center()
+            .child(design::network_badge(
+                face,
+                message.home(),
+                ladder.avatar.side,
+                theme,
+            ));
+        profile(avatar, message, pane, cx, theme, ladder)
+    });
+    let column = div()
+        .w(ladder.avatar.side)
+        .flex_none()
+        .children(face)
+        .children(gutter)
+        .when(chat.holds_a_thread_below(pane, message.seq), |column| {
+            column
+                .flex()
+                .flex_col()
+                .items_center()
+                .child(crate::ui::below::down_the_row(&message.id, theme))
+        });
+    row.gap(design::space::MD)
+        .px(design::space::BLOCK)
+        .pt(match message.show_author {
+            true => design::space::MD,
+            false => design::space::HAIR,
+        })
+        .child(column)
 }
 
 fn marks(
@@ -230,17 +244,21 @@ fn kept_content(
         active: None,
         shared: shared.clone(),
         ladder: *ladder,
-        face: worn,
+        face: worn.clone(),
     };
     let id = format!("chat-message-{}-drawn", message.id);
     let (shown, theme, ladder) = (message.clone(), *theme, *ladder);
     let drawn = cx.memo(id.clone(), deps, move |chat, _, cx| {
-        content(chat, &shown, pane, cx, &theme, &ladder).id(id)
+        let content = match chat.full_width {
+            true => full::content(chat, (&shown, &worn), pane, cx, &theme, &ladder),
+            false => content(chat, &shown, pane, cx, &theme, &ladder),
+        };
+        content.id(id)
     });
     drawn.by_deps_of(chat.files_held()).into_any_element()
 }
 
-fn lock(
+pub(super) fn lock(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
@@ -278,6 +296,70 @@ fn content(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
+    let byline = message.show_author.then(|| {
+        let beside = beside_the_name(chat, message, pane, cx, theme, ladder);
+        byline(message, pane, beside, cx, theme, ladder)
+    });
+    div()
+        .flex_1()
+        .min_w(px(0.))
+        .flex()
+        .flex_col()
+        .gap(design::space::XXS)
+        .children(byline)
+        .children(crate::post_debug::draw(chat, message, theme, ladder))
+        .children(said(chat, message, pane, cx, theme, ladder))
+        .children(under(chat, message, pane, cx, theme, ladder))
+}
+
+pub(super) fn beside_the_name(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let look = (theme, ladder);
+    let sent = crate::ui::message::delivery(chat, message, cx, theme, ladder);
+    let saved = (chat.is_saved(message.seq))
+        .then(|| crate::saved::saved_mark(&message.id, theme, ladder).into_any_element());
+    let status = crate::statuses::draw(chat, message, pane, cx, theme, ladder);
+    let status = status.map(IntoElement::into_any_element);
+    let accessory = crate::ui::accessory::pressed(chat, message, Slot::Byline, pane, cx, look);
+    let lock = lock(chat, message, pane, cx, theme, ladder);
+    (sent.into_iter().chain(lock).chain(accessory))
+        .chain(saved)
+        .chain(status)
+        .collect()
+}
+
+pub(super) fn said(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let body = body(chat, message, pane, cx, theme, ladder).into_any_element();
+    let controls = proposal_controls(chat, message, pane, cx, theme, ladder);
+    let cards = crate::ui::link_card::cards(chat, message, theme, ladder);
+    let linking = crate::ui::embedded::linking(chat, message, pane, cx, theme, ladder);
+    ([body].into_iter().chain(controls))
+        .chain(cards)
+        .chain(linking)
+        .collect()
+}
+
+pub(super) fn under(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
     let reacted = !message.deleted && !message.pending && !message.reactions.is_empty();
     let root = pane == Pane::Timeline && message.thread.is_none();
     let threaded = root && message.reply_count > 0 && !chat.flat();
@@ -285,68 +367,35 @@ fn content(
         true => chat.answering_under(message.seq),
         false => Vec::new(),
     };
-    let mark = crate::ui::answering::mark(&message.id, &answering, theme)
-        .map(|mark| mark.text_type(ladder.caption));
-    let beside: Vec<AnyElement> = match message.show_author {
-        true => {
-            let sent = crate::ui::message::delivery(chat, message, cx, theme, ladder);
-            let saved = (chat.is_saved(message.seq))
-                .then(|| crate::saved::saved_mark(&message.id, theme, ladder).into_any_element());
-            let status = crate::statuses::draw(chat, message, pane, cx, theme, ladder);
-            let status = status.map(IntoElement::into_any_element);
-            let accessory = crate::ui::accessory::pressed(
-                chat,
-                message,
-                Slot::Byline,
-                pane,
-                cx,
-                (theme, ladder),
-            );
-            let lock = lock(chat, message, pane, cx, theme, ladder);
-            (sent.into_iter().chain(lock).chain(accessory))
-                .chain(saved)
-                .chain(status)
-                .collect()
-        }
-        false => Vec::new(),
+    let answering = crate::ui::answering::mark(&message.id, &answering, theme)
+        .map(|mark| mark.text_type(ladder.caption).into_any_element());
+    let marks = match super::strip::stands(chat) {
+        true => None,
+        false => marks(chat, message, pane, cx, theme, ladder),
     };
-    div()
-        .flex_1()
-        .min_w(px(0.))
-        .flex()
-        .flex_col()
-        .gap(design::space::XXS)
-        .children(
-            message
-                .show_author
-                .then(|| byline(message, pane, beside, cx, theme, ladder)),
-        )
-        .children(crate::post_debug::draw(chat, message, theme, ladder))
-        .child(body(chat, message, pane, cx, theme, ladder))
-        .children(proposal_controls(chat, message, pane, cx, theme, ladder))
-        .children(crate::ui::link_card::cards(chat, message, theme, ladder))
-        .children(crate::ui::embedded::linking(
-            chat, message, pane, cx, theme, ladder,
-        ))
-        .children(marks(chat, message, pane, cx, theme, ladder))
-        .children(reacted.then(|| reactions(chat, message, pane, cx, theme, ladder)))
-        .children(threaded.then(|| {
-            let replies = design::plural(message.reply_count, "reply", "replies");
-            let mark = Replies::of(chat, message.seq);
-            let count = Replies::count(chat, message.seq, replies.clone());
-            thread_button(message, (replies, count), mark, cx, theme, ladder)
-        }))
-        .children(
-            message
-                .thread
-                .filter(|_| pane == Pane::Timeline && !chat.flat())
-                .map(|_| {
-                    let said = words::IN_A_THREAD.to_owned();
-                    let drawn = div().id("said").child(said.clone());
-                    thread_button(message, (said, drawn), Replies(None), cx, theme, ladder)
-                }),
-        )
-        .children(mark)
+    let reactions =
+        reacted.then(|| reactions(chat, message, pane, cx, theme, ladder).into_any_element());
+    let replies = threaded.then(|| {
+        let replies = design::plural(message.reply_count, "reply", "replies");
+        let mark = Replies::of(chat, message.seq);
+        let count = Replies::count(chat, message.seq, replies.clone());
+        thread_button(chat, message, (replies, count), mark, cx, theme, ladder)
+    });
+    let from_a_thread = message
+        .thread
+        .filter(|_| pane == Pane::Timeline && !chat.flat())
+        .map(|_| {
+            let said = words::IN_A_THREAD.to_owned();
+            let drawn = div().id("said").child(said.clone());
+            let none = Replies(None);
+            thread_button(chat, message, (said, drawn), none, cx, theme, ladder)
+        });
+    (marks.map(IntoElement::into_any_element).into_iter())
+        .chain(reactions)
+        .chain(replies)
+        .chain(from_a_thread)
+        .chain(answering)
+        .collect()
 }
 
 fn proposal_controls(
@@ -380,7 +429,7 @@ fn proposal_controls(
     Some(drawn)
 }
 
-fn profile(
+pub(super) fn profile(
     element: Stateful<Div>,
     message: &ChatMessage,
     pane: Pane,
@@ -712,6 +761,7 @@ fn add_chip(
 }
 
 fn thread_button(
+    chat: &Conversation,
     message: &ChatMessage,
     (replies, count): (String, Stateful<Div>),
     mark: Replies,
@@ -736,17 +786,25 @@ fn thread_button(
     .focusable()
     .on_click(open)
     .consumes_click();
-    div()
+    let button = div()
         .relative()
-        .self_start()
         .h(THREAD_BUTTON)
         .flex()
         .items_center()
         .gap(design::space::XS)
         .text_type(ladder.secondary)
-        .font_weight(FontWeight::MEDIUM)
-        .children(mark.dot(theme))
-        .child(design::icon("message-square", THREAD_ICON).text_color(theme.muted))
+        .children(mark.dot(theme));
+    let button = match chat.full_width {
+        true => button.text_color(theme.muted),
+        false => button
+            .font_weight(FontWeight::MEDIUM)
+            .child(design::icon("message-square", THREAD_ICON).text_color(theme.muted)),
+    };
+    let button = match full::is_own(chat, message) {
+        true => button.self_end(),
+        false => button.self_start(),
+    };
+    button
         .child(count)
         .child(design::icon("chevron-right", THREAD_ICON).text_color(theme.muted))
         .child(hit)

@@ -1,0 +1,299 @@
+//! Words at the whole width of a phone (`Given::full_width`): the reader's own in a box at the
+//! right, anyone else's under a small name, what is under way in one line over the field, and off,
+//! every message as it stood before.
+use super::linked::{NOW, Works, ada_the_agent, bound, linking, says, standing, task};
+use super::*;
+use ::store::standings::{On, Stage};
+use conversations::frame::Given;
+use harness::{ActivityState, Asking, PostDetails, PostFacts, TurnNow};
+use view::methods::{BlobGet, ChainHeads, Framing, FramingGiven, Head, LinkPane};
+
+const IN_THE_ROOM: &str = "chat-under-way-Timeline";
+const IN_THE_THREAD: &str = "chat-under-way-Thread(2)";
+
+fn page_wide() -> String {
+    conversations::link::path(&Address::of(a_page()), None).join("/")
+}
+
+fn drawn(
+    full_width: bool,
+    route: String,
+    talk: Talk,
+    prepare: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Entity<Conversation>) {
+    let (mut cx, view, _) = open_on(talk, |cx| {
+        prepare(cx);
+        roster(cx, vec![person(7, "eddy"), ada_the_agent()]);
+        cx.host()
+            .handle::<BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nada".to_vec())));
+        cx.host().handle::<LinkPane>(|_| Ok(()));
+    });
+    cx.simulate_touch(true);
+    cx.simulate_resize(402., 780.);
+    cx.host().stream::<ChainHeads>().send(Head {
+        time: NOW,
+        ..Head::default()
+    });
+    cx.host().stream::<HostRoute>().send(route);
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given: conversations::frame::encode(&Given {
+            full_width,
+            ..Given::default()
+        }),
+        hears: false,
+        ..Framing::default()
+    });
+    cx.run_until_parked();
+    (cx, view)
+}
+
+fn work(conversation: u64, state: ActivityState) -> harness::Mark {
+    harness::Mark {
+        conversation,
+        agent: 8,
+        place: harness::Place::Part {
+            at: Address::of(a_page()),
+            root: Some(2),
+        },
+        state,
+    }
+}
+
+fn at_work() -> Works {
+    let works = Works::default();
+    works.marks.replace(vec![work(52, ActivityState::Tools)]);
+    works.turns.replace(vec![TurnNow {
+        conversation: 52,
+        tools: 3,
+        latest: "searching code".into(),
+        kind: None,
+    }]);
+    works
+}
+
+fn pressed(cx: &mut TestAppContext, key: &str) -> Vec<String> {
+    cx.simulate_click(key);
+    cx.run_until_parked();
+    cx.host().requests::<LinkPane>()
+}
+
+fn stands(cx: &TestAppContext, message: &str, part: &str) -> bool {
+    cx.find(&format!("chat-message-{message}-{part}")).is_some()
+}
+
+#[test]
+fn the_readers_own_words_stand_in_a_box_without_a_face_and_anyone_elses_under_a_name() {
+    let works = Works::default();
+    let (cx, _view) = drawn(true, page_wide(), Talk::new(), |cx| works.serve(cx));
+    for (message, own) in [("m1", true), ("m2", false), ("m3", true)] {
+        assert_eq!(stands(&cx, message, "own"), own, "{message}");
+        assert_eq!(stands(&cx, message, "avatar"), !own, "{message}");
+        assert_eq!(stands(&cx, message, "author"), !own, "{message}");
+    }
+    assert!(says(&cx, "chat-message-m1-own").contains(&"hello".to_owned()));
+}
+
+#[test]
+fn off_every_message_stands_beside_its_face_and_what_is_under_way_stands_under_it() {
+    let works = at_work();
+    let (cx, _view) = drawn(false, page_wide(), Talk::new(), |cx| works.serve(cx));
+    for message in ["m1", "m2", "m3"] {
+        assert!(!stands(&cx, message, "own"), "{message}");
+        assert!(stands(&cx, message, "avatar"), "{message}");
+    }
+    assert!(cx.find(IN_THE_ROOM).is_none());
+    assert!(stands(&cx, "m2", "marks"));
+}
+
+#[test]
+fn one_line_over_the_field_says_who_does_what_and_a_press_opens_that_work() {
+    let works = at_work();
+    for (route, strip) in [
+        (page_wide(), IN_THE_ROOM),
+        (a_whole_page_thread(2), IN_THE_THREAD),
+    ] {
+        let (mut cx, _view) = drawn(true, route, Talk::new(), |cx| works.serve(cx));
+        assert_eq!(says(&cx, strip), ["ada", "searching code"]);
+        assert!(!stands(&cx, "m2", "marks"), "and nowhere else");
+        assert!(cx.find(&format!("{strip}-fold")).is_none());
+        let running = working_view::mark_key(&work(52, ActivityState::Tools));
+        let opened = pressed(&mut cx, &format!("chat-working-{running}"));
+        assert_eq!(opened.len(), 1, "{opened:?}");
+        assert!(opened[0].ends_with("/8/~52"), "{opened:?}");
+    }
+}
+
+#[test]
+fn with_nothing_under_way_no_line_stands_over_the_field() {
+    let works = Works::default();
+    let (cx, _view) = drawn(true, page_wide(), Talk::new(), |cx| works.serve(cx));
+    assert!(cx.find(IN_THE_ROOM).is_none());
+}
+
+#[test]
+fn an_agent_at_work_is_said_before_one_that_waits_its_turn() {
+    let works = at_work();
+    let held = work(41, ActivityState::Held);
+    works.marks.borrow_mut().insert(0, held);
+    let (mut cx, _view) = drawn(true, page_wide(), Talk::new(), |cx| works.serve(cx));
+    let folded = ["ada", "searching code", "+1"];
+    assert_eq!(says(&cx, IN_THE_ROOM), folded);
+
+    let fold = format!("{IN_THE_ROOM}-fold");
+    cx.simulate_click(&fold);
+    cx.run_until_parked();
+    let said = says(&cx, IN_THE_ROOM);
+    let both = ["ada", "searching code", "ada", "received, waiting its turn"];
+    assert_eq!(said[1..], both, "{said:?}");
+
+    cx.simulate_click(&fold);
+    cx.run_until_parked();
+    assert_eq!(says(&cx, IN_THE_ROOM), folded);
+}
+
+#[test]
+fn work_past_what_was_read_is_offered_whether_or_not_any_read_is_the_panes() {
+    let elsewhere = |conversation| harness::Mark {
+        place: harness::Place::Part {
+            at: Address::of(a_page()),
+            root: Some(1),
+        },
+        ..work(conversation, ActivityState::Tools)
+    };
+    for is_read in [true, false] {
+        let works = at_work();
+        let others = (100..160).map(elsewhere);
+        let at = usize::from(is_read);
+        works.marks.borrow_mut().splice(at..at, others);
+        let (mut cx, _view) = drawn(true, a_whole_page_thread(2), Talk::new(), |cx| {
+            works.serve(cx);
+        });
+        if is_read {
+            assert_eq!(says(&cx, IN_THE_THREAD), ["ada", "searching code", "more"]);
+            cx.simulate_click(&format!("{IN_THE_THREAD}-fold"));
+            cx.run_until_parked();
+        } else {
+            assert_eq!(says(&cx, IN_THE_THREAD), ["Show more"]);
+        }
+        cx.simulate_click("working-more-Thread(2)");
+        cx.run_until_parked();
+        assert_eq!(says(&cx, IN_THE_THREAD), ["ada", "searching code"]);
+    }
+}
+
+#[test]
+fn a_threads_line_unfolds_to_its_unfinished_work_and_a_press_opens_one() {
+    let works = at_work();
+    works.standings.replace(vec![
+        (6, standing(Stage::UnderWay, 1)),
+        (7, standing(Stage::Waiting { on: On::Account(7) }, 90)),
+    ]);
+    works.there.replace(vec![(6, bound(Asking::Running, None))]);
+    let talk = Talk::new();
+    for (seq, n) in [(10, 6), (11, 7)] {
+        let reply = MsgRow {
+            thread: Some(2),
+            ..row(seq, 8, "")
+        };
+        talk.replies.borrow_mut().push(linking(reply, &task(n)));
+    }
+    let (mut cx, _view) = drawn(true, a_whole_page_thread(2), talk, |cx| works.serve(cx));
+    assert_eq!(says(&cx, IN_THE_THREAD), ["ada", "searching code", "+2"]);
+    assert!(cx.find("chat-thread-2-foot").is_none(), "one line, not two");
+
+    cx.simulate_click(&format!("{IN_THE_THREAD}-fold"));
+    cx.run_until_parked();
+    let said = says(&cx, IN_THE_THREAD);
+    let titles: Vec<&String> = said
+        .iter()
+        .filter(|said| said.starts_with("Task"))
+        .collect();
+    assert_eq!(titles, ["Task 7", "Task 6"], "{said:?}");
+    let opened = pressed(&mut cx, &format!("{IN_THE_THREAD}-0"));
+    assert_eq!(opened, [task(7)]);
+}
+
+#[test]
+fn a_links_card_stands_without_its_box() {
+    for full_width in [true, false] {
+        let works = Works::default();
+        let talk = Talk::new();
+        talk.rows.replace(vec![linking(row(1, 8, ""), &task(7))]);
+        let (cx, _view) = drawn(full_width, page_wide(), talk, |cx| works.serve(cx));
+        let card = cx.style("chat-message-m1-block-0-embed-0-card");
+        assert_eq!(card.border_widths.left.is_some(), !full_width);
+    }
+}
+
+#[test]
+fn a_threads_field_is_one_line_until_it_holds_something_to_send() {
+    let works = Works::default();
+    let route = a_whole_page_thread(2);
+    let (mut cx, view) = drawn(true, route, Talk::new(), |cx| works.serve(cx));
+    let key = format!("draft-{}/2", super::threads::room_of(&view));
+    let field = format!("{key}/box");
+    let height = |cx: &TestAppContext| cx.style(&field).size.height;
+    assert!(height(&cx).is_some(), "one line");
+    cx.simulate_input(&format!("{key}/editor"), "on it");
+    cx.run_until_parked();
+    assert_eq!(height(&cx), None, "as tall as what it holds");
+    assert!(cx.find(&format!("{key}/to-channel")).is_some());
+}
+
+fn written_from_a_task(message: &str) -> PostDetails {
+    PostDetails {
+        facts: PostFacts {
+            message: message.to_owned(),
+            conversation: 12,
+            bound: harness::Place::of_key("ducktape-industries/task task 1952"),
+            current: false,
+            topic: None,
+            turn: None,
+        },
+        thinking: None,
+    }
+}
+
+#[test]
+fn where_a_post_was_written_opens_from_its_name_or_from_a_press_held_on_one_without() {
+    let talk = Talk::new();
+    talk.rows
+        .replace(vec![row(1, 8, "the first"), row(2, 8, "and on")]);
+    let (mut cx, _view) = drawn(true, page_wide(), talk, |cx| {
+        cx.host()
+            .handle::<Ask<harness::Harness>>(|asked| match asked {
+                harness::Query::PostDetails { messages, .. } => {
+                    let written = (messages.iter())
+                        .map(|message| written_from_a_task(message))
+                        .collect();
+                    Ok(harness::Reply::PostDetails(page(written)))
+                }
+                harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
+                harness::Query::StandingAt { .. } => Ok(harness::Reply::StandingAt(empty())),
+                _ => panic!("unexpected harness question"),
+            });
+    });
+    debug::debug(&mut cx, true);
+    let on_the_line = |cx: &TestAppContext| (cx.texts().iter()).any(|text| text.contains("1952"));
+    assert!(!on_the_line(&cx), "{:?}", cx.texts());
+
+    cx.simulate_click("chat-message-m1-author");
+    cx.run_until_parked();
+    let about = says(&cx, "chat-message-m1-about");
+    assert!(
+        about.iter().any(|said| said.contains("task 1952")),
+        "{about:?}"
+    );
+    assert!(about.iter().any(|said| said.contains("C12")), "{about:?}");
+    cx.simulate_dismiss("chat-card-sheet");
+    cx.run_until_parked();
+
+    assert!(!stands(&cx, "m2", "author"), "it goes on under m1's name");
+    cx.simulate_aux_click("chat-message-m2-row");
+    cx.run_until_parked();
+    let about = says(&cx, "chat-message-m2-about");
+    assert!(
+        about.iter().any(|said| said.contains("task 1952")),
+        "{about:?}"
+    );
+}

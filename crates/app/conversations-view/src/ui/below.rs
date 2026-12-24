@@ -1,6 +1,7 @@
 //! A thread open below its message, or alone where a frame's address names it: in a place with
 //! threads its replies and reply field, set in to its root's words beside a line from the root's
-//! face (alone, that body bare); in a place without them its replies as rows in the flow.
+//! face, or from the row's edge where words take the whole width (alone, that body bare); in a place
+//! without them its replies as rows in the flow.
 use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -54,9 +55,10 @@ pub(crate) fn thread(
         .aria_label(words::THREAD)
         .child(replies)
         .children(body);
-    let (inset, face) = match phone {
-        true => (space::BLOCK, ladder.avatar.side),
-        false => (super::message::EDGE, super::message::FACE),
+    let (inset, face, gap) = match (phone, chat.full_width) {
+        (true, true) => (space::BLOCK, space::HAIR, space::BLOCK),
+        (true, false) => (space::BLOCK, ladder.avatar.side, space::MD),
+        (false, _) => (super::message::EDGE, super::message::FACE, space::MD),
     };
     let under_the_face = div()
         .id(format!("chat-thread-below-{root}-line"))
@@ -72,7 +74,7 @@ pub(crate) fn thread(
         .id(format!("chat-thread-below-{root}-hung"))
         .relative()
         .w_full()
-        .pl(face + space::MD)
+        .pl(face + gap)
         .flex()
         .flex_col()
         .child(under_the_face)

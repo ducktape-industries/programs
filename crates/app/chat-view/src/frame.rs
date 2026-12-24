@@ -109,7 +109,7 @@ impl Chat {
         )
     }
 
-    pub(crate) fn given(&self, id: &str, root: Option<u64>) -> Given {
+    pub(crate) fn given(&self, id: &str, root: Option<u64>, cx: &App) -> Given {
         let room = self.room.as_ref().filter(|room| room.id == id);
         let entry = match root {
             None => Some(self.reads.boundary).filter(|boundary| *boundary > 0),
@@ -133,6 +133,7 @@ impl Chat {
             compose: false,
             latest: false,
             hidden: false,
+            full_width: self.draws_full_width(cx),
         }
     }
 
@@ -208,7 +209,8 @@ impl Chat {
         root: Option<u64>,
         cx: &mut Context<Self>,
     ) -> Option<view::Embed> {
-        self.framed(key, (id, root), self.given(id, root), cx)
+        let given = self.given(id, root, cx);
+        self.framed(key, (id, root), given, cx)
     }
 
     fn frame_hidden(
@@ -220,7 +222,7 @@ impl Chat {
     ) -> Option<view::Embed> {
         let given = Given {
             hidden: true,
-            ..self.given(id, root)
+            ..self.given(id, root, cx)
         };
         self.framed(key, (id, root), given, cx)
     }

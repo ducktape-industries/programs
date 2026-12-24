@@ -28,6 +28,7 @@ mod filters;
 mod folders;
 mod folds;
 mod frame;
+mod full_width;
 mod held;
 mod huddles;
 mod inbox;

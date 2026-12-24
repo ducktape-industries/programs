@@ -97,6 +97,7 @@ impl Conversation {
         self.reads.whole = given.whole;
         self.reads.boundary = given.entry.unwrap_or(0);
         self.folds.on = given.fold;
+        self.full_width = given.full_width;
         self.tag = given.tag;
         self.noted.given = given.notes;
         self.offered.given = given.accessories;

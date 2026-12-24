@@ -104,6 +104,13 @@ knows the op again and holds no word of either. Someone who holds the disk can s
 both against it. A view that draws with `render` and `Hooks::default()` sends nothing, and its card
 says so.
 
+## Standing in a view
+
+A `Stance` says how a screen stands in what draws it. `Boxed`, the one `Surfaces::draw` takes, puts
+each card in a box of its own. `Bare` stands the screen on the ground of what holds it, for a message
+that takes the whole width of a phone: a card has no box, its title and description share a line where
+both fit, and the bars of a lying `BarGraph` are thin. `Surfaces::draw_as` takes the stance.
+
 ## The catalog
 
 `CATALOG` is `@json-render/shadcn/catalog` at 0.24.0, all 36 components with their props and

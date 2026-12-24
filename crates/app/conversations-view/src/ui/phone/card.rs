@@ -1,9 +1,9 @@
 //! The author's card on the phone: who wrote a message, in a sheet, with a direct message to them
-//! and their profile.
+//! and their profile, and where words take the whole width what the message's own line no longer says.
 use view::prelude::*;
 
 use crate::ui::menu::card::{OPEN_PROFILE, SEND_MESSAGE, who};
-use crate::{Conversation, Mode};
+use crate::{Conversation, Mode, Pane};
 use view::design::Ladder;
 
 pub(super) fn sheet(
@@ -24,6 +24,9 @@ pub(super) fn sheet(
     });
     let head = design::sheet_head("chat-card-head", theme)
         .child(who(chat, &author, account, cx, theme, ladder));
+    let about = (chat.full_width)
+        .then(|| about_the_message(chat, menu.pane, menu.seq, theme, ladder))
+        .flatten();
     let send = chat.may_message(&author).then(|| {
         let peer = author.clone();
         let send = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
@@ -45,6 +48,7 @@ pub(super) fn sheet(
         .flex()
         .flex_col()
         .child(head)
+        .children(about)
         .children(send)
         .child(profile);
     Some(
@@ -53,4 +57,16 @@ pub(super) fn sheet(
             .child(body)
             .into_any_element(),
     )
+}
+
+fn about_the_message(
+    chat: &Conversation,
+    pane: Pane,
+    seq: u64,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let messages = chat.messages(pane);
+    let message = messages.iter().find(|message| message.seq == seq)?;
+    crate::post_debug::about(chat, message, theme, ladder)
 }

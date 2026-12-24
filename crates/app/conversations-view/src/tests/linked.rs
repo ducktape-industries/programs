@@ -9,7 +9,7 @@ use program::preview::LinkAction;
 use view::methods::{BlobGet, BlobSection, Call, Change, Changes, NamedQuery, Sectioned};
 
 const TASK: &str = "ducktape-industries/task";
-const NOW: u64 = 1_800_000_000_000;
+pub(super) const NOW: u64 = 1_800_000_000_000;
 const MINUTE: u64 = 60_000;
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -53,8 +53,9 @@ pub(super) struct Works {
     pub(super) standings: Rc<RefCell<Vec<(u64, Standing)>>>,
     offers: Rc<RefCell<Vec<u64>>>,
     offers_refused: Rc<std::cell::Cell<bool>>,
-    there: Rc<RefCell<Vec<(u64, BoundConversation)>>>,
-    turns: Rc<RefCell<Vec<harness::TurnNow>>>,
+    pub(super) there: Rc<RefCell<Vec<(u64, BoundConversation)>>>,
+    pub(super) turns: Rc<RefCell<Vec<harness::TurnNow>>>,
+    pub(super) marks: Rc<RefCell<Vec<harness::Mark>>>,
     harness_refuses: Rc<std::cell::Cell<bool>>,
 }
 
@@ -76,7 +77,7 @@ pub(super) fn done() -> Stage {
     }
 }
 
-fn bound(asking: Asking, waiting: Option<WaitFor>) -> BoundConversation {
+pub(super) fn bound(asking: Asking, waiting: Option<WaitFor>) -> BoundConversation {
     BoundConversation {
         conversation: 41,
         agent: 8,
@@ -173,11 +174,21 @@ impl Works {
         });
         let there = self.there.clone();
         let turns = self.turns.clone();
+        let marks = self.marks.clone();
         let refuses = self.harness_refuses.clone();
         cx.host()
             .handle::<Ask<harness::Harness>>(move |asked| match asked {
                 harness::Query::PostDetails { .. } => Ok(harness::Reply::PostDetails(empty())),
-                harness::Query::Marks { .. } => Ok(harness::Reply::Marks(empty())),
+                harness::Query::Marks { page, .. } => {
+                    let marks = marks.borrow();
+                    let limit = page.limit.map_or(marks.len(), |limit| limit as usize);
+                    Ok(harness::Reply::Marks(harness::PageResponse {
+                        height: 1,
+                        items: marks.iter().take(limit).cloned().collect(),
+                        next: (marks.len() > limit).then(Vec::new),
+                    }))
+                }
+                harness::Query::Drafts { .. } => Ok(harness::Reply::Drafts(Vec::new())),
                 harness::Query::TurnsNow { .. } => {
                     let turns = turns.borrow().iter().map(Open::of).collect();
                     Ok(harness::Reply::TurnsNow(turns))
@@ -201,7 +212,7 @@ impl Works {
     }
 }
 
-fn ada_the_agent() -> identity::Account {
+pub(super) fn ada_the_agent() -> identity::Account {
     let mut ada = person(8, "ada");
     ada.card.avatar = Some(files::BlobId::Sha256([8; 32]));
     ada.control = identity::Control::Program {
@@ -248,8 +259,12 @@ fn a_thread_linking(tasks: &[u64], works: &Works) -> (TestAppContext, Entity<Con
 const FOOT: &str = "chat-thread-2-foot";
 
 pub(super) fn foot_says(cx: &TestAppContext) -> Vec<String> {
+    says(cx, FOOT)
+}
+
+pub(super) fn says(cx: &TestAppContext, key: &str) -> Vec<String> {
     let mut said = Vec::new();
-    let mut nodes = vec![cx.node(FOOT)];
+    let mut nodes = vec![cx.node(key)];
     while let Some(node) = nodes.pop() {
         said.extend(node.text().map(str::to_owned));
         let under_a_photo = matches!(node, view::wire::Node::Image { .. });
