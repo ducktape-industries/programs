@@ -74,7 +74,10 @@ pub(crate) fn view(
         boxed: !chat.full_width,
         frame_h: crate::peek::embed_cap,
     };
-    design::link_card(&id, card, ladder, theme, toggle, open)
-        .when(chat.full_width, |card| card.my(design::space::XXS))
-        .into_any_element()
+    let card = design::link_card(&id, card, ladder, theme, toggle, open);
+    match chat.full_width {
+        true => card.my(design::space::XXS),
+        false => card.bg(theme.background),
+    }
+    .into_any_element()
 }

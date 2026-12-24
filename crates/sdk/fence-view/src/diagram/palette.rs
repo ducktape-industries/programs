@@ -10,8 +10,9 @@ pub fn diagram_theme(theme: &Theme) -> mermaid::Theme {
         false => mermaid::Theme::light(),
     };
     let c = color;
+    let raised = theme.background.blend(theme.surface_raised);
     mermaid::Theme {
-        node_fill: c(theme.surface_raised),
+        node_fill: c(raised),
         node_stroke: c(theme.border_strong),
         node_text: c(theme.foreground),
         edge_stroke: c(theme.muted),

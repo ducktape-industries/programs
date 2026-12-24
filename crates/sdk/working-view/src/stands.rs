@@ -405,7 +405,7 @@ fn drawn(
         .min_w_0()
         .flex()
         .items_center()
-        .gap(design::space::XS)
+        .gap(design::space::XXS)
         .children(said.iter().map(word))
         .children(moves.then(|| design::dots_toned("at-work", "Working", theme.agent)));
     let title = title.map(|title| {
@@ -428,7 +428,7 @@ fn drawn(
         .min_w_0()
         .flex()
         .items_center()
-        .gap(design::space::XS)
+        .gap(design::space::XXS)
         .children(state)
         .child(after_the_state);
     let ago = line.ago.clone().map(|ago| {

@@ -268,6 +268,8 @@ pub fn card(
     let rests = !accented && !raised;
     let shade = crate::threads_open::shade(chat.on_thread_shade(pane), theme);
     let lit = shade.hover;
+    let on_the_row = theme.on_any_ground();
+    let theme = &on_the_row;
     let row_group = format!("chat-message-{id}-row");
     let gutter = match message.show_author {
         true => None,

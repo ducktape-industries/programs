@@ -85,6 +85,7 @@ with these; the rest of this page is reference.
 | `cx.notify()` | 6/6 | The view decides when it renders ("When a view renders"). |
 | `cx.listener(\|view, event, window, cx\| ..)` | 6/6 | A method of the view as a handler: a press (`&ClickEvent`), Enter in a field (`&()`), a key. gpui's. |
 | `let theme = *cx.global::<Theme>();` | 6/6 | The host's colors, light or dark: gpui's `cx.theme()`. The first line of a render; `design`'s functions take `&theme`. |
+| `theme.on_any_ground()`, `theme.on_ground()` | 1/6 | The same colours for what stands on something other than the page. A line or a raised fill is a wash: the same as ever on the page, and as far off a row that lights under the pointer, where the plain ones are lost. `on_any_ground` is for what a changing ground holds, `on_ground` for what a ground of `theme.code` holds. `blend` keeps the alpha of the colour under it, so mix on `theme.background.blend(wash)`, never on the wash. |
 | `design::space`, `design::size`, `design::text` | 6/6 | The spacing, control and type tokens every screen is laid out in. |
 | `design::empty_state(id, glyph, title, detail, &ladder, &theme)` | 6/6 | What a list says when it has no rows; under a finger the Expo kit's, the Lucide `glyph` over the words. |
 | `design::empty_scene(id, scene, title, detail, &ladder, &theme)` | 3/6 | The same words under a small scene of `scene-view`'s, for a screen a person meets empty: a room nobody spoke in, a list of tasks, a folder. A filter that found nothing, a failure and a small pane keep `empty_state`. |

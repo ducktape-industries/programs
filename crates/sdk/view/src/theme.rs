@@ -90,21 +90,42 @@ impl Theme {
                 .map(|tint| design::tile(tint.as_str(), dark, palette).map(color)),
         }
     }
-    pub fn on_ground(&self) -> Self {
-        let through = |color: Hsla| color.blend(self.code);
+    pub fn on_any_ground(&self) -> Self {
+        let page = self.background;
+        let washed = |color: Hsla| wash_that_reads_as(page.blend(color), page);
         Self {
-            background: through(self.background),
-            surface: through(self.background),
-            surface_raised: through(self.surface_raised),
-            border: through(self.border),
-            border_strong: through(self.border_strong),
-            hover: through(self.hover),
+            surface_raised: washed(self.surface_raised),
+            border: washed(self.border),
+            border_strong: washed(self.border_strong),
+            hover: washed(self.hover),
             ..*self
+        }
+    }
+    pub fn on_ground(&self) -> Self {
+        let ground = self.background.blend(self.code);
+        Self {
+            background: ground,
+            surface: ground,
+            ..self.on_any_ground()
         }
     }
     pub fn tile(&self, tint: crate::Tint) -> [Hsla; 2] {
         self.tiles[tint as usize]
     }
+}
+fn wash_that_reads_as(color: Hsla, page: Hsla) -> Hsla {
+    let (color, page) = (Rgba::from(color), Rgba::from(page));
+    let channels = [(page.r, color.r), (page.g, color.g), (page.b, color.b)];
+    let as_thin_as = channels.map(|(from, to)| match to > from {
+        true => (to - from) / (1. - from),
+        false => (from - to) / from.max(f32::EPSILON),
+    });
+    let a = as_thin_as.into_iter().fold(0., f32::max);
+    let [r, g, b] = channels.map(|(from, to)| match a > 0. {
+        true => (from + (to - from) / a).clamp(0., 1.),
+        false => from,
+    });
+    Hsla::from(Rgba { r, g, b, a })
 }
 impl Default for Theme {
     fn default() -> Self {
@@ -115,14 +136,70 @@ impl Default for Theme {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ::design::look::{Contrast, Greys, Look, Preset};
+
+    fn every_look() -> impl Iterator<Item = Theme> {
+        Preset::ALL.iter().flat_map(|&preset| {
+            Greys::ALL.iter().flat_map(move |&greys| {
+                Contrast::ALL.iter().flat_map(move |&contrast| {
+                    [true, false].map(|dark| {
+                        let look = Look {
+                            preset,
+                            greys,
+                            contrast,
+                            ..Look::default()
+                        };
+                        Theme::of(dark, &look.palette(dark), look.strong())
+                    })
+                })
+            })
+        })
+    }
+
+    fn apart(one: Hsla, other: Hsla) -> f32 {
+        let (one, other) = (Rgba::from(one), Rgba::from(other));
+        [one.r - other.r, one.g - other.g, one.b - other.b]
+            .map(f32::abs)
+            .into_iter()
+            .fold(0., f32::max)
+    }
 
     #[test]
-    fn what_stood_out_from_the_background_stands_out_from_a_ground_over_it() {
-        for theme in [Theme::light(), Theme::dark()] {
+    fn a_line_or_a_fill_stands_as_far_off_a_lit_row_as_off_the_page() {
+        for theme in every_look() {
+            let (on, page) = (theme.on_any_ground(), theme.background);
+            let kept = [
+                (on.surface_raised, theme.surface_raised),
+                (on.border, theme.border),
+                (on.border_strong, theme.border_strong),
+                (on.hover, theme.hover),
+            ];
+            for (washed, plain) in kept {
+                assert!(
+                    apart(page.blend(washed), plain) < 0.01,
+                    "the same on the page"
+                );
+            }
+            for washed in kept.map(|(washed, _)| washed).into_iter().chain([on.code]) {
+                let off_the_page = apart(page.blend(washed), page);
+                for row in [theme.surface, theme.surface_raised, theme.accent_soft] {
+                    let off_the_row = apart(row.blend(washed), row);
+                    assert!(
+                        off_the_row > off_the_page / 2.,
+                        "{off_the_row} of {off_the_page}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_stands_on_a_ground_stands_off_it() {
+        for theme in every_look() {
             let on = theme.on_ground();
             assert_ne!(on.background, theme.background);
             for inside in [on.surface_raised, on.border, on.border_strong, on.hover] {
-                assert_ne!(inside, on.background);
+                assert_ne!(on.background.blend(inside), on.background);
             }
             assert_eq!((on.foreground, on.code), (theme.foreground, theme.code));
         }

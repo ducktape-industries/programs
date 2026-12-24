@@ -47,6 +47,7 @@ struct Charts {
     #[serde(skip)]
     accounts: view::accounts::Accounts,
     source: String,
+    in_a_row_that_lights: bool,
 }
 
 impl View for Charts {
@@ -64,6 +65,10 @@ impl View for Charts {
 impl Render for Charts {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<view::Theme>();
+        let theme = match self.in_a_row_that_lights {
+            true => theme.on_any_ground(),
+            false => theme,
+        };
         let ladder = design::POINTER;
         self.surfaces.draw("doc", &self.source, &ladder, &theme, cx)
     }
@@ -285,4 +290,34 @@ fn a_row_with_fewer_cells_than_the_longest_leaves_their_place_empty() {
     let three_of_four = Some(gpui::Length::from(gpui::relative(0.75)));
     assert_eq!(shown.cx.style("rest").size.width, three_of_four);
     assert_eq!(shown.told("doc-hours-plot"), "Tue 00");
+}
+
+#[test]
+fn a_cell_of_a_heat_map_is_as_deep_in_a_row_that_lights_as_anywhere() {
+    let hours = r#"{"root":"hours","elements":{"hours":{"type":"HeatMap","props":{
+        "rows":["Mon"],"columns":["00","01","02"],"values":[[0,2,8]]}}}}"#;
+    let mut shown = Shown::new(hours);
+    let page = (shown.cx).update(&shown.charts, |_, _, cx| {
+        cx.global::<view::Theme>().background
+    });
+    let cells = |shown: &Shown| {
+        ["cell-0", "cell-1", "cell-2"].map(|cell| {
+            let fill = shown.cx.style(cell).background.as_ref();
+            let fill = fill.and_then(|fill| fill.color()?.as_solid());
+            gpui::Rgba::from(page.blend(fill.expect("a cell's colour")))
+        })
+    };
+    let anywhere = cells(&shown);
+    shown.cx.update(&shown.charts, |charts, _, cx| {
+        charts.in_a_row_that_lights = true;
+        cx.notify();
+    });
+    shown.cx.run_until_parked();
+    for (cell, seen) in cells(&shown).into_iter().zip(anywhere) {
+        let off = [cell.r - seen.r, cell.g - seen.g, cell.b - seen.b].map(f32::abs);
+        assert!(
+            off.into_iter().all(|off| off < 0.01),
+            "{cell:?} for {seen:?}"
+        );
+    }
 }

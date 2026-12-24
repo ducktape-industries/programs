@@ -522,6 +522,12 @@ long until it is whole.
 A card whose link comes to stand another way while it is on screen turns its line over and is washed once in
 the new state's tone (`Linked.moves`); another tool its agent takes up changes the words alone.
 
+A message's row lights under the pointer or a finger, where a link landed on it, where it is chosen and
+where a find stands. Everything in the row is drawn with `Theme::on_any_ground`, so a card, a table, a
+picture's frame and the replies button stand as far off a lit row as off the page. A card with
+a line is filled with the page's colour besides, as the reactions and the replies button are: in a room at rest
+that shows nowhere, and in a lit row the whole card stands out and not its line alone.
+
 ## What links a message
 
 A thing may link a message with nobody writing the thing's link there, as a task does the message it was asked

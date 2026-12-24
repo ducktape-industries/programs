@@ -7,6 +7,7 @@ use ::store::standings::{On, Stage};
 use conversations::frame::Given;
 use harness::{ActivityState, Asking, PostDetails, PostFacts, TurnNow};
 use view::methods::{BlobGet, ChainHeads, Framing, FramingGiven, Head, LinkPane};
+use view::wire::gpui::Rgba;
 
 const IN_THE_ROOM: &str = "chat-under-way-Timeline";
 const IN_THE_THREAD: &str = "chat-under-way-Thread(2)";
@@ -307,4 +308,30 @@ fn where_a_post_was_written_opens_from_its_name_or_from_a_press_held_on_one_with
         about.iter().any(|said| said.contains("task 1952")),
         "{about:?}"
     );
+}
+
+fn off(ground: view::Hsla, laid: view::Hsla) -> f32 {
+    let (seen, ground) = (Rgba::from(ground.blend(laid)), Rgba::from(ground));
+    (seen.g - ground.g).abs()
+}
+
+#[test]
+fn a_links_card_stands_off_its_row_when_the_row_lights() {
+    for touch in [true, false] {
+        let works = Works::default();
+        let talk = Talk::new();
+        (talk.rows).replace(vec![linking(row(1, 8, ""), &task(7))]);
+        let (mut cx, view) = drawn(false, page_wide(), talk, |cx| works.serve(cx));
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let theme = cx.update(&view, |_, _, cx| *cx.global::<Theme>());
+        let card = cx.style("chat-message-m1-block-0-embed-0-card");
+        let line = card.border_color.expect("the card's line");
+        let fill = cx.style("chat-message-m1-block-0-embed-0-link");
+        let fill = fill.background.as_ref().and_then(|fill| fill.color());
+        assert_eq!(fill, Some(theme.background.into()), "the page's own colour");
+        for lit in [theme.surface_raised, theme.accent_soft] {
+            assert!(off(lit, line) > off(theme.background, line) / 2.);
+        }
+    }
 }

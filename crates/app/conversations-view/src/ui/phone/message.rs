@@ -97,13 +97,14 @@ pub(super) fn row(
         .on_click(actions)
         .on_aux_click(held)
         .on_key_down(keys);
-    let look = (theme, ladder);
+    let on_the_row = theme.on_any_ground();
+    let look = (&on_the_row, ladder);
     let row = match chat.full_width {
         true => full::edges(row, chat, message, pane),
         false => beside_the_face(row, chat, (message, &worn), pane, cx, look),
     };
     let in_the_margin = (chat.full_width)
-        .then(|| full::in_the_margin(chat, message, pane, cx, theme, ladder))
+        .then(|| full::in_the_margin(chat, message, pane, cx, &on_the_row, ladder))
         .flatten();
     let row = row
         .children(chat.appearance(pane, message, cx))

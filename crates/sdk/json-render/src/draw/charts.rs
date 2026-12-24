@@ -707,7 +707,8 @@ impl Draw<'_> {
             if depth <= HEAT_LEAST {
                 return cell.bg(empty);
             }
-            let filled = empty.blend(self.theme.agent.opacity((0.1 + 0.9 * depth) as f32));
+            let agent = self.theme.agent.opacity((0.1 + 0.9 * depth) as f32);
+            let filled = self.theme.background.blend(empty).blend(agent);
             let pose = Pose {
                 style: Some(StyleRefinement::default().bg(empty)),
                 ..Default::default()
