@@ -5,7 +5,10 @@ use gitcore::{Hash, Kind, Object, Objects, Oid, Tag, WriteObjects};
 use program::{BlobId, MockHost, code};
 use runtime::price;
 
-use super::{BUDGET, ObjectStore, ObjectWriter, PIECE, ROW, ROW_WRITTEN, UNHELD, blob_id_of};
+use super::{
+    BUDGET, ObjectStore, ObjectWriter, PIECE, PIECE_BYTES, ROW, ROW_WRITTEN, UNHELD, blob_id_of,
+    decoded,
+};
 use crate::ObjectKind;
 use crate::state::{LINKS, OBJECTS, PLACES, Place};
 
@@ -150,6 +153,12 @@ fn a_row_left_behind_does_not_stand_for_an_object_forge_let_go_of() {
 #[test]
 fn a_question_reads_for_three_quarters_of_a_default_run_at_cores_prices() {
     assert_eq!(PIECE, price::BLOB_FRAME_READ);
+    let of_a_tree = (1, 190);
+    let of_a_long_blob = (3, 2 * PIECE_BYTES + 7);
+    for (pieces, bytes) in [(0, 0), of_a_tree, (1, PIECE_BYTES), of_a_long_blob] {
+        let charged = price::decoded(pieces, bytes, PIECE_BYTES);
+        assert_eq!(decoded(pieces, bytes), charged, "{pieces} of {bytes} bytes");
+    }
     const {
         assert!(
             ROW > price::ROW_READ,

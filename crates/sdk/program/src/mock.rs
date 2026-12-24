@@ -86,9 +86,10 @@ pub struct Work {
     pub blob_gets: u64,
     pub blob_stats: u64,
     pub blob_reads: u64,
-    // The pieces of blobs a node decodes for these reads, each priced by core: the one decoded last
-    // is read again for nothing.
+    // The pieces of blobs a node decodes for these reads, and the bytes in them, as core prices them:
+    // the one decoded last is read again for nothing.
     pub blob_pieces: u64,
+    pub blob_piece_bytes: u64,
 }
 
 // How a node keeps a blob: by the MiB (core's `blob::FRAME_BYTES`).
@@ -102,7 +103,10 @@ impl MockState {
         }
         let (first, last) = (offset / PIECE_BYTES, (end - 1) / PIECE_BYTES);
         let kept = self.decoded.replace((id, last)) == Some((id, first));
-        self.work.blob_pieces += last - first + 1 - u64::from(kept);
+        let from = first + u64::from(kept);
+        let decoded_to = ((last + 1) * PIECE_BYTES).min(size as u64);
+        self.work.blob_pieces += last + 1 - from;
+        self.work.blob_piece_bytes += decoded_to.saturating_sub(from * PIECE_BYTES);
     }
 }
 

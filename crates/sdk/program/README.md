@@ -112,8 +112,8 @@ beyond the blob body. These offsets address the body, not the framed blob.
 `MockHost` keeps host-operation counts in `work`: `sets` includes owned sets,
 `deletes` counts delete calls, and `emissions` includes foreign emissions. These
 count calls, including same-value sets, not distinct committed state changes. `blob_pieces`
-counts the pieces of blobs those reads decode, 1 MiB at most each, as core prices them: the piece
-decoded last is read again for nothing.
+counts the pieces of blobs those reads decode, 1 MiB at most each, and `blob_piece_bytes` the bytes
+in them, as core prices them: the piece decoded last is read again for nothing.
 
 `MockHost` answers a scan as the kernel does: it takes an entry before it checks the limit, so a
 scan limited to zero rows still answers the first entry its range admits. A program that wants

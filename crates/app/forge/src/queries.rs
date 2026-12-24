@@ -368,7 +368,7 @@ fn stored_entry(
     let from = from.min(entry_len);
     let wanted = (entry_len - from).min(room);
     let bytes = store
-        .range(place.pack, place.offset + from, wanted)
+        .in_a_pack(place.pack, place.offset + from, wanted)
         .map_err(refusal_of)?
         .ok_or_else(|| object_not_held(id))?;
     Ok(StoredEntry::Packed {

@@ -17,6 +17,14 @@ pub struct Reading<'a> {
     pub bounds: &'a Bounds,
 }
 impl Reading<'_> {
+    // The same question for reads that no later page can take up (`ObjectStore::without_a_page`).
+    pub(crate) fn without_a_page(&self) -> Reading<'_> {
+        Reading {
+            store: self.store.without_a_page(),
+            hash: self.hash,
+            bounds: self.bounds,
+        }
+    }
     pub fn result<T>(&self, r: gitcore::Result<T>) -> Result<T, Error> {
         r.map_err(refusal_of)
     }

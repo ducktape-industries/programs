@@ -20,9 +20,11 @@ use crate::state::{HeldLink, LINKS, OBJECTS, Place, place_of};
 // gives it. Each read counts at core's price with the work forge makes of what it read, and so does
 // each object and each ref a push takes.
 const BUDGET: u64 = 1_500_000_000;
-// A blob's piece read, a row or a blob's header looked up, its key and call with it, and a blob no
-// program holds, which core asks the blobs program about.
+// A full piece of a blob read, and what opening a shorter one costs before its bytes; a row or a
+// blob's header looked up, its key and call with it; and a blob no program holds, which core asks the
+// blobs program about.
 const PIECE: u64 = 2_000_000;
+const PIECE_OPENED: u64 = 50_000;
 const ROW: u64 = 12_000;
 const UNHELD: u64 = 200_000;
 // Forge's own work, as its wasm was measured: on each byte of an object, on each byte of a tree whose
@@ -41,16 +43,24 @@ const REF_MOVED: u64 = 25_000_000;
 // How a node stores a blob and prices a read of it: by the MiB (core's `blob::FRAME_BYTES`).
 pub(crate) const PIECE_BYTES: u64 = 1 << 20;
 
+// What core charges for reading `pieces` of a blob that hold `bytes` (`price::decoded`).
+fn decoded(pieces: u64, bytes: u64) -> u64 {
+    let by_bytes = (PIECE - PIECE_OPENED).saturating_mul(bytes) / PIECE_BYTES;
+    PIECE_OPENED.saturating_mul(pieces).saturating_add(by_bytes)
+}
+
 pub(crate) fn object_not_held(oid: impl std::fmt::Display) -> Error {
     not_found(format!("object {oid} is not held by this node"))
 }
 
-// What one run may still spend, and the piece it read last, which is free to read again.
+// What one run may still spend, what counting short pieces by their bytes spared it, and the piece it
+// read last, which is free to read again.
 #[derive(Clone, Copy)]
 struct Left {
     objects: u64,
     bytes: u64,
     fuel: u64,
+    spared: u64,
     last: Option<(BlobId, u64)>,
     refused: bool,
     may_overdraw: bool,
@@ -75,6 +85,7 @@ pub struct ObjectStore<'a> {
     links: Rc<RefCell<BTreeMap<Oid, Link>>>,
     max_object_size: u64,
     byte: u64,
+    by_bytes: bool,
 }
 
 pub(crate) enum Held {
@@ -109,6 +120,7 @@ impl<'a> ObjectStore<'a> {
             links: Rc::default(),
             max_object_size: u64::MAX,
             byte: BYTE,
+            by_bytes: false,
         }
     }
 
@@ -117,6 +129,7 @@ impl<'a> ObjectStore<'a> {
             objects: reads,
             bytes: bounds.diff_bytes,
             fuel: BUDGET,
+            spared: 0,
             last: None,
             refused: false,
             may_overdraw: false,
@@ -133,6 +146,7 @@ impl<'a> ObjectStore<'a> {
             objects: u64::MAX,
             bytes: u64::MAX,
             fuel: BUDGET,
+            spared: 0,
             last: None,
             refused: false,
             may_overdraw: true,
@@ -144,12 +158,36 @@ impl<'a> ObjectStore<'a> {
         }
     }
 
-    // The same store and budget for a listing of what changed between two trees, which makes a path of
-    // each entry it reads.
+    // The same store and budget for reads that no later page can take up. A node may charge a short
+    // piece as a full one, as core did before it charged by the byte and as a block does below
+    // `Version::BytesDecoded`. A page that counts so only ends sooner. What has no page would be
+    // refused, so it counts what the piece costs.
+    pub(crate) fn without_a_page(&self) -> Self {
+        Self {
+            by_bytes: true,
+            ..self.clone()
+        }
+    }
+
+    // From here a later page can take up what is left. A node that charges full pieces has charged them
+    // for the reads before too, so they count as full now, where the budget holds them so.
+    pub(crate) fn a_page_follows(&self) {
+        if let Some(budget) = &self.left {
+            let left = budget.get();
+            budget.set(Left {
+                fuel: left.fuel.checked_sub(left.spared).unwrap_or(left.fuel),
+                spared: 0,
+                ..left
+            });
+        }
+    }
+
+    // What `without_a_page` gives, for a listing of what changed between two trees, which makes a path
+    // of each entry it reads.
     pub(crate) fn listing_changes(&self) -> Self {
         Self {
             byte: CHANGES_BYTE,
-            ..self.clone()
+            ..self.without_a_page()
         }
     }
 
@@ -202,7 +240,8 @@ impl<'a> ObjectStore<'a> {
     pub fn read(&self, id: &Oid, offset: u64, len: u64) -> gitcore::Result<Option<Vec<u8>>> {
         if let Some(Held::Loose(header)) = self.held(id)? {
             let len = len.min(header.len.saturating_sub(offset));
-            return self.range(blob_id_of(id), offset, len);
+            self.spend_pieces(blob_id_of(id), header.len, offset, len)?;
+            return Ok(self.sandbox.blob_read(blob_id_of(id), offset, len));
         }
         let Some(object) = self.get(id)? else {
             return Ok(None);
@@ -216,15 +255,16 @@ impl<'a> ObjectStore<'a> {
         Ok(Some(body[start..end].to_vec()))
     }
 
-    // `len` bytes of a blob from `offset`: an object's own, or an entry's of the pack it lies in.
-    pub(crate) fn range(
+    // `len` bytes of a pack from `offset`. Its place does not say how long the pack is, so each piece
+    // counts as a full one.
+    pub(crate) fn in_a_pack(
         &self,
-        blob: BlobId,
+        pack: BlobId,
         offset: u64,
         len: u64,
     ) -> gitcore::Result<Option<Vec<u8>>> {
-        self.spend_pieces(blob, offset, len)?;
-        Ok(self.sandbox.blob_read(blob, offset, len))
+        self.spend_pieces(pack, u64::MAX, offset, len)?;
+        Ok(self.sandbox.blob_read(pack, offset, len))
     }
 
     // What `id` names by its row, read once, where forge holds `id`: an earlier build lets go of an
@@ -253,7 +293,7 @@ impl<'a> ObjectStore<'a> {
 
     fn loose(&self, id: &Oid, len: u64) -> gitcore::Result<Option<Object>> {
         let blob = blob_id_of(id);
-        self.spend_pieces(blob, 0, len)?;
+        self.spend_pieces(blob, len, 0, len)?;
         let Some(blob) = self.sandbox.blob_get(blob) else {
             return Ok(None);
         };
@@ -268,7 +308,7 @@ impl<'a> ObjectStore<'a> {
             .checked_sub(place.offset)
             .ok_or(GitError::BadPackHeader)?;
         let entry = self
-            .range(place.pack, place.offset, entry_len)?
+            .in_a_pack(place.pack, place.offset, entry_len)?
             .ok_or(GitError::MissingObject(*id))?;
         let len = usize::try_from(place.len).map_err(|_| GitError::ObjectTooLarge)?;
         let body = match pack::stored(&entry, id.hash(), usize::MAX)? {
@@ -307,15 +347,30 @@ impl<'a> ObjectStore<'a> {
         self.spend(|left| left.pay(fuel))
     }
 
-    fn spend_pieces(&self, blob: BlobId, offset: u64, len: u64) -> gitcore::Result<()> {
+    fn spend_pieces(
+        &self,
+        blob: BlobId,
+        blob_len: u64,
+        offset: u64,
+        len: u64,
+    ) -> gitcore::Result<()> {
         let first = offset / PIECE_BYTES;
         let last = offset.saturating_add(len.saturating_sub(1)) / PIECE_BYTES;
         self.spend(|left| {
             let again = left.last == Some((blob, first));
-            let pieces = last - first + u64::from(!again);
-            let price = pieces.checked_mul(PIECE)?.checked_add(ROW)?;
+            let from = first + u64::from(again);
+            let pieces = last + 1 - from;
+            let full = pieces.checked_mul(PIECE_BYTES)?;
+            let bytes = match self.by_bytes {
+                true => full.min(blob_len.saturating_sub(from * PIECE_BYTES)),
+                false => full,
+            };
+            let price = decoded(pieces, bytes);
+            let spared = decoded(pieces, full) - price;
+            let price = price.checked_add(ROW)?;
             Some(Left {
                 last: Some((blob, last)),
+                spared: left.spared.saturating_add(spared),
                 ..left.pay(price)?
             })
         })
@@ -448,8 +503,9 @@ impl<'a> ObjectWriter<'a> {
     }
 
     pub(crate) fn read_a_pack(&self, id: BlobId, pack: &[u8]) -> gitcore::Result<()> {
-        self.store.spend_pieces(id, 0, pack.len() as u64)?;
-        self.store.spend_fuel(pack.len() as u64 * PACK_BYTE_READ)
+        let len = pack.len() as u64;
+        self.store.spend_pieces(id, len, 0, len)?;
+        self.store.spend_fuel(len * PACK_BYTE_READ)
     }
 
     pub(crate) fn move_a_ref(&self) -> gitcore::Result<()> {

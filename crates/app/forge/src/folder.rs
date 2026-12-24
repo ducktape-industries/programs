@@ -104,7 +104,7 @@ fn merged(
         )));
     };
     let merge = reading.result(gitcore::merge::trees(
-        &reading.store,
+        &reading.store.without_a_page(),
         at_base.as_ref(),
         &ours,
         &theirs,

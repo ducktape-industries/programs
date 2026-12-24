@@ -949,11 +949,18 @@ still edit the transient marked merge.
 ## Bounds, refusals, and the current host seam
 
 **No question grows past what a network founded with the default limits lets a run spend, however
-large the repository.** A run pays core for what it makes the node read. Forge counts each piece
-of a blob, 1 MiB at most, at what a full one costs, 2,000,000 fuel (`BLOB_FRAME_READ` in core's
-`crates/kernel/runtime/src/price.rs`): a node may charge a short one by its bytes, and none charges
-more. The default is 2,000,000,000 a run (`Limits::default` in core's `crates/kernel/abi`), so a run
-is sure of fewer than 1,000 objects. Three rules keep forge inside it:
+large the repository.** A run pays core for what it makes the node read. A piece of a blob, 1 MiB at
+most, costs its opening and its bytes, 2,000,000 fuel for a full one (`decoded` in core's
+`crates/kernel/runtime/src/price.rs`). A node whose core is older charges a short one as a full one,
+and so does a block below protocol version `BytesDecoded`. The default is 2,000,000,000 a run
+(`Limits::default` in core's `crates/kernel/abi`), so a run is sure of fewer than 1,000 objects.
+Forge counts a piece as a full one wherever the question can go on from a cursor: its page then ends
+in time on any node. What no later page can take up it counts by the bytes
+(`ObjectStore::without_a_page`): the list of files a diff changes, the first file of its page, and
+the merge of a folder both sides changed. Counted as full, a commit that touches 750 folders would be
+refused though a run holds it many times over. The rest of a diff's page counts those reads as full
+again (`ObjectStore::a_page_follows`), since a node may have charged them so, unless they alone are
+past the budget as full ones. Three rules keep forge inside it:
 
 - What a commit or a tag names is a row. `LINKS` holds a commit's tree, parents and committer time,
   or the object a tag names, by oid. `ObjectWriter::flush` writes it with the object, a

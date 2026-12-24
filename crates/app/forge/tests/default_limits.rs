@@ -92,28 +92,32 @@ impl Grown {
     }
 
     fn pushed(&self, sandbox: &MemorySandbox, pack: &[u8]) {
-        let zero = Hash::Sha1.zero();
-        let refs = self.refs();
-        let commands: Vec<(Oid, Oid, &str)> = refs
-            .iter()
-            .map(|(id, name)| (zero, *id, name.as_str()))
-            .collect();
-        let report = with_pack(sandbox, pack, |pack| {
-            let push = Op::Push {
-                repo: REPO.into(),
-                request: push_request(&commands),
-                pack,
-            };
-            without_the_chain(sandbox, push)
-        });
-        let lines = report_lines(&report);
-        let refused = lines.iter().find(|line| line.starts_with("ng "));
-        assert_eq!(refused, None);
+        pushed(sandbox, &self.refs(), pack);
     }
 
     fn named(&self) -> impl Iterator<Item = &Oid> {
         self.main.iter().chain(&self.tags).chain(&self.branches)
     }
+}
+
+#[track_caller]
+fn pushed(sandbox: &MemorySandbox, refs: &[(Oid, String)], pack: &[u8]) {
+    let zero = Hash::Sha1.zero();
+    let commands: Vec<(Oid, Oid, &str)> = refs
+        .iter()
+        .map(|(id, name)| (zero, *id, name.as_str()))
+        .collect();
+    let report = with_pack(sandbox, pack, |pack| {
+        let push = Op::Push {
+            repo: REPO.into(),
+            request: push_request(&commands),
+            pack,
+        };
+        without_the_chain(sandbox, push)
+    });
+    let lines = report_lines(&report);
+    let refused = lines.iter().find(|line| line.starts_with("ng "));
+    assert_eq!(refused, None);
 }
 
 fn seated() -> MemorySandbox {
@@ -156,7 +160,24 @@ fn packed(grown: &Grown) -> MemorySandbox {
     sandbox
 }
 
-fn charged<T>(sandbox: &MemorySandbox, run: impl FnOnce() -> T) -> (T, u64) {
+// What core charges for the pieces of blobs a run reads. Each is a full one to a node whose core is
+// older than `price::decoded` and to a block below `Version::BytesDecoded`.
+#[derive(Clone, Copy)]
+enum Pieces {
+    Full,
+    ByBytes,
+}
+
+impl Pieces {
+    fn charged(self, work: &Work) -> u64 {
+        match self {
+            Pieces::Full => price::frames_read(work.blob_pieces),
+            Pieces::ByBytes => price::decoded(work.blob_pieces, work.blob_piece_bytes, 1 << 20),
+        }
+    }
+}
+
+fn charged<T>(sandbox: &MemorySandbox, pieces: Pieces, run: impl FnOnce() -> T) -> (T, u64) {
     let puts_before = {
         let mut forge = sandbox.forge.borrow_mut();
         forge.work = Work::default();
@@ -168,7 +189,7 @@ fn charged<T>(sandbox: &MemorySandbox, run: impl FnOnce() -> T) -> (T, u64) {
     let puts = (forge.puts.len() - puts_before) as u64;
     let blobs = work.blob_gets + work.blob_stats + work.blob_reads;
     let charged = (work.gets + work.scanned + blobs) * price::ROW_READ
-        + work.blob_pieces * price::BLOB_FRAME_READ
+        + pieces.charged(&work)
         + (work.sets + work.deletes) * price::ROW_WRITTEN
         + puts * BLOB_PUT;
     (ran, charged)
@@ -176,8 +197,8 @@ fn charged<T>(sandbox: &MemorySandbox, run: impl FnOnce() -> T) -> (T, u64) {
 
 // Nine tenths of a default run hold it, and the rest is left to what forge computes.
 #[track_caller]
-fn within_a_default_run<T>(sandbox: &MemorySandbox, run: impl FnOnce() -> T) -> T {
-    let (ran, charged) = charged(sandbox, run);
+fn within_a_default_run<T>(sandbox: &MemorySandbox, pieces: Pieces, run: impl FnOnce() -> T) -> T {
+    let (ran, charged) = charged(sandbox, pieces, run);
     let most = Limits::default().fuel / 10 * 9;
     let work = sandbox.forge.borrow().work;
     assert!(charged <= most, "{charged} fuel: {work:?}");
@@ -186,7 +207,12 @@ fn within_a_default_run<T>(sandbox: &MemorySandbox, run: impl FnOnce() -> T) -> 
 
 #[track_caller]
 fn answered(sandbox: &MemorySandbox, query: &Query) -> Reply {
-    let answer = within_a_default_run(sandbox, || ask(sandbox, query));
+    answered_at(sandbox, Pieces::Full, query)
+}
+
+#[track_caller]
+fn answered_at(sandbox: &MemorySandbox, pieces: Pieces, query: &Query) -> Reply {
+    let answer = within_a_default_run(sandbox, pieces, || ask(sandbox, query));
     abi::decode(&answer.unwrap()).unwrap()
 }
 
@@ -196,7 +222,7 @@ fn lists_every_ref(sandbox: &MemorySandbox, grown: &Grown) {
         repo: REPO.into(),
         request: v2_request("ls-refs", Hash::Sha1, &["symrefs".into(), "peel".into()]),
     };
-    let listing = within_a_default_run(sandbox, || ask(sandbox, &query)).unwrap();
+    let listing = within_a_default_run(sandbox, Pieces::Full, || ask(sandbox, &query)).unwrap();
     let lines = pkt_lines(&listing);
     assert_eq!(lines.len(), 1 + grown.refs().len() + 1);
     let peeled = lines.iter().filter(|line| line.contains(" peeled:"));
@@ -309,7 +335,8 @@ fn runs_to_receive(sandbox: &MemorySandbox, pack: &[u8], refs: &[(Oid, Oid, &str
                 shallow: Vec::new(),
                 refs: left.clone(),
             };
-            let output = within_a_default_run(sandbox, || without_the_chain(sandbox, op));
+            let output =
+                within_a_default_run(sandbox, Pieces::Full, || without_the_chain(sandbox, op));
             let received: Received = abi::decode(&output).unwrap();
             let refused = received
                 .refs
@@ -332,7 +359,7 @@ fn a_repository_past_what_one_run_holds_is_pushed_for_the_first_time() {
     let grown = grown();
     let whole = seated();
     let every_object = pack_of(&grown.store, &all_ids(&grown.store));
-    let ((), in_one_run) = charged(&whole, || grown.pushed(&whole, &every_object));
+    let ((), in_one_run) = charged(&whole, Pieces::Full, || grown.pushed(&whole, &every_object));
     assert!(in_one_run > Limits::default().fuel, "{in_one_run} fuel");
 
     let sandbox = seated();
@@ -354,12 +381,14 @@ fn a_repository_past_what_one_run_holds_is_pushed_for_the_first_time() {
 #[track_caller]
 fn paged<T>(
     sandbox: &MemorySandbox,
+    pieces: Pieces,
     query: impl Fn(PageRequest) -> Query,
     page_of: impl Fn(Reply) -> store::PageResponse<T>,
 ) -> (Vec<T>, usize) {
     let (mut items, mut pages, mut after) = (Vec::new(), 0, None);
     loop {
-        let page = page_of(answered(sandbox, &query(PageRequest::resume(after, 128))));
+        let query = query(PageRequest::resume(after, 128));
+        let page = page_of(answered_at(sandbox, pieces, &query));
         assert!(!page.items.is_empty());
         items.extend(page.items);
         pages += 1;
@@ -404,7 +433,7 @@ fn a_diff_of_large_files_ends_its_page_before_their_work_fills_a_run() {
         path: None,
         page,
     };
-    let (files, pages) = paged(&sandbox, diff, |reply| match reply {
+    let (files, pages) = paged(&sandbox, Pieces::Full, diff, |reply| match reply {
         Reply::Diff { page, .. } => page,
         other => panic!("{other:?}"),
     });
@@ -421,7 +450,7 @@ fn a_diff_of_large_files_ends_its_page_before_their_work_fills_a_run() {
         head: head.clone(),
         page,
     };
-    let (files, pages) = paged(&sandbox, stat, |reply| match reply {
+    let (files, pages) = paged(&sandbox, Pieces::Full, stat, |reply| match reply {
         Reply::DiffStat { page, .. } => page,
         other => panic!("{other:?}"),
     });
@@ -432,6 +461,145 @@ fn a_diff_of_large_files_ends_its_page_before_their_work_fills_a_run() {
     let expected: Vec<(String, u64, u64)> = every.into_iter().map(|path| (path, 2, 2)).collect();
     assert_eq!(counted, expected);
     assert!(pages > 1);
+}
+
+fn folders(store: &mut MemoryObjects, below: &[(String, Oid)]) -> Oid {
+    let entries = below
+        .iter()
+        .map(|(name, id)| TreeEntry {
+            mode: Mode::Directory,
+            name: name.clone().into_bytes(),
+            id: *id,
+        })
+        .collect();
+    let tree = Tree { entries };
+    store.put(Kind::Tree, &tree.serialize()).unwrap()
+}
+
+// `count` folders of the files `each` gives by the folder's number.
+fn commit_of_folders(
+    store: &mut MemoryObjects,
+    parents: &[Oid],
+    count: usize,
+    each: impl Fn(usize) -> Vec<(&'static str, String)>,
+) -> Oid {
+    let below: Vec<(String, Oid)> = (0..count)
+        .map(|n| {
+            let files: Vec<(&str, Oid)> = each(n)
+                .iter()
+                .map(|(name, content)| (*name, blob(store, content.as_bytes())))
+                .collect();
+            (format!("d{n:04}"), tree(store, &files))
+        })
+        .collect();
+    let root = folders(store, &below);
+    commit(store, root, parents, 1, "folders")
+}
+
+fn holding(store: &MemoryObjects, heads: &[(Oid, &str)]) -> MemorySandbox {
+    let sandbox = seated();
+    let refs: Vec<(Oid, String)> = heads
+        .iter()
+        .map(|(id, branch)| (*id, format!("refs/heads/{branch}")))
+        .collect();
+    pushed(&sandbox, &refs, &pack_of(store, &all_ids(store)));
+    sandbox
+}
+
+// Every file `head` changes against `base` is listed, once each, whatever the pages.
+#[track_caller]
+fn opens_on_its_files(
+    sandbox: &MemorySandbox,
+    pieces: Pieces,
+    (base, head): (Option<Oid>, Oid),
+    folders: usize,
+) {
+    let every: Vec<String> = (0..folders).map(|n| format!("d{n:04}/file")).collect();
+    let base = base.map(|base| base.to_hex());
+    let diff = |page| Query::Diff {
+        repo: REPO.into(),
+        base: base.clone(),
+        head: head.to_hex(),
+        path: None,
+        page,
+    };
+    let (files, _) = paged(sandbox, pieces, diff, |reply| match reply {
+        Reply::Diff { page, .. } => page,
+        other => panic!("{other:?}"),
+    });
+    let paths: Vec<String> = files
+        .into_iter()
+        .map(|file| String::from_utf8(file.new_path.unwrap()).unwrap())
+        .collect();
+    assert_eq!(paths, every);
+    let stat = |page| Query::DiffStat {
+        repo: REPO.into(),
+        base: base.clone(),
+        head: head.to_hex(),
+        page,
+    };
+    let (files, _) = paged(sandbox, pieces, stat, |reply| match reply {
+        Reply::DiffStat { page, .. } => page,
+        other => panic!("{other:?}"),
+    });
+    let paths: Vec<String> = files.into_iter().map(|file| file.path).collect();
+    assert_eq!(paths, every);
+}
+
+// The list of files has no page. Counted as full pieces, the trees read for it leave no room for a
+// first file at the smaller number, and are past what a question holds at the larger.
+#[test]
+fn a_first_commit_of_many_folders_opens_on_every_file_it_brought() {
+    for folders in [726, 900] {
+        let mut store = MemoryObjects::new(Hash::Sha1);
+        let file = |n: usize| vec![("file", n.to_string())];
+        let head = commit_of_folders(&mut store, &[], folders, file);
+        let sandbox = holding(&store, &[(head, "main")]);
+        opens_on_its_files(&sandbox, Pieces::ByBytes, (None, head), folders);
+    }
+}
+
+// A node that charges full pieces has charged them for the list by the time the page is read.
+#[test]
+fn a_page_after_a_long_list_ends_within_a_run_where_each_piece_is_charged_as_a_full_one() {
+    const FOLDERS: usize = 345;
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let base = commit_of_folders(&mut store, &[], FOLDERS, |n| vec![("file", n.to_string())]);
+    let head = commit_of_folders(&mut store, &[base], FOLDERS, |n| {
+        vec![("file", format!("changed {n}"))]
+    });
+    let sandbox = holding(&store, &[(head, "main")]);
+    opens_on_its_files(&sandbox, Pieces::Full, (Some(base), head), FOLDERS);
+}
+
+#[test]
+fn a_folder_both_sides_changed_all_over_is_read_as_their_merge() {
+    const FOLDERS: usize = 300;
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let with = |ours: &'static str, theirs: &'static str| {
+        move |n: usize| {
+            vec![
+                ("ours", format!("{ours} {n}")),
+                ("theirs", format!("{theirs} {n}")),
+            ]
+        }
+    };
+    let base = commit_of_folders(&mut store, &[], FOLDERS, with("old", "old"));
+    let at = commit_of_folders(&mut store, &[base], FOLDERS, with("new", "old"));
+    let into = commit_of_folders(&mut store, &[base], FOLDERS, with("old", "new"));
+    let sandbox = holding(&store, &[(at, "change"), (into, "main")]);
+    let query = Query::Folder {
+        repo: REPO.into(),
+        at: at.to_hex(),
+        into: Some(into.to_hex()),
+        path: Vec::new(),
+        page: PageRequest::default(),
+    };
+    let Reply::Folder { page, .. } = answered_at(&sandbox, Pieces::ByBytes, &query) else {
+        panic!("Folder answers Folder");
+    };
+    assert!(page.items.is_empty(), "the root holds folders alone");
+    assert_eq!(page.next, None);
 }
 
 #[test]
@@ -453,14 +621,14 @@ fn a_repository_held_as_deltas_is_cloned_and_compared_once_an_upgrade_linked_it(
     forge.state.retain(|key, _| !key.starts_with(b"moves/"));
     drop(forge);
     let earlier = held_blob(&sandbox, "program", b"an earlier build");
-    within_a_default_run(&sandbox, || {
+    within_a_default_run(&sandbox, Pieces::Full, || {
         Forge::upgraded(&sandbox.exec(2), earlier).unwrap()
     });
     for height in 3..COMMITS as u64 {
         if grown.named().all(linked) {
             break;
         }
-        within_a_default_run(&sandbox, || {
+        within_a_default_run(&sandbox, Pieces::Full, || {
             <Forge as Program>::execute(&sandbox.exec(height), Op::CarryOn).unwrap()
         });
     }

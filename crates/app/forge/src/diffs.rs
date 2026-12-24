@@ -63,8 +63,9 @@ fn stats(
     }
     let mut stats = Vec::new();
     for change in changes.iter().skip(start).take(cap(paging.limit())) {
-        let counted = file(r, change);
-        let page_spent = !stats.is_empty() && r.store.is_spent();
+        let page_has_files = !stats.is_empty();
+        let counted = file_of_a_page(r, change, page_has_files);
+        let page_spent = page_has_files && r.store.is_spent();
         if page_spent {
             break;
         }
@@ -170,7 +171,7 @@ fn page(
         if stop_before_this_file {
             return Ok(paging.page(items, Some(resume_at(index, 0))));
         }
-        let diffed = file(r, change);
+        let diffed = file_of_a_page(r, change, page_has_files);
         let page_spent = page_has_files && r.store.is_spent();
         if page_spent {
             return Ok(paging.page(items, Some(resume_at(index, 0))));
@@ -286,6 +287,20 @@ fn new_lines(lines: &[DiffLine]) -> u64 {
 }
 
 type Side = Option<(Mode, Oid)>;
+
+// A page's first file, like the list of files before it, cannot wait for a later page.
+fn file_of_a_page(
+    r: &Reading<'_>,
+    change: &diff::Change,
+    page_has_files: bool,
+) -> Result<FileDiff, Error> {
+    if page_has_files {
+        return file(r, change);
+    }
+    let first = file(&r.without_a_page(), change);
+    r.store.a_page_follows();
+    first
+}
 
 fn file(r: &Reading<'_>, c: &diff::Change) -> Result<FileDiff, Error> {
     let (old, new, status) = sides(&c.kind);
