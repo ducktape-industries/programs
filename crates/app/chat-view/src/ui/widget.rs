@@ -140,6 +140,7 @@ pub(crate) fn pinned(
         .cursor_pointer()
         .aria_expanded(open)
         .on_click(fold)
+        .map(|head| design::pressed_row(head, ladder))
         .child(if open { "▾" } else { "▸" })
         .child(
             div()

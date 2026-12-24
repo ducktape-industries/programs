@@ -319,7 +319,7 @@ impl<T: PartialEq + 'static, V: 'static> Paged<T, V> {
             return moved;
         }
         let (heard, at) = (self.asks.moved(), self.at.clone());
-        self.hearing = Some(cx.spawn(async move |view, cx| {
+        self.hearing = Some(cx.spawn_hearing(async move |view, cx| {
             heard.await;
             let _ = view.update(cx, |view, cx| {
                 let Some(paged) = at(view) else { return };

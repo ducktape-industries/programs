@@ -97,7 +97,7 @@ fn title_row(
             theme,
             toggled,
         )
-        .toggled(shown)
+        .opened(shown)
     });
     let (word, tone) = waits::stands(task.status, task.wait.as_ref());
     div()
@@ -281,7 +281,7 @@ fn links_head(
         .child(shown)
         .child(design::icon(chevron, ladder.icon_row));
     let head = design::section_head("task-links", "Links", ladder, theme).child(end);
-    design::pressed(head, ladder)
+    design::pressed_row(head, ladder)
         .role(Role::Button)
         .aria_label(format!("{action} the links"))
         .focusable()

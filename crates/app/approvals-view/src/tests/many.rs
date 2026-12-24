@@ -179,6 +179,7 @@ fn a_refused_one_can_be_declined_where_it_is_told() {
     let mut cx = wide(&book);
     press(&mut cx, "approval-alike-3");
     press(&mut cx, "approval-approve-all");
+    assert_eq!(cx.host().requests::<HostHaptic>(), [Haptic::Failed]);
     press(&mut cx, "approval-decline-4");
     assert!(cx.has_text("2 approved, 1 declined"), "{:?}", cx.texts());
     assert!(!shows(&cx, "approval-waiting-4"));

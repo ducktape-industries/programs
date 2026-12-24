@@ -395,6 +395,7 @@ fn agent_row(row: &AgentUsageStat, table: &Table, cx: &mut Context<Agents>) -> S
         .on_click(
             cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.stats_open(agent, cx)),
         )
+        .map(|row| design::pressed_row(row, ladder))
         .child(
             div()
                 .flex_1()
@@ -442,6 +443,8 @@ fn by_agent(
         .map(|column| table_head(*column, state.order, cx, theme))
         .collect();
     let header = div()
+        .id("stats-heads")
+        .when(ladder.touch, Stateful::detent)
         .flex()
         .items_center()
         .gap(space::MD)

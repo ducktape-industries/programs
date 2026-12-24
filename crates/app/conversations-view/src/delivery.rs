@@ -536,9 +536,7 @@ impl Conversation {
                 body: methods::encode(&op),
             });
             post.stage = Stage::Direct(None);
-            let sent = cx
-                .host()
-                .ask::<Submit<conversations_contract::Contract>>(op);
+            let sent = (cx.host().unfelt()).ask::<Submit<conversations_contract::Contract>>(op);
             cx.land(sent, move |chat, answer, cx| {
                 let authoritative =
                     chat.outbox == Outbox::Held && matches!(answer, Ok(Submitted::Applied { .. }));

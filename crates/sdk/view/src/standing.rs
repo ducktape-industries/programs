@@ -64,7 +64,7 @@ impl<V: 'static> Context<'_, V> {
         F: Future<Output = Result<T, Error>> + 'static,
     {
         let asks = Asks::new(self);
-        self.spawn(async move |this, cx| {
+        self.spawn_hearing(async move |this, cx| {
             let mut told = None;
             loop {
                 asks.begin();

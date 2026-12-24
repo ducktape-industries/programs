@@ -602,9 +602,10 @@ offered in a sealed place, which takes no files, or in an app that records none
 draws a field's tokens (`Hosted::draws_field_tokens`); elsewhere it stays the text it is. The one just
 picked turns into it from the name as it was typed, and one read back with its draft stands.
 
-A press of Send taps (`Haptic::Tap`), or, where a post waits for its voice, its leaving does; a reaction put on touches, and a post or an edit that did not
-go says so to the hand as it says Not sent (`Haptic::Failed`), once: a post that had already failed
-when the view opened says nothing.
+A press of Send taps (`Haptic::Tap`), or, where a post waits for its voice, its leaving does; a
+reaction put on or taken off touches, as a message saved does. A post or an edit that did not go says
+so to the hand as it says Not sent (`Haptic::Failed`), once, and a file that did not go up does while
+its message has not left; a post that had already failed when the view opened says nothing.
 
 ## Pulling a message aside
 

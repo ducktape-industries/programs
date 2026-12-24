@@ -90,7 +90,7 @@ pub(super) fn row(
                 .min_w_0()
                 .whitespace_normal()
                 .on_click(open)
-                .map(|row| design::pressed(row, ladder))
+                .map(|row| design::pressed_row(row, ladder))
                 .child(div().flex_1().min_w_0().child(label))
                 .child(div().flex_none().text_color(theme.muted).child("›")),
         )
@@ -257,7 +257,7 @@ fn detail(
                         cx.notify();
                     }
                 }))
-                .map(|row| design::pressed(row, ladder))
+                .map(|row| design::pressed_row(row, ladder))
                 .child(if raw_open {
                     "▾ Raw payload"
                 } else {

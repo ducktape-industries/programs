@@ -538,7 +538,7 @@ pub(crate) fn fold(
         .aria_expanded(open)
         .focusable()
         .on_click(toggle)
-        .map(|row| design::pressed(row, ladder))
+        .map(|row| design::pressed_row(row, ladder))
         .child(
             div()
                 .flex_none()
@@ -575,7 +575,7 @@ pub(crate) fn pick(
             true => theme.foreground,
             false => theme.border,
         });
-    design::pressed(row, ladder)
+    design::pressed_row(row, ladder)
         .role(Role::Button)
         .aria_toggled(picked.into())
         .focusable()

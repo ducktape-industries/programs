@@ -159,9 +159,7 @@ impl Sidebar {
 
     fn send_received(&mut self, through: u64, cx: &mut Context<Self>) {
         let op = notifications_contract::Op::Received { through };
-        let sent = cx
-            .host()
-            .ask::<Submit<notifications_contract::Contract>>(op);
+        let sent = (cx.host().unfelt()).ask::<Submit<notifications_contract::Contract>>(op);
         cx.land(sent, |_, sent, cx| match sent {
             Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
                 cx.log_refused("telling the notices received", &refusal)

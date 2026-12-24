@@ -229,6 +229,9 @@ impl Nodes {
         let casting = cx.land(outcome, |view, answer, cx| {
             view.voting.casting = None;
             let said = answer.unwrap_or_else(|error| Err(design::sentence(&error)));
+            if said.is_ok() {
+                cx.haptic(Haptic::Done);
+            }
             let closed = view.voting.pressed_on.is_some() && view.voting.pressed_on != view.open();
             view.voting.outcome = (said.is_err() || !closed).then_some(said);
             cx.notify();

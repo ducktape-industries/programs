@@ -889,7 +889,7 @@ fn pick_row(id: String, picked: bool, ladder: &Ladder, theme: &Theme) -> Statefu
         .cursor_pointer()
         .role(Role::Button)
         .focusable()
-        .aria_toggled(picked.into())
+        .when(!ladder.touch, |row| row.aria_toggled(picked.into()))
         .when(picked, |row| row.bg(theme.surface_raised))
         .when(!picked, |row| {
             row.hover(move |style| style.bg(theme.surface))

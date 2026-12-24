@@ -560,7 +560,7 @@ impl<V: 'static> Context<'_, V> {
         read_again: ReadAgain<V>,
     ) -> Task<()> {
         let moved = asks.moved();
-        self.spawn(async move |this, cx| {
+        self.spawn_hearing(async move |this, cx| {
             moved.await;
             let _ = this.update(cx, |view, cx| {
                 let slot = at(view);
@@ -638,7 +638,7 @@ impl<V: 'static> Context<'_, V> {
         D::Reply: 'static,
     {
         let mut stream = self.host().subscribe::<D>(request);
-        self.spawn(async move |this, cx| {
+        self.spawn_hearing(async move |this, cx| {
             let mut ended_on = None;
             while let Some(item) = stream.next().await {
                 ended_on = item.as_ref().err().cloned();
@@ -655,7 +655,7 @@ impl<V: 'static> Context<'_, V> {
         mut each: impl FnMut(&mut V, Result<crate::methods::Framing, Error>, &mut Context<V>) + 'static,
     ) -> Task<()> {
         let mut framing = self.host().framing();
-        self.spawn(async move |this, cx| {
+        self.spawn_hearing(async move |this, cx| {
             while let Some(item) = framing.next().await {
                 if this.update(cx, |view, cx| each(view, item, cx)).is_err() {
                     return;

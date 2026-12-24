@@ -156,6 +156,7 @@ impl Inbox {
 
     fn save(&mut self, room: &str, seq: u64, saved: bool, cx: &mut Context<Self>) {
         self.saved_refused = None;
+        cx.haptic(Haptic::Touch);
         let op = conversations_contract::Op::Save {
             resource: crate::place::resource(room),
             seq,

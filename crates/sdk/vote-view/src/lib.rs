@@ -80,6 +80,7 @@ pub async fn bulked(
         None => None,
     };
     let was_in_doubt = matches!(answer, Ok(Bulked::InDoubt { .. }));
+    let is_told_late = was_in_doubt && found.is_some();
     let refused = match found.as_ref().filter(|_| was_in_doubt) {
         Some(found) => found
             .tx
@@ -94,9 +95,17 @@ pub async fn bulked(
         None => None,
     };
     let why = match (refused, &untaken) {
-        (Some(refused), _) => refused,
+        (Some(refused), _) => {
+            if is_told_late {
+                host.failed();
+            }
+            refused
+        }
         (None, Some(untaken)) if untaken.is_empty() => return Ok(()),
-        (None, Some(_)) => "Not every change was taken.".to_owned(),
+        (None, Some(_)) => {
+            host.failed();
+            "Not every change was taken.".to_owned()
+        }
         (None, None) => RoleVote::Unknown.message(),
     };
     Err(Undone {
@@ -179,10 +188,14 @@ async fn cast(host: &Host, voter: &str, motion: Motion, frame: [u8; 32], until: 
     let Some(found) = landed(host, voter, frame, until).await else {
         return RoleVote::Unknown;
     };
-    match found.tx.receipt.filter(|receipt| receipt.program == voter) {
+    let vote = match found.tx.receipt.filter(|receipt| receipt.program == voter) {
         Some(receipt) => outcome(host, voter, motion, found.height, &receipt).await,
         None => RoleVote::Unknown,
+    };
+    if matches!(vote, RoleVote::ChangeRefused(_) | RoleVote::VoteRefused(_)) {
+        host.failed();
     }
+    vote
 }
 
 async fn landed(host: &Host, wrote: &str, frame: [u8; 32], until: u64) -> Option<Located> {

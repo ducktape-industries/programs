@@ -77,7 +77,7 @@ fn pick(id: impl Into<ElementId>, picked: bool, theme: &Theme, ladder: &Ladder) 
             true => theme.foreground,
             false => theme.border,
         });
-    design::pressed(row, ladder)
+    design::pressed_row(row, ladder)
         .role(Role::Button)
         .aria_toggled(picked.into())
         .focusable()

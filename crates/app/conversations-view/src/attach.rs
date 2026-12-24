@@ -156,6 +156,13 @@ pub(crate) fn stop<'a>(
     }
 }
 
+/// A file whose message has left fails with its message, which says it (`Conversation::project`).
+fn tells_it_did_not_go_up(file: &Attaching, cx: &Context<Conversation>) {
+    if file.failed().is_some() & !file.sent {
+        cx.haptic(Haptic::Failed);
+    }
+}
+
 fn release_all(files: &[Picked], cx: &mut Context<Conversation>) {
     if !files.is_empty() {
         cx.host()
@@ -428,6 +435,7 @@ impl Conversation {
             }
             Err(refusal) => {
                 file.fail(design::sentence(&refusal));
+                tells_it_did_not_go_up(file, cx);
                 release(file.given_back(), cx);
             }
         }
@@ -555,7 +563,7 @@ impl Conversation {
                 },
             }],
         };
-        let ask = cx.host().ask::<Submit<files_contract::Contract>>(op);
+        let ask = (cx.host().unfelt()).ask::<Submit<files_contract::Contract>>(op);
         let on = target.clone();
         cx.spawn(async move |this, cx| {
             let host = cx.host();
@@ -630,6 +638,7 @@ impl Conversation {
                     }
                     Err(why) => Upload::Failed(why),
                 };
+                tells_it_did_not_go_up(file, cx);
                 let seen = self.enlarged.as_ref();
                 if let (Some(landed), Some(Enlarged::Gallery(gallery))) = (file.landed(), seen) {
                     let staged = attachments::on_its_way(&target.key(), file);

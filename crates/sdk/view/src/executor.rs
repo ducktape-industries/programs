@@ -1,4 +1,6 @@
-//! A local executor: futures are polled only after their waker fires.
+//! A local executor: futures are polled only after their waker fires, each under the press that
+//! started it.
+use crate::host::{Host, Press};
 use futures::channel::oneshot;
 use futures::future::{AbortHandle, Abortable, LocalBoxFuture};
 use std::future::Future;
@@ -43,6 +45,7 @@ impl<R> std::fmt::Debug for Task<R> {
 }
 pub(crate) struct Running {
     future: LocalBoxFuture<'static, ()>,
+    press: Option<Press>,
     woken: Arc<Woken>,
     woke_itself: bool,
     done: bool,
@@ -56,7 +59,10 @@ impl Wake for Woken {
         self.0.store(true, Ordering::SeqCst);
     }
 }
-pub(crate) fn task<R: 'static>(future: impl Future<Output = R> + 'static) -> (Task<R>, Running) {
+pub(crate) fn task<R: 'static>(
+    future: impl Future<Output = R> + 'static,
+    press: Option<Press>,
+) -> (Task<R>, Running) {
     let (sender, result) = oneshot::channel();
     let (abort, registration) = AbortHandle::new_pair();
     let future = async move {
@@ -76,6 +82,7 @@ pub(crate) fn task<R: 'static>(future: impl Future<Output = R> + 'static) -> (Ta
         },
         Running {
             future: Box::pin(future),
+            press,
             woken: Arc::new(Woken(AtomicBool::new(true))),
             woke_itself: false,
             done: false,
@@ -94,7 +101,7 @@ pub(crate) fn begin_tick(tasks: &mut [Running]) {
     }
 }
 
-pub(crate) fn poll(tasks: &mut Vec<Running>) {
+pub(crate) fn poll(tasks: &mut Vec<Running>, host: &Host) {
     loop {
         let mut polled = false;
         let mut finished = false;
@@ -105,7 +112,8 @@ pub(crate) fn poll(tasks: &mut Vec<Running>) {
             }
             polled = true;
             let waker = Waker::from(task.woken.clone());
-            match task.future.as_mut().poll(&mut Context::from_waker(&waker)) {
+            let mut turn = Context::from_waker(&waker);
+            match host.under(task.press.clone(), || task.future.as_mut().poll(&mut turn)) {
                 Poll::Ready(()) => {
                     task.done = true;
                     finished = true;

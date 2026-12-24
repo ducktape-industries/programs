@@ -227,7 +227,7 @@ pub(crate) fn section(
             .child(design::face(wearer, ladder.icon_row, theme))
             .child(said);
         list = list.child(
-            design::pressed(block, ladder)
+            design::pressed_row(block, ladder)
                 .role(Role::Button)
                 .aria_label(format!("Open {name}'s conversation {}", row.conversation))
                 .focusable()

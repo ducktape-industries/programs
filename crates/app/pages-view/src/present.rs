@@ -291,7 +291,7 @@ impl Pages {
             return;
         };
         let op = pages_contract::Op::PrepareLive { page };
-        let sent = cx.host().ask::<Submit<::pages_contract::Contract>>(op);
+        let sent = (cx.host().unfelt()).ask::<Submit<::pages_contract::Contract>>(op);
         cx.land(sent, |_, answer, cx| {
             if let Some(said) = design::failure(&answer) {
                 cx.host().log(format!("the page's live room: {said}"));

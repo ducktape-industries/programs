@@ -56,6 +56,11 @@ pub trait Method: sealed::Sealed {
     const TARGET: Option<&'static str> = None;
     type Request: std::fmt::Debug;
     type Reply;
+    /// Why the op this method sent did not go, by its program's word or the way there; `None` from a
+    /// method that sends none.
+    fn refused(_answer: &Result<Self::Reply, crate::Error>) -> Option<&crate::Error> {
+        None
+    }
     fn encode_request(request: &Self::Request) -> Vec<u8>;
     fn decode_request(bytes: &[u8]) -> Result<Self::Request, String>;
     fn encode_reply(reply: &Self::Reply) -> Vec<u8>;
@@ -74,7 +79,7 @@ pub fn decode<T: BorshDeserialize>(bytes: &[u8]) -> Result<T, String> {
 }
 
 macro_rules! method {
-    ($(#[$doc:meta])* $name:ident, $kind:literal, $request:ty, $reply:ty) => {
+    ($(#[$doc:meta])* $name:ident, $kind:literal, $request:ty, $reply:ty $(, $refused:path)?) => {
         $(#[$doc])*
         pub struct $name;
         impl sealed::Sealed for $name {}
@@ -82,6 +87,9 @@ macro_rules! method {
             const KIND: &'static str = $kind;
             type Request = $request;
             type Reply = $reply;
+            $(fn refused(answer: &Result<$reply, crate::Error>) -> Option<&crate::Error> {
+                $refused(answer)
+            })?
             fn encode_request(request: &$request) -> Vec<u8> {
                 crate::encode(request)
             }
@@ -114,9 +122,9 @@ pub trait Listed {
 macro_rules! methods {
     (
         also: [$($also:expr),* $(,)?];
-        $($(#[$doc:meta])* $name:ident, $kind:literal, $request:ty, $reply:ty;)*
+        $($(#[$doc:meta])* $name:ident, $kind:literal, $request:ty, $reply:ty $(, $refused:path)?;)*
     ) => {
-        $(method!($(#[$doc])* $name, $kind, $request, $reply);)*
+        $(method!($(#[$doc])* $name, $kind, $request, $reply $(, $refused)?);)*
 
         /// Every kind, so a host can assert it answers each one.
         pub const ALL: &[&str] = &[$($also,)* $($kind),*];
@@ -272,7 +280,22 @@ pub enum Bulked {
     },
 }
 
+impl Submitted {
+    pub fn refused(answer: &Result<Submitted, crate::Error>) -> Option<&crate::Error> {
+        match answer {
+            Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => Some(refusal),
+            Ok(Submitted::Applied { .. } | Submitted::InDoubt { .. }) => None,
+        }
+    }
+}
+
 impl Bulked {
+    pub fn refused(answer: &Result<Bulked, crate::Error>) -> Option<&crate::Error> {
+        match answer {
+            Ok(Bulked::Refused { refusal, .. }) | Err(refusal) => Some(refusal),
+            Ok(Bulked::Applied { .. } | Bulked::InDoubt { .. }) => None,
+        }
+    }
     pub fn submitted(self) -> Submitted {
         match self {
             Bulked::Applied {
@@ -359,6 +382,9 @@ impl<P: Interface> Method for Submit<P> {
     const TARGET: Option<&'static str> = Some(P::NAME);
     type Request = P::Op;
     type Reply = Submitted;
+    fn refused(answer: &Result<Submitted, crate::Error>) -> Option<&crate::Error> {
+        Submitted::refused(answer)
+    }
     fn encode_request(request: &P::Op) -> Vec<u8> {
         crate::encode(&Call {
             target: P::NAME.into(),
@@ -453,6 +479,9 @@ impl Method for NamedSubmit {
     const KIND: &'static str = "op.submit";
     type Request = Call;
     type Reply = Submitted;
+    fn refused(answer: &Result<Submitted, crate::Error>) -> Option<&crate::Error> {
+        Submitted::refused(answer)
+    }
     fn encode_request(request: &Call) -> Vec<u8> {
         crate::encode(request)
     }
@@ -2410,7 +2439,7 @@ methods! {
     OpAllow, "op.allow", String, ();
     // `op.bulk`: the steps as one frame of the seated key, run in order and kept all or none, the
     // person confirming every step on one card where any step needs one ([`Bulked`]).
-    OpBulk, "op.bulk", Vec<BulkStep>, Bulked;
+    OpBulk, "op.bulk", Vec<BulkStep>, Bulked, Bulked::refused;
     FileRelease, "file.release", Vec<u64>, ();
     FileSave, "file.save", SaveFile, bool;
     ClipboardFiles, "clipboard.files", (), Pasted;
@@ -2681,7 +2710,7 @@ pub struct CardAsk {
 pub enum Haptic {
     /// One light tap: what the reader did has gone out.
     Tap,
-    /// Lighter than [`Haptic::Tap`]: something small was put on.
+    /// Lighter than [`Haptic::Tap`]: something small was put on or taken off.
     Touch,
     /// One click of a dial: a list, a date or a value went one step on.
     Tick,

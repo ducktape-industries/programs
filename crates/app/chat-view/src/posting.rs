@@ -100,7 +100,7 @@ pub(crate) async fn deliver(
         kept.set(Some((device.me(), pass)));
         refused
     };
-    let sent = send(host, route, op, enter).await;
+    let sent = send(&host.unfelt(), route, op, enter).await;
     Delivered {
         sent,
         kept: kept.into_inner(),

@@ -2867,6 +2867,8 @@ fn what_a_press_was_refused_for_stands_in_the_pane_it_was_pressed_in() {
     press(&mut cx, "apps-allow");
     let why = "Vote passed, change refused: invalid_input: node 3f9a takes no lane";
     reads(&cx, &[why]);
+    let felt = cx.host().requests::<view::methods::HostHaptic>();
+    assert_eq!(felt, [view::methods::Haptic::Failed]);
     press(&mut cx, "app-identity");
     assert!(!cx.has_text(why), "{:?}", cx.texts());
     press(&mut cx, "app-files");

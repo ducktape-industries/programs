@@ -1,5 +1,5 @@
 use pages::{Op, Style};
-use view::methods::{BulkStep, Bulked, Call, Held, HeldEnd, OpBulk, OpHeld};
+use view::methods::{BulkStep, Bulked, Call, Haptic, Held, HeldEnd, HostHaptic, OpBulk, OpHeld};
 
 use super::left::{CHAIN, Chain, NOTES, PLANS, Send, at_plans, goes_to, seated, types};
 use super::*;
@@ -132,6 +132,7 @@ fn a_sub_page_made_there_before_its_link_was_refused_is_linked_by_the_next_edit(
     picks_sub_page(&mut cx);
     assert_eq!((chain.made(), chain.linked()), (true, false));
     assert!(cx.has_text(REASON), "{:?}", cx.texts());
+    assert_eq!(cx.host().requests::<HostHaptic>(), [Haptic::Failed]);
     let held = chain.clone();
     cx.host().handle::<Send>(move |op| match op {
         Op::CreatePage { .. } => Ok(refused(abi::reason::ALREADY_EXISTS, "page 7 is taken")),
@@ -140,6 +141,24 @@ fn a_sub_page_made_there_before_its_link_was_refused_is_linked_by_the_next_edit(
     types(&mut cx, "Plans");
     assert_eq!((chain.made(), chain.linked()), (true, true));
     assert_eq!(shown(&mut cx, &pages).1, Some(SUB));
+}
+
+#[test]
+fn a_sub_page_that_was_made_already_is_linked_with_nothing_felt_to_fail() {
+    let (mut cx, _, chain) = at_plans();
+    cx.host().runs_no_bulk();
+    let held = chain.clone();
+    cx.host().handle::<Send>(move |op| {
+        let is_make = matches!(op, Op::CreatePage { .. });
+        let carried = held.carry(15, op);
+        Ok(match is_make {
+            true => refused(abi::reason::ALREADY_EXISTS, "page 7 is taken"),
+            false => carried,
+        })
+    });
+    picks_sub_page(&mut cx);
+    assert_eq!((chain.made(), chain.linked()), (true, true));
+    assert!(cx.host().requests::<HostHaptic>().is_empty());
 }
 
 #[test]

@@ -1062,6 +1062,7 @@ fn rows_ranked(
             .aria_label(named)
             .hover(move |style| style.bg(surface))
             .on_click(open)
+            .map(|row| design::pressed_row(row, ladder))
         })
         .collect();
     let empty = rows
@@ -1259,6 +1260,7 @@ fn call_row(
         .focusable()
         .aria_expanded(open)
         .on_click(toggle)
+        .map(|line| design::pressed_row(line, ladder))
         .child(design::quiet(design::date(record.time), theme))
         .child(div().flex_1().min_w_0().truncate().child(kind))
         .child(

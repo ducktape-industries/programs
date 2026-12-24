@@ -8,12 +8,14 @@ use crate::api::{Ask, SubmitForge};
 use crate::state::ChangeTab;
 use crate::words;
 use forge::{
-    LineComment, MergeLeft, MergeStanding, MergeWay, Op, PageRequest, Query, Reply, Side, Verdict,
+    LineComment, MergeLeft, MergeStanding, MergeWay, Op, OpReply, PageRequest, Query, Reply, Side,
+    Verdict,
 };
 use std::cell::Cell;
 use std::rc::Rc;
 use view::methods::{
-    ChainHeads, ChainTx, Head, Located, NamedChanges, Outcome, Receipt, Submit, Submitted, Tx,
+    ChainHeads, ChainTx, Haptic, Head, HostHaptic, Located, NamedChanges, Outcome, Receipt, Submit,
+    Submitted, Tx,
 };
 use view::wire;
 use view::wire::Node;
@@ -187,6 +189,36 @@ fn merge_sends_the_op_forge_says_merges_the_change() {
             ),
             "{ops:?}"
         );
+    }
+}
+
+#[test]
+fn a_merge_in_its_line_is_felt_done_and_one_thrown_out_at_once_is_felt_to_fail() {
+    let in_line = OpReply::Change { height: 9, n: 1 };
+    let thrown_out = OpReply::Left {
+        height: 9,
+        n: 1,
+        reason: "its squash conflicts".into(),
+    };
+    for (said, felt) in [(in_line, Haptic::Done), (thrown_out, Haptic::Failed)] {
+        for mut cx in on_both_designs() {
+            let output = abi::encode(&said);
+            cx.host()
+                .handle::<SubmitForge>(move |_| Ok(view::testing::applied(output.clone())));
+            merges(
+                &mut cx,
+                MergeStanding {
+                    way: MergeWay::MergeAsk {
+                        expected_from: HEAD.into(),
+                    },
+                    review_required: false,
+                    left: None,
+                },
+            );
+            cx.simulate_click("forge-merge");
+            cx.run_until_parked();
+            assert_eq!(cx.host().requests::<HostHaptic>(), [felt]);
+        }
     }
 }
 

@@ -364,7 +364,7 @@ fn tone_button(
         theme,
         flip,
     )
-    .toggled(chat.picker.toning);
+    .opened(chat.picker.toning);
     match chat.picker.toning {
         true => button.bg(theme.surface_raised),
         false => button,

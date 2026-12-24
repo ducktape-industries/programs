@@ -102,6 +102,7 @@ pub fn ask<V: 'static>(
     cx: &mut Context<V>,
 ) {
     let Some(asking) = at(view) else { return };
+    cx.haptic(Haptic::Tap);
     let host = cx.host();
     let _landing = cx.spawn(async move |this, cx| {
         let bytes = match host.ask::<HostRandom>(16).await {

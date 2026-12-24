@@ -166,10 +166,7 @@ fn offers_pane(
             design::pressed(offer_row(offer, is_picked, ladder, theme), ladder)
                 .role(Role::Button)
                 .aria_label(format!("Show node {}", offer.short()))
-                .aria_toggled(match is_picked {
-                    true => view::Toggled::True,
-                    false => view::Toggled::False,
-                })
+                .when(!ladder.touch, |row| row.aria_toggled(is_picked.into()))
                 .focusable()
                 .on_click(pressed),
         );

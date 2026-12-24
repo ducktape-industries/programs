@@ -2,6 +2,7 @@ mod older_host;
 mod window;
 
 use crate::context::Callback;
+use crate::host::Press;
 use crate::web::PageSocket;
 use crate::{
     App, Context, Entity, Host, IntoElement, Lowering, Theme, View, executor, px, slots, wire,
@@ -72,6 +73,13 @@ fn is_by_hand(event: &wire::Event) -> bool {
         _ => false,
     }
 }
+fn is_a_press(event: &wire::Event) -> bool {
+    match event {
+        wire::Event::Text { .. } => false,
+        wire::Event::MouseDown { .. } | wire::Event::MouseUp { .. } => true,
+        event => is_by_hand(event),
+    }
+}
 
 impl<V: View> Driver<V> {
     pub fn new() -> Self {
@@ -87,7 +95,7 @@ impl<V: View> Driver<V> {
             .root
             .set(Some((entity.id, encode_snapshot_for_notify_check::<V>)));
         let hears_the_app = V::CAPABILITIES.contains(&crate::methods::Capability::Host);
-        app.inner.host.tells_sessions(hears_the_app);
+        app.inner.host.hears_the_app(hears_the_app);
         app.update_unheard(|app| {
             let mut window = app.window();
             let mut cx = Context {
@@ -156,12 +164,16 @@ impl<V: View> Driver<V> {
         let events = window::hear(&mut self.app, self.entity.id, events);
         self.settle();
         for event in events {
-            if let Some(callback) = self.dispatch(event) {
+            let press = is_a_press(&event).then(Press::default);
+            let host = self.app.host();
+            if let Some(callback) = host.under(press.clone(), || self.dispatch(event)) {
                 let mut window = self.app.window();
-                self.entity
-                    .update_in_window(&mut self.app, &mut window, |v, w, cx| {
-                        callback(v, w, cx);
-                    });
+                host.under(press, || {
+                    self.entity
+                        .update_in_window(&mut self.app, &mut window, |v, w, cx| {
+                            callback(v, w, cx);
+                        });
+                });
                 self.settle();
             }
         }

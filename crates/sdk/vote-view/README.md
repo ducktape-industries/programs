@@ -12,6 +12,7 @@ ask.
 
 The vote's own output says whether votes are still being counted. When it passed, valset is asked
 what became of the op (`Decision`, by the motion): applied, refused and why, or not answered yet.
+One refused is told to the hand here (`Host::failed`), since the vote's own op ran.
 The order of the receipts under the vote says nothing, and is not read. Missing evidence, or a
 valset that has no such query, is "not confirmed", never success. The reader never sends a vote.
 

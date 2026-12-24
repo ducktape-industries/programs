@@ -198,6 +198,7 @@ pub fn table_head(ladder: &Ladder, theme: &Theme) -> Div {
 pub fn table_row(id: impl Into<ElementId>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
+        .when(ladder.touch, Stateful::detent)
         .flex()
         .flex_none()
         .items_center()

@@ -10,9 +10,10 @@ use ::program::{Cause, Env, MockHost, Program};
 use huddle::{Huddle as Calls, Op};
 use identity_contract::mock::{HostIdentity as _, Roster};
 use view::methods::{
-    ChainHeads, ChainTx, Head, HostId, HostRoute, HostSession, HostUnfloat, LiveAnnounce, LiveMode,
-    LiveTrack, LiveTracks, Located, LowerHostCard, NamedChanges, OpFarewell, Outcome, Query as Ask,
-    RaiseHostCard, Receipt, Session, Submit, Tx, WatchHostCards, Watching, refusal,
+    ChainHeads, ChainTx, Haptic, Head, HostHaptic, HostId, HostRoute, HostSession, HostUnfloat,
+    LiveAnnounce, LiveMode, LiveTrack, LiveTracks, Located, LowerHostCard, NamedChanges,
+    OpFarewell, Outcome, Query as Ask, RaiseHostCard, Receipt, Session, Submit, Tx, WatchHostCards,
+    Watching, refusal,
 };
 use view::testing::{Relay, Standings, StreamSender, TestAppContext};
 use view::wire::{MediaState, MediaStatus, Node, RemoteMedia, TrackState};
@@ -2662,6 +2663,24 @@ fn a_call_started_in_doubt_goes_on_as_the_block_that_carried_it_says() {
             assert_eq!(view.call.is_some(), note.is_none());
             assert_eq!(view.note(), note);
         });
+    }
+}
+
+#[test]
+fn a_call_that_did_not_start_is_felt_and_one_declined_or_in_doubt_is_not() {
+    let codes = [
+        ("wrong_state", vec![Haptic::Failed]),
+        (refusal::CONSENT_REFUSED, Vec::new()),
+        (refusal::NODE_FAILED, Vec::new()),
+    ];
+    for (code, felt) in codes {
+        let mut line = line(false);
+        line.cx.host().refuse::<Submit<Calls>>(code, "no");
+        line.cx.simulate_click("huddle-join");
+        line.cx.run_until_parked();
+        line.cx.simulate_click("huddle-start");
+        line.cx.run_until_parked();
+        assert_eq!(line.cx.host().requests::<HostHaptic>(), felt, "{code}");
     }
 }
 

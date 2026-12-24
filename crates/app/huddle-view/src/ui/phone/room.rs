@@ -135,7 +135,7 @@ fn card(
     };
     let press = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.press_card(cx));
     let glyph = design::icon(SMARTPHONE, ladder.icon);
-    Some(design::icon_button("huddle-card", glyph, name, ladder, theme, press).toggled(up))
+    Some(design::icon_button("huddle-card", glyph, name, ladder, theme, press).opened(up))
 }
 
 /// The knocks at the door, a strip over the stage: each one's face and

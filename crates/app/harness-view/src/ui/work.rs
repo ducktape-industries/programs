@@ -247,7 +247,7 @@ pub(super) fn line_pair(
         true => row.px(space::BLOCK),
         false => row,
     };
-    design::pressed(row, ladder)
+    design::pressed_row(row, ladder)
         .child(div().flex_none().child(face))
         .child(
             div()

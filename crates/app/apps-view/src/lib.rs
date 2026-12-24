@@ -724,6 +724,13 @@ impl Apps {
             view.busy = None;
             let problems = answer.unwrap_or_else(|refusal| vec![design::sentence(&refusal)]);
             let is_done = problems.is_empty();
+            let only_looked = matches!(
+                busy,
+                Busy::Checking | Busy::Bringing { .. } | Busy::Fetching { .. }
+            );
+            if is_done && !only_looked {
+                cx.haptic(Haptic::Done);
+            }
             view.said = Some(Said {
                 act: busy,
                 app,

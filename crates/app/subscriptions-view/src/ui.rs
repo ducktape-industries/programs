@@ -153,7 +153,7 @@ impl Now {
             ))
             .focusable()
             .on_click(opens);
-        let row = design::pressed(row, ladder);
+        let row = design::pressed_row(row, ladder);
         match two_lines {
             false => row
                 .items_center()

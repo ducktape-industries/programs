@@ -78,7 +78,7 @@ impl Offers {
     fn list(&mut self, provider: String, cx: &mut Context<Self>) {
         let host = cx.host();
         let list = harness_contract::Op::ListModels { provider };
-        let asked = host.ask::<Submit<harness_contract::Contract>>(list);
+        let asked = (host.unfelt()).ask::<Submit<harness_contract::Contract>>(list);
         cx.land(asked, move |_, asked, _| match asked {
             Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
                 log_refused(&host, "a provider's list of models", &refusal)

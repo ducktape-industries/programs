@@ -1034,7 +1034,8 @@ impl Huddle {
                 invited,
             },
         };
-        submit::<huddle_contract::Contract>(op, cx, move |view, started, cx| {
+        let host = cx.host().unfelt();
+        submit_on::<huddle_contract::Contract>(host, op, cx, move |view, started, cx| {
             view.start_finished(request, id, started, cx);
         });
     }
@@ -1070,7 +1071,12 @@ impl Huddle {
             {
                 self.arrive_at(place, false, cx)
             }
-            Some(why) if current => self.call_failed(&why, cx),
+            Some(why) if current => {
+                if started.did_not_go() {
+                    cx.host().failed();
+                }
+                self.call_failed(&why, cx)
+            }
             _ => {}
         }
     }
@@ -1154,12 +1160,16 @@ impl Huddle {
     /// call's by then if you went into one. A Leave the program refuses is of a call you are not in.
     fn out_of(&mut self, id: String, cx: &mut Context<Self>) {
         let leave = Op::Leave { call: id };
-        submit::<huddle_contract::Contract>(leave, cx, |view, left, cx| {
+        let host = cx.host().unfelt();
+        submit_on::<huddle_contract::Contract>(host, leave, cx, |view, left, cx| {
             let unsaid = match &left {
                 Ended::Applied(_) | Ended::Refused(_) => None,
                 left => refused(left),
             };
             if let Some(why) = unsaid {
+                if left.did_not_go() {
+                    cx.host().failed();
+                }
                 return view.call_failed(&why, cx);
             }
             let in_none = view.call.is_none() && view.starting.is_none();
@@ -1596,7 +1606,15 @@ fn submit<P: Interface>(
     cx: &mut Context<Huddle>,
     landed: impl FnOnce(&mut Huddle, Ended, &mut Context<Huddle>) + 'static,
 ) {
-    let host = cx.host();
+    submit_on::<P>(cx.host(), op, cx, landed)
+}
+
+fn submit_on<P: Interface>(
+    host: Host,
+    op: P::Op,
+    cx: &mut Context<Huddle>,
+    landed: impl FnOnce(&mut Huddle, Ended, &mut Context<Huddle>) + 'static,
+) {
     let sent = host.ask::<Submit<P>>(op);
     cx.spawn(async move |view, cx| {
         let ended = host.ended(P::NAME, sent.await).await;

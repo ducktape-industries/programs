@@ -196,9 +196,10 @@ impl Requests {
             Ok(sent) => sent.err(),
             Err(refused) => Some(Stop::refused(&refused)),
         };
-        let is_approved = approves && stop.is_none();
-        if is_approved {
-            cx.haptic(Haptic::Done);
+        match &stop {
+            None if approves => cx.haptic(Haptic::Done),
+            Some(stop) if stop.did_not_go => cx.haptic(Haptic::Failed),
+            _ => {}
         }
         self.answering.stopped.extend(stop.map(|stop| (n, stop)));
         cx.notify();
@@ -293,7 +294,10 @@ impl Requests {
         self.answering.out = None;
         if let Some(batch) = self.answering.batch_mut() {
             batch.turns.clear();
-            if batch.landed(Verb::Approve) > 0 {
+            let mut stops = batch.each.iter().filter_map(|each| each.stop.as_ref());
+            if stops.any(|stop| stop.did_not_go) {
+                cx.haptic(Haptic::Failed);
+            } else if batch.landed(Verb::Approve) > 0 {
                 cx.haptic(Haptic::Done);
             }
         }

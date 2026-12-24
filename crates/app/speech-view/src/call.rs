@@ -359,7 +359,7 @@ impl Call {
             to: offered.to,
             answers: offered.answers,
         };
-        submit::<SpeechProgram>(open, cx, move |call, opened, cx| {
+        submit::<SpeechProgram>(cx.host(), open, cx, move |call, opened, cx| {
             call.session_opened(session, opened, cx);
         });
     }
@@ -616,7 +616,7 @@ impl Call {
         };
         let seconds = self.talk.billed_ms.div_ceil(1000);
         let bill = speech_contract::Op::Bill { session, seconds };
-        submit::<SpeechProgram>(bill, cx, |call, billed, cx| {
+        submit::<SpeechProgram>(cx.host().unfelt(), bill, cx, |call, billed, cx| {
             if let Some(why) = why_not(&cx.host(), "the bill", &billed) {
                 call.problem("Billing", why, cx);
             }
@@ -701,7 +701,8 @@ impl Call {
             message_id: format!("voice-{session}-{suffix}"),
             text,
         };
-        submit::<conversations_contract::Contract>(post, cx, move |call, posted, cx| {
+        let host = cx.host().unfelt();
+        submit::<conversations_contract::Contract>(host, post, cx, move |call, posted, cx| {
             if let Some(why) = why_not(&cx.host(), failing, &posted) {
                 call.post_failed(failing, why, cx);
             }
@@ -979,7 +980,7 @@ impl Call {
 
     fn close(&mut self, session: String, cx: &mut Context<Self>) {
         let seconds = self.talk.billed_ms.div_ceil(1000);
-        let host = cx.host();
+        let host = cx.host().unfelt();
         let closing = async move {
             if seconds > 0 {
                 let bill = speech_contract::Op::Bill {
@@ -1067,11 +1068,11 @@ impl Call {
 }
 
 fn submit<P: Interface>(
+    host: Host,
     op: P::Op,
     cx: &mut Context<Call>,
     landed: impl FnOnce(&mut Call, Ended, &mut Context<Call>) + 'static,
 ) {
-    let host = cx.host();
     let sent = host.ask::<Submit<P>>(op);
     let ended = async move { host.ended(P::NAME, sent.await).await };
     cx.see_out(ended, landed);

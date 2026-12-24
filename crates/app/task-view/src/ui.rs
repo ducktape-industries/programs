@@ -270,7 +270,7 @@ pub(crate) fn fold_head(
         .border_b_1()
         .border_color(theme.border)
         .child(end);
-    design::pressed(head, ladder)
+    design::pressed_row(head, ladder)
         .role(Role::Button)
         .aria_label(format!("{action} the {named} tasks"))
         .focusable()

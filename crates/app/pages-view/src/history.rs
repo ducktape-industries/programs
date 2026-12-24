@@ -213,7 +213,8 @@ async fn frozen(host: Host, page: PageId, n: u64) -> Result<Vec<FrozenBlock>, Er
 }
 
 async fn seen(host: &Host, page: PageId, seq: u64) -> Result<bool, Error> {
-    match (host.ask::<Submit<pages_contract::Contract>>(Op::Seen { page, seq })).await? {
+    let told = (host.unfelt()).ask::<Submit<pages_contract::Contract>>(Op::Seen { page, seq });
+    match told.await? {
         Submitted::Applied { .. } => Ok(true),
         Submitted::InDoubt { .. } => Ok(false),
         Submitted::Refused { refusal, .. } => Err(refusal),

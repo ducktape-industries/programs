@@ -142,6 +142,7 @@ impl Draw<'_> {
             .aria_label(label)
             .hover(|style| style.bg(theme.surface_raised))
             .on_click(flip)
+            .map(|head| design::pressed_row(head, ladder))
             .child(div().flex_none().child(if folded { "▸" } else { "▾" }))
             .children(icon.map(|icon| div().flex_none().child(icon)))
             .child(name)

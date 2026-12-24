@@ -397,7 +397,7 @@ impl Whole {
             let folds = (self.folds && index == 0).then(|| {
                 let line = ladder.body.line_h();
                 let press = design::hit(self.key.clone(), ladder.hit, line, px(0.), ladder);
-                press
+                design::pressed_row(press, ladder)
                     .role(Role::Button)
                     .aria_label(format!("Fold what {} asked", ask.name))
                     .aria_expanded(true)
@@ -483,7 +483,7 @@ impl Whole {
             }
             (None, None) => return did,
         };
-        design::pressed(did, ladder)
+        design::pressed_row(did, ladder)
             .role(Role::Button)
             .aria_label(format!("{}, {says}", self.state))
             .aria_expanded(self.is_open)
@@ -501,7 +501,7 @@ impl Whole {
             view.go(Screen::Thread(conversation), cx)
         });
         let id = SharedString::from(format!("{}-conversation", self.key));
-        let open = design::pressed(steps::log(id, theme, ladder), ladder)
+        let open = design::pressed_row(steps::log(id, theme, ladder), ladder)
             .min_h(ladder.hit)
             .role(Role::Button)
             .focusable()
@@ -653,7 +653,7 @@ impl Row {
             .pt(space::MD)
             .min_h(ladder.hit)
             .hover(move |style| style.bg(raised));
-        design::pressed(row, ladder)
+        design::pressed_row(row, ladder)
             .role(Role::Button)
             .aria_expanded(false)
             .focusable()
@@ -943,7 +943,7 @@ impl Head {
             .border_b_1()
             .border_color(theme.border);
         match (opens, ladder.touch) {
-            (Some(opens), true) => design::pressed(all, ladder)
+            (Some(opens), true) => design::pressed_row(all, ladder)
                 .role(Role::Button)
                 .aria_label(format!("Open {}", self.title))
                 .focusable()

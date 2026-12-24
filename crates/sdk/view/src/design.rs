@@ -681,6 +681,7 @@ where
         };
         let row = div()
             .id(self.id)
+            .when(ladder.touch, Stateful::detent)
             .w_full()
             .h(ladder.sheet_row)
             .flex()
@@ -804,6 +805,12 @@ pub fn pressed<E: StatefulInteractiveElement>(element: E, ladder: &Ladder) -> E 
         true => element.active(|style| style.opacity(PRESSED_OPACITY)),
         false => element,
     }
+}
+
+/// [`pressed`], for a row a list holds that is not made of [`row`], [`sidebar_row`], [`sheet_row`] or
+/// [`table_row`](blocks::table_row), which tick already: it clicks as it passes under a finger too.
+pub fn pressed_row(row: Stateful<Div>, ladder: &Ladder) -> Stateful<Div> {
+    pressed(row.when(ladder.touch, Stateful::detent), ladder)
 }
 
 /// What a [`field`] holds: a one-line [`Input`](crate::Input) or a
@@ -2084,6 +2091,7 @@ where
         filled: false,
         enabled: true,
         toggled: None,
+        opened: None,
         item: None,
         click,
     }
@@ -2101,6 +2109,7 @@ where
     filled: bool,
     enabled: bool,
     toggled: Option<bool>,
+    opened: Option<bool>,
     item: Option<bool>,
     click: F,
 }
@@ -2131,6 +2140,12 @@ where
     /// which ease in as the toggle turns.
     pub fn toggled(mut self, on: bool) -> Self {
         self.toggled = Some(on);
+        self
+    }
+    /// Says whether what it opens is open (`aria_expanded`): a pane it shows and puts away. Getting
+    /// around is not felt, where a [`toggled`](Self::toggled) button is.
+    pub fn opened(mut self, open: bool) -> Self {
+        self.opened = Some(open);
         self
     }
     /// Makes the button an [`item`] of a composite, `active` or not: it
@@ -2165,6 +2180,9 @@ where
         }
         if let Some(on) = self.toggled {
             element = element.aria_toggled(on.into()).motion(eases(CHANGE));
+        }
+        if let Some(open) = self.opened {
+            element = element.aria_expanded(open).motion(eases(CHANGE));
         }
         if !self.enabled {
             return element.text_color(theme.faint).aria_disabled(true);
@@ -3579,7 +3597,7 @@ pub fn link_card(
         .hover(move |style| style.bg(raised))
         .child(words);
     let opens = pressed(opens, ladder)
-        .role(Role::Button)
+        .role(Role::Link)
         .aria_label(name)
         .focusable()
         .on_click(open);

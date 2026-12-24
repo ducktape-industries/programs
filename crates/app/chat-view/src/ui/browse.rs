@@ -152,6 +152,7 @@ fn browsed_row(
         .enabled(ready);
     div()
         .id(format!("chat-browse-{id}"))
+        .when(ladder.touch, view::Stateful::detent)
         .flex_none()
         .flex()
         .items_center()

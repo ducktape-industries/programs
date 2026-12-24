@@ -416,11 +416,12 @@ fn takes_up<V: Carries>(
     cx: &mut Context<'_, V>,
 ) {
     let pressed = view.carrying().pressed(rows, at);
+    let held = view.carrying().held.is_some();
     match pressed.filter(|(row, _)| view.carries(row)) {
         Some((row, drawn)) => view.carrying_mut().hold(row, drawn, at, lifted),
         None => view.carrying_mut().held = None,
     }
-    if lifted {
+    if lifted && (held || view.carrying().held.is_some()) {
         cx.notify();
     }
 }

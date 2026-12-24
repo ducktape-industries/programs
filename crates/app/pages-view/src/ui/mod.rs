@@ -355,7 +355,7 @@ fn action(
         &k.theme,
         press,
     )
-    .toggled(on)
+    .opened(on)
 }
 
 fn more_button(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {

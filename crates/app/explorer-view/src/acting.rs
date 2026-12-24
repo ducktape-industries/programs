@@ -476,6 +476,7 @@ impl Explorer {
             .filter(|open| sent_from.as_ref() == Some(open));
         match (outcome, open) {
             (Ok(message), open) => {
+                cx.haptic(Haptic::Done);
                 if open.is_some() {
                     self.form = None;
                 }

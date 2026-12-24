@@ -4,7 +4,7 @@
 use abi::bulk::Bulk;
 use approvals_contract::{LinkAction, LinkOp};
 use view::bulk;
-use view::host::Ended;
+use view::host::{Ended, did_not_go};
 use view::methods::{BulkStep, Bulked, Call, NamedSubmit, Submitted, refusal};
 use view::prelude::*;
 
@@ -39,6 +39,7 @@ pub(crate) struct Stop {
     pub(crate) step: Option<usize>,
     pub(crate) why: String,
     pub(crate) in_turn: bool,
+    pub(crate) did_not_go: bool,
 }
 
 pub(crate) type Sent = Result<(), Stop>;
@@ -50,13 +51,17 @@ impl Stop {
             step: None,
             why: why.into(),
             in_turn: false,
+            did_not_go: stands != Stands::Unknown,
         }
     }
 
     pub(crate) fn refused(refused: &Error) -> Stop {
         match refused.code == refusal::NEEDS_GESTURE {
             true => Stop::at(Stands::NeedsPress, words::NEEDS_PRESS),
-            false => Stop::at(Stands::Refused, design::sentence(refused)),
+            false => Stop {
+                did_not_go: did_not_go(refused),
+                ..Stop::at(Stands::Refused, design::sentence(refused))
+            },
         }
     }
 
@@ -87,13 +92,17 @@ pub(crate) async fn answer(
     let path = vec![n.to_string()];
     let offered = host.query(approvals_contract::ask::LinkActions { path, reader });
     let offered = offered.await;
-    let offered = offered.map_err(|refused| stays(Stop::refused(&refused)))?;
+    let unread = |refused| stays(Stop::at(Stands::Refused, design::sentence(&refused)));
+    let offered = offered.map_err(unread)?;
     let action = offered.iter().find(|action| action.label == verb.label());
     let gone = || stays(Stop::at(Stands::Refused, words::WAITS_NO_MORE));
     act(host, action.ok_or_else(gone)?, held).await
 }
 
+/// Sends the action, by itself or in turn where the network takes no bulk; the view says how it ended
+/// to the hand, once for all it sent.
 pub(crate) async fn act(host: &Host, action: &LinkAction, held: Option<&Stop>) -> Sent {
+    let host = &host.unfelt();
     if held.is_some_and(Stop::has_run) {
         return record(host, action.sends.get(1..).unwrap_or_default()).await;
     }

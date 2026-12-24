@@ -241,7 +241,7 @@ pub(crate) fn line(
     };
     let open =
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_pane(&link));
-    let pressed = design::pressed(line.cursor_pointer(), ladder)
+    let pressed = design::pressed_row(line.cursor_pointer(), ladder)
         .role(Role::Button)
         .aria_label(format!("Open {place}"))
         .focusable()

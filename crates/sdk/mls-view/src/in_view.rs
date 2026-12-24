@@ -15,7 +15,8 @@ impl Device for Host {
     }
 
     async fn submit(&self, op: identity_contract::Op) -> Result<(), Error> {
-        match self.ask::<Submit<identity_contract::Contract>>(op).await? {
+        let asked = self.unfelt().ask::<Submit<identity_contract::Contract>>(op);
+        match asked.await? {
             Submitted::Applied { .. } => Ok(()),
             Submitted::Refused { refusal, .. } => Err(refusal),
             Submitted::InDoubt { .. } => Err(Error::new("in_doubt", "no answer came back")),

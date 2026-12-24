@@ -100,7 +100,7 @@ fn row(on: On, app: &str, is_picked: bool, cx: &mut Context<Apps>) -> Stateful<D
     design::pressed(row, ladder)
         .role(Role::Button)
         .aria_label(format!("Show {name}"))
-        .aria_toggled(toggled)
+        .when(!ladder.touch, |row| row.aria_toggled(toggled))
         .focusable()
         .on_click(pressed)
 }

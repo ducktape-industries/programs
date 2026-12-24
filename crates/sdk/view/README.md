@@ -1333,24 +1333,42 @@ two rows last told one place, `CarriedRows` takes the one told later to be there
 ## What is felt
 
 A phone, and a Mac's trackpad under a resting finger, can answer a moment to the hand
-(`view-wire`'s README, `host.haptic`). `cx.haptic(Haptic::..)` says one, named by how it feels and
-never by what it is for; the host plays it, or nothing at all, by the device, its settings and
-whether the view is on screen, so a view sends it wherever it runs and says nothing in words of it.
-It is a request of the `host` family: a view that says one, or whose rows `design::CarriedRows`
-carries, declares `Capability::Host`.
+(`view-wire`'s README, `host.haptic`). One kind of act has one feel in every view, so the kit says each
+one it can know, and a view says only what no component knows. Getting around is silent, as it is in
+iOS: opening, closing, going back, a tab, a menu's row, a link, a plain button, a copy, a sheet pulled.
 
-| What happened | A view writes |
-|---|---|
-| What a person wrote leaves at their press | `Haptic::Tap`, at the press and not at the answer |
-| A mark they put on something | `Haptic::Touch` |
-| What they hold and move passes one step of many | `Haptic::Tick` for each step; for something dragged that is each new place it would land, where before one row and after the row above are one place and where it already stands is none; for the rows a finger scrolls past the view writes nothing: `design::row` and `design::sidebar_row` are detents on touch, and any other node becomes one with `.detent()` |
-| What they hold comes to where letting go does something | `Haptic::Catch`, each time it comes there |
-| Something of theirs is finished, or what they approved went through | `Haptic::Done`, once for a batch |
-| What they sent did not go | `Haptic::Failed`, once for each, and not again as the view opens over it |
-| An answer is being written | `Haptic::Murmur` as each part comes. It is off until a person turns it on, so a view that would read only for this follows `host.felt` first (`crates/app/conversations-view/src/working.rs`) |
+| What happened | Feel | Said by |
+|---|---|---|
+| A thing turned on or off, or one picked of several | `Touch`, each way; one that was picked already turns nothing | The kit, for a press on what says `aria_toggled` and for a picker's choice. So a node whose press only opens something says `aria_expanded` or `aria_selected`, never `aria_toggled` |
+| A press held until it opens what it holds | `Catch`, since the finger covers what opens | The kit, for an `on_aux_click` that notified. One that opens nothing is silent |
+| A row one could pick from passes under the finger | `Tick`, one a row | The kit: `design::row`, `sidebar_row`, `sheet_row`, `table_row` and any option, menu or tree item. A row built of a bare `div` is finished with `design::pressed_row`, and a line that divides what is read, such as a day's, says `.detent()`. What is read is silent: a message, a transcript's entry, a page's paper. So is a link, as a card (`design::link_card`) or in words, and a form's field, box or button |
+| What a press asked for did not go | `Failed`, once a press however many ops it sent | The kit, from the op's own answer. Nothing where the person declined it themselves, or it may still have gone. Where the op ran and its reply says what it was for did not go, the view says `cx.host().failed()`, as `vote-view` does for a change refused after its vote passed |
+| What a person wrote leaves for others | `Tap`, at the press and not at the answer | The view: a post, a comment, a review |
+| A mark put on something or taken off it, where a menu's row does it | `Touch` | The view: a reaction, a saved message |
+| What they drag passes one step of many | `Tick` for each new place it would land; before one row and after the row above are one place, and where it already stands is none | `design::CarriedRows`, or the view that follows the drag |
+| What they drag comes to where letting go does something | `Catch`, each time it comes there | The view |
+| Something of theirs is finished, or what they approved went through | `Done`, once for a batch, and `Failed` in its place if any of the batch did not go | The view: a to-do ticked, an approval, a vote, a change merged. Any other save that landed is silent, so that this stays news |
+| An answer is being written | `Murmur` as each part comes | The view. It is off until a person turns it on, so a view that would read only for this follows `host.felt` first (`crates/app/conversations-view/src/working.rs`) |
 
-A haptic goes with something the screen shows. Nothing a person only watches is felt but the murmur,
-and nothing that happens on a clock.
+`cx.haptic(Haptic::..)` says one, named by how it feels and never by what it is for; the host plays it,
+or nothing at all, by the device, its settings and whether the view is on screen, so a view sends it
+wherever it runs and says nothing in words of it. A view that says a feel in a press's handler says it
+in place of the kit's.
+
+Each op belongs to the press it came of (`src/host.rs`, `Press`): one asked in the press's handler, in
+a task that handler started, or by whoever hears what these emit. What a view does as news reaches it
+(`cx.follow`, a standing question) belongs to none, and is not felt. A view asks through
+`cx.host().past(..)` where it goes on from some refusal (a page made already), and through
+`cx.host().unfelt()` for an op a press sent on the side (a read mark, a place held) or one the view
+answers for itself: it then asks `Ended::did_not_go`, the kit's own judgement, before it says `failed`.
+
+A haptic is a request of the `host` family: a view that says one, or whose rows `design::CarriedRows`
+carries, declares `Capability::Host`, and the kit says its own only where the view does. A haptic goes
+with something the screen shows. Nothing a person only watches is felt but the murmur, and nothing that
+happens on a clock.
+
+Every frame a test draws for a finger (`cx.simulate_touch(true)`) is walked for a row that would pass
+in silence, and the test fails naming it (`src/testing/felt.rs`).
 
 ## Exporting
 

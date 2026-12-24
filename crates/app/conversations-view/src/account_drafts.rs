@@ -597,7 +597,7 @@ impl Conversation {
             fate: Fate::Unheard,
         });
         store::set(&cx.host(), &kept_under(&key), known.kept().as_ref());
-        let telling = cx.host().ask::<Submit<Contract>>(Op::KeepDrafts { drafts });
+        let telling = (cx.host().unfelt()).ask::<Submit<Contract>>(Op::KeepDrafts { drafts });
         let of = key.clone();
         let telling = cx.land(telling, move |chat: &mut Self, told, cx| {
             let Some(draft) = chat.account_drafts.followed.get_mut(&of) else {

@@ -5,6 +5,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use super::{Ladder, composite, focus_shown, icon, space};
+use crate::methods::Haptic;
 use crate::prelude::*;
 use crate::wire::keyboard::{Key, Named};
 use crate::wire::{self, TextChange};
@@ -394,7 +395,13 @@ impl IntoElement for PickerList {
                 .active(active, count)
                 .track_scroll(&scroll)
                 .on_move(move |index, window, app| moved(index, window, app))
-                .on_press(move |press, window, app| (pressed[press.index].click)(window, app));
+                .on_press(move |press, window, app| {
+                    let choice = &pressed[press.index];
+                    if app.touch() && !choice.picked {
+                        app.host().feel_for_the_view(Haptic::Touch);
+                    }
+                    (choice.click)(window, app);
+                });
                 let items = list.items();
                 let paint = move |range: Range<usize>, _: &mut Window, _: &mut App| {
                     range

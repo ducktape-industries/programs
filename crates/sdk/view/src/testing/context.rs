@@ -382,6 +382,9 @@ impl TestAppContext {
             &frame.tooltip_responses,
             &self.styles,
         );
+        if let (true, Some(tree)) = (self.touch, &self.tree) {
+            super::assert_rows_tick(tree, &self.styles);
+        }
         if let (Some((width, ladder)), Some(tree)) = (&self.fits, &self.tree) {
             super::assert_fits(tree, &self.styles, &self.dense, *width, ladder);
         }

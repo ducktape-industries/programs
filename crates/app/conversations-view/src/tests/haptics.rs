@@ -2,7 +2,7 @@
 //! and a message pulled aside to answer it.
 use super::*;
 use harness::{ActivityState, Partial, PartialDelta, Wire};
-use view::methods::{Haptic, HostFelt, HostHaptic, HostMethods, Hosted};
+use view::methods::{Haptic, HostFelt, HostHaptic, HostMethods, Hosted, Submitted};
 use view::{ScrollDelta, ScrollEvent, ScrollSource, TouchPhase};
 
 const PULLED: &str = "chat-message-m2-pull";
@@ -75,13 +75,41 @@ fn a_post_taps_as_it_is_sent_and_a_refused_one_says_so_once() {
 }
 
 #[test]
-fn a_reaction_put_on_touches() {
+fn an_edit_that_may_have_gone_is_not_felt_to_fail_and_one_refused_is() {
     let (mut cx, _view) = on_a_phone();
     cx.simulate_aux_click("chat-message-m1-row");
     cx.run_until_parked();
+    cx.simulate_click("chat-actions-edit");
+    cx.run_until_parked();
+    let editor = format!("edit-{}-1/editor", Address::of(a_page()).place_key());
+    let (frame, until) = ([3; 32], 0);
+    let refused = Submitted::Refused {
+        frame,
+        until,
+        refusal: view::host::Error::new("unauthorized", "not yours"),
+    };
+    let ways = [(Submitted::InDoubt { frame, until }, 0), (refused, 1)];
+    for (nth, (said, failures)) in ways.into_iter().enumerate() {
+        cx.host()
+            .handle::<Submit<conversations::Conversations>>(move |_| Ok(said.clone()));
+        cx.simulate_input(&editor, &format!("hello again {nth}"));
+        cx.simulate_click("send");
+        cx.run_until_parked();
+        let felt = felt(&cx);
+        let failed = felt.iter().filter(|one| **one == Haptic::Failed);
+        assert_eq!(failed.count(), failures, "{felt:?}");
+    }
+}
+
+#[test]
+fn a_message_held_catches_and_the_reaction_put_on_it_touches() {
+    let (mut cx, _view) = on_a_phone();
+    cx.simulate_aux_click("chat-message-m1-row");
+    cx.run_until_parked();
+    assert_eq!(felt(&cx), [Haptic::Catch]);
     cx.simulate_click("chat-actions-react-👍");
     cx.run_until_parked();
-    assert_eq!(felt(&cx), [Haptic::Touch]);
+    assert_eq!(felt(&cx), [Haptic::Catch, Haptic::Touch]);
 }
 
 #[test]

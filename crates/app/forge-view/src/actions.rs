@@ -12,7 +12,7 @@ use crate::drafts::Thing;
 use crate::select::Writer;
 use crate::state::{ChangeForm, Forge, Pending, Progress, Said, Scope, change_key};
 use crate::words;
-use forge_contract::{Op, Principal, Revision, Settings, valid_repo_name};
+use forge_contract::{Op, OpReply, Principal, Revision, Settings, Verdict, valid_repo_name};
 use identity_contract::{Ownership, Party};
 use policy_view::link;
 
@@ -52,6 +52,23 @@ fn without_writer(list: &Ownership, writer: &Writer) -> Ownership {
     }
 }
 
+/// Whether the op, once it lands, has a change merged, on its way in, or approved.
+fn finishes(op: &Op) -> bool {
+    match op {
+        Op::Merge { .. } | Op::SquashMerge { .. } | Op::MergeAsk { .. } => true,
+        Op::ReviewSubmit { review, .. } => matches!(review.verdict, Verdict::Approve),
+        _ => false,
+    }
+}
+
+/// Whether the op ran and the change it asked to merge went out of its line at once.
+fn left_its_line(ended: &Ended) -> bool {
+    let Ended::Applied(output) = ended else {
+        return false;
+    };
+    matches!(abi::decode(output), Ok(OpReply::Left { .. }))
+}
+
 impl Forge {
     pub(crate) fn submit(&mut self, op: Op, scope: Scope, label: &str, cx: &mut Context<Self>) {
         self.submit_draft(op, scope, None, label, |_, _| {}, cx);
@@ -68,9 +85,15 @@ impl Forge {
         cx: &mut Context<Self>,
     ) -> u64 {
         let id = self.issue(scope, of, label, cx);
+        let finishes = finishes(&op);
         cx.hear(submitted(cx.host(), op), move |forge, ended, cx| {
             cx.notify();
             if forge.settle(id, &ended) {
+                match finishes {
+                    true if left_its_line(&ended) => cx.host().failed(),
+                    true => cx.haptic(Haptic::Done),
+                    false => {}
+                }
                 applied(forge, id);
             }
         })
@@ -454,6 +477,7 @@ impl Forge {
         let Some(talk) = self.talk() else {
             return;
         };
+        cx.haptic(Haptic::Tap);
         let at = crate::queries::change_conversation(&talk);
         let id = self.issue(scope, Some(of), words::REPLYING, cx);
         let host = cx.host();

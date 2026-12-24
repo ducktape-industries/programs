@@ -537,16 +537,16 @@ a view looks there first, and where they are missing asks for none and offers no
 
 At wire level 97 a view can have the device under the reader's hand answer a moment: `host.haptic`
 names how it feels (`Haptic`), and the host plays the nearest thing its device has. The view that
-knows the moment sends it, once, whatever the device: a program names no platform and asks for no
-setting. The host plays it only for a view on screen in the app in front, and only while the
-reader's own switch is on; `Murmur`, which repeats while something is on its way, has a switch of
-its own that starts off. A Mac's trackpad is felt only while a finger rests on it, so a Mac plays
-`Tick` and `Catch` alone, the two that come while something is held and moved. Everywhere else and
-for everything unplayed the answer is the same `()`, so a view never says in words that something
-was felt. A view that would read or do something only to know when to send one follows `host.felt`
-first: whether the reader would feel that haptic here (this device can play it and its switch is
-on), an item per change. Nothing else is worth asking it for. Before level 97 a host answers
-`unknown_request` to both.
+knows the moment sends it, or the kit it is built on (`view`'s README, "What is felt"), once,
+whatever the device: a program names no platform and asks for no setting. The host plays it only for
+a view on screen in the app in front, and only while the reader's own switch is on; `Murmur`, which
+repeats while something is on its way, has a switch of its own that starts off. A Mac's trackpad is
+felt only while a finger rests on it, so a Mac plays `Tick` and `Catch` alone, the two that come
+while something is held and moved. Everywhere else and for everything unplayed the answer is the
+same `()`, so a view never says in words that something was felt. A view that would read or do
+something only to know when to send one follows `host.felt` first: whether the reader would feel
+that haptic here (this device can play it and its switch is on), an item per change. Nothing else is
+worth asking it for. Before level 97 a host answers `unknown_request` to both.
 
 ## Scenarios
 

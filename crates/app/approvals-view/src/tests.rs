@@ -499,9 +499,13 @@ fn a_refused_op_leaves_the_request_waiting_and_says_why_in_the_programs_own_word
     assert!(cx.has_text("Try again"));
     assert!(!shows(&cx, "approval-badge"));
     assert!(cx.host().requests::<NamedSubmit>().is_empty());
-    assert!(cx.host().requests::<HostHaptic>().is_empty());
+    assert_eq!(cx.host().requests::<HostHaptic>(), [Haptic::Failed]);
     book.relent(3);
     press(&mut cx, "approval-verb-0");
+    assert_eq!(
+        cx.host().requests::<HostHaptic>(),
+        [Haptic::Failed, Haptic::Done]
+    );
     assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
     assert!(!shows(&cx, "approval-stopped"));
 }

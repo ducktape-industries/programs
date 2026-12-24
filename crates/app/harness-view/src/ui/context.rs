@@ -192,7 +192,7 @@ fn frame_row(
         .cursor_pointer()
         .min_h(ladder.hit)
         .on_click(open)
-        .map(|row| design::pressed(row, ladder))
+        .map(|row| design::pressed_row(row, ladder))
         .child(flow().text_color(theme.muted).child(format!("#{seq}")))
         .child(flow().child(what))
         .child(flow().text_color(theme.muted).child(format!(

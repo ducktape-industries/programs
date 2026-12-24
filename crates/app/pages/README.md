@@ -439,8 +439,8 @@ follow one another, with what is under them), and what is under it goes along; o
 done goes back above the row it stood before while that is open, else above the first finished one
 (`crates/app/pages-view/src/todos.rs`). It sends that `Move` beside the `SetChecked`, so everyone
 reads one order. pages itself moves nothing: a `SetChecked` alone leaves its block where it is. The
-reader who finished it feels it (`Haptic::Done`); a tick someone else made, and one taken back, are
-seen and not felt.
+reader who finished it feels it (`Haptic::Done`), and one they take back touches as any box does; a
+tick someone else made is seen and not felt.
 
 The app slides what moves within one line of a list, never the lines themselves, so the view turns a
 move of lines into one within each of them (`crates/app/pages-view/src/slides.rs`):

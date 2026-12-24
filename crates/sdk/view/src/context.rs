@@ -158,7 +158,7 @@ impl App {
         self.inner.host.clone()
     }
     pub fn haptic(&self, haptic: crate::methods::Haptic) {
-        self.host().notify::<crate::methods::HostHaptic>(haptic);
+        self.host().haptic(haptic);
     }
     /// The device's primary pointer is a finger, as [`Window::touch`] says it.
     pub fn touch(&self) -> bool {
@@ -184,7 +184,8 @@ impl App {
         let mut cx = AsyncApp {
             inner: Rc::downgrade(&self.inner),
         };
-        let (task, running) = executor::task(async move { f(&mut cx).await });
+        let press = self.inner.host.press();
+        let (task, running) = executor::task(async move { f(&mut cx).await }, press);
         self.inner.tasks.borrow_mut().push(running);
         task
     }
@@ -197,7 +198,7 @@ impl App {
     pub(crate) fn settle(&mut self) -> bool {
         loop {
             let mut tasks = std::mem::take(&mut *self.inner.tasks.borrow_mut());
-            self.update(|_| executor::poll(&mut tasks));
+            self.update(|app| executor::poll(&mut tasks, &app.inner.host));
             self.refresh_globals();
             let spawned = !self.inner.tasks.borrow().is_empty();
             tasks.append(&mut self.inner.tasks.borrow_mut());
@@ -247,7 +248,8 @@ impl App {
         }
         self.notify();
         self.inner.memos.borrow_mut().notified(entity);
-        self.inner.events.raise(About::Notified(entity));
+        let press = self.inner.host.press();
+        self.inner.events.raise(About::Notified(entity), press);
     }
     pub(crate) fn renders(&self) -> u64 {
         self.inner.renders.get()
@@ -276,7 +278,8 @@ impl App {
         self.refresh_globals();
         Rc::make_mut(&mut self.globals).insert(kind, global);
         *self.inner.globals.borrow_mut() = self.globals.clone();
-        self.update(|app| app.inner.events.raise(About::Global(kind)));
+        let press = self.inner.host.press();
+        self.update(|app| app.inner.events.raise(About::Global(kind), press));
     }
     pub fn global<G: gpui::Global>(&self) -> &G {
         self.globals
@@ -742,7 +745,8 @@ impl<V: 'static> Context<'_, V> {
             return;
         }
         let about = About::Emitted(self.entity.id, TypeId::of::<E>());
-        self.app.inner.events.emit(about, event);
+        let press = self.app.inner.host.press();
+        self.app.inner.events.emit(about, event, press);
     }
     /// Runs `on_event` on this entity for each `E` that `entity` emits,
     /// while the subscription is kept: store it, or `detach` it.
@@ -794,7 +798,8 @@ impl<V: 'static> Context<'_, V> {
                 });
             }
         });
-        self.app.inner.events.raise(about);
+        let press = self.app.inner.host.press();
+        self.app.inner.events.raise(about, press);
         heard
     }
     /// Runs `on_set` on this entity each time a `G` is set.
@@ -846,6 +851,15 @@ impl<V: 'static> Context<'_, V> {
         let entity = self.weak_entity();
         self.app.spawn(async move |cx| f(entity, cx).await)
     }
+    /// [`spawn`](Self::spawn) for what hears news for as long as it is kept: no press asked for what
+    /// the view does on it, whichever started the hearing.
+    #[track_caller]
+    pub(crate) fn spawn_hearing(
+        &self,
+        f: impl AsyncFnOnce(WeakEntity<V>, &mut AsyncApp) + 'static,
+    ) -> Task<()> {
+        self.host().under(None, || self.spawn(f))
+    }
 }
 
 impl<V: 'static> Context<'_, V> {
@@ -858,7 +872,7 @@ impl<V: 'static> Context<'_, V> {
         mut each: impl FnMut(&mut V, T, &mut Context<V>) + 'static,
     ) -> Task<()> {
         let wanted = wanted.clone();
-        self.spawn(async move |this, cx| {
+        self.spawn_hearing(async move |this, cx| {
             loop {
                 let wants = wanted.next().await;
                 if this.update(cx, |view, cx| each(view, wants, cx)).is_err() {

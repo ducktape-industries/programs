@@ -2,13 +2,13 @@
 use crate::asks::{Asks, QUERY};
 use crate::drawing::Drawing;
 use futures::future::Either;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll, Waker};
 
-use crate::methods::{self, Method};
+use crate::methods::{self, Haptic, Method};
 use futures::{Stream, StreamExt};
 use std::rc::Rc;
 
@@ -74,6 +74,13 @@ pub(crate) fn may_have_left(failed: &Error) -> bool {
     )
 }
 
+/// Whether a refusal leaves what the person asked for undone: not one they declined on the card
+/// themselves, nor one whose op may have left.
+pub fn did_not_go(refusal: &Error) -> bool {
+    let declined = refusal.code == methods::refusal::CONSENT_REFUSED;
+    !(declined | may_have_left(refusal))
+}
+
 /// How an op that was sent ended ([`Host::ended`]): what a view goes by once nothing can change it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ended {
@@ -88,6 +95,23 @@ pub enum Ended {
     /// Whether it ran cannot be told: sending it again may run it twice.
     Unknown,
 }
+
+impl Ended {
+    /// Whether what the person asked for was left undone: what a view that sends its op
+    /// [`unfelt`](Host::unfelt) says [`Haptic::Failed`] by.
+    pub fn did_not_go(&self) -> bool {
+        match self {
+            Self::Refused(refusal) | Self::Unsent(refusal) => did_not_go(refusal),
+            Self::Lost => true,
+            Self::Applied(_) | Self::Unknown => false,
+        }
+    }
+}
+
+/// One press of the person's, and whether the hand was told that something it asked for did not go.
+/// What runs under it carries it on ([`Host::under`]): the task it starts, and who hears what it tells.
+#[derive(Clone, Default)]
+pub(crate) struct Press(Rc<Cell<bool>>);
 
 pub(crate) fn unexpected_reply_variant() -> Error {
     malformed("the program answered another question".into())
@@ -170,7 +194,9 @@ struct Registry {
     unknown: std::collections::BTreeSet<String>,
     misread: std::collections::BTreeSet<String>,
     stands_no_question: bool,
-    tells_sessions: bool,
+    hears_the_app: bool,
+    felt: u64,
+    press: Option<Press>,
     drawing: Rc<Drawing>,
 }
 
@@ -192,29 +218,100 @@ impl Registry {
 /// The request channel owned by one driver; clones share only that driver. One a read is handed
 /// ([`Reading::host`](crate::Reading::host)) keeps every program query asked on it standing.
 #[derive(Clone, Default)]
-pub struct Host(Rc<RefCell<Registry>>, Option<Asks>);
+pub struct Host {
+    registry: Rc<RefCell<Registry>>,
+    asks: Option<Asks>,
+    unfelt: bool,
+    past: Option<fn(&Error) -> bool>,
+}
 
 impl Host {
     pub(crate) fn answer(
         &self,
         payload: Vec<u8>,
     ) -> impl Future<Output = Result<Vec<u8>, Error>> + 'static + use<> {
-        match &self.1 {
+        match &self.asks {
             Some(asks) => Either::Left(asks.answer(self, payload)),
             None => Either::Right(self.request(QUERY, &payload)),
         }
     }
     pub(crate) fn standing(&self, asks: Asks) -> Host {
-        Host(self.0.clone(), Some(asks))
+        Host {
+            asks: Some(asks),
+            ..self.clone()
+        }
     }
     pub(crate) fn standing_nothing(&self) -> Host {
-        Host(self.0.clone(), None)
+        Host {
+            asks: None,
+            ..self.clone()
+        }
+    }
+    /// The same host for an op the view answers for itself, or that a press sent on the side (a place
+    /// marked read): one refused is not felt as [`Haptic::Failed`].
+    pub fn unfelt(&self) -> Host {
+        Host {
+            unfelt: true,
+            ..self.clone()
+        }
+    }
+    /// The same host for an op some refusal of which the view goes on from: the one `past` tells is not
+    /// felt, and any other is.
+    pub fn past(&self, past: fn(&Error) -> bool) -> Host {
+        Host {
+            past: Some(past),
+            ..self.clone()
+        }
+    }
+    pub(crate) fn haptic(&self, haptic: Haptic) {
+        self.registry.borrow_mut().felt += 1;
+        self.notify::<methods::HostHaptic>(haptic);
+    }
+    /// How many haptics this view has said.
+    pub(crate) fn felt(&self) -> u64 {
+        self.registry.borrow().felt
+    }
+    /// A haptic the kit says for a view, where the view hears the app at all.
+    pub(crate) fn feel_for_the_view(&self, haptic: Haptic) {
+        if self.registry.borrow().hears_the_app {
+            self.haptic(haptic);
+        }
+    }
+    /// What the press asked for did not go, though its op ran: a vote passed whose change was refused.
+    /// Felt as a refused op is, once a press.
+    pub fn failed(&self) {
+        self.tell_failed(self.asked_by());
+    }
+    /// The press what runs now was started by, `None` where no press was.
+    pub(crate) fn press(&self) -> Option<Press> {
+        self.registry.borrow().press.clone()
+    }
+    /// Runs `run` as started by `press`: an op it asks is that press's.
+    pub(crate) fn under<R>(&self, press: Option<Press>, run: impl FnOnce() -> R) -> R {
+        let around = std::mem::replace(&mut self.registry.borrow_mut().press, press);
+        let ran = run();
+        self.registry.borrow_mut().press = around;
+        ran
+    }
+    fn asked_by(&self) -> Option<Press> {
+        self.press().filter(|_| !self.unfelt)
+    }
+    fn refused(&self, press: Option<Press>, refusal: &Error) {
+        let goes_on = self.past.is_some_and(|past| past(refusal));
+        if did_not_go(refusal) && !goes_on {
+            self.tell_failed(press);
+        }
+    }
+    fn tell_failed(&self, press: Option<Press>) {
+        if press.is_some_and(|Press(is_told)| !is_told.replace(true)) {
+            self.feel_for_the_view(Haptic::Failed);
+        }
     }
     pub(crate) fn drawing(&self) -> Rc<Drawing> {
-        self.0.borrow().drawing.clone()
+        self.registry.borrow().drawing.clone()
     }
     pub(crate) fn schemas(&self) -> crate::schema::Schemas {
-        self.0.borrow().schemas.clone()
+        self.registry.borrow().schemas.clone()
     }
     #[track_caller]
     fn open(&self, kind: &str, payload: &[u8]) -> (u64, Rc<RefCell<Slot>>) {
@@ -222,13 +319,13 @@ impl Host {
             kind: kind.to_owned(),
             ..Slot::default()
         }));
-        let mut registry = self.0.borrow_mut();
+        let mut registry = self.registry.borrow_mut();
         let id = registry.ask(kind, payload);
         registry.pending.insert(id, slot.clone());
         (id, slot)
     }
     fn close(&self, id: u64) {
-        let mut registry = self.0.borrow_mut();
+        let mut registry = self.registry.borrow_mut();
         let open = registry.pending.remove(&id).is_some();
         let unsent = registry.outbox.iter().position(|request| request.id == id);
         match unsent {
@@ -260,14 +357,15 @@ impl Host {
         }
     }
     /// One request, answered once. The method names the kind and both codecs;
-    /// there is no other way to ask, so there is no other codec.
+    /// there is no other way to ask, so there is no other codec. An op refused is
+    /// felt here, whatever the view then says of it ([`Host::unfelt`] for one that is not).
     #[track_caller]
     pub fn ask<D: Method>(
         &self,
         request: D::Request,
     ) -> impl Future<Output = Result<D::Reply, Error>> + 'static + use<D> {
         let payload = D::encode_request(&request);
-        let standing = self.1.as_ref().filter(|_| D::KIND == QUERY);
+        let standing = self.asks.as_ref().filter(|_| D::KIND == QUERY);
         let answer = match standing {
             Some(asks) => Either::Left(asks.answer(self, payload)),
             None => {
@@ -276,12 +374,23 @@ impl Host {
                 Either::Right(response)
             }
         };
-        let host = self.clone();
-        async move { D::decode_reply(&answer.await?).map_err(|error| host.misread::<D>(error)) }
+        let (host, press) = (self.clone(), self.asked_by());
+        async move {
+            let answer = answer.await.and_then(|bytes| {
+                D::decode_reply(&bytes).map_err(|error| host.misread::<D>(error))
+            });
+            if let Some(refusal) = D::refused(&answer) {
+                host.refused(press, refusal);
+            }
+            answer
+        }
     }
     fn misread<D: Method>(&self, error: String) -> Error {
         if D::TARGET.is_none() {
-            self.0.borrow_mut().misread.insert(D::KIND.to_owned());
+            self.registry
+                .borrow_mut()
+                .misread
+                .insert(D::KIND.to_owned());
         }
         malformed(error)
     }
@@ -344,6 +453,7 @@ impl Host {
     /// How an op `program` was sent ended, told once: as the host answered it, and one in doubt as
     /// the block that carried it says, once one did or none can.
     pub async fn ended(&self, program: &str, answer: Result<methods::Submitted, Error>) -> Ended {
+        let press = self.asked_by();
         let (frame, until) = match answer {
             Ok(methods::Submitted::Applied { output, .. }) => return Ended::Applied(output),
             Ok(methods::Submitted::Refused { refusal, .. }) => return Ended::Refused(refusal),
@@ -359,12 +469,18 @@ impl Host {
         };
         let found = match self.landed_by(program, until, carried).await {
             Ok(Some(found)) => found,
-            Ok(None) => return Ended::Lost,
+            Ok(None) => {
+                self.tell_failed(press);
+                return Ended::Lost;
+            }
             Err(_) => return Ended::Unknown,
         };
         match found.tx.receipt.map(|receipt| receipt.outcome) {
             Some(methods::Outcome::Applied { output }) => Ended::Applied(output),
-            Some(methods::Outcome::Rejected(refusal)) => Ended::Refused(refusal),
+            Some(methods::Outcome::Rejected(refusal)) => {
+                self.refused(press, &refusal);
+                Ended::Refused(refusal)
+            }
             None => Ended::Unknown,
         }
     }
@@ -441,7 +557,7 @@ impl Host {
     #[track_caller]
     pub fn notify<D: Method>(&self, request: D::Request) {
         let payload = D::encode_request(&request);
-        let id = self.0.borrow_mut().ask(D::KIND, &payload);
+        let id = self.registry.borrow_mut().ask(D::KIND, &payload);
         self.remember(id, &request);
     }
     /// Leaves the host `op`, sent as this view goes, or by the app's next run where it crashed first,
@@ -456,7 +572,7 @@ impl Host {
     }
     fn remember(&self, id: u64, request: &impl std::fmt::Debug) {
         if cfg!(not(target_arch = "wasm32")) {
-            self.0
+            self.registry
                 .borrow_mut()
                 .diagnostics
                 .insert(id, format!("{request:?}"));
@@ -489,10 +605,10 @@ impl Host {
             .boxed_local()
     }
     pub(crate) fn learn(&self, hosted: methods::Hosted) {
-        self.0.borrow_mut().hosted = Some(hosted);
+        self.registry.borrow_mut().hosted = Some(hosted);
     }
     pub(crate) fn wants_hosted(&self) -> bool {
-        let mut registry = self.0.borrow_mut();
+        let mut registry = self.registry.borrow_mut();
         let refused = registry
             .unknown
             .contains(<methods::HostMethods as Method>::KIND);
@@ -502,7 +618,7 @@ impl Host {
         wanted
     }
     pub(crate) fn lacked(&self) -> Vec<String> {
-        let registry = self.0.borrow();
+        let registry = self.registry.borrow();
         let unlisted = |kind: &&String| match &registry.hosted {
             Some(hosted) => hosted.level < crate::wire::WIRE_LEVEL && !hosted.has(kind),
             None => kind.as_str() == <methods::HostMethods as Method>::KIND,
@@ -521,7 +637,11 @@ impl Host {
             .collect()
     }
     pub(crate) fn hosted_level(&self) -> Option<u32> {
-        self.0.borrow().hosted.as_ref().map(|hosted| hosted.level)
+        self.registry
+            .borrow()
+            .hosted
+            .as_ref()
+            .map(|hosted| hosted.level)
     }
     #[track_caller]
     pub fn log(&self, message: impl AsRef<str>) {
@@ -547,10 +667,10 @@ impl Host {
         self.ask::<methods::LinkPress>(link.to_owned())
     }
     pub(crate) fn diagnostic(&self, id: u64) -> Option<String> {
-        self.0.borrow().diagnostics.get(&id).cloned()
+        self.registry.borrow().diagnostics.get(&id).cloned()
     }
     pub(crate) fn shape(&self, id: u64) -> Shape {
-        match self.0.borrow().pending.get(&id) {
+        match self.registry.borrow().pending.get(&id) {
             Some(slot) if slot.borrow().stream => Shape::Subscription,
             Some(_) => Shape::Ask,
             None => Shape::Notify,
@@ -636,27 +756,27 @@ impl Subscription {
 
 impl Host {
     pub(crate) fn stands_no_question(&self) -> bool {
-        self.0.borrow().stands_no_question
+        self.registry.borrow().stands_no_question
     }
 
     pub(crate) fn stood_no_question(&self) {
-        self.0.borrow_mut().stands_no_question = true;
+        self.registry.borrow_mut().stands_no_question = true;
     }
 
-    pub(crate) fn tells_sessions(&self, tells: bool) {
-        self.0.borrow_mut().tells_sessions = tells;
+    pub(crate) fn hears_the_app(&self, hears: bool) {
+        self.registry.borrow_mut().hears_the_app = hears;
     }
 
     pub(crate) fn sessions(
         &self,
     ) -> Option<impl Stream<Item = Result<methods::Session, Error>> + 'static + use<>> {
-        let tells = self.0.borrow().tells_sessions;
+        let hears = self.registry.borrow().hears_the_app;
         let host = self.standing_nothing();
-        tells.then(|| host.subscribe::<methods::HostSession>(()))
+        hears.then(|| host.subscribe::<methods::HostSession>(()))
     }
 
     pub fn drain_outbox(&self) -> Vec<Request> {
-        let mut registry = self.0.borrow_mut();
+        let mut registry = self.registry.borrow_mut();
         let keep: std::collections::HashSet<_> = registry
             .pending
             .keys()
@@ -668,12 +788,12 @@ impl Host {
     }
 
     pub(crate) fn drain_cancels(&self) -> Vec<u64> {
-        let mut registry = self.0.borrow_mut();
+        let mut registry = self.registry.borrow_mut();
         registry.cancels.drain(..).collect()
     }
 
     pub(crate) fn close_stream(&self, id: u64) {
-        let slot = self.0.borrow_mut().pending.remove(&id);
+        let slot = self.registry.borrow_mut().pending.remove(&id);
         if let Some(slot) = slot {
             let mut slot = slot.borrow_mut();
             slot.closed = true;
@@ -685,7 +805,7 @@ impl Host {
 
     pub fn fulfill(&self, id: u64, answer: Answer, done: bool) {
         let slot = {
-            let mut registry = self.0.borrow_mut();
+            let mut registry = self.registry.borrow_mut();
             if done {
                 registry.pending.remove(&id)
             } else {
@@ -697,10 +817,10 @@ impl Host {
             let refused = answer.as_ref().err().map(|refusal| refusal.code.as_str());
             match refused {
                 Some(methods::refusal::UNKNOWN_REQUEST) => {
-                    self.0.borrow_mut().unknown.insert(slot.kind.clone());
+                    self.registry.borrow_mut().unknown.insert(slot.kind.clone());
                 }
                 Some(methods::refusal::MALFORMED_REQUEST) => {
-                    self.0.borrow_mut().misread.insert(slot.kind.clone());
+                    self.registry.borrow_mut().misread.insert(slot.kind.clone());
                 }
                 _ => {}
             }

@@ -1,5 +1,7 @@
 use super::*;
+use crate::methods::Haptic;
 use crate::slots::Kind;
+use gpui::{Role, Toggled};
 
 impl Interactivity {
     pub(crate) fn into_wire(
@@ -53,6 +55,7 @@ impl Interactions {
                 })
                 .collect();
         }
+        let turned = turns(self.role, &aria).then_some(Haptic::Touch);
         let tooltip = self.tooltip.map(|tooltip| {
             let request = lowering.tooltip(tooltip.build);
             wire::Tooltip {
@@ -104,8 +107,17 @@ impl Interactions {
                     group,
                     style: lowering.style(&style),
                 }),
-            on_click: route_plain(self.on_click, lowering, Kind::Click),
-            on_aux_click: route_plain(self.on_aux_click, lowering, Kind::AuxClick),
+            on_click: match turned {
+                Some(haptic) => route_felt(self.on_click, lowering, Kind::Click, haptic, |_| true),
+                None => route_plain(self.on_click, lowering, Kind::Click),
+            },
+            on_aux_click: route_felt(
+                self.on_aux_click,
+                lowering,
+                Kind::AuxClick,
+                Haptic::Catch,
+                |app| app.inner.dirty.get(),
+            ),
             consumes_click: self.consumes_click,
             on_mouse_down: route_buttons(
                 self.mouse_down,
@@ -167,7 +179,7 @@ impl Interactions {
             page: self.page,
             pans: self.pans,
             title_row: self.title_row,
-            detent: self.detent,
+            detent: self.detent || lowering.touch() && is_a_row(self.role),
             full_bleed: self.full_bleed,
             stays: self.stays,
             motion: self
@@ -175,6 +187,55 @@ impl Interactions {
                 .map(|motion| Box::new(motion.into_wire(lowering))),
         })
     }
+}
+
+/// Whether a press turns what the node says it is: on or off, or the one picked of several where it
+/// is not picked yet.
+fn turns(role: Option<Role>, aria: &wire::Aria) -> bool {
+    match role {
+        Some(Role::RadioButton | Role::MenuItemRadio) => {
+            aria.toggled.is_some_and(|on| on != Toggled::True)
+        }
+        _ => aria.toggled.is_some(),
+    }
+}
+
+/// Whether what the node says it is makes it one of the rows of a list to pick from.
+fn is_a_row(role: Option<Role>) -> bool {
+    matches!(
+        role,
+        Some(
+            Role::ListBoxOption
+                | Role::TreeItem
+                | Role::MenuItem
+                | Role::MenuItemCheckBox
+                | Role::MenuItemRadio
+        )
+    )
+}
+
+/// A finger's press that is felt as `haptic` where it did something, unless what it did said a feel
+/// of its own. Every press of a view comes through here, so no view says these.
+fn route_felt<E: 'static>(
+    listeners: Vec<EventListener<E>>,
+    lowering: &Lowering<'_>,
+    kind: Kind,
+    haptic: Haptic,
+    did_something: fn(&App) -> bool,
+) -> Option<u32> {
+    (!listeners.is_empty()).then(|| {
+        lowering.route(kind, move |event: &E, window, app| {
+            let (host, dirty) = (app.host(), app.inner.dirty.replace(false));
+            let felt = host.felt();
+            for listener in &listeners {
+                listener(event, window, app);
+            }
+            if app.touch() && did_something(app) && host.felt() == felt {
+                host.feel_for_the_view(haptic);
+            }
+            app.inner.dirty.set(dirty | app.inner.dirty.get());
+        })
+    })
 }
 
 fn route_plain<E: 'static>(

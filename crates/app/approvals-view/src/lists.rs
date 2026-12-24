@@ -439,6 +439,7 @@ fn waiting_row(
     let opened = view.screen == Screen::Picked(n);
     div()
         .id(format!("approval-row-{n}"))
+        .when(ladder.touch, Stateful::detent)
         .flex()
         .items_start()
         .gap(space::SM)
@@ -634,7 +635,7 @@ fn answered_row(
                 .child(does),
         )
         .child(ui::by(wearer, &format!(" · {when}"), ladder, theme));
-    design::pressed(row, ladder)
+    design::pressed_row(row, ladder)
         .role(Role::Button)
         .aria_label(words::open_request(n))
         .focusable()

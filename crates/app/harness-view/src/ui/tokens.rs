@@ -206,7 +206,7 @@ fn entry(
                 .child(format!("{} · {share:.0}%", short(tokens))),
         );
     match opens {
-        Some(agent) => row
+        Some(agent) => design::pressed_row(row, ladder)
             .role(Role::Button)
             .aria_label(format!("Token use of {label}"))
             .focusable()

@@ -119,6 +119,7 @@ impl Forge {
             cx.notify();
             return;
         }
+        cx.haptic(Haptic::Tap);
         let draft = ReviewDraft {
             commit_oid: review.commit.clone(),
             base_oid: review.base.clone(),

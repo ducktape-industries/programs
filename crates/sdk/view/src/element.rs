@@ -370,6 +370,10 @@ impl<'a> Lowering<'a> {
         &self.app.inner.slots
     }
 
+    pub(crate) fn touch(&self) -> bool {
+        self.app.touch()
+    }
+
     pub(crate) fn theme(&self) -> crate::Theme {
         *self.app.global::<crate::Theme>()
     }

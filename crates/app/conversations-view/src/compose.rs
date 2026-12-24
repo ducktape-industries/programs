@@ -6,6 +6,8 @@ use crate::{Conversation, Mode};
 use conversations_contract::MsgRow;
 use futures::StreamExt;
 use view::Host;
+use view::host::did_not_go;
+use view::methods::Submitted;
 use view::prelude::*;
 
 /// Whether the room's composer takes the keyboard for an embedder that framed it to be written in.
@@ -253,7 +255,7 @@ impl Conversation {
         let draft = &mut *draft;
         let (files, message) = draft.take_files(&target);
         draft.in_flight.push(send.clone());
-        let host = cx.host();
+        let host = cx.host().unfelt();
         let edit = crate::composer::op(String::new(), &send, &files, &target);
         if let Some(call) = edit
             .as_ref()
@@ -264,10 +266,14 @@ impl Conversation {
             draft.sent_call(call, &send);
         }
         cx.spawn(async move |this, cx| {
-            let sent = match (unwritten, edit) {
-                (Some(why), _) => Sent::Refused(why.to_owned()),
-                (None, Ok(op)) => submit(&host, op).await,
-                (None, Err(error)) => Sent::Refused(design::sentence(&error)),
+            let (sent, did_not_go) = match (unwritten, edit) {
+                (Some(why), _) => (Sent::Refused(why.to_owned()), true),
+                (None, Ok(op)) => {
+                    let answer = host.ask::<Submit<conversations_contract::Contract>>(op).await;
+                    let did_not_go = Submitted::refused(&answer).is_some_and(did_not_go);
+                    (Sent::of(design::failure(&answer)), did_not_go)
+                }
+                (None, Err(error)) => (Sent::Refused(design::sentence(&error)), true),
             };
             let _ = this.update(cx, |chat, cx| {
                 cx.notify();
@@ -288,7 +294,9 @@ impl Conversation {
                     }
 
                     Sent::Refused(said) => {
-                        cx.haptic(Haptic::Failed);
+                        if did_not_go {
+                            cx.haptic(Haptic::Failed);
+                        }
                         draft.note = said;
                         draft.failed(send);
                         draft.unsent_files(&files, message);

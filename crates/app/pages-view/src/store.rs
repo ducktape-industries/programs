@@ -79,7 +79,7 @@ pub(crate) async fn edit(
         body: encode(op),
         fills: Vec::new(),
     });
-    match bulk::send(&host, steps.collect()).await {
+    match bulk::send(&host.past(bulk::is_not_run_here), steps.collect()).await {
         Err(refusal) if bulk::is_not_run_here(&refusal) => in_turn(&host, makes, edit).await,
         answered => answered.map(Bulked::submitted),
     }
@@ -90,8 +90,9 @@ async fn in_turn(
     makes: Vec<pages_contract::Op>,
     edit: pages_contract::Op,
 ) -> Result<Submitted, Error> {
+    let making = host.past(is_made_already);
     for make in makes {
-        match host.ask::<Submit<pages_contract::Contract>>(make).await? {
+        match making.ask::<Submit<pages_contract::Contract>>(make).await? {
             Submitted::Applied { .. } => {}
             Submitted::Refused { refusal, .. } if is_made_already(&refusal) => {}
             stopped => return Ok(stopped),

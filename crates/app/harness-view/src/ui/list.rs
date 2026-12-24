@@ -264,7 +264,7 @@ fn docked_row(
             ladder,
         ));
     pressable(listed.row_id(), theme)
-        .aria_toggled(chosen.into())
+        .when(!ladder.touch, |row| row.aria_toggled(chosen.into()))
         .when(chosen, |row| row.bg(theme.surface_raised))
         .on_click(cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.go(goes, cx)))
         .child(listed_face(listed, FACE, theme))

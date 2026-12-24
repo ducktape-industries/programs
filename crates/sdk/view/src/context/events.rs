@@ -2,8 +2,10 @@
 //! subscribers, and what a global's observers hear as it is set. Raised during an update and
 //! delivered once the outermost update is done, when no entity is borrowed, so a parent that hears
 //! its child may update the child back. However often an entity notified by then, its observers hear
-//! it once. An entity no handle holds any more is heard by no one, and what was kept for it goes.
+//! it once. An entity no handle holds any more is heard by no one, and what was kept for it goes. Who
+//! hears runs under the press that raised it.
 use super::App;
+use crate::host::Press;
 use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, VecDeque};
@@ -42,7 +44,7 @@ struct Hearer {
 pub(crate) struct Events {
     next: Cell<u64>,
     hearers: RefCell<Vec<Hearer>>,
-    raised: RefCell<VecDeque<Raised>>,
+    raised: RefCell<VecDeque<(Option<Press>, Raised)>>,
     standing: RefCell<BTreeSet<About>>,
     released: RefCell<Vec<u64>>,
     depth: Cell<usize>,
@@ -78,23 +80,23 @@ impl Events {
         hearers.iter().any(|hearer| hearer.about == about)
     }
 
-    pub(crate) fn raise(&self, about: About) {
+    pub(crate) fn raise(&self, about: About, press: Option<Press>) {
         if self.is_heard(about) && self.standing.borrow_mut().insert(about) {
             let told = Raised::Told(about, Box::new(()));
-            self.raised.borrow_mut().push_back(told);
+            self.raised.borrow_mut().push_back((press, told));
         }
     }
 
-    pub(crate) fn emit(&self, about: About, event: impl Any) {
+    pub(crate) fn emit(&self, about: About, event: impl Any, press: Option<Press>) {
         if self.is_heard(about) {
             let told = Raised::Told(about, Box::new(event));
-            self.raised.borrow_mut().push_back(told);
+            self.raised.borrow_mut().push_back((press, told));
         }
     }
 
-    fn defer(&self, run: impl FnOnce(&mut App) + 'static) {
+    fn defer(&self, run: impl FnOnce(&mut App) + 'static, press: Option<Press>) {
         let deferred = Raised::Deferred(Box::new(run));
-        self.raised.borrow_mut().push_back(deferred);
+        self.raised.borrow_mut().push_back((press, deferred));
     }
 
     pub(crate) fn release(&self, entity: u64) {
@@ -128,18 +130,20 @@ impl App {
         if self.inner.drawing.refuses("cx.defer") {
             return;
         }
-        self.update(|app| app.inner.events.defer(f));
+        self.update(|app| app.inner.events.defer(f, app.inner.host.press()));
     }
 
     fn deliver(&mut self) {
         loop {
             self.release_dropped_entities();
             let raised = self.inner.events.raised.borrow_mut().pop_front();
-            match raised {
-                None => return,
-                Some(Raised::Deferred(run)) => run(self),
-                Some(Raised::Told(about, event)) => self.tell(about, &*event),
-            }
+            let Some((press, raised)) = raised else {
+                return;
+            };
+            self.host().under(press, || match raised {
+                Raised::Deferred(run) => run(self),
+                Raised::Told(about, event) => self.tell(about, &*event),
+            });
         }
     }
 

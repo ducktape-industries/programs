@@ -210,7 +210,7 @@ impl Sidebar {
             .aria_expanded(unfolded)
             .on_click(turns)
             .child(design::sidebar_fold("now-fold", unfolded, ladder, theme));
-        design::pressed(pressable(head, said), ladder)
+        design::pressed_row(pressable(head, said), ladder)
     }
 
     fn newest_alone(

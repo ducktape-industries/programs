@@ -290,5 +290,5 @@ fn row(
                 .child(item.title),
         )
         .child(caption);
-    design::pressed(row, ladder)
+    design::pressed_row(row, ladder)
 }

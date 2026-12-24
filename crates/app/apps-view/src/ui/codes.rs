@@ -84,6 +84,7 @@ pub fn section(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
         .aria_expanded(is_open)
         .focusable()
         .on_click(pressed)
+        .map(|head| design::pressed_row(head, on.ladder))
         .child(heading("Code", on))
         .child(design::icon(glyph, on.ladder.icon_row).text_color(on.theme.faint));
     let rows = is_open.then_some(rows).into_iter().flatten();

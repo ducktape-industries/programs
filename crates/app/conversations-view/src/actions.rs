@@ -419,8 +419,8 @@ impl Conversation {
         {
             self.menu = None;
         }
+        cx.haptic(Haptic::Touch);
         if add {
-            cx.haptic(Haptic::Touch);
             crate::emoji::remember(&mut self.recent_emoji, &emoji);
             self.save_emoji(cx);
         }

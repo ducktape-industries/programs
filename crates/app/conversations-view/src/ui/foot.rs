@@ -68,7 +68,7 @@ fn opens(
         .flex_1()
         .min_h(ladder.hit)
         .cursor_pointer();
-    design::pressed(line, ladder)
+    design::pressed_row(line, ladder)
         .role(Role::Button)
         .aria_label(format!("Open {title}, {}", work.line.words()))
         .focusable()

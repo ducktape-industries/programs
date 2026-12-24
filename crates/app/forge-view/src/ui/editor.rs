@@ -228,7 +228,7 @@ pub(crate) fn toolbar(
                 theme,
                 outline,
             )
-            .toggled(forge.layout.outline)
+            .opened(forge.layout.outline)
             .when(forge.layout.outline, |toggle| {
                 toggle.bg(theme.surface_raised).text_color(theme.foreground)
             }),

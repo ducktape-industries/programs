@@ -402,7 +402,7 @@ impl Drawing<'_> {
         let fold = self.on_fold.clone();
         let held = key.to_owned();
         let said = format!("{} {}", field.name.as_deref().unwrap_or_default(), field.ty);
-        let row = design::pressed(row, ladder)
+        let row = design::pressed_row(row, ladder)
             .role(Role::Button)
             .aria_label(said.trim().to_owned())
             .aria_expanded(is_open)

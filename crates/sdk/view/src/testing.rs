@@ -489,6 +489,7 @@ pub fn assert_fits(
 
 mod context;
 mod fake_host;
+mod felt;
 mod focus;
 mod motion;
 mod notifier;
@@ -510,6 +511,7 @@ pub fn applied(output: Vec<u8>) -> crate::methods::Submitted {
 }
 pub use fake_host::WeakHost;
 pub use fake_host::{FakeHost, Standings, StreamSender};
+pub(crate) use felt::assert_rows_tick;
 pub(crate) use motion::assert_frame_repeats_paint;
 pub use motion::assert_repeats_paint;
 pub use notifier::TestNotifier;

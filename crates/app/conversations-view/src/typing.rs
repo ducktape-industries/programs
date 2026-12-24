@@ -133,11 +133,14 @@ impl Conversation {
     }
 
     fn prepare_typing(&mut self, channel: &str, cx: &mut Context<Self>) {
-        let asked = cx.host().ask::<Submit<::conversations_contract::Contract>>(
-            conversations_contract::Op::PrepareLive {
-                resource: crate::place::resource(channel),
-            },
-        );
+        let asked = cx
+            .host()
+            .unfelt()
+            .ask::<Submit<::conversations_contract::Contract>>(
+                conversations_contract::Op::PrepareLive {
+                    resource: crate::place::resource(channel),
+                },
+            );
         cx.land(asked, |_, result, cx| {
             if let Some(said) = design::failure(&result) {
                 cx.host().log(format!("typing permissions: {said}"));

@@ -327,7 +327,7 @@ fn mention_row(
                 .child(words::account(account))
         }));
     match pick {
-        Some(pick) => design::pressed(row, ladder).on_click(pick),
+        Some(pick) => design::pressed_row(row, ladder).on_click(pick),
         None => row.aria_disabled(true),
     }
 }

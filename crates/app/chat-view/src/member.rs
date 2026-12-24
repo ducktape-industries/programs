@@ -72,6 +72,7 @@ impl conversations_sealed::Client for Rooms {
     }
 
     async fn submit(host: &Host, op: Op) -> Sent {
+        let host = host.unfelt();
         let answer = host
             .ask::<Submit<::conversations_contract::Contract>>(op)
             .await;
@@ -92,6 +93,7 @@ impl conversations_sealed::Client for Rooms {
         op: Op,
         shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
     ) -> Result<Option<T>, Error> {
+        let host = host.unfelt();
         host.landed::<::conversations_contract::Contract, T>(op, shown)
             .await
     }
