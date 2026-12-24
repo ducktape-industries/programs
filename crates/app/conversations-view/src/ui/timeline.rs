@@ -440,7 +440,9 @@ fn rows(
             let body = cx.memo(row, deps, move |chat, _, cx| {
                 body_of(chat, message, pane, (active, worn), cx, &theme, &ladder)
             });
-            let body = body.by_deps_of(chat.files_held()).into_any_element();
+            let body = (body.by_deps_of(chat.files_held()))
+                .by_deps_of(chat.clock_held())
+                .into_any_element();
             let row = message::row(chat, &shown, pane, set, body, cx);
             let seq = shown.seq;
             let unfolded_below = pane == Pane::Timeline;

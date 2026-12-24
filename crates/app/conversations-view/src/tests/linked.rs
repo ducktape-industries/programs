@@ -525,6 +525,48 @@ fn a_card_says_in_place_of_its_link_how_what_it_links_stands() {
 }
 
 #[test]
+fn a_block_that_moves_only_how_long_ago_draws_the_lines_that_say_it_and_no_composer() {
+    let works = Works::default();
+    works
+        .standings
+        .replace(vec![(7, standing(Stage::UnderWay, 5))]);
+    works.there.replace(vec![(7, bound(Asking::Running, None))]);
+    let (mut cx, view, _talk) = a_thread_linking(&[7], &works);
+    let ago = |cx: &TestAppContext, says: &str| {
+        let texts = cx.texts();
+        texts.iter().filter(|text| *text == says).count()
+    };
+    assert_eq!(ago(&cx, "1m"), 2, "{:?}", cx.texts());
+    let rooms = view.read(|chat| chat.rooms_shown.clone());
+    cx.memo_checks(false);
+    cx.host()
+        .stream::<view::methods::ChainHeads>()
+        .send(view::methods::Head {
+            time: NOW + MINUTE,
+            ..Default::default()
+        });
+    cx.run_until_parked();
+    assert_eq!((ago(&cx, "1m"), ago(&cx, "2m")), (0, 2), "{:?}", cx.texts());
+    let composer = format!("draft-{}/box", Address::of(a_page()).place_key());
+    assert!(parts::draws(&mut cx, "chat-timeline"));
+    assert!(
+        !parts::draws(&mut cx, &composer),
+        "{:?}",
+        cx.memos_lowered_for()
+    );
+
+    cx.update(&view, |_, _, cx| cx.notify());
+    cx.run_until_parked();
+    assert!(
+        parts::draws(&mut cx, &composer),
+        "{:?}",
+        cx.memos_lowered_for()
+    );
+    let shown = view.read(|chat| chat.rooms_shown.clone());
+    assert!(Rc::ptr_eq(&rooms, &shown), "nothing a link reads as moved");
+}
+
+#[test]
 fn on_a_phone_the_foot_stands_over_the_reply_field_of_an_open_thread() {
     let works = Works::default();
     works

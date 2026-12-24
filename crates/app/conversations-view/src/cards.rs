@@ -28,7 +28,7 @@ impl Conversation {
         if !self.room_unsealed() {
             return Vec::new();
         }
-        let told = self.messages(crate::Pane::Timeline);
+        let told = self.fold(crate::Pane::Timeline);
         let made = told
             .iter()
             .flat_map(|message| crate::ui::story::made(self, message))

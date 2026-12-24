@@ -257,7 +257,9 @@ fn kept_content(
         };
         content.id(id)
     });
-    drawn.by_deps_of(chat.files_held()).into_any_element()
+    (drawn.by_deps_of(chat.files_held()))
+        .by_deps_of(chat.clock_held())
+        .into_any_element()
 }
 
 pub(super) fn lock(

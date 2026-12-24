@@ -90,6 +90,7 @@ impl Conversation {
     }
 
     pub(crate) fn lay(&mut self, pane: Pane, cx: &mut Context<Self>) {
+        self.fold(pane);
         let listing = self.lists(pane, cx).then(|| listing(self, pane, cx));
         self.drawn(pane).borrow_mut().listing = listing;
     }

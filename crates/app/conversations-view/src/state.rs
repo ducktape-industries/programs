@@ -151,6 +151,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) stored: conversations_contract::view::Stored,
     #[serde(skip)]
+    pub(crate) rooms_shown: Rc<crate::links::Rooms>,
+    #[serde(skip)]
     pub(crate) stored_followed: Option<view::Task<()>>,
     #[serde(skip)]
     pub(crate) adding: Option<crate::custom::Adding>,
@@ -322,7 +324,7 @@ pub struct Folded {
     pub(crate) held_above: bool,
     pub(crate) rows: Vec<MsgRow>,
     pub(crate) names: Names,
-    pub(crate) rooms: crate::links::Rooms,
+    pub(crate) rooms: Rc<crate::links::Rooms>,
     pub(crate) stored: conversations_contract::view::Stored,
     pub(crate) facts: Option<crate::origins::Facts>,
     pub(crate) origin_titles: crate::origins::PlaceTitles,

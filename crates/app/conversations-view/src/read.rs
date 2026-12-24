@@ -158,7 +158,7 @@ impl Conversation {
         if !offered {
             return;
         }
-        self.messages(Pane::Timeline);
+        self.fold(Pane::Timeline);
         let drawn = self.timeline_drawn.borrow();
         let Some(folded) = &drawn.folded else {
             return;

@@ -243,13 +243,19 @@ impl Conversation {
         InThread::of(seq, shown.row(seq).and_then(|row| row.thread))
     }
 
-    /// Rows to messages, named by the directory the reader has.
     pub(crate) fn messages(&self, pane: Pane) -> Rc<[ChatMessage]> {
+        let drawn = self.drawn(pane);
+        let drawn = drawn.borrow();
+        let folded = drawn.folded.as_ref();
+        folded.map_or_else(|| Rc::from([]), |folded| folded.messages.clone())
+    }
+
+    pub(crate) fn fold(&self, pane: Pane) -> Rc<[ChatMessage]> {
         let names = self.names();
         let boundary = (pane == Pane::Timeline).then_some(self.reads.boundary);
         let restarts: &[u64] = self.room.as_ref().map_or(&[], |room| &room.restarts);
         let zone = zone();
-        let rooms = self.rooms();
+        let rooms = &self.rooms_shown;
         let stored = &self.stored;
         let stamps = self.row_stamps(pane);
         let facts = self.origins.facts.ready();
@@ -267,7 +273,7 @@ impl Conversation {
                 && folded.zone == zone
                 && folded.locks == locks
                 && folded.names == *names
-                && folded.rooms == rooms
+                && Rc::ptr_eq(&folded.rooms, rooms)
                 && folded.stored == *stored
                 && folded.facts.as_ref() == facts
                 && folded.origin_titles == origin_titles
@@ -289,7 +295,7 @@ impl Conversation {
         // a row as it was folded last, under the same names and rooms, keeps its message: a
         // change folds only the rows it moved, however many the room holds
         let before = drawn.folded.as_ref().filter(|folded| {
-            folded.names == *names && folded.rooms == rooms && folded.stored == *stored
+            folded.names == *names && Rc::ptr_eq(&folded.rooms, rooms) && folded.stored == *stored
         });
         let before: BTreeMap<&str, (&MsgRow, &ChatMessage)> = before
             .into_iter()
@@ -308,7 +314,7 @@ impl Conversation {
                 }
                 match before.get(row.message_id.as_str()) {
                     Some((was, message)) if *was == row => (*message).clone(),
-                    _ => chat_message(row.clone(), names, &rooms, stored),
+                    _ => chat_message(row.clone(), names, rooms, stored),
                 }
             })
             .collect();
@@ -347,7 +353,7 @@ impl Conversation {
             held_above,
             rows,
             names: names.clone(),
-            rooms,
+            rooms: rooms.clone(),
             stored: stored.clone(),
             facts: facts.cloned(),
             origin_titles,
@@ -531,12 +537,15 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn rooms(&self) -> links::Rooms {
-        links::Rooms::new(&self.session.chain_id)
+    pub(crate) fn settle_rooms(&mut self) {
+        let rooms = links::Rooms::new(&self.session.chain_id)
             .with_names(self.named.links())
             .with_quotes(self.quote_spans())
             .with_previews(self.preview_labels())
-            .with_stored(self.stored.clone())
+            .with_stored(self.stored.clone());
+        if *self.rooms_shown != rooms {
+            self.rooms_shown = Rc::new(rooms);
+        }
     }
 
     pub(crate) fn open_link(&mut self, link: String, cx: &mut Context<Self>) {
@@ -560,7 +569,7 @@ impl Conversation {
     ) -> Vec<(String, String)> {
         let chain = &self.session.chain_id;
         let mut found: Vec<(String, String)> = Vec::new();
-        let blocks = self.rooms().blocks(message.blocks.clone());
+        let blocks = self.rooms_shown.blocks(message.blocks.clone());
         for block in conversations_contract::every_block(&blocks) {
             let spans = match block {
                 conversations_contract::Block::Paragraph(spans)

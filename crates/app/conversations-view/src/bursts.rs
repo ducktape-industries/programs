@@ -176,7 +176,7 @@ impl Conversation {
     }
 
     pub(crate) fn reveal_burst(&self, pane: Pane, seq: u64) {
-        let messages = self.messages(pane);
+        let messages = self.fold(pane);
         let group = ranges(self, pane, &messages).into_iter().find(|range| {
             messages[range.clone()]
                 .iter()

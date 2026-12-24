@@ -111,7 +111,7 @@ impl Conversation {
                 }
             }
         }
-        let messages = self.messages(crate::Pane::Timeline);
+        let messages = self.fold(crate::Pane::Timeline);
         let made = messages
             .iter()
             .flat_map(|message| crate::ui::story::made(self, message));
@@ -148,6 +148,7 @@ impl Conversation {
         );
         self.settle_link_reads(shown_links, cx);
         self.settle_linked(embedded, cx);
+        self.settle_rooms();
     }
 
     pub(crate) fn link_shown(&self, link: &str) -> Option<&LinkShown> {
