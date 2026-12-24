@@ -139,12 +139,14 @@ fn is_a_line(style: &StyleRefinement) -> bool {
         && !style.flex_direction.is_some_and(|way| down.contains(&way))
 }
 
-/// What one reads rather than picks from: a page's paper, and a message or a transcript's entry, which
-/// answers a press as a group or is numbered among its set.
+/// What one reads rather than picks from: a page's paper, a figure such as a chart, whose press points
+/// at what it draws, and a message or a transcript's entry, which answers a press as a group or is
+/// numbered among its set.
 fn is_read(node: &Node) -> bool {
     node.interactivity().is_some_and(|read| {
         let is_a_group = read.role == Some(Role::Group) && read.on_click.is_some();
-        read.role == Some(Role::Document) || is_a_group || read.aria.position_in_set.is_some()
+        let is_shown = matches!(read.role, Some(Role::Document | Role::Figure));
+        is_shown || is_a_group || read.aria.position_in_set.is_some()
     })
 }
 
