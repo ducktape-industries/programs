@@ -524,6 +524,7 @@ fn on_a_desktop_what_stands_between_the_list_and_the_field_stands_in_their_colum
                 window,
                 cx,
             );
+            cx.notify();
         });
         cx.run_until_parked();
         assert_eq!(stands(&cx, "chat-message-editing"), full_width);
