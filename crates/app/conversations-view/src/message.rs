@@ -63,6 +63,10 @@ pub struct ChatMessage {
     pub joined: bool,
     pub failed: bool,
     pub unlisted: Option<Unlisted>,
+    /// The network holds it sealed, or it is on its way there sealed.
+    pub sealed: bool,
+    /// The reader's own newest sealed message, with nothing after it.
+    pub just_sealed: bool,
 }
 
 /// An answer's message its room does not list yet: still written, the words of its last line that
@@ -236,6 +240,8 @@ pub fn chat_message(
         joined: is_joined,
         failed: false,
         unlisted: None,
+        sealed: false,
+        just_sealed: false,
     }
 }
 

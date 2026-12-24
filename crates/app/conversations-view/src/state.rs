@@ -104,6 +104,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) opened: crate::sealed::Opened,
     #[serde(skip)]
+    pub(crate) proof: crate::proof::Proof,
+    #[serde(skip)]
     pub(crate) seals: crate::seals::Seals,
     #[serde(skip)]
     pub(crate) tag: Option<String>,
@@ -322,8 +324,18 @@ pub(crate) struct RowStamps {
     pub(crate) thread: Option<(u64, Option<u64>, Option<u64>)>,
     pub(crate) in_channel: Option<u64>,
     pub(crate) opened: Option<u64>,
+    pub(crate) hears: bool,
     pub(crate) filter: Option<u64>,
     pub(crate) forming: Option<u64>,
+}
+
+impl RowStamps {
+    pub(crate) fn has_read(&self) -> bool {
+        match self.thread {
+            Some((_, replies, _)) => replies.is_some(),
+            None => self.messages.is_some(),
+        }
+    }
 }
 
 pub struct Folded {
@@ -340,6 +352,7 @@ pub struct Folded {
     pub(crate) boundary: Option<u64>,
     pub(crate) restarts: Vec<u64>,
     pub(crate) zone: u64,
+    pub(crate) locks: crate::sealed::Locks,
     pub(crate) messages: Rc<[ChatMessage]>,
 }
 
@@ -568,6 +581,8 @@ pub enum Mode {
     Delete,
     /// an author's card, opened from their face or name
     Profile,
+    /// what the network holds of a sealed message
+    Proof,
     // who chose one reaction (`Chat::reactors_of`), from a phone chip's
     // long press
     Reactors,
@@ -717,6 +732,8 @@ pub enum Control {
         agent: u64,
         conversation: u64,
     },
+    /// the lock by a sealed message: what the network holds of it
+    Proof,
     /// what the embedder draws in one slot of the row: the press is told back to it
     Accessory(conversations_contract::frame::Slot),
 }

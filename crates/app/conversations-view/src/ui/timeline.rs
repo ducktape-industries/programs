@@ -40,7 +40,8 @@ pub fn list(
         .min_h(px(0.))
         .flex()
         .flex_col();
-    let has_rows = !messages.is_empty() || chat.steps_only(pane, &messages);
+    let has_rows =
+        !chat.opens_first(pane) && (!messages.is_empty() || chat.steps_only(pane, &messages));
     if let Some(nothing) = (!has_rows)
         .then(|| nothing_yet(chat, pane, theme, ladder))
         .flatten()
@@ -109,7 +110,8 @@ fn nothing_yet(
         Pane::Timeline => Some(&room.messages),
         Pane::Thread(root) => room.threads.get(&root).map(|thread| &thread.replies),
     };
-    if rows.is_some_and(|rows| matches!(rows, Loadable::Loading(_))) {
+    let is_loading = rows.is_some_and(|rows| matches!(rows, Loadable::Loading(_)));
+    if is_loading || chat.opens_first(pane) {
         return Some(super::placeholders::messages(pane, theme).into_any_element());
     }
     if let Some(refusal) = rows.and_then(Loadable::failed) {

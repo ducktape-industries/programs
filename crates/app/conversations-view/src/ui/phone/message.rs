@@ -10,6 +10,7 @@ use super::rich;
 use crate::message::{ChatMessage, SystemLine};
 use crate::state::Spot;
 use crate::ui::message::{RowDeps, Seen, Shared};
+use crate::ui::proof;
 use crate::ui::reply_mark::Replies;
 use crate::words;
 use crate::{Conversation, Mode, Pane};
@@ -74,7 +75,11 @@ pub(super) fn row(
         }
     };
     let drawn = crate::ui::message::in_gutter(chat, message, theme, ladder);
-    let gutter = drawn.or(gutter);
+    let locked = (!message.show_author)
+        .then(|| lock(chat, message, pane, cx, theme, ladder))
+        .flatten()
+        .map(|lock| crate::ui::message::beside_the_first_line(lock, ladder));
+    let gutter = drawn.or(locked).or(gutter);
     let gutter = gutter.map(|gutter| div().flex().justify_center().child(gutter));
     let row = div()
         .id(format!("chat-message-{}-row", message.id))
@@ -238,6 +243,29 @@ fn kept_content(
     drawn.into_any_element()
 }
 
+fn lock(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let lock = proof::lock(chat, message)?;
+    let mark = proof::mark(&lock, message, theme, ladder);
+    if !lock.opens {
+        return Some(mark.into_any_element());
+    }
+    let (seq, rev) = (message.seq, message.rev);
+    let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+        chat.show_menu(pane, seq, rev, crate::Mode::Proof, chat.layout.pressed());
+        cx.notify();
+    });
+    let mark = design::pressed(design::dense(mark), ladder);
+    let mark = mark.role(Role::Button).focusable();
+    Some(mark.on_click(open).consumes_click().into_any_element())
+}
+
 fn content(
     chat: &Conversation,
     message: &ChatMessage,
@@ -270,7 +298,8 @@ fn content(
                 cx,
                 (theme, ladder),
             );
-            (sent.into_iter().chain(accessory))
+            let lock = lock(chat, message, pane, cx, theme, ladder);
+            (sent.into_iter().chain(lock).chain(accessory))
                 .chain(saved)
                 .chain(status)
                 .collect()

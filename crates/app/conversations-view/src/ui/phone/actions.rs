@@ -336,6 +336,19 @@ fn rows(
             open(chat, pane, seq, rev, mode, window)
         }))
     };
+    if chat.is_sealed(pane, seq) {
+        let proof = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+            chat.show_menu(pane, seq, rev, Mode::Proof, chat.layout.pressed());
+            cx.notify();
+        });
+        rows.push(row(
+            "chat-actions-encryption",
+            "lock",
+            words::ENCRYPTION,
+            false,
+            Box::new(proof),
+        ));
+    }
     let who = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
         chat.who_can_edit(pane, seq, cx);

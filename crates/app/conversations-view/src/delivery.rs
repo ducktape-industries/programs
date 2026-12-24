@@ -565,6 +565,10 @@ impl Conversation {
         if room.indexed.is_empty() {
             return false;
         }
+        let sealed: std::collections::BTreeMap<String, u64> = (room.held_rows())
+            .filter(|row| room.indexed.contains(&row.message_id) && crate::sealed::sealed_row(row))
+            .map(|row| (row.message_id.clone(), row.seq))
+            .collect();
         let mut landed = Vec::new();
         for draft in self.drafts.values_mut() {
             draft.waiting.retain(|post| {
@@ -573,6 +577,11 @@ impl Conversation {
                     .as_ref()
                     .is_some_and(|id| room.indexed.contains(id));
                 let gone = seen && post.here && post.target.channel() == room.id;
+                let sealed_at =
+                    (post.message_id.as_ref().filter(|_| gone)).and_then(|id| sealed.get(id));
+                if let Some((seq, own)) = sealed_at.zip(post.projection()) {
+                    self.opened.hold(&room.id, *seq, own.blocks);
+                }
                 if gone {
                     landed.push(post.message_id.clone());
                 }

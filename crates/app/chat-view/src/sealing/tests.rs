@@ -62,21 +62,10 @@ fn a_body_sealed_before_mls_opens_only_with_its_epoch_key_for_its_room_message_a
     let opened = |author, epoch, channel: &str| {
         open_row(&keys, channel, &sealed(author, epoch, nonce, ct.clone()))
     };
-    assert!(
-        matches!(opened(Principal::Account(1), 2, "dm-1-2"), Opened::Blocks(got) if got == blocks)
-    );
-    assert!(matches!(
-        opened(Principal::Account(2), 2, "dm-1-2"),
-        Opened::Unopenable
-    ));
-    assert!(matches!(
-        opened(Principal::Account(1), 2, "dm-1-3"),
-        Opened::Unopenable
-    ));
-    assert!(matches!(
-        opened(Principal::Account(1), 3, "dm-1-2"),
-        Opened::NoKey
-    ));
+    assert_eq!(opened(Principal::Account(1), 2, "dm-1-2"), Some(blocks));
+    assert_eq!(opened(Principal::Account(2), 2, "dm-1-2"), None);
+    assert_eq!(opened(Principal::Account(1), 2, "dm-1-3"), None);
+    assert_eq!(opened(Principal::Account(1), 3, "dm-1-2"), None);
 }
 
 #[test]

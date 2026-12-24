@@ -47,7 +47,8 @@ pub(super) fn list(
         Pane::Timeline => Some(&room.messages),
         Pane::Thread(root) => room.threads.get(&root).map(|thread| &thread.replies),
     };
-    if read.is_some_and(|read| matches!(read, Loadable::Loading(_))) {
+    let is_loading = read.is_some_and(|read| matches!(read, Loadable::Loading(_)));
+    if is_loading || chat.opens_first(pane) {
         return frame
             .child(crate::ui::placeholders::phone_messages(pane, theme, ladder))
             .into_any_element();

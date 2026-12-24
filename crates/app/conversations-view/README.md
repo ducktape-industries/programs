@@ -20,7 +20,10 @@ program to decide it. Every conversation, a chat room as much as a Pages block, 
 post beside it, never under it, so nothing below moves while the mark comes and goes. While the
 post is under way (sent, its files uploading, or its outcome still being checked) the view SDK's
 three dots (`design::dots`, someone's work under way that holds nothing of the reader's) sit beside its time, or in the face column of a post
-that continues its author's run, where an embedder's own delivery mark sits. Its words stay grey
+that continues its author's run, where an embedder's own delivery mark sits. In a sealed place a
+lock stands there instead (`ui/proof.rs`): open while the post is under way, dropping shut
+(`design::closing_lock`) with "Sent · Encrypted" once the network has it, until a newer message
+follows. Its words stay grey
 (`design::unconfirmed`) until the network has them. A picture stands in the composer as itself from
 the moment it is picked, read from the device (`attach.rs`), under a cover whose ring fills as it goes
 up and closes into a check once files keeps it, and a press on it opens it whole (Viewing attached
@@ -35,7 +38,8 @@ chain can say what became of it, it says Not confirmed and offers Send again and
 failed post does: the retry carries the same message id, so the program refuses a second copy, and
 the row is still replaced if the first one turns up. An outstanding call and a prediction offer no
 retry.
-Embedded and sealed posts take the embedder’s outcome and fail in place the same way. Edits keep
+Embedded and sealed posts take the embedder’s outcome and fail in place the same way. An own
+sealed post keeps its words as its row lands: they are held as the embedder's answer for it. Edits keep
 their own draft, and a refused edit offers Restore in its composer.
 
 ## A room that cannot be read
@@ -190,8 +194,14 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   on an accessory that carries an action, with the batch that answered it.
 - `SEALED_OPEN` (`SealedOpen { at, seqs }`, answered `SealedOpened { rows }`): a sealed place's
   rows, each its blocks, or none while it is not openable yet; an answer that does not read is
-  none for every seq asked. A seq answered none is asked again when `seal` moves. The view holds
-  no key. With the seal it reads conversations' `Restarts`, and draws "Started again" above the
+  none for every seq asked. A row not answered yet is in no list, and rows that follow none the
+  pane drew last (its first ones, or a jump's) are drawn once each has its answer; a row answered
+  none says it does not open on this device, in the view's own words, and is asked again when
+  `seal` moves. The answers are kept for each place while the reader stays the same. The
+  view holds no key. "Encryption details" in a sealed message's menu, and the lock by a post just
+  sent, open a card of what the network holds of it, read as the card opens (`proof.rs`): the first
+  bytes and length of its `MlsSealed` row, their SHA-256, its block, and the public keys of
+  `Group`'s leaves by account. With the seal it reads conversations' `Restarts`, and draws "Started again" above the
   first message past each place the conversation started again, so a reader sees why the older ones
   above it do not open.
 - `POST` (`PostAsk { at, message_id, blocks, in_timeline }`, answered `Posted::Taken` or

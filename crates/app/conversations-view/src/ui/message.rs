@@ -7,8 +7,8 @@ use view::{Div, FontStyle, FontWeight, HighlightStyle, Stateful, UnderlineStyle}
 
 use crate::message::{ChatMessage, SpanStyle, SystemLine};
 use crate::threads_open::StripShows;
-use crate::ui::badge;
 use crate::ui::reply_mark::Replies;
+use crate::ui::{badge, proof};
 use crate::worn::Worn;
 use crate::{Control, Conversation, Mode, Pane};
 use chat_contract::Principal;
@@ -307,8 +307,12 @@ pub fn card(
             (theme, ladder),
         ),
     };
+    let locked = (!message.show_author)
+        .then(|| lock(chat, &message, pane, &mut cells, cx, theme, ladder))
+        .flatten()
+        .map(|lock| beside_the_first_line(lock, ladder));
     let drawn = in_gutter(chat, &message, theme, ladder);
-    let gutter = drawn.or(gutter);
+    let gutter = drawn.or(locked).or(gutter);
     let face = avatar(&message, worn, gutter, pane, &mut cells, cx, theme);
     let face = match chat.holds_a_thread_below(pane, seq) {
         true => super::below::from_the_face(&id, face, theme).into_any_element(),
@@ -1249,6 +1253,8 @@ fn header(
     }
     let sent = delivery(chat, message, cx, theme, ladder);
     header = header.children(sent);
+    let lock = lock(chat, message, pane, cells, cx, theme, ladder);
+    header = header.children(lock);
     if let Some(height) = block {
         let href = crate::links::block_link(height);
         let active = cells.push(Control::Height(href.clone()));
@@ -1580,15 +1586,20 @@ pub(crate) fn in_flight(
     message: &ChatMessage,
     theme: &Theme,
 ) -> Option<Stateful<view::Div>> {
-    use crate::delivery::Stage;
-    let said = match &pending_delivery(chat, message)?.stage {
-        Stage::Registered | Stage::Failed(_) | Stage::Lost => return None,
-        Stage::Uploading | Stage::Replacing => words::ATTACHING,
-        Stage::Unknown(_) => words::CHECKING,
-        _ => words::SENDING,
-    };
+    let post = pending_delivery(chat, message).filter(|_| !message.sealed)?;
+    let said = on_its_way(&post.stage)?;
     let id = format!("delivery-{}-sending", message.id);
     Some(design::dots(id, said, theme))
+}
+
+pub(crate) fn on_its_way(stage: &crate::delivery::Stage) -> Option<&'static str> {
+    use crate::delivery::Stage;
+    match stage {
+        Stage::Registered | Stage::Failed(_) | Stage::Lost => None,
+        Stage::Uploading | Stage::Replacing => Some(words::ATTACHING),
+        Stage::Unknown(_) => Some(words::CHECKING),
+        _ => Some(words::SENDING),
+    }
 }
 
 pub(crate) fn in_gutter(
@@ -1601,8 +1612,35 @@ pub(crate) fn in_gutter(
         return None;
     }
     let mark = in_flight(chat, message, theme)?;
+    Some(beside_the_first_line(mark, ladder))
+}
+
+pub(crate) fn beside_the_first_line(mark: impl IntoElement, ladder: &Ladder) -> AnyElement {
     let line = div().flex().items_center().text_type(ladder.body);
-    Some(line.child("\u{200b}").child(mark).into_any_element())
+    line.child("\u{200b}").child(mark).into_any_element()
+}
+
+fn lock(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    cells: &mut Cells,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let lock = proof::lock(chat, message)?;
+    let mark = proof::mark(&lock, message, theme, ladder);
+    let mark = match lock.opens {
+        true => {
+            let active = cells.push(Control::Proof);
+            let open = acts(pane, message.seq, message.rev, Control::Proof, cx);
+            let mark = mark.on_click(open).consumes_click();
+            design::item(mark, view::Role::Button, active)
+        }
+        false => mark,
+    };
+    Some(cell(&proof::key(message), true, mark))
 }
 
 pub(crate) fn delivery(

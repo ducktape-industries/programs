@@ -24,7 +24,8 @@
 //! - a state: [`empty_state`], [`refused`], [`quiet`], and work under way: [`spinner`], [`dots`],
 //!   [`gleams`], [`bar`], [`top_bar`]; how it ends: [`Button::result`], [`done_icon`]
 //! - what moves: a row [`reorders`] or [`slides`], or comes in with [`appears_in_turn`] and
-//!   [`Arrivals`]; a mark that turns, [`swapped_icon`], [`struck_icon`], [`tick`]
+//!   [`Arrivals`]; a mark that turns, [`swapped_icon`], [`struck_icon`], [`tick`],
+//!   [`closing_lock`]
 //! - what changes by itself: a number, [`rolling`]; a line that gives way to the next, [`rolls`];
 //!   a row's value, [`Moves`] and [`lit`]; a share done, [`done_ring`]
 //! - what ends: a step of a job, [`step`], with [`Moves`] for what its row showed before; a line
@@ -101,10 +102,10 @@ pub use format::{
 pub use light::reads_over;
 pub use lines::{DRAWS, Ink, SPARK_STAGGER_MS, SPARKS, bent, spark, trail};
 pub use motion::{
-    ARRIVE, CARRY, CHANGE, GROW, LEAVE, POP, PULSE, SINK, STAGGER_MS, STROKE, TAP, TURN, appears,
-    appears_in_turn, arrives, arrives_from, carried, changes, comes_from, eases, fades_from, gives,
-    grows_in_turn, pops_in, pulses, reorders, rolled_line, rolls_from, sinks, sinks_from, slides,
-    slides_after, stands, turns,
+    ARRIVE, CARRY, CHANGE, DROP, GROW, KICK, LATCH, LEAVE, POP, PULSE, SINK, STAGGER_MS, STROKE,
+    TAP, TURN, appears, appears_in_turn, arrives, arrives_from, carried, changes, comes_from,
+    eases, fades_from, gives, grows_in_turn, pops_in, pulses, reorders, rolled_line, rolls_from,
+    sinks, sinks_from, slides, slides_after, stands, turns,
 };
 pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};
 pub use once::Once;
@@ -128,7 +129,7 @@ pub use rolls::{ROLL, rolls};
 pub use side_pane::SidePane;
 pub use steps::{Step, step};
 pub use stirring::{Stirs, nods_off_in_turn, snores, stirring};
-pub use swaps::{struck_icon, swapped_icon, tick};
+pub use swaps::{closing_lock, struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use wipes::{STRIKE, wipes_in, wipes_off};
 pub use words::{away, failure, sentence};

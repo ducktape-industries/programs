@@ -1,0 +1,378 @@
+//! A sealed conversation as its people see it: words and never the network's own line for a sealed
+//! message, a lock by what the reader just sent, and what the network holds of a message.
+use super::seals::left_and_reopened;
+use super::*;
+use conversations::frame::{Given, POST, Posted, SEALED_OPEN, SealedOpen, SealedOpened};
+use view::methods::{FrameAsk, Framing, FramingGiven, LinkOpen};
+
+const SAID: &str = "the offer is 40";
+const HASH_OF_THE_BYTES: &str =
+    "bfca652f 5e96a3de 2157627a 800b350e 7798ded3 67fb74a7 eb52ef0a a35d9cfb";
+
+fn sealed(seq: u64, author: u64) -> MsgRow {
+    row(seq, author, conversations::SEALED)
+}
+
+fn sealed_talk() -> Talk {
+    let talk = Talk::new();
+    talk.sealing.borrow_mut().push(at().resource);
+    *talk.rows.borrow_mut() = vec![sealed(1, 7), sealed(2, 8)];
+    talk
+}
+
+fn words_of(seq: u64) -> String {
+    format!("words {seq}")
+}
+
+fn opens(cx: &mut TestAppContext) {
+    cx.host()
+        .handle::<FrameAsk>(|asking| match asking.kind.as_str() {
+            SEALED_OPEN => {
+                let open: SealedOpen = borsh::from_slice(&asking.body).expect("an open decodes");
+                let opened = |seq: &u64| {
+                    let words = conversations::Block::paragraph(words_of(*seq));
+                    (*seq, Some(vec![words]))
+                };
+                let rows = open.seqs.iter().map(opened).collect();
+                Ok(borsh::to_vec(&SealedOpened { rows }).expect("rows encode"))
+            }
+            POST => Ok(borsh::to_vec(&Posted::Taken).expect("an answer encodes")),
+            _ => Err(view::host::Error::new("unsupported", "not asked here")),
+        });
+}
+
+fn answers_held(cx: &mut TestAppContext) {
+    opens(cx);
+    cx.host().answer_held::<FrameAsk>();
+    cx.run_until_parked();
+}
+
+fn seal_moves_to(cx: &mut TestAppContext, seal: u64) {
+    let given = Given {
+        seal,
+        ..Given::default()
+    };
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given: borsh::to_vec(&given).expect("a given encodes"),
+        hears: true,
+        ..Framing::default()
+    });
+    cx.run_until_parked();
+}
+
+fn on_a(
+    touch: bool,
+    talk: Talk,
+    embedder: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Entity<Conversation>, Talk) {
+    let (mut cx, view, talk) = open_on(talk, embedder);
+    if touch {
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 640.);
+    }
+    seal_moves_to(&mut cx, 1);
+    (cx, view, talk)
+}
+
+fn lands_sealed(cx: &mut TestAppContext, talk: &Talk, row: MsgRow) {
+    talk.rows.borrow_mut().push(row);
+    moved(cx);
+}
+
+fn never_says_sealed(cx: &TestAppContext) {
+    let texts = cx.texts();
+    assert!(!cx.has_text(conversations::SEALED), "{texts:?}");
+}
+
+#[test]
+fn a_message_arriving_sealed_is_drawn_once_its_words_are_here() {
+    for touch in [false, true] {
+        let (mut cx, _, talk) = on_a(touch, sealed_talk(), opens);
+        assert!(cx.has_text(&words_of(2)), "{:?}", cx.texts());
+        cx.host().never::<FrameAsk>();
+        lands_sealed(&mut cx, &talk, sealed(3, 8));
+        never_says_sealed(&cx);
+        assert!(cx.find("chat-message-m3-row").is_none());
+        assert!(cx.has_text(&words_of(2)), "what is open stays");
+        answers_held(&mut cx);
+        assert!(cx.has_text(&words_of(3)), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_sealed_conversation_opens_with_all_its_words_at_once() {
+    for touch in [false, true] {
+        let still_opening = |cx: &mut TestAppContext| cx.host().never::<FrameAsk>();
+        let (mut cx, _, _) = on_a(touch, sealed_talk(), still_opening);
+        never_says_sealed(&cx);
+        assert!(cx.find("chat-message-m1-row").is_none());
+        assert!(!cx.has_text(words::NO_MESSAGES), "{:?}", cx.texts());
+        answers_held(&mut cx);
+        assert!(cx.has_text(&words_of(1)), "{:?}", cx.texts());
+        assert!(cx.has_text(&words_of(2)));
+    }
+}
+
+#[test]
+fn a_conversation_come_back_to_has_its_words_before_anything_opens_them_again() {
+    let (mut cx, _, _) = on_a(false, sealed_talk(), opens);
+    cx.host().never::<FrameAsk>();
+    left_and_reopened(&mut cx);
+    assert!(cx.has_text(&words_of(1)), "{:?}", cx.texts());
+    assert!(cx.has_text(&words_of(2)));
+}
+
+#[test]
+fn a_message_this_device_cannot_open_says_so_and_stays_while_it_is_asked_again() {
+    let refused = |cx: &mut TestAppContext| {
+        cx.host()
+            .refuse::<FrameAsk>("not_found", "the embedder is gone");
+    };
+    let answered_none = |cx: &mut TestAppContext| {
+        cx.host().handle::<FrameAsk>(|asking| {
+            let open: SealedOpen = borsh::from_slice(&asking.body).expect("an open decodes");
+            let rows = open.seqs.iter().map(|seq| (*seq, None)).collect();
+            Ok(borsh::to_vec(&SealedOpened { rows }).expect("rows encode"))
+        });
+    };
+    let embedders: [fn(&mut TestAppContext); 2] = [refused, answered_none];
+    for does_not_open in embedders {
+        let (mut cx, view, _) = on_a(false, sealed_talk(), does_not_open);
+        never_says_sealed(&cx);
+        assert!(cx.has_text(words::DOES_NOT_OPEN), "{:?}", cx.texts());
+        view.read(|chat| {
+            assert!(
+                !chat.holds_words(2),
+                "that line is not what its author wrote"
+            )
+        });
+        cx.host().never::<FrameAsk>();
+        left_and_reopened(&mut cx);
+        assert!(cx.has_text(words::DOES_NOT_OPEN), "{:?}", cx.texts());
+        seal_moves_to(&mut cx, 2);
+        assert!(cx.has_text(words::DOES_NOT_OPEN), "{:?}", cx.texts());
+        answers_held(&mut cx);
+        assert!(!cx.has_text(words::DOES_NOT_OPEN), "{:?}", cx.texts());
+        assert!(cx.has_text(&words_of(2)));
+    }
+}
+
+#[test]
+fn older_sealed_messages_are_read_no_further_until_the_oldest_held_is_open() {
+    let talk = sealed_talk();
+    *talk.rows.borrow_mut() = vec![sealed(5, 7), sealed(6, 8)];
+    let (mut cx, view, _) = on_a(false, talk, opens);
+    cx.host().never::<FrameAsk>();
+    cx.update(&view, |chat, _, cx| {
+        let room = chat.room.as_mut().expect("a room is open");
+        room.has_older = true;
+        if let Loadable::Ready(rows) = &mut room.messages {
+            rows.insert(0, sealed(4, 8));
+        }
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let first_row = view.read(|chat| crate::listing::first_row(chat, Pane::Timeline));
+    assert!(
+        cx.find(&first_row).is_none(),
+        "it would page on without end"
+    );
+    never_says_sealed(&cx);
+    answers_held(&mut cx);
+    assert!(cx.find(&first_row).is_some());
+}
+
+fn own_sent(cx: &mut TestAppContext, view: &Entity<Conversation>) -> String {
+    let field = |name: &str| format!("draft-{}/{name}", place());
+    cx.simulate_input(&field("editor"), SAID);
+    cx.simulate_click(&field("send"));
+    cx.run_until_parked();
+    let messages = view.read(|chat| chat.messages(Pane::Timeline));
+    messages.last().expect("the post is drawn").id.clone()
+}
+
+#[test]
+fn a_post_wears_an_open_lock_on_its_way_and_a_closed_one_once_held_until_another_follows() {
+    let (mut cx, view, talk) = on_a(false, sealed_talk(), opens);
+    cx.host().never::<FrameAsk>();
+    let id = own_sent(&mut cx, &view);
+    let lock = format!("chat-message-{id}-lock");
+    assert!(cx.has_text(SAID), "{:?}", cx.texts());
+    assert!(cx.find(&lock).is_some());
+    assert!(cx.find(&format!("delivery-{id}-sending")).is_none());
+    assert!(!cx.has_text(words::SENT_ENCRYPTED));
+    answers_held(&mut cx);
+    assert!(cx.has_text(words::SENT_ENCRYPTED), "{:?}", cx.texts());
+    cx.host().never::<FrameAsk>();
+    let landed = MsgRow {
+        message_id: id.clone(),
+        ..sealed(3, 7)
+    };
+    lands_sealed(&mut cx, &talk, landed);
+    never_says_sealed(&cx);
+    assert!(cx.has_text(SAID), "the reader's own words stay");
+    assert!(cx.has_text(words::SENT_ENCRYPTED), "{:?}", cx.texts());
+    answers_held(&mut cx);
+    assert!(cx.has_text(SAID), "{:?}", cx.texts());
+    lands_sealed(&mut cx, &talk, sealed(4, 8));
+    assert!(cx.has_text(&words_of(4)), "{:?}", cx.texts());
+    assert!(!cx.has_text(words::SENT_ENCRYPTED));
+    assert!(cx.find(&lock).is_none());
+}
+
+#[test]
+fn a_post_to_an_open_conversation_wears_no_lock() {
+    let (mut cx, view, _) = opened();
+    let id = own_sent(&mut cx, &view);
+    assert!(cx.has_text(SAID), "{:?}", cx.texts());
+    assert!(cx.find(&format!("chat-message-{id}-lock")).is_none());
+    assert!(!cx.has_text(words::SENT_ENCRYPTED));
+}
+
+fn holds_bytes(talk: &Talk) -> impl FnOnce(&mut TestAppContext) + use<> {
+    let answering = talk.clone();
+    move |cx: &mut TestAppContext| {
+        opens(cx);
+        cx.host()
+            .handle::<Ask<conversations::Conversations>>(move |query| {
+                Ok(match query {
+                    conversations::Query::MlsSealed { after, .. } => {
+                        conversations::Reply::MlsSealed(vec![conversations::MlsRow {
+                            seq: after + 1,
+                            message_id: format!("m{}", after + 1),
+                            author: Principal::Account(8),
+                            epoch: 1,
+                            message: vec![0xab; 100],
+                        }])
+                    }
+                    conversations::Query::Group { .. } => {
+                        let leaf = |account: u64| conversations::Leaf {
+                            device: vec![account as u8],
+                            account,
+                            mls_signature_key: [account as u8; 32],
+                            added: 0,
+                            rejoining: false,
+                        };
+                        conversations::Reply::Group(Some(conversations::Group {
+                            group_id: Vec::new(),
+                            epoch: 1,
+                            leaves: vec![Some(leaf(7)), None, Some(leaf(8))],
+                            behind: false,
+                            seated: Vec::new(),
+                        }))
+                    }
+                    query => answering.answer(query),
+                })
+            });
+    }
+}
+
+fn shows_what_the_network_holds(cx: &mut TestAppContext, whose: &str, said: &str) {
+    let texts = cx.texts();
+    for shown in [
+        whose,
+        said,
+        words::NETWORK_HOLDS,
+        "100 bytes",
+        "eddy",
+        "ada",
+    ] {
+        assert!(cx.has_text(shown), "{shown}: {texts:?}");
+    }
+    let bytes = format!("{} …", ["ab"; 64].join(" "));
+    assert!(cx.has_text(&bytes), "{texts:?}");
+    assert!(cx.has_text("0808 0808 0808 … 0808"), "{texts:?}");
+    assert!(cx.has_text(HASH_OF_THE_BYTES), "{texts:?}");
+    cx.simulate_click(crate::ui::proof::BLOCK);
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<LinkOpen>(),
+        [crate::links::block_link(1)]
+    );
+    assert!(!cx.has_text(words::NETWORK_HOLDS));
+}
+
+#[test]
+fn any_sealed_messages_menu_shows_what_the_network_holds_of_it() {
+    for touch in [false, true] {
+        let talk = sealed_talk();
+        let holds = holds_bytes(&talk);
+        let (mut cx, _, _) = on_a(touch, talk, holds);
+        match touch {
+            true => {
+                cx.simulate_aux_click("chat-message-m2-row");
+                cx.run_until_parked();
+                cx.simulate_click("chat-actions-encryption");
+            }
+            false => {
+                cx.simulate_focus("chat-message-list");
+                cx.simulate_key_down("chat-message-list", "shift-f10");
+                cx.run_until_parked();
+                cx.simulate_click("chat-menu-encryption");
+            }
+        }
+        cx.run_until_parked();
+        shows_what_the_network_holds(&mut cx, &words::wrote("ada"), &words_of(2));
+    }
+}
+
+#[test]
+fn the_lock_by_the_readers_newest_message_opens_what_the_network_holds_of_it() {
+    for touch in [false, true] {
+        let talk = sealed_talk();
+        talk.rows.borrow_mut().push(sealed(3, 7));
+        let holds = holds_bytes(&talk);
+        let (mut cx, _, _) = on_a(touch, talk, holds);
+        cx.simulate_click("chat-message-m3-lock");
+        cx.run_until_parked();
+        shows_what_the_network_holds(&mut cx, words::YOU_WROTE, &words_of(3));
+    }
+}
+
+#[test]
+fn a_message_the_network_holds_open_offers_no_encryption_details() {
+    let (mut cx, _, _) = opened();
+    cx.simulate_focus("chat-message-list");
+    cx.simulate_key_down("chat-message-list", "shift-f10");
+    cx.run_until_parked();
+    assert!(cx.find("chat-menu-copy-text").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("chat-menu-encryption").is_none());
+}
+
+#[test]
+fn a_jump_to_the_newest_from_far_back_never_says_the_conversation_is_just_beginning() {
+    for touch in [false, true] {
+        let talk = sealed_talk();
+        *talk.rows.borrow_mut() = (1..=400).map(|seq| sealed(seq, 8)).collect();
+        let (mut cx, view, _) = on_a(touch, talk, opens);
+        let intro = "This is the very beginning";
+        cx.update(&view, |chat, _, cx| {
+            chat.intro = Some(intro.into());
+            chat.open_at(place(), 5, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.has_text(&words_of(5)), "{:?}", cx.texts());
+        cx.host().never::<FrameAsk>();
+        cx.simulate_click("chat-jump-latest-button");
+        cx.run_until_parked();
+        view.read(|chat| assert!(chat.opens_first(crate::Pane::Timeline)));
+        assert!(!cx.has_text(intro), "{:?}", cx.texts());
+        never_says_sealed(&cx);
+        answers_held(&mut cx);
+        assert!(cx.has_text(&words_of(400)), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_first_message_arriving_leaves_the_empty_conversation_as_it_is_until_its_words_are_here() {
+    let talk = sealed_talk();
+    talk.rows.borrow_mut().clear();
+    let (mut cx, view, talk) = on_a(false, talk, opens);
+    assert!(cx.has_text(words::NO_MESSAGES), "{:?}", cx.texts());
+    cx.host().never::<FrameAsk>();
+    lands_sealed(&mut cx, &talk, sealed(1, 8));
+    view.read(|chat| assert!(!chat.opens_first(crate::Pane::Timeline)));
+    never_says_sealed(&cx);
+    answers_held(&mut cx);
+    assert!(cx.has_text(&words_of(1)), "{:?}", cx.texts());
+}

@@ -130,8 +130,10 @@ frame sends:
   only for the batch that screen shows; chat then moves `accessories`
   (`Chat::deliveries_moved`) and the frame asks again. Each room chat opens is handed a revision
   it never handed before.
-- `SEALED_OPEN`: the sealed rows chat opens with the room's seal, held until the seal is read; a
-  seq it cannot open yet, or any seq of an open refused or of a seal that cannot be read, is
+- `SEALED_OPEN`: the sealed rows chat opens. A page whose posts this device all opened before is
+  answered from what it kept, with the room's seal unread; any other is held until the seal is
+  read, and a seq past where the device has read has it read the room on in that same ask. A
+  seq it does not open, or any seq of an open refused or of a seal that cannot be read, is
   answered none. `seal` moves each time a room's seal is read again (`Chat::seal_landed`), so the
   frame asks for those seqs again; a refused open moves nothing, and waits for the seal's next read.
 - `POST`: chat opens a DM first and sends through its seal or the person's (`posting.rs`); a post
@@ -169,9 +171,9 @@ A direct room between two people, or a members-only channel of people, can be se
   yet joins by the Welcome of the commit that added it, then reads on past where it stopped,
   applying each `Commits` entry before the posts of the next epoch. What it opens is kept, sealed
   like the state, at `mls/post/<room>/<seq>`, since MLS uses each message key once; what it sent
-  is kept at `mls/sent/<room>/<message id>`. A row this device cannot open (posted before it
-  joined) is answered with a line saying so; a row whose epoch it has not read yet is answered as
-  not openable yet. Rows of a room sealed before MLS open from `Sealed` with this device's `Wraps`.
+  is kept at `mls/sent/<room>/<message id>`. A row this device does not open is answered none,
+  whether it was posted before the device joined and no archive opens it yet, or its epoch is not
+  read yet; the view says so in its own words and asks for it again as the seal is read again. Rows of a room sealed before MLS open from `Sealed` with this device's `Wraps`.
 - **Starting again.** While this device has not joined a sealed room, the room's header says a
   message joins it (`ui::room::seal_line`, on a desktop and a phone). A send there reads the group
   again and, still outside it, starts the room again (`RestartGroup`, then the commit that adds every

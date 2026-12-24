@@ -23,8 +23,8 @@ mod tests;
 
 pub use archive::{History, row_label, send_archives};
 pub use room::{
-    Opened, Post, Readers, Standing, Words, commit, group, named, open_posts, post, read, read_on,
-    restart, seal as seal_room,
+    Opened, Post, Readers, Standing, Words, commit, group, kept_posts, named, open_posts, post,
+    read, read_on, restart, seal as seal_room,
 };
 
 pub const ARCHIVE_LABEL: &str = "conversations archive";

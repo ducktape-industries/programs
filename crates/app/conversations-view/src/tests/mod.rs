@@ -39,6 +39,7 @@ mod pills;
 mod post_debug;
 mod reports;
 mod role_vote;
+mod sealed;
 mod seals;
 mod send;
 mod shared_replies;

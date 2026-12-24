@@ -54,22 +54,6 @@ fn unopened(seqs: &[u64]) -> SealedOpened {
     }
 }
 
-fn opened(shown: Vec<crate::sealing::Shown>) -> SealedOpened {
-    let rows = shown.into_iter().map(|row| match row {
-        crate::sealing::Shown::Blocks(seq, blocks) => (seq, Some(blocks)),
-        crate::sealing::Shown::Unopenable(seq) => (
-            seq,
-            Some(vec![conversations_contract::Block::paragraph(
-                words::SEALED_UNOPENED,
-            )]),
-        ),
-        crate::sealing::Shown::Later(seq) => (seq, None),
-    });
-    SealedOpened {
-        rows: rows.collect(),
-    }
-}
-
 impl Chat {
     pub(crate) fn frames_stand(&mut self) {
         let Some(room) = &self.room else { return };
@@ -422,23 +406,17 @@ impl Chat {
 
     fn open_asked(&mut self, ask: u64, id: String, seqs: Vec<u64>, cx: &mut Context<Self>) {
         let Some(seal) = self.seals.rooms.get(&id).cloned() else {
-            self.frames
-                .opens
-                .entry(id.clone())
-                .or_default()
-                .push((ask, seqs));
-            self.read_seal(id, cx);
-            return;
+            return self.open_kept(ask, id, seqs, cx);
         };
         let host = cx.host();
         let asked = seqs.clone();
         let read = async move { crate::sealing::shown(&host, &seal, &seqs).await };
         cx.land(read, move |chat, read, cx| match read {
-            Ok((shown, behind)) => {
+            Ok((rows, behind)) => {
                 if behind {
                     chat.read_seal(id, cx);
                 }
-                answer(cx.host(), ask, frame::encode(&opened(shown)), cx);
+                answer(cx.host(), ask, frame::encode(&SealedOpened { rows }), cx);
             }
             Err(refusal) => {
                 cx.log_refused("sealed messages", &refusal);
@@ -446,6 +424,44 @@ impl Chat {
             }
         })
         .detach();
+    }
+
+    // A page this device opened before needs its keys alone, so it does not wait for the seal's read.
+    fn open_kept(&mut self, ask: u64, id: String, seqs: Vec<u64>, cx: &mut Context<Self>) {
+        let Some(me) = self.my_account() else {
+            return self.open_once_sealed(ask, id, seqs, cx);
+        };
+        let (host, slot) = (cx.host(), self.seals.slot.clone());
+        let (channel, asked) = (id.clone(), seqs.clone());
+        let read = async move { crate::sealing::kept(&host, &slot, &channel, me, &asked).await };
+        cx.land(read, move |chat, kept, cx| {
+            let kept = kept.unwrap_or_else(|refusal| {
+                cx.log_refused("kept messages", &refusal);
+                BTreeMap::new()
+            });
+            let holds_all = seqs.iter().all(|seq| kept.contains_key(seq));
+            if !holds_all {
+                return chat.open_once_sealed(ask, id, seqs, cx);
+            }
+            let rows = kept.into_iter().map(|(seq, blocks)| (seq, Some(blocks)));
+            let opened = SealedOpened {
+                rows: rows.collect(),
+            };
+            answer(cx.host(), ask, frame::encode(&opened), cx);
+        })
+        .detach();
+    }
+
+    fn open_once_sealed(&mut self, ask: u64, id: String, seqs: Vec<u64>, cx: &mut Context<Self>) {
+        if self.seals.rooms.contains_key(&id) {
+            return self.open_asked(ask, id, seqs, cx);
+        }
+        self.frames
+            .opens
+            .entry(id.clone())
+            .or_default()
+            .push((ask, seqs));
+        self.read_seal(id, cx);
     }
 
     pub(crate) fn seal_landed(&mut self, id: &str, sealed: bool, cx: &mut Context<Self>) {

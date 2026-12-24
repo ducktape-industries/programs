@@ -4,34 +4,86 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use conversations_contract::frame::{POST, PostAsk, Posted, SEALED_OPEN, SealedOpen, SealedOpened};
-use conversations_contract::{Block, MsgRow, Op, Resource, Restart};
+use conversations_contract::{Block, MsgRow, Op, Principal, Resource, Restart};
 use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
 
-use crate::Conversation;
 use crate::compose::Sent;
 use crate::stamped::Stamped;
 use crate::words;
+use crate::{Conversation, Folded, Pane};
 
-/// One place's sealed rows its embedder opened, the seqs asked, and those not opened yet.
+/// Each place's sealed rows as its embedder answered them, and `given`, the embedder's `Given::seal`.
 #[derive(Default)]
 pub(crate) struct Opened {
-    place: String,
-    pub(crate) rows: Stamped<BTreeMap<u64, Vec<Block>>>,
-    asked: BTreeSet<u64>,
-    // the seqs the embedder could not open at seal revision `later_at`: asked again once `given`,
-    // the embedder's `Given::seal`, moves past it
-    later: BTreeSet<u64>,
-    later_at: u64,
+    places: BTreeMap<String, Answers>,
     pub(crate) given: u64,
+}
+
+/// One place's: by seq, the row's words, or none where this device does not open it, and the seal
+/// revision each seq was last asked at. A sealed row with no answer is still opening.
+#[derive(Default)]
+struct Answers {
+    rows: Stamped<BTreeMap<u64, Option<Vec<Block>>>>,
+    asked: BTreeMap<u64, u64>,
+}
+
+impl Answers {
+    fn wants(&self, seq: u64, given: u64) -> bool {
+        match (self.rows.get(&seq), self.asked.get(&seq)) {
+            (Some(Some(_)), _) => false,
+            (Some(None), asked) => asked != Some(&given),
+            (None, asked) => asked.is_none(),
+        }
+    }
+}
+
+impl Opened {
+    pub(crate) fn stamp(&self, place: &str) -> Option<u64> {
+        self.places.get(place).map(|answers| answers.rows.stamp())
+    }
+
+    fn answer(&self, place: &str, seq: u64) -> Option<Option<&Vec<Block>>> {
+        let answer = self.places.get(place)?.rows.get(&seq)?;
+        Some(answer.as_ref())
+    }
+
+    pub(crate) fn hold(&mut self, place: &str, seq: u64, blocks: Vec<Block>) {
+        let answers = self.places.entry(place.to_owned()).or_default();
+        answers.rows.insert(seq, Some(blocks));
+    }
+
+    pub(crate) fn forget(&mut self) {
+        self.places.clear();
+    }
 }
 
 pub(crate) fn sealed_row(row: &MsgRow) -> bool {
     let holds_only_the_seal = matches!(
         row.blocks.as_slice(),
-        [block] if *block == Block::paragraph(conversations_contract::SEALED)
+        [Block::Paragraph(spans)]
+            if matches!(spans.as_slice(), [span] if span.text == conversations_contract::SEALED)
     );
     !row.deleted && holds_only_the_seal
+}
+
+// What a fold of one pane needs to tell which messages wear a lock.
+#[derive(Clone, PartialEq)]
+pub(crate) struct Locks {
+    is_sealed_here: bool,
+    holds_the_newest: bool,
+    me: Option<Principal>,
+}
+
+impl Locks {
+    pub(crate) fn seals(&self, row: &MsgRow) -> bool {
+        let is_on_its_way = row.seq == 0;
+        sealed_row(row) || (is_on_its_way && self.is_sealed_here)
+    }
+
+    pub(crate) fn stands_by(&self, row: &MsgRow) -> bool {
+        self.holds_the_newest && row.seq > 0 && self.me.as_ref() == Some(&row.author)
+    }
 }
 
 const PAGE: u32 = 200;
@@ -119,58 +171,104 @@ impl Conversation {
         ));
     }
 
-    pub(crate) fn seals_here(&self, place: &str) -> bool {
-        self.reads.hears && self.sealed(place)
-    }
-
     pub(crate) fn posts_by_embedder(&self, place: &str) -> bool {
         self.posts || self.sealed(place)
     }
 
     pub(crate) fn opened_row(&self, row: &MsgRow) -> MsgRow {
-        let opened = sealed_row(row)
-            .then(|| self.opened.rows.get(&row.seq))
+        let answer = sealed_row(row)
+            .then(|| self.opened.answer(&self.room_id(), row.seq))
             .flatten();
-        match opened {
-            Some(blocks) => MsgRow {
-                blocks: blocks.clone(),
-                ..row.clone()
-            },
-            None => row.clone(),
+        let blocks = match answer {
+            Some(Some(words)) => words.clone(),
+            Some(None) => vec![Block::paragraph(words::DOES_NOT_OPEN)],
+            None => return row.clone(),
+        };
+        MsgRow {
+            blocks,
+            ..row.clone()
         }
     }
 
-    pub(crate) fn settle_sealed(&mut self, cx: &mut Context<Self>) {
-        let Some(room) = &self.room else {
-            return;
+    pub(crate) fn locks(&self, pane: Pane) -> Locks {
+        let holds_the_newest = match pane {
+            Pane::Timeline => {
+                (self.room.as_ref()).is_some_and(|room| !room.landed && room.filter.is_none())
+            }
+            Pane::Thread(root) => self.thread(root).is_some_and(|thread| !thread.has_more),
         };
-        let place = room.id.clone();
-        if !self.seals_here(&place) {
+        Locks {
+            is_sealed_here: self.sealed(&self.room_id()),
+            holds_the_newest,
+            me: self.me(),
+        }
+    }
+
+    pub(crate) fn holds_words(&self, seq: u64) -> bool {
+        matches!(self.opened.answer(&self.room_id(), seq), Some(Some(_)))
+    }
+
+    pub(crate) fn may_open(&self) -> bool {
+        self.framing.is_none() || self.reads.hears
+    }
+
+    // A sealed row its embedder has not answered: no pane lists it until its words are here, or
+    // until it is known not to open.
+    pub(crate) fn opening(&self, row: &MsgRow) -> bool {
+        self.may_open() && sealed_row(row) && self.opened.answer(&self.room_id(), row.seq).is_none()
+    }
+
+    pub(crate) fn opening_older(&self) -> bool {
+        let mut held = self.held(Pane::Timeline);
+        held.find(|row| row.stands())
+            .is_some_and(|oldest| self.opening(oldest))
+    }
+
+    pub(crate) fn opens_first(&self, pane: Pane) -> bool {
+        self.opens_anew(pane, self.drawn(pane).borrow().folded.as_ref())
+    }
+
+    // Rows that follow none the pane drew last are drawn at once, as the first ones are: while one
+    // of them is opening, the pane is still loading.
+    pub(crate) fn opens_anew(&self, pane: Pane, last: Option<&Folded>) -> bool {
+        let is_opening = self.held(pane).any(|row| self.opening(row));
+        if !is_opening {
+            return false;
+        }
+        let Some(last) = last else { return true };
+        let drew: BTreeSet<u64> = (last.rows.iter())
+            .map(|row| row.seq)
+            .filter(|seq| *seq > 0)
+            .collect();
+        if drew.is_empty() {
+            return !last.stamps.has_read();
+        }
+        let mut listed = self.held(pane).filter(|row| !self.opening(row));
+        !listed.any(|row| drew.contains(&row.seq))
+    }
+
+    pub(crate) fn settle_sealed(&mut self, cx: &mut Context<Self>) {
+        if !self.reads.hears {
             return;
         }
-        if self.opened.place != place {
-            self.opened = Opened {
-                place: place.clone(),
-                given: self.opened.given,
-                ..Opened::default()
-            };
-        }
-        if self.opened.later_at != self.opened.given {
-            let later = std::mem::take(&mut self.opened.later);
-            self.opened.asked.retain(|seq| !later.contains(seq));
-        }
-        let seqs: BTreeSet<u64> = (self.panes().into_iter())
-            .flat_map(|pane| self.shown(pane))
+        let place = self.room_id();
+        let sealed: BTreeSet<u64> = (self.panes().into_iter())
+            .flat_map(|pane| self.held(pane))
             .filter(|row| sealed_row(row))
             .map(|row| row.seq)
-            .filter(|seq| !self.opened.asked.contains(seq))
+            .collect();
+        if sealed.is_empty() {
+            return;
+        }
+        let given = self.opened.given;
+        let answers = self.opened.places.entry(place.clone()).or_default();
+        let seqs: Vec<u64> = (sealed.into_iter())
+            .filter(|seq| answers.wants(*seq, given))
             .collect();
         if seqs.is_empty() {
             return;
         }
-        self.opened.asked.extend(seqs.iter().copied());
-        let seal_at = self.opened.given;
-        let seqs: Vec<u64> = seqs.into_iter().collect();
+        answers.asked.extend(seqs.iter().map(|seq| (*seq, given)));
         let ask = SealedOpen {
             at: crate::place::address(&place),
             seqs: seqs.clone(),
@@ -179,40 +277,36 @@ impl Conversation {
             kind: SEALED_OPEN.to_owned(),
             body: conversations_contract::frame::encode(&ask),
         };
+        let reader = self.me();
         let answer = cx.host().ask::<FrameAsk>(asking);
         cx.land(answer, move |chat, answered, cx| {
+            if chat.me() != reader {
+                return;
+            }
             let opened = answered
                 .ok()
                 .and_then(|body| conversations_contract::frame::decode::<SealedOpened>(&body));
-            let unopened = || SealedOpened {
-                rows: seqs.iter().map(|seq| (*seq, None)).collect(),
-            };
-            chat.sealed_opened(place, seal_at, opened.unwrap_or_else(unopened), cx)
+            let mut rows: BTreeMap<u64, Option<Vec<Block>>> =
+                seqs.iter().map(|seq| (*seq, None)).collect();
+            rows.extend(opened.into_iter().flat_map(|opened| opened.rows));
+            chat.sealed_opened(&place, rows, cx)
         })
         .detach();
     }
 
     fn sealed_opened(
         &mut self,
-        place: String,
-        seal_at: u64,
-        opened: SealedOpened,
+        place: &str,
+        opened: BTreeMap<u64, Option<Vec<Block>>>,
         cx: &mut Context<Self>,
     ) {
-        if self.opened.place != place {
-            return;
-        }
-        for (seq, blocks) in opened.rows {
-            match blocks {
-                Some(blocks) => {
-                    self.opened.rows.insert(seq, blocks);
-                }
-                None => {
-                    self.opened.later.insert(seq);
-                }
+        let answers = self.opened.places.entry(place.to_owned()).or_default();
+        for (seq, blocks) in opened {
+            let is_open = matches!(answers.rows.get(&seq), Some(Some(_)));
+            if !is_open {
+                answers.rows.insert(seq, blocks);
             }
         }
-        self.opened.later_at = seal_at;
         cx.notify();
     }
 }

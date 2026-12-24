@@ -69,6 +69,7 @@ impl Conversation {
             self.forget_files();
             self.previews = Default::default();
             self.left.clear();
+            self.opened.forget();
             self.seat_writer(prev.account);
             for draft in self.drafts.values_mut() {
                 draft.quote_preview = None;

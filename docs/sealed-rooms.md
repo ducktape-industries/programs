@@ -145,11 +145,21 @@ channel_id, from, limit }` answers the commits from an epoch on, and `Welcome { 
 }` the Welcome a commit carried. A device catches up by applying commits in epoch order,
 interleaved with the posts by seq, so each post opens at its epoch. Every other read shows a
 sealed post as `chat::SEALED` ("🔒 Sealed message"); `TextSearch` and `TagSearch` leave sealed
-rooms out.
+rooms out, and a sealed post's notice says who wrote it and why it reached its reader, with no line
+of it.
 
 The plaintext of a post is `Said { message_id, blocks }` (chat-view `sealing.rs`), so a post's
 text is bound to its id. A device keeps what it opened, sealed under its own store key, since
 MLS lets each message key be used once.
+
+In conversations-view `chat::SEALED` is never shown for a post the device may yet open: a sealed row
+is listed once its embedder answered it, with its words, or with the view's own "🔒 This message
+doesn't open on this device" where the answer is none; such a row is asked for again each time the
+seal is read again. An own post shows its words from the press, and a lock where a post in an open room
+shows dots: open while it is on its way, closed with "Sent · Encrypted" once the network holds it.
+What the network holds of any sealed post is shown from the lock and from the message's menu: the
+first bytes of `MlsRow::message` and its length, its SHA-256, its block, and the MLS signature keys
+of `Group`'s leaves by account.
 
 ## Rooms sealed before MLS
 

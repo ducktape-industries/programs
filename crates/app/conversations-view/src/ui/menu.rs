@@ -55,6 +55,10 @@ pub fn floating(
             None,
         ),
         Mode::Profile => (div().id(format!("{}card-frame", prefix(menu.pane))), None),
+        Mode::Proof => {
+            let frame = div().id(id).role(Role::Dialog);
+            (frame.aria_label(words::ENCRYPTED).focusable(), None)
+        }
         _ => {
             let items = more_items(chat, menu);
             let held = menu.clone();
@@ -114,7 +118,7 @@ fn popup_geometry(menu: &Menu, items: &[Action]) -> Option<(Pair, Option<Pair>)>
     let size = match menu.mode {
         Mode::More => Some(menu_size(items)),
         Mode::Reactions => Some(picker_size()),
-        Mode::Delete | Mode::Profile => None,
+        Mode::Delete | Mode::Profile | Mode::Proof => None,
         Mode::Toolbar | Mode::Editing | Mode::Reactors => return None,
     };
     Some((menu.at, size))
@@ -158,6 +162,7 @@ fn message_menu(
         Mode::Reactions => reactions(chat, menu, cx, theme, ladder),
         Mode::Delete => delete(chat, cx, theme),
         Mode::Profile => card::card(chat, menu, cx, theme, ladder),
+        Mode::Proof => crate::ui::proof::card(chat, menu, cx, theme, ladder),
         Mode::Editing | Mode::Reactors => div().into_any_element(),
     }
 }
@@ -172,6 +177,7 @@ enum Action {
     CopyText,
     CopyLink,
     CopyImage,
+    Proof,
     WhoCanEdit,
     Edit,
     Delete,
@@ -199,6 +205,7 @@ fn more_items(chat: &Conversation, menu: &Menu) -> Vec<Action> {
         (Action::CopyText, text_of(chat, pane, seq).is_some()),
         (Action::CopyLink, chat.message_link(seq).is_some()),
         (Action::CopyImage, chat.picture_to_copy(pane, seq).is_some()),
+        (Action::Proof, chat.is_sealed(pane, seq)),
         (Action::WhoCanEdit, chat.message_item(pane, seq).is_some()),
         (Action::Edit, offers.edit),
         (Action::Delete, offers.delete),
@@ -311,6 +318,13 @@ fn action_item(action: Action, chat: &Conversation, menu: &Menu, theme: &Theme) 
             press,
             *theme,
         ),
+        Action::Proof => Item::new(
+            "chat-menu-encryption",
+            "lock",
+            words::ENCRYPTION,
+            press,
+            *theme,
+        ),
         Action::WhoCanEdit => Item::new(
             "chat-menu-who-can-edit",
             "lock-keyhole",
@@ -366,6 +380,7 @@ fn act(
         Action::Quote => chat.quote_message(pane, seq, window, cx),
         Action::Reply => chat.reply_in_thread(chat.in_thread(pane, seq), cx),
         Action::React => chat.open_menu(pane, seq, rev, Mode::Reactions, from, window),
+        Action::Proof => chat.open_menu(pane, seq, rev, Mode::Proof, from, window),
         Action::WhoCanEdit => chat.who_can_edit(pane, seq, cx),
         Action::Save => {
             chat.close_menu();

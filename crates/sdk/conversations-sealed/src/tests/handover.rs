@@ -52,6 +52,14 @@ struct Machine {
     connection_drops: Cell<bool>,
     offline: Cell<bool>,
     unheard: RefCell<Vec<Op>>,
+    reads_out: Option<ReadsOut>,
+}
+
+// How many of what this device keeps are being read, now and at most.
+#[derive(Default)]
+struct ReadsOut {
+    now: Cell<usize>,
+    most: Cell<usize>,
 }
 
 struct Hand {
@@ -96,6 +104,12 @@ impl Store for Machine {
     }
 
     async fn kept(&self, name: &str) -> Result<Option<Vec<u8>>, Error> {
+        if let Some(out) = &self.reads_out {
+            out.now.set(out.now.get() + 1);
+            out.most.set(out.most.get().max(out.now.get()));
+            the_other_windows_run().await;
+            out.now.set(out.now.get() - 1);
+        }
         Ok(self.kept.borrow().get(name).cloned())
     }
 
@@ -267,6 +281,7 @@ impl Hand {
                 connection_drops: Cell::new(false),
                 offline: Cell::new(false),
                 unheard: RefCell::default(),
+                reads_out: None,
             },
             account,
             slot: Slot::default(),
@@ -383,6 +398,13 @@ impl Hand {
     }
 
     fn reads(&self) -> Vec<String> {
+        block_on(self.standing(&self.held())).unwrap();
+        let opened = self.opens_as_asked();
+        self.archive();
+        opened
+    }
+
+    fn opens_as_asked(&self) -> Vec<String> {
         let held = self.held();
         let host = &self.machine;
         let asked = conversations::ask::MlsSealed {
@@ -391,12 +413,10 @@ impl Hand {
             limit: PAGE,
         };
         let opened = block_on(async {
-            self.standing(&held).await?;
             let rows = host.query(asked).await?;
             let seqs: Vec<u64> = rows.iter().map(|row| row.seq).collect();
             open_posts::<Rooms>(host, &held, DM, &seqs).await
         });
-        self.archive();
         let said = |opened| match opened {
             Opened::Blocks(blocks) => blocks[0].spans()[0].text.clone(),
             Opened::Later => "later".to_owned(),
@@ -568,6 +588,22 @@ fn talking() -> (Rc<MockChain>, Hand, Hand) {
     laptop.say("hi").unwrap();
     assert_eq!(desk.reads(), ["hello", "hi"]);
     (chain, laptop, desk)
+}
+
+#[test]
+fn a_post_just_arrived_opens_in_the_one_ask_that_names_it() {
+    let (_chain, laptop, desk) = talking();
+    laptop.say("on Saturday?").unwrap();
+    assert_eq!(desk.opens_as_asked(), ["hello", "hi", "on Saturday?"]);
+}
+
+#[test]
+fn the_posts_a_device_opened_before_are_read_all_at_once() {
+    let (_chain, _laptop, mut desk) = talking();
+    desk.machine.reads_out = Some(ReadsOut::default());
+    assert_eq!(desk.opens_as_asked(), ["hello", "hi"]);
+    let most = desk.machine.reads_out.map(|out| out.most.get());
+    assert_eq!(most, Some(2), "each waits for none of the others");
 }
 
 #[test]

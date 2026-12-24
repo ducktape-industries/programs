@@ -3,6 +3,9 @@ use super::rolling::{ROLL, ROLL_STAGGER_MS};
 use super::*;
 use crate::wire;
 
+const LOCK_OPENS: f32 = 0.05;
+const SHACKLE_RISES: f32 = 3.5 / 24.;
+
 type Drawn = (wire::Node, wire::Styles);
 
 fn drawn<E: crate::IntoElement>(element: impl FnOnce() -> E) -> Drawn {
@@ -159,6 +162,31 @@ fn a_struck_icon_is_wiped_from_one_glyph_to_the_other() {
             assert!(moves.enter.is_none(), "still when first shown");
         }
     }
+}
+
+#[test]
+fn a_locks_shackle_drops_shut_and_the_whole_lock_answers_as_it_lands() {
+    let theme = Theme::light();
+    let at = |share: f32| Some(gpui::relative(share).into());
+    let looks = [
+        (false, theme.muted, LOCK_OPENS, -SHACKLE_RISES),
+        (true, theme.foreground, 0., 0.),
+    ];
+    for (closed, tone, inset, top) in looks {
+        let (mark, styles) = drawn(|| closing_lock(closed, text::BODY, &theme));
+        assert_eq!(glyphs(&mark), ["icons/lock.svg"; 3]);
+        let whole = &mark.children()[0];
+        let shackle = &whole.children()[2];
+        assert_eq!(look(&mark, &styles).text.color, Some(tone));
+        assert_eq!(look(whole, &styles).inset.top, at(inset));
+        assert_eq!(look(shackle, &styles).inset.top, at(top));
+        for (part, timing) in [(&mark, LATCH), (whole, KICK), (shackle, DROP)] {
+            let moves = motion(part).expect("the lock closes in place");
+            assert_eq!(moves.change, Some(timing));
+            assert!(moves.enter.is_none(), "still when first shown");
+        }
+    }
+    assert_eq!(KICK.delay_ms, DROP.duration_ms, "it answers the landing");
 }
 
 #[test]

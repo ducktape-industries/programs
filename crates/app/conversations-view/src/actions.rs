@@ -181,6 +181,7 @@ impl Conversation {
         match control {
             Control::Profile(_) => self.open_menu(pane, seq, rev, Mode::Profile, from, window),
             Control::Height(link) => cx.host().open_link(&link),
+            Control::Proof => self.open_menu(pane, seq, rev, Mode::Proof, from, window),
             Control::ProgramOpen(link) => self.open_link(link, cx),
             Control::Reaction { emoji, add } => self.react(seq, emoji, add, cx),
             Control::ThumbsUp => self.react(seq, "👍".into(), true, cx),
@@ -216,10 +217,11 @@ impl Conversation {
     }
 
     pub(crate) fn shown(&self, pane: Pane) -> Box<dyn Iterator<Item = &MsgRow> + '_> {
-        Box::new(self.held(pane).filter(|row| row.stands()))
+        let listed = |row: &&MsgRow| row.stands() && !self.opening(row);
+        Box::new(self.held(pane).filter(listed))
     }
 
-    fn held(&self, pane: Pane) -> Box<dyn Iterator<Item = &MsgRow> + '_> {
+    pub(crate) fn held(&self, pane: Pane) -> Box<dyn Iterator<Item = &MsgRow> + '_> {
         let Some(room) = &self.room else {
             return Box::new(std::iter::empty());
         };
@@ -271,6 +273,7 @@ impl Conversation {
         let origin_titles = self.origin_titles();
         let held_above = pane == Pane::Timeline
             && (self.room.as_ref()).is_some_and(|room| room.filter.is_none() && room.has_older);
+        let locks = self.locks(pane);
         let mut drawn = self.drawn(pane).borrow_mut();
         let same = |folded: &&Folded| {
             folded.stamps == stamps
@@ -278,6 +281,7 @@ impl Conversation {
                 && folded.boundary == boundary
                 && folded.restarts == *restarts
                 && folded.zone == zone
+                && folded.locks == locks
                 && folded.names == *names
                 && folded.rooms == rooms
                 && folded.stored == *stored
@@ -287,11 +291,16 @@ impl Conversation {
         if let Some(folded) = drawn.folded.as_ref().filter(same) {
             return folded.messages.clone();
         }
+        if self.opens_anew(pane, drawn.folded.as_ref()) {
+            drawn.folded = None;
+            return Rc::from([]);
+        }
         let forming = self.forming(pane);
         let listed_then_forming = (self.shown(pane)).chain(forming.iter().map(|one| &one.row));
-        let mut rows: Vec<MsgRow> = view::keyed(listed_then_forming, |row| row.message_id.clone())
-            .map(|(_, row)| self.opened_row(row))
-            .collect();
+        let (sealed, mut rows): (Vec<bool>, Vec<MsgRow>) =
+            view::keyed(listed_then_forming, |row| row.message_id.clone())
+                .map(|(_, row)| (locks.seals(row), self.opened_row(row)))
+                .unzip();
         // a row as it was folded last, under the same names and rooms, keeps its message: a
         // change folds only the rows it moved, however many the room holds
         let before = drawn.folded.as_ref().filter(|folded| {
@@ -334,6 +343,13 @@ impl Conversation {
                 .then(|| self.delivery_for(&message.id, message.thread));
             message.failed = (delivery.flatten()).is_some_and(crate::composer::Waiting::stopped);
         }
+        for (message, sealed) in messages.iter_mut().zip(sealed) {
+            message.sealed = sealed;
+            message.just_sealed = false;
+        }
+        if let (Some(row), Some(message)) = (rows.last(), messages.last_mut()) {
+            message.just_sealed = message.sealed && locks.stands_by(row);
+        }
         mark_message_groups(&mut messages, boundary, restarts);
         rows.drain(..context);
         messages.drain(..context);
@@ -351,6 +367,7 @@ impl Conversation {
             boundary,
             restarts: restarts.to_vec(),
             zone,
+            locks,
             messages: messages.clone(),
         });
         messages
@@ -369,7 +386,8 @@ impl Conversation {
                 (thread.root, replies, root_row)
             }),
             in_channel: Some(room.in_channel.stamp()),
-            opened: Some(self.opened.rows.stamp()),
+            opened: self.opened.stamp(&room.id),
+            hears: self.may_open(),
             filter: room.filter.as_ref().map(|filter| filter.stamp),
             forming: room.forming.ready().map(Stamped::stamp),
         }

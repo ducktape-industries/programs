@@ -199,6 +199,34 @@ fn sealed_rows_of_a_room_with_no_seal_answer_each_unopened_once_its_seal_is_read
 }
 
 #[test]
+fn posts_this_device_opened_before_are_answered_before_the_rooms_seal_is_read() {
+    use mls_view::mls_keys::{self, Call};
+    use view::methods::KeyMls;
+    let (mut cx, view) = opened();
+    let blocks = vec![conversations::Block::paragraph("Lunch at noon?")];
+    let kept = borsh::to_vec(&blocks).unwrap();
+    cx.host().keep("mls/post/general/1", &kept);
+    cx.host()
+        .handle::<KeyMls>(|ask| match mls_keys::read(&ask.call)? {
+            Call::Open { sealed, .. } => Ok(borsh::to_vec(&Some(sealed)).unwrap()),
+            _ => Err(view::host::Error::new("wrong_state", "only opens")),
+        });
+    let open = talk::encode(&SealedOpen {
+        at: at("general", None),
+        seqs: vec![1],
+    });
+    let answer = asked(&mut cx, 6, SEALED_OPEN, open).expect("answered");
+    let opened = SealedOpened {
+        rows: vec![(1, Some(blocks))],
+    };
+    assert_eq!(talk::decode::<SealedOpened>(&answer), Some(opened));
+    view.read(|chat| {
+        assert!(chat.frames.opens.is_empty(), "no ask waits for the seal");
+        assert!(!chat.seals.rooms.contains_key("general"));
+    });
+}
+
+#[test]
 fn a_post_handed_to_chat_lands_through_conversations() {
     let (mut cx, _view) = opened();
     let blocks = vec![conversations::Block::paragraph("hello")];

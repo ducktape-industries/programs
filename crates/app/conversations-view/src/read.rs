@@ -74,7 +74,11 @@ impl Conversation {
     pub(crate) fn follow_frame(&mut self, cx: &mut Context<Self>) {
         cx.follow_framing(|chat, framing, cx| match framing {
             Ok(framing) => chat.framed_by(framing, cx),
-            Err(refusal) => cx.log_refused("what the embedder hands", &refusal),
+            Err(refusal) => {
+                cx.log_refused("what the embedder hands", &refusal);
+                chat.framing.get_or_insert_default();
+                cx.notify();
+            }
         })
         .detach();
     }

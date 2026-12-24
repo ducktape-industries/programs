@@ -119,6 +119,11 @@ pub(crate) fn admitted(ctx: &QueryCtx, op: &Op) -> Result<(), Error> {
     }
 }
 
+pub(crate) fn holds(ctx: &QueryCtx, root_key: &str, seq: u64) -> bool {
+    let at = (root_key.to_owned(), seq);
+    MLS_BODIES.has(ctx, &at) || SEALED_BODIES.has(ctx, &at)
+}
+
 pub(crate) fn is_sealed(ctx: &QueryCtx, root_key: &str) -> bool {
     let id = root_key.to_owned();
     GROUPS.has(ctx, &id) || ROOM_EPOCHS.has(ctx, &id)

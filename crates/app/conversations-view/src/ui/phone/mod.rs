@@ -26,6 +26,7 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
         .or_else(|| actions::sheet(chat, cx, &theme, ladder))
         .or_else(|| actions::reactors(chat, cx, &theme, ladder))
         .or_else(|| card::sheet(chat, cx, &theme, ladder))
+        .or_else(|| crate::ui::proof::sheet(chat, cx, &theme, ladder))
         .or_else(|| picker::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::peek::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::policies::sheet(chat, cx, ladder, &theme));

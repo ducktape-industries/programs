@@ -269,7 +269,7 @@ impl Conversation {
     pub(crate) fn older_loading(&self) -> bool {
         match (self.room.as_ref(), self.filtered()) {
             (_, Some(filter)) => filter.pages.is_reading_more(),
-            (Some(room), None) => room.older.is_some(),
+            (Some(room), None) => room.older.is_some() || self.opening_older(),
             (None, None) => false,
         }
     }
@@ -1120,7 +1120,8 @@ impl Conversation {
         let Some(room) = &self.room else { return false };
         match pane {
             Pane::Timeline => {
-                at == 0 && room.has_older && room.older.is_none() && room.older_failed.is_none()
+                let is_reading = room.older.is_some() || self.opening_older();
+                at == 0 && room.has_older && !is_reading && room.older_failed.is_none()
             }
             Pane::Thread(_) => false,
         }

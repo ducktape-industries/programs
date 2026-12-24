@@ -13,6 +13,7 @@ impl Conversation {
         self.has_a_pane()
             && room.filter.is_none()
             && room.messages.ready().is_some()
+            && !self.opens_first(pane)
             && !room.has_older
             && messages.is_empty()
             && !self.steps_only(pane, &messages)

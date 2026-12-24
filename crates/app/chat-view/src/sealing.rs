@@ -156,32 +156,23 @@ pub(crate) fn mine(device: [u8; 32], wraps: &[WrapRow]) -> impl Iterator<Item = 
     (wraps.iter()).filter(move |row| row.device == device && !row.unopenable)
 }
 
-pub(crate) enum Opened {
-    Blocks(Vec<Block>),
-    NoKey,
-    Unopenable,
-}
-
-pub(crate) fn open_row(keys: &BTreeMap<u64, [u8; 32]>, channel: &str, row: &SealedRow) -> Opened {
+pub(crate) fn open_row(
+    keys: &BTreeMap<u64, [u8; 32]>,
+    channel: &str,
+    row: &SealedRow,
+) -> Option<Vec<Block>> {
     let Principal::Account(author) = &row.author else {
-        return Opened::Unopenable;
+        return None;
     };
-    let Some(key) = keys.get(&row.epoch) else {
-        return Opened::NoKey;
-    };
+    let key = keys.get(&row.epoch)?;
     let at = seal::BodyContext {
         channel_id: channel,
         message_id: &row.message_id,
         epoch: row.epoch,
         author: *author,
     };
-    let blocks = seal::open_body(key, &row.nonce, &at, &row.ct)
-        .ok()
-        .and_then(|plain| borsh::from_slice::<Vec<Block>>(&plain).ok());
-    match blocks {
-        Some(blocks) => Opened::Blocks(blocks),
-        None => Opened::Unopenable,
-    }
+    let plain = seal::open_body(key, &row.nonce, &at, &row.ct).ok()?;
+    borsh::from_slice(&plain).ok()
 }
 
 fn said(refusal: Error) -> Option<String> {
@@ -753,10 +744,17 @@ impl Chat {
     }
 }
 
-pub(crate) enum Shown {
-    Blocks(u64, Vec<Block>),
-    Later(u64),
-    Unopenable(u64),
+pub(crate) type Shown = (u64, Option<Vec<Block>>);
+
+pub(crate) async fn kept(
+    host: &Host,
+    slot: &Slot,
+    channel: &str,
+    me: u64,
+    seqs: &[u64],
+) -> Result<BTreeMap<u64, Vec<Block>>, Error> {
+    let held = ready(host, slot, me).await?;
+    conversations_sealed::kept_posts::<Rooms>(host, &held, channel, seqs).await
 }
 
 pub(crate) async fn shown(
@@ -798,17 +796,13 @@ pub(crate) async fn shown(
     let shown = opened.into_iter().map(|(seq, opened)| {
         let before_mls = old.iter().find(|row| row.seq == seq);
         match (opened, before_mls) {
-            (conversations_sealed::Opened::Blocks(blocks), _) => Shown::Blocks(seq, blocks),
-            (_, Some(row)) => match open_row(&keys, &channel, row) {
-                Opened::Blocks(blocks) => Shown::Blocks(seq, blocks),
-                Opened::NoKey => Shown::Later(seq),
-                Opened::Unopenable => Shown::Unopenable(seq),
-            },
+            (conversations_sealed::Opened::Blocks(blocks), _) => (seq, Some(blocks)),
+            (_, Some(row)) => (seq, open_row(&keys, &channel, row)),
             (conversations_sealed::Opened::Later, None) => {
                 behind |= joined;
-                Shown::Later(seq)
+                (seq, None)
             }
-            (conversations_sealed::Opened::Unopenable, None) => Shown::Unopenable(seq),
+            (conversations_sealed::Opened::Unopenable, None) => (seq, None),
         }
     });
     Ok((shown.collect(), behind))

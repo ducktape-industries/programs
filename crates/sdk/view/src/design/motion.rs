@@ -47,6 +47,21 @@ pub const TAP: Timing = Timing {
     },
 };
 
+pub const DROP: Timing = Timing {
+    duration_ms: 130,
+    ..LEAVE
+};
+
+pub const KICK: Timing = Timing {
+    delay_ms: DROP.duration_ms,
+    ..TAP
+};
+
+pub const LATCH: Timing = Timing {
+    delay_ms: DROP.duration_ms,
+    ..CHANGE
+};
+
 pub const POP: Timing = Timing {
     duration_ms: 420,
     delay_ms: 0,

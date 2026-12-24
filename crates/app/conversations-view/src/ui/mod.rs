@@ -19,6 +19,7 @@ pub mod message;
 pub(crate) mod phone;
 pub(crate) mod pill;
 pub(crate) mod placeholders;
+pub(crate) mod proof;
 pub(crate) mod proposal;
 pub(crate) mod remark;
 pub(crate) mod reply_mark;
@@ -202,6 +203,7 @@ fn with_menu(
     let label = match mode {
         Some(crate::Mode::Reactions) => words::ADD_REACTION,
         Some(crate::Mode::Profile) => "Author card",
+        Some(crate::Mode::Proof) => words::ENCRYPTED,
         _ => "Message menu",
     };
     let overlay = modal_overlay(

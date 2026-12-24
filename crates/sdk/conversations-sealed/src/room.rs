@@ -8,6 +8,7 @@ use conversations_contract::{
     Address, Block, Group, MlsRow, Op, Principal, generation_of, place_at,
 };
 use error::Error;
+use futures::future::try_join_all;
 use mls_keys::{Committed, Ending, Heard, Keys, Store};
 use mls_view::{Device, Plan, fault};
 
@@ -280,32 +281,55 @@ fn said_blocks<C: Client>(
     theirs.then_some(said.blocks)
 }
 
+pub async fn kept_posts<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    place: &str,
+    seqs: &[u64],
+) -> Result<BTreeMap<u64, Vec<Block>>, Error> {
+    let unopened = [Block::paragraph(C::WORDS.unopened)];
+    let read = seqs.iter().map(|&seq| async move {
+        let kept = kept_blocks::<C>(host, held, &post_key(place, seq)).await?;
+        Ok::<_, Error>(kept.map(|blocks| (seq, blocks)))
+    });
+    let kept = try_join_all(read).await?.into_iter().flatten();
+    Ok(kept.filter(|(_, blocks)| *blocks != unopened).collect())
+}
+
 pub async fn open_posts<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     place: &str,
     seqs: &[u64],
 ) -> Result<BTreeMap<u64, Opened>, Error> {
-    let unopened = [Block::paragraph(C::WORDS.unopened)];
-    let mut shown = BTreeMap::new();
-    let mut unkept = Vec::new();
-    for &seq in seqs {
-        match kept_blocks::<C>(host, held, &post_key(place, seq)).await? {
-            Some(blocks) if blocks != unopened => {
-                shown.insert(seq, Opened::Blocks(blocks));
-            }
-            _ => unkept.push(seq),
-        }
+    let mut kept = kept_posts::<C>(host, held, place, seqs).await?;
+    let keys = held.keys(host);
+    let mut read_to = keys.cursor(place.to_owned()).await?;
+    let ahead: Vec<u64> = (seqs.iter().copied())
+        .filter(|seq| !kept.contains_key(seq) && *seq > read_to)
+        .collect();
+    let group = match ahead.is_empty() {
+        true => None,
+        false => group::<C>(host, place).await?,
+    };
+    if let Some(group) = group {
+        read_on::<C>(host, held, place, &group).await?;
+        kept.extend(kept_posts::<C>(host, held, place, &ahead).await?);
+        read_to = keys.cursor(place.to_owned()).await?;
     }
-    let read_to = held.keys(host).cursor(place.to_owned()).await?;
-    let (passed, later): (Vec<u64>, Vec<u64>) = unkept.into_iter().partition(|seq| *seq <= read_to);
-    shown.extend(later.into_iter().map(|seq| (seq, Opened::Later)));
+    let (passed, later): (Vec<u64>, Vec<u64>) = (seqs.iter().copied())
+        .filter(|seq| !kept.contains_key(seq))
+        .partition(|seq| *seq <= read_to);
     let mut recovered = recover::<C>(host, held, place, &passed).await?;
-    shown.extend(passed.into_iter().map(|seq| {
+    let opened = kept
+        .into_iter()
+        .map(|(seq, blocks)| (seq, Opened::Blocks(blocks)));
+    let later = later.into_iter().map(|seq| (seq, Opened::Later));
+    let passed = passed.into_iter().map(|seq| {
         let blocks = recovered.remove(&seq);
         (seq, blocks.map_or(Opened::Unopenable, Opened::Blocks))
-    }));
-    Ok(shown)
+    });
+    Ok(opened.chain(later).chain(passed).collect())
 }
 
 async fn recover<C: Client>(

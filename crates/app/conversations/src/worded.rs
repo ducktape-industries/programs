@@ -202,11 +202,21 @@ fn told(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<Told>, Error> {
         role::Kind::System(_) => None,
         _ => Some(profile.name),
     };
-    let text = match row.notice() {
-        Some(notice) => notice.detail.clone(),
-        None => crate::plain_text(&crate::naming_mentions(ctx, &row.blocks)?),
-    };
+    let text = text(ctx, row)?;
     Ok(Some(Told { by, text }))
+}
+
+pub(crate) fn text(ctx: &QueryCtx, row: &MsgRow) -> Result<String, Error> {
+    if crate::sealed::holds(ctx, &row.root_key, row.seq) {
+        return Ok(String::new());
+    }
+    match row.notice() {
+        Some(notice) => Ok(notice.detail.clone()),
+        None => Ok(crate::plain_text(&crate::naming_mentions(
+            ctx,
+            &row.blocks,
+        )?)),
+    }
 }
 
 pub(crate) fn body(reason: &Reason, said: Option<&Told>) -> String {

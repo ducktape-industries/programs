@@ -235,6 +235,11 @@ fn a_dm_seals_on_a_device_and_its_first_commit_adds_the_other_persons_published_
     assert_eq!(bo.hear(&posts[0].message), Ok(Some(b"hello".to_vec())));
     let shown = crate::state::message(&chat.reads(), &super::key(ROOM), seq).unwrap();
     assert_eq!(shown.blocks, [Block::paragraph(crate::SEALED)]);
+    let told = crate::worded::text(&chat.reads(), &shown).unwrap();
+    assert_eq!(
+        told, "",
+        "its notice says who wrote and why, never a line that reads as the message"
+    );
 
     let stale = {
         let mut late = handset(&registry, 2, phone(2));

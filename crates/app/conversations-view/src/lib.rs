@@ -37,6 +37,7 @@ mod policies;
 mod post_debug;
 mod previews;
 mod program_schema;
+mod proof;
 mod proposals;
 mod queries;
 mod questions;
@@ -160,6 +161,7 @@ impl Render for Conversation {
         self.settle_reads(cx);
         self.settle_rows(cx);
         self.settle_sealed(cx);
+        self.settle_proof(cx);
         self.settle_filter(cx);
         self.settle_reports(window.touch(), cx);
         self.settle_notes(cx);

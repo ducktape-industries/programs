@@ -376,6 +376,20 @@ pub(crate) fn not_up_because(why: &str, path: &str) -> String {
 }
 
 pub(crate) const SENDING: &str = "Sending";
+pub(crate) const SENT_ENCRYPTED: &str = "Sent · Encrypted";
+pub(crate) const ENCRYPTED: &str = "Encrypted";
+pub(crate) const ENCRYPTION: &str = "Encryption details";
+pub(crate) const DOES_NOT_OPEN: &str = "🔒 This message doesn't open on this device";
+pub(crate) const YOU_WROTE: &str = "You wrote";
+pub(crate) const NETWORK_HOLDS: &str = "What the network holds";
+pub(crate) const NETWORK_HOLDS_NONE: &str = "The network holds no bytes of this message.";
+pub(crate) const READING_HELD: &str = "Reading what the network holds";
+pub(crate) const PUBLIC_KEYS: &str = "Public keys in this conversation";
+
+pub(crate) fn wrote(author: &str) -> String {
+    format!("{author} wrote")
+}
+
 pub(crate) const ATTACHING: &str = "Attaching files";
 pub(crate) const CHECKING: &str = "Checking it went through";
 pub(crate) const NOT_SENT: &str = "Not sent";
