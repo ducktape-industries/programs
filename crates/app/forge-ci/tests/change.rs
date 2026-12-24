@@ -33,6 +33,16 @@ fn a_new_head_ends_its_older_heads_run_even_once_started() {
 }
 
 #[test]
+fn a_changes_own_checks_go_before_a_pushs() {
+    let mut world = World::new();
+    topic_and_main(&mut world, ON_CHANGE, ON_CHANGE, ON_CHANGE);
+    world.open("topic");
+    let offers = world.offered(MAC.1);
+    let ahead: Vec<bool> = offers.iter().map(|offer| offer.ahead).collect();
+    assert_eq!(ahead, [true], "whoever merges the change waits on it");
+}
+
+#[test]
 fn closing_a_change_ends_what_its_head_still_runs() {
     let mut world = World::new();
     let (topic, _) = topic_and_main(&mut world, ON_CHANGE, ON_CHANGE, ON_CHANGE);
