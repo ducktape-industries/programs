@@ -1,5 +1,6 @@
 //! The host work of a push and of a log page, counted at two history lengths and two ref counts:
-//! it follows what the push brings or the page lists, never the repository's history or refs.
+//! it follows what the push brings or the page lists, never the repository's history or refs. A blob's
+//! bytes are left out: the times and ids written in it make it a byte or two longer or shorter.
 mod common;
 
 use common::*;
@@ -50,7 +51,10 @@ fn commit_on(parent: Oid, time: i64, name: &str) -> (MemoryObjects, Oid) {
 fn worked(sandbox: &MemorySandbox, run: impl FnOnce()) -> Work {
     sandbox.forge.borrow_mut().work = Work::default();
     run();
-    sandbox.forge.borrow().work
+    Work {
+        blob_piece_bytes: 0,
+        ..sandbox.forge.borrow().work
+    }
 }
 
 fn landed(grown: &Grown, commands: &[(Oid, Oid, &str)], brought: &MemoryObjects) {
