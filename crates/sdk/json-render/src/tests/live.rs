@@ -1,7 +1,8 @@
 //! A screen that asks, against a host whose program answers by its own schema: what each reader
 //! sees and is told, while what is asked stands, and that nothing an answer says leaves by it.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use json_render_spec::{CATALOG, PropKind};
+use json_render_spec::{CATALOG, Prop, PropKind};
+use view::Toggled;
 use view::methods::{
     BlobSection, Call, HostSession, LinkOpen, NamedQuery, Query as Ask, Sectioned, Session,
 };
@@ -506,6 +507,92 @@ fn no_component_that_reads_an_answer_opens_a_link_or_offers_an_op() {
             assert!(shown.cx.find("doc-approval").is_none(), "{place}");
         }
     }
+}
+
+fn given(prop: &Prop) -> Value {
+    match prop.kind {
+        PropKind::Path => json!("/open"),
+        PropKind::Number => json!(3),
+        PropKind::Texts => json!(["One", "Two"]),
+        PropKind::Rows => json!([[1, 2], [3, 4]]),
+        PropKind::Records(fields) => {
+            let record = fields.iter().map(|field| ((*field).to_owned(), json!("1")));
+            json!([Value::Object(record.collect())])
+        }
+        _ => json!("Words"),
+    }
+}
+
+fn asks_nothing() -> Value {
+    json!({"root": "said", "elements": {"said": {"type": "Text", "props": {"text": "."}}}})
+}
+
+fn a_node_that_never_answers() -> Shown {
+    let shown = Shown::new(&asks_nothing(), |_| Ok(Reply::Link("Two".into())));
+    shown.cx.host().never::<NamedQuery>();
+    shown
+}
+
+fn a_node_that_refuses() -> Shown {
+    let refused = |_| Err(refusal(::error::code::NOT_FOUND, "no such board"));
+    Shown::new(&asks_nothing(), refused)
+}
+
+#[test]
+fn a_name_with_no_answer_is_words_and_never_a_mark_that_no_one_can_hear() {
+    for component in CATALOG {
+        let named = component.props.iter();
+        for named in named.filter(|prop| prop.kind == PropKind::Name) {
+            let mut screen = holding(component.name, named.name, json!({"$state": "/asked"}));
+            let others = component.props.iter();
+            for other in others.filter(|prop| prop.required & (prop.name != named.name)) {
+                screen["elements"]["asks"]["props"][other.name] = given(other);
+            }
+            screen["state"] = json!({"open": true});
+            for (mut shown, mark) in [
+                (a_node_that_never_answers(), "…"),
+                (a_node_that_refuses(), "–"),
+            ] {
+                shown.write(&screen);
+                shown.says_nothing_of(mark);
+                shown.says_nothing_of(" needs ");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_control_holds_nothing_until_what_it_reads_is_answered() {
+    let control = |kind: &str| {
+        json!({"type": kind, "props": {
+            "label": kind,
+            "name": kind,
+            "options": ["One", "Two"],
+            "value": {"$state": "/asked"},
+        }})
+    };
+    let screen = answers_at_asked(&json!({
+        "root": {"type": "Stack", "props": {}, "children": ["pick", "line", "only"]},
+        "pick": control("Select"),
+        "line": control("Input"),
+        "only": control("Radio"),
+    }));
+    let picked = |shown: &Shown| {
+        ["doc-only-option-0", "doc-only-option-1"]
+            .map(|option| shown.cx.interactivity(option).aria.toggled == Some(Toggled::True))
+    };
+    let mut shown = a_node_that_never_answers();
+    shown.write(&screen);
+    shown.says("Select...");
+    assert_eq!(shown.cx.field_text("doc-line-input").as_deref(), Some(""));
+    assert_eq!(picked(&shown), [false, false]);
+    shown.a_node_answers_what_waits();
+    shown.says("Live");
+    assert_eq!(
+        shown.cx.field_text("doc-line-input").as_deref(),
+        Some("Two")
+    );
+    assert_eq!(picked(&shown), [false, true]);
 }
 
 #[test]

@@ -468,6 +468,10 @@ impl Draw<'_> {
         read.next().map(|(_, absent)| *absent)
     }
 
+    fn absent_in(&self, value: &Value) -> Option<Absent> {
+        self.absent_at(|path| value_reads(value, path))
+    }
+
     /// What an element draws, with words in the place of what its reader has no answer for; none
     /// where such a place shows no words and its reader may not read it.
     fn props(&self, element: &Element, scope: &Scope) -> Option<Map<String, Value>> {
@@ -480,23 +484,26 @@ impl Draw<'_> {
                 (Some(PropKind::Path), Value::String(read)) => {
                     self.absent_at(|path| paths_meet(read, path))
                 }
-                _ => self.absent_at(|path| value_reads(value, path)),
+                _ => self.absent_in(value),
             };
-            let is_bound = value.get("$bindState").is_some();
-            let words = absent.map(|absent| Value::from(absent.words()));
+            let words = absent.map(|absent| match kind {
+                Some(PropKind::Name) => Value::from(absent.name()),
+                _ => Value::from(absent.words()),
+            });
             let drawn = match (words, kind) {
                 (Some(words), Some(PropKind::Path)) if element.kind == "Metric" => {
                     props.insert("value".to_owned(), words);
                     continue;
                 }
                 (None, _) | (_, Some(PropKind::Path)) => expr::resolve(value, &self.state, scope),
-                (Some(words), Some(PropKind::Text | PropKind::Scalar))
-                    if !is_bound & (element.kind != "Icon") =>
+                (Some(words), Some(PropKind::Name | PropKind::Text | PropKind::Scalar))
+                    if element.kind != "Icon" =>
                 {
                     words
                 }
                 (Some(words), Some(PropKind::Rows)) => json!([[words]]),
                 (Some(_), _) if absent == Some(Absent::Hidden) => return None,
+                (Some(_), Some(PropKind::Held)) => Value::from(""),
                 (Some(_), _) => Value::Null,
             };
             props.insert(name.clone(), drawn);
@@ -507,10 +514,7 @@ impl Draw<'_> {
     fn not_visible(&self, id: &str, element: &Element, scope: &Scope) -> AnyElement {
         let named = ["title", "label"].iter();
         let named = named.filter_map(|name| element.props.get(*name));
-        let mut named = named.filter(|named| {
-            let absent = self.absent_at(|path| value_reads(named, path));
-            absent.is_none()
-        });
+        let mut named = named.filter(|named| self.absent_in(named).is_none());
         let title = named.next().map(|named| {
             let title = expr::resolve(named, &self.state, scope);
             self.title(expr::to_text(&title))
@@ -1363,25 +1367,27 @@ impl Draw<'_> {
                 hover(window, app);
             }
         };
+        let words = div()
+            .id(format!("{id}-text"))
+            .cursor_pointer()
+            .focusable()
+            .role(Role::Button)
+            .aria_expanded(open)
+            .text_type(self.ladder.body)
+            .text_color(self.theme.foreground)
+            .border_b_1()
+            .border_color(self.theme.border_strong)
+            .aria_description(content.clone())
+            .on_hover(on_hover)
+            .on_click(press)
+            .child(text(props, "text").unwrap_or_default());
         div()
             .id(id.to_owned())
             .flex()
             .flex_col()
             .items_start()
             .gap(space::XXS)
-            .child(
-                div()
-                    .id(format!("{id}-text"))
-                    .cursor_pointer()
-                    .text_type(self.ladder.body)
-                    .text_color(self.theme.foreground)
-                    .border_b_1()
-                    .border_color(self.theme.border_strong)
-                    .aria_description(content.clone())
-                    .on_hover(on_hover)
-                    .on_click(press)
-                    .child(text(props, "text").unwrap_or_default()),
-            )
+            .child(design::focus_shown(words, &self.theme, |style| style))
             .when(open, |tip| tip.child(self.bubble(content)))
             .into_any_element()
     }
@@ -1672,7 +1678,9 @@ impl Draw<'_> {
     ) -> AnyElement {
         let options = texts(props, "options");
         let held = expr::to_text(&self.current(id, element, props, "value", scope));
-        let current = match Self::bound(element, "value", scope).is_none() & held.is_empty() {
+        let is_bound = Self::bound(element, "value", scope).is_some();
+        let absent = element.props.get("value").and_then(|it| self.absent_in(it));
+        let current = match held.is_empty() & !is_bound & absent.is_none() {
             true => options.first().cloned().unwrap_or_default(),
             false => held,
         };

@@ -22,6 +22,8 @@ use crate::spec::{Element, Spec};
 use crate::surface::{Drawn, Surface, Surfaces, notify_all};
 
 const NOT_VISIBLE: &str = "Not visible to you";
+const NOT_READ_YET: &str = "Not read yet";
+const NOT_READ: &str = "Not read";
 const WAITS: &str = "…";
 const UNREAD: &str = "–";
 
@@ -51,6 +53,15 @@ impl Absent {
         match self {
             Self::Waits => WAITS,
             Self::Unread => UNREAD,
+            Self::Hidden => NOT_VISIBLE,
+        }
+    }
+
+    /// The same in the place of a name, which is heard as well as seen.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Waits => NOT_READ_YET,
+            Self::Unread => NOT_READ,
             Self::Hidden => NOT_VISIBLE,
         }
     }
@@ -447,8 +458,8 @@ impl Surface {
                 }
                 Ok(Some(Heard::Hidden)) => NOT_VISIBLE.to_owned(),
                 _ if self.is_written(path) => as_written.clone(),
-                Ok(None) => "Not read yet".to_owned(),
-                Ok(Some(Heard::Refused(_))) | Err(_) => "Not read".to_owned(),
+                Ok(None) => NOT_READ_YET.to_owned(),
+                Ok(Some(Heard::Refused(_))) | Err(_) => NOT_READ.to_owned(),
             };
             match heard {
                 Ok(Some(Heard::Refused(refusal))) => why.extend([refusal.clone()]),

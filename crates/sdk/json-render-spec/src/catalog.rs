@@ -12,6 +12,10 @@ use crate::spec::{Element, Spec, read_whole};
 pub enum PropKind {
     /// a string
     Text,
+    /// a string that names its element: a title, or what a control is called by
+    Name,
+    /// a string that a control holds: which of its choices is picked, or what is typed in it
+    Held,
     /// a number
     Number,
     /// true or false
@@ -82,7 +86,8 @@ const fn may(name: &'static str, kind: PropKind) -> Prop {
 }
 
 use PropKind::{
-    Checks, Choice, Figures, Flag, Number, Numbers, Path, Records, Rows, Scalar, Text, Texts,
+    Checks, Choice, Figures, Flag, Held, Name, Number, Numbers, Path, Records, Rows, Scalar, Text,
+    Texts,
 };
 
 const VALIDATE_ON: PropKind = Choice(&["change", "blur", "submit"]);
@@ -92,7 +97,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Card",
         props: &[
-            may("title", Text),
+            may("title", Name),
             may("description", Text),
             may("maxWidth", Choice(&["sm", "md", "lg", "full"])),
             may("centered", Flag),
@@ -140,8 +145,8 @@ pub static CATALOG: &[Component] = &[
         name: "Tabs",
         props: &[
             needs("tabs", OPTIONS),
-            may("defaultValue", Text),
-            may("value", Text),
+            may("defaultValue", Held),
+            may("value", Held),
         ],
         events: &["change"],
         children: true,
@@ -159,7 +164,7 @@ pub static CATALOG: &[Component] = &[
     },
     Component {
         name: "Collapsible",
-        props: &[needs("title", Text), may("defaultOpen", Flag)],
+        props: &[needs("title", Name), may("defaultOpen", Flag)],
         events: &[],
         children: true,
         description: "Collapsible section with trigger. Children render inside.",
@@ -167,7 +172,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Dialog",
         props: &[
-            needs("title", Text),
+            needs("title", Name),
             may("description", Text),
             needs("openPath", Path),
         ],
@@ -178,7 +183,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Drawer",
         props: &[
-            needs("title", Text),
+            needs("title", Name),
             may("description", Text),
             needs("openPath", Path),
         ],
@@ -233,7 +238,7 @@ pub static CATALOG: &[Component] = &[
         name: "Image",
         props: &[
             may("src", Text),
-            needs("alt", Text),
+            needs("alt", Name),
             may("width", Number),
             may("height", Number),
         ],
@@ -268,7 +273,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Alert",
         props: &[
-            needs("title", Text),
+            needs("title", Name),
             may("message", Text),
             may("type", Choice(&["info", "success", "warning", "error"])),
         ],
@@ -281,7 +286,7 @@ pub static CATALOG: &[Component] = &[
         props: &[
             needs("value", Number),
             may("max", Number),
-            may("label", Text),
+            may("label", Name),
         ],
         events: &[],
         children: false,
@@ -300,21 +305,21 @@ pub static CATALOG: &[Component] = &[
     },
     Component {
         name: "Spinner",
-        props: &[may("size", Choice(&["sm", "md", "lg"])), may("label", Text)],
+        props: &[may("size", Choice(&["sm", "md", "lg"])), may("label", Name)],
         events: &[],
         children: false,
         description: "Loading spinner indicator",
     },
     Component {
         name: "Tooltip",
-        props: &[needs("content", Text), needs("text", Text)],
+        props: &[needs("content", Text), needs("text", Name)],
         events: &[],
         children: false,
         description: "Hover tooltip. Shows content on hover over text.",
     },
     Component {
         name: "Popover",
-        props: &[needs("trigger", Text), needs("content", Text)],
+        props: &[needs("trigger", Name), needs("content", Text)],
         events: &[],
         children: false,
         description: "Popover that appears on click of trigger.",
@@ -322,11 +327,11 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Input",
         props: &[
-            needs("label", Text),
+            needs("label", Name),
             needs("name", Text),
             may("type", Choice(&["text", "email", "password", "number"])),
-            may("placeholder", Text),
-            may("value", Text),
+            may("placeholder", Name),
+            may("value", Held),
             may("checks", Checks),
             may("validateOn", VALIDATE_ON),
         ],
@@ -337,11 +342,11 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Textarea",
         props: &[
-            needs("label", Text),
+            needs("label", Name),
             needs("name", Text),
-            may("placeholder", Text),
+            may("placeholder", Name),
             may("rows", Number),
-            may("value", Text),
+            may("value", Held),
             may("checks", Checks),
             may("validateOn", VALIDATE_ON),
         ],
@@ -352,11 +357,11 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Select",
         props: &[
-            needs("label", Text),
+            needs("label", Name),
             needs("name", Text),
             needs("options", Texts),
-            may("placeholder", Text),
-            may("value", Text),
+            may("placeholder", Name),
+            may("value", Held),
             may("checks", Checks),
             may("validateOn", VALIDATE_ON),
         ],
@@ -367,7 +372,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Checkbox",
         props: &[
-            needs("label", Text),
+            needs("label", Name),
             needs("name", Text),
             may("checked", Flag),
             may("checks", Checks),
@@ -380,10 +385,10 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Radio",
         props: &[
-            needs("label", Text),
+            needs("label", Name),
             needs("name", Text),
             needs("options", Texts),
-            may("value", Text),
+            may("value", Held),
             may("checks", Checks),
             may("validateOn", VALIDATE_ON),
             may("direction", Choice(&["vertical", "horizontal"])),
@@ -395,7 +400,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Switch",
         props: &[
-            needs("label", Text),
+            needs("label", Name),
             needs("name", Text),
             may("checked", Flag),
             may("checks", Checks),
@@ -408,7 +413,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Slider",
         props: &[
-            may("label", Text),
+            may("label", Name),
             may("min", Number),
             may("max", Number),
             may("step", Number),
@@ -421,7 +426,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Button",
         props: &[
-            needs("label", Text),
+            needs("label", Name),
             may("variant", Choice(&["primary", "secondary", "danger"])),
             may("disabled", Flag),
         ],
@@ -432,7 +437,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Link",
         props: &[
-            needs("label", Text),
+            needs("label", Name),
             needs("href", Text),
             may("target", Choice(&["_self", "_blank"])),
         ],
@@ -443,9 +448,9 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "DropdownMenu",
         props: &[
-            needs("label", Text),
+            needs("label", Name),
             needs("items", OPTIONS),
-            may("value", Text),
+            may("value", Held),
         ],
         events: &["select"],
         children: false,
@@ -454,7 +459,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Toggle",
         props: &[
-            needs("label", Text),
+            needs("label", Name),
             may("pressed", Flag),
             may("variant", Choice(&["default", "outline"])),
         ],
@@ -467,7 +472,7 @@ pub static CATALOG: &[Component] = &[
         props: &[
             needs("items", OPTIONS),
             may("type", Choice(&["single", "multiple"])),
-            may("value", Text),
+            may("value", Held),
         ],
         events: &["change"],
         children: false,
@@ -475,7 +480,7 @@ pub static CATALOG: &[Component] = &[
     },
     Component {
         name: "ButtonGroup",
-        props: &[needs("buttons", OPTIONS), may("selected", Text)],
+        props: &[needs("buttons", OPTIONS), may("selected", Held)],
         events: &["change"],
         children: false,
         description: "Segmented button group. Use { $bindState } on selected for selected value.",
@@ -490,7 +495,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "Metric",
         props: &[
-            needs("label", Text),
+            needs("label", Name),
             may("value", Scalar),
             may("statePath", Path),
             may("format", Choice(&["number", "currency", "percent"])),
@@ -525,7 +530,7 @@ pub static CATALOG: &[Component] = &[
         props: &[
             needs("value", Number),
             may("max", Number),
-            may("label", Text),
+            may("label", Name),
             may("interactive", Flag),
         ],
         events: &["change"],
@@ -535,7 +540,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "BarGraph",
         props: &[
-            may("title", Text),
+            may("title", Name),
             needs("data", Records(&["label", "value"])),
             may("direction", Choice(&["vertical", "horizontal"])),
         ],
@@ -546,7 +551,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "DonutGraph",
         props: &[
-            may("title", Text),
+            may("title", Name),
             needs("data", Records(&["label", "value"])),
             may("total", Scalar),
             may("caption", Text),
@@ -558,7 +563,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "LineGraph",
         props: &[
-            may("title", Text),
+            may("title", Name),
             needs("data", Records(&["label", "value"])),
             may("series", Texts),
         ],
@@ -569,7 +574,7 @@ pub static CATALOG: &[Component] = &[
     Component {
         name: "HeatMap",
         props: &[
-            may("title", Text),
+            may("title", Name),
             needs("rows", Texts),
             needs("columns", Texts),
             needs("values", Rows),
@@ -629,7 +634,7 @@ fn fits(kind: PropKind, value: &Value) -> bool {
     let numbers = |items: &Vec<Value>| items.iter().all(|item| item.is_number() | item.is_null());
     match (kind, value) {
         (_, Value::Null) => true,
-        (Text | Path, Value::String(_)) => true,
+        (Text | Name | Held | Path, Value::String(_)) => true,
         (Number, Value::Number(_)) => true,
         (Flag, Value::Bool(_)) => true,
         (Scalar, Value::String(_) | Value::Number(_)) => true,
@@ -657,7 +662,7 @@ fn fits(kind: PropKind, value: &Value) -> bool {
 
 fn describe(kind: PropKind) -> String {
     match kind {
-        Text => "a string".to_owned(),
+        Text | Name | Held => "a string".to_owned(),
         Path => "a state path".to_owned(),
         Number => "a number".to_owned(),
         Flag => "true or false".to_owned(),
