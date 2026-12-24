@@ -8,8 +8,8 @@ use abi::BlobId;
 use abi::open::Open;
 use programs::Programs;
 use view::methods::{
-    BlobManifest, CarriedView, HostHaptic, Manifested, SlotRail, SlotRow, SlotShowingFrom,
-    WatchSlotRail, WatchSlotShowingFrom,
+    BlobManifest, CarriedView, HostHaptic, Manifested, SlotFace, SlotRail, SlotRow,
+    SlotShowingFrom, WatchSlotRail, WatchSlotShowingFrom,
 };
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
@@ -750,8 +750,56 @@ fn manifest_naming(icon: &str) -> Manifested {
     }
 }
 
+fn wearing(faces: &[(&str, &str)]) -> SlotRail {
+    let rows = faces.iter().map(|(program, icon)| SlotRow {
+        program: (*program).into(),
+        label: (*program).into(),
+        face: Some(SlotFace {
+            icon: (*icon).into(),
+            tint: view::Tint::Green,
+        }),
+        ..SlotRow::default()
+    });
+    SlotRail {
+        rows: rows.collect(),
+    }
+}
+
+fn reads_no_code(cx: &TestAppContext) {
+    let asked = cx.host().requests::<Asked<Programs>>();
+    let rostered = (asked.iter()).any(|query| matches!(query, programs::Query::Roster));
+    assert!(!rostered, "{asked:?}");
+    assert!(cx.host().requests::<BlobManifest>().is_empty());
+}
+
 #[test]
-fn an_open_row_draws_the_icon_its_programs_view_manifest_names() {
+fn an_open_row_draws_the_face_the_rail_tells_with_no_node_and_the_next_one_it_tells() {
+    let mut cx = TestAppContext::new();
+    shared(&cx, &Rc::new(Tree::default()));
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let openings = openings(&cx);
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    openings.send(opened(0, "chat", "general", "#general"));
+    let row = |cx: &TestAppContext| {
+        let row = cx.node(&format!("row-{}", open_key("chat", "general")));
+        format!("{row:?}")
+    };
+    for icon in ["icons/messages-square.svg", "icons/bell.svg"] {
+        rail.send(wearing(&[("chat", icon)]));
+        cx.run_until_parked();
+        let row = row(&cx);
+        assert!(row.contains(icon), "{row}");
+    }
+    rail.send(wearing(&[("chat", "")]));
+    cx.run_until_parked();
+    let row = row(&cx);
+    assert!(!row.contains("icons/bell.svg"), "{row}");
+    reads_no_code(&cx);
+}
+
+#[test]
+fn an_open_row_draws_the_icon_its_programs_view_manifest_names_where_the_rail_tells_no_face() {
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));
     let rail = cx.host().stream::<WatchSlotRail>();

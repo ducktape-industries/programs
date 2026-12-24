@@ -1399,6 +1399,10 @@ fn every_method() -> Vec<Sampled> {
                     label: "Chat".into(),
                     group: None,
                     badge: 3,
+                    face: Some(SlotFace {
+                        icon: "icons/messages-square.svg".into(),
+                        tint: Tint::Blue,
+                    }),
                 }],
             },
         ),

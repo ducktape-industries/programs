@@ -69,6 +69,28 @@ fn the_phone_starts_at_desk_and_each_place_the_dock_hands_is_shown_and_told_back
 }
 
 #[test]
+fn a_tile_of_resources_draws_the_face_the_rail_tells_with_no_node() {
+    let mut cx = TestAppContext::new();
+    shared(&cx, &Rc::new(Tree::default()));
+    let rail = cx.host().stream::<WatchSlotRail>();
+    cx.open::<Sidebar>();
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    turned_to(&mut cx, "resources");
+    rail.send(wearing(&[
+        ("chat", "icons/messages-square.svg"),
+        ("task", ""),
+    ]));
+    cx.run_until_parked();
+    let tile = format!("{:?}", cx.node("app-chat"));
+    assert!(tile.contains("icons/messages-square.svg"), "{tile}");
+    let letters = cx.texts();
+    assert!(letters.iter().any(|text| text == "T"), "{letters:?}");
+    reads_no_code(&cx);
+}
+
+#[test]
 fn a_pointer_keeps_the_column_and_tells_no_place() {
     let Workspace { cx, .. } = notes_filed();
     assert!(told_places(&cx).is_empty());

@@ -1384,14 +1384,15 @@ impl Sidebar {
     }
 
     fn ask_icons(&mut self, cx: &mut Context<Self>) {
-        let on_the_rail: BTreeSet<String> = (self.rail.rows.iter())
+        let faceless: BTreeSet<String> = (self.rail.rows.iter())
+            .filter(|row| row.face.is_none())
             .map(|row| row.program.clone())
             .filter(|program| program != sidebar_contract::PROGRAM)
             .collect();
-        if on_the_rail == self.icons_asked {
+        if faceless == self.icons_asked {
             return;
         }
-        self.icons_asked = on_the_rail;
+        self.icons_asked = faceless;
         self.read_icons(cx);
     }
 
@@ -1412,22 +1413,30 @@ impl Sidebar {
     }
 
     fn drawn(&self, program: &str) -> render::Drawn {
-        let read = (self.icons.ready()).and_then(|icons| icons.get(program));
-        let tint = read.map_or(Tint::None, |(_, tint)| *tint);
+        let told = (self.on_rail(program)).and_then(|row| row.face.as_ref());
+        let (icon, tint) = match told {
+            Some(face) => (face.icon.as_str(), face.tint),
+            None => (self.icons.ready())
+                .and_then(|icons| icons.get(program))
+                .map_or(("", Tint::None), |(icon, tint)| (icon.as_str(), *tint)),
+        };
         render::Drawn {
-            icon: self.icon(program),
+            icon: (!icon.is_empty()).then(|| icon.to_owned()),
             tint,
         }
     }
 
+    fn on_rail(&self, program: &str) -> Option<&SlotRow> {
+        (self.rail.rows.iter()).find(|row| row.program == program)
+    }
+
     fn program_label(&self, program: &str) -> String {
-        let row = (self.rail.rows.iter()).find(|row| row.program == program);
+        let row = self.on_rail(program);
         row.map_or_else(|| program.to_owned(), |row| row.label.clone())
     }
 
     fn icon(&self, program: &str) -> Option<String> {
-        let (icon, _) = self.icons.ready()?.get(program)?;
-        (!icon.is_empty()).then(|| icon.clone())
+        self.drawn(program).icon
     }
 
     fn pick_mode(&mut self, index: usize, cx: &mut Context<Self>) {

@@ -2958,7 +2958,7 @@ pub struct SlotDoorless {
 pub struct SlotRail {
     pub rows: Vec<SlotRow>,
 }
-/// One program on the rail: its label, group and unread badge.
+/// One program on the rail: its label, group, unread badge and face.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -2968,6 +2968,17 @@ pub struct SlotRow {
     pub label: String,
     pub group: Option<String>,
     pub badge: i64,
+    /// `None` from a host built before it told faces.
+    #[serde(default)]
+    #[borsh(skip)]
+    pub face: Option<SlotFace>,
+}
+/// What a program's tile is drawn with, as its view's manifest last said on this network: an icon
+/// the app bundles, empty where it names none, and a tint.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlotFace {
+    pub icon: String,
+    pub tint: crate::manifest::Tint,
 }
 /// The items the notification centre holds unread notices about on this network, as the slot's view
 /// sees them.

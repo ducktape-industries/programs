@@ -73,7 +73,8 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   comes to the front; that changes the centre's unread, and the press goes on from there until
   nothing the item holds is unread. An involved place is told read through its own newest message the same way. The press reads; it
   does not close or move any pane.
-- `slot.rail`: the programs the app offers, with their labels, groups and unread badges.
+- `slot.rail`: the programs the app offers, with their labels, groups, unread badges and faces (the
+  icon and tint each one's view manifest names).
 - `slot.findable`: the view hands the host its rows, which Search shows under Items.
 - `slot.trails` (level 85): the view hands the host, for each item a pane shows that sits within
   something in Workspace, the names of what it sits within, outermost first, and the host draws
@@ -446,8 +447,11 @@ and Resources walk their lines the same way: → unfolds a program's list or a f
 its first line; ← and Escape fold an unfolded line, and on any other pick the line it sits under.
 On Desk they do the same with a group.
 
-A row shows its program's icon, as that program's view manifest names it (its code from the
-programs roster, read with `blob.manifest`), its title, Star and ✕; ✕ removes the row and closes every pane of this network
+A row shows its program's icon, as that program's view manifest names it, its title, Star and ✕. The
+icon is the one `slot.rail` tells with the program: the app keeps each program's face on the device,
+so it is there from the first frame, with no node, and changes when the program's new view names
+another. For a program the rail tells no face of, as every one is on an app built before it did, the
+view reads the manifest itself: its code from the programs roster, then `blob.manifest`. ✕ removes the row and closes every pane of this network
 showing it, in any window, as a browser closes a tab. Clicking a row opens its link, which
 raises the window that already shows the item or opens one, and the window shows the item alone.
 
