@@ -129,6 +129,17 @@
       }
     ],
     [
+      "(u32, Open<Gist>)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "Open<Gist>"
+          ]
+        }
+      }
+    ],
+    [
       "(u32, u32)",
       {
         "tuple": {
@@ -9825,6 +9836,25 @@
       }
     ],
     [
+      "PageRows<(u32, Open<Gist>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<(u32, Open<Gist>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Body>",
       {
         "struct": {
@@ -11248,6 +11278,11 @@
               112,
               "CommandReads",
               "Query__CommandReads"
+            ],
+            [
+              113,
+              "GistsBetween",
+              "Query__GistsBetween"
             ]
           ]
         }
@@ -11895,6 +11930,25 @@
               [
                 "from",
                 "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__GistsBetween",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "stretches",
+                "Vec<Stretch>"
               ],
               [
                 "page",
@@ -13759,6 +13813,11 @@
               95,
               "Gists",
               "Reply__Gists"
+            ],
+            [
+              96,
+              "GistsBetween",
+              "Reply__GistsBetween"
             ]
           ]
         }
@@ -14119,6 +14178,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Open<Gist>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__GistsBetween",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<(u32, Open<Gist>)>"
             ]
           }
         }
@@ -15854,6 +15925,50 @@
       }
     ],
     [
+      "Since",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Post",
+              "Since__Post"
+            ],
+            [
+              1,
+              "Time",
+              "Since__Time"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Since__Post",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Since__Time",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Source",
       {
         "struct": {
@@ -16223,6 +16338,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stretch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "since",
+                "Since"
+              ],
+              [
+                "to",
+                "Option<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -16606,6 +16744,14 @@
               [
                 "call-positions/",
                 "Packed<(u64, u64)>"
+              ],
+              [
+                "call-end/",
+                "u64"
+              ],
+              [
+                "call-ends/",
+                "Packed<u64>"
               ],
               [
                 "post-place/",
@@ -19521,6 +19667,19 @@
       }
     ],
     [
+      "Vec<(u32, Open<Gist>)>",
+      {
+        "sequence": {
+          "elements": "(u32, Open<Gist>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Activity>",
       {
         "sequence": {
@@ -20227,6 +20386,19 @@
       {
         "sequence": {
           "elements": "Spoken",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Stretch>",
+      {
+        "sequence": {
+          "elements": "Stretch",
           "length_range": {
             "end": 4294967295,
             "start": 0

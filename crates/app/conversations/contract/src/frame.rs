@@ -61,6 +61,7 @@ pub struct Given {
     pub latest: bool,
     pub hidden: bool,
     pub full_width: bool,
+    pub story: bool,
 }
 
 impl BorshDeserialize for Given {
@@ -85,6 +86,7 @@ impl BorshDeserialize for Given {
         let latest = bool::deserialize(&mut rest).unwrap_or_default();
         let hidden = bool::deserialize(&mut rest).unwrap_or_default();
         let full_width = bool::deserialize(&mut rest).unwrap_or_default();
+        let story = bool::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -103,6 +105,7 @@ impl BorshDeserialize for Given {
             latest,
             hidden,
             full_width,
+            story,
         })
     }
 }
@@ -444,12 +447,19 @@ mod tests {
             latest: true,
             hidden: true,
             full_width: true,
+            story: true,
         };
         let mut previous = encode(&now);
         previous.pop();
+        let before_story = Given {
+            story: false,
+            ..now.clone()
+        };
+        assert_eq!(decode::<Given>(&previous), Some(before_story.clone()));
+        previous.pop();
         let before_full_width = Given {
             full_width: false,
-            ..now.clone()
+            ..before_story
         };
         assert_eq!(decode::<Given>(&previous), Some(before_full_width.clone()));
         previous.pop();
@@ -501,6 +511,7 @@ mod tests {
             latest: true,
             hidden: true,
             full_width: true,
+            story: true,
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }

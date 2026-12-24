@@ -628,6 +628,17 @@ pub(crate) fn command_reads() -> Query {
     Query::CommandReads { read }
 }
 
+pub(crate) fn gists_between() -> Query {
+    Query::GistsBetween {
+        stretches: vec![crate::Stretch {
+            thread: 11,
+            since: crate::Since::Time(1_798_071_000_000),
+            to: Some("harness-11-toolu_01Ab".into()),
+        }],
+        page: page(),
+    }
+}
+
 pub(crate) fn askable() -> Query {
     Query::Askable {
         account: 15,

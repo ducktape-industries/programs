@@ -27,6 +27,8 @@ struct Told {
 pub(crate) struct Drawing {
     shown: BTreeSet<u64>,
     drawn: BTreeMap<u64, BTreeSet<String>>,
+    /// What the agents' stories draw, whichever message they stand under.
+    told: BTreeSet<String>,
 }
 
 impl Drawing {
@@ -38,9 +40,14 @@ impl Drawing {
         self.drawn.entry(root_of(row)).or_default().extend(embeds);
     }
 
+    pub(crate) fn tells(&mut self, link: String) {
+        self.told.insert(link);
+    }
+
     fn wants(&self, linking: &Linking, link: &str) -> bool {
         let of_its_thread = self.drawn.get(&linking.root);
-        let is_drawn = of_its_thread.is_some_and(|drawn| drawn.contains(link));
+        let is_drawn =
+            of_its_thread.is_some_and(|drawn| drawn.contains(link)) || self.told.contains(link);
         self.shown.contains(&linking.seq) && !is_drawn
     }
 }

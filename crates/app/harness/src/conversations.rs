@@ -1142,21 +1142,7 @@ fn whole(ctx: &ExecCtx, id: u64, first: u64) -> Result<Vec<Frame>, Error> {
 fn answered(frames: &[Frame]) -> usize {
     let back: Vec<&str> = frames
         .iter()
-        .filter_map(|frame| match &frame.body {
-            Body::Result { call, .. }
-            | Body::Read { call, .. }
-            | Body::Refused { call, .. }
-            | Body::Arrived { call, .. } => Some(call.as_str()),
-            #[allow(deprecated)]
-            Body::Post { .. }
-            | Body::Light { .. }
-            | Body::Turn { .. }
-            | Body::Receipt { .. }
-            | Body::Notice { .. }
-            | Body::Heard { .. }
-            | Body::Harness { .. }
-            | Body::Compaction { .. } => None,
-        })
+        .filter_map(|frame| frame.body.ends())
         .collect();
     let still_out = |said: &Said| match said {
         Said::ToolUse { id, .. } => !back.contains(&id.as_str()),

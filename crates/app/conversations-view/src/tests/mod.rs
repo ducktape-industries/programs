@@ -51,6 +51,7 @@ mod send;
 mod shared_replies;
 mod staged_pictures;
 mod statuses;
+mod story;
 mod threads;
 mod titles;
 mod trust;

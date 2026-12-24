@@ -63,6 +63,7 @@ pub(crate) fn controls(
             None => controls.extend(accessory(Slot::Gutter)),
         },
     }
+    controls.extend(crate::ui::story::controls(chat, message));
     let post = message.system.as_ref();
     let door = post.and_then(|post| super::program_door(chat, message, post));
     controls.extend(door.map(Control::ProgramOpen));

@@ -67,6 +67,7 @@ pub struct ChatMessage {
     pub sealed: bool,
     /// The reader's own newest sealed message, with nothing after it.
     pub just_sealed: bool,
+    pub(crate) led: Option<std::rc::Rc<crate::story::Led>>,
 }
 
 /// An answer's message its room does not list yet: still written, the words of its last line that
@@ -127,6 +128,10 @@ pub fn system_line(program: &str, namespace: &str, code: &str, channel: &str) ->
 impl ChatMessage {
     pub(crate) fn unconfirmed(&self) -> bool {
         self.pending && self.unlisted.is_none()
+    }
+
+    pub(crate) fn is_told_as_written(&self) -> bool {
+        self.led.is_some() && self.rising().is_some()
     }
 
     pub(crate) fn rising(&self) -> Option<usize> {
@@ -243,6 +248,7 @@ pub fn chat_message(
         unlisted: None,
         sealed: false,
         just_sealed: false,
+        led: None,
     }
 }
 
@@ -382,6 +388,7 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>, 
                 || unread == Some(this.seq)
                 || opens_day
                 || starts_again
+                || this.led.is_some()
                 || this
                     .time
                     .zip(above.time)

@@ -254,7 +254,7 @@ impl Conversation {
         Stood::of(owner, there.as_deref(), &self.linked.turns, chain)
     }
 
-    fn line(&self, stood: &Stood) -> Line {
+    fn naming<T>(&self, says: impl FnOnce(&mut Names) -> T) -> T {
         let mut names = Names {
             account: &mut |account| {
                 crate::ui::answering::name(self, &chat_contract::Principal::Account(account))
@@ -262,8 +262,16 @@ impl Conversation {
             place: &|channel| self.waited_place(channel),
             waits: &self.linked.waits,
         };
+        says(&mut names)
+    }
+
+    fn line(&self, stood: &Stood) -> Line {
         let face = |agent| self.faces().of(agent);
-        Line::of(stood, &mut names, face, self.linked.now)
+        self.naming(|names| Line::of(stood, names, face, self.linked.now))
+    }
+
+    pub(crate) fn hold_said(&self, hold: &Hold) -> String {
+        self.naming(|names| hold.said(names))
     }
 
     pub(crate) fn waits_on(&self, link: &str, account: u64) -> bool {
@@ -296,6 +304,7 @@ impl Conversation {
     fn follow_holds(&mut self, cx: &mut Context<Self>) {
         let holds: Vec<Hold> = (self.linked.asked.iter())
             .filter_map(|link| self.stood(link)?.hold().cloned())
+            .chain(self.holds_here().map(|(_, hold)| hold))
             .collect();
         let places: Vec<String> = (holds.iter())
             .filter_map(|hold| match hold {

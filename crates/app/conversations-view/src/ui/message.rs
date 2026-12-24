@@ -23,13 +23,13 @@ use crate::find::Found;
 use crate::markup::{Piece, folded_key, nested, opens, pieces};
 use crate::state::Spot;
 use crate::words;
+use crate::worn::Beside;
 use cells::Cells;
 pub(crate) use cells::controls;
 use controls::{Face, action_button, reaction_button, replies_button};
 use fence_view::{Fence, Key, Source, Stance};
 use rich::{rich_line, said_line};
 use view::design::Ladder;
-use view::faces::Worn;
 
 const LIST_MARKER: Pixels = px(16.);
 
@@ -41,7 +41,7 @@ pub(crate) struct RowDeps {
     pub seen: Seen,
     pub shared: std::rc::Rc<Shared>,
     pub ladder: Ladder,
-    pub face: Worn,
+    pub face: Beside,
 }
 
 #[derive(PartialEq)]
@@ -103,10 +103,13 @@ impl Seen {
     ) -> Self {
         let seq = message.seq;
         let files = chat.files();
-        let carded: Vec<String> =
-            (crate::markup::embedded_in(chat, &message.blocks, Some(&message.from)).into_iter())
-                .chain(chat.linking_under(seq).iter().cloned())
-                .collect();
+        let written = crate::markup::embedded_in(chat, &message.blocks, Some(&message.from));
+        let made = crate::ui::story::made(chat, message);
+        let linking = chat.linking_under(seq);
+        let carded = || {
+            let links = written.iter().chain(made).chain(linking);
+            links.map(String::as_str)
+        };
         Self {
             delivery: pending_delivery(chat, message).map(|post| post.stage.clone()),
             pointed: chat.pointed((pane, seq)),
@@ -167,16 +170,14 @@ impl Seen {
             embeds: chat.host_draws_embeds,
             labels: crate::previews::bare_links(&message.blocks)
                 .into_iter()
-                .chain(carded.iter().map(String::as_str))
+                .chain(carded())
                 .map(|link| chat.preview_label(link).map(str::to_owned))
                 .collect(),
-            cards: carded.iter().map(|link| chat.message_card(link)).collect(),
-            linked: (carded.iter()).map(|link| chat.linked_line(link)).collect(),
-            moved: (carded.iter())
-                .map(|link| chat.linked_move(link, cx))
-                .collect(),
-            offers: carded.iter().map(|link| chat.offer_stands(link)).collect(),
-            linking: chat.linking_under(seq).to_vec(),
+            cards: carded().map(|link| chat.message_card(link)).collect(),
+            linked: carded().map(|link| chat.linked_line(link)).collect(),
+            moved: carded().map(|link| chat.linked_move(link, cx)).collect(),
+            offers: carded().map(|link| chat.offer_stands(link)).collect(),
+            linking: linking.to_vec(),
             fold: chat.fold_of(pane, message),
             note: chat.note_of(&message.id).map(str::to_owned),
             accessories: chat.accessories_of(&message.id).to_vec(),
@@ -240,7 +241,7 @@ pub fn card(
     chat: &Conversation,
     message: ChatMessage,
     pane: Pane,
-    (active, worn): (Option<usize>, Worn),
+    (active, worn): (Option<usize>, Beside),
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -525,7 +526,7 @@ fn cell(control_id: &str, enabled: bool, control: impl IntoElement) -> AnyElemen
 
 fn avatar(
     message: &ChatMessage,
-    worn: Worn,
+    worn: Beside,
     gutter: Option<AnyElement>,
     pane: Pane,
     cells: &Cells,
@@ -544,7 +545,7 @@ fn avatar(
         };
     }
     let id = format!("chat-message-{}-avatar", message.id);
-    let face = design::stirring(worn, corners(), theme).id(id.clone());
+    let face = worn.drawn(id.clone(), corners(), theme);
     let Principal::Account(account) = message.from else {
         return face.into_any_element();
     };
@@ -563,7 +564,7 @@ fn avatar(
 pub(crate) const FACE: view::Rems = view::Rems(1.75);
 pub(super) const EDGE: view::Rems = view::Rems(1.);
 
-fn corners() -> design::Face {
+pub(super) fn corners() -> design::Face {
     design::Face::from(FACE).boxed(design::space::XS)
 }
 
@@ -711,6 +712,13 @@ fn content(
         true => Some(header(chat, &message, pane, cells, cx, theme, ladder)),
         false => None,
     };
+    let press: crate::ui::story::Press = &mut |id, control, drawn, cx| {
+        let active = cells.on(&control);
+        let click = acts(pane, message.seq, message.rev, control, cx);
+        let drawn = drawn.cursor_pointer().on_click(click).consumes_click();
+        cell(&id, true, design::item(drawn, view::Role::Button, active))
+    };
+    let story = super::story::over_the_words(chat, &message, press, cx, (theme, ladder));
     let blocks = blocks(chat, &message, pane, cells, cx, theme);
     let blocks = match message.system.is_some() {
         true => blocks.into_iter().map(|(_, block)| block).collect(),
@@ -754,6 +762,7 @@ fn content(
         .gap_1()
         .children(header)
         .children(crate::post_debug::draw(chat, &message, theme, ladder))
+        .children(story)
         .children(blocks)
         .children(proposal)
         .children(link_cards)

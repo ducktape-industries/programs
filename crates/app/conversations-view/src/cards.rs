@@ -28,9 +28,15 @@ impl Conversation {
         if !self.room_unsealed() {
             return Vec::new();
         }
+        let told = self.messages(crate::Pane::Timeline);
+        let made = told
+            .iter()
+            .flat_map(|message| crate::ui::story::made(self, message))
+            .cloned();
         let mut found: Vec<(String, u64)> = (self.on_screen().iter())
             .flat_map(|shown| shown.rows())
             .flat_map(|row| crate::markup::embedded_in(self, &row.blocks, Some(&row.author)))
+            .chain(made)
             .filter_map(|link| links::link_target(chain, &self.stored, &link))
             .filter(|(_, seq)| *seq != 0)
             .collect();

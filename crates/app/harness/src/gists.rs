@@ -5,13 +5,14 @@ use std::collections::BTreeMap;
 
 use abi::open::Open;
 use conversations_contract::Address;
-use program::{Error, QueryCtx};
+use program::{Error, QueryCtx, invalid};
 use serde_json::Value;
 
-use crate::state::THREADS;
+use crate::state::{CALL_ENDS, CALL_POSITIONS, CALLS, FRAMES, POST_ORIGINS, THREADS};
 use crate::tools::{self, Answer, Resolved};
 use crate::{
-    Asked, Body, Frame, Gist, GistPart, GistTold, PageRequest, PageResponse, Place, Said, ToolKind,
+    Asked, Body, CallState, Frame, Gist, GistPart, GistTold, PageRequest, PageResponse, PageRows,
+    Place, Said, Since, Stretch, ToolKind,
 };
 
 const LINK: &str = "duck://";
@@ -23,15 +24,107 @@ pub(crate) fn from(
     from: u64,
     page: &PageRequest,
 ) -> Result<PageResponse<Open<Gist>>, Error> {
-    let agent = THREADS.get(ctx, &thread)?.map(|row| row.agent);
-    let mut toolbox = Toolbox {
-        ctx,
-        thread,
-        agent,
-        known: BTreeMap::new(),
-    };
+    let mut toolbox = Toolbox::of(ctx, thread)?;
     crate::queries::frames_from(ctx, thread, from, page)?
         .try_map(|frame| Ok(Open::of(&toolbox.gist(frame))))
+}
+
+/// Where a stretch's newest frame lies, and where it begins.
+struct Ends {
+    newest: u64,
+    oldest: Oldest,
+}
+
+enum Oldest {
+    Frame(u64),
+    Time(u64),
+}
+
+/// The conversation and frame that made the post of this message id.
+fn made(ctx: &QueryCtx, message: &String) -> Result<Option<(u64, u64)>, Error> {
+    let Some(call) = POST_ORIGINS.get(ctx, message)? else {
+        return Ok(None);
+    };
+    let at = CALL_POSITIONS.get(ctx, &call)?;
+    Ok(at.map(|(frame, _)| (call.0, frame)))
+}
+
+fn ends(ctx: &QueryCtx, stretch: &Stretch) -> Result<Option<Ends>, Error> {
+    let Some(held) = THREADS.get(ctx, &stretch.thread)?.map(|row| row.frames) else {
+        return Ok(None);
+    };
+    let newest = match &stretch.to {
+        Some(message) => made(ctx, message)?
+            .filter(|(thread, _)| *thread == stretch.thread)
+            .map(|(_, frame)| frame.min(held)),
+        None => Some(held),
+    };
+    let oldest = match &stretch.since {
+        Since::Time(time) => Some(Oldest::Time(*time)),
+        Since::Post(message) => match made(ctx, message)? {
+            Some((thread, frame)) if thread == stretch.thread => Some(Oldest::Frame(frame)),
+            Some(elsewhere) => (FRAMES.get(ctx, &elsewhere)?).map(|frame| Oldest::Time(frame.time)),
+            None => None,
+        },
+    };
+    let ends = newest.zip(oldest);
+    Ok(ends.map(|(newest, oldest)| Ends { newest, oldest }))
+}
+
+pub(crate) fn between(
+    ctx: &QueryCtx,
+    stretches: &[Stretch],
+    page: &PageRequest,
+) -> Result<PageRows<(u32, Open<Gist>)>, Error> {
+    let listing = page.listing(ctx, PageRequest::scope_of(&stretches))?;
+    let resumed: Option<(u32, u64)> = (listing.after().map(abi::decode).transpose())
+        .map_err(|_| invalid("a page cursor of GistsBetween names a stretch and a frame"))?;
+    let mut items = Vec::new();
+    let mut told = None;
+    for (nth, stretch) in (0u32..).zip(stretches) {
+        let before = match resumed {
+            Some((through, _)) if nth < through => continue,
+            Some((through, frame)) if nth == through => frame,
+            _ => u64::MAX,
+        };
+        let Some(ends) = ends(ctx, stretch)? else {
+            continue;
+        };
+        let mut toolbox = Toolbox::of(ctx, stretch.thread)?;
+        let oldest = match ends.oldest {
+            Oldest::Frame(seq) => seq,
+            Oldest::Time(_) => 1,
+        };
+        let newest = ends.newest.min(before.saturating_sub(1));
+        let mut back = FRAMES.back_from(stretch.thread, newest);
+        for seq in (oldest..=newest).rev() {
+            let Some(frame) = back.next(ctx)? else {
+                break;
+            };
+            if matches!(ends.oldest, Oldest::Time(since) if frame.time < since) {
+                break;
+            }
+            if items.len() as u64 == listing.limit() {
+                let last: Option<(u32, u64)> = told;
+                return Ok(listing.page(items, last.map(|at| abi::encode(&at))).into());
+            }
+            items.push((nth, Open::of(&toolbox.gist_to_date(frame, ends.newest)?)));
+            told = Some((nth, seq));
+        }
+    }
+    Ok(listing.page(items, None).into())
+}
+
+fn called(said: &Said) -> Option<String> {
+    match said {
+        Said::ToolUse { id, .. } => Some(id.clone()),
+        Said::Text(_)
+        | Said::Cited { .. }
+        | Said::Thinking { .. }
+        | Said::RedactedThinking(_)
+        | Said::ServerToolUse { .. }
+        | Said::ServerToolResult(_) => None,
+    }
 }
 
 /// The tools the frames of one page name, each found once.
@@ -42,7 +135,16 @@ struct Toolbox<'a> {
     known: BTreeMap<String, Option<Resolved>>,
 }
 
-impl Toolbox<'_> {
+impl<'a> Toolbox<'a> {
+    fn of(ctx: &'a QueryCtx, thread: u64) -> Result<Toolbox<'a>, Error> {
+        Ok(Toolbox {
+            ctx,
+            thread,
+            agent: THREADS.get(ctx, &thread)?.map(|row| row.agent),
+            known: BTreeMap::new(),
+        })
+    }
+
     fn tool(&mut self, name: &str) -> Option<&Resolved> {
         let (ctx, agent) = (self.ctx, self.agent);
         let known = self.known.entry(name.to_owned());
@@ -64,6 +166,49 @@ impl Toolbox<'_> {
             time: frame.time,
             told: told.iter().map(Open::of).collect(),
         }
+    }
+
+    /// The gist of a frame with how each call it made ended, where no frame up to `newest` says it.
+    fn gist_to_date(&mut self, frame: Frame, newest: u64) -> Result<Gist, Error> {
+        let made: Vec<String> = match &frame.body {
+            Body::Turn { said, .. } => said.iter().filter_map(called).collect(),
+            _ => Vec::new(),
+        };
+        let mut gist = self.gist(frame);
+        for call in made {
+            let ended = self.ended_after(call, newest)?;
+            gist.told.extend(ended.iter().map(Open::of));
+        }
+        Ok(gist)
+    }
+
+    fn ended_after(&mut self, call: String, newest: u64) -> Result<Vec<GistTold>, Error> {
+        let call = (self.thread, call);
+        match CALL_ENDS.get(self.ctx, &call)? {
+            Some(said) if said <= newest => Ok(Vec::new()),
+            Some(said) => {
+                let end = FRAMES.get(self.ctx, &(self.thread, said))?;
+                Ok(end.map_or_else(Vec::new, |end| self.told(end.body)))
+            }
+            None => self.ended_unsaid(call),
+        }
+    }
+
+    /// How a call ended that names no frame saying it: a good end kept quiet, or one from before
+    /// harness kept which frame says it.
+    fn ended_unsaid(&self, call: (u64, String)) -> Result<Vec<GistTold>, Error> {
+        let state = CALLS.get(self.ctx, &call)?.map(|row| row.state);
+        let Some(CallState::Done { failed, .. }) = state else {
+            return Ok(Vec::new());
+        };
+        let parts = crate::gather::failed_parts(self.ctx, &call)?;
+        let call = call.1;
+        let back = GistTold::CameBack {
+            call: call.clone(),
+            links: Vec::new(),
+        };
+        let refused = failed.then_some(GistTold::Refused { call, parts });
+        Ok([back].into_iter().chain(refused).collect())
     }
 
     fn told(&mut self, body: Body) -> Vec<GistTold> {

@@ -67,6 +67,19 @@ fn reads_as(ctx: &ExecCtx, kept: &Kept) {
         }
     }
     assert_eq!(paged, all);
+    for thread in [7, 8, 9] {
+        for newest in [9999, 90, 40, 39, 1] {
+            let up_to = kept.range((thread, 0)..=(thread, newest)).rev();
+            let up_to: Vec<_> = up_to.map(|(_, frame)| frame.clone()).collect();
+            let begins = up_to.first().map_or(newest, |frame| frame.seq);
+            assert_eq!(walked_back(ctx, thread, begins), up_to);
+        }
+    }
+}
+
+fn walked_back(ctx: &ExecCtx, thread: u64, newest: u64) -> Vec<Frame> {
+    let mut back = FRAMES.back_from(thread, newest);
+    std::iter::from_fn(|| back.next(ctx).unwrap()).collect()
 }
 
 fn rows(host: &MockHost, prefix: &str) -> usize {
@@ -117,6 +130,20 @@ fn a_frame_written_again_after_it_was_gathered_reads_as_it_is_now() {
         kept.insert((7, seq), of_every_size(seq));
     }
     reads_as(&ctx, &kept);
+}
+
+#[test]
+fn a_walk_back_opens_each_run_once() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(PROGRAM));
+    for seq in 1..=200 {
+        FRAMES.append(&ctx, 7, &frame(seq, 3)).unwrap();
+    }
+    let runs = rows(&host, "frame-run/") as u64;
+    let opened = || host.borrow().work.blob_gets;
+    let before = opened();
+    assert_eq!(walked_back(&ctx, 7, 200).len(), 200);
+    assert_eq!(opened() - before, runs);
 }
 
 #[test]

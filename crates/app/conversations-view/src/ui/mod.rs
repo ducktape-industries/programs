@@ -26,6 +26,7 @@ pub(crate) mod reply_mark;
 pub(crate) mod reports;
 pub mod room;
 pub(crate) mod snippet;
+pub(crate) mod story;
 pub(crate) mod timeline;
 mod unspoken;
 pub(crate) mod voice;

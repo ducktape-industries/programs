@@ -294,6 +294,17 @@ pub(crate) fn failed(ctx: &QueryCtx, id: u64, call: &str) -> Result<bool, Error>
     Ok(failed)
 }
 
+/// Which of a gather's calls failed, by their place in it: none for a call that gathers none.
+pub(crate) fn failed_parts(ctx: &QueryCtx, key: &(u64, String)) -> Result<Vec<u32>, Error> {
+    let children = GROUPS.get(ctx, key)?.map(|group| group.children);
+    let children = (0..).zip(children.into_iter().flatten());
+    let failed = children.filter(|(_, child)| {
+        let outcome = child.outcome.as_ref();
+        outcome.is_some_and(|outcome| outcome.failed)
+    });
+    Ok(failed.map(|(nth, _)| nth).collect())
+}
+
 pub(crate) fn failed_projection(
     ctx: &QueryCtx,
     id: u64,

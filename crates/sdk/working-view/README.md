@@ -2,7 +2,7 @@
 
 What an agent is doing in a conversation, and beside which message: what every conversation view
 (chat-view, conversations-view, pages-view) shares to draw harness's `Marks`, and what a view that tells
-the work itself (harness-view) draws harness's `Gists` with.
+the work itself (harness-view, and conversations-view in a frame given `story`) draws harness's `Gists` with.
 
 - `spot`: where one agent's work stands in a pane. In the conversation's own list it stands
   beside the message it answers (its place's thread root) when the list draws that message, and
@@ -69,10 +69,15 @@ the work itself (harness-view) draws harness's `Gists` with.
   place it has not posted at, and `took` runs to `over`, the moment a view names. A call that was refused is no
   step and its post answers nobody, since the agent went on from it; the whole of it is on the full log. A
   post names its message, so a view that already draws the message finds the steps that led to it.
+  `Stories::led` is for such a view: the steps between two moments the view names (a post or a time, to a post
+  or to now), in the order they were taken, whatever else the agent was asked or posted elsewhere on the way,
+  since only the view knows which messages are its own. `made` is what steps wrote, `are_over` whether each
+  has ended, and `Stories::end` ends in steps read earlier the calls a frame folded since says ended.
 - `steps` (`src/steps.rs`): the pieces a story is drawn with, none of them with a face, a name or an answer:
   `under_way`, the last steps of an agent at work over the one it is at; `folded`, the one line a finished
-  story's steps fold into, which the view makes a press; `all`, the rows that line opens to; `log`, the row
-  that leads on to the full log, a press too; and `lasted`, how long it took in words. The ring round the face of an agent at work is the design crate's `rimmed`.
+  story's steps fold into, which the view makes a press, and `said`, its words where a view tells how long
+  they took; `all`, the rows that line opens to; `log`, the row that leads on to the full log, a press too; and
+  `lasted`, how long it took in words. The ring round the face of an agent at work is the design crate's `rimmed`.
 
 Tests (`src/tests.rs`) hold `spot`, `Doing`, `mark_key`, `work_link` and `Stood`, and
 `src/tests/waits.rs` each kind of wait in its words. `src/tests/widths.rs` lays a drawn line out at a phone's

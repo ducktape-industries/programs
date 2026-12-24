@@ -41,6 +41,23 @@ pub enum GistTold {
     Refused { call: String, parts: Vec<u32> },
 }
 
+/// The frames of one conversation that led to a post, or, with no post named, to where it stands.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Stretch {
+    pub thread: u64,
+    pub since: Since,
+    /// The message id of the post that ends it.
+    pub to: Option<String>,
+}
+
+/// Where a stretch begins: at an earlier post, by its message id (its frame where the same
+/// conversation made it, else the time it was made), or at a time in ms.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Since {
+    Post(String),
+    Time(u64),
+}
+
 /// Who said what to it, and where. `answered_at` is every place where what it posts answers this,
 /// none where no answer is owed.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

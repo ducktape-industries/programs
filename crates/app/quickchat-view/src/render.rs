@@ -386,7 +386,10 @@ impl Quickchats {
             view::embed("quickchat-talk", link)
                 .body()
                 .given(conversations_contract::frame::encode(
-                    &conversations_contract::frame::Given::default(),
+                    &conversations_contract::frame::Given {
+                        story: true,
+                        ..Default::default()
+                    },
                 ))
                 .flex_1()
                 .min_h_0()

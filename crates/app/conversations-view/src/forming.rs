@@ -51,6 +51,10 @@ impl Forming {
         self.row.seq == 0
     }
 
+    pub(crate) fn is_by(&self, conversation: u64) -> bool {
+        self.conversation == conversation
+    }
+
     fn holds(&self) -> DraftHeld {
         DraftHeld {
             conversation: self.conversation,
@@ -95,6 +99,13 @@ impl Room {
             .into_iter()
             .flat_map(|held| held.iter());
         forming.filter(|one| !self.has_listed(one))
+    }
+
+    /// Each conversation writing an answer to the timeline, and that message's id.
+    pub(crate) fn writing(&self) -> impl Iterator<Item = (u64, &str)> {
+        let here = self.unlisted().filter(|one| one.row.thread.is_none());
+        here.filter(|one| one.says_something())
+            .map(|one| (one.conversation, one.row.message_id.as_str()))
     }
 }
 

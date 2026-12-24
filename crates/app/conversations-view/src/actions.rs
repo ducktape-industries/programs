@@ -218,6 +218,7 @@ impl Conversation {
             Control::More => self.open_menu(pane, seq, rev, Mode::More, from, window, cx),
             Control::Save => self.toggle_saved(seq, cx),
             Control::Fold(id) => self.toggle_fold(pane, &id, cx),
+            Control::Unfold(key) => self.toggle_opened(&key, cx),
             Control::Replies(at) => self.toggle_thread(at, cx),
             Control::Thread(at) => self.reply_in_thread(at, cx),
             Control::Approve => self.approve_proposal(pane, seq, cx),
@@ -322,6 +323,8 @@ impl Conversation {
                     crate::origins::origin(&post.facts, &message.from, names, &origin_titles)
                 });
             message.post = post.cloned();
+            let led = labelled.then(|| self.led(row)).flatten();
+            message.led = led.map(Rc::new);
             let delivery = message
                 .pending
                 .then(|| self.delivery_for(&message.id, message.thread));
@@ -374,6 +377,7 @@ impl Conversation {
             hears: self.may_open(),
             filter: room.filter.as_ref().map(|filter| filter.stamp),
             forming: room.forming.ready().map(Stamped::stamp),
+            story: room.telling.stamp,
         }
     }
 

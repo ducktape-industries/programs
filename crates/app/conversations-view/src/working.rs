@@ -204,6 +204,13 @@ fn standing_at(chat: &Conversation, pane: Pane, at: Spot) -> impl Iterator<Item 
     let drawn = drawn(chat, pane);
     (works(chat).iter())
         .filter(move |work| working_view::spot(work, pane.root(), &drawn) == Some(at))
+        .filter(move |work| !chat.told_by_its_answer(pane, work))
+}
+
+/// Whether the agent stands at the pane's end as a face of its own, told as a story.
+pub(crate) fn stands_at_the_end(chat: &Conversation, pane: Pane, agent: u64) -> bool {
+    let mut at_the_end = standing_at(chat, pane, Spot::End);
+    at_the_end.any(|work| work.agent == agent && chat.now(pane, work).is_some())
 }
 
 pub(crate) fn ends(chat: &Conversation, pane: Pane) -> bool {
@@ -248,9 +255,15 @@ pub(crate) fn draw_end(
     cx: &mut Context<Conversation>,
     frame: impl Fn(view::Stateful<view::Div>) -> view::Stateful<view::Div>,
 ) -> AnyElement {
-    let marks: Vec<Shown> = (standing_at(chat, pane, Spot::End))
-        .map(|work| shown(chat, work, cx))
-        .collect();
+    let (mut stories, mut marks) = (Vec::new(), Vec::new());
+    for work in standing_at(chat, pane, Spot::End) {
+        let shown = shown(chat, work, cx);
+        let look = (theme, ladder);
+        match crate::ui::story::at_work(chat, pane, (work, &shown), cx, look) {
+            Some(story) => stories.push(story),
+            None => marks.push(shown),
+        }
+    }
     let more = more(chat);
     let faces: Vec<_> = (marks.iter())
         .map(|shown| {
@@ -268,6 +281,7 @@ pub(crate) fn draw_end(
             .gap(design::space::XXS)
             .when(!marks.is_empty(), |end| end.py(design::space::SM)),
     )
+    .children(stories)
     .child(
         div()
             .w_full()

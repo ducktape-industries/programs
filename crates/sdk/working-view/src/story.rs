@@ -1,7 +1,7 @@
 //! The stories of a conversation's work, folded from harness's gists one frame at a time, so what
 //! was read is kept: each ask its agent was given, the steps it took for it, what it posted on the
 //! way and the links it answered or gave. A story is the steps and posts of one ask, in order.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use abi::open::Open;
 use conversations_contract::message::{Block, Mark, every_block};
@@ -41,6 +41,19 @@ pub struct Step {
     over: bool,
     refused: bool,
     links: Vec<String>,
+    /// When its frame was written, and how many steps the conversation took before it.
+    time: u64,
+    order: usize,
+}
+
+impl Step {
+    fn ends(&mut self, is_refused: bool, links: &[String]) {
+        if !self.over {
+            self.links = links.to_vec();
+        }
+        self.over = true;
+        self.refused |= is_refused;
+    }
 }
 
 /// What it posted, by the message's id, and how many of the story's steps came before it.
@@ -54,6 +67,8 @@ pub struct Post {
     pub time: u64,
     pub after: usize,
     seq: u64,
+    /// How many steps the conversation took before it, whichever story they are of.
+    order: usize,
 }
 
 /// A thing it did, and how many times.
@@ -190,14 +205,31 @@ impl Story {
     /// The duck:// links its writes answered and then the ones its posts give, each once.
     pub fn links(&self) -> Vec<String> {
         let given = self.posts.iter().flat_map(|post| given(&post.text));
-        let made = self
-            .steps
-            .iter()
-            .flat_map(|step| step.links.iter().cloned());
-        let mut seen = BTreeSet::new();
-        let links = made.chain(given);
-        links.filter(|link| seen.insert(link.clone())).collect()
+        each_once(made(&self.steps).into_iter().chain(given))
     }
+}
+
+/// The steps between two moments of a conversation, in the order they were taken, and when the last
+/// of them was over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Led {
+    pub steps: Vec<Step>,
+    pub until: u64,
+}
+
+fn each_once(links: impl Iterator<Item = String>) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    links.filter(|link| seen.insert(link.clone())).collect()
+}
+
+/// The duck:// links these steps answered where they wrote, in order, each once.
+pub fn made(steps: &[Step]) -> Vec<String> {
+    each_once(steps.iter().flat_map(|step| step.links.iter().cloned()))
+}
+
+/// Whether each of `steps` has ended.
+pub fn are_over(steps: &[Step]) -> bool {
+    steps.iter().all(|step| step.over)
 }
 
 /// The duck:// links a post gives, in order.
@@ -261,6 +293,20 @@ pub struct Stories {
     pub next: u64,
     /// Its agent's last turn ended, and it has taken no step since.
     ended: bool,
+    count: usize,
+    made_before: BTreeMap<String, End>,
+}
+
+/// How a call ended that no frame folded told of, as it was made before the first of them: the links
+/// it answered, and which of its parts were refused where any was, no part named where all were.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct End {
+    links: Vec<String>,
+    refused: Option<Vec<u32>>,
+}
+
+fn is_refused(part: u32, parts: &[u32]) -> bool {
+    parts.is_empty() || parts.contains(&part)
 }
 
 impl Stories {
@@ -268,6 +314,69 @@ impl Stories {
         let mut stories = Stories::default();
         stories.fold(gists);
         stories
+    }
+
+    /// The message ids of everything it posted, wherever it did.
+    pub fn posted(&self) -> impl Iterator<Item = &String> {
+        self.posts().map(|post| &post.message)
+    }
+
+    pub fn has_posted(&self, message: &str) -> bool {
+        self.post(message).is_some()
+    }
+
+    fn posts(&self) -> impl Iterator<Item = &Post> {
+        self.all.iter().flat_map(|story| &story.posts)
+    }
+
+    fn post(&self, message: &str) -> Option<&Post> {
+        self.posts().find(|post| post.message == message)
+    }
+
+    fn steps(&self) -> impl Iterator<Item = &Step> {
+        self.all.iter().flat_map(|story| &story.steps)
+    }
+
+    /// The steps taken from its post `after` on, else, where no frame folded told of that, from
+    /// `since` (ms) on, up to its post `to`, or to now where that is none. What it was asked or
+    /// posted elsewhere on the way cuts nothing. None where no frame folded told of `to`.
+    pub fn led(&self, after: Option<&str>, since: u64, to: Option<&str>) -> Option<Led> {
+        let (to, until) = match to {
+            Some(message) => {
+                let post = self.post(message)?;
+                (post.order, post.time)
+            }
+            None => {
+                let moved = self.all.iter().map(|story| story.until);
+                (self.count, moved.max().unwrap_or_default())
+            }
+        };
+        let from = after.and_then(|message| self.post(message));
+        let from = from.map(|post| post.order);
+        let is_later = |step: &&Step| match from {
+            Some(from) => step.order >= from,
+            None => step.time >= since,
+        };
+        let within = self.steps().filter(|step| step.order < to);
+        let mut steps: Vec<Step> = within.filter(is_later).cloned().collect();
+        steps.sort_by_key(|step| step.order);
+        Some(Led { steps, until })
+    }
+
+    /// Ends in `steps`, read earlier, the calls that a frame folded here says ended. One that was
+    /// over may be refused yet, as a write is that was acknowledged before it landed.
+    pub fn end(&self, steps: &mut [Step]) {
+        for step in steps.iter_mut() {
+            let held = self.steps().find(|held| held.part == step.part);
+            if let Some(held) = held.filter(|held| held.over) {
+                step.ends(held.refused, &held.links);
+            }
+            if let Some(end) = self.made_before.get(&step.part.call) {
+                let refused = end.refused.as_ref();
+                let is_refused = refused.is_some_and(|parts| is_refused(step.part.nth, parts));
+                step.ends(is_refused, &end.links);
+            }
+        }
     }
 
     pub fn fold(&mut self, gists: &[Gist]) {
@@ -299,6 +408,8 @@ impl Stories {
             }
             GistTold::Called { part, doing, kind } => {
                 self.ended = false;
+                let order = self.count;
+                self.count += 1;
                 self.current(gist).steps.push(Step {
                     part,
                     doing,
@@ -306,6 +417,8 @@ impl Stories {
                     over: false,
                     refused: false,
                     links: Vec::new(),
+                    time,
+                    order,
                 });
             }
             GistTold::Posted {
@@ -316,6 +429,7 @@ impl Stories {
                 text,
             } => {
                 self.ended = false;
+                let order = self.count;
                 let story = self.posted_for(at.as_slice(), &linked, gist);
                 let after = story.steps.len();
                 story.posts.push(Post {
@@ -327,6 +441,7 @@ impl Stories {
                     time,
                     after,
                     seq: gist.seq,
+                    order,
                 });
             }
             GistTold::Ended { text } => {
@@ -337,6 +452,10 @@ impl Stories {
             }
             GistTold::CameBack { call, links } => {
                 let mut links = links;
+                if self.of_call(&call).next().is_none() {
+                    self.made_before.entry(call).or_default().links = links;
+                    return;
+                }
                 for story in self.of_call(&call) {
                     story.until = story.until.max(time);
                     let steps = story.steps.iter_mut();
@@ -348,9 +467,11 @@ impl Stories {
             }
             GistTold::Refused { call, parts } => {
                 self.ended = false;
-                let refused = |part: &GistPart| {
-                    part.call == call && (parts.is_empty() || parts.contains(&part.nth))
-                };
+                if self.of_call(&call).next().is_none() {
+                    self.made_before.entry(call).or_default().refused = Some(parts);
+                    return;
+                }
+                let refused = |part: &GistPart| part.call == call && is_refused(part.nth, &parts);
                 for story in self.of_call(&call) {
                     story.until = story.until.max(time);
                     story.posts.retain(|post| !refused(&post.part));
@@ -803,5 +924,81 @@ mod tests {
             gist(3, vec![made, posts("b", 0, &text)]),
         ]);
         assert_eq!(stories.all[0].links(), [change, page]);
+    }
+
+    fn done(led: Option<Led>) -> Vec<String> {
+        let steps = led.expect("it was told").steps;
+        steps.iter().map(|step| step.doing.clone()).collect()
+    }
+
+    #[test]
+    fn steps_between_two_moments_are_cut_by_no_ask_and_no_post_elsewhere() {
+        let mut stories = Stories::of(&[
+            gist(1, vec![owed("Build it", &[1])]),
+            gist(2, vec![does("a", "a"), posts_in(1, "on it", "On it.")]),
+            gist(
+                3,
+                vec![does("b", "b"), posts_in(9, "elsewhere", "Is it up?")],
+            ),
+            gist(4, vec![does("c", "c"), ends()]),
+            gist(5, vec![owed("It is", &[9])]),
+            gist(6, vec![does("d", "d")]),
+        ]);
+        let after = "harness-1-on it";
+        assert_eq!(done(stories.led(Some(after), 2_000, None)), ["b", "c", "d"]);
+        stories.fold(&[
+            gist(
+                7,
+                vec![posts_in(1, "built", "It is built."), does("e", "e")],
+            ),
+            gist(8, vec![back("e")]),
+        ]);
+        let built = Some("harness-1-built");
+        let led = stories.led(Some(after), 2_000, built);
+        assert_eq!(led.as_ref().map(|led| led.until), Some(7_000));
+        assert_eq!(done(led), ["b", "c", "d"], "in the order they were taken");
+        assert_eq!(done(stories.led(None, 4_000, built)), ["c", "d"]);
+        assert_eq!(
+            done(stories.led(Some("another conversation's"), 4_000, built)),
+            ["c", "d"],
+            "one it did not make begins them at the time it was made"
+        );
+        assert_eq!(stories.led(None, 0, Some("harness-1-never")), None);
+        assert!(stories.has_posted("harness-1-elsewhere"));
+    }
+
+    #[test]
+    fn steps_read_earlier_end_by_the_frames_folded_since() {
+        let turn = vec![
+            does("wrote", "wrote"),
+            does("bad", "bad"),
+            does("runs", "runs"),
+            posts("p", 0, "Done."),
+        ];
+        let read = Stories::of(&[gist(4, turn.clone())]);
+        let mut steps = read.led(None, 0, Some("harness-1-p")).unwrap().steps;
+        assert!(!are_over(&steps));
+        let link = "duck://t-00000000/@o/pages/42";
+        let wrote = GistTold::CameBack {
+            call: "wrote".into(),
+            links: vec![link.into()],
+        };
+        let ends = [
+            gist(5, vec![wrote]),
+            gist(6, vec![back("bad"), refused("bad", &[])]),
+        ];
+        let from_the_post = Stories::of(&[gist(4, turn), ends[0].clone(), ends[1].clone()]);
+        for since in [Stories::of(&ends), from_the_post] {
+            let mut steps = steps.clone();
+            since.end(&mut steps);
+            assert_eq!(made(&steps), [link]);
+            assert_eq!(taken(&steps), 2, "the refused one is no step");
+            assert!(!are_over(&steps), "one still runs");
+        }
+        Stories::of(&[gist(7, vec![back("runs"), back("wrote"), back("bad")])]).end(&mut steps);
+        assert!(are_over(&steps));
+        assert_eq!(taken(&steps), 3);
+        Stories::of(&[gist(8, vec![refused("wrote", &[])])]).end(&mut steps);
+        assert_eq!(taken(&steps), 2, "acknowledged, and then refused");
     }
 }

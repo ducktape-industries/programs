@@ -298,7 +298,7 @@ fn settle_arriving(
     let in_page = matches!(chat.list_fit(pane), ListFit::Whole);
     let in_sight = own || in_page || state.is_following_tail();
     let rises = came_after && ends_at_newest && in_sight;
-    let post = newest.filter(|_| rises);
+    let post = newest.filter(|post| rises && !post.is_told_as_written());
     drawn.arriving = post.map(|post| Arriving {
         id: post.id.clone(),
         own,

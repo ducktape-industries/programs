@@ -107,6 +107,7 @@ impl Conversation {
         self.intro = given.intro.clone();
         self.posts = given.posts;
         self.opens_latest = given.latest;
+        self.tells = given.story;
         self.hosted.given(given.rows);
         self.framing = Some(framing);
         self.sighted(given.hidden, cx);

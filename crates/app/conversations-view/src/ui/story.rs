@@ -1,0 +1,346 @@
+//! An agent's part of a conversation as a story (`crate::story`), the same parts on both designs:
+//! over an answer's words the line its steps fold into and what it made as cards, and at the
+//! timeline's end an agent at work, how it stands and its steps with the one under way last.
+use harness_contract::Mark as Work;
+use view::design::{Ladder, Rim, Stirs};
+use view::prelude::*;
+use view::{Div, FontWeight, Hsla, Stateful};
+use working_view::{Doing, Shown, steps, story};
+
+use crate::message::ChatMessage;
+use crate::story::Led;
+use crate::{Control, Conversation, Pane, words};
+
+const CARDS: usize = 3;
+
+/// Makes one control of a message's story pressable, as its row's design does.
+pub(crate) type Press<'a> =
+    &'a mut dyn FnMut(String, Control, Stateful<Div>, &mut Context<Conversation>) -> AnyElement;
+
+type Look<'a> = (&'a Theme, &'a Ladder);
+
+fn steps_key(id: &str) -> String {
+    format!("{id}-steps")
+}
+
+fn cards_key(id: &str) -> String {
+    format!("{id}-made")
+}
+
+fn message_id(message: &ChatMessage) -> String {
+    format!("chat-message-{}", message.id)
+}
+
+fn log_of(led: &Led) -> Control {
+    Control::Work {
+        agent: led.agent,
+        conversation: led.conversation,
+    }
+}
+
+/// The links of what an agent made on its way to this message, each drawn as a card.
+pub(crate) fn made<'a>(chat: &Conversation, message: &'a ChatMessage) -> &'a [String] {
+    let embeds = crate::markup::embeds_links(Some(&message.from), chat.host_draws_embeds);
+    match message.led.as_ref().filter(|_| embeds) {
+        Some(led) => &led.made,
+        None => &[],
+    }
+}
+
+fn cards_folded(chat: &Conversation, message: &ChatMessage) -> usize {
+    let key = cards_key(&message_id(message));
+    match chat.opened(&key) {
+        true => 0,
+        false => made(chat, message).len().saturating_sub(CARDS),
+    }
+}
+
+/// The controls of a message's story, in the order they are drawn.
+pub(crate) fn controls(chat: &Conversation, message: &ChatMessage) -> Vec<Control> {
+    let mut controls = Vec::new();
+    let Some(led) = &message.led else {
+        return controls;
+    };
+    let id = message_id(message);
+    if story::taken(&led.steps) > 0 {
+        let key = steps_key(&id);
+        let open = chat.opened(&key);
+        controls.push(Control::Unfold(key));
+        controls.extend(open.then(|| log_of(led)));
+    }
+    let more = cards_folded(chat, message) > 0;
+    controls.extend(more.then(|| Control::Unfold(cards_key(&id))));
+    controls
+}
+
+/// What stands over a message's words: that they are being written, the steps that led to them and
+/// what those made.
+pub(crate) fn over_the_words(
+    chat: &Conversation,
+    message: &ChatMessage,
+    press: Press,
+    cx: &mut Context<Conversation>,
+    look: Look,
+) -> Vec<AnyElement> {
+    let Some(led) = &message.led else {
+        return Vec::new();
+    };
+    let id = message_id(message);
+    let (theme, ladder) = look;
+    let writing = message.is_told_as_written();
+    let writing = writing.then(|| stands(&id, words::WRITING.into(), theme.agent, ladder));
+    (writing.map(IntoElement::into_any_element).into_iter())
+        .chain(folded(chat, &id, led, press, cx, look))
+        .chain(cards(chat, message, press, cx, look))
+        .collect()
+}
+
+fn stands(id: &str, said: String, ink: Hsla, ladder: &Ladder) -> Stateful<Div> {
+    div()
+        .id(format!("{id}-stands"))
+        .role(Role::Status)
+        .aria_live(view::accesskit::Live::Polite)
+        .text_type(ladder.secondary)
+        .text_color(ink)
+        .child(said)
+}
+
+fn folded(
+    chat: &Conversation,
+    id: &str,
+    led: &Led,
+    press: Press,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): Look,
+) -> Option<AnyElement> {
+    if story::taken(&led.steps) == 0 {
+        return None;
+    }
+    let key = steps_key(id);
+    let open = chat.opened(&key);
+    let said = steps::said(&led.steps, led.took);
+    let line = steps::folded(key.clone(), said.clone(), open, theme, ladder)
+        .aria_label(said)
+        .aria_expanded(open);
+    let line = press(key.clone(), Control::Unfold(key), line, cx);
+    let under = open.then(|| {
+        let log = format!("{id}-log");
+        let link = steps::log(log.clone(), theme, ladder);
+        [
+            steps::all(&led.steps, theme, ladder).into_any_element(),
+            as_wide_as_it_is(press(log, log_of(led), link, cx)).into_any_element(),
+        ]
+    });
+    let drawn = div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XXS)
+        .child(as_wide_as_it_is(line))
+        .children(under.into_iter().flatten());
+    Some(drawn.into_any_element())
+}
+
+fn cards(
+    chat: &Conversation,
+    message: &ChatMessage,
+    press: Press,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): Look,
+) -> Option<AnyElement> {
+    let made = made(chat, message);
+    if made.is_empty() {
+        return None;
+    }
+    let key = cards_key(&message_id(message));
+    let more = cards_folded(chat, message);
+    let shown = made.iter().take(made.len() - more).enumerate();
+    let shown: Vec<AnyElement> = shown
+        .map(|(at, link)| {
+            let id = format!("{key}-{at}");
+            super::embedded::view(chat, id, link.clone(), false, cx, theme, ladder)
+        })
+        .collect();
+    let more = (more > 0).then(|| {
+        let line = div()
+            .id(key.clone())
+            .text_type(ladder.secondary)
+            .text_color(theme.foreground)
+            .child(words::more_made(more));
+        as_wide_as_it_is(press(key.clone(), Control::Unfold(key), line, cx))
+    });
+    let drawn = div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .children(shown)
+        .children(more);
+    Some(drawn.into_any_element())
+}
+
+/// An agent at work here as the message it is about to write, none where its mark stands as a chip.
+pub(crate) fn at_work(
+    chat: &Conversation,
+    pane: Pane,
+    (work, shown): (&Work, &Shown),
+    cx: &mut Context<Conversation>,
+    look: Look,
+) -> Option<AnyElement> {
+    let now = chat.now(pane, work)?;
+    let (theme, ladder) = look;
+    let id = format!("chat-work-{}", shown.key);
+    let agent = chat_contract::Principal::Account(shown.agent);
+    let under_way = !matches!(shown.doing, Doing::Waiting | Doing::Stopped);
+    let face = {
+        let size = match cx.touch() {
+            true => ladder.avatar,
+            false => super::message::corners(),
+        };
+        let stirs = under_way.then_some(Stirs::AtWork { called: false });
+        let worn = chat.faces().stirring(shown.agent, stirs);
+        let face = design::stirring(worn, size, theme);
+        let rim = under_way.then_some(Rim::Runs);
+        let face = design::rimmed(format!("{id}-face"), face, size, rim, theme);
+        div()
+            .flex_none()
+            .when(cx.touch(), |face| face.h(ladder.hit))
+            .flex()
+            .items_center()
+            .child(face)
+    };
+    let name = div()
+        .id(format!("{id}-name"))
+        .text_type(ladder.body)
+        .font_weight(FontWeight::MEDIUM)
+        .child(shown.name.clone());
+    let badge = chat.names().badge(&agent).map(|label| {
+        let id = format!("{id}-badge");
+        design::badge(id, label, ladder, theme.agent, theme.agent_soft)
+    });
+    let (said, ink) = match shown.doing {
+        Doing::Waiting => (waiting(chat, shown.conversation), theme.muted),
+        Doing::Stopped => (words::STOPPED.to_owned(), theme.danger),
+        _ => (words::working_since(now.since), theme.agent),
+    };
+    let press: Press = &mut |_, control, drawn, cx| pressed(control, drawn, cx);
+    let steps = match under_way {
+        true => Some(steps_under_way(&id, shown, &now, press, cx, look)),
+        false => folded(chat, &id, &now.led, press, cx, look),
+    };
+    let stopped =
+        (shown.doing == Doing::Stopped).then(|| stopped(chat, &id, shown.conversation, cx, look));
+    let column = div()
+        .flex_1()
+        .min_w(px(0.))
+        .flex()
+        .flex_col()
+        .gap(design::space::XXS)
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(design::space::SM)
+                .child(name)
+                .children(badge),
+        )
+        .child(stands(&id, said, ink, ladder))
+        .children(steps)
+        .children(stopped);
+    let row = div()
+        .id(id)
+        .role(Role::Group)
+        .aria_label(shown.said())
+        .w_full()
+        .flex()
+        .gap(design::space::MD)
+        .pt(design::space::MD)
+        .child(face)
+        .child(column);
+    Some(row.into_any_element())
+}
+
+fn waiting(chat: &Conversation, conversation: u64) -> String {
+    let hold = chat.holds_here().find(|(held, _)| *held == conversation);
+    match hold {
+        Some((_, hold)) => words::waiting(&chat.hold_said(&hold)),
+        None => words::WAITING.to_owned(),
+    }
+}
+
+fn steps_under_way(
+    id: &str,
+    shown: &Shown,
+    now: &crate::story::Now,
+    press: Press,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): Look,
+) -> AnyElement {
+    let key = steps_key(id);
+    let (taken, doing) = (&now.led.steps, &shown.doing);
+    let drawn = steps::under_way(taken, doing, now.watched, false, theme, ladder);
+    let drawn = div().id(key.clone()).aria_label(steps::LOG).child(drawn);
+    as_wide_as_it_is(press(key, log_of(&now.led), drawn, cx)).into_any_element()
+}
+
+fn stopped(
+    chat: &Conversation,
+    id: &str,
+    conversation: u64,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): Look,
+) -> AnyElement {
+    let again = cx.listener(move |chat, _: &ClickEvent, _, cx| {
+        chat.try_again(conversation, cx);
+    });
+    let again = design::button(
+        format!("{id}-again"),
+        words::TRY_AGAIN,
+        ladder,
+        theme,
+        again,
+    )
+    .small()
+    .busy(chat.tries_again(conversation));
+    div()
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(design::space::SM)
+        .child(
+            div()
+                .text_type(ladder.secondary)
+                .text_color(theme.muted)
+                .child(words::MODEL_DID_NOT_ANSWER),
+        )
+        .child(again)
+        .into_any_element()
+}
+
+// a press is the width of what it says, in a column that stretches what it holds
+fn as_wide_as_it_is(pressed: AnyElement) -> Div {
+    div().flex().max_w_full().child(pressed)
+}
+
+pub(crate) fn pressed(
+    control: Control,
+    drawn: Stateful<Div>,
+    cx: &mut Context<Conversation>,
+) -> AnyElement {
+    let press = cx.listener(move |chat, _: &ClickEvent, _, cx| match &control {
+        Control::Unfold(key) => chat.toggle_opened(key, cx),
+        Control::Work {
+            agent,
+            conversation,
+        } => chat.open_work(*agent, *conversation, cx),
+        _ => {}
+    });
+    drawn
+        .min_w_0()
+        .cursor_pointer()
+        .role(Role::Button)
+        .focusable()
+        .on_click(press)
+        .consumes_click()
+        .into_any_element()
+}

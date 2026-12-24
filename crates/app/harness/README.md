@@ -1267,6 +1267,19 @@ the post that answers it comes later, in the thread. A turn is told ended where 
 an answer back (`tools::asks_at_once` and each tool's `ANSWER`): what comes after is another turn, for
 something new or for what the agent waited on.
 
+`GistsBetween { stretches, page }` answers the same gists for what led to a post, newest first: each
+`Stretch` names a conversation, the post it ends at by its message id (none for where the conversation
+stands now) and where it begins, an earlier post or a time. A post's frame is found by the call that made
+it (`post-origin/`, `call-position/`), so a reader that shows a few answers of a long conversation is told
+the frames between them and no others, walked back with each run they lie in opened once
+(`Transcript::back_from`); one another conversation made begins the stretch at the time it was made, since
+an agent whose conversation was renewed goes on in a new one. A post harness kept no origin or position for
+answers nothing. How a call ended is often said after the post it was made beside or
+before, so a frame that makes calls tells their ends too where a frame after the stretch says them
+(`call-end/` keeps which frame does); a call that has not ended tells none, and a reader that shows
+such a post asks again. A good end harness keeps quiet, and one from before `call-end/` was kept, is
+told from the call's own row, with no links.
+
 A turn woken by an object that is not a chat message (a block's mention, say) works where the
 object's program places it: harness asks conversations `PlaceOf` for the object, read as the
 agent, and with no answer it works as a placeless input does. `WorkingInParts { resource, page }` answers every

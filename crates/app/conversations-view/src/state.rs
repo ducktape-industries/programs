@@ -126,6 +126,8 @@ pub struct Conversation {
     pub(crate) posts: bool,
     #[serde(skip)]
     pub(crate) opens_latest: bool,
+    #[serde(skip)]
+    pub(crate) tells: bool,
     pub(crate) menu: Option<Menu>,
     // the reaction whose choosers `Mode::Reactors` names
     #[serde(default)]
@@ -299,6 +301,7 @@ pub(crate) struct RowStamps {
     pub(crate) hears: bool,
     pub(crate) filter: Option<u64>,
     pub(crate) forming: Option<u64>,
+    pub(crate) story: u64,
 }
 
 impl RowStamps {
@@ -359,6 +362,8 @@ pub struct Room {
     pub(crate) writers: BTreeMap<u64, u64>,
     #[serde(skip)]
     pub(crate) forming: Reread<Stamped<Vec<crate::forming::Forming>>>,
+    #[serde(skip)]
+    pub(crate) telling: crate::story::Telling,
     #[serde(skip)]
     pub(crate) working_limit: Option<u64>,
     #[serde(skip)]
@@ -685,6 +690,8 @@ pub enum Control {
     Save,
     /// Show more or Show less under a long message its embedder folds
     Fold(String),
+    /// what stands folded under this key: an answer's steps, or the cards past its first ones
+    Unfold(String),
     /// a proposal's Approve: signs and sends its op as the reader
     Approve,
     /// a proposal's Decline

@@ -599,6 +599,12 @@ fn a_routed_quickchat_shows_its_title_and_agent_and_names_the_pane() {
         matches!(talk, view::wire::Node::Embed { body: true, .. }),
         "{talk:?}"
     );
+    let view::wire::Node::Embed { given, .. } = talk else {
+        unreachable!()
+    };
+    let given =
+        conversations_contract::frame::decode::<conversations_contract::frame::Given>(given);
+    assert!(given.is_some_and(|given| given.story), "told as a story");
     held.borrow_mut()[0] = quickchat(7, Some("Slow release build"));
     block(&mut cx);
     assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());

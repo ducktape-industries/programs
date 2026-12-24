@@ -14,6 +14,7 @@ use crate::ui::message::{RowDeps, Seen, Shared};
 use crate::ui::proof;
 use crate::ui::reply_mark::Replies;
 use crate::words;
+use crate::worn::Beside;
 use crate::{Conversation, Mode, Pane};
 use conversations_contract::Reaction;
 use conversations_contract::frame::Slot;
@@ -133,7 +134,7 @@ pub(super) fn row(
 fn beside_the_face(
     row: Stateful<Div>,
     chat: &Conversation,
-    (message, worn): (&ChatMessage, &view::faces::Worn),
+    (message, worn): (&ChatMessage, &Beside),
     pane: Pane,
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
@@ -152,7 +153,8 @@ fn beside_the_face(
     let gutter = drawn.or(locked).or(gutter);
     let gutter = gutter.map(|gutter| div().flex().justify_center().child(gutter));
     let face = message.show_author.then(|| {
-        let face = design::stirring(worn.clone(), ladder.avatar, theme);
+        let id = format!("chat-message-{}-face", message.id);
+        let face = worn.clone().drawn(id, ladder.avatar, theme);
         let avatar = div()
             .id(format!("chat-message-{}-avatar", message.id))
             .h(ladder.hit)
@@ -231,7 +233,7 @@ pub(super) fn still_face(
 
 fn kept_content(
     chat: &Conversation,
-    (message, worn): (&ChatMessage, view::faces::Worn),
+    (message, worn): (&ChatMessage, Beside),
     pane: Pane,
     shared: &std::rc::Rc<Shared>,
     cx: &mut Context<Conversation>,
@@ -342,11 +344,14 @@ pub(super) fn said(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
+    let press: crate::ui::story::Press =
+        &mut |_, control, drawn, cx| crate::ui::story::pressed(control, drawn, cx);
+    let story = crate::ui::story::over_the_words(chat, message, press, cx, (theme, ladder));
     let body = body(chat, message, pane, cx, theme, ladder).into_any_element();
     let controls = proposal_controls(chat, message, pane, cx, theme, ladder);
     let cards = crate::ui::link_card::cards(chat, message, theme, ladder);
     let linking = crate::ui::embedded::linking(chat, message, pane, cx, theme, ladder);
-    ([body].into_iter().chain(controls))
+    (story.into_iter().chain([body]).chain(controls))
         .chain(cards)
         .chain(linking)
         .collect()

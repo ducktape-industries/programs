@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Asked, Gist, GistPart, GistTold};
+use crate::{Asked, Gist, GistPart, GistTold, Since, Stretch};
 
 fn kept(chain: &MockChain, thread: u64, bodies: Vec<Body>) {
     let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
@@ -306,4 +306,318 @@ fn gists_page_as_the_frames_they_are_of() {
     assert_eq!((seqs(&rest), rest.next), (vec![from + 1, from + 2], None));
     let none = gists(chain, thread + 1, 1, PageRequest::every());
     assert!(none.items.is_empty(), "no such conversation");
+}
+
+fn between(
+    chain: &MockChain,
+    stretches: &[Stretch],
+    page: PageRequest,
+) -> (Vec<(u32, u64)>, Option<Vec<u8>>) {
+    let stretches = stretches.to_vec();
+    let asked = Query::GistsBetween { stretches, page };
+    let Reply::GistsBetween(rows) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("GistsBetween answers GistsBetween")
+    };
+    let seqs = rows.items.iter();
+    let seqs = seqs.map(|(nth, gist)| (*nth, gist.read().expect("a gist").seq));
+    (seqs.collect(), rows.next)
+}
+
+fn answered_twice() -> (World, u64) {
+    let world = world();
+    let thread = world.opened("m1", "look at it", Some(WINDOW));
+    let post = |text: &str| json!({ "at": room_at("general"), "text": text });
+    schedule::turn_timed(&world, 3, 3_000, &[("a", "post", post("Looking."))]);
+    world.mention("m2", "and now?");
+    schedule::turn_timed(&world, 5, 5_000, &[("b", "post", post("Found it."))]);
+    (world, thread)
+}
+
+fn posted(thread: u64, call: &str) -> String {
+    format!("harness-{thread}-{call}")
+}
+
+fn to_the_post(thread: u64, since: Since, call: &str) -> Stretch {
+    Stretch {
+        thread,
+        since,
+        to: Some(posted(thread, call)),
+    }
+}
+
+fn frame_of(chain: &MockChain, thread: u64, call: &str) -> u64 {
+    let gists = gists(chain, thread, 1, PageRequest::every()).items;
+    let posts = |gist: &&Gist| {
+        gist.told.iter().filter_map(|told| told.read()).any(
+            |told| matches!(told, GistTold::Posted { message, .. } if message == posted(thread, call)),
+        )
+    };
+    gists.iter().find(posts).expect("its frame").seq
+}
+
+#[test]
+fn what_led_to_a_post_is_every_frame_since_the_one_before_it_newest_first() {
+    let (world, thread) = answered_twice();
+    let chain = &world.chain;
+    let (first, second) = (frame_of(chain, thread, "a"), frame_of(chain, thread, "b"));
+    assert!(first < second);
+    let since = Since::Post(posted(thread, "a"));
+    let led = to_the_post(thread, since, "b");
+    let (told, next) = between(chain, &[led], PageRequest::every());
+    let expected: Vec<(u32, u64)> = (first..=second).rev().map(|seq| (0, seq)).collect();
+    assert_eq!((told, next), (expected, None));
+}
+
+#[test]
+fn a_stretch_begins_at_a_time_and_ends_where_the_conversation_stands_with_no_post_named() {
+    let (world, thread) = answered_twice();
+    let chain = &world.chain;
+    let all = gists(chain, thread, 1, PageRequest::every()).items;
+    let since = |time: u64| -> Vec<(u32, u64)> {
+        let later = all.iter().rev().filter(|gist| gist.time >= time);
+        later.map(|gist| (0, gist.seq)).collect()
+    };
+    let to_now = |time: u64| {
+        let stretch = Stretch {
+            thread,
+            since: Since::Time(time),
+            to: None,
+        };
+        between(chain, &[stretch], PageRequest::every()).0
+    };
+    assert_eq!(to_now(0), since(0));
+    assert_eq!(to_now(5_000), since(5_000));
+    assert!(to_now(5_000).len() < to_now(0).len());
+    assert!(to_now(9_000).is_empty());
+}
+
+#[test]
+fn stretches_page_as_one_listing_each_row_naming_its_own() {
+    let (world, thread) = answered_twice();
+    let chain = &world.chain;
+    let stretches = [
+        to_the_post(thread, Since::Post(posted(thread, "a")), "b"),
+        to_the_post(thread, Since::Time(0), "a"),
+    ];
+    let (whole, _) = between(chain, &stretches, PageRequest::every());
+    assert!(whole.iter().any(|(nth, _)| *nth == 0) && whole.iter().any(|(nth, _)| *nth == 1));
+    for limit in 1..=whole.len() as u64 {
+        let mut paged = Vec::new();
+        let mut page = PageRequest::first(limit);
+        loop {
+            let (rows, next) = between(chain, &stretches, page);
+            assert!(rows.len() as u64 <= limit);
+            paged.extend(rows);
+            if next.is_none() {
+                break;
+            }
+            page = PageRequest::resume(next, limit);
+        }
+        assert_eq!(paged, whole, "{limit} at a time");
+    }
+}
+
+#[test]
+fn a_stretch_since_another_conversations_post_begins_at_the_time_that_was_made() {
+    let (world, thread) = answered_twice();
+    let chain = &world.chain;
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let before = thread + 1;
+    let (row, frame) = (
+        crate::state::THREADS.get(&exec, &thread).unwrap().unwrap(),
+        crate::state::FRAMES
+            .get(&exec, &(thread, 1))
+            .unwrap()
+            .unwrap(),
+    );
+    let row = crate::ThreadRow {
+        id: before,
+        frames: 1,
+        ..row
+    };
+    crate::state::THREADS.put(&exec, &before, &row);
+    let frame = crate::Frame {
+        seq: 1,
+        time: 5_000,
+        ..frame
+    };
+    crate::state::FRAMES
+        .put(&exec, &(before, 1), &frame)
+        .unwrap();
+    let call = (before, "z".to_owned());
+    crate::state::CALL_POSITIONS.put(&exec, &call, &(1, 0));
+    crate::state::POST_ORIGINS.put(&exec, &posted(before, "z"), &call);
+    let since = Since::Post(posted(before, "z"));
+    let renewed = between(
+        chain,
+        &[to_the_post(thread, since, "b")],
+        PageRequest::every(),
+    );
+    let timed = to_the_post(thread, Since::Time(5_000), "b");
+    let timed = between(chain, &[timed], PageRequest::every());
+    assert!(!timed.0.is_empty());
+    assert_eq!(renewed, timed);
+}
+
+#[test]
+fn a_post_the_conversation_did_not_make_leads_nowhere_and_the_rest_still_answer() {
+    let (world, thread) = answered_twice();
+    let chain = &world.chain;
+    let since = || Since::Time(0);
+    let elsewhere = Stretch {
+        thread: thread + 1,
+        ..to_the_post(thread, since(), "b")
+    };
+    let stretches = [
+        to_the_post(thread, since(), "never"),
+        to_the_post(thread, Since::Post(posted(thread, "never")), "b"),
+        elsewhere,
+        to_the_post(thread, since(), "a"),
+    ];
+    let (told, next) = between(chain, &stretches, PageRequest::every());
+    assert_eq!(next, None);
+    assert!(!told.is_empty() && told.iter().all(|(nth, _)| *nth == 3));
+}
+
+/// The post `b` of a turn that also calls a write `t`, a gather `g` and a quiet call `q`, and the
+/// frame that holds it.
+fn posted_beside_calls(world: &World, thread: u64) -> u64 {
+    let chain = &world.chain;
+    let wrote = json!({ "path": "/shared/a.md", "content": "a" });
+    let gathered = json!({ "calls": [
+        { "tool": "files_write", "input": wrote },
+        { "tool": "files_write", "input": wrote },
+    ] });
+    kept(
+        chain,
+        thread,
+        vec![turn(vec![
+            uses("t", "files_write", wrote.clone()),
+            uses("g", "gather", gathered),
+            uses("q", "files_write", wrote),
+            uses(
+                "b",
+                "post",
+                json!({ "at": room_at("general"), "text": "Done." }),
+            ),
+        ])],
+    );
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let frame = frames(chain, thread).len() as u64;
+    let post = (thread, "b".to_owned());
+    crate::state::CALL_POSITIONS.put(&exec, &post, &(frame, 3));
+    crate::state::POST_ORIGINS.put(&exec, &posted(thread, "b"), &post);
+    let quiet = crate::CallRow {
+        thread,
+        id: "q".into(),
+        tool: "files_write".into(),
+        input: String::new(),
+        made: 1,
+        state: crate::CallState::Done {
+            height: 2,
+            failed: false,
+        },
+    };
+    crate::state::CALLS.put(&exec, &(thread, "q".into()), &quiet);
+    frame
+}
+
+fn ends_told(chain: &MockChain, stretch: Stretch) -> Vec<GistTold> {
+    let asked = Query::GistsBetween {
+        stretches: vec![stretch],
+        page: PageRequest::first(1),
+    };
+    let Reply::GistsBetween(rows) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("GistsBetween answers GistsBetween")
+    };
+    let newest = rows.items[0].1.read().expect("a gist").told;
+    let told = newest.iter().filter_map(|told| told.read());
+    let ends =
+        |told: &GistTold| matches!(told, GistTold::CameBack { .. } | GistTold::Refused { .. });
+    told.filter(ends).collect()
+}
+
+#[test]
+fn a_call_made_beside_a_post_tells_how_it_ended_though_that_was_said_after_it() {
+    let world = world();
+    let thread = world.opened("m1", "write it down", Some(WINDOW));
+    let chain = &world.chain;
+    let frame = posted_beside_calls(&world, thread);
+    let led = || to_the_post(thread, Since::Time(0), "b");
+    let quiet = came_back("q", &[]);
+    assert_eq!(
+        ends_told(chain, led()),
+        std::slice::from_ref(&quiet),
+        "two still run"
+    );
+
+    let page = "duck://t-00000000/pages/1";
+    kept(
+        chain,
+        thread,
+        vec![back("t", "files_write", json!({ "page": page }), false)],
+    );
+    let wrote = came_back("t", &[page]);
+    assert_eq!(ends_told(chain, led()), [wrote.clone(), quiet.clone()]);
+
+    let results = json!({ "results": [
+        { "tool": "files_write", "text": page, "failed": false },
+        { "tool": "files_write", "text": "refused", "failed": true },
+    ] });
+    kept(
+        chain,
+        thread,
+        vec![
+            turn(vec![uses("later", "files_write", json!({}))]),
+            back("g", "gather", results, true),
+            back("later", "files_write", json!({}), false),
+        ],
+    );
+    let gathered = came_back("g", &[page]);
+    let refused = GistTold::Refused {
+        call: "g".into(),
+        parts: vec![1],
+    };
+    assert_eq!(
+        ends_told(chain, led()),
+        [wrote, gathered, refused, quiet],
+        "and of no call made after the post"
+    );
+
+    let to_now = Stretch {
+        to: None,
+        since: Since::Post(posted(thread, "b")),
+        thread,
+    };
+    let (told, _) = between(chain, &[to_now], PageRequest::every());
+    assert_eq!(told.last(), Some(&(0, frame)));
+}
+
+#[test]
+fn a_refused_call_from_before_its_end_was_kept_is_told_refused_by_its_own_row() {
+    let (world, thread) = answered_twice();
+    let chain = &world.chain;
+    world.mention("m3", "once more");
+    schedule::turn_timed(
+        &world,
+        7,
+        7_000,
+        &[
+            ("bad", "no_such_tool", json!({})),
+            (
+                "c",
+                "post",
+                json!({ "at": room_at("general"), "text": "Third." }),
+            ),
+        ],
+    );
+    let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let led = || to_the_post(thread, Since::Post(posted(thread, "b")), "c");
+    let refused = GistTold::Refused {
+        call: "bad".into(),
+        parts: Vec::new(),
+    };
+    assert!(ends_told(chain, led()).contains(&refused));
+    crate::state::CALL_ENDS.remove(&exec, &(thread, "bad".into()));
+    assert!(ends_told(chain, led()).contains(&refused));
 }

@@ -3,13 +3,13 @@
 //! face and a name. What a name no longer says opens from it, or from a long press.
 use conversations_contract::frame::Slot;
 use view::design::{Face, Ladder, space};
-use view::faces::Worn;
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
 use super::message::{beside_the_name, lock, profile, said, under};
 use crate::message::ChatMessage;
 use crate::ui::{accessory, answering};
+use crate::worn::Beside;
 use crate::{Conversation, Pane};
 
 const ASIDE: Rems = design::rem(40.);
@@ -48,7 +48,7 @@ pub(super) fn edges(
 
 pub(super) fn content(
     chat: &Conversation,
-    (message, worn): (&ChatMessage, &Worn),
+    (message, worn): (&ChatMessage, &Beside),
     pane: Pane,
     cx: &mut Context<Conversation>,
     theme: &Theme,
@@ -171,14 +171,15 @@ pub(super) fn in_the_margin(
 }
 
 fn byline(
-    (message, worn): (&ChatMessage, &Worn),
+    (message, worn): (&ChatMessage, &Beside),
     pane: Pane,
     beside: Vec<AnyElement>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let face = design::stirring(worn.clone(), FACE, theme);
+    let id = format!("chat-message-{}-face", message.id);
+    let face = worn.clone().drawn(id, FACE, theme);
     let face = div()
         .id(format!("chat-message-{}-avatar", message.id))
         .flex_none()

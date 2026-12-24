@@ -2,6 +2,8 @@
 //! more than one place shows, in either tree. The model keeps the
 //! sentences only it says (`names.rs`, `room.rs`, `actions.rs`, `search.rs`).
 
+use view::design;
+
 use crate::session::Gate;
 pub(crate) const UNFINISHED: &str = "Unfinished work linked in this thread";
 pub(crate) const UNFOLD_UNFINISHED: &str = "Show all unfinished work";
@@ -565,4 +567,22 @@ pub(crate) fn what_the_delete_does(network: &str, name: &str) -> String {
     format!(
         "You run {network}, so this takes {name}’s message down for everyone. Its place in the room stays."
     )
+}
+
+pub(crate) const WRITING: &str = "Writing";
+pub(crate) const WAITING: &str = "Waiting";
+pub(crate) const STOPPED: &str = "Stopped";
+pub(crate) const MODEL_DID_NOT_ANSWER: &str = "The model did not answer.";
+pub(crate) const TRY_AGAIN: &str = "Try again";
+
+pub(crate) fn working_since(time: u64) -> String {
+    format!("Working since {}", design::clock(time))
+}
+
+pub(crate) fn waiting(hold: &str) -> String {
+    format!("{WAITING} {hold}")
+}
+
+pub(crate) fn more_made(count: usize) -> String {
+    format!("Show {count} more")
 }

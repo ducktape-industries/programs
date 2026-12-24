@@ -71,6 +71,8 @@ pub const LANES: Map<(u64, u64), Lane> = Map::packed("lane/", "lanes/");
 pub const ASKED: Map<u64, Lane> = Map::new("asked-lane/");
 pub(crate) const CALL_POSITIONS: Map<(u64, String), (u64, u64)> =
     Map::packed("call-position/", "call-positions/");
+// the frame that says how each call ended, which may come long after the one that made it
+pub(crate) const CALL_ENDS: Map<(u64, String), u64> = Map::packed("call-end/", "call-ends/");
 pub(crate) const POST_PLACES: Map<(u64, String), Option<Place>> = Map::new("post-place/");
 pub(crate) const REPLIES: Map<u64, u64> = Map::new("reply-number/");
 pub const CALLS: Map<(u64, String), CallRow> = Map::packed("call/", "calls/");
@@ -353,6 +355,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ASKED.table(),
     CALL_POSITIONS.table(),
     CALL_POSITIONS.packs_table(),
+    CALL_ENDS.table(),
+    CALL_ENDS.packs_table(),
     POST_PLACES.table(),
     CALLS.table(),
     CALLS.packs_table(),

@@ -111,6 +111,20 @@ impl Conversation {
                 }
             }
         }
+        let messages = self.messages(crate::Pane::Timeline);
+        let made = messages
+            .iter()
+            .flat_map(|message| crate::ui::story::made(self, message));
+        for link in made {
+            drawing.tells(self.as_named_now(link));
+            if !unsealed {
+                continue;
+            }
+            embedded.insert(link.clone());
+            if !labelled.contains(link) {
+                labelled.push(link.clone());
+            }
+        }
         drop(shown);
         self.settle_linking(&drawing, cx);
         for link in self.thread_links().into_iter().chain(self.linking_shown()) {

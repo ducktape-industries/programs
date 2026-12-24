@@ -480,7 +480,7 @@ fn body_of(
     chat: &mut Conversation,
     message: ChatMessage,
     pane: Pane,
-    (active, worn): (Option<usize>, view::faces::Worn),
+    (active, worn): (Option<usize>, crate::worn::Beside),
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,

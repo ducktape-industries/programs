@@ -25,6 +25,26 @@ pub(crate) struct Transcript {
     runs: Map<At, Run>,
 }
 
+pub(crate) struct Back<'a> {
+    transcript: &'a Transcript,
+    at: At,
+    run: Vec<Frame>,
+}
+
+impl Back<'_> {
+    pub(crate) fn next(&mut self, ctx: &QueryCtx) -> Result<Option<Frame>, Error> {
+        let at = self.at;
+        self.at.1 = at.1.saturating_sub(1);
+        let alone = self.transcript.alone.get(ctx, &at)?;
+        if alone.is_none() && self.run.is_empty() {
+            self.run = self.transcript.run_of(ctx, &at)?;
+            self.run.retain(|frame| frame.seq <= at.1);
+        }
+        let gathered = self.run.pop_if(|frame| frame.seq == at.1);
+        Ok(alone.or(gathered))
+    }
+}
+
 impl Transcript {
     pub(crate) const fn new(
         blobs: &'static str,
@@ -74,15 +94,27 @@ impl Transcript {
         if let Some(frame) = self.alone.get(ctx, at)? {
             return Ok(Some(frame));
         }
-        let Some((first, run)) = self.run_from(ctx, self.runs.key(at))? else {
-            return Ok(None);
-        };
-        let is_in_it = first.0 == at.0 && at.1 <= run.last;
-        if !is_in_it {
-            return Ok(None);
-        }
-        let mut frames = self.read(ctx, &first, &run)?.into_iter();
+        let mut frames = self.run_of(ctx, at)?.into_iter();
         Ok(frames.find(|frame| frame.seq == at.1))
+    }
+
+    /// The frames of the run that holds this one, none where no run does.
+    fn run_of(&self, ctx: &QueryCtx, at: &At) -> Result<Vec<Frame>, Error> {
+        match self.run_from(ctx, self.runs.key(at))? {
+            Some((first, run)) if first.0 == at.0 && at.1 <= run.last => {
+                self.read(ctx, &first, &run)
+            }
+            _ => Ok(Vec::new()),
+        }
+    }
+
+    /// The frames of `thread` from `newest` back, one at a time, each run opened once.
+    pub(crate) fn back_from(&self, thread: u64, newest: u64) -> Back<'_> {
+        Back {
+            transcript: self,
+            at: (thread, newest),
+            run: Vec::new(),
+        }
     }
 
     fn run_from(&self, ctx: &QueryCtx, key: Vec<u8>) -> Result<Option<(At, Run)>, Error> {

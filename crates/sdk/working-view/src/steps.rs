@@ -5,7 +5,7 @@ use view::design::{Ladder, Ring, space};
 use view::prelude::*;
 use view::{Div, ElementId, Stateful, relative};
 
-use crate::story::{Did, Step, capital, runs, totals};
+use crate::story::{Did, Step, capital, runs, taken, totals};
 use crate::{Doing, picture};
 
 pub const LOG: &str = "Open the full log";
@@ -151,6 +151,15 @@ pub fn log(id: impl Into<ElementId>, theme: &Theme, ladder: &Ladder) -> Stateful
         .text_color(theme.accent)
         .child(mark)
         .child(words(LOG.to_owned()))
+}
+
+/// How many of `steps` were taken and how long it `took` (ms), as the line they fold into says it.
+pub fn said(steps: &[Step], took: Option<u64>) -> String {
+    let steps = design::plural(taken(steps), "step", "steps");
+    match took {
+        Some(took) => format!("{steps} in {}", lasted(took)),
+        None => steps,
+    }
 }
 
 /// How long something took (ms), in minutes and then in hours.

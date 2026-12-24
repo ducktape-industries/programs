@@ -59,6 +59,7 @@ mod snippets;
 mod stamped;
 mod state;
 mod statuses;
+mod story;
 mod swipe;
 mod tagged;
 mod threads;
@@ -167,6 +168,7 @@ impl Conversation {
         self.settle_gates(cx);
         self.settle_away(cx);
         self.settle_quotes(cx);
+        self.settle_story(cx);
         self.settle_previews(cx);
         self.settle_place_names(cx);
         self.follow_post_facts(cx);

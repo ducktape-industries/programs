@@ -33,7 +33,7 @@ pub use config::{Config, Malformed, Pin, ServerTool, Settings, Thinking};
 pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, ToolShare};
 pub use conversation_link::{conversation_of, conversation_path};
 pub use envelope::{Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
-pub use gist::{Asked, Gist, GistPart, GistTold};
+pub use gist::{Asked, Gist, GistPart, GistTold, Since, Stretch};
 pub use identity_contract::{AccountNumber, Standing};
 pub use let_go::Waited;
 pub use meter::MeterRow;
@@ -951,6 +951,25 @@ impl Body {
             #[allow(deprecated)]
             Body::Light { .. } | Body::Receipt { .. } => false,
             _ => self.role() == Some(Role::User),
+        }
+    }
+
+    /// The call whose end this says.
+    pub fn ends(&self) -> Option<&str> {
+        match self {
+            Body::Result { call, .. }
+            | Body::Read { call, .. }
+            | Body::Refused { call, .. }
+            | Body::Arrived { call, .. } => Some(call),
+            #[allow(deprecated)]
+            Body::Post { .. }
+            | Body::Light { .. }
+            | Body::Turn { .. }
+            | Body::Receipt { .. }
+            | Body::Notice { .. }
+            | Body::Heard { .. }
+            | Body::Harness { .. }
+            | Body::Compaction { .. } => None,
         }
     }
 
@@ -2038,6 +2057,12 @@ pub enum Query {
     #[ask(bytes)]
     #[tool_query(description = "What a program answers a query the command of a bash call asks while it runs, read as the agent whose call it is: call is workspace's open call, and query is written as network_query writes one. harness gives workspace the prefix of this query as the call's reads, and answers it with the bytes of workspace's CarriedAnswer, not with a Reply. Only the node that call runs on may ask, by its own key, and only until the call ends; that key signs for every program placed on the node, so each of them may.", example = examples::command_reads)]
     CommandReads { read: workspace::CarriedQuery },
+    #[ask(Reply::GistsBetween(PageRows<(u32, Open<Gist>)>))]
+    #[tool_query(description = "What led to each post named, as Gists tells a frame: for each stretch in the order asked, its number from 0 with the gists of its conversation's frames, newest first, from the frame that made the post to (or from where the conversation stands now, when to is null) back to where since begins it: the frame of the earlier post it names (the time that post was made, where another conversation made it), or the first frame at or after a time in ms, a page at a time. A frame that makes calls also tells how each ended, as far as that is known now, where the frame that says so came after the stretch. A stretch whose post is not one of that conversation's answers nothing. Anyone may.", example = examples::gists_between)]
+    GistsBetween {
+        stretches: Vec<Stretch>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2125,6 +2150,7 @@ pub enum Reply {
     WokenBy(PageRows<Wake>),
     FinalError(Option<FinalError>),
     Gists(PageResponse<Open<Gist>>),
+    GistsBetween(PageRows<(u32, Open<Gist>)>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2400,6 +2426,7 @@ fn query_variants_only_append() {
             "FinalError",
             "Gists",
             "CommandReads",
+            "GistsBetween",
         ]
     );
 }

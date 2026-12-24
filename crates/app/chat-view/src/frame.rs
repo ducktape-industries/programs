@@ -134,6 +134,7 @@ impl Chat {
             latest: false,
             hidden: false,
             full_width: self.draws_full_width(cx),
+            story: false,
         }
     }
 

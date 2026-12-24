@@ -138,6 +138,14 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   counts as open leaves this false, and the conversation stays live under the cover.
 - `Given { full_width: true, .. }`: on a phone the embedder gives words the whole width (Words at the
   whole width of a phone, below). An embedder sends it for a phone's screen alone.
+- `Given { story: true, .. }`: the embedder's conversation is an agent's own work told to one reader
+  (a quickchat), so its part is drawn as a story (`story.rs`). An agent at work stands at the
+  timeline's end as the message it is about to write: its face with a ring round it, since when it
+  works and its steps with the one under way last, or what it waits for, or that its model did not
+  answer and a press that asks again. Its answer keeps those steps as one line over its words, which
+  opens to them and to the full log, and what it made on the way as cards. What led to a post is what
+  its agent did since it was asked, or since its post before where nobody wrote in between. A harness
+  that does not tell it (`GistsBetween`) leaves the marks a frame that says false has.
 - `THREAD_OPEN` (`ThreadOpen { at, root, seq }`): asked when a press or a link opens a thread and an
   embedder hears the frame. `root` is the message the thread stands under, and `seq` the reply it
   lands on: the one pressed or linked, none where the thread was opened by its root.
@@ -246,6 +254,12 @@ Each part keeps its own state and its own reads, and moves alone (view SDK READM
 - `Conversation` (`src/state.rs`): the room open and its rows, the menu, find, what stands beside
   messages. Whatever only follows from it (what to read, whom to ask about, how the list lies) is
   brought up to it by `settle` (`src/lib.rs`) after it moved and before it is drawn. A draw only reads.
+- `Telling`, the room's own (`src/story.rs`), only where the frame says `story`: the steps that led to
+  each agent post shown, read once and kept by message since a frame never changes, and one standing
+  read for each conversation at work here, which asks on from the last frame it folded. What it told
+  of its posts is kept as its mark leaves. A call made beside a post may end after it: the frames its
+  conversation goes on with end it, and a post left with one that had not ended when its agent came to
+  rest is read once more. The room's rows alone say where a post's steps begin.
 - `Draft`, one a composer (`src/drafts.rs`): the words, the files staged, the posts on their way. A
   key press moves its draft, so its composer is drawn again and no message is. What a draft asks of the
   conversation around it is `settle_drafts`.
@@ -436,6 +450,11 @@ the whole conversation as one standing question (`working.rs`), and the turns of
 conversations it holds (`TurnsNow`) as another; where a mark stands, what it
 says and how it is drawn is `working-view`'s, shared with chat-view.
 
+In a frame given `story`, work on the timeline itself is drawn as its story in place of that mark
+(`story.rs`, `ui/story.rs`); a message still held, work in a thread and a harness that tells no steps
+keep the mark. A press on `Try again` sends harness `Retry` for the conversation whose model did not
+answer, once until it is heard how that ended.
+
 A reader who turned the murmur on feels an answer being written here. While `host.felt` says so and
 the view is on screen, each conversation whose mark says writing has a question of its own
 (`PartialSince`, one piece) and `Haptic::Murmur` goes out as that reply grows; for everyone else
@@ -460,7 +479,8 @@ The newest face of an agent in a list says whether the agent is at work there (`
 `design::stirring`): asleep while the marks hold none of its own, startled awake where its row
 stands as it is called, glad and then asleep again once its work is over. The older faces only say who
 wrote, and so do those of an agent whose marks are not all read, whose turn stopped here, or whom
-another network runs.
+another network runs. Where that agent's story stands at the end, its own face says it is at work, and
+every older one stays still.
 
 ## What a linked thing stands at
 
@@ -490,6 +510,8 @@ one standing question). The view names no program for it. It asks for the messag
 timeline loaded, and each thread open or shown in part whose first message is outside it. The card yields where a
 message on screen of the same thread draws one for the same thing by writing its link, as opening the
 thread may show, so a thing is carded once in a thread; a link that spells its program by a former name counts as the same.
+Where agents' work is told as a story (`Given::story`), it yields to the card an answer shows among what was made on the
+way to it, whichever message it stands under.
 A deleted message shows none. The card is the same as a written link's: how the thing stands, its chevron, its
 answers. It does not depend on who wrote the message, since the link is told by a program of this network and not by
 an author, but an app that draws no views in a message shows none. In a sealed conversation it stands too, since the
