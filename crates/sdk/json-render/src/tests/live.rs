@@ -60,6 +60,7 @@ impl View for Board {
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Host,
+        Capability::Link,
         Capability::Store,
         Capability::Blob,
     ];
@@ -201,7 +202,8 @@ impl Shown {
 
     fn asked(&self) -> Vec<Query> {
         let asked = self.cx.host().requests::<NamedQuery>();
-        let asked = asked.iter().map(|call| Query::try_from_slice(&call.body));
+        let asked = asked.iter().filter(|call| call.target == "board");
+        let asked = asked.map(|call| Query::try_from_slice(&call.body));
         asked
             .map(|query| query.expect("a query of the board"))
             .collect()
@@ -487,7 +489,11 @@ fn no_component_that_reads_an_answer_opens_a_link_or_offers_an_op() {
                 _ => json!({"$state": "/asked"}),
             };
             let screen = holding(component.name, prop.name, read);
-            let mut shown = Shown::new(&screen, |_| Ok(Reply::Link("https://example.com".into())));
+            let answered = match component.name {
+                "Icon" => "check",
+                _ => "https://example.com",
+            };
+            let mut shown = Shown::new(&screen, move |_| Ok(Reply::Link(answered.into())));
             let place = format!("{}.{}", component.name, prop.name);
             for kept_in in ["doc-out", "doc-go"] {
                 if takes_a_press(&shown.cx, kept_in) {

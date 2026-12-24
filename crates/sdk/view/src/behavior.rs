@@ -100,6 +100,10 @@ impl IntoElement for WhileDrawn {
 }
 
 impl Element for WhileDrawn {
+    fn defers(&self) -> bool {
+        true
+    }
+
     fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
         lowering.hold(self.held);
         lowering.lower(self.child)

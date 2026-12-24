@@ -184,11 +184,9 @@ fn a_program_asked_by_its_interface_answers_or_says_why_not() {
     let view = cx.open::<Asking>();
     assert_eq!(said_to(&mut cx, &view, json!(7)), "answered 7");
     assert_eq!(said_to(&mut cx, &view, json!("seven")), "unfit");
-    assert_eq!(
-        cx.host().requests::<NamedQuery>().len(),
-        1,
-        "an unfit query is not asked"
-    );
+    let mut asked = cx.host().requests::<NamedQuery>();
+    asked.retain(|call| call.target == "plain");
+    assert_eq!(asked.len(), 1, "an unfit query is not asked");
     cx.host().handle::<NamedQuery>(|_| Ok(Vec::new()));
     assert_eq!(said_to(&mut cx, &view, json!(7)), "illegible");
     cx.host().refuse::<NamedQuery>("unauthorized", "not yours");

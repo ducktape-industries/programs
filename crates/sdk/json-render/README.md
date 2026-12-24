@@ -59,8 +59,9 @@ it is written, and a view that draws one says it under the screen.
 
 What `state` holds at a question's path is what its author wrote there, drawn until the answer comes
 and by a view older than `queries`. It is as public as the text around it, so it is optional: a place
-with nothing written waits (`…`), or stands as `–` once it is known not to be answered. It is a list
-of what `each` makes, and a question that says `$me` has none, since it would be one account's own.
+with nothing written waits (`…`), or stands as `–` once it is known not to be answered; an icon, whose
+name is no word to read, is left out until then. It is a list of what `each` makes, and a question
+that says `$me` has none, since it would be one account's own.
 
 A question stands on the reader's node (`Context::keep`) for as long as some place draws the screen
 (`view::while_drawn`), so a value moves as the program's rows do, with no button and no clock. A

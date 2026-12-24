@@ -63,6 +63,7 @@ struct Rows {
     state: Option<ListState>,
     #[serde(skip)]
     log: Log,
+    held: bool,
 }
 impl View for Rows {
     const NAME: &'static str = "Rows";
@@ -70,16 +71,24 @@ impl View for Rows {
         Self {
             state: Some(ListState::new(3, ListAlignment::Top, px(40.))),
             log: Log::default(),
+            held: false,
         }
     }
 }
 impl Render for Rows {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let log = self.log.clone();
+        let (log, held) = (self.log.clone(), self.held);
         div().id("rows").size_full().child(list(
             "list",
             self.state.clone().unwrap(),
-            move |index, _, _| row(index, &log),
+            move |index, _, _| {
+                let row = row(index, &log);
+                if !held {
+                    return row;
+                }
+                let named = div().id(format!("row-{index}")).child(row);
+                while_drawn(Rc::new(()), named).into_any_element()
+            },
         ))
     }
 }
@@ -88,6 +97,20 @@ impl Render for Rows {
 fn rows_of_a_list_may_author_the_same_id_inside_them() {
     let mut cx = TestAppContext::new();
     let view = cx.open::<Rows>();
+    press_each(&mut cx);
+    let log = view.read(|view| view.log.clone());
+    assert_eq!(*log.borrow(), [0, 1, 2]);
+}
+
+#[test]
+fn a_row_held_while_it_is_drawn_is_filed_by_its_own_id() {
+    let mut cx = TestAppContext::new();
+    let view = cx.open::<Rows>();
+    cx.update(&view, |view, _, cx| {
+        view.held = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
     press_each(&mut cx);
     let log = view.read(|view| view.log.clone());
     assert_eq!(*log.borrow(), [0, 1, 2]);

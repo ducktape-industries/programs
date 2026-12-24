@@ -490,7 +490,11 @@ impl Draw<'_> {
                     continue;
                 }
                 (None, _) | (_, Some(PropKind::Path)) => expr::resolve(value, &self.state, scope),
-                (Some(words), Some(PropKind::Text | PropKind::Scalar)) if !is_bound => words,
+                (Some(words), Some(PropKind::Text | PropKind::Scalar))
+                    if !is_bound & (element.kind != "Icon") =>
+                {
+                    words
+                }
                 (Some(words), Some(PropKind::Rows)) => json!([[words]]),
                 (Some(_), _) if absent == Some(Absent::Hidden) => return None,
                 (Some(_), _) => Value::Null,

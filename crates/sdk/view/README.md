@@ -580,7 +580,9 @@ not read. The labels, chat-view's widgets, conversations-view's program posts an
 
 `while_drawn(held, child)` holds a value for as long as `child` is drawn: one a frame no longer draws
 is dropped once that frame is taken, and a kept row (`cx.memo`) goes on holding its own. What a view
-does only while a thing is on its screen hangs on such a value's `Drop`.
+does only while a thing is on its screen hangs on such a value's `Drop`. It adds no node: `child` is
+filed as if it stood there alone, a list's row by its own id. An `Element` that lowers to its child's
+node says so with `defers`.
 
 When a block comes, in the reader's own time, is `block_clock::BlockClock`'s to say (`at`): an estimate
 from the tip a node applied last at its network's block time. `read` asks `chain.status`, so it needs
