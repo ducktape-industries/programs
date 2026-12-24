@@ -24,6 +24,12 @@ const NAMED: &str = r#"{"root":"page","elements":{
     "team":{"type":"Table","props":{"columns":["Agent","Hours"],"bars":{"Hours":[18,4]},"accounts":[8],"rows":[["Tess","18h"],["Others","4h"]]}}
 }}"#;
 
+const BOTH_WAYS: &str = r#"{"root":"page","elements":{
+    "page":{"type":"Stack","children":["stands","lies"]},
+    "stands":{"type":"BarGraph","props":{"data":[{"label":"Mon","value":12},{"label":"Tue","value":24}]}},
+    "lies":{"type":"BarGraph","props":{"direction":"horizontal","data":[{"label":"Rae","value":18},{"label":"Ada","value":9}]}}
+}}"#;
+
 const SHORTENED: &str = r#"{"root":"team","elements":{
     "team":{"type":"Table","props":{"columns":["Agent","Tokens"],"bars":{"Tokens":[900000,1200000,null]},"rows":[["Rae","900K"],["Tess","1.2M"],["Ada","2h 30m"]]}}
 }}"#;
@@ -319,5 +325,20 @@ fn a_cell_of_a_heat_map_is_as_deep_in_a_row_that_lights_as_anywhere() {
             off.into_iter().all(|off| off < 0.01),
             "{cell:?} for {seen:?}"
         );
+    }
+}
+
+#[test]
+fn a_bar_is_square_whichever_way_it_grows() {
+    let shown = Shown::new(BOTH_WAYS);
+    for bar in ["doc-stands-fill-0", "doc-lies-fill-0"] {
+        let corners = &shown.cx.style(bar).corner_radii;
+        let round = [
+            corners.top_left,
+            corners.top_right,
+            corners.bottom_left,
+            corners.bottom_right,
+        ];
+        assert_eq!(round, [None; 4], "{bar}");
     }
 }

@@ -202,7 +202,7 @@ after it left the screen, it stands (`Surface::plays`). When its data changes it
 it shows to the new one. While its data has not come it holds its place as a faint frame, and the
 data fades in there, so nothing under it moves. The frame breathes only while the spec is still
 being written: a whole spec whose chart is bound to state that is never filled would otherwise move
-for good.
+for good. Every bar has square corners, whichever way it grows.
 
 A `Table`'s `bars` gives the numbers behind a column, one a row under its label
 (`{"Hours": [61, 48.5]}`), and that column's cells stand on bars. The cells stay the words the spec

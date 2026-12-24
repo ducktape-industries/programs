@@ -285,7 +285,6 @@ impl Draw<'_> {
                     .w_full()
                     .min_h(px(4.))
                     .h(gpui::relative((figure / top).clamp(0.0, 1.0) as f32))
-                    .rounded_t_md()
                     .bg(self.theme.primary.opacity(shade))
                     .motion(grows(flat(), turn));
                 let name = self.caption(field_of(point, "label")).truncate();
