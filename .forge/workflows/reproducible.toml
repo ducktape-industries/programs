@@ -1,0 +1,19 @@
+# Every artifact built twice to the same bytes on a push to main, with the fast profile, whose paths and
+# builds are the release's. It builds the whole workspace twice, and one landing seldom changes its answer,
+# so one run goes at a time and the newest push that waited goes next (`supersede`): runs side by side held
+# the build places other checks wait for. It is no merge-line status.
+name = "reproducible"
+
+[on]
+push = ["main"]
+supersede = "waiting"
+
+[[jobs]]
+id = "reproducible"
+runs-on = ["check"]
+image = "rust-1.96.1"
+steps = ["""
+git config --global --add safe.directory '*'
+make CARGO="target-used cargo" WASM_PROFILE=fast wasm-reproducible
+target-used sweep
+"""]

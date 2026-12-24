@@ -608,8 +608,9 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
         OWNERS.put(ctx, to, &holder);
     }
     waits(ctx, &key, &scheduled.change, env.height);
-    if let Some(account) = by {
-        BY.put(ctx, &key, &account);
+    match by {
+        Some(account) => BY.put(ctx, &key, &account),
+        None => BY.remove(ctx, &key),
     }
     let asked = Asked {
         height: env.height,

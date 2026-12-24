@@ -1349,6 +1349,7 @@ fn an_open_requests_events_reach_its_requester_under_the_id_a_rename_gave_it() {
         seq: 0,
         data: b"data: one".to_vec(),
     };
+    chain.at(2, 0);
     submit(&chain, &ADA, &Op::Events(vec![event.clone()])).unwrap();
     assert_eq!(heard_by(&chain, "o/asker"), [event]);
     assert!(heard(&chain).is_empty());

@@ -48,7 +48,8 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   before asking to merge; forge's merge line runs the required `lint.toml` and
   `gates.toml` jobs and `interfaces.toml#schema` once on the change's squash
   before it lands; and a push to `main` runs `tests.toml`, which
-  goes on to its end even when a newer push lands. Its other checks run as compute runs, by whoever lands a change
+  goes on to its end even when a newer push lands, and `reproducible.toml`,
+  one run at a time. Its other checks run as compute runs, by whoever lands a change
   (docs/development.md § Building).
 - Nobody pushes to forge's `main`. Every piece of work, from anyone,
   lands through a forge change: push the work as a branch, open a change from

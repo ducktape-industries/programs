@@ -183,7 +183,8 @@ rots unrun:
 |---|---|---|
 | `lint` | each head of a change | rustfmt, the license every crate states (`tools/check-licenses.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`) and clippy, tests included |
 | `gates`, `interfaces` | the merge line, once on each change's squash | harness's tests; every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`); the self-improvement guide's own commands in an empty folder (`make guide-check`); every program's interface as committed |
-| `tests` | each push to main | every other crate's tests; the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`); every artifact built twice to the same bytes (`make wasm-reproducible`) |
+| `tests` | each push to main | every other crate's tests; the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
+| `reproducible` | a push to main, one run at a time, then the newest that waited | every artifact built twice to the same bytes (`make wasm-reproducible`) |
 
 A new check goes in one of them, and its `runs-on` is `["check"]`: all it leaves is pass or fail, so every
 build computer takes it, one with faulty memory included. A job whose output ships or is committed asks for

@@ -266,7 +266,10 @@ async fn served(host: &Host, service: &str) -> Result<usize, Error> {
     let asked = model_contract::ask::Ready {
         provider: service.to_owned(),
     };
-    Ok(host.query(asked).await? as usize)
+    match host.query(asked).await {
+        Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Ok(0),
+        ready => Ok(ready? as usize),
+    }
 }
 
 /// The line `thread`'s agent last set with `thread_topic`, if it set one.

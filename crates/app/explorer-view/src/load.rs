@@ -121,10 +121,15 @@ impl Explorer {
     }
 
     pub(crate) fn reach(&mut self, rows: Range<usize>, cx: &mut Context<Self>) {
-        self.reached = rows.start / ACTED * ACTED..rows.end.next_multiple_of(ACTED);
-        if let Some(listed) = &mut self.listed {
-            listed.show(rows, cx);
+        let Some(listed) = &mut self.listed else {
+            return;
+        };
+        let only_measured = rows.len() < listed.count().min(2);
+        if only_measured {
+            return;
         }
+        self.reached = rows.start / ACTED * ACTED..rows.end.next_multiple_of(ACTED);
+        listed.show(rows, cx);
         self.read_used(cx);
     }
 

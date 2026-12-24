@@ -30,6 +30,8 @@ subscriptions-contract = { path = "../subscriptions/contract" }
 attribution = { path = "../attribution" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations" }
+# `mock::Rostered`, the programs role a subscription asks which id a program runs under
+programs-contract = { path = "../../system/programs/contract" }
 scheduler = { path = "../../system/scheduler" }
 # the program the tests seat at the subscriptions role
 subscriptions = { path = "../subscriptions" }

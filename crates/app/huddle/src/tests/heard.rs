@@ -5,8 +5,8 @@
 use std::cell::RefCell;
 
 use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, code};
-use abi::kernel::programs::{Read, Reply as Programs};
 use conversations::{ACCESS_KIND, AccessChanged, Address, Resource};
+use programs_contract::mock::Rostered;
 use store::progress::{LinkProgress, Progress};
 use subscriptions::Subscriptions;
 use subscriptions_contract::Announcement;
@@ -14,8 +14,6 @@ use subscriptions_contract::Announcement;
 use super::places::{LOBBY, Rooms, SEATED, TEAM, at, join, leave, start_in};
 use super::{ADA, BO, CY, DEE};
 use crate::{Call, Huddle, Op, PROGRAM, Query, Reply, announced_as};
-
-struct Named;
 
 thread_local! {
     static SHOWN: RefCell<Vec<Announcement>> = const { RefCell::new(Vec::new()) };
@@ -39,22 +37,11 @@ impl Program for Showing {
     }
 }
 
-impl Program for Named {
-    const NAME: &'static str = "programs";
-    type Op = ();
-    type Query = Read;
-    type Reply = Programs;
-
-    fn query(_: &QueryCtx, _: Read) -> Result<Programs, Error> {
-        Ok(Programs::Renames(Vec::new()))
-    }
-}
-
 fn chain() -> MockChain {
     SEATED.set(vec![BO, CY, DEE]);
     let roles = MockHost::roles_with(subscriptions_contract::ROLE, subscriptions::PROGRAM);
     let mut chain = MockChain::founded(roles);
-    chain.seat::<Named>("programs");
+    chain.seat::<Rostered>("programs");
     chain.seat::<Subscriptions>(subscriptions::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<Rooms>(chat::PROGRAM);

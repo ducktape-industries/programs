@@ -364,7 +364,7 @@ fn a_renamed_programs_objects_are_read_and_reported_on_under_its_new_id() {
     assert_eq!((held.source, held.revision), (moved("t1"), 1));
     let send = |op| chain.submit(signed(ADA), "o/reporter", &Report::Send(op));
     assert!(send(update("t1", 1, vec![owner(1)], Vec::new())).is_err());
-    send(update("t1", 2, vec![owner(USER)], Vec::new())).unwrap();
+    send(update("t1", 2, vec![owner(2)], Vec::new())).unwrap();
     assert_eq!(relations(&chain, moved("t1")).unwrap().revision, 2);
     let asked = Query::ChangesOf {
         source: moved("t1"),
@@ -421,15 +421,11 @@ fn taking_a_relation_back_reads_the_same_however_long_its_objects_history_is() {
 #[test]
 fn an_object_reported_before_its_adding_changes_were_kept_reads_them_once() {
     let chain = chain();
-    report(
-        &chain,
-        update("t", 1, vec![owner(1), owner(USER)], Vec::new()),
-    )
-    .unwrap();
+    report(&chain, update("t", 1, vec![owner(1), owner(2)], Vec::new())).unwrap();
     let key = (REPORTER.to_owned(), "task".to_owned(), "t".to_owned());
     let kept = crate::state::ADDED.key(&key);
     chain.host(PROGRAM).borrow_mut().state.remove(&kept);
-    report(&chain, update("t", 2, vec![owner(USER)], Vec::new())).unwrap();
+    report(&chain, update("t", 2, vec![owner(2)], Vec::new())).unwrap();
     assert_eq!(live_to(&chain, 1), []);
     assert!(chain.host(PROGRAM).borrow().state.contains_key(&kept));
 }

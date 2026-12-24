@@ -647,6 +647,7 @@ fn a_message_writes_its_point_keys_and_postings_and_an_edit_only_their_delta() {
         SPOKEN_BY_TIP.key(&(room.clone(), None::<u64>, u64::MAX - 1, Some(2u64))),
         crate::started::STARTED.key(&(room.clone(), u64::MAX - 1)),
         TAKING_PART.key(&(room.clone(), Some(1u64), crate::Principal::Account(2))),
+        crate::writers::WROTE.key(&(room.clone(), crate::Principal::Account(2), 1u64)),
     ]);
     expected.extend(postings(&[
         "one", "two", "three", "ship", "launch", "#ship", "#launch",

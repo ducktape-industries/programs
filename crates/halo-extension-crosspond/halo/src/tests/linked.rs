@@ -1,6 +1,6 @@
 //! Two networks' relays run whole against each other: each network is crosspond on a MockChain with
 //! its closes in core's own logs, and this drives the calls each relay's runs make, a head at a
-//! time, the lane between them in memory.
+//! time, the lane between them in memory. As in halo, a run is cut once its stream's far end ends.
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use abi::prove::{Changes, Prove};
@@ -450,6 +450,7 @@ struct Run {
     parked: Option<Suspended>,
     calls: VecDeque<Called>,
     ends: Vec<halo::StreamId>,
+    handed: Option<halo::StreamId>,
 }
 
 struct Rig {
@@ -466,6 +467,7 @@ struct Rig {
     failed: Vec<(usize, Error)>,
     paged: usize,
     opened: usize,
+    outlived: usize,
 }
 
 const STREAMS: usize = 64;
@@ -488,6 +490,7 @@ impl Rig {
             failed: Vec::new(),
             paged: 0,
             opened: 0,
+            outlived: 0,
         };
         rig.found(context, "here", 1).await;
         rig.found(context, "there", 2).await;
@@ -656,6 +659,7 @@ impl Rig {
             parked: None,
             calls: VecDeque::new(),
             ends: Vec::new(),
+            handed: None,
         });
         let step = start::<crate::CrosspondHalo>(exec, &abi::encode(event));
         self.stepped(at, step);
@@ -668,16 +672,35 @@ impl Rig {
         match step {
             Step::Parked(suspended) => run.parked = Some(suspended),
             Step::Done(ended) => {
-                run.calls.clear();
-                let (side, ends) = (run.side, std::mem::take(&mut run.ends));
+                let side = run.side;
                 self.failed.extend(ended.err().map(|error| (side, error)));
-                for end in ends {
-                    self.other(end).finished = true;
-                }
-                let side = &mut self.sides[side];
-                side.locks.retain(|_, holder| *holder != at);
-                side.holding.retain(|_, holder| *holder != at);
+                self.ended(at);
             }
+        }
+    }
+
+    fn ended(&mut self, at: usize) {
+        let run = &mut self.runs[at];
+        run.parked = None;
+        run.calls.clear();
+        let ends = std::mem::take(&mut run.ends);
+        let side = &mut self.sides[run.side];
+        side.locks.retain(|_, holder| *holder != at);
+        side.holding.retain(|_, holder| *holder != at);
+        for end in ends {
+            let far_half_is_finished = self.ends[end as usize].finished;
+            self.other(end).finished = true;
+            if !far_half_is_finished {
+                self.outlives(end ^ 1);
+            }
+        }
+    }
+
+    fn outlives(&mut self, handed: halo::StreamId) {
+        let of_it = |run: &Run| run.handed == Some(handed) && run.parked.is_some();
+        if let Some(at) = self.runs.iter().position(of_it) {
+            self.outlived += 1;
+            self.ended(at);
         }
     }
 
@@ -844,7 +867,10 @@ impl Rig {
         };
         let there = self.spawn(side, to, &halo::Event::Lane { lane, arrived });
         match self.runs[there].parked.is_some() {
-            true => self.runs[there].ends.push(mine + 1),
+            true => {
+                self.runs[there].ends.push(mine + 1);
+                self.runs[there].handed = Some(mine + 1);
+            }
             false => self.ends[mine as usize].finished = true,
         }
     }
@@ -933,8 +959,10 @@ impl Rig {
                 Ok(Vec::new())
             }
             halo::LaneAsk::Finish { stream } => {
-                self.other(stream).finished = true;
-                Ok(Vec::new())
+                match std::mem::replace(&mut self.other(stream).finished, true) {
+                    true => Err(program::not_found("no such stream is open")),
+                    false => Ok(Vec::new()),
+                }
             }
             halo::LaneAsk::Keep { .. } => Ok(Vec::new()),
             other => panic!("the relay asked its lane {other:?}"),
@@ -2034,5 +2062,27 @@ fn a_blob_asked_again_while_it_is_on_its_way_arrives_and_is_not_failed() {
         let told = rig.sides[HERE].posts();
         assert_eq!(told.len(), 1, "{told:?}");
         assert!(told[0].contains("Received"), "{told:?}");
+    });
+}
+
+#[test]
+fn a_long_blob_arrives_though_each_writer_lets_its_letter_go_once_written() {
+    run(async |mut rig: Rig| {
+        rig.rounds(4).await;
+        let body = vec![7; 200_000];
+        let blob = rig.sides[THERE].holds("pack", &body);
+        let offer = Op::Offer {
+            link: LINK,
+            port: PACKS.into(),
+            blobs: vec![(blob, body.len() as u64)],
+        };
+        rig.sides[THERE].by_board(&offer).unwrap();
+        rig.sides[HERE].asks(LINK, blob, body.len());
+        rig.rounds(3).await;
+        let told = rig.sides[HERE].posts();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].contains("Received"), "{told:?}");
+        assert_eq!(rig.outlived, 0);
+        rig.unrefused();
     });
 }

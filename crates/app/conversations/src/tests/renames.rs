@@ -71,7 +71,7 @@ fn a_renamed_program_keeps_its_conversations_and_replies_name_it_as_it_is_now() 
 }
 
 #[test]
-fn renames_follow_to_the_first_name_and_a_rename_back_ends_the_follow() {
+fn every_name_a_program_had_reaches_its_conversations_through_a_rename_back_too() {
     let mut talk = Talk::with_room(Posting::Anyone);
     talk.post(&ADA, "first", "hello", None);
     assert!(
@@ -85,10 +85,12 @@ fn renames_follow_to_the_first_name_and_a_rename_back_ends_the_follow() {
     assert_eq!(heads(&talk, AGAIN), now);
     assert_eq!(heads(&talk, ROOMS), now, "the first name still reaches it");
     renamed(&mut talk, AGAIN, ROOMS);
-    assert_eq!(heads(&talk, ROOMS), vec![(general(ROOMS), 1)]);
-    assert!(
-        heads(&talk, AGAIN).is_empty(),
-        "a name given back holds nothing"
+    let back = vec![(general(ROOMS), 1)];
+    assert_eq!(heads(&talk, ROOMS), back);
+    assert_eq!(
+        heads(&talk, AGAIN),
+        back,
+        "no other program takes a name one had"
     );
 }
 

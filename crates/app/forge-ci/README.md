@@ -89,7 +89,7 @@ the line waits for is `Errored`, and the run says the same words.
 | `change` | a change `opened` or `updated` (a new head) |
 | `dispatch` | a `Dispatch` of forge's with an event type it names |
 | `trigger` | `Trigger { repo, commit }`; true unless set false |
-| `supersede` | `"latest"`: a push or dispatch of the file ends its older runs at once, even started ones (see Runs); any other text is the default |
+| `supersede` | `"latest"`: a push or dispatch of the file ends its older runs at once, even started ones. `"waiting"`: it waits for the started one to end, so one run of the file goes at a time (see Runs). Any other text is the default |
 
 A push, a dispatch and a trigger read the files at the run's commit. A change's run (`Opened`,
 `Updated`) reads them as merging the change into its target would leave them, so its steps may be
@@ -126,6 +126,14 @@ something newer happens on that line, one rule says what an older run does (`src
 - The one exception is a run of a push or a dispatch that has started, which is once a runner claimed
   one of its checks: it goes on, until a newer run of its file passes whole. `supersede = "latest"`
   takes the exception away, for the file's older runs too.
+- `supersede = "waiting"` keeps the exception and makes a newer run of the file wait for it: it is
+  made at once, and its checks stand `Waiting` until every started run of the file on that line has
+  ended, passed or not. It has not started, so the next event replaces it, and what goes next is
+  always the newest. That suits a file that is long and whose newest answer is the one that counts,
+  such as a release build. A started run whose runner is gone holds the next one until its check is
+  run again, which hands it to another machine. Only `Rerun` starts a run of the file beside another:
+  whoever runs a check of an ended run again gets it at once, though the next one went meanwhile, and
+  a run made after that waits for both. A run that left the line, or stands on none, holds nothing.
 - A run already doing what the event asks (the same commit, file, jobs, payload and input commits,
   still going or passed) stands for the newer one, and no other starts. A dispatch still gets a run of
   its own, which starts nothing and says which one answers it.
@@ -142,8 +150,8 @@ at the squash a merge line is checking: its own checks decide it.
 
 ## A check
 
-`Waiting` until every job it needs passed (`Skipped` once one ended otherwise), then `Queued` until a
-runner claims it, `Running`, and `Passed`, `Failed`, `Errored` (its runner broke, not the code) or
+`Waiting` until its run may go (see Runs; its summary says so) and every job it needs passed (`Skipped`
+once one ended otherwise), then `Queued` until a runner claims it, `Running`, and `Passed`, `Failed`, `Errored` (its runner broke, not the code) or
 `Superseded`. forge is told `Pending` as it is queued and how it ended, with its log. A check that
 gives way says nothing where a newer one at its commit has the same context, since that one owns the
 status. Running a check again is a new attempt, and one that passes brings back the jobs its failure

@@ -1,12 +1,12 @@
-//! The line a run stands on (a branch, a dispatch's name, a change, a change's merge line) and the
-//! one rule of when it gives way: at once to a newer event there, save a started run of a push or a
-//! dispatch, which goes on until a newer run of its file passes whole or takes the line whole.
+//! The line a run stands on (a branch, a dispatch's name, a change, a change's merge line), when it
+//! gives way (at once to a newer event there, save a started run of a push or a dispatch, which goes
+//! on until a newer run of its file passes or replaces it) and when a run that waited for it goes.
 use ::program::{Error, ExecCtx, QueryCtx};
 use forge_ci_contract::Event;
 
-use crate::checks::{ended_all, supersede};
+use crate::checks::{ended_all, go, supersede};
 use crate::runs::{Started, branch, short};
-use crate::state::{RUNS_ON_LINE, RunRow, load_run, of_run};
+use crate::state::{CheckRow, RUNS_ON_LINE, RUNS_WAITING, RunRow, load_run, of_run};
 
 fn line(repo: &str, event: &Event) -> Option<(String, Vec<u8>)> {
     let line = match event {
@@ -44,6 +44,38 @@ fn taken_whole(run: &RunRow, by: &[RunRow]) -> bool {
     !run.goes_on || by.iter().any(its_file_takes_it)
 }
 
+fn under_way(checks: &[CheckRow]) -> bool {
+    checks.iter().any(|check| check.started.is_some()) && !ended_all(checks)
+}
+
+pub(crate) fn one_under_way(
+    ctx: &QueryCtx,
+    standing: &[RunRow],
+    file: &str,
+) -> Result<bool, Error> {
+    for run in standing {
+        let goes_to_its_end = run.goes_on && run.workflow == file;
+        if goes_to_its_end && under_way(&of_run(ctx, run.id)?) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub(crate) fn next_goes(ctx: &ExecCtx, moved: &RunRow) -> Result<(), Error> {
+    let standing = standing(ctx, &moved.repo, &moved.event)?;
+    if one_under_way(ctx, &standing, &moved.workflow)? {
+        return Ok(());
+    }
+    for run in standing {
+        if run.workflow == moved.workflow && RUNS_WAITING.has(ctx, &run.id) {
+            RUNS_WAITING.remove(ctx, &run.id);
+            go(ctx, &run)?;
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn give_way(
     ctx: &ExecCtx,
     standing: Vec<RunRow>,
@@ -56,9 +88,7 @@ pub(crate) fn give_way(
         if is_newest {
             continue;
         }
-        let checks = of_run(ctx, run.id)?;
-        let began = checks.iter().any(|check| check.started.is_some());
-        let goes_to_its_end = began && !ended_all(&checks) && !taken_whole(&run, newest);
+        let goes_to_its_end = under_way(&of_run(ctx, run.id)?) && !taken_whole(&run, newest);
         if !goes_to_its_end {
             leave(ctx, &run, &why, Some(&started.commit))?;
         }
@@ -108,6 +138,7 @@ pub(crate) fn end(ctx: &ExecCtx, repo: &str, event: &Event, why: &str) -> Result
 }
 
 fn leave(ctx: &ExecCtx, run: &RunRow, why: &str, by: Option<&str>) -> Result<(), Error> {
+    RUNS_WAITING.remove(ctx, &run.id);
     supersede(ctx, run, why, by)?;
     if let Some((repo, line)) = line(&run.repo, &run.event) {
         RUNS_ON_LINE.remove(ctx, &(repo, line, run.id));

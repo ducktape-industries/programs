@@ -364,6 +364,9 @@ fn all_said(unsaid: &[String]) -> Result<(), Error> {
 }
 
 pub(crate) async fn received(ctx: &Ctx, message: Message, from: &[u8]) -> Result<(), Error> {
+    if !message.collects {
+        hosted::finish(ctx, message.stream.id).await?;
+    }
     if !names(ctx, message.link, from)? {
         return moved(ctx, message, from).await;
     }
@@ -377,18 +380,27 @@ pub(crate) struct Message {
     pub(crate) version: Version,
 }
 
+impl Message {
+    async fn done(&self, ctx: &Ctx) -> Result<(), Error> {
+        match self.collects {
+            true => hosted::finish(ctx, self.stream.id).await,
+            false => Ok(()),
+        }
+    }
+}
+
 async fn moved(ctx: &Ctx, mut message: Message, from: &[u8]) -> Result<(), Error> {
     let link = message.link;
     our_link(ctx, link)?;
     let mut hold = Hold::on(format!("moved/{link}"));
     let readable = VERSIONS.contains(&message.version);
     if !readable || !hold.take(ctx).await? {
-        return hosted::finish(ctx, message.stream.id).await;
+        return message.done(ctx).await;
     }
     let named = introduced(ctx, &mut message.stream, link, from).await;
     hold.leave(ctx).await?;
     let Ok(Some(proven)) = named else {
-        return hosted::finish(ctx, message.stream.id).await;
+        return message.done(ctx).await;
     };
     for op in proven {
         hosted::submit(ctx, &op).await?;
@@ -546,9 +558,9 @@ pub fn introducing(reads: &Version) -> Option<Letter> {
     carries(reads, &letter).then_some(letter)
 }
 
-async fn unknown(ctx: &Ctx, stream: StreamId, link: LinkId) -> Result<(), Error> {
-    hosted::finish(ctx, stream).await?;
-    name_ours(ctx, link).await
+async fn unknown(ctx: &Ctx, message: &Message) -> Result<(), Error> {
+    message.done(ctx).await?;
+    name_ours(ctx, message.link).await
 }
 
 async fn name_ours(ctx: &Ctx, link: LinkId) -> Result<(), Error> {
@@ -599,10 +611,10 @@ pub(crate) async fn taking(ctx: &Ctx, mut message: Message, from: &[u8]) -> Resu
     let waits_on_no_one = readable && message.stream.waits_on_no_one();
     let mut hold = Hold::on(format!("served/{link}"));
     if !waits_on_no_one && !hold.take(ctx).await? {
-        return hosted::finish(ctx, message.stream.id).await;
+        return message.done(ctx).await;
     }
     if !readable {
-        let told = unknown(ctx, message.stream.id, link).await;
+        let told = unknown(ctx, &message).await;
         hold.leave(ctx).await?;
         return told;
     }
@@ -622,7 +634,7 @@ async fn tell_closed(ctx: &Ctx, mut message: Message, peer: LinkId) -> Result<()
         message.version = newest_read(ctx, message.link, message.version)?;
     }
     if !tells_a_close(&message.version) {
-        return hosted::finish(ctx, message.stream.id).await;
+        return message.done(ctx).await;
     }
     let letters = closed(ctx, message.link, peer).await?;
     all_said(&respond(ctx, message, peer, letters, None, takes_letters).await?)
@@ -641,34 +653,27 @@ async fn respond(
     knows: Option<Letter>,
     takes_letters: bool,
 ) -> Result<Vec<String>, Error> {
-    let Message {
-        stream,
-        link,
-        collects,
-        version,
-    } = message;
     let mut unsaid = Vec::new();
-    let mut letters = spelt(&version, letters, &mut unsaid);
+    let mut letters = spelt(&message.version, letters, &mut unsaid);
     letters.extend(knows);
-    if letters.is_empty() {
-        hosted::finish(ctx, stream.id).await?;
-        return Ok(unsaid);
-    }
-    if collects {
+    if message.collects {
         for letter in &letters {
-            stream.send(ctx, letter).await?;
+            message.stream.send(ctx, letter).await?;
         }
-        hosted::finish(ctx, stream.id).await?;
+        message.done(ctx).await?;
         return Ok(unsaid);
     }
-    hosted::finish(ctx, stream.id).await?;
+    if letters.is_empty() {
+        return Ok(unsaid);
+    }
     let opening = Opening {
         link: peer,
         collects: false,
-        version,
+        version: message.version,
         takes_letters,
     };
-    let posted = Posted::open(ctx, opening, &relays_of(ctx, link)?, &letters).await?;
+    let relays = relays_of(ctx, message.link)?;
+    let posted = Posted::open(ctx, opening, &relays, &letters).await?;
     posted.finish(ctx).await?;
     Ok(unsaid)
 }
@@ -677,7 +682,7 @@ async fn answer(ctx: &Ctx, message: Message, from: &[u8], took: Took) -> Result<
     let link = message.link;
     let ours = our_link(ctx, link)?;
     let Some(peer) = ours.peer else {
-        return hosted::finish(ctx, message.stream.id).await;
+        return message.done(ctx).await;
     };
     let reads_newer = learned(ctx, link, message.version).await?;
     let holds_us_older = reads_newer.is_some() && !ours.closed;
@@ -698,7 +703,7 @@ async fn answer(ctx: &Ctx, message: Message, from: &[u8], took: Took) -> Result<
     };
     let mut hold = Hold::on(format!("answering/{link}"));
     if !asks || !hold.take(ctx).await? {
-        return hosted::finish(ctx, message.stream.id).await;
+        return message.done(ctx).await;
     }
     let told = match ours.closed {
         true => tell_closed(ctx, message, peer).await,

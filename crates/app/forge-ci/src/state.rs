@@ -16,6 +16,7 @@ pub(crate) const CHECKS_AT_COMMIT: Set<(String, String, u64)> = Set::new("at-com
 pub(crate) const CHECKS_OF_RUN: Set<(u64, u64)> = Set::new("of-run/");
 pub(crate) const RUNS_OF_EVENT: Set<(String, Vec<u8>, u64)> = Set::new("by-event/");
 pub(crate) const RUNS_ON_LINE: Set<(String, Vec<u8>, u64)> = Set::new("lines/");
+pub(crate) const RUNS_WAITING: Set<u64> = Set::new("waits/");
 pub(crate) const CHECKS_GOING: Set<(String, u64)> = Set::new("going/");
 pub(crate) const CHECKS_OFFERED: Set<(u64, u64)> = Set::new("offered/");
 pub(crate) const CHECK_HANDED_BY_MESSAGE: Map<u64, u64> = Map::new("handing/");
@@ -34,6 +35,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHECKS_OF_RUN.table(),
     RUNS_OF_EVENT.table(),
     RUNS_ON_LINE.table(),
+    RUNS_WAITING.table(),
     CHECKS_GOING.table(),
     CHECKS_OFFERED.table(),
     CHECK_HANDED_BY_MESSAGE.table(),

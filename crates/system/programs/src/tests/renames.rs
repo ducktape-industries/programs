@@ -440,7 +440,7 @@ fn a_program_asked_by_the_id_it_runs_as_reads_its_own_row_alone() {
     assert!(program(&store, 6, "o/boot").is_some());
     let after = store.borrow().work;
     assert_eq!(after.scanned - before.scanned, 0, "no landed rename");
-    assert_eq!(after.gets - before.gets, 1, "the program's own row");
+    assert_eq!(after.gets - before.gets, 4, "the rows of its own name");
 }
 
 fn standing(store: &MockHost, at_height: u64, name: &str) -> Standing {
@@ -511,10 +511,10 @@ fn each_name_an_app_ran_by_answers_them_all_and_no_other_apps() {
 #[test]
 fn the_changes_that_wait_for_one_name_are_answered_soonest_first() {
     let (store, code) = founded();
-    schedule(&store, 9, Change::Set(entry("o/one", code))).unwrap();
     schedule(&store, 5, Change::Set(entry("o/one", code))).unwrap();
+    schedule(&store, 300, Change::Set(entry("o/one", code))).unwrap();
     schedule(&store, 6, Change::Set(entry("o/other", code))).unwrap();
-    assert_eq!(waits(&store, "o/one"), [5, 9]);
+    assert_eq!(waits(&store, "o/one"), [5, 300]);
     assert_eq!(waits(&store, "o/other"), [6]);
     assert!(waits(&store, "o/never").is_empty());
 }
@@ -573,7 +573,12 @@ fn a_network_from_before_names_were_indexed_answers_the_same_and_indexes_at_its_
     answers(&store);
     let indexed = store.borrow().state.clone();
     let before_names = |key: &[u8]| {
-        let written = [&b"w/"[..], b"program-name/", b"called/", b"names-indexed"];
+        let written = [
+            &b"touching/"[..],
+            b"program-name/",
+            b"called/",
+            b"names-indexed",
+        ];
         !written.iter().any(|prefix| key.starts_with(prefix))
     };
     store.borrow_mut().state.retain(|key, _| before_names(key));

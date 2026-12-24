@@ -107,8 +107,25 @@ pub(crate) struct Planned {
     pub(crate) outputs: Keep,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StartedRun {
+    GoesOnBeside,
+    IsReplaced,
+    IsWaitedFor,
+}
+
+impl StartedRun {
+    fn named(supersede: Option<&str>) -> StartedRun {
+        match supersede {
+            Some("latest") => StartedRun::IsReplaced,
+            Some("waiting") => StartedRun::IsWaitedFor,
+            _ => StartedRun::GoesOnBeside,
+        }
+    }
+}
+
 pub(crate) struct Workflow {
-    pub(crate) latest: bool,
+    pub(crate) started_run: StartedRun,
     pub(crate) name: Option<String>,
     pub(crate) notify: Option<Notify>,
     push: Vec<String>,
@@ -163,7 +180,7 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
     }
     let names = |event: &str| file.on.change.iter().any(|named| named == event);
     Ok(Workflow {
-        latest: file.on.supersede.as_deref() == Some("latest"),
+        started_run: StartedRun::named(file.on.supersede.as_deref()),
         name: file.name,
         notify: file.notify,
         opened: names("opened"),

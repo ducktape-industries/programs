@@ -9,10 +9,10 @@ use forge_contract::{CheckState, Watched};
 
 use crate::checks;
 use crate::state::{
-    Beside, CHECKS_AT_COMMIT, Cached, Job, LAST_RUN, Place, RUNS, RUNS_OF_EVENT, RunRow,
-    load_check, load_run, next, of_run,
+    Beside, CHECKS_AT_COMMIT, Cached, Job, LAST_RUN, Place, RUNS, RUNS_OF_EVENT, RUNS_WAITING,
+    RunRow, load_check, load_run, next, of_run,
 };
-use crate::workflow::{Named, Planned, WORKFLOWS, Workflow, parse, starts_on};
+use crate::workflow::{Named, Planned, StartedRun, WORKFLOWS, Workflow, parse, starts_on};
 use crate::{forge, lines, own_account, red};
 
 const DISPATCH_PAYLOAD: &str = "DISPATCH_PAYLOAD";
@@ -177,7 +177,12 @@ fn run_of(
         }
         return Ok(answers.clone());
     }
+    let waits =
+        parsed.started_run == StartedRun::IsWaitedFor && lines::one_under_way(ctx, standing, file)?;
     let run = stored(ctx, started, file, Some(parsed), jobs, None)?;
+    if waits {
+        RUNS_WAITING.insert(ctx, &run.id);
+    }
     for job in &run.jobs {
         checks::queue(ctx, &run, job, 1)?;
     }
@@ -283,7 +288,8 @@ fn stored(
         None => Some(cached(ctx, started)?),
     };
     let notify = parsed.and_then(|parsed| parsed.notify.clone());
-    let takes_its_line_whole = parsed.is_some_and(|parsed| parsed.latest);
+    let takes_its_line_whole =
+        parsed.is_some_and(|parsed| parsed.started_run == StartedRun::IsReplaced);
     let may_go_on = matches!(started.event, Event::Push { .. } | Event::Dispatch { .. });
     let run = RunRow {
         id: next(ctx, &LAST_RUN)?,

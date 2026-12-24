@@ -5,13 +5,16 @@ use forge_ci_contract::{Need, State};
 use forge_contract::CheckState;
 
 use crate::state::{
-    CHECKS, CHECKS_AT_COMMIT, CHECKS_GOING, CHECKS_OF_RUN, CheckRow, Job, LAST_CHECK, RunRow,
-    load_check, load_run, next, of_run,
+    CHECKS, CHECKS_AT_COMMIT, CHECKS_GOING, CHECKS_OF_RUN, CheckRow, Job, LAST_CHECK, RUNS_WAITING,
+    RunRow, load_check, load_run, next, of_run,
 };
 use crate::{forge, keeps, lines, offers, red};
 
+const WAITS_FOR_THE_STARTED_RUN: &str = "waits for the started run of this file to end";
+
 pub(crate) fn queue(ctx: &ExecCtx, run: &RunRow, job: &Job, attempt: u32) -> Result<(), Error> {
-    let waits = !job.needs.is_empty();
+    let its_run_waits = RUNS_WAITING.has(ctx, &run.id);
+    let waits = its_run_waits || !job.needs.is_empty();
     let check = CheckRow {
         id: next(ctx, &LAST_CHECK)?,
         run: run.id,
@@ -27,7 +30,10 @@ pub(crate) fn queue(ctx: &ExecCtx, run: &RunRow, job: &Job, attempt: u32) -> Res
         queued: ctx.env().height,
         started: None,
         finished: None,
-        summary: String::new(),
+        summary: match its_run_waits {
+            true => WAITS_FOR_THE_STARTED_RUN.to_owned(),
+            false => String::new(),
+        },
         log: None,
         met: Vec::new(),
         outputs: Vec::new(),
@@ -140,6 +146,7 @@ pub(crate) fn finish(ctx: &ExecCtx, check: CheckRow, ending: Ending) -> Result<(
         lines::passed_whole(ctx, &run)?;
         keeps::passed_whole(ctx, &run)?;
     }
+    lines::next_goes(ctx, &run)?;
     if matches!(check.state, State::Failed | State::Errored) {
         let red = red::Red {
             word: check.state.word(),
@@ -158,7 +165,20 @@ pub(crate) fn finish(ctx: &ExecCtx, check: CheckRow, ending: Ending) -> Result<(
     Ok(())
 }
 
+pub(crate) fn go(ctx: &ExecCtx, run: &RunRow) -> Result<(), Error> {
+    for mut check in of_run(ctx, run.id)? {
+        if check.state == State::Waiting {
+            check.summary = String::new();
+            CHECKS.put(ctx, &check.id, &check);
+        }
+    }
+    release(ctx, run)
+}
+
 fn release(ctx: &ExecCtx, run: &RunRow) -> Result<(), Error> {
+    if RUNS_WAITING.has(ctx, &run.id) {
+        return Ok(());
+    }
     loop {
         let checks = of_run(ctx, run.id)?;
         let mut moved = false;
@@ -255,7 +275,8 @@ pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
             run.id
         )));
     }
-    again(ctx, &run, &of_run(ctx, run.id)?, &check)
+    again(ctx, &run, &of_run(ctx, run.id)?, &check)?;
+    lines::next_goes(ctx, &run)
 }
 
 fn again(ctx: &ExecCtx, run: &RunRow, checks: &[CheckRow], check: &CheckRow) -> Result<(), Error> {
@@ -302,6 +323,7 @@ pub(crate) fn end_repository(ctx: &ExecCtx, repo: &str, why: &str) -> Result<(),
     for (_, id) in CHECKS_GOING.scan(ctx, CHECKS_GOING.prefix_of(&repo.to_owned()))? {
         let check = load_check(ctx, id)?;
         let run = load_run(ctx, check.run)?;
+        RUNS_WAITING.remove(ctx, &run.id);
         close(ctx, &run, check, Ending::superseded(why, None))?;
     }
     Ok(())

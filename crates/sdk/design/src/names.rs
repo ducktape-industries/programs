@@ -129,8 +129,10 @@ impl Names {
     }
 
     pub fn with_links(mut self, links: &BTreeMap<LinkId, String>) -> Names {
-        for (link, name) in links {
-            self.learn_link(*link, Some(name.clone()));
+        let mut all = self.links();
+        all.extend(links.keys());
+        for link in all {
+            self.learn_link(link, links.get(&link).cloned());
         }
         self
     }

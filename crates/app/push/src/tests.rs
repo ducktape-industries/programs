@@ -72,6 +72,12 @@ impl Program for Roster {
         let name = match query {
             programs::Query::Owner(name) => name,
             programs::Query::Renames(_) => return Ok(programs::Reply::Renames(Vec::new())),
+            programs::Query::Program(_) => {
+                return Ok(programs::Reply::Program {
+                    height: 1,
+                    entry: None,
+                });
+            }
             other => panic!("{other:?}"),
         };
         assert_eq!(name, "renamed");

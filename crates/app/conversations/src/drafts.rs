@@ -15,10 +15,9 @@ pub(crate) fn keep(ctx: &ExecCtx, drafts: Vec<DraftWrite>) -> Result<(), Error> 
     if places.len() < drafts.len() {
         return Err(invalid("each place is named once"));
     }
-    let mut last = DRAFT_LAST.get(ctx, &account)?.unwrap_or(0);
-    for draft in drafts {
-        let place = (account, draft.place);
-        let standing = DRAFTS.get(ctx, &place)?.map(|kept| kept.at);
+    for draft in &drafts {
+        let standing = DRAFTS.get(ctx, &(account, draft.place))?;
+        let standing = standing.map(|kept| kept.at);
         if standing != draft.over {
             return Err(stale(format!(
                 "this replaces {}, and {} stands: take that in first",
@@ -26,6 +25,10 @@ pub(crate) fn keep(ctx: &ExecCtx, drafts: Vec<DraftWrite>) -> Result<(), Error> 
                 numbered(standing)
             )));
         }
+    }
+    let mut last = DRAFT_LAST.get(ctx, &account)?.unwrap_or(0);
+    for draft in drafts {
+        let place = (account, draft.place);
         let Some(sealed) = draft.sealed else {
             DRAFTS.remove(ctx, &place);
             continue;

@@ -327,8 +327,12 @@ fn the_walk_counts_every_earlier_frame_once_and_none_that_was_counted_as_it_came
 fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     let (host, _) = told();
     let run = || host.exec(MockHost::env(PROGRAM));
-    let step = || Activity::renamed(&run(), "chat", "o/chat");
-    assert_eq!(host.refused(step).code, code::WRONG_STATE);
+    let earlier = [&b"n/chat"[..], b"named-walk"];
+    for row in earlier {
+        host.borrow_mut().state.insert(row.to_vec(), Vec::new());
+    }
+    Activity::renamed(&run(), "chat", "o/chat").unwrap();
     moves::walked(run, crate::upgrade::MOVES);
-    step().unwrap();
+    let state = &host.borrow().state;
+    assert!(earlier.iter().all(|row| !state.contains_key(*row)));
 }

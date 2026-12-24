@@ -5190,6 +5190,7 @@ dependencies = [
  "identity-contract",
  "notifications-contract",
  "program",
+ "programs-contract",
  "scheduler",
  "scheduler-contract",
  "store",

@@ -167,7 +167,7 @@ pub enum State {
     Errored,
     /// A newer push, dispatch, attempt or change head ended it.
     Superseded,
-    /// A job it needs has not passed yet.
+    /// A job it needs has not passed yet, or its run waits for the started one of its file to end.
     Waiting,
     /// A job it needs ended other than passed.
     Skipped,

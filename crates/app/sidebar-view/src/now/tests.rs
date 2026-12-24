@@ -110,6 +110,10 @@ fn what_a_program_did_by_itself_is_no_line_and_takes_no_place_of_the_three() {
     }
 }
 
+fn holds(node: &view::wire::Node, key: &str) -> bool {
+    node.key() == Some(key) || node.children().iter().any(|child| holds(child, key))
+}
+
 #[test]
 fn now_stands_above_desks_rows_on_a_phone_and_in_no_other_place() {
     let mut cx = under_a_finger(&a_busy_network());
@@ -117,7 +121,7 @@ fn now_stands_above_desks_rows_on_a_phone_and_in_no_other_place() {
     let desk = cx
         .find("phone-desk")
         .expect("Desk is the phone's first place");
-    let stands_at = |id: &str| (desk.children().iter()).position(|node| node.key() == Some(id));
+    let stands_at = |id: &str| (desk.children().iter()).position(|node| holds(node, id));
     assert!(stands_at("sidebar-now").expect("Now") < stands_at("desk-tabs").expect("the tabs"));
     turned_to(&mut cx, "workspace");
     assert!(cx.find("sidebar-now").is_none());
