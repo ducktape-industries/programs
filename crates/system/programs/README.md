@@ -661,7 +661,7 @@ named by it:
 | `wrong_state(..)` | `wrong_state` | changes the thing's state first (a closed poll takes no vote) |
 | `unauthorized(..)` | `unauthorized` | acts as someone else |
 | `capacity(..)` | `capacity` | sends less or removes something |
-| `stale(..)` | `stale` | re-reads and retries (a cursor from another listing) |
+| `stale(..)` | `stale` | re-reads and retries (a cursor from another listing, words written over what someone changed since: [docs/development.md](../../../docs/development.md), "When two change one thing at once") |
 | `corrupt(table, key, what)` | `corrupt` | an operator: stored state failed an invariant |
 | `unexpected_reply(program, asked, &reply)` | `unexpected_reply` | an operator: a sibling answered another shape |
 

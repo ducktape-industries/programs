@@ -1,6 +1,7 @@
 //! How far along a task is: the stages whoever does it named, the one under way, and what a card
-//! outside the app shows of the whole task.
-use ::program::{Error, ExecCtx, QueryCtx, invalid, wrong_state};
+//! outside the app shows of the whole task. Stages written, or one reached, over others than their
+//! writer read are refused with the ones that stand.
+use ::program::{Error, ExecCtx, QueryCtx, invalid, stale, wrong_state};
 use store::progress::{Over, Progress, StageMark, Tone};
 
 use crate::rules::stored;
@@ -57,14 +58,74 @@ pub(crate) fn set_stages(
     keep(ctx, &task, Stages { all, at })
 }
 
+pub(crate) fn write_stages(
+    ctx: &ExecCtx,
+    id: TaskId,
+    all: Vec<StageMark>,
+    at: u32,
+    over: Option<Stages>,
+) -> Result<(), Error> {
+    stored(ctx, id)?;
+    let all = all.into_iter().map(named).collect::<Result<Vec<_>, _>>()?;
+    let written = Stages { all, at };
+    let any = |stages: &Stages| !stages.all.is_empty();
+    let stands = way(ctx, id)?;
+    let stands_so_already = stands == Some(written.clone()).filter(any);
+    let was_read = stands == over.filter(any);
+    match stands_so_already || was_read {
+        true => set_stages(ctx, id, written.all, written.at),
+        false => Err(stale(format!(
+            "{}, which is not what you wrote over: put your change into that and send it with over as Stages answers it now",
+            now_standing(id, stands)
+        ))),
+    }
+}
+
+fn now_standing(id: TaskId, stages: Option<Stages>) -> String {
+    let Some(Stages { all, at }) = stages else {
+        return format!("task {id} has no stages now");
+    };
+    let named: Vec<String> = (all.iter().enumerate())
+        .map(|(place, stage)| format!("{place} {}", stage.name))
+        .collect();
+    format!(
+        "task {id}'s stages are now {} with {at} under way",
+        named.join(", ")
+    )
+}
+
+fn stages_of(ctx: &QueryCtx, id: TaskId) -> Result<Stages, Error> {
+    STAGES
+        .get(ctx, &id)?
+        .ok_or_else(|| wrong_state(format!("task {id} has no stages: WriteStages names them")))
+}
+
 pub(crate) fn reach_stage(ctx: &ExecCtx, id: TaskId, at: u32) -> Result<(), Error> {
     let task = stored(ctx, id)?;
-    let Some(stages) = STAGES.get(ctx, &id)? else {
-        return Err(wrong_state(format!(
-            "task {id} has no stages: SetStages names them"
-        )));
-    };
+    let stages = stages_of(ctx, id)?;
     keep(ctx, &task, Stages { at, ..stages })
+}
+
+pub(crate) fn reach_named_stage(
+    ctx: &ExecCtx,
+    id: TaskId,
+    at: u32,
+    name: Option<String>,
+) -> Result<(), Error> {
+    let task = stored(ctx, id)?;
+    let stages = stages_of(ctx, id)?;
+    let place = usize::try_from(at).unwrap_or(usize::MAX);
+    let is_the_one_read = match name {
+        Some(name) => (stages.all.get(place)).is_some_and(|stage| stage.name == name.trim()),
+        None => stages.all.len() == place,
+    };
+    match is_the_one_read {
+        true => keep(ctx, &task, Stages { at, ..stages }),
+        false => Err(stale(format!(
+            "{}: name the one you mean by its place in these",
+            now_standing(id, Some(stages))
+        ))),
+    }
 }
 
 fn keep(ctx: &ExecCtx, task: &TaskRow, stages: Stages) -> Result<(), Error> {

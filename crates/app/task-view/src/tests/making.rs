@@ -37,7 +37,7 @@ fn faces() -> Vec<identity::Face> {
     PEOPLE.map(user).into_iter().chain([builder]).collect()
 }
 
-fn seated(empty: bool) -> TestAppContext {
+pub(super) fn seated(empty: bool) -> TestAppContext {
     let mut cx = hosted(empty);
     cx.host().handle::<Asked<identity::Identity>>(|query| {
         let found = identity::mock::found(&faces(), &query);
@@ -65,13 +65,13 @@ fn type_in(cx: &mut TestAppContext, id: &str, text: &str) {
     cx.run_until_parked();
 }
 
-fn open_the_people(cx: &mut TestAppContext, control: &str) {
+pub(super) fn open_the_people(cx: &mut TestAppContext, control: &str) {
     press(cx, control);
     cx.simulate_bounds(&format!("{control}-anchor"), (24., 120.), (420., 28.));
     cx.run_until_parked();
 }
 
-fn takes_as(cx: &TestAppContext, task: u32) {
+pub(super) fn takes_as(cx: &TestAppContext, task: u32) {
     cx.host()
         .handle::<Sends>(move |_| Ok(applied(encode(&task))));
 }

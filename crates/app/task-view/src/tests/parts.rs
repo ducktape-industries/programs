@@ -11,17 +11,17 @@ use super::*;
 const SECOND: u64 = 1_000;
 const AWAY: &str = "The node is away.";
 
-fn route(cx: &mut TestAppContext, to: &str) {
+pub(super) fn route(cx: &mut TestAppContext, to: &str) {
     cx.host().stream::<HostRoute>().send(to.into());
     cx.run_until_parked();
 }
 
-fn press(cx: &mut TestAppContext, id: &str) {
+pub(super) fn press(cx: &mut TestAppContext, id: &str) {
     cx.simulate_click(id);
     cx.run_until_parked();
 }
 
-fn a_block_moved_it(cx: &mut TestAppContext) {
+pub(super) fn a_block_moved_it(cx: &mut TestAppContext) {
     cx.host().stand::<::task::Task>().moved();
     cx.run_until_parked();
 }

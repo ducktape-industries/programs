@@ -1,6 +1,6 @@
 //! A working value of each task op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Op, PageRequest, Query, StageMark, Status};
+use crate::{Op, PageRequest, Query, StageMark, Stages, Status};
 
 fn first_page() -> PageRequest {
     PageRequest {
@@ -84,6 +84,14 @@ pub(crate) fn set_brief() -> Op {
     Op::SetBrief {
         task: 1104,
         brief: "Videos in chat and pages play in place.".into(),
+    }
+}
+
+pub(crate) fn write_brief() -> Op {
+    Op::WriteBrief {
+        task: 1104,
+        brief: "Videos in chat and pages play in place.".into(),
+        over: Some(5_817_886),
     }
 }
 
@@ -371,20 +379,48 @@ pub(crate) fn alone() -> Query {
     }
 }
 
-pub(crate) fn set_stages() -> Op {
-    let stage = |name: &str, icon: &str, color: [u8; 3]| StageMark {
+fn stage(name: &str, icon: &str, color: [u8; 3]) -> StageMark {
+    StageMark {
         name: name.into(),
         icon: Some(icon.into()),
         color: Some(color),
-    };
+    }
+}
+
+fn reading_draft_and_check() -> Vec<StageMark> {
+    vec![
+        stage("Reading", "📖", [0x6d, 0x3f, 0xd0]),
+        stage("Draft", "✍️", [0x6d, 0x3f, 0xd0]),
+        stage("Check", "🔎", [0x2e, 0x7d, 0x32]),
+    ]
+}
+
+pub(crate) fn set_stages() -> Op {
     Op::SetStages {
         task: 1104,
-        stages: vec![
-            stage("Reading", "📖", [0x6d, 0x3f, 0xd0]),
-            stage("Draft", "✍️", [0x6d, 0x3f, 0xd0]),
-            stage("Check", "🔎", [0x2e, 0x7d, 0x32]),
-        ],
+        stages: reading_draft_and_check(),
         at: 0,
+    }
+}
+
+pub(crate) fn write_stages() -> Op {
+    let read = Stages {
+        all: vec![stage("Reading", "📖", [0x6d, 0x3f, 0xd0])],
+        at: 0,
+    };
+    Op::WriteStages {
+        task: 1104,
+        stages: reading_draft_and_check(),
+        at: 0,
+        over: Some(read),
+    }
+}
+
+pub(crate) fn reach_named_stage() -> Op {
+    Op::ReachNamedStage {
+        task: 1104,
+        at: 1,
+        name: Some("Draft".into()),
     }
 }
 

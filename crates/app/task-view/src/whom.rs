@@ -1,5 +1,6 @@
 //! Who does a task, picked among the people and agents found by name: a picker on the new task's
-//! page and one among the opened task's details, one list open at a time.
+//! page and one among the opened task's details, one list open at a time. Who was picked as it
+//! opened leads it and picking them changes nothing, so its rows stay put as the task changes hands.
 use identity_contract::{Category, Kind, Standing};
 use view::accounts::{Found, Principal};
 use view::design::Ladder;
@@ -30,6 +31,8 @@ impl Of {
 /// The list open over its control, and what is typed in its search.
 pub(crate) struct Picking {
     of: Of,
+    /// Who was picked as it opened: they lead it until it closes.
+    opened_on: Option<u64>,
     over: Option<Bounds<Pixels>>,
     active: usize,
     search: TextField,
@@ -44,6 +47,7 @@ impl Tasks {
         }
         self.picking = Some(Picking {
             of,
+            opened_on: self.picked_now(of),
             over: None,
             active: 0,
             search: TextField::default(),
@@ -83,7 +87,11 @@ impl Tasks {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let is_as_it_opened = (self.picking.as_ref()).is_some_and(|open| open.opened_on == owner);
         self.close_whom(window, cx);
+        if is_as_it_opened {
+            return;
+        }
         match of {
             Of::New => self.give_the_new_one(owner, cx),
             Of::Opened => self.give(owner, cx),
@@ -138,7 +146,6 @@ impl Tasks {
         }
     }
 
-    /// Who is picked now leads, so the list closed on its first choice changes nothing.
     fn offered(&self, picked: Option<u64>) -> Vec<Option<u64>> {
         let found = self.people.faces().iter().map(|face| face.number);
         let others = self.account.into_iter();
@@ -225,7 +232,7 @@ pub(crate) fn list(
     .on_move(moved)
     .on_dismiss(move |window, app| closed(&(), window, app));
     let picked = view.picked_now(of);
-    for owner in view.offered(picked) {
+    for owner in view.offered(open.opened_on) {
         let pick = cx.listener(move |view: &mut Tasks, _: &(), window, cx| {
             view.pick_whom(of, owner, window, cx);
         });

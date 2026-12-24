@@ -6,6 +6,8 @@ use subscriptions_contract::{Announcement, Op as Subscribing};
 
 use crate::*;
 
+mod two_writers;
+
 const ORTHORY: u64 = 15;
 const TECH: u64 = 21;
 const PAGE: &str = "duck://duckpond-725bcad1/@ducktape-industries/pages/1795920001";

@@ -114,6 +114,65 @@ and the append-only rule, tables and pages over `store`, errors and codes,
 sender and identity, queries, emits and replies, `describe`, the native
 tests, the edit loop and founding.
 
+## When two change one thing at once
+
+Two people, a person and an agent, or one person on two devices change the
+same thing at the same moment. Each wrote from what stood when they read it,
+and the chain runs their ops one after the other. Afterwards nobody's words
+are gone, and both look at the same thing. What the second writer is told
+counts as much as what is kept: their words are still in their hands, with
+the reason beside them.
+
+This is what a program owes for each thing its ops change. A view's half is
+in [the view SDK's README](../crates/sdk/view/README.md), "What a person wrote".
+
+1. **An op carries what its sender changed, and nothing they only read.** A
+   set (members, links, reviewers) changes by what is added and what is
+   removed, a record by the fields that changed, the others left out. An op
+   that sends the whole of either puts back what someone else just changed.
+2. **One line or one choice** (a title, a status, an owner, a switch): the
+   later in chain order stands, and the op names no revision. Where the
+   program keeps a history, both are in it.
+3. **Text someone writes at length** (a brief, a prompt, a file, a message
+   being edited), and a list kept in an order: the op says in a field `over`
+   what it was written over, `None` where there was nothing, and the program
+   refuses it with `program::stale` when something else stands there now. The
+   sentence says who changed it and when, where the program keeps that, and
+   what to read before sending again.
+   - `over` is the count or the block height the program keeps for exactly
+     that text, never for the row it lies in, or an unrelated change refuses
+     good words. The height of the last write is enough, since whoever reads
+     between two blocks has only seen what a whole block left. Where the
+     program keeps neither, `over` is what the writer read, whole, and the
+     program compares.
+   - Words that are cleared keep who cleared them and when, so the refusal
+     can say it.
+   - Where the program can put both in, it does that and refuses neither, as
+     `pages` does with the edits of one block.
+   - An op that runs already is never changed: append one with `over`, move
+     the view and the tool description to it, and leave the old one doing
+     what it did.
+4. **The thing is gone or closed** (a page removed, a room archived, a task
+   done): the op is refused by name (`not_found`, `wrong_state`), or lands
+   somewhere sensible. It writes no row under a thing that is not there, and
+   never brings back what was removed.
+5. **It stands so already** (the same words, approved, joined, removed): the
+   op applies and writes nothing. There is no second step, no second notice
+   and no error, so this is asked before `over` is. A second answer that
+   differs from the first, such as an approval after a decline, is refused,
+   naming who answered and what.
+6. **Order and trees**: two moves that together would make a loop, a move
+   next to something just deleted, two inserts at one place. Either order of
+   the two ops leaves one tree that both see, with nothing dropped out of it.
+7. **Late and twice**: an op signed before a change it did not see follows 1
+   to 6 like any other, and one sent twice does its work once.
+
+`task` has one of each kind: `Retitle` and `SetStatus` (2), `Link` and
+`Unlink` (1), `WriteBrief` over a height and `WriteStages` over what was read
+(3), `Await` on what a task waits on already (5). Test every op that changes
+something two can reach in both orders, the second written from before the
+first (`crates/app/task/src/tests/two_writers.rs`).
+
 ## A view
 
 A view implements `Render::render(window, cx)` on serializable, `Default` state,

@@ -107,7 +107,7 @@ pub(crate) fn step(ctx: &ExecCtx, task: &mut TaskRow, at: Stamp, what: What) {
     task.updated = at;
 }
 
-fn kept(ctx: &ExecCtx, task: &TaskRow, at: Stamp, woke_by: &What) -> Result<(), Error> {
+pub(crate) fn kept(ctx: &ExecCtx, task: &TaskRow, at: Stamp, woke_by: &What) -> Result<(), Error> {
     keep(ctx, task, at)?;
     if let What::Now(_) | What::Title(_) | What::Owner(_) = woke_by {
         announce_progress(ctx, task)?;
@@ -509,6 +509,13 @@ pub(crate) fn await_on(
             "{linked} is over since task {id} linked it ({ended}): nothing is left to wait on there"
         )));
     }
+    let waits_so_already = WAITS.get(ctx, &id)?.is_some_and(|wait| {
+        let on_the_same = wait.link == linked && wait.awaited == awaited;
+        on_the_same && wait.state == WaitState::Waiting
+    });
+    if waits_so_already {
+        return Ok(());
+    }
     link(ctx, id, linked.clone())?;
     let at = stamp(ctx)?;
     set_status_at(ctx, id, Status::Waiting, at)?;
@@ -566,34 +573,6 @@ pub(crate) fn note(ctx: &ExecCtx, id: TaskId, text: String) -> Result<(), Error>
     }
     let at = stamp(ctx)?;
     let what = What::Note(text);
-    step(ctx, &mut task, at, what.clone());
-    kept(ctx, &task, at, &what)?;
-    Ok(())
-}
-
-pub(crate) fn set_brief(ctx: &ExecCtx, id: TaskId, brief: String) -> Result<(), Error> {
-    let mut task = stored(ctx, id)?;
-    let brief = brief.trim().to_owned();
-    let was = BRIEFS
-        .get(ctx, &id)?
-        .map(|row| row.text)
-        .unwrap_or_default();
-    if was == brief {
-        return Ok(());
-    }
-    let at = stamp(ctx)?;
-    match brief.is_empty() {
-        true => BRIEFS.remove(ctx, &id),
-        false => BRIEFS.put(
-            ctx,
-            &id,
-            &BriefRow {
-                text: brief.clone(),
-                at,
-            },
-        ),
-    }
-    let what = What::Brief(brief);
     step(ctx, &mut task, at, what.clone());
     kept(ctx, &task, at, &what)?;
     Ok(())
@@ -743,10 +722,6 @@ pub(crate) fn kinded_links_of(
         items,
         next: asked.next,
     })
-}
-
-pub(crate) fn brief(ctx: &QueryCtx, id: TaskId) -> Result<Option<BriefRow>, Error> {
-    BRIEFS.get(ctx, &id)
 }
 
 pub(crate) fn participants(

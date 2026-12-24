@@ -2,6 +2,7 @@
 //! duck:// resources it links, its append-only steps, and its conversation at `task/<n>`, which
 //! conversations opens by asking task's hooks (README.md).
 mod attributed;
+mod brief;
 mod discussed;
 mod filed;
 mod heard;
@@ -65,7 +66,7 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Open task {title:?}"),
             vec![field("links", Value::count(links.len() as u64))],
         ),
-        Op::SetBrief { task, brief } => (
+        Op::SetBrief { task, brief } | Op::WriteBrief { task, brief, .. } => (
             format!("Set task {task}'s brief"),
             vec![field("brief", Value::text(brief.clone()))],
         ),
@@ -141,14 +142,14 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Hear activity {}", activity.n),
             vec![field("activity", Value::count(activity.n))],
         ),
-        Op::SetStages { task, stages, .. } => {
+        Op::SetStages { task, stages, .. } | Op::WriteStages { task, stages, .. } => {
             let names: Vec<&str> = stages.iter().map(|stage| stage.name.as_str()).collect();
             (
                 format!("Set task {task}'s stages"),
                 vec![field("stages", Value::text(names.join(", ")))],
             )
         }
-        Op::ReachStage { task, at } => (
+        Op::ReachStage { task, at } | Op::ReachNamedStage { task, at, .. } => (
             format!("Move task {task} to another stage"),
             vec![field("stage", Value::count(u64::from(*at)))],
         ),

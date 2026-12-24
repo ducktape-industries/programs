@@ -1,6 +1,6 @@
 //! A task's rename: the pencil in its head puts the task's own title (not the status and number its
-//! tab shows) in a field and sends it as `Retitle`. Each belongs to the task it renames: a refusal
-//! waits under that task's field, whichever task is open as it lands.
+//! tab shows) in a field and sends what was typed over it as `Retitle`. Each belongs to the task it
+//! renames: a refusal waits under that task's field, whichever task is open as it lands.
 use view::AnyElement;
 use view::TextField;
 use view::design::Ladder;
@@ -12,6 +12,8 @@ use crate::Tasks;
 /// A task's rename, from the pencil until its title lands.
 pub(crate) enum Renaming {
     Typed {
+        /// The title the field opened on.
+        opened_on: String,
         title: TextField,
         /// What the last try was refused for.
         refused: Option<String>,
@@ -35,6 +37,7 @@ impl Tasks {
         self.renames
             .entry(task.id)
             .or_insert_with(|| Renaming::Typed {
+                opened_on: task.title.clone(),
                 title: TextField::new(task.title.clone()),
                 refused: None,
             });
@@ -42,11 +45,19 @@ impl Tasks {
     }
 
     pub(crate) fn retitle(&mut self, task: u32, cx: &mut Context<Self>) {
-        let Some(Renaming::Typed { title, .. }) = self.renames.get(&task) else {
+        let Some(Renaming::Typed {
+            opened_on, title, ..
+        }) = self.renames.get(&task)
+        else {
             return;
         };
+        let opened_on = opened_on.clone();
         let title = title.text().trim().to_owned();
         if title.is_empty() {
+            return;
+        }
+        if title == opened_on.trim() {
+            self.let_rename_go(task, cx);
             return;
         }
         let op = ::task_contract::Op::Retitle {
@@ -62,8 +73,12 @@ impl Tasks {
             match design::ended(&ended) {
                 None => view.renames.remove(&task),
                 refused => {
-                    let title = TextField::new(title);
-                    (view.renames).insert(task, Renaming::Typed { title, refused })
+                    let typed = Renaming::Typed {
+                        opened_on,
+                        title: TextField::new(title),
+                        refused,
+                    };
+                    view.renames.insert(task, typed)
                 }
             };
             cx.notify();

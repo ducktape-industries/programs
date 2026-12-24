@@ -55,7 +55,7 @@ fn title_row(
         )
     });
     let named = match renaming {
-        Some(Renaming::Typed { title, refused }) => {
+        Some(Renaming::Typed { title, refused, .. }) => {
             rename::field(task.id, title, refused.as_ref(), ladder, theme, cx)
         }
         Some(Renaming::Sent { .. }) | None => {

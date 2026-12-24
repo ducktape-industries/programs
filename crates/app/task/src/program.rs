@@ -8,18 +8,19 @@ use abi::BlobId;
 use abi::open::Open;
 
 use crate::attributed::index;
+use crate::brief::{brief, set_brief, write_brief};
 use crate::discussed::{
     discussable, hearing, label, may_post, register, set_threads, withdraw_post_notices,
 };
 use crate::heard::{announced, hear, subscribe};
 use crate::rules::{
-    Opening, assign, await_on, brief, candidates, counts, file_by_status, finished, first_number,
-    hand, involved, kinded_links, kinded_links_of, link, link_kinds, link_stamps, links,
+    Opening, assign, await_on, candidates, counts, file_by_status, finished, first_number, hand,
+    involved, kinded_links, kinded_links_of, link, link_kinds, link_stamps, links,
     newest_in_status, newest_steps, note, number_from, numbered, open, participants,
-    participants_of, retitle, river, set_brief, set_link_kind, set_now, set_status, steps, task,
-    tasks, unlink,
+    participants_of, retitle, river, set_link_kind, set_now, set_status, steps, task, tasks,
+    unlink,
 };
-use crate::stages::{reach_stage, set_stages, way};
+use crate::stages::{reach_named_stage, reach_stage, set_stages, way, write_stages};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Task;
@@ -221,6 +222,7 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::Unlink { task, link } => unlink(ctx, task, link),
         Op::Note { task, text } => note(ctx, task, text),
         Op::SetBrief { task, brief } => set_brief(ctx, task, brief),
+        Op::WriteBrief { task, brief, over } => write_brief(ctx, task, brief, over),
         Op::Forged(_) | Op::Posted(_) => Err(::program::unauthorized(
             "task hears linked resources from the subscriptions role (Announced): Forged and Posted are refused",
         )),
@@ -245,5 +247,12 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::Announced(activity) => announced(ctx, activity),
         Op::SetStages { task, stages, at } => set_stages(ctx, task, stages, at),
         Op::ReachStage { task, at } => reach_stage(ctx, task, at),
+        Op::WriteStages {
+            task,
+            stages,
+            at,
+            over,
+        } => write_stages(ctx, task, stages, at, over),
+        Op::ReachNamedStage { task, at, name } => reach_named_stage(ctx, task, at, name),
     }
 }

@@ -122,11 +122,14 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::Unlink { task, .. }
         | Op::Note { task, .. }
         | Op::SetBrief { task, .. }
+        | Op::WriteBrief { task, .. }
         | Op::SetLinkKind { task, .. }
         | Op::Hand { task, .. }
         | Op::Await { task, .. }
         | Op::SetStages { task, .. }
-        | Op::ReachStage { task, .. } => *task,
+        | Op::WriteStages { task, .. }
+        | Op::ReachStage { task, .. }
+        | Op::ReachNamedStage { task, .. } => *task,
         Op::Create { .. }
         | Op::Open { .. }
         | Op::OpenUnder { .. }

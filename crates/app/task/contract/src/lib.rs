@@ -243,7 +243,7 @@ pub enum Op {
         links: Vec<String>,
         brief: String,
     },
-    #[tool_op(description = "Set a task's brief, what it is for, as its requester would put it; each change is a step (guide: Writing a task). Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_brief)]
+    #[tool_op(description = "Set a task's brief whatever stands there now, so it puts away what someone else wrote since you read it: use WriteBrief, which tells you of that instead. Each change is a step; it writes nothing when it is unchanged. Anyone.", example = crate::examples::set_brief)]
     SetBrief { task: TaskId, brief: String },
     #[tool_op(
         description = "Refused: task hears what happens at a linked change from the subscriptions role (Announced)."
@@ -299,18 +299,37 @@ pub enum Op {
         description = "From the subscriptions role only: an activity announced at an address an open task links (at it, below it, or naming it as related) or in a task's own conversation, written as a step on each such task; one no account caused that neither settles nor asks is no step. It tells an agent owner through harness Tell when it ends the task's wait (it settles the waited link, whoever caused it, or the awaited account did it there, a post included), or when it asks and the owner did not cause it; any other post tells no one through task, since harness decides whom a post gives its turn. A link whose own address it names closed cannot be waited on until an activity there is not closed or the link is made anew."
     )]
     Announced(subscriptions_contract::Announcement),
-    #[tool_op(description = "Set the stages a task goes through, so a person sees how far along it is, on the task and on a card they put on their phone's lock screen. Each is a short name in the requester's language, a word or two such as Reading, Draft and Check, in order, with an emoji and a colour of its own where that helps; at is the one under way, counted from 0. Set them once the work's shape is known, and ReachStage as it moves; NOW says the rest in words. It replaces the stages there; none clears them. A blank name or icon, or an at past the end, is refused. No step: writes nothing when it is unchanged. Anyone.", example = crate::examples::set_stages)]
+    #[tool_op(description = "Set the stages a task goes through whatever stands there now, so it puts away the list or the stage someone else set since you read them: use WriteStages, which tells you of that instead. at is the one under way, counted from 0; none clears them. A blank name or icon, or an at past the end, is refused. No step: writes nothing when it is unchanged. Anyone.", example = crate::examples::set_stages)]
     SetStages {
         task: TaskId,
         stages: Vec<StageMark>,
         at: u32,
     },
-    #[tool_op(description = "Say which of a task's stages is under way now, counted from 0; as many as there are says all are behind it. Done says so by itself. One past that, or on a task with no stages, is refused. No step: writes nothing when it is unchanged. Anyone.", example = crate::examples::reach_stage)]
+    #[tool_op(description = "Say which of a task's stages is under way now, counted from 0 in whatever list stands there, which may be another than you read: use ReachNamedStage, which tells you of that instead. As many as there are says all are behind it. One past that, or on a task with no stages, is refused. No step: writes nothing when it is unchanged. Anyone.", example = crate::examples::reach_stage)]
     ReachStage { task: TaskId, at: u32 },
     #[tool_op(
         description = "The next page of what task's rows from earlier builds need. An upgrade starts it and task books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
+    #[tool_op(description = "Write a task's brief, what it is for, as its requester would put it (guide: Writing a task). over names the brief you wrote it over: at.height of the Brief you read, null where there was none. Where someone wrote or cleared it since, this is refused stale, saying who and when: read Brief again, put your change into what it says now and send that, over its at.height. Empty clears it. Each change is a step; the words that stand there already write nothing. Anyone.", example = crate::examples::write_brief)]
+    WriteBrief {
+        task: TaskId,
+        brief: String,
+        over: Option<u64>,
+    },
+    #[tool_op(description = "Write the stages a task goes through, so a person sees how far along it is, on the task and on a card they put on their phone's lock screen. Each is a short name in the requester's language, a word or two such as Reading, Draft and Check, in order, with an emoji and a colour of its own where that helps; at is the one under way, counted from 0. Write them once the work's shape is known, and ReachNamedStage as it moves; NOW says the rest in words. They replace the stages there, and over is what you read there, whole, as Stages answered it (null for none): where someone changed the list or moved on to another stage since, this is refused stale, saying what stands now. None clears them. A blank name or icon, or an at past the end, is refused. No step: writes nothing when it is unchanged. Anyone.", example = crate::examples::write_stages)]
+    WriteStages {
+        task: TaskId,
+        stages: Vec<StageMark>,
+        at: u32,
+        over: Option<Stages>,
+    },
+    #[tool_op(description = "Say which of a task's stages is under way now: at, its place counted from 0, and name, what you read there. at as many as there are, with no name, says all are behind it; Done says so by itself. Where another stage has that place by now this is refused stale, saying what stands, so you never move a list someone else put there. On a task with no stages it is refused. No step: writes nothing when it is unchanged. Anyone.", example = crate::examples::reach_named_stage)]
+    ReachNamedStage {
+        task: TaskId,
+        at: u32,
+        name: Option<String>,
+    },
 }
 
 #[derive(
@@ -362,7 +381,7 @@ pub enum Query {
     #[tool_query(description = "A page of a task's steps, newest first: the latest of its history without reading the rest.", example = crate::examples::newest_steps)]
     NewestSteps { task: TaskId, page: PageRequest },
     #[ask(Reply::Brief(Option<BriefRow>))]
-    #[tool_query(description = "A task's brief and who wrote it last and when; null for none.", example = crate::examples::brief)]
+    #[tool_query(description = "A task's brief and who wrote it last and when; null for none. Its at.height is what WriteBrief takes as over.", example = crate::examples::brief)]
     Brief { task: TaskId },
     #[ask(Reply::LinkStamps(PageResponse<(String, Option<Stamp>)>))]
     #[tool_query(description = "A page of the duck:// addresses a task links, in address order, each with who linked it and when; null for a link kept before links carried it.", example = crate::examples::link_stamps)]
@@ -530,6 +549,9 @@ fn op_variants_only_append() {
             "SetStages",
             "ReachStage",
             "CarryOn",
+            "WriteBrief",
+            "WriteStages",
+            "ReachNamedStage",
         ]
     );
 }

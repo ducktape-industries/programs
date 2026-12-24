@@ -1200,6 +1200,21 @@
               26,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              27,
+              "WriteBrief",
+              "Op__WriteBrief"
+            ],
+            [
+              28,
+              "WriteStages",
+              "Op__WriteStages"
+            ],
+            [
+              29,
+              "ReachNamedStage",
+              "Op__ReachNamedStage"
             ]
           ]
         }
@@ -1518,6 +1533,29 @@
       }
     ],
     [
+      "Op__ReachNamedStage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "at",
+                "u32"
+              ],
+              [
+                "name",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__ReachStage",
       {
         "struct": {
@@ -1716,6 +1754,56 @@
               [
                 "limit",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WriteBrief",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "brief",
+                "String"
+              ],
+              [
+                "over",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WriteStages",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "stages",
+                "Vec<StageMark>"
+              ],
+              [
+                "at",
+                "u32"
+              ],
+              [
+                "over",
+                "Option<Stages>"
               ]
             ]
           }
@@ -1995,6 +2083,26 @@
               1,
               "Some",
               "Principal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Stages>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Stages"
             ]
           ]
         }
