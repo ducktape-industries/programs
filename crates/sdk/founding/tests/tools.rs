@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use borsh::schema::{BorshSchemaContainer, Definition, Fields};
 use borsh_json::discover::{Side, unfold};
 use borsh_json::tools::{check, read, section};
 use borsh_json::{Interface, decode, encode, spelled, variants};
@@ -66,6 +67,125 @@ fn every_example_network_schema_shows_encodes_and_reads_back_as_itself() {
         }
     }
     assert!(broken.is_empty(), "{broken:#?}");
+}
+
+const NAMED_AS_WHAT_IT_HEARS: [(&str, &str); 5] = [
+    ("chat", "Peer"),
+    ("conversations", "Linked"),
+    ("forge", "Status"),
+    ("forge-sync", "Unpackable"),
+    ("programs", "Landed"),
+];
+
+fn word(text: &str) -> &str {
+    let part = |letter: char| letter.is_ascii_alphanumeric() || letter == '_';
+    let end = text.find(|letter| !part(letter)).unwrap_or(text.len());
+    &text[..end]
+}
+
+fn fields(body: &str) -> Option<BTreeSet<&str>> {
+    let (mut depth, mut from) = (0_i32, 0);
+    let mut fields = BTreeSet::new();
+    for (at, letter) in body.char_indices() {
+        let ends = depth == 0 && matches!(letter, ',' | '}');
+        if ends {
+            let field = body[from..at].trim();
+            let name = word(field);
+            let named = field[name.len()..].is_empty() || field[name.len()..].starts_with(':');
+            if named && !name.is_empty() {
+                fields.insert(name);
+            }
+            from = at + 1;
+        }
+        match letter {
+            '}' if depth == 0 => return Some(fields),
+            '{' | '[' | '(' | '<' => depth += 1,
+            '}' | ']' | ')' | '>' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+fn written(guide: &str) -> impl Iterator<Item = (&str, BTreeSet<&str>)> {
+    guide.match_indices('{').filter_map(|(at, _)| {
+        let before = guide[..at].trim_end_matches(' ');
+        let name = before
+            .rsplit(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_')
+            .next()?;
+        let of_a_path = before[..before.len() - name.len()].ends_with(':');
+        let fields = fields(&guide[at + 1..])?;
+        let is_written = !name.is_empty() && !of_a_path && !fields.is_empty();
+        is_written.then_some((name, fields))
+    })
+}
+
+fn takes<'s>(schema: &'s BorshSchemaContainer, declaration: &str) -> Option<BTreeSet<&'s str>> {
+    let Definition::Struct { fields } = schema.get_definition(declaration)? else {
+        return None;
+    };
+    match fields {
+        Fields::NamedFields(fields) => Some(fields.iter().map(|(name, _)| name.as_str()).collect()),
+        Fields::UnnamedFields(fields) => match fields.as_slice() {
+            [only] => takes(schema, only),
+            _ => None,
+        },
+        Fields::Empty => Some(BTreeSet::new()),
+    }
+}
+
+fn shapes(schema: &BorshSchemaContainer) -> Vec<(String, BTreeSet<&str>)> {
+    let mut shapes = Vec::new();
+    for (declaration, definition) in schema.definitions() {
+        let named = match definition {
+            Definition::Enum { variants, .. } => {
+                variants.iter().map(|(_, name, of)| (name, of)).collect()
+            }
+            Definition::Struct { .. } => vec![(declaration, declaration)],
+            _ => Vec::new(),
+        };
+        let taking = named
+            .into_iter()
+            .filter_map(|(name, of)| Some((spelled(name), takes(schema, of)?)));
+        shapes.extend(taking);
+    }
+    shapes
+}
+
+#[test]
+fn a_guide_writes_an_op_or_a_query_with_the_fields_it_takes() {
+    let old = "| `Repos { cursor: None, limit: 20 }` | and `Pick { path: b\"a\".to_vec(), page }`";
+    let read: Vec<_> = written(old).collect();
+    assert_eq!(
+        read,
+        [
+            ("Repos", BTreeSet::from(["cursor", "limit"])),
+            ("Pick", BTreeSet::from(["path", "page"])),
+        ]
+    );
+    let mut wrong = Vec::new();
+    for program in every() {
+        let schema = borsh::to_vec(&founding::schema(program).unwrap()).unwrap();
+        let interface = Interface::read(&schema).unwrap();
+        let mut acts = variants(&interface.schema, &interface.op);
+        acts.extend(variants(&interface.schema, &interface.query));
+        let shapes = shapes(&interface.schema);
+        for (name, fields) in written(founding::guide(program)) {
+            let is_act = acts.iter().any(|act| spelled(act) == spelled(name));
+            if !is_act || NAMED_AS_WHAT_IT_HEARS.contains(&(program, name)) {
+                continue;
+            }
+            let named = shapes.iter().filter(|(shape, _)| *shape == spelled(name));
+            let taken: Vec<&BTreeSet<&str>> = named.map(|(_, taken)| taken).collect();
+            let fits = taken.is_empty() || taken.iter().any(|taken| fields.is_subset(taken));
+            if !fits {
+                wrong.push(format!(
+                    "{program}: {name} {fields:?}, which takes {taken:?}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]

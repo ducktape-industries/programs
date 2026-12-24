@@ -3983,6 +3983,7 @@ name = "founding-procedure"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits-contract",
  "blob",
  "borsh",
  "borsh-json",
@@ -4009,6 +4010,7 @@ dependencies = [
  "programs-contract",
  "serde_json",
  "starting-team",
+ "store",
  "toml 0.9.12+spec-1.1.0",
  "valset-contract",
 ]

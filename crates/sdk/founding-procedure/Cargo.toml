@@ -12,6 +12,7 @@ toml = "0.9"
 
 [dependencies]
 abi = { workspace = true }
+awaits-contract = { path = "../../system/awaits/contract" }
 blob = { workspace = true }
 borsh = { workspace = true }
 chat-contract = { path = "../../app/chat/contract" }
@@ -30,6 +31,7 @@ ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../program" }
 programs-contract = { path = "../../system/programs/contract" }
 starting-team = { path = "../starting-team" }
+store = { path = "../store" }
 valset-contract = { path = "../../system/valset/contract" }
 
 [dev-dependencies]

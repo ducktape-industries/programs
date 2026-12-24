@@ -647,7 +647,7 @@ pub fn guides(guides: &BTreeMap<String, PathBuf>) -> String {
         })
         .collect();
     format!(
-        "fn guide(program: &str) -> &'static str {{\n    match program {{\n{arms}        _ => \"\",\n    }}\n}}\n"
+        "pub fn guide(program: &str) -> &'static str {{\n    match program {{\n{arms}        _ => \"\",\n    }}\n}}\n"
     )
 }
 

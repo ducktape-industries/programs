@@ -239,11 +239,7 @@ async fn traded(ctx: &Ctx, traded: Traded) -> Result<Result<Account, String>, Er
     let opened = hosted::open(ctx, &head, body).await?;
     let answered = hosted::whole(ctx, opened.stream).await?;
     if opened.status != 200 {
-        let words: String = String::from_utf8_lossy(&answered)
-            .chars()
-            .take(300)
-            .collect();
-        let said = format!("{} answered {}: {words}", plan.token_url, opened.status);
+        let said = accounts::refusal(plan.token_url, opened.status, &answered);
         return Ok(Err(said));
     }
     let tokens: Tokens = match serde_json::from_slice(&answered) {

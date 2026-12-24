@@ -373,6 +373,13 @@ pub fn save_review(ctx: &ExecCtx, repo: &str, n: u64, review: &Review) -> Result
     crate::collect::reached(ctx, &crate::collect::review_roots(review))
 }
 
+pub fn review_asked(ctx: &QueryCtx, repo: &str, n: u64, id: u64) -> Result<Review, Error> {
+    load_change(ctx, repo, n)?;
+    REVIEWS
+        .get(ctx, &(repo.to_owned(), n, id))?
+        .ok_or_else(|| not_found(format!("change {repo}#{n} has no review {id}")))
+}
+
 pub fn load_review(ctx: &QueryCtx, repo: &str, n: u64, id: u64) -> Result<Review, Error> {
     REVIEWS
         .get(ctx, &(repo.to_owned(), n, id))?

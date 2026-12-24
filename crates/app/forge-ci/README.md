@@ -161,7 +161,9 @@ at the squash a merge line is checking: its own checks decide it.
 
 `Waiting` until its run may go (see Runs; its summary says so) and every job it needs passed (`Skipped`
 once one ended otherwise), then `Queued` until a runner claims it, `Running`, and `Passed`, `Failed`, `Errored` (its runner broke, not the code) or
-`Superseded`. forge is told `Pending` as it is queued and how it ended, with its log. A check that
+`Superseded`. On a network where no computer offers compute a check stays `Queued`, and starts once
+one does: compute's guide says how to add it (`## Attach a computer`), and its query `Offers` lists
+those there are. forge is told `Pending` as it is queued and how it ended, with its log. A check that
 gives way says nothing where a newer one at its commit has the same context, since that one owns the
 status. Running a check again is a new attempt, and one that passes brings back the jobs its failure
 skipped.

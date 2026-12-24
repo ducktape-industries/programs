@@ -1,12 +1,14 @@
 //! The team's model once the network runs. While no account of the pool answers, the founder is asked
-//! which product to work with, beside going on without one, then for a way model offers to sign in to it,
-//! until an account answers. The team starts on the model naming puts first.
+//! which product to work with or to go on without one, then for a way to sign in to it, until one does.
+//! The team starts on the model naming puts first of those harness has listed once its call is answered.
 
 use abi::founding::{Action, Choice, Input, InputKind, Reply};
+use awaits_contract::Ticket;
 use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, SEALING};
 use model_contract::{Availability, PROGRAM, PageRequest, UsageCheck};
 use model_wire::naming::{self, Model};
 use model_wire::sign_in;
+use store::LISTED;
 
 use super::{call, folder};
 use crate::port::{Port, Refused};
@@ -155,6 +157,27 @@ fn later(tongue: Tongue) -> Choice {
     choice(LATER, title, without(tongue))
 }
 
+fn told<const N: usize>(said: [Option<String>; N]) -> String {
+    let said: Vec<String> = said.into_iter().flatten().map(sentence).collect();
+    said.join(" ")
+}
+
+fn sentence(mut said: String) -> String {
+    said.truncate(said.trim_end().len());
+    let ends = said.ends_with(['.', '!', '?', '…', '。']);
+    if !ends {
+        said.push('.');
+    }
+    said
+}
+
+fn unlisted(tongue: Tongue) -> Refused {
+    tongue.say(
+        "That is not one of the ways listed. Choose one of these.",
+        "나온 방법에 없는 것을 골랐습니다. 이 가운데 하나를 고르세요.",
+    )
+}
+
 fn which(
     tongue: Tongue,
     products: &[Product],
@@ -176,11 +199,9 @@ fn which(
         "Sign in with an account you already use, and your agents work on it.",
         "쓰던 계정으로 로그인하면 에이전트가 그 계정으로 일합니다.",
     );
-    let told = [refused, Some(asked), folder.then(|| folder::told(tongue))];
-    let told: Vec<String> = told.into_iter().flatten().collect();
     Input {
         title: tongue.say("Which AI will you work with?", "어떤 AI와 일할까요?"),
-        caption: told.join(" "),
+        caption: told([refused, Some(asked), folder.then(|| folder::told(tongue))]),
         kind: InputKind::Choose {
             choices: std::iter::once(later(tongue))
                 .chain(again)
@@ -191,7 +212,7 @@ fn which(
     }
 }
 
-fn ways_of(tongue: Tongue, product: &Product) -> Input {
+fn ways_of(tongue: Tongue, product: &Product, refused: Option<Refused>) -> Input {
     let ways = product.ways.iter().map(|way| {
         let terms = way.terms.clone().unwrap_or_default();
         choice(id_of(way), way.name.clone(), terms)
@@ -202,7 +223,7 @@ fn ways_of(tongue: Tongue, product: &Product) -> Input {
             format!("Sign in to {name}"),
             format!("{name}에 로그인하세요"),
         ),
-        caption: String::new(),
+        caption: told([refused]),
         kind: InputKind::Choose {
             choices: ways.chain([later(tongue)]).collect(),
             many: false,
@@ -227,11 +248,7 @@ async fn asking(
     refused: Option<Refused>,
 ) -> Result<Asked, Refused> {
     let tongue = port.tongue();
-    let caption = |said: String| {
-        let told = [refused, Some(said), way.terms.clone()];
-        let told: Vec<String> = told.into_iter().flatten().collect();
-        told.join(" ")
-    };
+    let caption = |said: String| told([refused, Some(said), way.terms.clone()]);
     if !way.plan {
         let input = Input {
             title: way.name.clone(),
@@ -359,7 +376,7 @@ async fn signed_in(
                 let held = !pooled(port).await?.is_empty();
                 Asked::plain(which(tongue, &products, held, folder, refused.take()))
             }
-            At::Ways(product) => Asked::plain(ways_of(tongue, product)),
+            At::Ways(product) => Asked::plain(ways_of(tongue, product, refused.take())),
             At::Way(way) => asking(port, way, refused.take()).await?,
         };
         let (way, text) = match (call::answered(port, input).await?, at) {
@@ -376,15 +393,10 @@ async fn signed_in(
                         }
                         at = At::Products;
                     }
-                    Some(id) => {
-                        let chosen = At::chosen(&products, id);
-                        at = chosen.ok_or_else(|| {
-                            tongue.say(
-                                "Choose one of the ways listed.",
-                                "나온 방법 가운데 하나를 고르세요.",
-                            )
-                        })?;
-                    }
+                    Some(id) => match At::chosen(&products, id) {
+                        Some(chosen) => at = chosen,
+                        None => refused = Some(unlisted(tongue)),
+                    },
                 }
                 continue;
             }
@@ -468,33 +480,76 @@ async fn ready(port: &impl Port, provider: &str, action: &Action) -> Result<(), 
     }
 }
 
+async fn models(
+    port: &impl Port,
+    provider: &str,
+    after: Option<Vec<u8>>,
+) -> Result<harness_contract::PageResponse<harness_contract::ProviderModel>, Refused> {
+    let page = harness_contract::PageRequest { after, limit: None };
+    let ask = harness_contract::ask::ProviderModels {
+        provider: provider.to_owned(),
+        page,
+    };
+    call::asked(port, harness_contract::PROGRAM, ask).await
+}
+
+async fn unanswered(port: &impl Port, above: u64) -> Result<Vec<Ticket>, Refused> {
+    let mut unanswered = Vec::new();
+    let mut after = None;
+    loop {
+        let ask = awaits_contract::ask::Owed {
+            target: PROGRAM.to_owned(),
+            after,
+            limit: LISTED as u32,
+        };
+        let owed = call::asked(port, awaits_contract::PROGRAM, ask).await?;
+        let Some(last) = owed.last() else {
+            return Ok(unanswered);
+        };
+        after = Some(last.ticket);
+        let of_harness = owed
+            .iter()
+            .filter(|row| row.caller == harness_contract::PROGRAM && row.opened > above);
+        unanswered.extend(of_harness.map(|row| row.ticket));
+    }
+}
+
+async fn list(port: &impl Port, provider: &str) -> Result<(), Refused> {
+    let mut at = models(port, provider, None).await?.height;
+    let list = harness_contract::Op::ListModels {
+        provider: provider.to_owned(),
+    };
+    call::send(port, harness_contract::PROGRAM, &list).await?;
+    for ticket in unanswered(port, at).await? {
+        while waits(port, ticket).await? {
+            at = call::written(port, awaits_contract::PROGRAM, at).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn waits(port: &impl Port, ticket: Ticket) -> Result<bool, Refused> {
+    let ask = awaits_contract::ask::Ticket { ticket };
+    let open = call::asked(port, awaits_contract::PROGRAM, ask).await?;
+    Ok(open.is_some())
+}
+
 async fn listed(
     port: &impl Port,
     provider: &str,
 ) -> Result<Vec<harness_contract::ProviderModel>, Refused> {
-    let list = harness_contract::Op::ListModels {
-        provider: provider.to_owned(),
-    };
-    let count: u64 = call::made(port, harness_contract::PROGRAM, &list).await?;
-    let mut models = Vec::new();
-    if count == 0 {
-        return Ok(models);
-    }
+    list(port, provider).await?;
+    ready(port, provider, &Action::Continue).await?;
+    let mut listed = Vec::new();
     let mut after = None;
     loop {
-        let page = harness_contract::PageRequest { after, limit: None };
-        let ask = harness_contract::ask::ProviderModels {
-            provider: provider.to_owned(),
-            page,
-        };
-        let listed = call::asked(port, harness_contract::PROGRAM, ask).await?;
-        models.extend(listed.items);
-        match listed.next {
+        let page = models(port, provider, after).await?;
+        listed.extend(page.items);
+        match page.next {
             Some(next) => after = Some(next),
-            None => break,
+            None => return Ok(listed),
         }
     }
-    Ok(models)
 }
 
 async fn newest(port: &impl Port, provider: &str) -> Result<Selected, Refused> {

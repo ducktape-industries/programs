@@ -215,7 +215,7 @@ impl Program for Forge {
             Query::Change { repo, n, page } => change(ctx, height, repo, *n, &listing(page)?)?,
             Query::Review { repo, n, id } => Reply::Review {
                 height,
-                review: crate::state::load_review(ctx, repo, *n, *id)?,
+                review: crate::state::review_asked(ctx, repo, *n, *id)?,
             },
             Query::ReviewRequests { principal, page } => Reply::ReviewRequests {
                 height,

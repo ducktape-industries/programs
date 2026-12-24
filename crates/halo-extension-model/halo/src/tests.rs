@@ -236,6 +236,27 @@ fn each_account_keeps_its_grant_in_a_secret_of_its_own() {
 }
 
 #[test]
+fn a_token_refusal_is_told_in_the_providers_words_and_not_its_json() {
+    let url = "https://auth.example/token";
+    for (answered, words) in [
+        (
+            r#"{"type":"error","error":{"type":"invalid_request_error","message":"Invalid code"}}"#,
+            "Invalid code",
+        ),
+        (
+            r#"{"error":"invalid_grant","error_description":"The code has expired"}"#,
+            "The code has expired",
+        ),
+        (r#"{"error":"invalid_grant"}"#, "invalid_grant"),
+        ("<html><title>Bad gateway</title></html>", "Bad gateway"),
+        ("busy", "busy"),
+    ] {
+        let said = accounts::refusal(url, 400, answered.as_bytes());
+        assert_eq!(said, format!("{url} answered 400: {words}"));
+    }
+}
+
+#[test]
 fn a_refused_refresh_is_kept_on_its_grant_and_never_due_again() {
     let answered = br#"{"error":"invalid_grant"}"#;
     let refused = accounts::answered_refresh(&grant(false), 400, answered, 0).unwrap();

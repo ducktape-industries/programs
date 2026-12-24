@@ -293,6 +293,19 @@ pub(crate) fn renewed(grant: &Grant, answered: &[u8], now_ms: u64) -> Result<Gra
     })
 }
 
+pub(crate) fn refusal(url: &str, status: u16, answered: &[u8]) -> String {
+    let said: serde_json::Value = serde_json::from_slice(answered).unwrap_or_default();
+    let told = ["/error/message", "/error_description", "/message", "/error"];
+    let words = told.iter().find_map(|at| said.pointer(at)?.as_str());
+    let words = words.map(str::to_owned);
+    let words = words.or_else(|| model_wire::page_words(answered));
+    let words = words.unwrap_or_else(|| {
+        let raw = String::from_utf8_lossy(answered);
+        raw.chars().take(300).collect()
+    });
+    format!("{url} answered {status}: {words}")
+}
+
 pub(crate) fn lapses(status: u16) -> bool {
     matches!(status, 400 | 401)
 }
@@ -306,11 +319,7 @@ pub(crate) fn answered_refresh(
     if status == 200 {
         return renewed(grant, answered, now_ms);
     }
-    let words: String = String::from_utf8_lossy(answered)
-        .chars()
-        .take(300)
-        .collect();
-    let sentence = format!("{} answered {status}: {words}", grant.token_url);
+    let sentence = refusal(&grant.token_url, status, answered);
     match lapses(status) {
         true => Ok(Grant {
             refused: Some(sentence),

@@ -335,6 +335,23 @@ fn a_review_counts_once_and_its_anchors_are_checked() {
 }
 
 #[test]
+fn a_review_that_is_not_there_is_not_found() {
+    let (mut rig, story) = story();
+    let review = |n, id| Query::Review {
+        repo: REPO.into(),
+        n,
+        id,
+    };
+    for asked in [review(1, 1), review(9, 1)] {
+        assert_eq!(rig.query(&asked).unwrap_err().code, code::NOT_FOUND);
+    }
+    let n = opened(&mut rig, &story);
+    let refused = rig.query(&review(n, 1)).unwrap_err();
+    assert_eq!(refused.code, code::NOT_FOUND);
+    assert!(refused.message.contains("has no review 1"), "{refused:?}");
+}
+
+#[test]
 fn a_merge_lands_its_change_once_and_only_over_the_heads_it_read() {
     let (mut rig, mut story) = story();
     let n = opened(&mut rig, &story);

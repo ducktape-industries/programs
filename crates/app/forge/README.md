@@ -114,31 +114,32 @@ Log covers all parents, ordered by descending committer time then OID, matching
 
 In these Rust-shaped examples, `r = "project".into()`, `main` and `feature` are
 `Revision::Ref(b"refs/heads/main".to_vec())` and the corresponding feature ref;
-`a` and `b` are real full commit IDs; `blob` is a tree entry's blob ID. `None, 20`
-means a first page; continue with the returned cursor. Encode with `abi::encode`
+`a` and `b` are real full commit IDs; `blob` is a tree entry's blob ID. `page` is a
+`PageRequest`: `{ after: None, limit: Some(20) }` asks a first page, and the `next` it
+answers goes in `after` for the one that follows. Encode with `abi::encode`
 and decode a `forge::Reply` from the concatenated `Respond` bytes.
 
 | Query example | Reply data besides `height` |
 | --- | --- |
-| `Repos { cursor: None, limit: 20 }` | `page<RepoInfo>`: name, hash, owner, settings, ref count, last activity |
+| `Repos { page }` | `page<RepoInfo>`: name, hash, owner, settings, ref count, last activity |
 | `Repo { repo: r }` | repo record (its owner among it) and founded bounds; who else writes is the policy its custody row links to (ownership `Record`) |
-| `Refs { repo: r, cursor: None, limit: 20 }` | `page<RefInfo>`: full ref name and target OID |
+| `Refs { repo: r, page }` | `page<RefInfo>`: full ref name and target OID |
 | `RefNames { repo: r, prefix: "refs/heads/release/".into(), page }` | `page<RefName>`: the refs whose name starts with `prefix` (`""`: every ref), in byte-name order, each name as a `String` (a byte that is not UTF-8 reads as U+FFFD; `Refs` keeps the bytes) and its target OID; one key range, not a filter |
 | `RefsUnder { repo: r, prefix: b"refs/heads/".to_vec(), page }` | `RefsUnder(PageRows<RefInfo>)`: the refs whose name starts with the bytes `prefix`, in byte-name order. Its cursor is a ref name, so a push between two pages leaves it good, and its answer holds no height, so a reader who follows it hears only its own refs move |
 | `RefsNamed { repo: r, names: vec![b"refs/heads/main".to_vec()] }` | `RefsNamed(Vec<RefInfo>)`: the refs that bear one of the full names asked, each read by its key; a name no ref bears is left out |
 | `RefsAfter { repo: r, after: None, limit: 20 }` | `refs: Vec<RefName>`: the refs after the name `after` (`None`: from the first) in byte-name order, at most `limit` (up to `Bounds.page_size`), and `more`, whether refs follow. Its cursor is a ref name, not a listing: forge's writes do not restart it, so a walk that spans blocks (forge-sync comparing a mirror) resumes after the last name it read |
-| `Log { repo: r, from: feature, cursor: None, limit: 20 }` | resolved tip, `page<CommitInfo>`: OID, tree, all parents, full message, author and committer with time/timezone |
-| `Tree { repo: r, at: b, path: b"src".to_vec(), cursor: None, limit: 20 }` | resolved tree OID and `page<TreeInfo>`: name, OID, kind/mode; `at` accepts commit or tree |
+| `Log { repo: r, from: feature, page }` | resolved tip, `page<CommitInfo>`: OID, tree, all parents, full message, author and committer with time/timezone |
+| `Tree { repo: r, at: b, path: b"src".to_vec(), page }` | resolved tree OID and `page<TreeInfo>`: name, OID, kind/mode; `at` accepts commit or tree |
 | `Blob { repo: r, oid: blob, range: Some(ByteRange { offset: 0, len: 100 }) }` | OID, total size, classification, actual byte range and bytes |
 | `Lines { reads: vec![LineRead { repo: r, at: b, path: b"src/lib.rs".to_vec(), first: 120, last: 148 }], page }` | `page<(LineRead, Option<FileLines>)>`: the reads sorted and deduplicated, each with its file's blob OID, classification, line count and lines `first..=last` cut at the file's end, or `None` where the repository, commit or file is not there or the range does not count from 1 in order; a file over `Bounds.blob_bytes` answers `Oversize` with no lines, and a page stops before `Bounds.blob_bytes` of line bytes. Chat draws a `.../blob/<commit>/<path>/L<a>-L<b>` link from it |
-| `Diff { repo: r, base: Some(a), head: b, path: None, cursor: None, limit: 20 }` | normalized endpoints, total matching file count, `page<FileDiff>`: `limit` files a page, or with a `path` `limit` lines of that file, and at most `Bounds.blob_bytes` line bytes or what one question reads (Bounds, below) |
+| `Diff { repo: r, base: Some(a), head: b, path: None, page }` | normalized endpoints, total matching file count, `page<FileDiff>`: `limit` files a page, or with a `path` `limit` lines of that file, and at most `Bounds.blob_bytes` line bytes or what one question reads (Bounds, below) |
 | `DiffStat { repo: r, base: Some(a), head: b, page }` | what `Diff` with no path answers, less the hunks, each changed file once and `limit` files a page, or as many as one question reads: `page<FileStat>`, each file's path as a `String` (its new path, or its old one for a delete), status, kinds, sizes, content class and line counts |
 | `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is walked from its tip to where the two histories meet, within `Bounds.log_walk` commits |
 | `Compares { repo: r, into: main, from: vec![feature, clean] }` | `into` resolved, and for each of `from` in order a `Compared`: `Tally::Counted(Comparison)` as `Compare` answers it, or `Tally::Refused(why)` for a branch past the walk bound or no such ref. All are counted on one read budget, so the answer may come to the first of `from` alone, one at least, and its asker sends the rest again, as the view's list of branches does |
 | `MergeStanding { repo: r, n: 1 }` | `MergeStanding(Open<MergeStanding>)`: `way`, the op that merges the change where it stands, by its name and with the heads it expects (`Merge` where the target fast-forwards, `SquashMerge` where the two diverged, `MergeAsk` where the repository requires statuses), `Waiting` in its merge line, or `Blocked { why }`; `review_required`; and `left`, as `MergeLeft` answers it, while the change is open. It judges the change and not the reader (`Admits` does). It does not build the squash, so one that conflicts is refused by the op; where a review is required and the approval is of an earlier commit, it does work out again what the source merged of its target since, within `Bounds.log_walk` and `Bounds.merge_cost`, as the merge ops do. Its answer does not name the height it was read at, so a reader who follows it hears only what moves it |
-| `Changes { repo: r, filter: ChangeFilter { state: Some(ChangeState::Open), ..Default::default() }, cursor: None, limit: 20 }` | `page<ChangeSummary>` with author, endpoints, counts and historical verdict totals |
+| `Changes { repo: r, filter: ChangeFilter { state: Some(ChangeState::Open), ..Default::default() }, page }` | `page<ChangeSummary>` with author, endpoints, counts and historical verdict totals |
 | `ChangesListed { repo: r, filter, page }` | `ChangesListed(PageRows<ChangeSummary>)`: as `Changes` filters them, from the newest opened. A page reads at most `limit` changes, so one that few match answers fewer, even none, with a `next`; its cursor is a change number and outlasts forge's writes |
-| `Change { repo: r, n: 1, cursor: None, limit: 20 }` | full change record/body, optional source/target heads (current while open, retained after closing or merging), `reviews: PageResponse<Review>` |
+| `Change { repo: r, n: 1, page }` | full change record/body, optional source/target heads (current while open, retained after closing or merging), `reviews: PageResponse<Review>` |
 | `ReviewRequests { principal: reviewer, page }` | `page<ChangeSummary>`: the open changes, across every repository, asking this account's review at their current source head; each page reads one page of the changes the account is involved in, so it can be empty with a next cursor |
 | `Review { repo: r, n: 1, id: 0 }` | `Review { height, review }`: one review of the change by its id, or `not_found` |
 | `Advertise { repo: r, service: Service::UploadPack }` | raw Git protocol v2 advertisement |
@@ -147,7 +148,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `History { repo: r, walk: Walk::of(gitcore::walk::Walk::of(&wants, &haves)) }` | `Reply::Closure` less the trees: the commits `wants` reach less what `haves` reach, newest first, and the tags, trees and blobs a want names itself; `next` as for `Closure` |
 | `Entries { repo: r, oids, first_entry_from: 0 }` | `entries`: each of `oids` in order as Forge stores it, `Loose` (the node serves the blob whose id is the oid) or `Packed` (its kind, size, a delta's base oid, and its pack entry's bytes from `from`, of `entry_len`), until `Bounds.tree_walk` objects, `Bounds.diff_bytes` entry bytes or what one question reads (Bounds, below), so an answer may come to fewer than were asked, one at least; an entry cut short goes on with `oids` from it and `first_entry_from` the bytes already read |
 | `Shallow { repo: r, walk: DeepWalk::of(gitcore::walk::Deep::of(&wants, &haves, Some(depth), &client_shallows)) }` | `History` cut `depth` commits below each want (`git fetch --depth`): `listed` and `next` as for `History`, and once the depths are walked the boundary, `shallow` (the new boundary commits) and `unshallow` (the client's boundaries the walk went past) |
-| `Protected { repo: r, cursor: None, limit: 20 }` | `page<Vec<u8>>`: the protected branch names in byte order; the head is protected besides |
+| `Protected { repo: r, page }` | `page<Vec<u8>>`: the protected branch names in byte order; the head is protected besides |
 | `Statuses { repo: r, commit: c, page }` | `page<CommitStatus>`: every status of `c`, by reporter then context, each with its state, url and height |
 | `Bounds` | the founded bounds `Repo` answers beside a repository, with no repository named |
 | `FileLimit` | `bytes`: the most a new file in git holds on this network (`SetFileLimit`), `None` while none is set |

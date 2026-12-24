@@ -68,8 +68,8 @@ impl QueryCtx {
             return Ok(());
         }
         Err(unauthorized(format!(
-            "only {program} may do this, not {:?}",
-            self.env().origin
+            "only {program} may do this, not {}",
+            crate::origin::told(&self.env().origin)
         )))
     }
 }

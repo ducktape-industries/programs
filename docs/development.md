@@ -279,8 +279,12 @@ in one press (`crates/sdk/starting-team`, which the procedure and that page both
 the pool holds an account, `again` reads the held accounts anew. And a page or a key answered with `Chosen` moves to the
 provider or the way it names, or with none back to the providers.
 The team starts on the newest model of the provider model-wire's naming puts first among those that
-answer (`starts_on`, `newest`, over harness's `ListModels` and `ProviderModels`). A client holds no
-fact of any provider.
+answer (`starts_on`, `newest`, over harness's `ListModels` and `ProviderModels`). `ListModels` lands
+with no count, since harness waits there on model, whose node asks the provider in blocks after it: the
+procedure reads at awaits which call harness opened, waits until that one is shut, and only then reads
+the list. That call is also the first use of an account a founder has just signed in to, so a key its
+provider refuses is refused there, and the founder is asked again with what the provider said. An id
+nobody offers, such as a mistyped `--choose`, is asked again too. A client holds no fact of any provider.
 The team is given a folder on the founder's node without being asked (`procedure/folder.rs`), unless
 workspace is not founded, or needs a grant that computer lacks, which the procedure waits for the node to
 tell halo (one that already runs there is used as it is); the question says so before anyone signs in. The procedure places

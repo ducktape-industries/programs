@@ -10,6 +10,7 @@ use abi::founding::{
     Progress, Reply, Request, Step,
 };
 use abi::{BlobId, Outcome, Refusal, bulk};
+use awaits_contract as awaits;
 use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
 use borsh_json::Interface;
@@ -72,6 +73,21 @@ struct Chain {
     described: bool,
     homes: BTreeMap<String, u64>,
     written: Vec<String>,
+    listed: bool,
+    owed: Vec<awaits::TicketRow>,
+}
+
+const HEIGHT: u64 = 1;
+const LISTING: awaits::Ticket = 9;
+
+fn owed_harness(ticket: awaits::Ticket, opened: u64) -> awaits::TicketRow {
+    awaits::TicketRow {
+        ticket,
+        frame: ticket,
+        caller: harness::PROGRAM.to_owned(),
+        target: model::PROGRAM.to_owned(),
+        opened,
+    }
 }
 
 impl Chain {
@@ -119,6 +135,7 @@ struct Fake {
     showings: RefCell<Vec<Vec<Step>>>,
     found: RefCell<Option<Creation>>,
     fails: Option<&'static str>,
+    lists: Option<&'static str>,
     running: Option<Vec<&'static str>>,
     full: Option<u64>,
     unpooled: bool,
@@ -413,14 +430,33 @@ impl Fake {
                         name: name.into(),
                     });
                     let page = harness::PageResponse {
-                        height: 1,
-                        items: items.to_vec(),
+                        height: HEIGHT,
+                        items: match chain.listed {
+                            true => items.to_vec(),
+                            false => Vec::new(),
+                        },
                         next: None,
                     };
                     abi::encode(&harness::Reply::ProviderModels(page))
                 }
                 asked => chain.welcome.harness(asked),
             },
+            awaits::PROGRAM => abi::encode(&match decoded(query) {
+                awaits::Query::Owed {
+                    target,
+                    after,
+                    limit,
+                } => {
+                    assert_eq!(target, model::PROGRAM);
+                    let owed = chain.owed.iter();
+                    let rest = owed.filter(|row| after.is_none_or(|after| row.ticket > after));
+                    awaits::Reply::Tickets(rest.take(limit as usize).cloned().collect())
+                }
+                awaits::Query::Ticket { ticket } => {
+                    let mut owed = chain.owed.iter();
+                    awaits::Reply::Ticket(owed.find(|row| row.ticket == ticket).cloned())
+                }
+            }),
             "crosspond" => abi::encode(&match decoded::<crosspond::Query>(query) {
                 crosspond::Query::Halos => crosspond::Reply::Halos(chain.halos.clone()),
                 crosspond::Query::Introduction => {
@@ -646,7 +682,11 @@ impl Fake {
                     chain.welcome = welcome::Welcome::Asking;
                     Vec::new()
                 }
-                _ => abi::encode(&2u64),
+                harness::Op::ListModels { .. } => {
+                    chain.owed.push(owed_harness(LISTING, HEIGHT + 1));
+                    Vec::new()
+                }
+                other => panic!("unexpected harness op {other:?}"),
             },
             "ownership" => match decoded::<ownership::Op>(op) {
                 ownership::Op::Create { name, write } => {
@@ -732,6 +772,20 @@ impl Fake {
                 });
             }
             harness::PROGRAM => chain.welcome.advance(),
+            awaits::PROGRAM if after > HEIGHT => {
+                let owed = chain.owed.len();
+                chain.owed.retain(|row| row.ticket != LISTING);
+                assert_eq!(
+                    chain.owed.len() + 1,
+                    owed,
+                    "the listing is answered already"
+                );
+                match self.lists {
+                    None => chain.listed = true,
+                    Some(why) => chain.account = Some(model::Availability::Unavailable(why.into())),
+                }
+            }
+            awaits::PROGRAM => (),
             "halo" => chain.described = true,
             other => panic!("the procedure waits on {other}'s writes"),
         }
@@ -1397,6 +1451,55 @@ fn an_account_its_node_fails_is_asked_for_again_with_the_node_reason() {
     let asked = fake.asked.borrow();
     assert_eq!(asked.len(), 3);
     assert!(asked[2].caption.starts_with("the provider refused the key"));
+}
+
+#[test]
+fn a_key_its_provider_refuses_once_the_models_are_asked_of_it_is_asked_for_again() {
+    let why = "the model answered 401, invalid_api_key: Incorrect API key provided";
+    let said = [choose(KEY), Reply::Text("sk-old".into()), choose("later")];
+    let fake = Fake {
+        unpooled: true,
+        said: RefCell::new(said.into()),
+        lists: Some(why),
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    let asked = fake.asked.borrow();
+    assert_eq!(asked.len(), 3);
+    assert_eq!(asked[2].title, asked[1].title);
+    assert_eq!(
+        asked[2].caption,
+        format!("{why}. The network's node keeps the key sealed.")
+    );
+}
+
+#[test]
+fn a_listing_waits_for_its_own_answer_and_for_no_call_before_it() {
+    let fake = Fake::default();
+    let of_a_turn = owed_harness(LISTING - 1, HEIGHT);
+    fake.chain.borrow_mut().owed.push(of_a_turn.clone());
+    let starts = super::models::team_model(&fake, &HALO, true, &Action::Continue);
+    let starts = futures::executor::block_on(starts).unwrap().unwrap();
+    assert_eq!(starts.id, "claude-opus-4-1");
+    assert_eq!(fake.chain.borrow().owed, [of_a_turn]);
+}
+
+#[test]
+fn a_way_nobody_offers_is_asked_again_where_it_was_chosen() {
+    let said = ["opneai", "anthropic", "anthropic/cloud", "later"];
+    let fake = Fake {
+        unpooled: true,
+        said: RefCell::new(said.map(choose).into()),
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    let asked = fake.asked.borrow();
+    let titles: Vec<&str> = asked.iter().map(|input| input.title.as_str()).collect();
+    let (which, claude) = ("Which AI will you work with?", "Sign in to Claude");
+    assert_eq!(titles, [which, which, claude, claude]);
+    let says_why = |input: &Input| input.caption.starts_with("That is not one of the ways");
+    let why: Vec<bool> = asked.iter().map(says_why).collect();
+    assert_eq!(why, [false, true, false, true]);
 }
 
 #[test]

@@ -66,8 +66,8 @@ id as the programs roster names it, the one this guide was read under.
    the owner sends identity `add_key {scheme: "ed25519", label: "node", consent: <that
    consent>}`. `of_key` answers N from then on.
 5. **Place compute.** The validators' vote places it, so that the slot takes every account's
-   runs: `{vote: {role: "halo", op: place_on {node, program: <compute>, folder: null, listen:
-   []}}}`. A slot the owner places takes only the owner's runs.
+   runs: `{vote: {role: "halo", op: place_on {node, program: <compute>, folder: null}}}`. A slot
+   the owner places takes only the owner's runs.
 6. **Offer it.** The owner sends `<compute>` `offer {node, offer: {read, toolchains, connect}}`:
    `read` the host folders a run may read beyond its own folders (on Linux the system's
    `/usr`, `/bin`, `/sbin`, `/lib` and `/etc`, where a run's commands and libraries are), `toolchains` each a name and a folder the host holds, `connect` the TCP ports

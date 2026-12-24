@@ -3,6 +3,15 @@
 
 use crate::{Env, Error, Origin, Party, Principal, ProgramId, unauthorized};
 
+pub(crate) fn told(origin: &Origin) -> &str {
+    match origin {
+        Origin::Signed(key) if key.is_empty() => "an unsigned query",
+        Origin::Signed(_) => "a signed frame",
+        Origin::Program(program) => program,
+        Origin::Root => "the kernel",
+    }
+}
+
 impl Env {
     pub fn actor(&self) -> Vec<Party> {
         let sender = match &self.sender {
@@ -24,7 +33,8 @@ impl Env {
             )),
             Origin::Signed(key) => Ok(key.clone()),
             other => Err(unauthorized(format!(
-                "only a signed frame may do this, not {other:?}"
+                "only a signed frame may do this, not {}",
+                told(other)
             ))),
         }
     }
@@ -34,7 +44,8 @@ impl Env {
         match &self.origin {
             Origin::Program(program) => Ok(program.clone()),
             other => Err(unauthorized(format!(
-                "only a program may do this, not {other:?}"
+                "only a program may do this, not {}",
+                told(other)
             ))),
         }
     }
@@ -48,8 +59,8 @@ impl Env {
             return Ok(());
         }
         Err(unauthorized(format!(
-            "only the validators' vote ({validators}) may do this, not {:?}",
-            self.origin
+            "only the validators' vote ({validators}) may do this, not {}",
+            told(&self.origin)
         )))
     }
 
@@ -58,8 +69,8 @@ impl Env {
             return Ok(());
         }
         Err(unauthorized(format!(
-            "only the kernel may do this, not {:?}",
-            self.origin
+            "only the kernel may do this, not {}",
+            told(&self.origin)
         )))
     }
 }
@@ -84,6 +95,32 @@ mod tests {
         assert_eq!(program.signer().unwrap_err().code, code::UNAUTHORIZED);
         assert_eq!(program.sending_program().unwrap(), "gov");
         assert_eq!(root.sending_program().unwrap_err().code, code::UNAUTHORIZED);
+    }
+
+    #[test]
+    fn a_refusal_names_its_sender_and_never_spells_its_key() {
+        let signed = env(Origin::Signed(vec![7; 2_592]));
+        let program = env(Origin::Program("gov".into()));
+        for refused in [signed.kernel(), signed.authority()] {
+            let said = refused.unwrap_err().message;
+            assert!(said.ends_with("may do this, not a signed frame"), "{said}");
+        }
+        for (refused, who) in [
+            (signed.sending_program().unwrap_err(), "a signed frame"),
+            (program.signer().map(drop).unwrap_err(), "gov"),
+            (
+                env(Origin::Root).sending_program().unwrap_err(),
+                "the kernel",
+            ),
+            (
+                env(Origin::Signed(Vec::new()))
+                    .sending_program()
+                    .unwrap_err(),
+                "an unsigned query",
+            ),
+        ] {
+            assert!(refused.message.ends_with(&format!("not {who}")));
+        }
     }
 
     #[test]

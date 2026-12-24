@@ -339,7 +339,9 @@ ask reads it. `network_schema` with `guide` answers its headings, and with a
 `heading` one section of it, from that heading to the next of its level or a
 higher one. A crate with no README.md carries no guide. Write it for whoever
 uses the program: what it is for, how its ops go together, and what to do when
-something goes wrong.
+something goes wrong. An op or a query written in it with its fields
+(`Name { field, .. }`) names fields that one takes: founding's test reads each
+guide against its program's interface (`crates/sdk/founding/tests/tools.rs`).
 
 **A variant nothing should send or write any more is deprecated, not deleted.**
 Rust's `#[deprecated(note = "…")]` on it says why, and what to use instead.

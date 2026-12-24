@@ -168,7 +168,7 @@ pub(crate) fn guard(ctx: &ExecCtx, guard: Guard) -> Result<(), Error> {
                 if !admits(ctx, &policy, &record.owner, &actor)? {
                     let kind = record.kind.as_deref().unwrap_or("key");
                     return Err(unauthorized(format!(
-                        "{actor} may not write {}'s {kind} {}: its policy {} (#{}) is {}'s",
+                        "{actor} may not write {}'s {kind} {}: its policy {} (#{}) is {}'s, who may link it to one that lists {actor}",
                         at.0,
                         design::preview(&at.1),
                         policy.name,
