@@ -452,7 +452,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Hits { snapshot: Option<BlobId>, hits: PageResponse<Hit> })]
-    #[tool_query(description = "Each line holding pattern as literal text, with its path and line number, under prefix. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. A page ends once it holds its limit of hits or has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be: a rare pattern over a large tree answers pages with few hits or none, each with next.", example = examples::grep)]
+    #[tool_query(description = "Each line holding pattern as literal text, with its path and line number, under prefix. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. A page ends once it holds its limit of hits or has read files' chunk size (1 MiB) of file bytes, or sooner where it opened many files and folders for them, and next goes on from there, inside a file if need be: a rare pattern over a large tree answers pages with few hits or none, each with next.", example = examples::grep)]
     Grep {
         pattern: String,
         prefix: String,
@@ -473,7 +473,7 @@ pub enum Query {
     #[tool_query(description = "Who owns path by files' rule, and so alone may guard it: the account that made it, for a home folder the account it is recorded to, for a program's root that program; null where nothing owns it.", example = examples::owner)]
     Owner { path: String },
     #[ask(Reply::Found { snapshot: Option<BlobId>, hits: PageResponse<PatternHit> })]
-    #[tool_query(description = "Each line holding any of patterns as literal text, under prefix, with its path, its line number and patterns: the indices of the patterns it holds. fold exact matches as written; ascii also matches ASCII letters in the other case (A-Z as a-z), and every other character only as written. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans, and patterns spanning different numbers of lines that match at one line give a hit each. Hits come in path and line order. A page ends at its limit of hits (past it only by more hits at the line that reached it) or once it has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be.", example = examples::grep_any)]
+    #[tool_query(description = "Each line holding any of patterns as literal text, under prefix, with its path, its line number and patterns: the indices of the patterns it holds. fold exact matches as written; ascii also matches ASCII letters in the other case (A-Z as a-z), and every other character only as written. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans, and patterns spanning different numbers of lines that match at one line give a hit each. Hits come in path and line order. A page ends at its limit of hits (past it only by more hits at the line that reached it) or once it has read files' chunk size (1 MiB) of file bytes, or sooner where it opened many files and folders for them, and next goes on from there, inside a file if need be.", example = examples::grep_any)]
     GrepAny {
         patterns: Vec<String>,
         fold: Fold,
@@ -485,7 +485,7 @@ pub enum Query {
     #[tool_query(description = "Plain-text labels from current file metadata for decoded path components, sorted and deduplicated, a page at a time. Missing entries have a null label. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Matched { snapshot: Option<BlobId>, files: PageResponse<Matched> })]
-    #[tool_query(description = "Each file under prefix holding any of patterns, matched as GrepAny matches, once and in path order: without count hits is null and a file is read no further than its first hit; with count hits is how many it holds. A page ends at its limit of files or once it has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be, so a file a page ends inside is counted on each page that reads part of it.", example = examples::grep_files)]
+    #[tool_query(description = "Each file under prefix holding any of patterns, matched as GrepAny matches, once and in path order: without count hits is null and a file is read no further than its first hit; with count hits is how many it holds. A page ends at its limit of files or once it has read files' chunk size (1 MiB) of file bytes, or sooner where it opened many files and folders for them, and next goes on from there, inside a file if need be, so a file a page ends inside is counted on each page that reads part of it.", example = examples::grep_files)]
     GrepFiles {
         patterns: Vec<String>,
         fold: Fold,

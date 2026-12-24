@@ -84,6 +84,14 @@ impl<At: Clone> Spans<At> {
         self.most() - 1
     }
 
+    pub fn searches_a_line(&self) -> usize {
+        self.needles.len()
+    }
+
+    pub fn lines_searched_a_line(&self) -> usize {
+        self.needles.iter().map(|needles| needles.span).sum()
+    }
+
     pub fn line(&mut self, at: At, text: &str) -> Vec<Match<At>> {
         self.window.push_back(Line {
             at,

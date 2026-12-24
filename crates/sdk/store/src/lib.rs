@@ -5,6 +5,7 @@
 //! takes `&QueryCtx`, so an `&ExecCtx` serves it too; a write takes
 //! `&ExecCtx`.
 
+mod budget;
 mod counted;
 mod indexed;
 mod key;
@@ -18,6 +19,7 @@ pub mod standings;
 mod starting;
 mod table;
 
+pub use budget::{Budget, FUEL_OF_A_PAGE};
 pub use counted::Counted;
 pub use indexed::Indexed;
 pub use key::KeyCodec;

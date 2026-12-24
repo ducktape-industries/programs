@@ -9,6 +9,7 @@ use identity_contract::{Kind, Profile};
 
 use crate::*;
 
+mod costs;
 mod custody;
 mod extensions;
 mod file_limit;

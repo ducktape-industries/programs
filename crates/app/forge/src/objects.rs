@@ -19,7 +19,7 @@ use crate::state::{HeldLink, LINKS, OBJECTS, Place, place_of};
 // What one run may spend, in fuel: three quarters of what a network founded with the default limits
 // gives it. Each read counts at core's price with the work forge makes of what it read, and so does
 // each object and each ref a push takes.
-const BUDGET: u64 = 1_500_000_000;
+const BUDGET: u64 = store::FUEL_OF_A_PAGE;
 // A full piece of a blob read, and what opening a shorter one costs before its bytes; a row or a
 // blob's header looked up, its key and call with it; and a blob no program holds, which core asks the
 // blobs program about.

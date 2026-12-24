@@ -7,8 +7,9 @@ use std::ops::RangeInclusive;
 
 use ::program::{BlobId, Error, QueryCtx, corrupt, invalid, not_found, stale};
 
+use crate::budget::Spent;
 use crate::cursor::Walk;
-use crate::objects::{At, digest, file_at, read as read_file, tree_at};
+use crate::objects::{At, Trees, digest, file_at, read as read_file, tree_at};
 use crate::paths::{Roots, join, segments};
 use crate::sight::Sight;
 use crate::state::{
@@ -55,7 +56,12 @@ fn age(ctx: &QueryCtx, row: &SnapshotRow) -> Result<At, Error> {
     })
 }
 
-fn walk(ctx: &QueryCtx, row: &SnapshotRow, segments: &[String]) -> Result<(Followed, At), Error> {
+fn walk(
+    ctx: &QueryCtx,
+    trees: &Trees,
+    row: &SnapshotRow,
+    segments: &[String],
+) -> Result<(Followed, At), Error> {
     let at = age(ctx, row)?;
     let unchanged_since_row = match at {
         At::Head => false,
@@ -68,14 +74,14 @@ fn walk(ctx: &QueryCtx, row: &SnapshotRow, segments: &[String]) -> Result<(Follo
         false => None,
     };
     if let Some(head) = head {
-        let followed = follow(ctx, &head.root, segments, At::Head)?;
+        let followed = follow(trees, &head.root, segments, At::Head)?;
         let reached_without_a_symlink =
             matches!(&followed, Followed::Reached { path, .. } if path.as_slice() == segments);
         if reached_without_a_symlink {
             return Ok((followed, At::Head));
         }
     }
-    Ok((follow(ctx, &row.root, segments, at)?, at))
+    Ok((follow(trees, &row.root, segments, at)?, at))
 }
 
 fn seen(sight: &Sight, followed: Followed) -> Result<Followed, Error> {
@@ -106,16 +112,20 @@ pub(crate) fn stat(
     let Some(row) = resolve(ctx, at)? else {
         return Ok((None, None));
     };
-    Ok((Some(row.id), stands_at(ctx, &row, &segments)?))
+    let trees = Trees::of(ctx);
+    let entry = stands_at(ctx, &trees, &Sight::of(ctx), &row, &segments)?;
+    Ok((Some(row.id), entry))
 }
 
 fn stands_at(
     ctx: &QueryCtx,
+    trees: &Trees,
+    sight: &Sight,
     row: &SnapshotRow,
     segments: &[String],
 ) -> Result<Option<EntryInfo>, Error> {
-    let (followed, at) = walk(ctx, row, segments)?;
-    Ok(match seen(&Sight::of(ctx), followed)? {
+    let (followed, at) = walk(ctx, trees, row, segments)?;
+    Ok(match seen(sight, followed)? {
         Followed::Reached { path: real, node } => Some(info(ctx, join(&real), node, at)?),
         Followed::Dangling { path: link, target } => {
             Some(info(ctx, join(&link), Node::Symlink { target }, at)?)
@@ -126,11 +136,15 @@ fn stands_at(
 
 pub(crate) fn entries(ctx: &QueryCtx, paths: &[String]) -> Result<Vec<Option<EntryRow>>, Error> {
     let head = resolve(ctx, None)?;
+    let (trees, sight) = (Trees::of(ctx), Sight::of(ctx));
     (paths.iter())
         .map(|path| {
             let segments = segments(path)?;
             match &head {
-                Some(row) => Ok(stands_at(ctx, row, &segments)?.map(EntryRow::from)),
+                Some(row) => {
+                    let entry = stands_at(ctx, &trees, &sight, row, &segments)?;
+                    Ok(entry.map(EntryRow::from))
+                }
                 None => Ok(None),
             }
         })
@@ -251,7 +265,7 @@ fn directory(
     segments: &[String],
     at: At,
 ) -> Result<Option<(Vec<String>, BlobId)>, Error> {
-    match follow(ctx, root, segments, at)? {
+    match follow(&Trees::of(ctx), root, segments, at)? {
         Followed::Reached {
             path: real,
             node: Node::Dir { tree, .. },
@@ -275,7 +289,7 @@ pub(crate) fn read(
     let segments = segments(path)?;
     let row = resolve(ctx, at)?
         .ok_or_else(|| not_found(format!("nothing is at {path}: no commit yet")))?;
-    let (followed, at) = walk(ctx, &row, &segments)?;
+    let (followed, at) = walk(ctx, &Trees::of(ctx), &row, &segments)?;
     let (size, bytes) = match seen(&Sight::of(ctx), followed)? {
         Followed::Reached {
             node: Node::File { file: id, size, .. },
@@ -335,7 +349,7 @@ fn through_links(ctx: &QueryCtx, root: &BlobId, prefix: &str, at: At) -> Result<
     let Followed::Reached {
         path: mut real,
         node: Node::Dir { .. },
-    } = follow(ctx, root, &folders, at)?
+    } = follow(&Trees::of(ctx), root, &folders, at)?
     else {
         return Ok(prefix.to_owned());
     };
@@ -439,7 +453,7 @@ struct Grepping<'a> {
     matched: Vec<Matched>,
     counted: u64,
     read: u64,
-    scanned: Option<String>,
+    budget: Spent,
     next: Option<String>,
     done: bool,
 }
@@ -460,7 +474,7 @@ impl Grepping<'_> {
     }
 
     fn spent(&self) -> bool {
-        self.read >= GREP_BYTES || self.answered() >= self.limit
+        self.read >= GREP_BYTES || self.answered() >= self.limit || !self.budget.affords_a_file()
     }
 
     fn settled(&self) -> bool {
@@ -489,8 +503,13 @@ impl Grepping<'_> {
         self.inside.filter(|_| self.after == Some(path))
     }
 
-    fn stop(&mut self, next: Option<String>) {
-        self.next = next;
+    fn stop(&mut self, path: &str, place: Place) {
+        self.next = Some(format!("{path}\0{}\0{}", place.offset, place.line));
+        self.done = true;
+    }
+
+    fn stop_before_a_folder(&mut self, path: String) {
+        self.next = Some(path);
         self.done = true;
     }
 }
@@ -629,7 +648,7 @@ fn search(
         matched: Vec::new(),
         counted: 0,
         read: 0,
-        scanned: None,
+        budget: Spent::nothing(),
         next: None,
         done: false,
     };
@@ -642,7 +661,9 @@ fn search(
 }
 
 fn grep_in(ctx: &QueryCtx, dir: &BlobId, base: &str, grepping: &mut Grepping) -> Result<(), Error> {
-    for (name, node) in tree_at(ctx, dir, grepping.at)?.entries {
+    let entries = tree_at(ctx, dir, grepping.at)?.entries;
+    grepping.budget.folder(entries.len() as u64);
+    for (name, node) in entries {
         if grepping.done {
             return Ok(());
         }
@@ -654,12 +675,24 @@ fn grep_in(ctx: &QueryCtx, dir: &BlobId, base: &str, grepping: &mut Grepping) ->
                 }
             }
             Node::Symlink { .. } => {}
-            Node::Dir { tree: child, .. } => {
+            Node::Dir {
+                tree: child,
+                entries,
+            } => {
                 let worth_descending =
                     may_hold(&path, grepping.prefix) && reaches_past(&path, grepping.after);
-                if worth_descending && !grepping.sight.hides_folder(&path)? {
-                    grep_in(ctx, &child, &path, grepping)?;
+                let enters = worth_descending && !grepping.sight.hides_folder(&path)?;
+                if !enters {
+                    continue;
                 }
+                if !grepping.budget.affords_a_folder(entries) {
+                    grepping.stop_before_a_folder(path);
+                    return Ok(());
+                }
+                if after(&path, grepping.after) {
+                    grepping.budget.moved();
+                }
+                grep_in(ctx, &child, &path, grepping)?;
             }
         }
     }
@@ -675,12 +708,13 @@ fn grep_file(
     grepping: &mut Grepping,
 ) -> Result<(), Error> {
     if grepping.spent() {
-        let next = grepping.scanned.clone();
-        grepping.stop(next);
+        grepping.stop(&path, from);
         return Ok(());
     }
+    grepping.budget.file();
     let file = file_at(ctx, id, grepping.at)?;
     let mut reading = Reading {
+        from: from.offset,
         recent: VecDeque::new(),
         carried: Vec::new(),
         line: from.line,
@@ -690,9 +724,8 @@ fn grep_file(
         let resume = reading.resume(at);
         let stops = grepping.spent() && resume.offset > from.offset;
         if stops {
-            let next = format!("{path}\0{}\0{}", resume.offset, resume.line);
             grepping.close(&path);
-            grepping.stop(Some(next));
+            grepping.stop(&path, resume);
             return Ok(());
         }
         let take = (size - at).min(CHUNK_SIZE - at % CHUNK_SIZE);
@@ -707,11 +740,12 @@ fn grep_file(
     }
     reading.last(&path, at, grepping);
     grepping.close(&path);
-    grepping.scanned = Some(path);
+    grepping.budget.moved();
     Ok(())
 }
 
 struct Reading {
+    from: u64,
     recent: VecDeque<Place>,
     carried: Vec<u8>,
     line: u64,
@@ -731,6 +765,15 @@ impl Reading {
         let mut offset = at - carried.len() as u64;
         let mut rest = carried.as_slice();
         while let Some(end) = rest.iter().position(|&byte| byte == b'\n') {
+            if grepping.settled() {
+                return;
+            }
+            let place = self.resume(offset);
+            let ends_here = grepping.budget.is_all() && place.offset > self.from;
+            if ends_here {
+                grepping.stop(path, place);
+                return;
+            }
             self.see(path, offset, &rest[..end], grepping);
             offset += end as u64 + 1;
             rest = &rest[end + 1..];
@@ -751,6 +794,7 @@ impl Reading {
             line: self.line,
         };
         self.line += 1;
+        grepping.budget.line(bytes.len(), &grepping.spans);
         let kept = grepping.spans.kept();
         if kept > 0 {
             self.recent.push_back(place);
@@ -783,8 +827,7 @@ fn record(path: &str, found: Vec<crate::grep::Match<Place>>, grepping: &mut Grep
             }
         };
         if full {
-            let next = format!("{path}\0{}\0{}", place.offset, place.line);
-            grepping.stop(Some(next));
+            grepping.stop(path, place);
             return;
         }
         match grepping.shape {
@@ -887,9 +930,8 @@ pub(crate) fn changed_since(
     sight.row(committed(ctx, seq)?).map(Some)
 }
 
-pub(crate) fn last_change(ctx: &QueryCtx, path: &str) -> Result<Option<SnapshotRow>, Error> {
+fn last_changed(ctx: &QueryCtx, sight: &Sight, path: &str) -> Result<Option<SnapshotRow>, Error> {
     let path = segments(path)?;
-    let sight = Sight::of(ctx);
     if sight.hides(&path)? {
         return Ok(None);
     }
@@ -902,11 +944,18 @@ pub(crate) fn last_change(ctx: &QueryCtx, path: &str) -> Result<Option<SnapshotR
         Some(seq) => Some(committed(ctx, seq)?),
         None => HEAD.get(ctx)?,
     };
+    Ok(row)
+}
+
+pub(crate) fn last_change(ctx: &QueryCtx, path: &str) -> Result<Option<SnapshotRow>, Error> {
+    let sight = Sight::of(ctx);
+    let row = last_changed(ctx, &sight, path)?;
     row.map(|row| sight.row(row)).transpose()
 }
 
 pub(crate) fn last_changes(ctx: &QueryCtx, paths: &[String]) -> Result<Vec<Option<BlobId>>, Error> {
-    let id_of = |path: &String| Ok(last_change(ctx, path)?.map(|row| row.id));
+    let sight = Sight::of(ctx);
+    let id_of = |path: &String| Ok(last_changed(ctx, &sight, path)?.map(|row| row.id));
     paths.iter().map(id_of).collect()
 }
 

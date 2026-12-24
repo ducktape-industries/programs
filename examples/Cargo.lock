@@ -1523,6 +1523,7 @@ dependencies = [
 name = "words"
 version = "0.1.0"
 dependencies = [
+ "store",
  "unicode-normalization",
 ]
 

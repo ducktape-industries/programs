@@ -121,7 +121,10 @@ link that reaches nothing stats as itself and reads as `not_found`. A grep page 
 a file if need be; `GrepFiles` answers each file holding a hit once, read no further than
 its first, or with `count` its number of hits, a page holding its limit of files. All the
 patterns of a grep are sought in one pass over a line, so a page costs what it read and not
-how many were asked. A find or grep
+how many were asked. It ends once it has read 1 MiB, or sooner once the files and folders it
+opened and the lines it sought in have spent what a page may (`store::Budget`, at the prices of
+`budget.rs`), so it is answered within the fuel a network is founded with, however small the files.
+A find or grep
 prefix whose folders run through a link is read where they lead, its last part kept as
 written (so a trailing `/` follows a link it names), and a walk lists a link it meets
 without following it, so a folder moved with a link left at its old
@@ -129,7 +132,8 @@ path keeps its old links working; a diff folds the recorded `diff/` rows,
 where a removed or moved folder is one entry; `Diff` reads every commit between its two
 snapshots at once and `Changes` a page of them, in the order that leads from one to the other.
 `LastChanges { paths }` answers the id of each path's `LastChange`, so whoever keeps what a folder
-held (files-sealed's search index) asks again only for the folders whose id moved. What a screen keeps up to date
+held (files-sealed's search index) asks again only for the folders whose id moved. A question
+for many paths (`Entries`) reads each folder above them once. What a screen keeps up to date
 it asks as rows (`Entries` for paths, `Folder` for a folder by name, `Listing` for it with its
 folders first, as a person reads one, `WithExtension` for a kind of file): they name no snapshot and no tree, so a commit elsewhere moves none of them, and a
 folder's page goes on by name whatever was committed since the page before it. A file's bytes

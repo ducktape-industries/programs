@@ -11,7 +11,7 @@ use ::program::{
 use crate::Node;
 use crate::lines;
 use crate::objects::{
-    Access, At, FILE, TREE, Tree, body, decoded, put_file, put_on, tree, tree_at,
+    Access, At, FILE, TREE, Tree, Trees, body, decoded, put_file, put_on, tree, tree_at,
 };
 use crate::paths::{Roots, join};
 
@@ -53,7 +53,7 @@ enum Reach {
 }
 
 pub(crate) fn follow(
-    ctx: &QueryCtx,
+    trees: &Trees,
     root: &BlobId,
     segments: &[String],
     at: At,
@@ -62,7 +62,7 @@ pub(crate) fn follow(
     let mut last_link = None;
     let mut links_followed = 0;
     loop {
-        let (depth, target) = match reach(ctx, root, &path, at)? {
+        let (depth, target) = match reach(trees, root, &path, at)? {
             Reach::Reached(node) => return Ok(Followed::Reached { path, node }),
             Reach::Missing => {
                 return Ok(match last_link {
@@ -89,10 +89,10 @@ pub(crate) fn follow(
     }
 }
 
-fn reach(ctx: &QueryCtx, root: &BlobId, path: &[String], at: At) -> Result<Reach, Error> {
+fn reach(trees: &Trees, root: &BlobId, path: &[String], at: At) -> Result<Reach, Error> {
     let mut dir = *root;
     for (depth, name) in path.iter().enumerate() {
-        let Some(node) = tree_at(ctx, &dir, at)?.entries.remove(name) else {
+        let Some(node) = trees.at(&dir, at)?.entries.get(name).cloned() else {
             return Ok(Reach::Missing);
         };
         let last = depth + 1 == path.len();
@@ -103,7 +103,7 @@ fn reach(ctx: &QueryCtx, root: &BlobId, path: &[String], at: At) -> Result<Reach
             node => return Ok(Reach::Reached(node)),
         }
     }
-    let entries = tree_at(ctx, root, at)?.entries.len() as u64;
+    let entries = trees.at(root, at)?.entries.len() as u64;
     Ok(Reach::Reached(Node::Dir {
         tree: *root,
         entries,

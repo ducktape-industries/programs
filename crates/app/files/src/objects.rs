@@ -2,7 +2,9 @@
 //! trees of named nodes with each node's creator and write list, and snapshots naming a root tree.
 //! Each tree and file is held on its path's lines (`lines.rs`).
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, HashKind, Ownership, Principal, QueryCtx, corrupt,
@@ -153,6 +155,30 @@ pub(crate) fn spans(
 
 pub(crate) fn tree_at(ctx: &QueryCtx, id: &BlobId, at: At) -> Result<Tree, Error> {
     get(ctx, TREE, id, at)
+}
+
+/// The trees one question reads, each once: the paths it asks for share the folders above them.
+pub(crate) struct Trees<'a> {
+    ctx: &'a QueryCtx,
+    read: RefCell<BTreeMap<BlobId, Rc<Tree>>>,
+}
+
+impl<'a> Trees<'a> {
+    pub(crate) fn of(ctx: &'a QueryCtx) -> Self {
+        Trees {
+            ctx,
+            read: RefCell::default(),
+        }
+    }
+
+    pub(crate) fn at(&self, id: &BlobId, at: At) -> Result<Rc<Tree>, Error> {
+        if let Some(tree) = self.read.borrow().get(id) {
+            return Ok(tree.clone());
+        }
+        let tree = Rc::new(tree_at(self.ctx, id, at)?);
+        self.read.borrow_mut().insert(*id, tree.clone());
+        Ok(tree)
+    }
 }
 
 pub(crate) fn tree(ctx: &QueryCtx, id: &BlobId) -> Result<Tree, Error> {

@@ -1,8 +1,7 @@
-//! What one page of a search may spend, three quarters of the fuel a network is founded to give one
-//! question, at prices measured in a program's wasm. However few hits it holds, it ends once that is
-//! spent, and before a text it can't pay for unless it began there; the next goes on from there.
+//! What one page of a search spends of `store::Budget`, at prices measured in a program's wasm.
+//! However few hits it holds, it ends once that is spent, and before a text it can't pay for unless
+//! it began there; the next goes on from there.
 
-const FUEL_OF_A_PAGE: u64 = 1_500_000_000;
 const FUEL_OF_A_STEP: u64 = 21_000;
 const FUEL_OF_A_TEXT: u64 = 50_000;
 const FUEL_OF_A_BYTE_READ: u64 = 530;
@@ -10,46 +9,36 @@ const FUEL_OF_A_BYTE_CUT: u64 = 700;
 const CUTS_AT_MOST: u64 = 2;
 
 /// The fuel a page of a search has left, and whether it has moved on from where it began.
-pub struct Budget {
-    left: u64,
-    has_moved: bool,
-}
+pub struct Budget(store::Budget);
 
 impl Budget {
     pub fn of_a_page() -> Budget {
-        Budget {
-            left: FUEL_OF_A_PAGE,
-            has_moved: false,
-        }
+        Budget(store::Budget::of_a_page())
     }
 
     pub fn moved(&mut self) {
-        self.has_moved = true;
+        self.0.moved();
     }
 
     pub fn affords(&self, text: &str) -> bool {
-        let dearest = fuel_to_read(text) + CUTS_AT_MOST * fuel_to_cut(text);
-        !self.has_moved | (dearest <= self.left)
+        self.0
+            .affords(fuel_to_read(text) + CUTS_AT_MOST * fuel_to_cut(text))
     }
 
     pub fn steps(&mut self, steps: u64) {
-        self.spend(FUEL_OF_A_STEP * steps);
+        self.0.spend(FUEL_OF_A_STEP * steps);
     }
 
     pub fn read(&mut self, text: &str) {
-        self.spend(fuel_to_read(text));
+        self.0.spend(fuel_to_read(text));
     }
 
     pub fn cut(&mut self, text: &str) {
-        self.spend(fuel_to_cut(text));
+        self.0.spend(fuel_to_cut(text));
     }
 
     pub fn is_spent(&self) -> bool {
-        self.left == 0
-    }
-
-    fn spend(&mut self, fuel: u64) {
-        self.left = self.left.saturating_sub(fuel);
+        self.0.is_spent()
     }
 }
 

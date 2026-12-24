@@ -5,4 +5,5 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+store = { path = "../../sdk/store" }
 unicode-normalization = { workspace = true }
