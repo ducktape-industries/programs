@@ -1242,6 +1242,7 @@ Interactivity struct
   title_row: Option(TypeName("TitleRow"))
   detent: Bool
   full_bleed: Option(TypeName("FullBleed"))
+  stays: Bool
 Invalid enum
   0 true: Unit
   1 grammar: Unit
@@ -2064,6 +2065,7 @@ Timing struct
   curve: TypeName("Curve")
 TitleRow struct
   back: Bool
+  rises: Bool
 Toggled enum
   0 false: Unit
   1 true: Unit

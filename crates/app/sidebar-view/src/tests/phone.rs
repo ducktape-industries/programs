@@ -1,7 +1,9 @@
 //! The sidebar under a finger: the places its dock turns it to and what it tells back, Desk's rows
 //! and their marks, a Workspace line's sheet, the apps of Resources, and the sweep over all three.
 use super::*;
-use view::methods::{HostRoute, HostShowing, LinkOpen, LinkOpenFrom, SlotFolderList, Submit};
+use view::methods::{
+    HostRoute, HostShowing, LinkOpen, LinkOpenFrom, SlotFolderList, Submit, Submitted,
+};
 use view::wire;
 
 fn phone() -> Workspace {
@@ -52,6 +54,19 @@ fn on_desk(phone: &mut Workspace, items: &[&str]) {
 
 fn row(item: &str) -> String {
     format!("row-{}", open_key("chat", item))
+}
+
+fn stays_under_the_title(cx: &TestAppContext, back: bool) -> Vec<String> {
+    let scrolls = Some(wire::gpui::Overflow::Scroll);
+    assert_eq!(cx.style("phone-column").overflow.y, scrolls);
+    let place = cx.node("phone-column").children();
+    let (title, rest) = place.split_first().expect("a title");
+    let marked = title.interactivity().and_then(|row| row.title_row);
+    assert_eq!(marked, Some(wire::TitleRow { back, rises: true }));
+    rest.iter()
+        .filter(|node| node.interactivity().is_some_and(|its| its.stays))
+        .filter_map(|node| node.key().map(str::to_owned))
+        .collect()
 }
 
 #[test]
@@ -217,6 +232,8 @@ fn tidy_on_a_phone_is_stopped_by_a_second_tap_and_its_undo_stands_over_the_list(
         "an emptied Desk can still be put back: {:?}",
         cx.texts()
     );
+    let stay = ["desk-strip", "desk-tidy-status"];
+    assert_eq!(stays_under_the_title(&cx, false), stay);
     tap(&mut cx, "desk-tidy-undo");
     assert!(super::on_desk(&cx, "a") & super::on_desk(&cx, "b"));
     assert!(cx.find("desk-tidy-status").is_none(), "{:?}", cx.texts());
@@ -365,6 +382,32 @@ fn the_dock_shows_the_grid_again_from_a_programs_list() {
     let (mut cx, _) = in_chats_list();
     turned_to(&mut cx, "resources");
     assert!(cx.find("app-chat").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn every_places_title_leads_what_scrolls_and_what_acts_on_the_rows_stays_under_it() {
+    let (mut cx, _) = in_chats_list();
+    let none: [&str; 0] = [];
+    assert_eq!(stays_under_the_title(&cx, true), none);
+    assert_eq!(cx.style("sidebar-list").overflow.y, None, "one scroller");
+    cx.host().handle::<Submit<Hierarchy>>(|_| {
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 9,
+            refusal: view::prelude::Error::new("invalid_input", "not yours to file in"),
+        })
+    });
+    tap(&mut cx, "ungrouped-chat");
+    finger(&mut cx, "filed-chat/general", true);
+    tap(&mut cx, "sidebar-menu/file");
+    assert!(cx.find("workspace-refused").is_some(), "{:?}", cx.texts());
+    assert_eq!(stays_under_the_title(&cx, false), none);
+    turned_to(&mut cx, "resources");
+    let stay = ["phone-refused", "app-tabs"];
+    assert_eq!(stays_under_the_title(&cx, false), stay);
+    turned_to(&mut cx, "desk");
+    let stay = ["phone-refused", "desk-strip"];
+    assert_eq!(stays_under_the_title(&cx, false), stay);
 }
 
 #[test]

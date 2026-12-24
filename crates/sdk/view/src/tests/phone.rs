@@ -219,11 +219,15 @@ fn under_touch_a_pages_title_row_is_marked_with_whether_it_draws_back() {
     cx.simulate_touch(true);
     assert_eq!(
         row(&cx),
-        Some(wire::TitleRow { back: false }),
+        Some(wire::TitleRow::default()),
         "the first page has no Back of its own, so the phone draws one"
     );
     cx.simulate_click("Open");
-    assert_eq!(row(&cx), Some(wire::TitleRow { back: true }));
+    let with_back = wire::TitleRow {
+        back: true,
+        rises: false,
+    };
+    assert_eq!(row(&cx), Some(with_back));
 }
 
 #[test]

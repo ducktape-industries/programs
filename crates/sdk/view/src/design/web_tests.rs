@@ -95,6 +95,7 @@ fn ladder(ladder: &Ladder) -> Vec<(String, String)> {
         icon_row,
         icon_sheet,
         display,
+        large_title,
         big_title,
         heading,
         title,
@@ -133,6 +134,7 @@ fn ladder(ladder: &Ladder) -> Vec<(String, String)> {
     }
     for (name, value) in [
         ("display", display),
+        ("large-title", large_title),
         ("big-title", big_title),
         ("heading", heading),
         ("title", title),

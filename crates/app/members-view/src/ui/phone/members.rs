@@ -89,7 +89,7 @@ fn filter_row(
     let input =
         Input::new(FILTER_ID, &view.filter, words::FILTER_LABEL).placeholder(words::FILTER_HINT);
     let field = design::field(input, ladder, theme).lead("search");
-    let row = design::TitleRow { back: false };
+    let row = design::TitleRow::default();
     design::title_row("members-roster-title", row, ladder, theme)
         .child(div().flex_1().min_w_0().px(space::XS).child(field))
         .child(design::icon_button(

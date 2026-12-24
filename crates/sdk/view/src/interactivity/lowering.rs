@@ -169,6 +169,7 @@ impl Interactions {
             title_row: self.title_row,
             detent: self.detent,
             full_bleed: self.full_bleed,
+            stays: self.stays,
             motion: self
                 .motion
                 .map(|motion| Box::new(motion.into_wire(lowering))),

@@ -46,6 +46,19 @@ before this level) is drawn under a row of the host's own, with the program's na
 `TITLE_ROW_LEVEL` skips the mark and floats its controls at the top right, over the right padding
 a view keeps in the row for it, so a view sends the same row to both and asks for no level.
 
+At wire level 99 a title row can go up into the bar a phone keeps over its main view, as iOS's large
+titles do. The row says so (`TitleRow.rises`) and is the first child of a container with an id that
+scrolls down. Where the host keeps such a bar, the view fills the screen under it too, and the row is
+as tall as the bar and stands right below it until the page scrolls. Then it goes up with the page
+into the bar and stays there: what the row leads with goes across to where the bar's title starts,
+its heading shrinks to the size of one, the bar's own words give way, and what the row ends with
+keeps its place across. All of it follows how far the scroller stands from its start and nothing
+else, and a scroll a finger lets go of with the row between the two goes on to one of them. A sheet
+or a modal of the view stands below the bar, and holds the row in it while it is open. A view whose
+pages move over one another gives each of them such a row, or none: the host lays the bar out by the
+page on top. A host that keeps no bar over the view, and one before this level, scrolls the row away
+with the page.
+
 At wire level 88 a container can say how it moves, in `Interactivity.motion` (a host skips the
 motion of an image, an svg or a list, which moves in a container around it): as it enters the
 tree (`enter`), as it leaves it (`exit`), as its look changes from one frame to the next
@@ -355,6 +368,14 @@ that arrive, or for a screen first drawn. The mark counts on
 a node with an id, which is what the host knows it by from one frame to the
 next. The view hears nothing of it and need not know which rows are drawn. A
 host below 97, and one whose reader scrolls with a pointer, skips the mark.
+
+`Interactivity.stays` (wire level 99) says a node stays in sight while what it
+stands among scrolls: the tabs that pick which rows show, a line that answers a
+press. It counts on a child of a container with an id that scrolls down. The
+node goes up with the page until it meets the top, or the end of what stays
+before it, and stands there, and what comes after it is cut where it ends, so
+it needs no ground of its own. A row the host brings into view is brought clear
+of it. A host below 99 scrolls it with the rest.
 
 `KeyDown.inside` and `Interactivity.consumes_own_keys` (wire level 49) say
 where the keyboard is. A key goes up the focus path, the focused node first:

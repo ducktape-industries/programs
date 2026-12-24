@@ -68,11 +68,13 @@ impl Sidebar {
     ) -> Option<Stateful<Div>> {
         let did = self.now.did.ready()?;
         let newest = did.last()?;
-        let drawn = self.desk_sensor(
-            "sidebar-now-drawn",
-            |view, bounds| view.desk_drawn.now = bounds,
-            cx,
-        );
+        let drawn = (!ladder.touch).then(|| {
+            self.desk_sensor(
+                "sidebar-now-drawn",
+                |view, bounds| view.desk_drawn.now = bounds,
+                cx,
+            )
+        });
         let now = div()
             .id("sidebar-now")
             .role(view::Role::Group)
@@ -81,7 +83,7 @@ impl Sidebar {
             .flex_none()
             .flex()
             .flex_col()
-            .child(drawn);
+            .children(drawn);
         let is_one_row = ladder.touch & !self.now.unfolded;
         Some(match is_one_row {
             true => now.child(self.newest_alone(newest, ladder, theme, cx)),

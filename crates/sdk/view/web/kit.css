@@ -41,9 +41,10 @@ html, body { margin: 0; }
 .kit button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: default; text-align: inherit; }
 .kit input, .kit textarea { font: inherit; color: inherit; margin: 0; outline: none; }
 
-.kit-type-display, .kit-type-big-title, .kit-type-heading, .kit-type-title, .kit-type-body, .kit-type-label,
+.kit-type-display, .kit-type-large-title, .kit-type-big-title, .kit-type-heading, .kit-type-title, .kit-type-body, .kit-type-label,
 .kit-type-small, .kit-type-secondary, .kit-type-caption, .kit-type-tiny, .kit-type-eyebrow, .kit-type-code { font-size: var(--size); line-height: var(--line); letter-spacing: var(--tracking); }
 .kit-type-display { --size: var(--type-display-size); --line: var(--type-display-line); --tracking: var(--type-display-tracking); }
+.kit-type-large-title { --size: var(--type-large-title-size); --line: var(--type-large-title-line); --tracking: var(--type-large-title-tracking); }
 .kit-type-big-title { --size: var(--type-big-title-size); --line: var(--type-big-title-line); --tracking: var(--type-big-title-tracking); }
 .kit-type-heading { --size: var(--type-heading-size); --line: var(--type-heading-line); --tracking: var(--type-heading-tracking); }
 .kit-type-title { --size: var(--type-title-size); --line: var(--type-title-line); --tracking: var(--type-title-tracking); }

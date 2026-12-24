@@ -444,6 +444,7 @@ impl IntoElement for Page {
                     }));
                 let row = TitleRow {
                     back: self.own_back,
+                    rises: false,
                 };
                 title_row(page_part_key(&id, "title"), row, &ladder, &theme)
                     .border_b_1()

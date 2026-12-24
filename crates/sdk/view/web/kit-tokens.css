@@ -132,6 +132,9 @@
   --type-display-size: 16px;
   --type-display-line: var(--line-host);
   --type-display-tracking: normal;
+  --type-large-title-size: 16px;
+  --type-large-title-line: var(--line-host);
+  --type-large-title-tracking: normal;
   --type-big-title-size: 16px;
   --type-big-title-line: var(--line-host);
   --type-big-title-tracking: normal;
@@ -201,6 +204,9 @@
   --type-display-size: 36px;
   --type-display-line: 44px;
   --type-display-tracking: 1.44px;
+  --type-large-title-size: 34px;
+  --type-large-title-line: 41px;
+  --type-large-title-tracking: normal;
   --type-big-title-size: 22px;
   --type-big-title-line: 27px;
   --type-big-title-tracking: -0.22px;

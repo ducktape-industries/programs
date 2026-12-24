@@ -303,26 +303,21 @@ impl Sidebar {
             pick: |phone, second| phone.unread_alone = second,
         };
         let notes: Vec<_> = (self.notes())
-            .map(|note| self.phone_note(note, theme, ladder, cx))
+            .map(|note| to_the_edge(self.phone_note(note, theme, ladder, cx)))
             .collect();
         let now = self.happening(ladder, theme, cx);
-        let page = page("phone-desk", 0, theme)
-            .child(title(
-                "Desk",
-                Some(self.phone_new(ladder, theme, cx)),
-                theme,
-                ladder,
-            ))
+        let new = self.phone_new(ladder, theme, cx);
+        let column = column(title("Desk", None, Some(new), theme, ladder))
             .children(self.phone_refused(theme, ladder, cx))
             .children(notes)
-            .children(now.map(|now| now.px(space::SM)))
+            .children(now.map(|now| to_the_edge(now.px(space::SM))))
             .child(self.phone_desk_strip(tabs, theme, ladder, cx))
             .children(self.phone_tidy_status(theme, ladder, cx));
         if rows.is_empty() {
             let none_kept = kept.is_empty();
             let is_told = self.loaded & !(none_kept & self.waits_for_its_desk());
             let says = match (is_told, none_kept) {
-                (false, _) => return page.into_any_element(),
+                (false, _) => return page("phone-desk", 0, column, theme),
                 (true, true) => design::empty_state(
                     "desk-empty",
                     "panels-top-left",
@@ -340,7 +335,7 @@ impl Sidebar {
                     theme,
                 ),
             };
-            return page.child(says).into_any_element();
+            return page("phone-desk", 0, column.child(to_the_edge(says)), theme);
         }
         let (spots, gaps) = (desk_spots(&lines), desk_gaps(&lines));
         let menus = desk_menus(&lines);
@@ -400,7 +395,8 @@ impl Sidebar {
             let line = resources::more(id, 0, self.page(ladder), ladder, theme, near);
             children.push(line.into_any_element());
         }
-        page.child(list.children(children)).into_any_element()
+        let list = list.flex_none().children(children);
+        page("phone-desk", 0, column.child(list), theme)
     }
 
     fn phone_desk_strip(
@@ -409,7 +405,7 @@ impl Sidebar {
         theme: &Theme,
         ladder: &Ladder,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> Stateful<Div> {
         let whole = !self.phone.unread_alone;
         let tidies = whole & self.tidies();
         let clears = whole & self.rows.clears();
@@ -442,7 +438,8 @@ impl Sidebar {
             .children(pick)
             .children(clear);
         let tabs = self.phone_tabs(tabs, theme, ladder, cx);
-        div()
+        to_the_edge(div().id("desk-strip"))
+            .stays()
             .flex()
             .flex_none()
             .h(ladder.strip)
@@ -474,8 +471,8 @@ impl Sidebar {
             .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(words);
-        let line = div()
-            .id("desk-tidy-status")
+        let line = to_the_edge(div().id("desk-tidy-status"))
+            .stays()
             .role(Role::Status)
             .aria_live(view::accesskit::Live::Polite)
             .flex_none()
@@ -550,16 +547,11 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let lines = self.workspace_lines();
-        let lines = self.lines(lines, ladder, theme, cx).px(space::SM);
-        page("phone-workspace", 0, theme)
-            .child(title(
-                "Workspace",
-                Some(self.phone_new(ladder, theme, cx)),
-                theme,
-                ladder,
-            ))
-            .child(lines)
-            .into_any_element()
+        let lines = self.lines(lines, ladder, theme, cx);
+        let new = self.phone_new(ladder, theme, cx);
+        let title = title("Workspace", None, Some(new), theme, ladder);
+        let column = column(title).child(lines.flex_none().pl(space::SM));
+        page("phone-workspace", 0, column, theme)
     }
 
     fn phone_list(
@@ -573,30 +565,19 @@ impl Sidebar {
             .filter(|(_, line)| !matches!(line, Line::Program { .. }))
             .map(|(depth, line)| (depth.saturating_sub(1), line))
             .collect();
-        let lines = self.lines(lines, ladder, theme, cx).px(space::SM);
+        let lines = self.lines(lines, ladder, theme, cx);
         let leaves = cx.listener(|view, _: &ClickEvent, _, cx| view.enter(None, cx));
         let arrow = design::icon("arrow-left", ladder.icon);
-        let back = design::icon_button("sidebar-back", arrow, "Back", ladder, theme, leaves);
+        let back = design::icon_button("sidebar-back", arrow, "Back", ladder, theme, leaves)
+            .ml(space::XS - space::BLOCK)
+            .into_any_element();
         let program = row.program.clone();
         let opens = cx.listener(move |view, _: &ClickEvent, _, cx| view.open_app(&program, cx));
         let open = design::button("app-open", "Open", ladder, theme, opens).small();
-        let head = title(
-            row.label.clone(),
-            Some(open.into_any_element()),
-            theme,
-            ladder,
-        );
-        let head = div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .pl(space::XS)
-            .child(back)
-            .child(head.flex_1().min_w_0().pl(space::XS));
-        page("phone-list", 1, theme)
-            .child(head)
-            .child(lines)
-            .into_any_element()
+        let open = Some(open.into_any_element());
+        let title = title(row.label.clone(), Some(back), open, theme, ladder);
+        let column = column(title).child(lines.flex_none().pl(space::SM));
+        page("phone-list", 1, column, theme)
     }
 
     fn phone_refused(
@@ -610,7 +591,10 @@ impl Sidebar {
             view.refused = None;
             cx.notify();
         });
-        let row = design::row("phone-refused", ladder, theme)
+        let row = to_the_edge(design::row("phone-refused", ladder, theme))
+            .stays()
+            .flex_none()
+            .w_auto()
             .role(Role::Button)
             .aria_label(format!("Dismiss: {refused}"))
             .on_click(clears)
@@ -662,7 +646,7 @@ impl Sidebar {
         let cross = design::icon("x", ladder.icon);
         let clear = design::icon_button("app-find-clear", cross, "Clear", ladder, theme, clears);
         let field = design::field(find, ladder, theme).lead("search");
-        let find = div()
+        let find = to_the_edge(div())
             .flex_none()
             .flex()
             .items_center()
@@ -683,11 +667,10 @@ impl Sidebar {
             second: self.phone.new_alone,
             pick: |phone, second| phone.new_alone = second,
         };
-        let page = page("phone-resources", 0, theme)
-            .child(title("Resources", counted, theme, ladder))
+        let column = column(title("Resources", None, counted, theme, ladder))
             .children(self.phone_refused(theme, ladder, cx))
             .child(find)
-            .child(self.phone_tabs(tabs, theme, ladder, cx));
+            .child(to_the_edge(self.phone_tabs(tabs, theme, ladder, cx)).stays());
         if shown.is_empty() {
             let says = match (count, words.is_empty()) {
                 (0, _) => crate::LOADING,
@@ -700,7 +683,7 @@ impl Sidebar {
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(says);
-            return page.child(says).into_any_element();
+            return page("phone-resources", 0, column.child(says), theme);
         }
         let mut tiles: Vec<Stateful<Div>> = Vec::new();
         for row in shown {
@@ -710,18 +693,13 @@ impl Sidebar {
             .id("apps")
             .role(Role::Group)
             .aria_label("Apps")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .px(space::SM)
-                    .py(space::LG)
-                    .children(tiles),
-            );
-        page.child(grid).into_any_element()
+            .flex_none()
+            .flex()
+            .flex_wrap()
+            .px(space::SM)
+            .py(space::LG)
+            .children(tiles);
+        page("phone-resources", 0, column.child(grid), theme)
     }
 
     fn phone_app(
@@ -853,40 +831,59 @@ fn on_the_window(mut theme: Theme) -> Theme {
     theme
 }
 
-fn page(id: &'static str, depth: u32, theme: &Theme) -> Stateful<Div> {
+fn page(id: &'static str, depth: u32, column: Stateful<Div>, theme: &Theme) -> AnyElement {
     div()
         .id(id)
         .page_depth(depth)
         .size_full()
         .min_h_0()
+        .bg(theme.background)
+        .child(column)
+        .into_any_element()
+}
+
+fn column(title: Stateful<Div>) -> Stateful<Div> {
+    div()
+        .id("phone-column")
+        .size_full()
         .flex()
         .flex_col()
-        .bg(theme.background)
+        .overflow_y_scroll()
+        .child(title)
+}
+
+fn to_the_edge<E: Styled>(child: E) -> E {
+    child.mr(-design::size::SCROLLBAR)
 }
 
 fn title(
     name: impl Into<SharedString>,
+    back: Option<AnyElement>,
     end: Option<AnyElement>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Div {
-    div()
-        .flex_none()
-        .min_h(ladder.header)
+) -> Stateful<Div> {
+    let row = design::TitleRow {
+        back: back.is_some(),
+        rises: true,
+    };
+    let name = design::heading("sidebar-place", name, 1, theme)
+        .text_type(ladder.large_title)
+        .min_w_0()
+        .truncate()
+        .font_weight(FontWeight::MEDIUM);
+    let lead = div()
+        .flex_1()
+        .min_w_0()
         .flex()
         .items_center()
-        .justify_between()
+        .gap(space::XS)
+        .children(back)
+        .child(name);
+    to_the_edge(design::title_row("sidebar-title", row, ladder, theme))
         .gap(space::SM)
-        .pl(space::BLOCK)
-        .pr(space::BLOCK)
-        .child(
-            design::heading("sidebar-place", name, 1, theme)
-                .text_type(ladder.display)
-                .letter_spacing(view::px(0.))
-                .min_w_0()
-                .truncate()
-                .font_weight(FontWeight::MEDIUM),
-        )
+        .px(space::BLOCK)
+        .child(lead)
         .children(end)
 }
 

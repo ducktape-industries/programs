@@ -498,6 +498,11 @@ app's dock.
   other route is passed), and the view tells the place it shows as `host.showing`, so the dock
   lights the cell of what is on screen, also when the view turned by itself: a new folder asked for
   on Desk is named in Workspace.
+- Each place opens with its name as a large title and scrolls whole, and the name goes up into the
+  app's bar as it does (`TitleRow.rises`), in place of the network's name, with the button beside it.
+  What acts on the rows stays in sight under it (`.stays()`): the tabs of Desk and of Resources, an op
+  the network refused, and what Tidy is doing. Now, the notes and the field that finds an app scroll
+  away with the rows.
 - Desk is the same rows and groups as on a computer, All or only the unread. A tap on a group's head
   folds or unfolds it and one on its gear opens the group's menu on a sheet, a tap opens a row, its cross
   takes it off and closes it, and a starred row's star unstars it. Its rows come in and slide as a
@@ -513,7 +518,7 @@ app's dock.
   program with no list opens. The programs unfolded on a computer stay as they are.
 - An op the network refused is said on every place, and a tap takes it away.
 - A long press on a row or a line opens on a sheet what a right click opens in a menu.
-- Clear and Tidy stand at the end of the line of All and Unread, which stays while the rows scroll, and do
+- Clear and Tidy stand at the end of the line of All and Unread, and do
   what a computer's do: one tap on Clear takes every unstarred row off Desk with nothing to undo it, and a
   tap on Tidy while it is tidying stops it. They stand over All alone, since they act on the whole Desk and
   Unread shows a part of it. The chevron beside Tidy opens on a sheet who tidies, which says so while it

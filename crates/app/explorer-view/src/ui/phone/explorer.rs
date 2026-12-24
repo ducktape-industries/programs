@@ -170,7 +170,7 @@ fn searching(view: &Explorer, cx: Cx, k: &Look) -> Stateful<Div> {
         view.search.reset("");
         cx.notify();
     });
-    let ends = design::TitleRow { back: false };
+    let ends = design::TitleRow::default();
     let row = design::title_row("explorer-root-title", ends, &k.ladder, &k.theme)
         .child(
             div()

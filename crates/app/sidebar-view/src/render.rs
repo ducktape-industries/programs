@@ -62,7 +62,7 @@ impl Render for Sidebar {
             Mode::Workspace => self.workspace_lines(),
             Mode::Resources => self.resource_lines(),
         };
-        let list = self.lines(lines, &ladder, &theme, cx);
+        let list = scrolls(self.lines(lines, &ladder, &theme, cx)).flex_1();
         let body = design::carried_within(self, list, cx).flex_1();
         let column = div()
             .id("sidebar")
@@ -93,6 +93,10 @@ impl Render for Sidebar {
             .children(self.preview_card(&theme))
             .into_any_element()
     }
+}
+
+fn scrolls(list: Stateful<Div>) -> Stateful<Div> {
+    list.min_h_0().overflow_y_scroll()
 }
 
 impl Sidebar {
@@ -205,14 +209,7 @@ impl Sidebar {
                 }
             }));
         let items = list.items();
-        let list = list
-            .build()
-            .on_key_down(keys)
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll();
+        let list = list.build().on_key_down(keys).flex().flex_col();
         (list, items)
     }
 
@@ -303,7 +300,7 @@ impl Sidebar {
                 near,
             ));
         }
-        let list = drawn.on(list.flex_initial(), false, cx);
+        let list = drawn.on(scrolls(list).flex_initial(), false, cx);
         let desk = desk.child(design::carried_within(self, list, cx).flex_initial());
         vec![
             desk.into_any_element(),

@@ -78,6 +78,11 @@ pub mod type_scale {
         /// [`DISPLAY`]'s letter spacing: 0.04 of its size apart
         /// (`theme.ts:61` `letterSpacing`)
         pub const DISPLAY_LETTER_SPACING: f64 = 1.44;
+        /// the title that opens a place of a phone's main screen and goes
+        /// into its bar as the place scrolls: iOS's large title
+        pub const LARGE_TITLE: f64 = 34.;
+        /// [`LARGE_TITLE`]'s line height
+        pub const LARGE_TITLE_LINE: f64 = 41.;
         /// a view's first page's title (`theme.ts:59` `bigTitle`)
         pub const BIG_TITLE: f64 = 22.;
         /// [`BIG_TITLE`]'s line height

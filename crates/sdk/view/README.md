@@ -107,7 +107,7 @@ pointer. Pick the ladder once per render, then hand it to every piece.
 |---|---|
 | `let ladder = design::ladder(window.touch());` | The sizes for this device: the Expo app's under a finger, the desktop's under a pointer. Every `design` piece takes `&ladder`. |
 | `design::page(id, title, nav, &ladder, &theme)` | A screen that fills a phone: its title row over its body. Every such screen draws one (the paragraph below). `nav` is `Nav::back(taps, step)` for a page with a Back, `Nav::Child` for a view's first page and `Nav::root(reader)` for one the reader's face leads; `.caption(..)` and `.trailing(..)` add a line under the title and a button beside it, and `.mark(..)` draws a state right after the title, such as the dot on a page that is live. |
-| `design::title_row(id, TitleRow { back }, &ladder, &theme)` | The title row alone, for a screen whose row holds something else, such as a search field: fill it and set it over the body. `back` says whether what you put in it leads with a Back. |
+| `design::title_row(id, TitleRow { back, rises }, &ladder, &theme)` | The title row alone, for a screen whose row holds something else, such as a search field: fill it and set it over the body. `back` says whether what you put in it leads with a Back, and `rises` that the row goes up into the bar over a phone's main view (below). |
 | `design::row(id, &ladder, &theme)` with `design::row_words(design::row_title(..)).child(design::row_caption(..))`, `design::lead(..)`, `design::chevron(..)` | A list row and its words; a row with a caption is `.min_h(ladder.row_tall)`. |
 | `design::field(Input::new(..), &ladder, &theme).label(..).caption(..)` | A text field in its box; `.problem(..)` marks it invalid and says why, `.lead(glyph)` puts a glyph before the text. |
 | `design::section(&theme)` and `design::section_bar(title, aside)` | A ruled column and a wrapping bar inside one. For a bar that is the whole section, use `design::Section::REGULAR.title_bar(title, action, &ladder, &theme)` or `COMPACT` for tighter spacing. The view supplies a full-size action or `None` when the enclosing surface handles it. A touch action sets the row height without extra vertical padding; pointer and title-only bars keep their insets. |
@@ -131,6 +131,18 @@ another view, which `cx.follow_framing` tells, is part of that view's page
 and has no row of its own. An app before wire level 94 floats its controls at
 the top right instead; the row keeps 96px clear there for it, so a view draws
 one row for both and never asks which app it is in.
+
+A network's main view on a phone stands under a bar of the app's own. To have a
+place open with a large title that goes into that bar as the place scrolls, let
+one container with an id scroll the whole place down, and give it a
+`title_row` that `rises` as its first child: first in the row what goes
+across to the bar, a box holding the Back if there is one and a
+`design::heading` in `ladder.large_title`, then the button at its end. The app
+moves it by how far the place is scrolled and the view hears nothing of it.
+What has to be in reach while the rows go by, such as the tabs over them or a
+line that answers a press, says `.stays()` as a child of the same container,
+and stands under the bar in turn. In an app before wire level 99 all of it
+scrolls together.
 
 Three patterns the views share:
 

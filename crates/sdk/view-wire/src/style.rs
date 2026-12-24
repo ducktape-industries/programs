@@ -144,6 +144,8 @@ pub struct Interactivity {
     pub detent: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub full_bleed: Option<FullBleed>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stays: bool,
 }
 
 /// An [`Overlay`](crate::Node::Overlay)'s modal that is the whole screen; `dark` where its top is.
@@ -160,6 +162,10 @@ pub struct TitleRow {
     /// The row leads with the view's own Back, so a phone adds none.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub back: bool,
+    /// The row leads the page's scroller, and goes into the bar a phone keeps
+    /// over the view as that scrolls.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub rises: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

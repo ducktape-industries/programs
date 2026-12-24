@@ -108,6 +108,7 @@ pub(crate) struct Interactions {
     pub(crate) title_row: Option<wire::TitleRow>,
     detent: bool,
     full_bleed: Option<wire::FullBleed>,
+    stays: bool,
 }
 
 /// Add GPUI's stateless and stateful interactivity declarations to an element.
@@ -817,6 +818,10 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     }
     fn detent(mut self) -> Self {
         self.interactivity().interactions().detent = true;
+        self
+    }
+    fn stays(mut self) -> Self {
+        self.interactivity().interactions().stays = true;
         self
     }
     fn hover_listener_mode(mut self, mode: gpui::HoverListenerMode) -> Self {

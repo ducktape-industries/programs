@@ -398,6 +398,9 @@ pub struct Ladder {
     /// `.font_family(design::fonts::FAMILY_MONO).font_weight(FontWeight::MEDIUM)`
     /// (`join/code.tsx:63`)
     pub display: Type,
+    /// the title that opens a place of a phone's main screen and goes into
+    /// its bar as the place scrolls
+    pub large_title: Type,
     /// a view's first page's title
     pub big_title: Type,
     /// a detail head's name
@@ -444,6 +447,7 @@ pub const POINTER: Ladder = Ladder {
     icon_row: rem(::design::height::ICON),
     icon_sheet: rem(::design::height::ICON),
     display: Type::size(text::TITLE),
+    large_title: Type::size(text::TITLE),
     big_title: Type::size(text::TITLE),
     heading: Type::size(text::TITLE),
     title: Type::size(text::TITLE),
@@ -478,6 +482,7 @@ pub const TOUCH: Ladder = {
         icon_row: rem(h::ICON_ROW),
         icon_sheet: rem(h::ICON_SHEET),
         display: Type::lined(t::DISPLAY, t::DISPLAY_LINE).spaced(t::DISPLAY_LETTER_SPACING),
+        large_title: Type::lined(t::LARGE_TITLE, t::LARGE_TITLE_LINE),
         big_title: Type::lined(t::BIG_TITLE, t::BIG_TITLE_LINE).spaced(t::BIG_TITLE_LETTER_SPACING),
         heading: Type::lined(t::HEADING, t::HEADING_LINE),
         title: Type::lined(t::TITLE, t::TITLE_LINE),
@@ -3818,6 +3823,7 @@ mod tests {
         let roles = |l: Ladder| {
             [
                 l.display,
+                l.large_title,
                 l.big_title,
                 l.heading,
                 l.title,
@@ -3851,6 +3857,7 @@ mod tests {
             roles(t),
             [
                 (36., 44., Some(1.44)),
+                (34., 41., None),
                 (22., 27., Some(-0.22)),
                 (20., 24., None),
                 (17., 21., None),

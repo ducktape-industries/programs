@@ -118,9 +118,8 @@ fn holds(node: &view::wire::Node, key: &str) -> bool {
 fn now_stands_above_desks_rows_on_a_phone_and_in_no_other_place() {
     let mut cx = under_a_finger(&a_busy_network());
     assert_eq!(says(&cx, 3).unwrap(), ["said 121", "tf-alive"]);
-    let desk = cx
-        .find("phone-desk")
-        .expect("Desk is the phone's first place");
+    assert!(cx.find("phone-desk").is_some(), "the phone's first place");
+    let desk = cx.find("phone-column").expect("what scrolls");
     let stands_at = |id: &str| (desk.children().iter()).position(|node| holds(node, id));
     assert!(stands_at("sidebar-now").expect("Now") < stands_at("desk-tabs").expect("the tabs"));
     turned_to(&mut cx, "workspace");
@@ -213,7 +212,7 @@ fn a_network_that_keeps_no_newest_shows_no_now() {
 #[test]
 fn under_a_finger_now_is_one_row_until_a_press_unfolds_it_and_one_on_its_head_folds_it() {
     let mut cx = under_a_finger(&a_busy_network());
-    let one_row = ["sidebar-now-drawn", "now-head"];
+    let one_row = ["now-head"];
     assert_eq!(stands_in_now(&cx), one_row);
     assert_eq!([1, 2].map(|n| says(&cx, n)), [None, None]);
     let hit = view::design::TOUCH.hit;
@@ -223,10 +222,7 @@ fn under_a_finger_now_is_one_row_until_a_press_unfolds_it_and_one_on_its_head_fo
     assert_eq!(head.label.as_deref(), Some("Now. account 21: said 121"));
 
     press(&mut cx, "now-head");
-    assert_eq!(
-        stands_in_now(&cx),
-        ["sidebar-now-drawn", "now-head", "now-1", "now-2", "now-3"]
-    );
+    assert_eq!(stands_in_now(&cx), ["now-head", "now-1", "now-2", "now-3"]);
     assert_eq!(cx.interactivity("now-head").aria.expanded, Some(true));
     for n in [1, 2, 3] {
         let row = format!("now-{n}");
@@ -303,7 +299,7 @@ fn now_starts_folded_again_for_another_account() {
         ..Session::default()
     });
     cx.run_until_parked();
-    assert_eq!(stands_in_now(&cx), ["sidebar-now-drawn", "now-head"]);
+    assert_eq!(stands_in_now(&cx), ["now-head"]);
     assert_eq!(cx.interactivity("now-head").aria.expanded, Some(false));
 }
 
@@ -350,6 +346,6 @@ fn under_a_finger_the_head_opens_the_screen_and_its_chevron_alone_folds_now() {
     assert_eq!(links_opened(&cx), [ALONE]);
     assert!(says(&cx, 1).is_some(), "Now stays unfolded");
     press(&mut cx, "now-fold");
-    assert_eq!(stands_in_now(&cx), ["sidebar-now-drawn", "now-head"]);
+    assert_eq!(stands_in_now(&cx), ["now-head"]);
     assert_eq!(links_opened(&cx), [ALONE]);
 }
