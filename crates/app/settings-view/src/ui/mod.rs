@@ -6,7 +6,7 @@ use view::{Div, FontWeight, Stateful};
 
 use crate::Settings;
 use crate::queries::Seat;
-use crate::state::{Form, Section, TTL};
+use crate::state::{DeviceInviting, Form, InviteWrite, MadeInvite, Section, TTL};
 use crate::words;
 use view::design::Ladder;
 
@@ -121,6 +121,23 @@ fn invites(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    column("settings/network/body")
+        .gap_0()
+        .child(device_invite(view, cx, theme, ladder))
+        .child(node_invite(view, cx, theme, ladder))
+        .into_any_element()
+}
+
+pub(crate) const NODE_INVITE: &str = "Add a computer as a node";
+
+const NODE_INVITE_ABOUT: &str = "A node is a computer that helps keep this network running. A person or a phone comes in with the invite above.";
+
+fn node_invite(
+    view: &Settings,
+    cx: &mut Context<Settings>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     let network = words::network(&view.session).unwrap_or("this network");
     let choices = design::segmented(
         "settings/ttl",
@@ -141,24 +158,34 @@ fn invites(
     );
     let mint = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.mint_invite(cx));
     let minting = view.invite.is_loading();
-    let body = column("settings/network/body")
+    let body = column("settings/invite/node")
         .gap_0()
+        .child(group("settings/invite/node-head", NODE_INVITE, None, theme))
+        .child(
+            said(
+                "settings/invite/node-about",
+                NODE_INVITE_ABOUT,
+                ladder,
+                theme,
+            )
+            .pt(design::space::SM),
+        )
         .child(design::setting_row(
             "settings/invite/ttl",
             "Expires after",
-            format!("An invite lets one node join {network} as a resident."),
+            format!("A node invite lets one computer join {network} as a node."),
             choices,
             ladder,
             theme,
         ))
         .child(design::setting_row(
             "settings/invite/help",
-            "Mint an invite",
-            "Send it to them any way you like.",
+            "Make a node invite",
+            "Send it to whoever runs that computer.",
             submit(
                 "settings/invite/mint",
-                "Mint invite",
-                "Minting",
+                "Make node invite",
+                "Making",
                 minting,
                 true,
                 theme,
@@ -176,9 +203,7 @@ fn invites(
                 .py(design::space::MD)
                 .border_b_1()
                 .border_color(theme.border)
-                .child(
-                    design::row_title("Minted", ladder, theme).id("settings/invite/minted-label"),
-                )
+                .child(design::row_title("Made", ladder, theme).id("settings/invite/minted-label"))
                 .children(invite.notes.iter().enumerate().map(|(i, note)| {
                     secondary(format!("settings/invite/note/{i}"), &note.message, theme)
                 }))
@@ -203,7 +228,7 @@ fn invites(
                         .child(
                             design::button(
                                 "settings/invite/copy",
-                                "Copy invite",
+                                "Copy node invite",
                                 ladder,
                                 theme,
                                 copy,
@@ -222,22 +247,31 @@ fn invites(
         Loadable::Failed(refusal) => refusal_line("invite", &design::sentence(refusal), theme)
             .mt(design::space::MD)
             .into_any_element(),
-        Loadable::Loading(_) => design::waiting("settings/invite/loading", "Minting invite", theme)
-            .py(design::space::MD)
-            .into_any_element(),
-        Loadable::Idle => secondary("settings/invite/empty", "No invite minted yet.", theme)
+        Loadable::Loading(_) => {
+            design::waiting("settings/invite/loading", "Making node invite", theme)
+                .py(design::space::MD)
+                .into_any_element()
+        }
+        Loadable::Idle => secondary("settings/invite/empty", "No node invite made yet.", theme)
             .py(design::space::MD)
             .into_any_element(),
     };
     body.child(minted)
-        .child(device_invite(view, cx, theme, ladder))
-        .into_any_element()
 }
 
-const DEVICE_INVITE: &str =
-    "Someone new, or one more device of yours, reaches this node from outside the home it sits in.";
+const DEVICE_INVITE: &str = "For someone new, or another phone or computer of yours.";
 
-const DEVICE_INVITE_ONCE: &str = "Works once, for one device. Withdraw it if it goes unused.";
+const DEVICE_INVITE_SCAN: &str =
+    "Point the phone's camera at it. Ducktape opens and joins this network at once.";
+
+const DEVICE_INVITE_ONCE: &str = "Works once, for one device. Whoever uses it first comes in, so show it only to the person you invite. Withdraw it if it goes unused.";
+
+const DEVICE_INVITE_SEND: &str =
+    "Send the link when the phone is not beside you. A press on it opens Ducktape the same way.";
+
+const DEVICE_INVITE_USED: &str = "A device came in with it, or it was withdrawn on another device. Make another for the next one.";
+
+const DEVICE_INVITE_CODE: f32 = 336.;
 
 /// Invites' device invite: make one, and the one made with its copy and its withdraw.
 pub(crate) fn device_invite(
@@ -250,96 +284,35 @@ pub(crate) fn device_invite(
     let device = &view.device;
     let row = design::setting_row(
         "settings/device-invite/make",
-        "Invite a device",
+        "Invite a person or a device",
         DEVICE_INVITE,
         design::button(
             "settings/device-invite/button",
-            if device.busy { "Making" } else { "Make invite" },
+            match device.out {
+                Some(InviteWrite::Making) => "Making",
+                _ => "Make invite",
+            },
             ladder,
             theme,
             make,
         )
         .kind(design::Kind::Primary)
-        .busy(device.busy),
+        .busy(device.out.is_some()),
         ladder,
         theme,
     );
     let problem = (device.problem.as_ref())
         .map(|said| refusal_line("device-invite", said, theme).my(design::space::SM));
-    let made = device.made.as_ref().map(|made| {
-        let copy = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.copy_device_invite(cx));
-        let key = made.key.clone();
-        let withdraw = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-            v.withdraw_device_invite(key.clone(), cx)
-        });
-        let copied = device.copied.ready().is_some();
-        let refused = device.copied.failed().map(design::sentence);
-        column("settings/device-invite/made")
-            .py(design::space::MD)
-            .child(design::row_title("Made", ladder, theme).id("settings/device-invite/made-label"))
-            .child(secondary(
-                "settings/device-invite/once",
-                DEVICE_INVITE_ONCE,
-                theme,
-            ))
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(design::space::SM)
-                    .child(
-                        div()
-                            .id("settings/device-invite/text")
-                            .flex_1()
-                            .min_w(px(0.))
-                            .p(design::space::LG)
-                            .bg(theme.surface)
-                            .border_1()
-                            .border_color(theme.border)
-                            .font_family(design::fonts::FAMILY_MONO)
-                            .text_size(design::text::SECONDARY)
-                            .child(made.text.clone()),
-                    )
-                    .child(
-                        column("settings/device-invite/verbs")
-                            .w_auto()
-                            .child(
-                                design::button(
-                                    "settings/device-invite/copy",
-                                    "Copy invite",
-                                    ladder,
-                                    theme,
-                                    copy,
-                                )
-                                .kind(design::Kind::Outline)
-                                .result("Copied", copied),
-                            )
-                            .child(
-                                design::button(
-                                    "settings/device-invite/withdraw",
-                                    if device.busy {
-                                        "Withdrawing"
-                                    } else {
-                                        "Withdraw"
-                                    },
-                                    ladder,
-                                    theme,
-                                    withdraw,
-                                )
-                                .kind(design::Kind::Outline)
-                                .busy(device.busy),
-                            ),
-                    ),
-            )
-            .children(refused.map(|why| {
-                secondary("settings/device-invite/copied", why, theme)
-                    .text_color(theme.danger)
-                    .motion(view::design::appears())
-            }))
+    let made = (device.made.as_ref()).map(|made| {
+        let is_going_by_us = device.withdraws(&made.invite.key);
+        match made.used && !is_going_by_us {
+            true => used_invite(ladder, theme),
+            false => made_invite(device, made, cx, ladder, theme),
+        }
     });
     let standing = match &device.standing {
         Loadable::Ready(page) | Loadable::Reloading(page, _) => {
-            Some(standing_invites(page, device.busy, cx, theme, ladder))
+            Some(standing_invites(page, device, cx, theme, ladder))
         }
         Loadable::Failed(refusal) => Some(
             refusal_line("device-invites", &design::sentence(refusal), theme).into_any_element(),
@@ -348,18 +321,150 @@ pub(crate) fn device_invite(
     };
     column("settings/device-invite")
         .gap_0()
-        .pt(design::space::XL)
         .child(row)
         .children(problem)
         .children(made)
         .children(standing)
 }
 
+fn made_invite(
+    device: &DeviceInviting,
+    made: &MadeInvite,
+    cx: &mut Context<Settings>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let copy = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.copy_device_invite(cx));
+    let key = made.invite.key.clone();
+    let withdraw = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
+        v.withdraw_device_invite(key.clone(), cx)
+    });
+    let copied = device.copied.ready().is_some();
+    let refused = device.copied.failed().map(design::sentence);
+    let verbs = div()
+        .flex()
+        .flex_wrap()
+        .gap(design::space::SM)
+        .child(
+            design::button(
+                "settings/device-invite/copy",
+                match made.code.is_some() {
+                    true => "Copy invite link",
+                    false => "Copy invite",
+                },
+                ladder,
+                theme,
+                copy,
+            )
+            .kind(design::Kind::Outline)
+            .result("Copied", copied),
+        )
+        .child(
+            design::button(
+                "settings/device-invite/withdraw",
+                match device.withdraws(&made.invite.key) {
+                    true => "Withdrawing",
+                    false => "Withdraw",
+                },
+                ladder,
+                theme,
+                withdraw,
+            )
+            .kind(design::Kind::Outline)
+            .busy(device.out.is_some()),
+        );
+    let title = |title: &'static str| {
+        design::row_title(title, ladder, theme).id("settings/device-invite/made-label")
+    };
+    let line = |id: &str, text: &str| said(id, text, ladder, theme);
+    let once = line("settings/device-invite/once", DEVICE_INVITE_ONCE);
+    let shown = match &made.code {
+        Some(code) => div()
+            .flex()
+            .flex_wrap()
+            .justify_center()
+            .items_start()
+            .gap(design::space::LG)
+            .child(code.drawn(
+                "settings/device-invite/code",
+                "The invite as a QR code",
+                px(DEVICE_INVITE_CODE),
+            ))
+            .child(
+                column("settings/device-invite/words")
+                    .flex_1()
+                    .min_w(design::rem(260.))
+                    .child(title("Scan with a phone"))
+                    .child(line("settings/device-invite/scan", DEVICE_INVITE_SCAN))
+                    .child(once)
+                    .child(verbs)
+                    .child(line("settings/device-invite/send", DEVICE_INVITE_SEND)),
+            ),
+        None => div()
+            .flex()
+            .flex_col()
+            .gap(design::space::SM)
+            .child(title("Made"))
+            .child(once)
+            .child(
+                div()
+                    .id("settings/device-invite/text")
+                    .p(design::space::LG)
+                    .bg(theme.surface)
+                    .border_1()
+                    .border_color(theme.border)
+                    .font_family(design::fonts::FAMILY_MONO)
+                    .text_size(design::text::SECONDARY)
+                    .child(made.invite.text.clone()),
+            )
+            .child(verbs),
+    };
+    column("settings/device-invite/made")
+        .py(design::space::MD)
+        .child(shown)
+        .children(refused.map(|why| {
+            secondary("settings/device-invite/copied", why, theme)
+                .text_color(theme.danger)
+                .motion(view::design::appears())
+        }))
+}
+
+fn used_invite(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let words = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap(design::space::HAIR)
+        .child(
+            design::row_title("This invite is used up", ladder, theme)
+                .id("settings/device-invite/used-label"),
+        )
+        .child(said(
+            "settings/device-invite/used-why",
+            DEVICE_INVITE_USED,
+            ladder,
+            theme,
+        ));
+    div()
+        .id("settings/device-invite/used")
+        .role(Role::Status)
+        .aria_live(view::accesskit::Live::Polite)
+        .flex()
+        .items_start()
+        .gap(design::space::SM)
+        .my(design::space::MD)
+        .p(design::space::LG)
+        .bg(theme.success_soft)
+        .child(design::icon("check", ladder.icon_row).text_color(theme.success))
+        .child(words)
+}
+
 const STANDING_NONE: &str = "No invite of yours stands unused.";
 
 fn standing_invites(
     page: &identity_contract::PageResponse<Vec<u8>>,
-    busy: bool,
+    device: &DeviceInviting,
     cx: &mut Context<Settings>,
     theme: &Theme,
     ladder: &Ladder,
@@ -387,13 +492,16 @@ fn standing_invites(
                 .child(
                     design::button(
                         format!("{id}/withdraw"),
-                        if busy { "Withdrawing" } else { "Withdraw" },
+                        match device.withdraws(key) {
+                            true => "Withdrawing",
+                            false => "Withdraw",
+                        },
                         ladder,
                         theme,
                         withdraw,
                     )
                     .kind(design::Kind::Outline)
-                    .busy(busy),
+                    .busy(device.out.is_some()),
                 )
         })
         .collect();
@@ -471,6 +579,14 @@ fn secondary(id: impl Into<String>, text: impl Into<String>, theme: &Theme) -> S
         .text_size(design::text::SECONDARY)
         .text_color(theme.muted)
         .child(text.into())
+}
+
+fn said(id: &str, text: &str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    div()
+        .id(id.to_owned())
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .child(text.to_owned())
 }
 
 fn field(id: &str, name: &str, hint: &str, form: &Form, theme: &Theme) -> Input {

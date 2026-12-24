@@ -64,6 +64,7 @@ pub mod placeholder;
 mod progress;
 #[cfg(test)]
 mod progress_tests;
+mod qr;
 mod rim;
 mod ring;
 mod rolling;
@@ -122,6 +123,7 @@ pub use progress::{
     DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, done_icon, dots, dots_after, dots_toned, gleams,
     spinner, spinner_after, spinner_sized, spinner_toned, top_bar, unconfirmed, waiting,
 };
+pub use qr::Qr;
 pub use rim::{Rim, goes_round, rimmed};
 pub use ring::{Arc, ROUND, Ring, arc, done_ring, shares};
 pub use rolling::{COUNT, rolling, rolling_up};

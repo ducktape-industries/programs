@@ -1,0 +1,119 @@
+//! The device invite: a link stands as a code and is copied as it is, an older host's text stands as
+//! itself, and the code goes once identity keeps the invite no more, never for a withdraw of its own.
+use super::*;
+use std::cell::Cell;
+use std::rc::Rc;
+use view::methods::{DeviceInvite, InviteDevice};
+
+pub(super) const LINK: &str = "https://ducktape.industries/link/#DUCKTAPE-ACCESS:B7K2Q9";
+const KEY: [u8; 32] = [0x6b; 32];
+const OLDER: [u8; 32] = [0x5a; 32];
+
+pub(super) fn made_by_seven(cx: &TestAppContext, text: &'static str) -> Rc<Cell<Option<u64>>> {
+    let maker = Rc::new(Cell::new(Some(7)));
+    let kept = maker.clone();
+    cx.host().handle::<Query<Identity>>(move |q| {
+        Ok(match q {
+            identity::Query::Invite { key } => {
+                assert_eq!(key, KEY);
+                identity::Reply::Number(kept.get())
+            }
+            identity::Query::Invites { maker: 7, .. } => {
+                identity::Reply::Invites(identity::PageResponse {
+                    height: 43,
+                    items: vec![OLDER.to_vec()],
+                    next: None,
+                })
+            }
+            identity::Query::Get { number } => {
+                identity::Reply::Account(Some(maya(number, "Laptop key")))
+            }
+            identity::Query::Managed { .. } => identity::Reply::Accounts(identity::PageResponse {
+                height: 43,
+                items: vec![scout()],
+                next: None,
+            }),
+            q => known(&[(12, identity::Ownership::Owner)], q),
+        })
+    });
+    cx.host().handle::<InviteDevice>(move |_| {
+        Ok(DeviceInvite {
+            key: KEY.to_vec(),
+            text: text.into(),
+        })
+    });
+    cx.host()
+        .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
+    maker
+}
+
+fn made(text: &'static str) -> (TestAppContext, Rc<Cell<Option<u64>>>) {
+    let mut cx = fixture("ready", false);
+    let maker = made_by_seven(&cx, text);
+    cx.simulate_click("settings/nav/invites");
+    cx.simulate_click("settings/device-invite/button");
+    cx.run_until_parked();
+    (cx, maker)
+}
+
+fn shows(cx: &TestAppContext, id: &str) -> bool {
+    cx.find(&format!("settings/device-invite/{id}")).is_some()
+}
+
+#[test]
+fn an_invite_link_stands_as_a_code_and_is_copied_as_the_link() {
+    let (mut cx, _) = made(LINK);
+    assert!(shows(&cx, "code"), "{:?}", cx.texts());
+    assert!(!shows(&cx, "text"));
+    assert!(cx.has_text("Scan with a phone"), "{:?}", cx.texts());
+    cx.host().handle::<ClipboardWrite>(|text| {
+        assert_eq!(text, LINK);
+        Ok(())
+    });
+    cx.simulate_click("settings/device-invite/copy");
+    cx.run_until_parked();
+    assert!(cx.has_text("Copied"), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_older_hosts_text_stands_as_itself() {
+    let (cx, _) = made("duck-device-invite:example");
+    assert!(shows(&cx, "text") && !shows(&cx, "code"));
+    assert!(cx.has_text("duck-device-invite:example"));
+    assert!(!cx.has_text("Scan with a phone"));
+}
+
+#[test]
+fn an_invite_used_up_takes_its_code_away_and_the_next_one_shows_its_own() {
+    let (mut cx, maker) = made(LINK);
+    maker.set(None);
+    identity_moves(&mut cx);
+    assert!(!shows(&cx, "code") && !shows(&cx, "copy"));
+    assert!(cx.has_text("This invite is used up"), "{:?}", cx.texts());
+    maker.set(Some(7));
+    cx.simulate_click("settings/device-invite/button");
+    cx.run_until_parked();
+    assert!(shows(&cx, "code") && !shows(&cx, "used"));
+}
+
+#[test]
+fn a_withdraw_of_ones_own_never_says_the_invite_was_used() {
+    let (mut cx, maker) = made(LINK);
+    cx.host().never::<Submit<Identity>>();
+    cx.simulate_click("settings/device-invite/withdraw");
+    maker.set(None);
+    identity_moves(&mut cx);
+    assert!(shows(&cx, "code") && !shows(&cx, "used"));
+}
+
+#[test]
+fn withdrawing_another_invite_brings_no_used_code_back() {
+    let (mut cx, maker) = made(LINK);
+    maker.set(None);
+    identity_moves(&mut cx);
+    cx.host().never::<Submit<Identity>>();
+    cx.simulate_click("settings/device-invites/5a5a5a5a5a5a/withdraw");
+    cx.run_until_parked();
+    assert!(cx.has_text("Withdrawing"), "{:?}", cx.texts());
+    assert!(shows(&cx, "used") && !shows(&cx, "code"));
+}

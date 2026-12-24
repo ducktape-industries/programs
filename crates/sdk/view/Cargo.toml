@@ -38,6 +38,8 @@ serde.workspace = true
 gpui.workspace = true
 view-derive = { path = "../view-derive" }
 unicode-segmentation = "1"
+# which modules of a QR code are dark (design::Qr)
+qrcodegen = "1.8.0"
 # the in-progress mark's frames, encoded as a GIF the host plays (design::in_progress)
 words = { path = "../../lib/words" }
 

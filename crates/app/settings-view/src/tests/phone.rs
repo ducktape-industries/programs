@@ -3,7 +3,6 @@
 //! its sheet, under a finger at 390 wide. The sweep holds them all at 360,
 //! 390 and 430.
 use super::*;
-use view::methods::{DeviceInvite, InviteDevice};
 
 fn phone(state: &str) -> TestAppContext {
     let mut cx = fixture(state, false);
@@ -35,14 +34,7 @@ fn has_all(cx: &TestAppContext, texts: &[&str]) {
 #[test]
 fn sweep() {
     let mut cx = fixture("ready", false);
-    cx.host().handle::<InviteDevice>(|_| {
-        Ok(DeviceInvite {
-            key: vec![0x6b; 32],
-            text: "duck-device-invite:example".into(),
-        })
-    });
-    cx.host()
-        .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
+    invites::made_by_seven(&cx, invites::LINK);
     view::testing::sweep(&mut cx, |cx| {
         cx.simulate_click("settings/strip/account");
         assert_eq!(cx.back_handler(), None);
@@ -77,6 +69,7 @@ fn sweep() {
         assert_eq!(cx.back_handler(), None);
         cx.simulate_click("settings/device-invite/button");
         cx.run_until_parked();
+        assert!(cx.find("settings/device-invite/code").is_some());
         assert!(cx.find("settings/device-invite/withdraw").is_some());
     });
 }
@@ -249,10 +242,13 @@ fn a_stopped_agents_key_says_why_it_does_not_act() {
 }
 
 #[test]
-fn a_phone_says_who_mints_invites() {
+fn a_phone_says_where_a_node_invite_is_made() {
     let mut cx = phone("ready");
     cx.simulate_click("settings/strip/invites");
-    assert!(cx.has_text("Only the machine running this node can mint its invites."));
+    has_all(
+        &cx,
+        &["Invite a person or a device", "Add a computer as a node"],
+    );
     assert!(cx.find("settings/invite/mint").is_none());
 }
 

@@ -596,9 +596,10 @@ pub struct Invite {
     pub invite: String,
     pub notes: Vec<crate::Error>,
 }
-/// `invite.device`'s answer: the text a device opens the node in hand with from anywhere (its
-/// access info, carrying a fresh invite's secret) and the secret's 32-byte public key, which
-/// identity's `Invite` keeps until a device uses it.
+/// `invite.device`'s answer: what a device opens the node in hand with from anywhere (its access
+/// info, carrying a fresh invite's secret) and the secret's 32-byte public key, which identity's
+/// `Invite` keeps until a device uses it. The text is an `https://` link, which a phone's camera
+/// or a press on it opens in the app; an older host answers the access info alone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct DeviceInvite {

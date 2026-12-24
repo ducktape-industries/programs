@@ -4,7 +4,9 @@
 use view::prelude::*;
 
 use crate::queries::Found;
-use crate::state::{Answering, Choice, Form, Problem, Section, Sheet, TTL};
+use crate::state::{
+    Answering, Choice, Form, InviteWrite, MadeInvite, Problem, Section, Sheet, TTL,
+};
 use crate::{Settings, queries};
 use identity_contract::{Contract as Identity, Ownership, Party};
 
@@ -528,10 +530,10 @@ impl Settings {
     }
 
     pub(crate) fn make_device_invite(&mut self, cx: &mut Context<Self>) {
-        if self.device.busy {
+        if self.device.out.is_some() {
             return;
         }
-        self.device.busy = true;
+        self.device.out = Some(InviteWrite::Making);
         self.device.made = None;
         self.device.problem = None;
         self.device.copied = Loadable::Idle;
@@ -540,7 +542,7 @@ impl Settings {
         cx.land(ask, |view, made, cx| match made {
             Ok(made) => view.stand_device_invite(made, cx),
             Err(refusal) => {
-                view.device.busy = false;
+                view.device.out = None;
                 view.device.problem = Some(design::sentence(&refusal));
                 cx.notify();
             }
@@ -554,10 +556,10 @@ impl Settings {
         };
         let ask = cx.host().ask::<Submit<Identity>>(op);
         cx.land(ask, move |view, result, cx| {
-            view.device.busy = false;
+            view.device.out = None;
             match design::failure(&result) {
                 None => {
-                    view.device.made = Some(made);
+                    view.device.made = Some(Self::made_invite(made, cx));
                     view.read_device_invites(cx);
                 }
                 Some(said) => view.device.problem = Some(said),
@@ -565,6 +567,25 @@ impl Settings {
             cx.notify();
         })
         .detach();
+    }
+
+    fn made_invite(invite: DeviceInvite, cx: &mut Context<Self>) -> MadeInvite {
+        let key = invite.key.clone();
+        let ask = identity_contract::ask::Invite { key };
+        let stands = cx.watch(ask, |view: &mut Self, maker, cx| {
+            if let (Ok(None), Some(made)) = (maker, view.device.made.as_mut()) {
+                made.used = true;
+                view.read_device_invites(cx);
+                cx.notify();
+            }
+        });
+        let is_link = invite.text.starts_with("https://");
+        MadeInvite {
+            code: is_link.then(|| design::Qr::of(&invite.text)).flatten(),
+            invite,
+            used: false,
+            _stands: stands,
+        }
     }
 
     pub(crate) fn read_device_invites(&mut self, cx: &mut Context<Self>) {
@@ -593,18 +614,19 @@ impl Settings {
     }
 
     pub(crate) fn withdraw_device_invite(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
-        if self.device.busy {
+        if self.device.out.is_some() {
             return;
         }
         let op = identity_contract::Op::WithdrawInvite { key: key.clone() };
-        self.device.busy = true;
+        self.device.out = Some(InviteWrite::Withdrawing(key.clone()));
         cx.notify();
         let ask = cx.host().ask::<Submit<Identity>>(op);
         cx.land(ask, move |view, result, cx| {
-            view.device.busy = false;
+            view.device.out = None;
             match design::failure(&result) {
                 None => {
-                    let was_made = (view.device.made.as_ref()).is_some_and(|made| made.key == key);
+                    let was_made =
+                        (view.device.made.as_ref()).is_some_and(|made| made.invite.key == key);
                     if was_made {
                         view.device.made = None;
                         view.device.copied = Loadable::Idle;
@@ -622,7 +644,7 @@ impl Settings {
         let Some(made) = self.device.made.as_ref() else {
             return;
         };
-        let ask = cx.host().ask::<ClipboardWrite>(made.text.clone());
+        let ask = cx.host().ask::<ClipboardWrite>(made.invite.text.clone());
         self.device.copied = Loadable::Idle;
         cx.load(self, ask, |view| &mut view.device.copied);
     }

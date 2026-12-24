@@ -57,16 +57,36 @@ pub struct Settings {
     pub(crate) governed: crate::trust::Governed,
 }
 
-/// Invites' device invites: the text of the one just made, for Copy; a page of the invites this
-/// account made that still stand on identity, each withdrawn by its key; a make or a withdraw out,
-/// the sentence that refused one, and the copy.
+/// Invites' device invites: the one just made; a page of the invites this account made that still
+/// stand on identity, each withdrawn by its key; the one write out, the sentence that refused one,
+/// and the copy.
 #[derive(Default)]
 pub(crate) struct DeviceInviting {
-    pub(crate) made: Option<DeviceInvite>,
+    pub(crate) made: Option<MadeInvite>,
     pub(crate) standing: Loadable<identity_contract::PageResponse<Vec<u8>>>,
-    pub(crate) busy: bool,
+    pub(crate) out: Option<InviteWrite>,
     pub(crate) problem: Option<String>,
     pub(crate) copied: Loadable<()>,
+}
+
+pub(crate) enum InviteWrite {
+    Making,
+    Withdrawing(Vec<u8>),
+}
+
+impl DeviceInviting {
+    pub(crate) fn withdraws(&self, key: &[u8]) -> bool {
+        matches!(&self.out, Some(InviteWrite::Withdrawing(out)) if out == key)
+    }
+}
+
+/// The invite just made: its code where its text is a link, and whether identity still keeps it,
+/// which `_stands` hears.
+pub(crate) struct MadeInvite {
+    pub(crate) invite: DeviceInvite,
+    pub(crate) code: Option<design::Qr>,
+    pub(crate) used: bool,
+    pub(crate) _stands: Standing,
 }
 
 /// The agent the desk's Agents pane shows: the first, one by number, or the form that connects one.

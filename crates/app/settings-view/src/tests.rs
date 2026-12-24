@@ -6,6 +6,7 @@ use view::methods::{HostSession, Invite, InviteCreate, Session, Submit};
 use view::testing::{StreamSender, TestAppContext};
 use view::{Theme, wire};
 
+mod invites;
 mod keys;
 mod phone;
 mod photo;
@@ -407,7 +408,7 @@ fn invite_ttl_copy_and_refusal() {
     cx.run_until_parked();
     assert!(cx.has_text("long-lived"));
     assert!(fixture("invite-refused", false).has_text("This node does not allow minting invites."));
-    assert!(fixture("invite-loading", false).has_text("Minting invite"));
+    assert!(fixture("invite-loading", false).has_text("Making node invite"));
 }
 #[test]
 fn an_invite_made_before_is_listed_from_identity_and_withdrawn_by_its_key() {

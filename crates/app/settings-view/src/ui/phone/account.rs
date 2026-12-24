@@ -23,7 +23,7 @@ use crate::words;
 
 const PAGE: &str = "settings/page";
 const THIS_DEVICE: &str = "Phone";
-const NO_INVITES: &str = "Only the machine running this node can mint its invites.";
+const NODE_INVITE_ELSEWHERE: &str = "A node is a computer that helps keep this network running. Its invite is made on a computer that already is one.";
 
 pub(super) fn screen(
     view: &Settings,
@@ -37,13 +37,23 @@ pub(super) fn screen(
         Section::Agents => agents::pane(view, cx, ladder, theme),
         Section::Policies => crate::ui::policies::pane(view, cx, ladder, theme),
         Section::Invites => column("settings/invites")
-            .child(quiet(
-                "settings/invite/unsupported",
-                NO_INVITES,
+            .child(
+                div()
+                    .px(design::space::BLOCK)
+                    .child(crate::ui::device_invite(view, cx, theme, ladder)),
+            )
+            .child(design::section_head(
+                "settings/invite/node-head",
+                crate::ui::NODE_INVITE,
                 ladder,
                 theme,
             ))
-            .child(crate::ui::device_invite(view, cx, theme, ladder))
+            .child(quiet(
+                "settings/invite/unsupported",
+                NODE_INVITE_ELSEWHERE,
+                ladder,
+                theme,
+            ))
             .into_any_element(),
     };
     let page = design::page(PAGE, "Account", Nav::Child, ladder, theme);
