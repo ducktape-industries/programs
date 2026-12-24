@@ -59,7 +59,7 @@ fn stat(path: String, object: [u8; 32]) -> files::Reply {
     }
 }
 
-pub(super) fn files_host(cx: &mut TestAppContext) {
+fn files_host(cx: &mut TestAppContext) {
     cx.host()
         .handle::<Ask<files::Files>>(|query| Ok(files_reply(query)));
     cx.host().handle::<BlobGet>(|_| Ok(Some(png(96, 96))));

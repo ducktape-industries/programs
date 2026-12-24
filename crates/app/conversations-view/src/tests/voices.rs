@@ -17,7 +17,7 @@ const SNAPSHOT: [u8; 32] = [5; 32];
 const SOUND: &str = "chat-voice-heard";
 
 #[derive(Clone, Default)]
-struct Kept(Rc<RefCell<Vec<(String, files::Spans)>>>);
+pub(super) struct Kept(Rc<RefCell<Vec<(String, files::Spans)>>>);
 
 impl Kept {
     fn put(&self, path: &str, meta: &BTreeMap<String, String>) {
@@ -64,7 +64,7 @@ impl Kept {
         }
     }
 
-    fn serve(&self, cx: &mut TestAppContext) {
+    pub(super) fn serve(&self, cx: &mut TestAppContext) {
         let answers = self.clone();
         cx.host()
             .handle::<Ask<files::Files>>(move |query| Ok(answers.answer(query)));

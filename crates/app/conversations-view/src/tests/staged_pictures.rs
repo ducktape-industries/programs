@@ -1,10 +1,12 @@
 //! A picture staged in a composer opens whole from a press on it, in a room and in a thread, on a
 //! pointer and on touch, before it is up and after, and leaves the draft as it was.
-use super::attachments::{files_host, on_a_phone, png};
+use super::attachments::{on_a_phone, png};
+use super::threads::room_of;
+use super::voices::Kept;
 use super::*;
 use crate::composer::{Target, Upload};
 use view::methods::{
-    FilePreview, FileRead, FileShrink, HostMethods, Hosted, Method, OpPut, Picked, Putting,
+    BlobGet, FilePreview, FileRead, FileShrink, HostMethods, Hosted, Method, OpPut, Picked, Putting,
 };
 use view::{Role, ScrollDelta, ScrollEvent, TouchPhase};
 
@@ -12,11 +14,11 @@ const CHUNK: [u8; 32] = [9; 32];
 const SAVE: &str = "chat-gallery/save";
 
 fn reads_the_device(cx: &mut TestAppContext) {
-    files_host(cx);
+    Kept::default().serve(cx);
     cx.host().handle::<FileRead>(|_| Ok(png(96, 48)));
+    cx.host().handle::<BlobGet>(|_| Ok(Some(png(96, 96))));
     cx.host()
-        .handle::<Submit<files::Files>>(|_| Ok(view::testing::applied(Vec::new())));
-    let _ = cx.host().stream::<OpPut>();
+        .handle::<FileShrink>(|_| Ok(vec![[40, 90, 160, 255], [20, 30, 60, 255]]));
 }
 
 fn on(touch: bool) -> (TestAppContext, Entity<Conversation>) {
@@ -27,9 +29,17 @@ fn on(touch: bool) -> (TestAppContext, Entity<Conversation>) {
     (cx, view)
 }
 
-fn under(thread: Option<u64>) -> Target {
+fn on_a_whole_page(touch: bool) -> (TestAppContext, Entity<Conversation>) {
+    let (mut cx, view) = on(touch);
+    let route = conversations::link::path(&Address::of(a_page()), None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    (cx, view)
+}
+
+fn under(view: &Entity<Conversation>, thread: Option<u64>) -> Target {
     Target::Post {
-        channel: place(),
+        channel: room_of(view),
         thread,
     }
 }
@@ -96,15 +106,14 @@ fn answers(cx: &TestAppContext, button: &str) -> bool {
 fn a_press_on_a_staged_picture_opens_it_whole_and_closing_leaves_the_draft_as_it_was() {
     for touch in [false, true] {
         for thread in [None, Some(2)] {
-            let (mut cx, view) = on(touch);
-            if thread.is_some() {
+            let (mut cx, view) = on_a_whole_page(touch);
+            if let Some(root) = thread {
                 cx.update(&view, |chat, _, cx| {
-                    chat.open_thread(InThread::under(2), cx);
-                    cx.notify();
+                    chat.toggle_thread(InThread::under(root), cx)
                 });
                 cx.run_until_parked();
             }
-            let target = under(thread);
+            let target = under(&view, thread);
             let editor = format!("{}/editor", target.key());
             cx.simulate_input(&editor, "look at these");
             let staged = stages(
@@ -145,7 +154,7 @@ fn a_press_on_a_staged_picture_opens_it_whole_and_closing_leaves_the_draft_as_it
 fn a_finger_on_a_staged_picture_never_reaches_the_field_around_it() {
     for touch in [false, true] {
         let (mut cx, view) = on(touch);
-        let staged = stages(&mut cx, &view, &under(None), &["one.png"]);
+        let staged = stages(&mut cx, &view, &under(&view, None), &["one.png"]);
         let picture = format!("{}/picture", staged[0]);
         assert_eq!(cx.interactivity(&picture).block_mouse_except_scroll, touch);
     }
@@ -154,7 +163,7 @@ fn a_finger_on_a_staged_picture_never_reaches_the_field_around_it() {
 #[test]
 fn a_picture_going_up_or_failed_opens_and_one_that_lands_while_open_can_be_saved() {
     let (mut cx, view) = on(false);
-    let target = under(None);
+    let target = under(&view, None);
     let staged = stages(&mut cx, &view, &target, &["one.png"]);
     presses(&mut cx, &staged[0]);
     assert!(is_whole(&cx));
@@ -188,7 +197,7 @@ fn a_picture_going_up_or_failed_opens_and_one_that_lands_while_open_can_be_saved
 #[test]
 fn a_picture_opens_with_no_connection() {
     let (mut cx, view) = on(false);
-    let staged = stages(&mut cx, &view, &under(None), &["one.png"]);
+    let staged = stages(&mut cx, &view, &under(&view, None), &["one.png"]);
     let mut offline = session();
     offline.connected = false;
     cx.host().stream::<HostSession>().send(offline);
@@ -200,7 +209,7 @@ fn a_picture_opens_with_no_connection() {
 #[test]
 fn a_restored_picture_opens_once_it_is_read_back_from_files() {
     let (mut cx, view) = on(false);
-    let target = under(None);
+    let target = under(&view, None);
     let staged = stages(&mut cx, &view, &target, &["one.png"]);
     let forgets_the_devices_copy = |cx: &mut TestAppContext| {
         cx.update(&view, |chat, _, cx| {
@@ -225,7 +234,7 @@ fn a_restored_picture_opens_once_it_is_read_back_from_files() {
 #[test]
 fn taking_a_picture_out_opens_nothing_and_keeps_its_press_from_the_picture_under_it() {
     let (mut cx, view) = on(true);
-    let target = under(None);
+    let target = under(&view, None);
     let staged = stages(&mut cx, &view, &target, &["one.png", "two.png"]);
     let remove = format!("{}/remove", staged[0]);
     assert!(cx.interactivity(&remove).consumes_click);
@@ -249,7 +258,7 @@ fn a_phone_that_reads_no_colours_opens_a_staged_picture_itself() {
         });
     });
     on_a_phone(&mut cx);
-    let staged = stages(&mut cx, &view, &under(None), &["one.png"]);
+    let staged = stages(&mut cx, &view, &under(&view, None), &["one.png"]);
     presses(&mut cx, &staged[0]);
     assert!(is_whole(&cx));
     assert!(cx.host().requests::<FilePreview>().is_empty());
