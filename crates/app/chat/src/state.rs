@@ -61,6 +61,7 @@ const OWN: &[Table] = &[
     JOINED_EVERYONE.table(),
     UNJOINED.table(),
     UNJOINED_REVOKED.table(),
+    crate::newcomers::NEWCOMERS_ROOM.table(),
     PEERS.table(),
     DELIVERIES.table(),
     DELIVERED_OVER.table(),

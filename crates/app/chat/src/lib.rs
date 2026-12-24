@@ -12,6 +12,7 @@ mod gate;
 mod held;
 mod joined;
 mod linked;
+mod newcomers;
 mod opened;
 mod ops;
 mod origin;
@@ -34,6 +35,10 @@ pub use linked::{copied, copy_id};
 pub use program::Chat;
 
 pub const OWNED: [&str; 1] = [<ChannelRow as store::Kind>::KIND];
+
+pub fn announced_as() -> Vec<u8> {
+    vec![87]
+}
 
 pub fn embedded_path(at: &conversations_contract::Address, seq: u64) -> Vec<String> {
     conversations_contract::link::chat_path(conversations_contract::link::CHAT_EMBEDDED, at, seq)

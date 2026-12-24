@@ -298,7 +298,7 @@ pub(crate) fn join(ctx: &ExecCtx, sender: Principal, id: &str, joined: bool) -> 
     seat_joining(ctx, &channel, sender.clone(), &sender)
 }
 
-fn seat_joining(
+pub(crate) fn seat_joining(
     ctx: &ExecCtx,
     room: &ChannelRow,
     principal: Principal,

@@ -19,6 +19,7 @@ mod links;
 mod listed;
 mod member;
 mod names;
+mod newcomer;
 mod notices;
 mod notifier;
 mod place;

@@ -59,6 +59,7 @@ struct Chain {
     account: Option<model::Availability>,
     added: Vec<String>,
     rooms: Vec<String>,
+    newcomers_room: Option<String>,
     relinked: Vec<u64>,
     policies: Vec<ownership::Policy>,
     groups: Vec<Vec<u64>>,
@@ -472,6 +473,9 @@ impl Fake {
                     let open = chain.rooms.contains(&channel_id);
                     abi::encode(&chat::Reply::Channel(open.then(|| opened(channel_id))))
                 }
+                chat::Query::NewcomersRoom => {
+                    abi::encode(&chat::Reply::NewcomersRoom(chain.newcomers_room.clone()))
+                }
                 other => panic!("chat is asked {other:?}"),
             },
             files::PROGRAM => abi::encode(&match decoded::<files::Query>(query) {
@@ -672,14 +676,22 @@ impl Fake {
                 other => panic!("unexpected ownership op {other:?}"),
             },
             chat::PROGRAM => {
-                let chat::Op::CreateChannel { channel_id, .. } = decoded(op) else {
-                    panic!("chat is sent another op than CreateChannel");
-                };
-                assert!(
-                    !chain.rooms.contains(&channel_id),
-                    "a bulk is refused whole"
-                );
-                chain.rooms.push(channel_id);
+                match decoded(op) {
+                    chat::Op::CreateChannel { channel_id, .. } => {
+                        assert!(
+                            !chain.rooms.contains(&channel_id),
+                            "a bulk is refused whole"
+                        );
+                        chain.rooms.push(channel_id);
+                    }
+                    chat::Op::SetNewcomersRoom {
+                        channel_id: Some(room),
+                    } => {
+                        assert!(chain.rooms.contains(&room), "chat names a room it holds");
+                        assert!(chain.newcomers_room.replace(room).is_none());
+                    }
+                    other => panic!("unexpected chat op {other:?}"),
+                }
                 Vec::new()
             }
             files::PROGRAM => {
@@ -928,6 +940,10 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     );
     assert_eq!(fake.chain.borrow().groups, [vec![FOUNDER_ACCOUNT]]);
     assert_eq!(fake.chain.borrow().owners, Some(1));
+    assert_eq!(
+        fake.chain.borrow().newcomers_room.as_deref(),
+        Some(super::team::room())
+    );
     {
         let chain = fake.chain.borrow();
         assert!(chain.placed.contains(&egress_contract::PROGRAM.to_owned()));
@@ -1179,6 +1195,10 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
     assert_eq!(shown[1].about, super::models::without(Tongue::English));
     let rooms: Vec<&str> = starting_team::rooms().collect();
     assert_eq!(fake.chain.borrow().rooms, rooms);
+    assert_eq!(
+        fake.chain.borrow().newcomers_room.as_deref(),
+        Some(super::team::room())
+    );
     assert!(ops(&fake, model::PROGRAM).is_empty());
     assert!(ops(&fake, "ducktape-industries/conversations").is_empty());
     let chain = fake.chain.borrow();
@@ -1186,6 +1206,34 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
     let of_team = |(name, ..): &(String, u64, u64)| team.contains(&name.as_str());
     assert!(!chain.agents.iter().any(of_team));
     assert!(chain.placed.contains(&model::PROGRAM.to_owned()));
+}
+
+#[test]
+fn a_network_founded_without_agents_opens_its_rooms_where_chat_can_seat_its_newcomers() {
+    let chat_alone = vec![chat::PROGRAM];
+    let with_subscriptions = vec![chat::PROGRAM, super::SUBSCRIPTIONS];
+    let network = "Making your network";
+    for (running, stages, rooms) in [
+        (chat_alone, vec![network], Vec::new()),
+        (
+            with_subscriptions,
+            vec![network, "Opening your network"],
+            starting_team::rooms().collect(),
+        ),
+    ] {
+        let fake = Fake {
+            running: Some(running),
+            ..Fake::default()
+        };
+        run(&fake, new()).unwrap();
+        let shown = fake.shown.borrow();
+        let titled: Vec<_> = shown.iter().map(|step| step.title.as_str()).collect();
+        assert_eq!(titled, stages);
+        assert!(shown.iter().all(|step| step.progress == Progress::Done));
+        let chain = fake.chain.borrow();
+        assert_eq!(chain.rooms, rooms);
+        assert_eq!(chain.newcomers_room.as_deref(), rooms.first().copied());
+    }
 }
 
 fn offered(input: &Input) -> Vec<(&str, &str, &str)> {
@@ -1524,6 +1572,7 @@ fn a_restarted_founding_reads_what_was_done_and_does_it_no_more() {
     run(&fake, resume(Action::Continue)).unwrap();
     assert!(ops(&fake, egress_contract::PROGRAM).is_empty());
     assert!(ops(&fake, model::PROGRAM).is_empty());
+    assert!(ops(&fake, chat::PROGRAM).is_empty());
     for done in ["identity CreateAgent", "identity AddKey", "valset Vote"] {
         assert!(
             !fake.sent.borrow().iter().any(|sent| sent == done),

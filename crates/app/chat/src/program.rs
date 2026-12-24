@@ -11,6 +11,7 @@ use messaging_protocol::Messaging;
 use protocol::{Envelope, Protocol};
 
 use crate::delivery::Sent;
+use crate::newcomers::NEWCOMERS_ROOM;
 use crate::ops::{
     create_channel, open_dm, open_foreign_dm, remove_meta, rename, set_archived, set_membership,
     set_meta,
@@ -175,6 +176,8 @@ impl Program for Chat {
             Op::WithdrawOffers { channel_id, after } => {
                 crate::linked::withdraw_offers(ctx, &channel_id, after)
             }
+            Op::SetNewcomersRoom { channel_id } => crate::newcomers::set(ctx, channel_id),
+            Op::Announced(activity) => crate::newcomers::announced(ctx, activity),
         }
     }
 
@@ -325,6 +328,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         Query::Nameable { kind, id, accounts } => {
             Reply::Nameable(crate::discussed::nameable(ctx, &kind, &id, accounts)?)
         }
+        Query::NewcomersRoom => Reply::NewcomersRoom(NEWCOMERS_ROOM.get(ctx)?),
         Query::As { .. } => {
             return Err(invalid(
                 "an As inside an As is refused: a proxy names one reader",

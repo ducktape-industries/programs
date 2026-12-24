@@ -1,7 +1,8 @@
-//! The founder's team: found standing from a founding that stopped, or made by starting-team's one
-//! bulk, then its chief's first message in the first room.
+//! The founder's rooms, the first of them the one each newcomer is seated in, and their team: found
+//! standing from a founding that stopped, or made by starting-team's one bulk, then its chief's
+//! first message in that room.
 
-use abi::bulk::{self, Bulk, Step};
+use abi::bulk::Step;
 use abi::founding::{Action, Blob};
 use conversations_contract::Resource;
 use identity_contract::PageRequest;
@@ -71,7 +72,17 @@ pub async fn open_rooms(port: &impl Port) -> Result<(), Refused> {
     for room in starting_team::unopened(&Network(port)).await? {
         batch.add(CHAT, &starting_team::open(room));
     }
+    seat_newcomers(port, &mut batch).await?;
     batch.send(port).await.map(drop)
+}
+
+async fn seat_newcomers(port: &impl Port, batch: &mut Batch) -> Result<(), Refused> {
+    let named = call::asked(port, CHAT, chat_contract::ask::NewcomersRoom).await?;
+    if named.is_none() {
+        let channel_id = Some(room().to_owned());
+        batch.add(CHAT, &chat_contract::Op::SetNewcomersRoom { channel_id });
+    }
+    Ok(())
 }
 
 pub async fn set_up(port: &impl Port, setting: &Setting<'_>) -> Result<Team, Refused> {
@@ -79,14 +90,19 @@ pub async fn set_up(port: &impl Port, setting: &Setting<'_>) -> Result<Team, Ref
     if let Some(team) = standing(port, setting.founder).await? {
         let mut batch = Batch::default();
         batch.extend(rewriting(port, &plan.files, team.policy).await?);
+        seat_newcomers(port, &mut batch).await?;
         batch.send(port).await?;
         return Ok(team);
     }
     let chunks = put(port, &plan.files).await?;
     let steps = plan.steps(chunks).map_err(|why| unmade(port, why))?;
-    let outputs: Vec<Vec<u8>> = call::made(port, bulk::PROGRAM, &Bulk { steps }).await?;
+    let planned = steps.len();
+    let mut batch = Batch::default();
+    batch.extend(steps);
+    seat_newcomers(port, &mut batch).await?;
+    let outputs = batch.send(port).await?;
     let vote = plan
-        .introduction_vote(&outputs)
+        .introduction_vote(&outputs[..planned])
         .map_err(|why| unmade(port, why))?;
     let introduced = vote.map(|(step, motion)| {
         let about = port.tongue().say(

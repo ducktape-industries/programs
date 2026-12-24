@@ -11,6 +11,8 @@ programs-contract = { path = "../../system/programs/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
+# identity's news of each person's account, for the room newcomers are seated in
+subscriptions-contract = { path = "../subscriptions/contract" }
 abi = { workspace = true }
 design = { path = "../../sdk/design" }
 hierarchy-contract = { path = "../hierarchy/contract" }

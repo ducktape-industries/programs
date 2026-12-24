@@ -79,6 +79,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) opened_kept: Option<String>,
     #[serde(skip)]
+    pub(crate) newcomers_room: Reread<Option<String>>,
+    #[serde(skip)]
     pub(crate) named: crate::listed::Named,
     #[serde(skip)]
     pub(crate) spoken: Reread<BTreeMap<String, u64>>,

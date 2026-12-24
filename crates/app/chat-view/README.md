@@ -25,8 +25,16 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   `read.rs`; the conversations frame reports the messages shown directly to the host.
 - Which room sends through chat (a DM opened by its first post, a sealed room, a person's DM):
   `posting.rs` routes each post the frame hands it by chat's room facts.
+- Which room newcomers start in: the `chat` program (`NewcomersRoom`), and which rooms the reader
+  has opened on this device: `reads/<signer>/opened` in the device's store (`kept.rs`).
 
 ## Panes and screens
+- A newcomer starts in a room (`newcomer.rs`): a reader who has opened no room on this device, and
+  whom no link brought to one, is shown the room the network seats each new person in, on the
+  desktop and the phone alike, as soon as they sit there, which may be a block or two after chat
+  opened. Having shown it, the device holds a room opened, so whoever leaves it finds the list from
+  then on. A reader already in the inbox, browsing channels, making one or picking a person is left
+  where they are.
 - A room window shows the room alone: the app's global sidebar (`crates/app/sidebar`) holds the
   rows the reader opened. Asked by the host (`host.items`), chat names a route's item as its room
   (`watch.rs`, `item_of`), so a room, its messages and its threads are one sidebar row. Its

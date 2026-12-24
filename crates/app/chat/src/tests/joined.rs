@@ -3,14 +3,14 @@
 //! user to each open, unarchived room once, walking from where chat's own walk stopped.
 use super::*;
 
-fn join(channel_id: &str, joined: bool) -> Op {
+pub(super) fn join(channel_id: &str, joined: bool) -> Op {
     Op::Join {
         channel_id: channel_id.into(),
         joined,
     }
 }
 
-fn seats(chat: &Chat, channel_id: &str) -> Vec<Principal> {
+pub(super) fn seats(chat: &Chat, channel_id: &str) -> Vec<Principal> {
     let asked = Query::Members {
         channel_id: channel_id.into(),
         page: PageRequest::every(),
@@ -21,7 +21,7 @@ fn seats(chat: &Chat, channel_id: &str) -> Vec<Principal> {
     members.items.into_iter().map(|row| row.principal).collect()
 }
 
-fn counts(chat: &Chat, channel_ids: &[&str]) -> Vec<u64> {
+pub(super) fn counts(chat: &Chat, channel_ids: &[&str]) -> Vec<u64> {
     let asked = Query::MemberCounts {
         channel_ids: channel_ids.iter().map(|id| (*id).to_owned()).collect(),
     };

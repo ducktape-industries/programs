@@ -162,6 +162,61 @@
       }
     ],
     [
+      "Announcement",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "addresses",
+                "Vec<String>"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "settles",
+                "bool"
+              ],
+              [
+                "asks",
+                "bool"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "related",
+                "Vec<String>"
+              ],
+              [
+                "event",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Arriving",
       {
         "struct": {
@@ -2468,6 +2523,16 @@
               85,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              86,
+              "SetNewcomersRoom",
+              "Op__SetNewcomersRoom"
+            ],
+            [
+              87,
+              "Announced",
+              "Op__Announced"
             ]
           ]
         }
@@ -2491,6 +2556,18 @@
                 "limit",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Announced",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Announcement"
             ]
           }
         }
@@ -2975,6 +3052,21 @@
               [
                 "member",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetNewcomersRoom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "Option<String>"
               ]
             ]
           }
@@ -4370,6 +4462,11 @@
               74,
               "RoomsUnder",
               "Query__RoomsUnder"
+            ],
+            [
+              75,
+              "NewcomersRoom",
+              "Query__NewcomersRoom"
             ]
           ]
         }
@@ -4744,6 +4841,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__NewcomersRoom",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -5137,6 +5242,11 @@
               72,
               "RoomNames",
               "Reply__RoomNames"
+            ],
+            [
+              73,
+              "NewcomersRoom",
+              "Reply__NewcomersRoom"
             ]
           ]
         }
@@ -5377,6 +5487,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<(String, String)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__NewcomersRoom",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
             ]
           }
         }
@@ -6113,6 +6235,10 @@
               [
                 "unjoined-revoked",
                 "Unjoin"
+              ],
+              [
+                "newcomers-room",
+                "String"
               ],
               [
                 "linked/",

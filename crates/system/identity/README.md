@@ -378,6 +378,15 @@ another network goes on showing it as the last card that crossed told it, active
 a packet it sends or is named in carries its card again. A network that fills no crosspond role
 brings nothing, and a refusal there undoes no change.
 
+A program of this network hears that a person came: as `Create` or `CreateInvited` makes a user
+account, identity announces it at the subscriptions role (`src/announced.rs`), at the account's own
+address (`identity/<n>`), of kind `user-created` (`USER_CREATED_KIND`) and with `UserCreated {
+account }` as its event. It names nobody as its cause, since the key that signed held no account
+yet. It is sent in a run of its own in the next block (`scheduler_contract::run_apart`), so nothing
+a listener does stops or undoes the account. An agent, a program's own account, a node's, a copy of
+another network's account and a key added are not announced, nor is an account of the founding,
+which is made before any program could listen; and where no program fills the role, nothing is.
+
 ## Link previews
 
 `LinkPreviews { paths, page }` answers the link_previews contract (`store::labels`): an account's

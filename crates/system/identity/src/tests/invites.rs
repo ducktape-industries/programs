@@ -9,13 +9,13 @@ use crate::{
     Query, Reply,
 };
 
-const INVITE: [u8; 32] = [9; 32];
+pub(super) const INVITE: [u8; 32] = [9; 32];
 
 fn maker(store: &::program::MockHost, key: &[u8]) -> Reply {
     query(store, Query::Invite { key: key.to_vec() })
 }
 
-fn used_by(key: &[u8]) -> Vec<u8> {
+pub(super) fn used_by(key: &[u8]) -> Vec<u8> {
     let bound = InviteUse {
         network: b"net".to_vec(),
         scheme: Scheme::Ed25519,

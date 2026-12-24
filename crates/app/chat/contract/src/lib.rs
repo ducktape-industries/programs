@@ -180,6 +180,12 @@ pub enum Op {
         description = "The next page of what chat's rows from earlier builds need. An upgrade starts it and chat books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn = 85,
+    #[tool_op(description = "Name the room each person is seated in as their account is made, so nobody arrives to an empty list of rooms and the people there see who came, or name none with null. A room already named is replaced: one room at a time. From then on chat seats whoever makes a user account (by an invite or without), once, with the line in the room's timeline that they joined; leaving is theirs, and nobody who came before is seated. Refused for a direct room, for one archived or members-only, and where no program fills the subscriptions role, by which chat hears of the account. While the named room is archived or members-only nobody is seated. A member of the network's owners group (ownership's NameOwners) or the validators' vote.", example = examples::set_newcomers_room)]
+    SetNewcomersRoom { channel_id: Option<String> } = 86,
+    #[tool_op(
+        description = "From the subscriptions role only: an activity announced at an address chat subscribed to, which is identity's own while a room is named by SetNewcomersRoom. identity's user-created seats the account it carries in that room, as if it had joined by itself. Any other activity changes nothing."
+    )]
+    Announced(subscriptions_contract::Announcement) = 87,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -351,6 +357,11 @@ pub enum Query {
     #[ask(Reply::RoomNames(PageRows<RoomName>))]
     #[tool_query(description = "The rooms whose id starts with starts, by id a page at a time, each as its id and name. Archived rooms are not among them.", example = examples::rooms_under)]
     RoomsUnder { starts: String, page: PageRequest } = 74,
+    #[ask(Reply::NewcomersRoom(Option<String>))]
+    #[tool_query(
+        description = "The id of the room each person is seated in as their account is made (SetNewcomersRoom), or null where the network names none."
+    )]
+    NewcomersRoom = 75,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -383,6 +394,7 @@ pub enum Reply {
     RoomsOf(Vec<Room>) = 70,
     Untaken(PageResponse<UntakenWrite>) = 71,
     RoomNames(PageRows<RoomName>) = 72,
+    NewcomersRoom(Option<String>) = 73,
 }
 
 #[derive(
@@ -712,6 +724,8 @@ fn op_variants_only_append() {
             "Written",
             "WithdrawOffers",
             "CarryOn",
+            "SetNewcomersRoom",
+            "Announced",
         ]
     );
 }

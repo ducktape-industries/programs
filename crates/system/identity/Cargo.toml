@@ -8,6 +8,10 @@ license.workspace = true
 access-contract = { path = "../access/contract" }
 identity-contract = { path = "contract" }
 crosspond-contract = { path = "../crosspond/contract" }
+# an account a person made is announced (`src/announced.rs`), in a run of its own
+scheduler-contract = { path = "../scheduler/contract" }
+subscriptions-contract = { path = "../../app/subscriptions/contract" }
+ducklink = { workspace = true }
 mls-groups = { path = "../../lib/mls-groups" }
 # `Group`, `InGroup` and `Members`: who the network's operators are
 ownership-contract = { path = "../ownership/contract" }

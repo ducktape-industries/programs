@@ -1318,6 +1318,7 @@ dependencies = [
  "scheduler-contract",
  "sha2 0.10.9",
  "store",
+ "subscriptions-contract",
  "unicode-normalization",
 ]
 
@@ -1335,6 +1336,7 @@ dependencies = [
  "program",
  "serde",
  "store",
+ "subscriptions-contract",
 ]
 
 [[package]]
@@ -5435,13 +5437,16 @@ dependencies = [
  "crosspond-contract",
  "describe",
  "design",
+ "ducklink",
  "identity-contract",
  "mls-groups",
  "moves",
  "ownership-contract",
  "program",
  "programs-contract",
+ "scheduler-contract",
  "store",
+ "subscriptions-contract",
 ]
 
 [[package]]

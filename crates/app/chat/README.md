@@ -85,6 +85,24 @@ block `since..=until` in an open, unarchived room, the owner's left. Its first r
 vote's or chat's name holder's and fixes the blocks; it then walks the rooms from chat's own cursor, a
 run a block, and marks itself done.
 
+### The room newcomers are seated in
+
+A network names one room each person is seated in as their account is made, so nobody arrives to a
+list with no room in it and the people there see who came: `SetNewcomersRoom { channel_id }`, null
+to name none, and `Query::NewcomersRoom` answers it. The founding names its first room
+(`crates/sdk/founding/onboarding.toml`); a network founded before that names none until someone
+does. The validators' vote may set it, or a member of the network's owners group (ownership's
+`NameOwners`), and no room's own owner, since it takes a seat for other people. A room that would
+seat nobody is refused as it is named: a direct one, one archived or members-only, and any room
+where no program fills the subscriptions role.
+Chat hears of the account from the program that makes it (`src/newcomers.rs`): while a room is
+named it is subscribed at identity's address, the subscriptions role hands it each activity there
+(`Announced`, that role's alone to send), and identity's `user-created` seats that account as its
+own `Join` would, with the same `joined` line and nobody named as having added them. It is a seat
+like any other: whoever leaves is not seated again, nor is anyone whose account was made before
+the room was named (`JoinEveryone` seated those). While the named room is archived or members-only
+nobody is seated, and the name stays.
+
 ## The list a reader's chat shows
 
 `Query::Rooms { reader, page, heads }` answers it in one read: each room that is not archived, a

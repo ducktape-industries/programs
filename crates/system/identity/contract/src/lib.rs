@@ -24,6 +24,14 @@ pub use program::{Ownership, Party};
 pub use store::{PageRequest, PageResponse, PageRows};
 pub use warning::warning;
 
+pub const USER_CREATED_KIND: &str = "user-created";
+
+/// The event of a `user-created` activity: the account a person of this network made.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct UserCreated {
+    pub account: AccountNumber,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Kind {
     User,

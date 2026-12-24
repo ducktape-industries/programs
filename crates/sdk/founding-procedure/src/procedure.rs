@@ -23,12 +23,14 @@ use programs_contract::Entry;
 use crate::drive::{Driven, Stop};
 use crate::port::{Port, Refused};
 
+const CHAT: &str = chat_contract::PROGRAM;
 const CROSSPOND: &str = crosspond_contract::PROGRAM;
 const EGRESS: &str = egress_contract::PROGRAM;
 const HARNESS: &str = harness_contract::PROGRAM;
 const OWNERSHIP: &str = ownership_contract::PROGRAM;
 const PROGRAMS: &str = "programs";
 const SECRETS: &str = "ducktape-industries/secrets";
+const SUBSCRIPTIONS: &str = "ducktape-industries/subscriptions";
 
 const NETWORK: Range<usize> = 0..1;
 const FOUNDER: Range<usize> = 1..2;
@@ -106,14 +108,28 @@ impl<'a, P: Port> Stages<'a, P> {
         self.show();
     }
 
-    fn teamless(&mut self) {
-        let tongue = self.port.tongue();
+    async fn open_rooms(&mut self, about: String) -> Result<(), Refused> {
+        let port = self.port;
+        let tongue = port.tongue();
+        let rooms = team::rooms();
         self.steps.truncate(self.current);
         self.steps.push(stage(
             tongue.say("Opening your network", "네트워크를 열고 있습니다"),
-            models::without(tongue),
-            team::rooms(),
+            about,
+            rooms.clone(),
         ));
+        let named = rooms.join(", ");
+        let opening = doing(
+            tongue.say(format!("Opening {named}"), format!("{named} 방을 여는 중")),
+            tongue.say(
+                format!("{named} aren't open yet"),
+                format!("{named} 방이 아직 열리지 않았습니다"),
+            ),
+        );
+        let opened = team::open_rooms(port);
+        self.run(0..rooms.len(), opening, opened).await?;
+        self.complete();
+        Ok(())
     }
 
     async fn run<T>(
@@ -156,6 +172,7 @@ struct Runs {
     crosspond: bool,
     secrets: bool,
     ownership: bool,
+    rooms: bool,
     team: bool,
     catalog: Option<BlobId>,
 }
@@ -172,11 +189,16 @@ async fn runs(port: &impl Port) -> Result<Runs, Refused> {
         true => entry(port, EGRESS).await?.map(|entry| entry.code),
         false => None,
     };
+    let rooms = match entry(port, CHAT).await? {
+        Some(_) => entry(port, SUBSCRIPTIONS).await?.is_some(),
+        None => false,
+    };
     Ok(Runs {
         model: entry(port, MODEL).await?.is_some(),
         crosspond: entry(port, CROSSPOND).await?.is_some(),
         secrets: entry(port, SECRETS).await?.is_some(),
         ownership: entry(port, OWNERSHIP).await?.is_some(),
+        rooms,
         team,
         catalog,
     })
@@ -248,6 +270,9 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
     if !runs.team {
         stages.steps.truncate(1);
         stages.complete();
+        if runs.rooms {
+            stages.open_rooms(String::new()).await?;
+        }
         return Ok(());
     }
     let given = folder::given(port, &genesis.halo);
@@ -275,23 +300,11 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
         .await
         .map_err(Stop::Recover)?;
     stages.complete();
-    let rooms = team::rooms();
     let Some(model) = model else {
-        stages.teamless();
-        let rooms = rooms.join(", ");
-        let opening = doing(
-            tongue.say(format!("Opening {rooms}"), format!("{rooms} 방을 여는 중")),
-            tongue.say(
-                format!("{rooms} aren't open yet"),
-                format!("{rooms} 방이 아직 열리지 않았습니다"),
-            ),
-        );
-        let opened = team::open_rooms(port);
-        stages.run(0..team::rooms().len(), opening, opened).await?;
-        stages.complete();
+        stages.open_rooms(models::without(tongue)).await?;
         return Ok(());
     };
-    let greeting = team::names().len() + rooms.len();
+    let greeting = team::names().len() + team::rooms().len();
     let nodes = [starting_team::Node {
         key: genesis.halo.clone(),
         reads: Some(genesis.read.clone()),

@@ -459,6 +459,7 @@ pub(crate) fn create(ctx: &ExecCtx, name: String, scheme: Scheme) -> Result<(), 
         control: Control::User { keys: vec![key] },
     };
     keep(ctx, &account)?;
+    crate::announced::user_created(ctx, &account);
     ctx.set_return_data(abi::encode(&number));
     Ok(())
 }

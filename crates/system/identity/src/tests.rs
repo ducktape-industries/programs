@@ -1,6 +1,7 @@
 // The program natively over `program::MockHost`, at its own boundary.
 
 mod agreement;
+mod announced;
 mod asking;
 mod blocks;
 mod changed;

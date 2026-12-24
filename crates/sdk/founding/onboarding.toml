@@ -1,6 +1,7 @@
-# What a new network is seeded with: the rooms it opens, the greeting room among them, and once
-# it has a model account the team, each member's prompt, rooms and whether it keeps a single
-# conversation, and the workspace tools each member gets once a node runs them.
+# What a new network is seeded with: the rooms it opens, `room` being the one the team greets in
+# and each person who comes later is seated in, and once it has a model account the team, each
+# member's prompt, rooms and whether it keeps a single conversation, and the workspace tools each
+# member gets once a node runs them.
 room = "founders"
 rooms = ["qa"]
 max_tokens = 32000

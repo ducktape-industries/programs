@@ -139,6 +139,11 @@ impl Chat {
         .detach();
     }
 
+    pub(crate) fn opened_no_room_here(&self) -> bool {
+        let loaded = self.opened_kept.is_some() && self.opened_kept == self.opened_key();
+        loaded && self.opened.is_empty()
+    }
+
     pub(crate) fn settle_opened(&mut self, cx: &mut Context<Self>) {
         let Some(room) = &self.room else {
             return;

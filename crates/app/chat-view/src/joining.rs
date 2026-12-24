@@ -24,7 +24,7 @@ impl Chat {
         Some(self.info(channel_id)?.seated)
     }
 
-    fn sits_in(&self, channel_id: &str) -> bool {
+    pub(crate) fn sits_in(&self, channel_id: &str) -> bool {
         self.seat(channel_id) == Some(true)
     }
 

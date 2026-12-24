@@ -9,6 +9,7 @@ crosspond-contract = { path = "../../../system/crosspond/contract" }
 identity-contract = { path = "../../../system/identity/contract" }
 abi = { workspace = true }
 conversations-contract = { path = "../../conversations/contract" }
+subscriptions-contract = { path = "../../subscriptions/contract" }
 mls-groups = { path = "../../../lib/mls-groups" }
 borsh = { workspace = true }
 program = { path = "../../../sdk/program", features = ["serde"] }

@@ -288,7 +288,7 @@ workspace once the team has its accounts, rules its halo terms to those accounts
 member's tools over it in the home files names for it.
 It shows two stages, each with the things it makes listed before any is made and only ticked off after
 (`procedure.rs`): the network and its founder by name, then each agent, each room and the lead's first
-message. A client shows each as it comes to be. A stage's caption says what is being done, and once the
+message, or the rooms alone where there is no team. A client shows each as it comes to be. A stage's caption says what is being done, and once the
 stage has stopped, what the founder has yet to get.
 Everything it says is in the language its founder reads. The node hands over the languages the founder's
 device named (`Answer::OpenedFor`), the procedure picks one it is written in as it starts
@@ -299,6 +299,11 @@ through `port.tongue().fault`, which keeps its own words, under a sentence of th
 reads Korean. model words its ways in the same language
 (`WaysIn`), and the notice that calls chief to greet is worded in it (`starting_team::greeting`).
 `procedure/tests/words.rs` walks every way a founding goes in each language.
+The first room is the one each person who comes later is seated in: the procedure names it to chat
+(`SetNewcomersRoom`) in the bulk that opens the rooms, unless one is named already, whichever way
+the rooms are opened: with the team, without a model account, or on a network founded without
+Agents, which opens them where chat and subscriptions run. Setting the team up later from Agents
+names none, so a network that was founded before stays as its owners left it.
 The node checks the pack's level before it runs the procedure, which compares none itself, and
 the procedure asks for the founder key before `Create`. It never
 supplies an address. The validator publishes its own registration; the separate founder halo

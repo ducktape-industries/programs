@@ -231,6 +231,22 @@ pub fn describe(op: &Op) -> Description {
             fields.extend(message.map(|id| field("message", Value::text(id))));
             ("Tell what became of a write sent on", channel_id, fields)
         }
+        Op::SetNewcomersRoom { channel_id } => {
+            let (title, room) = match channel_id {
+                Some(id) => ("Seat each new person in a room", room_title(id)),
+                None => ("Seat new people in no room", "—".to_owned()),
+            };
+            return Description {
+                title: title.into(),
+                fields: vec![field("channel", Value::text(room))],
+            };
+        }
+        Op::Announced(activity) => {
+            return Description {
+                title: format!("Hear activity {}", activity.n),
+                fields: vec![field("what happened", Value::text(&activity.text))],
+            };
+        }
         Op::Fetched { request, .. } => {
             return Description {
                 title: "Hear what became of a chunk fetched for a write from afar".into(),

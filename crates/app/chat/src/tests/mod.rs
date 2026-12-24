@@ -17,6 +17,7 @@ mod joined;
 mod labels;
 mod linked;
 mod message_labels;
+mod newcomers;
 mod opened;
 mod origin;
 mod readers;

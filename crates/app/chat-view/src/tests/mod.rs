@@ -33,6 +33,7 @@ mod held;
 mod huddles;
 mod inbox;
 mod joining;
+mod newcomer;
 mod notices;
 mod phone;
 mod placeholders;
@@ -630,6 +631,7 @@ fn ambient(query: Asked) -> Answer {
         Asked::Chat(Query::MemberCounts { channel_ids }) => {
             Answer::Chat(Reply::MemberCounts(vec![0; channel_ids.len()]))
         }
+        Asked::Chat(Query::NewcomersRoom) => Answer::Chat(Reply::NewcomersRoom(None)),
         Asked::Talk(conversations::Query::SavedIn { .. }) => {
             Answer::Talk(conversations::Reply::SavedIn(page(Vec::new())))
         }

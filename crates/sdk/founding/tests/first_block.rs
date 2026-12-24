@@ -393,22 +393,20 @@ fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
     assert!(heard.is_some(), "chief hears it is to greet the founder");
 }
 
-#[test]
-fn who_owns_the_network_manages_each_program_that_has_owners_and_one_added_later() {
-    let offers = offers();
-    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
-    let mut chain = founded(&picked);
-    let founder = account(&chain);
-    let by_founder = Origin::Signed(FOUNDER.to_vec());
+fn owned_by(chain: &MockChain, founder: u64) -> ownership::GroupId {
     let create = ownership::Op::CreateGroup {
         name: "Owners".into(),
         manager: ownership::Party::Account(founder),
         members: vec![founder],
     };
     let made = chain
-        .submit(by_founder.clone(), ownership::PROGRAM, &create)
+        .submit(
+            Origin::Signed(FOUNDER.to_vec()),
+            ownership::PROGRAM,
+            &create,
+        )
         .unwrap();
-    let group: ownership::GroupId = abi::decode(&made).unwrap();
+    let group = abi::decode(&made).unwrap();
     let named = valset::Op::Vote(valset::Motion::Role {
         role: abi::role::OWNERSHIP.into(),
         op: abi::encode(&ownership::Op::NameOwners { group }),
@@ -416,6 +414,17 @@ fn who_owns_the_network_manages_each_program_that_has_owners_and_one_added_later
     chain
         .submit(Origin::Signed(NODE.to_vec()), valset::PROGRAM, &named)
         .unwrap();
+    group
+}
+
+#[test]
+fn who_owns_the_network_manages_each_program_that_has_owners_and_one_added_later() {
+    let offers = offers();
+    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
+    let mut chain = founded(&picked);
+    let founder = account(&chain);
+    let by_founder = Origin::Signed(FOUNDER.to_vec());
+    let group = owned_by(&chain, founder);
     assert_eq!(asked(&chain, harness::ask::Owners), Some(group));
     assert_eq!(asked(&chain, model::ask::Owners), Some(group));
     assert_eq!(asked(&chain, profile::ask::Owners), Some(group));
@@ -515,4 +524,39 @@ fn a_model_account_and_a_secret_are_taken_on_a_network_just_founded() {
         panic!("HeldBy answers secrets")
     };
     assert_eq!(held.items.len(), 1, "the vault holds the secret");
+}
+
+#[test]
+fn a_person_whose_account_is_made_after_the_founding_is_in_the_room_its_founder_named() {
+    let offers = offers();
+    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
+    let chain = founded(&picked);
+    let founder = account(&chain);
+    owned_by(&chain, founder);
+    let by_founder = Origin::Signed(FOUNDER.to_vec());
+    let room = starting_team::ONBOARDING.room.to_owned();
+    let naming = chat::Op::SetNewcomersRoom {
+        channel_id: Some(room.clone()),
+    };
+    for op in [starting_team::open(&room), naming] {
+        chain
+            .submit(by_founder.clone(), chat::PROGRAM, &op)
+            .unwrap();
+    }
+    let create = identity::Op::Create {
+        name: "Theo".into(),
+        scheme: program::Scheme::Ed25519,
+    };
+    let newcomer = Origin::Signed(b"a newcomer's key".to_vec());
+    let made = chain.submit(newcomer, identity::PROGRAM, &create).unwrap();
+    let newcomer: u64 = abi::decode(&made).unwrap();
+    chain.at(3, 3000);
+    let members = chat::ask::Members {
+        channel_id: room,
+        page: chat::PageRequest::every(),
+    };
+    let seated = asked(&chain, members).items.into_iter();
+    let seated: Vec<_> = seated.map(|member| member.principal).collect();
+    let both = [founder, newcomer].map(chat::Principal::Account);
+    assert_eq!(seated, both);
 }

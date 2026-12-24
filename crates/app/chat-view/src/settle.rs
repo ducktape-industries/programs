@@ -7,6 +7,7 @@ use view::prelude::*;
 impl Chat {
     pub(crate) fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.settle_inbox(cx);
+        self.settle_newcomer(cx);
         self.settle_named(cx);
         self.settle_filter(cx);
         self.settle_search(cx);

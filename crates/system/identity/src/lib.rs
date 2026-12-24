@@ -10,6 +10,7 @@
 //! `identity_contract`'s, and the kernel's own `RegisterProgram` and
 //! `RenameProgram` reach `Program::kernel`. Who may do what, op by op:
 //! `docs/roles.md` at the repository root.
+mod announced;
 mod asking;
 mod blocks;
 mod card;

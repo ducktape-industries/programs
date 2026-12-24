@@ -453,3 +453,9 @@ pub(crate) fn rooms_of() -> Query {
         ids: vec![room()],
     }
 }
+
+pub(crate) fn set_newcomers_room() -> Op {
+    Op::SetNewcomersRoom {
+        channel_id: Some(room()),
+    }
+}
