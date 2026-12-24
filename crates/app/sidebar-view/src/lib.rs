@@ -3,6 +3,7 @@
 //! the reader's direct rooms, or Resources, every program on the rail with its Ungrouped and list.
 mod acts;
 mod desk;
+mod groups;
 mod involved;
 mod model;
 mod notifier;
@@ -45,6 +46,7 @@ use view::prelude::*;
 use view::store::Store;
 use view::{Point, Task, TextField};
 
+use groups::Way;
 use model::{FOLLOWS_SHARED, Kept, KeptRow, NOTICED, OPEN, OpenItem, RETIRED, Rows, Writes};
 use resources::{Line, Picked};
 use shape::{Read, Shape};
@@ -276,12 +278,16 @@ pub(crate) struct Menu {
     active: usize,
 }
 
-/// What a menu is opened on: a workspace folder (none for the + menu), an item's line, a line let
-/// go out of a Personal Workspace, or the agent Desk's Tidy asks (tidying once picked, or not).
+/// What a menu is opened on: a workspace folder (none for the + menu), an item's line, a row of
+/// Desk, a group's head there, the groups a row of Desk may go in, a line let go out of a Personal
+/// Workspace, or the agent Desk's Tidy asks (tidying once picked, or not).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Folder(Option<u64>),
     Item(Picked),
+    Row(Picked),
+    Group(String),
+    Into { row: Picked, groups: Vec<String> },
     Leaving,
     Tidier { then_tidy: bool },
 }
@@ -291,9 +297,18 @@ impl Target {
         match self {
             Target::Folder(Some(_)) => "Folder",
             Target::Folder(None) => "New",
-            Target::Item(_) => "Item",
+            Target::Item(_) | Target::Row(_) => "Item",
+            Target::Group(_) => "Group",
+            Target::Into { .. } => "Put in a group",
             Target::Leaving => "Leave Personal Workspace",
             Target::Tidier { .. } => "Tidy with",
+        }
+    }
+
+    fn list(&self) -> &'static str {
+        match self {
+            Target::Row(_) | Target::Group(_) | Target::Into { .. } => DESK,
+            Target::Folder(_) | Target::Item(_) | Target::Leaving | Target::Tidier { .. } => LIST,
         }
     }
 }
@@ -313,16 +328,45 @@ pub(crate) enum Offer {
     Leave,
     Stay,
     Tidier(usize),
+    Move(Way),
+    Groups,
+    NewGroup,
+    Into(usize),
+    Out,
 }
 
 /// What a name being written is for: a new folder under a folder or the top, a new Personal
-/// Workspace at the top, or a folder's new name or description.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Workspace at the top, a folder's new name or description, a Desk group's new name, or the group
+/// a row of Desk starts.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Naming {
     NewFolder(Option<u64>),
     NewKept,
     Rename(u64),
     Describe(u64),
+    Group(String),
+    NewGroup(String),
+}
+
+impl Naming {
+    fn line(&self) -> Option<String> {
+        match self {
+            Naming::Rename(folder) | Naming::Describe(folder) => {
+                Some(resources::folder_id(*folder))
+            }
+            Naming::Group(group) => Some(resources::desk_group_id(group)),
+            Naming::NewFolder(_) | Naming::NewKept | Naming::NewGroup(_) => None,
+        }
+    }
+
+    fn list(&self) -> &'static str {
+        match self {
+            Naming::Group(_) | Naming::NewGroup(_) => DESK,
+            Naming::NewFolder(_) | Naming::NewKept | Naming::Rename(_) | Naming::Describe(_) => {
+                LIST
+            }
+        }
+    }
 }
 
 /// The name being written and the field it is written in.
@@ -333,10 +377,10 @@ pub(crate) struct Writing {
 
 impl Writing {
     fn new_in(&self, holder: &Holder) -> bool {
-        match (self.naming, holder) {
+        match (&self.naming, holder) {
             (Naming::NewFolder(None), Holder::Top) => true,
             (Naming::NewKept, Holder::Top) => true,
-            (Naming::NewFolder(Some(parent)), Holder::Folder(folder)) => parent == *folder,
+            (Naming::NewFolder(Some(parent)), Holder::Folder(folder)) => parent == folder,
             _ => false,
         }
     }
@@ -391,11 +435,12 @@ impl Fold {
     }
 }
 
-/// What the pointer holds: one of the user's rows, a resource to file in the workspace, or a
-/// workspace folder to move.
+/// What the pointer holds: one of the user's rows, a group of them by its head, a resource to file
+/// in the workspace, or a workspace folder to move.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Holding {
     Row(String),
+    Group(String),
     Resource(String),
     Folder(u64),
 }
@@ -403,7 +448,7 @@ pub(crate) enum Holding {
 impl Holding {
     fn child(&self) -> Option<Child> {
         match self {
-            Holding::Row(_) => None,
+            Holding::Row(_) | Holding::Group(_) => None,
             Holding::Resource(address) => Some(Child::Entry(address.clone())),
             Holding::Folder(folder) => Some(Child::Folder(*folder)),
         }
@@ -429,11 +474,17 @@ impl design::Carries for Sidebar {
     }
 
     fn carries(&self, row: &String) -> bool {
-        self.holding(row).is_some()
+        self.holding(row).is_some() & self.named_in_place(row).is_none()
     }
 
-    fn lands(&self, row: &String, over: &String, share_down: f32) -> Option<design::Lands> {
-        match self.holding(row)? {
+    fn lands(
+        &self,
+        row: &String,
+        over: &String,
+        share_down: f32,
+    ) -> Option<(String, design::Lands)> {
+        let lands = match self.holding(row)? {
+            Holding::Group(group) => return self.rows.group_lands(&group, over),
             Holding::Row(key) => match resources::desk_group(over) {
                 Some(_) => {
                     let lands = workspace::lands_on_a_folder(share_down);
@@ -442,7 +493,8 @@ impl design::Carries for Sidebar {
                 None => self.rows.lands(&key, over),
             },
             held => self.lands_in_the_tree(&held, over, share_down),
-        }
+        };
+        Some((over.clone(), lands?))
     }
 
     fn is_a_new_place(
@@ -466,11 +518,18 @@ impl design::Carries for Sidebar {
         let Some(held) = self.holding(&carried.row) else {
             return;
         };
-        if let Holding::Row(key) = &held {
-            let writes = match resources::desk_group(&carried.over) {
+        let on_desk = match &held {
+            Holding::Row(key) => Some(match resources::desk_group(&carried.over) {
                 Some(group) => self.rows.placed_by_the_head(key, group, carried.lands),
                 None => self.rows.placed(key, &carried.over),
-            };
+            }),
+            Holding::Group(group) => {
+                let onto = self.rows.unit_of_line(&carried.over);
+                onto.map(|onto| self.rows.group_placed(group, onto))
+            }
+            Holding::Resource(_) | Holding::Folder(_) => None,
+        };
+        if let Some(writes) = on_desk {
             self.write(writes, cx);
             return;
         }
@@ -1606,6 +1665,7 @@ impl Sidebar {
         if at.is_some() {
             window.focus(MENU);
         }
+        self.close_preview(cx);
         self.naming = None;
         self.menu = Some(Menu {
             target,
@@ -1635,16 +1695,25 @@ impl Sidebar {
 
     fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.leaving = None;
-        if self.menu.take().is_some() {
-            self.focus_list(window);
+        if let Some(menu) = self.menu.take() {
+            self.focus_list(menu.target.list(), window);
             cx.notify();
         }
     }
 
-    fn focus_list(&self, window: &mut Window) {
-        if self.draws_the_list() {
-            window.focus(LIST);
+    fn focus_list(&self, list: &'static str, window: &mut Window) {
+        let drawn = match list {
+            DESK => !self.phone.held(),
+            _ => self.draws_the_list(),
+        };
+        if drawn {
+            window.focus(list);
         }
+    }
+
+    fn group_of(&self, row: &Picked) -> Option<&str> {
+        let key = self.rows.key(&row.program, &row.item);
+        self.rows.open.get(&key)?.shown_group()
     }
 
     fn offers(&self, menu: &Menu) -> Vec<Offer> {
@@ -1660,7 +1729,22 @@ impl Sidebar {
                 }
                 return offers;
             }
-            Target::Item(item) => item,
+            Target::Item(item) | Target::Row(item) => item,
+            Target::Group(group) => {
+                let moves = ([Way::Up, Way::Down].into_iter())
+                    .filter(|way| self.rows.unit_beside(group, *way).is_some())
+                    .map(Offer::Move);
+                return (std::iter::once(Offer::Rename).chain(moves))
+                    .chain([Offer::Delete])
+                    .collect();
+            }
+            Target::Into { row, groups } => {
+                let out = self.group_of(row).is_some().then_some(Offer::Out);
+                return (std::iter::once(Offer::NewGroup))
+                    .chain((0..groups.len()).map(Offer::Into))
+                    .chain(out)
+                    .collect();
+            }
             Target::Leaving => return vec![Offer::Leave, Offer::Stay],
             Target::Tidier { .. } => {
                 return (0..self.tidy.agents.len()).map(Offer::Tidier).collect();
@@ -1669,7 +1753,10 @@ impl Sidebar {
         let held = (self.rows.open).contains_key(&self.rows.key(&item.program, &item.item));
         let desk = (!held).then_some(Offer::Desk);
         let files = self.ungrouped_here(item).then_some(Offer::File);
-        (desk.into_iter().chain(files))
+        let stands_loose = matches!(menu.target, Target::Row(_))
+            & !self.rows.is_starred(&item.program, &item.item);
+        let groups = stands_loose.then_some(Offer::Groups);
+        (desk.into_iter().chain(groups).chain(files))
             .chain([Offer::Star])
             .collect()
     }
@@ -1678,6 +1765,7 @@ impl Sidebar {
         let Some(menu) = self.menu.take() else {
             return;
         };
+        let list = menu.target.list();
         match (offer, menu.target) {
             (Offer::NewFolder, Target::Folder(parent)) => {
                 if let Some(parent) = parent {
@@ -1694,7 +1782,7 @@ impl Sidebar {
             }
             (Offer::New(at), Target::Folder(folder)) => {
                 self.create(at, folder, cx);
-                self.focus_list(window);
+                self.focus_list(list, window);
             }
             (Offer::Rename, Target::Folder(Some(folder))) => {
                 let name = self.folder_row(folder).map(|row| row.name.clone());
@@ -1709,13 +1797,46 @@ impl Sidebar {
             (Offer::Delete, Target::Folder(Some(folder))) => {
                 self.fold_held(Holder::Folder(folder), false, cx);
                 self.send_op(hierarchy_contract::Op::DeleteFolder { folder }, cx);
-                self.focus_list(window);
+                self.focus_list(list, window);
             }
-            (Offer::Desk, Target::Item(item)) => {
+            (Offer::Rename, Target::Group(group)) => {
+                self.start_naming(Naming::Group(group.clone()), group, window, cx);
+            }
+            (Offer::Move(way), Target::Group(group)) => {
+                if let Some(onto) = self.rows.unit_beside(&group, way) {
+                    self.write(self.rows.group_placed(&group, onto), cx);
+                }
+                self.focus_list(list, window);
+            }
+            (Offer::Delete, Target::Group(group)) => {
+                self.write(self.rows.regrouped(&group, None), cx);
+                self.focus_list(list, window);
+            }
+            (Offer::Groups, Target::Row(row)) => {
+                let groups = self.rows.groups();
+                self.open_menu(Target::Into { row, groups }, menu.at, window, cx);
+            }
+            (Offer::NewGroup, Target::Into { row, .. }) => {
+                let key = self.rows.key(&row.program, &row.item);
+                self.start_naming(Naming::NewGroup(key), String::new(), window, cx);
+            }
+            (Offer::Into(at), Target::Into { row, groups }) => {
+                let key = self.rows.key(&row.program, &row.item);
+                if let Some(group) = groups.get(at) {
+                    self.write(self.rows.put_in(&key, Some(group)), cx);
+                }
+                self.focus_list(list, window);
+            }
+            (Offer::Out, Target::Into { row, .. }) => {
+                let key = self.rows.key(&row.program, &row.item);
+                self.write(self.rows.put_in(&key, None), cx);
+                self.focus_list(list, window);
+            }
+            (Offer::Desk, Target::Item(item) | Target::Row(item)) => {
                 self.put_on_desk(&item, cx);
-                self.focus_list(window);
+                self.focus_list(list, window);
             }
-            (Offer::File, Target::Item(item)) => {
+            (Offer::File, Target::Item(item) | Target::Row(item)) => {
                 let filings = (workspace::address(&item.program, &item.item).into_iter())
                     .map(|address| hierarchy_contract::Filing {
                         address,
@@ -1725,25 +1846,25 @@ impl Sidebar {
                     .collect();
                 self.file(filings, cx);
                 self.show_workspace(cx);
-                self.focus_list(window);
+                self.focus_list(list, window);
             }
-            (Offer::Star, Target::Item(item)) => {
+            (Offer::Star, Target::Item(item) | Target::Row(item)) => {
                 self.star(&item.program, &item.item, &item.title, cx);
-                self.focus_list(window);
+                self.focus_list(list, window);
             }
             (Offer::Leave, Target::Leaving) => {
                 if let Some((held, landing)) = self.leaving.take() {
                     self.landed(held, landing, cx);
                 }
-                self.focus_list(window);
+                self.focus_list(list, window);
             }
             (Offer::Stay, Target::Leaving) => {
                 self.leaving = None;
-                self.focus_list(window);
+                self.focus_list(list, window);
             }
             (Offer::Tidier(at), Target::Tidier { then_tidy }) => {
                 self.tidier_picked(at, then_tidy, cx);
-                self.focus_list(window);
+                self.focus_list(list, window);
             }
             _ => {}
         }
@@ -1792,13 +1913,18 @@ impl Sidebar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        match &naming {
+            Naming::Rename(folder) | Naming::Describe(folder) => {
+                self.picked = Some(Spot::Folder(*folder));
+            }
+            Naming::Group(group) => self.picked = Some(Spot::Group(group.clone())),
+            Naming::NewFolder(_) | Naming::NewKept | Naming::NewGroup(_) => {}
+        }
         self.naming = Some(Writing {
             naming,
             field: TextField::new(text),
         });
-        if let Naming::Rename(folder) | Naming::Describe(folder) = naming {
-            self.picked = Some(Spot::Folder(folder));
-        }
+        self.settle_naming();
         window.focus(NAMING);
         cx.notify();
     }
@@ -1808,7 +1934,18 @@ impl Sidebar {
             return;
         };
         let text = writing.field.text();
+        let list = writing.naming.list();
         let op = match writing.naming {
+            Naming::Group(group) => {
+                self.name_group(&text, |rows, name| rows.regrouped(&group, Some(name)), cx);
+                self.focus_list(list, window);
+                return;
+            }
+            Naming::NewGroup(row) => {
+                self.name_group(&text, |rows, name| rows.put_in(&row, Some(name)), cx);
+                self.focus_list(list, window);
+                return;
+            }
             Naming::NewFolder(parent) => hierarchy_contract::Op::CreateFolder {
                 name: text,
                 description: String::new(),
@@ -1827,8 +1964,32 @@ impl Sidebar {
             },
         };
         self.send_op(op, cx);
-        self.focus_list(window);
+        self.focus_list(list, window);
         cx.notify();
+    }
+
+    fn name_group(
+        &mut self,
+        written: &str,
+        named: impl Fn(&Rows, &str) -> Writes,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(name) = groups::group_name(written) {
+            self.write(named(&self.rows, name), cx);
+            self.picked = Some(Spot::Group(name.to_owned()));
+        }
+        cx.notify();
+    }
+
+    fn settle_naming(&mut self) {
+        let unit = match self.naming.as_ref().map(|writing| &writing.naming) {
+            Some(Naming::Group(group)) => self.rows.unit_of_group(group),
+            Some(Naming::NewGroup(row)) => self.rows.unit_of_row(row),
+            _ => return,
+        };
+        if unit.is_none() {
+            self.naming = None;
+        }
     }
 
     fn new_place(&self, row: &str, over: &str, lands: design::Lands) -> Option<Onto> {
@@ -1843,9 +2004,11 @@ impl Sidebar {
     }
 
     fn holding(&self, id: &str) -> Option<Holding> {
-        match self.rows.open.contains_key(id) {
-            true => Some(Holding::Row(id.to_owned())),
-            false => self.held_in_the_tree(id),
+        let group = resources::desk_group(id);
+        match (self.rows.open.contains_key(id), group) {
+            (true, _) => Some(Holding::Row(id.to_owned())),
+            (false, Some(group)) => Some(Holding::Group(group.to_owned())),
+            (false, None) => self.held_in_the_tree(id),
         }
     }
 

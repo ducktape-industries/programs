@@ -1,16 +1,22 @@
 //! What the sidebar draws: Now, Desk, then the mode picker and the + button over the lines of Workspace
 //! or Resources, and the menu.
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use files_sealed::settings::Shared;
 use view::design::{self, Ladder};
 use view::prelude::*;
 use view::preview::PreviewBody;
+use view::wire::{
+    KeyClaim,
+    keyboard::{Key, Named},
+};
 use view::{
     Anchor, AnchoredPositionMode, AnyElement, Div, Edges, FontWeight, Rems, ResizeHandle, Stateful,
     relative,
 };
 
+use crate::groups::Way;
 use crate::model::{DeskLine, OpenItem};
 use crate::resources::{self, Line, Raise, Raised, Wears};
 use crate::tidy::End;
@@ -246,20 +252,22 @@ impl Sidebar {
         let mut lines = self.rows.lines(&kept);
         let more = lines.len() > shows;
         lines.truncate(shows);
-        let drawn: Vec<&String> = lines.iter().filter_map(DeskLine::row_key).collect();
-        let known = (drawn.iter().copied())
-            .chain(kept.iter().map(|(key, _)| *key))
-            .cloned();
-        let came = self.on_desk.turns_of_first(drawn.len(), known, cx);
+        let came = self.came_on_desk(&lines, &kept, cx);
         let front = self.rows.front(&self.windows);
         let (spots, gaps) = (desk_spots(&lines), desk_gaps(&lines));
         let at = self.picked_at(&spots);
         let ids: Rc<[String]> = lines.iter().map(DeskLine::id).collect();
-        let menus: Menus = spots.iter().map(|_| None).collect();
-        let raise = raise_on_desk(&spots, cx);
+        let menus = desk_menus(&lines);
+        let raise = raise_on_desk(&spots, &menus, cx);
         let (list, items) = self.list(DESK, "Desk", spots, menus, at, cx);
         let mut drawn = design::CarriedRows::new(self, ids.clone(), theme.sidebar, theme);
         for (index, line) in lines.iter().enumerate() {
+            if let Some(writing) = self.named_by(line) {
+                drawn.child(self.naming_row(writing, 0, index > 0, ladder, theme, cx));
+                if matches!(line, DeskLine::Head(_)) {
+                    continue;
+                }
+            }
             let active = Some(index) == at;
             drawn.row(&ids[index], cx, |cx| match line {
                 DeskLine::Head(head) => resources::line(
@@ -306,6 +314,17 @@ impl Sidebar {
             desk.into_any_element(),
             self.desk_edge(theme, cx).into_any_element(),
         ]
+    }
+
+    pub(crate) fn came_on_desk(
+        &self,
+        lines: &[DeskLine],
+        kept: &[(&String, &OpenItem)],
+        cx: &App,
+    ) -> HashMap<String, usize> {
+        let drawn: Vec<&String> = lines.iter().filter_map(DeskLine::row_key).collect();
+        let known = (drawn.iter().copied()).chain(kept.iter().map(|(key, _)| *key));
+        (self.on_desk).turns_of_first(drawn.len(), known.cloned(), cx)
     }
 
     fn started_again(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
@@ -512,7 +531,21 @@ impl Sidebar {
         Some(line)
     }
 
-    fn naming_row(
+    pub(crate) fn named_by(&self, line: &DeskLine) -> Option<&Writing> {
+        match line {
+            DeskLine::Head(_) => self.named_in_place(&line.id()),
+            DeskLine::Row { key, .. } => self
+                .naming
+                .as_ref()
+                .filter(|writing| writing.naming == Naming::NewGroup((*key).clone())),
+        }
+    }
+
+    pub(crate) fn named_in_place(&self, line: &str) -> Option<&Writing> {
+        (self.naming.as_ref()).filter(|writing| writing.naming.line().as_deref() == Some(line))
+    }
+
+    pub(crate) fn naming_row(
         &self,
         writing: &Writing,
         depth: usize,
@@ -522,13 +555,29 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let named = cx.listener(|view, _: &(), window, cx| view.named(window, cx));
+        let list = writing.naming.list();
+        let dropped = cx.listener(move |view, event: &KeyDownEvent, window, cx| {
+            if event.keystroke.key == "escape" {
+                view.naming = None;
+                view.focus_list(list, window);
+                cx.notify();
+            }
+        });
         let label = match writing.naming {
             Naming::NewFolder(_) | Naming::Rename(_) => "Folder name",
             Naming::NewKept => "Personal Workspace name",
             Naming::Describe(_) => "What goes in this folder",
+            Naming::Group(_) | Naming::NewGroup(_) => "Group name",
+        };
+        let escape = KeyClaim {
+            key: Key::Named(Named::Escape),
+            modifiers: Default::default(),
+            command: false,
         };
         let field = view::Input::new(NAMING, &writing.field, label)
             .on_submit(named)
+            .claims([escape])
+            .on_key(dropped)
             .flex_1();
         let row = design::sidebar_folder("folder-naming-row", true, depth, ladder, theme);
         let row = design::sidebar_gap(row, gap)
@@ -564,10 +613,15 @@ impl Sidebar {
                 view.pick(Spot::Row(hovered.clone()), cx);
             }
         });
+        let target = Target::Row(item.picked());
+        let menu = cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+            view.open_menu(target.clone(), Some(event.position), window, cx)
+        });
         let row_id = SharedString::from(format!("row-{key}"));
         let row = resources::item_row(row_id, wears, active, depth, ladder, &theme)
             .aria_selected(wears.front)
-            .on_hover(hover);
+            .on_hover(hover)
+            .on_mouse_down(MouseButton::Right, menu);
         let opens = div()
             .id(SharedString::from(format!("open-{key}")))
             .flex_1()
@@ -588,26 +642,20 @@ impl Sidebar {
             ladder,
             &theme,
         );
-        let stars = div()
-            .id(SharedString::from(format!("star-{key}")))
-            .cursor_pointer()
-            .child(design::struck_icon("star", item.favourite, ladder.icon_row))
-            .consumes_click()
-            .on_click(cx.listener(move |view, _, _, cx| {
+        let star = design::struck_icon("star", item.favourite, ladder.icon_row);
+        let stars = resources::end_mark(format!("star-{key}"), star, star_name, ladder).on_click(
+            cx.listener(move |view, _, _, cx| {
                 let (program, item, title) = &starred;
                 view.star(program, item, title, cx);
-            }));
-        let removes = div()
-            .id(SharedString::from(format!("remove-{key}")))
-            .cursor_pointer()
-            .child(design::icon("x", ladder.icon_row))
-            .consumes_click()
+            }),
+        );
+        let cross = design::icon("x", ladder.icon_row);
+        let removes = resources::end_mark(format!("remove-{key}"), cross, "Remove", ladder)
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.remove(&remove_key, cx);
             }));
         row.child(opens)
-            .child(pressable(stars, star_name))
-            .child(pressable(removes, "Remove"))
+            .child(resources::ends().child(stars).child(removes))
     }
 
     fn wears(&self, front: Option<&str>, program: &str, item: &str) -> Wears {
@@ -674,15 +722,9 @@ impl Sidebar {
         for (index, (depth, line)) in lines.iter().enumerate() {
             let spot = line_spots[index].as_ref().map(|_| spots_before);
             spots_before += usize::from(spot.is_some());
-            let renamed = match (line, self.naming.as_ref()) {
-                (Line::Naming, Some(writing)) => Some(writing),
-                (Line::Folder { folder, .. }, Some(writing)) => match writing.naming {
-                    Naming::Rename(named) | Naming::Describe(named) if named == *folder => {
-                        Some(writing)
-                    }
-                    _ => None,
-                },
-                _ => None,
+            let renamed = match line {
+                Line::Naming => self.naming.as_ref(),
+                _ => self.named_in_place(&ids[index]),
             };
             if let Some(writing) = renamed {
                 drawn.child(self.naming_row(writing, *depth, gaps[index], ladder, theme, cx));
@@ -847,7 +889,47 @@ impl Sidebar {
             }
             Offer::Rename => ("rename".to_owned(), "Rename".to_owned(), "pencil"),
             Offer::Describe => ("describe".to_owned(), "Describe".to_owned(), "info"),
-            Offer::Delete => ("delete".to_owned(), "Delete".to_owned(), "trash-2"),
+            Offer::Delete => {
+                let label = match menu.target {
+                    Target::Group(_) => "Delete, keep its rows",
+                    _ => "Delete",
+                };
+                ("delete".to_owned(), label.to_owned(), "trash-2")
+            }
+            Offer::Move(Way::Up) => ("up".to_owned(), "Move up".to_owned(), "arrow-up"),
+            Offer::Move(Way::Down) => ("down".to_owned(), "Move down".to_owned(), "arrow-down"),
+            Offer::Groups => {
+                let grouped = match &menu.target {
+                    Target::Row(item) => self.group_of(item).is_some(),
+                    _ => false,
+                };
+                let label = match grouped {
+                    true => "Change its group",
+                    false => "Put in a group",
+                };
+                ("groups".to_owned(), label.to_owned(), "folder-input")
+            }
+            Offer::NewGroup => ("new-group".to_owned(), "New group".to_owned(), "plus"),
+            Offer::Into(at) => {
+                let (name, inside) = match &menu.target {
+                    Target::Into { row, groups } => {
+                        let name = groups.get(at).cloned().unwrap_or_default();
+                        let inside = self.group_of(row) == Some(name.as_str());
+                        (name, inside)
+                    }
+                    _ => (String::new(), false),
+                };
+                let glyph = match inside {
+                    true => "check",
+                    false => "folder",
+                };
+                (format!("group-{at}"), name, glyph)
+            }
+            Offer::Out => (
+                "out".to_owned(),
+                "Take out of its group".to_owned(),
+                "folder-output",
+            ),
             Offer::Desk => ("desk".to_owned(), "Put on Desk".to_owned(), "plus"),
             Offer::File => (
                 "file".to_owned(),
@@ -855,7 +937,9 @@ impl Sidebar {
                 "folder-plus",
             ),
             Offer::Star => match &menu.target {
-                Target::Item(item) if self.rows.is_starred(&item.program, &item.item) => {
+                Target::Item(item) | Target::Row(item)
+                    if self.rows.is_starred(&item.program, &item.item) =>
+                {
                     ("star".to_owned(), "Unstar".to_owned(), "star-off")
                 }
                 _ => ("star".to_owned(), "Star".to_owned(), "star"),
@@ -908,13 +992,33 @@ pub(crate) fn desk_gaps(lines: &[DeskLine]) -> Vec<bool> {
     )
 }
 
-pub(crate) fn raise_on_desk(spots: &[Spot], cx: &mut Context<Sidebar>) -> Raise {
-    let spots: Rc<[Spot]> = spots.into();
-    Rc::new(cx.listener(move |view, raised: &Raised, _, cx| {
-        if let Raised::Hovered(at) = raised {
-            view.pick(spots[*at].clone(), cx);
-        }
-    }))
+pub(crate) fn desk_menus(lines: &[DeskLine]) -> Menus {
+    (lines.iter())
+        .map(|line| {
+            let target = match line {
+                DeskLine::Head(Line::Group { name, .. }) => Target::Group(name.clone()),
+                DeskLine::Head(_) => return None,
+                DeskLine::Row { row, .. } => Target::Row(row.picked()),
+            };
+            Some((line.id(), target))
+        })
+        .collect()
+}
+
+pub(crate) fn raise_on_desk(spots: &[Spot], menus: &Menus, cx: &mut Context<Sidebar>) -> Raise {
+    let (spots, menus): (Rc<[Spot]>, Menus) = (spots.into(), menus.clone());
+    Rc::new(
+        cx.listener(move |view, raised: &Raised, window, cx| match raised {
+            Raised::Hovered(at) => view.pick(spots[*at].clone(), cx),
+            Raised::Menu(at, point) => {
+                if let Some((_, target)) = &menus[*at] {
+                    let at = (!view.phone.held()).then_some(*point);
+                    view.open_menu(target.clone(), at, window, cx);
+                }
+            }
+            Raised::Folded(_) => {}
+        }),
+    )
 }
 
 pub(crate) fn pressable(press: Stateful<Div>, name: impl Into<SharedString>) -> Stateful<Div> {

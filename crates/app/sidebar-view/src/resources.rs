@@ -77,7 +77,7 @@ pub(crate) enum Line {
 impl Line {
     pub(crate) fn id(&self) -> String {
         match self {
-            Line::Group { name, .. } => format!("{DESK_GROUP}{name}"),
+            Line::Group { name, .. } => desk_group_id(name),
             Line::Shelf { name, .. } => format!("shelf-{name}"),
             Line::Program { program, .. } => format!("program-{program}"),
             Line::Folder { folder, .. } => folder_id(*folder),
@@ -104,6 +104,10 @@ impl Line {
                 | Line::Naming
         )
     }
+}
+
+pub(crate) fn desk_group_id(name: &str) -> String {
+    format!("{DESK_GROUP}{name}")
 }
 
 pub(crate) fn desk_group(id: &str) -> Option<&str> {
@@ -198,6 +202,7 @@ pub(crate) fn line(
                 name,
                 *unfolded,
                 mark,
+                Some(gear(&id, name, at, ladder, theme, raise)),
                 depth,
                 active,
                 ladder,
@@ -208,6 +213,7 @@ pub(crate) fn line(
             id.clone(),
             name,
             *unfolded,
+            None,
             None,
             depth,
             active,
@@ -226,6 +232,7 @@ pub(crate) fn line(
                 name,
                 *unfolded,
                 mark,
+                None,
                 depth,
                 active,
                 ladder,
@@ -240,6 +247,7 @@ pub(crate) fn line(
             id.clone(),
             UNGROUPED,
             *unfolded,
+            None,
             None,
             depth,
             active,
@@ -422,6 +430,7 @@ fn folder(
     name: &str,
     unfolded: bool,
     mark: Option<Stateful<Div>>,
+    gear: Option<Stateful<Div>>,
     depth: usize,
     active: bool,
     ladder: &Ladder,
@@ -437,14 +446,63 @@ fn folder(
         }
         false => row.child(named),
     };
+    let fold = design::sidebar_fold(format!("{id}-fold"), unfolded, ladder, theme);
     row.aria_expanded(unfolded)
         .children(mark)
-        .child(design::sidebar_fold(
-            format!("{id}-fold"),
-            unfolded,
-            ladder,
-            theme,
-        ))
+        .child(ends().children(gear).child(fold))
+}
+
+fn gear(
+    id: &str,
+    name: &str,
+    at: usize,
+    ladder: &Ladder,
+    theme: &Theme,
+    raise: &Raise,
+) -> Stateful<Div> {
+    let ink = match ladder.touch {
+        true => theme.muted,
+        false => theme.faint,
+    };
+    let glyph = design::icon("settings", ladder.icon_row).text_color(ink);
+    let opens = raise.clone();
+    end_mark(
+        format!("{id}-gear"),
+        glyph,
+        format!("{name} options"),
+        ladder,
+    )
+    .on_click(
+        move |press: &ClickEvent, window: &mut Window, app: &mut App| {
+            opens(&Raised::Menu(at, press.position()), window, app)
+        },
+    )
+}
+
+pub(crate) fn ends() -> Div {
+    div().flex().flex_none().items_center()
+}
+
+pub(crate) fn end_mark(
+    id: String,
+    glyph: impl IntoElement,
+    name: impl Into<SharedString>,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let mark = div()
+        .id(SharedString::from(id))
+        .size(ladder.hit)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .role(view::Role::Button)
+        .aria_label(name)
+        .focusable()
+        .cursor_pointer()
+        .consumes_click()
+        .child(glyph);
+    design::pressed(mark, ladder)
 }
 
 #[allow(clippy::too_many_arguments)]

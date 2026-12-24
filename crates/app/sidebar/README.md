@@ -254,8 +254,9 @@ way together, with the folds and with what Tidy keeps of those rows (`Field::joi
 star, group or fold stays without its row. A write carries only the fields that moved. A row is in a
 group only where a tidy or the person's own hand put it: nothing opened or raised joins one. While a
 group is folded, `desk/folded/<hex group>` holds its name, so it is folded on every device; the write
-that takes the group's last row takes its fold too, and a group made later under that name starts
-unfolded. A row new to this device is given its place as an added value (`Write::Add`), so a row
+that leaves the group no row outside the stars takes its fold too, so a group that comes back under
+that name, made or by unstarring a row, starts unfolded. A row new to this device is given its place as
+an added value (`Write::Add`), so a row
 another device placed, grouped or starred meanwhile keeps that. The rows this device kept under
 `open/<hex program>.<hex item>` before are offered at each opening (`Write::Offer`): the account's
 first device shares them, and a device that joins later shows the account's Desk as it stands,
@@ -340,7 +341,23 @@ unstarred, that row's group (none when that row has none). Over a group's head a
 lands as a line does over a folder's: on its top quarter above the group and in none, on its middle
 last in the group, and on its bottom quarter first in it or, while it is folded, below it and in
 none. A starred row draws outside its group
-and goes back into it when unstarred. Every row a pointer can carry, here and in Workspace, is
+and goes back into it when unstarred.
+
+A group's head has a gear, always in sight, between its unread dot and its fold; a press on it, a right
+press on the head or the Menu key opens the group's menu. Rename writes the name in place: one line,
+trimmed; an empty one changes nothing and Escape leaves it as it was. The rows then name the new group,
+the starred ones too, and its fold goes with it; given the name of another group the two become one,
+where the first of them stands and folded as the other was. Move up and Move down take the group past what stands next to
+it, a group or a row in none, and are offered where there is somewhere to go. Delete, keep its rows
+takes only the group away: its rows stay where they were shown, in none. The head is carried too, save while its name is being
+written, and takes the group whole: it lands above or below the group or the row in none it is let go over, and
+nowhere among the starred. A Desk row's menu opens the same ways as an item line's (below) and offers, while the
+row is not starred, Put in a group (Change its group when it is in one): a second menu with New
+group, named in place over the row (the name of a group there is puts the row in that one), each group
+there is, which takes the row last, and Take out of its group, which leaves the row right after it. All of this only rewrites the rows' groups and places
+(`crates/app/sidebar-view/src/groups.rs`), so it follows the account, and it ends a tidy's Undo as any move does.
+
+Every row a pointer can carry, here and in Workspace, is
 carried by the view SDK's `design::CarriedRows`, which draws it and clicks under the hand
 (`Haptic::Tick`) at each new place it would land. Desk's head folds it (kept in the store) and, while an
 unstarred row is there, offers Clear and, while quickchat runs, Tidy. Until its height is set it takes at most half the column's
@@ -354,7 +371,8 @@ Desk draws as many lines, heads and rows, as the column fits, and that many more
 they end (Scrolling on, below). A row raised to Desk while it is on screen comes in, and a row that
 moves or closes a gap slides to its new place, with the heads of the groups; rows scrolled to stand still.
 The sensor that tells a row's place stands around the row, so a drag lands by where the rows come to
-rest and a slide tells the view nothing. With no rows it is not drawn. Each row has a star and a ×. Below the
+rest and a slide tells the view nothing. With no rows it is not drawn. Each row has a star and a ×, in
+the columns a group's gear and fold stand in. Below the
 picker the view shows one of two ways, picked there and kept in the store (a view state saved with
 the Linear way this view once had reads as Workspace). An item line of either opens its menu by a right press or the
 Menu key: Put on Desk while Desk holds no row of it, Add to Workspace while the hierarchy holds it
@@ -392,7 +410,7 @@ refuses shows as one line at the top until it is pressed:
   after a folder's lines, and nothing nested gets one (the view SDK's `design::sidebar_gaps`, which
   chat's room list draws by too). The + offers New folder, made last at the top; a folder's head, by a right press or the Menu key, offers New folder inside it and a
   New for each creatable, made and filed there, then Rename, Describe and Delete; a new or renamed
-  folder is named in place. Any account of this network writes the Workspace; an account of a
+  folder is named in place, and Escape there drops the name. Any account of this network writes the Workspace; an account of a
   linked network is refused by the hierarchy. What the hierarchy refuses (a filing, a move, a
   folder op) shows as one line at the Workspace's top until it is pressed or the next op is sent.
 - Resources: every program `slot.rail` names in its order (the programs of one group, their view's
@@ -458,7 +476,7 @@ app's dock.
   lights the cell of what is on screen, also when the view turned by itself: a new folder asked for
   on Desk is named in Workspace.
 - Desk is the same rows and groups as on a computer, All or only the unread. A tap on a group's head
-  folds or unfolds it, a tap opens a row, its cross
+  folds or unfolds it and one on its gear opens the group's menu on a sheet, a tap opens a row, its cross
   takes it off and closes it, and a starred row's star unstars it. Its rows come in and slide as a
   computer's do, and it says so when Desk started again, until the note is put away.
   Now stands above them, one row until it is pressed, then three, each as tall as a finger, under a head
@@ -472,7 +490,8 @@ app's dock.
   program with no list opens. The programs unfolded on a computer stay as they are.
 - An op the network refused is said on every place, and a tap takes it away.
 - A long press on a row or a line opens on a sheet what a right click opens in a menu.
-- Clear, Tidy, dragging, the preview and Desk's height stay on a computer.
+- Clear, Tidy, dragging, the preview and Desk's height stay on a computer; a group is moved from its
+  menu.
 
 A network that seats no such view, or whose view names no places, keeps the app's own list of
 programs on the phone.

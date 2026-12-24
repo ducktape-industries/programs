@@ -15,6 +15,7 @@ use view::prelude::*;
 use view::{Running, Task};
 
 use crate::desk::ROW;
+use crate::groups::group_name;
 use crate::model::{self, OPEN, OpenItem, Rows, Writes};
 use crate::{Sidebar, Target};
 use notifications_contract::Filed;
@@ -114,9 +115,7 @@ pub(crate) struct Group {
 
 impl Group {
     fn name(&self) -> Option<&str> {
-        let name = self.name.trim();
-        let one_line = !name.is_empty() & !name.contains(['\n', '\r']);
-        one_line.then_some(name)
+        group_name(&self.name)
     }
 }
 

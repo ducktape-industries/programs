@@ -9,9 +9,10 @@ use view::{Div, FontWeight, Rems, Stateful, relative};
 
 use crate::model::{DeskLine, OpenItem};
 use crate::render::{
-    DESK_STARTED_AGAIN, DESK_STARTED_AGAIN_WHY, Drawn, desk_gaps, desk_spots, raise_on_desk,
+    DESK_STARTED_AGAIN, DESK_STARTED_AGAIN_WHY, Drawn, desk_gaps, desk_menus, desk_spots,
+    raise_on_desk,
 };
-use crate::resources::{self, Line, Picked, Wears};
+use crate::resources::{self, Line, Wears, end_mark};
 use crate::{DESK, Longer, MENU, Mode, Sidebar, Target};
 
 const TILE: Rems = design::rem(44.);
@@ -230,7 +231,8 @@ impl Sidebar {
     ) -> Option<AnyElement> {
         let menu = self.menu.as_ref()?;
         let title = match &menu.target {
-            Target::Item(item) => item.title.clone(),
+            Target::Item(item) | Target::Row(item) => item.title.clone(),
+            Target::Group(group) => group.clone(),
             Target::Folder(Some(folder)) => (self.folder_row(*folder))
                 .map_or_else(|| menu.target.label().to_owned(), |row| row.name.clone()),
             target => target.label().to_owned(),
@@ -259,15 +261,16 @@ impl Sidebar {
 
     fn phone_desk(&self, theme: &Theme, ladder: &Ladder, cx: &mut Context<Self>) -> AnyElement {
         let kept = self.rows.shown();
-        let none_kept = kept.is_empty();
-        let came = self
-            .on_desk
-            .turns(kept.iter().map(|(key, _)| (*key).clone()), cx);
-        let rows: Vec<(&String, &OpenItem)> = (kept.into_iter())
+        let rows: Vec<(&String, &OpenItem)> = (kept.iter().copied())
             .filter(|(_, item)| {
                 !self.phone.unread_alone | self.rows.is_unread(&item.program, &item.item)
             })
             .collect();
+        let shows = self.desk_shows();
+        let mut lines = self.rows.lines(&rows);
+        let more = lines.len() > shows as usize;
+        lines.truncate(shows as usize);
+        let came = self.came_on_desk(&lines, &kept, cx);
         let tabs = Tabs {
             id: "desk-tabs",
             label: "Desk",
@@ -288,7 +291,7 @@ impl Sidebar {
             .children(now.map(|now| now.px(space::SM)))
             .child(self.phone_tabs(tabs, theme, ladder, cx));
         if rows.is_empty() {
-            let says = match (self.loaded, none_kept) {
+            let says = match (self.loaded, kept.is_empty()) {
                 (false, _) => return page.into_any_element(),
                 (true, true) => design::empty_state(
                     "desk-empty",
@@ -309,19 +312,10 @@ impl Sidebar {
             };
             return page.child(says).into_any_element();
         }
-        let shows = self.desk_shows();
-        let mut lines = self.rows.lines(&rows);
-        let more = lines.len() > shows as usize;
-        lines.truncate(shows as usize);
         let (spots, gaps) = (desk_spots(&lines), desk_gaps(&lines));
-        let menus = (lines.iter())
-            .map(|line| match line {
-                DeskLine::Head(_) => None,
-                DeskLine::Row { key, row, .. } => Some(((*key).clone(), Target::Item(picked(row)))),
-            })
-            .collect();
+        let menus = desk_menus(&lines);
         let at = self.picked_at(&spots);
-        let raise = raise_on_desk(&spots, cx);
+        let raise = raise_on_desk(&spots, &menus, cx);
         let (list, items) = self.list(DESK, "Desk", spots, menus, at, cx);
         let mut children: Vec<AnyElement> = Vec::new();
         let mut follows_a_star = false;
@@ -332,6 +326,13 @@ impl Sidebar {
                 children.push(line.into_any_element());
             }
             follows_a_star = starred;
+            if let Some(writing) = self.named_by(line) {
+                let field = self.naming_row(writing, 0, index > 0, ladder, theme, cx);
+                children.push(div().px(space::SM).child(field).into_any_element());
+                if matches!(line, DeskLine::Head(_)) {
+                    continue;
+                }
+            }
             let drawn = match line {
                 DeskLine::Head(head) => resources::line(
                     index,
@@ -393,24 +394,21 @@ impl Sidebar {
             true => {
                 let (program, id, name) =
                     (item.program.clone(), item.item.clone(), item.title.clone());
-                end_mark(
-                    format!("star-{key}"),
-                    "star-fill",
-                    "Unstar",
-                    theme.accent,
-                    ladder,
-                )
-                .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
-                    view.star(&program, &id, &name, cx);
-                }))
+                let star = design::icon("star-fill", ladder.icon_row).text_color(theme.accent);
+                end_mark(format!("star-{key}"), star, "Unstar", ladder).on_click(cx.listener(
+                    move |view, _: &ClickEvent, _, cx| {
+                        view.star(&program, &id, &name, cx);
+                    },
+                ))
             }
             false => {
                 let key = key.to_owned();
-                end_mark(format!("remove-{key}"), "x", "Remove", theme.muted, ladder).on_click(
-                    cx.listener(move |view, _: &ClickEvent, _, cx| {
+                let cross = design::icon("x", ladder.icon_row).text_color(theme.muted);
+                end_mark(format!("remove-{key}"), cross, "Remove", ladder).on_click(cx.listener(
+                    move |view, _: &ClickEvent, _, cx| {
                         view.remove(&key, cx);
-                    }),
-                )
+                    },
+                ))
             }
         };
         let dot = unread.then(|| {
@@ -764,14 +762,6 @@ impl Sidebar {
     }
 }
 
-fn picked(item: &OpenItem) -> Picked {
-    Picked {
-        program: item.program.clone(),
-        item: item.item.clone(),
-        title: item.shown_title(),
-    }
-}
-
 fn on_the_window(mut theme: Theme) -> Theme {
     theme.sidebar = theme.background;
     theme.sidebar_foreground = theme.foreground;
@@ -829,26 +819,4 @@ fn rule(theme: &Theme) -> Div {
         .mx(space::BLOCK)
         .my(space::XS)
         .bg(theme.border)
-}
-
-fn end_mark(
-    id: String,
-    glyph: &'static str,
-    name: &'static str,
-    ink: Hsla,
-    ladder: &Ladder,
-) -> Stateful<Div> {
-    let mark = div()
-        .id(SharedString::from(id))
-        .size(ladder.hit)
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .role(Role::Button)
-        .aria_label(name)
-        .focusable()
-        .consumes_click()
-        .child(design::icon(glyph, ladder.icon_row).text_color(ink));
-    design::pressed(mark, ladder)
 }

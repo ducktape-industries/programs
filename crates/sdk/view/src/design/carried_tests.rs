@@ -52,11 +52,12 @@ impl Carries for Shelf {
         self.fixed != Some(*row)
     }
 
-    fn lands(&self, _: &u64, _: &u64, share_down: f32) -> Option<Lands> {
-        Some(match share_down < 0.5 {
+    fn lands(&self, _: &u64, over: &u64, share_down: f32) -> Option<(u64, Lands)> {
+        let lands = match share_down < 0.5 {
             true => Lands::Above,
             false => Lands::Below,
-        })
+        };
+        Some((*over, lands))
     }
 
     fn is_a_new_place(&self, row: &u64, was: Option<&(u64, Lands)>, to: &(u64, Lands)) -> bool {

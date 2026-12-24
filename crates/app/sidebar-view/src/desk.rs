@@ -145,6 +145,7 @@ impl Sharing for crate::Sidebar {
         self.offer(cx);
         self.settle(cx);
         self.settle_undo();
+        self.settle_naming();
         let tidy_keys = [tidy::TIDIER, tidy::TIDYING, tidy::TIDIED];
         let tidy_moved = (keys.iter()).any(|key| tidy_keys.contains(&key.as_str()));
         if tidy_moved {

@@ -323,3 +323,47 @@ fn a_desk_that_started_again_says_so_on_a_phone_until_it_is_put_away() {
     assert!(cx.find("desk-started-again").is_none());
     assert_eq!(cx.host().kept::<bool>(NOTE), None);
 }
+
+#[test]
+fn a_group_is_handled_from_the_gear_on_its_head_and_from_a_long_press() {
+    const HEAD: &str = "desk-group-Release";
+    const GEAR: &str = "desk-group-Release-gear";
+    let mut phone = phone();
+    on_desk(&mut phone, &["notes", "general"]);
+    groups::tidied_into(&mut phone.cx, &phone.view, "Release", &["notes", "general"]);
+    on_desk(&mut phone, &["later"]);
+    let Workspace { mut cx, view, .. } = phone;
+
+    finger(&mut cx, HEAD, true);
+    assert!(cx.find("sidebar-menu/rename").is_some(), "{:?}", cx.texts());
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("sidebar-menu/rename").is_none(), "Back closes it");
+
+    tap(&mut cx, GEAR);
+    assert!(cx.find(&row("notes")).is_some(), "the gear folds nothing");
+    tap(&mut cx, "sidebar-menu/down");
+    assert_eq!(
+        by_hand::desk_reads(&view),
+        ["later", "Release: notes", "Release: general"]
+    );
+
+    tap(&mut cx, GEAR);
+    tap(&mut cx, "sidebar-menu/rename");
+    cx.simulate_input(crate::NAMING, "Launch");
+    cx.simulate_submit(crate::NAMING);
+    cx.run_until_parked();
+    assert!(cx.find("desk-group-Launch").is_some(), "{:?}", cx.texts());
+
+    finger(&mut cx, &row("later"), true);
+    tap(&mut cx, "sidebar-menu/groups");
+    tap(&mut cx, "sidebar-menu/group-0");
+    assert_eq!(
+        by_hand::desk_reads(&view),
+        ["Launch: notes", "Launch: general", "Launch: later"]
+    );
+
+    tap(&mut cx, "desk-group-Launch-gear");
+    tap(&mut cx, "sidebar-menu/delete");
+    assert_eq!(by_hand::desk_reads(&view), ["notes", "general", "later"]);
+}

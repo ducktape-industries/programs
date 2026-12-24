@@ -165,10 +165,10 @@ impl Carries for Pages {
         self.place_of(*page).is_some()
     }
 
-    fn lands(&self, page: &PageId, over: &PageId, share_down: f32) -> Option<Lands> {
+    fn lands(&self, page: &PageId, over: &PageId, share_down: f32) -> Option<(PageId, Lands)> {
         let lands = lands_at(share_down);
         let found = self.place_of(*page)?;
-        destination(found, *page, *over, lands).map(|_| lands)
+        destination(found, *page, *over, lands).map(|_| (*over, lands))
     }
 
     fn is_a_new_place(

@@ -4,10 +4,10 @@ use super::*;
 use crate::{DESK, Spot};
 use view::design::Lands;
 
-const LINKED: &str = "Linked networks";
-const HEAD: &str = "desk-group-Linked networks";
-const PUT_THERE: [&str; 3] = ["crosspond", "traits", "sealpond"];
-const OPENED_AFTER: [&str; 2] = ["decisions", "notes"];
+pub(super) const LINKED: &str = "Linked networks";
+pub(super) const HEAD: &str = "desk-group-Linked networks";
+pub(super) const PUT_THERE: [&str; 3] = ["crosspond", "traits", "sealpond"];
+pub(super) const OPENED_AFTER: [&str; 2] = ["decisions", "notes"];
 
 pub(super) fn tidied_into(
     cx: &mut TestAppContext,
@@ -30,15 +30,15 @@ pub(super) fn inset(cx: &TestAppContext, id: &str) -> String {
     format!("{:?}", cx.style(id).padding.left)
 }
 
-fn row(item: &str) -> String {
+pub(super) fn row(item: &str) -> String {
     format!("row-{}", open_key("chat", item))
 }
 
-fn is_drawn(cx: &TestAppContext, item: &str) -> bool {
+pub(super) fn is_drawn(cx: &TestAppContext, item: &str) -> bool {
     cx.find(&row(item)).is_some()
 }
 
-fn three_put_together_and_two_opened_after() -> Workspace {
+pub(super) fn three_put_together_and_two_opened_after() -> Workspace {
     let tree = Tree::default();
     tree.put(Parent::Top, folder(1, "feat"));
     tree.put(Parent::Folder(1), filed("chat/infra", Parent::Folder(1)));
@@ -56,7 +56,7 @@ fn three_put_together_and_two_opened_after() -> Workspace {
     held
 }
 
-fn folds_shared(cx: &TestAppContext) -> Vec<String> {
+pub(super) fn folds_shared(cx: &TestAppContext) -> Vec<String> {
     use files_sealed::settings::{Declared, Values};
     let declared = Declared::new(crate::desk::fields()).unwrap();
     let values = (cx.host().kept::<Values>("files-settings/values")).unwrap();

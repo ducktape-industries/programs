@@ -22,6 +22,7 @@ use attribution::Filed;
 use hierarchy::{Hierarchy, Parent, Placed};
 use std::rc::Rc;
 
+mod by_hand;
 mod devices;
 mod groups;
 mod phone;
@@ -3165,6 +3166,32 @@ fn a_held_line_or_folder_lands_before_after_or_inside_where_it_is_let_go() {
 }
 
 #[test]
+fn a_drag_across_a_folders_name_or_description_being_written_moves_no_folder() {
+    use view::methods::Submit;
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Top, folder(2, "ops"));
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Submit<Hierarchy>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
+    cx.simulate_bounds("bounds-folder-2", (0., 80.), (200., 40.));
+    for offer in ["rename", "describe"] {
+        right_press(&mut cx, "folder-1");
+        cx.run_until_parked();
+        cx.simulate_click(&format!("sidebar-menu/{offer}"));
+        cx.run_until_parked();
+        let_go(&mut cx, (crate::NAMING, 60.), ("folder-2", 110.));
+        assert!(cx.host().requests::<Submit<Hierarchy>>().is_empty());
+        cx.simulate_field_key(crate::NAMING, "escape");
+        cx.run_until_parked();
+    }
+}
+
+#[test]
 fn a_line_let_go_off_the_list_moves_nothing_and_is_back_where_it_was() {
     use view::methods::Submit;
     let mut cx = TestAppContext::new();
@@ -4451,7 +4478,10 @@ fn the_plus_menu_names_a_new_personal_workspace_at_the_top() {
     cx.simulate_click("sidebar-menu/personal");
     cx.run_until_parked();
     assert_eq!(
-        view.read(|sidebar| sidebar.naming.as_ref().map(|writing| writing.naming)),
+        view.read(|sidebar| sidebar
+            .naming
+            .as_ref()
+            .map(|writing| writing.naming.clone())),
         Some(crate::Naming::NewKept),
         "a Personal Workspace is named at once, at the top"
     );

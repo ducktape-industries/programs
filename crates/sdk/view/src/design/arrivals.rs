@@ -50,14 +50,15 @@ impl<Id: Clone + Eq + Hash> Arrivals<Id> {
         if !drawn.stood.through(render) {
             drawn.rows.clear();
         }
-        let new = rows
-            .iter()
-            .take(first)
-            .filter(|row| !drawn.rows.contains(*row));
+        let shown = &rows[..rows.len().min(first)];
+        let new = shown.iter().filter(|row| !drawn.rows.contains(*row));
         let came: HashMap<Id, usize> = new.cloned().zip(0..).collect();
         match (drawn.rows.is_empty(), came.is_empty()) {
             (true, _) => drawn.turns.clear(),
-            (false, true) => {}
+            (false, true) => {
+                let shown: HashSet<&Id> = shown.iter().collect();
+                drawn.turns.retain(|row, _| shown.contains(row));
+            }
             (false, false) => drawn.turns = came,
         }
         drawn.rows = rows.into_iter().collect();
@@ -124,6 +125,15 @@ mod tests {
         turns_of_first(&arrivals, 2, 1, &[1]);
         assert_eq!(turns_of_first(&arrivals, 2, 2, &[1, 2, 3]), [(2, 0)]);
         assert_eq!(turns_of_first(&arrivals, 3, 3, &[1, 2, 3]), [(2, 0)]);
+    }
+
+    #[test]
+    fn a_row_put_out_of_sight_and_drawn_again_stands_still() {
+        let arrivals = Arrivals::default();
+        turns_of_first(&arrivals, 2, 1, &[1]);
+        assert_eq!(turns_of_first(&arrivals, 2, 2, &[1, 2]), [(2, 0)]);
+        assert_eq!(turns_of_first(&arrivals, 1, 3, &[1, 2]), []);
+        assert_eq!(turns_of_first(&arrivals, 2, 4, &[1, 2]), []);
     }
 
     #[test]

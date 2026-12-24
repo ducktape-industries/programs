@@ -14,7 +14,7 @@ use view::methods::{
 
 use notifications_contract::Filed;
 
-use crate::resources::Line;
+use crate::resources::{Line, Picked};
 
 pub(crate) const OPEN: &str = "open/";
 pub(crate) const NOTICED: &str = "noticed";
@@ -62,6 +62,14 @@ impl From<KeptRow> for OpenItem {
 impl OpenItem {
     pub(crate) fn shown_group(&self) -> Option<&str> {
         self.group.as_deref().filter(|_| !self.favourite)
+    }
+
+    pub(crate) fn picked(&self) -> Picked {
+        Picked {
+            program: self.program.clone(),
+            item: self.item.clone(),
+            title: self.shown_title(),
+        }
     }
 
     pub(crate) fn shown_title(&self) -> String {
@@ -657,34 +665,45 @@ impl Rows {
         }
     }
 
-    fn section(&self, favourite: bool) -> Vec<(&String, &OpenItem)> {
+    pub(crate) fn section(&self, favourite: bool) -> Vec<(&String, &OpenItem)> {
         (self.shown().into_iter())
             .filter(|(_, item)| item.favourite == favourite)
             .collect()
     }
 
     fn moved(&self, key: &str, to: usize, joins: Option<String>) -> Writes {
-        let mut writes = Writes::default();
         let Some(favourite) = self.open.get(key).map(|row| row.favourite) else {
-            return writes;
+            return Writes::default();
         };
         let section = self.section(favourite);
         let places: Vec<u64> = section.iter().map(|(_, item)| item.place).collect();
         let mut keys: Vec<&String> = section.iter().map(|(key, _)| *key).collect();
         let Some(from) = keys.iter().position(|held| held.as_str() == key) else {
-            return writes;
+            return Writes::default();
         };
         let held = keys.remove(from);
         keys.insert(to, held);
+        let order = keys.into_iter().map(|at| {
+            let group = match at.as_str() == key {
+                true => joins.clone(),
+                false => self.open[at.as_str()].group.clone(),
+            };
+            (at, group)
+        });
+        self.laid(order, places)
+    }
+
+    pub(crate) fn laid<'a>(
+        &self,
+        order: impl Iterator<Item = (&'a String, Option<String>)>,
+        places: Vec<u64>,
+    ) -> Writes {
+        let mut writes = Writes::default();
         let mut lowest_free: Option<u64> = None;
-        for (at, kept) in keys.into_iter().zip(places) {
+        for ((at, group), kept) in order.zip(places) {
             let place = lowest_free.map_or(kept, |lowest_free| kept.max(lowest_free));
             lowest_free = Some(place + 1);
             let item = &self.open[at.as_str()];
-            let group = match at.as_str() == key {
-                true => joins.clone(),
-                false => item.group.clone(),
-            };
             let moved = OpenItem {
                 place,
                 group,
@@ -712,6 +731,7 @@ impl Rows {
         let stand = self.groups_after(&writes);
         let ended: Vec<(String, bool)> = (self.folded_groups.iter())
             .filter(|group| !(stood.contains(group.as_str()) & stand.contains(group.as_str())))
+            .filter(|group| !writes.folds.iter().any(|(named, _)| named == *group))
             .map(|group| (group.clone(), false))
             .collect();
         writes.folds.extend(ended);
@@ -726,7 +746,7 @@ impl Rows {
             .filter(|(key, _)| !written.contains(key))
             .map(|(_, row)| row);
         left.chain(writes.open.iter().map(|(_, row)| row))
-            .filter_map(|row| row.group.clone())
+            .filter_map(|row| row.shown_group().map(str::to_owned))
             .collect()
     }
 

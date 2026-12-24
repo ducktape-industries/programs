@@ -302,7 +302,7 @@ impl Sidebar {
 
     fn moves(&mut self, held: &Holding, landing: &Landing) -> Option<Moved> {
         let (child, row) = match held {
-            Holding::Row(_) => return None,
+            Holding::Row(_) | Holding::Group(_) => return None,
             Holding::Resource(address) => {
                 (Holder::Entry(address.clone()), Row::Entry(address.clone()))
             }
@@ -824,7 +824,7 @@ impl Sidebar {
             _ => false,
         };
         let (itself, a_folder) = match held {
-            Holding::Row(_) => return false,
+            Holding::Row(_) | Holding::Group(_) => return false,
             Holding::Resource(address) => (Holder::Entry(address.clone()), false),
             Holding::Folder(folder) => (Holder::Folder(*folder), true),
         };

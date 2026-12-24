@@ -54,8 +54,9 @@ pub struct LetGo<Row> {
     pub at: Point<Pixels>,
 }
 
-/// A view with rows to carry: which of them, where each may land, and what a landing does. A new
-/// place is one where the row neither stands nor would have landed already: right below a row and
+/// A view with rows to carry: which of them, where each may land, and what a landing does. `lands`
+/// is told the row under the pointer and answers the row whose edge or inside is landed on, that
+/// one or the last of those it moves with. A new place is one where the row neither stands nor would have landed already: right below a row and
 /// right above the next are one. The row is still carried as `let_go` hears where it landed.
 pub trait Carries: Sized + 'static {
     type Row: Clone + Eq + Hash + 'static;
@@ -63,7 +64,12 @@ pub trait Carries: Sized + 'static {
     fn carrying(&self) -> &Carrying<Self::Row>;
     fn carrying_mut(&mut self) -> &mut Carrying<Self::Row>;
     fn carries(&self, row: &Self::Row) -> bool;
-    fn lands(&self, row: &Self::Row, over: &Self::Row, share_down: f32) -> Option<Lands>;
+    fn lands(
+        &self,
+        row: &Self::Row,
+        over: &Self::Row,
+        share_down: f32,
+    ) -> Option<(Self::Row, Lands)>;
     fn is_a_new_place(
         &self,
         row: &Self::Row,
@@ -230,8 +236,7 @@ fn landing<V: Carries>(view: &V, rows: &[V::Row]) -> Option<(V::Row, Lands)> {
     }
     let (over, down) =
         (carrying.over(rows, held.pointer.y)).filter(|(over, _)| *over != held.row)?;
-    let lands = view.lands(&held.row, &over, down)?;
-    Some((over, lands))
+    view.lands(&held.row, &over, down)
 }
 
 /// A list's rows as they are drawn: each heard where it stands, the one carried drawn over them.
