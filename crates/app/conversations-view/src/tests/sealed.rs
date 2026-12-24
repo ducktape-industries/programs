@@ -293,12 +293,12 @@ fn holds(talk: &Talk, message: Option<Vec<u8>>) -> impl FnOnce(&mut TestAppConte
     }
 }
 
-fn shows_what_the_network_holds(cx: &mut TestAppContext, whose: &str, said: &str) {
+fn shows_the_encrypted_message(cx: &mut TestAppContext, whose: &str, said: &str) {
     let texts = cx.texts();
     for shown in [
         whose,
         said,
-        words::NETWORK_HOLDS,
+        words::ENCRYPTED_MESSAGE,
         "100 bytes",
         "eddy",
         "ada",
@@ -315,11 +315,11 @@ fn shows_what_the_network_holds(cx: &mut TestAppContext, whose: &str, said: &str
         cx.host().visited(LinkPlace::Here),
         [crate::links::block_link(1)]
     );
-    assert!(!cx.has_text(words::NETWORK_HOLDS));
+    assert!(!cx.has_text(words::ENCRYPTED_MESSAGE));
 }
 
 #[test]
-fn any_sealed_messages_menu_shows_what_the_network_holds_of_it() {
+fn any_sealed_messages_menu_shows_its_encrypted_message() {
     for touch in [false, true] {
         let talk = sealed_talk();
         let holds = holds(&talk, Some(vec![0xab; 100]));
@@ -340,12 +340,12 @@ fn any_sealed_messages_menu_shows_what_the_network_holds_of_it() {
             }
         }
         cx.run_until_parked();
-        shows_what_the_network_holds(&mut cx, &words::wrote("ada"), &words_of(2));
+        shows_the_encrypted_message(&mut cx, &words::wrote("ada"), &words_of(2));
     }
 }
 
 #[test]
-fn the_lock_by_the_readers_newest_message_opens_what_the_network_holds_of_it() {
+fn the_lock_by_the_readers_newest_message_shows_its_encrypted_message() {
     for touch in [false, true] {
         let talk = sealed_talk();
         talk.rows.borrow_mut().push(sealed(3, 7));
@@ -353,7 +353,7 @@ fn the_lock_by_the_readers_newest_message_opens_what_the_network_holds_of_it() {
         let (mut cx, _, _) = on_a(touch, talk, holds);
         cx.simulate_click("chat-message-m3-lock");
         cx.run_until_parked();
-        shows_what_the_network_holds(&mut cx, words::YOU_WROTE, &words_of(3));
+        shows_the_encrypted_message(&mut cx, words::YOU_WROTE, &words_of(3));
     }
 }
 
@@ -375,7 +375,7 @@ fn a_held_message_keeps_the_lock_beside_its_words() {
 }
 
 #[test]
-fn the_card_says_so_where_the_network_holds_no_bytes_of_the_message() {
+fn the_card_says_so_where_the_encrypted_message_is_not_found() {
     for touch in [false, true] {
         let talk = sealed_talk();
         talk.rows.borrow_mut().push(sealed(3, 7));
@@ -383,7 +383,7 @@ fn the_card_says_so_where_the_network_holds_no_bytes_of_the_message() {
         let (mut cx, _, _) = on_a(touch, talk, holds);
         cx.simulate_click("chat-message-m3-lock");
         cx.run_until_parked();
-        assert!(cx.has_text(words::NETWORK_HOLDS_NONE), "{:?}", cx.texts());
+        assert!(cx.has_text(words::ENCRYPTED_NOT_FOUND), "{:?}", cx.texts());
         assert!(cx.has_text("0808 0808 0808 … 0808"), "{:?}", cx.texts());
     }
 }

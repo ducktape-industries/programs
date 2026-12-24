@@ -166,8 +166,8 @@ fn facts(
             vec![remark(why, theme, ladder).into_any_element()]
         }
         Loadable::Idle | Loadable::Loading(_) => {
-            let reading = design::dots("chat-proof-reading", words::READING_HELD, theme);
-            let section = section().child(about(words::NETWORK_HOLDS, theme, ladder));
+            let reading = design::dots("chat-proof-reading", words::LOADING_ENCRYPTED, theme);
+            let section = section().child(about(words::ENCRYPTED_MESSAGE, theme, ladder));
             vec![section.child(reading).into_any_element()]
         }
     };
@@ -209,13 +209,13 @@ fn bytes(
     ladder: &Ladder,
 ) -> Div {
     let Some(bytes) = &held.bytes else {
-        return section().child(remark(words::NETWORK_HOLDS_NONE, theme, ladder));
+        return section().child(remark(words::ENCRYPTED_NOT_FOUND, theme, ladder));
     };
     let size = design::plural(bytes.len() as u64, "byte", "bytes");
     let head = div()
         .flex()
         .justify_between()
-        .child(about(words::NETWORK_HOLDS, theme, ladder))
+        .child(about(words::ENCRYPTED_MESSAGE, theme, ladder))
         .child(about(size, theme, ladder));
     let shown = &bytes[..bytes.len().min(BYTES_SHOWN)];
     let rest = (bytes.len() > shown.len()).then_some(" …");

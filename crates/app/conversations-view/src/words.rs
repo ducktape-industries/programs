@@ -425,9 +425,9 @@ pub(crate) const ENCRYPTED: &str = "Encrypted";
 pub(crate) const ENCRYPTION: &str = "Encryption details";
 pub(crate) const DOES_NOT_OPEN: &str = "🔒 This message doesn't open on this device";
 pub(crate) const YOU_WROTE: &str = "You wrote";
-pub(crate) const NETWORK_HOLDS: &str = "What the network holds";
-pub(crate) const NETWORK_HOLDS_NONE: &str = "The network keeps nothing of this message.";
-pub(crate) const READING_HELD: &str = "Reading what the network holds";
+pub(crate) const ENCRYPTED_MESSAGE: &str = "Encrypted message";
+pub(crate) const ENCRYPTED_NOT_FOUND: &str = "Encrypted message not found.";
+pub(crate) const LOADING_ENCRYPTED: &str = "Loading encrypted message";
 pub(crate) const PUBLIC_KEYS: &str = "Public keys in this conversation";
 
 pub(crate) fn wrote(author: &str) -> String {
