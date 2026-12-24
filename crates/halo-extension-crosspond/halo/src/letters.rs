@@ -11,10 +11,12 @@ use crosspond_contract::{
 use program::awaiting::all;
 use program::{Ctx, Error};
 
-use crate::owed::{Letters, Owed, asks_anything, heard, reported, stands, told_anew, wanted};
+use crate::owed::{
+    Counted, Letters, Owed, asks_anything, heard, reported, stands, told_anew, wanted,
+};
 use crate::relay::{
     Run, Sought, Trusting, Went, catch_up, our_link, pictures, proven, reach, relays_of, rotated,
-    stuck, undialable,
+    stuck,
 };
 use crate::served::{UNLANDABLE, landable, names};
 use crate::versions::{RECORDS, VERSIONS};
@@ -49,34 +51,48 @@ pub(crate) async fn deliver(
     if owed.told_already(ctx, &crosspond, link)? {
         return Ok(Went::Nowhere);
     }
+    let opening = Opening {
+        link: peer,
+        collects: false,
+        version,
+        takes_letters: opens_with_letters(ctx, link, &version)?,
+    };
     let mut letters = owed.proven(ctx, link, ours).await?;
-    if letters.nothing_new(ctx, &crosspond, link)? {
+    let Some(counted) = letters.claimed(ctx, &crosspond, link).await? else {
         return Ok(Went::Nowhere);
+    };
+    match write(ctx, link, opening, relays, theirs.as_ref(), letters).await {
+        Ok(unsaid) => Ok(Went::Wrote {
+            counted,
+            unsaid: left_out(&unsaid),
+        }),
+        Err(error) => {
+            counted.let_go(ctx).await?;
+            Err(error)
+        }
     }
-    let from = placed::stands(ctx, &crosspond, link)?;
-    let lacks_ours = told_anew(theirs.as_ref(), from) || !newer(&version).is_empty();
+}
+
+async fn write(
+    ctx: &Ctx,
+    link: LinkId,
+    opening: Opening,
+    relays: &[Relay],
+    theirs: Option<&Taken>,
+    mut letters: Letters,
+) -> Result<Vec<String>, Error> {
+    let from = placed::stands(ctx, &hosted::crosspond(ctx)?, link)?;
+    let lacks_ours = told_anew(theirs, from) || !newer(&opening.version).is_empty();
     let names_ours = letters.stands() && lacks_ours;
     if names_ours {
         name_ours(ctx, link).await?;
     }
     let mut unsaid = std::mem::take(&mut letters.unsaid);
-    let told = letters.told(ctx, peer, theirs.as_ref()).await?;
-    let told = spelt(&version, told, &mut unsaid);
-    let collects = undialable(&placed::halos(ctx, &crosspond)?);
-    let opening = Opening {
-        link: peer,
-        collects,
-        version,
-        takes_letters: opens_with_letters(ctx, link, &version)?,
-    };
-    let mut posted = Posted::open(ctx, opening, relays, &told).await?;
+    let told = letters.told(ctx, opening.link, theirs).await?;
+    let told = spelt(&opening.version, told, &mut unsaid);
+    let posted = Posted::open(ctx, opening, relays, &told).await?;
     posted.finish(ctx).await?;
-    letters.wrote(ctx, link).await?;
-    if collects {
-        collected(ctx, link, &mut posted.stream).await?;
-    }
-    all_said(&unsaid)?;
-    Ok(Went::Through)
+    Ok(unsaid)
 }
 
 pub fn wanting(
@@ -353,14 +369,13 @@ fn spelt(version: &Version, letters: Vec<Letter>, unsaid: &mut Vec<String>) -> V
     told
 }
 
+fn left_out(unsaid: &[String]) -> Option<String> {
+    let whole = unsaid.is_empty();
+    (!whole).then(|| format!("the other end was not told: {}", unsaid.join("; ")))
+}
+
 fn all_said(unsaid: &[String]) -> Result<(), Error> {
-    if unsaid.is_empty() {
-        return Ok(());
-    }
-    Err(program::wrong_state(format!(
-        "the other end was not told: {}",
-        unsaid.join("; ")
-    )))
+    left_out(unsaid).map_or(Ok(()), |why| Err(program::wrong_state(why)))
 }
 
 pub(crate) async fn received(ctx: &Ctx, message: Message, from: &[u8]) -> Result<(), Error> {
@@ -577,27 +592,27 @@ async fn name_ours(ctx: &Ctx, link: LinkId) -> Result<(), Error> {
     }
 }
 
-struct Hold {
+pub(crate) struct Hold {
     name: Vec<u8>,
     held: bool,
 }
 
 impl Hold {
-    fn on(name: String) -> Hold {
+    pub(crate) fn on(name: impl Into<Vec<u8>>) -> Hold {
         Hold {
-            name: name.into_bytes(),
+            name: name.into(),
             held: false,
         }
     }
 
-    async fn take(&mut self, ctx: &Ctx) -> Result<bool, Error> {
+    pub(crate) async fn take(&mut self, ctx: &Ctx) -> Result<bool, Error> {
         if !self.held {
             self.held = hosted::lock(ctx, self.name.clone()).await? != Lock::Busy;
         }
         Ok(self.held)
     }
 
-    async fn leave(&mut self, ctx: &Ctx) -> Result<(), Error> {
+    pub(crate) async fn leave(&mut self, ctx: &Ctx) -> Result<(), Error> {
         match std::mem::take(&mut self.held) {
             true => hosted::unlock(ctx, self.name.clone()).await,
             false => Ok(()),
@@ -628,16 +643,21 @@ pub(crate) async fn taking(ctx: &Ctx, mut message: Message, from: &[u8]) -> Resu
     all(both).await.into_iter().collect()
 }
 
-async fn tell_closed(ctx: &Ctx, mut message: Message, peer: LinkId) -> Result<(), Error> {
+async fn tell_closed(ctx: &Ctx, mut message: Message, peer: LinkId) -> Result<Answered, Error> {
     let takes_letters = says_a_letter_once(&message.version);
     if !message.collects {
         message.version = newest_read(ctx, message.link, message.version)?;
     }
     if !tells_a_close(&message.version) {
-        return message.done(ctx).await;
+        message.done(ctx).await?;
+        return Ok(Answered::default());
     }
     let letters = closed(ctx, message.link, peer).await?;
-    all_said(&respond(ctx, message, peer, letters, None, takes_letters).await?)
+    let unsaid = respond(ctx, message, peer, letters, None, takes_letters).await?;
+    Ok(Answered {
+        counted: None,
+        unsaid,
+    })
 }
 
 fn says_closed(said: &Rows) -> bool {
@@ -705,12 +725,22 @@ async fn answer(ctx: &Ctx, message: Message, from: &[u8], took: Took) -> Result<
     if !asks || !hold.take(ctx).await? {
         return message.done(ctx).await;
     }
-    let told = match ours.closed {
+    let answered = match ours.closed {
         true => tell_closed(ctx, message, peer).await,
         false => tell(ctx, message, from, took, &ours, peer, knows).await,
     };
     hold.leave(ctx).await?;
-    told
+    let Answered { counted, unsaid } = answered?;
+    if let Some(counted) = counted {
+        counted.recorded(ctx, link).await?;
+    }
+    all_said(&unsaid)
+}
+
+#[derive(Default)]
+struct Answered {
+    counted: Option<Counted>,
+    unsaid: Vec<String>,
 }
 
 async fn tell(
@@ -721,7 +751,7 @@ async fn tell(
     ours: &Link,
     peer: LinkId,
     knows: Option<Letter>,
-) -> Result<(), Error> {
+) -> Result<Answered, Error> {
     let link = message.link;
     let Took {
         theirs,
@@ -736,13 +766,15 @@ async fn tell(
         None => placed::reported(ctx, &crosspond, link)?.map(|(_, taken)| taken),
     };
     let mut letters = Letters::default();
+    let mut counted = None;
     if message.collects {
         let version = message.version;
         let owed = Owed::of(ctx, link, theirs.as_ref(), &version)?;
         let quiet = owed.is_empty() || owed.told_already(ctx, &crosspond, link)?;
         if !quiet {
-            let proven = owed.proven(ctx, link, ours).await?;
-            if !proven.nothing_new(ctx, &crosspond, link)? {
+            let mut proven = owed.proven(ctx, link, ours).await?;
+            counted = proven.claimed(ctx, &crosspond, link).await?;
+            if counted.is_some() {
                 letters = proven;
             }
         }
@@ -756,8 +788,7 @@ async fn tell(
     let told = letters.told(ctx, peer, theirs.as_ref()).await?;
     let takes_letters = says_a_letter_once(&message.version);
     unsaid.extend(respond(ctx, message, peer, told, knows, takes_letters).await?);
-    letters.wrote(ctx, link).await?;
-    all_said(&unsaid)
+    Ok(Answered { counted, unsaid })
 }
 
 async fn tell_asked(

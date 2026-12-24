@@ -11,9 +11,9 @@ knows; the writer's network keeps them as the link's `Letters` row and writes th
 both know, or nothing while there is none. The row grows by what the other end names or writes in
 and shrinks only by what it names, never because a letter came in an older format. In that format it
 writes only the letters its record reads (`carries`): a letter a newer format added, such as
-`Records`, waits until both ends know a format that holds it. An end that names no relay address
-can't be opened to, so it is told the formats by the letter `Knows`, last in the answer to its own
-letter, once it has named one that carries that letter.
+`Records`, waits until both ends know a format that holds it. An end that reads its answer on the
+stream it wrote (`collects`) is told the formats by the letter `Knows`, last in that answer, once it
+has named one that carries that letter.
 
 The crate's test writes the next record with `RECORDS_WRITE=1` and refuses one that does not only
 append to the one before it. A `Land` letter carries crosspond's whole `Op`, so every op the

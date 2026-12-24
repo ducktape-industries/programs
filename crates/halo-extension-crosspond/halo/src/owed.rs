@@ -11,7 +11,7 @@ use crosspond_contract::{
 use program::{Ctx, Error};
 
 use crate::hosted;
-use crate::letters::{says_a_letter_once, tells_a_standing, trusted, wanting};
+use crate::letters::{Hold, says_a_letter_once, tells_a_standing, trusted, wanting};
 use crate::relay::{Owing, Sought, acks, answered, delivery, proven, unsent};
 use crate::wire::{Letter, Wants};
 
@@ -42,8 +42,15 @@ pub(crate) struct Letters {
     pub(crate) after: Vec<Letter>,
     pub(crate) unsaid: Vec<String>,
     standing: Option<Rows>,
-    counted: Option<([u8; 32], Option<Stood>)>,
+    counted: Option<Counted>,
     answers_a_repeat: bool,
+}
+
+/// What a letter counts as told, this halo's to say from when it is claimed until it is recorded.
+pub(crate) struct Counted {
+    letter: [u8; 32],
+    stood: Option<Stood>,
+    hold: Hold,
 }
 
 impl Owed {
@@ -184,7 +191,7 @@ impl Owed {
                 at: mine.at,
                 reported: mine.reported,
             });
-            letters.counted = Some((self.letter(ctx), stood));
+            letters.counted = Some(Counted::of(link, self.letter(ctx), stood));
         }
         Ok(letters)
     }
@@ -217,19 +224,25 @@ impl Owed {
 }
 
 impl Letters {
-    pub(crate) fn nothing_new(
-        &self,
+    pub(crate) async fn claimed(
+        &mut self,
         ctx: &Ctx,
         crosspond: &str,
         link: LinkId,
-    ) -> Result<bool, Error> {
-        if self.answers_a_repeat {
-            return Ok(false);
+    ) -> Result<Option<Counted>, Error> {
+        let Some(mut counted) = self.counted.take() else {
+            return Ok(None);
+        };
+        if !counted.hold.take(ctx).await? {
+            return Ok(None);
         }
-        match &self.counted {
-            Some((letter, _)) => placed::written_this_epoch(ctx, crosspond, link, letter),
-            None => Ok(true),
+        let told = !self.answers_a_repeat
+            && placed::written_this_epoch(ctx, crosspond, link, &counted.letter)?;
+        if told {
+            counted.let_go(ctx).await?;
+            return Ok(None);
         }
+        Ok(Some(counted))
     }
 
     pub(crate) fn stands(&self) -> bool {
@@ -260,17 +273,36 @@ impl Letters {
         told.append(&mut self.after);
         Ok(told)
     }
+}
 
-    pub(crate) async fn wrote(self, ctx: &Ctx, link: LinkId) -> Result<(), Error> {
-        if let Some((letter, stood)) = self.counted {
-            let wrote = Op::Wrote {
-                link,
-                letter,
-                stood,
-            };
-            hosted::submit(ctx, &wrote).await?;
+impl Counted {
+    fn of(link: LinkId, letter: [u8; 32], stood: Option<Stood>) -> Counted {
+        let name = [format!("saying/{link}/").as_bytes(), &letter].concat();
+        Counted {
+            letter,
+            stood,
+            hold: Hold::on(name),
         }
-        Ok(())
+    }
+
+    pub(crate) async fn let_go(mut self, ctx: &Ctx) -> Result<(), Error> {
+        self.hold.leave(ctx).await
+    }
+
+    pub(crate) async fn recorded(self, ctx: &Ctx, link: LinkId) -> Result<(), Error> {
+        let Counted {
+            letter,
+            stood,
+            mut hold,
+        } = self;
+        let wrote = Op::Wrote {
+            link,
+            letter,
+            stood,
+        };
+        let landed = hosted::land(ctx, &wrote).await;
+        hold.leave(ctx).await?;
+        landed
     }
 }
 

@@ -16,6 +16,7 @@ use crosspond_contract::{
 use program::awaiting::all;
 use program::{Ctx, Error};
 
+use crate::owed::Counted;
 use crate::wire::{Ask, Meta, Paired, Stream, Told};
 use crate::{carried, hosted, letters};
 
@@ -66,9 +67,12 @@ async fn network(ctx: &Ctx, crosspond: &str, links: &[(LinkId, Vec<Relay>)]) -> 
     ran.into_iter().collect()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Went {
     Through,
+    Wrote {
+        counted: Counted,
+        unsaid: Option<String>,
+    },
     Nowhere,
 }
 
@@ -77,12 +81,22 @@ pub(crate) async fn alone(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(
     if hosted::lock(ctx, name.clone()).await? == Lock::Busy {
         return Ok(());
     }
-    let kept = match relay(ctx, link, relays).await {
-        Ok(Went::Through) => stuck(ctx, link, Way::Writing, None).await,
-        Ok(Went::Nowhere) => Ok(()),
-        Err(error) => stuck(ctx, link, Way::Writing, Some(error.message)).await,
+    let (kept, counted) = match relay(ctx, link, relays).await {
+        Ok(Went::Through) => (stuck(ctx, link, Way::Writing, None).await, None),
+        Ok(Went::Wrote { counted, unsaid }) => {
+            let kept = stuck(ctx, link, Way::Writing, unsaid).await;
+            (kept, Some(counted))
+        }
+        Ok(Went::Nowhere) => (Ok(()), None),
+        Err(error) => {
+            let kept = stuck(ctx, link, Way::Writing, Some(error.message)).await;
+            (kept, None)
+        }
     };
     hosted::unlock(ctx, name).await?;
+    if let Some(counted) = counted {
+        counted.recorded(ctx, link).await?;
+    }
     kept
 }
 
@@ -778,10 +792,6 @@ pub fn kept(relay: &Relay) -> abi::role::halo::KeptPeer {
         key: relay.key.clone(),
         at: addressed.then(|| relay.at.clone()),
     }
-}
-
-pub fn undialable(halos: &[Relay]) -> bool {
-    halos.iter().all(|relay| relay.at.is_empty())
 }
 
 pub(crate) fn unsent(ctx: &Ctx, link: LinkId, next_in: u64) -> Result<Vec<Packet>, Error> {

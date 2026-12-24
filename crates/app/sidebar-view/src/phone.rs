@@ -597,6 +597,7 @@ impl Sidebar {
             .w_auto()
             .role(Role::Button)
             .aria_label(format!("Dismiss: {refused}"))
+            .focusable()
             .on_click(clears)
             .child(design::row_words(design::row_caption(
                 refused, ladder, theme,

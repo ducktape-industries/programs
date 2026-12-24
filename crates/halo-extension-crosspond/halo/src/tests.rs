@@ -13,8 +13,7 @@ use program::Error;
 
 use crate::owed::still;
 use crate::relay::{
-    Sought, Trusting, batched, carried, catch_up, delivered, fitted, kept, rotated, undialable,
-    walk,
+    Sought, Trusting, batched, carried, catch_up, delivered, fitted, kept, rotated, walk,
 };
 use crate::served::landable;
 use crate::wire::{Ask, Frames, Meta, Paired, Told, framed};
@@ -166,7 +165,7 @@ fn relay(key: u8, at: &str) -> Relay {
 }
 
 #[test]
-fn a_relay_is_kept_at_its_address_or_none_and_a_network_with_no_address_fetches() {
+fn a_relay_is_kept_at_its_address_or_none() {
     let relays = [relay(1, ""), relay(2, "192.0.2.7:9126")];
     let peers: Vec<KeptPeer> = relays.iter().map(kept).collect();
     let addressed = KeptPeer {
@@ -178,9 +177,6 @@ fn a_relay_is_kept_at_its_address_or_none_and_a_network_with_no_address_fetches(
         at: None,
     };
     assert_eq!(peers, [punched, addressed]);
-    assert!(!undialable(&relays));
-    assert!(undialable(&[relay(1, "")]));
-    assert!(undialable(&[]));
 }
 
 #[test]
