@@ -1,0 +1,256 @@
+//! A picture staged in a composer opens whole from a press on it, in a room and in a thread, on a
+//! pointer and on touch, before it is up and after, and leaves the draft as it was.
+use super::attachments::{files_host, on_a_phone, png};
+use super::*;
+use crate::composer::{Target, Upload};
+use view::methods::{
+    FilePreview, FileRead, FileShrink, HostMethods, Hosted, Method, OpPut, Picked, Putting,
+};
+use view::{Role, ScrollDelta, ScrollEvent, TouchPhase};
+
+const CHUNK: [u8; 32] = [9; 32];
+const SAVE: &str = "chat-gallery/save";
+
+fn reads_the_device(cx: &mut TestAppContext) {
+    files_host(cx);
+    cx.host().handle::<FileRead>(|_| Ok(png(96, 48)));
+    cx.host()
+        .handle::<Submit<files::Files>>(|_| Ok(view::testing::applied(Vec::new())));
+    let _ = cx.host().stream::<OpPut>();
+}
+
+fn on(touch: bool) -> (TestAppContext, Entity<Conversation>) {
+    let (mut cx, view, _) = open_on(Talk::new(), reads_the_device);
+    if touch {
+        on_a_phone(&mut cx);
+    }
+    (cx, view)
+}
+
+fn under(thread: Option<u64>) -> Target {
+    Target::Post {
+        channel: place(),
+        thread,
+    }
+}
+
+fn stages(
+    cx: &mut TestAppContext,
+    view: &Entity<Conversation>,
+    target: &Target,
+    names: &[&str],
+) -> Vec<String> {
+    let picked = names.iter().zip(3..).map(|(name, file)| Picked {
+        file,
+        name: (*name).into(),
+        size: 3,
+    });
+    let picked = picked.collect();
+    cx.update(view, |chat, _, cx| chat.attach(target, picked, cx));
+    cx.run_until_parked();
+    chips(view, target)
+}
+
+fn chips(view: &Entity<Conversation>, target: &Target) -> Vec<String> {
+    let key = target.key();
+    view.read(|chat| {
+        let files = chat.drafts[&key].attachments.iter();
+        files
+            .map(|file| format!("{key}/file/{}", file.id))
+            .collect()
+    })
+}
+
+fn presses(cx: &mut TestAppContext, chip: &str) {
+    cx.simulate_click(&format!("{chip}/picture"));
+    cx.run_until_parked();
+    cx.simulate_bounds("chat-gallery/room", (0., 100.), (390., 400.));
+    cx.run_until_parked();
+}
+
+fn swipes_back(cx: &mut TestAppContext) {
+    for (touch_phase, by) in [(TouchPhase::Started, 60.), (TouchPhase::Ended, 0.)] {
+        let delta = ScrollDelta::Pixels(view::Point {
+            x: px(by),
+            y: px(0.),
+        });
+        let event = ScrollEvent {
+            delta,
+            touch_phase,
+            ..Default::default()
+        };
+        cx.simulate_scroll_wheel("chat-gallery/stage", event);
+        cx.run_until_parked();
+    }
+}
+
+fn is_whole(cx: &TestAppContext) -> bool {
+    cx.find("chat-gallery/image").is_some()
+}
+
+fn answers(cx: &TestAppContext, button: &str) -> bool {
+    cx.interactivity(button).on_click.is_some()
+}
+
+#[test]
+fn a_press_on_a_staged_picture_opens_it_whole_and_closing_leaves_the_draft_as_it_was() {
+    for touch in [false, true] {
+        for thread in [None, Some(2)] {
+            let (mut cx, view) = on(touch);
+            if thread.is_some() {
+                cx.update(&view, |chat, _, cx| {
+                    chat.open_thread(InThread::under(2), cx);
+                    cx.notify();
+                });
+                cx.run_until_parked();
+            }
+            let target = under(thread);
+            let editor = format!("{}/editor", target.key());
+            cx.simulate_input(&editor, "look at these");
+            let staged = stages(
+                &mut cx,
+                &view,
+                &target,
+                &["one.png", "two.png", "words.txt"],
+            );
+
+            presses(&mut cx, &staged[1]);
+            assert!(is_whole(&cx), "touch {touch}, thread {thread:?}");
+            let second = match touch {
+                true => "2 of 2",
+                false => "2 / 2",
+            };
+            assert!(cx.has_text(second), "{:?}", cx.texts());
+            let focused = cx.focused().and_then(|node| node.key());
+            assert_ne!(focused, Some(editor.as_str()), "no keyboard comes up");
+            swipes_back(&mut cx);
+            assert!(is_whole(&cx), "the picture beside it is one swipe away");
+            assert!(!cx.has_text(second), "{:?}", cx.texts());
+
+            match touch {
+                true => cx.simulate_back(),
+                false => cx.simulate_click("chat-gallery/close"),
+            }
+            cx.run_until_parked();
+            assert!(cx.find("chat-gallery").is_none());
+            assert_eq!(chips(&view, &target), staged);
+            let written = view.read(|chat| chat.drafts[&target.key()].body());
+            assert_eq!(written, "look at these");
+            assert!(cx.host().requests::<FilePreview>().is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_finger_on_a_staged_picture_never_reaches_the_field_around_it() {
+    for touch in [false, true] {
+        let (mut cx, view) = on(touch);
+        let staged = stages(&mut cx, &view, &under(None), &["one.png"]);
+        let picture = format!("{}/picture", staged[0]);
+        assert_eq!(cx.interactivity(&picture).block_mouse_except_scroll, touch);
+    }
+}
+
+#[test]
+fn a_picture_going_up_or_failed_opens_and_one_that_lands_while_open_can_be_saved() {
+    let (mut cx, view) = on(false);
+    let target = under(None);
+    let staged = stages(&mut cx, &view, &target, &["one.png"]);
+    presses(&mut cx, &staged[0]);
+    assert!(is_whole(&cx));
+    assert!(!answers(&cx, SAVE), "files keeps no chunk of it yet");
+    assert!(cx.find("chat-picture/open").is_none());
+    assert!(cx.find("chat-gallery/ground/0").is_none());
+
+    cx.host().stream::<OpPut>().send(Putting::Held(vec![CHUNK]));
+    cx.run_until_parked();
+    let landed = view.read(|chat| {
+        let file = &chat.drafts[&target.key()].attachments[0];
+        file.landed().is_some()
+    });
+    assert!(landed);
+    assert!(is_whole(&cx), "it stays the picture it was");
+    assert!(answers(&cx, SAVE));
+    assert!(cx.find("chat-picture/open").is_some());
+    assert!(cx.find("chat-gallery/ground/0").is_some());
+    cx.simulate_click("chat-gallery/close");
+
+    cx.update(&view, |chat, _, cx| {
+        let draft = chat.drafts.get_mut(&target.key()).expect("the draft");
+        draft.attachments[0].upload = Upload::Failed("too large".into());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    presses(&mut cx, &staged[0]);
+    assert!(is_whole(&cx));
+}
+
+#[test]
+fn a_picture_opens_with_no_connection() {
+    let (mut cx, view) = on(false);
+    let staged = stages(&mut cx, &view, &under(None), &["one.png"]);
+    let mut offline = session();
+    offline.connected = false;
+    cx.host().stream::<HostSession>().send(offline);
+    cx.run_until_parked();
+    presses(&mut cx, &staged[0]);
+    assert!(is_whole(&cx));
+}
+
+#[test]
+fn a_restored_picture_opens_once_it_is_read_back_from_files() {
+    let (mut cx, view) = on(false);
+    let target = under(None);
+    let staged = stages(&mut cx, &view, &target, &["one.png"]);
+    let forgets_the_devices_copy = |cx: &mut TestAppContext| {
+        cx.update(&view, |chat, _, cx| {
+            let draft = chat.drafts.get_mut(&target.key()).expect("the draft");
+            draft.attachments[0].photo = None;
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    let picture = format!("{}/picture", staged[0]);
+    forgets_the_devices_copy(&mut cx);
+    assert_eq!(cx.interactivity(&picture).role, Some(Role::Image));
+    assert!(!answers(&cx, &picture), "there is nothing to show yet");
+
+    cx.host().stream::<OpPut>().send(Putting::Held(vec![CHUNK]));
+    cx.run_until_parked();
+    assert_eq!(cx.interactivity(&picture).role, Some(Role::Button));
+    presses(&mut cx, &staged[0]);
+    assert!(is_whole(&cx));
+}
+
+#[test]
+fn taking_a_picture_out_opens_nothing_and_keeps_its_press_from_the_picture_under_it() {
+    let (mut cx, view) = on(true);
+    let target = under(None);
+    let staged = stages(&mut cx, &view, &target, &["one.png", "two.png"]);
+    let remove = format!("{}/remove", staged[0]);
+    assert!(cx.interactivity(&remove).consumes_click);
+    cx.simulate_click(&remove);
+    cx.run_until_parked();
+    assert_eq!(chips(&view, &target), staged[1..]);
+    assert!(cx.find("chat-gallery").is_none());
+}
+
+#[test]
+fn a_phone_that_reads_no_colours_opens_a_staged_picture_itself() {
+    let (mut cx, view, _) = open_on(Talk::new(), |cx| {
+        reads_the_device(cx);
+        cx.host().handle::<HostMethods>(|()| {
+            let every = view::methods::ALL.iter().copied();
+            let known = every.filter(|kind| *kind != FileShrink::KIND);
+            Ok(Hosted {
+                level: 95,
+                kinds: known.map(str::to_owned).collect(),
+            })
+        });
+    });
+    on_a_phone(&mut cx);
+    let staged = stages(&mut cx, &view, &under(None), &["one.png"]);
+    presses(&mut cx, &staged[0]);
+    assert!(is_whole(&cx));
+    assert!(cx.host().requests::<FilePreview>().is_empty());
+}

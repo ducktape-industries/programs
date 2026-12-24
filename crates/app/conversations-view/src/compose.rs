@@ -171,9 +171,11 @@ impl Conversation {
             "attach" => self.pick_files(target, cx),
             "paste" => self.paste(target, cx),
             tag => {
-                let removed = tag.strip_prefix("remove:").and_then(|id| id.parse().ok());
-                if let Some(id) = removed {
-                    self.remove_file(&target, id, cx);
+                let (act, id) = tag.split_once(':').unwrap_or_default();
+                match (act, id.parse::<u64>()) {
+                    ("remove", Ok(id)) => self.remove_file(&target, id, cx),
+                    ("see", Ok(id)) => self.see_staged(&target, id, cx),
+                    _ => {}
                 }
             }
         }

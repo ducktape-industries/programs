@@ -3,6 +3,7 @@
 //! [`Draft::handle`], which asks the host for the edits.
 
 use super::draft::{Draft, MentionChoice, matching_choices};
+use crate::attach::gallery::pictured;
 use crate::words;
 use conversations_contract::message::Attachment;
 use std::collections::BTreeMap;
@@ -704,10 +705,12 @@ pub(crate) fn chips<V: 'static>(
             theme: &theme,
         };
         match file.is_picture(shows) {
-            true => chip.picture(
-                draft.went.before(file, cx),
-                photo(file, file.landed().and_then(pictures)),
-            ),
+            true => {
+                let kept = file.landed().and_then(pictures);
+                let photo = pictured(file.photo.as_ref(), kept.as_ref())
+                    .map(|(photo, _)| (photo, sees(file.id, handle, cx)));
+                chip.picture(draft.went.before(file, cx), photo)
+            }
             false => chip.named(),
         }
         .into_any_element()
@@ -723,9 +726,11 @@ pub(crate) fn chips<V: 'static>(
     )
 }
 
-fn photo(file: &super::Attaching, landed: Option<Picture>) -> Option<view::Img> {
-    let held = file.photo.clone().map(view::img);
-    held.or_else(|| landed.map(|picture| blob_img(picture.blobs)))
+fn sees<V: 'static>(id: u64, handle: &Handle<V>, cx: &Context<V>) -> Click {
+    let handle = handle.clone();
+    Box::new(cx.listener(move |view, _: &ClickEvent, window, cx| {
+        handle(view, Event::Action(format!("see:{id}")), window, cx)
+    }))
 }
 
 struct Chip<'a> {
@@ -751,18 +756,36 @@ impl Chip<'_> {
         }
     }
 
-    fn picture(mut self, was: Option<design::Sent>, photo: Option<view::Img>) -> Stateful<Div> {
+    fn picture(
+        mut self,
+        was: Option<design::Sent>,
+        photo: Option<(view::Img, Click)>,
+    ) -> Stateful<Div> {
         let (said, _, _) = self.status();
+        let (photo, sees) = photo.unzip();
         let photo = photo.map(|photo| photo.size_full().object_fit(ObjectFit::Cover));
         let failed = self.file.failed().map(str::to_owned);
         let covered = match failed {
             Some(_) => Vec::new(),
             None => design::covered(self.file.went(), was, self.theme),
         };
-        let picture = div()
-            .id(self.part("picture"))
-            .role(Role::Image)
-            .aria_label(format!("{}: {said}", self.file.name))
+        let keeps_its_press_from_the_field =
+            |picture: Stateful<Div>| picture.block_mouse_except_scroll();
+        let picture = div().id(self.part("picture"));
+        let picture = match sees {
+            Some(sees) => picture
+                .role(Role::Button)
+                .aria_label(format!("{}: {said}", words::open(&self.file.name)))
+                .cursor_pointer()
+                .focusable()
+                .focus_visible(|style| style.border_2().border_color(self.theme.accent))
+                .on_click(sees)
+                .when(self.ladder.touch, keeps_its_press_from_the_field),
+            None => picture
+                .role(Role::Image)
+                .aria_label(format!("{}: {said}", self.file.name)),
+        };
+        let picture = picture
             .relative()
             .flex_none()
             .size(PHOTO)
@@ -798,7 +821,11 @@ impl Chip<'_> {
             .aria_label(words::remove_file(&self.file.name))
             .aria_disabled(!removable);
         let press = match self.remove.take() {
-            Some(remove) => press.cursor_pointer().focusable().on_click(remove),
+            Some(remove) => press
+                .cursor_pointer()
+                .focusable()
+                .consumes_click()
+                .on_click(remove),
             None => press,
         };
         div()

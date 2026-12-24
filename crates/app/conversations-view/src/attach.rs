@@ -628,6 +628,11 @@ impl Conversation {
                     }
                     Err(why) => Upload::Failed(why),
                 };
+                let seen = self.enlarged.as_mut();
+                if let (Some(landed), Some(Enlarged::Gallery(gallery))) = (file.landed(), seen) {
+                    let staged = attachments::on_its_way(&target.key(), file);
+                    gallery.landed(&staged, landed);
+                }
                 None
             }
             None => landed.ok().map(|snapshot| (path, snapshot)),

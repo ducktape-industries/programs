@@ -42,6 +42,7 @@ mod role_vote;
 mod seals;
 mod send;
 mod shared_replies;
+mod staged_pictures;
 mod statuses;
 mod threads;
 mod titles;

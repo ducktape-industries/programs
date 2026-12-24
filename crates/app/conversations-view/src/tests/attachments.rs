@@ -9,7 +9,7 @@ const OBJECT: [u8; 32] = [6; 32];
 const CHUNK: [u8; 32] = [9; 32];
 const TAPE: &str = "/chat/general/m4/tape.png";
 
-fn png(width: u32, height: u32) -> Vec<u8> {
+pub(super) fn png(width: u32, height: u32) -> Vec<u8> {
     let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
     bytes.extend(13u32.to_be_bytes());
     bytes.extend(b"IHDR");
@@ -59,7 +59,7 @@ fn stat(path: String, object: [u8; 32]) -> files::Reply {
     }
 }
 
-fn files_host(cx: &mut TestAppContext) {
+pub(super) fn files_host(cx: &mut TestAppContext) {
     cx.host()
         .handle::<Ask<files::Files>>(|query| Ok(files_reply(query)));
     cx.host().handle::<BlobGet>(|_| Ok(Some(png(96, 96))));
@@ -699,7 +699,7 @@ fn a_lone_videos_screen_opens_it_whole_while_its_card_stays_still_and_play_keeps
     assert_eq!(watched(&view), Some((CLIP.into(), Card, true)));
 }
 
-fn on_a_phone(cx: &mut TestAppContext) {
+pub(super) fn on_a_phone(cx: &mut TestAppContext) {
     cx.simulate_touch(true);
     cx.simulate_resize(390., 640.);
     cx.run_until_parked();

@@ -3,6 +3,7 @@
 use super::ground;
 use crate::attach::gallery::{Action, Direction, Draw, Gallery, Step};
 use crate::attach::{Place, Tile};
+use crate::composer::attachments::is_on_its_way;
 use crate::copy_picture::Holder;
 use crate::{Conversation, words};
 use conversations_contract::message::Attachment;
@@ -269,7 +270,7 @@ fn tool(
 
 fn image(
     draw: &Draw,
-    picture: &crate::attach::Picture,
+    picture: view::Img,
     name: String,
     front: bool,
     theme: Theme,
@@ -277,7 +278,7 @@ fn image(
     let dx = draw.left;
     let dy = draw.top;
     let label = name.clone();
-    blob_img(picture.blobs.clone())
+    picture
         .object_fit(ObjectFit::Contain)
         .absolute()
         .left(px(dx))
@@ -396,14 +397,10 @@ fn shown(
 ) -> Option<AnyElement> {
     let file = &gallery.files[at];
     let front = at == gallery.selected;
-    let picture = chat
-        .shown_files
-        .get(&(file.path.clone(), file.snapshot))
-        .and_then(|shown| shown.picture.as_ref());
-    if let Some(picture) = picture {
+    if let Some((picture, size)) = chat.pictured(gallery, at) {
         let draw = match front {
-            true => gallery.draw(picture.size),
-            false => gallery.draw_beside(picture.size),
+            true => gallery.draw(size),
+            false => gallery.draw_beside(size),
         };
         let image = image(&draw?, picture, file.name.clone(), front, *theme);
         return Some(image.into_any_element());
@@ -622,10 +619,8 @@ pub(crate) fn whole(
     let file = gallery.file();
     let touch = ladder.touch;
     let size = chat
-        .shown_files
-        .get(&(file.path.clone(), file.snapshot))
-        .and_then(|shown| shown.picture.as_ref())
-        .map(|picture| picture.size);
+        .pictured(gallery, gallery.selected)
+        .map(|(_, size)| size);
     let pages = pages(chat, gallery, cx, theme, ladder);
     let stage = stage(chat, gallery, pages, touch, cx, theme);
     let key = cx.listener(|chat, event: &KeyDownEvent, _, cx| {
@@ -784,7 +779,8 @@ fn foot(
                 .enabled(gallery.zoomed()),
             )
     });
-    let open = (gallery.files.len() == 1).then(|| {
+    let is_in_files = !is_on_its_way(file);
+    let open = (gallery.files.len() == 1 && is_in_files).then(|| {
         let path = file.path.clone();
         let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_in_files(&path, cx));
         super::button(

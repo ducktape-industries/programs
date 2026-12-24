@@ -1,17 +1,31 @@
-//! One open selection for one attachment or several, the colours read for its ground, and handoff
-//! to the device viewer.
+//! One open selection for one attachment or several, sent or still staged in a composer, the
+//! colours read for its ground, and handoff to the device viewer.
 use crate::{
     Conversation,
-    attach::{Enlarged, Opening, Place, Unread},
+    attach::{Enlarged, Opening, Picture, Place, Unread},
+    composer::{Attaching, Target, attachments::on_its_way},
 };
 use conversations_contract::message::Attachment;
+use std::sync::Arc;
 use view::prelude::*;
 use view::wire::interactivity::TouchPhase;
 
 pub(crate) const BETWEEN: f32 = 24.;
 
+pub(crate) fn pictured(
+    on_the_device: Option<&Arc<Image>>,
+    in_files: Option<&Picture>,
+) -> Option<(view::Img, (u32, u32))> {
+    let held = on_the_device.and_then(|photo| {
+        let size = view::picture::picture_size(photo.bytes())?;
+        Some((view::img(photo.clone()), size))
+    });
+    held.or_else(|| in_files.map(|kept| (blob_img(kept.blobs.clone()), kept.size)))
+}
+
 pub(crate) struct Gallery {
     pub(crate) files: Vec<Attachment>,
+    photos: Vec<Option<Arc<Image>>>,
     pub(crate) selected: usize,
     room: Option<Bounds<Pixels>>,
     detail: Option<Detail>,
@@ -173,6 +187,7 @@ impl Gallery {
     fn open(files: Vec<Attachment>, selected: usize) -> Self {
         let grounds = vec![Ground::Unread; files.len()];
         Self {
+            photos: vec![None; files.len()],
             files,
             selected,
             room: None,
@@ -180,6 +195,12 @@ impl Gallery {
             motion: Motion::Idle,
             grounds,
             reading: None,
+        }
+    }
+
+    pub(crate) fn landed(&mut self, staged: &Attachment, landed: &Attachment) {
+        if let Some(file) = self.files.iter_mut().find(|file| *file == staged) {
+            *file = landed.clone();
         }
     }
 
@@ -427,6 +448,41 @@ impl Conversation {
         }
     }
 
+    pub(crate) fn see_staged(&mut self, target: &Target, id: u64, cx: &mut Context<Self>) {
+        let key = target.key();
+        let shows = self.shows.unwrap_or_default();
+        let Some(draft) = self.drafts.get(&key) else {
+            return;
+        };
+        let staged: Vec<_> = (draft.attachments.iter())
+            .filter(|file| !file.sent && file.is_picture(shows))
+            .filter(|file| {
+                let kept = file.landed().and_then(|landed| self.shown_picture(landed));
+                pictured(file.photo.as_ref(), kept.as_ref()).is_some()
+            })
+            .collect();
+        let Some(selected) = staged.iter().position(|file| file.id == id) else {
+            return;
+        };
+        let named = |file: &&Attaching| match file.landed() {
+            Some(landed) => landed.clone(),
+            None => on_its_way(&key, file),
+        };
+        let files = staged.iter().map(named).collect();
+        let gallery = Gallery {
+            photos: staged.iter().map(|file| file.photo.clone()).collect(),
+            ..Gallery::open(files, selected)
+        };
+        self.enlarge(Some(Enlarged::Gallery(gallery)));
+        self.read_grounds(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn pictured(&self, gallery: &Gallery, at: usize) -> Option<(view::Img, (u32, u32))> {
+        let kept = self.shown_picture(&gallery.files[at]);
+        pictured(gallery.photos[at].as_ref(), kept.as_ref())
+    }
+
     fn gallery_ready(&self, files: &[Attachment]) -> bool {
         files.iter().all(|file| {
             let key = (file.path.clone(), file.snapshot);
@@ -576,15 +632,15 @@ impl Conversation {
     }
 
     pub(crate) fn picture_action(&mut self, action: Action, cx: &mut Context<Self>) {
+        let Some(Enlarged::Gallery(gallery)) = self.enlarged.as_ref() else {
+            return;
+        };
+        let size = self
+            .pictured(gallery, gallery.selected)
+            .map(|(_, size)| size);
         let Some(Enlarged::Gallery(gallery)) = self.enlarged.as_mut() else {
             return;
         };
-        let file = gallery.file();
-        let size = self
-            .shown_files
-            .get(&(file.path.clone(), file.snapshot))
-            .and_then(|s| s.picture.as_ref())
-            .map(|p| p.size);
         let state = |g: &Gallery| (g.room, g.selected, g.detail, g.dragging(), g.held());
         let before = state(gallery);
         gallery.apply(action, size, self.layout.pixels(design::POINTER.row));

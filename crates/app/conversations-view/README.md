@@ -23,7 +23,8 @@ three dots (`design::dots`, someone's work under way that holds nothing of the r
 that continues its author's run, where an embedder's own delivery mark sits. Its words stay grey
 (`design::unconfirmed`) until the network has them. A picture stands in the composer as itself from
 the moment it is picked, read from the device (`attach.rs`), under a cover whose ring fills as it goes
-up and closes into a check once files keeps it; any other file is a chip whose bar fills. One that
+up and closes into a check once files keeps it, and a press on it opens it whole (Viewing attached
+pictures and videos); any other file is a chip whose bar fills. One that
 failed shows its edge or its bar in red with the reason beside it. A failed post stays
 in the list and opens a run of its own (`mark_message_groups`), so the post after it opens another: beside its time it says Not sent, with the reason as its hint, and
 offers Send again (or Attach the file again) and Discard.
@@ -281,8 +282,17 @@ over it, dots under it. A finger carries the picture and the one beside it, and 
 one that turns back before it lets go stays, and past the first or the last nothing follows. Fingers
 that part enlarge it. The whole screen is the modal's, the clock's strip and the home bar's too
 (`Interactivity.full_bleed`). A press on a video, or on a file that is no picture,
-goes to the device viewer with the whole gallery, as every picture does on a phone that cannot read a
+goes to the device viewer with the whole gallery, as every sent picture does on a phone that cannot read a
 picture's colours: `Conversation::see` is the one place that says which.
+
+A picture staged in a composer opens in the same modal from a press on it there, in a room, a thread
+or a frame, with the composer's other pictures beside it (`Conversation::see_staged`), on every phone
+and desktop. It needs no connection and no finished upload: the modal draws the device's own copy
+(`Gallery.photos`), so one still going up or one that failed opens too. Save, Open in Files and the
+picture's ground wait for files to keep it, and come on in the open modal as it lands
+(`Gallery::landed`). A picture restored from a kept draft has no copy on the device, and opens once it
+is read back from files. The press changes nothing in the draft and raises no keyboard on a phone; the
+× over the picture's corner takes it out of the draft and opens nothing.
 
 The ground the modal stands on is the picture's own. `file.shrink` answers the picture as one column
 of two cells, the mean colours of its upper and lower half, and `ui::attachment::ground` makes them deep enough for white words whatever the
