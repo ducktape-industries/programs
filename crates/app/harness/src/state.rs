@@ -20,9 +20,9 @@ use crate::{
 
 pub(crate) const POST_ORIGINS: Map<String, (u64, String)> = Map::new("post-origin/");
 pub(crate) const POST_TURNS: Map<(u64, String), crate::post_facts::PostTurn> =
-    Map::packed("post-turn/", "post-turns/");
+    Map::packed("post-turn/", "post-turns/").brought_by("turns of posts in packs");
 pub(crate) const POST_THINKING: Map<(u64, String), crate::Thinking> =
-    Map::packed("post-thinking/", "posts-thinking/");
+    Map::packed("post-thinking/", "posts-thinking/").brought_by("thinking of posts in packs");
 pub(crate) const ASKED_THINKING: Map<u64, crate::Thinking> = Map::new("asked-thinking/");
 
 pub(crate) const ACTIVITY_POSTS: Map<(u64, String), String> = Map::new("activity-post/");
@@ -67,15 +67,17 @@ pub(crate) const HELD_ROOMS: Set<(u64, String)> = Set::new("held-room/");
 pub const SEALED: Map<(u64, u64), Sealed> = Map::new("sealed/");
 pub const SEALED_PARTS: Map<(u64, u64), Vec<BlobId>> = Map::new("sealed-parts/");
 pub const RELINED: Item<u64> = Item::new("relined/next");
-pub const LANES: Map<(u64, u64), Lane> = Map::packed("lane/", "lanes/");
+pub const LANES: Map<(u64, u64), Lane> =
+    Map::packed("lane/", "lanes/").brought_by("lanes in packs");
 pub const ASKED: Map<u64, Lane> = Map::new("asked-lane/");
 pub(crate) const CALL_POSITIONS: Map<(u64, String), (u64, u64)> =
-    Map::packed("call-position/", "call-positions/");
+    Map::packed("call-position/", "call-positions/").brought_by("places of calls in packs");
 // the frame that says how each call ended, which may come long after the one that made it
 pub(crate) const CALL_ENDS: Map<(u64, String), u64> = Map::packed("call-end/", "call-ends/");
 pub(crate) const POST_PLACES: Map<(u64, String), Option<Place>> = Map::new("post-place/");
 pub(crate) const REPLIES: Map<u64, u64> = Map::new("reply-number/");
-pub const CALLS: Map<(u64, String), CallRow> = Map::packed("call/", "calls/");
+pub const CALLS: Map<(u64, String), CallRow> =
+    Map::packed("call/", "calls/").brought_by("calls in packs");
 pub const WITHHELD: Set<(u64, u64)> = Set::new("withheld/");
 pub const PARTIALS: Map<u64, Partial> = Map::new("partial/");
 pub const PASSES: Map<u64, u64> = Map::new("last-pass/");
@@ -144,7 +146,8 @@ pub const PICKS: Map<u64, Pick> = Map::new("picked/");
 // the services a thread's failed calls passed over, until it is answered (`routes::pass_over`)
 // the service and account that last answered each thread: its next call there names it first
 pub const PREFERRED: Map<u64, (String, String)> = Map::new("preferred-account/");
-pub const ANSWERED: Map<(u64, u64), crate::Answerer> = Map::packed("answered/", "answerers/");
+pub const ANSWERED: Map<(u64, u64), crate::Answerer> =
+    Map::packed("answered/", "answerers/").brought_by("answerers in packs");
 // the rooms harness seeded from an agent's `listen` (`listening::seed`): chat's choice stands after
 pub const SEEDED: Set<(AccountNumber, String)> = Set::new("seeded/");
 // message waits that watch their room (`Op::Watch`); one armed before that listened instead
@@ -289,7 +292,7 @@ pub(crate) fn newest_first(id: u64) -> u64 {
 pub(crate) const INHERITED_THROUGH: Map<u64, u64> = Map::new("inherited-through/");
 
 pub(crate) const CARRIED: Map<(u64, String, u64), crate::CarriedOp> =
-    Map::packed("carried/", "carried-ops/");
+    Map::packed("carried/", "carried-ops/").brought_by("carried ops in packs");
 pub(crate) const CARRIED_COUNT: Map<(u64, String), u64> = Map::new("carried-count/");
 pub(crate) const CARRIED_ASKS: Map<(u64, String, String), u64> = Map::new("carried-asks/");
 

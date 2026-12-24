@@ -20,7 +20,7 @@ pub(crate) const MOVES: &[Move] = &[
         page: |ctx, _| Ok(moves::more(!count_days_page(ctx, 500)?)),
     },
     Move {
-        name: "frames in packs",
+        name: ACTED.walk(),
         page: |ctx, after| ACTED.bring(ctx, after),
     },
 ];

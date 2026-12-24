@@ -57,8 +57,10 @@ pub const LEASES: Map<(RootKey, Option<Seq>), Lease> = Map::new("lease/");
 pub const PLACE_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("place-watcher/");
 pub const POST_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("post-watcher/");
 pub const NAMES: Renamed = Renamed::new("program-name/");
-pub const WORDS: Set<(String, u64, Seq, RootKey)> = Set::packed("word/", "words/");
-pub const ROOM_WORDS: Set<(RootKey, String, u64, Seq)> = Set::packed("room-word/", "room-words/");
+pub const WORDS: Set<(String, u64, Seq, RootKey)> =
+    Set::packed("word/", "words/").brought_by("words in packs");
+pub const ROOM_WORDS: Set<(RootKey, String, u64, Seq)> =
+    Set::packed("room-word/", "room-words/").brought_by("words of a room in packs");
 pub const ROOM_EPOCHS: Map<RootKey, u64> = Map::new("room-epoch/");
 pub const WRAPS: Map<(RootKey, [u8; 32], u64), Wrapping> = Map::new("wrap/");
 pub const SEALED_BODIES: Map<(RootKey, Seq), Body> = Map::new("sealed-body/");

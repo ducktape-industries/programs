@@ -1,11 +1,11 @@
 //! The work a program's old rows need from its new code, one page a run: the first page in the
 //! block the code lands in, or once a role that work asks and a change still brings is filled, and
 //! each next one as the program's own run a block later.
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSerialize};
 use program::schema::Table;
 use program::{Error, ExecCtx, Reply};
 use programs_contract::{Change, Query, Reply as Programs};
-use store::{Item, Map, PageRequest};
+use store::{Item, MoveReached, PageRequest, REACHED};
 
 #[cfg(test)]
 mod tests;
@@ -17,15 +17,6 @@ pub type Page = fn(&ExecCtx, Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Error>;
 pub struct Move {
     pub name: &'static str,
     pub page: Page,
-}
-
-/// How far a move has come on this network.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum MoveReached {
-    /// The pages before this cursor are moved.
-    Cursor(Vec<u8>),
-    /// Every row is moved.
-    End,
 }
 
 pub fn cursor<C: BorshDeserialize>(after: Option<Vec<u8>>) -> Result<Option<C>, Error> {
@@ -46,7 +37,6 @@ pub fn clear(ctx: &ExecCtx, prefix: &str, limit: u64) -> Option<Vec<u8>> {
     more(left)
 }
 
-const REACHED: Map<String, MoveReached> = Map::new("moves/");
 const BOOKED: Item<u64> = Item::new("moves_booked");
 
 pub const TABLES: &[Table] = &[REACHED.table(), BOOKED.table()];

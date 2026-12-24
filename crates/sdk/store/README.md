@@ -40,7 +40,16 @@ packs stand under.
 - Pack a table of small rows, many of them, seldom rewritten: each write rewrites its pack. A row
   other programs read by `rows_of`, or one someone owns, is stored by itself.
 - A table that was plain is packed in place: declare it `packed` under its old prefix, list
-  `packs_table()` beside `table()`, and walk `bring` in the program's `MOVES`. A row no pack has
-  taken yet reads where it lies.
+  `packs_table()` beside `table()`, name the walk that packs it with `brought_by`, and list that walk
+  in the program's `MOVES` as `Move { name: TABLE.walk(), page: |ctx, after| TABLE.bring(ctx, after) }`.
+  A row no pack has taken yet reads where it lies.
+- A read looks for such rows from the place the walk has reached on, and nowhere once it has ended. A
+  node keeps a mark for each row removed until its store next merges that part, hours later on a
+  large one, and a read steps over every mark in its range. While the 1.1 million rows of one
+  account were being packed and reads still began at the first of them, its newest frames took 1.9 s
+  to read, and other accounts' 13 to 80 ms.
+- So nothing reads a row stored alone behind the walk's place. A network that went back to code older
+  than the walk may hold some: the code it goes forward to gives the walk a new name, and it packs
+  them from the start.
 - A write to a pack that does not read stops the run, as there is no refusal to answer with. A read
   of one is refused as corrupt.

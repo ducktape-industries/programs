@@ -60,7 +60,8 @@ declaring: writing the interfaces again fails until it does.
 Adding a walk:
 
 1. Append a `Move` under a name the program never used, and its line to `walks.txt`. A name is a
-   stored key: renaming one walks again.
+   stored key: renaming one walks again. A walk that packs a table takes its name from the table
+   (`TABLE.walk()`), whose reads start at the place kept under it.
 2. Until its walk ends, the program is asked over rows it hasn't reached yet, so what reads them
    answers for both.
 3. A table no code reads any more is let go by a `Move` whose page is `clear`. A page that keeps its

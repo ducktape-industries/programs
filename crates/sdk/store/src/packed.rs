@@ -8,6 +8,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use lz4_flex::block::{compress, decompress};
 use program::{Entry, Error, ExecCtx, Order, QueryCtx, Range, corrupt};
 
+use crate::reached::{MoveReached, REACHED};
+
 #[cfg(test)]
 mod tests;
 
@@ -184,11 +186,13 @@ impl Pack {
     }
 }
 
-/// A packed table's two prefixes: the one its rows' keys have, and the one its packs stand under.
+/// A packed table's two prefixes, the one its rows' keys have and the one its packs stand under, and
+/// the walk that takes the rows an older build stored alone.
 #[derive(Clone, Copy)]
 pub(crate) struct Packs {
     pub(crate) rows: &'static str,
     pub(crate) packs: &'static str,
+    pub(crate) walk: Option<&'static str>,
 }
 
 impl Packs {
@@ -272,7 +276,8 @@ impl Packs {
 
     pub(crate) fn scan(&self, ctx: &QueryCtx, range: Range) -> Result<Vec<Entry>, Error> {
         let mut found = self.packed(ctx, &range)?;
-        let alone = ctx.scan(range.clone());
+        let alone = self.unwalked(ctx, &range)?;
+        let alone = alone.map_or_else(Vec::new, |left| ctx.scan(left));
         if alone.is_empty() {
             return Ok(found);
         }
@@ -283,6 +288,20 @@ impl Packs {
         });
         found.truncate(limit_of(&range));
         Ok(found)
+    }
+
+    fn unwalked(&self, ctx: &QueryCtx, range: &Range) -> Result<Option<Range>, Error> {
+        let reached = match self.walk {
+            Some(walk) => REACHED.get(ctx, &walk.to_owned())?,
+            None => None,
+        };
+        let left = match reached {
+            Some(MoveReached::End) => return Ok(None),
+            Some(MoveReached::Cursor(place)) if place >= range.start => range.clone().after(place),
+            _ => return Ok(Some(range.clone())),
+        };
+        let ends_behind = left.end.as_ref().is_some_and(|end| *end <= left.start);
+        Ok((!ends_behind).then_some(left))
     }
 
     fn packed(&self, ctx: &QueryCtx, range: &Range) -> Result<Vec<Entry>, Error> {

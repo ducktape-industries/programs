@@ -16,7 +16,8 @@ use program::{Error, ExecCtx, QueryCtx, Range};
 
 use store::{Item, Map};
 
-pub(crate) const RECORDS: Map<(u64, u64, u64, u64), UsageRecord> = Map::packed("usage/", "usages/");
+pub(crate) const RECORDS: Map<(u64, u64, u64, u64), UsageRecord> =
+    Map::packed("usage/", "usages/").brought_by("usage in packs");
 pub(crate) const COMPLETE: Item<bool> = Item::new("usage-complete");
 pub(crate) const ENDS: Map<(u64, String), u64> = Map::new("usage-end/");
 pub(crate) const STARTS: Map<(u64, String), u64> = Map::new("usage-start/");
@@ -309,7 +310,7 @@ fn model_outcome(ctx: &ExecCtx, row: &ThreadRow, kind: UsageKind) -> Result<(), 
 
 type UsageKey = (u64, u64, u64, u64);
 pub(crate) const FRAME_KEYS: Map<(u64, u64), UsageKey> =
-    Map::packed("usage-frame/", "usage-frames/");
+    Map::packed("usage-frame/", "usage-frames/").brought_by("usage by frame in packs");
 pub(crate) const EVENTS: Item<u64> = Item::new("usage-events");
 
 pub(crate) fn insert(ctx: &ExecCtx, mut record: UsageRecord) -> Result<UsageKey, Error> {

@@ -106,51 +106,51 @@ pub(crate) const MOVES: &[Move] = &[
         page: |ctx, after| crate::transcript::gather_page(ctx, after, 96),
     },
     Move {
-        name: "calls in packs",
+        name: CALLS.walk(),
         page: |ctx, after| CALLS.bring(ctx, after),
     },
     Move {
-        name: "places of calls in packs",
+        name: CALL_POSITIONS.walk(),
         page: |ctx, after| CALL_POSITIONS.bring(ctx, after),
     },
     Move {
-        name: "turns of posts in packs",
+        name: POST_TURNS.walk(),
         page: |ctx, after| POST_TURNS.bring(ctx, after),
     },
     Move {
-        name: "thinking of posts in packs",
+        name: POST_THINKING.walk(),
         page: |ctx, after| POST_THINKING.bring(ctx, after),
     },
     Move {
-        name: "lanes in packs",
+        name: LANES.walk(),
         page: |ctx, after| LANES.bring(ctx, after),
     },
     Move {
-        name: "answerers in packs",
+        name: ANSWERED.walk(),
         page: |ctx, after| ANSWERED.bring(ctx, after),
     },
     Move {
-        name: "carried ops in packs",
+        name: CARRIED.walk(),
         page: |ctx, after| CARRIED.bring(ctx, after),
     },
     Move {
-        name: "usage in packs",
+        name: usage::RECORDS.walk(),
         page: |ctx, after| usage::RECORDS.bring(ctx, after),
     },
     Move {
-        name: "usage by frame in packs",
+        name: usage::FRAME_KEYS.walk(),
         page: |ctx, after| usage::FRAME_KEYS.bring(ctx, after),
     },
     Move {
-        name: "usage by tool in packs",
+        name: usage::tools::KEYS.walk(),
         page: |ctx, after| usage::tools::KEYS.bring(ctx, after),
     },
     Move {
-        name: "usage by request in packs",
+        name: usage::egress::REQUESTS.walk(),
         page: |ctx, after| usage::egress::REQUESTS.bring(ctx, after),
     },
     Move {
-        name: "counts of requests in packs",
+        name: usage::egress::COUNTS.walk(),
         page: |ctx, after| usage::egress::COUNTS.bring(ctx, after),
     },
 ];

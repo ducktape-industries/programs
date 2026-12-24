@@ -4,16 +4,24 @@ use std::collections::BTreeMap;
 use program::{ExecCtx, MockHost, Range};
 
 use super::{BROUGHT, FULL};
-use crate::{Map, PageRequest, Set};
+use crate::{Map, MoveReached, PageRequest, REACHED, Set};
 
 type Key = (u64, u64);
 
-const PACKED: Map<Key, String> = Map::packed("row/", "packs/");
+const PACKED: Map<Key, String> = Map::packed("row/", "packs/").brought_by("rows in packs");
 const ALONE: Map<Key, String> = Map::new("row/");
 const NAMED: Set<String> = Set::packed("name/", "names/");
 
 fn exec() -> ExecCtx {
     MockHost::default().exec(MockHost::env("test"))
+}
+
+fn place(ctx: &ExecCtx, after: &Option<Vec<u8>>) {
+    let reached = match after {
+        Some(place) => MoveReached::Cursor(place.clone()),
+        None => MoveReached::End,
+    };
+    REACHED.put(ctx, &PACKED.walk().to_owned(), &reached);
 }
 
 struct Numbers(u64);
@@ -117,6 +125,7 @@ fn rows_an_older_build_stored_alone_read_in_place_until_they_are_brought_in() {
         kept.remove(&key);
         agrees(&ctx, &kept, &mut numbers);
         after = PACKED.bring(&ctx, after).unwrap();
+        place(&ctx, &after);
         agrees(&ctx, &kept, &mut numbers);
         if after.is_none() {
             break;
@@ -137,6 +146,33 @@ fn a_walk_begun_over_the_rows_stored_alone_goes_on_over_the_table() {
     let rest = PACKED.batch(&ctx, begun.next.as_deref(), rows).unwrap();
     let rest: Vec<u64> = rest.rows.into_iter().map(|((_, n), _)| n).collect();
     assert_eq!(rest, Vec::from_iter(4..rows));
+}
+
+#[test]
+fn a_read_never_goes_back_over_what_the_walk_has_passed() {
+    let ctx = exec();
+    for n in 0..BROUGHT + 3 {
+        ALONE.put(&ctx, &(1, n), &"older".into());
+    }
+    let after = PACKED.bring(&ctx, None).unwrap();
+    place(&ctx, &after);
+    ALONE.put(&ctx, &(0, 0), &"behind".into());
+    let numbers = |range: Range| -> Vec<u64> {
+        let rows = PACKED.scan(&ctx, range).unwrap();
+        rows.into_iter().map(|((_, n), _)| n).collect()
+    };
+    let rising = Vec::from_iter(0..BROUGHT + 3);
+    let falling = Vec::from_iter(rising.iter().rev().copied());
+    let every = Range::prefix("row/");
+    assert_eq!(numbers(every.clone()), rising);
+    assert_eq!(numbers(every.clone().reverse()), falling);
+    let behind = Range::new("row/", Some(PACKED.key(&(1u64, 0u64))));
+    assert!(numbers(behind).is_empty());
+    let after = PACKED.bring(&ctx, after).unwrap();
+    place(&ctx, &after);
+    ALONE.put(&ctx, &(9, 9), &"never there".into());
+    assert_eq!(numbers(every.clone()), rising);
+    assert_eq!(numbers(every.reverse()), falling);
 }
 
 #[test]

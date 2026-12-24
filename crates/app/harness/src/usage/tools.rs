@@ -1,6 +1,7 @@
 //! Canonical tool execution records exist independently of eventual transcript delivery.
 use super::*;
-pub(crate) const KEYS: Map<(u64, String), UsageKey> = Map::packed("usage-tool/", "usage-tools/");
+pub(crate) const KEYS: Map<(u64, String), UsageKey> =
+    Map::packed("usage-tool/", "usage-tools/").brought_by("usage by tool in packs");
 
 pub(crate) fn started(ctx: &ExecCtx, row: &ThreadRow, call: &str, name: &str) -> Result<(), Error> {
     if KEYS.has(ctx, &(row.id, call.to_owned())) {

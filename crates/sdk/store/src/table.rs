@@ -77,8 +77,33 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
             packs: Some(Packs {
                 rows: prefix,
                 packs,
+                walk: None,
             }),
             _types: PhantomData,
+        }
+    }
+
+    pub const fn brought_by(self, walk: &'static str) -> Self {
+        match self.packs {
+            Some(Packs { rows, packs, .. }) => Map {
+                prefix: self.prefix,
+                packs: Some(Packs {
+                    rows,
+                    packs,
+                    walk: Some(walk),
+                }),
+                _types: PhantomData,
+            },
+            None => panic!("a table that is not packed has no walk"),
+        }
+    }
+
+    pub const fn walk(&self) -> &'static str {
+        match self.packs {
+            Some(Packs {
+                walk: Some(walk), ..
+            }) => walk,
+            _ => panic!("no walk brings this table's rows"),
         }
     }
 
@@ -339,6 +364,16 @@ impl<K: KeyCodec> Set<K> {
         Set {
             map: Map::packed(prefix, packs),
         }
+    }
+
+    pub const fn brought_by(self, walk: &'static str) -> Self {
+        Set {
+            map: self.map.brought_by(walk),
+        }
+    }
+
+    pub const fn walk(&self) -> &'static str {
+        self.map.walk()
     }
 
     pub const fn table(&self) -> program::schema::Table {
