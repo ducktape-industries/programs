@@ -1474,7 +1474,10 @@ fn seated_in(
         Ok(held.or_else(|| Some(b"\x89PNG\r\n\x1a\nface".to_vec())))
     });
     work::answers_places(&cx);
-    forge_labels_its_changes(&cx);
+    match net.borrow().runs_task {
+        true => subject::task_answers(&cx),
+        false => forge_labels_its_changes(&cx),
+    }
     cx.host().handle::<ChainStatus>(|()| {
         Ok(NodeStatus {
             height: TIP.height,

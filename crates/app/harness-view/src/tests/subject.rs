@@ -7,6 +7,7 @@ use ::store::progress::{Progress, StageMark};
 use ::store::standings::{On, Stage, Standing};
 
 const INVOICES: u64 = 42;
+const ITS_ROW: &str = "work-ducktape-industries/task task 42";
 const NOW_OF_IT: &str = "The **runner** is written; `eddy` tries it next.";
 const CHANGE: &str = "duck://garage-0a1b2c3d/@ducktape-industries/forge/payments/change/12";
 
@@ -86,7 +87,7 @@ fn paged<T>(items: Vec<T>) -> PageResponse<T> {
 }
 
 /// task and forge answer what their links are asked.
-fn task_answers(cx: &TestAppContext) {
+pub(super) fn task_answers(cx: &TestAppContext) {
     cx.host().handle::<BlobSection>(|ask| {
         let interface = match ask.id.contains(&abi::hex(&TASK_CODE)) {
             true => program::schema::interface::<task::Task>(),
@@ -156,24 +157,33 @@ fn task_answers(cx: &TestAppContext) {
 
 /// The piece of work open: on a phone of 390 by 844, or beside the list.
 fn opened(net: Net, phone: bool) -> (TestAppContext, Shared) {
+    opened_past(&[], net, phone)
+}
+
+/// The piece of work open, which waits and so is on the shelf that starts folded.
+fn opened_waiting(net: Net, phone: bool) -> (TestAppContext, Shared) {
+    opened_past(&["work-waiting-more"], net, phone)
+}
+
+fn opened_past(presses: &[&str], net: Net, phone: bool) -> (TestAppContext, Shared) {
     let (mut cx, shared) = seated_wearing(net, EDDY, |agents| agents.wear(Look::Work));
-    task_answers(&cx);
     if phone {
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
     }
-    cx.simulate_click("work-ducktape-industries/task task 42");
-    cx.run_until_parked();
+    for press in presses.iter().chain(&[ITS_ROW]) {
+        cx.simulate_click(press);
+        cx.run_until_parked();
+    }
     (cx, shared)
 }
 
 fn in_order(cx: &TestAppContext, texts: &[&str]) {
-    let drawn = cx.texts();
-    let mut from = 0;
+    let drawn = cx.texts().join("\n");
+    let mut rest = drawn.as_str();
     for text in texts {
-        let at = drawn[from..].iter().position(|drawn| drawn.contains(text));
-        let at = at.unwrap_or_else(|| panic!("{text} in its order: {drawn:?}"));
-        from += at + 1;
+        let after = rest.split_once(text).map(|(_, after)| after);
+        rest = after.unwrap_or_else(|| panic!("{text} in its order: {drawn}"));
     }
 }
 
@@ -221,7 +231,7 @@ fn the_steps_open_under_the_line_that_counts_them_and_lead_to_the_log() {
         draws_none(&cx, &["Forge log"]);
         cx.simulate_click("entry-42-1-conversation");
         cx.run_until_parked();
-        assert!(cx.has_text("no such repository"), "{:?}", cx.texts());
+        in_order(&cx, &["refused: no such repository"]);
     }
 }
 
@@ -259,14 +269,17 @@ fn long(steps: u64) -> Vec<Frame> {
         .collect()
 }
 
+/// The ask, a hundred steps and the answer, of which the last forty frames are read first.
+fn told_long() -> Net {
+    let mut net = told(long(100));
+    let row = net.threads.iter_mut().find(|row| row.id == INVOICES);
+    row.expect("the invoices' conversation").last_input = 1;
+    net
+}
+
 #[test]
 fn an_ask_before_the_last_frames_is_read_and_its_steps_counted_whole() {
-    let mut net = told(long(100));
-    net.threads
-        .iter_mut()
-        .filter(|row| row.id == INVOICES)
-        .for_each(|row| row.last_input = 1);
-    let (cx, _) = opened(net, true);
+    let (cx, _) = opened(told_long(), true);
     in_order(
         &cx,
         &[
@@ -282,13 +295,13 @@ fn an_ask_before_the_last_frames_is_read_and_its_steps_counted_whole() {
 
 #[test]
 fn an_ask_that_could_not_be_read_says_so_at_its_place_and_is_read_when_asked_again() {
-    let mut net = told(long(100));
+    let mut net = told_long();
     net.refuses = Some(|query| matches!(query, harness::Query::Gists { from: 1, .. }));
     let (mut cx, shared) = opened(net, true);
     assert!(cx.has_text("They go out on the first."), "{:?}", cx.texts());
     draws_none(&cx, &["steps", "after"]);
     shared.borrow_mut().refuses = None;
-    cx.simulate_click("entry-42-163-ask-retry");
+    cx.simulate_click("entry-42-164-ask-retry");
     cx.run_until_parked();
     in_order(&cx, &["Send the invoices on time", "100 steps"]);
 }
@@ -339,7 +352,7 @@ fn work_that_waits_says_for_what_and_is_answered_once_it_is() {
             n: 12,
         };
         net.armed = vec![work::waiting_for(1, INVOICES, SCOUT, a_change)];
-        let (mut cx, shared) = opened(net, phone);
+        let (mut cx, shared) = opened_waiting(net, phone);
         in_order(
             &cx,
             &[
@@ -383,7 +396,7 @@ fn an_ask_that_still_waits_says_so_though_a_later_one_was_answered() {
         n: 12,
     };
     net.armed = vec![work::waiting_for(1, INVOICES, SCOUT, a_change)];
-    let (mut cx, _) = opened(net, true);
+    let (mut cx, _) = opened_waiting(net, true);
     in_order(
         &cx,
         &["What time is it?", "Answered", "Ten.", "Before that"],
