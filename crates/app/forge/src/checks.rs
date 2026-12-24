@@ -123,6 +123,34 @@ pub(crate) fn required(ctx: &QueryCtx, repo: &str) -> Result<Vec<(String, Princi
     whose_word_counts(ctx, required.collect())
 }
 
+pub(crate) struct Required {
+    pub context: String,
+    pub reporter: Principal,
+    pub said: Option<CheckState>,
+}
+
+pub(crate) fn required_on(
+    ctx: &QueryCtx,
+    repo: &str,
+    commit: &str,
+) -> Result<Vec<Required>, Error> {
+    let on_commit = |(context, reporter): (String, Principal)| -> Result<Required, Error> {
+        let of = (
+            repo.to_owned(),
+            commit.to_owned(),
+            reporter.clone(),
+            context.clone(),
+        );
+        let said = STATUSES.get(ctx, &of)?.map(|status| status.state);
+        Ok(Required {
+            context,
+            reporter,
+            said,
+        })
+    };
+    required(ctx, repo)?.into_iter().map(on_commit).collect()
+}
+
 pub(crate) fn waits_for_ci(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<bool, Error> {
     let Some(ci) = ctx.env().roles.get(forge_ci_contract::ROLE).cloned() else {
         return Ok(false);

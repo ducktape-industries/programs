@@ -322,6 +322,55 @@ fn an_ask_names_the_source_head_and_waits_once() {
 }
 
 #[test]
+fn a_change_whose_head_failed_a_required_check_enters_no_line_until_that_check_passes() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Line")).unwrap();
+    require_merge(&mut rig);
+    report(&mut rig, &story.feature, CheckState::Failed);
+
+    let why = failed_head(&story.feature);
+    assert_eq!(merge_blocked(&rig, 1), why);
+    let refused = rig.refused(&merge_ask(1, &story.feature));
+    assert!(refused.message.ends_with(&why), "{}", refused.message);
+    assert_eq!(line(&rig), (None, Vec::new()));
+
+    report(&mut rig, &story.feature, CheckState::Passed);
+    asked(&mut rig, 1, &story.feature);
+    assert_eq!(staged(&rig).source, story.feature);
+}
+
+#[test]
+fn a_head_no_required_reporter_failed_holds_its_change_back_from_no_line() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Line")).unwrap();
+    require_merge(&mut rig);
+    let by_the_ask = MergeWay::MergeAsk {
+        expected_from: story.feature.clone(),
+    };
+    let from_anyone_else = Op::Status {
+        repo: REPO.into(),
+        commit: story.feature.clone(),
+        context: MERGE.into(),
+        state: CheckState::Failed,
+        url: None,
+    };
+    rig.execute(&from_anyone_else).unwrap();
+    assert_eq!(merge_standing(&rig, 1).way, by_the_ask);
+    for state in [
+        CheckState::Pending,
+        CheckState::Errored,
+        CheckState::Superseded { by: None },
+    ] {
+        report(&mut rig, &story.feature, state);
+        assert_eq!(merge_standing(&rig, 1).way, by_the_ask);
+    }
+    asked(&mut rig, 1, &story.feature);
+    assert_eq!(staged(&rig).source, story.feature);
+}
+
+#[test]
 fn a_refused_merge_step_takes_the_front_change_out_with_the_refusal() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);

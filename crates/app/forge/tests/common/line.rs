@@ -94,6 +94,11 @@ pub fn report(rig: &mut Rig, commit: &str, state: CheckState) {
     rig.actor = TESTER.to_vec();
 }
 
+pub fn failed_head(head: &str) -> String {
+    let head = &head[..12];
+    format!("{MERGE} failed on its head {head}: push a fix, or run it again")
+}
+
 pub fn main_head(rig: &Rig) -> Option<String> {
     rig.sandbox
         .heard()

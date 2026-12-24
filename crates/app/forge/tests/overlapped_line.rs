@@ -173,6 +173,37 @@ fn a_change_that_failed_behind_one_that_fails_too_is_tested_again_without_it() {
 }
 
 #[test]
+fn a_change_whose_head_fails_while_it_waits_leaves_before_its_squash_is_built() {
+    let (mut rig, story) = in_line(1, 3);
+    let front = staged(&rig);
+    report(&mut rig, &story.feature, CheckState::Failed);
+    assert!(left(&rig).is_empty());
+
+    report(&mut rig, &front.commit, CheckState::Passed);
+
+    assert_eq!(left(&rig), [(2, failed_head(&story.feature))]);
+    assert_eq!(numbers(&stacked_on(&rig, &front.commit)), [3]);
+    let told = staged_events(&rig).into_iter().map(|(n, _)| n);
+    assert_eq!(told.collect::<Vec<_>>(), [1, 3]);
+}
+
+#[test]
+fn a_change_whose_head_fails_while_it_is_tested_keeps_that_test_and_gets_no_other() {
+    let (mut rig, story) = in_line(3, 3);
+    let before = squashes(&rig);
+    report(&mut rig, &story.feature, CheckState::Failed);
+    assert!(left(&rig).is_empty());
+    assert_eq!(squashes(&rig), before);
+
+    report(&mut rig, &before[0].commit, CheckState::Failed);
+
+    let front = format!("merge failed on its merge commit {}", short(&before[0]));
+    let second = failed_head(&story.feature);
+    assert_eq!(left(&rig), [(1, front), (2, second)]);
+    assert_eq!(numbers(&stacked_on(&rig, &story.root)), [3]);
+}
+
+#[test]
 fn a_change_taken_out_of_the_middle_has_only_those_behind_it_tested_again() {
     let ways_out: [fn(&mut Rig, &mut Story); 3] = [
         |rig, story| {

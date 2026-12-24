@@ -359,7 +359,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | --- | --- |
 | `Create { repo: r, hash: HashKind::Sha1 }` | actor owns a new repo; a name in a space (~account/name) needs the space's key; empty output |
 | `RequireReview { repo: r, required: true }` | repository settings writers opt into independent approval of the source for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
-| `RequireStatus { repo: r, context: "gates.toml#tests".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` on the commit a merge line lands, and `Merge` and `SquashMerge` refuse and `Push` moves none of its protected branches while one is required (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
+| `RequireStatus { repo: r, context: "gates.toml#tests".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` on the commit a merge line lands, and `Merge` and `SquashMerge` refuse and `Push` moves none of its protected branches while one is required, and `MergeAsk` refuses a change whose own head carries it `Failed` (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
 | `SetMergeDepth { repo: r, depth: 3 }` | repository settings writers say how many changes of each merge line are tested at once, 1 or more, 1 where it was never set; a squash that stands already is kept while the commit it is built on is still the one in front of it; `MergeTested { repo: r, into, page }` reads it; empty output |
 | `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
@@ -457,6 +457,16 @@ repository's policy admits, under the same review requirement as a merge) puts c
 end of its target's line while its source is still at `expected_from`. Changes land in the order
 they were asked.
 
+A change whose own head failed a required check does not enter: its squash would most likely fail
+the same one, and every squash tested behind it would be built and tested again without it. The ask
+refuses `wrong_state` naming what failed, and `MergeStanding` answers `Blocked` in the same words
+(`failed_head`, `src/line.rs`). Only `Failed` from the reporter the requirement names counts. A check
+that is pending, missing, `Errored` or `Superseded` on the head says nothing against the change and
+holds nothing back, so nobody has to ask again once it ends, and one run again that passes lets the
+change in. A head that fails while its change waits takes the change out when its turn to be tested
+comes, before a squash is built for it. A squash that is being tested already is judged by its own
+test.
+
 The line's first places are tested at once, as many as the repository's depth (`SetMergeDepth`; the
 front one alone where it was never set). The front change's squash is built on the target's current
 head and each next one's on the squash in front of it, so each change is tested on exactly what the
@@ -480,8 +490,8 @@ behind it do:
 
 - **The front change lands.** The next one is the front, on a squash that stands on the target's new
   head already: its test goes on, or it lands at once where that passed before.
-- **A change leaves**, by its test, by a moved source, by a close or by `MergeLeave { repo, n }` (its
-  author, or whom the repository's policy admits). `Left { repo, n, into, reason }` is told (after
+- **A change leaves**, by its test, by a head that failed before its turn, by a moved source, by a
+  close or by `MergeLeave { repo, n }` (its author, or whom the repository's policy admits). `Left { repo, n, into, reason }` is told (after
   `Closed` or `Merged` when the change ended). The squashes behind it held it, so each is built and
   tested again; those in front of it are not.
 - **One behind the front fails.** Nothing happens until it is the front, since the fault may be of

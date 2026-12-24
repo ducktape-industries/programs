@@ -11,8 +11,8 @@ use store::Listing;
 
 use crate::state::{
     MERGE_ASKS, MERGE_BY_COMMIT, MERGE_DEPTH, MERGE_LEFT, MERGE_LINE, MERGE_PLACE, MERGE_STAGED,
-    MERGE_TESTED, STATUS_REQUIRED, STATUSES, load_change, load_ref, load_repo, next, parse_oid,
-    protected, repo_hash, resolve, set_ref,
+    MERGE_TESTED, STATUS_REQUIRED, load_change, load_ref, load_repo, next, parse_oid, protected,
+    repo_hash, resolve, set_ref,
 };
 use crate::{
     CheckState, MergeLeft, MergeTested, MergeWaiting, MergedHeads, Op, OpReply, PageResponse,
@@ -77,6 +77,10 @@ fn next_work(ctx: &QueryCtx, line: &Line) -> Result<Option<Work>, Error> {
     for (seq, waiting) in places {
         let tested = MERGE_TESTED.get(ctx, &place_at(line, seq))?;
         let Some(tested) = tested.filter(|tested| tested.base() == in_front) else {
+            if let Some(reason) = failed_head(ctx, repo, &waiting.source)? {
+                let n = waiting.n;
+                return Ok(Some(Work::Leave { n, reason }));
+            }
             let base = in_front;
             return Ok(Some(Work::Stage(Untested { seq, waiting, base })));
         };
@@ -94,6 +98,21 @@ fn next_work(ctx: &QueryCtx, line: &Line) -> Result<Option<Work>, Error> {
     Ok(None)
 }
 
+pub(crate) fn failed_head(ctx: &QueryCtx, repo: &str, head: &str) -> Result<Option<String>, Error> {
+    let failed: Vec<String> = crate::checks::required_on(ctx, repo, head)?
+        .into_iter()
+        .filter(|check| check.said == Some(CheckState::Failed))
+        .map(|check| check.context)
+        .collect();
+    Ok((!failed.is_empty()).then(|| {
+        format!(
+            "{} failed on its head {}: push a fix, or run it again",
+            failed.join(", "),
+            short(head)
+        )
+    }))
+}
+
 fn front_ends(ctx: &QueryCtx, repo: &str, front: &MergeTested) -> Result<Option<Work>, Error> {
     let staged = match front {
         MergeTested::Staged(staged) => staged,
@@ -104,25 +123,20 @@ fn front_ends(ctx: &QueryCtx, repo: &str, front: &MergeTested) -> Result<Option<
     };
     let n = staged.n;
     let mut waits = false;
-    for (context, reporter) in crate::checks::required(ctx, repo)? {
-        let key = (
-            repo.to_owned(),
-            staged.commit.clone(),
-            reporter.clone(),
-            context.clone(),
-        );
-        let state = STATUSES.get(ctx, &key)?.map(|status| status.state);
-        match state {
+    for check in crate::checks::required_on(ctx, repo, &staged.commit)? {
+        match check.said {
             Some(CheckState::Passed) => {}
             Some(CheckState::Pending) | None => {
-                if let Some(reason) = crate::checks::never_comes(ctx, &context, &reporter)? {
+                let never = crate::checks::never_comes(ctx, &check.context, &check.reporter)?;
+                if let Some(reason) = never {
                     return Ok(Some(Work::Leave { n, reason }));
                 }
                 waits = true;
             }
             Some(ended) => {
                 let reason = format!(
-                    "{context} {} on its merge commit {}",
+                    "{} {} on its merge commit {}",
+                    check.context,
                     ended.word(),
                     short(&staged.commit)
                 );
@@ -292,6 +306,11 @@ pub(crate) fn enter(
     if MERGE_PLACE.has(ctx, &place) {
         return Err(wrong_state(format!(
             "change {n} is in its merge line already: MergeLeave takes it out"
+        )));
+    }
+    if let Some(failed) = failed_head(ctx, repo, &source.to_hex())? {
+        return Err(wrong_state(format!(
+            "change {n} does not enter its merge line: {failed}"
         )));
     }
     let seq = next(MERGE_ASKS.get(ctx)?.unwrap_or(0))?;

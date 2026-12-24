@@ -76,6 +76,9 @@ fn way(
     if review_required && !crate::changes::reviewed(ctx, repo, change, &head)? {
         return blocked(UNREVIEWED);
     }
+    if let Some(failed) = crate::line::failed_head(ctx, repo, &source)? {
+        return blocked(&failed);
+    }
     Ok(match crate::line::requires_statuses(ctx, repo)? {
         true => MergeWay::MergeAsk {
             expected_from: source,
