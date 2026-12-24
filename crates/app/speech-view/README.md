@@ -88,10 +88,13 @@ what is drawn: `src/ui.rs`.
 - **Billing:** each `session.usage.updated` records speech `Bill` with the
   service's cumulative seconds, and the call's end records the last.
 - **Failures:** every post, read, bill or close refused, or left with no answer, is a Problem row
-  on the call's timeline, not only a log line. An op in doubt is told once its block says how it
-  ended. A post of an earlier call that failed is told on the call that took its place. The session, the agent's replies and what voice spent
-  are questions that stand, so a refused one says why once and is answered again by itself: a call
-  still connecting connects once its session answers, and a close made meanwhile still ends a live one.
+  on the call's timeline, not only a log line. A refusal is told in two forms, made in one place
+  (`refused` in `src/lib.rs`): the app's log gets it whole, with its code, and the screen, the call's
+  thread and the huddle a call was drawn in get its sentence alone (`design::sentence`). An op in
+  doubt is told once its block says how it ended. A post of an earlier call that failed is told on
+  the call that took its place. The session, the agent's replies and what voice spent are questions
+  that stand, so a refused one says why once and is answered again by itself: a call still
+  connecting connects once its session answers, and a close made meanwhile still ends a live one.
 - **Reconnecting:** a live call whose network drops shows Reconnecting… and
   goes on; the host's `Connected` brings it back to Live (the host ends it
   once the path has been gone for RFC 7675's 30 s consent window).

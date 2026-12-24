@@ -204,7 +204,7 @@ impl Voice {
     }
 
     fn unread_row(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Option<Div> {
-        let problem = crate::sentence(self.unread()?);
+        let problem = design::sentence(self.unread()?);
         let again = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.read_again(cx));
         let said = format!("Couldn't read who these rooms are with: {problem}");
         Some(

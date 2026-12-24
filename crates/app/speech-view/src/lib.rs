@@ -3,6 +3,7 @@
 //! budget. The call itself is `call.rs`'s, one value from Talk to the next Talk.
 use std::cell::Ref;
 use std::collections::BTreeSet;
+use std::fmt::Display;
 use std::rc::Rc;
 
 use chat_contract::Principal;
@@ -349,7 +350,16 @@ impl Voice {
             return;
         };
         if self.rooms.is_none() {
-            let read = move |reading: &Reading, after| callable(reading.host(), me, after);
+            let read = move |reading: &Reading, after| {
+                let host = reading.host();
+                async move {
+                    let read = callable(host.clone(), me, after).await;
+                    if let Err(refusal) = &read {
+                        log(&host, "the rooms to call", refusal);
+                    }
+                    read
+                }
+            };
             self.rooms = Some(Paged::new(read, |view| view.rooms.as_mut(), cx));
         }
     }
@@ -419,8 +429,15 @@ impl Voice {
             |view| &mut view.barred,
             move |_, reading| barred(reading.host(), huddle.channel, agent),
             Self::read_bar,
-            Self::call_the_picked,
+            Self::bar_landed,
         );
+    }
+
+    fn bar_landed(&mut self, cx: &mut Context<Self>) {
+        if let Some(refusal) = self.barred.failed().or(self.barred.refused()) {
+            cx.log_refused("who may post in the huddle's room", refusal);
+        }
+        self.call_the_picked(cx);
     }
 
     fn call_the_picked(&mut self, cx: &mut Context<Self>) {
@@ -439,7 +456,7 @@ impl Voice {
                 Some(format!("{} can't answer here: {why}.", self.agent_name()))
             }
             (None, Some(refusal)) => {
-                let why = sentence(refusal);
+                let why = design::sentence(refusal);
                 Some(format!("Couldn't read who may post in this room: {why}"))
             }
             (None, None) => None,
@@ -577,15 +594,12 @@ impl Voice {
     }
 
     fn budget_saved(&mut self, saving: &Rc<()>, saved: &Ended, cx: &mut Context<Self>) {
-        let why = why_not(saved);
+        let why = why_not(&cx.host(), "the budget", saved);
         let waits = |budget: &Budget| {
             let out = budget.saving.as_ref();
             out.is_some_and(|out| Rc::ptr_eq(out, saving))
         };
         if !self.budget.as_ref().is_some_and(waits) {
-            if let Some(why) = why {
-                cx.host().log(format!("{}: the budget: {why}", Self::NAME));
-            }
             return;
         }
         match (why, &mut self.budget) {
@@ -611,17 +625,28 @@ pub fn budget_cents(typed: &str) -> Result<Option<u64>, String> {
     Ok(Some((dollars * 100.).round() as u64))
 }
 
-fn why_not(ended: &Ended) -> Option<String> {
-    match ended {
-        Ended::Applied(_) => None,
-        Ended::Refused(refusal) | Ended::Unsent(refusal) => Some(sentence(refusal)),
-        Ended::Lost => Some("no block took it in time".to_owned()),
-        Ended::Unknown => {
-            Some("no answer came back, so it may or may not have gone through".to_owned())
-        }
-    }
+fn log(host: &Host, what: &str, why: impl Display) {
+    host.log(format!("{}: {what}: {why}", Voice::NAME));
 }
 
-fn sentence(refusal: &Error) -> String {
-    refusal.to_string()
+fn failed(host: &Host, what: &str, why: &str) -> String {
+    log(host, what, why);
+    why.to_owned()
+}
+
+fn refused(host: &Host, what: &str, refusal: &Error) -> String {
+    log(host, what, refusal);
+    design::sentence(refusal)
+}
+
+fn why_not(host: &Host, what: &str, ended: &Ended) -> Option<String> {
+    match ended {
+        Ended::Applied(_) => None,
+        Ended::Refused(refusal) | Ended::Unsent(refusal) => Some(refused(host, what, refusal)),
+        Ended::Lost => Some(failed(host, what, "no block took it in time")),
+        Ended::Unknown => {
+            let why = "no answer came back, so it may or may not have gone through";
+            Some(failed(host, what, why))
+        }
+    }
 }

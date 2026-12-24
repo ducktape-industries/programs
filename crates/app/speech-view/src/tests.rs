@@ -10,9 +10,9 @@ use speech::{Ring, RingAnswer, Session as Row, Standing};
 use view::WeakEntity;
 use view::methods::{
     AudioDevice, AudioDevices, AudioKind, ChainHeads, ChainTx, FrameAsking, FrameTell, Framing,
-    FramingGiven, Head, HostRandom, LivePublishTrack, LiveSendObject, Located, MicrophoneDevices,
-    NamedChanges, OpAllow, OpFarewell, Outcome, Publishing, Receipt, Session, Submitted, Tx,
-    VoiceAcceptAnswer, VoiceConnect, VoiceFarewellEvent, VoiceItem, VoiceJoinRoom,
+    FramingGiven, Head, HostLog, HostRandom, LivePublishTrack, LiveSendObject, Located,
+    MicrophoneDevices, NamedChanges, OpAllow, OpFarewell, Outcome, Publishing, Receipt, Session,
+    Submitted, Tx, VoiceAcceptAnswer, VoiceConnect, VoiceFarewellEvent, VoiceItem, VoiceJoinRoom,
     VoiceOutputRoute, VoiceSealOffer, VoiceSealed, VoiceSendEvent,
 };
 use view::prelude::Query as Asked;
@@ -1214,6 +1214,8 @@ fn a_refused_list_of_agents_says_so_and_reads_again() {
     let empty = "No agents to call yet: write to an agent first, then call them here.";
     assert!(!cx.has_text(empty), "{:?}", cx.texts());
     assert!(cx.has_text("Try again"), "{:?}", cx.texts());
+    assert!(!shows(&cx, "unavailable"), "{:?}", cx.texts());
+    assert!(logged(&cx, "unavailable: the node is catching up"));
     cx.host().handle::<Asked<harness::Harness>>(|query| {
         Ok(harnessed(query, &[&[AGENT]], working(None)))
     });
@@ -1244,6 +1246,36 @@ fn shows(cx: &TestAppContext, words: &str) -> bool {
     cx.texts().iter().any(|text| text.contains(words))
 }
 
+fn logged(cx: &TestAppContext, words: &str) -> bool {
+    let log = cx.host().requests::<HostLog>();
+    log.iter().any(|line| line.contains(words))
+}
+
+#[test]
+fn a_refused_bill_close_and_budget_are_read_as_a_sentence_and_logged_with_their_code() {
+    let mut cx = rigged();
+    live(&mut cx);
+    cx.host()
+        .refuse::<Submit<SpeechProgram>>("not_yours", "speech takes this from its owner");
+    let call = cx.host().stream::<VoiceConnect>();
+    let usage = r#"{"type":"session.usage.updated","usage":{"seconds":61.2}}"#;
+    call.send(VoiceItem::Event(usage.into()));
+    cx.run_until_parked();
+    assert!(shows(&cx, "speech takes this from its owner"));
+    assert!(logged(&cx, "the bill: not_yours: speech takes this"));
+    call.send(VoiceItem::Closed {
+        reason: "the other side hung up".into(),
+    });
+    cx.run_until_parked();
+    assert!(logged(&cx, "billed and closed: not_yours: speech takes"));
+    cx.simulate_click("voice-budget");
+    cx.run_until_parked();
+    cx.simulate_click("voice-budget-save");
+    cx.run_until_parked();
+    assert!(logged(&cx, "the budget: not_yours: speech takes this"));
+    assert!(!shows(&cx, "not_yours"), "{:?}", cx.texts());
+}
+
 #[test]
 fn talk_asks_once_for_the_calls_chat_posts_and_a_no_ends_it_before_any_call_opens() {
     let mut cx = rigged();
@@ -1268,6 +1300,8 @@ fn a_call_whose_thread_chat_refuses_says_so_on_the_call_screen() {
     );
     live(&mut cx);
     assert!(shows(&cx, "no ask reaches the agent"), "{:?}", cx.texts());
+    assert!(!shows(&cx, "needs_gesture"), "{:?}", cx.texts());
+    assert!(logged(&cx, "needs_gesture: this op asks the person"));
 }
 
 #[test]
@@ -1315,7 +1349,7 @@ fn a_connecting_call_whose_session_is_refused_says_why_and_connects_once_it_answ
     assert!(
         shows(
             &cx,
-            "The app lost touch with this call: busy: the node is catching up"
+            "The app lost touch with this call: the node is catching up"
         ),
         "{:?}",
         cx.texts()
@@ -1346,7 +1380,7 @@ fn a_live_call_whose_thread_is_refused_says_so_and_speaks_the_reply_once_it_is_r
     assert!(
         shows(
             &cx,
-            "the agent's replies weren't read: busy: the node is catching up"
+            "the agent's replies weren't read: the node is catching up"
         ),
         "{:?}",
         cx.texts()
@@ -1750,6 +1784,7 @@ fn drawn_in_a_huddle_a_call_that_never_opens_tells_the_huddle_why() {
     let told = told.borrow();
     let why = told.first().map(|told| String::from_utf8_lossy(&told.body));
     assert_eq!(why.as_deref(), Some("you said no"));
+    assert!(logged(&cx, "consent_refused: you said no"));
 }
 
 #[test]

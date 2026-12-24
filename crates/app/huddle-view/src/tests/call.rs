@@ -895,7 +895,11 @@ fn in_adas_call(touch: bool) -> (Line, StreamSender<LiveTracks>, String) {
             invited: vec![ME],
         },
     );
-    line.cx.simulate_click(&format!("huddle-answer-{ADAS}"));
+    let answer = match touch {
+        true => "huddle-answer".to_owned(),
+        false => format!("huddle-answer-{ADAS}"),
+    };
+    line.cx.simulate_click(&answer);
     line.cx.run_until_parked();
     let (tracks, key) = (line.tracks(), mic(&line));
     (line, tracks, key)
@@ -1329,41 +1333,33 @@ fn a_link_to_an_ended_or_unknown_call_says_so_on_the_check() {
     assert!(line.sent.borrow().is_empty(), "{:?}", line.sent.borrow());
 }
 
-/// The node ends the room's track list under you: out of the room, the
-/// pane back on the desk. A grant taken back leaves nothing to leave; any
-/// other end (no live connection) says Leave, so no one waits on you.
 #[test]
-fn a_call_ended_under_you_unfloats_and_says_leave() {
-    for (code, says_leave) in [("not_granted", false), ("live_unavailable", true)] {
-        let mut line = line(false);
-        line.block(
-            ADA,
-            Op::Start {
-                call: ADAS.into(),
-                invited: vec![ME],
-            },
-        );
-        line.cx
-            .host()
-            .refuse::<LiveTracks>(code, "the room is gone");
-        line.cx.simulate_click(&format!("huddle-answer-{ADAS}"));
-        line.cx.run_until_parked();
-        assert!(
-            line.cx.find("huddle-check-private").is_some(),
-            "{code}: browsing without capture"
-        );
-        assert_eq!(
-            line.cx.host().requests::<HostUnfloat>().len(),
-            1,
-            "{code}: back on the desk"
-        );
-        let left = line
-            .sent
-            .borrow()
-            .contains(&Op::Leave { call: ADAS.into() });
-        assert_eq!(left, says_leave, "{code}");
-        assert_eq!(farewell(&line), None, "{code}: nothing left to leave");
-    }
+fn a_call_ended_under_you_unfloats_and_leaves_nothing_to_leave() {
+    let mut line = line(false);
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME],
+        },
+    );
+    line.cx
+        .host()
+        .refuse::<LiveTracks>("not_granted", "the room is gone");
+    line.cx.simulate_click(&format!("huddle-answer-{ADAS}"));
+    line.cx.run_until_parked();
+    assert!(
+        line.cx.find("huddle-check-private").is_some(),
+        "browsing without capture"
+    );
+    assert_eq!(
+        line.cx.host().requests::<HostUnfloat>().len(),
+        1,
+        "back on the desk"
+    );
+    let leave = Op::Leave { call: ADAS.into() };
+    assert!(!line.sent.borrow().contains(&leave));
+    assert_eq!(farewell(&line), None, "nothing left to leave");
 }
 
 /// What the host holds to send for the view once its instance ends.

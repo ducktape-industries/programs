@@ -22,12 +22,15 @@ use view::methods::{
 use view::prelude::*;
 
 use crate::talk::{self, Heard, Moment, Talk};
-use crate::{Language, Voice, called, sentence, why_not};
+use crate::{Language, called, failed, log, refused, why_not};
 
 pub const CHANNEL: &str = "oai-events";
 pub const REPLIES_PAGE: u64 = 50;
 pub const WORK_PAGE: u64 = 4;
 pub const HUDDLE: &str = "huddle";
+const OPENING: &str = "opening the voice session";
+const UNROOTED: &str = "the call's thread wasn't posted, so no ask reaches the agent";
+const UNCLOSED: &str = "the session may not be billed and closed";
 pub(crate) const NEVER_OPENED: &str = "the call never reached the network";
 
 /// Where the call stands, as the person sees it.
@@ -168,7 +171,10 @@ impl Call {
         let allowing = cx.host().ask::<OpAllow>(chat_contract::PROGRAM.to_owned());
         let reaching = cx.land(allowing, |call, allowed, cx| match allowed {
             Ok(()) => call.connect(cx),
-            Err(refusal) => call.finish(sentence(&refusal), cx),
+            Err(refusal) => {
+                let why = refused(&cx.host(), "the call's posts", &refusal);
+                call.finish(why, cx);
+            }
         });
         call.reaching = Some(reaching);
         call
@@ -223,7 +229,10 @@ impl Call {
                 Ok((_, None)) => {
                     return call.finish("This network runs no huddle".to_owned(), cx);
                 }
-                Err(refusal) => return call.finish(sentence(&refusal), cx),
+                Err(refusal) => {
+                    let why = refused(&cx.host(), "the huddle's program", &refusal);
+                    return call.finish(why, cx);
+                }
             };
             let join = VoiceJoin {
                 call: call.number,
@@ -250,7 +259,7 @@ impl Call {
                 call.outputs = phone_outputs(&listed.outputs);
                 cx.notify();
             }
-            Err(refusal) => log(cx, "the speakers", &sentence(&refusal)),
+            Err(refusal) => log(&cx.host(), "the speakers", refusal),
         });
         self.listing = Some(listing);
     }
@@ -287,7 +296,10 @@ impl Call {
                 self.speaker_problem = problem;
             }
             Ok(VoiceItem::Closed { reason }) => self.finish(reason, cx),
-            Err(refusal) => self.finish(sentence(&refusal), cx),
+            Err(refusal) => {
+                let why = refused(&cx.host(), "the call's connection", &refusal);
+                self.finish(why, cx);
+            }
         }
         cx.notify();
     }
@@ -324,7 +336,10 @@ impl Call {
         let reaching = cx.land(offering, |call, offered, cx| match offered {
             Ok(Some(offered)) => call.open_session(offered, cx),
             Ok(None) => call.finish("no node opens speech sessions yet".to_owned(), cx),
-            Err(refusal) => call.finish(sentence(&refusal), cx),
+            Err(refusal) => {
+                let why = refused(&cx.host(), "the call's offer", &refusal);
+                call.finish(why, cx);
+            }
         });
         self.reaching = Some(reaching);
     }
@@ -357,7 +372,10 @@ impl Call {
             Ended::Applied(_) if !ongoing => self.close(session, cx),
             _ if !ongoing => {}
             Ended::Applied(_) => self.follow_session(session, cx),
-            Ended::Refused(refusal) | Ended::Unsent(refusal) => self.finish(sentence(&refusal), cx),
+            Ended::Refused(refusal) | Ended::Unsent(refusal) => {
+                let why = refused(&cx.host(), OPENING, &refusal);
+                self.finish(why, cx);
+            }
             Ended::Lost => self.finish(NEVER_OPENED.to_owned(), cx),
             Ended::Unknown => {
                 let id = session.clone();
@@ -365,7 +383,10 @@ impl Call {
                 let reaching = cx.land(asked, move |call, row, cx| match row {
                     Ok(Some(_)) => call.follow_session(session, cx),
                     Ok(None) => call.finish(NEVER_OPENED.to_owned(), cx),
-                    Err(refusal) => call.finish(sentence(&refusal), cx),
+                    Err(refusal) => {
+                        let why = refused(&cx.host(), OPENING, &refusal);
+                        call.finish(why, cx);
+                    }
                 });
                 self.reaching = Some(reaching);
             }
@@ -381,8 +402,7 @@ impl Call {
                 Ok(Some(row)) => call.session_stands(row.standing, cx),
                 Ok(None) => {}
                 Err(refusal) => {
-                    let why = sentence(&refusal);
-                    log(cx, "the voice session", &why);
+                    let why = refused(&cx.host(), "the voice session", &refusal);
                     let why = format!("The app lost touch with this call: {why}");
                     call.problem("Session", why, cx);
                 }
@@ -420,7 +440,8 @@ impl Call {
         });
         cx.land(accepting, |call, accepted, cx| {
             if let Err(refusal) = accepted {
-                call.finish(sentence(&refusal), cx);
+                let why = refused(&cx.host(), "the session's answer", &refusal);
+                call.finish(why, cx);
             }
         })
         .detach();
@@ -434,11 +455,9 @@ impl Call {
         let handing = cx.host().ask::<VoiceFarewellEvent>(farewell);
         cx.land(handing, |call, handed, cx| {
             if let (Err(refusal), true) = (handed, call.ongoing()) {
-                let why = format!(
-                    "closing this window won't end the call: {}",
-                    sentence(&refusal)
-                );
-                call.problem("Hanging up", why, cx);
+                let what = "closing this window won't end the call";
+                let why = refused(&cx.host(), what, &refusal);
+                call.problem("Hanging up", format!("{what}: {why}"), cx);
             }
         })
         .detach();
@@ -547,8 +566,9 @@ impl Call {
             Ok(Publishing::Cut { .. }) => self.resend_words(cx),
             Err(refusal) => {
                 self.words = None;
-                let why = format!("the room no longer reads this call: {}", sentence(&refusal));
-                self.problem("Transcript", why, cx);
+                let what = "the room no longer reads this call";
+                let why = refused(&cx.host(), what, &refusal);
+                self.problem("Transcript", format!("{what}: {why}"), cx);
             }
         }
     }
@@ -583,7 +603,8 @@ impl Call {
         });
         cx.land(sending, |call, sent, cx| {
             if let Err(refusal) = sent {
-                call.problem("Sending", sentence(&refusal), cx);
+                let why = refused(&cx.host(), "an event to the voice", &refusal);
+                call.problem("Sending", why, cx);
             }
         })
         .detach();
@@ -596,7 +617,7 @@ impl Call {
         let seconds = self.talk.billed_ms.div_ceil(1000);
         let bill = speech_contract::Op::Bill { session, seconds };
         submit::<SpeechProgram>(bill, cx, |call, billed, cx| {
-            if let Some(why) = why_not(&billed) {
+            if let Some(why) = why_not(&cx.host(), "the bill", &billed) {
                 call.problem("Billing", why, cx);
             }
         });
@@ -620,16 +641,18 @@ impl Call {
                 .ask::<Submit<conversations_contract::Contract>>(post)
                 .await;
             let posted = host.ended(conversations_contract::PROGRAM, posted).await;
-            let why = why_not(&posted);
-            let may_be_there = matches!(posted, Ended::Applied(_) | Ended::Unknown);
-            if let (Some(why), false) = (why.clone(), may_be_there) {
-                return Err(why);
+            let unposted = || {
+                let absent = || failed(&host, UNROOTED, "chat has no such message");
+                why_not(&host, UNROOTED, &posted).unwrap_or_else(absent)
+            };
+            if !matches!(posted, Ended::Applied(_) | Ended::Unknown) {
+                return Err(unposted());
             }
             let asked = conversations_contract::ask::MessageById { message_id };
             match host.query(asked).await {
                 Ok(Some(row)) => Ok((thread.unwrap_or(row.seq), row.seq)),
-                Ok(None) => Err(why.unwrap_or_else(|| "chat has no such message".to_owned())),
-                Err(refusal) => Err(sentence(&refusal)),
+                Ok(None) => Err(unposted()),
+                Err(refusal) => Err(refused(&host, UNROOTED, &refusal)),
             }
         };
         cx.see_out(posting, Self::rooted);
@@ -638,10 +661,7 @@ impl Call {
     fn rooted(&mut self, posted: Result<(u64, u64), String>, cx: &mut Context<Self>) {
         let (root, header) = match posted {
             Ok(posted) => posted,
-            Err(why) => {
-                let what = "the call's thread wasn't posted, so no ask reaches the agent";
-                return self.post_failed(what, why, cx);
-            }
+            Err(why) => return self.post_failed(UNROOTED, why, cx),
         };
         self.root = Some(root);
         self.seen = header;
@@ -682,14 +702,13 @@ impl Call {
             text,
         };
         submit::<conversations_contract::Contract>(post, cx, move |call, posted, cx| {
-            if let Some(why) = why_not(&posted) {
+            if let Some(why) = why_not(&cx.host(), failing, &posted) {
                 call.post_failed(failing, why, cx);
             }
         });
     }
 
     fn post_failed(&mut self, what: &str, why: String, cx: &mut Context<Self>) {
-        log(cx, what, &why);
         self.problem("Chat", format!("{what}: {why}"), cx);
         cx.emit(Told::Unposted(why));
     }
@@ -712,7 +731,7 @@ impl Call {
                 call.follow_draft(cx);
                 cx.notify();
             }
-            Err(refusal) => log(cx, "the agent's work", &sentence(&refusal)),
+            Err(refusal) => log(&cx.host(), "the agent's work", refusal),
         });
         self.follows.work = Some(work);
     }
@@ -755,7 +774,7 @@ impl Call {
                 },
                 Ok(None) => Some("the agent's answer broke off before it was posted"),
                 Err(refusal) => {
-                    log(cx, "the agent's post", &sentence(&refusal));
+                    log(&cx.host(), "the agent's post", refusal);
                     None
                 }
             };
@@ -819,8 +838,7 @@ impl Call {
             |call: &mut Self, replies: Result<Vec<MsgRow>, Error>, cx| match replies {
                 Ok(replies) => call.replied(replies, cx),
                 Err(refusal) => {
-                    let why = sentence(&refusal);
-                    log(cx, "the call's thread", &why);
+                    let why = refused(&cx.host(), "the call's thread", &refusal);
                     let why = format!("the agent's replies weren't read: {why}");
                     call.problem("Chat", why, cx);
                 }
@@ -894,7 +912,8 @@ impl Call {
                 return;
             }
             if let Err(refusal) = routed {
-                call.problem("Speaker", sentence(&refusal), cx);
+                let why = refused(&cx.host(), "where the call plays", &refusal);
+                call.problem("Speaker", why, cx);
             }
             call.list_outputs(cx);
         })
@@ -969,20 +988,19 @@ impl Call {
                 };
                 let billed = host.ask::<Submit<SpeechProgram>>(bill).await;
                 let billed = host.ended(speech_contract::PROGRAM, billed).await;
-                if let Some(why) = why_not(&billed) {
+                if let Some(why) = why_not(&host, UNCLOSED, &billed) {
                     return Some(why);
                 }
             }
             let close = speech_contract::Op::Close { session };
             let closed = host.ask::<Submit<SpeechProgram>>(close).await;
-            why_not(&host.ended(speech_contract::PROGRAM, closed).await)
+            let closed = host.ended(speech_contract::PROGRAM, closed).await;
+            why_not(&host, UNCLOSED, &closed)
         };
         cx.see_out(closing, |call, unclosed, cx| match unclosed {
             None => cx.emit(Told::Closed),
             Some(why) => {
-                let what = "the session may not be billed and closed";
-                log(cx, what, &why);
-                call.problem("Closing", format!("{what}: {why}"), cx);
+                call.problem("Closing", format!("{UNCLOSED}: {why}"), cx);
             }
         });
     }
@@ -1065,11 +1083,6 @@ async fn still_rings(host: &Host, id: String) -> Result<Option<String>, Error> {
         .query(speech_contract::ask::Ring { id: id.clone() })
         .await?;
     Ok(ring.is_some_and(|ring| ring.rings()).then_some(id))
-}
-
-fn log(cx: &Context<Call>, what: &str, why: &str) {
-    cx.host()
-        .log(format!("{}: {what}: {why}", <Voice as View>::NAME));
 }
 
 pub fn phone_outputs(listed: &[AudioDevice]) -> Option<Outputs> {
