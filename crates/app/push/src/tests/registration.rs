@@ -1,4 +1,5 @@
 mod cards;
+mod seen;
 
 use super::*;
 use crate::devices::{Device, Sealed, enroll, unregister};

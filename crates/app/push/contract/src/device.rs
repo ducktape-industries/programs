@@ -86,10 +86,7 @@ impl Enrollment {
             Enrollment::Device(device) => &device.sender,
             Enrollment::Card(card) => &card.sender,
         };
-        let recipient = delivery::node_recipient(sender)?;
-        let opened = abi::encode(&Open::of(self));
-        let letter = abi::encode(&(program.to_owned(), opened));
-        delivery::seal(recipient, random, &letter).map(Sealed::new)
+        to_sender(abi::encode(&Open::of(self)), program, sender, random).map(Sealed::new)
     }
 
     /// The device this opened enrollment is of, unless it was sealed as another's or to another sender.
@@ -116,6 +113,17 @@ impl Enrollment {
     }
 }
 
+pub(crate) fn to_sender(
+    opened: Vec<u8>,
+    program: &str,
+    sender: &Key,
+    random: &delivery::Seeds,
+) -> Result<Vec<u8>, delivery::Refused> {
+    let recipient = delivery::node_recipient(sender)?;
+    let letter = abi::encode(&(program.to_owned(), opened));
+    delivery::seal(recipient, random, &letter)
+}
+
 fn read(opened: &[u8]) -> Option<Enrollment> {
     abi::decode::<Open<Enrollment>>(opened).ok()?.read()
 }
@@ -139,7 +147,7 @@ pub enum What {
     Notice,
     /// A ring, and who rings where an account does: a phone names its caller before it can ask.
     Ring { by: Option<String> },
-    /// The notice, or the ring, that change `added` told is over.
+    /// The notice, or the ring, that change `added` told is over, or was seen on another device.
     Over { added: u64 },
 }
 

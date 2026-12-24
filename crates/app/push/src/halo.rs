@@ -1,7 +1,9 @@
 //! push's placed code: on the node that holds the route's sending key it follows the notices
-//! record, push's registrations and the cards its devices raised, and hands each batch of wakes to push's own `Send`.
+//! record, push's registrations, the cards its devices raised, what they said was seen and the waits
+//! that ended, and hands each batch of wakes to push's own `Send`.
 mod cards;
 mod hosted;
+mod mark;
 mod sender;
 mod stream;
 
@@ -27,66 +29,33 @@ impl Placed for PushHalo {
 
 impl Awaiting for PushHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
-        match event {
-            Event::Placed { .. } => sender::follow(&ctx).await,
+        let (id, writes) = match event {
+            Event::Placed { .. } => return sender::follow(&ctx).await,
             Event::Unfinished { .. } => {
                 sender::follow(&ctx).await?;
-                sender::send(&ctx).await
+                return sender::send(&ctx).await;
             }
-            Event::Seeded {
-                id: sender::FOLLOWED,
-                ..
-            }
-            | Event::Changed {
-                id: sender::FOLLOWED,
-                ..
-            }
-            | Event::Unanswered {
-                id: sender::FOLLOWED,
-                ..
-            } => sender::send(&ctx).await,
-            Event::Changed {
-                id: sender::ENROLLED,
-                writes,
-                ..
-            }
-            | Event::Unanswered {
-                id: sender::ENROLLED,
-                writes,
-                ..
-            } => sender::moved(&ctx, writes).await,
             Event::Seeded {
                 id: sender::ENROLLED,
                 entries,
                 ..
-            } => sender::seeded(&ctx, entries).await,
-            Event::Changed {
-                id: sender::CARDED,
-                writes,
-                ..
-            }
-            | Event::Unanswered {
-                id: sender::CARDED,
-                writes,
-                ..
-            } => cards::moved(&ctx, writes).await,
-            Event::Seeded {
-                id: sender::CARDED,
-                entries,
-                ..
-            } => {
+            } => return sender::seeded(&ctx, entries).await,
+            Event::Seeded { id, entries, .. } => {
                 let every = entries.into_iter().map(|(key, row)| (key, Some(row)));
-                cards::moved(&ctx, every.collect()).await
+                (id, every.collect())
             }
-            Event::Seeded {
-                id: sender::SEATED, ..
+            Event::Changed { id, writes, .. } | Event::Unanswered { id, writes, .. } => {
+                (id, writes)
             }
-            | Event::Changed {
-                id: sender::SEATED, ..
-            }
-            | Event::Unanswered {
-                id: sender::SEATED, ..
-            } => sender::seated(&ctx).await,
+            _ => return Ok(()),
+        };
+        match id {
+            sender::FOLLOWED => sender::send(&ctx).await,
+            sender::ENROLLED => sender::moved(&ctx, writes).await,
+            sender::SEATED => sender::seated(&ctx).await,
+            sender::CARDED => cards::moved(&ctx, writes).await,
+            sender::SAW => sender::seen(&ctx, writes).await,
+            sender::OVERDUE => sender::waited(&ctx, writes).await,
             _ => Ok(()),
         }
     }

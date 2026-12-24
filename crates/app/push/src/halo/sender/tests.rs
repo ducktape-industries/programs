@@ -1,6 +1,7 @@
 //! The sender on a node it calls: what it hands the relay where the node refuses it a call, where
 //! it starts again, and where another program comes to fill the notifications role.
 mod cards;
+mod unseen;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -13,7 +14,7 @@ use abi::role::halo::{
 use blob::contract::Released;
 use borsh::io::{Read, Write};
 use notifications_contract::{Change, Kind, Object, Reason, Source, Strength};
-use program::{Cause, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx};
+use program::{Awaiting, Cause, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx};
 use push_contract::cards::{Card, Shown};
 use push_contract::{Class, Enrolled, Holder, Path, Reads, RelayAt, Sealed};
 use store::PageResponse;
@@ -42,7 +43,11 @@ struct Node {
     sent: Vec<(Vec<u8>, u64, What)>,
     numbers: Vec<u64>,
     refuses: Option<&'static str>,
+    /// The link its route goes over is closed.
+    closed: bool,
     dropped: Vec<Vec<u8>>,
+    waits: Vec<Waiting>,
+    taken_in: Vec<SeenAt>,
 }
 
 thread_local! {
@@ -105,6 +110,10 @@ impl Node {
                 self.secrets.insert(name, value);
                 Vec::new()
             }
+            SecretAsk::Remove { name } => {
+                self.secrets.remove(&name);
+                Vec::new()
+            }
             SecretAsk::Open { sealed } => abi::encode(&sealed),
             SecretAsk::Seal { plain, .. } => abi::encode(&plain),
             SecretAsk::Sign { .. } => abi::encode(&vec![9u8; 64]),
@@ -116,7 +125,7 @@ impl Node {
         match program.as_str() {
             crate::PROGRAM => abi::encode(&match told(&query) {
                 Query::Routed => Reply::Routed(Some(Open::from(route()))),
-                Query::Outbound => Reply::Authority(Some(Authority {
+                Query::Outbound => Reply::Authority((!self.closed).then(|| Authority {
                     path: Path::Local {
                         network: b"net".to_vec(),
                     },
@@ -166,6 +175,18 @@ impl Node {
                 let named: Vec<_> = devices.into_iter().map(|device| device.key).collect();
                 self.devices.retain(|device| !named.contains(&device.key));
                 self.dropped.extend(named);
+                return Vec::new();
+            }
+            Op::Wait { waits } => {
+                self.waits.extend(waits);
+                return Vec::new();
+            }
+            Op::DropSeen { seen } => {
+                let own = self.rows.entry(crate::PROGRAM.into()).or_default();
+                for at in &seen {
+                    own.remove(&SEEN.key(&(at.account, at.order)));
+                }
+                self.taken_in.extend(seen);
                 return Vec::new();
             }
             other => panic!("the sender landed {other:?}"),
@@ -220,7 +241,11 @@ impl Program for Call {
         let call = env.program.as_str();
         let named = match call {
             SECRETS => match told(&asked) {
-                SecretAsk::Get { name } | SecretAsk::Put { name, .. } if !is_a_name(&name) => {
+                SecretAsk::Get { name }
+                | SecretAsk::Put { name, .. }
+                | SecretAsk::Remove { name }
+                    if !is_a_name(&name) =>
+                {
                     return Err(wrong_state(format!("{name:?} is no secret name")));
                 }
                 SecretAsk::Put { name, .. } => name,
@@ -279,6 +304,26 @@ impl Program for Record {
     }
 }
 
+/// The placement beside its program, whose rows it reads as any record's.
+struct Placing;
+
+impl Program for Placing {
+    const NAME: &'static str = PushHalo::NAME;
+    type Op = Event;
+    type Query = abi::Scan;
+    type Reply = Rows;
+
+    fn query(ctx: &QueryCtx, scan: abi::Scan) -> Result<Rows, Error> {
+        Record::query(ctx, scan)
+    }
+}
+
+impl Awaiting for Placing {
+    async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
+        <PushHalo as Awaiting>::execute(ctx, event).await
+    }
+}
+
 fn route() -> Routed {
     Routed {
         link: None,
@@ -293,7 +338,7 @@ fn route() -> Routed {
 
 fn seated_with(record: &str) -> MockChain {
     let mut chain = MockChain::founded(MockHost::roles_with(ROLE, record));
-    chain.seat_awaiting::<PushHalo>(crate::PROGRAM);
+    chain.seat_awaiting::<Placing>(crate::PROGRAM);
     for call in [HOLD, PLACEMENT, FOLLOW, SECRETS, QUERY, BLOBS_PUT, LAND] {
         chain.seat::<Call>(call);
     }
@@ -429,28 +474,27 @@ fn notified_on_the_first_phone(chain: &MockChain) -> (Vec<u8>, Vec<u8>) {
     first
 }
 
-#[test]
-fn a_new_first_device_is_owed_what_the_last_one_was_handed_and_the_account_did_not_receive() {
-    let handed = Handed {
-        record: RECORD.into(),
-        order: 1,
-        through: 10,
-    };
-    assert_eq!(unreceived(&handed, 2, 4), Some((4, 10)));
-    assert_eq!(unreceived(&handed, 1, 4), None);
-    assert_eq!(unreceived(&handed, 2, 10), None);
+fn gone(key: u8) -> Vec<Row> {
+    ON.with_borrow_mut(|node| node.devices.retain(|device| device.key != [key]));
+    vec![(DEVICES.key(&(ADA, vec![key])), None)]
 }
 
 #[test]
-fn what_a_new_phone_is_owed_outlives_a_run_the_node_refused() {
+fn what_went_to_a_phone_that_is_gone_goes_to_the_one_before_it_past_a_run_the_node_refused() {
     let chain = started();
-    notified_on_the_first_phone(&chain);
-    let second = enrolls(phone(2, 2));
+    phone(2, 1);
+    hears(&chain, changed(ENROLLED, enrolls(phone(1, 2)))).unwrap();
+    alerts(RECORD, 1, None);
+    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    assert_eq!(sent(), [(1, 1, What::Notice)]);
+    let gone = gone(1);
     refuses(BLOBS_PUT);
-    assert!(hears(&chain, changed(ENROLLED, second.clone())).is_err());
+    assert!(hears(&chain, changed(ENROLLED, gone.clone())).is_err());
     assert_eq!(sent().len(), 1);
-    hears(&chain, unanswered(ENROLLED, second)).unwrap();
+    hears(&chain, unanswered(ENROLLED, gone.clone())).unwrap();
     assert_eq!(sent()[1..], [(2, 1, What::Notice)]);
+    hears(&chain, changed(ENROLLED, gone)).unwrap();
+    assert_eq!(sent().len(), 2);
 }
 
 #[test]
@@ -458,7 +502,7 @@ fn what_an_account_was_handed_is_known_after_the_node_refused_to_keep_it() {
     let chain = started();
     hears(&chain, changed(ENROLLED, enrolls(phone(1, 1)))).unwrap();
     alerts(RECORD, 1, None);
-    refuses("marked.15");
+    refuses("handed.15");
     assert!(hears(&chain, changed(FOLLOWED, Vec::new())).is_err());
     hears(&chain, unanswered(FOLLOWED, Vec::new())).unwrap();
     assert_eq!(sent(), [(1, 1, What::Notice)]);
@@ -468,18 +512,18 @@ fn what_an_account_was_handed_is_known_after_the_node_refused_to_keep_it() {
 }
 
 #[test]
-fn a_phone_that_enrolled_while_the_sender_was_down_is_handed_what_it_is_owed_once() {
+fn a_phone_that_enrolled_while_the_sender_was_down_is_woken_for_what_comes_after_it_alone() {
     let chain = started();
     let first = notified_on_the_first_phone(&chain);
-    let every = vec![first, phone(2, 2)];
-    hears(&chain, seeded(ENROLLED, every.clone())).unwrap();
-    assert_eq!(sent()[1..], [(2, 1, What::Notice)]);
-    hears(&chain, seeded(ENROLLED, every)).unwrap();
-    assert_eq!(sent().len(), 2);
+    hears(&chain, seeded(ENROLLED, vec![first, phone(2, 2)])).unwrap();
+    assert_eq!(sent().len(), 1);
+    alerts(RECORD, 2, None);
+    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    assert_eq!(sent()[1..], [(2, 2, What::Notice)]);
 }
 
 #[test]
-fn the_sender_follows_the_row_of_the_role_beside_the_record_the_enrollments_and_the_cards() {
+fn the_sender_follows_the_row_of_the_role_beside_the_record_and_its_own_rows() {
     started();
     let programs = programs_contract::PROGRAM;
     for follow in [
@@ -487,6 +531,8 @@ fn the_sender_follows_the_row_of_the_role_beside_the_record_the_enrollments_and_
         (ENROLLED, crate::PROGRAM),
         (SEATED, programs),
         (CARDED, crate::PROGRAM),
+        (SAW, crate::PROGRAM),
+        (OVERDUE, crate::PROGRAM),
     ] {
         assert!(followed().contains(&(follow.0, follow.1.to_owned())));
     }
@@ -574,5 +620,7 @@ fn a_phone_whose_key_nothing_seals_to_holds_up_no_notice_after_it() {
     hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
     assert!(sent().is_empty());
     hears(&chain, changed(ENROLLED, enrolls(phone(1, 2)))).unwrap();
-    assert_eq!(sent(), [(1, 1, What::Notice)]);
+    alerts(RECORD, 2, None);
+    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    assert_eq!(sent(), [(1, 2, What::Notice)]);
 }

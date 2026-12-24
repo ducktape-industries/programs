@@ -9,7 +9,7 @@ use program::{Ctx, Error, kernel::error_from, wrong_state};
 
 use crate::{Key, Query, Reply};
 
-fn decode<T: BorshDeserialize>(bytes: &[u8]) -> Result<T, Error> {
+pub(crate) fn decode<T: BorshDeserialize>(bytes: &[u8]) -> Result<T, Error> {
     abi::decode(bytes).map_err(error_from)
 }
 
@@ -58,8 +58,17 @@ pub(crate) async fn offered<T: BorshDeserialize>(
 }
 
 pub(crate) async fn kept<T: BorshDeserialize>(ctx: &Ctx, name: &str) -> Result<Option<T>, Error> {
-    let bytes: Option<Vec<u8>> = secret(ctx, SecretAsk::Get { name: name.into() }).await?;
+    let bytes = kept_bytes(ctx, name).await?;
     bytes.as_deref().map(decode).transpose()
+}
+
+pub(crate) async fn kept_bytes(ctx: &Ctx, name: &str) -> Result<Option<Vec<u8>>, Error> {
+    secret(ctx, SecretAsk::Get { name: name.into() }).await
+}
+
+pub(crate) async fn forget(ctx: &Ctx, name: &str) -> Result<(), Error> {
+    let ask = SecretAsk::Remove { name: name.into() };
+    ctx.call_raw(SECRETS, abi::encode(&ask)).await.map(drop)
 }
 
 pub(crate) async fn keep<T: BorshSerialize>(ctx: &Ctx, name: &str, value: &T) -> Result<(), Error> {

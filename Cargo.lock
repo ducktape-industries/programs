@@ -8055,6 +8055,7 @@ dependencies = [
  "programs",
  "programs-contract",
  "push-contract",
+ "scheduler-contract",
  "store",
  "subscriptions-contract",
 ]

@@ -59,16 +59,18 @@ none of the account's past. A reader that catches up on `Notices` after being aw
 so a notice taken back while it was away never rings. Notices keep the numbers of the changes
 they are, so a number read from `ChangesToAfter` resumes `Notices`. Something off the network
 follows the rows themselves, `seq`, `change/<seq>`, `notice/<recipient>/<seq>`,
-`live-notice/<recipient>/<seq counted down>` and `received/<account>`, which the contract's
-`tables` name.
+`live-notice/<recipient>/<seq counted down>`, `received/<account>` and `received-on/<account>`, which the
+contract's `tables` name.
 
 What an account has received and what it has read are two facts, and neither moves the other.
 
 How far it has received its notices is a number in the open. Once any of its devices has shown them
 through a change, the device sends `Received { through }` as the account (any key identity says acts
-as it; a reader key acts as none). That moves `received/<account>` forward and never back, and a
-number past the newest change is refused. A sender of notices follows that row and sends none at or
-below it, so a notice received on one device goes to no other; `Received { account }` reads it.
+as it; a reader key acts as none). That moves `received/<account>` forward and never back, and keeps the
+key that moved it in `received-on/<account>` (no key where a program sent it); a number past the newest
+change is refused. `Received { account }` reads the number. It says that a device is up and showed them,
+never that the person saw them, so a sender of notices skips none for it: the push role's program reads
+both rows to give an alert a moment to be seen on that device before it wakes the phone.
 
 How far it has read is one record its devices share, a row a name, and what a row says is theirs
 alone. A device that read further sends `Read { after, reads }` as the account: each `SealedRead`

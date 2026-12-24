@@ -43,6 +43,19 @@ pub fn describe(op: &Op) -> Description {
             "Drop devices whose enrollment does not read",
             vec![field("devices", Value::count(devices.len() as u64))],
         ),
+        Op::Seen { .. } => ("Say what was seen on this device", vec![]),
+        Op::DropSeen { seen } => (
+            "Take in what devices said was seen",
+            vec![field("devices", Value::count(seen.len() as u64))],
+        ),
+        Op::Wait { waits } => (
+            "Keep alerts back until they were seen or a minute passed",
+            vec![field("accounts", Value::count(waits.len() as u64))],
+        ),
+        Op::Waited { waits } => (
+            "Let the alerts go that waited long enough",
+            vec![field("accounts", Value::count(waits.len() as u64))],
+        ),
         Op::Send { wakes, .. } => (
             "Hand the push relay a batch",
             vec![field("wakes", Value::count(wakes.len() as u64))],

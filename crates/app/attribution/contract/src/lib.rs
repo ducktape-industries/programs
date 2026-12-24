@@ -234,6 +234,7 @@ pub mod tables {
     pub const CHANGES: Map<u64, Shrunk<Change>> = Map::new("change/");
     pub const NOTICES: Map<(AccountNumber, u64), Strength> = Map::new("notice/");
     pub const RECEIVED: Map<AccountNumber, u64> = Map::new("received/");
+    pub const RECEIVED_ON: Map<AccountNumber, Vec<u8>> = Map::new("received-on/");
     /// By the change that took a notice back, the change that added it.
     pub const ENDS: Map<u64, u64> = Map::new("ends/");
 }
@@ -244,6 +245,7 @@ fn a_watcher_of_the_record_reads_these_keys() {
     assert!(tables::CHANGES.key(&1u64).starts_with(b"change/"));
     assert!(tables::NOTICES.key(&(1u64, 1u64)).starts_with(b"notice/"));
     assert!(tables::RECEIVED.key(&1u64).starts_with(b"received/"));
+    assert!(tables::RECEIVED_ON.key(&1u64).starts_with(b"received-on/"));
 }
 
 pub const PROGRAM: &str = "ducktape-industries/attribution";
@@ -269,7 +271,7 @@ pub enum Op {
     ReportBatch { reports: Vec<Report> },
     #[tool_op(description = "Index the changes recorded before attribution kept notices, limit changes after the last this walk reached: an addition another than its recipient made joins the recipient's notices as quiet, and stands among them while its relation stands; every withdrawal joins them as quiet. Returns whether the walk is done. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index_notices)]
     IndexNotices { limit: u64 },
-    #[tool_op(description = "From an account, as itself: it has received its notices through change number `through` (a device showed them). Moves the account's received number forward; one at or below it changes nothing, and one past the newest change is refused. A sender of notices follows it and sends none at or below it, so what one device received goes to no other.", example = crate::examples::received_through)]
+    #[tool_op(description = "From an account, as itself: it has received its notices through change number `through` (a device showed them). Moves the account's received number forward; one at or below it changes nothing, and one past the newest change is refused. The key that moved it is kept beside it, so a sender of notices reads that this device is up. It says nothing of whether the person saw them, and a sender skips none for it.", example = crate::examples::received_through)]
     Received { through: u64 },
     #[tool_op(description = "Report, from a program that words its own notices: ask names the tag of its query that takes one Change and the tag of its reply that answers the notice's words or none (title, body, the duck:// path it opens without the network, the program and item it is filed under, and for a ring the path that leaves it). Worded asks it when a notice is read, so every notice of this program reads in the words its code gives now.", example = crate::examples::report_worded)]
     ReportWorded { report: Report, ask: WordsAsk },

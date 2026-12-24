@@ -564,6 +564,26 @@
               11,
               "DropDevices",
               "Op__DropDevices"
+            ],
+            [
+              12,
+              "Seen",
+              "Op__Seen"
+            ],
+            [
+              13,
+              "DropSeen",
+              "Op__DropSeen"
+            ],
+            [
+              14,
+              "Wait",
+              "Op__Wait"
+            ],
+            [
+              15,
+              "Waited",
+              "Op__Waited"
             ]
           ]
         }
@@ -620,6 +640,21 @@
               [
                 "devices",
                 "Vec<Retired>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__DropSeen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seen",
+                "Vec<SeenAt>"
               ]
             ]
           }
@@ -707,6 +742,25 @@
       }
     ],
     [
+      "Op__Seen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sender",
+                "[u8; 32]"
+              ],
+              [
+                "sealed",
+                "Sealed<Open<Saw>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Send",
       {
         "struct": {
@@ -764,6 +818,36 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Wait",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "waits",
+                "Vec<Waiting>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Waited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "waits",
+                "Vec<Waiting>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -834,6 +918,19 @@
     ],
     [
       "Open<Routed>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Saw>",
       {
         "sequence": {
           "elements": "u8",
@@ -1368,6 +1465,11 @@
               8,
               "CardsAt",
               "Query__CardsAt"
+            ],
+            [
+              9,
+              "SeenTo",
+              "Query__SeenTo"
             ]
           ]
         }
@@ -1493,6 +1595,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__SeenTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1677,6 +1798,11 @@
               6,
               "Cards",
               "Reply__Cards"
+            ],
+            [
+              7,
+              "SeenTo",
+              "Reply__SeenTo"
             ]
           ]
         }
@@ -1761,6 +1887,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Open<Routed>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SeenTo",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<[u8; 32]>"
             ]
           }
         }
@@ -1909,6 +2047,40 @@
       }
     ],
     [
+      "Said",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Saw",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "changes",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Sealed<Open<Enrollment>>",
       {
         "struct": {
@@ -1928,6 +2100,25 @@
       }
     ],
     [
+      "Sealed<Open<Saw>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "bytes",
+                "Vec<u8>"
+              ],
+              [
+                "holds",
+                "[Open<Saw>; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Sealed<Open<Token>>",
       {
         "struct": {
@@ -1940,6 +2131,25 @@
               [
                 "holds",
                 "[Open<Token>; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SeenAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "order",
+                "u64"
               ]
             ]
           }
@@ -2072,6 +2282,14 @@
               ],
               [
                 "moved/",
+                "u64"
+              ],
+              [
+                "seen/",
+                "Said"
+              ],
+              [
+                "waited/",
                 "u64"
               ]
             ]
@@ -2242,6 +2460,19 @@
       }
     ],
     [
+      "Vec<SeenAt>",
+      {
+        "sequence": {
+          "elements": "SeenAt",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<StageMark>",
       {
         "sequence": {
@@ -2268,6 +2499,32 @@
       }
     ],
     [
+      "Vec<Waiting>",
+      {
+        "sequence": {
+          "elements": "Waiting",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<u8>",
       {
         "sequence": {
@@ -2277,6 +2534,25 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "through",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2374,6 +2650,19 @@
       {
         "sequence": {
           "elements": "Open<Progress>",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[Open<Saw>; 0]",
+      {
+        "sequence": {
+          "elements": "Open<Saw>",
           "length_range": {
             "end": 0,
             "start": 0

@@ -200,10 +200,10 @@ shown the account's notices: the sidebar's notifier keeps that number (`stream/<
 it hands each page of notices to the host, apart from its place in them (`stream/<account>`), since a
 device that never read starts at the newest with nothing shown. While that number is past what
 attribution holds (`Received`, a standing read), as it moves or as Desk opens, the copy that files
-notices sends `Received { through }`, so the push sender wakes no other device for it from then on,
-and another device catching up raises no banner for it. While no sidebar is open nothing is told: a
-notifier sends no op, and the push sender waits for no desktop, so a phone may already have been
-woken for what this device showed. A page Desk takes in tells nothing by itself. Nothing else raises a row by itself: not the centre's unread list, and
+notices sends `Received { through }`, so another device catching up raises no banner for it, and the push
+sender knows that a device is up here: it gives an alert a minute to be seen before it wakes the phone,
+and wakes no phone for one that was. While no sidebar is open nothing is told, a notifier sending no op,
+and the push sender wakes the phone at once. A page Desk takes in tells nothing by itself. Nothing else raises a row by itself: not the centre's unread list, and
 not an entry filed in Workspace.
 
 Which item an address belongs to is its program's to say, never Desk's: Desk cuts no address and

@@ -1,7 +1,9 @@
 //! The sender: it follows the notices record and wakes the first device of each account it is to,
 //! one page of the record to a batch. One write keeps its place in the record, the batch the relay
-//! has not answered and what that batch hands each account; the same batch is handed, under its
-//! number, before the next is built.
+//! has not answered and what becomes of each account's alerts by it; the same batch is handed, under
+//! its number, before the next is built.
+mod older;
+
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
@@ -9,23 +11,29 @@ use abi::BlobId;
 use abi::role::halo::{FOLLOW, FollowAsk, HOLD, MAX_PAGE, SecretAsk};
 use borsh::{BorshDeserialize, BorshSerialize};
 use identity_contract::{Query as Identity, Reply as Answer};
-use notifications_contract::tables::{CHANGES, ENDS, NOTICES, RECEIVED, SEQ};
-use notifications_contract::{Actor, ROLE};
+use notifications_contract::tables::{CHANGES, ENDS, NOTICES, RECEIVED, RECEIVED_ON, SEQ};
+use notifications_contract::{Actor, ROLE, Strength};
 use program::{Ctx, Error, ProgramId, Range, all, wrong_state};
 use programs_contract::tables::ROLES;
 use push_contract::{
-    Authority, Enrolled, Enrollment, Letter, PURPOSE, Routed, Signed, Told, Wake, What,
+    Authority, Enrolled, Enrollment, Letter, PURPOSE, Routed, Saw, SeenAt, Signed, Told, Waiting,
+    Wake, What,
 };
 use store::PageRequest;
 
-use super::hosted::{asked, keep, kept, land, node, offered, put, query, release, secret};
-use super::stream::{Due, Noted, Page, owed};
+use super::hosted::{
+    asked, decode, keep, kept, kept_bytes, land, node, offered, put, query, release, secret,
+};
+use super::mark::Mark;
+use super::stream::{Due, Noted, Page};
 use crate::batch::Batch;
 use crate::cards::MOVED;
 use crate::devices::{DEVICES, Device, Registration, Retired};
+use crate::seen::{SEEN, Said, WAITED};
 use crate::{Op, Query, Reply};
 
 const PLACE: &str = "place";
+const FROM: &str = "followed";
 /// Where the sender of a `SetSender` route stood: through which change, and how many batches it built.
 /// A relay sends no batch of a key whose number it took already, so the count goes on from there.
 const COUNTED: &str = "sender";
@@ -34,12 +42,14 @@ pub(super) const FOLLOWED: u32 = 0;
 pub(super) const ENROLLED: u32 = 1;
 pub(super) const SEATED: u32 = 2;
 pub(super) const CARDED: u32 = 3;
+pub(super) const SAW: u32 = 4;
+pub(super) const OVERDUE: u32 = 5;
 
 pub(super) type Sent = (Retired, Wake);
 
 /// Where the sender stands: in which program's record, through which change, through which
 /// enrollment, how many batches it built, the last of them until the relay answers it, and what the
-/// last write handed each account, until that is kept under the account.
+/// last write made of each account's alerts, until that is kept under the account.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(super) struct Place {
     record: ProgramId,
@@ -47,7 +57,15 @@ pub(super) struct Place {
     enrolled: u64,
     batches: u64,
     unanswered: Option<Built>,
-    marks: Vec<(u64, Handed)>,
+    marks: Vec<(u64, Mark)>,
+}
+
+/// The change of `record` the sender passed on to without reading the ones before it. It read every one
+/// since, so a mark that ends before it knows neither what is over nor what was seen.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+struct Followed {
+    record: ProgramId,
+    from: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -58,23 +76,55 @@ struct Built {
     wakes: Vec<Retired>,
 }
 
-/// Through which change of `record` an account was handed its notices, on the device of that order.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub(super) struct Handed {
-    record: ProgramId,
-    order: u64,
-    through: u64,
+fn handed(account: u64) -> String {
+    format!("handed.{account}")
 }
 
-fn handed(account: u64) -> String {
-    format!("marked.{account}")
+async fn stood(ctx: &Ctx) -> Result<Option<Place>, Error> {
+    let Some(kept) = kept_bytes(ctx, PLACE).await? else {
+        return Ok(None);
+    };
+    match decode(&kept) {
+        Ok(place) => Ok(Some(place)),
+        Err(_) => older::place(ctx, &kept).await.map(Some),
+    }
 }
 
 async fn mark(ctx: &Ctx, place: &mut Place) -> Result<(), Error> {
+    if place.marks.is_empty() {
+        return Ok(());
+    }
     for (account, mark) in std::mem::take(&mut place.marks) {
         keep(ctx, &handed(account), &mark).await?;
     }
-    Ok(())
+    keep(ctx, PLACE, place).await
+}
+
+async fn marked(ctx: &Ctx, followed: &Followed, account: u64) -> Result<Option<Mark>, Error> {
+    let mark = match older::mark(ctx, account).await? {
+        Some(mark) => Some(mark),
+        None => kept(ctx, &handed(account)).await?,
+    };
+    let of_it = mark.filter(|mark: &Mark| mark.record == followed.record);
+    Ok(of_it.map(|mark| mark.emptied_through(followed.from)))
+}
+
+async fn passed_on(ctx: &Ctx, place: &Place) -> Result<(), Error> {
+    let followed = Followed {
+        record: place.record.clone(),
+        from: place.through,
+    };
+    keep(ctx, FROM, &followed).await?;
+    keep(ctx, PLACE, place).await
+}
+
+async fn followed(ctx: &Ctx, place: &Place) -> Result<Followed, Error> {
+    let kept: Option<Followed> = kept(ctx, FROM).await?;
+    let of_it = kept.filter(|followed| followed.record == place.record);
+    Ok(of_it.unwrap_or_else(|| Followed {
+        record: place.record.clone(),
+        from: 0,
+    }))
 }
 
 fn source(ctx: &Ctx) -> Result<ProgramId, Error> {
@@ -93,56 +143,28 @@ fn noted(ctx: &Ctx, source: &str, change: notifications_contract::Change) -> Res
     })
 }
 
-fn noted_after(
-    ctx: &Ctx,
-    source: &str,
-    after: u64,
-    through: u64,
-) -> Result<Vec<(Noted, Option<u64>)>, Error> {
+fn noted_after(ctx: &Ctx, source: &str, after: u64, through: u64) -> Result<Vec<Noted>, Error> {
     let Some(count) = through.checked_sub(after).filter(|count| *count > 0) else {
         return Ok(Vec::new());
     };
     let scan = Range::prefix(CHANGES.prefix())
         .after(CHANGES.key(&after))
         .limit(count.min(u64::from(MAX_PAGE)));
-    let mut page = Vec::new();
-    for (_, change) in CHANGES.rows_of(ctx, source, scan)? {
-        let received = RECEIVED.row_of(ctx, source, &change.recipient)?;
-        page.push((noted(ctx, source, change)?, received));
-    }
-    Ok(page)
+    let changes = CHANGES.rows_of(ctx, source, scan)?;
+    (changes.into_iter())
+        .map(|(_, change)| noted(ctx, source, change))
+        .collect()
 }
 
-fn due_between(
-    ctx: &Ctx,
-    source: &str,
-    account: u64,
-    mut after: u64,
-    through: u64,
-) -> Result<Vec<(u64, Due)>, Error> {
+fn due_again(ctx: &Ctx, source: &str, changes: Vec<u64>) -> Result<Vec<(u64, Due)>, Error> {
     let mut due = Vec::new();
-    while after < through {
-        let scan = NOTICES
-            .prefix_of(&account)
-            .after(NOTICES.key(&(account, after)))
-            .limit(u64::from(MAX_PAGE));
-        let rows = NOTICES.rows_of(ctx, source, scan)?;
-        let Some(((_, last), _)) = rows.last() else {
-            break;
+    for seq in changes {
+        let Some(change) = CHANGES.row_of(ctx, source, &seq)? else {
+            continue;
         };
-        let last = *last;
-        for ((_, seq), _) in rows {
-            if seq > through {
-                return Ok(due);
-            }
-            let Some(change) = CHANGES.row_of(ctx, source, &seq)? else {
-                continue;
-            };
-            if let Some(owes) = noted(ctx, source, change)?.due() {
-                due.push((seq, owes));
-            }
+        if let Some(owes) = noted(ctx, source, change)?.due() {
+            due.push((seq, owes));
         }
-        after = last;
     }
     Ok(due)
 }
@@ -151,7 +173,7 @@ fn due_between(
 /// yet is followed from its newest change on, and is its place only once it is followed.
 pub(super) async fn placed(ctx: &Ctx) -> Result<Place, Error> {
     let record = source(ctx)?;
-    let mut before: Option<Place> = kept(ctx, PLACE).await?;
+    let mut before = stood(ctx).await?;
     if let Some(place) = &mut before {
         mark(ctx, place).await?;
     }
@@ -174,42 +196,35 @@ pub(super) async fn placed(ctx: &Ctx) -> Result<Place, Error> {
             }
         }
     };
-    follow_record(ctx, &place.record).await?;
-    keep(ctx, PLACE, &place).await?;
+    follow_rows(ctx, FOLLOWED, &place.record, SEQ.key()).await?;
+    passed_on(ctx, &place).await?;
     Ok(place)
 }
 
-async fn follow_record(ctx: &Ctx, record: &str) -> Result<(), Error> {
-    let notices = FollowAsk {
-        id: FOLLOWED,
-        program: record.to_owned(),
-        prefixes: vec![SEQ.key()],
+async fn follow_rows(ctx: &Ctx, id: u32, program: &str, rows: Vec<u8>) -> Result<(), Error> {
+    let ask = FollowAsk {
+        id,
+        program: program.to_owned(),
+        prefixes: vec![rows],
     };
-    ctx.call_raw(FOLLOW, abi::encode(&notices)).await.map(drop)
+    ctx.call_raw(FOLLOW, abi::encode(&ask)).await.map(drop)
 }
 
 pub(super) async fn follow(ctx: &Ctx) -> Result<(), Error> {
     ctx.call_raw(HOLD, []).await?;
     let place = placed(ctx).await?;
-    follow_record(ctx, &place.record).await?;
-    let enrolled = FollowAsk {
-        id: ENROLLED,
-        program: ctx.env().program.clone(),
-        prefixes: vec![DEVICES.prefix().as_bytes().to_vec()],
-    };
-    ctx.call_raw(FOLLOW, abi::encode(&enrolled)).await?;
-    let carded = FollowAsk {
-        id: CARDED,
-        program: ctx.env().program.clone(),
-        prefixes: vec![MOVED.prefix().as_bytes().to_vec()],
-    };
-    ctx.call_raw(FOLLOW, abi::encode(&carded)).await?;
-    let seated = FollowAsk {
-        id: SEATED,
-        program: programs_contract::PROGRAM.to_owned(),
-        prefixes: vec![ROLES.key(&ROLE.to_owned())],
-    };
-    ctx.call_raw(FOLLOW, abi::encode(&seated)).await.map(drop)
+    follow_rows(ctx, FOLLOWED, &place.record, SEQ.key()).await?;
+    let push = &ctx.env().program;
+    for (id, table) in [
+        (ENROLLED, DEVICES.prefix()),
+        (CARDED, MOVED.prefix()),
+        (SAW, SEEN.prefix()),
+        (OVERDUE, WAITED.prefix()),
+    ] {
+        follow_rows(ctx, id, push, table.as_bytes().to_vec()).await?;
+    }
+    let role = ROLES.key(&ROLE.to_owned());
+    follow_rows(ctx, SEATED, programs_contract::PROGRAM, role).await
 }
 
 /// The role's own row moved: the record of the program it names now is followed from here on.
@@ -248,11 +263,15 @@ async fn enrolled(ctx: &Ctx, account: u64, device: &Device) -> Result<Option<Enr
     ))
 }
 
-/// The account's device enrolled last of those whose enrollment reads, and the later ones that do not.
-async fn first(
-    ctx: &Ctx,
-    account: u64,
-) -> Result<(Option<(Device, Enrolled)>, Vec<Retired>), Error> {
+/// The account's device enrolled last of those whose enrollment reads, and whether any was enrolled
+/// before it.
+struct Phone {
+    device: Device,
+    enrolled: Enrolled,
+    has_one_before: bool,
+}
+
+async fn first(ctx: &Ctx, account: u64) -> Result<(Option<Phone>, Vec<Retired>), Error> {
     let mut devices = Vec::new();
     let mut page = PageRequest::default();
     loop {
@@ -271,9 +290,15 @@ async fn first(
     }
     devices.sort_by_key(|device| Reverse(device.registration.order));
     let mut unread = Vec::new();
-    for device in devices {
+    let mut devices = devices.into_iter();
+    while let Some(device) = devices.next() {
         if let Some(enrolled) = enrolled(ctx, account, &device).await? {
-            return Ok((Some((device, enrolled)), unread));
+            let phone = Phone {
+                device,
+                enrolled,
+                has_one_before: !devices.as_slice().is_empty(),
+            };
+            return Ok((Some(phone), unread));
         }
         unread.push(device.retired(ctx, account));
     }
@@ -305,7 +330,9 @@ async fn what(ctx: &Ctx, due: &Due) -> Result<What, Error> {
 async fn wakes(
     ctx: &Ctx,
     account: u64,
-    (device, enrolled): (&Device, &Enrolled),
+    Phone {
+        device, enrolled, ..
+    }: &Phone,
     due: &[(u64, Due)],
 ) -> Result<Vec<Sent>, Error> {
     let origin = device.retired(ctx, account);
@@ -336,56 +363,124 @@ async fn wakes(
     Ok(sent)
 }
 
-fn unreceived(before: &Handed, order: u64, received: u64) -> Option<(u64, u64)> {
-    (before.order != order && received < before.through).then_some((received, before.through))
+fn received_on_another(
+    ctx: &Ctx,
+    source: &str,
+    account: u64,
+    device: &Device,
+) -> Result<Option<u64>, Error> {
+    let on = RECEIVED_ON.row_of(ctx, source, &account)?;
+    match on.is_some_and(|on| on != device.key) {
+        true => RECEIVED.row_of(ctx, source, &account),
+        false => Ok(None),
+    }
 }
 
-/// What one account is sent, the mark that it was handed it, and its devices whose enrollment does not read.
+/// What one account is sent, what becomes of its alerts by it, the ones that wait from now on, and
+/// its devices whose enrollment does not read.
 #[derive(Default)]
 pub(super) struct Addressed {
     pub(super) sent: Vec<Sent>,
-    pub(super) mark: Option<(u64, Handed)>,
+    pub(super) mark: Option<(u64, Mark)>,
+    pub(super) waits: Option<Waiting>,
     pub(super) unread: Vec<Retired>,
+}
+
+fn changed(account: u64, before: Option<&Mark>, now: Mark) -> Option<(u64, Mark)> {
+    let is_kept = now.through > 0 && before != Some(&now);
+    is_kept.then_some((account, now))
 }
 
 async fn addressed(
     ctx: &Ctx,
-    source: &str,
+    followed: &Followed,
     account: u64,
     fresh: Vec<(u64, Due)>,
+    waited_through: Option<u64>,
 ) -> Result<Addressed, Error> {
+    let source = &followed.record;
+    let before = marked(ctx, followed, account).await?;
     let (first, unread) = first(ctx, account).await?;
-    let Some((device, enrolled)) = first else {
+    let Some(phone) = first else {
+        let now = before.clone().map(Mark::emptied);
         return Ok(Addressed {
+            mark: now.and_then(|now| changed(account, before.as_ref(), now)),
             unread,
             ..Addressed::default()
         });
     };
-    let order = device.registration.order;
-    let before: Option<Handed> = kept(ctx, &handed(account)).await?;
-    let before = before.filter(|before| before.record == source);
-    let mut due = Vec::new();
-    if let Some(before) = &before {
-        let received = RECEIVED.row_of(ctx, source, &account)?.unwrap_or_default();
-        if let Some((after, through)) = unreceived(before, order, received) {
-            due = owed(due_between(ctx, source, account, after, through)?, 0);
+    let order = phone.device.registration.order;
+    let mut mark = (before.clone()).unwrap_or_else(|| Mark::new(source));
+    let another_received = received_on_another(ctx, source, account, &phone.device)?;
+    let mut now = mark.noted(fresh, another_received);
+    if let Some(through) = waited_through {
+        now.extend(mark.waited(through, another_received));
+    }
+    let mut due = due_again(ctx, source, mark.left_by_later_phones(order))?;
+    due.extend(now);
+    match phone.has_one_before {
+        true => mark.went_to(order, &due),
+        false => mark.went.clear(),
+    }
+    let waits = mark.waits_since(before.as_ref());
+    Ok(Addressed {
+        sent: wakes(ctx, account, &phone, &due).await?,
+        mark: changed(account, before.as_ref(), mark),
+        waits: waits.map(|through| Waiting { account, through }),
+        unread,
+    })
+}
+
+async fn waited_out(
+    ctx: &Ctx,
+    followed: &Followed,
+    Waiting { account, through }: Waiting,
+) -> Result<Addressed, Error> {
+    let mark = marked(ctx, followed, account).await?;
+    match mark.is_some_and(|mark| !mark.waiting.is_empty()) {
+        true => addressed(ctx, followed, account, Vec::new(), Some(through)).await,
+        false => Ok(Addressed::default()),
+    }
+}
+
+async fn seen_on(
+    ctx: &Ctx,
+    followed: &Followed,
+    account: u64,
+    key: &[u8],
+    changes: Vec<u64>,
+) -> Result<Addressed, Error> {
+    let source = &followed.record;
+    let Some(before) = marked(ctx, followed, account).await? else {
+        return Ok(Addressed::default());
+    };
+    let mut mark = before.clone();
+    let mut over = Vec::new();
+    for added in changes {
+        let is_an_alert = NOTICES.row_of(ctx, source, &(account, added))? == Some(Strength::Alert);
+        let went = is_an_alert && mark.seen(added);
+        if went {
+            over.push((added, Due::Over { added, rang: false }));
         }
     }
-    let through = before.as_ref().map_or(0, |before| before.through);
-    due.extend(owed(fresh, through));
-    let through = due.iter().map(|(seq, _)| *seq).fold(through, u64::max);
-    let sent = wakes(ctx, account, (&device, &enrolled), &due).await?;
-    let marked = before.is_some() || !due.is_empty();
-    let mark = marked.then(|| {
-        let record = source.to_owned();
-        let handed = Handed {
-            record,
-            order,
-            through,
-        };
-        (account, handed)
-    });
-    Ok(Addressed { sent, mark, unread })
+    let mark = changed(account, Some(&before), mark);
+    if over.is_empty() {
+        return Ok(Addressed {
+            mark,
+            ..Addressed::default()
+        });
+    }
+    let (first, unread) = first(ctx, account).await?;
+    let sent = match first.filter(|phone| phone.device.key != key) {
+        Some(phone) => wakes(ctx, account, &phone, &over).await?,
+        None => Vec::new(),
+    };
+    Ok(Addressed {
+        sent,
+        mark,
+        unread,
+        ..Addressed::default()
+    })
 }
 
 /// The place moved past `through`, with what `addressed` holds as its unanswered batch and its
@@ -450,48 +545,107 @@ pub(super) async fn hand(
             body: built.body,
             wakes: built.wakes,
         };
-        land(ctx, &ctx.env().program, abi::encode(&op)).await?;
+        say(ctx, &op).await?;
     }
     place.unanswered = None;
     keep(ctx, PLACE, place).await?;
     release(ctx, built.bundle, BODY).await
 }
 
-async fn drop_unread(ctx: &Ctx, devices: Vec<Retired>) -> Result<(), Error> {
-    if devices.is_empty() {
-        return Ok(());
+async fn say(ctx: &Ctx, op: &Op) -> Result<(), Error> {
+    let push = &ctx.env().program;
+    land(ctx, push, abi::encode(op)).await.map(drop)
+}
+
+/// The sender in one run: where it stands, and by what it sends.
+struct Sender {
+    place: Place,
+    followed: Followed,
+    route: Routed,
+    grant: Authority,
+}
+
+impl Sender {
+    async fn caught_up(ctx: &Ctx) -> Result<Option<Self>, Error> {
+        ctx.call_raw(HOLD, []).await?;
+        let mut place = placed(ctx).await?;
+        let through = head(ctx, &place.record)?;
+        let Some((route, grant)) = sending(ctx).await? else {
+            place.through = through;
+            passed_on(ctx, &place).await?;
+            return Ok(None);
+        };
+        hand(ctx, &route, &grant, &mut place).await?;
+        let mut sender = Self {
+            followed: followed(ctx, &place).await?,
+            place,
+            route,
+            grant,
+        };
+        while sender.place.through < through {
+            let after = sender.place.through;
+            let source = &sender.followed.record;
+            let page = Page::after(after, noted_after(ctx, source, after, through)?)?;
+            let requests = (page.recipients.into_iter())
+                .map(|(account, due)| addressed(ctx, &sender.followed, account, due, None));
+            let addressed = all(requests).await.into_iter().collect::<Result<_, _>>()?;
+            sender.serve(ctx, page.through, addressed).await?;
+        }
+        sender.take_in_what_was_seen(ctx).await?;
+        Ok(Some(sender))
     }
-    let op = Op::DropDevices { devices };
-    land(ctx, &ctx.env().program, abi::encode(&op))
-        .await
-        .map(drop)
+
+    async fn take_in_what_was_seen(&mut self, ctx: &Ctx) -> Result<(), Error> {
+        let push = ctx.env().program.clone();
+        let through = self.place.through;
+        let said = SEEN.rows_of(ctx, &push, Range::prefix(SEEN.prefix()))?;
+        for page in said.chunks(MAX_PAGE as usize) {
+            let mut seen = Vec::new();
+            for ((account, order), Said { key, sealed }) in page {
+                let opened = opened(ctx, sealed).await?.unwrap_or_default();
+                let saw = Saw::of(&opened);
+                let taken = seen_on(ctx, &self.followed, *account, key, saw).await?;
+                self.serve(ctx, through, vec![taken]).await?;
+                seen.push(SeenAt {
+                    account: *account,
+                    order: *order,
+                });
+            }
+            say(ctx, &Op::DropSeen { seen }).await?;
+        }
+        Ok(())
+    }
+
+    async fn serve(
+        &mut self,
+        ctx: &Ctx,
+        through: u64,
+        mut addressed: Vec<Addressed>,
+    ) -> Result<(), Error> {
+        let waits: Vec<Waiting> = addressed.iter().filter_map(|one| one.waits).collect();
+        let devices: Vec<Retired> = (addressed.iter_mut())
+            .flat_map(|one| std::mem::take(&mut one.unread))
+            .collect();
+        if !waits.is_empty() {
+            say(ctx, &Op::Wait { waits }).await?;
+        }
+        let Self {
+            place,
+            route,
+            grant,
+            ..
+        } = self;
+        build(ctx, route, grant, place, through, addressed).await?;
+        hand(ctx, route, grant, place).await?;
+        match devices.is_empty() {
+            true => Ok(()),
+            false => say(ctx, &Op::DropDevices { devices }).await,
+        }
+    }
 }
 
 pub(super) async fn send(ctx: &Ctx) -> Result<(), Error> {
-    ctx.call_raw(HOLD, []).await?;
-    let mut place = placed(ctx).await?;
-    let source = place.record.clone();
-    let through = head(ctx, &source)?;
-    let Some((route, grant)) = sending(ctx).await? else {
-        place.through = through;
-        return keep(ctx, PLACE, &place).await;
-    };
-    hand(ctx, &route, &grant, &mut place).await?;
-    while place.through < through {
-        let noted = noted_after(ctx, &source, place.through, through)?;
-        let page = Page::after(place.through, noted)?;
-        let requests = (page.recipients.into_iter())
-            .map(|(account, due)| addressed(ctx, &source, account, due));
-        let mut addressed: Vec<Addressed> =
-            all(requests).await.into_iter().collect::<Result<_, _>>()?;
-        let unread = (addressed.iter_mut())
-            .flat_map(|one| std::mem::take(&mut one.unread))
-            .collect();
-        build(ctx, &route, &grant, &mut place, page.through, addressed).await?;
-        hand(ctx, &route, &grant, &mut place).await?;
-        drop_unread(ctx, unread).await?;
-    }
-    Ok(())
+    Sender::caught_up(ctx).await.map(drop)
 }
 
 pub(super) type Row = (Vec<u8>, Option<Vec<u8>>);
@@ -504,8 +658,7 @@ fn order_of((_, row): &Row) -> Option<u64> {
 /// Every enrollment as a placement that starts to follow them is handed them: those it did not see
 /// yet are taken as they are when they are written.
 pub(super) async fn seeded(ctx: &Ctx, rows: Vec<(Vec<u8>, Vec<u8>)>) -> Result<(), Error> {
-    let known = kept::<Place>(ctx, PLACE).await?;
-    let known = known.map_or(0, |place| place.enrolled);
+    let known = stood(ctx).await?.map_or(0, |place| place.enrolled);
     let new: Vec<Row> = (rows.into_iter())
         .map(|(key, row)| (key, Some(row)))
         .filter(|row| order_of(row).is_some_and(|order| order > known))
@@ -517,29 +670,51 @@ pub(super) async fn seeded(ctx: &Ctx, rows: Vec<(Vec<u8>, Vec<u8>)>) -> Result<(
 }
 
 pub(super) async fn moved(ctx: &Ctx, writes: Vec<Row>) -> Result<(), Error> {
-    ctx.call_raw(HOLD, []).await?;
-    let mut place = placed(ctx).await?;
-    let Some((route, grant)) = sending(ctx).await? else {
+    let Some(mut sender) = Sender::caught_up(ctx).await? else {
         return Ok(());
     };
-    hand(ctx, &route, &grant, &mut place).await?;
-    let source = place.record.clone();
+    let through = sender.place.through;
     let accounts: BTreeSet<u64> = writes
         .iter()
         .filter_map(|(key, _)| DEVICES.key_of(key).ok())
         .map(|(account, _)| account)
         .collect();
     for account in accounts {
-        let mut owed = addressed(ctx, &source, account, Vec::new()).await?;
-        let unread = std::mem::take(&mut owed.unread);
-        let through = place.through;
-        build(ctx, &route, &grant, &mut place, through, vec![owed]).await?;
-        hand(ctx, &route, &grant, &mut place).await?;
-        drop_unread(ctx, unread).await?;
+        let owed = addressed(ctx, &sender.followed, account, Vec::new(), None).await?;
+        sender.serve(ctx, through, vec![owed]).await?;
     }
     let newest = writes.iter().filter_map(order_of).max();
+    let place = &mut sender.place;
     place.enrolled = place.enrolled.max(newest.unwrap_or_default());
-    keep(ctx, PLACE, &place).await
+    keep(ctx, PLACE, place).await
+}
+
+pub(super) async fn seen(ctx: &Ctx, writes: Vec<Row>) -> Result<(), Error> {
+    let was_any_said = writes.iter().any(|(_, row)| row.is_some());
+    match was_any_said {
+        true => send(ctx).await,
+        false => Ok(()),
+    }
+}
+
+fn ended((key, row): &Row) -> Option<Waiting> {
+    let account = WAITED.key_of(key).ok()?;
+    let through = abi::decode(row.as_deref()?).ok()?;
+    Some(Waiting { account, through })
+}
+
+pub(super) async fn waited(ctx: &Ctx, writes: Vec<Row>) -> Result<(), Error> {
+    let Some(mut sender) = Sender::caught_up(ctx).await? else {
+        return Ok(());
+    };
+    let through = sender.place.through;
+    let ended: Vec<Waiting> = writes.iter().filter_map(ended).collect();
+    for page in ended.chunks(MAX_PAGE as usize) {
+        let requests = (page.iter()).map(|wait| waited_out(ctx, &sender.followed, *wait));
+        let addressed = all(requests).await.into_iter().collect::<Result<_, _>>()?;
+        sender.serve(ctx, through, addressed).await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

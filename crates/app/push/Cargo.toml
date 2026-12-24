@@ -17,6 +17,7 @@ notifications-contract = { path = "../attribution/contract" }
 program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }
 push-contract = { path = "contract" }
+scheduler-contract = { path = "../../system/scheduler/contract" }
 egress-contract = { path = "../egress/contract" }
 store = { path = "../../sdk/store" }
 subscriptions-contract = { path = "../subscriptions/contract" }

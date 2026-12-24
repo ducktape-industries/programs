@@ -76,15 +76,12 @@ pub struct Page {
 }
 
 impl Page {
-    pub fn after(
-        after: u64,
-        noted: impl IntoIterator<Item = (Noted, Option<u64>)>,
-    ) -> Result<Self, Error> {
+    pub fn after(after: u64, noted: impl IntoIterator<Item = Noted>) -> Result<Self, Error> {
         let mut page = Self {
             through: after,
             recipients: BTreeMap::new(),
         };
-        for (noted, received) in noted {
+        for noted in noted {
             let change = &noted.change;
             if change.seq != page.through + 1 {
                 return Err(wrong_state("the notices did not answer in sequence"));
@@ -93,10 +90,6 @@ impl Page {
             let Some(due) = noted.due() else {
                 continue;
             };
-            let shown_already = received.is_some_and(|through| change.seq <= through);
-            if due == Due::Notice && shown_already {
-                continue;
-            }
             (page.recipients.entry(change.recipient).or_default()).push((change.seq, due));
         }
         if page.through == after {

@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{Error, ExecCtx, QueryCtx, Range, Reply, invalid, stale, unexpected_reply};
 
 use identity_contract::{Kind as Account, Moderation as _, Profile, Standing};
-use notifications_contract::tables::{ENDS, NOTICES, RECEIVED};
+use notifications_contract::tables::{ENDS, NOTICES, RECEIVED, RECEIVED_ON};
 use programs_contract::renames::Renames;
 
 use crate::reader::Reader;
@@ -697,8 +697,13 @@ pub(crate) fn received(ctx: &ExecCtx, through: u64) -> Result<(), Error> {
         )));
     }
     let held = RECEIVED.get(ctx, &account)?.unwrap_or(0);
-    if through > held {
-        RECEIVED.put(ctx, &account, &through);
+    if through <= held {
+        return Ok(());
+    }
+    RECEIVED.put(ctx, &account, &through);
+    match ctx.env().signer() {
+        Ok(device) => RECEIVED_ON.put(ctx, &account, &device),
+        Err(_) => RECEIVED_ON.remove(ctx, &account),
     }
     Ok(())
 }

@@ -33,7 +33,7 @@ pub(crate) fn signing(ctx: &ExecCtx) -> Result<(AccountNumber, Vec<u8>), Error> 
     match ctx.query(target, &Identity::OfKey { key: key.clone() })? {
         Answer::Number(Some(owner)) if owner == account => Ok((account, key)),
         Answer::Number(_) => Err(unauthorized(
-            "only a device of the acting account can register",
+            "only a device of the acting account speaks for itself here",
         )),
         other => Err(unexpected_reply(target, "OfKey", &other)),
     }
@@ -159,6 +159,24 @@ impl Standing {
             false => Ok(false),
         }
     }
+}
+
+pub(crate) fn seen_to(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    key: &[u8],
+) -> Result<Option<Key>, Error> {
+    let Some(standing) = Standing::of(ctx, account)? else {
+        return Ok(None);
+    };
+    let registered = DEVICES.scan(ctx, DEVICES.prefix_of(&account))?;
+    let others = (registered.into_iter()).filter(|((_, device), _)| device != key);
+    for ((_, device), registration) in others {
+        if standing.holds(ctx, &device, &registration)? {
+            return Ok(Some(standing.sender));
+        }
+    }
+    Ok(None)
 }
 
 pub(crate) fn devices(

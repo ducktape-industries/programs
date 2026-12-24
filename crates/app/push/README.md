@@ -49,6 +49,13 @@ sequence if one was sent: a peer still holds a revoked key until the revocation 
   card shows. `DropCards { cards }` is the sending key's alone: the cards it can send nothing to, each
   dropped while its row still holds that ciphertext. `DropDevices { devices }` is the sending key's too:
   the devices whose enrollment it cannot read, dropped the same way.
+- `Seen { sender, sealed }`: a device key, for its own account, says which notices its person saw there,
+  as a `Saw` sealed to the current sender. It is kept under `seen/` only while another device of the
+  account is registered with that sender, which `SeenTo` answers beforehand, and until the sending key
+  took it in, which it says with `DropSeen { seen }`.
+- `Wait { waits }`: the sending key alone keeps back alerts, each account's up to a change. It books
+  `Waited { waits }` with the program at the `scheduler` role a minute (`WAIT_MS`) on, which only this
+  program's own scheduled run may send, and which writes `waited/<account>` for the sender to follow.
 - `Send`: signed by the route's sending key: a batch's signed header, a blob of its body and, in the
   body's order, the registration each wake was built from. Push posts the body to the relay at
   `/v1/batch` through egress, with the header in `push-batch`, and reads the relay's `Receipt`. Each
@@ -73,7 +80,9 @@ and the sender is the route's. `Registered` is one device's row as kept, by whic
 its enrollment no longer stands. `Registration` answers the same bare, to an app installed before
 `Registered`, which asks it before it leaves. `Cards` pages the cards one device raised, and `CardsAt`
 every device's of one address; `stands` is false in either once the route's sender or the key's
-membership moved, and the device raises that card again. All are public and answer ciphertext.
+membership moved, and the device raises that card again. `SeenTo` is the key one device of an account
+seals a `Seen` to, and null while no other device of the account is registered with the route's sender.
+All are public, and what a device sealed is answered as ciphertext.
 
 ## What a device enrolls, and what it is told
 
@@ -93,18 +102,19 @@ and what to do:
   letter asks nothing older, so a network Sets the program in that role before this one.
 - `Ring { by }`: someone is waiting now. `by` names the caller, because a phone must name one before it
   can ask anything.
-- `Over { added }`: the notice or ring that change `added` told is over. Take it down.
+- `Over { added }`: the notice or ring that change `added` told is over, or its person saw it on another
+  device. Take it down.
 
 `Letter::open` answers none where the letter is another key's, and `Unread` where it is this device's
 but in a shape it does not know, so a phone says that something came from that network rather than
 nothing.
 
 A phone reads and writes these for as long as the app is installed, and its network, the relay and the
-app each change on their own day. So an `Enrollment`, a `Token` and a `Letter` are each sealed as an
-`Open`, and `Routed` and `Registered` answer one: a field added last is passed over by an end built
-before it. The relay also opens a token sealed bare, as apps installed before that seal it:
-its first length is its network name's, and so never that of all that follows, as an `Open`'s is. A new
-kind of letter or of `what` reads as `Unread` on such a phone.
+app each change on their own day. So an `Enrollment`, a `Token`, a `Letter` and a `Saw` are each sealed
+as an `Open`, and `Routed` and `Registered` answer one: a field added last is passed over by an end built
+before it. The relay also opens a token sealed bare, as apps installed before that seal it: its first
+length is its network name's, and so never that of all that follows, as an `Open`'s is. A new kind of
+letter or of `what` reads as `Unread` on such a phone.
 
 The relay learns the class alone, in the clear: `alert`, `ring`, `ring over`, `withdraw` or `card`. It
 picks the provider request from it. A card's class also says when the move was made, the number of the
@@ -154,35 +164,63 @@ A card's row goes in one of three ways:
 The placement on the sending node follows the record of the program at the `notifications` role through
 the keys `notifications-contract` names. A notice wakes devices by the strength its change carries
 there: a ring as a ring, an alert as an alert, the end of either as `Over`; anything else wakes nothing.
-What is over before it left wakes nobody, and an end goes only to a device that was handed the notice.
+What is over before it left wakes nobody.
 
-A notice goes to one device of the account, the one enrolled last. Once any device has said it received
-through a number (`received/<account>`), no alert at or below it goes to another (orthory, engineering
-18421): a notice one device has received is not sent to the next. A ring is sent all the same, since
-someone waits for the person now and an open app on another device receives it at once. When the
-account's first device goes (it unregistered, the relay called it gone, a newer one enrolled) before
-the account received what it was handed, what is still unreceived and still stands goes to the next.
+A notice goes to one device of the account, the one enrolled last, called its phone here. A ring goes at
+once, since someone waits for the person now. An alert goes at once too, unless another of the account's
+devices is up, such as a computer that is never turned off. That device shows the alert as well, but that
+a device showed it says nothing of whether its person saw it, so what one device received still goes to
+the phone: the alert waits a minute first, and goes if nobody saw it by then.
 
-The sender keeps, in one write, the record it follows, the change and the enrollment it has read
-through, its count of batches, the batch not yet answered, and through which change that batch hands
-each account its notices. So whatever fails or stops, an account counts as handed exactly what a kept
-batch holds. A batch is written there before it leaves and stays until the relay answers it: any
-failure hands the same batch over again, under its own number, at the sender's next event, before any
-later one. The relay answers a number it has already taken with that batch's first receipt and sends
-nothing, so a device is woken once unless the relay lost its own record. A placement that starts again
-is handed every enrollment, and takes those past the ones it had read through as if just written. A
-device whose key nothing seals to is passed over. One whose enrollment does not read (an older app's
-shape, a seal to another key) is passed over too and named in `DropDevices`: its row goes, so nobody
-takes it for a phone that is reached, and an app that sees its row gone enrolls again.
+- **Another device is up** while the account's last alert was received by another key than the phone's
+  (`received/<account>` and `received-on/<account>` of the record). An alert that comes while one waits
+  waits too, for that device may not have said yet that it received the one before. The first alert after
+  the device went off still waits; when its wait ends and the device never received it, everything that
+  waits goes, and the next alert goes at once.
+- **What was seen** the account's devices say with `Seen`, sealed so that no one but the sender learns
+  which notices those were. An alert that still waits is dropped. One that went is taken down on the phone
+  with an `Over`, unless the phone itself says it. A notice no alert was made of is passed over.
+- **The minute** is the chain's, since a placement has no clock. The sender lands one `Wait` for a page
+  of the record before it keeps its place in it, and follows `waited/`. A run that stops between the two
+  books that wait again, and the second to end finds nothing left to send.
+
+An alert seen while it waited never went, yet its end is sent once the program that told it takes it back,
+and the phone finds nothing to take down.
+
+When the phone goes (it unregistered, or the relay called it gone), every alert and ring that went to it
+goes to the device enrolled before it, but for those that are over or were seen. So the sender keeps each
+that went with the enrollment it went to, for as long as the account has such a device. A device enrolled
+later is owed nothing from before: its app is open as it enrolls and shows what stands, and a phone that
+only enrolled anew had it all already. What waits while an account has no device left goes nowhere.
+
+While this node cannot send (the network has no route, its link is closed, another node holds it) the
+sender passes the record by, and what came then wakes nobody. It keeps the change it reads on from: what
+it knew of an account's alerts before that is no longer known to stand, so of those none that waited
+goes, and none goes to a device enrolled before. What devices said was seen meanwhile still lies under
+`seen/`, which every run empties, and is taken down on the phone.
+
+The sender keeps, in one write, the record it follows, the change and the enrollment it has read through,
+its count of batches, the batch not yet answered, and what that batch makes of each account's alerts:
+through which one it met them, which wait, and which went to which enrollment. So whatever fails or
+stops, an account counts as told exactly what a kept batch holds. A batch is written there before it
+leaves and stays until the relay answers it: any failure hands the same batch over again, under its own
+number, at the sender's next event, before any later one. The relay answers a number it has already taken
+with that batch's first receipt and sends nothing, so a device is woken once unless the relay lost its
+own record. A placement that starts again is handed every enrollment, and takes those past the ones it
+had read through as if just written. A device whose key nothing seals to is passed over. One whose
+enrollment does not read (an older app's shape, a seal to another key) is passed over too and named in
+`DropDevices`: its row goes, so nobody takes it for a phone that is reached, and an app that sees its row
+gone enrolls again.
 
 The sender follows the role's own row too (`tables::ROLES` of `programs-contract`), so when another
 program takes the `notifications` role it goes on with that one's record at once, from its newest
-change. What an account was handed is kept with the record its number is of, and a number is never read
-against another record.
+change. What became of an account's alerts is kept with the record their numbers are of, and a number is
+never read against another record.
 
-All of it is kept in the node's own store, as `place`, `marked.<account>` and `cards`. A node takes only letters,
-digits, `.`, `_` and `-` in such a name, not led by `.`, and refuses any other: the run ends there and
-wakes nobody. The node the tests play refuses the same names.
+All of it is kept in the node's own store, as `place`, `followed`, `handed.<account>` and `cards`. What a
+sender from before alerts waited kept as `marked.<account>`, and in `place` beside it, is read once and
+kept anew. A node takes only letters, digits, `.`, `_` and `-` in such a name, not led by `.`, and
+refuses any other: the run ends there and wakes nobody. The node the tests play refuses the same names.
 
 Each batch's header, signed under the program's `push-batch/v1` purpose, binds the path, the relay, the
 number, and the length and digest of the body. The relay reads the sender's authority from the network

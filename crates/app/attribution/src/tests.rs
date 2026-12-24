@@ -4,6 +4,7 @@ use ::program::{Error, ExecCtx, MockChain, Origin, Program, QueryCtx, Reply as W
 use borsh::{BorshDeserialize, BorshSerialize};
 use identity_contract::mock::Profiles as _;
 use identity_contract::{Category, Kind as Account, Profile, Script, Standing};
+use notifications_contract::tables;
 use store::Item;
 
 use crate::*;
@@ -988,6 +989,9 @@ fn an_account_records_how_far_it_received_its_notices_forward_only_and_reads_it_
     let past = receive(newest + 1);
     assert_eq!(past.unwrap_err().code, code::INVALID_INPUT);
     assert_eq!(read(signed(ADA)).unwrap(), Reply::Received(Some(newest)));
+    let kept = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let on = tables::RECEIVED_ON.get(&kept, &1).unwrap();
+    assert_eq!(on, Some(ADA.to_vec()), "the key that moved it");
 
     for origin in [
         signed(b"a key of no account"),

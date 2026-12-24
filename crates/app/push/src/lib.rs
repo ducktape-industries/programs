@@ -4,6 +4,7 @@ pub mod cards;
 mod description;
 pub mod devices;
 mod halo;
+mod seen;
 mod send;
 #[cfg(test)]
 mod tests;
@@ -55,6 +56,8 @@ impl Program for Push {
         cards::RAISED.table(),
         cards::AT.table(),
         cards::MOVED.table(),
+        seen::SEEN.table(),
+        seen::WAITED.table(),
     ];
 
     fn calls() -> Option<::program::schema::Calls> {
@@ -90,6 +93,7 @@ impl Program for Push {
             Query::CardsAt { address, page } => {
                 Reply::Cards(cards::cards_at(ctx, &address, &page)?)
             }
+            Query::SeenTo { account, key } => Reply::SeenTo(devices::seen_to(ctx, account, &key)?),
         })
     }
 }
@@ -118,6 +122,10 @@ impl Awaiting for Push {
             Op::Announced(activity) => cards::announced(&ctx, activity),
             Op::DropCards { cards } => cards::dropped(&ctx, &cards),
             Op::DropDevices { devices } => devices::dropped(&ctx, &devices),
+            Op::Seen { sender, sealed } => seen::seen(&ctx, sender, sealed.bytes),
+            Op::DropSeen { seen } => seen::taken_in(&ctx, &seen),
+            Op::Wait { waits } => seen::wait(&ctx, waits),
+            Op::Waited { waits } => seen::waited(&ctx, &waits),
         }
     }
 }

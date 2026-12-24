@@ -1,11 +1,12 @@
 //! The push wire between a network's sender, the app publisher's relay (pushd) and a device: the
 //! batch the sender signs and the receipt the relay answers, what a device and the sender seal to
-//! each other (`device`), the cards it shows (`cards`), and what it asks of the push role
-//! (`interface`).
+//! each other (`device`), what its person saw (`seen`), the cards it shows (`cards`), and what it
+//! asks of the push role (`interface`).
 pub mod cards;
 mod device;
 pub mod devices;
 mod interface;
+mod seen;
 #[cfg(test)]
 mod tests;
 
@@ -19,6 +20,7 @@ use cards::{Card, Shown};
 pub use device::*;
 use devices::{Device, Retired};
 pub use interface::*;
+pub use seen::*;
 use store::progress::ProgressAsk;
 use store::{PageRequest, PageResponse};
 use subscriptions_contract::Announcement;
@@ -205,7 +207,7 @@ pub struct Route {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Described,
 )]
 #[tool_about(
-    "How a network's notices and calls reach a phone or browser whose app is closed. Read Routed when someone asks why their phone stays quiet: null means this network has no push yet, and SetRoute gives it one, by the validators' vote or the holder of this program's name. It holds the network's route (the key of the node that sends, and the app publisher's relay, trusted over a crosspond link or here) and each device's sealed enrollment, and its placement on the sending node wakes one device of an account for each notice the notifications role rings or alerts, and again when that notice is over. A device also raises a card of one thing (a task, a call) to its lock screen, and the placement moves it as that thing's program announces that it moved on, until it is over. Neither the relay nor the chain reads what a notice or a card says."
+    "How a network's notices and calls reach a phone or browser whose app is closed. Read Routed when someone asks why their phone stays quiet: null means this network has no push yet, and SetRoute gives it one, by the validators' vote or the holder of this program's name. It holds the network's route (the key of the node that sends, and the app publisher's relay, trusted over a crosspond link or here) and each device's sealed enrollment, and its placement on the sending node wakes one device of an account for each notice the notifications role rings or alerts, and again when that notice is over. Where another of the account's devices is up, an alert waits a minute for its person to see it there first, and goes to no phone if they did. A device also raises a card of one thing (a task, a call) to its lock screen, and the placement moves it as that thing's program announces that it moved on, until it is over. Neither the relay nor the chain reads what a notice or a card says."
 )]
 pub enum Op {
     #[tool_op(description = "Refused: SetRoute selects the sender, with the relay's web key beside its address, and only a phone that reads today's letters enrolls with it.", returns = Update, example = set_example)]
@@ -244,6 +246,17 @@ pub enum Op {
     DropCards { cards: Vec<Retired> },
     #[tool_op(description = "The sending node names the devices whose enrollment it cannot read: sealed in a shape an older app wrote, to another key, or as another device's. Each is dropped, unless it enrolled again since, and its app enrolls it anew when it sees it gone. Only a frame signed by the route's sending key.", example = drop_devices_example)]
     DropDevices { devices: Vec<Retired> },
+    #[tool_op(description = "A device key says which notices its person saw on it: the numbers of their changes at the notifications role, as a Saw sealed to this network's sender, which reads a page of them (100) from one op and passes over the rest. One that still waits goes to no phone, and one that went is taken down there. It is kept until the sender took it in. Ask SeenTo first: where that answers null nothing is kept, since no other device of the account is woken.", example = seen_example)]
+    Seen {
+        sender: Key,
+        sealed: Sealed<Open<Saw>>,
+    },
+    #[tool_op(description = "The sending node took in what these devices said was seen, so it is kept no more. Only a frame signed by the route's sending key.", example = drop_seen_example)]
+    DropSeen { seen: Vec<SeenAt> },
+    #[tool_op(description = "The sending node keeps back alerts to accounts another of whose devices is up: a minute on, this program's own scheduled run says with Waited that each account's alerts up to a change waited long enough. Only a frame signed by the route's sending key.", example = wait_example)]
+    Wait { waits: Vec<Waiting> },
+    #[tool_op(description = "What Wait booked: these alerts waited long enough, so the sender sends the ones nobody saw. This program's own scheduled run alone.", example = waited_example)]
+    Waited { waits: Vec<Waiting> },
 }
 
 #[derive(
@@ -290,6 +303,9 @@ pub enum Query {
     #[ask(Reply::Cards(PageResponse<Open<Card>>))]
     #[tool_query(description = "The cards that show the thing at address (a duck:// path without the network), every device's.", example = cards_at_example)]
     CardsAt { address: String, page: PageRequest },
+    #[ask(Reply::SeenTo(Option<Key>))]
+    #[tool_query(description = "The key one device of an account seals a Seen to, this network's sending key, while another of the account's devices is registered with it. Null where none is, and then nobody is to be told what was seen on this one.", example = seen_to_example)]
+    SeenTo { account: u64, key: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -301,6 +317,7 @@ pub enum Reply {
     Routed(Option<Open<Routed>>),
     Registered(Option<Open<Registration>>),
     Cards(PageResponse<Open<Card>>),
+    SeenTo(Option<Key>),
 }
 
 fn set_example() -> Op {
@@ -453,6 +470,47 @@ fn drop_example() -> Op {
             key: vec![1; 32],
             sealed: [0; 32],
         }],
+    }
+}
+
+fn seen_example() -> Op {
+    Op::Seen {
+        sender: [1; 32],
+        sealed: Sealed::new(vec![]),
+    }
+}
+
+fn drop_seen_example() -> Op {
+    Op::DropSeen {
+        seen: vec![SeenAt {
+            account: 15,
+            order: 3,
+        }],
+    }
+}
+
+fn wait_example() -> Op {
+    Op::Wait {
+        waits: vec![Waiting {
+            account: 15,
+            through: 42,
+        }],
+    }
+}
+
+fn waited_example() -> Op {
+    Op::Waited {
+        waits: vec![Waiting {
+            account: 15,
+            through: 42,
+        }],
+    }
+}
+
+fn seen_to_example() -> Query {
+    Query::SeenTo {
+        account: 15,
+        key: vec![1; 32],
     }
 }
 

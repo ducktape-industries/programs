@@ -208,6 +208,25 @@ fn an_enrollment_is_its_own_devices_to_its_own_sender_alone() {
 }
 
 #[test]
+fn what_a_person_saw_reads_at_its_own_sender_alone_and_a_page_of_it() {
+    let seed = [8; 32];
+    let sender = ed25519_dalek::SigningKey::from_bytes(&seed)
+        .verifying_key()
+        .to_bytes();
+    let past_a_page = Saw::MOST as u64 + 1;
+    let saw = Saw {
+        changes: (1..=past_a_page).collect(),
+    };
+    let sealed = saw.seal("renamed", &sender, &seeds(3)).unwrap();
+    assert!(delivery::open_as_node(&[9; 32], &sealed.bytes).is_err());
+    let plain = delivery::open_as_node(&seed, &sealed.bytes).unwrap();
+    let (program, opened): (String, Vec<u8>) = abi::decode(&plain).unwrap();
+    assert_eq!(program, "renamed");
+    assert_eq!(Saw::of(&opened), saw.changes[..Saw::MOST]);
+    assert!(Saw::of(&[250, 1, 2]).is_empty());
+}
+
+#[test]
 fn a_letter_comes_out_of_a_payload_as_it_went_in() {
     assert_eq!(uncarried(&carried(&[0, 255, 7])), Some(vec![0, 255, 7]));
     assert_eq!(uncarried("not a letter!"), None);
