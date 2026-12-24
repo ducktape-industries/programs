@@ -170,7 +170,9 @@ the numbers in it and one question for each row drawn:
   for each would be hundreds that stand, and one for them all would cross whole at every move. Each
   of these questions stands in a slot of its own (`src/slot.rs`): one that moves reads itself alone, one that
   is refused leaves what it last said, and the shelves are put together once a wake, after all it
-  moved has landed. The list says which agents, so the day is read again when it or the hour names
+  moved has landed. Only the pieces that something moved for are stood again and put in their new
+  places (`work::State::moved_by`, `src/shelves.rs`): at every block a few of hundreds move, and the
+  view hears each. The list says which agents, so the day is read again when it or the hour names
   others. A name asks `Topic` and its place's label, and a refused one is asked again while the
   others stand.
 - Each conversation shown by what it was asked stands its `Thread` and the `Gists` of the frames it

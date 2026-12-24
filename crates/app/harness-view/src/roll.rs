@@ -150,7 +150,9 @@ impl Roll {
         let Some(card) = self.cards.get_mut(&agent) else {
             return;
         };
-        card.land(read);
+        if !card.land(read) {
+            return;
+        }
         self.follow_serving(cx);
         let card = self.seated(agent).and_then(|seated| self.card(seated));
         let moved = match (self.roster.ready_mut(), card) {

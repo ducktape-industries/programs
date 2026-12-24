@@ -11,7 +11,7 @@ use super::subject::{Text, inset, recorded};
 use super::waiting;
 use crate::waits::held_by;
 use crate::words::{Called, place_label, upper_first};
-use crate::work::{self, About, Lead, Named, Seat, Shelf, Shelved, Stands};
+use crate::work::{self, About, Lead, Named, Shelf, Shelved, Stands};
 use crate::{Agents, Look, Screen};
 
 const ONLY_RECORDED: &str =
@@ -454,22 +454,17 @@ fn unanswered(
 
 impl Agents {
     pub(crate) fn subject_named(&self) -> Option<Named> {
-        let key = self.subject.as_ref()?;
-        let work = self.work();
-        let mut names = work.names.ready()?.iter();
-        let named = names.find(|(about, _)| about.key() == *key);
-        named.map(|(_, named)| named.clone())
+        let about = About::of_key(self.subject.as_deref()?);
+        self.work().named(&about).cloned()
     }
 
     /// Who leads the piece of work that is open: the agent at work there, else the last that was.
     pub(crate) fn subject_lead(&self) -> Option<Lead> {
+        let about = About::of_key(self.subject.as_deref()?);
         let work = self.work();
-        let seats = work.seats();
-        let mut here: Vec<&Seat> = seats
-            .filter(|seat| Some(seat.about.key()) == self.subject)
-            .collect();
-        here.sort_by_key(|seat| (seat.is_asking(), seat.last_moved()));
-        here.last().map(|seat| Lead::of(seat))
+        let here = work.seats_at(&about);
+        let lead = here.max_by_key(|seat| (seat.is_asking(), seat.last_moved(), seat.conversation));
+        lead.map(Lead::of)
     }
 
     pub(crate) fn subject_title(&self) -> String {

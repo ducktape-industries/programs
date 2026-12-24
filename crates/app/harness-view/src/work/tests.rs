@@ -1,0 +1,351 @@
+//! The shelves are laid a piece at a time: they hold what laying the whole day over would put there,
+//! and of all that is read each move stands again the pieces it may move and no other.
+use harness_contract::WaitFor;
+use identity_contract::{Face, Kind};
+
+use super::*;
+
+const NOW: u64 = 500_000 * HOUR;
+const EDDY: u64 = 18;
+const TASK: &str = "ducktape-industries/task/task/";
+
+fn at_a_task(task: u64) -> About {
+    About::Resource(format!("{TASK}{task}"))
+}
+
+fn opened(conversation: u64, last_time: u64) -> BoundConversation {
+    BoundConversation {
+        conversation,
+        agent: 1 + conversation % 3,
+        asking: Asking::Idle,
+        opened: 1,
+        last_time,
+        kept: None,
+        waiting: None,
+    }
+}
+
+/// Three in four are at one of a few tasks, and the rest are what they are about themselves.
+fn seat(conversation: u64, last_time: u64) -> Seat {
+    let about = match conversation % 4 {
+        0 => About::Conversation(conversation),
+        _ => at_a_task(conversation % 13),
+    };
+    let channel = format!("room-{}", conversation % 2);
+    let room = conversation.is_multiple_of(8);
+    Seat {
+        conversation,
+        agent: 1 + conversation % 3,
+        place: room.then_some(Place::Channel { channel }),
+        about,
+        hours: BTreeSet::from([last_time / HOUR * HOUR]),
+        open: Some(opened(conversation, last_time)),
+    }
+}
+
+/// All a day is laid from, as its owners say it.
+#[derive(Default)]
+struct Told {
+    seats: Seats,
+    agent: Option<u64>,
+    revoked: Option<u64>,
+    asking: BTreeSet<u64>,
+    failing: BTreeMap<u64, String>,
+    owners: BTreeMap<About, Standing>,
+    closed: BTreeMap<About, u64>,
+    is_eddy_known: bool,
+}
+
+impl Told {
+    fn of(conversations: impl Iterator<Item = u64>) -> Told {
+        let seats = conversations.map(|conversation| {
+            let last = NOW - conversation * 1000;
+            (conversation, seat(conversation, last))
+        });
+        Told {
+            seats: seats.collect(),
+            ..Told::default()
+        }
+    }
+
+    fn names(&self) -> Names {
+        let eddy = Face {
+            number: EDDY,
+            name: "Eddy".to_owned(),
+            avatar: None,
+            kind: Kind::User,
+            revoked: false,
+            being: None,
+            answers: None,
+            looks: Default::default(),
+        };
+        Names::of(self.is_eddy_known.then_some(eddy))
+    }
+
+    fn basis(&self, state: &State) -> Basis {
+        Basis {
+            page: self.agent.map_or(Page::Everyones, Page::Agents),
+            is_laid: true,
+            from: 0,
+            listed: (1..=3)
+                .filter(|agent| Some(*agent) != self.revoked)
+                .collect(),
+            asking: self.asking.clone(),
+            failing: self.failing.clone(),
+            people: state.people(&self.names()),
+            owners: self.owners.clone(),
+            closed: self.closed.clone(),
+        }
+    }
+
+    fn land(&self, state: &mut State) {
+        let named = self
+            .seats
+            .keys()
+            .map(|conversation| Block::of(*conversation));
+        let blocks: BTreeSet<u64> = state.blocks.keys().copied().chain(named).collect();
+        for at in blocks {
+            let its = |conversation: &u64| Block::of(*conversation) == at;
+            let its = self
+                .seats
+                .iter()
+                .filter(|(conversation, _)| its(conversation));
+            let its: Seats = its.map(|(at, seat)| (*at, seat.clone())).collect();
+            let hours = its.iter().map(|(at, seat)| (*at, seat.hours.clone()));
+            state.blocks.entry(at).or_default().moved = hours.collect();
+            state.block_landed(at, Ok(its));
+        }
+    }
+
+    fn lay(&self, state: &mut State) {
+        self.land(state);
+        let basis = self.basis(state);
+        state.lay(basis, &self.names(), NOW);
+    }
+
+    /// The pieces a view that stands on what this was looks at again.
+    fn looks_at(&self, state: &mut State) -> BTreeSet<About> {
+        self.land(state);
+        let basis = self.basis(state);
+        let looked_at = state.moved_by(&basis);
+        state.pieces.moved.extend(looked_at.iter().cloned());
+        looked_at
+    }
+
+    fn moves(&mut self, chance: &mut Chance) {
+        let conversation = chance.of(240);
+        let last = NOW - chance.of(2000) * 60_000;
+        let about = at_a_task(chance.of(13));
+        let account = [EDDY, 1][chance.of(2) as usize];
+        let held = self.seats.get_mut(&conversation);
+        match (chance.of(12), held) {
+            (0..=2, held) => {
+                let waiting = held.and_then(|seat| seat.open.take()?.waiting);
+                let mut seat = seat(conversation, last);
+                seat.open.as_mut().expect("it is open").waiting = waiting;
+                self.seats.insert(conversation, seat);
+            }
+            (3 | 4, Some(seat)) => {
+                let on = WaitFor::Message {
+                    channel: "room-0".to_owned(),
+                    from: Some(account),
+                    mentions_me: true,
+                };
+                if let Some(open) = &mut seat.open {
+                    open.waiting = open.waiting.is_none().then_some(on);
+                }
+            }
+            (5, Some(seat)) => seat.open = None,
+            (6, _) if !self.asking.remove(&conversation) => {
+                self.asking.insert(conversation);
+            }
+            (7, _) if self.failing.remove(&conversation).is_none() => {
+                self.failing.insert(conversation, "No room".to_owned());
+            }
+            (8, _) => {
+                let stage = match chance.of(3) {
+                    0 => Stage::UnderWay,
+                    1 => Stage::Waiting {
+                        on: On::Account(account),
+                    },
+                    _ => Stage::Over {
+                        word: "done".to_owned(),
+                        tone: Tone::Good,
+                    },
+                };
+                self.owners.insert(about, Standing { stage, since: 1 });
+            }
+            (9, _) if self.closed.remove(&about).is_none() => {
+                self.closed.insert(about, last);
+            }
+            (10, Some(_)) => {
+                self.seats.remove(&conversation);
+            }
+            (11, _) => match chance.of(6) {
+                0 => self.agent = [None, Some(1), Some(2)][chance.of(3) as usize],
+                1 => self.revoked = [None, Some(3)][chance.of(2) as usize],
+                _ => self.is_eddy_known = !self.is_eddy_known,
+            },
+            _ => {}
+        }
+    }
+}
+
+/// The same run of moves every time.
+struct Chance(u64);
+
+impl Chance {
+    fn of(&mut self, bound: u64) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        (self.0 >> 33) % bound
+    }
+}
+
+type Laid = Vec<(Shelf, Vec<(About, Work)>, bool)>;
+
+fn laid(state: &State, rows: usize) -> Laid {
+    let shelves = state.shelves.top(|_| rows).map(|top| {
+        let works = top.works.into_iter();
+        let works = works.map(|(about, work)| (about.clone(), work.clone()));
+        (top.shelf, works.collect(), top.more)
+    });
+    shelves.collect()
+}
+
+#[test]
+fn laid_a_piece_at_a_time_the_shelves_stand_as_the_whole_day_laid_over_does() {
+    let mut told = Told::of((0..240).step_by(3));
+    let mut state = State::default();
+    let mut chance = Chance(7);
+    let mut shelves = BTreeSet::new();
+    for step in 0..2000 {
+        told.moves(&mut chance);
+        told.lay(&mut state);
+        let mut whole = State::default();
+        told.lay(&mut whole);
+        let stands = laid(&state, usize::MAX);
+        assert_eq!(stands, laid(&whole, usize::MAX), "after move {step}");
+        assert_eq!(laid(&state, 3), laid(&whole, 3), "after move {step}");
+        assert_eq!(state.people(&told.names()), whole.people(&told.names()));
+        shelves.extend(stands.into_iter().map(|(shelf, _, _)| shelf));
+    }
+    assert_eq!(shelves.len(), 5, "every shelf held a piece at some time");
+}
+
+#[test]
+fn finished_work_takes_turns_by_its_agent_and_room() {
+    let mut told = Told::default();
+    let chats = [(24, 9), (48, 8), (72, 7), (16, 3), (40, 2)];
+    for (conversation, minute) in chats {
+        let last = NOW - HOUR + minute * 60_000;
+        told.seats.insert(conversation, seat(conversation, last));
+    }
+    let mut state = State::default();
+    told.lay(&mut state);
+    let finished = laid(&state, usize::MAX).remove(0);
+    let (shelf, works, _) = finished;
+    let order: Vec<u64> = works
+        .iter()
+        .map(|(_, work)| work.lead.conversation)
+        .collect();
+    assert_eq!((shelf, order), (Shelf::Finished, vec![24, 16, 48, 40, 72]));
+}
+
+#[test]
+fn a_move_stands_again_the_pieces_it_may_move_and_no_other() {
+    let mut told = Told::of(0..240);
+    told.is_eddy_known = true;
+    let mut state = State::default();
+    told.lay(&mut state);
+    let again = |told: &Told, state: &mut State| {
+        let looked_at = told.looks_at(state);
+        told.lay(state);
+        looked_at
+    };
+    assert_eq!(again(&told, &mut state), BTreeSet::new(), "nothing moved");
+
+    let one = |about: &About| BTreeSet::from([about.clone()]);
+    let (at_work, at_rest) = (at_a_task(5), About::Conversation(8));
+    told.seats.insert(5, seat(5, NOW - 1));
+    assert_eq!(again(&told, &mut state), one(&at_work), "it moved");
+    told.asking.insert(8);
+    assert_eq!(again(&told, &mut state), one(&at_rest), "it is at work");
+    told.asking.remove(&8);
+    assert_eq!(again(&told, &mut state), one(&at_rest), "it is no longer");
+    told.failing.insert(5, "No room".to_owned());
+    assert_eq!(again(&told, &mut state), one(&at_work), "it failed");
+    told.failing.clear();
+    let on = On::Account(EDDY);
+    let held = Standing {
+        stage: Stage::Waiting { on },
+        since: 1,
+    };
+    told.owners.insert(at_work.clone(), held);
+    again(&told, &mut state);
+    told.is_eddy_known = false;
+    assert_eq!(
+        again(&told, &mut state),
+        one(&at_work),
+        "who it waits for is read"
+    );
+    told.closed.insert(at_rest.clone(), 1);
+    assert_eq!(
+        again(&told, &mut state),
+        one(&at_rest),
+        "when it was over is read"
+    );
+    told.seats.remove(&8);
+    assert_eq!(again(&told, &mut state), one(&at_rest), "it left the day");
+    assert!(state.shelves.get(&at_rest).is_none());
+}
+
+#[test]
+fn an_hour_that_lands_dates_the_conversations_it_says_otherwise_of() {
+    let (from, to) = (NOW - 23 * HOUR, NOW + HOUR);
+    let mut state = State::default();
+    let day = Day {
+        agents: vec![1],
+        working: BTreeSet::new(),
+        from,
+        to,
+    };
+    let hours = |from, to| Hours { agent: 1, from, to };
+    let (over, now) = (hours(from, NOW), hours(NOW, to));
+    assert_eq!(day.parts(), BTreeSet::from([over, now]));
+    state.asked = Some(day);
+    state.hours.insert(over, Slot::default());
+    state.hours.insert(now, Slot::default());
+
+    let moved = |conversations: &[u64], hour: u64| -> Moved {
+        let hours = conversations.iter().map(|at| (*at, BTreeSet::from([hour])));
+        hours.collect()
+    };
+    state.hours_landed(over, Ok(moved(&[4, 5], from)));
+    assert!(!state.is_in(), "the hour under way is not read");
+    state.hours_landed(now, Ok(Moved::new()));
+    assert_eq!(
+        state.date(),
+        BTreeSet::from([Block::of(4)]),
+        "they are asked of"
+    );
+    let seats = [4, 5].map(|conversation| (conversation, seat(conversation, NOW)));
+    state.block_landed(Block::of(4), Ok(Seats::from(seats)));
+    state.pieces.moved.clear();
+
+    state.hours_landed(now, Ok(moved(&[5], NOW)));
+    assert_eq!(
+        state.date(),
+        BTreeSet::new(),
+        "the block is of the same ones"
+    );
+    assert_eq!(state.pieces.moved, BTreeSet::from([at_a_task(5)]));
+    let dated = state.seat(5).map(|seat| seat.hours.clone());
+    assert_eq!(dated, Some(BTreeSet::from([from, NOW])));
+
+    state.hours_landed(over, Ok(moved(&[4], from)));
+    state.hours_landed(now, Ok(Moved::new()));
+    assert_eq!(state.date(), BTreeSet::from([Block::of(4)]), "one left it");
+}

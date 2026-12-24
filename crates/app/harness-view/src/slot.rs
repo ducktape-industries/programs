@@ -18,17 +18,26 @@ impl<T> Default for Slot<T> {
     }
 }
 
-impl<T> Slot<T> {
-    pub(crate) fn land(&mut self, read: Result<T, Error>) {
+impl<T: PartialEq> Slot<T> {
+    /// Says whether the answer says otherwise than what stood.
+    pub(crate) fn land(&mut self, read: Result<T, Error>) -> bool {
         match read {
             Ok(read) => {
+                let was_refused = self.refused.take().is_some();
+                let says_otherwise = was_refused || self.read.as_ref() != Some(&read);
                 self.read = Some(read);
-                self.refused = None;
+                says_otherwise
             }
-            Err(refusal) => self.refused = Some(refusal),
+            Err(refusal) => {
+                let says_otherwise = self.refused.as_ref() != Some(&refusal);
+                self.refused = Some(refusal);
+                says_otherwise
+            }
         }
     }
+}
 
+impl<T> Slot<T> {
     pub(crate) fn stands(&self) -> bool {
         self.follows.is_some() && self.refused.is_none()
     }

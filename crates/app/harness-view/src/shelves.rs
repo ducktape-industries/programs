@@ -1,0 +1,160 @@
+//! The day's pieces of work in the order the shelves draw them. A piece that moved leaves its place
+//! and takes the one it has now, and no other is looked at.
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
+
+use harness_contract::Place;
+use view::design;
+
+use crate::work::{About, Lead, Row, Shelf, Stands};
+
+/// One piece of work: the conversation it is drawn by, how it stands and when it last moved.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Work {
+    pub lead: Lead,
+    pub stands: Stands,
+    pub moved: u64,
+    pub shelf: Shelf,
+}
+
+/// Whose turn a piece takes on a shelf that goes round: its agent's, in the room it was asked in.
+type Turn = Option<(u64, Option<String>)>;
+
+/// Where a piece stands in its turn: the newest first, and of two as new by what they are about.
+type At = (Reverse<u64>, About);
+
+impl Work {
+    pub(crate) fn row(&self, about: &About, now: u64) -> Row {
+        Row {
+            about: about.clone(),
+            lead: self.lead.clone(),
+            stands: self.stands.clone(),
+            ago: self.ago(now),
+        }
+    }
+
+    pub(crate) fn ago(&self, now: u64) -> Option<String> {
+        let is_said = self.stands != Stands::Working;
+        is_said.then(|| design::ago(now, self.moved))
+    }
+
+    fn turn(&self, about: &About) -> Turn {
+        let goes_round = self.shelf == Shelf::Finished;
+        goes_round.then(|| {
+            let room = match about {
+                About::Conversation(_) => self.lead.place.as_ref().map(Place::room),
+                About::Resource(_) => None,
+            };
+            (self.lead.agent, room)
+        })
+    }
+
+    fn at(&self, about: &About) -> At {
+        let newest = match self.shelf {
+            Shelf::Working => self.lead.conversation,
+            Shelf::Failing | Shelf::Held | Shelf::Finished | Shelf::Waiting => self.moved,
+        };
+        (Reverse(newest), about.clone())
+    }
+
+    fn awaits(&self) -> Vec<u64> {
+        match &self.stands {
+            Stands::Held(hold) => hold.accounts(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Shelves {
+    works: BTreeMap<About, Work>,
+    placed: BTreeMap<Shelf, BTreeMap<Turn, BTreeSet<At>>>,
+    /// The pieces that wait for each account.
+    awaiting: BTreeMap<u64, BTreeSet<About>>,
+}
+
+/// The first rows of a shelf, and whether it holds more.
+pub(crate) struct Top<'a> {
+    pub shelf: Shelf,
+    pub works: Vec<(&'a About, &'a Work)>,
+    pub more: bool,
+}
+
+impl Shelves {
+    pub(crate) fn get(&self, about: &About) -> Option<(&About, &Work)> {
+        self.works.get_key_value(about)
+    }
+
+    /// The accounts a piece waits for.
+    pub(crate) fn awaited(&self) -> impl Iterator<Item = u64> {
+        self.awaiting.keys().copied()
+    }
+
+    pub(crate) fn awaiting(&self, account: u64) -> impl Iterator<Item = &About> {
+        self.awaiting.get(&account).into_iter().flatten()
+    }
+
+    /// Puts the piece where it stands now, or takes it off.
+    pub(crate) fn put(&mut self, about: About, work: Option<Work>) {
+        if self.works.get(&about) == work.as_ref() {
+            return;
+        }
+        if let Some(work) = self.works.remove(&about) {
+            self.take(&about, &work);
+        }
+        let Some(work) = work else {
+            return;
+        };
+        let turns = self.placed.entry(work.shelf).or_default();
+        let turn = turns.entry(work.turn(&about)).or_default();
+        turn.insert(work.at(&about));
+        for account in work.awaits() {
+            let awaiting = self.awaiting.entry(account).or_default();
+            awaiting.insert(about.clone());
+        }
+        self.works.insert(about, work);
+    }
+
+    fn take(&mut self, about: &About, work: &Work) {
+        if let Some(turns) = self.placed.get_mut(&work.shelf) {
+            leave(turns, &work.turn(about), &work.at(about));
+            if turns.is_empty() {
+                self.placed.remove(&work.shelf);
+            }
+        }
+        for account in work.awaits() {
+            leave(&mut self.awaiting, &account, about);
+        }
+    }
+
+    /// The first rows of each shelf that holds any, as many as `rows` says of it.
+    pub(crate) fn top(&self, rows: impl Fn(Shelf) -> usize) -> impl Iterator<Item = Top<'_>> {
+        self.placed.iter().map(move |(shelf, turns)| {
+            let rows = rows(*shelf);
+            let held: usize = turns.values().map(BTreeSet::len).sum();
+            let mut turns: Vec<_> = turns.values().map(BTreeSet::iter).collect();
+            let mut works = Vec::new();
+            while works.len() < rows.min(held) {
+                let mut round: Vec<&At> = turns.iter_mut().filter_map(Iterator::next).collect();
+                round.sort();
+                works.extend(round.iter().filter_map(|(_, about)| self.get(about)));
+            }
+            works.truncate(rows);
+            Top {
+                shelf: *shelf,
+                works,
+                more: held > rows,
+            }
+        })
+    }
+}
+
+pub(crate) fn leave<K: Ord, V: Ord>(places: &mut BTreeMap<K, BTreeSet<V>>, place: &K, of_it: &V) {
+    let Some(held) = places.get_mut(place) else {
+        return;
+    };
+    held.remove(of_it);
+    if held.is_empty() {
+        places.remove(place);
+    }
+}

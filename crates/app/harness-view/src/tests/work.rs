@@ -201,6 +201,18 @@ fn a_phone_opens_with_the_same_work() {
 }
 
 #[test]
+fn a_day_in_which_no_agent_moved_says_so() {
+    let mut net = Net::default();
+    net.usage.clear();
+    for thread in &mut net.threads {
+        thread.asking = Asking::Idle;
+        thread.last_time = 1;
+    }
+    let cx = dressed(net, by_work);
+    assert!(cx.has_text("Nothing in the last day"), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_row_opens_what_was_asked_in_that_work_and_what_came_of_it() {
     let mut cx = dressed(working(), by_work);
     cx.simulate_click("work-ducktape-industries/task task 42");

@@ -19,6 +19,7 @@ mod results;
 mod roll;
 mod sends;
 mod setup;
+mod shelves;
 mod slot;
 mod stats;
 mod talk;
