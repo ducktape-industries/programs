@@ -232,8 +232,12 @@ impl Sidebar {
             },
         ));
         if unfolded {
+            let above = lines.len();
             self.ungrouped_lines(&program, depth + 1, lines);
             self.level_lines(&level, depth + 1, lines);
+            if lines.len() == above {
+                lines.push((depth + 1, Line::Nothing { program }));
+            }
         }
     }
 

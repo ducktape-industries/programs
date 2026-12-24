@@ -4,7 +4,7 @@ pub const LIST: &str = "Quickchats";
 pub const ONE: &str = "Quickchat";
 pub const NEW: &str = "New quickchat";
 pub const NONE_YET: &str = "No quickchats yet";
-pub const NONE_YET_HINT: &str = "Write below to start one.";
+pub const NONE_YET_HINT: &str = "Write to an agent to start one.";
 pub const NO_ACCOUNT: &str = "No account on this network";
 pub const NO_ACCOUNT_HINT: &str = "Your quickchats are listed here once you have one.";
 pub const NO_ACCOUNT_ASKS: &str = "You need an account on this network to ask an agent.";
@@ -21,7 +21,7 @@ pub const SEND: &str = "Send";
 pub const DRAFT: &str = "Ask…";
 pub const CHOOSE: &str = "Choose an agent";
 pub const CHOOSING: &str = "The agent new quickchats open with";
-pub const NO_AGENTS: &str = "No agent answers you on this network.";
+pub const NO_AGENTS: &str = "No agent answers you here yet. Set one up in Agents.";
 pub const IN_DOUBT: &str =
     "Sent, but no answer came back. Send again to check: it won't open a second quickchat.";
 

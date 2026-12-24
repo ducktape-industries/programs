@@ -5612,6 +5612,81 @@ fn a_programs_list_follows_its_next_page_as_it_is_scrolled_to_and_a_failed_one_b
     assert!(cx.find(&format!("more-list-chat-{}", 2 * fits)).is_some());
 }
 
+fn chat_among_resources() -> (
+    TestAppContext,
+    view::testing::StreamSender<view::methods::SlotFolderList>,
+) {
+    use view::methods::{
+        HostSession, Session, SlotFolderList, WatchSlotFolderListed, WatchSlotListed,
+    };
+    let mut cx = TestAppContext::new();
+    let session = cx.host().stream::<HostSession>();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    let by_level = cx.host().stream::<WatchSlotFolderListed>();
+    let levels = cx.host().stream::<SlotFolderList>();
+    shared(&cx, &Rc::new(Tree::default()));
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    cx.run_until_parked();
+    cx.simulate_click("mode-resources");
+    cx.run_until_parked();
+    (cx, levels)
+}
+
+#[test]
+fn a_program_with_a_list_opens_its_own_view_from_its_row() {
+    use view::methods::{LinkPlace, LinkVisit, Visit};
+    let (mut cx, _levels) = chat_among_resources();
+    assert!(
+        cx.find("program-forge-door").is_none(),
+        "a program with no list opens by its row"
+    );
+
+    cx.simulate_click("program-chat-door");
+    cx.run_until_parked();
+    let opened = cx.host().requests::<LinkVisit>();
+    let own_view = ducklink::mint("testnet#0a1b2c3d", "chat", &[])
+        .map(|link| Visit::to(link, LinkPlace::Here));
+    assert_eq!(opened, Vec::from_iter(own_view));
+    assert!(
+        levels_asked(&cx).is_empty(),
+        "opening the program leaves its list as it was"
+    );
+}
+
+#[test]
+fn an_unfolded_program_with_nothing_under_it_says_so() {
+    use view::methods::{FolderListing, FolderPage};
+    let (mut cx, levels) = chat_among_resources();
+    cx.simulate_click("program-chat");
+    cx.run_until_parked();
+    assert!(
+        cx.find("nothing-chat").is_none(),
+        "a list still being read is not an empty one"
+    );
+
+    levels.send(FolderListing::Page(FolderPage {
+        rows: Vec::new(),
+        more: false,
+    }));
+    cx.run_until_parked();
+    assert!(cx.find("nothing-chat").is_some(), "{:?}", cx.texts());
+    assert!(cx.has_text("Nothing here"), "{:?}", cx.texts());
+
+    levels.send(chat_top());
+    cx.run_until_parked();
+    assert!(cx.find("entry-chat/general").is_some());
+    assert!(cx.find("nothing-chat").is_none(), "{:?}", cx.texts());
+}
+
 #[test]
 fn a_desk_that_started_again_says_so_until_the_person_puts_it_away() {
     use view::methods::StoreChanges;

@@ -11,6 +11,7 @@ use crate::workspace::Holder;
 use crate::{Longer, TRY_AGAIN};
 
 const UNGROUPED: &str = "Ungrouped";
+const NOTHING: &str = "Nothing here";
 const DESK_GROUP: &str = "desk-group-";
 
 /// One line of Workspace or Resources, or the head of a group of Desk.
@@ -72,6 +73,9 @@ pub(crate) enum Line {
         program: String,
         unfolded: bool,
     },
+    Nothing {
+        program: String,
+    },
 }
 
 impl Line {
@@ -91,6 +95,7 @@ impl Line {
             Line::Reading(id) => id.clone(),
             Line::End { program, .. } => format!("fold-end-{program}"),
             Line::Ungrouped { program, .. } => format!("ungrouped-{program}"),
+            Line::Nothing { program } => format!("nothing-{program}"),
         }
     }
 
@@ -129,10 +134,11 @@ pub(crate) struct Wears {
     pub(crate) unread: bool,
 }
 
-/// What a line raises: hovered, folded, or its menu asked for.
+/// What a line raises: hovered, folded, its program's own view opened, or its menu asked for.
 pub(crate) enum Raised {
     Hovered(usize),
     Folded(usize),
+    Opened(usize),
     Menu(usize, Point<Pixels>),
 }
 
@@ -267,12 +273,12 @@ pub(crate) fn line(
             );
             let row = titled(row, icon, None, label, true, ladder, theme);
             match lists {
-                true => row.aria_expanded(*unfolded).child(design::sidebar_fold(
-                    format!("{id}-fold"),
-                    *unfolded,
-                    ladder,
-                    theme,
-                )),
+                true => {
+                    let door = door(&id, label, at, ladder, theme, raise);
+                    let fold = design::sidebar_fold(format!("{id}-fold"), *unfolded, ladder, theme);
+                    row.aria_expanded(*unfolded)
+                        .child(ends().child(door).child(fold))
+                }
                 false => row,
             }
         }
@@ -340,6 +346,11 @@ pub(crate) fn line(
             depth,
         )
         .child(design::sidebar_caption(words.clone(), theme).text_type(ladder.caption)),
+        Line::Nothing { .. } => indented(
+            design::sidebar_row(id.clone(), active, ladder, theme),
+            depth,
+        )
+        .child(design::sidebar_caption(NOTHING, theme).text_type(ladder.caption)),
         Line::Reading(_) => indented(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
@@ -367,6 +378,7 @@ pub(crate) fn line(
         Line::End { words, .. } | Line::Refused(words) => words.clone(),
         Line::Head(_, label) => (*label).to_owned(),
         Line::Ungrouped { .. } => UNGROUPED.to_owned(),
+        Line::Nothing { .. } => NOTHING.to_owned(),
         Line::Naming => String::new(),
         Line::Reading(_) | Line::More { .. } => crate::LOADING.to_owned(),
     };
@@ -475,6 +487,23 @@ fn gear(
     .on_click(
         move |press: &ClickEvent, window: &mut Window, app: &mut App| {
             opens(&Raised::Menu(at, press.position()), window, app)
+        },
+    )
+}
+
+fn door(
+    id: &str,
+    label: &str,
+    at: usize,
+    ladder: &Ladder,
+    theme: &Theme,
+    raise: &Raise,
+) -> Stateful<Div> {
+    let glyph = design::icon("arrow-up-right", ladder.icon_row).text_color(theme.faint);
+    let opens = raise.clone();
+    end_mark(format!("{id}-door"), glyph, format!("Open {label}"), ladder).on_click(
+        move |_: &ClickEvent, window: &mut Window, app: &mut App| {
+            opens(&Raised::Opened(at), window, app)
         },
     )
 }

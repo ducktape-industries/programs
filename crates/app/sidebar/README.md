@@ -458,10 +458,12 @@ shows as one line at the top:
   own (`manifest::doorless`), such as Conversations or Network profile, and a link opens it; a host
   before wire level 90 refuses `slot.doorless`, and every program on its rail is listed. A program whose notifier lists (`slot.listed` or `slot.folder_listed`)
   shows a fold, and pressing it unfolds its first level under it in place, flat, without folders,
-  every line above and below staying as it was; any other opens its own view. An unfolded list
-  follows `slot.folder_list` where its notifier answers by level, else `slot.list`, for as many
-  rows as the column fits, and that many more each time it is scrolled near where it goes on. Above
-  its list an unfolded program shows Ungrouped, folded, while the hierarchy's `Ungrouped` holds any
+  every line above and below staying as it was; the arrow before its fold opens its own view, where
+  what no list holds is found (a new direct message, a finished task). Any other opens its own view
+  when it is pressed. A program unfolded with nothing under it, neither a list row nor Ungrouped, says
+  `Nothing here`. An unfolded list follows `slot.folder_list` where its notifier answers by level,
+  else `slot.list`, for as many rows as the column fits, and that many more each time it is scrolled
+  near where it goes on. Above its list an unfolded program shows Ungrouped, folded, while the hierarchy's `Ungrouped` holds any
   of its resources: what it registered that is filed nowhere, read the same way, each unfolding what is filed under it. Any number of lists stay unfolded at
   once; the view keeps which ones in the store, follows each while it shows, and Search offers
   their rows beside the user's rows. A list that fails or whose notifier stops says so at its end.

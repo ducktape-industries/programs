@@ -617,6 +617,11 @@ impl Sidebar {
                         view.toggle_held(Holder::Entry(address.clone()), cx);
                     }
                 }
+                Raised::Opened(at) => {
+                    if let Some(Some(Spot::Program(program))) = raised.get(*at) {
+                        view.open_program(program, cx);
+                    }
+                }
                 Raised::Menu(at, point) => {
                     let target = match (raised.get(*at), items.get(*at)) {
                         (Some(Some(Spot::Folder(folder))), _) => {
@@ -924,7 +929,7 @@ pub(crate) fn raise_on_desk(spots: &[Spot], menus: &Menus, cx: &mut Context<Side
                     view.open_menu(target.clone(), at, window, cx);
                 }
             }
-            Raised::Folded(_) => {}
+            Raised::Folded(_) | Raised::Opened(_) => {}
         }),
     )
 }

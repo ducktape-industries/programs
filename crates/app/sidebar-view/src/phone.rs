@@ -154,13 +154,8 @@ impl Sidebar {
     fn press_app(&mut self, program: String, cx: &mut Context<Self>) {
         match self.slot.by_level(&program) {
             Some(_) => self.enter(Some(program), cx),
-            None => self.open_app(&program, cx),
+            None => self.open_program(&program, cx),
         }
-    }
-
-    fn open_app(&mut self, program: &str, cx: &mut Context<Self>) {
-        let link = self.link(program, &[]);
-        self.open(link, cx);
     }
 
     fn entered_app(&self) -> Option<&SlotRow> {
@@ -577,7 +572,7 @@ impl Sidebar {
             .ml(space::XS - space::BLOCK)
             .into_any_element();
         let program = row.program.clone();
-        let opens = cx.listener(move |view, _: &ClickEvent, _, cx| view.open_app(&program, cx));
+        let opens = cx.listener(move |view, _: &ClickEvent, _, cx| view.open_program(&program, cx));
         let open = design::button("app-open", "Open", ladder, theme, opens).small();
         let open = Some(open.into_any_element());
         let title = title(row.label.clone(), Some(back), open, theme, ladder);

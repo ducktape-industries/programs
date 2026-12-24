@@ -45,8 +45,7 @@ impl Sidebar {
             }
             Spot::Held(holder) => self.stand_again(holder),
             Spot::Program(program) if self.slot.by_level(program).is_none() => {
-                let link = self.link(program, &[]);
-                self.open(link, cx);
+                self.open_program(program, cx)
             }
             Spot::Shelf(_) | Spot::Program(_) | Spot::Ungrouped(_) => {
                 if let Some(node) = self.node_of(spot) {
@@ -61,6 +60,11 @@ impl Sidebar {
             Spot::Refused => self.workspace.refusal_heard(),
         }
         cx.notify();
+    }
+
+    pub(crate) fn open_program(&mut self, program: &str, cx: &mut Context<Self>) {
+        let link = self.link(program, &[]);
+        self.open(link, cx);
     }
 
     pub(crate) fn open(&mut self, link: Option<String>, cx: &mut Context<Self>) {
@@ -213,7 +217,11 @@ pub(crate) fn spot_of(line: &Line) -> Option<Spot> {
         Line::Held(holder, ..) => Spot::Held(holder.clone()),
         Line::Refused(_) => Spot::Refused,
         Line::Ungrouped { program, .. } => Spot::Ungrouped(program.clone()),
-        Line::Head(..) | Line::Naming | Line::Reading(_) | Line::More { .. } => return None,
+        Line::Head(..)
+        | Line::Naming
+        | Line::Reading(_)
+        | Line::More { .. }
+        | Line::Nothing { .. } => return None,
         Line::End {
             program, folder, ..
         } => Spot::End((program.clone(), folder.clone())),

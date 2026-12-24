@@ -132,7 +132,8 @@ impl Sketches {
                         q.chosen = agents.first().map(|a| a.agent);
                     }
                     if agents.is_empty() {
-                        q.fault = Some("No agent answers you on this network.".into());
+                        q.fault =
+                            Some("No agent answers you here yet. Set one up in Agents.".into());
                     }
                     q.agents = agents;
                 }

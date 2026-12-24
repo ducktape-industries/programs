@@ -1,9 +1,10 @@
 //! Where each task's bar sits on the list's time axis: the axis the shown tasks and the picked
 //! period span, a bar's start and end on it as fractions of its width, and as many ticks as the
-//! width it is drawn across holds their labels.
+//! width it is drawn across holds their labels and the minutes or days it spans tell apart.
 use serde::{Deserialize, Serialize};
 
 const DAY: u64 = 86_400_000;
+const MINUTE: u64 = 60_000;
 const MOST_TICKS: u64 = 5;
 
 /// How far back the axis reaches: from the earliest shown task's opening, or a fixed period.
@@ -88,8 +89,16 @@ impl Axis {
 
     pub fn ticks(&self, across: f32, label_w: f32) -> Vec<u64> {
         let fit = (across / label_w) as u64;
-        let count = fit.clamp(2, MOST_TICKS);
         let span = self.to - self.from;
+        let unit = match self.within_a_day() {
+            true => MINUTE,
+            false => DAY,
+        };
+        let told_apart = span / unit + 1;
+        let count = fit.clamp(2, MOST_TICKS).min(told_apart);
+        if count < 2 {
+            return Vec::new();
+        }
         (0..count)
             .map(|step| self.from + span * step / (count - 1))
             .collect()
@@ -148,6 +157,17 @@ mod tests {
         assert_eq!(axis.ticks(250., 100.), [96 * DAY, NOW]);
         assert!(!axis.within_a_day());
         assert!(super::axis([], NOW, Period::Day).within_a_day());
+    }
+
+    #[test]
+    fn no_two_ticks_say_the_same_minute_or_day() {
+        let reaching = |from: u64| Axis { from, to: NOW }.ticks(1000., 100.);
+        assert!(reaching(NOW - 1).is_empty());
+        assert_eq!(reaching(NOW - MINUTE), [NOW - MINUTE, NOW]);
+        let two = [NOW - 2 * MINUTE, NOW - MINUTE, NOW];
+        assert_eq!(reaching(NOW - 2 * MINUTE), two);
+        assert_eq!(reaching(NOW - 10 * MINUTE).len(), MOST_TICKS as usize);
+        assert_eq!(reaching(NOW - 2 * DAY), [NOW - 2 * DAY, NOW - DAY, NOW]);
     }
 
     #[test]
