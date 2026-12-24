@@ -26,17 +26,22 @@ const FETCH: &str = r#"set -eu
 at=$1 commit=$2 depth=$3 store=$4 branch=$5 target=$6 tdepth=$7 url=$FORGE_URL
 here=$(pwd)
 fetched() {
-  if [ -n "$2" ]; then
+  if [ -n "$2" ] && ! git -C "$store" rev-parse --quiet --verify refs/fetched/last >/dev/null; then
     git -C "$at" fetch --quiet --no-tags --depth="$2" origin "$1"
+    return
+  fi
+  git -C "$store" fetch --quiet --no-tags origin "$1"
+  git -C "$store" update-ref refs/fetched/last "$1"
+  if [ -n "$2" ]; then
+    git -C "$at" fetch --quiet --no-tags --depth="$2" "file://$here/$store" "$1"
   else
-    git -C "$store" fetch --quiet --no-tags origin "$1" &&
-      git -C "$store" update-ref refs/fetched/last "$1" &&
-      git -C "$at" fetch --quiet --no-tags "$here/$store" "$1"
+    cp -Rf "$store/objects/." "$at/.git/objects/"
   fi
 }
 git init --quiet --bare "$store"
 git -C "$store" config remote.origin.url "$url"
 git -C "$store" config uploadpack.allowAnySHA1InWant true
+git -C "$store" config gc.autoDetach false
 git init --quiet "$at"
 git -C "$at" remote add origin "$url"
 fetched "$commit" "$depth"

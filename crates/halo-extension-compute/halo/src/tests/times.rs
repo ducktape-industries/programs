@@ -42,7 +42,7 @@ impl Machine {
         self.folder.path().join("origin")
     }
 
-    fn tree(&self) -> PathBuf {
+    pub(super) fn tree(&self) -> PathBuf {
         self.folder.path().join("tree")
     }
 
@@ -80,7 +80,7 @@ impl Machine {
         }))
     }
 
-    fn ran(&self, mut body: Value) -> BTreeSet<String> {
+    pub(super) fn ran(&self, mut body: Value) -> BTreeSet<String> {
         let tree = self.tree();
         for folder in ["work", "out"] {
             let _ = fs::remove_dir_all(tree.join(folder));

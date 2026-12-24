@@ -1,15 +1,65 @@
-//! A forge input a command fetches in: git tells the server what the checkout holds.
+//! A forge input: how much of it forge sends, whose copy the command gets, and what git tells the
+//! server of it when the command fetches there itself.
+use std::process::Command;
+
+use serde_json::json;
+
 use super::times::{BUILD, Machine, crates};
+
+fn deep(machine: &Machine, commit: &str, command: &str) {
+    machine.ran(json!({
+        "command": ["sh", "-ec", format!("{command}\n{BUILD}")],
+        "workdir": "app",
+        "inputs": [{"path": "app", "forge": {"repo": "app", "commit": commit, "depth": 1}}],
+    }));
+}
+
+fn kept(machine: &Machine) -> String {
+    let last = ["rev-parse", "--quiet", "--verify", "refs/fetched/last"];
+    let said = (Command::new("git").args(last))
+        .current_dir(machine.tree().join("git/app.git"))
+        .output()
+        .unwrap();
+    String::from_utf8(said.stdout).unwrap().trim().to_owned()
+}
+
+fn two_commits(machine: &Machine) -> [String; 2] {
+    let first = machine.commit();
+    machine.writes("two/src/lib.rs", "pub const AT: u8 = 2;\n");
+    [first, machine.commit()]
+}
 
 #[test]
 fn a_command_that_fetches_in_its_input_is_sent_only_what_the_input_lacks() {
     let machine = Machine::new();
-    let placed = machine.commit();
-    machine.writes("two/src/lib.rs", "pub const AT: u8 = 2;\n");
-    machine.commit();
+    let [placed, _] = two_commits(&machine);
     let fetching = format!(
         "GIT_TRACE_PACKET=\"$OUT/told\" git fetch --quiet origin HEAD\n\
          grep --quiet 'fetch> have {placed}' \"$OUT/told\"\n{BUILD}"
     );
     assert_eq!(machine.built(&placed, &fetching), crates(&["one", "two"]));
+}
+
+#[test]
+fn a_depth_is_cut_from_the_nodes_store_once_that_holds_the_repository() {
+    let machine = Machine::new();
+    let [first, second] = two_commits(&machine);
+    let cut = "test \"$(git rev-list --count HEAD)\" = 1";
+    deep(&machine, &second, cut);
+    assert_eq!(kept(&machine), "");
+    machine.built(&first, BUILD);
+    assert_eq!(kept(&machine), first);
+    deep(&machine, &second, cut);
+    assert_eq!(kept(&machine), second);
+}
+
+#[test]
+fn a_command_that_ruins_its_checkouts_objects_ruins_no_other_runs() {
+    let machine = Machine::new();
+    let [_, second] = two_commits(&machine);
+    let whole = "test \"$(git rev-list --count HEAD)\" = 2\ngit fsck --full";
+    let ruin = "chmod -R u+w .git/objects\n\
+                find .git/objects -type f -exec sh -c 'for at; do : > \"$at\"; done' _ {} +";
+    machine.built(&second, &format!("{whole}\n{ruin}\n{BUILD}"));
+    machine.built(&second, &format!("{whole}\n{BUILD}"));
 }
