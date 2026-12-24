@@ -7,7 +7,7 @@ use ::program::{Ownership, Party};
 use forge::{Bounds, CommitInfo, Revision, TreeInfo};
 
 use super::*;
-use crate::schema::tests::{code_with, forge_code, listed};
+use crate::schema::tests::{code_with, forge_code, listed, module};
 
 const TIME_MS: u64 = 1_760_000_000_000;
 
@@ -126,6 +126,29 @@ fn what_programs_bring_is_kept_until_a_program_moves() {
     assert_eq!(brings(&roster), forge::tool::FILES.len());
     roster.retain(|(program, _)| program != forge::PROGRAM);
     assert_eq!(brings(&roster), 0);
+}
+
+#[test]
+fn a_program_that_moves_has_its_own_code_read_again_and_no_other() {
+    use crate::tools::file::load;
+    let world = forged(1000);
+    let host = world.chain.host(PROGRAM);
+    let ctx = host.exec(world.chain.env(PROGRAM));
+    let mut roster = crate::schema::roster(&ctx).unwrap();
+    let before = load(&ctx, world.agent, &roster).tools.len();
+    let moved = module(&[("ducktape.view", b"moved")]);
+    let moved = world.chain.put_blob(programs::CODE_KIND, moved).unwrap();
+    let reads = || host.borrow().work.blob_reads;
+    let start = reads();
+    ::program::section::read(&ctx, moved, ::program::tools::FILES_SECTION).unwrap();
+    let of_its_own = reads() - start;
+    let chat = (roster.iter_mut())
+        .find(|(program, _)| program == chat::PROGRAM)
+        .unwrap();
+    chat.1 = moved;
+    let start = reads();
+    assert_eq!(load(&ctx, world.agent, &roster).tools.len(), before);
+    assert_eq!(reads() - start, of_its_own);
 }
 
 fn turn(chain: &MockChain, height: u64, calls: &[(&str, Value)]) {

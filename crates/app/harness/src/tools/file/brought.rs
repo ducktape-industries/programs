@@ -1,9 +1,10 @@
 //! The tool files running programs bring in their code, as a model is told of them, kept at what
-//! runs: while no program moves they are read once, for every agent and every model call.
-use ::program::{BlobId, Error, section, tools};
+//! runs, for every agent and every model call: a program that moves has its own code read again.
+use ::program::{BlobId, Error, tools};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use super::{Keeps, Schemas, ToolRead, made};
+use crate::schema::kept_section;
 
 pub(crate) const BROUGHT: store::Item<Brought> = store::Item::new("brought-tools");
 
@@ -36,7 +37,7 @@ pub(super) fn read(ctx: &dyn Keeps, roster: &[(String, BlobId)]) -> Result<Broug
         ..Brought::default()
     };
     for (program, code) in roster {
-        let section = section::read(ctx.query_ctx(), *code, tools::FILES_SECTION);
+        let section = kept_section(ctx, program, *code, tools::FILES_SECTION);
         let Ok(Some(section)) = section else {
             continue;
         };

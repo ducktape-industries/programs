@@ -47,7 +47,7 @@ impl Keeps for Ctx {
     }
 }
 
-fn kept_section(
+pub(crate) fn kept_section(
     ctx: &dyn Keeps,
     program: &str,
     code: BlobId,
