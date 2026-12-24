@@ -6,12 +6,19 @@ entity ids, image sources and the list enums. It needs those types, not gpui's
 runtime. This crate holds them, taken from the published gpui-pre, under the lib
 name `gpui`, so the SDK's `use gpui::...` reads as before. The workspace's `gpui`
 dependency names it, so no view links gpui's runtime. The app draws with a
-copy of gpui-pre it keeps and changes itself (`vendor/gpui-pre` in the app repository).
+copy of gpui it keeps and changes itself (`vendor/gpui` in the app repository).
 
 Source: https://static.crates.io/crates/gpui-pre/gpui-pre-0.3.10.crate
 Archive SHA-256: `df4b5f8d0c278308df2f11e0bfe0212dd77d7848ce1bdc4b9d513334414396f6`.
-Apache-2.0, as published (`LICENSE-APACHE`). Its own dependencies (gpui-pre-collections, -macros,
--refineable, -shared-string) come from crates.io at `=0.3.10`.
+Apache-2.0, as published (`LICENSE-APACHE`). Its own dependencies come from crates.io,
+gpui-pre-collections and -refineable at `=0.3.10`, but for two:
+- `gpui_shared_string` is zed's own crate, the one the app's gpui names: the app hands a view's
+  `SharedString`s to its gpui as they are, so both sides name one type and this one follows the app.
+  0.3.0 differs from gpui-pre-shared-string 0.3.10 in that `==` looks at the pointer and length before
+  the bytes; what it answers, the hash and the serde shape are the same.
+- `gpui_macros` is `../view-gpui-macros`, the published macros under a name of this repository's own.
+  They only write code, so nothing of them crosses to the app, and the app's kit takes the published
+  crate at whatever version it needs.
 
 Taken whole: `geometry.rs`, `color.rs`, `style.rs`, `styled.rs`, `interactive.rs`,
 `platform/keystroke.rs`, `platform/keyboard.rs`, `text_system/font_features.rs`,

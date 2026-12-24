@@ -18,9 +18,9 @@ collections = { version = "=0.3.10", package = "gpui-pre-collections" }
 image = { version = "0.25", default-features = false }
 strum = { version = "0.27", features = ["derive"] }
 url = "2"
-gpui_macros = { version = "=0.3.10", package = "gpui-pre-macros" }
+gpui_macros = { path = "../view-gpui-macros", package = "view-gpui-macros" }
 log = "0.4"
-gpui_shared_string = { version = "=0.3.10", package = "gpui-pre-shared-string" }
+gpui_shared_string = "0.3.0"
 refineable = { version = "=0.3.10", package = "gpui-pre-refineable" }
 schemars = { version = "1.0", default-features = false, features = ["std", "indexmap2", "derive"] }
 serde = { version = "1.0", features = ["rc", "derive"] }
