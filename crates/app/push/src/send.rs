@@ -1,7 +1,7 @@
 //! A sender's batch leaves through egress to the route's relay, and the relay's receipt names the
 //! wakes whose provider called the device gone, which retire their registrations. A batch the relay
 //! will never take ends here with no receipt.
-use abi::BlobId;
+use abi::{BlobId, HashKind};
 use egress_contract::{Delivery, HTTP, Op as Egress, Request, http};
 use program::{Ctx, Error, ExecCtx, unauthorized, wrong_state};
 use push_contract::{
@@ -10,6 +10,9 @@ use push_contract::{
 
 use crate::ROUTED;
 use crate::devices::{Retired, retire_gone};
+
+const BODY: &str = "push-batch";
+const THE_BATCH_ON_ITS_WAY_OUT: &[u8] = b"batch";
 
 pub(crate) fn sending(ctx: &ExecCtx) -> Result<Routed, Error> {
     let route = ROUTED
@@ -82,4 +85,16 @@ pub(crate) async fn send(
         ))
     })?;
     retire_gone(ctx, &wakes, &receipt.gone)
+}
+
+pub(crate) async fn send_batch(
+    ctx: &Ctx,
+    signed: &Signed,
+    body: Vec<u8>,
+    wakes: Vec<Retired>,
+) -> Result<(), Error> {
+    let body = ctx.blob_put_on(HashKind::Sha256, BODY, body, THE_BATCH_ON_ITS_WAY_OUT)?;
+    send(ctx, signed, body, wakes).await?;
+    ctx.blob_release_lines(THE_BATCH_ON_ITS_WAY_OUT);
+    Ok(())
 }

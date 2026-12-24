@@ -4,6 +4,7 @@
 //! before this device read any or was taken back; in the words the program that reported it gives.
 use std::collections::{BTreeMap, BTreeSet};
 
+use futures::future::{join_all, try_join};
 use notifications_contract::{Change, Kind, Notice, PageRequest, PageResponse, Strength, Words};
 use view::host::unanswered;
 use view::methods::{
@@ -105,7 +106,8 @@ struct Start {
     sweep: Sweep,
 }
 
-/// The notices heard, worded for the host, oldest first, and the newest change they reach.
+/// The oldest of the notices heard, no more than a page of them, worded for the host, oldest first, and
+/// the newest change they reach.
 #[derive(Clone, PartialEq)]
 struct Worded {
     through: u64,
@@ -262,9 +264,11 @@ impl SidebarNotices {
     }
 
     fn waiting(&self) -> Vec<Waiting> {
+        let page = PageRequest::default().limit();
         let reader = self.reader.iter();
         reader
             .flat_map(|reader| reader.waiting.values().cloned())
+            .take(page as usize)
             .collect()
     }
 
@@ -419,10 +423,24 @@ async fn wording(
     waiting: &[Waiting],
     news: Vec<NoticeNews>,
 ) -> Result<Vec<NoticeTold>, Error> {
+    let each = waiting.iter().zip(news).map(|(one, news)| {
+        let told = &one.told;
+        let notice = notice_of(host, to, one.followed, told, news, false);
+        (told.change.seq, notice)
+    });
+    answered(host, each).await
+}
+
+/// The notices asked for at once, in their order: none of them where the node did not answer for one,
+/// and all but those whose program refused to word them.
+async fn answered(
+    host: &Host,
+    each: impl Iterator<Item = (u64, impl Future<Output = Result<Option<NoticeTold>, Error>>)>,
+) -> Result<Vec<NoticeTold>, Error> {
+    let (seqs, asked): (Vec<u64>, Vec<_>) = each.unzip();
     let mut notices = Vec::new();
-    for (Waiting { told, followed }, news) in waiting.iter().zip(news) {
-        let seq = told.change.seq;
-        match notice_of(host, to, *followed, told, news, false).await {
+    for (seq, answer) in seqs.into_iter().zip(join_all(asked).await) {
+        match answer {
             Ok(Some(notice)) => notices.push(notice),
             Ok(None) => {}
             Err(failed) if unanswered(&failed) => return Err(failed),
@@ -437,14 +455,17 @@ async fn news(host: &Host, account: u64, waiting: &[Waiting]) -> Result<Vec<Noti
         .filter(|one| !one.followed && matches!(one.told.change.kind, Kind::Added))
         .map(|one| one.told.change.seq)
         .collect();
-    let received = match caught_up.is_empty() {
-        true => None,
-        false => {
-            host.query(notifications_contract::ask::Received { account })
-                .await?
+    let received = async {
+        match caught_up.is_empty() {
+            true => Ok(None),
+            false => {
+                host.query(notifications_contract::ask::Received { account })
+                    .await
+            }
         }
     };
-    let standing = standing(host, account, caught_up).await?;
+    let standing = standing(host, account, caught_up.clone());
+    let (received, standing) = try_join(received, standing).await?;
     let news = waiting.iter().map(|one| {
         let seq = one.told.change.seq;
         let unheard = rings(&one.told) || Some(seq) > received;
@@ -484,15 +505,11 @@ async fn sweep_page(
             page: PageRequest { after, limit: None },
         })
         .await?;
-    let mut notices = Vec::new();
-    for told in &read.items {
-        match notice_of(&host, &to, false, told, NoticeNews::Past, true).await {
-            Ok(Some(notice)) => notices.push(notice),
-            Ok(None) => {}
-            Err(failed) if unanswered(&failed) => return Err(failed),
-            Err(refused) => log_passed(&host, told.change.seq, &refused),
-        }
-    }
+    let each = read.items.iter().map(|told| {
+        let notice = notice_of(&host, &to, false, told, NoticeNews::Past, true);
+        (told.change.seq, notice)
+    });
+    let notices = answered(&host, each).await?;
     let next = match read.next {
         Some(next) => Sweep::At(Some(next)),
         None => Sweep::Done,

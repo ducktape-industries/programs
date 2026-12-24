@@ -1,6 +1,6 @@
 //! push's placed code: on the node that holds the route's sending key it follows the notices
 //! record, push's registrations, the cards its devices raised, what they said was seen and the waits
-//! that ended, and hands each batch of wakes to push's own `Send`.
+//! that ended, and hands each batch of wakes to push's own `SendBatch`.
 mod cards;
 mod hosted;
 mod mark;

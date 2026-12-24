@@ -56,7 +56,7 @@ pub fn describe(op: &Op) -> Description {
             "Let the alerts go that waited long enough",
             vec![field("accounts", Value::count(waits.len() as u64))],
         ),
-        Op::Send { wakes, .. } => (
+        Op::Send { wakes, .. } | Op::SendBatch { wakes, .. } => (
             "Hand the push relay a batch",
             vec![field("wakes", Value::count(wakes.len() as u64))],
         ),

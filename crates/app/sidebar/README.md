@@ -42,7 +42,8 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   only by what other devices showed, never by how this device's views race. A notice its program will not word for the reader (it refuses
   the reader the place or the message) is passed and the reader's place moves past it; one the
   host or node did not answer, or that its program says is behind (`stale`, `not_yet`), keeps
-  the place for the next move. A message's notice is filed only when it addresses the reader
+  the place for the next move. What it missed is worded a page at a time, every notice of a page asked
+  for at once, and each page is handed on before the next is asked for. A message's notice is filed only when it addresses the reader
   (`conversations_contract::attributed::addressed`: a mention, a direct room, `@channel`, `@here`, or a
   notice that concerns them); a reply in a thread the reader took part in, a listened room's
   post or a watched one is no notice and raises no row; its row's dot is the involved place's

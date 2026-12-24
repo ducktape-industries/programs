@@ -584,6 +584,11 @@
               15,
               "Waited",
               "Op__Waited"
+            ],
+            [
+              16,
+              "SendBatch",
+              "Op__SendBatch"
             ]
           ]
         }
@@ -773,6 +778,29 @@
               [
                 "body",
                 "BlobId"
+              ],
+              [
+                "wakes",
+                "Vec<Retired>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SendBatch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "signed",
+                "Signed"
+              ],
+              [
+                "body",
+                "Vec<u8>"
               ],
               [
                 "wakes",

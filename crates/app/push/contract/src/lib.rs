@@ -218,7 +218,7 @@ pub enum Op {
     Register { sender: Key, sealed: Vec<u8> },
     #[tool_op(description = "The device signing this frame removes its own registration and every card it raised.", example = unregister_example)]
     Unregister,
-    #[tool_op(description = "The sending node hands the relay a batch: its signed header, a blob holding the body's wakes, and, in the body's order, the registration each wake was built from. Push posts the body through egress to the route's relay with the header in `push-batch` and removes each registration or card whose wake the relay's receipt calls gone, unless it was replaced since. Only a frame signed by the route's sending key.", example = send_example)]
+    #[tool_op(description = "SendBatch with the body in a blob the network holds already, as senders built before SendBatch hand it. Only a frame signed by the route's sending key.", example = send_example)]
     Send {
         signed: Signed,
         body: BlobId,
@@ -257,6 +257,12 @@ pub enum Op {
     Wait { waits: Vec<Waiting> },
     #[tool_op(description = "What Wait booked: these alerts waited long enough, so the sender sends the ones nobody saw. This program's own scheduled run alone.", example = waited_example)]
     Waited { waits: Vec<Waiting> },
+    #[tool_op(description = "The sending node hands the relay a batch: its signed header, the body itself (the wakes, encoded, as the header's digest binds them) and, in the body's order, the registration each wake was built from. Push posts the body through egress to the route's relay with the header in `push-batch` and removes each registration or card whose wake the relay's receipt calls gone, unless it was replaced since. Only a frame signed by the route's sending key.", example = send_batch_example)]
+    SendBatch {
+        signed: Signed,
+        body: Vec<u8>,
+        wakes: Vec<Retired>,
+    },
 }
 
 #[derive(
@@ -434,21 +440,33 @@ fn unregister_example() -> Op {
     Op::Unregister
 }
 
+fn signed_example() -> Signed {
+    Signed {
+        header: crate::Header {
+            path: Path::Local {
+                network: b"network".to_vec(),
+            },
+            destination: [3; 32],
+            sequence: 1,
+            bytes: 0,
+            digest: [0; 32],
+        },
+        signature: vec![],
+    }
+}
+
 fn send_example() -> Op {
     Op::Send {
-        signed: Signed {
-            header: crate::Header {
-                path: Path::Local {
-                    network: b"network".to_vec(),
-                },
-                destination: [3; 32],
-                sequence: 1,
-                bytes: 0,
-                digest: [0; 32],
-            },
-            signature: vec![],
-        },
+        signed: signed_example(),
         body: BlobId::Sha256([0; 32]),
+        wakes: vec![],
+    }
+}
+
+fn send_batch_example() -> Op {
+    Op::SendBatch {
+        signed: signed_example(),
+        body: vec![],
         wakes: vec![],
     }
 }

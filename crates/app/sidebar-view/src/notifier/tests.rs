@@ -111,6 +111,7 @@ struct World {
     height: Rc<Cell<u64>>,
     received: Rc<Cell<Option<u64>>>,
     taken_back: Rc<RefCell<BTreeSet<u64>>>,
+    words_held: Rc<Cell<bool>>,
 }
 
 impl World {
@@ -128,7 +129,7 @@ impl World {
             Ok(())
         });
         let world = self.clone();
-        host.handle::<Ask<Attribution>>(move |query| match query {
+        let answered = move |query| match query {
             attribution::Query::LiveNotices { page, .. } => {
                 if world.live_down.get() {
                     return Err(away());
@@ -194,6 +195,11 @@ impl World {
                 Ok(attribution::Reply::Told(Some(Open::from(told))))
             }
             other => panic!("the notifier asked attribution {other:?}"),
+        };
+        let words_held = self.words_held.clone();
+        host.handle_or_hold::<Ask<Attribution>>(move |query| {
+            let held = words_held.get() && matches!(query, attribution::Query::Told { .. });
+            (!held).then(|| answered(query))
         });
         notifier
     }
@@ -708,6 +714,58 @@ fn a_change_the_node_did_not_answer_for_keeps_its_place_until_it_does() {
     world.refused.borrow_mut().clear();
     world.makes(&mut cx, mention(7, Actor::Account(8), Kind::Added));
     assert_eq!(handed_seqs(&cx), [4, 5, 6, 7]);
+}
+
+#[test]
+fn a_page_of_missed_notices_is_asked_for_at_once_and_handed_before_the_next_is_asked() {
+    let world = World::default();
+    world.live.borrow_mut().push(assigned(4));
+    drop(started(&world));
+    let page = PageRequest::default().limit() as usize;
+    let missed: Vec<u64> = (5..).take(2 * page).collect();
+    for seq in &missed {
+        world.heard(mention(*seq, Actor::Account(8), Kind::Added));
+    }
+    world.words_held.set(true);
+    let mut cx = started(&world);
+    let asked = |cx: &TestNotifier<SidebarNotices>| {
+        let asked = cx.host().requests::<Ask<Attribution>>().into_iter();
+        let told = asked.filter_map(|query| match query {
+            attribution::Query::Told { seq } => Some(seq),
+            _ => None,
+        });
+        told.collect::<Vec<u64>>()
+    };
+    assert_eq!(asked(&cx), missed[..page]);
+    assert!(handed_seqs(&cx).is_empty());
+    world.words_held.set(false);
+    cx.host().answer_held::<Ask<Attribution>>();
+    world.words_held.set(true);
+    cx.run_until_parked();
+    assert_eq!(handed_seqs(&cx), missed[..page]);
+    assert_eq!(asked(&cx), missed);
+    world.words_held.set(false);
+    cx.host().answer_held::<Ask<Attribution>>();
+    cx.run_until_parked();
+    assert_eq!(handed_seqs(&cx), missed);
+}
+
+#[test]
+fn a_page_with_a_notice_the_node_did_not_answer_for_is_handed_whole_once_it_does() {
+    let world = World::default();
+    world.live.borrow_mut().push(assigned(4));
+    drop(started(&world));
+    for seq in [5, 6, 7] {
+        world.heard(mention(seq, Actor::Account(8), Kind::Added));
+    }
+    (world.refused.borrow_mut()).insert("m5".into(), ::error::code::UNAUTHORIZED);
+    (world.refused.borrow_mut()).insert("m6".into(), refusal::NODE_FAILED);
+    let mut cx = started(&world);
+    assert!(handed_seqs(&cx).is_empty());
+    world.refused.borrow_mut().remove("m6");
+    cx.host().stand::<Attribution>().moved();
+    cx.run_until_parked();
+    assert_eq!(handed_seqs(&cx), [6, 7]);
 }
 
 #[test]

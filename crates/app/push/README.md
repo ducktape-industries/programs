@@ -56,12 +56,14 @@ sequence if one was sent: a peer still holds a revoked key until the revocation 
 - `Wait { waits }`: the sending key alone keeps back alerts, each account's up to a change. It books
   `Waited { waits }` with the program at the `scheduler` role a minute (`WAIT_MS`) on, which only this
   program's own scheduled run may send, and which writes `waited/<account>` for the sender to follow.
-- `Send`: signed by the route's sending key: a batch's signed header, a blob of its body and, in the
+- `SendBatch`: signed by the route's sending key: a batch's signed header, its body and, in the
   body's order, the registration each wake was built from. Push posts the body to the relay at
   `/v1/batch` through egress, with the header in `push-batch`, and reads the relay's `Receipt`. Each
   wake it calls gone removes its registration, or its card, while the row still holds that ciphertext. A relay that
   says the batch can never be taken (400, 421) ends it with no receipt; any other answer fails the op,
-  and the sender keeps the batch.
+  and the sender keeps the batch. Push holds the body as a blob for as long as the relay takes it, one
+  at a time: a batch that failed leaves its own until the next is handed. `Send` is the same with the
+  body in a blob the network holds already, as a sender built before `SendBatch` hands it.
 - `SetSender` and `Register` are refused, and `Route` answers null: an app that knows only them reads
   no letter of today's, so it finds no route and enrolls nowhere. A route `SetSender` set before is no
   route any more: the network runs `SetRoute` once, which revokes the key at that route's link if it
@@ -200,17 +202,18 @@ goes, and none goes to a device enrolled before. What devices said was seen mean
 `seen/`, which every run empties, and is taken down on the phone.
 
 The sender keeps, in one write, the record it follows, the change and the enrollment it has read through,
-its count of batches, the batch not yet answered, and what that batch makes of each account's alerts:
-through which one it met them, which wait, and which went to which enrollment. So whatever fails or
-stops, an account counts as told exactly what a kept batch holds. A batch is written there before it
-leaves and stays until the relay answers it: any failure hands the same batch over again, under its own
-number, at the sender's next event, before any later one. The relay answers a number it has already taken
-with that batch's first receipt and sends nothing, so a device is woken once unless the relay lost its
-own record. A placement that starts again is handed every enrollment, and takes those past the ones it
-had read through as if just written. A device whose key nothing seals to is passed over. One whose
-enrollment does not read (an older app's shape, a seal to another key) is passed over too and named in
-`DropDevices`: its row goes, so nobody takes it for a phone that is reached, and an app that sees its row
-gone enrolls again.
+its count of batches, the batch not yet answered, body and all, and what that batch makes of each
+account's alerts: through which one it met them, which wait, and which went to which enrollment. So
+whatever fails or stops, an account counts as told exactly what a kept batch holds. A batch is written
+there before it leaves and stays until the relay answers it: any failure hands the same batch over again,
+under its own number, at the sender's next event, before any later one. That write is the only one a batch
+waits for: what it makes of each account's alerts goes under the account once it is handed. The relay
+answers a number it has already taken with that batch's first receipt and sends nothing, so a device is
+woken once unless the relay lost its own record. A placement that starts again is handed every enrollment,
+and takes those past the ones it had read through as if just written. A device whose key nothing seals to
+is passed over. One whose enrollment does not read (an older app's shape, a seal to another key) is passed
+over too and named in `DropDevices`: its row goes, so nobody takes it for a phone that is reached, and an
+app that sees its row gone enrolls again.
 
 The sender follows the role's own row too (`tables::ROLES` of `programs-contract`), so when another
 program takes the `notifications` role it goes on with that one's record at once, from its newest
@@ -219,7 +222,8 @@ never read against another record.
 
 All of it is kept in the node's own store, as `place`, `followed`, `handed.<account>` and `cards`. What a
 sender from before alerts waited kept as `marked.<account>`, and in `place` beside it, is read once and
-kept anew. A node takes only letters, digits, `.`, `_` and `-` in such a name, not led by `.`, and
+kept anew. So is a batch whose body an older sender put on the node: it is read from its bundle, which is
+let go. A node takes only letters, digits, `.`, `_` and `-` in such a name, not led by `.`, and
 refuses any other: the run ends there and wakes nobody. The node the tests play refuses the same names.
 
 Each batch's header, signed under the program's `push-batch/v1` purpose, binds the path, the relay, the

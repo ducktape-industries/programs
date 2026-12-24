@@ -1,5 +1,6 @@
 //! An alert beside another device that is up: it waits, goes to the phone where nobody saw it, never
 //! goes where somebody did, and is taken down where it was seen after it went.
+use super::older::{Carried, Stood};
 use super::*;
 
 const PHONE: u8 = 1;
@@ -232,4 +233,81 @@ fn what_an_older_sender_kept_is_read_once_and_leaves_a_place_it_still_reads() {
             assert_eq!((place.1, place.3), (2, 5));
         });
     }
+}
+
+/// A place as a sender kept it whose batch's body lay in a bundle of the node's.
+fn stood_with_a_batch<M>(mark: M) -> Stood<M> {
+    let told = Told {
+        holder: Holder {
+            network: b"net".to_vec(),
+            account: ADA,
+            key: vec![PHONE],
+            generation: 0,
+        },
+        change: 1,
+        what: What::Notice,
+    };
+    let wake = Wake {
+        token: vec![PHONE],
+        class: Class::Alert,
+        letter: Letter::Told(told).written(),
+    };
+    let body = BlobId::Sha256([6; 32]);
+    let held = (body, abi::encode(&vec![wake]));
+    ON.with_borrow_mut(|node| node.bodies.push(held));
+    let header = Header {
+        path: Path::Local {
+            network: b"net".to_vec(),
+        },
+        destination: route().relay.key,
+        sequence: 5,
+        bytes: 0,
+        digest: [0; 32],
+    };
+    Stood {
+        record: RECORD.to_owned(),
+        through: 1,
+        enrolled: 1,
+        batches: 5,
+        unanswered: Some(Carried {
+            signed: Signed {
+                header,
+                signature: vec![9; 64],
+            },
+            body,
+            bundle: 3,
+            wakes: vec![Retired {
+                account: ADA,
+                key: vec![PHONE],
+                sealed: [0; 32],
+            }],
+        }),
+        marks: vec![(ADA, mark)],
+    }
+}
+
+fn hands_the_batch_that_stood<M: BorshSerialize>(mark: M) {
+    ON.set(Node::default());
+    let stood = abi::encode(&stood_with_a_batch(mark));
+    ON.with_borrow_mut(|node| node.secrets.insert(PLACE.into(), stood));
+    let chain = seated_with(RECORD);
+    hears(&chain, Event::Placed { id: 1 }).unwrap();
+    phone(PHONE, 1);
+    alerts(RECORD, 2, Some(1));
+    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    let over = (PHONE, 2, What::Over { added: 1 });
+    assert_eq!(sent(), [(PHONE, 1, What::Notice), over]);
+    ON.with_borrow(|node| {
+        assert_eq!(node.numbers, [5, 6]);
+        assert_eq!(node.released, [3]);
+    });
+}
+
+#[test]
+fn a_batch_whose_body_an_older_sender_put_on_the_node_is_handed_once_and_its_bundle_let_go() {
+    hands_the_batch_that_stood((RECORD.to_owned(), 1u64, 1u64));
+    hands_the_batch_that_stood(Mark {
+        through: 1,
+        ..Mark::new(RECORD)
+    });
 }

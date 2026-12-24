@@ -8,15 +8,16 @@ use std::collections::BTreeMap;
 
 use abi::open::Open;
 use abi::role::halo::{
-    BLOBS_PUT, BlobsAsk, BlobsPut, Event, LAND, PLACEMENT, Placement, QUERY, QueryAsk, Row as Held,
-    Rows, SECRETS, Seeding,
+    BLOBS_READ, BlobsRead, Event, LAND, PLACEMENT, Placement, QUERY, QueryAsk, Row as Held, Rows,
+    SECRETS, Seeding,
 };
-use blob::contract::Released;
+use abi::{Blob, BlobId};
+use blob::contract::{Op as Blobs, Released};
 use borsh::io::{Read, Write};
 use notifications_contract::{Change, Kind, Object, Reason, Source, Strength};
 use program::{Awaiting, Cause, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx};
 use push_contract::cards::{Card, Shown};
-use push_contract::{Class, Enrolled, Holder, Path, Reads, RelayAt, Sealed};
+use push_contract::{Class, Enrolled, Header, Holder, Path, Reads, RelayAt, Sealed};
 use store::PageResponse;
 use store::progress::{Progress, Progresses};
 
@@ -38,10 +39,14 @@ struct Node {
     /// What the program a card is of answers; none where it refuses.
     progress: Option<Option<Progress>>,
     shown: Vec<(Vec<u8>, Shown, Vec<u8>)>,
+    /// The batch bodies an older sender put on the node, and the bundles of them let go.
     bodies: Vec<(BlobId, Vec<u8>)>,
+    released: Vec<u64>,
     followed: Vec<(u32, ProgramId)>,
     sent: Vec<(Vec<u8>, u64, What)>,
+    /// The batches the relay took, by number, and every write and batch as the sender made them.
     numbers: Vec<u64>,
+    made: Vec<String>,
     refuses: Option<&'static str>,
     /// The link its route goes over is closed.
     closed: bool,
@@ -68,7 +73,7 @@ fn is_a_name(name: &str) -> bool {
 }
 
 impl Node {
-    fn answer(&mut self, ctx: &ExecCtx, call: &str, asked: &[u8]) -> Vec<u8> {
+    fn answer(&mut self, call: &str, asked: &[u8]) -> Vec<u8> {
         match call {
             HOLD => Vec::new(),
             PLACEMENT => abi::encode(&Placement {
@@ -88,15 +93,16 @@ impl Node {
             }
             SECRETS => self.secret(told(asked)),
             QUERY => self.query(told(asked)),
-            BLOBS_PUT => {
-                let ask: BlobsAsk = told(asked);
-                let (_, body) = ask.blobs.into_iter().next().unwrap();
-                let id = BlobId::Sha256(ctx.sha256(body.as_slice()));
-                self.bodies.push((id, body));
-                abi::encode(&BlobsPut {
-                    bundle: Some(self.bodies.len() as u64),
-                    blobs: vec![id],
-                })
+            BLOBS_READ => {
+                let ask: BlobsRead = told(asked);
+                let read = ask.ids.iter().map(|id| {
+                    let (_, body) = self.bodies.iter().find(|(held, _)| held == id)?;
+                    Some(Blob {
+                        kind: "push-batch".into(),
+                        body: body.clone(),
+                    })
+                });
+                abi::encode(&read.collect::<Vec<_>>())
             }
             LAND => self.land(told(asked)),
             other => panic!("the sender called {other}"),
@@ -107,6 +113,7 @@ impl Node {
         match ask {
             SecretAsk::Get { name } => abi::encode(&self.secrets.get(&name)),
             SecretAsk::Put { name, value } => {
+                self.made.push(name.clone());
                 self.secrets.insert(name, value);
                 Vec::new()
             }
@@ -156,13 +163,17 @@ impl Node {
 
     fn land(&mut self, (program, op): (ProgramId, Vec<u8>)) -> Vec<u8> {
         if program != crate::PROGRAM {
+            let Blobs::Release { from, to, .. } = told(&op) else {
+                panic!("the sender landed another op of {program}")
+            };
+            self.released.extend(from..to);
             return abi::encode(&Released {
                 released: 1,
                 next: None,
             });
         }
         let (signed, body, wakes) = match told(&op) {
-            Op::Send {
+            Op::SendBatch {
                 signed,
                 body,
                 wakes,
@@ -191,9 +202,13 @@ impl Node {
             }
             other => panic!("the sender landed {other:?}"),
         };
-        self.numbers.push(signed.header.sequence);
-        let (_, letters) = self.bodies.iter().find(|(id, _)| *id == body).unwrap();
-        let letters: Vec<Wake> = told(letters);
+        let number = signed.header.sequence;
+        self.made.push(format!("batch {number}"));
+        if self.numbers.contains(&number) {
+            return Vec::new();
+        }
+        self.numbers.push(number);
+        let letters: Vec<Wake> = told(&body);
         for (retired, wake) in wakes.into_iter().zip(letters) {
             if let Class::Card(shown) = wake.class {
                 self.shown.push((retired.key, shown, wake.letter));
@@ -268,7 +283,7 @@ impl Program for Call {
         if refused.is_some() {
             return Err(wrong_state(format!("the node refuses {named} once")));
         }
-        ctx.set_return_data(ON.with_borrow_mut(|node| node.answer(ctx, call, &asked)));
+        ctx.set_return_data(ON.with_borrow_mut(|node| node.answer(call, &asked)));
         Ok(())
     }
 
@@ -339,7 +354,7 @@ fn route() -> Routed {
 fn seated_with(record: &str) -> MockChain {
     let mut chain = MockChain::founded(MockHost::roles_with(ROLE, record));
     chain.seat_awaiting::<Placing>(crate::PROGRAM);
-    for call in [HOLD, PLACEMENT, FOLLOW, SECRETS, QUERY, BLOBS_PUT, LAND] {
+    for call in [HOLD, PLACEMENT, FOLLOW, SECRETS, QUERY, BLOBS_READ, LAND] {
         chain.seat::<Call>(call);
     }
     for record in [RECORD, LATER] {
@@ -479,22 +494,52 @@ fn gone(key: u8) -> Vec<Row> {
     vec![(DEVICES.key(&(ADA, vec![key])), None)]
 }
 
+fn made() -> Vec<String> {
+    ON.with_borrow_mut(|node| std::mem::take(&mut node.made))
+}
+
 #[test]
 fn what_went_to_a_phone_that_is_gone_goes_to_the_one_before_it_past_a_run_the_node_refused() {
+    for refused in [PLACE, LAND] {
+        let chain = started();
+        phone(2, 1);
+        hears(&chain, changed(ENROLLED, enrolls(phone(1, 2)))).unwrap();
+        alerts(RECORD, 1, None);
+        hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+        assert_eq!(sent(), [(1, 1, What::Notice)]);
+        let gone = gone(1);
+        refuses(refused);
+        assert!(hears(&chain, changed(ENROLLED, gone.clone())).is_err());
+        assert_eq!(sent().len(), 1, "{refused}");
+        hears(&chain, unanswered(ENROLLED, gone.clone())).unwrap();
+        assert_eq!(sent()[1..], [(2, 1, What::Notice)], "{refused}");
+        hears(&chain, changed(ENROLLED, gone)).unwrap();
+        assert_eq!(sent().len(), 2, "{refused}");
+    }
+}
+
+#[test]
+fn an_alert_leaves_behind_the_one_write_that_holds_it() {
     let chain = started();
-    phone(2, 1);
-    hears(&chain, changed(ENROLLED, enrolls(phone(1, 2)))).unwrap();
+    hears(&chain, changed(ENROLLED, enrolls(phone(1, 1)))).unwrap();
     alerts(RECORD, 1, None);
+    made();
     hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
-    assert_eq!(sent(), [(1, 1, What::Notice)]);
-    let gone = gone(1);
-    refuses(BLOBS_PUT);
-    assert!(hears(&chain, changed(ENROLLED, gone.clone())).is_err());
-    assert_eq!(sent().len(), 1);
-    hears(&chain, unanswered(ENROLLED, gone.clone())).unwrap();
-    assert_eq!(sent()[1..], [(2, 1, What::Notice)]);
-    hears(&chain, changed(ENROLLED, gone)).unwrap();
-    assert_eq!(sent().len(), 2);
+    assert_eq!(made(), [PLACE, "batch 1", "handed.15", PLACE]);
+}
+
+#[test]
+fn a_batch_nobody_answered_is_handed_again_whole_before_a_later_one() {
+    let chain = started();
+    hears(&chain, changed(ENROLLED, enrolls(phone(1, 1)))).unwrap();
+    alerts(RECORD, 1, None);
+    refuses(LAND);
+    assert!(hears(&chain, changed(FOLLOWED, Vec::new())).is_err());
+    assert!(sent().is_empty());
+    alerts(RECORD, 2, None);
+    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    assert_eq!(sent(), [(1, 1, What::Notice), (1, 2, What::Notice)]);
+    assert_eq!(ON.with_borrow(|node| node.numbers.clone()), [1, 2]);
 }
 
 #[test]

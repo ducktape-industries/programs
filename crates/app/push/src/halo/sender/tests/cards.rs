@@ -206,7 +206,7 @@ fn a_sender_that_starts_again_tells_every_card_how_its_thing_stands() {
     let other = |order: u64| (MOVED.key(&OTHER.to_owned()), abi::encode(&order));
     let both = |first: u64| vec![row(first), other(8)];
     let writes = both(9).into_iter().map(|(key, order)| (key, Some(order)));
-    refuses(BLOBS_PUT);
+    refuses(PLACE);
     assert!(hears(&chain, changed(CARDED, writes.collect())).is_err());
     hears(&chain, moves(10)).unwrap();
     assert_eq!(shown().len(), 1, "the address whose order is the highest");
@@ -220,7 +220,7 @@ fn a_move_outlives_a_run_the_node_refused() {
     let chain = started();
     says(Some(Some(going())));
     raises(1, true);
-    refuses(BLOBS_PUT);
+    refuses(PLACE);
     assert!(hears(&chain, moves(2)).is_err());
     let (key, order) = row(2);
     hears(&chain, unanswered(CARDED, vec![(key, Some(order))])).unwrap();

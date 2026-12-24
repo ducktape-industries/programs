@@ -110,6 +110,11 @@ impl Awaiting for Push {
                 body,
                 wakes,
             } => send::send(&ctx, &signed, body, wakes).await,
+            Op::SendBatch {
+                signed,
+                body,
+                wakes,
+            } => send::send_batch(&ctx, &signed, body, wakes).await,
             Op::SetRoute { route } => set(&ctx, route).await,
             Op::Enroll { sender, sealed } => devices::enroll(&ctx, sender, sealed),
             Op::RaiseCard {

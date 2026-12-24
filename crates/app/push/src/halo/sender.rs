@@ -7,7 +7,6 @@ mod older;
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
-use abi::BlobId;
 use abi::role::halo::{FOLLOW, FollowAsk, HOLD, MAX_PAGE, SecretAsk};
 use borsh::{BorshDeserialize, BorshSerialize};
 use identity_contract::{Query as Identity, Reply as Answer};
@@ -21,9 +20,7 @@ use push_contract::{
 };
 use store::PageRequest;
 
-use super::hosted::{
-    asked, decode, keep, kept, kept_bytes, land, node, offered, put, query, release, secret,
-};
+use super::hosted::{asked, decode, keep, kept, kept_bytes, land, node, offered, query, secret};
 use super::mark::Mark;
 use super::stream::{Due, Noted, Page};
 use crate::batch::Batch;
@@ -37,7 +34,6 @@ const FROM: &str = "followed";
 /// Where the sender of a `SetSender` route stood: through which change, and how many batches it built.
 /// A relay sends no batch of a key whose number it took already, so the count goes on from there.
 const COUNTED: &str = "sender";
-const BODY: &str = "push-batch";
 pub(super) const FOLLOWED: u32 = 0;
 pub(super) const ENROLLED: u32 = 1;
 pub(super) const SEATED: u32 = 2;
@@ -48,8 +44,8 @@ pub(super) const OVERDUE: u32 = 5;
 pub(super) type Sent = (Retired, Wake);
 
 /// Where the sender stands: in which program's record, through which change, through which
-/// enrollment, how many batches it built, the last of them until the relay answers it, and what the
-/// last write made of each account's alerts, until that is kept under the account.
+/// enrollment, how many batches it built, the last of them until the relay answers it, and what that
+/// one makes of each account's alerts, until that is kept under the account.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(super) struct Place {
     record: ProgramId,
@@ -71,8 +67,7 @@ struct Followed {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 struct Built {
     signed: Signed,
-    body: BlobId,
-    bundle: u64,
+    body: Vec<u8>,
     wakes: Vec<Retired>,
 }
 
@@ -515,41 +510,41 @@ pub(super) async fn build(
             message: abi::encode(&header),
         };
         let signature: Vec<u8> = secret(ctx, sign).await?;
-        let (bundle, body) = put(ctx, BODY, body).await?;
         place.unanswered = Some(Built {
             signed: Signed { header, signature },
             body,
-            bundle,
             wakes,
         });
     }
-    keep(ctx, PLACE, place).await?;
-    mark(ctx, place).await
+    keep(ctx, PLACE, place).await
 }
 
 /// The unanswered batch handed over, unless the route it was built for is gone: then no one takes it.
+/// What it made of each account's alerts is kept under the account behind it, so the batch waits for
+/// no write but the one that holds it.
 pub(super) async fn hand(
     ctx: &Ctx,
     route: &Routed,
     grant: &Authority,
     place: &mut Place,
 ) -> Result<(), Error> {
-    let Some(built) = place.unanswered.clone() else {
-        return Ok(());
+    let Some(built) = place.unanswered.take() else {
+        return mark(ctx, place).await;
     };
     let header = &built.signed.header;
     let for_this_route = header.destination == route.relay.key && header.path == grant.path;
     if for_this_route {
-        let op = Op::Send {
+        let op = Op::SendBatch {
             signed: built.signed,
             body: built.body,
             wakes: built.wakes,
         };
         say(ctx, &op).await?;
     }
-    place.unanswered = None;
-    keep(ctx, PLACE, place).await?;
-    release(ctx, built.bundle, BODY).await
+    match place.marks.is_empty() {
+        true => keep(ctx, PLACE, place).await,
+        false => mark(ctx, place).await,
+    }
 }
 
 async fn say(ctx: &Ctx, op: &Op) -> Result<(), Error> {
