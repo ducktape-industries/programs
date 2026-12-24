@@ -922,7 +922,9 @@ scrolls down. Where the host keeps such a bar, the view fills the screen under i
 as tall as the bar and stands right below it until the page scrolls. Then it goes up with the page
 into the bar and stays there: what the row leads with goes across to where the bar's title starts,
 its heading shrinks to the size of one, the bar's own words give way, and what the row ends with
-keeps its place across. All of it follows how far the scroller stands from its start and nothing
+keeps its place across. The bar may keep words of its own small under the title, and a press on the
+title up there is the shell's to take: what the row has before the title, a Back, and after it hears
+its own presses as before. All of it follows how far the scroller stands from its start and nothing
 else, and a scroll a finger lets go of with the row between the two goes on to one of them. A sheet
 or a modal of the view stands below the bar, and holds the row in it while it is open. A view whose
 pages move over one another gives each of them such a row, or none: the host lays the bar out by the

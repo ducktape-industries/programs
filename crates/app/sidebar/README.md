@@ -551,6 +551,7 @@ app's dock.
   on Desk is named in Workspace.
 - Each place opens with its name as a large title and scrolls whole, and the name goes up into the
   app's bar as it does (`TitleRow.rises`), in place of the network's name, with the button beside it.
+  The app says the network and the account small under it, and opens the networks where it is pressed.
   What acts on the rows stays in sight under it (`.stays()`): the tabs of Desk and of Resources, an op
   the network refused, and what Tidy is doing. Now, the notes and the field that finds an app scroll
   away with the rows.

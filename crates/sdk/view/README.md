@@ -142,7 +142,9 @@ one container with an id scroll the whole place down, and give it a
 `title_row` that `rises` as its first child: first in the row what goes
 across to the bar, a box holding the Back if there is one and a
 `design::heading` in `ladder.large_title`, then the button at its end. The app
-moves it by how far the place is scrolled and the view hears nothing of it.
+moves it by how far the place is scrolled and the view hears nothing of it. A
+press on the title up there is the app's, so what the view wants pressed
+stands before the title or at the row's end.
 What has to be in reach while the rows go by, such as the tabs over them or a
 line that answers a press, says `.stays()` as a child of the same container,
 and stands under the bar in turn. In an app before wire level 99 all of it
