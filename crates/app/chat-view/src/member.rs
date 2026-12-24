@@ -1,6 +1,5 @@
 //! This device's MLS member of chat's sealed rooms, which the view and the notifier share: chat's
 //! `conversations_sealed::Client`, who reads a room, and how its ops are sent and seen to land.
-use chat_contract::Principal;
 use conversations_contract::Op;
 use conversations_sealed::{Readers, Sent, Words};
 use mls_view::mls_keys;
@@ -64,19 +63,9 @@ impl conversations_sealed::Client for Rooms {
             return Ok(unsealed);
         }
         let seated = crate::queries::members(host.clone(), channel.to_owned()).await?;
-        let seats = seated.into_iter().map(|row| row.principal);
-        let principals = std::iter::once(info.channel.owner).chain(seats);
-        let mut readers = Vec::new();
-        for principal in principals {
-            let Principal::Account(account) = principal else {
-                return Ok(unsealed);
-            };
-            if !readers.contains(&account) {
-                readers.push(account);
-            }
-        }
+        let accounts = seated.iter().filter_map(|row| row.principal.account());
         Ok(Readers {
-            accounts: Some(readers),
+            accounts: Some(accounts.collect()),
             archived,
         })
     }

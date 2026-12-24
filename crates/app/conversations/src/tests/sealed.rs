@@ -437,6 +437,144 @@ fn a_reader_seated_or_unseated_holds_a_sealed_group_until_a_commit_matches_it() 
     assert!(!group(&chat, TEAM).unwrap().behind);
 }
 
+fn sealable(posting: Posting) -> Access {
+    let kept_to_members = posting != Posting::Anyone;
+    Access {
+        group: kept_to_members.then(|| crate::group_id(b"net", &super::key(TEAM))),
+        ..open(posting)
+    }
+}
+
+fn say(chat: &mut Talk, device: &mut Handset, id: &str) {
+    let said = device.say(id);
+    chat.from(&ADA, &device.key.clone(), post_mls(TEAM, id, said))
+        .unwrap();
+}
+
+fn let_in(chat: &mut Talk, committer: &mut Handset, package: MlsKeyPackage) {
+    let (commit, welcome) = committer.add(&[package]);
+    let commit = commit_in(TEAM, commit, Some(welcome));
+    chat.from(&ADA, &committer.key.clone(), commit).unwrap();
+    committer.merge();
+}
+
+fn sealed_team(chat: &mut Talk, registry: &Shared) -> Handset {
+    chat.set_room(TEAM, sealable(Posting::Asked), ADA);
+    chat.seat(TEAM, &BO, true);
+    let mut ada = handset(registry, 1, laptop(1));
+    let bos = publish(chat, &handset(registry, 2, laptop(2)), &BO);
+    chat.from(&ADA, &ada.key.clone(), seal_group(TEAM)).unwrap();
+    ada.found(TEAM);
+    let_in(chat, &mut ada, bos);
+    ada
+}
+
+#[test]
+fn a_sealed_conversation_cannot_be_opened_and_goes_on_taking_posts_and_commits() {
+    let (mut chat, registry) = dm();
+    let mut ada = sealed_team(&mut chat, &registry);
+    let retell = Op::Retell {
+        kind: KIND.into(),
+        id: TEAM.into(),
+    };
+    let row = |posting, archived| Row {
+        access: sealable(posting),
+        opener: ADA,
+        posters: vec![BO],
+        archived,
+    };
+    let told = |chat: &mut Talk, row| {
+        let id = TEAM.into();
+        chat.rooms_do(RoomsOp::Open { id, row });
+    };
+
+    told(&mut chat, row(Posting::Anyone, false));
+    assert_eq!(
+        chat.refused(&ROOM_PROGRAM, retell.clone()),
+        code::WRONG_STATE
+    );
+    told(&mut chat, row(Posting::Asked, true));
+    chat.ok(&ROOM_PROGRAM, retell.clone());
+    told(&mut chat, row(Posting::Anyone, true));
+    assert_eq!(
+        chat.refused(&ROOM_PROGRAM, retell.clone()),
+        code::WRONG_STATE,
+        "nor while it is closed, to open with it"
+    );
+    told(&mut chat, row(Posting::Asked, false));
+    chat.ok(&ROOM_PROGRAM, retell);
+
+    say(&mut chat, &mut ada, "before");
+    let cys = publish(&mut chat, &handset(&registry, 3, laptop(3)), &CY);
+    chat.seat(TEAM, &CY, true);
+    let_in(&mut chat, &mut ada, cys);
+    say(&mut chat, &mut ada, "after");
+    let said = mls_posts(&chat, TEAM, 0).into_iter();
+    let said: Vec<String> = said.map(|row| row.message_id).collect();
+    assert_eq!(said, ["before", "after"]);
+}
+
+#[test]
+fn an_unsealed_conversation_opens_and_closes_and_opens_again() {
+    let (mut chat, _) = dm();
+    chat.open_room(TEAM, Posting::Asked);
+    let hello = |id: &str| post(TEAM, id, "hello", None);
+    assert_eq!(chat.refused(&CY, hello("kept")), code::UNAUTHORIZED);
+    chat.set_posting(TEAM, Posting::Anyone);
+    chat.ok(&CY, hello("open"));
+    chat.set_posting(TEAM, Posting::Asked);
+    assert_eq!(chat.refused(&CY, hello("kept again")), code::UNAUTHORIZED);
+    chat.set_posting(TEAM, Posting::Anyone);
+    chat.ok(&CY, hello("open again"));
+}
+
+#[test]
+fn while_it_is_closed_only_its_program_says_whom_a_sealed_conversation_follows() {
+    let (mut chat, registry) = dm();
+    let mut ada = sealed_team(&mut chat, &registry);
+    let _cys = publish(&mut chat, &handset(&registry, 3, laptop(3)), &CY);
+    chat.archive(TEAM, true);
+    for (who, account, following) in [(&CY, 3, true), (&BO, 2, false)] {
+        let follow = Op::Follow {
+            resource: room(TEAM),
+            account,
+            following,
+        };
+        assert_eq!(chat.refused(who, follow), code::UNAUTHORIZED);
+    }
+    chat.archive(TEAM, false);
+    let update = ada.update();
+    chat.from(&ADA, &ada.key.clone(), commit_in(TEAM, update, None))
+        .unwrap();
+    ada.merge();
+    say(&mut chat, &mut ada, "still here");
+}
+
+#[test]
+fn who_followed_it_while_it_was_open_and_is_no_member_is_no_reader_once_it_is_sealed() {
+    let (mut chat, registry) = dm();
+    let members = rooms::members_tags();
+    chat.ok(&ROOM_PROGRAM, Op::RegisterMembers { members });
+    chat.open_room(TEAM, Posting::Anyone);
+    chat.seat(TEAM, &BO, true);
+    let follow = Op::Follow {
+        resource: room(TEAM),
+        account: 3,
+        following: true,
+    };
+    chat.ok(&CY, follow);
+    let _cys = publish(&mut chat, &handset(&registry, 3, laptop(3)), &CY);
+    chat.set_posting(TEAM, Posting::Asked);
+
+    let mut ada = handset(&registry, 1, laptop(1));
+    let bos = publish(&mut chat, &handset(&registry, 2, laptop(2)), &BO);
+    chat.from(&ADA, &ada.key.clone(), seal_group(TEAM)).unwrap();
+    ada.found(TEAM);
+    assert_eq!(group(&chat, TEAM).unwrap().seated, [2]);
+    let_in(&mut chat, &mut ada, bos);
+    say(&mut chat, &mut ada, "members alone");
+}
+
 #[test]
 fn a_key_package_carries_its_devices_chat_key_and_its_account_and_one_time_ones_go_first() {
     let (mut chat, registry) = dm();

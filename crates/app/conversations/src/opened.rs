@@ -322,11 +322,9 @@ pub(crate) fn retell(ctx: &ExecCtx, kind: String, id: String) -> Result<(), Erro
     let root_key = resource.key();
     match discussable(ctx, &resource)? {
         Some(access) => {
-            let closed = access.posting == Posting::Closed;
+            crate::sealed::stays_with_its_readers(ctx, &root_key, &access)?;
             ACCESS.put(ctx, &root_key, &access);
-            if closed {
-                crate::leases::vacate(ctx, &root_key, None)?;
-            }
+            crate::leases::vacate_who_may_not_post(ctx, &root_key)?;
         }
         None => {
             ACCESS.remove(ctx, &root_key);
@@ -473,7 +471,7 @@ pub(crate) fn follow(
     let access = opened(ctx, &root_key)?;
     let by_program = from_its_program(ctx, resource).is_ok();
     let by_self = matches!(sender, Principal::Account(number) if *number == account);
-    let kept_to_members = access.posting == Posting::Asked;
+    let kept_to_members = access.posting == Posting::Asked || access.group.is_some();
     let for_itself_where_anyone_posts = by_self && !kept_to_members;
     if !by_program && !for_itself_where_anyone_posts {
         return Err(unauthorized(
@@ -492,7 +490,8 @@ pub(crate) fn follow(
             FOLLOWED.remove(ctx, &(account, root_key.clone()));
             crate::sealed::unseated(ctx, &root_key, account)?;
             if kept_to_members {
-                crate::leases::vacate(ctx, &root_key, Some(&Principal::Account(account)))?;
+                let account = Principal::Account(account);
+                crate::leases::vacate(ctx, &root_key, |holder| *holder == account)?;
             }
             if by_program {
                 access_changed(ctx, resource.clone(), Some(account))?;

@@ -46,7 +46,9 @@ unreadable room or message answers null.
 A room's post policy says who posts there: `Open` lets anyone, `MembersOnly` its owner and the
 principals seated with `SetMembership`. `SetPostPolicy { channel_id, post_policy }` changes it after
 `CreateChannel`, for whoever may rename the room, never a direct room. Going members-only ends the
-holds of everyone it shuts out, in the same op, as an unseat does.
+holds of everyone it shuts out, in the same op, as an unseat does, and has conversations follow every
+account seated there. A sealed room stays members-only, archived or not: conversations refuses to open
+it and the op goes with that ([docs/sealed-rooms.md](../../../docs/sealed-rooms.md)).
 `Query::Seated { principal, channel_ids }` answers which of `channel_ids` the principal holds a
 seat in, in the order asked, so a reader that lists its rooms learns its seats in one read. A
 room's owner posts there seated or not, so whether someone may post is `ChannelRow::admits` with

@@ -13,8 +13,8 @@ use crate::state::{
     SEALED_READERS, WRAPS, message,
 };
 use crate::{
-    AccountNumber, ArchiveRow, Block, MlsRow, Op, Posting, Principal, Resource, Restart, SealedRow,
-    WrapRow, rules,
+    Access, AccountNumber, ArchiveRow, Block, MlsRow, Op, Posting, Principal, Readers, Resource,
+    Restart, SealedRow, WrapRow, rules,
 };
 
 pub(crate) use mls_groups::{
@@ -129,6 +129,29 @@ pub(crate) fn is_sealed(ctx: &QueryCtx, root_key: &str) -> bool {
     GROUPS.has(ctx, &id) || ROOM_EPOCHS.has(ctx, &id)
 }
 
+pub(crate) fn stays_with_its_readers(
+    ctx: &QueryCtx,
+    root_key: &str,
+    next: &Access,
+) -> Result<(), Error> {
+    if !is_sealed(ctx, root_key) {
+        return Ok(());
+    }
+    let named_a_group =
+        crate::opened::told(ctx, root_key)?.is_some_and(|access| access.group.is_some());
+    let stays = match (&next.readers, &next.posting) {
+        (Readers::Peers(_), _) | (Readers::Anyone, Posting::Asked) => true,
+        (Readers::Anyone, Posting::Anyone) => false,
+        (Readers::Anyone, Posting::Closed) => next.group.is_some() || !named_a_group,
+    };
+    match stays {
+        true => Ok(()),
+        false => Err(wrong_state(
+            "a sealed conversation stays with its members, so it can't be opened to everyone: keep it to its members, and start a new one for everyone",
+        )),
+    }
+}
+
 fn readers(ctx: &QueryCtx, root_key: &str) -> Result<Vec<AccountNumber>, Error> {
     if let Some(peers) = crate::opened::peers(ctx, root_key)? {
         return Ok(peers);
@@ -142,7 +165,8 @@ fn readers(ctx: &QueryCtx, root_key: &str) -> Result<Vec<AccountNumber>, Error> 
     }
     let resource_key = crate::address::resource_key(root_key).to_owned();
     let followers = FOLLOWING.scan(ctx, FOLLOWING.prefix_of(&resource_key))?;
-    Ok(followers.into_iter().map(|(_, account)| account).collect())
+    let followers = followers.into_iter().map(|(_, account)| account).collect();
+    crate::members::of(ctx, root_key, followers)
 }
 
 fn reader_account(ctx: &QueryCtx, principal: &Principal) -> Result<AccountNumber, Error> {

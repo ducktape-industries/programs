@@ -93,7 +93,7 @@ pub enum Op {
         after: Option<Vec<u8>>,
         limit: u64,
     } = 17,
-    #[tool_op(description = "Set who may post in a channel: Open lets anyone, MembersOnly its owner and its seated members. Going members-only ends the holds of everyone it shuts out. Whoever may rename the channel; never a direct room.", example = examples::set_post_policy)]
+    #[tool_op(description = "Set who may post in a channel: Open lets anyone, MembersOnly its owner and its seated members. Going members-only ends the holds of everyone it shuts out. Whoever may rename the channel; never a direct room, and a sealed room is never opened.", example = examples::set_post_policy)]
     SetPostPolicy {
         channel_id: String,
         post_policy: PostPolicy,

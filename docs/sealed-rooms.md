@@ -25,6 +25,8 @@ Participation still shows: who posts, when, how much, reactions and thread shape
   identity no longer holds, or whose chat entry went, is removed before the room takes another
   post.
 - A room with an agent among its readers is never sealed: an agent runs on the network.
+- A sealed room stays its members': it is never opened to everyone, archived or not. conversations
+  refuses the change and chat's own goes with it, so a room for everyone is a new one.
 
 ## Devices: identity's device record
 
@@ -84,13 +86,16 @@ commit.
   commit removes may be added again in it. After it every leaf is a reader's live device that
   hasn't asked to rejoin (`Rejoin`, below), and every device of an account seated since the last commit that holds
   KeyPackages is a leaf. A commit that adds carries the Welcome. It clears Behind.
-- A room goes Behind when its readers move (`SetMembership`, joining or leaving a members-only
-  room), and reads as Behind from the block a key or a device entry of an account holding a leaf
-  stops acting for it. chat keeps identity's `Departed` count of every such account at each
-  commit and reads the counts again, in one `Departures` read, at each post and each `Group`
-  answer: a count that moved holds the room until its next commit, which checks every staying
-  leaf live against identity. Nothing is swept: `Sweep` does nothing and `Swept` answers 0 of 0,
-  both kept for earlier clients.
+- A room goes Behind when its readers move (chat's `SetMembership`, joining or leaving a
+  members-only room). A direct room's readers are its two peers, a members-only room's the
+  accounts seated in it, so an owner who left reads it no more; chat says so to conversations by
+  `Follow` for each seat, and again for all of them as an open room goes members-only. It also
+  reads as Behind from the block a key or a device entry of an account holding a leaf stops acting
+  for it. conversations keeps identity's `Departed` count of every such account at each commit and reads
+  the counts again, in one `Departures` read, at each post and each `Group` answer: a count that
+  moved holds the room until its next commit, which checks every staying leaf live against
+  identity. Nothing is swept: `Sweep` does nothing and `Swept` answers 0 of 0, both kept for
+  earlier clients.
 - `PostMls { channel_id, message_id, thread, message }` (and `PostMlsAlsoInChannel`) posts a
   PrivateMessage at the current epoch, from a device that holds a leaf of the group. It is
   refused "commit first" while the room is Behind, so nothing is sealed to a group that still

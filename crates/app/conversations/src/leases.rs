@@ -81,12 +81,21 @@ pub(crate) fn break_place(
     }
 }
 
-pub(crate) fn vacate(ctx: &ExecCtx, root_key: &str, who: Option<&Principal>) -> Result<(), Error> {
+pub(crate) fn vacate_who_may_not_post(ctx: &ExecCtx, root_key: &str) -> Result<(), Error> {
+    vacate(ctx, root_key, |holder| {
+        crate::opened::admits(ctx, root_key, holder).is_err()
+    })
+}
+
+pub(crate) fn vacate(
+    ctx: &ExecCtx,
+    root_key: &str,
+    ends: impl Fn(&Principal) -> bool,
+) -> Result<(), Error> {
     let room = crate::state::seq_key(root_key);
-    let theirs = |principal: &Principal| who.is_none_or(|who| who == principal);
     let mut places = BTreeSet::new();
     for (key, lease) in LEASES.scan(ctx, LEASES.prefix_of(&room))? {
-        if theirs(&lease.holder) {
+        if ends(&lease.holder) {
             LEASES.remove(ctx, &key);
             places.insert(key.1);
         }

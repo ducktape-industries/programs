@@ -171,7 +171,7 @@ pub enum Op {
         listening: bool,
         notices: Option<Notices>,
     } = 12,
-    #[tool_op(description = "Follow a resource's conversation or stop: it lists in your conversations and its unread count, and never wakes you. You for yourself; a resource's own program for anyone in its resource.", example = examples::follow)]
+    #[tool_op(description = "Follow a resource's conversation or stop: it lists in your conversations and its unread count, and never wakes you. You for yourself, where the resource is not kept to its members; its own program for anyone in it.", example = examples::follow)]
     Follow {
         resource: Resource,
         account: AccountNumber,
@@ -223,7 +223,7 @@ pub enum Op {
     PrepareLive { resource: Resource } = 24,
     #[tool_op(description = "From a program, as itself: make its resources discussable, naming the variant tags conversations asks it by (discussable, and may_post, posted and link if it answers them; link reads a message link of the program's own as the resource and seq it names).", example = examples::register)]
     Register { hooks: Hooks } = 25,
-    #[tool_op(description = "From a resource's own program: its access changed (sealed, archived, its posting rule), so conversations asks discussable again.", example = examples::retell)]
+    #[tool_op(description = "From a resource's own program: its access changed (archived, its posting rule), so conversations asks discussable again. Refused, and the op that sent it with it, where it would open a sealed conversation to everyone.", example = examples::retell)]
     Retell { kind: String, id: String } = 26,
     #[tool_op(description = "From a resource's own program, as an author it carries writes for (a user of another network over a link, or someone a line of its own is about): post, a notice placed without telling anyone, an edit, a delete or a reaction, each message named by its id.", example = examples::relay)]
     Relay {

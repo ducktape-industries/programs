@@ -1,5 +1,7 @@
 //! A sealed room this device has not joined: what its header says of it, and why this device could
-//! not enter its account; and what chat says once its settings started again.
+//! not enter its account; what chat says once its settings started again; and who reads a room.
+use conversations_sealed::Client as _;
+
 use super::*;
 use crate::sealing::{Entering, RoomSeal};
 use crate::words;
@@ -68,4 +70,43 @@ fn chat_settings_that_started_again_say_so_until_put_away_on_a_desktop_and_a_pho
         assert!(!cx.has_text(said), "{:?}", cx.texts());
         assert_eq!(cx.host().kept::<bool>(NOTE), None);
     }
+}
+
+#[test]
+fn a_members_only_room_is_read_by_those_seated_in_it_and_not_by_an_owner_who_left() {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    knowing(&cx, Vec::new());
+    let seat = |principal| chat::MemberRow {
+        principal,
+        height: 1,
+        time: 1,
+    };
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => {
+                let mut room = channel("general", "General", 0);
+                room.channel.post_policy = PostPolicy::MembersOnly;
+                room.channel.owner = Principal::Account(9);
+                Answer::Rooms(page(vec![room]))
+            }
+            Asked::Chat(Query::Members { .. }) => Answer::Chat(Reply::Members(page(
+                [7, 8].map(Principal::Account).map(seat).to_vec(),
+            ))),
+            query => chat_reply(query),
+        })
+    });
+    let view = cx.open::<Chat>();
+    super::seat(&mut cx);
+    let read = Rc::new(RefCell::new(None));
+    let kept = read.clone();
+    cx.update(&view, |_, _, cx| {
+        cx.spawn(async move |_, cx| {
+            let readers = crate::member::Rooms::readers(&cx.host(), "general").await;
+            *kept.borrow_mut() = Some(readers.unwrap().accounts);
+        })
+        .detach();
+    });
+    cx.run_until_parked();
+    assert_eq!(*read.borrow(), Some(Some(vec![7, 8])));
 }

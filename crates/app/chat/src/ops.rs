@@ -218,9 +218,20 @@ pub(crate) fn set_post_policy(
 ) -> Result<(), Error> {
     let mut channel = channel(ctx, id)?;
     rules::not_dm(&channel)?;
+    let was_open = !channel.members_only();
     channel.post_policy = post_policy;
     keep(ctx, &channel);
     crate::discussed::retell(ctx, id);
+    match was_open && channel.members_only() {
+        true => follow_for_each_seat(ctx, id),
+        false => Ok(()),
+    }
+}
+
+fn follow_for_each_seat(ctx: &ExecCtx, id: &str) -> Result<(), Error> {
+    for ((_, seated), _) in MEMBERS.scan(ctx, MEMBERS.prefix_of(&id.to_owned()))? {
+        crate::discussed::follow(ctx, id, &seated, true);
+    }
     Ok(())
 }
 

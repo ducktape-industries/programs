@@ -1,6 +1,6 @@
-//! A place's hold: Take grants it while no one else holds or drafts in that exact place, its
-//! holder's post, Release, Break, an archive or an unseat ends it, Busy names who else is there, and
-//! each end is announced at the subscriptions role; checked against a model from a fixed seed.
+//! A place's hold: Take grants it while no one else holds or drafts in that exact place; its holder's
+//! post, Release, Break, an archive, an unseat or a room kept to its members ends it, Busy names who
+//! else is there, and each end is announced; checked against a model from a fixed seed.
 use std::collections::{BTreeMap, BTreeSet};
 
 use proptest::collection::{SizeRange, vec};
@@ -243,6 +243,24 @@ fn an_unseat_ends_the_holds_of_whom_it_takes_posting_from_and_tells_watchers() {
     chat.seat("general", &BO, false);
     assert!(chat.told().is_empty(), "an open room still admits them");
     assert_eq!(chat.busy("general", None, &CY), Some((BO, Holding::Lease)));
+}
+
+#[test]
+fn a_room_kept_to_its_members_ends_the_holds_of_whom_it_shuts_out_and_tells_watchers() {
+    let mut chat = Talk::rooted();
+    chat.announcing = true;
+    chat.seat("general", &BO, true);
+    chat.ok(&BO, take("general", None));
+    chat.ok(&CY, take("general", Some(1)));
+    chat.ok(&ADA, take("general", Some(2)));
+    chat.told();
+    chat.set_posting("general", Posting::Asked);
+    assert_eq!(chat.told(), [at("general", Some(1))]);
+    assert_eq!(chat.busy("general", Some(1), &ADA), None);
+    let bos = Some((BO, Holding::Lease));
+    assert_eq!(chat.busy("general", None, &ADA), bos, "a member keeps it");
+    let adas = Some((ADA, Holding::Lease));
+    assert_eq!(chat.busy("general", Some(2), &BO), adas);
 }
 
 #[test]
