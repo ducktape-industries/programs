@@ -38,7 +38,7 @@ pub enum Outcome {
 const PHOTO: Rems = design::rem(66.);
 const CLOSE: Rems = design::rem(20.);
 const CLOSE_MARK: Rems = design::rem(12.);
-const CLOSE_OUT: Rems = design::rem(-8.);
+const CLOSE_OUT: Rems = design::rem(8.);
 const NAMED: Rems = design::rem(280.);
 const HAIRLINE: Pixels = px(1.);
 
@@ -510,7 +510,8 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let editor = fitted(editor, |size, style| {
         style.max_h(crate::threads_open::composer_tallest(size.height))
     });
-    let within = text_and_files(key, editor, pieces.strip, chips)
+    let around = Around::default();
+    let within = text_and_files(key, editor, pieces.strip, chips, around, &design::POINTER)
         .flex_1()
         .min_w_0();
     let field = div()
@@ -608,12 +609,39 @@ pub(crate) fn field_box(
         })
 }
 
+/// What a field leaves clear between its edge and its files.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Around {
+    pub(crate) over: Rems,
+    pub(crate) beside: Rems,
+}
+
+impl Around {
+    fn clears_each_close_and_its_press(
+        self,
+        files: Stateful<Div>,
+        ladder: &Ladder,
+    ) -> Stateful<Div> {
+        let hangs_out = CLOSE_OUT + design::hit_reach(CLOSE, ladder);
+        let clears = |clear: Rems| Rems(clear.0.max(hangs_out.0));
+        let over = clears(self.over);
+        files
+            .mt(self.over - over)
+            .pt(over)
+            .pl(self.beside)
+            .pr(clears(self.beside))
+    }
+}
+
 pub(crate) fn text_and_files(
     key: &str,
     field: impl IntoElement<Element: Styled>,
     strip: Option<AnyElement>,
     files: Option<Stateful<Div>>,
+    around: Around,
+    ladder: &Ladder,
 ) -> Div {
+    let files = files.map(|files| around.clears_each_close_and_its_press(files, ladder));
     let text = div()
         .id(ElementId::Name(format!("{key}/text").into()))
         .flex()
@@ -830,8 +858,8 @@ impl Chip<'_> {
         };
         div()
             .absolute()
-            .top(CLOSE_OUT)
-            .right(CLOSE_OUT)
+            .top(-CLOSE_OUT)
+            .right(-CLOSE_OUT)
             .flex()
             .items_center()
             .justify_center()

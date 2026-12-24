@@ -357,7 +357,9 @@ and desktop. It needs no connection and no finished upload: the modal draws the 
 picture's ground wait for files to keep it, and come on in the open modal as it lands
 (`Gallery::landed`). A picture restored from a kept draft has no copy on the device, and opens once it
 is read back from files. The press changes nothing in the draft and raises no keyboard on a phone; the
-× over the picture's corner takes it out of the draft and opens nothing.
+× over the picture's corner takes it out of the draft and opens nothing. The row of files keeps room
+over it and at its end for each × and its press, since a row that scrolls cuts what hangs out of it
+(`composer::Around`): a field says only what it leaves clear around its files.
 
 The ground the modal stands on is the picture's own. `file.shrink` answers the picture as one column
 of two cells, the mean colours of its upper and lower half, and `ui::attachment::ground` makes them deep enough for white words whatever the

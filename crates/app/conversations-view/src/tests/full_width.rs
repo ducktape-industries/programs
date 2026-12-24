@@ -11,11 +11,11 @@ use view::methods::{BlobGet, ChainHeads, Framing, FramingGiven, Head, LinkPane};
 const IN_THE_ROOM: &str = "chat-under-way-Timeline";
 const IN_THE_THREAD: &str = "chat-under-way-Thread(2)";
 
-fn page_wide() -> String {
+pub(super) fn page_wide() -> String {
     conversations::link::path(&Address::of(a_page()), None).join("/")
 }
 
-fn drawn(
+pub(super) fn drawn(
     full_width: bool,
     route: String,
     talk: Talk,

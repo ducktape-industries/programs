@@ -766,15 +766,16 @@ pub fn hit(
     edge: Pixels,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let inset = |side: Rems| {
-        let reach = match ladder.touch {
-            true => ((side.0 - ladder.hit.0) / 2.).min(0.),
-            false => 0.,
-        };
-        Rems(reach) - of_px(edge)
-    };
+    let inset = |side: Rems| Rems(0.) - hit_reach(side, ladder) - of_px(edge);
     let (x, y) = (inset(width), inset(height));
     div().id(id).absolute().top(y).bottom(y).left(x).right(x)
+}
+
+pub fn hit_reach(side: Rems, ladder: &Ladder) -> Rems {
+    match ladder.touch {
+        true => Rems(((ladder.hit.0 - side.0) / 2.).max(0.)),
+        false => Rems(0.),
+    }
 }
 
 /// A press in a dense list, which keeps its row's own box under a

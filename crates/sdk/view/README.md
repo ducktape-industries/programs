@@ -459,6 +459,12 @@ refuses both `unknown_request`.
   takes a handle by that box alone, from where it lands; a pointer also takes a
   thin one from a little beside it. So one that a finger drags is as wide as
   `Ladder::hit`, and a hairline between two panes is a pointer's.
+- A box that scrolls or hides its overflow cuts, on all four sides whichever way
+  it scrolls, what hangs out of it, drawn or pressed. So it keeps as padding the
+  room its children reach into: what a mark is put out over their edge by, and
+  `design::hit_reach` for a press (`design::hit` reaches that far past the box it
+  is told). Where that room must not be seen, a negative margin as wide gives it
+  back.
 - `InteractiveElement`, `StatefulInteractiveElement`, `FocusHandle`,
   `ScrollHandle` (`src/interactivity.rs`): listeners and focus become wire
   routes; `track_scroll` lets a handle move its scroller, and a move asked

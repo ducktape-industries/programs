@@ -5,7 +5,7 @@ use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use crate::composer::{Draft, field_box, text_and_files};
+use crate::composer::{Around, Draft, field_box, text_and_files};
 
 const LINES: f32 = 5.;
 const EDGES: Rems = design::rem(2.);
@@ -42,9 +42,12 @@ pub(super) fn soft(
         .min_h(ladder.hit)
         .max_h(line * LINES + around * 2.)
         .py(around);
-    let files = parts.files.map(|files| files.px(space::XS).pt(space::LG));
-    let holds_files = files.is_some();
-    let text = text_and_files(key, field, parts.strip, files);
+    let files_stand = Around {
+        over: space::LG,
+        beside: space::XS,
+    };
+    let holds_files = parts.files.is_some();
+    let text = text_and_files(key, field, parts.strip, parts.files, files_stand, ladder);
     let Some(tick) = parts.tick else {
         let card = card.child(
             div()

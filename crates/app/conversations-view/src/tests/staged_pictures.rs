@@ -1,6 +1,7 @@
 //! A picture staged in a composer opens whole from a press on it, in a room and in a thread, on a
 //! pointer and on touch, before it is up and after, and leaves the draft as it was.
 use super::attachments::{on_a_phone, png};
+use super::full_width::{drawn, page_wide};
 use super::threads::room_of;
 use super::voices::Kept;
 use super::*;
@@ -8,6 +9,8 @@ use crate::composer::{Target, Upload};
 use view::methods::{
     BlobGet, FilePreview, FileRead, FileShrink, HostMethods, Hosted, Method, OpPut, Picked, Putting,
 };
+use view::testing::drawn_px;
+use view::wire::{Node, gpui::Length};
 use view::{Role, ScrollDelta, ScrollEvent, TouchPhase};
 
 const CHUNK: [u8; 32] = [9; 32];
@@ -264,4 +267,66 @@ fn a_phone_that_reads_no_colours_opens_a_staged_picture_itself() {
     presses(&mut cx, &staged[0]);
     assert!(is_whole(&cx));
     assert!(cx.host().requests::<FilePreview>().is_empty());
+}
+
+fn holding<'a>(node: &'a Node, key: &str) -> Option<&'a Node> {
+    let holds = node.children().iter().any(|child| child.key() == Some(key));
+    match holds {
+        true => Some(node),
+        false => (node.children().iter()).find_map(|child| holding(child, key)),
+    }
+}
+
+fn long(length: Option<impl Into<Length>>) -> f32 {
+    drawn_px(length.map(Into::into)).unwrap_or(0.)
+}
+
+fn clear_over_the_files(cx: &TestAppContext, target: &Target, picture: &str) -> f32 {
+    let files = cx.style(&format!("{}/files", target.key()));
+    let press = format!("{picture}/remove");
+    let close = holding(cx.root(), &press).expect("the close its press lies on");
+    let close = &cx.styles()[close.style().expect("the close's style")];
+    let press = cx.style(&press);
+    let edge = long(close.border_widths.top);
+    let over = -(long(close.inset.top) + edge + long(press.inset.top));
+    let beside = -(long(close.inset.right) + edge + long(press.inset.right));
+    let (room_over, room_beside) = (long(files.padding.top), long(files.padding.right));
+    assert!(over >= 8., "the close is put out over the corner: {over}");
+    assert!(room_over >= over, "{over} hang into {room_over} over");
+    assert!(room_beside >= beside, "{beside} hang into {room_beside}");
+    room_over + long(files.margin.top)
+}
+
+#[test]
+fn the_row_of_staged_files_cuts_neither_a_pictures_close_nor_its_press_and_moves_no_picture() {
+    let full_width = |route: String| drawn(true, route, Talk::new(), reads_the_device);
+    let threaded = |touch: bool| {
+        let (mut cx, view) = on_a_whole_page(touch);
+        cx.update(&view, |chat, _, cx| {
+            chat.toggle_thread(InThread::under(2), cx)
+        });
+        cx.run_until_parked();
+        (cx, view)
+    };
+    let places = [
+        ("a room", on(false), None, 0.),
+        ("a thread", threaded(false), Some(2), 0.),
+        ("a phone's room", on(true), None, 12.),
+        ("a phone's thread", threaded(true), Some(2), 12.),
+        ("full width", full_width(page_wide()), None, 12.),
+        (
+            "a thread at full width",
+            full_width(a_whole_page_thread(2)),
+            Some(2),
+            12.,
+        ),
+    ];
+    for (place, (mut cx, view), thread, stands) in places {
+        let target = under(&view, thread);
+        let staged = stages(&mut cx, &view, &target, &["one.png", "two.png"]);
+        for picture in &staged {
+            let clear = clear_over_the_files(&cx, &target, picture);
+            assert_eq!(clear, stands, "{place}");
+        }
+    }
 }
