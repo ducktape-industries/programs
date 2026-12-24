@@ -1148,6 +1148,11 @@
               9,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              10,
+              "AskFrom",
+              "Op__AskFrom"
             ]
           ]
         }
@@ -1185,6 +1190,33 @@
               [
                 "signers",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AskFrom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "target",
+                "Target"
+              ],
+              [
+                "why",
+                "String"
+              ],
+              [
+                "signers",
+                "Vec<u64>"
+              ],
+              [
+                "from",
+                "String"
               ]
             ]
           }
@@ -1873,6 +1905,11 @@
               10,
               "WaitingFor",
               "Query__WaitingFor"
+            ],
+            [
+              11,
+              "LinkOrigins",
+              "Query__LinkOrigins"
             ]
           ]
         }
@@ -1945,6 +1982,18 @@
                 "reader",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkOrigins",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkPreviews"
             ]
           }
         }
@@ -2116,6 +2165,11 @@
               9,
               "Requests",
               "Reply__Requests"
+            ],
+            [
+              10,
+              "LinkOrigins",
+              "Reply__LinkOrigins"
             ]
           ]
         }
@@ -2164,6 +2218,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<LinkAction>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkOrigins",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<String>)>"
             ]
           }
         }
@@ -2254,6 +2320,10 @@
               [
                 "IndexHistory",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "AskFrom",
+                "u64"
               ]
             ]
           }
@@ -2532,6 +2602,10 @@
               [
                 "vote/",
                 "()"
+              ],
+              [
+                "from/",
+                "String"
               ]
             ]
           }

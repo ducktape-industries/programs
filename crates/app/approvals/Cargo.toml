@@ -9,6 +9,8 @@ approvals-contract = { path = "contract" }
 identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
+# a request's origin is a duck:// link
+ducklink = { workspace = true }
 # the notifications role's interface: whom each request is reported for
 notifications-contract = { path = "../attribution/contract" }
 # an upgrade brings the rows earlier builds kept to what this one reads
@@ -20,6 +22,5 @@ store = { path = "../../sdk/store" }
 valset-contract = { path = "../../system/valset/contract" }
 
 [dev-dependencies]
-ducklink = { workspace = true }
 # the program the tests seat at the notifications role
 attribution = { path = "../attribution" }

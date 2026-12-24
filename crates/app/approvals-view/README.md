@@ -31,7 +31,8 @@ An app that starts asking for itself about the ops of a view in a role reopens t
 The view draws two tabs for the account the host's session names:
 
 - **Waiting**, shown first: approvals' `WaitingFor { signer }`, the open requests the reader has not
-  answered, oldest first. A row is the request's why, its op in short, who asked, and a tick.
+  answered, oldest first. A row is the first line of the request's why, its op in short, who asked and
+  what it came from, and a tick.
 - **History**: approvals' `History { signer }`, the reader's own answers, newest first, each with
   what it was: Approved, Declined, or Sent, Applied or Failed for an answer the retired
   self-sending code kept. A request holding two answers by the reader is two rows.
@@ -76,11 +77,12 @@ reader is known.
 `alike.rs` gathers requests into one row so that a different op cannot hide among them. Two
 requests are alike when all of these hold:
 
-- the same asker, the same program, and for a vote the same role;
+- the same asker, the same origin, the same program, and for a vote the same role;
 - the ops, read by the program's interface, differ in exactly one value;
 - their descriptions have the same title and labels, differ in exactly one field, and carry no
   bytes too long to show there;
-- whatever differs between the askers' sentences is part of the value the row lists.
+- their whys have as many lines, and whatever differs between two of a line is part of the value the
+  row lists.
 
 The ops themselves are compared because a description may leave something out. An op whose
 interface does not read, a choice and a request of several ops are never alike.
@@ -89,8 +91,9 @@ interface does not read, a choice and a request of several ops are never alike.
 
 Ticked rows are gathered in the pane beside the list, or on a narrow window behind a bar with
 Review: requests unlike the others first, each written out whole, then each alike group with its
-common words once and every differing value, each of which the reader can untick. Approve N and
-Decline N stand under them.
+common words once and every differing value, each of which the reader can untick. Beside who asked
+stands what each came from, which a press opens beside the list. Approve N and Decline N stand under
+them.
 
 Each request is answered in a frame of its own, oldest first, so one refused leaves the others
 standing. The refused one stays in Waiting with its reason, and offers Try again and Decline where
@@ -107,20 +110,30 @@ and each then stands under its own Approve.
 
 ## The card
 
-The request's why with Copy link beside it, who asked and how it stands (approvals' `LinkStatus`
-as a badge once answered), the op in its program's words (the host's `program.describe`, else the
-op's variant and arguments by the program's interface; for a vote, the op of the program the role
-names), and the verbs approvals' `LinkActions` offers the reader. A request of several ops writes
-out every one of them, with runs of alike ones gathered.
+The first line of the request's why with Copy link beside it, the lines under it, who asked and how
+it stands (approvals' `LinkStatus` as a badge once answered), what it came from, the op in its
+program's words (the host's `program.describe`, else the op's variant and arguments by the program's
+interface; for a vote, the op of the program the role names), and the verbs approvals' `LinkActions`
+offers the reader. A request of several ops writes out every one of them, with runs of alike ones
+gathered.
+
+What a request came from (`LinkOrigins`) is the kit's link card (`design::link_card`): what its
+program calls the thing, which one press opens in a pane, and a chevron that unfolds the thing in
+place, so a signer reads the message or task before they approve without leaving the request. Where
+no program here can name it, a thing on another network or one its program does not know, the card
+and the gathered list say the link itself, its network and program first, and its row says only who
+asked. A request asked with no origin, a program's own choice or one from before approvals kept them,
+has no such card.
 
 Under a link card that already wrote the request's title and how it stands (`Given::titled`, a
-conversation's card for a signer) the view leaves both out and draws who asked, the op and the
-verbs. That is for one op whose every value, whatever its kind, is one line no longer than a key or
-a digest in hex, which is the longest a description carries whole (`Value::WHOLE_BYTES`). A request
-of several ops, or one with a longer value (a text, a list, bytes given as a preview), is a
-summary with one button that opens the request in a pane. The summary carries no Approve, since it
-is not the full list of what Approve signs. Answered, the same frame has a signature where its verbs
-stood; declined, or a summary, it loses them and nothing else.
+conversation's card for a signer) the view leaves out the headline and how it stands, and draws the
+why's other lines, who asked, what it came from, the op and the verbs. That is for one op whose
+every value, whatever its kind, is one line no longer than a key or a digest in hex, which is the
+longest a description carries whole (`Value::WHOLE_BYTES`). A request of several ops, or one with a
+longer value (a text, a list, bytes given as a preview), is a summary with one button that opens the
+request in a pane. The summary carries no Approve, since it is not the full list of what Approve
+signs. Answered, the same frame has a signature where its verbs stood; declined, or a summary, it
+loses them and nothing else.
 
 ## The signature
 
@@ -169,11 +182,14 @@ names, never by a sentence.
 
 `Requests` (`lib.rs`) holds the screen, the tab, who reads and the names, and opens the rest:
 
-- `Card` (`card.rs`) is the one request on the screen: its read, which press was answered on it, and its
-  signature's moves. It is made anew for another request. When another account signs in it drops what
-  it read before it asks again, so a verb offered to one account is never pressed by the next.
+- `Card` (`card.rs`) is the one request on the screen: its read, whether what it came from is unfolded,
+  which press was answered on it, and its signature's moves. It is made anew for another request. When
+  another account signs in it drops what it read before it asks again, so a verb offered to one
+  account is never pressed by the next.
 - `Lists` (`lists.rs`) is one reader's two lists, made anew for another reader. The names its rows
   are sorted with come to it as the view's names change.
+- `origins` is what the programs call what each request shown came from (`view::labels`), named again
+  as the card or the lists are read.
 - `Answering` (`answering.rs`) is what the reader ticked or the batch sent from it, the one send that
   is out, and why each that stopped did. It goes whole once another account is here, a send still out
   with it: the rest of what one account began is never signed by another. While no account is told it
@@ -187,5 +203,7 @@ A draw reads these and sends nothing. The first to show the lists notes that it 
 `src/tests.rs` drives the card against a fake host that keeps a book of requests, `src/tests/lists.rs`
 the lists and the window's history, `src/tests/linked.rs` a request opened by its link beside its
 lists and alone, `src/tests/many.rs` the gathering and what each press sends,
+`src/tests/titled.rs` the card under one that wrote its title, `src/tests/origin.rs` what a request
+came from and the press that opens it,
 `src/tests/reader.rs` a card whose reader changes, and `src/tests/signed.rs` the signature.
 The rule for alike has its own tests in `src/alike.rs`.

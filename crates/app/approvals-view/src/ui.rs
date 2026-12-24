@@ -1,7 +1,7 @@
 //! The screen: the lists with the request a row or a link opened beside them, or one at a time
 //! where both do not fit, and the card of one request.
 use view::accounts::{Names, Principal};
-use view::design::{Ladder, Nav, Page, space};
+use view::design::{Ladder, LinkCard, Nav, Page, space};
 use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -9,7 +9,7 @@ use view::{Div, FontWeight, Stateful};
 use crate::alike::Group;
 use crate::card::{COPY, Card};
 use crate::describe::{Asks, Said};
-use crate::read::{Reply, Shown};
+use crate::read::{Asked, Reply, Shown};
 use crate::send::Stands;
 use crate::{Requests, Screen, gather, lists, signature, words};
 
@@ -204,7 +204,9 @@ fn under_its_title(
         .gap(space::MD)
         .px(space::XS)
         .pb(space::MD)
+        .children(under_the_headline(&shown.asked.why))
         .child(by(wearer, &answered, ladder, theme))
+        .children(origin(view, card, shown, ladder, theme, cx))
         .child(boxed("approval-op", theme).child(told))
         .children(stopped(view, shown, ladder, theme))
         .children(verbs)
@@ -275,7 +277,7 @@ fn alone(
         .flex_1()
         .min_w_0()
         .font_weight(FontWeight::MEDIUM)
-        .child(shown.asked.why.clone());
+        .child(approvals_contract::headline(&shown.asked.why).to_owned());
     let badge = (shown.status.as_ref()).map(|status| {
         design::status(
             "approval-badge",
@@ -299,13 +301,10 @@ fn alone(
             ladder,
             theme,
         ));
-    let head = div()
+    let told = div()
         .flex()
         .items_start()
         .gap(space::MD)
-        .p(space::BLOCK)
-        .border_b_1()
-        .border_color(theme.border)
         .child(
             div()
                 .flex_1()
@@ -314,9 +313,19 @@ fn alone(
                 .flex_col()
                 .gap(space::SM)
                 .child(why)
+                .children(under_the_headline(&shown.asked.why))
                 .child(standing),
         )
         .child(copy_link(card, ladder, theme, cx));
+    let head = div()
+        .flex()
+        .flex_col()
+        .gap(space::MD)
+        .p(space::BLOCK)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(told)
+        .children(origin(view, card, shown, ladder, theme, cx));
     let asks = match &*shown.asked.asks {
         Asks::One(said) => boxed("approval-op", theme)
             .child(one_op(names, said, None, ladder, theme))
@@ -341,6 +350,58 @@ fn alone(
                 .map(|answer| div().px(space::BLOCK).pb(space::BLOCK).child(answer)),
         )
         .into_any_element()
+}
+
+pub(crate) fn each_line(why: &str) -> impl Iterator<Item = Div> {
+    approvals_contract::lines(why).map(|line| div().child(line.to_owned()))
+}
+
+fn under_the_headline(why: &str) -> Option<Stateful<Div>> {
+    let lines: Vec<Div> = each_line(why).skip(1).collect();
+    let told = div().id("approval-told").flex().flex_col().gap(space::SM);
+    (!lines.is_empty()).then(|| told.children(lines))
+}
+
+fn origin(
+    view: &Requests,
+    card: &Card,
+    shown: &Shown,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> Option<Div> {
+    let link = shown.asked.from.as_deref()?;
+    let toggle = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.toggle_origin(cx));
+    let drawn = LinkCard {
+        link,
+        label: Some(origin_said(view, link)),
+        caption: Some(words::CAME_FROM),
+        standing: None,
+        unfolded: card.unfolds_origin,
+        whole: false,
+        arriving: false,
+        boxed: true,
+        frame_h,
+    };
+    let open = open_origin(link, cx);
+    let drawn = design::link_card("approval-origin", drawn, ladder, theme, toggle, open);
+    Some(div().bg(theme.background).child(drawn))
+}
+
+fn origin_said<'a>(view: &'a Requests, link: &'a str) -> &'a str {
+    view.origins.label(link).unwrap_or(link)
+}
+
+fn open_origin(
+    link: &str,
+    cx: &Context<Requests>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> {
+    let link = link.to_owned();
+    cx.listener(move |_: &mut Requests, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link))
+}
+
+fn frame_h(size: Size<Pixels>) -> Pixels {
+    size.height / 3.
 }
 
 fn copy_link(
@@ -429,6 +490,55 @@ fn called(names: &Names, account: u64) -> String {
 
 pub(crate) fn by(wearer: Wearer, rest: &str, ladder: &Ladder, theme: &Theme) -> Div {
     let asked = format!("{}{rest}", words::asked_by(&wearer.name));
+    beside_its_face(wearer, ladder, theme).child(div().min_w_0().child(asked))
+}
+
+pub(crate) fn by_in_a_row(
+    wearer: Wearer,
+    from: Option<&str>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let from = from.map(|from| format!(" · {from}")).unwrap_or_default();
+    let asked = format!("{}{from}", words::asked_by(&wearer.name));
+    let asked = div().flex_1().min_w_0().truncate().child(asked);
+    beside_its_face(wearer, ladder, theme).child(asked)
+}
+
+pub(crate) fn by_with_its_origin(
+    view: &Requests,
+    asked: &Asked,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &Context<Requests>,
+) -> Div {
+    let wearer = view.accounts.faces().of(asked.asker);
+    let Some(link) = &asked.from else {
+        return by(wearer, "", ladder, theme);
+    };
+    let origin = origin_said(view, link);
+    let said = format!("{} ·", words::asked_by(&wearer.name));
+    let hovered = theme.foreground;
+    let from = div()
+        .id(format!("approval-from-{}", asked.n))
+        .min_w_0()
+        .min_h(ladder.hit)
+        .flex()
+        .items_center()
+        .cursor_pointer()
+        .hover(move |style| style.text_color(hovered).text_decoration_1())
+        .child(div().min_w_0().truncate().child(origin.to_owned()));
+    let from = design::pressed(from, ladder)
+        .role(Role::Link)
+        .aria_label(words::open_origin(origin))
+        .focusable()
+        .on_click(open_origin(link, cx));
+    beside_its_face(wearer, ladder, theme)
+        .child(div().flex_none().child(said))
+        .child(from)
+}
+
+fn beside_its_face(wearer: Wearer, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .flex()
         .min_w_0()
@@ -437,7 +547,6 @@ pub(crate) fn by(wearer: Wearer, rest: &str, ladder: &Ladder, theme: &Theme) -> 
         .text_type(ladder.caption)
         .text_color(theme.muted)
         .child(design::face(wearer, ladder.avatar_inline, theme))
-        .child(div().min_w_0().child(asked))
 }
 
 fn boxed(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {

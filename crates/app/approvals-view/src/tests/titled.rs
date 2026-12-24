@@ -7,7 +7,7 @@ use view::testing::TestAppContext;
 
 use super::{Book, REQUEST_3, archive, asked, builds, opened, press, ran, rename, shows, step};
 
-fn titled(book: &Book, n: u64) -> TestAppContext {
+pub(super) fn titled(book: &Book, n: u64) -> TestAppContext {
     let mut cx = opened(book, n);
     let given = Given {
         inline: true,

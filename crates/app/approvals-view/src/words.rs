@@ -29,6 +29,7 @@ pub const WAITS_FOR_YOU: &str = "waits for you";
 pub const IN_DOUBT: &str = "Sent, but whether it applied is not known yet.";
 pub const WAITS_NO_MORE: &str = "It no longer waits for you.";
 pub const REQUEST: &str = "Request";
+pub const CAME_FROM: &str = "Where this came from";
 pub const YOUR_VOTE: &str = "Your vote";
 pub const CLEAR: &str = "Clear";
 pub const REVIEW: &str = "Review";
@@ -61,6 +62,10 @@ pub fn route_of(route: &str) -> Option<u64> {
 
 pub fn open_request(n: u64) -> String {
     format!("Open request {n}")
+}
+
+pub fn open_origin(origin: &str) -> String {
+    format!("Open {origin}, where this came from")
 }
 
 pub fn open_alike(count: usize, title: &str) -> String {

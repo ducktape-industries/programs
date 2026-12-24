@@ -1,14 +1,14 @@
 //! Reads requests for the screen: who asked, when, and what each asks for. What never changes of
 //! a request is read once and held.
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use approvals_contract::{
-    Answered, AnsweredRequest, Approval, LinkAction, LinkStatus, OpenRequest, PageRequest, State,
-    Target,
+    Answered, AnsweredRequest, LinkAction, LinkStatus, OpenRequest, PageRequest, State, Target,
 };
 use futures::future::join_all;
+use store::labels::LinkPreviews;
 use view::accounts::Names;
 use view::methods::{ChainFacts, FactsAsk};
 use view::prelude::*;
@@ -22,6 +22,7 @@ pub(crate) struct Asked {
     pub(crate) n: u64,
     pub(crate) asker: u64,
     pub(crate) why: String,
+    pub(crate) from: Option<String>,
     pub(crate) at: Option<u64>,
     pub(crate) asks: Rc<Asks>,
 }
@@ -131,14 +132,23 @@ impl Source {
         asks
     }
 
-    async fn asked(&self, approval: &Approval, at: Option<u64>) -> Asked {
-        Asked {
-            n: approval.n,
-            asker: approval.asker,
-            why: approval.why.clone(),
-            at,
-            asks: self.asks(approval.n, &approval.target).await,
+    async fn origins(&self, requests: &[u64]) -> Result<BTreeMap<u64, String>, Error> {
+        if requests.is_empty() {
+            return Ok(BTreeMap::new());
         }
+        let paths: Vec<Vec<String>> = requests.iter().map(|n| vec![n.to_string()]).collect();
+        let limit = Some(paths.len() as u64);
+        let every = self.host.query_all(|after| {
+            approvals_contract::ask::LinkOrigins(LinkPreviews {
+                paths: paths.clone(),
+                page: PageRequest { after, limit },
+            })
+        });
+        let named = every.await?.into_iter().filter_map(|(path, from)| {
+            let n = path.first()?.parse().ok()?;
+            Some((n, from?))
+        });
+        Ok(named.collect())
     }
 
     pub(crate) async fn waiting(self, signer: u64) -> Result<Waiting, Error> {
@@ -149,9 +159,14 @@ impl Source {
                 page: PageRequest { after, limit: None },
             });
         let every = every.await?;
-        let each = every.into_iter().map(|request| self.waits(request));
-        let asked: Result<Vec<Asked>, Error> = join_all(each).await.into_iter().collect();
-        let asked = asked?;
+        let numbers: Vec<u64> = every.iter().map(|request| request.n).collect();
+        let each = join_all(every.into_iter().map(|request| self.waits(request)));
+        let (asked, origins) = futures::join!(each, self.origins(&numbers));
+        let asked: Result<Vec<Asked>, Error> = asked.into_iter().collect();
+        let (mut asked, mut origins) = (asked?, origins?);
+        for request in &mut asked {
+            request.from = origins.remove(&request.n);
+        }
         let names = self.named(&asked).await?;
         Ok(Waiting {
             groups: alike::requests(&names, &asked),
@@ -194,6 +209,7 @@ impl Source {
             n: request.n,
             asker: request.asker,
             why: request.why,
+            from: None,
         })
     }
 
@@ -204,6 +220,7 @@ impl Source {
             n: row.n,
             asker: row.asker,
             why: row.why,
+            from: None,
             at: None,
             asks,
         };
@@ -236,8 +253,9 @@ impl Source {
                 None => Ok(Vec::new()),
             }
         };
-        let asked = self.asked(&approval, None);
-        let (status, actions, asked) = futures::join!(status, actions, asked);
+        let asks = self.asks(n, &approval.target);
+        let origins = self.origins(std::slice::from_ref(&n));
+        let (status, actions, asks, origins) = futures::join!(status, actions, asks, origins);
         let mut answers = Vec::new();
         for answer in approval.answers {
             answers.push(Reply {
@@ -248,7 +266,14 @@ impl Source {
             });
         }
         Ok(Some(Shown {
-            asked,
+            asked: Asked {
+                n,
+                asker: approval.asker,
+                why: approval.why,
+                from: origins?.remove(&n),
+                at: None,
+                asks,
+            },
             open: approval.state == State::Open,
             status: status?,
             actions: actions?,

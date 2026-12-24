@@ -3,7 +3,9 @@
 use ::program::preview::PreviewBody;
 use ::program::{MockChain, code};
 
-use super::{ASKER, ORTHORY, actions, answer, answered, approval, ask, chain, signed, status};
+use super::{
+    ASKER, ORTHORY, TASK, actions, answer, answered, approval, ask, chain, signed, status,
+};
 use crate::{Answered, Op, PROGRAM, ProgramOp, Query, Reply, State, Target, Tone};
 
 fn op(program: &str, payload: u8) -> ProgramOp {
@@ -18,10 +20,11 @@ fn several() -> Target {
 }
 
 fn refused(chain: &MockChain, ops: Vec<ProgramOp>) -> String {
-    let asked = Op::Ask {
+    let asked = Op::AskFrom {
         target: Target::Ops(ops),
         why: String::new(),
         signers: vec![ORTHORY],
+        from: TASK.into(),
     };
     let refused = chain.submit(signed(ASKER), PROGRAM, &asked);
     refused.unwrap_err().code

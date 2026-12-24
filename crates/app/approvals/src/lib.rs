@@ -13,28 +13,35 @@ pub use program::Approvals;
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
+    let suggested = |target: &Target, why: &str, signers: &[AccountNumber]| {
+        let sends = match target {
+            Target::Op { program, .. } => format!("an op of {program}"),
+            Target::Vote { role, .. } => format!("a vote on the {role} role's program"),
+            Target::Choice { program, .. } => format!("a choice of {program}"),
+            Target::Ops(ops) => format!("{} ops run as one", ops.len()),
+        };
+        let signers = signers.iter().copied().map(Value::Account).collect();
+        let fields = vec![
+            field("why", Value::text(why)),
+            field("signers", Value::List(signers)),
+        ];
+        (format!("Suggest {sends}"), fields)
+    };
     let (title, fields) = match op {
         Op::Ask {
             target,
             why,
             signers,
+        } => suggested(target, why, signers),
+        Op::AskFrom {
+            target,
+            why,
+            signers,
+            from,
         } => {
-            let sends = match target {
-                Target::Op { program, .. } => format!("an op of {program}"),
-                Target::Vote { role, .. } => format!("a vote on the {role} role's program"),
-                Target::Choice { program, .. } => format!("a choice of {program}"),
-                Target::Ops(ops) => format!("{} ops run as one", ops.len()),
-            };
-            (
-                format!("Suggest {sends}"),
-                vec![
-                    field("why", Value::text(why.clone())),
-                    field(
-                        "signers",
-                        Value::List(signers.iter().copied().map(Value::Account).collect()),
-                    ),
-                ],
-            )
+            let (title, mut fields) = suggested(target, why, signers);
+            fields.push(field("from", Value::text(from)));
+            (title, fields)
         }
         Op::Approve { n } => (format!("Approve request {n} (retired)"), Vec::new()),
         Op::Decline { n } => (format!("Decline request {n}"), Vec::new()),

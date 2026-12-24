@@ -20,6 +20,7 @@ pub(crate) struct Card {
     pub(crate) read: Reread<Option<Shown>>,
     pub(crate) answers: design::Answers,
     pub(crate) signed: design::Moves<(), bool>,
+    pub(crate) unfolds_origin: bool,
 }
 
 impl Card {
@@ -36,6 +37,7 @@ impl Card {
             read: Reread::default(),
             answers: design::Answers::default(),
             signed: design::Moves::default(),
+            unfolds_origin: false,
         };
         card.reread(cx);
         card
@@ -63,6 +65,11 @@ impl Card {
 
     pub(crate) fn shown(&self) -> Option<&Shown> {
         self.read.ready()?.as_ref()
+    }
+
+    pub(crate) fn toggle_origin(&mut self, cx: &mut Context<Self>) {
+        self.unfolds_origin = !self.unfolds_origin;
+        cx.notify();
     }
 
     pub(crate) fn copy(&mut self, link: String, cx: &mut Context<Self>) {

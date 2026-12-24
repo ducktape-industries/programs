@@ -4,12 +4,32 @@ use crate::{Op, PageRequest, Query, Target};
 
 pub(crate) fn ask() -> Op {
     Op::Ask {
+        target: Target::Choice {
+            program: "ducktape-industries/secrets".into(),
+            key: "7".into(),
+            approve: vec![0],
+            decline: vec![1],
+        },
+        why: "tech asks for openai on a device".into(),
+        signers: vec![15],
+    }
+}
+
+pub(crate) fn ask_from() -> Op {
+    let why = [
+        "tech may write in your folder /home/ada/notes.",
+        "You asked for each meeting's minutes there, and only you can open that folder to it.",
+        "If you don't approve, tech keeps the minutes in its own folder and sends you links.",
+        "You can take it back at any time from the folder's settings.",
+    ];
+    Op::AskFrom {
         target: Target::Op {
             program: "ducktape-industries/files".into(),
             payload: vec![0],
         },
-        why: "Let tech write /home/ada/notes".into(),
+        why: why.join("\n"),
         signers: vec![15],
+        from: "duck://example-0a1b2c3d/@ducktape-industries/chat/minutes/42".into(),
     }
 }
 
@@ -89,6 +109,13 @@ pub(crate) fn history() -> Query {
 
 pub(crate) fn link_previews() -> Query {
     Query::LinkPreviews(::store::labels::LinkPreviews {
+        paths: vec![vec!["1".into()]],
+        page: PageRequest::default(),
+    })
+}
+
+pub(crate) fn link_origins() -> Query {
+    Query::LinkOrigins(::store::labels::LinkPreviews {
         paths: vec![vec!["1".into()]],
         page: PageRequest::default(),
     })

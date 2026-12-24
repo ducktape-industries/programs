@@ -155,6 +155,7 @@ impl Requests {
     }
 
     pub(crate) fn waited(&mut self, lists: Entity<Lists>, _: &Waited, cx: &mut Context<Self>) {
+        self.name_origins(cx);
         let waiting = lists.get().numbers();
         self.answering.keep(&waiting);
         let nothing_gathered = self.screen == Screen::Gathered && !self.answering.gathers();

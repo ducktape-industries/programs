@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use approvals_contract::Answered;
+use approvals_contract::{Answered, headline};
 use view::accounts::Names;
 use view::design::{Ladder, Nav, Page, space};
 use view::methods::ChainHeads;
@@ -389,7 +389,7 @@ fn waiting_row(
                 .flex_1()
                 .min_w_0()
                 .line_clamp(2)
-                .child(group.why.clone()),
+                .child(headline(&group.why).to_owned()),
         )
         .children(age);
     let stopped = numbers.iter().find_map(|n| {
@@ -422,6 +422,8 @@ fn waiting_row(
         },
     );
     let wearer = view.accounts.faces().of(first.asker);
+    let from = first.from.as_deref();
+    let from = from.and_then(|link| view.origins.label(link));
     let words = div()
         .id(id)
         .flex_1()
@@ -433,7 +435,7 @@ fn waiting_row(
         .child(why)
         .children(does(names, waiting, group, ladder, theme))
         .children(stopped)
-        .child(ui::by(wearer, "", ladder, theme));
+        .child(ui::by_in_a_row(wearer, from, ladder, theme));
     let words = design::pressed(words, ladder)
         .role(Role::Button)
         .aria_label(spoken)
@@ -619,7 +621,13 @@ fn answered_row(
         .flex()
         .items_center()
         .gap(space::MD)
-        .child(div().flex_1().min_w_0().truncate().child(group.why.clone()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .child(headline(&group.why).to_owned()),
+        )
         .child(answer);
     let row = div()
         .id(format!("approval-answered-{n}-at-{height}"))

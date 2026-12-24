@@ -326,6 +326,7 @@ dependencies = [
  "rig",
  "serde",
  "serde_json",
+ "store",
  "view",
 ]
 

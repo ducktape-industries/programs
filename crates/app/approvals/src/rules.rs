@@ -11,19 +11,56 @@ use notifications_contract::{
     Actor, Change, Object, Reason, Relation, Report, Strength, Words, WordsAsk, for_the_seat,
 };
 
-use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, MOVED, NAMES, NEXT, VOTES, WAITING};
+use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, FROM, MOVED, NAMES, NEXT, VOTES, WAITING};
 use crate::{
     APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, DECLINE, LinkAction,
     LinkOp, LinkStatus, OBJECT, Op, OpenRequest, PageRequest, PageResponse, Preview, ProgramId,
-    ProgramOp, State, Target, Tone, as_one,
+    ProgramOp, State, Target, Tone, as_one, headline,
 };
 
 pub(crate) fn ask(
     ctx: &ExecCtx,
     target: Target,
     why: String,
-    mut signers: Vec<AccountNumber>,
+    signers: Vec<AccountNumber>,
 ) -> Result<(), Error> {
+    if !matches!(target, Target::Choice { .. }) {
+        return Err(invalid(
+            "ask takes a program's own choice alone: ask this with ask_from, whose from is the duck:// link of the message, task or page it came from",
+        ));
+    }
+    open(ctx, target, why, signers)?;
+    Ok(())
+}
+
+pub(crate) fn ask_from(
+    ctx: &ExecCtx,
+    target: Target,
+    why: String,
+    signers: Vec<AccountNumber>,
+    from: String,
+) -> Result<(), Error> {
+    let link = ducklink::Link::parse(&from).map_err(|refused| {
+        invalid(format!(
+            "from is the duck:// link of the message, task or page a request came from: {refused}"
+        ))
+    })?;
+    if link.tail.is_empty() {
+        return Err(invalid(format!(
+            "from names the message, task or page a request came from, and {from} names only a program"
+        )));
+    }
+    let n = open(ctx, target, why, signers)?;
+    FROM.put(ctx, &n, &from);
+    Ok(())
+}
+
+fn open(
+    ctx: &ExecCtx,
+    target: Target,
+    why: String,
+    mut signers: Vec<AccountNumber>,
+) -> Result<u64, Error> {
     let asker = ctx.sender_account()?;
     let names_approvals_itself = match &target {
         Target::Op { program, .. } => *program == ctx.env().program,
@@ -67,7 +104,7 @@ pub(crate) fn ask(
     wait_for_the_vote(ctx, &approval);
     keep(ctx, &approval, asker)?;
     ctx.set_return_data(abi::encode(&n));
-    Ok(())
+    Ok(n)
 }
 
 pub(crate) fn approve(n: u64) -> Result<(), Error> {
@@ -286,7 +323,14 @@ pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, E
 }
 
 fn titled(approval: &Approval) -> String {
-    format!("Approval {}: {}", approval.n, approval.why)
+    format!("Approval {}: {}", approval.n, headline(&approval.why))
+}
+
+pub(crate) fn came_from(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+    match numbered(path) {
+        Some(n) => FROM.get(ctx, &n),
+        None => Ok(None),
+    }
 }
 
 pub(crate) fn preview(ctx: &QueryCtx, path: &[String]) -> Result<Option<Preview>, Error> {
@@ -306,7 +350,7 @@ pub(crate) fn preview(ctx: &QueryCtx, path: &[String]) -> Result<Option<Preview>
             approval.asker,
             standing(&approval)
         ),
-        title: approval.why,
+        title: headline(&approval.why).to_owned(),
         body,
     }))
 }
@@ -435,13 +479,17 @@ fn found(ctx: &QueryCtx, n: u64) -> Result<Approval, Error> {
 }
 
 fn linked(ctx: &QueryCtx, path: &[String]) -> Result<Option<Approval>, Error> {
+    match numbered(path) {
+        Some(n) => approval(ctx, n),
+        None => Ok(None),
+    }
+}
+
+fn numbered(path: &[String]) -> Option<u64> {
     let [number] = path else {
-        return Ok(None);
+        return None;
     };
-    let Ok(n) = number.parse::<u64>() else {
-        return Ok(None);
-    };
-    approval(ctx, n)
+    number.parse().ok()
 }
 
 fn may_answer(approval: &Approval, account: AccountNumber) -> bool {

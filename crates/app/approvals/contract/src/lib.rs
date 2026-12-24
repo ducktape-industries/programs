@@ -79,6 +79,16 @@ pub fn as_one(ops: impl IntoIterator<Item = ProgramOp>) -> (ProgramId, Vec<u8>) 
     (bulk::PROGRAM.to_owned(), ::abi::encode(&bulk))
 }
 
+/// A request's why as its reader meets it, a line at a time.
+pub fn lines(why: &str) -> impl Iterator<Item = &str> {
+    why.lines().map(str::trim).filter(|line| !line.is_empty())
+}
+
+/// The first line of a request's why, which names the request wherever one line of it is shown.
+pub fn headline(why: &str) -> &str {
+    lines(why).next().unwrap_or_default()
+}
+
 /// Whether a request still takes answers.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum State {
@@ -154,10 +164,10 @@ pub struct OpenRequest {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How you get a person to do what only their signature can do. When an op needs an account you don't act as (a person's own file, key or name, a deploy under a name someone else holds, a validators' vote), ask it here: the signer sees the exact op in their app and approves it with one tap, and you hear ran or declined. Post the request's link in a message that mentions them. Several ops that belong together go in one request, approved once and kept all or none, so never ask the same person many requests in a row where one says it. Approval requests: an account suggests one exact op, or several run as one, kept as they were asked, for named people to run themselves; a signer runs it from the link and records it with ran, or declines it, and each request keeps every answer. A program asks a choice for a person's yes or no on something of its own: two of its own ops, of which the person sends one, and it settles the request as that op applies. approvals sends no op. Its links are duck://<network>/@ducktape-industries/approvals/<n>."
+    "How you get a person to do what only their signature can do. When an op needs an account you don't act as (a person's own file, key or name, a deploy under a name someone else holds, a validators' vote), ask it here with ask_from: the signer reads what it changes and why, opens what it came from with one press, sees the exact op in their app and approves it with one tap, and you hear ran or declined. Post the request's link in a message that mentions them. Several ops that belong together go in one request, approved once and kept all or none, so never ask the same person many requests in a row where one says it. Approval requests: an account suggests one exact op, or several run as one, kept as they were asked, for named people to run themselves; a signer runs it from the link and records it with ran, or declines it, and each request keeps every answer. A program asks a choice for a person's yes or no on something of its own: two of its own ops, of which the person sends one, and it settles the request as that op applies. approvals sends no op. Its links are duck://<network>/@ducktape-industries/approvals/<n>."
 )]
 pub enum Op {
-    #[tool_op(description = "Use it whenever an op needs someone else's signature, instead of asking them to send it by hand. Suggest one op, or several as one, for signers to run themselves: target is {op: {program, payload}} for an op of a program, {ops: [{program, payload}, ..]} for several ops of any programs that a signer approves once, run in order and kept all or none (each is an op a signer sends and that finishes in its own block: one that waits on another program's answer, such as an egress request or a compute run, makes the whole refused when it is sent, so ask it alone), or {vote: {role, op}} for an op of a role's program through the validators' vote, each signer casting their own; a program asks {choice: {program, key, approve, decline}} itself, as program, for two of its own ops, of which a signer sends one and the program settles it. why says what it is for. Any account (a choice only from its program, one open choice per key); refused for an op of approvals itself, for ops naming none, or for no signers. Returns the request's number.", returns = u64, example = crate::examples::ask)]
+    #[tool_op(description = "From a program, for a person's yes or no on something of its own: target is {choice: {program, key, approve, decline}}, as program itself, for two of its own ops, of which a signer sends one and the program settles it; one open choice per key. why says what is asked. Refused for any other target: ask_from asks those, with what they came from. Returns the request's number.", returns = u64, example = crate::examples::ask)]
     Ask {
         target: Target,
         why: String,
@@ -191,6 +201,13 @@ pub enum Op {
         description = "The next page of what approvals' rows from earlier builds need. An upgrade starts it and approvals books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
+    #[tool_op(description = "Use it whenever an op needs someone else's signature, instead of asking them to send it by hand. Suggest one op, or several as one, for signers to run themselves: target is {op: {program, payload}} for an op of a program, {ops: [{program, payload}, ..]} for several ops of any programs that a signer approves once, run in order and kept all or none (each is an op a signer sends and that finishes in its own block: one that waits on another program's answer, such as an egress request or a compute run, makes the whole refused when it is sent, so ask it alone), or {vote: {role, op}} for an op of a role's program through the validators' vote, each signer casting their own. why is all a signer knows of your work, so write it for someone who has seen none of it, in their language, in plain words with no ids: its first line, the request's headline everywhere, says what changes once they approve; the lines under it say why it is needed, what happens if they don't approve, and whether it can be undone and how. from is the duck:// link of the message, task or page this came from, the person's own message where someone asked for it: it stands on the request and one press opens it. Any account; refused for a from that is no duck:// link to something in a program, for an op of approvals itself, for ops naming none, or for no signers. Returns the request's number.", returns = u64, example = crate::examples::ask_from)]
+    AskFrom {
+        target: Target,
+        why: String,
+        signers: Vec<AccountNumber>,
+        from: String,
+    },
 }
 
 #[derive(
@@ -225,7 +242,7 @@ pub enum Query {
     #[tool_query(description = "Plain-text labels of request links (each path [n]), a page at a time; null for a path that names no request. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::LinkPreview(Option<Preview>))]
-    #[tool_query(description = "A preview of the link to request [n]: its why as title, who asked it and how it stands as caption, and its op as the body a reader describes by the target program's schema, or for several ops how many and of which programs; null for none.", example = crate::examples::link_preview)]
+    #[tool_query(description = "A preview of the link to request [n]: its why's first line as title, who asked it and how it stands as caption, and its op as the body a reader describes by the target program's schema, or for several ops how many and of which programs; null for none.", example = crate::examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 },
     #[ask(Reply::LinkActions(Vec<LinkAction>))]
     #[tool_query(description = "What reader may do from the link to request [n] now: for a signer who has not answered an open request, Approve (its op sent to its program, then ran here; several ops and that ran as one op of $bulk, kept all or none) and Decline, or for a choice Approve and Decline each sending one of its program's two ops; Withdraw for its asker while open; none otherwise.", example = crate::examples::link_actions)]
@@ -256,6 +273,9 @@ pub enum Query {
         signer: AccountNumber,
         page: PageRequest,
     },
+    #[ask(Reply::LinkOrigins(::store::labels::Labels))]
+    #[tool_query(description = "What the requests links name (each path [n]) came from, a page at a time: the duck:// link of the message, task or page each was asked from; null for a path that names no request, or one asked with no from, as a program's own choice and every request before approvals kept it. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_origins)]
+    LinkOrigins(::store::labels::LinkPreviews),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -270,6 +290,7 @@ pub enum Reply {
     LinkStandings(::store::standings::Standings),
     Words(Option<Box<notifications_contract::Words>>),
     Requests(PageRows<OpenRequest>),
+    LinkOrigins(::store::labels::Labels),
 }
 
 pub struct Contract;

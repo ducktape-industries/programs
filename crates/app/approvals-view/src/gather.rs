@@ -2,9 +2,10 @@
 //! requests first, then each group of alike ones with what tells them apart; the same list as it
 //! is sent, and how each stood after.
 use std::collections::HashMap;
+
+use approvals_contract::headline;
 use view::accounts::Names;
 use view::design::{Ladder, Nav, Page, Step, space, step};
-use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -17,6 +18,7 @@ use crate::send::{Stands, Verb};
 use crate::{Requests, Screen, ui, words};
 
 type Marks<'a> = &'a dyn Fn(usize, &Asked) -> AnyElement;
+type Askers<'a> = &'a dyn Fn(&Asked) -> Div;
 type Steps = HashMap<u64, design::Moved<Option<Step>>>;
 
 pub(crate) fn chosen(
@@ -44,12 +46,12 @@ pub(crate) fn chosen(
     let mut groups: Vec<&Group> = waiting.groups.iter().filter(ticked).collect();
     groups.sort_by_key(|group| !group.is_alone());
     let enabled = !answering.is_sending();
-    let wearers = askers(view, &waiting.asked);
+    let askers = |asked: &Asked| ui::by_with_its_origin(view, asked, ladder, theme, cx);
     let tick = |_: usize, asked: &Asked| {
         let n = asked.n;
         let toggle =
             cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.tick(&[n], cx));
-        let label = words::tick(1, &asked.why);
+        let label = words::tick(1, headline(&asked.why));
         let on = answering.is_ticked(n);
         let id = format!("approval-chosen-{n}");
         design::tick_box(id, label, on, enabled, ladder, theme, toggle).into_any_element()
@@ -70,7 +72,7 @@ pub(crate) fn chosen(
     let listed = written_out(
         view.names(),
         &waiting.asked,
-        &wearers,
+        &askers,
         &groups,
         &tick,
         ladder,
@@ -95,13 +97,13 @@ pub(crate) fn batch(
     let listed = match whole {
         true => {
             let asked: Vec<Asked> = batch.each.iter().map(|each| each.asked.clone()).collect();
-            let wearers = askers(view, &asked);
+            let askers = |asked: &Asked| ui::by_with_its_origin(view, asked, ladder, theme, cx);
             let groups: Vec<&Group> = batch.groups.iter().collect();
             let marked = |at: usize, _: &Asked| mark(&batch.each[at], steps, ladder, theme);
             written_out(
                 view.names(),
                 &asked,
-                &wearers,
+                &askers,
                 &groups,
                 &marked,
                 ladder,
@@ -168,7 +170,7 @@ pub(crate) fn answered(
     };
     let (title, _) = words::answers(&given[group.first()].answered, group.members.len());
     let asked: Vec<Asked> = given.iter().map(|given| given.asked.clone()).collect();
-    let wearers = askers(view, &asked);
+    let askers = |asked: &Asked| ui::by_with_its_origin(view, asked, ladder, theme, cx);
     let opens = |_: usize, asked: &Asked| {
         let n = asked.n;
         let open = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
@@ -186,7 +188,7 @@ pub(crate) fn answered(
     };
     let listed = div()
         .p(space::BLOCK)
-        .child(alike(names, &asked, &wearers, group, &opens, ladder, theme));
+        .child(alike(names, &asked, &askers, group, &opens, ladder, theme));
     let page = design::page("approval-page", title, nav, ladder, theme);
     page.child(ui::body("approval-answered").child(listed))
 }
@@ -202,15 +204,10 @@ fn laid(listed: Div, foot: Div, theme: &Theme) -> Stateful<Div> {
         .child(foot)
 }
 
-fn askers(view: &Requests, asked: &[Asked]) -> Vec<Wearer> {
-    let faces = view.accounts.faces();
-    (asked.iter()).map(|asked| faces.of(asked.asker)).collect()
-}
-
 fn written_out(
     names: &Names,
     asked: &[Asked],
-    wearers: &[Wearer],
+    askers: Askers<'_>,
     groups: &[&Group],
     marks: Marks<'_>,
     ladder: &Ladder,
@@ -226,11 +223,11 @@ fn written_out(
     let alone = alone.iter().map(|group| {
         let at = group.first();
         let mark = marks(at, &asked[at]);
-        single(names, &asked[at], wearers[at].clone(), mark, ladder, theme)
+        single(names, &asked[at], askers, mark, ladder, theme)
     });
     let alike_ones = alike_ones
         .iter()
-        .map(|group| alike(names, asked, wearers, group, marks, ladder, theme));
+        .map(|group| alike(names, asked, askers, group, marks, ladder, theme));
     div()
         .flex()
         .flex_col()
@@ -249,7 +246,7 @@ fn written_out(
 fn single(
     names: &Names,
     asked: &Asked,
-    wearer: Wearer,
+    askers: Askers<'_>,
     mark: AnyElement,
     ladder: &Ladder,
     theme: &Theme,
@@ -270,9 +267,9 @@ fn single(
                 .flex()
                 .flex_col()
                 .gap(space::XS)
-                .child(div().child(asked.why.clone()))
+                .children(ui::each_line(&asked.why))
                 .children(whole(names, &asked.asks, ladder, theme))
-                .child(ui::by(wearer, "", ladder, theme)),
+                .child(askers(asked)),
         )
         .into_any_element()
 }
@@ -301,14 +298,13 @@ fn whole(names: &Names, asks: &Asks, ladder: &Ladder, theme: &Theme) -> Vec<AnyE
 fn alike(
     names: &Names,
     asked: &[Asked],
-    wearers: &[Wearer],
+    askers: Askers<'_>,
     group: &Group,
     marks: Marks<'_>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     let first = &asked[group.first()];
-    let wearer = wearers[group.first()].clone();
     let varies = group.varies.unwrap_or_default();
     let values = group.members.iter().map(|at| {
         let one = &asked[*at];
@@ -333,9 +329,9 @@ fn alike(
             ladder,
             theme,
         ))
-        .child(div().child(group.why.clone()))
+        .children(ui::each_line(&group.why))
         .children(act_of(names, &first.asks, group.varies, ladder, theme))
-        .child(ui::by(wearer, "", ladder, theme))
+        .child(askers(first))
         .child(ui::columns(values.collect(), ladder).pt(space::SM))
         .into_any_element()
 }
@@ -473,9 +469,10 @@ fn landed_one(
 ) -> AnyElement {
     let line = match &*each.asked.asks {
         Asks::One(Said::Described(told)) => words::line(names, told, None),
-        Asks::One(Said::Unread(_)) => each.asked.why.clone(),
+        Asks::One(Said::Unread(_)) => headline(&each.asked.why).to_owned(),
         Asks::Several { ops, .. } => {
-            format!("{} · {}", words::operations(ops.len()), each.asked.why)
+            let why = headline(&each.asked.why);
+            format!("{} · {why}", words::operations(ops.len()))
         }
     };
     div()
@@ -587,7 +584,7 @@ fn stopped_one(
                 .flex()
                 .flex_col()
                 .gap(space::XS)
-                .child(div().child(asked.why.clone()))
+                .children(ui::each_line(&asked.why))
                 .children(whole(names, &asked.asks, ladder, theme))
                 .children(why)
                 .child(div().flex().gap(space::SM).pt(space::XS).children(verbs)),

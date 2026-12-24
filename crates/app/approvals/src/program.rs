@@ -4,10 +4,11 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::rules::{
-    actions, approval, approve, ask, asked, decided, decline, history, index_history, label,
-    preview, ran, settle, stands, status, waiting, waiting_for, withdraw, withdraw_choice, words,
+    actions, approval, approve, ask, ask_from, asked, came_from, decided, decline, history,
+    index_history, label, preview, ran, settle, stands, status, waiting, waiting_for, withdraw,
+    withdraw_choice, words,
 };
-use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, MOVED, NAMES, NEXT, VOTES, WAITING};
+use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, FROM, MOVED, NAMES, NEXT, VOTES, WAITING};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Approvals;
@@ -37,6 +38,7 @@ impl Program for Approvals {
         NAMES.table(),
         MOVED.table(),
         VOTES.table(),
+        FROM.table(),
     ];
 
     fn calls() -> Option<::program::schema::Calls> {
@@ -63,6 +65,12 @@ impl Program for Approvals {
                 why,
                 signers,
             } => ask(ctx, target, why, signers),
+            Op::AskFrom {
+                target,
+                why,
+                signers,
+                from,
+            } => ask_from(ctx, target, why, signers, from),
             Op::Approve { n } => approve(n),
             Op::Decline { n } => decline(ctx, n),
             Op::Withdraw { n } => withdraw(ctx, n),
@@ -92,6 +100,11 @@ impl Program for Approvals {
                 ctx,
                 ask,
                 |path| label(ctx, path),
+            )?)),
+            Query::LinkOrigins(ask) => Ok(Reply::LinkOrigins(::store::labels::answer(
+                ctx,
+                ask,
+                |path| came_from(ctx, path),
             )?)),
             Query::LinkPreview { path, .. } => Ok(Reply::LinkPreview(preview(ctx, &path)?)),
             Query::LinkActions { path, reader } => {

@@ -1,6 +1,7 @@
 //! Everything approvals keeps: requests by number, the next number, each signer's open requests,
 //! each asker's requests, each program's open choice by key under the first id that program had, each open vote request under its
-//! target's sha256, when (ms) each request was asked or last answered since that is kept (MOVED), and each account's answers newest first, keyed (account, u64::MAX - height, u64::MAX - n).
+//! target's sha256, when (ms) each request was asked or last answered since that is kept (MOVED), the link each request came from (FROM),
+//! and each account's answers newest first, keyed (account, u64::MAX - height, u64::MAX - n).
 use store::{Item, Map, Renamed, Set};
 
 use crate::{AccountNumber, Approval, ProgramId};
@@ -11,6 +12,7 @@ pub const WAITING: Set<(AccountNumber, u64)> = Set::new("waiting/");
 pub const ASKED: Set<(AccountNumber, u64)> = Set::new("asked/");
 pub const ANSWERED: Set<(AccountNumber, u64, u64)> = Set::new("answered/");
 pub const MOVED: Map<u64, u64> = Map::new("moved/");
+pub const FROM: Map<u64, String> = Map::new("from/");
 pub const CHOICES: Map<(ProgramId, String), u64> = Map::new("choice/");
 pub const VOTES: Set<(Vec<u8>, u64)> = Set::new("vote/");
 pub const NAMES: Renamed = Renamed::new("program-name/");

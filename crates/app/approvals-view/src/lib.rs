@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use view::Given;
 use view::accounts::{Accounts, Names};
 use view::design::wanted::Wanted;
+use view::labels::Labels;
 use view::methods::{AnswerItem, Framing, HostRoute, ItemIs, WatchItemAsks, refusal};
 use view::prelude::*;
 
@@ -128,6 +129,8 @@ pub struct Requests {
     #[serde(skip)]
     held: Rc<RefCell<Held>>,
     #[serde(skip)]
+    origins: Labels,
+    #[serde(skip)]
     card: Option<Entity<Card>>,
     #[serde(skip)]
     hearing_card: Option<Subscription>,
@@ -213,6 +216,7 @@ impl View for Requests {
                 if view.reader != session.account {
                     view.read_as(session.account, cx);
                 }
+                view.name_origins(cx);
                 cx.notify();
             }
             Err(refused) => cx.log_refused("the session", &refused),
@@ -249,7 +253,37 @@ impl Requests {
     }
 
     fn card_was_read(&mut self, _: Entity<Card>, _: &CardRead, cx: &mut Context<Self>) {
+        self.name_origins(cx);
         self.arrive_in_its_tab(cx);
+    }
+
+    pub(crate) fn name_origins(&mut self, cx: &mut Context<Self>) {
+        let Some(chain) = self.chain.clone() else {
+            return;
+        };
+        let links = self.origins_to_name();
+        self.origins
+            .show(&chain, links, store::LISTED, cx, |view: &mut Requests| {
+                &mut view.origins
+            });
+    }
+
+    fn origins_to_name(&self) -> Vec<String> {
+        let card = self.card.as_ref().map(Entity::get);
+        let shown = card.as_deref().and_then(Card::shown);
+        let lists = self.lists.as_ref().map(Entity::get);
+        let waiting = lists.as_deref().and_then(Lists::waits);
+        let batch = self.answering.batch();
+        let asked = (shown.into_iter().map(|shown| &shown.asked))
+            .chain(waiting.into_iter().flat_map(|waiting| &waiting.asked))
+            .chain((batch.into_iter()).flat_map(|batch| batch.each.iter().map(|each| &each.asked)));
+        asked.filter_map(|asked| asked.from.clone()).collect()
+    }
+
+    pub(crate) fn toggle_origin(&mut self, cx: &mut Context<Self>) {
+        if let Some(card) = &self.card {
+            card.update(cx, Card::toggle_origin);
+        }
     }
 
     fn tab_it_is_in(&self) -> Option<Tab> {

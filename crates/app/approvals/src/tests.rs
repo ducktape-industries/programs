@@ -10,6 +10,7 @@ use crate::{
 };
 
 mod history;
+mod origins;
 mod several;
 mod standings;
 mod votes;
@@ -19,6 +20,7 @@ const ORTHORY: AccountNumber = 15;
 const EDDY: AccountNumber = 18;
 const STRANGER: AccountNumber = 99;
 const PROBE: AccountNumber = 903;
+const TASK: &str = "duck://example-0a1b2c3d/@ducktape-industries/task/7";
 
 fn key(account: AccountNumber) -> Vec<u8> {
     vec![account as u8; 32]
@@ -85,10 +87,11 @@ fn settled(by: AccountNumber) -> Op {
 }
 
 fn ask(chain: &MockChain, target: Target, signers: Vec<AccountNumber>) -> u64 {
-    let asked = Op::Ask {
+    let asked = Op::AskFrom {
         target,
         why: "let tech write a file".into(),
         signers,
+        from: TASK.into(),
     };
     abi::decode(&chain.submit(signed(ASKER), PROGRAM, &asked).unwrap()).unwrap()
 }
@@ -405,10 +408,11 @@ fn a_link_offers_each_reader_what_they_may_do_now() {
 fn a_request_names_signers_and_an_op_of_another_program() {
     let chain = chain();
     let ask_for = |target, signers| {
-        let asked = Op::Ask {
+        let asked = Op::AskFrom {
             target,
             why: String::new(),
             signers,
+            from: TASK.into(),
         };
         chain
             .submit(signed(ASKER), PROGRAM, &asked)
@@ -480,6 +484,7 @@ fn op_variants_only_append() {
             "WithdrawChoice",
             "Decided",
             "CarryOn",
+            "AskFrom",
         ]
     );
 }

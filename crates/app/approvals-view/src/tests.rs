@@ -25,6 +25,7 @@ use super::*;
 mod linked;
 mod lists;
 mod many;
+mod origin;
 mod reader;
 mod signed;
 mod titled;
@@ -44,6 +45,7 @@ type Refusals = Rc<RefCell<BTreeMap<u64, (u32, Error)>>>;
 #[derive(Clone, Default)]
 struct Book {
     requests: Rc<RefCell<Vec<Approval>>>,
+    origins: Rc<RefCell<BTreeMap<u64, String>>>,
     refuses: Refusals,
 }
 
@@ -175,6 +177,11 @@ impl Book {
         self.requests.borrow_mut().push(request);
     }
 
+    fn came_from(self, n: u64, link: &str) -> Book {
+        self.origins.borrow_mut().insert(n, link.to_owned());
+        self
+    }
+
     fn refuse(&self, n: u64, step: u32, code: &str, message: &str) {
         let refusal = Error::new(code, message);
         self.refuses.borrow_mut().insert(n, (step, refusal));
@@ -237,6 +244,11 @@ impl Book {
                     height: it.height,
                 });
                 Reply::Requests(page(rows.collect()).into())
+            }
+            Query::LinkOrigins(asked) => {
+                let origins = self.origins.borrow();
+                let of = |path: Vec<String>| (path.clone(), origins.get(&numbered(&path)).cloned());
+                Reply::LinkOrigins(page(asked.paths.into_iter().map(of).collect()))
             }
             Query::History { signer, .. } => {
                 let mut rows: Vec<AnsweredRequest> = Vec::new();
@@ -363,6 +375,14 @@ fn hosting(book: &Book) -> TestAppContext {
             )),
             other => panic!("unexpected identity query: {other:?}"),
         });
+    cx.host().handle::<Asks<::chat::Chat>>(|query| match query {
+        ::chat::Query::LinkPreviews(asked) => {
+            let named = |path: Vec<String>| (path.clone(), Some(format!("#{}", path.join(" "))));
+            let labels = asked.paths.into_iter().map(named).collect();
+            Ok(::chat::Reply::LinkPreviews(page(labels)))
+        }
+        other => panic!("unexpected chat query: {other:?}"),
+    });
     cx.host()
         .handle::<Asks<programs::Programs>>(|query| match query {
             programs::Query::Program(name) => Ok(programs::Reply::Program {

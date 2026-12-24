@@ -105,8 +105,8 @@ fn with(group: &Group, at: usize) -> Vec<usize> {
 }
 
 fn joined(names: &Names, asked: &[Asked], group: &Group, at: usize) -> Option<Group> {
-    let first = &asked[group.first()];
-    if first.asker != asked[at].asker {
+    let origin = |at: usize| (asked[at].asker, &asked[at].from);
+    if origin(group.first()) != origin(at) {
         return None;
     }
     let members = with(group, at);
@@ -130,7 +130,7 @@ fn joined(names: &Names, asked: &[Asked], group: &Group, at: usize) -> Option<Gr
         .map(|(why, value)| (*why, value.as_str()))
         .collect();
     Some(Group {
-        why: one_sentence(&whys)?,
+        why: one_why(&whys)?,
         members,
         varies: Some(varies),
     })
@@ -192,6 +192,24 @@ fn leaves_apart(one: &Json, other: &Json) -> usize {
         }
         (one, other) => usize::from(one != other),
     }
+}
+
+fn one_why(whys: &[(&str, &str)]) -> Option<String> {
+    let lines = |why| approvals_contract::lines(why).collect::<Vec<&str>>();
+    let whys: Vec<(Vec<&str>, &str)> = whys
+        .iter()
+        .map(|(why, value)| (lines(why), *value))
+        .collect();
+    let count = whys.first()?.0.len();
+    if whys.iter().any(|(lines, _)| lines.len() != count) {
+        return None;
+    }
+    let each = (0..count).map(|at| {
+        let line = whys.iter().map(|(lines, value)| (lines[at], *value));
+        one_sentence(&line.collect::<Vec<_>>())
+    });
+    let each: Option<Vec<String>> = each.collect();
+    Some(each?.join("\n"))
 }
 
 fn one_sentence(whys: &[(&str, &str)]) -> Option<String> {
@@ -261,6 +279,22 @@ mod tests {
         assert_eq!(same.as_deref(), Some("Move it"));
         let more = ("ccs 저장소를 옮기고 지웁니다", "k/ccs");
         assert_eq!(one_sentence(&[auth, more]), None);
+    }
+
+    #[test]
+    fn whys_of_several_lines_are_one_only_line_by_line() {
+        let auth = (
+            "auth 저장소를 옮깁니다\nauth는 되돌릴 수 있습니다",
+            "k/auth",
+        );
+        let ccs = ("ccs 저장소를 옮깁니다\nccs는 되돌릴 수 있습니다", "k/ccs");
+        let said = one_why(&[auth, ccs]);
+        let told = "… 저장소를 옮깁니다\n…는 되돌릴 수 있습니다";
+        assert_eq!(said.as_deref(), Some(told));
+        let warns = ("ccs 저장소를 옮깁니다\nccs는 되돌릴 수 없습니다", "k/ccs");
+        assert_eq!(one_why(&[auth, warns]), None);
+        let more = ("ccs 저장소를 옮깁니다", "k/ccs");
+        assert_eq!(one_why(&[auth, more]), None);
     }
 
     #[test]

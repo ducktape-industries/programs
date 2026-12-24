@@ -28,9 +28,10 @@ compute: a computer is attached when someone asks for it, as below.
 Attaching takes a computer that confines runs, a halo on it, an account for the halo's key,
 compute placed on it and its owner's offer, in that order, then one run to try it. An agent does them with
 the node's owner. What only the owner or the validators' vote may send, the agent asks as an
-approvals request (`ducktape-industries/approvals` `ask`, a role's op as `target: {vote: {role,
-op}}`), one at a time, and goes on once its frame applied. Below, `<compute>` is this program's
-id as the programs roster names it, the one this guide was read under.
+approvals request (`ducktape-industries/approvals` `ask_from`, a role's op as `target: {vote: {role,
+op}}`, `from` the message that asked for the computer), one at a time, and goes on once its frame
+applied. Below, `<compute>` is this program's id as the programs roster names it, the one this guide
+was read under.
 
 1. **A computer that confines runs.** Linux with systemd, where the halo's cgroup v2 is delegated
    to it (by the service step 2 installs, or, for a node or halo started from the app, a shell or

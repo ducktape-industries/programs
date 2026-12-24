@@ -9,7 +9,7 @@ may take.
 
 ## Requests
 
-`Op::Ask { target, why, signers }` keeps a request and returns its number. `target` is
+`Op::AskFrom { target, why, signers, from }` keeps a request and returns its number. `target` is
 `Target::Op { program, payload }`, one op of a program, `Target::Ops([{ program, payload }, ..])`,
 several ops of any programs that a signer approves once, or `Target::Vote { role, op }`, an op of
 the program bound to `role` through the validators' vote (valset `Vote(Motion::Role)`). The ops'
@@ -17,13 +17,30 @@ bytes are kept as asked and never change: a different op is a new request. A req
 of `approvals` itself, one of several ops that names none, or one naming no signer, is refused.
 `Target::sent` is the one place that says which program a signer sends to and the op's bytes.
 
+A signer decides on what the request says, having seen none of the work behind it, so a request says
+two things beside its op:
+
+- `why`, in lines. The first is its headline (`approvals_contract::headline`), what changes once they
+  approve, and it names the request wherever one line of it is shown: a link's label and preview, a
+  list's row. The lines under it say why it is needed, what happens if they don't approve and how it
+  can be undone. A why of one line is all headline.
+- `from`, the `duck://` link of the message, task or page the request came from, on any network. The
+  request's view shows what it names and opens it, and `LinkOrigins` reads it. A `from` that is no
+  such link, or that names a program and nothing in it, is refused. approvals does not look whether
+  the thing is there.
+
+`from` is kept beside the request (`from/`), since a request's own row never changes shape. `Ask`
+takes no `from`, so it takes a program's own choice alone, worded by the program and answered to it,
+and refuses every other target: no other request reaches a signer without saying where it came
+from. Requests kept from before have none.
+
 The ops of `Target::Ops` run in order as one op of the kernel's `$bulk`: the first one refused
 undoes the ones before it, so the request is approved whole or not at all, and no part of it can
 be approved alone. The kernel refuses a `$bulk` step that waits on another program's answer (an
 egress request, a compute run). approvals cannot tell such an op from its bytes, so it keeps the
 request and the signer's Approve is refused: ask such an op alone.
 
-A program that needs a person's yes or no on something of its own asks
+A program that needs a person's yes or no on something of its own sends `Ask` with
 `Target::Choice { program, key, approve, decline }` itself, as a message it emits: `key` is its
 own name for the thing (secrets uses an ask's number), and `approve` and `decline` are two of its
 own ops. One choice per program and key is open at a time. A signer answers by sending one of the
@@ -65,9 +82,11 @@ land: the request then stays open though the op ran.
 
 ## Who may call each op
 
-- `Ask`: any account; the asker is the sender.
-- `Ask` with `Target::Choice`: only `program` itself, as a message it emits; refused
-  `unauthorized` from anyone else, and `wrong_state` while that program's choice `key` is open.
+- `AskFrom`: any account; the asker is the sender. Refused `invalid_input` for a `from` that links
+  nothing in a program.
+- `Ask`: a choice alone, any other target refused `invalid_input` with the op that takes it. A
+  `Target::Choice` comes only from `program` itself, as a message it emits; refused `unauthorized`
+  from anyone else, and `wrong_state` while that program's choice `key` is open.
 - `Ran { n }`: a signer of `n` who has not answered, while `n` is open or decided; refused on a
   choice.
 - `Decline { n }`: a signer of `n` who has not answered, while `n` is open; refused on a choice
@@ -97,9 +116,10 @@ its answers, the asker with a `Result` whose detail names every answer in order,
 word and its signer (`ran by 15`; for a vote, `ran by 15, declined by 18`), and once a vote passed
 says so and whether its op applied or why it was refused. An outcome told before another one, a
 vote's signers all answered and then its op refused, is withdrawn as the later one is told, because
-a relation that stands is told once. Each change names as its actor the account whose op made it (the asker for `Ask`
-and `Withdraw`, the signer for `Ran` and `Decline`, the `by` a `Settle` names), so the signers hear an ask and the asker
-hears the outcome from the account that gave it; an agent harness runs is woken by both.
+a relation that stands is told once. Each change names as its actor the account whose op made it (the
+asker for `Ask`, `AskFrom` and `Withdraw`, the signer for `Ran` and `Decline`, the `by` a `Settle`
+names), so the signers hear an ask and the asker hears the outcome from the account that gave it; an
+agent harness runs is woken by both.
 `Words { change }` words each notice for the role: `<asker> asks you to approve` to a signer,
 `<signer> <answer> what you asked` to the asker, with the request's why, opening the request. Once
 the validators' vote is `Decided` the asker's says that the vote passed, or that it passed and its op
@@ -136,10 +156,12 @@ that:
   its state or other answers, which `Approval { n }` reads. A request another signer closed, or
   its asker withdrew, before the account answered is not in it.
 - `LinkPreviews` and `LinkPreview { path, lines }`: the link contract every program shares
-  (`store::labels`, `program::preview`). A request's preview has its why as title, who asked
-  it and how it stands as caption, and its op as `PreviewBody::Op { program, payload }`,
-  which a reader describes by that program's schema; several ops as `PreviewBody::Words` saying
-  how many and of which programs.
+  (`store::labels`, `program::preview`). A request's preview has its why's first line as title, who
+  asked it and how it stands as caption, and its op as `PreviewBody::Op { program, payload }`, which a
+  reader describes by that program's schema; several ops as `PreviewBody::Words` saying how many and
+  of which programs.
+- `LinkOrigins`: the link each of a page of requests came from, asked by their paths as
+  `LinkPreviews` is; null for one asked with no `from`.
 - `LinkStatus { path }`: how the request stands once answered, as
   `program::preview::LinkStatus { word, tone }`: `Approved` (good) or `Declined`
   (danger) for a request for ops or a choice, `Passed` (good) or `Refused` (danger, its op refused)
@@ -169,6 +191,6 @@ that:
 declines several at once. It draws a request wherever its link opens: in a pane beside those lists,
 or, where a narrow pane or a phone has no room for both, under a title row with Back and the way to
 the lists; unfolded in a page's embed, or embedded in a chat message and chat's link preview, it is
-the card alone. It reads `Approval`, `LinkPreview`, `LinkStatus` and
+the card alone. It reads `Approval`, `LinkOrigins`, `LinkStatus` and
 `LinkActions` with the reader's own account, and sends each verb's ops through the host, so the
 reader's own app signs them.

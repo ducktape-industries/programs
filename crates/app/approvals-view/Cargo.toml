@@ -18,6 +18,8 @@ approvals-contract = { path = "../approvals/contract" }
 error = { path = "../../sdk/error" }
 identity-contract = { path = "../../system/identity/contract" }
 programs-contract = { path = "../../system/programs/contract" }
+# the paths `LinkOrigins` is asked by, a page at a time
+store = { path = "../../sdk/store" }
 abi.workspace = true
 ducklink.workspace = true
 futures.workspace = true
