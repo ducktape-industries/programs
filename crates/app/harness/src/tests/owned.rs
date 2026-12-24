@@ -54,6 +54,48 @@ fn retire_routes_lets_a_bounded_page_of_the_kept_rows_go_a_call_until_none_is_le
 }
 
 #[test]
+fn an_upgrade_leaves_the_routes_to_their_owner_and_lets_the_rest_go() {
+    let mut world = world();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let route = |provider: &str| PROVIDER_ROUTES.key(&provider.to_owned());
+    kept_routes(&world);
+    let owned = |provider| ownership::Adopted {
+        key: route(provider),
+        owner: ownership::Party::Account(world.ada),
+        kind: Some("harness.route".into()),
+        rule: ownership::Rule::OwnerOnly,
+    };
+    let adopt = ownership::Op::Adopt {
+        items: ["anthropic", "openai"].map(owned).into(),
+    };
+    chain
+        .submit(Origin::Program(harness()), ownership::PROGRAM, &adopt)
+        .unwrap();
+    let walk = b"routes retired";
+    let unwalked = |key: &[u8]| key.windows(walk.len()).any(|at| at == walk);
+    chain
+        .host(&harness())
+        .borrow_mut()
+        .state
+        .retain(|key, _| !unwalked(key));
+    chain.submit(signed(BO), PROGRAM, &Op::CarryOn).unwrap();
+    assert_eq!(left(&world), 2, "the two routes");
+    let walked = chain
+        .host(&harness())
+        .borrow()
+        .state
+        .keys()
+        .any(|key| unwalked(key));
+    assert!(walked, "the walk is marked at its end");
+    let retire = Op::RetireRoutes { limit: 64 };
+    let refused = chain.submit(signed(BO), PROGRAM, &retire).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    chain.submit(signed(ADA), PROGRAM, &retire).unwrap();
+    assert_eq!(left(&world), 0);
+}
+
+#[test]
 fn an_agents_manager_claims_who_starts_its_conversations_and_its_policy_decides() {
     let mut world = world();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);

@@ -1,6 +1,6 @@
-//! Rows kept only until they go: RetireRoutes lets the routes, pool switches, preferred and
-//! passed-over services and the budget's paces and login facts go, RetireUnanswered the old notice
-//! queue, a bounded page a call; a watch its opening code kept a body for sends it, once.
+//! Rows kept only until they go, a bounded page a call: an upgrade lets go of all but the routes,
+//! which are their owners', and RetireRoutes, sent by the owner, of those too. RetireUnanswered lets
+//! the old notice queue go; a watch its opening code kept a body for sends it, once.
 use ::program::{Error, ExecCtx, HashKind, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use egress_contract as egress;
@@ -102,7 +102,16 @@ fn first(left: u64) -> PageRequest {
 }
 
 pub(crate) fn retire(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    match retire_page(ctx, limit)? {
+    let limit = limit.max(1);
+    let mut gone = 0;
+    for (key, _) in PROVIDER_ROUTES.range(ctx, &first(limit))?.items {
+        PROVIDER_ROUTES.remove(ctx, &key);
+        gone += 1;
+    }
+    if gone < limit {
+        gone += retire_page(ctx, limit - gone)?;
+    }
+    match gone {
         0 => Err(not_found(
             "no provider route, pool switch, preferred or passed service, budget fact or pace \
              is left",
@@ -112,20 +121,12 @@ pub(crate) fn retire(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
 }
 
 pub(crate) fn retire_page(ctx: &ExecCtx, limit: u64) -> Result<u64, Error> {
-    let mut left = limit.max(1);
     let mut gone = 0;
-    for (key, _) in PROVIDER_ROUTES.range(ctx, &first(left))?.items {
-        PROVIDER_ROUTES.remove(ctx, &key);
+    for (key, _) in PREFERRED_SERVICES.range(ctx, &first(limit))?.items {
+        PREFERRED_SERVICES.remove(ctx, &key);
         gone += 1;
     }
-    left = left.saturating_sub(gone);
-    if left > 0 {
-        for (key, _) in PREFERRED_SERVICES.range(ctx, &first(left))?.items {
-            PREFERRED_SERVICES.remove(ctx, &key);
-            gone += 1;
-        }
-    }
-    left = limit.max(1).saturating_sub(gone);
+    let mut left = limit.max(1).saturating_sub(gone);
     if left > 0 {
         for (key, _) in PASSED.range(ctx, &first(left))?.items {
             PASSED.remove(ctx, &key);

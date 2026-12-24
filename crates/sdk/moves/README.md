@@ -73,6 +73,12 @@ Adding a walk:
    words took 200 blocks a page, however many words they held, and kept duckpond at 0.4 blocks a
    second for minutes; a page of it now ends with the block that brings it to 500 word rows. A blob the
    program holds goes on another line with `blob_hold_on`, which reads none of its bytes.
+6. Leave the rows someone owns (a `Map<_, Owned<_>>`, or any key an earlier build claimed) to their
+   owner. A page after the first runs as the program's own account, and ownership refuses it there as
+   it would anyone else, so the walk stops at that row on every network that still has one. An op the
+   owner sends removes such rows. To another program they go by ownership's `Offer` and `Take`, the
+   way chat's history went to conversations.
 
 A program tests its walks with `walked`, which runs every page over the rows a test keeps as an
-earlier build left them and fails on a refusal.
+earlier build left them. It fails on a refusal, and on a page that makes, changes or removes a row
+someone owns.

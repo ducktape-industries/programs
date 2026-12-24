@@ -1,11 +1,14 @@
 //! A program's moves over the mock host: one page a run, in order, each booked once, and work that
 //! asks a role kept unstarted while a program that brings the role waits to land.
-use borsh::BorshSerialize;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Env, Error, ExecCtx, MockHost};
 use programs_contract::{Change, Entry, Pending, Query, Reply};
-use store::{Map, PageResponse};
+use store::{Kind, Map, Owned, PageResponse};
 
-use super::{Move, MoveReached, after_landing, carry_on, clear, first_unfinished, founded, land};
+use super::{
+    Move, MoveReached, after_landing, carry_on, clear, first_unfinished, founded, land,
+    page_beside_owned_rows,
+};
 
 const PROGRAM: &str = "owner/ledger";
 const OLD: Map<u64, u64> = Map::new("old/");
@@ -278,4 +281,41 @@ fn work_begins_without_its_role_once_no_due_change_brings_it() {
         assert!(works_after_landing(&host, unfilled(8)));
     }
     assert!(booked(&host).is_empty());
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+struct Note(u64);
+
+impl Kind for Note {
+    const KIND: &'static str = "ledger.note";
+}
+
+const NOTES: Map<u64, Owned<Note>> = Map::new("note/");
+
+fn beside_a_note(page: super::Page) {
+    let host = with_rows(1);
+    let ctx = at(&host, 2);
+    NOTES.put(&ctx, &1, &Note(1));
+    let name = "notes";
+    page_beside_owned_rows(&ctx, &Move { name, page }, None).unwrap();
+}
+
+#[test]
+fn a_walk_over_the_programs_own_rows_passes_beside_a_row_someone_owns() {
+    beside_a_note(|ctx, after| copy(ctx, after, &NEW));
+}
+
+#[test]
+#[should_panic(expected = "notes writes or removes a row someone owns")]
+fn a_walk_that_removes_a_row_someone_owns_fails_its_test() {
+    beside_a_note(|ctx, _| Ok(clear(ctx, NOTES.prefix(), 10)));
+}
+
+#[test]
+#[should_panic(expected = "notes writes or removes a row someone owns")]
+fn a_walk_that_makes_a_row_its_programs_own_fails_its_test() {
+    beside_a_note(|ctx, _| {
+        NOTES.put(ctx, &2, &Note(2));
+        Ok(None)
+    });
 }

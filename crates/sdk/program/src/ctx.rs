@@ -128,6 +128,10 @@ impl ExecCtx {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl QueryCtx {
+    pub fn mock_host(&self) -> &crate::MockHost {
+        &self.frame.host
+    }
+
     pub(crate) fn over(host: crate::MockHost, env: Env) -> QueryCtx {
         QueryCtx::framed(host, env, false)
     }

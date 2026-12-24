@@ -286,7 +286,7 @@ pub mod op {
         CloseBound {
             resource: ::conversations_contract::Resource,
         },
-        #[tool_op(description = "Let go of the provider routes, pool switches, preferred services and passed-over services kept before the one network pool: removes at most limit of their rows. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::retire_routes)]
+        #[tool_op(description = "Let go of the provider routes, pool switches, preferred services and passed-over services kept before the one network pool: removes at most limit of their rows. A route goes only as an account its ownership policy admits sends this, and an upgrade leaves it; anyone may let the rest go. Run it again until it is refused as not_found, with none left.", example = examples::retire_routes)]
         RetireRoutes { limit: u64 },
         #[tool_op(description = "Move at most limit watches after a watch id, kept while a compute run's want also named owners, into the watches harness reads. Anyone may. Returns the last watch read, or null when none is left.", returns = Option<u64>, example = examples::recode_compute_watches)]
         RecodeComputeWatches { after: Option<u64>, limit: u64 },

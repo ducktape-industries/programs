@@ -127,9 +127,31 @@ pub fn walked(mut run: impl FnMut() -> ExecCtx, moves: &[Move]) {
         let Some((each, after)) = unfinished else {
             return;
         };
-        let refused = page(&ctx, each, after).err();
+        let refused = page_beside_owned_rows(&ctx, each, after).err();
         assert!(refused.is_none(), "{} refused: {refused:?}", each.name);
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn page_beside_owned_rows(ctx: &ExecCtx, each: &Move, after: Option<Vec<u8>>) -> Result<(), Error> {
+    let owned = owned_rows(ctx);
+    page(ctx, each, after)?;
+    assert!(
+        owned_rows(ctx) == owned,
+        "{} writes or removes a row someone owns: a page runs as the program's own account, \
+         which ownership refuses there",
+        each.name
+    );
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn owned_rows(ctx: &ExecCtx) -> std::collections::BTreeMap<Vec<u8>, Option<Vec<u8>>> {
+    let mock = ctx.mock_host().borrow();
+    let claimed = (mock.touched.iter()).filter(|(_, touch)| touch.claimed.is_some());
+    claimed
+        .map(|(key, _)| (key.clone(), mock.state.get(key).cloned()))
+        .collect()
 }
 
 fn page(ctx: &ExecCtx, each: &Move, after: Option<Vec<u8>>) -> Result<(), Error> {

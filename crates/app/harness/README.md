@@ -287,7 +287,8 @@ configuration may name any model its provider takes. A configuration that names 
 ready account serves asks no model. The routes, pool switches, preferred services and
 passed-over services harness kept before the one pool, and the retired budget's per-service paces
 and per-account login facts, are let go by `RetireRoutes { limit }`, at most limit rows a call,
-run again until it is refused as not_found.
+run again until it is refused as not_found. A route is its owner's in ownership, so the owner sends
+it; an upgrade's walk leaves the routes, which nothing reads, and lets the rest go by itself.
 A file's picture is read and scaled once, by a member off the block path (`$reads` asking `Look`).
 Where that read trapped, as past the fuel one read may burn, the picture reads as words saying so and
 no block does the work again. Any other refusal of the read is about the member, which failed itself,
