@@ -7,8 +7,8 @@ use identity_contract::AccountNumber;
 use scheduler_contract::Schedule as _;
 use store::Map;
 
+use crate::ThreadRow;
 use crate::state::OPEN_BY_AGENT;
-use crate::{Asking, ThreadRow};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Quieting {
@@ -115,7 +115,7 @@ async fn close_page(
 fn quiet(ctx: &QueryCtx, row: &ThreadRow, before: u64) -> bool {
     let opened_bound = crate::channels::opened_bound(row).is_some();
     let kept_by_harness = !crate::external::is_external(ctx, row.id);
-    let idle = row.asking == Asking::Idle && row.open_calls == 0 && !row.due();
+    let idle = row.rests();
     let unmoved_since_before = row.last_height.max(row.opened) < before;
     !row.closed && opened_bound && kept_by_harness && idle && unmoved_since_before
 }

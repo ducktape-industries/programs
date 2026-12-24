@@ -3,6 +3,7 @@ use harness::{Asking, BoundConversation, Place, WaitFor};
 use store::standings::{On, Stage, Standing};
 use view::faces::Wearer;
 
+mod at_work;
 mod waits;
 mod widths;
 
@@ -30,6 +31,7 @@ fn turn(tools: u64, latest: &str, kind: Option<ToolKind>) -> TurnNow {
         tools,
         latest: latest.into(),
         kind,
+        icon: None,
     }
 }
 
@@ -104,7 +106,8 @@ fn a_running_tool_reads_as_harness_says_it_with_how_many_tools_the_turn_called()
         Doing::Tool {
             words: "searching code".into(),
             nth: 9,
-            kind: Some(ToolKind::Looks)
+            kind: Some(ToolKind::Looks),
+            icon: None,
         }
     );
     assert_eq!(doing.words(), "searching code · tool 9");

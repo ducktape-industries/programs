@@ -4,23 +4,27 @@ What each account did last, in words: the one reading and wording of the subscri
 every view that shows it. The sidebar's Now shows three of them above Desk, and Now's own screen
 (`crates/app/subscriptions-view`) shows them all, so the same act never reads two ways.
 
-- `page`: one page of `Newest` after a cursor, as subscriptions keeps it, newest first.
-- `worded`: those activities as `Did`s, in their order, as many asked about at once as the view says. An
+- `page`: one page of `Newest` after a cursor, as subscriptions keeps it, newest first, each with its time. An
+  activity subscriptions kept before it recorded one is timed from its height by the chain's own pace
+  (`BlockClock::came`), so no line stands without its time.
+- `worded`: those activities as `Did`s, in their order, as many asked about at once as the view says, a message's
+  words from as many of its lines as the view says. An
   activity is no line where its account is a program's own (`Kind::System`: what a program did by itself),
   where its address is no link, or where the program whose thing it is does not name it to this reader. What a
   reader may not see therefore leaves no trace, and a view that counts lines counts only these.
 - `Did`: who, by account (the view that shows it draws the name and the face through `view::accounts`), the
-  words, where, the link a press opens, and `at`, the time of its block, which is none for an activity
-  subscriptions kept before it recorded one.
-- The words come from the thing's own program. A posted message is its first line that says anything, in its room's name
-  (`Place::Named`, from conversations). Anything else is what was done to it, where the announced word is a verb
+  words, where, the link a press opens, and `at`, the time of its block.
+- The words come from the thing's own program. A posted message is its lines that say anything, run on as one
+  (`view::preview::words`), in its room's name (`Place::Named`, from conversations). An account that answered under
+  its own post, where nobody else has, is told by that post, its words and its link: a "Deploy details" that hangs
+  under what was deployed says nothing alone. Anything else is what was done to it, where the announced word is a verb
   (`merged` reads "Merged programs #9 · A calmer sidebar"), or how it stands (`link_standings`: "Done: Ship the
   film"), and its place is that program (`Place::Program`), which each view names as it names programs.
 - `beat`: the dot beside Now, which swells once as a newer activity is heard.
 
 Whom to leave out is the view's to say: the sidebar leaves out the reader's own acts, the screen shows them.
 
-A view that links this declares `Program`, `Blob` and `Store`: the words are read by each program's own interface,
+A view that links this declares `Chain`, for the time of what was kept with none, and `Program`, `Blob` and `Store`: the words are read by each program's own interface,
 which the SDK keeps on the device (`labels` and `schema::read` in `crates/sdk/view/README.md`).
 
 Feature `testing` is a fake network whose accounts did things (`src/testing.rs`), which both views' tests run

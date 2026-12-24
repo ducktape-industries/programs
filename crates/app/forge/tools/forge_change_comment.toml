@@ -2,6 +2,7 @@ answer = "nil"
 description = "Comment on a change of a forge repository, as your account: a review with the verdict Comment, pinned to the change's current head. A closed or merged change still takes one."
 name = "forge_change_comment"
 doing = "commenting on a change"
+icon = "message-square-text"
 
 [input.body]
 description = "the comment, in Markdown"

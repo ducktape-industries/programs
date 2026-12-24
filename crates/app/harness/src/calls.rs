@@ -9,13 +9,14 @@ use serde_json::Value;
 
 use crate::agents::{running, thread};
 use crate::let_go::{self, Holder, OWN, Waiter};
+use crate::public_activity::Does;
 use crate::state::{
     AWAITED, CALL_POSITIONS, CALLS, LIVE, Live, RELAYING, SHOWN, THREADS, WITH_OPEN_CALLS,
 };
 use crate::tools::{self, Resolved, Run, Seat, Show, Undo, Write};
 use crate::turns::{append, converse, say_with};
 use crate::watches;
-use crate::{Asking, Body, CallRow, CallState, OwnRun, Said, ThreadRow, ToolKind};
+use crate::{Asking, Body, CallRow, CallState, OwnRun, Said, ThreadRow};
 
 pub(crate) fn refusal(error: &Error) -> String {
     format!("{}: {}", error.code, error.message)
@@ -51,16 +52,15 @@ fn planned(
     call: &str,
     tool: &str,
     input: &str,
-) -> (String, Option<ToolKind>, Result<(), String>) {
+) -> (Does, Result<(), String>) {
     let resolved = tools::resolve(ctx, thread.agent, tool)
         .and_then(|found| found.ok_or_else(|| format!("there is no tool named {tool}")));
     let read = serde_json::from_str(input).unwrap_or_default();
-    let doing = match &resolved {
-        Ok(tool) => tool.doing(&read),
-        Err(_) => tools::spelled(tool),
+    let does = match &resolved {
+        Ok(tool) => tool.does(&read),
+        Err(_) => tools::unresolved(tool),
     };
-    let kind = resolved.as_ref().ok().and_then(Resolved::kind);
-    (doing, kind, fits(ctx, thread, call, input, resolved))
+    (does, fits(ctx, thread, call, input, resolved))
 }
 
 fn fits(
@@ -113,8 +113,8 @@ pub(crate) fn place(
         CALL_POSITIONS.put(ctx, &key, &position);
     }
     let showing = existing.filter(|row| row.state == CallState::Showing);
-    let (doing, kind, fits) = planned(ctx, thread, call, tool, input);
-    crate::public_activity::called(ctx, thread.id, call, &doing, kind)?;
+    let (does, fits) = planned(ctx, thread, call, tool, input);
+    crate::public_activity::called(ctx, thread.id, call, does)?;
     if let Err(problem) = fits {
         let refused = Body::Refused {
             call: call.to_owned(),
@@ -612,7 +612,7 @@ fn opened_showing(
     };
     keep(ctx, &(id, call.to_owned()), &row)?;
     CALL_POSITIONS.put(ctx, &(id, call.to_owned()), &(owner.frames + 1, index));
-    crate::public_activity::called(ctx, id, call, tool.doing, tool.kind)?;
+    crate::public_activity::called(ctx, id, call, tool.does())?;
     let live = Live {
         call: call.to_owned(),
         outcome: None,
@@ -1120,6 +1120,7 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         call,
         shown: before.as_ref(),
     };
+    let does = tool.does(&input);
     let render: fn(&[u8]) -> Result<Value, Error> = match &tool {
         Resolved::Native(entry) => entry.render,
         Resolved::File(_) => tools::acknowledged,
@@ -1157,7 +1158,8 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
             }
             Ok(Run::Done(value)) => return Ok(Performed::Result((value.to_string(), false))),
             Ok(Run::Streamed { request, about }) => {
-                let opened = watches::open(ctx, &owner, call, &row.tool, request, about).await;
+                let opened =
+                    watches::open(ctx, &owner, call, &row.tool, request, about, &does).await;
                 return Ok(match opened {
                     Ok(value) => Performed::Started(value.to_string()),
                     Err(error) => Performed::Result((refusal(&error), true)),

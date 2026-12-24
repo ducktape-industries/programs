@@ -807,6 +807,33 @@
       }
     ],
     [
+      "AskedIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "Principal"
+              ],
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Asking",
       {
         "enum": {
@@ -2841,6 +2868,29 @@
               [
                 "last_time",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Does",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "words",
+                "String"
+              ],
+              [
+                "kind",
+                "Option<ToolKind>"
+              ],
+              [
+                "icon",
+                "Option<String>"
               ]
             ]
           }
@@ -7280,6 +7330,19 @@
       }
     ],
     [
+      "Open<WorkNow>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<(BlobId, u64)>",
       {
         "enum": {
@@ -7374,6 +7437,26 @@
               1,
               "Some",
               "AgentSetup"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<AskedIn>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "AskedIn"
             ]
           ]
         }
@@ -9874,6 +9957,25 @@
       }
     ],
     [
+      "PageRows<Open<WorkNow>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<WorkNow>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Wake>",
       {
         "struct": {
@@ -11283,6 +11385,11 @@
               113,
               "GistsBetween",
               "Query__GistsBetween"
+            ],
+            [
+              114,
+              "AtWork",
+              "Query__AtWork"
             ]
           ]
         }
@@ -11453,6 +11560,21 @@
                 "account",
                 "u64"
               ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AtWork",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "page",
                 "PageRequest"
@@ -13818,6 +13940,11 @@
               96,
               "GistsBetween",
               "Reply__GistsBetween"
+            ],
+            [
+              97,
+              "AtWork",
+              "Reply__AtWork"
             ]
           ]
         }
@@ -13914,6 +14041,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<AskableAgent>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__AtWork",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<WorkNow>>"
             ]
           }
         }
@@ -16578,6 +16717,14 @@
                 "ToolKind"
               ],
               [
+                "activity-icon/",
+                "String"
+              ],
+              [
+                "activity-stream/",
+                "Does"
+              ],
+              [
                 "conversations/",
                 "Conversations"
               ],
@@ -16836,6 +16983,10 @@
               [
                 "topic/",
                 "String"
+              ],
+              [
+                "asked-in/",
+                "AskedIn"
               ],
               [
                 "last-turn/",
@@ -18593,6 +18744,10 @@
               [
                 "kind",
                 "Option<ToolKind>"
+              ],
+              [
+                "icon",
+                "Option<String>"
               ]
             ]
           }
@@ -20148,6 +20303,19 @@
       }
     ],
     [
+      "Vec<Open<WorkNow>>",
+      {
+        "sequence": {
+          "elements": "Open<WorkNow>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Owed>",
       {
         "sequence": {
@@ -21502,6 +21670,37 @@
               [
                 "size",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WorkNow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "place",
+                "Option<Place>"
+              ],
+              [
+                "topic",
+                "Option<String>"
+              ],
+              [
+                "asked",
+                "Option<AskedIn>"
               ]
             ]
           }

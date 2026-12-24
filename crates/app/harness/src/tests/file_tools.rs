@@ -530,7 +530,7 @@ fn control_checks_scope_and_nonterminal_streams_before_offering_the_tool() {
     }
 }
 
-fn latest_while_calling(tool: &str, file: &str) -> String {
+fn turn_while_calling(tool: &str, file: &str) -> crate::TurnNow {
     let world = tooled();
     let chain = &world.chain;
     commit(chain, ADA, &format!("/shared/tools/{tool}.toml"), file);
@@ -538,22 +538,24 @@ fn latest_while_calling(tool: &str, file: &str) -> String {
     chain.at(3, 0);
     let input = json!({ "repo": "notes", "number": 1, "expected_from": "a", "expected_into": "b" });
     model_says(chain, json!([tool_use("f1", tool, input)]), "tool_use");
-    let asked = Query::WorkingTurns {
+    let asked = Query::TurnsNow {
         conversations: vec![thread],
     };
-    let Reply::WorkingTurns(turns) = chain.query(PROGRAM, &asked).unwrap() else {
-        panic!("WorkingTurns answers WorkingTurns")
+    let Reply::TurnsNow(turns) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("TurnsNow answers TurnsNow")
     };
-    turns[0].latest.clone()
+    turns[0].read().unwrap()
 }
 
 #[test]
-fn a_tool_file_says_what_an_agent_does_while_it_runs_and_reads_as_its_name_without() {
+fn a_tool_file_says_what_an_agent_does_and_its_picture_and_reads_as_its_name_without() {
     let named = "name = \"forge_merge\"\n";
-    let worded = MERGE.replace(named, &format!("{named}doing = \"merging a change\"\n"));
-    assert_eq!(
-        latest_while_calling("forge_merge", &worded),
-        "merging a change"
-    );
-    assert_eq!(latest_while_calling("forge_merge", MERGE), "forge merge");
+    let says = "doing = \"merging a change\"\nicon = \"git-merge\"\n";
+    let worded = MERGE.replace(named, &format!("{named}{says}"));
+    let said = turn_while_calling("forge_merge", &worded);
+    assert_eq!(said.latest, "merging a change");
+    assert_eq!(said.icon.as_deref(), Some("git-merge"));
+    let silent = turn_while_calling("forge_merge", MERGE);
+    assert_eq!(silent.latest, "forge merge");
+    assert_eq!(silent.icon, None);
 }

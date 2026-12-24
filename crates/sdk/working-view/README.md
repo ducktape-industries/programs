@@ -15,6 +15,21 @@ the work itself (harness-view, and conversations-view in a frame given `story`) 
   the view: a tool that began and ended inside one block moves the count of a
   mark that still says `thinking…`, which is kept for when it shows. A refused
   question leaves the words that stand.
+- `AtWork`, `SaysWork` and `follow_work` (`src/at_work.rs`): who works now and on what, network-wide, from
+  harness's `AtWork` as one question that stands. `busy` is each agent once with all it works on, none where
+  harness says nothing, as on a network that runs no harness. Agents and their works stand in the order they
+  began, by conversation where they were there from the first read, and one that joins stands last, so nothing
+  a reader looks at changes its place. What a `Work` is on (`On`) is the thing's own name where its conversation
+  is bound to a thing (`Thing`, conversations' `PlaceLabel`). A room says only where, so work bound to a room, to a
+  thread or to nothing is called by the words that gave it (`Words`): the post that opened its thread, else the
+  message that asked for it, else that post where the agent opened the thread itself, with who said them, unless
+  it was the agent, and in which room. Its topic is an agent's note to itself and stands only where no such words can be read, as
+  in a sealed room (`Topic`), and the room's name where there is none of these. Its link opens
+  what it is called by, else the agent's conversation. `doing` is what each is at, from `Turns`, with the icon its
+  tool says for itself (`Doing::icon`). A view keeps an
+  `AtWork`, says where it is (`SaysWork`) and calls `follow_work` with its chain: only work that begins, ends,
+  is asked for or is named anew, or a turn whose words move, draws it again; `work_moved` tells the view when what is
+  worked on was read again.
 - `Doing`: one word for each harness state: `thinking…` while the agent asks its model; the tool
   it called last in words with how many tools the turn has called (`searching code · tool 9`)
   while it runs tools, and that tool's kind, as harness's `TurnsNow` says them; `writing…`, `waiting…`, `retrying…`, `stopped`, and `received, waiting its turn` while a

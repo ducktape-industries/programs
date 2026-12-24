@@ -150,7 +150,8 @@ the newest line, and a chevron. A newer line rolls the one before it up and out 
 Now to its head and the three lines, and a press on the head folds it. The view keeps which it is and tells no
 one, so it starts folded, and does again for another account or network.
 
-Now's head says `See all`, and a press on it opens every account's line on a screen of its own, by its link
+Now's head says `See all`, and a press on it opens the screen of Now, who works at this moment and every
+account's last act, by its link
 (`@ducktape-industries/subscriptions/now`), as any line opens. The head offers it only while the subscriptions
 program stands on the rail, which is while its code carries that view, so a network without it is offered nothing
 that leads nowhere. On a phone the unfolded head then opens the screen, and its chevron alone folds Now.

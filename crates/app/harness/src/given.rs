@@ -8,7 +8,7 @@ use store::{Map, Set};
 use crate::agents::thread;
 use crate::state::THREADS;
 use crate::turns::say;
-use crate::{Asking, Body, HarnessNotice, Op, Place, ThreadRow, Wake};
+use crate::{Body, HarnessNotice, Op, Place, ThreadRow, Wake};
 
 pub(crate) const GIVEN: Set<(u64, String)> = Set::new("given/");
 pub(crate) const GIVEN_AT: Set<(String, u64)> = Set::new("given-at/");
@@ -139,7 +139,7 @@ pub(crate) fn rested(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 }
 
 fn nothing_wakes(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
-    let idle = row.asking == Asking::Idle && row.open_calls == 0 && !row.due();
+    let idle = row.rests();
     let here = idle && !row.closed && !crate::external::is_external(ctx, row.id);
     if !here {
         return Ok(false);

@@ -8,6 +8,7 @@ use conversations_contract::Address;
 use program::{Error, QueryCtx, invalid};
 use serde_json::Value;
 
+use crate::public_activity::Does;
 use crate::state::{CALL_ENDS, CALL_POSITIONS, CALLS, FRAMES, POST_ORIGINS, THREADS};
 use crate::tools::{self, Answer, Resolved};
 use crate::{
@@ -152,10 +153,10 @@ impl<'a> Toolbox<'a> {
         found.as_ref()
     }
 
-    fn does(&mut self, name: &str, input: &Value) -> (String, Option<ToolKind>) {
+    fn does(&mut self, name: &str, input: &Value) -> Does {
         match self.tool(name) {
-            Some(tool) => (tool.doing(input), tool.kind()),
-            None => (tools::spelled(name), None),
+            Some(tool) => tool.does(input),
+            None => tools::unresolved(name),
         }
     }
 
@@ -360,7 +361,9 @@ impl<'a> Toolbox<'a> {
         if self.tool(name).is_some_and(Resolved::is_own_affair) {
             return None;
         }
-        let (doing, kind) = self.does(name, input);
+        let Does {
+            words: doing, kind, ..
+        } = self.does(name, input);
         Some(GistTold::Called { part, doing, kind })
     }
 

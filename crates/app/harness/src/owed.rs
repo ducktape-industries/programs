@@ -23,9 +23,7 @@ use crate::state::{PLACES, THREADS};
 
 use crate::tools::Write;
 use crate::turns::say;
-use crate::{
-    Asking, Body, Closed, Envelope, HarnessNotice, HeardInput, Op, Place, ThreadRow, Via, Wake,
-};
+use crate::{Body, Closed, Envelope, HarnessNotice, HeardInput, Op, Place, ThreadRow, Via, Wake};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Record {
@@ -574,7 +572,7 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
 }
 
 fn turn_ended(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
-    let idle = row.asking == Asking::Idle && row.open_calls == 0 && !row.due();
+    let idle = row.rests();
     let here = idle && !row.closed && !crate::external::is_external(ctx, row.id);
     Ok(here && !crate::failures::unresolved(ctx, row)? && !moves(ctx, row)?)
 }

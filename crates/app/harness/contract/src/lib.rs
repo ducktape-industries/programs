@@ -32,7 +32,7 @@ pub use channels::{BoundConversation, InChannel, ThreadPlace};
 pub use config::{Config, Malformed, Pin, ServerTool, Settings, Thinking};
 pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, ToolShare};
 pub use conversation_link::{conversation_of, conversation_path};
-pub use envelope::{Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
+pub use envelope::{AskedIn, Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
 pub use gist::{Asked, Gist, GistPart, GistTold, Since, Stretch};
 pub use identity_contract::{AccountNumber, Standing};
 pub use let_go::Waited;
@@ -47,7 +47,7 @@ pub use own_runs::OwnRun;
 pub use post_facts::{PostDetails, PostFacts, PostTurn};
 pub use public_activity::{
     Activity, ActivityState, ActivityTool, Draft, DraftHeld, Mark, PostedWork, ToolKind, TurnNow,
-    Working, WorkingTurn,
+    WorkNow, Working, WorkingTurn,
 };
 pub use reading::{quoted, unescaped, unescaped as result_text};
 pub use replies::{PartialDelta, Piece, PieceAt, grown_partial, text, text_mut};
@@ -1330,6 +1330,10 @@ impl ThreadRow {
         unseen_input || self.paused()
     }
 
+    pub fn rests(&self) -> bool {
+        self.asking == Asking::Idle && self.open_calls == 0 && !self.due()
+    }
+
     pub fn paused(&self) -> bool {
         self.last_stop == Some(Stop::Pause)
     }
@@ -2030,7 +2034,7 @@ pub enum Query {
         limit: Option<u64>,
     },
     #[ask(Reply::TurnsNow(Vec<Open<TurnNow>>))]
-    #[tool_query(description = "What each conversation asked is doing in its current turn, in conversation order: WorkingTurns's count and words of the tool it called last, with the kind of act that tool's call is, read off what the tool sends: looks (it only reads), writes (it changes something) or runs (it runs work on a computer), and null for a tool that is none of them, such as a wait. A conversation that has called no tool this turn is left out. Anyone may.", example = examples::turns_now)]
+    #[tool_query(description = "What each conversation asked is doing in its current turn, in conversation order: WorkingTurns's count and words of the tool it called last, with the kind of act that tool's call is, read off what the tool sends: looks (it only reads), writes (it changes something) or runs (it runs work on a computer), and null for a tool that is none of them, such as a wait, and the name of the icon its tool says for itself, null for one that says none. One whose turn is over while a call it made still streams answers what that call does, with tools 0. A conversation that has called no tool this turn and has none streaming is left out. Anyone may.", example = examples::turns_now)]
     TurnsNow { conversations: Vec<u64> },
     #[ask(Reply::Drafts(Vec<Open<Draft>>))]
     #[tool_query(description = "The post each conversation asked is writing, as Working shows it, without the part of its text the reader holds: in conversation order, the place it answers, the id of the message it becomes once posted, and its text from byte from on. Name the message and how many bytes of its text are held: from is that many when the post is still the one held, and 0 when it is another or nothing is held. A conversation writing no post is left out. Anyone may.", example = examples::drafts)]
@@ -2063,6 +2067,9 @@ pub enum Query {
         stretches: Vec<Stretch>,
         page: PageRequest,
     },
+    #[ask(Reply::AtWork(PageRows<Open<WorkNow>>))]
+    #[tool_query(description = "Who works now, of every agent: each open conversation whose model is being asked or whose calls run, and each whose turn is over while a call it made still streams (a command, a build), by agent and newest first, a page at a time, with the place it is bound to, the topic its agent set and the message that last asked its agent for something (who wrote it, where it stands and its thread), so a reader names work that is bound to nothing with a name by the words that gave it. TurnsNow says what each is doing. A conversation that only waits for an event, or for a time at which its model is asked again, is not at work. It names no step of a turn, so it moves only as work begins, ends, is asked for or is named anew: a reader that shows who works keeps this one answer current instead of Conversing for each agent. Anyone may.", example = examples::at_work)]
+    AtWork { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2151,6 +2158,7 @@ pub enum Reply {
     FinalError(Option<FinalError>),
     Gists(PageResponse<Open<Gist>>),
     GistsBetween(PageRows<(u32, Open<Gist>)>),
+    AtWork(PageRows<Open<WorkNow>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2427,6 +2435,7 @@ fn query_variants_only_append() {
             "Gists",
             "CommandReads",
             "GistsBetween",
+            "AtWork",
         ]
     );
 }

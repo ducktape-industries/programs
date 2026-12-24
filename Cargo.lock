@@ -10012,13 +10012,18 @@ dependencies = [
 name = "subscriptions-view"
 version = "0.1.0"
 dependencies = [
+ "abi",
+ "conversations-contract",
  "futures",
+ "harness-contract",
+ "identity-contract",
  "newest-view",
  "programs-contract",
  "scene-view",
  "serde",
  "subscriptions",
  "view",
+ "working-view",
 ]
 
 [[package]]
@@ -11877,8 +11882,10 @@ dependencies = [
  "ducklink",
  "forge",
  "forge-contract",
+ "futures",
  "harness",
  "harness-contract",
+ "newest-view",
  "program",
  "programs-contract",
  "serde",

@@ -104,6 +104,7 @@ pub(crate) struct Put;
 impl Tool for Put {
     const NAME: &'static str = "blob_put";
     const DOING: &'static str = "putting bytes on the network";
+    const ICON: &'static str = "upload";
     const DESCRIPTION: &'static str = "Put a blob of any kind on the network, in this call's own run: content as its UTF-8 bytes, or source, a file of the network's filesystem read whole at snapshot or the newest. It answers the blob's id as `blob` and as `in_network_call`, the form a network_call op names it in: the body of an egress request (kind part), a pods input, a files chunk. It also answers `entry`, the blob as a blobs-program Put names it (id, kind and len, the framed length), to send as it is in blobs {\"put\": {\"blobs\": [entry]}}. The blob is on the network from this call on, so any later op may name it; until a Put of that entry is held, the blobs program's Held query answers null for it. A blob has no size bound of its own: the run's memory and fuel, which the network sets, limit what one call carries, and past them the call fails. Split a large body into several part blobs: egress sends a request's body parts joined in order.";
     const WRITES: bool = true;
     type Args = PutArgs;

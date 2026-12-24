@@ -33,6 +33,10 @@ pub(crate) const ACTIVITY_CALLS: Set<(u64, String)> = Set::new("activity-call/")
 pub(crate) const ACTIVITY_TURNS: Map<u64, crate::public_activity::TurnSoFar> =
     Map::new("activity-turn/");
 pub(crate) const ACTIVITY_KINDS: Map<u64, crate::ToolKind> = Map::new("activity-kind/");
+pub(crate) const ACTIVITY_ICONS: Map<u64, String> = Map::new("activity-icon/");
+// what each call that streams does, by its conversation and watch, for as long as it streams
+pub(crate) const ACTIVITY_STREAMS: Map<(u64, u64), crate::public_activity::Does> =
+    Map::new("activity-stream/");
 pub(crate) const ACTIVITY_CHANNELS: Set<(u64, String)> = Set::new("activity-channel/");
 pub(crate) const ACTIVITY_PARTS: Set<(String, String, u64)> = Set::new("activity-part/");
 pub const PROVIDER_WINDOWS: Map<(String, String), Window> = Map::new("provider-window/");
@@ -97,6 +101,7 @@ pub const LOOKING: Map<u64, u64> = Map::new("looking/");
 pub const HIDDEN: Map<u64, Hidden> = Map::new("hidden/");
 /// a thread's topic: the one line its agent last set with `thread_topic`
 pub const TOPICS: Map<u64, String> = Map::new("topic/");
+pub(crate) const ASKED_IN: Map<u64, crate::AskedIn> = Map::new("asked-in/");
 pub const LAST_TURNS: Map<u64, u64> = Map::new("last-turn/");
 pub const TALLIES: Map<u64, Tally> = Map::new("tally/");
 pub const BOOKINGS: Map<u64, Booking> = Map::new("booking/");
@@ -316,6 +321,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ACTIVITY_PARTS.table(),
     ACTIVITY_TURNS.table(),
     ACTIVITY_KINDS.table(),
+    ACTIVITY_ICONS.table(),
+    ACTIVITY_STREAMS.table(),
     CONVERSATIONS.table(),
     crate::retired::PROVIDER_ROUTES.table(),
     crate::retired::PREFERRED_SERVICES.table(),
@@ -381,6 +388,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     LOOKING.table(),
     HIDDEN.table(),
     TOPICS.table(),
+    ASKED_IN.table(),
     LAST_TURNS.table(),
     TALLIES.table(),
     BOOKINGS.table(),

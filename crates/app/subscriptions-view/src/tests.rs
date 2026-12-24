@@ -1,28 +1,132 @@
-//! Now's screen against the fake network `newest_view::testing` keeps: a line an account, what moves
-//! as someone acts, how long ago each was, and the pages read as the reader scrolls.
+//! Now's screen against the fake network `newest_view::testing` keeps, with a harness that says who
+//! works: who stands above the rule and who under it, and what a hand, an end and a call move.
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use abi::open::Open;
+use conversations_contract::Principal;
+use harness_contract::{AskedIn, Contract as Harness, PageRows, Place, ToolKind, TurnNow, WorkNow};
 use newest_view::testing::{
-    ADA, BEN, CLO, COMPUTE, DOV, Kept, READER, a_busy_network, did, posted, serve,
+    ADA, BEN, CLO, COMPUTE, DOV, DOVS_THREAD, DOVS_THREAD_ANSWERED, Kept, READER, a_busy_network,
+    a_room, answered, did, posted, serve,
 };
 use subscriptions::Subscriptions;
 use view::methods::{ChainHeads, Head, HostSession, HostShowing, HostTitle, LinkOpen, Session};
+use view::motion::Timing;
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 
 use super::*;
 
+const HAL: u64 = 77;
 const MERGED: &str = "@ducktape-industries/forge/programs/change/9";
 const KEPT_FILE: &str = "@ducktape-industries/files/home/dov/kept";
+const THE_FILM: &str = "duck://testnet-0a1b2c3d/@ducktape-industries/task/12";
 
-fn opened(kept: &Kept) -> TestAppContext {
+#[derive(Clone, Default)]
+struct Net {
+    kept: Kept,
+    works: Rc<RefCell<Vec<WorkNow>>>,
+    turns: Rc<RefCell<Vec<TurnNow>>>,
+}
+
+impl Net {
+    fn of(kept: Kept) -> Self {
+        Self {
+            kept,
+            ..Self::default()
+        }
+    }
+
+    fn begins(&self, work: WorkNow) {
+        self.works.borrow_mut().push(work);
+    }
+
+    fn ends(&self, conversation: u64) {
+        let mut works = self.works.borrow_mut();
+        works.retain(|work| work.conversation != conversation);
+    }
+
+    fn uses(&self, conversation: u64, latest: &str, kind: ToolKind, icon: Option<&str>) {
+        let mut turns = self.turns.borrow_mut();
+        turns.retain(|turn| turn.conversation != conversation);
+        turns.push(TurnNow {
+            conversation,
+            tools: 1,
+            latest: latest.into(),
+            kind: Some(kind),
+            icon: icon.map(str::to_owned),
+        });
+    }
+
+    fn serve(&self, cx: &TestAppContext) {
+        serve(cx, &self.kept);
+        let net = self.clone();
+        cx.host().handle::<Asked<Harness>>(move |asked| {
+            Ok(match asked {
+                harness_contract::Query::AtWork { .. } => {
+                    harness_contract::Reply::AtWork(PageRows {
+                        items: net.works.borrow().iter().map(Open::of).collect(),
+                        next: None,
+                    })
+                }
+                harness_contract::Query::TurnsNow { conversations } => {
+                    let turns = net.turns.borrow();
+                    let asked = turns.iter();
+                    let asked = asked.filter(|turn| conversations.contains(&turn.conversation));
+                    harness_contract::Reply::TurnsNow(asked.map(Open::of).collect())
+                }
+                other => panic!("Now asked harness {other:?}"),
+            })
+        });
+    }
+}
+
+fn work(conversation: u64, agent: u64, topic: &str) -> WorkNow {
+    WorkNow {
+        conversation,
+        agent,
+        place: None,
+        topic: Some(topic.into()),
+        asked: None,
+    }
+}
+
+fn on_the_film(conversation: u64, agent: u64) -> WorkNow {
+    let task = conversations_contract::Resource::new("ducktape-industries/task", "task", "12");
+    WorkNow {
+        place: Some(Place::Resource {
+            resource: task,
+            root: None,
+        }),
+        ..work(conversation, agent, "a note to itself")
+    }
+}
+
+fn ada_at_three_things() -> Net {
+    let net = Net::of(a_busy_network());
+    net.begins(on_the_film(10, ADA));
+    net.begins(work(11, ADA, "A calmer sidebar"));
+    net.begins(work(12, ADA, "Faster lists"));
+    net
+}
+
+fn at_rest_under(hal: Kept) -> Net {
+    let net = Net::of(hal);
+    net.begins(work(9, HAL, "Keeps the lights on"));
+    net
+}
+
+fn opened(net: &Net) -> TestAppContext {
     let cx = TestAppContext::new();
-    serve(&cx, kept);
+    net.serve(&cx);
     shown(cx)
 }
 
 fn shown(mut cx: TestAppContext) -> TestAppContext {
     let session = cx.host().stream::<HostSession>();
     cx.open::<Now>();
-    cx.simulate_resize(800., 600.);
+    cx.simulate_resize(862., 800.);
     session.send(Session {
         chain_id: "testnet#0a1b2c3d".into(),
         account: Some(READER),
@@ -41,25 +145,43 @@ fn at(cx: &mut TestAppContext, seconds: u64) {
     cx.run_until_parked();
 }
 
-fn hear(cx: &mut TestAppContext, kept: &Kept, newest: subscriptions::Newest) {
-    kept.borrow_mut().retain(|held| held.by != newest.by);
-    kept.borrow_mut().push(newest);
+fn work_moves(cx: &mut TestAppContext) {
+    cx.host().stand::<Harness>().moved();
+    cx.run_until_parked();
+}
+
+fn hear(cx: &mut TestAppContext, net: &Net, newest: subscriptions::Newest) {
+    net.kept.borrow_mut().retain(|held| held.by != newest.by);
+    net.kept.borrow_mut().push(newest);
     cx.host().stand::<Subscriptions>().moved();
     cx.run_until_parked();
 }
 
-fn accounts(cx: &TestAppContext) -> Vec<u64> {
+fn rows(cx: &TestAppContext) -> [Vec<u64>; 2] {
     let Some(lines) = cx.find("now-lines") else {
-        return Vec::new();
+        return [Vec::new(), Vec::new()];
     };
-    let named = lines.children().iter().filter_map(|node| node.key());
-    named
-        .filter_map(|key| key.strip_prefix("now-")?.parse().ok())
-        .collect()
+    let keys: Vec<&str> = lines
+        .children()
+        .iter()
+        .filter_map(|row| row.key())
+        .collect();
+    let split = keys.iter().position(|key| *key == "now-rule");
+    let (above, under) = keys.split_at(split.unwrap_or(0));
+    let accounts = |keys: &[&str]| {
+        let named = keys.iter().filter_map(|key| key.strip_prefix("now-"));
+        named.filter_map(|account| account.parse().ok()).collect()
+    };
+    [accounts(above), accounts(under)]
 }
 
-fn says(cx: &TestAppContext, account: u64) -> Vec<String> {
-    let mut nodes = vec![cx.node(&format!("now-{account}"))];
+fn at_rest(cx: &TestAppContext) -> Vec<u64> {
+    let [_, at_rest] = rows(cx);
+    at_rest
+}
+
+fn texts_in(cx: &TestAppContext, key: &str) -> Vec<String> {
+    let mut nodes = vec![cx.node(key)];
     let mut said = Vec::new();
     while let Some(node) = nodes.pop() {
         said.extend(node.text().map(str::to_owned));
@@ -69,11 +191,42 @@ fn says(cx: &TestAppContext, account: u64) -> Vec<String> {
     said
 }
 
+fn says(cx: &TestAppContext, account: u64) -> Vec<String> {
+    texts_in(cx, &format!("now-{account}"))
+}
+
+fn label(cx: &TestAppContext, key: &str) -> String {
+    let aria = cx.interactivity(key).aria.clone();
+    aria.label
+        .map(|label| label.to_string())
+        .unwrap_or_default()
+}
+
+fn picked(cx: &TestAppContext, agent: u64) -> String {
+    label(cx, &format!("now-title-{agent}"))
+}
+
+fn slides_by(cx: &TestAppContext, key: &str) -> Option<Timing> {
+    cx.interactivity(key).motion.clone()?.layout
+}
+
 fn comes_in(cx: &TestAppContext, account: u64) -> bool {
     let motion = cx.interactivity(&format!("now-{account}")).motion.clone();
-    let motion = motion.expect("a line slides");
+    let motion = motion.expect("a row slides");
     assert!(motion.layout.is_some());
     motion.enter.is_some()
+}
+
+fn holds(cx: &TestAppContext, inside: &str, key: &str) -> bool {
+    let mut nodes = vec![cx.node(inside)];
+    while let Some(node) = nodes.pop() {
+        let id = format!("{:?}", node.identity());
+        if id.contains(key) {
+            return true;
+        }
+        nodes.extend(node.children());
+    }
+    false
 }
 
 fn reads(cx: &TestAppContext) -> usize {
@@ -81,73 +234,254 @@ fn reads(cx: &TestAppContext) -> usize {
 }
 
 #[test]
-fn each_account_has_one_line_newest_first_and_the_reader_has_theirs() {
-    let kept = a_busy_network();
-    kept.borrow_mut().push(did(6, COMPUTE, MERGED, "merged"));
-    let mut cx = opened(&kept);
+fn who_works_stands_above_the_rule_with_what_they_are_at_and_everyone_else_under_it() {
+    let net = ada_at_three_things();
+    net.kept
+        .borrow_mut()
+        .push(did(6, COMPUTE, MERGED, "merged"));
+    net.uses(10, "running a build", ToolKind::Runs, None);
+    net.begins(WorkNow {
+        asked: Some(AskedIn {
+            by: Principal::Account(READER),
+            at: a_room(),
+            seq: 36,
+            thread: None,
+        }),
+        ..work(13, HAL, "a note to itself")
+    });
+    let mut cx = opened(&net);
     at(&mut cx, 65);
     assert_eq!(
-        accounts(&cx),
-        [READER, ADA, BEN, CLO],
+        rows(&cx),
+        [vec![ADA, HAL], vec![READER, BEN, CLO]],
         "nothing a program did by itself, nor what its program names to no one ({DOV})"
     );
-    let theirs = |account: u64, words: &str, place: &str, ago: &str| {
-        [format!("account {account}").as_str(), words, place, ago].map(str::to_owned)
+    assert_eq!(picked(&cx, ADA), "Ship the film");
+    assert_eq!(
+        texts_in(&cx, &format!("now-count-{ADA}")),
+        ["3 things at once"]
+    );
+    assert_eq!(
+        texts_in(&cx, &format!("now-doing-{ADA}")),
+        ["running a build"]
+    );
+    assert_eq!(picked(&cx, HAL), "“said 36”");
+    assert!(says(&cx, HAL).contains(&"account 7 asked in tf-alive".to_owned()));
+    assert!(cx.find(&format!("now-count-{HAL}")).is_none());
+    assert_eq!(texts_in(&cx, &format!("now-doing-{HAL}")), ["thinking"]);
+    let theirs = |account: u64, place: &str, words: &str| {
+        [format!("account {account}").as_str(), place, "1m", words].map(str::to_owned)
     };
     assert_eq!(
         says(&cx, READER),
-        theirs(READER, "Done: Ship the film", "Tasks", "1m")
+        theirs(READER, "Tasks", "Done: Ship the film")
     );
-    assert_eq!(says(&cx, ADA), theirs(ADA, "said 121", "tf-alive", "1m"));
     let reviewed = "Reviewed programs #7 · Faster lists · open";
-    assert_eq!(says(&cx, BEN), theirs(BEN, reviewed, "Forge", "1m"));
+    assert_eq!(says(&cx, BEN), theirs(BEN, "Forge", reviewed));
+}
+
+#[test]
+fn a_hand_picks_a_thing_and_a_press_on_the_picked_one_or_its_title_opens_it() {
+    let net = ada_at_three_things();
+    let mut cx = opened(&net);
+    cx.simulate_click("now-hand-11");
+    cx.run_until_parked();
+    assert_eq!(picked(&cx, ADA), "A calmer sidebar");
+    assert!(cx.host().requests::<LinkOpen>().is_empty());
+
+    let strip = format!("now-strip-{ADA}");
+    cx.simulate_bounds(&format!("{strip}-places"), (0., 0.), (84., 32.));
+    let over = |x: f32| MouseMoveEvent {
+        position: view::Point {
+            x: px(x),
+            y: px(16.),
+        },
+        ..Default::default()
+    };
+    cx.simulate_mouse_move(&strip, over(70.));
+    cx.simulate_mouse_exit(&strip, MouseExitEvent::default());
+    cx.run_until_parked();
+    assert_eq!(picked(&cx, ADA), "Faster lists", "and it stays picked");
+
+    cx.simulate_click("now-hand-10");
+    cx.simulate_click("now-hand-10");
+    cx.simulate_click(&format!("now-title-{ADA}"));
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<LinkOpen>(), [THE_FILM, THE_FILM]);
+}
+
+#[test]
+fn the_pick_stays_with_its_thing_and_goes_to_the_oldest_once_that_ends() {
+    let net = ada_at_three_things();
+    let mut cx = opened(&net);
+    cx.simulate_click("now-hand-11");
+    net.ends(10);
+    net.begins(work(3, ADA, "Joined last"));
+    work_moves(&mut cx);
+    assert_eq!(picked(&cx, ADA), "A calmer sidebar");
+    net.ends(11);
+    work_moves(&mut cx);
+    assert_eq!(picked(&cx, ADA), "Faster lists");
+}
+
+#[test]
+fn a_press_on_the_count_lays_the_cards_out_and_another_gathers_them() {
+    let net = ada_at_three_things();
+    let mut cx = opened(&net);
+    let count = format!("now-count-{ADA}");
+    let goes = |cx: &TestAppContext| {
+        let motion = cx.interactivity("now-card-11").motion.clone();
+        let motion = motion.expect("a card goes by its name");
+        (motion.shared, motion.goes.is_some(), motion.layout)
+    };
+    let by_its_name = (Some("now-card-11".to_owned()), true, None);
+    assert_eq!(goes(&cx), by_its_name);
+    cx.simulate_click(&count);
+    assert_eq!(
+        goes(&cx),
+        by_its_name,
+        "to its line, and with its row after"
+    );
+    assert!(cx.find(&format!("now-strip-{ADA}")).is_none());
+    assert_eq!(label(&cx, "now-line-10"), "Ship the film: thinking");
+    cx.simulate_click("now-line-10");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<LinkOpen>(), [THE_FILM]);
+    cx.simulate_click(&count);
+    assert!(cx.find("now-line-10").is_none());
+    assert!(cx.find(&format!("now-strip-{ADA}")).is_some());
+}
+
+#[test]
+fn an_agent_that_ends_goes_down_after_its_rim_closes_and_one_called_goes_up() {
+    let net = ada_at_three_things();
+    net.begins(work(9, HAL, "Keeps the lights on"));
+    let mut cx = opened(&net);
+    let ada = format!("now-{ADA}");
+    assert!(
+        !holds(&cx, &ada, "called"),
+        "she worked before the reader came"
+    );
+    for ended in [10, 11, 12] {
+        net.ends(ended);
+    }
+    work_moves(&mut cx);
+    assert_eq!(rows(&cx), [vec![HAL], vec![READER, ADA, BEN, CLO]]);
+    assert!(holds(&cx, &ada, "finished"));
+    for row in [ada.as_str(), "now-rule", "now-18"] {
+        assert_eq!(slides_by(&cx, row), Some(design::SINK), "{row}");
+    }
+    for seconds in [60, 120, 180] {
+        at(&mut cx, seconds);
+    }
+    assert_eq!(slides_by(&cx, &ada), design::slides().layout);
+    assert!(!holds(&cx, "now-56", "finished"), "asleep all along");
+
+    net.begins(work(14, ADA, "Called again"));
+    work_moves(&mut cx);
+    assert_eq!(rows(&cx), [vec![HAL, ADA], vec![READER, BEN, CLO]]);
+    assert!(holds(&cx, &ada, "called"));
+    assert!(!comes_in(&cx, ADA), "her row was there");
+}
+
+#[test]
+fn nobody_at_work_shows_the_agents_asleep_in_a_row_and_people_under_it() {
+    let net = Net::of(a_busy_network());
+    let mut cx = opened(&net);
+    assert!(cx.has_text("Everyone is asleep"), "{:?}", cx.texts());
+    assert_eq!(at_rest(&cx), [READER, CLO]);
+    assert_eq!(label(&cx, "now-asleep-said"), "account 21: said 121");
+    cx.simulate_click(&format!("now-asleep-{BEN}"));
+    cx.run_until_parked();
+    let reviewed = "account 56: Reviewed programs #7 · Faster lists · open";
+    assert_eq!(label(&cx, "now-asleep-said"), reviewed);
+
+    cx.simulate_resize(180., 800.);
+    cx.run_until_parked();
+    assert_eq!(at_rest(&cx), [READER, CLO], "two fit across the width");
+    cx.simulate_resize(120., 800.);
+    cx.run_until_parked();
+    assert_eq!(
+        at_rest(&cx),
+        [READER, BEN, CLO],
+        "one that does not fit is not lost"
+    );
+}
+
+#[test]
+fn a_harness_that_does_not_say_who_works_leaves_the_list_and_calls_nobody_asleep() {
+    let net = Net::of(a_busy_network());
+    let cx = TestAppContext::new();
+    net.serve(&cx);
+    cx.host()
+        .refuse::<Asked<Harness>>("unknown_query", "no such query");
+    let cx = shown(cx);
+    assert!(!cx.has_text("Everyone is asleep"));
+    assert_eq!(at_rest(&cx), [READER, ADA, BEN, CLO]);
+}
+
+#[test]
+fn an_answer_under_ones_own_post_is_told_as_that_post_until_another_answers() {
+    let net = at_rest_under(Kept::default());
+    net.kept
+        .borrow_mut()
+        .push(answered(8, DOV, 205, Some(DOVS_THREAD)));
+    let mut cx = opened(&net);
+    assert!(says(&cx, DOV).contains(&format!("said {DOVS_THREAD}")));
+    hear(
+        &mut cx,
+        &net,
+        answered(9, DOV, 215, Some(DOVS_THREAD_ANSWERED)),
+    );
+    assert!(says(&cx, DOV).contains(&"said 215".to_owned()));
 }
 
 #[test]
 fn a_press_on_a_line_opens_what_was_done() {
-    let mut cx = opened(&a_busy_network());
-    let line = cx.interactivity(&format!("now-{CLO}")).aria.clone();
-    assert_eq!(
-        line.label.as_deref(),
-        Some("account 18, Tasks: Done: Ship the film")
-    );
-    cx.simulate_click(&format!("now-{CLO}"));
+    let mut cx = opened(&at_rest_under(a_busy_network()));
+    let line = format!("now-{CLO}");
+    assert_eq!(label(&cx, &line), "account 18, Tasks: Done: Ship the film");
+    cx.simulate_click(&line);
     cx.run_until_parked();
-    let task = "duck://testnet-0a1b2c3d/@ducktape-industries/task/12";
-    assert_eq!(cx.host().requests::<LinkOpen>(), [task]);
+    assert_eq!(cx.host().requests::<LinkOpen>(), [THE_FILM]);
 }
 
 #[test]
 fn who_acts_moves_to_the_top_and_only_an_account_not_seen_before_comes_in() {
-    let kept = a_busy_network();
-    let mut cx = opened(&kept);
-    for account in accounts(&cx) {
+    let net = at_rest_under(a_busy_network());
+    let mut cx = opened(&net);
+    for account in at_rest(&cx) {
         assert!(!comes_in(&cx, account), "what is first shown stands still");
     }
-    hear(&mut cx, &kept, did(6, BEN, MERGED, "merged"));
-    assert_eq!(accounts(&cx), [BEN, READER, ADA, CLO]);
-    assert_eq!(says(&cx, BEN)[1], "Merged programs #9 · A calmer sidebar");
+    hear(&mut cx, &net, did(6, BEN, MERGED, "merged"));
+    assert_eq!(at_rest(&cx), [BEN, READER, ADA, CLO]);
+    let merged = "Merged programs #9 · A calmer sidebar".to_owned();
+    assert!(says(&cx, BEN).contains(&merged));
     assert!(!comes_in(&cx, BEN), "the row that stood there slides");
 
-    hear(&mut cx, &kept, posted(7, 300, 122));
-    assert_eq!(accounts(&cx), [300, BEN, READER, ADA, CLO]);
+    hear(&mut cx, &net, posted(7, 300, 122));
+    assert_eq!(at_rest(&cx), [300, BEN, READER, ADA, CLO]);
     assert!(comes_in(&cx, 300));
 }
 
 #[test]
 fn how_long_ago_follows_the_chains_time_and_draws_only_where_it_reads_otherwise() {
-    let kept = a_busy_network();
-    kept.borrow_mut().retain(|newest| newest.by != CLO);
+    let net = at_rest_under(a_busy_network());
+    net.kept.borrow_mut().retain(|newest| newest.by != CLO);
     let unrecorded = subscriptions::Newest {
         time: Default::default(),
         ..did(1, CLO, MERGED, "merged")
     };
-    kept.borrow_mut().push(unrecorded);
-    let mut cx = opened(&kept);
+    net.kept.borrow_mut().push(unrecorded);
+    let mut cx = opened(&net);
     at(&mut cx, 3_700);
-    let ago = |cx: &TestAppContext, account: u64| says(cx, account).get(3).cloned();
+    let ago = |cx: &TestAppContext, account: u64| says(cx, account).get(2).cloned();
     assert_eq!(ago(&cx, ADA).as_deref(), Some("1h"));
-    assert_eq!(ago(&cx, CLO), None, "kept before its time was recorded");
+    assert_eq!(
+        ago(&cx, CLO).as_deref(),
+        Some("1h"),
+        "kept with no time, by its height"
+    );
     let (renders, asked) = (cx.renders(), reads(&cx));
     at(&mut cx, 3_760);
     assert_eq!(cx.renders(), renders, "an hour ago still");
@@ -158,24 +492,24 @@ fn how_long_ago_follows_the_chains_time_and_draws_only_where_it_reads_otherwise(
 
 #[test]
 fn the_end_of_the_list_reads_on_past_a_page_the_reader_may_see_nothing_of() {
-    let kept = Kept::default();
+    let net = at_rest_under(Kept::default());
     let everyone = (1..=20).map(|n| did(60 + n, 200 + n, MERGED, "merged"));
     let hidden = (1..=20).map(|n| did(30 + n, 400 + n, KEPT_FILE, "changed"));
-    kept.borrow_mut().extend(everyone.chain(hidden));
-    kept.borrow_mut().push(did(1, CLO, MERGED, "merged"));
-    let mut cx = opened(&kept);
-    assert_eq!(accounts(&cx).len(), 20, "the first page alone");
+    net.kept.borrow_mut().extend(everyone.chain(hidden));
+    net.kept.borrow_mut().push(did(1, CLO, MERGED, "merged"));
+    let mut cx = opened(&net);
+    assert_eq!(at_rest(&cx).len(), 20, "the first page alone");
     assert_eq!(reads(&cx), 1);
     cx.simulate_bounds("now-rest-20", (0., 560.), (800., 36.));
     cx.run_until_parked();
-    assert_eq!(accounts(&cx).last(), Some(&CLO));
-    assert_eq!(accounts(&cx).len(), 21);
+    assert_eq!(at_rest(&cx).last(), Some(&CLO));
+    assert_eq!(at_rest(&cx).len(), 21);
     assert_eq!(reads(&cx), 3);
     assert!(
         cx.find("now-rest-reading").is_none(),
         "and that is everyone"
     );
-    for account in accounts(&cx) {
+    for account in at_rest(&cx) {
         assert!(
             !comes_in(&cx, account),
             "a scroll moves nothing ({account})"
@@ -185,83 +519,75 @@ fn the_end_of_the_list_reads_on_past_a_page_the_reader_may_see_nothing_of() {
 
 #[test]
 fn a_page_refused_on_the_way_says_so_under_the_lines_and_is_asked_again() {
-    let kept = Kept::default();
+    let net = at_rest_under(Kept::default());
     let everyone = (1..=21).map(|n| did(n, 200 + n, MERGED, "merged"));
-    kept.borrow_mut().extend(everyone);
-    let mut cx = opened(&kept);
+    net.kept.borrow_mut().extend(everyone);
+    let mut cx = opened(&net);
     cx.host()
         .refuse::<Asked<Subscriptions>>("busy", "not at the moment");
     cx.simulate_bounds("now-rest-20", (0., 560.), (800., 36.));
     cx.run_until_parked();
-    assert_eq!(accounts(&cx).len(), 20, "the lines read stay");
-    serve(&cx, &kept);
+    assert_eq!(at_rest(&cx).len(), 20, "the lines read stay");
+    net.serve(&cx);
     cx.simulate_click("now-rest-retry");
     cx.run_until_parked();
-    assert_eq!(accounts(&cx).len(), 21);
+    assert_eq!(at_rest(&cx).len(), 21);
 }
 
 #[test]
 fn a_network_where_nobody_did_anything_says_so_until_someone_does() {
-    let kept = Kept::default();
-    let mut cx = opened(&kept);
+    let net = Net::default();
+    let mut cx = opened(&net);
     assert!(cx.has_text("All quiet"), "{:?}", cx.texts());
-    hear(&mut cx, &kept, posted(1, ADA, 121));
+    hear(&mut cx, &net, posted(1, CLO, 121));
     assert!(cx.find("now-quiet").is_none());
-    assert_eq!(accounts(&cx), [ADA]);
+    assert_eq!(at_rest(&cx), [CLO]);
 }
 
 #[test]
 fn a_refused_read_says_why_and_try_again_reads_it() {
-    let kept = a_busy_network();
+    let net = at_rest_under(a_busy_network());
     let cx = TestAppContext::new();
-    serve(&cx, &kept);
+    net.serve(&cx);
     cx.host()
         .refuse::<Asked<Subscriptions>>("busy", "not at the moment");
     let mut cx = shown(cx);
-    assert!(accounts(&cx).is_empty());
-    serve(&cx, &kept);
+    assert!(at_rest(&cx).is_empty());
+    net.serve(&cx);
     cx.simulate_click("now-retry");
     cx.run_until_parked();
-    assert_eq!(accounts(&cx), [READER, ADA, BEN, CLO]);
+    assert_eq!(at_rest(&cx), [READER, ADA, BEN, CLO]);
 }
 
 #[test]
-fn a_narrow_pane_and_a_phone_say_the_words_under_the_name_and_a_phone_beats() {
-    let kept = a_busy_network();
-    let mut cx = opened(&kept);
-    let words_come_last = |cx: &TestAppContext| {
-        let said = says(cx, ADA);
-        said.last().is_some_and(|last| last == "said 121")
+fn a_phone_says_now_over_its_page_and_a_window_whose_bar_says_it_does_not() {
+    let net = ada_at_three_things();
+    let mut cx = opened(&net);
+    let heads = |cx: &TestAppContext| {
+        let texts = cx.texts();
+        texts.iter().filter(|words| *words == "Now").count()
     };
-    assert!(!words_come_last(&cx));
-    cx.simulate_resize(360., 600.);
-    cx.run_until_parked();
-    assert!(words_come_last(&cx));
-    assert!(cx.find("now-beat-5").is_none());
-
+    assert_eq!(heads(&cx), 0);
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
-    assert!(words_come_last(&cx));
-    let beats = |cx: &TestAppContext, n: u64| {
-        let motion = cx.interactivity(&format!("now-beat-{n}")).motion.clone();
-        motion.is_some_and(|motion| motion.enter.is_some())
-    };
-    assert!(!beats(&cx, 5), "what stood there already");
-    hear(&mut cx, &kept, did(6, BEN, MERGED, "merged"));
-    assert!(beats(&cx, 6));
+    assert!(heads(&cx) > 0);
+    assert_eq!(rows(&cx), [vec![ADA], vec![READER, BEN, CLO]]);
+    cx.simulate_click("now-hand-12");
+    cx.run_until_parked();
+    assert_eq!(picked(&cx, ADA), "Faster lists");
 }
 
 #[test]
 fn the_screen_says_where_it_is_so_desk_and_a_link_find_it_again() {
-    let cx = opened(&a_busy_network());
+    let cx = opened(&Net::of(a_busy_network()));
     assert_eq!(cx.host().requests::<HostShowing>(), ["now"]);
     assert_eq!(cx.host().requests::<HostTitle>(), ["Now"]);
 }
 
 #[test]
 fn another_reader_is_read_anew() {
-    let mut cx = opened(&a_busy_network());
+    let mut cx = opened(&at_rest_under(a_busy_network()));
     let asked = reads(&cx);
     let session = cx.host().stream::<HostSession>();
     let seat = |account: u64| Session {

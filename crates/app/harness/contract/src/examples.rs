@@ -595,6 +595,10 @@ pub(crate) fn working_turns() -> Query {
     }
 }
 
+pub(crate) fn at_work() -> Query {
+    Query::AtWork { page: page() }
+}
+
 pub(crate) fn turns_now() -> Query {
     Query::TurnsNow {
         conversations: vec![11],

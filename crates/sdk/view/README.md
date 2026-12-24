@@ -274,6 +274,9 @@ When committing a cancelled gesture would be incorrect, offer the long press onl
 whose `Hosted.level` reaches `wire::PRESS_CANCEL_LEVEL`; an earlier host reports a release
 for both outcomes. A fake host cancels with `simulate_press_cancel`.
 
+`preview::words(host, link, lines)` says what a link's program says of it as one run of words: no
+marks, no table, each line after the one before. A line that tells of a message in a row takes it.
+
 `embed(id, link)` asks the host for a frame bound to a link (`wire::Node::Embed`): the host
 runs the view that opens `link` in a seat of its own, as a pane would, and draws it in the
 piece's box. Use `.body()` when composing the screen itself, for example its own
@@ -586,8 +589,9 @@ filed as if it stood there alone, a list's row by its own id. An `Element` that 
 node says so with `defers`.
 
 When a block comes, in the reader's own time, is `block_clock::BlockClock`'s to say (`at`): an estimate
-from the tip a node applied last at its network's block time. `read` asks `chain.status`, so it needs
-`Chain`. `corrects_by_a_minute_or_a_day` says whether a later tip moves a time already said by a minute
+from the tip a node applied last at its network's block time. When a block came is `came`, the same
+estimate back from the tip, for a fact kept with its height and no time. `read` asks `chain.status`, so it
+needs `Chain`. `corrects_by_a_minute_or_a_day` says whether a later tip moves a time already said by a minute
 or to another day, so a view need not draw at every block.
 
 A cursored listing is read one of two ways. `host.query_all(|after| ask)`

@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod tests;
 
+mod at_work;
+pub use at_work::{AtWork, Busy, On, SaysWork, Work, follow_work};
 mod picture;
 mod stands;
 pub mod steps;
@@ -24,11 +26,12 @@ use view::{Div, ElementId, Stateful};
 pub enum Doing {
     /// Asking its model.
     Thinking,
-    /// Running a tool: the one it called last in words and by kind, and how many tools the turn has called.
+    /// Running a tool: the one it called last in words, by kind and by the icon it says for itself, and how many tools the turn has called.
     Tool {
         words: String,
         nth: u64,
         kind: Option<ToolKind>,
+        icon: Option<String>,
     },
     /// Writing a post.
     Writing,
@@ -50,6 +53,7 @@ impl Doing {
                 words: turn.map_or_else(|| "running a tool".into(), |turn| turn.latest.clone()),
                 nth: turn.map_or(0, |turn| turn.tools),
                 kind: turn.and_then(|turn| turn.kind),
+                icon: turn.and_then(|turn| turn.icon.clone()),
             },
             ActivityState::Answering => Doing::Writing,
             ActivityState::Waiting => Doing::Waiting,
@@ -88,6 +92,14 @@ impl Doing {
         match self {
             Doing::Tool { kind, .. } => *kind,
             Doing::Writing => Some(ToolKind::Writes),
+            _ => None,
+        }
+    }
+
+    /// The icon its tool says for itself.
+    pub fn icon(&self) -> Option<&str> {
+        match self {
+            Doing::Tool { icon, .. } => icon.as_deref(),
             _ => None,
         }
     }

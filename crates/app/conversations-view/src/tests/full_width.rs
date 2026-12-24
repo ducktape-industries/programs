@@ -69,6 +69,7 @@ fn at_work() -> Works {
         tools: 3,
         latest: "searching code".into(),
         kind: None,
+        icon: None,
     }]);
     works
 }

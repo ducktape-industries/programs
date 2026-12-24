@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 
 use crate::bookings::tell;
 use crate::calls::refusal;
-use crate::state::{Streamed, WATCH_COUNT, WATCHES, Watching};
+use crate::public_activity::Does;
+use crate::state::{ACTIVITY_STREAMS, Streamed, WATCH_COUNT, WATCHES, Watching};
 use crate::turns::bound;
 use crate::{CallSaid, HarnessNotice, OwnRun, ThreadRow, heard_as, tools};
 
@@ -19,6 +20,7 @@ pub(crate) async fn open(
     tool: &str,
     request: Streamed,
     about: String,
+    does: &Does,
 ) -> Result<Value, Error> {
     let watch = WATCH_COUNT.get(ctx)?.unwrap_or(0) + 1;
     crate::own_runs::book_next(ctx, OwnRun::Watch { watch }).await?;
@@ -34,6 +36,7 @@ pub(crate) async fn open(
     WATCHES.put(ctx, &watch, &row);
     let sent_at = ctx.env().height.saturating_add(1);
     crate::resume::listening(ctx, thread.id, watch, sent_at);
+    ACTIVITY_STREAMS.put(ctx, &(thread.id, watch), does);
     Ok(json!({
         "streaming": true,
         "watch": watch,

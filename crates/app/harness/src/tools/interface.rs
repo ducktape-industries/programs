@@ -44,6 +44,7 @@ pub(crate) struct Schema;
 impl Tool for Schema {
     const NAME: &'static str = discover::SCHEMA;
     const DOING: &'static str = "reading what a program does";
+    const ICON: &'static str = "book-open";
     const DESCRIPTION: &'static str = discover::SCHEMA_DESCRIPTION;
     type Args = SchemaArgs;
 
@@ -121,6 +122,7 @@ pub(crate) struct Query;
 impl ReadTool for Query {
     const NAME: &'static str = discover::QUERY;
     const DOING: &'static str = "reading the network";
+    const ICON: &'static str = "book-open";
     const DESCRIPTION: &'static str = discover::QUERY_DESCRIPTION;
     type Args = QueryArgs;
 
@@ -199,6 +201,7 @@ pub(crate) struct Call;
 impl Tool for Call {
     const NAME: &'static str = discover::CALL;
     const DOING: &'static str = "making a change";
+    const ICON: &'static str = "wrench";
     const DESCRIPTION: &'static str = discover::CALL_DESCRIPTION;
     const WRITES: bool = true;
     type Args = CallArgs;
@@ -238,6 +241,7 @@ pub(crate) struct Encode;
 impl ReadTool for Encode {
     const NAME: &'static str = "network_encode";
     const DOING: &'static str = "preparing a change";
+    const ICON: &'static str = "wrench";
     const DESCRIPTION: &'static str = "An op of a program as the bytes its live code decodes, without sending it: written from JSON by the schema that code carries, as network_call writes the op it sends. For an op that carries another program's op as bytes, such as an approvals ask's target payload or a validators' vote's role op. Answers the bytes as hex and their length.";
     type Args = EncodeArgs;
 

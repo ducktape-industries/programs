@@ -343,7 +343,7 @@ fn rolls(came: bool, each: Rems) -> Motion {
 async fn newest(host: Host, chain: String, reader: Option<u64>) -> Result<Vec<Did>, Error> {
     let (kept, _) = newest_view::page(&host, None).await?;
     let others = (kept.into_iter()).filter(|newest| Some(newest.by) != reader);
-    let lines = newest_view::worded(&host, &chain, others, SHOWN);
+    let lines = newest_view::worded(&host, &chain, others, SHOWN, 1);
     let mut shown: Vec<Did> = lines.take(SHOWN).collect().await;
     shown.reverse();
     Ok(shown)

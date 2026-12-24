@@ -30,6 +30,7 @@ pub(crate) struct View;
 impl Tool for View {
     const NAME: &'static str = "image_view";
     const DOING: &'static str = "looking at a picture";
+    const ICON: &'static str = "image";
     const DESCRIPTION: &'static str = "Look at an image (png, jpeg, gif or webp) or a PDF of the network's filesystem: the result names it, and the file itself comes with it, an image scaled to at most 1568 px on its longest side and sent as a JPEG when that is fewer bytes than the file, a PDF whole. It stays in your context until the conversation is summarized, or until the model refuses a request over its images, after which it reads as words. An image kept elsewhere, such as a screenshot, is copied into files first, then viewed here.";
     type Args = ViewArgs;
 
@@ -134,6 +135,7 @@ pub(crate) struct Generate;
 impl Tool for Generate {
     const NAME: &'static str = "image_generate";
     const DOING: &'static str = "drawing a picture";
+    const ICON: &'static str = "image-plus";
     const DESCRIPTION: &'static str = "Make one image from a text prompt, optionally from reference images and a mask, through any image-drawing provider in the network's model pool. When provider is omitted, harness prefers the calling conversation's provider if it draws images and is available, else the first available image-drawing provider in the pool. When model is omitted, the provider's adapter supplies its default image model. Omitted options keep the provider's defaults; a value the provider refuses fails the call with its message. The image is committed to files as you under /shared/images/<date>/, named by the format the provider answered, and the result gives a chat Attachment's fields: path, snapshot, name, size, content_type, plus revised_prompt, provider and model.";
     const WRITES: bool = true;
     type Args = GenerateArgs;

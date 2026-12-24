@@ -67,6 +67,9 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
         thread.last_input = seq;
     }
     crate::given::heard(ctx, thread.id, &body);
+    if let Some(asked) = asked_in(&body) {
+        crate::state::ASKED_IN.put(ctx, &thread.id, &asked);
+    }
     let frame = Frame {
         seq,
         height: ctx.env().height,
@@ -85,6 +88,14 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
     crate::extensions::recorded(ctx, thread, &frame)?;
     FRAMES.append(ctx, thread.id, &frame)?;
     Ok(())
+}
+
+fn asked_in(body: &Body) -> Option<crate::AskedIn> {
+    let Body::Heard { items } = body else {
+        return None;
+    };
+    let mut newest_first = items.iter().rev();
+    newest_first.find_map(|item| crate::AskedIn::of(&item.envelope))
 }
 
 pub(crate) fn say(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {

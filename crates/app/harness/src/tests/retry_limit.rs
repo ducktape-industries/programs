@@ -57,6 +57,8 @@ fn spent_retries_keep_a_durable_failure_and_ask_again_each_minute_with_no_person
         panic!()
     };
     assert_eq!(activity.items[0].state, ActivityState::Retrying);
+    let works = super::sessions::works(chain);
+    assert!(works.is_empty(), "one that waits a minute is not at work");
     assert!(called(chain).is_empty());
     let listed = errors(&world);
     let [failure] = listed.as_slice() else {

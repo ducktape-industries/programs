@@ -15,6 +15,8 @@ conversations-contract = { path = "../../app/conversations/contract" }
 forge-contract = { path = "../../app/forge/contract" }
 # how a linked thing's own program says it stands
 store = { path = "../store" }
+# names all that an agent works on at once
+futures = { workspace = true }
 # mints the link of the agent's conversation a mark opens
 ducklink = { workspace = true }
 
@@ -23,6 +25,8 @@ harness = { path = "../../app/harness" }
 # the fake node's forge, whose own labels a wait on a change reads as
 forge = { path = "../../app/forge" }
 programs-contract = { path = "../../system/programs/contract" }
+# the fake network whose programs say what a link names
+newest-view = { path = "../newest-view", features = ["testing"] }
 program = { path = "../program" }
 serde.workspace = true
 # the layout engine gpui runs, and gpui's own styles it is given: a line laid out as the app lays it

@@ -1,6 +1,7 @@
 description = "Find every file and directory of a repository at a branch or commit whose path starts with a prefix, in path order: each one's path, kind and object id. A page holds limit entries (20 if omitted), and `next` reads on at the same commit. The walk reads each directory it passes through, so a narrow prefix answers a large repository sooner."
 name = "forge_find"
 doing = "browsing code"
+icon = "folder-open"
 
 [input.cursor]
 description = "the `next` of the previous page, to read the page after it"

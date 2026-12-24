@@ -1,58 +1,84 @@
-//! How Now reads on screen: a row an account in a wide pane, two lines an account in a narrow one
-//! and under a finger, and what stands there while nothing is read or nobody did anything.
+//! How Now reads on screen: a row for each agent at work, a rule, and a row for everyone else. One
+//! column holds them all, so an agent that begins or ends goes to its place among the others.
+mod asleep;
+mod faces;
+mod measures;
+mod stage;
+
 use std::collections::BTreeSet;
 
 use view::accounts::Principal;
-use view::design::{Face, Ladder, Nav, WidthClass, space};
-use view::motion::Motion;
+use view::design::{Ladder, Moved, Nav, space};
+use view::motion::{Motion, Timing};
 use view::prelude::*;
-use view::{Bounds, Div, FontWeight, Paged, Pixels, Rems, Stateful, relative, sensor};
+use view::{Bounds, Div, FontWeight, Paged, Pixels, Stateful, sensor};
 
 use crate::{Line, Now};
+use measures::Measures;
 
-const CAPTION: &str = "What each person and agent did last";
-const FACE: Face = Face::of(20.);
-const NAME: Rems = design::rem(112.);
-const PLACE: Rems = design::rem(140.);
-const AGO: Rems = design::rem(40.);
-const TALL: Rems = design::rem(46.);
+#[derive(Clone, Copy)]
+struct Look {
+    theme: Theme,
+    ladder: Ladder,
+    measures: Measures,
+}
+
+#[derive(Clone)]
+struct Came {
+    slides: Option<Timing>,
+    is_new: bool,
+    turned_before_the_reader: Option<u64>,
+}
+
+impl Came {
+    fn motion(&self) -> Motion {
+        let comes = match self.is_new {
+            true => design::arrives(),
+            false => design::stands(),
+        };
+        Motion {
+            layout: self.slides.clone(),
+            ..comes
+        }
+    }
+}
 
 impl Render for Now {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = design::ladder(window.touch());
         let rem = window.rem_size();
-        let is_narrow =
-            cx.measure(move |size| design::width_class(size.width, rem) == WidthClass::Compact);
-        let two_lines = ladder.touch | is_narrow;
-        let newest = self.lines.as_ref().and_then(|lines| lines.rows().first());
-        let newest = newest.map(|line| line.did.n);
-        let before = newest.and_then(|newest| self.newest.row((), newest, cx));
-        let before = before.map(|moved| moved.from);
-        let live = newest.filter(|_| ladder.touch);
-        let live = live.map(|newest| newest_view::beat(newest, before.is_some(), &theme));
-        let body = self.body(two_lines, before, &ladder, &theme, cx);
-        let page = design::page("now-page", Self::NAME, Nav::Child, &ladder, &theme)
-            .caption(CAPTION)
-            .when_some(live, |page, live| page.mark(live))
-            .child(body);
-        div()
+        let is_narrow = cx.measure(move |size| measures::is_narrow(size.width, rem));
+        let measures = Measures::of(ladder.touch, is_narrow);
+        let sleepers = cx.measure(move |size| measures.sleepers(size.width, rem));
+        let look = Look {
+            theme,
+            ladder,
+            measures,
+        };
+        let body = self.body(sleepers, &look, cx);
+        let screen = div()
             .size_full()
             .bg(theme.background)
-            .text_color(theme.foreground)
-            .child(page)
+            .text_color(theme.foreground);
+        match ladder.touch {
+            true => {
+                let page = design::page("now-page", Self::NAME, Nav::Child, &ladder, &theme);
+                screen.child(page.child(body))
+            }
+            false => screen.flex().flex_col().child(body),
+        }
     }
 }
 
 impl Now {
-    fn body(
-        &self,
-        two_lines: bool,
-        before: Option<u64>,
-        ladder: &Ladder,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn body(&mut self, sleepers: usize, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        let Look { theme, ladder, .. } = look;
+        let slides = match self.ends.drawn() {
+            Some(()) => design::sinks().layout,
+            None => design::slides().layout,
+        };
+        let laying = self.lays.drawn();
         let Some(lines) = &self.lines else {
             return reading("now-reading", theme).into_any_element();
         };
@@ -61,10 +87,13 @@ impl Now {
             let why = design::sentence(refusal);
             return design::refused("now", why, ladder, theme, again).into_any_element();
         }
-        if lines.is_loading() {
+        if lines.is_loading() | !self.at_work.is_read() {
             return reading("now-reading", theme).into_any_element();
         }
-        if lines.rows().is_empty() {
+        let busy = self.at_work.busy();
+        let is_told = busy.is_some();
+        let busy = busy.unwrap_or_default();
+        if lines.rows().is_empty() & busy.is_empty() {
             return design::empty_scene(
                 "now-quiet",
                 scene_view::by_a_fire(),
@@ -75,17 +104,50 @@ impl Now {
             )
             .into_any_element();
         }
-        let mut drawn = BTreeSet::new();
-        let shown: Vec<&Line> = (lines.rows().iter())
+        let mut drawn: BTreeSet<u64> = busy.iter().map(|busy| busy.agent).collect();
+        let mut rest: Vec<&Line> = (lines.rows().iter())
             .filter(|line| drawn.insert(line.did.who))
             .collect();
-        let accounts = shown.iter().map(|line| line.did.who);
-        let unseen = self.came.turns(accounts, cx);
-        let rows: Vec<_> = (shown.into_iter())
+        let asleep: Vec<&Line> = match is_told & busy.is_empty() {
+            true => {
+                let agents = rest.iter().filter(|line| self.is_an_agent(line.did.who));
+                agents.take(sleepers).copied().collect()
+            }
+            false => Vec::new(),
+        };
+        rest.retain(|line| asleep.iter().all(|asleep| asleep.did.n != line.did.n));
+
+        let newest = lines.rows().first().map(|line| line.did.n);
+        let before = newest.and_then(|newest| self.newest.row((), newest, cx));
+        let before = before.map(|moved| moved.from);
+        let at_work = busy.iter().map(|busy| busy.agent);
+        let at_rest = rest.iter().chain(&asleep).map(|line| line.did.who);
+        let turned = (at_work.clone().map(|agent| (agent, true)))
+            .chain(at_rest.map(|account| (account, false)));
+        let turned = self.turned.of(turned, cx);
+        let rows = at_work.chain(rest.iter().map(|line| line.did.who));
+        let unseen = self.came.turns(rows, cx);
+        let came = |account: u64, may_be_new: bool| Came {
+            slides: slides.clone(),
+            is_new: may_be_new & unseen.contains_key(&account),
+            turned_before_the_reader: turned.get(&account).map(|moved: &Moved<bool>| moved.times),
+        };
+
+        let at_work: Vec<_> = (busy.iter())
+            .map(|busy| {
+                let is_moved = laying == Some(busy.agent);
+                self.at_work_row(busy, came(busy.agent, true), is_moved, look, cx)
+            })
+            .collect();
+        let is_split = !at_work.is_empty() | !asleep.is_empty();
+        let rule = (is_split & !rest.is_empty()).then(|| rule(slides.clone(), look));
+        let everyone_asleep =
+            (!asleep.is_empty()).then(|| self.everyone_asleep(&asleep, &turned, look, cx));
+        let at_rest: Vec<_> = (rest.iter())
             .map(|line| {
                 let is_newer = before.is_some_and(|before| line.did.n > before);
-                let came = is_newer & unseen.contains_key(&line.did.who);
-                self.row(line, two_lines, came, ladder, theme, cx)
+                let came = came(line.did.who, is_newer);
+                self.at_rest_row(line, came, is_told, look, cx)
             })
             .collect();
         div()
@@ -94,57 +156,70 @@ impl Now {
             .min_h_0()
             .flex()
             .flex_col()
-            .py(space::XS)
+            .pt(design::rem(look.measures.first_above))
+            .pb(space::XS)
             .overflow_y_scroll()
-            .children(rows)
-            .children(rest(lines, ladder, theme, cx))
+            .children(everyone_asleep)
+            .children(at_work)
+            .children(rule)
+            .children(at_rest)
+            .children(rest_of(lines, ladder, theme, cx))
             .into_any_element()
     }
 
-    fn row(
-        &self,
-        line: &Line,
-        two_lines: bool,
-        came: bool,
-        ladder: &Ladder,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let did = &line.did;
-        let who = Principal::Account(did.who);
-        let wearer = self.accounts.faces().of(did.who);
-        let names = self.accounts.names();
-        let link = did.link.clone();
-        let opens = cx.listener(move |_, _: &ClickEvent, _, cx| {
-            cx.host().open_link(&link);
-        });
-        let motion = match came {
-            true => Motion {
-                layout: design::slides().layout,
-                ..design::arrives()
-            },
-            false => design::slides(),
-        };
-        let hovered = theme.surface_raised;
-        let name = div()
-            .truncate()
-            .text_type(ladder.body)
-            .font_weight(FontWeight::MEDIUM)
-            .child(names.member(&who));
-        let words = div().min_w_0().truncate().child(did.words.clone());
-        let place = design::row_caption(line.place.clone(), ladder, theme);
-        let ago = (did.at.zip(self.now)).map(|(at, now)| design::ago(now, at));
-        let ago = design::row_caption(ago.unwrap_or_default(), ladder, theme).flex_none();
-        let row = div()
-            .id(ElementId::Name(format!("now-{}", did.who).into()))
+    fn row(&self, account: u64, came: &Came, look: &Look) -> Stateful<Div> {
+        let measures = look.measures;
+        div()
+            .id(ElementId::Name(format!("now-{account}").into()))
             .flex_none()
             .w_full()
             .flex()
-            .px(space::BLOCK)
+            .items_start()
+            .px(design::rem(measures.side))
+            .gap(design::rem(measures.beside))
+            .motion(came.motion())
+    }
+
+    fn at_rest_row(
+        &self,
+        line: &Line,
+        came: Came,
+        is_told: bool,
+        look: &Look,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let Look {
+            theme,
+            ladder,
+            measures,
+        } = look;
+        let did = &line.did;
+        let who = Principal::Account(did.who);
+        let names = self.accounts.names();
+        let hovered = theme.surface;
+        let face = self.face_at_rest(did.who, came.turned_before_the_reader, is_told, look);
+        let face = div()
+            .flex_none()
+            .w(design::rem(measures.face))
+            .pt(design::rem(1.))
+            .child(face);
+        let words = div()
+            .line_clamp(2)
+            .text_type(measures.rest_words)
+            .text_color(theme.muted)
+            .child(did.words.clone());
+        let told = div()
+            .flex_1()
+            .min_w_0()
+            .child(self.who_and_where(line, measures.rest_name, look))
+            .child(words);
+        let row = self
+            .row(did.who, &came, look)
+            .py(design::rem(measures.rest_above))
             .cursor_pointer()
+            .motion(design::ripples(theme.accent, came.motion()))
             .hover(move |style| style.bg(hovered))
-            .motion(motion)
-            .role(view::Role::Button)
+            .role(Role::Button)
             .aria_label(format!(
                 "{}, {}: {}",
                 names.spoken(&who),
@@ -152,45 +227,98 @@ impl Now {
                 did.words
             ))
             .focusable()
-            .on_click(opens);
-        let row = design::pressed_row(row, ladder);
-        match two_lines {
-            false => row
-                .items_center()
-                .h(ladder.row)
-                .gap(space::SM)
-                .child(design::face(wearer, FACE, theme))
-                .child(name.flex_none().w(NAME))
-                .child(words.flex_1().text_type(ladder.body))
-                .child(place.flex_none().w(PLACE).ml(space::SM))
-                .child(ago.w(AGO).text_right()),
-            true => {
-                let (face, gap, tall) = match ladder.touch {
-                    true => (ladder.avatar, space::LG, ladder.row_tall),
-                    false => (FACE, space::SM, TALL),
-                };
-                let said = div()
-                    .flex()
-                    .items_center()
-                    .gap(space::SM)
-                    .child(name.flex_none().max_w(relative(0.5)))
-                    .child(place.flex_1().min_w_0())
-                    .child(ago);
-                let told = div()
+            .on_click(opens(&did.link, cx))
+            .child(face)
+            .child(told);
+        design::pressed_row(row, ladder)
+    }
+
+    fn who_and_where(&self, line: &Line, name: design::Type, look: &Look) -> Div {
+        let Look {
+            theme, measures, ..
+        } = look;
+        let who = Principal::Account(line.did.who);
+        let ago = (line.did.at.zip(self.now)).map(|(at, now)| design::ago(now, at));
+        let small = |tone: Hsla| div().text_type(measures.small).text_color(tone);
+        div()
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .child(
+                div()
+                    .truncate()
+                    .text_type(name)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(self.accounts.names().member(&who)),
+            )
+            .child(
+                small(theme.faint)
                     .flex_1()
                     .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(said)
-                    .child(words.text_type(ladder.secondary));
-                row.items_center()
-                    .min_h(tall)
-                    .gap(gap)
-                    .child(design::face(wearer, face, theme))
-                    .child(told)
-            }
-        }
+                    .truncate()
+                    .child(line.place.clone()),
+            )
+            .child(
+                small(theme.muted)
+                    .flex_none()
+                    .child(ago.unwrap_or_default()),
+            )
     }
+}
+
+fn opens(
+    link: &str,
+    cx: &mut Context<Now>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<> {
+    let link = link.to_owned();
+    cx.listener(move |_, _: &ClickEvent, _, cx| {
+        cx.host().open_link(&link);
+    })
+}
+
+fn rolled(room: Vec<Div>, was: Option<(Div, u64)>, now: Div) -> Div {
+    let place = |words: Div, top: f32| {
+        words
+            .absolute()
+            .top(view::relative(top))
+            .left_0()
+            .w_full()
+            .h_full()
+    };
+    let (motion, times) = match &was {
+        Some((_, times)) => (design::rolls_from(1., 0), *times),
+        None => (design::stands(), 0),
+    };
+    let run = place(div(), 0.)
+        .id(("rolled", times))
+        .motion(motion)
+        .child(place(now, 0.))
+        .children(was.map(|(was, _)| place(was, -1.)));
+    let room = room.into_iter().map(|words| words.flex_none().w_full());
+    div()
+        .relative()
+        .w_full()
+        .min_w_0()
+        .flex()
+        .overflow_hidden()
+        .children(room.map(|words| words.invisible()))
+        .child(run)
+}
+
+fn rule(slides: Option<Timing>, look: &Look) -> Stateful<Div> {
+    let motion = Motion {
+        layout: slides,
+        ..Default::default()
+    };
+    div()
+        .id("now-rule")
+        .flex_none()
+        .h(px(1.))
+        .mx(design::rem(look.measures.side))
+        .mt(space::SM)
+        .mb(design::rem(5.))
+        .bg(look.theme.border)
+        .motion(motion)
 }
 
 fn reading(id: &'static str, theme: &Theme) -> Div {
@@ -199,7 +327,7 @@ fn reading(id: &'static str, theme: &Theme) -> Div {
         .child(design::waiting(id, "Reading…", theme))
 }
 
-fn rest(
+fn rest_of(
     lines: &Paged<Line, Now>,
     ladder: &Ladder,
     theme: &Theme,

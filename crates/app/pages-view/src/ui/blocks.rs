@@ -3810,6 +3810,7 @@ mod row_tests {
                                 tools: 1,
                                 latest: "pages".into(),
                                 kind: Some(kind),
+                                icon: None,
                             })
                         };
                         let turns = conversations.into_iter().map(turn).collect();

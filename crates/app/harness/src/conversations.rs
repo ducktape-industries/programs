@@ -11,8 +11,8 @@ use store::PageRequest;
 use crate::agents::{Agent, agent_named, managed, thread};
 use crate::gate::Act;
 use crate::state::{
-    ALSO, BOUND, Binding, CONVERSATIONS, COUNT, CURRENT, Conversations, FRAMES, HEIRS, PLACES,
-    THREADS, TOPICS, VACATED, WITHHELD, WORK,
+    ALSO, ASKED_IN, BOUND, Binding, CONVERSATIONS, COUNT, CURRENT, Conversations, FRAMES, HEIRS,
+    PLACES, THREADS, TOPICS, VACATED, WITHHELD, WORK,
 };
 use crate::state::{ANSWERED, LANES};
 use crate::{Asking, Body, Context, Frame, Place, Said, ThreadRow};
@@ -1194,6 +1194,9 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
     let inputs = frames.iter().filter(|frame| frame.body.input());
     if let Some(topic) = TOPICS.get(ctx, &from.id)? {
         TOPICS.put(ctx, &row.id, &topic);
+    }
+    if let Some(asked) = ASKED_IN.get(ctx, &from.id)? {
+        ASKED_IN.put(ctx, &row.id, &asked);
     }
     let turned = frames.iter().rev().find_map(|frame| {
         let Body::Turn { stop, .. } = &frame.body else {

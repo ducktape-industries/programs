@@ -193,6 +193,7 @@ impl Works {
                             tools: 1,
                             latest: (*doing).into(),
                             kind: Some(*kind),
+                            icon: None,
                         })
                     })
                     .collect(),

@@ -1,7 +1,8 @@
 //! Public chat activity is a projection of the conversation's existing lifecycle.
 use crate::state::{
-    ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_KINDS, ACTIVITY_PLACES, ACTIVITY_TURNS, ARMED,
-    CALL_POSITIONS, CALLS, FINAL_ERRORS, POST_PLACES, RETRIES, STREAMING, THREADS,
+    ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_ICONS, ACTIVITY_KINDS, ACTIVITY_PLACES,
+    ACTIVITY_STREAMS, ACTIVITY_TURNS, ARMED, CALL_POSITIONS, CALLS, FINAL_ERRORS, POST_PLACES,
+    RETRIES, STREAMING, THREADS,
 };
 pub(crate) use harness_contract::{
     Activity, ActivityState, ActivityTool, Draft, DraftHeld, Mark, PostedWork, ToolKind, TurnNow,
@@ -25,6 +26,14 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct TurnSoFar {
     pub tools: u64,
     pub latest: String,
+}
+
+/// What one call does: its tool's words for it, the kind of act it is and the tool's icon.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Does {
+    pub words: String,
+    pub kind: Option<ToolKind>,
+    pub icon: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,14 +162,14 @@ pub(crate) fn clear_tools(ctx: &ExecCtx, conversation: u64) -> Result<(), Error>
 fn clear_turn(ctx: &ExecCtx, conversation: u64) {
     ACTIVITY_TURNS.remove(ctx, &conversation);
     ACTIVITY_KINDS.remove(ctx, &conversation);
+    ACTIVITY_ICONS.remove(ctx, &conversation);
 }
 
 pub(crate) fn called(
     ctx: &ExecCtx,
     conversation: u64,
     call: &str,
-    doing: &str,
-    kind: Option<ToolKind>,
+    does: Does,
 ) -> Result<(), Error> {
     let key = (conversation, call.to_owned());
     if ACTIVITY_CALLS.has(ctx, &key) {
@@ -172,12 +181,16 @@ pub(crate) fn called(
         .map_or(0, |turn| turn.tools);
     let turn = TurnSoFar {
         tools: before + 1,
-        latest: doing.to_owned(),
+        latest: does.words,
     };
     ACTIVITY_TURNS.put(ctx, &conversation, &turn);
-    match kind {
+    match does.kind {
         Some(kind) => ACTIVITY_KINDS.put(ctx, &conversation, &kind),
         None => ACTIVITY_KINDS.remove(ctx, &conversation),
+    }
+    match does.icon {
+        Some(icon) => ACTIVITY_ICONS.put(ctx, &conversation, &icon),
+        None => ACTIVITY_ICONS.remove(ctx, &conversation),
     }
     Ok(())
 }
@@ -204,17 +217,34 @@ pub(crate) fn turns_now(
     ctx: &QueryCtx,
     conversations: &[u64],
 ) -> Result<Vec<Open<TurnNow>>, Error> {
-    (working_turns(ctx, conversations)?.into_iter())
-        .map(|turn| {
-            let kind = ACTIVITY_KINDS.get(ctx, &turn.conversation)?;
-            Ok(Open::of(&TurnNow {
-                conversation: turn.conversation,
+    let asked: BTreeSet<u64> = conversations.iter().copied().collect();
+    let mut turns = Vec::new();
+    for conversation in asked {
+        let turn = match ACTIVITY_TURNS.get(ctx, &conversation)? {
+            Some(turn) => Some(TurnNow {
+                conversation,
                 tools: turn.tools,
                 latest: turn.latest,
-                kind,
-            }))
-        })
-        .collect()
+                kind: ACTIVITY_KINDS.get(ctx, &conversation)?,
+                icon: ACTIVITY_ICONS.get(ctx, &conversation)?,
+            }),
+            None => streaming(ctx, conversation)?.map(|does| TurnNow {
+                conversation,
+                tools: 0,
+                latest: does.words,
+                kind: does.kind,
+                icon: does.icon,
+            }),
+        };
+        turns.extend(turn.as_ref().map(Open::of));
+    }
+    Ok(turns)
+}
+
+fn streaming(ctx: &QueryCtx, conversation: u64) -> Result<Option<Does>, Error> {
+    let streams = ACTIVITY_STREAMS.scan(ctx, ACTIVITY_STREAMS.prefix_of(&conversation))?;
+    let newest = streams.into_iter().next_back();
+    Ok(newest.map(|(_, does)| does))
 }
 
 pub(crate) fn wrote(
@@ -417,7 +447,7 @@ fn waiting(ctx: &QueryCtx, conversation: u64) -> Result<bool, Error> {
 }
 
 pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
-    let idle = row.asking == Asking::Idle && row.open_calls == 0 && !row.due();
+    let idle = row.rests();
     if row.closed {
         clear_posts(ctx, row.id)?;
     }
@@ -788,7 +818,7 @@ fn projected(
     let Some(place) = answering_place(ctx, &row, place)? else {
         return Ok(None);
     };
-    let running = row.asking != Asking::Idle || row.open_calls > 0 || row.due();
+    let running = !row.rests();
     let pending = RETRIES.has(ctx, &row.id) || FINAL_ERRORS.has(ctx, &(row.agent, row.id));
     let waiting = waiting(ctx, row.id)?;
     let visible = !row.closed && (running || pending || waiting);
@@ -874,9 +904,7 @@ pub(crate) fn tools(
     asked: &PageRequest,
 ) -> Result<PageResponse<ActivityTool>, Error> {
     let row = THREADS.get(ctx, &conversation)?;
-    let active = row.is_some_and(|row| {
-        !row.closed && (row.asking != Asking::Idle || row.open_calls > 0 || row.due())
-    });
+    let active = row.is_some_and(|row| !row.closed && !row.rests());
     if !active {
         return Ok(PageResponse {
             height: ctx.env().height,

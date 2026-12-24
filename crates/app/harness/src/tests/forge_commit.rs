@@ -89,6 +89,8 @@ fn forges_tools_come_with_its_code_and_a_shared_file_of_the_name_takes_ones_plac
         assert_eq!(program, forge::PROGRAM);
         let words = text.lines().any(|line| line.starts_with("doing = "));
         assert!(words, "{name} says what an agent is doing while it runs");
+        let icon = text.lines().any(|line| line.starts_with("icon = "));
+        assert!(icon, "{name} says the picture an agent shows while it runs");
     }
     let (name, text) = forge::tool::FILES[0];
     let path = format!("/shared/tools/{name}.toml");

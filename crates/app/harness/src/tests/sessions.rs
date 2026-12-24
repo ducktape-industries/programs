@@ -1,10 +1,11 @@
+use abi::open::Open;
 use programs::Programs;
 
 use super::kept::{codes, done};
 use super::network::served;
 use super::*;
 use crate::schema::tests::listed;
-use crate::state::{EVERY_THREAD_SWEPT, OPEN_BY_AGENT, THREADS, newest_first};
+use crate::state::{EVERY_THREAD_SWEPT, OPEN_BY_AGENT, THREADS, TOPICS, newest_first};
 use crate::threads::{ASKING_KEPT, MOVED};
 
 fn bind(world: &World, channel: &str) -> u64 {
@@ -437,4 +438,66 @@ fn an_upgrade_reads_once_when_each_agent_last_moved() {
     MOVED.remove(&run(), &world.agent);
     moves::walked(run, crate::upgrade::MOVES);
     assert_eq!(conversing(&world).last_time, Some(moved));
+}
+
+pub(super) fn at_work(chain: &MockChain, page: PageRequest) -> PageRows<Open<WorkNow>> {
+    let Reply::AtWork(page) = chain.query(PROGRAM, &Query::AtWork { page }).unwrap() else {
+        panic!("who works now answers as a page")
+    };
+    page
+}
+
+pub(super) fn works(chain: &MockChain) -> Vec<WorkNow> {
+    let rows = at_work(chain, PageRequest::every()).items;
+    rows.iter().filter_map(Open::read).collect()
+}
+
+#[test]
+fn who_works_now_is_each_open_conversation_whose_model_is_asked_with_what_names_its_work() {
+    let world = world();
+    let chain = &world.chain;
+    let (_resting, bound) = (bind(&world, "a"), bind(&world, "b"));
+    assert!(works(chain).is_empty(), "nobody was asked anything");
+    let unbound = world.opened("m1", "hello", Some(WINDOW));
+    let ask = format!("<@{}> and here", world.agent);
+    world.post_owing(ADA, "b", "m2", &ask);
+    let topic = "Answering in b".to_owned();
+    let run = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    TOPICS.put(&run, &bound, &topic);
+    drop(run);
+    let first_in = |room: &str| AskedIn {
+        by: Principal::Account(world.ada),
+        at: ::conversations::Address::of(chat::room(room)),
+        seq: 1,
+        thread: None,
+    };
+    let work = |conversation, place: Option<Place>, topic: Option<String>, room| WorkNow {
+        conversation,
+        agent: world.agent,
+        place,
+        topic,
+        asked: Some(first_in(room)),
+    };
+    let in_b = Place::Channel {
+        channel: "b".into(),
+    };
+    let both = [
+        work(unbound, None, None, "general"),
+        work(bound, Some(in_b), Some(topic), "b"),
+    ];
+    assert_eq!(works(chain), both, "newest first");
+
+    let first = at_work(chain, PageRequest::first(1));
+    let rest = at_work(chain, PageRequest::resume(first.next.clone(), 1));
+    let read = [first.items, rest.items].concat();
+    let read: Vec<WorkNow> = read.iter().filter_map(Open::read).collect();
+    assert_eq!((read.as_slice(), rest.next), (&both[..], None));
+
+    let host = chain.host(PROGRAM);
+    let kept = ASKING_KEPT.key();
+    host.borrow_mut().state.remove(&kept);
+    assert_eq!(works(chain), both, "before which ask was kept as they move");
+
+    close(&world, bound);
+    assert_eq!(works(chain), both[..1]);
 }

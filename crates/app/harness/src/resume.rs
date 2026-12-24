@@ -14,9 +14,9 @@ use crate::conversations::conversation;
 use crate::routes;
 use crate::schema::code_of;
 use crate::state::{
-    ASKED, AWAITED, Awaited, CURRENT, CUT_WATCHES, DROPPED, FLIGHTS, Flight, MODEL_ASKS,
-    MODEL_FAILURES, ModelAsk, PARTIALS, REPORTING, REPORTS, RETRIES, Retry, STREAMING, Streamed,
-    THREADS, WATCHES,
+    ACTIVITY_STREAMS, ASKED, AWAITED, Awaited, CURRENT, CUT_WATCHES, DROPPED, FLIGHTS, Flight,
+    MODEL_ASKS, MODEL_FAILURES, ModelAsk, PARTIALS, REPORTING, REPORTS, RETRIES, Retry, STREAMING,
+    Streamed, THREADS, WATCHES,
 };
 use crate::turns::{append, conclude, converse, give_up, say, settle};
 use crate::wire;
@@ -238,14 +238,14 @@ pub(crate) fn listening(ctx: &ExecCtx, id: u64, watch: u64, made: u64) {
 
 pub(crate) fn unlistened(ctx: &ExecCtx, id: u64, watch: u64) {
     STREAMING.remove(ctx, &(id, watch));
+    ACTIVITY_STREAMS.remove(ctx, &(id, watch));
 }
 
 async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<Vec<Rejoin>, Error> {
     let mut rejoins = Vec::new();
     for ((_, watch), flight) in STREAMING.scan(ctx, STREAMING.prefix_of(&id))? {
-        let key = (id, watch);
         let Some(row) = WATCHES.get(ctx, &watch)? else {
-            STREAMING.remove(ctx, &key);
+            unlistened(ctx, id, watch);
             if let Some(head) = CUT_WATCHES.get(ctx, &watch)? {
                 CUT_WATCHES.remove(ctx, &watch);
                 ctx.blob_release_lines(crate::tools::held_for(head.thread, &head.call));

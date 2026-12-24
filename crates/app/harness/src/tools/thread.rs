@@ -92,6 +92,7 @@ fn hits(ctx: &QueryCtx, frame: &Frame, pattern: &str, around: Option<u64>) -> Ve
 impl ReadTool for Search {
     const NAME: &'static str = "thread_search";
     const DOING: &'static str = "searching its own record";
+    const ICON: &'static str = "search";
     const DESCRIPTION: &'static str = "Find a literal string in this thread's transcript, everything said in it kept whole: what a summary covers, and an input left out of your context because it alone does not fit it. Each matching line comes with its frame, its line number and the byte offsets of the matches, to read around with thread_read.";
     type Args = SearchArgs;
 
@@ -134,6 +135,7 @@ fn index(at: u64) -> usize {
 impl ReadTool for Read {
     const NAME: &'static str = "thread_read";
     const DOING: &'static str = "reading its own record";
+    const ICON: &'static str = "book-open";
     const DESCRIPTION: &'static str = "Read one frame of this thread's transcript as text, whole or a byte range of it: an input left out of your context names its frame and size, and thread_search names the frame and offsets of each match.";
     type Args = ReadArgs;
 
@@ -178,6 +180,7 @@ pub(crate) struct Topic;
 impl Tool for Topic {
     const NAME: &'static str = "thread_topic";
     const DOING: &'static str = "saying what it is on";
+    const ICON: &'static str = "tag";
     const OWN_AFFAIR: bool = true;
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Say in one line what this thread is about and where it stands, for the people who read it beside the thread's name: \"Finding why payments is slow; the timeout change looks like it\". It replaces the topic set before. It is not what the model sees in place of earlier frames.";
@@ -236,6 +239,7 @@ pub(crate) struct Work;
 impl Tool for Work {
     const NAME: &'static str = "open_work";
     const DOING: &'static str = "opening work";
+    const ICON: &'static str = "split";
     const DESCRIPTION: &'static str = "Open a work conversation of your own, bound to a place: a chat `channel`, or a `resource`'s conversation (its program, kind and id), with `root` for one thread there. What is heard there goes to it, and its first input is `handoff`, which you write: what it is to do and what it needs to know, since it reads nothing of this conversation. When it closes, this conversation is told, with the topic it set. Answers the work conversation's number.";
     const WRITES: bool = true;
     type Args = WorkArgs;

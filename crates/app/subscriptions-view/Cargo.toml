@@ -13,8 +13,13 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-# what each account did, in the words the sidebar's Now says it in
+# what each account did last, in the words the sidebar's Now says it in
 newest-view = { path = "../../sdk/newest-view" }
+# who works now, on what and with which tool
+working-view = { path = "../../sdk/working-view" }
+harness-contract = { path = "../harness/contract" }
+# whether an account is an agent, which sleeps, or a person
+identity-contract = { path = "../../system/identity/contract" }
 # the picture of a network where nobody did anything yet
 scene-view = { path = "../../sdk/scene-view" }
 # the code whose view names a program
@@ -23,6 +28,8 @@ futures.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
+abi.workspace = true
+conversations-contract = { path = "../conversations/contract" }
 newest-view = { path = "../../sdk/newest-view", features = ["testing"] }
 subscriptions = { path = "../subscriptions" }
 

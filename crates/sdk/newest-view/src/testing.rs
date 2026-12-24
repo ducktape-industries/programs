@@ -7,7 +7,7 @@ use ::store::labels::{Labels, LinkPreviews};
 use ::store::standings::{LinkStandings, Standing, Standings, Tone};
 use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::{Face, Kind, Profile, mock};
+use identity_contract::{Category, Face, Kind, Profile, Standing as Active, mock};
 use program::preview::{Preview, PreviewBody};
 use view::methods::{
     BlobManifest, BlobSection, Call, CarriedView, Manifested, NamedQuery, SectionAsk, Sectioned,
@@ -20,14 +20,19 @@ use view::wire::manifest::Manifest;
 use super::*;
 
 pub const READER: u64 = 7;
+pub const CLO: u64 = 18;
+/// Agents, where every other account is a person.
 pub const ADA: u64 = 21;
 pub const BEN: u64 = 56;
-pub const CLO: u64 = 18;
 pub const DOV: u64 = 92;
 pub const COMPUTE: u64 = 151;
 pub const FORGE: &str = "ducktape-industries/forge";
 pub const TASK: &str = "ducktape-industries/task";
 pub const FILES: &str = "ducktape-industries/files";
+/// A post of `DOV`'s that only `DOV` answered under.
+pub const DOVS_THREAD: u64 = 200;
+/// One that `ADA` answered under too.
+pub const DOVS_THREAD_ANSWERED: u64 = 210;
 const CONVERSATIONS_CODE: BlobId = BlobId::Sha256([2; 32]);
 
 const CALLED: [(&str, BlobId, &str); 3] = [
@@ -63,7 +68,7 @@ impl program::Program for Things {
     const TABLES: &'static [program::schema::Table] = &[];
 
     fn query(_: &program::QueryCtx, asked: Question) -> Result<Answer, program::Error> {
-        Ok(answered(asked))
+        Ok(told(asked))
     }
 }
 
@@ -90,7 +95,14 @@ fn the_rooms(asked: conversations_contract::Query) -> conversations_contract::Re
                 path: vec!["alive".into()],
             }))
         }
-        conversations_contract::Query::LinkPreview { path, lines: 1 } => {
+        conversations_contract::Query::PlaceLabel { at } => {
+            assert_eq!(at.resource.id, "12", "the one thing work is on");
+            conversations_contract::Reply::Label(Some(conversations_contract::Label {
+                title: "Ship the film".into(),
+                path: vec!["12".into()],
+            }))
+        }
+        conversations_contract::Query::LinkPreview { path, .. } => {
             let seq = path.last().expect("a message's link").clone();
             conversations_contract::Reply::LinkPreview(Some(Preview {
                 title: "tf-alive · ada".into(),
@@ -98,8 +110,30 @@ fn the_rooms(asked: conversations_contract::Query) -> conversations_contract::Re
                 body: PreviewBody::Words(format!("said {seq}")),
             }))
         }
+        conversations_contract::Query::Thread { root_seq, .. } => {
+            assert!([DOVS_THREAD, DOVS_THREAD_ANSWERED].contains(&root_seq));
+            conversations_contract::Reply::Thread {
+                root: Some(by(DOV)),
+                replies: conversations_contract::PageResponse {
+                    height: 1,
+                    items: Vec::new(),
+                    next: None,
+                },
+            }
+        }
+        conversations_contract::Query::Repliers { roots, .. } => {
+            let answered = |root| match root {
+                DOVS_THREAD_ANSWERED => (root, vec![by(DOV), by(ADA)]),
+                root => (root, vec![by(DOV)]),
+            };
+            conversations_contract::Reply::Repliers(roots.into_iter().map(answered).collect())
+        }
         other => panic!("a view of Newest asked conversations {other:?}"),
     }
+}
+
+fn by(author: u64) -> MsgRow {
+    MsgRow::by(conversations_contract::Principal::Account(author))
 }
 
 fn title(path: &[String]) -> Option<&'static str> {
@@ -111,7 +145,7 @@ fn title(path: &[String]) -> Option<&'static str> {
     }
 }
 
-fn answered(asked: Question) -> Answer {
+fn told(asked: Question) -> Answer {
     match asked {
         Question::LinkPreviews(ask) => Answer::LinkPreviews(Labels {
             height: 1,
@@ -155,12 +189,16 @@ pub fn did(n: u64, by: u64, address: &str, kind: &str) -> Newest {
     }
 }
 
-fn a_room() -> conversations_contract::Address {
+pub fn a_room() -> conversations_contract::Address {
     let room = conversations_contract::Resource::new("chat", "room", "alive");
     conversations_contract::Address::of(room)
 }
 
 pub fn posted(n: u64, by: u64, seq: u64) -> Newest {
+    answered(n, by, seq, None)
+}
+
+pub fn answered(n: u64, by: u64, seq: u64, thread: Option<u64>) -> Newest {
     let tail = conversations_contract::link::path(&a_room(), None);
     let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
     let address = ducklink::path(conversations_contract::PROGRAM, &tail).unwrap();
@@ -169,7 +207,7 @@ pub fn posted(n: u64, by: u64, seq: u64) -> Newest {
         seq,
         message_id: format!("m{seq}"),
         author: conversations_contract::Principal::Account(by),
-        thread: None,
+        thread,
         mentions: Vec::new(),
         notice: false,
     });
@@ -196,6 +234,12 @@ fn called_in_its_manifest(name: &str) -> Manifest {
 fn profile(number: u64) -> Profile {
     let kind = match number {
         COMPUTE => Kind::System("ducktape-industries/compute".into()),
+        ADA | BEN | DOV => Kind::Program {
+            manager: READER,
+            category: Category::Agent,
+            standing: Active::Active,
+            script: None,
+        },
         _ => Kind::User,
     };
     Profile {
@@ -208,6 +252,14 @@ fn profile(number: u64) -> Profile {
 pub type Kept = Rc<RefCell<Vec<Newest>>>;
 
 pub fn serve(cx: &TestAppContext, kept: &Kept) {
+    cx.host().handle::<ChainStatus>(|()| {
+        Ok(NodeStatus {
+            height: 10,
+            time: 10_000,
+            block_time_ms: 1_000,
+            ..NodeStatus::default()
+        })
+    });
     cx.host()
         .handle::<Asked<programs_contract::Contract>>(|query| {
             Ok(match query {
@@ -259,7 +311,7 @@ pub fn serve(cx: &TestAppContext, kept: &Kept) {
     });
     cx.host()
         .handle::<NamedQuery>(|call: Call| match abi::decode(&call.body) {
-            Ok(asked) => Ok(abi::encode(&answered(asked))),
+            Ok(asked) => Ok(abi::encode(&told(asked))),
             Err(_) => Err(view::host::Error::new("unknown_query", "no such query")),
         });
     cx.host()

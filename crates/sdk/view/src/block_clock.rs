@@ -37,6 +37,12 @@ impl BlockClock {
         }
     }
 
+    pub fn came(&self, block: u64) -> u64 {
+        let behind = self.height.saturating_sub(block);
+        self.time
+            .saturating_sub(behind.saturating_mul(self.block_ms))
+    }
+
     pub fn takes(&self, blocks: u64) -> String {
         let minutes = blocks.saturating_mul(self.block_ms).div_ceil(MINUTE_MS);
         design::plural(minutes.max(1), "minute", "minutes")
@@ -78,6 +84,14 @@ mod tests {
         let comes = NOON + days * 1_000;
         let another_day = format!("{}, {}", design::day(comes), design::clock(comes));
         assert_eq!(clock.at(100 + days), another_day);
+    }
+
+    #[test]
+    fn a_block_that_has_come_came_as_long_ago_as_the_blocks_since_take() {
+        let clock = tip(100, NOON);
+        assert_eq!(clock.came(40), NOON - 60_000);
+        assert_eq!(clock.came(100), NOON);
+        assert_eq!(clock.came(160), NOON, "it is yet to come");
     }
 
     #[test]

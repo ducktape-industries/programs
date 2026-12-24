@@ -1,6 +1,7 @@
 description = "Read one change of a repository: its title, description, branches, heads and reviews, each review with its number on the change (id, counted from 1). Default review history fits the text reply boundary; follow next as cursor, appending partial review body slices by body_offset. whole explicitly returns the full requested review page. A merged change's target_head is the target as the merge found it; merged_as is the commit the merge made."
 name = "forge_change"
 doing = "reading a change"
+icon = "git-pull-request"
 
 [input.cursor]
 description = "the `next` of the previous page, to read the page after it"

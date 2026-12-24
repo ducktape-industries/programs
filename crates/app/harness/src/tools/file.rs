@@ -50,6 +50,7 @@ fn folders(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {
 struct Written {
     name: String,
     doing: Option<String>,
+    icon: Option<String>,
     description: String,
     #[serde(default)]
     input: BTreeMap<String, Field>,
@@ -220,6 +221,7 @@ impl Sends {
 pub(crate) struct FileTool {
     pub name: String,
     pub doing: String,
+    pub icon: Option<String>,
     pub description: String,
     input: BTreeMap<String, Field>,
     steps: Vec<Checked>,
@@ -610,6 +612,7 @@ fn made(
         written.answer == super::Answer::Result && steps.iter().any(Checked::streams);
     Ok(FileTool {
         doing: (written.doing).unwrap_or_else(|| super::spelled(&written.name)),
+        icon: written.icon,
         name: written.name,
         description: written.description,
         input: written.input,

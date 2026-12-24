@@ -317,6 +317,7 @@ fn a_count_the_foot_does_not_say_draws_nothing_and_the_next_tool_does() {
             tools,
             latest: latest.into(),
             kind: None,
+            icon: None,
         }]
     };
     works.turns.replace(used(1, "reading code"));
@@ -364,6 +365,7 @@ fn a_card_washes_when_its_task_stands_another_way_and_at_no_tool_its_agent_takes
         tools: 1,
         latest: "committing code".into(),
         kind: None,
+        icon: None,
     }]);
     node.moved();
     cx.run_until_parked();

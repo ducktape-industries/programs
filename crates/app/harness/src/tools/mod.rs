@@ -35,6 +35,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::codec::unquoted;
+use crate::public_activity::Does;
 use crate::{ToolInfo, ToolKind};
 use store::PageRequest;
 
@@ -108,6 +109,7 @@ pub(crate) enum Undo {
 pub(crate) trait Tool {
     const NAME: &'static str;
     const DOING: &'static str;
+    const ICON: &'static str;
     const DESCRIPTION: &'static str;
     const WRITES: bool = false;
     const KIND: Option<ToolKind> = match Self::WRITES {
@@ -137,6 +139,7 @@ pub(crate) trait Tool {
 pub(crate) trait ReadTool {
     const NAME: &'static str;
     const DOING: &'static str;
+    const ICON: &'static str;
     const DESCRIPTION: &'static str;
     type Args: DeserializeOwned;
     fn schema() -> Value;
@@ -156,6 +159,7 @@ pub(crate) enum Act {
 pub(crate) struct Entry {
     pub name: &'static str,
     pub doing: &'static str,
+    pub icon: &'static str,
     pub description: &'static str,
     pub writes: bool,
     pub kind: Option<ToolKind>,
@@ -168,6 +172,16 @@ pub(crate) struct Entry {
     pub render: fn(&[u8]) -> Result<Value, Error>,
     pub show: fn(&ExecCtx, &Seat, &str) -> Result<Show, Error>,
     pub void: fn(&ExecCtx, &Seat) -> Result<Undo, Error>,
+}
+
+impl Entry {
+    pub fn does(&self) -> Does {
+        Does {
+            words: self.doing.to_owned(),
+            kind: self.kind,
+            icon: Some(self.icon.to_owned()),
+        }
+    }
 }
 
 fn fits<A: DeserializeOwned>(name: &str, input: &Value) -> Result<(), String> {
@@ -198,6 +212,7 @@ const fn entry<T: Tool>() -> Entry {
     Entry {
         name: T::NAME,
         doing: T::DOING,
+        icon: T::ICON,
         description: T::DESCRIPTION,
         writes: T::WRITES,
         kind: T::KIND,
@@ -217,6 +232,7 @@ const fn read_entry<T: ReadTool>() -> Entry {
     Entry {
         name: T::NAME,
         doing: T::DOING,
+        icon: T::ICON,
         description: T::DESCRIPTION,
         writes: false,
         kind: Some(ToolKind::Looks),
@@ -371,18 +387,32 @@ pub(crate) fn spelled(name: &str) -> String {
     name.replace('_', " ")
 }
 
+pub(crate) fn unresolved(name: &str) -> Does {
+    Does {
+        words: spelled(name),
+        kind: None,
+        icon: None,
+    }
+}
+
 pub(crate) enum Resolved {
     Native(&'static Entry),
     File(Box<file::FileTool>),
 }
 
 impl Resolved {
-    pub fn doing(&self, input: &Value) -> String {
+    pub fn does(&self, input: &Value) -> Does {
         match self {
-            Resolved::Native(entry) => {
-                interface::doing_in(entry.name, input).unwrap_or_else(|| entry.doing.to_owned())
-            }
-            Resolved::File(file) => file.doing.clone(),
+            Resolved::Native(entry) => Does {
+                words: interface::doing_in(entry.name, input)
+                    .unwrap_or_else(|| entry.doing.to_owned()),
+                ..entry.does()
+            },
+            Resolved::File(file) => Does {
+                words: file.doing.clone(),
+                kind: file.kind(),
+                icon: file.icon.clone(),
+            },
         }
     }
 

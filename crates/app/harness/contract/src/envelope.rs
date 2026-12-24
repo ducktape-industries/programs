@@ -50,6 +50,45 @@ pub enum HeardWhy {
     Turn,
 }
 
+/// The message that last asked a conversation's agent for something: who wrote it, where it stands and
+/// the thread it is in, whose words are read there.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct AskedIn {
+    pub by: Principal,
+    pub at: ::conversations_contract::Address,
+    pub seq: u64,
+    pub thread: Option<u64>,
+}
+
+impl AskedIn {
+    pub fn of(heard: &Envelope) -> Option<AskedIn> {
+        let at = heard.place.post.clone().filter(|_| heard.why.asks())?;
+        Some(AskedIn {
+            by: heard.author.clone(),
+            at,
+            seq: heard.seq?,
+            thread: heard.thread,
+        })
+    }
+}
+
+impl HeardWhy {
+    /// Whether it asks the agent for something, as a notice, a reaction and what a wait was for do not.
+    pub fn asks(&self) -> bool {
+        match self {
+            HeardWhy::Mention
+            | HeardWhy::Direct
+            | HeardWhy::Thread
+            | HeardWhy::Listen
+            | HeardWhy::Agents
+            | HeardWhy::Turn => true,
+            HeardWhy::Watch | HeardWhy::Waited | HeardWhy::Notice | HeardWhy::Reaction { .. } => {
+                false
+            }
+        }
+    }
+}
+
 /// A place, named by its program's own label.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Spot {

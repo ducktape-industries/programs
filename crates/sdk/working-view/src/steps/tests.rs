@@ -57,6 +57,7 @@ fn running(words: &str) -> Doing {
         words: words.into(),
         nth: 9,
         kind: Some(ToolKind::Looks),
+        icon: None,
     }
 }
 

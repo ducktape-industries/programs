@@ -1249,8 +1249,28 @@ something (`Writes`) and one for all that run work on a computer (`Runs`). The k
 the tool sends and never named by its file, so a tool file a network writes tomorrow has one without
 saying it: a tool file's is the strongest of its steps (a query or a `GET` looks, an op or any other
 request writes, a workspace or compute step runs), a built-in tool's its `KIND`, which follows `WRITES`
-unless the tool says otherwise, and `gather` and the waits have none. It is kept beside the count
-(`activity-kind/`) and goes with it.
+unless the tool says otherwise, and `gather` and the waits have none. It also answers the icon the tool
+says for itself, by its Lucide 1.x file name: a built-in tool's `ICON`, which every one must
+say, or a tool file's `icon`, and none for a file that says none, so most calls, which only read, do not
+all look alike; a reader draws the kind where there is no icon. Nothing checks the name, and one Lucide
+does not have draws nothing. Both are kept
+beside the count (`activity-kind/`, `activity-icon/`) and go with it. A turn that ends while a call it made still streams (a command, a
+build) leaves its conversation doing that call, so the call's words, kind and icon are kept by its watch for as
+long as it streams (`activity-stream/`), and `TurnsNow` answers those of the newest, with `tools` 0, where
+the turn itself says nothing.
+
+`AtWork { page }` answers who works now, of every agent, by agent and newest first: each open conversation
+in the middle of a turn, by the one rule every reader here asks (`ThreadRow::rests`), and each whose turn is
+over while a call it made still streams (`streaming/`). A turn goes on while its model is asked
+(`asking-by-agent/`), while a call it made runs and the model is asked nothing (`with-open-calls/`), while a
+picture is shown to it (`looking/`) and where a busy model is asked again in the next block (`retry/`), so
+no step between two asks says that the work has ended. Each comes with the place it is bound to, its topic and the message that last asked
+its agent for something (`asked-in/`, kept as a conversation hears one: who wrote it, where it stands and its
+thread; a notice, a reaction and what ended a wait ask for nothing). A topic is an agent's note to itself, so
+a reader names work that is bound to no named thing by the words that gave it. One that only waits for an
+event, or for a time at which its model is asked again, is not at work. It names no step of a turn, so it moves only as work begins, ends, is
+asked for or is named anew; `TurnsNow` for the conversations it names says what each is doing. A reader that shows who
+works follows these two, and asks no agent one by one.
 
 `Gists { thread, from, page }` answers the frames `FramesFrom` does as a person follows the work
 (`src/gists.rs`): who said what to the agent and where, each call it made in the words and the kind

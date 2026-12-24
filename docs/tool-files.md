@@ -32,6 +32,7 @@ call.
 name = "forge_merge"                  # the file's own name, 1 to 64 letters, digits, _ and -
 description = "Squash-merge a forge change into its target branch, refusing if either side moved since it was read."
 doing = "merging a change"            # optional: what an agent is doing while it runs, as people read it beside the agent; its name as words without it
+icon = "git-merge"                    # optional: the picture of the tool where people see an agent at work, by its Lucide 1.x file name; a name Lucide does not have draws nothing, and a file without one shows the kind of its steps (a magnifier, a pencil, a terminal)
 
 [input]                               # each field is a property of the tool's input, required unless `optional = true`
 repo = { type = "string", description = "repository, e.g. programs" }

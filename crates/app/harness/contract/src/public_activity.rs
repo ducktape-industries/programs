@@ -1,4 +1,4 @@
-use crate::{CallState, PageResponse, Place};
+use crate::{AskedIn, CallState, PageResponse, Place};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -98,6 +98,18 @@ pub struct TurnNow {
     pub tools: u64,
     pub latest: String,
     pub kind: Option<ToolKind>,
+    pub icon: Option<String>,
+}
+
+/// One conversation at work now, as `AtWork` answers it: whose it is, the place it is bound to, the
+/// topic its agent set and the message that last asked it for something.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct WorkNow {
+    pub conversation: u64,
+    pub agent: u64,
+    pub place: Option<Place>,
+    pub topic: Option<String>,
+    pub asked: Option<AskedIn>,
 }
 
 /// How much a reader holds of the post a conversation is writing.

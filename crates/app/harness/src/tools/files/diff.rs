@@ -71,6 +71,7 @@ fn patch(text: &str, pick: Option<(u64, u64)>, whole: bool) -> Result<Value, Err
 impl Tool for Diff {
     const NAME: &'static str = "files_diff";
     const DOING: &'static str = "comparing a file";
+    const ICON: &'static str = "file-diff";
     const DESCRIPTION: &'static str = "Compare one file at two explicit filesystem snapshots. Returns zero-context unified text hunks and each side's metadata; an absent side is an addition or removal. Directories and a path missing from both snapshots are refused, and missing or pruned data is never replaced with the head. Binary contents are reported without a text patch, and so is a side larger than files' patch side bound (oversize: too large, neither side read) or an edit past its patch cost bound (oversize: too different). A long patch answers its size and line count: read it by diff-line ranges or with whole: true.";
     type Args = Args;
 

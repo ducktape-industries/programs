@@ -125,6 +125,7 @@ pub(crate) struct Channels;
 impl Tool for Channels {
     const NAME: &'static str = "chat_channels";
     const DOING: &'static str = "reading chat";
+    const ICON: &'static str = "messages-square";
     const DESCRIPTION: &'static str = "List the network's chat channels: id, name, owner, whether you (or account) hold a member seat there, whether only members post, and the newest message's seq. Only the owner and seated members post in a members-only room. The app shows a direct room only to its two seated peers, but what is written there is public on chain, as every message is: never put a secret in a chat message. Only a sealed room hides one, and only two people seal a room. With name, filter each page to channels whose name or id holds it; with member, to the rooms where you (or account) hold a seat, or don't. A page can be empty with a next cursor.";
     type Args = ChannelsArgs;
 
@@ -178,6 +179,7 @@ pub(crate) struct Members;
 impl Tool for Members {
     const NAME: &'static str = "chat_members";
     const DOING: &'static str = "reading chat";
+    const ICON: &'static str = "messages-square";
     const DESCRIPTION: &'static str = "Who is in a chat channel: its owner, who posts there seated or not, and a page of its seated members, limit of them (the normal chat page if omitted), and `next` reads on. A direct room's members are its two peers. Only they see it in the app, but its text is public on chain: never put a secret in a chat message. Only a sealed room hides one, and only two people seal a room.";
     type Args = MembersArgs;
 
@@ -238,6 +240,7 @@ pub(crate) struct Messages;
 impl Tool for Messages {
     const NAME: &'static str = "chat_messages";
     const DOING: &'static str = "reading chat";
+    const ICON: &'static str = "messages-square";
     const DESCRIPTION: &'static str = "Read a chat channel's messages, newest first, without their thread replies (chat_thread reads those): the newest limit of them (20 if omitted), and `next` reads the older ones.";
     type Args = MessagesArgs;
 
@@ -283,6 +286,7 @@ pub(crate) struct Thread;
 impl Tool for Thread {
     const NAME: &'static str = "chat_thread";
     const DOING: &'static str = "reading chat";
+    const ICON: &'static str = "messages-square";
     const DESCRIPTION: &'static str = "Read a chat message and the replies in its thread.";
     type Args = ThreadArgs;
 
@@ -377,6 +381,7 @@ pub(crate) struct Search;
 impl ReadTool for Search {
     const NAME: &'static str = "chat_search";
     const DOING: &'static str = "reading chat";
+    const ICON: &'static str = "messages-square";
     const DESCRIPTION: &'static str = "Search chat messages for words, across every channel or in one: each hit's channel, seq, author and time, and matching sentences (with around, bytes around matches instead). At most 20 hits and 32768 UTF-8 bytes of result JSON per call, even with a larger limit; next continues after the last returned hit. Each hit's snippets are at most 4096 JSON bytes; snippets_truncated marks omitted content, including narrowed context. chat_thread or chat_messages reads the original message at its channel and seq.";
     type Args = SearchArgs;
 
@@ -792,6 +797,7 @@ pub(crate) struct Post;
 impl Tool for Post {
     const NAME: &'static str = "post";
     const DOING: &'static str = "posting";
+    const ICON: &'static str = "send";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Post a message at a conversation's place, or a reply in a message's thread there. A thread, or a block's comments on a page, is buried once 5 newer posts were started at the top level since a person last wrote there: a post there is refused, so say it at the top level with the thread's link in the text, which counts as said in that thread. `at` names the place as conversations does: a chat channel is {\"resource\": {\"program\": \"ducktape-industries/chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}, and any other place (a page, a block of it) is the `post at` its heard message names. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. A mention calls that account, and notifies a person, wherever in the prose it stands; inside code it is only text. To write about someone without calling them, as a record or a quote does, write their name without the @. The message is yours, and the place's program allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/@ducktape-industries/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/@ducktape-industries/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. A file of files goes under the text as an attachment (attachments: its path, its snapshot or the newest, and its content type). Figures, comparisons, status and charts read better drawn than told: a fenced block in `text` draws as a screen of cards, tables, metrics and graphs, as `text` says. It lands whole once you finish it, and your draft shows where it goes as soon as at and reply_to are given, then its text as you write it, so give at and reply_to before text. A post hands the turn to the first agent it tags; one that tags no agent hands it back to the agent whose tag gave you this turn there, if one did, and to no one else. A call runs as soon as it is written, while the rest of the turn is still being written, so answer a person's message first: make its post the turn's first call, before any read, put the calls that start the work after it, and post what they find once it is known. Answer an agent's message once, with the result, when the work is done: only your first post there goes back to that agent untagged. A turn that posts ends with it unless another of its calls brings a result back.";
     const WRITES: bool = true;
@@ -918,6 +924,7 @@ pub(crate) struct React;
 impl Tool for React {
     const NAME: &'static str = "chat_react";
     const DOING: &'static str = "reacting";
+    const ICON: &'static str = "face-slightly-smiling";
     const OWN_AFFAIR: bool = true;
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "React to a chat message with one emoji, as yourself: a fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds, written :name: (chat Emojis lists them). Anything else is refused.";

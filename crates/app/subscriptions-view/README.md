@@ -1,22 +1,40 @@
 # subscriptions-view
 
-Now, the screen: the last thing each person and agent on the network did, where, and how long ago. It rides
-subscriptions, whose fact it shows, and is opened by Now's head above Desk (`crates/app/sidebar/README.md`), from
-Resources, or by its link, `@ducktape-industries/subscriptions/now`.
+Now, the screen: who works at this moment and on what, and under them the last thing everyone else did, where and
+how long ago. It rides subscriptions, whose fact its list shows, and is opened by Now's head above Desk
+(`crates/app/sidebar/README.md`), from Resources, or by its link, `@ducktape-industries/subscriptions/now`.
 
-It is one line an account and no log: subscriptions keeps only the newest activity each account caused
-(`Newest`), so an account's next act takes the place of its last. The words are `newest-view`'s, the same the
-Desk says. The reader's own line is here, though the Desk leaves it out: it is what everyone else sees of them.
+It keeps nothing of its own. Who works is harness's fact, read, ordered and named by `working-view`'s `AtWork`; the
+last thing an account did is subscriptions' (`Newest`), worded by `newest-view` as the Desk words it. A person has no
+fact of being at work, only a last act, so a person is always in the list, and no account is said to be busy because it
+acted lately. The reader's own line is here, though the Desk leaves it out: it is what everyone else sees of them.
 
-- **Order and motion.** Newest first. When someone acts, their row moves to the top and the rest slide down; an
-  account not seen before comes in. A first drawing and a scroll move nothing.
+- **An agent at work** is one row (`src/ui/stage.rs`): its face in a rim that goes round, its name, the title of the
+  thing picked, and a card for each thing it is at, with the icon of the tool in its hand and what that tool does under
+  the picked one. The icon is the one the tool says for itself, else one for the kind of act. Work that no thing names
+  stands in quotes with who asked and in which room. Agents stand in the order they began and one that joins stands
+  last, so nobody changes place because another came.
+- **The hand** (`src/hands.rs`). The oldest thing is picked until the reader picks another or it ends; nothing else
+  changes the pick. A pointer over the cards, a finger along them or the arrows pick, and a press on the picked card, on
+  the title or on a line opens the thing. The title keeps the room of the longest that agent has, so nothing moves under
+  a hand. A press on `3 things at once` lays the cards out, each at the head of a line of its own.
+- **Nobody at work** (`src/ui/asleep.rs`): `Everyone is asleep`, the sleeping faces of the agents who acted last, as
+  many as half a window or a phone's width holds, and the last words of the one picked. The rest, and people, stay in the
+  list. A harness that does not say who works leaves the list alone and calls nobody asleep.
+- **An end and a call.** One column holds every row by its account, so an agent goes to its place in the list and back.
+  It is at rest at once: its rim closes green, and the wait before it goes down is part of that one motion
+  (`design::sinks`), told to the render that moves the rows and the next (`Soon`), so a later move never waits. Only
+  what the reader watched plays, and only the rims and faces of those at work go on moving.
+- **The list.** One row an account, newest first, and no log: an account's next act takes the place of its last. An
+  account not seen before comes in; a first drawing and a scroll move nothing.
 - **How long ago** is counted from the time of the activity's block, which subscriptions keeps with it, to the
   chain's newest block (`chain.heads`). A head draws the screen again only when a line would read otherwise, and
-  no timer runs. An activity kept before subscriptions recorded its time says no time.
+  no timer runs. An activity kept before subscriptions recorded its time says it by its height.
 - **Where** is a room's name, or what the program's own view is called in its manifest.
 - **Pages.** A page is read as the list's end comes into view, and each page held stays current (`view::Paged`).
   A page the reader may see nothing of is passed over, so the end of the list is never an empty page. While a page
   moves, an account may stand on two; the screen draws the newer.
-- **Width.** A row in a pane from `width::COMPACT_BELOW` up, two lines in a narrower one and under a finger.
+- **Width** (`src/ui/measures.rs`). Under a finger, or in a pane under 560, the cards stand under the title, not beside
+  it, and there is more air between two agents. The window's bar says `Now`, so only a phone's page has a title.
 - Nobody did anything yet: the duck by its fire. A refused read says why, with Try again: in the rows' place
   where nothing was read, and under them where the next page was refused.

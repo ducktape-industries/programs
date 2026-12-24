@@ -1,7 +1,10 @@
 //! A call that answers only that it started (a stream, a wait) asks the model nothing: its turn
 //! rests until a note, an end, a wait's event or a message arrives, unless the call was detached
 //! or another call of the turn brings a result back.
+use abi::open::Open;
+
 use super::service_tools::{asked, event, local, told, turn};
+use super::sessions::works;
 use super::*;
 use crate::config::{PromptConfig, ToolContinuation};
 
@@ -249,4 +252,104 @@ fn a_rest_beside_a_stream_that_has_just_opened_is_told_nothing() {
         panic!("Wakes answers Wakes")
     };
     assert_eq!(wakes, [Wake::Stream { watch: 1 }]);
+}
+
+fn turns_now(chain: &MockChain, conversation: u64) -> Vec<TurnNow> {
+    let conversations = vec![conversation];
+    let asked = Query::TurnsNow { conversations };
+    let Reply::TurnsNow(turns) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("TurnsNow answers TurnsNow")
+    };
+    turns.iter().filter_map(Open::read).collect()
+}
+
+#[test]
+fn an_agent_is_at_work_through_every_step_of_a_turn() {
+    for mode in MODES {
+        let world = configured(local(world()), mode);
+        let chain = &world.chain;
+        let thread = world.opened("m1", "list it", Some(WINDOW));
+        let goes_on = |step: &str| {
+            let at_work = works(chain).into_iter().map(|work| work.conversation);
+            assert_eq!(at_work.collect::<Vec<_>>(), [thread], "{step}");
+        };
+        goes_on("its model is asked");
+        chain.at(3, 0);
+        let list = json!({ "path": "/shared" });
+        let uses = json!([tool_use("l1", "files_list", list)]);
+        model_says(chain, uses, "tool_use");
+        let row = thread_row(chain, thread);
+        assert_eq!((row.asking, row.open_calls), (Asking::Idle, 1));
+        goes_on("its call runs and its model is asked nothing");
+        chain.at(4, 0);
+        let_call_run(chain, "l1");
+        goes_on("its model reads what came back");
+        chain.at(5, 0);
+        let (request, _) = open_request(chain);
+        let busy = json!({ "type": "error", "error": { "type": "overloaded_error", "message": "Overloaded" } });
+        answer(chain, &request, Answer::Output(response(529, busy)));
+        assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
+        goes_on("its model was busy and is asked again in the next block");
+        chain.at(6, 0);
+        chain.at(7, 0);
+        let listed = json!([{ "type": "text", "text": "Listed." }]);
+        model_says(chain, listed, "end_turn");
+        assert_rests(chain, thread);
+        assert!(works(chain).is_empty());
+    }
+}
+
+#[test]
+fn an_agent_works_on_while_a_command_its_turn_left_runs_and_is_said_to_do_that() {
+    let world = local(world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build it and list", Some(WINDOW));
+    let at_work = || -> Vec<u64> {
+        let works = works(chain).into_iter();
+        works.map(|work| work.conversation).collect()
+    };
+    let says = || -> Vec<(u64, String)> {
+        let turns = turns_now(chain, thread).into_iter();
+        turns.map(|turn| (turn.tools, turn.latest)).collect()
+    };
+    chain.at(3, 0);
+    let list = json!({ "path": "/shared" });
+    let uses = json!([
+        tool_use("b1", "bash", bash()),
+        tool_use("l1", "files_list", list)
+    ]);
+    model_says(chain, uses, "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "b1");
+    let_call_run(chain, "l1");
+    let row = streams(chain);
+    let [(tools, last)]: [(u64, String); 1] = says().try_into().unwrap();
+    assert_eq!(tools, 2);
+    assert_ne!(last, "bash", "the turn is at the call after it");
+    let building = json!([{ "type": "text", "text": "It builds." }]);
+    model_says(chain, building, "end_turn");
+    assert_rests(chain, thread);
+    assert_eq!(at_work(), [thread], "its command still runs");
+    assert_eq!(says(), [(0, "bash".to_owned())], "and that is what it does");
+
+    event(chain, &row, 0, ENDED);
+    assert_eq!(at_work(), [thread], "its model hears the end");
+    assert!(says().is_empty(), "a new turn that has called nothing yet");
+    let height = chain.env(harness()).height;
+    chain.at(height + 1, 0);
+    let green = json!([{ "type": "text", "text": "Green." }]);
+    model_says(chain, green, "end_turn");
+    assert_rests(chain, thread);
+    assert!(at_work().is_empty());
+}
+
+#[test]
+fn an_agent_that_waits_for_an_event_is_not_at_work() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "wake me", Some(WINDOW));
+    let wait = json!({ "event": { "height": 50 } });
+    turn(chain, 3, &[("w1", "wait_for", wait)]);
+    assert_rests(chain, thread);
+    assert!(works(chain).is_empty());
 }
