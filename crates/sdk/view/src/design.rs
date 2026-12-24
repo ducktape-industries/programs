@@ -153,7 +153,7 @@ pub use stirring::{Stirs, nods_off_in_turn, snores, stirring};
 pub use swaps::{closing_lock, radio, struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use under_hand::{Hand, HandOver, UnderHand, rises, under_hand};
-pub use wakes::{hops, woken_ground};
+pub use wakes::wakes;
 pub use wipes::{STRIKE, wipes_in, wipes_off};
 pub use words::{away, capital, ended, failure, sentence, unread};
 
@@ -2154,18 +2154,16 @@ where
     let theme = *theme;
     let element = div().id(id).flex().items_center().justify_center();
     let element = match ladder.touch {
-        true => element
-            .size(ladder.hit)
-            .flex_none()
-            .text_color(theme.foreground),
+        true => element.size(ladder.hit).flex_none(),
         false => element
             .min_w(ladder.hit)
             .min_h(ladder.hit)
             .px(space::XXS)
-            .text_color(theme.muted)
             .cursor_pointer()
             .hover(move |style| style.text_color(theme.foreground)),
     };
+    let tone = resting_tone(ladder, &theme);
+    let element = element.text_color(tone);
     IconButton {
         element: element.role(Role::Button).aria_label(name),
         glyph: glyph.into_any_element(),
@@ -2177,6 +2175,13 @@ where
         opened: None,
         item: None,
         click,
+    }
+}
+
+fn resting_tone(ladder: &Ladder, theme: &Theme) -> Hsla {
+    match ladder.touch {
+        true => theme.foreground,
+        false => theme.muted,
     }
 }
 
@@ -2207,7 +2212,8 @@ where
     /// `true` makes it the ink square with the glyph in the ink's
     /// foreground (the Expo `Hit`'s `filled`, `Button.tsx:120`, `:125`): a
     /// composer's Send once there is something to send. `false` is the same
-    /// square asleep, smaller and quiet, which wakes into the other.
+    /// square asleep, smaller and quiet, which wakes into the other
+    /// ([`wakes`]).
     pub fn filled(mut self, filled: bool) -> Self {
         self.filled = Some(filled);
         self
@@ -2262,13 +2268,15 @@ where
         let mut element = self.element;
         element = match self.filled {
             None => element.child(self.glyph),
-            Some(awake) => element
-                .relative()
-                .when(awake, |element| {
-                    element.text_color(theme.primary_foreground)
-                })
-                .child(woken_ground(awake, relative(ASLEEP), &theme))
-                .child(hops(awake, self.glyph)),
+            Some(awake) => {
+                let tone = match (self.enabled, awake) {
+                    (false, _) => theme.faint,
+                    (true, true) => theme.primary_foreground,
+                    (true, false) => resting_tone(&self.ladder, &theme),
+                };
+                let woken = wakes(awake, relative(ASLEEP), tone, self.glyph, &theme);
+                element.relative().children(woken)
+            }
         };
         if let Some(on) = self.toggled {
             element = element.aria_toggled(on.into()).motion(eases(CHANGE));
@@ -4092,17 +4100,16 @@ mod tests {
             (style.size.width, style.size.height),
             (Some(rem(44.).into()), Some(rem(44.).into()))
         );
-        let ground = look(&node.children()[0], &styles);
+        let [ground, held] = [0, 1].map(|nth| look(&node.children()[nth], &styles));
         assert_eq!(ground.background, Some(theme.primary.into()));
-        assert_eq!(ground.inset.top, Some(px(0.).into()));
-        assert_eq!(style.text.color, Some(theme.primary_foreground));
+        assert_eq!(ground.inset.top, Some(relative(0.).into()));
+        assert_eq!(held.text.color, Some(theme.primary_foreground));
         assert!(interactivity(&node).on_click.is_some());
         let (node, styles) = send(false);
-        let style = &styles[node.style().expect("a styled container")];
-        let ground = look(&node.children()[0], &styles);
+        let [ground, held] = [0, 1].map(|nth| look(&node.children()[nth], &styles));
         assert_eq!(ground.background, Some(theme.surface_raised.into()));
         assert_eq!(ground.inset.top, Some(relative(ASLEEP).into()));
-        assert_eq!(style.text.color, Some(theme.faint));
+        assert_eq!(held.text.color, Some(theme.faint));
         let control = interactivity(&node);
         assert!(control.on_click.is_none() && control.aria.disabled == Some(true));
         assert_eq!(faults(&node), []);

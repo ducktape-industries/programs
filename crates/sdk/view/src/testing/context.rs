@@ -86,6 +86,7 @@ pub struct TestAppContext {
     frame: Frame,
     tree: Option<Node>,
     styles: wire::Styles,
+    eased: super::EasedLooks,
     dense: Vec<Vec<wire::ElementIdWire>>,
     reports: Vec<TickReport>,
     focus: Option<Focus>,
@@ -237,6 +238,7 @@ impl TestAppContext {
         self.sensors.clear();
         self.dialog_openers.clear();
         self.styles = wire::Styles::default();
+        self.eased = super::EasedLooks::new();
         self.ticks = 0;
         let (width, height) = self.viewport.unwrap_or(VIEWPORT);
         let rem = f32::from(self.rem_size());
@@ -407,6 +409,9 @@ impl TestAppContext {
             &frame.tooltip_responses,
             &self.styles,
         );
+        let eased = super::eased_looks(self.tree.as_ref(), &self.styles);
+        super::assert_lengths_ease(&self.eased, &eased);
+        self.eased = eased;
         if let (true, Some(tree)) = (self.touch, &self.tree) {
             super::assert_rows_tick(tree, &self.styles);
         }
@@ -1314,9 +1319,12 @@ impl TestAppContext {
     }
     /// The device's primary pointer is a finger, or not
     /// (`Event::Pointer`): the view reads it as `window.touch()` from the
-    /// frame this draws, and a replacement hears it before its first tree.
+    /// frame this draws, and a replacement hears it before its first tree. The
+    /// other ladder lays every node out anew, so no length is held to ease
+    /// from the frame before.
     pub fn simulate_touch(&mut self, touch: bool) {
         self.touch = touch;
+        self.eased.clear();
         if self.driver.is_some() {
             self.run(vec![Event::Pointer { touch }]);
         }

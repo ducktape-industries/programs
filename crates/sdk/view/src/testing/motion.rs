@@ -1,9 +1,113 @@
-//! A motion that repeats or follows a voice stands for as long as what it tells of, so the host
-//! plays it in its scene and the pane never renders again for it (`view-wire`'s README). One that would lay the pane
-//! out again rests there, so a frame that asks for one fails here.
+//! A frame whose motion the host would not play fails here (`view-wire`'s README): one that repeats or follows
+//! a voice and would lay the pane out again, which the host rests, and one that eases a length between two
+//! units, which have nothing between them, so the host jumps from the first to the second.
 
 use crate::wire::{ElementIdWire, Live, Node, Pose, StyleId, Styles, TooltipResponse};
-use gpui::{DefiniteLength, Fill, Hsla, Length, Refineable as _, StyleRefinement};
+use gpui::{AbsoluteLength, DefiniteLength, Fill, Hsla, Length, Refineable as _, StyleRefinement};
+use std::collections::HashMap;
+
+pub(crate) type EasedLooks = HashMap<Vec<ElementIdWire>, StyleRefinement>;
+
+pub(crate) fn eased_looks(root: Option<&Node>, styles: &Styles) -> EasedLooks {
+    let mut looks = EasedLooks::new();
+    if let Some(root) = root {
+        gather_eased(root, styles, &mut Vec::new(), &mut looks);
+    }
+    looks
+}
+
+fn gather_eased(
+    node: &Node,
+    styles: &Styles,
+    path: &mut Vec<ElementIdWire>,
+    looks: &mut EasedLooks,
+) {
+    let id = node.identity().cloned();
+    let is_named = id.is_some();
+    path.extend(id);
+    let motion = (node.interactivity()).and_then(|interactivity| interactivity.motion.as_ref());
+    let eases = motion.is_some_and(|motion| motion.change.is_some());
+    let look = node.style().and_then(|id| styles.get(id));
+    if let (true, true, Some(look)) = (is_named, eases, look) {
+        looks.insert(path.clone(), look.clone());
+    }
+    for child in node.children() {
+        gather_eased(child, styles, path, looks);
+    }
+    if is_named {
+        path.pop();
+    }
+}
+
+pub(crate) fn assert_lengths_ease(was: &EasedLooks, now: &EasedLooks) {
+    for (path, to) in now {
+        let Some(from) = was.get(path) else {
+            continue;
+        };
+        for ((name, from), (_, to)) in lengths(from).into_iter().zip(lengths(to)) {
+            let (Some(from), Some(to)) = (from, to) else {
+                continue;
+            };
+            assert!(
+                has_an_in_between(from, to),
+                "the {name} of {path:?} eases from {from:?} to {to:?}, and nothing is between two \
+                 units: the host jumps from one to the other, so tell both in one (README, \"What moves, \
+                 and when it rests\")"
+            );
+        }
+    }
+}
+
+fn lengths(look: &StyleRefinement) -> [(&'static str, Option<Length>); 20] {
+    let definite = |length: Option<DefiniteLength>| length.map(Length::Definite);
+    [
+        ("top", look.inset.top),
+        ("right", look.inset.right),
+        ("bottom", look.inset.bottom),
+        ("left", look.inset.left),
+        ("width", look.size.width),
+        ("height", look.size.height),
+        ("least width", look.min_size.width),
+        ("least height", look.min_size.height),
+        ("most width", look.max_size.width),
+        ("most height", look.max_size.height),
+        ("margin over", look.margin.top),
+        ("margin on the right", look.margin.right),
+        ("margin under", look.margin.bottom),
+        ("margin on the left", look.margin.left),
+        ("padding over", definite(look.padding.top)),
+        ("padding on the right", definite(look.padding.right)),
+        ("padding under", definite(look.padding.bottom)),
+        ("padding on the left", definite(look.padding.left)),
+        ("gap across", definite(look.gap.width)),
+        ("gap down", definite(look.gap.height)),
+    ]
+}
+
+fn has_an_in_between(from: Length, to: Length) -> bool {
+    let (Length::Definite(from), Length::Definite(to)) = (from, to) else {
+        return true;
+    };
+    match (from, to) {
+        (DefiniteLength::Fraction(_), DefiniteLength::Fraction(_)) => true,
+        (DefiniteLength::Absolute(from), DefiniteLength::Absolute(to)) => {
+            is_nothing(from) || is_nothing(to) || in_pixels(from) == in_pixels(to)
+        }
+        (DefiniteLength::Absolute(_), DefiniteLength::Fraction(_))
+        | (DefiniteLength::Fraction(_), DefiniteLength::Absolute(_)) => false,
+    }
+}
+
+fn is_nothing(length: AbsoluteLength) -> bool {
+    match length {
+        AbsoluteLength::Pixels(pixels) => f32::from(pixels) == 0.,
+        AbsoluteLength::Rems(rems) => rems.0 == 0.,
+    }
+}
+
+fn in_pixels(length: AbsoluteLength) -> bool {
+    matches!(length, AbsoluteLength::Pixels(_))
+}
 
 pub(crate) fn assert_frame_repeats_paint(
     root: Option<&Node>,
@@ -189,6 +293,37 @@ mod tests {
             )
             .into_any_element()
         });
+    }
+
+    fn eased_between(from: impl Into<Length>, to: impl Into<Length>) {
+        let [from, to] = [from.into(), to.into()].map(|inset| {
+            let ground = move || {
+                let ground = div().id("ground").absolute().inset(inset);
+                ground.motion(crate::design::changes()).into_any_element()
+            };
+            let (tree, styles, _) = lower::<(), _>(|_| ground());
+            eased_looks(Some(&tree), &styles)
+        });
+        assert_lengths_ease(&from, &to);
+    }
+
+    #[test]
+    fn a_length_eases_in_one_unit_and_from_nothing_in_pixels_or_rems() {
+        eased_between(gpui::relative(0.13), gpui::relative(0.));
+        eased_between(gpui::px(3.), gpui::px(0.));
+        eased_between(gpui::rems(0.5), gpui::px(0.));
+    }
+
+    #[test]
+    #[should_panic(expected = "nothing is between two units")]
+    fn a_share_that_eases_to_pixels_is_refused() {
+        eased_between(gpui::relative(0.13), gpui::px(0.));
+    }
+
+    #[test]
+    #[should_panic(expected = "nothing is between two units")]
+    fn rems_that_ease_to_pixels_are_refused() {
+        eased_between(gpui::rems(0.5), gpui::px(3.));
     }
 
     #[test]

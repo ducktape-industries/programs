@@ -656,7 +656,8 @@ timing is a duration, a delay, and a curve, which is a cubic Bezier, a spring's 
 duration, or a number of steps, and linear when it names none. The host plays it with its toolkit's
 native animation, and the view never waits on it: the view's state is already the new one when the
 motion starts. Every value of a style that has an in-between is interpolated, and one that has none
-switches at the end. A motion that begins before another of its node has ended starts from where the
+switches at the end, which a spring passes more than once: a length told as a share has none with one
+told in pixels or rems. A motion that begins before another of its node has ended starts from where the
 node is drawn, and `moves` goes on beside the others, each in its own time.
 
 `enter` with `joining` plays only where what holds the node was drawn before it, so a mark that turns

@@ -417,3 +417,92 @@ fn a_line_that_gives_way_rolls_out_as_the_next_rolls_in() {
     let ends: Vec<_> = ends.collect();
     assert_eq!(ends, [(Some(1.), Some(0.)), (Some(0.), None)]);
 }
+
+const SETTLED_DECAY: f32 = 7.;
+const LEAST_CONTRAST_OF_A_MARK: f32 = 3.;
+
+fn share_gone(timing: &wire::Timing, ms: f32) -> f32 {
+    let t = (ms / timing.duration_ms as f32).min(1.);
+    if t >= 1. {
+        return 1.;
+    }
+    if timing.curve.steps == Some(1) {
+        return 0.;
+    }
+    if let Some(damping) = timing.curve.spring_damping {
+        let natural = SETTLED_DECAY / damping;
+        let damped = natural * (1. - damping * damping).sqrt();
+        let swings = (damped * t).cos() + damping * natural / damped * (damped * t).sin();
+        return 1. - (-damping * natural * t).exp() * swings;
+    }
+    let [x1, y1, x2, y2] = timing.curve.bezier.expect("a curve of the kit's");
+    let along = |a: f32, b: f32, s: f32| {
+        let left = 1. - s;
+        3. * left * left * s * a + 3. * left * s * s * b + s * s * s
+    };
+    let (mut low, mut high) = (0., 1.);
+    for _ in 0..24 {
+        let middle = (low + high) / 2.;
+        match along(x1, x2, middle) < t {
+            true => low = middle,
+            false => high = middle,
+        }
+    }
+    along(y1, y2, low)
+}
+
+fn between(from: crate::Hsla, to: crate::Hsla, share: f32) -> [f32; 3] {
+    let (from, to) = (gpui::Rgba::from(from), gpui::Rgba::from(to));
+    [(from.r, to.r), (from.g, to.g), (from.b, to.b)]
+        .map(|(from, to)| (from + (to - from) * share).clamp(0., 1.))
+}
+
+fn contrast(one: [f32; 3], other: [f32; 3]) -> f32 {
+    let light = |colour: [f32; 3]| {
+        let [r, g, b] = colour.map(|part| match part <= 0.04045 {
+            true => part / 12.92,
+            false => ((part + 0.055) / 1.055).powf(2.4),
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
+    };
+    let (one, other) = (light(one), light(other));
+    one.max(other) / one.min(other)
+}
+
+#[test]
+fn a_mark_is_told_from_its_ground_at_every_moment_of_a_wake_and_of_a_sleep() {
+    let press = |_: &crate::ClickEvent, _: &mut Window, _: &mut crate::App| {};
+    for theme in [Theme::light(), Theme::dark()] {
+        let [asleep, awake] = [false, true].map(|awake| {
+            drawn(|| {
+                let send = icon("arrow-up", TOUCH.icon);
+                icon_button("send", send, "Send", &TOUCH, &theme, press).filled(awake)
+            })
+        });
+        for ((was, was_styles), (now, styles)) in [(&asleep, &awake), (&awake, &asleep)] {
+            let [ground, held] = [0, 1].map(|nth| {
+                let (from, to) = (&was.children()[nth], &now.children()[nth]);
+                let eased = motion(to).and_then(|motion| motion.change.as_ref());
+                let looks = [look(from, was_styles), look(to, styles)].map(Clone::clone);
+                (looks, eased.expect("it changes in its own time"))
+            });
+            let grounds = ground.0.map(|look| match look.background {
+                Some(gpui::Fill::Color(colour)) => colour.as_solid().expect("one colour"),
+                None => panic!("a button that wakes stands on a ground"),
+            });
+            let tones = held
+                .0
+                .map(|look| look.text.color.expect("a tone of its own"));
+            for ms in 0..ground.1.duration_ms {
+                let at = |[from, to]: [crate::Hsla; 2], timing| {
+                    between(from, to, share_gone(timing, ms as f32))
+                };
+                let told = contrast(at(grounds, ground.1), at(tones, held.1));
+                assert!(
+                    told >= LEAST_CONTRAST_OF_A_MARK,
+                    "{ms} ms on its way the mark reads at {told:.2} on its ground"
+                );
+            }
+        }
+    }
+}

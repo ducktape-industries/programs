@@ -170,15 +170,13 @@ impl RenderOnce for ActionButton {
             .text_size(design::text::SECONDARY);
         let mut button = match self.primary {
             true => {
-                let ink = match awake {
+                let tone = match awake {
                     true => theme.primary_foreground,
                     false => theme.muted,
                 };
                 button
                     .relative()
-                    .text_color(ink)
-                    .child(design::woken_ground(awake, ASLEEP, &theme))
-                    .child(design::hops(awake, self.label))
+                    .children(design::wakes(awake, ASLEEP, tone, self.label, &theme))
             }
             false => button
                 .border_1()

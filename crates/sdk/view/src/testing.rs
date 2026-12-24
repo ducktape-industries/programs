@@ -512,8 +512,8 @@ pub fn applied(output: Vec<u8>) -> crate::methods::Submitted {
 pub use fake_host::WeakHost;
 pub use fake_host::{FakeHost, Standings, StreamSender};
 pub(crate) use felt::assert_rows_tick;
-pub(crate) use motion::assert_frame_repeats_paint;
 pub use motion::assert_repeats_paint;
+pub(crate) use motion::{EasedLooks, assert_frame_repeats_paint, assert_lengths_ease, eased_looks};
 pub use notifier::TestNotifier;
 pub use relay::Relay;
 #[cfg(feature = "scenario")]

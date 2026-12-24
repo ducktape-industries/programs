@@ -1359,7 +1359,7 @@ what an agent reads in pages-view, and the band over a check that goes on in for
 | Something one line tall gives way to the next, as a pill does | `design::rolls(id, line, was, now)`, a place `line` tall in which `was` rolls up out of sight and `now` comes from under it, with `was` from a `design::Moves` of the lines. The `id` names both, so each change plays, and the place is as wide as the wider of the two, so it stands last in its row. |
 | A line is finished | `design::wipes_off(id, cover, design::STRIKE)` over the words as they end up, with `cover` a copy of them as they were on the row's own ground: it is wiped off from the start of the line, and the line and its colour come from under it together. The cover stays in the tree unseen, so the view takes it away before the row is drawn anew. |
 | A button says another thing | `Button::turns(words)` with every word its label may be, or `design::said_in_turn(&words, at)` on a button the view draws: words that begin alike keep those letters while the rest gives way, and words that do not change whole. The button is as wide as the word it says, so it grows or shrinks as it turns; `Button::result` turns to its answer the same way, turns back by itself, and keeps the room of the wider of the two. |
-| A button may be pressed at last | `design::woken_ground(awake, smaller, &theme)` under what it holds, and `design::hops(awake, held)` round its mark. |
+| A button may be pressed at last | `design::wakes(awake, smaller, tone, held, &theme)` as what the button holds, with `tone` the colour `held` is drawn in now: the ground springs out into ink, the mark hops, and its tone turns over in one step as the ground passes between the two tones. A tone set on the button itself would land before the ground and be lost on it. `icon_button(..).filled(awake)` does it for you. |
 | One of a few is picked | `design::slid_marks(of, placed)` in the picked one draws the mark that slides there from the one before. The kit's segments and strips of tabs do it. |
 | Something is unfolded | `design::fold_mark(is_unfolded, size)`, or `design::drop_mark` at the end of its line, and `design::unfolded(id, held)` in every render, folded too, with `None` for what it holds: it opens to its height and shuts from it. Spacing goes inside what is held. Rows of a `list` turn the mark alone. |
 | A menu opens at a press | `design::grown_ground(Corner::of(at, size, window_size))` behind it, `design::comes_after(turn)` on what it holds and `design::shuts()` on the whole. `design::drawn_out(field, blank, &ladder)` does it for a field that comes out of its magnifier, while the field is blank: one that holds words was opened before, and coming back to it plays nothing. |
@@ -1392,6 +1392,12 @@ The control keeps its own name, and a polite status tells the answer once. A row
 holds `answers.under(prefix, cx)` in its `deps`. A clipboard that refuses is written to the host's log
 and no check shows; a view with a place for it says why there. Under Reduce Motion the host draws the
 end of an entrance at once, so the control stays as it was and the status alone tells of the copy.
+
+Both ends of a length that eases are told in one unit: a share of the box, or pixels, or rems. The host
+has nothing between two units, so it draws the first until the curve is past its end and the second
+from there, even where one of them is nothing (`px(0.)` for a ground that was `relative(0.13)` in): an
+eased length jumps once as the motion ends, and a sprung one jumps to and fro each time the spring
+passes its end. A test's frame that eases such a length fails (`src/testing/motion.rs`).
 
 A ground that only clears is painted once for each shade it passes through (`design::a_step_a_shade`): an
 eased curve would paint the pane at the display's rate until the ground is gone, and show nothing more.
