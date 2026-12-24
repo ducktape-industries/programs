@@ -382,7 +382,7 @@ impl ReadTool for Search {
     const NAME: &'static str = "chat_search";
     const DOING: &'static str = "reading chat";
     const ICON: &'static str = "messages-square";
-    const DESCRIPTION: &'static str = "Search chat messages for words, across every channel or in one: each hit's channel, seq, author and time, and matching sentences (with around, bytes around matches instead). At most 20 hits and 32768 UTF-8 bytes of result JSON per call, even with a larger limit; next continues after the last returned hit. Each hit's snippets are at most 4096 JSON bytes; snippets_truncated marks omitted content, including narrowed context. chat_thread or chat_messages reads the original message at its channel and seq.";
+    const DESCRIPTION: &'static str = "Search chat messages for words, across every channel or in one: each hit's channel, seq, author and time, and matching sentences (with around, bytes around matches instead). At most 20 hits and 32768 UTF-8 bytes of result JSON per call, even with a larger limit; next continues after the last returned hit, and a page may hold no hit and still have next: go on with cursor while next is there. Each hit's snippets are at most 4096 JSON bytes; snippets_truncated marks omitted content, including narrowed context. chat_thread or chat_messages reads the original message at its channel and seq.";
     type Args = SearchArgs;
 
     fn schema() -> Value {
@@ -427,7 +427,7 @@ impl ReadTool for Search {
             }
         };
         let mut hits = Vec::new();
-        let mut answer = json!({ "hits": [], "next": null });
+        let mut answer = json!({ "hits": [], "next": next(&rows.next) });
         for (at, row) in rows.items.iter().enumerate() {
             hits.push(hit(ctx, row, &terms, args.around));
             let ends_the_page = at + 1 == rows.items.len();

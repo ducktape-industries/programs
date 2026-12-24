@@ -179,6 +179,99 @@ fn a_half_typed_word_reads_a_few_words_that_begin_so_and_goes_on_to_the_rest() {
 }
 
 #[test]
+fn a_common_word_costs_what_the_start_beside_it_holds() {
+    for in_title in [true, false] {
+        let host = MockHost::default();
+        let write = |page: PageId, words: &str| match in_title {
+            true => make(&host, page, page, words, &[]),
+            false => make(&host, page, page, "Other", &[words]),
+        };
+        write(1, "no ferry today");
+        write(2, "no fern here");
+        let asked = || {
+            ["no fer", "no regret"].map(|text| {
+                host.borrow_mut().work = ::program::Work::default();
+                let found = found(&host, text);
+                let work = host.borrow().work;
+                let ids: Vec<PageId> = found.into_iter().map(|(page, _)| page).collect();
+                (ids, work.gets + work.scanned)
+            })
+        };
+        let before = asked();
+        assert_eq!(
+            before.each_ref().map(|(ids, _)| ids.clone()),
+            [vec![2, 1], vec![]]
+        );
+        for page in 3..203 {
+            write(page, "no more");
+        }
+        for (was, is) in before.iter().zip(&asked()) {
+            assert_eq!(was.0, is.0, "the same pages");
+            assert!(is.1 <= 2 * was.1, "{} before, {} after", was.1, is.1);
+        }
+    }
+}
+
+#[test]
+fn a_page_of_a_search_ends_by_what_it_read_and_goes_on_where_it_stood() {
+    let long = format!("no {}", "-".repeat(30_000));
+    for in_title in [true, false] {
+        let host = MockHost::default();
+        let write = |page: PageId, words: &str| match in_title {
+            true => make(&host, page, page, words, &[]),
+            false => make(&host, page, page, "Other", &[words]),
+        };
+        for page in 1..=25 {
+            write(page, &format!("no sa{page:02}"));
+        }
+        for page in 26..=145 {
+            write(page, &long);
+        }
+        let mut pages: Vec<Vec<PageId>> = Vec::new();
+        let mut after = None;
+        loop {
+            let page = search_page(&host, "no sa", PageRequest::resume(after, 20)).unwrap();
+            pages.push(page.items.into_iter().map(|hit| hit.page.id).collect());
+            after = page.next;
+            if after.is_none() {
+                break;
+            }
+        }
+        assert!(
+            pages[0].is_empty(),
+            "in a title: {in_title}: none is read yet"
+        );
+        let newest_first: Vec<PageId> = (1..=25).rev().collect();
+        assert_eq!(pages.concat(), newest_first, "in a title: {in_title}");
+    }
+}
+
+#[test]
+fn a_long_page_a_later_word_finds_is_read_by_an_answer_that_can_pay_for_it() {
+    let host = MockHost::default();
+    for page in 1..=20 {
+        make(&host, page, page, "Other", &[&format!("sa{page:02}")]);
+    }
+    let long = "-".repeat(100_000);
+    let body = [vec!["sa99"], vec![long.as_str(); 20]].concat();
+    for page in 21..=23 {
+        make(&host, page, page, "Long", &body);
+    }
+    let mut answers: Vec<Vec<PageId>> = Vec::new();
+    let mut after = None;
+    loop {
+        let answer = search_page(&host, "sa", PageRequest::resume(after, 20)).unwrap();
+        answers.push(answer.items.into_iter().map(|hit| hit.page.id).collect());
+        after = answer.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    let first: Vec<PageId> = (1..=20).rev().collect();
+    assert_eq!(answers, [first, vec![23], vec![22], vec![21]]);
+}
+
+#[test]
 fn a_removed_page_is_left_out() {
     let host = MockHost::default();
     four_pages(&host);

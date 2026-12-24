@@ -896,10 +896,12 @@ continue. This is a tool default, not a bound on files queries: a files `PageReq
 with no limit still means every row. `chat_search` enforces at most 20 hits and 32,768 UTF-8
 bytes of result JSON per call, including metadata and `next`; an explicit larger `limit`
 cannot raise either bound. A byte-limited page's `next` resumes after its last returned
-hit, never after a hit that did not fit. Each hit's snippets use at most 4,096 JSON bytes;
-`snippets_truncated` marks omitted content or narrowed context, while channel and seq
-locate the original message for `chat_messages` or `chat_thread`. Indivisible metadata
-or a cursor that cannot fit yields a short refusal without advancing. These bounds
+hit, never after a hit that did not fit. A page may hold no hit and still answer `next`, as
+conversations' `TextSearch` does where a search reads many messages for few. Each hit's
+snippets use at most 4,096 JSON bytes; `snippets_truncated` marks omitted content or
+narrowed context, while channel and seq locate the original message for `chat_messages` or
+`chat_thread`. Indivisible metadata or a cursor that cannot fit yields a short refusal
+without advancing. These bounds
 belong to the search tool, not to the underlying chat query. By default (`tool_continuation = "async"`), harness asks the model again as soon as a
 result, a refusal or a message arrives, while other calls may still be outstanding;
 with `tool_continuation = "sync"` it waits for every outstanding call to finish, fail or

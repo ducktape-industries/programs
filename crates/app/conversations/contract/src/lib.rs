@@ -398,7 +398,7 @@ pub enum Query {
         page: PageRequest,
     } = 4,
     #[ask(Reply::TagHits(PageResponse<MsgRow>))]
-    #[tool_query(description = "Messages holding #tag, newest first, in one resource's conversation or every one you read.", example = examples::tag_search)]
+    #[tool_query(description = "Messages holding #tag, newest first, in one resource's conversation or every one you read. A page may hold fewer than its limit, or none, and still go on: read on while next is there.", example = examples::tag_search)]
     TagSearch {
         tag: String,
         viewer: Vec<Principal>,
@@ -406,7 +406,7 @@ pub enum Query {
         page: PageRequest,
     } = 5,
     #[ask(Reply::TextHits(PageResponse<MsgRow>))]
-    #[tool_query(description = "Messages holding every word of text, newest first, in one resource's conversation or every one you read. The last word may be the start of one: where many words begin so, a page reads some of them, in order, and next goes on to the others, so a page may hold fewer than its limit and still go on.", example = examples::text_search)]
+    #[tool_query(description = "Messages holding every word of text, newest first, in one resource's conversation or every one you read. The last word may be the start of one: where many words begin so, a page reads some of them, in order, and next goes on to the others. A page also ends once it has spent what one question may, so it may hold fewer than its limit, or none, and still go on: read on while next is there.", example = examples::text_search)]
     TextSearch {
         text: String,
         viewer: Vec<Principal>,

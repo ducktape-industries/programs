@@ -790,7 +790,7 @@ impl Grep {
         let prefix = args.prefix.unwrap_or_default();
         let prefix = prefix.trim_start_matches('/');
         let dir = prefix.rsplit_once('/').map_or("", |(dir, _)| dir);
-        let spans = text_reads::grep::Spans::new(&sought.patterns, sought.fold);
+        let spans = text_reads::grep::Spans::new(&sought.patterns, sought.fold)?;
         let kept = spans.kept();
         let bounds = load_bounds(ctx)?;
         let mut search = Search {

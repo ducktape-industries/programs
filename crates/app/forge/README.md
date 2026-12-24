@@ -977,10 +977,12 @@ past the budget as full ones. Three rules keep forge inside it:
   prices, and with them the work forge makes of what it read, as its wasm was measured: each byte of
   an object and each entry unpacked from a pack, each byte of a tree whose changes are listed, each
   line a diff compares or shows and its search (`src/diffs.rs`), each entry a find and each line a
-  grep answers (`src/tool/mod.rs`). Work that grows with what was read and is not among these is
-  added to them (`ObjectStore::worked`). A paged question ends its page there and goes on from its
-  cursor; one with no page is refused as `capacity`. `Bounds` cannot hold this number: a founding
-  fixes them, and core's price is not the founding's.
+  grep answers (`src/tool/mod.rs`). A grep looks for all its patterns in one pass over a line
+  (`text_reads::grep`), so its page costs what it read and not how many were asked. Work that grows
+  with what was read and is not among these is added to them (`ObjectStore::worked`). A paged
+  question ends its page there and goes on from its cursor; one with no page is refused as
+  `capacity`. `Bounds` cannot hold this number: a founding fixes them, and core's price is not the
+  founding's.
 - A push counts on the same `BUDGET` what each object and each ref costs to take, and ends its run
   there (`Receive`). An object costs what storing it writes (`OBJECT_STORED`: its blob put, its row and
   the two of its stage; a row more for the link of a commit or a tag, and one while a collection is

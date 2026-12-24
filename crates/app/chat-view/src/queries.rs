@@ -152,30 +152,38 @@ pub(crate) async fn search_hits(
     text: String,
     channel_id: Option<String>,
     viewer: Vec<Principal>,
-    after: Option<Vec<u8>>,
+    mut after: Option<Vec<u8>>,
     screenful: usize,
 ) -> Result<(Vec<MsgRow>, Option<Vec<u8>>), Error> {
-    let asked = page(after, screenful);
-    let found = match text.strip_prefix('#') {
-        Some(tag) if !tag.is_empty() => {
-            let tag = tag.to_owned();
-            host.query(conversations_contract::ask::TagSearch {
-                tag,
-                viewer,
-                resource: (channel_id).as_deref().map(chat_contract::room),
-                page: asked,
-            })
-            .await?
+    let resource = channel_id.as_deref().map(chat_contract::room);
+    let tag = text.strip_prefix('#').filter(|tag| !tag.is_empty());
+    loop {
+        let (viewer, resource) = (viewer.clone(), resource.clone());
+        let asked = page(after, screenful);
+        let found = match tag {
+            Some(tag) => {
+                host.query(conversations_contract::ask::TagSearch {
+                    tag: tag.to_owned(),
+                    viewer,
+                    resource,
+                    page: asked,
+                })
+                .await?
+            }
+            None => {
+                host.query(conversations_contract::ask::TextSearch {
+                    text: text.clone(),
+                    viewer,
+                    resource,
+                    page: asked,
+                })
+                .await?
+            }
+        };
+        let is_shown = !found.items.is_empty() || found.next.is_none();
+        if is_shown {
+            return Ok((found.items, found.next));
         }
-        _ => {
-            host.query(conversations_contract::ask::TextSearch {
-                text,
-                viewer,
-                resource: (channel_id).as_deref().map(chat_contract::room),
-                page: asked,
-            })
-            .await?
-        }
-    };
-    Ok((found.items, found.next))
+        after = found.next;
+    }
 }

@@ -312,8 +312,12 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   `word/` list per word, each skipping ahead to the furthest page any list reached, so the rarest
   word sets the cost, and checks each candidate's text as typed. Words cut as in chat's
   `TextSearch`: the last word may be a start, a page of answers reading some of the words that
-  begin so and `next` going on to the others, and a script written without spaces is found
-  inside words. A text with no word is refused; a removed page is left out.
+  begin so and `next` going on to the others (beside whole words it is joined with them where few
+  words begin so, and read for in each candidate where many do), and a script written without
+  spaces is found inside words. A page of answers ends once it has spent what one question may, and
+  before a page it can't pay for unless it began there (`words::Budget`), so it may hold fewer than
+  its limit, or none, and still go on: a reader goes on while `next` is there. A text with no word
+  is refused; a removed page is left out.
 - `Runs { page, list }` (the one edited last first), `Versions { page, list }` (newest first),
   `Frozen { page, n, list }` (version n's blocks and hashes), `Shapes { hashes, list }` (the
   shapes asked for, a page of the hashes at a time).

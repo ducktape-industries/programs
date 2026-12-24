@@ -52,6 +52,37 @@ fn more_results_on_the_desktop_reads_the_next_page_and_goes_at_the_last() {
 }
 
 #[test]
+fn a_page_of_no_hits_that_goes_on_is_read_past() {
+    for (typed, is_tag) in [("hello", false), ("#hello", true)] {
+        let (mut cx, view) = opened();
+        answer_both(&cx.host(), move |query| {
+            let hits = |after: Option<Vec<u8>>| match after {
+                None => ::chat::PageResponse {
+                    next: Some(b"two".to_vec()),
+                    ..page(Vec::new())
+                },
+                Some(_) => page(vec![row(1, 7, "hello")]),
+            };
+            Ok(match query {
+                Asked::Talk(conversations::Query::TextSearch { page: asked, .. }) if !is_tag => {
+                    Answer::Talk(conversations::Reply::TextHits(hits(asked.after)))
+                }
+                Asked::Talk(conversations::Query::TagSearch { page: asked, .. }) if is_tag => {
+                    Answer::Talk(conversations::Reply::TagHits(hits(asked.after)))
+                }
+                query => chat_reply(query),
+            })
+        });
+        home(&mut cx, &view);
+        cx.simulate_input("chat-sidebar-search", typed);
+        cx.simulate_submit("chat-sidebar-search");
+        cx.run_until_parked();
+        assert_eq!(shown(&cx), [1], "{typed}");
+        assert!(cx.find("chat-search-more").is_none(), "{typed}");
+    }
+}
+
+#[test]
 fn more_results_out_when_a_new_search_is_made_land_in_none_of_its_hits() {
     let (mut cx, view) = opened();
     two_pages(&cx);

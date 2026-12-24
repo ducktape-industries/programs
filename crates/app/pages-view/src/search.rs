@@ -80,6 +80,28 @@ pub(crate) fn excerpt(text: &str, terms: &[String]) -> (String, Vec<Range<usize>
     (format!("{lead}{}", &line[word_start..]), marked)
 }
 
+async fn found(
+    host: Host,
+    place: Place,
+    text: String,
+    mut after: Option<Vec<u8>>,
+) -> Result<PageResponse<Hit>, Error> {
+    loop {
+        let page = host
+            .query(pages_contract::ask::Search {
+                place: place.clone(),
+                text: text.clone(),
+                list: PageRequest { after, limit: None },
+            })
+            .await?;
+        let is_shown = !page.items.is_empty() || page.next.is_none();
+        if is_shown {
+            return Ok(page);
+        }
+        after = page.next;
+    }
+}
+
 impl Pages {
     pub(crate) fn searching(&self) -> bool {
         !self.hits.asked.is_empty()
@@ -128,13 +150,7 @@ impl Pages {
     fn read_hits(&mut self, place: Place, after: Option<Vec<u8>>, cx: Cx) {
         let mine = matches!(place, Place::Home(_));
         let asked = after.clone();
-        let ask = pages_contract::ask::Search {
-            place,
-            text: self.hits.asked.clone(),
-            list: PageRequest { after, limit: None },
-        };
-        let host = cx.host();
-        let read = async move { host.query(ask).await };
+        let read = found(cx.host(), place, self.hits.asked.clone(), after);
         let task = cx.land(read, move |view, answer, cx| {
             view.hits.of_mut(mine).landed(asked, answer);
             cx.notify();
@@ -176,11 +192,10 @@ async fn linkable(
     typed: String,
 ) -> Result<Vec<(PageId, String)>, Error> {
     let nothing_typed = ::words::search_terms(&typed).is_empty();
-    let list = PageRequest::default();
     let mut found = Vec::new();
     for place in places {
-        let list = list.clone();
         if nothing_typed {
+            let list = PageRequest::default();
             let first = host.query(pages_contract::ask::Titles { place, list });
             let titled = first.await?.items.into_iter();
             let holds = |title: &str| title.to_lowercase().contains(&typed);
@@ -188,9 +203,8 @@ async fn linkable(
             found.extend(titled.map(|titled| (titled.page, titled.title)));
             continue;
         }
-        let text = typed.clone();
-        let hits = host.query(pages_contract::ask::Search { place, text, list });
-        let titled = hits.await?.items.into_iter().filter(|hit| hit.in_title);
+        let hits = self::found(host.clone(), place, typed.clone(), None).await?;
+        let titled = hits.items.into_iter().filter(|hit| hit.in_title);
         found.extend(titled.map(|hit| (hit.page.id, hit.title)));
     }
     Ok(found)
@@ -370,6 +384,36 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (vec![2], true));
+    }
+
+    #[test]
+    fn a_page_of_no_hits_that_goes_on_is_read_past() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Arc::default());
+        cx.host()
+            .handle::<view::methods::Query<pages::Pages>>(|query| {
+                let Query::Search { list, .. } = query else {
+                    return Err(view::host::malformed("not asked in this test".to_owned()));
+                };
+                let (items, next) = match list.after.as_deref() {
+                    None => (Vec::new(), Some(vec![7])),
+                    Some([7]) => (Vec::new(), Some(vec![8])),
+                    _ => (vec![hit(1, Some("the listening rules say"))], None),
+                };
+                Ok(Reply::Hits(PageResponse {
+                    height: 3,
+                    items,
+                    next,
+                }))
+            });
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| {
+            view.search.reset("listening");
+            view.search_changed(cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (vec![1], false));
     }
 
     #[test]

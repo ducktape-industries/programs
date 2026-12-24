@@ -175,6 +175,82 @@ fn a_half_typed_word_reads_a_few_words_that_begin_so_and_goes_on_to_the_rest() {
 }
 
 #[test]
+fn a_common_word_costs_what_the_start_beside_it_holds() {
+    for room in [None, Some("general")] {
+        let mut chat = Talk::with_room(Posting::Anyone);
+        chat.post(&BO, "f1", "no ferry today", None);
+        chat.post(&BO, "f2", "no fern here", None);
+        let asked = || {
+            let texts = ["no fer", "no fer today", "no regret"];
+            texts.map(|words| cost(&chat, text(words, room)))
+        };
+        let before = asked();
+        let seqs = |found: &Places| found.iter().map(|(_, seq)| *seq).collect::<Vec<u64>>();
+        assert_eq!(
+            before.each_ref().map(|(found, _)| seqs(found)),
+            [vec![2, 1], vec![], vec![]]
+        );
+        for n in 0..200 {
+            chat.post(&CY, &format!("n{n}"), &format!("no, numbered {n}"), None);
+        }
+        let after =
+            ["no fer", "no fer today", "no regret"].map(|words| cost(&chat, text(words, room)));
+        for (was, is) in before.iter().zip(&after) {
+            assert_eq!(was.0, is.0, "the same hits");
+            assert!(is.1 <= 2 * was.1, "{} before, {} after", was.1, is.1);
+        }
+    }
+}
+
+fn long(words: &str) -> String {
+    format!("{words} {}", "-".repeat(30_000))
+}
+
+#[test]
+fn a_page_of_a_search_ends_by_what_it_read_and_goes_on_where_it_stood() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    chat.open_room("random", Posting::Anyone);
+    let mut held = Vec::new();
+    for n in 0..25 {
+        let words = format!("no sa{n:02}");
+        chat.post(&BO, &format!("g{n}"), &words, None);
+        chat.ok(&BO, post("random", &format!("r{n}"), &words, None));
+        held.extend([("general", n + 1), ("random", n + 1)]);
+    }
+    for n in 0..120 {
+        chat.post(&CY, &format!("long{n}"), &long("no"), None);
+    }
+    held.reverse();
+    let mut pages = Vec::new();
+    let mut after = None;
+    loop {
+        let asked = Query::TextSearch {
+            text: "no sa".into(),
+            viewer: vec![],
+            resource: None,
+            page: PageRequest::resume(after, 20),
+        };
+        let Reply::TextHits(page) = chat.ask(asked) else {
+            panic!("a search answers a page of hits");
+        };
+        after = page.next.clone();
+        pages.push(hits(Reply::TextHits(page)));
+        if after.is_none() {
+            break;
+        }
+    }
+    assert!(
+        pages[0].is_empty(),
+        "more words begin so than are joined, and none is read yet"
+    );
+    assert_eq!(
+        pages.concat(),
+        places(&held),
+        "each message once, newest first"
+    );
+}
+
+#[test]
 fn a_half_typed_word_goes_on_from_any_hit_of_any_page() {
     for room in [None, Some("general")] {
         let mut chat = Talk::with_room(Posting::Anyone);

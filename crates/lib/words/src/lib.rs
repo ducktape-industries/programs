@@ -1,5 +1,6 @@
 //! How search cuts text into words: NFC and case folded, a run of letters and digits one word, and
 //! a letter of a script written without spaces kept a pair of characters at a time.
+mod budget;
 mod unspaced;
 
 use std::collections::BTreeSet;
@@ -7,6 +8,7 @@ use std::ops::Range;
 
 use unicode_normalization::UnicodeNormalization;
 
+pub use crate::budget::Budget;
 use crate::unspaced::{UNSPACED_LETTERS, UNSPACED_MARKS};
 
 pub fn fold(text: &str) -> String {
@@ -132,7 +134,8 @@ pub fn wanted(terms: &[String]) -> Result<Wanted, String> {
 }
 
 impl Wanted {
-    pub fn held_by(&self, folded: &str) -> bool {
+    pub fn held_by(&self, folded: &str, budget: &mut Budget) -> bool {
+        budget.cut(folded);
         let held: BTreeSet<&str> = pieces(folded).into_iter().map(|(word, _)| word).collect();
         let whole = self.whole.iter().all(|word| held.contains(word.as_str()));
         let starts = self.starts.iter().all(|start| {
@@ -143,27 +146,53 @@ impl Wanted {
     }
 
     pub fn lists(&self) -> Lists {
-        match self.whole.is_empty() {
-            true => Lists::Starting(self.longest_start()),
-            false => Lists::Words(self.whole.iter().cloned().collect()),
+        Lists {
+            whole: self.whole.iter().cloned().collect(),
+            start: self.starts.iter().max_by_key(|start| start.len()).cloned(),
+        }
+    }
+}
+
+/// What a search looks up in an index: whole words, and the start fewest words begin with.
+pub struct Lists {
+    pub whole: Vec<String>,
+    pub start: Option<String>,
+}
+
+/// A set of words for each one a text must hold, and the word the next page starts from.
+pub type Joined = (Vec<Vec<String>>, Option<String>);
+
+impl Lists {
+    pub fn of(word: String) -> Lists {
+        Lists {
+            whole: vec![word],
+            start: None,
         }
     }
 
-    fn longest_start(&self) -> String {
-        let longest = self.starts.iter().max_by_key(|start| start.len());
-        longest.cloned().unwrap_or_default()
+    pub fn joined<E>(
+        &self,
+        first_words_starting: impl FnOnce(&str) -> Result<(Vec<String>, Option<String>), E>,
+    ) -> Result<Joined, E> {
+        let mut joined: Vec<Vec<String>> =
+            self.whole.iter().map(|word| vec![word.clone()]).collect();
+        let Some(start) = &self.start else {
+            return Ok((joined, None));
+        };
+        let (words, more) = first_words_starting(start)?;
+        if joined.is_empty() {
+            return Ok((vec![words], more));
+        }
+        let are_all = more.is_none();
+        if are_all {
+            joined.push(words);
+        }
+        Ok((joined, None))
     }
 }
 
-/// The index lists a search walks.
-pub enum Lists {
-    /// One list per whole word.
-    Words(Vec<String>),
-    /// The lists of the words that begin with it, the longest start asked: the fewest words do.
-    Starting(String),
-}
-
-pub fn starts_before(folded: &str, start: &str, from: &str) -> bool {
+pub fn starts_before(folded: &str, start: &str, from: &str, budget: &mut Budget) -> bool {
+    budget.cut(folded);
     let before = |word: &str| word.starts_with(start) & (word < from);
     pieces(folded).into_iter().any(|(word, _)| before(word))
 }
@@ -188,16 +217,18 @@ mod tests {
 
     #[test]
     fn the_last_word_of_a_search_is_a_start() {
+        let budget = &mut Budget::of_a_page();
         let asked = wanted(&search_terms("Rust fer")).unwrap();
-        assert!(asked.held_by(&fold("rust ferry")));
-        assert!(!asked.held_by(&fold("rusty ferry")));
+        assert!(asked.held_by(&fold("rust ferry"), budget));
+        assert!(!asked.held_by(&fold("rusty ferry"), budget));
         assert!(wanted(&search_terms("->")).is_err());
     }
 
     #[test]
     fn a_term_with_no_word_is_skipped_and_only_a_search_with_none_is_refused() {
+        let budget = &mut Budget::of_a_page();
         let asked = wanted(&search_terms("Q3 - plan")).unwrap();
-        assert!(asked.held_by(&fold("Q3 - planning")));
+        assert!(asked.held_by(&fold("Q3 - planning"), budget));
         assert!(wanted(&search_terms("A & B")).is_ok());
         assert!(wanted(&search_terms("- &")).is_err());
     }

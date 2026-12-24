@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, BinaryHeap};
 
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range, corrupt, invalid};
 use store::{KeyCodec, PageRequest, PageResponse, starting};
-use words::{Lists, Wanted};
+use words::{Budget, Wanted};
 
 use crate::rules::live;
 use crate::state::{BLOCKS, PAGES, TITLE_WORDS, WORDS};
@@ -157,10 +157,18 @@ struct Asked {
     wanted: Wanted,
 }
 
-enum Body {
+enum Held {
+    No,
+    Here,
+    ByAnEarlierWord,
+    Unread,
+}
+
+enum Read {
     NextBlock,
     NextPage,
     Found(Box<Hit>),
+    Unread,
 }
 
 impl Asked {
@@ -171,12 +179,13 @@ impl Asked {
         most: usize,
         hits: &mut Vec<Hit>,
     ) -> Result<Option<At>, Error> {
+        let budget = &mut Budget::of_a_page();
         if part == BODIES {
-            return self.bodies(ctx, word, from, most, hits);
+            return self.bodies(ctx, word, from, most, hits, budget);
         }
-        match self.titles(ctx, word, from, most, hits)? {
+        match self.titles(ctx, word, from, most, hits, budget)? {
             Some(on) => Ok(Some(on)),
-            None => self.bodies(ctx, String::new(), Vec::new(), most, hits),
+            None => self.bodies(ctx, String::new(), Vec::new(), most, hits, budget),
         }
     }
 
@@ -187,23 +196,25 @@ impl Asked {
         from: Vec<u8>,
         most: usize,
         hits: &mut Vec<Hit>,
+        budget: &mut Budget,
     ) -> Result<Option<At>, Error> {
         let within = TITLE_WORDS.key(&self.place);
         let head = |word: &str| TITLE_WORDS.key(&(self.place, word.to_owned()));
         let (lists, next) = self.lists(ctx, &within, &head, &word)?;
-        let mut join = Join::of(ctx, lists, from);
+        let mut join = Join::of(ctx, lists, from, budget);
         loop {
-            let from = join.from.clone();
-            let Some(at) = join.next(ctx) else {
-                return Ok(next.map(|word| (TITLES, word, Vec::new())));
+            let at = match join.next(ctx, budget) {
+                Step::At(at) => at,
+                Step::Spent => return Ok(Some((TITLES, word, join.from))),
+                Step::Done => return Ok(next.map(|word| (TITLES, word, Vec::new()))),
             };
             let unread = || corrupt(TITLE_WORDS.prefix(), &at, "a title word does not decode");
             let (_, page) = <(u64, PageId)>::decode_key(&mut at.as_slice()).ok_or_else(unread)?;
-            if let Some(hit) = self.title_hit(ctx, page, &word)? {
-                if hits.len() >= most {
-                    return Ok(Some((TITLES, word, from)));
-                }
-                hits.push(hit);
+            match self.title(ctx, page, &word, budget)? {
+                Read::NextBlock | Read::NextPage => {}
+                Read::Unread => return Ok(Some((TITLES, word, at))),
+                Read::Found(_) if hits.len() >= most => return Ok(Some((TITLES, word, at))),
+                Read::Found(hit) => hits.push(*hit),
             }
             join.from = just_past(at);
         }
@@ -216,26 +227,29 @@ impl Asked {
         from: Vec<u8>,
         most: usize,
         hits: &mut Vec<Hit>,
+        budget: &mut Budget,
     ) -> Result<Option<At>, Error> {
         let within = WORDS.key(&self.place);
         let head = |word: &str| WORDS.key(&(self.place, word.to_owned()));
         let (lists, next) = self.lists(ctx, &within, &head, &word)?;
         let next = next.map(|word| (BODIES, word, Vec::new()));
-        let mut join = Join::of(ctx, lists, from);
+        let mut join = Join::of(ctx, lists, from, budget);
         loop {
-            let from = join.from.clone();
-            let Some(at) = join.next(ctx) else {
-                return Ok(next);
+            let at = match join.next(ctx, budget) {
+                Step::At(at) => at,
+                Step::Spent => return Ok(Some((BODIES, word, join.from))),
+                Step::Done => return Ok(next),
             };
             let unread = || corrupt(WORDS.prefix(), &at, "a word does not decode");
             let (newest_first, page, block) =
                 <(u64, PageId, BlockId)>::decode_key(&mut at.as_slice()).ok_or_else(unread)?;
             let past = past_page(newest_first, page);
-            let moved_on = match self.body(ctx, page, block, &word)? {
-                Body::NextBlock => Some(just_past(at)),
-                Body::NextPage => past,
-                Body::Found(_) if hits.len() >= most => return Ok(Some((BODIES, word, from))),
-                Body::Found(hit) => {
+            let moved_on = match self.body(ctx, page, block, &word, budget)? {
+                Read::NextBlock => Some(just_past(at)),
+                Read::NextPage => past,
+                Read::Unread => return Ok(Some((BODIES, word, at))),
+                Read::Found(_) if hits.len() >= most => return Ok(Some((BODIES, word, at))),
+                Read::Found(hit) => {
                     hits.push(*hit);
                     past
                 }
@@ -247,18 +261,27 @@ impl Asked {
         }
     }
 
-    fn title_hit(&self, ctx: &QueryCtx, page: PageId, word: &str) -> Result<Option<Hit>, Error> {
+    fn title(
+        &self,
+        ctx: &QueryCtx,
+        page: PageId,
+        word: &str,
+        budget: &mut Budget,
+    ) -> Result<Read, Error> {
         let Some(row) = live(ctx, page)? else {
-            return Ok(None);
+            return Ok(Read::NextPage);
         };
         let title = title_of(ctx, page)?;
-        let is_new = self.holds(&title) & !self.found_before(&title, word);
-        Ok(is_new.then_some(Hit {
-            page: row,
-            title,
-            in_title: true,
-            block: None,
-        }))
+        Ok(match self.held(&title, word, budget) {
+            Held::No | Held::ByAnEarlierWord => Read::NextPage,
+            Held::Unread => Read::Unread,
+            Held::Here => Read::Found(Box::new(Hit {
+                page: row,
+                title,
+                in_title: true,
+                block: None,
+            })),
+        })
     }
 
     fn body(
@@ -267,22 +290,32 @@ impl Asked {
         page: PageId,
         block: BlockId,
         word: &str,
-    ) -> Result<Body, Error> {
+        budget: &mut Budget,
+    ) -> Result<Read, Error> {
         let Some(row) = BLOCKS.get(ctx, &(page, block))? else {
-            return Ok(Body::NextBlock);
+            return Ok(Read::NextBlock);
         };
-        if !self.holds(&row.text) {
-            return Ok(Body::NextBlock);
+        match self.held(&row.text, word, budget) {
+            Held::No => return Ok(Read::NextBlock),
+            Held::ByAnEarlierWord => return Ok(Read::NextPage),
+            Held::Unread => return Ok(Read::Unread),
+            Held::Here => {}
         }
         let Some(standing) = live(ctx, page)? else {
-            return Ok(Body::NextPage);
+            return Ok(Read::NextPage);
         };
         let title = title_of(ctx, page)?;
-        let is_known = self.holds(&title) || self.page_found_before(ctx, page, word)?;
-        if is_known {
-            return Ok(Body::NextPage);
+        match self.held(&title, word, budget) {
+            Held::Here | Held::ByAnEarlierWord => return Ok(Read::NextPage),
+            Held::Unread => return Ok(Read::Unread),
+            Held::No => {}
         }
-        Ok(Body::Found(Box::new(Hit {
+        match self.found_by_an_earlier_word(ctx, page, word, budget)? {
+            Some(true) => return Ok(Read::NextPage),
+            None => return Ok(Read::Unread),
+            Some(false) => {}
+        }
+        Ok(Read::Found(Box::new(Hit {
             page: standing,
             title,
             in_title: false,
@@ -290,27 +323,51 @@ impl Asked {
         })))
     }
 
-    fn found_before(&self, text: &str, word: &str) -> bool {
-        match self.wanted.lists() {
-            Lists::Starting(start) => {
-                self.holds(text) && words::starts_before(&words::fold(text), &start, word)
-            }
-            Lists::Words(_) => false,
-        }
-    }
-
-    fn page_found_before(&self, ctx: &QueryCtx, page: PageId, word: &str) -> Result<bool, Error> {
+    fn found_by_an_earlier_word(
+        &self,
+        ctx: &QueryCtx,
+        page: PageId,
+        word: &str,
+        budget: &mut Budget,
+    ) -> Result<Option<bool>, Error> {
         if word.is_empty() {
-            return Ok(false);
+            return Ok(Some(false));
         }
-        let blocks = BLOCKS.scan(ctx, BLOCKS.prefix_of(&page))?;
-        Ok((blocks.iter()).any(|(_, block)| self.found_before(&block.text, word)))
+        let mut list = PageRequest::default();
+        loop {
+            budget.steps(1);
+            let some = BLOCKS.range_of(ctx, &page, &list)?;
+            for (_, block) in &some.items {
+                match self.held(&block.text, word, budget) {
+                    Held::ByAnEarlierWord => return Ok(Some(true)),
+                    Held::Unread => return Ok(None),
+                    Held::No | Held::Here => {}
+                }
+            }
+            list.after = some.next;
+            if list.after.is_none() {
+                return Ok(Some(false));
+            }
+        }
     }
 
-    fn holds(&self, text: &str) -> bool {
+    fn held(&self, text: &str, word: &str, budget: &mut Budget) -> Held {
+        if !budget.affords(text) {
+            return Held::Unread;
+        }
+        budget.read(text);
         let folded = words::fold(text);
         let as_typed = self.terms.iter().all(|term| folded.contains(term.as_str()));
-        as_typed && self.wanted.held_by(&folded)
+        let holds = as_typed && self.wanted.held_by(&folded, budget);
+        if !holds {
+            return Held::No;
+        }
+        let start = self.wanted.lists().start.filter(|_| !word.is_empty());
+        let is_told = |start: String| words::starts_before(&folded, &start, word, budget);
+        match start.is_some_and(is_told) {
+            true => Held::ByAnEarlierWord,
+            false => Held::Here,
+        }
     }
 
     fn lists(
@@ -320,14 +377,12 @@ impl Asked {
         head: &dyn Fn(&str) -> Vec<u8>,
         word: &str,
     ) -> Result<(Vec<Heads>, Option<String>), Error> {
-        let heads = |words: &[String]| words.iter().map(|word| head(word)).collect();
-        Ok(match self.wanted.lists() {
-            Lists::Words(words) => (words.iter().map(|word| vec![head(word)]).collect(), None),
-            Lists::Starting(start) => {
-                let found = starting(|range| Ok(ctx.scan(range)), within, &start, word)?;
-                (vec![heads(&found.words)], found.next)
-            }
-        })
+        let (words, next) = self.wanted.lists().joined(|start| {
+            let found = starting(|range| Ok(ctx.scan(range)), within, start, word)?;
+            Ok::<_, Error>((found.words, found.next))
+        })?;
+        let heads = |words: Vec<String>| words.iter().map(|word| head(word)).collect();
+        Ok((words.into_iter().map(heads).collect(), next))
     }
 }
 
@@ -344,34 +399,45 @@ fn past_page(newest_first: u64, page: PageId) -> Option<Vec<u8>> {
     abi::prefix_end(&(newest_first, page).key_bytes())
 }
 
+enum Step {
+    At(Vec<u8>),
+    Spent,
+    Done,
+}
+
 struct Join {
     streams: Vec<Stream>,
     from: Vec<u8>,
 }
 
 impl Join {
-    fn of(ctx: &QueryCtx, lists: Vec<Vec<Vec<u8>>>, from: Vec<u8>) -> Join {
+    fn of(ctx: &QueryCtx, lists: Vec<Heads>, from: Vec<u8>, budget: &mut Budget) -> Join {
         let streams = (lists.into_iter())
-            .map(|heads| Stream::of(ctx, heads, &from))
+            .map(|heads| Stream::of(ctx, heads, &from, budget))
             .collect();
         Join { streams, from }
     }
 
-    fn next(&mut self, ctx: &QueryCtx) -> Option<Vec<u8>> {
+    fn next(&mut self, ctx: &QueryCtx, budget: &mut Budget) -> Step {
         loop {
             for stream in &mut self.streams {
-                stream.seek(ctx, &self.from);
+                stream.seek(ctx, &self.from, budget);
             }
-            let fronts: Vec<&[u8]> = self
-                .streams
-                .iter()
-                .map(Stream::front)
-                .collect::<Option<_>>()?;
-            let furthest = fronts.iter().max()?.to_vec();
-            let agreed = fronts.iter().all(|at| *at == furthest.as_slice());
+            let fronts: Option<Vec<&[u8]>> = self.streams.iter().map(Stream::front).collect();
+            let furthest = fronts.as_ref().and_then(|fronts| fronts.iter().max());
+            let Some(furthest) = furthest.map(|at| at.to_vec()) else {
+                return Step::Done;
+            };
+            let agreed = fronts.iter().flatten().all(|at| *at == furthest.as_slice());
+            if furthest > self.from {
+                budget.moved();
+            }
             self.from = furthest;
+            if budget.is_spent() {
+                return Step::Spent;
+            }
             if agreed {
-                return Some(self.from.clone());
+                return Step::At(self.from.clone());
             }
         }
     }
@@ -382,10 +448,10 @@ struct Stream {
 }
 
 impl Stream {
-    fn of(ctx: &QueryCtx, heads: Vec<Vec<u8>>, from: &[u8]) -> Stream {
+    fn of(ctx: &QueryCtx, heads: Heads, from: &[u8], budget: &mut Budget) -> Stream {
         let mut found = BinaryHeap::new();
         for head in heads {
-            if let Some(at) = first(ctx, &head, from) {
+            if let Some(at) = first(ctx, &head, from, budget) {
                 found.push(Reverse((at, head)));
             }
         }
@@ -396,19 +462,20 @@ impl Stream {
         self.heads.peek().map(|Reverse((at, _))| at.as_slice())
     }
 
-    fn seek(&mut self, ctx: &QueryCtx, to: &[u8]) {
+    fn seek(&mut self, ctx: &QueryCtx, to: &[u8], budget: &mut Budget) {
         while self.front().is_some_and(|at| at < to) {
             let Some(Reverse((_, head))) = self.heads.pop() else {
                 return;
             };
-            if let Some(at) = first(ctx, &head, to) {
+            if let Some(at) = first(ctx, &head, to, budget) {
                 self.heads.push(Reverse((at, head)));
             }
         }
     }
 }
 
-fn first(ctx: &QueryCtx, head: &[u8], from: &[u8]) -> Option<Vec<u8>> {
+fn first(ctx: &QueryCtx, head: &[u8], from: &[u8], budget: &mut Budget) -> Option<Vec<u8>> {
+    budget.steps(1);
     let range = Range::new([head, from].concat(), abi::prefix_end(head)).limit(1);
     let found = ctx.scan(range).into_iter().next()?;
     found.key.get(head.len()..).map(<[u8]>::to_vec)

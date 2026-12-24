@@ -451,7 +451,11 @@ only standing rows.
 every whitespace-separated term of `text`, newest first, in one channel or all; `next` resumes it.
 Where the text is the start of a word alone, a page reads some of the words that begin so, in
 order, and `next` goes on to the others (`store::starting`), so what a page reads does not grow
-with the words the network holds, and a page may hold fewer than its limit and still go on.
+with the words the network holds. Every page also ends once it has spent what one question may, and
+before a message it can't pay for unless it began there (`words::Budget`), so a search is answered
+under a network's default limits however many messages it reads for the few that hold its words. A
+page may so hold fewer hits than its limit, or none, and still go on: a reader goes on while `next`
+is there.
 Text is NFC and case folded, and a word is a run of letters and digits, or one character that is
 no letter, digit, whitespace or ASCII punctuation (an emoji, a symbol). Each word of a term is a
 whole word of the message, but the last word of the last term may be the start of one (`fer` finds
@@ -476,15 +480,17 @@ edited or deleted, so a search reads the places its words are at and the message
 conversations' other messages, and a search in one room never reads another room's. A search reads no
 sealed room and no room its reader may not read. Several words are
 joined by moving each word to the furthest place any of them is at, so a common word costs what the
-rarest one holds.
+rarest one holds. A start beside whole words is joined the same way where at most `store::LISTED`
+words begin so (none: no message holds them, whatever the whole words hold); where more do, the
+whole words are joined alone, newest first, and each message they find is read for the start.
 
 Harness's `chat_search` tool reads `TextSearch` and shows each hit through `search_terms`, `sentences_holding` (the sentences of
 its text that hold a term, a sentence ending at `.`, `?` or `!` before whitespace) and
 `around_matches` (the bytes on each side of each match, overlapping windows joined), so a search
 answers what it found rather than whole messages. Where its answer fills before the page it read
 ends, it goes on from the last hit it showed with `text_search_after`, which takes the request that
-page answered: a cursor holds the last message passed and, for a half-typed word, the word its page
-started from.
+page answered: a cursor holds the last place passed, one every word was at or not, and, for a
+half-typed word, the word its page started from.
 
 ## Public answers and explicit holds
 

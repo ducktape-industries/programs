@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt};
 
 use store::{KeyCodec, LISTED, starting};
-use words::{Lists, fold, pieces, starts_before};
+use words::{Budget, Lists, fold, pieces, starts_before};
 
 use crate::reader::Reader;
 use crate::sealed::is_sealed;
@@ -17,6 +17,8 @@ use crate::state::{ROOM_WORDS, Stored, WORDS, newest_first, stored};
 use crate::{Block, MsgRow, plain_text, tags};
 
 pub(crate) type Entry = (String, u64, u64, String);
+
+const STEPS_OF_A_ROOM: u64 = 5;
 
 pub(crate) fn place(time: u64, seq: u64, root_key: &str) -> Place {
     (newest_first(time), newest_first(seq), root_key.to_owned())
@@ -124,86 +126,90 @@ pub(crate) fn joined(
     root_key: Option<&str>,
     at: SearchAt,
     most: usize,
-    keep: impl Fn(&Stored) -> bool,
+    keep: impl Fn(&Stored, &str, &mut Budget) -> bool,
 ) -> Result<Hits, Error> {
     let SearchAt { mut place, word } = at;
-    let mut from = [place.key_bytes(), vec![0]].concat();
+    let mut from = just_past(place.key_bytes());
     let scope = Scope::of(root_key);
-    let start = match &lists {
-        Lists::Starting(start) => Some(start.clone()),
-        Lists::Words(_) => None,
-    };
-    let (lists, next) = match lists {
-        Lists::Words(words) => (words.into_iter().map(|word| vec![word]).collect(), None),
-        Lists::Starting(start) => {
-            let found = starting(
-                |range| scope.rows(ctx, range),
-                &scope.table(),
-                &start,
-                &word,
-            )?;
-            (vec![found.words], found.next)
-        }
-    };
+    let (words, next) = lists.joined(|start| {
+        let found = starting(|range| scope.rows(ctx, range), &scope.table(), start, &word)?;
+        Ok::<_, Error>((found.words, found.next))
+    })?;
     let next = next.map(|word| SearchAt {
         place: Place::default(),
         word,
     });
-    let is_told = |row: &Stored| {
-        let start = start.as_deref().filter(|_| !word.is_empty());
-        start.is_some_and(|start| starts_before(&fold(&plain_text(&row.blocks)), start, &word))
+    let is_told = |flat: &str, budget: &mut Budget| {
+        let start = lists.start.as_deref().filter(|_| !word.is_empty());
+        start.is_some_and(|start| starts_before(flat, start, &word, budget))
     };
-    let mut streams: Vec<Stream> = (lists.into_iter())
-        .map(|words: Vec<String>| Stream::of(ctx, &scope, words, &from))
+    let mut budget = Budget::of_a_page();
+    let mut streams: Vec<Stream> = (words.into_iter())
+        .map(|words| Stream::of(ctx, &scope, words, &from, &mut budget))
         .collect::<Result<_, Error>>()?;
     let mut readable: BTreeMap<String, bool> = BTreeMap::new();
+    let mut may_read = |channel: &String, budget: &mut Budget| match readable.get(channel) {
+        Some(known) => Ok::<_, Error>(*known),
+        None => {
+            budget.steps(STEPS_OF_A_ROOM);
+            let open = !is_sealed(ctx, channel) && reader.may_read(ctx, channel)?;
+            readable.insert(channel.clone(), open);
+            Ok(open)
+        }
+    };
     let mut rows = Vec::new();
     loop {
         for stream in &mut streams {
-            stream.seek(ctx, &scope, &from)?;
+            stream.seek(ctx, &scope, &from, &mut budget)?;
         }
         let fronts: Option<Vec<&[u8]>> = streams.iter().map(Stream::front).collect();
-        let furthest = fronts.as_ref().and_then(|fronts| fronts.iter().max());
-        let Some(furthest) = furthest.map(|at| at.to_vec()) else {
+        let ends = fronts.and_then(|fronts| Some((*fronts.iter().min()?, *fronts.iter().max()?)));
+        let Some((nearest, furthest)) = ends else {
             return Ok(Hits { rows, next });
         };
-        let agreed = fronts.iter().flatten().all(|at| *at == furthest.as_slice());
-        from = furthest;
-        if !agreed {
-            continue;
+        let unread = || corrupt(WORDS.prefix(), nearest, "a place does not decode");
+        let here = Place::decode_key(&mut &*nearest).ok_or_else(unread)?;
+        let holds_all = nearest == furthest;
+        from = match holds_all {
+            true => just_past(nearest.to_vec()),
+            false => furthest.to_vec(),
+        };
+        let (_, seq, channel) = &here;
+        let is_asked = holds_all && root_key.is_none_or(|id| id == channel);
+        let row = match is_asked && may_read(channel, &mut budget)? {
+            true => stored(ctx, &(channel.clone(), newest_first(*seq)))?,
+            false => None,
+        };
+        let row = row.map(|row| (plain_text(&row.blocks), row));
+        let is_afforded = row.as_ref().is_none_or(|(text, _)| budget.affords(text));
+        if !is_afforded {
+            let next = Some(SearchAt { place, word });
+            return Ok(Hits { rows, next });
         }
-        let unread = || corrupt(WORDS.prefix(), &from, "a place does not decode");
-        let here = Place::decode_key(&mut from.as_slice()).ok_or_else(unread)?;
-        from.push(0);
-        let passed = std::mem::replace(&mut place, here.clone());
-        let (_, seq, channel) = here;
-        if root_key.is_some_and(|id| id != channel) {
-            continue;
-        }
-        let may_read = match readable.get(&channel) {
-            Some(known) => *known,
-            None => {
-                let open = !is_sealed(ctx, &channel) && reader.may_read(ctx, &channel)?;
-                readable.insert(channel.clone(), open);
-                open
+        let hit = row.filter(|(text, row)| {
+            budget.read(text);
+            let flat = fold(text);
+            keep(row, &flat, &mut budget) && !is_told(&flat, &mut budget)
+        });
+        if let Some((_, row)) = hit {
+            if rows.len() >= most {
+                let next = Some(SearchAt { place, word });
+                return Ok(Hits { rows, next });
             }
-        };
-        if !may_read {
-            continue;
+            rows.push(row);
         }
-        let row = stored(ctx, &(channel, newest_first(seq)))?;
-        let Some(row) = row.filter(|row| keep(row) && !is_told(row)) else {
-            continue;
-        };
-        if rows.len() >= most {
-            let next = Some(SearchAt {
-                place: passed,
-                word,
-            });
+        place = here;
+        budget.moved();
+        if budget.is_spent() {
+            let next = Some(SearchAt { place, word });
             return Ok(Hits { rows, next });
         }
-        rows.push(row);
     }
+}
+
+fn just_past(mut key: Vec<u8>) -> Vec<u8> {
+    key.push(0);
+    key
 }
 
 /// The places some words are at, nearest first, each word's next few read at once.
@@ -213,13 +219,19 @@ struct Stream {
 }
 
 impl Stream {
-    fn of(ctx: &QueryCtx, scope: &Scope, words: Vec<String>, from: &[u8]) -> Result<Stream, Error> {
+    fn of(
+        ctx: &QueryCtx,
+        scope: &Scope,
+        words: Vec<String>,
+        from: &[u8],
+        budget: &mut Budget,
+    ) -> Result<Stream, Error> {
         let mut stream = Stream {
             heads: BinaryHeap::new(),
             ahead: BTreeMap::new(),
         };
         for word in words {
-            stream.place(ctx, scope, word, from)?;
+            stream.place(ctx, scope, word, from, budget)?;
         }
         Ok(stream)
     }
@@ -228,12 +240,18 @@ impl Stream {
         self.heads.peek().map(|Reverse((at, _))| at.as_slice())
     }
 
-    fn seek(&mut self, ctx: &QueryCtx, scope: &Scope, to: &[u8]) -> Result<(), Error> {
+    fn seek(
+        &mut self,
+        ctx: &QueryCtx,
+        scope: &Scope,
+        to: &[u8],
+        budget: &mut Budget,
+    ) -> Result<(), Error> {
         while self.front().is_some_and(|at| at < to) {
             let Some(Reverse((_, word))) = self.heads.pop() else {
                 break;
             };
-            self.place(ctx, scope, word, to)?;
+            self.place(ctx, scope, word, to, budget)?;
         }
         Ok(())
     }
@@ -244,8 +262,10 @@ impl Stream {
         scope: &Scope,
         word: String,
         from: &[u8],
+        budget: &mut Budget,
     ) -> Result<(), Error> {
         let ahead = self.ahead.entry(word.clone()).or_default();
+        budget.steps(1);
         while ahead.front().is_some_and(|at| at.as_slice() < from) {
             ahead.pop_front();
         }

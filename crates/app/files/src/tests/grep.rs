@@ -131,6 +131,8 @@ fn pages_of_several_patterns_resume_inside_a_file_without_losing_or_repeating_a_
         ("/shared/big/a", big),
         ("/shared/big/b", "one needle\nalpha\nbeta\n".to_owned()),
         ("/shared/big/c", last),
+        ("/shared/big/d", "ends in alpha".to_owned()),
+        ("/shared/big/e", "beta opens the next file\n".to_owned()),
     ];
     let changes = files
         .iter()

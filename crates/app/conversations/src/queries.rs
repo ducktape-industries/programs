@@ -6,7 +6,7 @@ use ::program::{Error, QueryCtx, Range, invalid};
 use std::collections::BTreeSet;
 use store::{PageRequest, PageResponse};
 
-use words::{Lists, Wanted, fold};
+use words::{Budget, Lists};
 
 use crate::index::{Hits, SearchAt, joined};
 use crate::reader::Reader;
@@ -15,7 +15,7 @@ use crate::state::{
     ANSWERED, MESSAGE_IDS, REACTIONS, REPLIES, ROOTS, Stored, message, messages, newest_first,
     stored,
 };
-use crate::{MsgRow, Principal, ReactedBy, Reply, SomeReactors, plain_text, tags};
+use crate::{MsgRow, Principal, ReactedBy, Reply, SomeReactors, tags};
 
 pub(crate) fn seen_by(
     ctx: &QueryCtx,
@@ -163,9 +163,11 @@ pub(crate) fn text_search(
     let wanted = words::wanted(&terms).map_err(invalid)?;
     let scope = PageRequest::scope_of(&(&terms, &root_key));
     let lists = wanted.lists();
-    let hits = paged(ctx, reader, scope, root_key, page, lists, |row| {
-        holds_every(&terms, &wanted, row)
-    })?;
+    let keep = |_: &Stored, flat: &str, budget: &mut Budget| {
+        let as_typed = terms.iter().all(|term| flat.contains(term.as_str()));
+        as_typed && wanted.held_by(flat, budget)
+    };
+    let hits = paged(ctx, reader, scope, root_key, page, lists, keep)?;
     crate::blocked::shown_page(ctx, reader, hits)
 }
 
@@ -178,10 +180,12 @@ pub(crate) fn tagged(
 ) -> Result<PageResponse<MsgRow>, Error> {
     let label = tag_label(tag);
     let scope = PageRequest::scope_of(&(&label, &root_key));
-    let lists = Lists::Words(vec![format!("#{label}")]);
-    let hits = paged(ctx, reader, scope, root_key, page, lists, |row| {
+    let lists = Lists::of(format!("#{label}"));
+    let keep = |row: &Stored, flat: &str, budget: &mut Budget| {
+        budget.cut(flat);
         tags(&row.blocks).contains(&label)
-    })?;
+    };
+    let hits = paged(ctx, reader, scope, root_key, page, lists, keep)?;
     crate::blocked::shown_page(ctx, reader, hits)
 }
 
@@ -193,12 +197,6 @@ fn terms(text: &str) -> Result<Vec<String>, Error> {
     }
 }
 
-fn holds_every(terms: &[String], wanted: &Wanted, row: &Stored) -> bool {
-    let flat = fold(&plain_text(&row.blocks));
-    let as_typed = terms.iter().all(|term| flat.contains(term.as_str()));
-    as_typed && wanted.held_by(&flat)
-}
-
 fn paged(
     ctx: &QueryCtx,
     reader: &Reader,
@@ -206,7 +204,7 @@ fn paged(
     root_key: Option<String>,
     page: &PageRequest,
     lists: Lists,
-    keep: impl Fn(&Stored) -> bool,
+    keep: impl Fn(&Stored, &str, &mut Budget) -> bool,
 ) -> Result<PageResponse<MsgRow>, Error> {
     let listing = page.listing(ctx, scope.clone())?;
     let at = SearchAt::asked(page, &scope)?;

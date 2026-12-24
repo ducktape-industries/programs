@@ -124,6 +124,39 @@ fn a_chat_search_asks_chat_one_text_search_whatever_its_limit() {
 }
 
 #[test]
+fn a_page_of_no_hits_still_says_where_the_search_goes_on() {
+    let world = world();
+    let chain = &world.chain;
+    let host = chain.host(PROGRAM);
+    let chat_id = ::program::ProgramId::from(::conversations::PROGRAM);
+    let current = host.borrow_mut().siblings.remove(&chat_id).unwrap();
+    let ending_early: ::program::Sibling = Box::new(move |env, request| {
+        let answer = current(env, request)?;
+        let Ok(::conversations::Reply::TextHits(mut page)) = abi::decode(&answer) else {
+            return Ok(answer);
+        };
+        page.next = Some(b"on".to_vec());
+        Ok(abi::encode(&::conversations::Reply::TextHits(page)))
+    });
+    host.borrow_mut().siblings.insert(chat_id, ending_early);
+    let thread = world.opened("m1", "find the submarine", Some(WINDOW));
+    chain.at(3, 0);
+    let search = tool_use(
+        "toolu_none",
+        "chat_search",
+        json!({ "text": "submarine q" }),
+    );
+    model_says(chain, json!([search]), "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_none");
+    let (text, failed) = result_of(chain, thread, "toolu_none");
+    assert!(!failed, "{text}");
+    let answer: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(answer["hits"], json!([]));
+    assert_eq!(answer["next"], json!(abi::hex(b"on")), "{text}");
+}
+
+#[test]
 fn chat_search_pages_matching_messages_and_keeps_every_hit_reachable() {
     let world = world();
     let chain = &world.chain;

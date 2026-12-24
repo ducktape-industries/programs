@@ -428,8 +428,7 @@ const START: Place = Place { offset: 0, line: 1 };
 
 struct Grepping<'a> {
     sight: &'a Sight<'a>,
-    patterns: &'a [String],
-    fold: Fold,
+    spans: crate::grep::Spans<Place>,
     prefix: &'a str,
     after: Option<&'a str>,
     inside: Option<Place>,
@@ -619,8 +618,7 @@ fn search(
     let sight = Sight::of(ctx);
     let mut grepping = Grepping {
         sight: &sight,
-        patterns,
-        fold,
+        spans: crate::grep::Spans::new(patterns, fold)?,
         prefix: &prefix,
         after,
         inside,
@@ -682,10 +680,7 @@ fn grep_file(
         return Ok(());
     }
     let file = file_at(ctx, id, grepping.at)?;
-    let spans = crate::grep::Spans::new(grepping.patterns, grepping.fold);
     let mut reading = Reading {
-        kept: spans.kept(),
-        spans,
         recent: VecDeque::new(),
         carried: Vec::new(),
         line: from.line,
@@ -717,8 +712,6 @@ fn grep_file(
 }
 
 struct Reading {
-    spans: crate::grep::Spans<Place>,
-    kept: usize,
     recent: VecDeque<Place>,
     carried: Vec<u8>,
     line: u64,
@@ -748,7 +741,7 @@ impl Reading {
     fn last(&mut self, path: &str, at: u64, grepping: &mut Grepping) {
         let carried = std::mem::take(&mut self.carried);
         self.see(path, at - carried.len() as u64, &carried, grepping);
-        let found = self.spans.gap();
+        let found = grepping.spans.gap();
         record(path, found, grepping);
     }
 
@@ -758,14 +751,15 @@ impl Reading {
             line: self.line,
         };
         self.line += 1;
-        if self.kept > 0 {
+        let kept = grepping.spans.kept();
+        if kept > 0 {
             self.recent.push_back(place);
-            if self.recent.len() > self.kept {
+            if self.recent.len() > kept {
                 self.recent.pop_front();
             }
         }
         let text = String::from_utf8_lossy(bytes);
-        let found = self.spans.line(place, &text);
+        let found = grepping.spans.line(place, &text);
         record(path, found, grepping);
     }
 }
