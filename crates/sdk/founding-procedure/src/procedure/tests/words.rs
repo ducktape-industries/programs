@@ -144,6 +144,6 @@ fn what_a_provider_or_a_program_said_is_kept_under_a_korean_sentence() {
     });
     run(&refused, new()).unwrap();
     let asked = refused.asked.borrow();
-    let told = format!("로그인하지 못했습니다: {REFUSED} ");
+    let told = format!("로그인하지 못했습니다: {REFUSED}. ");
     assert!(asked[2].caption.starts_with(&told), "{}", asked[2].caption);
 }
