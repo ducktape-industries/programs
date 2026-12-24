@@ -7,7 +7,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::alike::Group;
-use crate::card::Card;
+use crate::card::{COPY, Card};
 use crate::describe::{Asks, Said};
 use crate::read::{Reply, Shown};
 use crate::send::Stands;
@@ -350,14 +350,11 @@ fn copy_link(
     cx: &mut Context<Requests>,
 ) -> impl IntoElement + use<> {
     let copy = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.copy_link(cx));
-    let copied = card.is_copied;
+    let answer = card.answers.of(COPY, cx);
     design::icon_button(
-        "approval-copy",
-        design::done_icon("link", copied, ladder.icon, theme),
-        match copied {
-            true => words::COPIED,
-            false => words::COPY_LINK,
-        },
+        COPY,
+        design::done_icon("link", words::COPIED, answer, ladder.icon, theme),
+        words::COPY_LINK,
         ladder,
         theme,
         copy,

@@ -140,7 +140,7 @@ pub struct Sketches {
     elsewhere: Option<Elsewhere>,
     mine: Option<Paged<Board, Sketches>>,
     creating: Creating,
-    copied: Option<String>,
+    answers: design::Answers,
     quickchat: view::Running,
     slots: view::unsent::Slots,
 }

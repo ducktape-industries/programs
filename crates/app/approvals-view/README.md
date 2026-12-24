@@ -167,7 +167,7 @@ names, never by a sentence.
 
 `Requests` (`lib.rs`) holds the screen, the tab, who reads and the names, and opens the rest:
 
-- `Card` (`card.rs`) is the one request on the screen: its read, whether its link was copied, and its
+- `Card` (`card.rs`) is the one request on the screen: its read, which press was answered on it, and its
   signature's moves. It is made anew for another request. When another account signs in it drops what
   it read before it asks again, so a verb offered to one account is never pressed by the next.
 - `Lists` (`lists.rs`) is one reader's two lists, made anew for another reader. The names its rows

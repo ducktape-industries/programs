@@ -121,7 +121,7 @@ pub struct Agents {
     #[serde(skip)]
     notice: Option<String>,
     #[serde(skip)]
-    copied: Option<String>,
+    answers: design::Answers,
     #[serde(skip)]
     acting: Option<Rc<Sent>>,
     #[serde(skip)]
@@ -624,7 +624,7 @@ impl Agents {
             tell(&self.record, cx, record::State::turned);
         }
         if screen.thread() != self.screen.thread() {
-            self.copied = None;
+            self.answers.rest();
             self.opening = None;
         }
         self.routing = None;
@@ -727,7 +727,7 @@ impl Agents {
     pub(crate) fn show_sheet(&mut self, sheet: Option<Sheet>, cx: &mut Context<Self>) {
         self.payload = None;
         self.sheet = sheet;
-        self.copied = None;
+        self.answers.rest();
         self.arming = None;
         cx.notify();
     }
@@ -736,7 +736,7 @@ impl Agents {
         let ask = cx.host().ask::<ClipboardWrite>(text.clone());
         cx.land(ask, |view, copied, cx| {
             match copied {
-                Ok(()) => view.copied = Some(text),
+                Ok(()) => view.answers.give(text, cx),
                 Err(refusal) => {
                     view.notice = Some(format!("Couldn’t copy: {}", design::sentence(&refusal)));
                 }
@@ -744,10 +744,6 @@ impl Agents {
             cx.notify();
         })
         .detach();
-    }
-
-    pub(crate) fn just_copied(&self, text: &str) -> bool {
-        self.copied.as_deref() == Some(text)
     }
 
     pub fn route(&self) -> String {

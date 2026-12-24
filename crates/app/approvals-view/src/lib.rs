@@ -23,9 +23,7 @@ use serde::{Deserialize, Serialize};
 use view::Given;
 use view::accounts::{Accounts, Names};
 use view::design::wanted::Wanted;
-use view::methods::{
-    AnswerItem, ClipboardWrite, Framing, HostRoute, ItemIs, WatchItemAsks, refusal,
-};
+use view::methods::{AnswerItem, Framing, HostRoute, ItemIs, WatchItemAsks, refusal};
 use view::prelude::*;
 
 use answering::Answering;
@@ -369,8 +367,7 @@ impl Requests {
 
     pub(crate) fn copy_link(&mut self, cx: &mut Context<Self>) {
         if let (Some(link), Some(card)) = (self.link(), &self.card) {
-            cx.host().notify::<ClipboardWrite>(link);
-            card.update(cx, Card::copied);
+            card.update(cx, |card, cx| card.copy(link, cx));
         }
     }
 

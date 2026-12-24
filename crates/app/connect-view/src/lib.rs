@@ -6,7 +6,7 @@ use connect_contract::{Connection, Contract as Connect, PROGRAM};
 use hosting_view::{Door, Mine, Press, Row};
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
-use view::methods::{ClipboardWrite, HaloAt, HostSession, Session};
+use view::methods::{HaloAt, HostSession, Session};
 use view::prelude::*;
 
 #[cfg(test)]
@@ -34,6 +34,8 @@ pub struct Outside {
     #[serde(skip)]
     opened: Opened,
     #[serde(skip)]
+    answers: design::Answers,
+    #[serde(skip)]
     address: TextField,
     #[serde(skip)]
     sending: Option<Task<()>>,
@@ -45,10 +47,7 @@ pub struct Outside {
 enum Opened {
     #[default]
     Nothing,
-    Product {
-        product: Product,
-        copied: Option<String>,
-    },
+    Product(Product),
     Leaving(AccountNumber),
 }
 
@@ -56,7 +55,7 @@ impl Opened {
     fn offers(&self) -> Option<Act> {
         match self {
             Opened::Nothing => None,
-            Opened::Product { .. } => Some(Act::Allow),
+            Opened::Product(_) => Some(Act::Allow),
             Opened::Leaving(account) => Some(Act::Disconnect(*account)),
         }
     }
@@ -194,7 +193,7 @@ impl Outside {
     }
 
     fn is_open(&self, shown: Product) -> bool {
-        matches!(self.opened, Opened::Product { product, .. } if product == shown)
+        matches!(self.opened, Opened::Product(product) if product == shown)
     }
 
     fn is_leaving(&self, shown: AccountNumber) -> bool {
@@ -204,10 +203,7 @@ impl Outside {
     fn press(&mut self, product: Product, cx: &mut Context<Self>) {
         let opened = match self.is_open(product) {
             true => Opened::Nothing,
-            false => Opened::Product {
-                product,
-                copied: None,
-            },
+            false => Opened::Product(product),
         };
         self.turn_to(opened, cx);
         self.read_computer(cx);
@@ -217,22 +213,12 @@ impl Outside {
         let left = self.opened.offers();
         self.failed.take_if(|failed| Some(*failed) == left);
         self.opened = opened;
+        self.answers.rest();
         cx.notify();
     }
 
     fn copy(&mut self, given: String, cx: &mut Context<Self>) {
-        cx.host().notify::<ClipboardWrite>(given.clone());
-        if let Opened::Product { copied, .. } = &mut self.opened {
-            *copied = Some(given);
-        }
-        cx.notify();
-    }
-
-    fn has_copied(&self, given: &str) -> bool {
-        let Opened::Product { copied, .. } = &self.opened else {
-            return false;
-        };
-        copied.as_deref() == Some(given)
+        design::copies(given.clone(), given, |view| &mut view.answers, cx);
     }
 
     fn allow(&mut self, node: Mine, cx: &mut Context<Self>) {

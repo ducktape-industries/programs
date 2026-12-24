@@ -1,6 +1,5 @@
-//! What a view draws while work is under way, one form per kind of wait, and how each wait ends:
-//! `done_icon` where the result shows in place, `refused` where it failed, with the way to try
-//! again. A line a mark follows carries its own id.
+//! What a view draws while work is under way, one form per kind of wait. A wait that failed ends in
+//! `refused`, with the way to try again. A line a mark follows carries its own id.
 use super::*;
 use crate::motion::{Leg, Light, Motion, Pose};
 use crate::wire::{Curve, Timing};
@@ -163,11 +162,6 @@ pub fn top_bar(
                 .bg(theme.foreground)
                 .motion(runs_across()),
         )
-}
-
-pub fn done_icon(glyph: &str, done: bool, side: Rems, theme: &Theme) -> Stateful<Div> {
-    let check = icon(DONE, side).text_color(theme.success);
-    swapped_icon(icon(glyph, side), check, done, side)
 }
 
 fn runs_across() -> Motion {

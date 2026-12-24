@@ -1522,7 +1522,7 @@ fn copy_link_puts_the_rows_link_on_the_clipboard_and_says_so() {
         *copied.borrow(),
         ["duck://live-0a1b2c3d/@ducktape-industries/files/home/dev/notes.txt"]
     );
-    assert!(cx.has_text(words::LINK_COPIED), "{:?}", cx.texts());
+    assert_eq!(cx.answers(), [(1, words::LINK_COPIED)]);
     assert_eq!(menu(&cx), None);
     assert_eq!(focused(&cx), Some("files/entry/notes.txt"));
 }

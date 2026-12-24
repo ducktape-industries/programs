@@ -14,7 +14,7 @@ pub(super) fn page(
     cx: Cx,
     k: &Kit,
 ) -> design::Page {
-    match note(view, k) {
+    match note(view, cx, k) {
         Some(note) => bare(id, title, view, cx, k).child(note),
         None => bare(id, title, view, cx, k),
     }
@@ -34,21 +34,17 @@ pub(super) fn bare(
     }
 }
 
-pub(super) fn note(view: &Files, k: &Kit) -> Option<Stateful<Div>> {
-    let note = view.note.as_ref()?;
-    Some(
+pub(super) fn note(view: &Files, cx: &App, k: &Kit) -> Option<Stateful<Div>> {
+    let line = |said: String| {
         div()
-            .id("files-note")
-            .motion(view::design::appears())
             .px(space::BLOCK)
             .py(space::MD)
             .bg(k.theme.surface)
             .text_type(k.ladder.secondary)
             .text_color(k.theme.muted)
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
-            .child(words::note(note)),
-    )
+            .child(said)
+    };
+    super::super::noted(view, cx, line)
 }
 
 pub(super) fn scroller(id: &'static str) -> Stateful<Div> {

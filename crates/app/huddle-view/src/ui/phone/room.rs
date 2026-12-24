@@ -24,6 +24,7 @@ use view::{Div, FontWeight, Stateful};
 
 use super::SOUND;
 use super::parts::{self, FLIP, SMARTPHONE};
+use crate::call::COPY_LINK;
 use crate::look::{self, LEAVE, MIC, SPEAKER, VIDEO, black, glass, white};
 use crate::people;
 use crate::sharing;
@@ -91,21 +92,19 @@ fn invite(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> impl Into
 }
 
 /// Beside Invite: Start a call with no call (one with no one rung, whose
-/// link brings people to its door); Copy link in one, its glyph a check
-/// until the next press once copied.
+/// link brings people to its door); Copy link in one, a check over its
+/// glyph for a moment once copied.
 fn link_or_start(
     view: &Huddle,
     cx: &mut Context<Huddle>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    let in_call = view.call.is_some();
-    let copied = in_call && view.just_copied();
-    let (id, glyph, name) = match (in_call, copied) {
-        (false, _) => ("huddle-start", START, words::START_CALL),
-        (true, false) => ("huddle-copy-link", LINK, words::COPY_LINK),
-        (true, true) => ("huddle-copy-link", LINK, words::LINK_COPIED),
+    let (id, glyph, name) = match view.call.is_some() {
+        true => (COPY_LINK, LINK, words::COPY_LINK),
+        false => ("huddle-start", START, words::START_CALL),
     };
+    let answer = view.answers.of(id, cx);
     let press = cx.listener(
         |view: &mut Huddle, _: &ClickEvent, _, cx| match view.call.is_some() {
             true => view.copy_link(cx),
@@ -114,7 +113,7 @@ fn link_or_start(
     );
     design::icon_button(
         id,
-        design::done_icon(glyph, copied, ladder.icon, theme),
+        design::done_icon(glyph, words::LINK_COPIED, answer, ladder.icon, theme),
         name,
         ladder,
         theme,

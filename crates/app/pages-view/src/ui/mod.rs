@@ -381,27 +381,22 @@ fn more_button(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         view.place_page_menu(*bounds, window, cx)
     });
     let shown = view.open_page.page_menu.is_some();
-    let button = action(
+    let answer = view.open_page.answers.of(more::BUTTON, cx);
+    let (side, theme) = (k.ladder.icon, &k.theme);
+    let button = design::icon_button(
         more::BUTTON,
-        "ellipsis",
+        design::done_icon("ellipsis", words::COPIED, answer, side, theme),
         words::MORE_ACTIONS,
-        shown,
+        &k.ladder,
+        theme,
         open,
-        k,
-    );
-    let copied = view.open_page.copied.then(|| {
-        design::quiet(words::COPIED, &k.theme)
-            .id("pages-copied")
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
-            .motion(design::appears())
-    });
+    )
+    .opened(shown);
     div()
         .relative()
         .flex()
         .items_center()
         .gap(design::space::XS)
-        .children(copied)
         .child(button)
         .when(waits, |slot| {
             slot.child(

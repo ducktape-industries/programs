@@ -2,7 +2,6 @@
 //! see where this person is: it opens under its button once the button says where it is, holds the
 //! keys while open, and gives them back to the button.
 use view::Point;
-use view::methods::ClipboardWrite;
 use view::prelude::*;
 
 use crate::Pages;
@@ -24,7 +23,6 @@ pub(crate) struct PageMenu {
 impl Pages {
     pub(crate) fn open_page_menu(&mut self, cx: &mut Context<Self>) {
         self.open_page.page_menu = Some(PageMenu::default());
-        self.open_page.copied = false;
         cx.notify();
     }
 
@@ -66,9 +64,8 @@ impl Pages {
     pub(crate) fn copy_markdown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_page_menu(window, cx);
         if let Some(doc) = &self.doc {
-            cx.host().notify::<ClipboardWrite>(doc.markdown());
-            self.open_page.copied = true;
-            cx.notify();
+            let markdown = doc.markdown();
+            design::copies(markdown, BUTTON, |view| &mut view.open_page.answers, cx);
         }
     }
 }
@@ -166,6 +163,7 @@ mod tests {
     #[test]
     fn copy_as_markdown_waits_in_the_more_menu_and_copies_the_page_without_writing_it() {
         let mut cx = TestAppContext::new();
+        cx.host().handle::<ClipboardWrite>(|_| Ok(()));
         let pages = opened(&mut cx);
         assert!(
             cx.find("pages-copy").is_none(),
@@ -189,6 +187,7 @@ mod tests {
             written,
             "copying writes nothing to the page"
         );
+        assert_eq!(cx.answers(), [(1, "Copied")]);
         assert_eq!(menu(&cx), None);
         assert_eq!(focused(&cx), Some(BUTTON));
     }

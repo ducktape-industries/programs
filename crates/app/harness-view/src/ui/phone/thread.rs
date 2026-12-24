@@ -422,10 +422,8 @@ fn actions_sheet(
                         view.copy(copied.clone(), cx)
                     });
                     design::sheet_row("thread-sheet-copy", "Copy link", ladder, theme, copy)
-                        .icon(match view.just_copied(&link) {
-                            true => design::DONE,
-                            false => "link",
-                        })
+                        .icon("link")
+                        .done("Link copied", view.answers.of(&link, cx))
                         .hint(short_link(&link))
                 }))
                 .child(
@@ -489,10 +487,8 @@ fn facts_sheet(
                 view.copy(copied.clone(), cx)
             });
             design::sheet_row(format!("fact-{index}"), label, ladder, theme, copy)
-                .icon(match view.just_copied(&value) {
-                    true => design::DONE,
-                    false => "copy",
-                })
+                .icon("copy")
+                .done("Copied", view.answers.of(&value, cx))
                 .hint(value)
         });
     Some(

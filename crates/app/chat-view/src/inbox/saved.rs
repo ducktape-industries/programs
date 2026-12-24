@@ -4,6 +4,7 @@ use conversations_contract::SavedMessage;
 use view::prelude::*;
 
 use crate::inbox::Inbox;
+use crate::inbox::words::LINK_COPIED;
 
 pub(crate) const SAVED_MENU: &str = "desk-saved-menu";
 pub(crate) const SAVED_LIST: &str = "desk-saved-list";
@@ -185,7 +186,6 @@ impl Inbox {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.saved_copied = false;
         self.saved_menu = Some(RowMenu {
             room,
             seq,
@@ -218,7 +218,7 @@ impl Inbox {
         let copy = cx.host().ask::<ClipboardWrite>(link);
         cx.land(copy, |desk, copied, cx| {
             match copied {
-                Ok(()) => desk.saved_copied = true,
+                Ok(()) => desk.answers.give(LINK_COPIED, cx),
                 Err(refusal) => desk.saved_refused = Some(design::sentence(&refusal)),
             }
             cx.notify();

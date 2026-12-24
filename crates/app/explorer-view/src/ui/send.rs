@@ -36,12 +36,12 @@ pub(super) fn form(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> O
     let close = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.close_send(cx));
     let copy = view.send_link(&sending).map(|link| {
         let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
-            view.copy(link.clone(), words::LINK, cx)
+            view.copy(link.clone(), COPY_SENT, cx)
         });
-        let copied = view.copied(words::LINK);
-        design::button("explorer-send-link", "Copy link", ladder, theme, copy)
+        let answer = view.here.answers.of(COPY_SENT, cx);
+        design::button(COPY_SENT, "Copy link", ladder, theme, copy)
             .kind(design::Kind::Outline)
-            .result(words::LINK_COPIED, copied)
+            .result(words::LINK_COPIED, answer)
     });
     Some(
         div()

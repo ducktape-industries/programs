@@ -6,7 +6,7 @@ use std::rc::Rc;
 use chat::{Principal, Query};
 use conversations::{MsgRow, Op};
 use view::Theme;
-use view::methods::{HostSession, Session, Submit};
+use view::methods::{ClipboardWrite, HostSession, Session, Submit};
 use view::testing::TestAppContext;
 
 use super::*;
@@ -153,6 +153,28 @@ fn a_message_taken_out_of_saved_shows_undo_which_saves_it_again() {
     cx.run_until_parked();
     assert_eq!(saves(&cx), [(5, false), (5, true)]);
     assert!(!cx.has_text("Removed from Saved"));
+}
+
+#[test]
+fn a_saved_messages_copied_link_is_told_in_a_line_that_goes_by_itself() {
+    let (mut cx, _view) = desk_with(two_saved());
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    let pressed = view::MouseDownEvent {
+        button: view::MouseButton::Right,
+        position: view::Point {
+            x: view::px(240.),
+            y: view::px(180.),
+        },
+        modifiers: Default::default(),
+        click_count: 1,
+        first_mouse: false,
+    };
+    cx.simulate_mouse_down("desk-saved-general-5", pressed);
+    cx.run_until_parked();
+    cx.simulate_click("desk-saved-menu/copy-link");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<ClipboardWrite>().len(), 1);
+    assert_eq!(cx.answers(), [(1, crate::inbox::words::LINK_COPIED)]);
 }
 
 #[test]

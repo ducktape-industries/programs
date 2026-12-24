@@ -552,15 +552,12 @@ impl Conversation {
         if !text.is_empty() {
             cx.host().notify::<ClipboardWrite>(text);
             self.confirmation = format!("Copied {label}");
-            self.copied_code = None;
             cx.notify();
         }
     }
 
     pub(crate) fn copy_code(&mut self, text: String, control: &str, cx: &mut Context<Self>) {
-        cx.host().notify::<ClipboardWrite>(text);
-        self.copied_code = Some(control.to_owned());
-        cx.notify();
+        design::copies(text, control.to_owned(), |chat| &mut chat.answers, cx);
     }
 
     /// The copy range as one run of text, to the clipboard.

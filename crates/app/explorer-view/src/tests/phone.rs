@@ -168,8 +168,9 @@ fn copy_link_copies_the_pages_link_and_says_so_in_the_button() {
         *copied.borrow(),
         [ducklink::mint(CHAIN, "explorer", &["block", "11"]).unwrap()]
     );
-    let said = cx.interactivity("explorer-copy-link").aria.label.clone();
-    assert_eq!(said.as_deref(), Some("Link copied"));
+    assert_eq!(cx.answers(), [(1, "Link copied")]);
+    let named = cx.interactivity("explorer-copy-link").aria.label.clone();
+    assert_eq!(named.as_deref(), Some("Copy link"));
     assert!(cx.find("explorer-note").is_none(), "no line beside it");
 }
 
@@ -621,7 +622,7 @@ fn a_program_page_copies_its_code_id() {
     let mut cx = opened("program/chat");
     let copied = clipboard(&cx);
     click(&mut cx, "explorer-copy-code");
-    shows(&cx, "Copied");
+    assert_eq!(cx.answers(), [(1, "Copied")]);
     assert_eq!(*copied.borrow(), [CHAT_CODE.to_owned()]);
 }
 

@@ -528,6 +528,15 @@ impl TestAppContext {
     pub fn has_text(&self, text: &str) -> bool {
         self.texts().iter().any(|shown| shown == text)
     }
+    /// What presses were answered with in place ([`design::Answers`](crate::design::Answers)): the
+    /// words of each mark the host plays once over its control, and which of the view's answers it
+    /// is. A mark is in the tree unseen once it has played, so [`has_text`](Self::has_text) cannot
+    /// tell of one.
+    pub fn answers(&self) -> Vec<(u64, &str)> {
+        let mut answers = Vec::new();
+        super::motion::collect_answers(self.root(), &self.styles, &mut answers);
+        answers
+    }
     /// The style table of the tree the host holds: `cx.styles()[id]` is
     /// the style a node, or one of its conditional styles, names.
     pub fn styles(&self) -> &wire::Styles {

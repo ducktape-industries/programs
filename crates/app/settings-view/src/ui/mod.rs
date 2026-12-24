@@ -6,7 +6,9 @@ use view::{Div, FontWeight, Paged, Stateful};
 
 use crate::Settings;
 use crate::queries::Seat;
-use crate::state::{DeviceInviting, Form, MadeInvite, Section, TTL};
+use crate::state::{
+    COPY_DEVICE_INVITE, COPY_INVITE, DeviceInviting, Form, MadeInvite, Section, TTL,
+};
 use crate::words;
 use view::design::Ladder;
 
@@ -197,8 +199,8 @@ fn node_invite(
     let minted = match &view.invite {
         Loadable::Ready(invite) | Loadable::Reloading(invite, _) => {
             let copy = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.copy_invite(cx));
-            let copied = view.copied.ready().is_some();
-            let refused = view.copied.failed().map(design::sentence);
+            let answer = view.answers.of(COPY_INVITE, cx);
+            let refused = view.uncopied.clone();
             column("settings/invite/minted")
                 .py(design::space::MD)
                 .border_b_1()
@@ -226,15 +228,9 @@ fn node_invite(
                                 .child(invite.invite.clone()),
                         )
                         .child(
-                            design::button(
-                                "settings/invite/copy",
-                                "Copy node invite",
-                                ladder,
-                                theme,
-                                copy,
-                            )
-                            .kind(design::Kind::Outline)
-                            .result("Copied", copied),
+                            design::button(COPY_INVITE, "Copy node invite", ladder, theme, copy)
+                                .kind(design::Kind::Outline)
+                                .result("Copied", answer),
                         ),
                 )
                 .children(refused.map(|why| {
@@ -339,15 +335,15 @@ fn made_invite(
     let withdraw = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
         v.withdraw_device_invite(key.clone(), cx)
     });
-    let copied = device.copied.ready().is_some();
-    let refused = device.copied.failed().map(design::sentence);
+    let answer = device.answers.of(COPY_DEVICE_INVITE, cx);
+    let refused = device.uncopied.clone();
     let verbs = div()
         .flex()
         .flex_wrap()
         .gap(design::space::SM)
         .child(
             design::button(
-                "settings/device-invite/copy",
+                COPY_DEVICE_INVITE,
                 match made.code.is_some() {
                     true => "Copy invite link",
                     false => "Copy invite",
@@ -357,7 +353,7 @@ fn made_invite(
                 copy,
             )
             .kind(design::Kind::Outline)
-            .result("Copied", copied),
+            .result("Copied", answer),
         )
         .child(
             design::button(

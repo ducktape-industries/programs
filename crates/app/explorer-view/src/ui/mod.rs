@@ -10,6 +10,7 @@ use view::wire::TextChange;
 use view::{Div, FontWeight, Stateful};
 
 use crate::account::OpenAccount;
+use crate::actions::{COPY_CODE, COPY_LINK, COPY_SENT};
 use crate::chain::{Line, lines};
 use crate::decode::{ago, date, grouped, plural, short};
 use crate::state::landed;
@@ -64,7 +65,7 @@ pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
         .child(bar(view, cx, &theme, ladder));
-    if let Some(note) = view.here.note.as_ref().filter(|note| !note.said_in_place()) {
+    if let Some(note) = &view.here.note {
         let note = words::note(note);
         root = root.child(
             div()
@@ -816,19 +817,13 @@ fn press(
 fn copy_button(view: &Explorer, route: &Route, cx: Cx, theme: &Theme) -> Option<AnyElement> {
     let link = view.link(route)?;
     let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
-        view.copy(link.clone(), words::LINK, cx)
+        view.copy(link.clone(), COPY_LINK, cx)
     });
-    let copied = view.copied(words::LINK);
+    let answer = view.here.answers.of(COPY_LINK, cx);
     Some(
-        design::button(
-            "explorer-copy-link",
-            "Copy link",
-            &design::POINTER,
-            theme,
-            copy,
-        )
-        .kind(design::Kind::Outline)
-        .result(words::LINK_COPIED, copied)
-        .into_any_element(),
+        design::button(COPY_LINK, "Copy link", &design::POINTER, theme, copy)
+            .kind(design::Kind::Outline)
+            .result(words::LINK_COPIED, answer)
+            .into_any_element(),
     )
 }

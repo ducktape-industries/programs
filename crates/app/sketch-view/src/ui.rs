@@ -137,6 +137,7 @@ impl Kit {
     }
 }
 const MY_BOARDS: &str = "My boards";
+const COPY_LINK: &str = "control-link";
 
 fn row() -> Div {
     div().flex().items_center()
@@ -489,15 +490,11 @@ impl Sketches {
         top
     }
     fn corner(&self, k: &Kit, cx: Cx) -> Div {
-        let here = self.session.link_here();
-        let copied = here.is_some() && self.copied == here;
+        let answer = self.answers.of(COPY_LINK, cx);
         let share = k.press(
-            "control-link".into(),
-            design::done_icon("link", copied, k.l.icon, &k.t),
-            match copied {
-                true => "Board link copied",
-                false => "Copy board link",
-            },
+            COPY_LINK.into(),
+            design::done_icon("link", "Board link copied", answer, k.l.icon, &k.t),
+            "Copy board link",
             Press::Act(true),
             cx,
             Self::share,
@@ -527,9 +524,7 @@ impl Sketches {
     }
     fn share(&mut self, cx: Cx) {
         if let Some(link) = self.session.link_here() {
-            cx.host().notify::<ClipboardWrite>(link.clone());
-            self.copied = Some(link);
-            cx.notify();
+            design::copies(link, COPY_LINK, |view| &mut view.answers, cx);
         }
     }
     fn bottom(&self, k: &Kit, cx: Cx) -> Div {

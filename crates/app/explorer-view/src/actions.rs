@@ -8,6 +8,10 @@ use crate::chain::block_row;
 use crate::state::{Here, Linked, Note, Route, hash_of};
 use crate::{BlockRow, Explorer};
 
+pub(crate) const COPY_LINK: &str = "explorer-copy-link";
+pub(crate) const COPY_CODE: &str = "explorer-copy-code";
+pub(crate) const COPY_SENT: &str = "explorer-send-link";
+
 enum Found {
     Block(BlockRow),
     Tx(Located),
@@ -247,17 +251,16 @@ impl Explorer {
         ducklink::mint(&self.session_chain, chat_contract::PROGRAM, &[&room])
     }
 
-    pub(crate) fn copied(&self, what: &str) -> bool {
-        matches!(&self.here.note, Some(Note::Copied(held)) if held == what)
-    }
-
-    pub(crate) fn copy(&mut self, text: String, what: &'static str, cx: &mut Context<Self>) {
+    pub(crate) fn copy(&mut self, text: String, control: &'static str, cx: &mut Context<Self>) {
         let ask = cx.host().ask::<ClipboardWrite>(text);
         self.here.copying = Some(cx.land(ask, move |view, copied, cx| {
-            view.here.note = Some(match copied {
-                Ok(()) => Note::Copied(what.to_owned()),
-                Err(refusal) => Note::Refused(design::sentence(&refusal)),
-            });
+            view.here.note = match copied {
+                Ok(()) => {
+                    view.here.answers.give(control, cx);
+                    None
+                }
+                Err(refusal) => Some(Note::Refused(design::sentence(&refusal))),
+            };
             cx.notify();
         }));
     }

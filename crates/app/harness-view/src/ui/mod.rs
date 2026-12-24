@@ -602,7 +602,7 @@ fn flow() -> Div {
 pub(crate) fn copy_chip(
     id: impl Into<ElementId>,
     words: String,
-    done: bool,
+    answer: Option<u64>,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
@@ -620,19 +620,20 @@ pub(crate) fn copy_chip(
         .cursor_pointer()
         .hover(move |style| style.text_color(theme.muted))
         .role(Role::Button)
-        .aria_label(match done {
-            true => format!("Copied {words}"),
-            false => format!("Copy {words}"),
-        })
+        .aria_label(format!("Copy {words}"))
         .focusable()
         .on_click(copy)
         .flex()
         .items_center()
         .gap(space::XS)
-        .child(words)
-        .when(done, |chip| {
-            chip.child(design::icon(design::DONE, text::CAPTION).text_color(theme.success))
-        })
+        .relative()
+        .child(words.clone())
+        .children(answer.map(|times| {
+            let said = format!("Copied {words}");
+            let mark = design::done_mark(said, times, text::CAPTION, &theme);
+            let beside = div().absolute().right_full().top_0().h_full().pr(space::XS);
+            beside.flex().items_center().child(mark)
+        }))
 }
 
 pub(crate) fn sessions_toggle(

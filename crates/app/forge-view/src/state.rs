@@ -147,7 +147,7 @@ pub struct Forge {
 /// What the reader has open or walked to on the page they are on: a step drops it whole.
 #[derive(Default)]
 pub(crate) struct OnPage {
-    pub(crate) copied: Option<String>,
+    pub(crate) answers: design::Answers,
     pub(crate) dropdown: Option<Dropdown>,
     pub(crate) sheet: Option<Sheet>,
     pub(crate) details: bool,

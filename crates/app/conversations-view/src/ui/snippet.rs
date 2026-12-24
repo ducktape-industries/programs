@@ -16,17 +16,14 @@ pub(crate) fn copy(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
-    let copied = chat.copied_code.as_ref() == Some(&id);
+    let answer = chat.answers.of(&id, cx);
     let (code, control) = (code.to_owned(), id.clone());
     let click =
         cx.listener(move |chat, _: &ClickEvent, _, cx| chat.copy_code(code.clone(), &control, cx));
     design::icon_button(
         id,
-        design::done_icon("copy", copied, side, theme),
-        match copied {
-            true => words::COPIED_CODE,
-            false => words::COPY_CODE,
-        },
+        design::done_icon("copy", words::COPIED_CODE, answer, side, theme),
+        words::COPY_CODE,
         ladder,
         theme,
         click,

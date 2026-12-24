@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use super::*;
 use conversations::{Block, Mark, Span};
 use view::methods::{
-    BlobSection, Call, ChainHeads, ChainTx, Head, Located, NamedChanges, NamedSubmit, Outcome,
-    Receipt, Sectioned, Submitted, Tx, refusal,
+    BlobSection, Call, ChainHeads, ChainTx, ClipboardWrite, Head, Located, NamedChanges,
+    NamedSubmit, Outcome, Receipt, Sectioned, Submitted, Tx, refusal,
 };
 
 const FLOW: &str = "flowchart LR\n  A[Start] --> B[End]";
@@ -31,7 +31,7 @@ fn fenced(lang: &str, text: &str) -> Block {
     }
 }
 
-fn opened_on_pictures() -> TestAppContext {
+fn opened_with_pictures() -> (TestAppContext, Entity<Conversation>) {
     let talk = Talk::new();
     let said = MsgRow {
         blocks: vec![
@@ -43,8 +43,12 @@ fn opened_on_pictures() -> TestAppContext {
         ..row(4, 8, "")
     };
     talk.rows.borrow_mut().push(said);
-    let (cx, _, _) = open_on(talk, |cx| cx.host().measure_text());
-    cx
+    let (cx, view, _) = open_on(talk, |cx| cx.host().measure_text());
+    (cx, view)
+}
+
+fn opened_on_pictures() -> TestAppContext {
+    opened_with_pictures().0
 }
 
 fn roomed(cx: &mut TestAppContext, key: &str) {
@@ -76,6 +80,54 @@ fn a_messages_fences_draw_as_their_pictures_on_a_desktop_and_a_phone() {
         assert!(!cx.has_text("Start"));
         assert!(cx.find("chat-message-m4-block-0-copy").is_some());
     }
+}
+
+const COPIES: &str = "chat-message-m4-block-2-copy";
+
+#[test]
+fn a_copied_code_block_is_answered_with_a_check_that_plays_once_a_press() {
+    for touch in [false, true] {
+        let mut cx = opened_on_pictures();
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+        assert!(cx.answers().is_empty());
+        for times in [1, 2] {
+            clicked(&mut cx, COPIES);
+            assert_eq!(cx.answers(), [(times, words::COPIED_CODE)]);
+            let named = cx.interactivity(COPIES).aria.label.as_deref();
+            assert_eq!(named, Some(words::COPY_CODE), "the button stays");
+        }
+        clicked(&mut cx, "chat-message-m4-block-3-copy");
+        let both = [(2, words::COPIED_CODE), (3, words::COPIED_CODE)];
+        assert_eq!(cx.answers(), both, "each block has its own");
+        assert_eq!(
+            cx.host().requests::<ClipboardWrite>(),
+            ["not a diagram", "not a diagram", "{"]
+        );
+    }
+}
+
+#[test]
+fn a_copied_code_block_seen_again_shows_its_copy_button() {
+    let (mut cx, view) = opened_with_pictures();
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    clicked(&mut cx, COPIES);
+    cx.simulate_drawn(false);
+    cx.update(&view, |_, _, cx| cx.notify());
+    cx.simulate_drawn(true);
+    assert!(cx.find(COPIES).is_some());
+    assert!(cx.answers().is_empty());
+}
+
+#[test]
+fn a_code_block_the_clipboard_refused_shows_no_check() {
+    let mut cx = opened_on_pictures();
+    cx.host()
+        .refuse::<ClipboardWrite>("host_fault", "the clipboard is locked");
+    clicked(&mut cx, COPIES);
+    assert!(cx.find(COPIES).is_some());
+    assert!(cx.answers().is_empty());
 }
 
 #[test]

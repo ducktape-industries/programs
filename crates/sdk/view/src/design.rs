@@ -22,7 +22,9 @@
 //!   [`SHEET_INSET`]
 //! - a choice: [`strip`] of [`tab`]s, [`segmented`], [`switch`]
 //! - a state: [`empty_state`], [`refused`], [`quiet`], and work under way: [`spinner`], [`dots`],
-//!   [`gleams`], [`bar`], [`top_bar`]; how it ends: [`Button::result`], [`done_icon`]
+//!   [`gleams`], [`bar`], [`top_bar`]
+//! - a press answered for a moment: [`Button::result`], [`done_icon`], [`SheetRow::done`] and
+//!   [`done_line`], with [`Answers`] for which control was pressed
 //! - what moves: a row [`reorders`] or [`slides`], or comes in with [`appears_in_turn`] and
 //!   [`Arrivals`]; a mark that turns, [`swapped_icon`], [`struck_icon`], [`tick`],
 //!   [`closing_lock`]
@@ -35,6 +37,7 @@
 //! - words: [`sentence`], [`failure`], [`ended`], [`away`], [`fingerprint`], [`short_hex`]
 pub use ::design::*;
 
+mod answers;
 mod arrivals;
 mod blocks;
 mod carried;
@@ -88,6 +91,8 @@ mod wakes;
 mod web_tests;
 mod wipes;
 mod words;
+use answers::done_ground;
+pub use answers::{Answers, copies, done_icon, done_line, done_mark, done_words};
 pub use arrivals::{Arrivals, Stood};
 pub use blocks::{
     Column, Section, cell, fact, figures, legend, section, section_bar, share_part, share_row,
@@ -134,8 +139,8 @@ pub use picker::{
     Picker, PickerChoice, PickerList, picker, picker_choice, picker_list, picker_search,
 };
 pub use progress::{
-    DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, done_icon, dots, dots_after, dots_toned, gleams,
-    spinner, spinner_after, spinner_sized, spinner_toned, top_bar, unconfirmed, waiting,
+    DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, dots, dots_after, dots_toned, gleams, spinner,
+    spinner_after, spinner_sized, spinner_toned, top_bar, unconfirmed, waiting,
 };
 pub use qr::Qr;
 pub use rim::{Rim, goes_round, rimmed};
@@ -630,6 +635,7 @@ where
         id: id.into(),
         label: label.into(),
         icon: None,
+        done: None,
         hint: None,
         danger: false,
         busy: false,
@@ -644,6 +650,7 @@ pub struct SheetRow<F> {
     id: ElementId,
     label: SharedString,
     icon: Option<SharedString>,
+    done: Option<(SharedString, Option<u64>)>,
     hint: Option<SharedString>,
     danger: bool,
     busy: bool,
@@ -660,6 +667,10 @@ where
     /// [`Ladder::icon_sheet`], muted.
     pub fn icon(mut self, name: impl Into<SharedString>) -> Self {
         self.icon = Some(name.into());
+        self
+    }
+    pub fn done(mut self, said: impl Into<SharedString>, answer: Option<u64>) -> Self {
+        self.done = Some((said.into(), answer));
         self
     }
     /// A value at the row's right (`Sheet.tsx:168-172`): caption, muted,
@@ -714,30 +725,34 @@ where
             true => row.aria_busy(true),
             false => row.focusable().on_click(self.click),
         };
-        row.children(
-            self.icon
-                .map(|name| icon(&name, ladder.icon_sheet).text_color(glyph)),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .text_type(ladder.body)
-                .text_color(words)
-                .child(self.label.clone()),
-        )
-        .when(self.busy, |row| {
-            row.child(spinner_toned("busy", self.label, words))
-        })
-        .children(self.hint.map(|hint| {
-            div()
-                .flex_none()
-                .truncate()
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .child(hint)
-        }))
+        let side = ladder.icon_sheet;
+        let mark = self.icon.map(|name| match self.done {
+            Some((said, answer)) => done_icon(&name, said, answer, side, &theme)
+                .text_color(glyph)
+                .into_any_element(),
+            None => icon(&name, side).text_color(glyph).into_any_element(),
+        });
+        row.children(mark)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_type(ladder.body)
+                    .text_color(words)
+                    .child(self.label.clone()),
+            )
+            .when(self.busy, |row| {
+                row.child(spinner_toned("busy", self.label, words))
+            })
+            .children(self.hint.map(|hint| {
+                div()
+                    .flex_none()
+                    .truncate()
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child(hint)
+            }))
     }
 }
 
@@ -1609,7 +1624,7 @@ where
     item: Option<bool>,
     small: bool,
     busy: bool,
-    result: Option<(SharedString, bool)>,
+    result: Option<(SharedString, Option<u64>)>,
     turns: Vec<&'static str>,
     click: F,
 }
@@ -1685,49 +1700,22 @@ where
         self.turns = words.into();
         self
     }
-    /// The press's result said in the button itself once `done`: `said` and
-    /// a check in the success tone. The button is as wide as the wider of
-    /// its two states in both, so nothing beside it moves.
-    pub fn result(mut self, said: impl Into<SharedString>, done: bool) -> Self {
-        self.result = Some((said.into(), done));
+    pub fn result(mut self, said: impl Into<SharedString>, answer: Option<u64>) -> Self {
+        self.result = Some((said.into(), answer));
         self
     }
 
-    fn done(&self) -> bool {
-        self.result.as_ref().is_some_and(|(_, done)| *done)
-    }
-
     fn words(&self) -> AnyElement {
-        let Some((said, done)) = self.result.clone() else {
-            return match self.turn() {
-                Some(at) => {
-                    let stem = stem(self.turns.iter().copied());
-                    morphed(&self.turns, at, stem).into_any_element()
-                }
-                None => self.label.clone().into_any_element(),
-            };
-        };
-        let check = || icon(DONE, rem(::design::height::ICON)).text_color(self.theme.success);
-        let line = |words: Div| {
-            words
-                .flex()
-                .items_center()
-                .gap(space::XS)
-                .whitespace_nowrap()
-        };
-        let unseen = |words: Div| line(words).h_0().overflow_hidden().invisible();
-        let words = [self.label.as_ref(), said.as_ref()];
-        let shown = line(div().child(morphed(&words, usize::from(done), stem(words))));
-        div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .child(unseen(div().child(self.label.clone())))
-            .child(unseen(div().child(said.clone()).child(check())))
-            .child(shown.when(done, |line| {
-                line.child(div().id("done").motion(joins(swells())).child(check()))
-            }))
-            .into_any_element()
+        if let Some((said, answer)) = &self.result {
+            return done_words(&self.label, said, *answer, &self.theme).into_any_element();
+        }
+        match self.turn() {
+            Some(at) => {
+                let stem = stem(self.turns.iter().copied());
+                morphed(&self.turns, at, stem).into_any_element()
+            }
+            None => self.label.clone().into_any_element(),
+        }
     }
 
     fn turn(&self) -> Option<usize> {
@@ -1735,11 +1723,13 @@ where
         self.turns.iter().position(|word| *word == label)
     }
 
-    fn named(&self) -> SharedString {
-        match &self.result {
-            Some((said, true)) => said.clone(),
-            _ => self.label.clone(),
-        }
+    fn answered(&self, bordered: bool) -> Option<Stateful<Div>> {
+        let (_, answer) = self.result.as_ref()?;
+        let over = match bordered {
+            true => -HAIRLINE,
+            false => px(0.),
+        };
+        Some(done_ground((*answer)?, &self.theme).inset(over))
     }
 
     fn drawn_in_parts(&self) -> bool {
@@ -1820,19 +1810,12 @@ where
         let theme = self.theme;
         let selected = self.selected == Some(true);
         let enabled = self.enabled && !self.busy;
-        let done = self.done();
-        let (words, named) = (self.words(), self.named());
-        let in_parts = self.drawn_in_parts();
+        let named = self.drawn_in_parts().then(|| self.label.clone());
+        let words = self.words();
         let clear = Hsla::transparent_black();
-        let bordered = done || self.kind != Kind::Primary;
+        let bordered = self.kind != Kind::Primary;
+        let answered = self.answered(bordered);
         let (plate, tone) = match (self.kind, selected) {
-            _ if done => (
-                Plate {
-                    ground: Some(theme.success_soft),
-                    ..Default::default()
-                },
-                theme.success,
-            ),
             (Kind::Primary, _) if !enabled => (
                 Plate {
                     ground: Some(theme.faint),
@@ -1889,7 +1872,7 @@ where
         let (across, over) = (gpui::rems(0.5), gpui::rems(0.25));
         let mut element = div()
             .id(self.id)
-            .when(in_parts, |element| element.aria_label(named))
+            .when_some(named, |element, named| element.aria_label(named))
             .relative()
             .px(across)
             .py(over)
@@ -1902,6 +1885,7 @@ where
             .when(bordered, |element| element.border_1().border_color(clear))
             .role(Role::Button)
             .children(plate.drawn(bordered, enabled, &self.ladder))
+            .children(answered)
             .child(words);
         if let Some(on) = self.selected {
             element = element.aria_toggled(on.into());
@@ -1927,7 +1911,7 @@ where
                     .py(over.to_pixels(root) - more)
             });
         }
-        let quiet = self.kind == Kind::Quiet && !selected && !done;
+        let quiet = self.kind == Kind::Quiet && !selected;
         let element = element.when(quiet, |element| {
             element.hover(move |style| style.text_color(theme.foreground))
         });
@@ -1944,9 +1928,8 @@ where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
     fn touched(self, root: Pixels) -> AnyElement {
-        let done = self.done();
-        let (says, named) = (self.words(), self.named());
-        let in_parts = self.drawn_in_parts();
+        let named = self.drawn_in_parts().then(|| self.label.clone());
+        let (says, answered) = (self.words(), self.answered(true));
         let Self {
             id,
             label,
@@ -1964,7 +1947,6 @@ where
         let chosen = selected == Some(true);
         let clear = Hsla::transparent_black();
         let (ground, edge, tone) = match (kind, enabled, chosen) {
-            _ if done => (Some(theme.success_soft), None, theme.success),
             (Kind::Primary, false, _) => (Some(theme.surface_raised), None, theme.faint),
             (_, false, _) => (None, Some(theme.border), theme.faint),
             (Kind::Primary, true, _) => (Some(theme.primary), None, theme.primary_foreground),
@@ -2010,6 +1992,7 @@ where
                 button.font_weight(FontWeight::MEDIUM)
             })
             .children(plate.drawn(true, live, &ladder))
+            .children(answered)
             .child(says)
             .when(busy, |button| {
                 button.child(spinner_toned("busy", label.clone(), tone))
@@ -2019,7 +2002,7 @@ where
             enabled,
             busy,
             item,
-            named: in_parts.then_some(named),
+            named,
         };
         if !small {
             let ring = match kind {
@@ -4005,22 +3988,24 @@ mod tests {
     }
 
     #[test]
-    fn a_button_says_its_presss_result_in_place_and_keeps_both_states_width() {
+    fn a_button_that_answers_its_press_keeps_its_name_and_room_for_both_words() {
         let theme = Theme::light();
-        let copy = |done: bool| {
-            lower(
-                button("copy", "Copy link", &POINTER, &theme, |_, _, _| {}).result("Copied", done),
-            )
-        };
-        let named = |node: &wire::Node| interactivity(node).aria.label.clone();
-        assert_eq!(named(&copy(false)).as_deref(), Some("Copy link"));
-        assert_eq!(named(&copy(true)).as_deref(), Some("Copied"));
-        for done in [false, true] {
-            let drawn = format!("{:?}", copy(done));
-            assert!(
-                drawn.contains("Copy link") && drawn.contains("Copied"),
-                "the state not shown still holds its width: {drawn}"
-            );
+        for ladder in [&POINTER, &TOUCH] {
+            let copy = |answer: Option<u64>| {
+                lower_styled(
+                    button("copy", "Copy link", ladder, &theme, |_, _, _| {})
+                        .result("Copied", answer),
+                )
+            };
+            for (node, _) in [None, Some(1)].map(copy) {
+                let named = interactivity(&node).aria.label.as_deref();
+                assert_eq!(named, Some("Copy link"));
+                assert_eq!(faults(&node), []);
+                let words = node.children().last().expect("its words");
+                let room = format!("{:?}", &words.children()[..2]);
+                assert!(room.contains("Copy link"), "{room}");
+                assert!(room.contains("Copied"), "{room}");
+            }
         }
     }
 

@@ -52,15 +52,20 @@ pub(super) fn render(
     let page = design::page("forge-page-change", title, nav, ladder, theme)
         .caption(caption)
         .trailing(design::icon_button(
-            id("forge-change-actions"),
-            design::icon("ellipsis-vertical", ladder.icon),
+            id(ACTIONS_BUTTON),
+            design::done_icon(
+                "ellipsis-vertical",
+                "Link copied",
+                forge.on_page.answers.of(ACTIONS_BUTTON, cx),
+                ladder.icon,
+                theme,
+            ),
             words::ACTIONS,
             ladder,
             theme,
             actions,
         ))
-        .children(parts::notices(forge, ladder, theme))
-        .children(link_copied(forge, n, ladder, theme));
+        .children(parts::notices(forge, ladder, theme));
     let Some((change, source_head, _, _)) = forge.change() else {
         let Some(query) = forge.change_query() else {
             return page.into_any_element();
@@ -146,6 +151,8 @@ enum Tab {
     Of(ChangeTab),
     Details,
 }
+
+const ACTIONS_BUTTON: &str = "forge-change-actions";
 
 const TABS: [Tab; 4] = [
     Tab::Of(ChangeTab::Conversation),
@@ -1106,29 +1113,6 @@ fn line_comments(
 
 // --------------------------------------------------------------- Actions
 
-fn link_copied(forge: &Forge, n: u64, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
-    let repo = forge.repo_name();
-    let number = n.to_string();
-    let segments: Vec<&str> = forge_contract::repo_segments(&repo)
-        .into_iter()
-        .chain([number.as_str()])
-        .collect();
-    let link = forge.link(forge_contract::PROGRAM, &segments)?;
-    (forge.on_page.copied.as_ref() == Some(&link)).then(|| {
-        parts::notice(
-            id("forge-change-link-copied"),
-            "Link copied",
-            Tone::Quiet,
-            ladder,
-            theme,
-        )
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
-        .motion(design::appears())
-        .into_any_element()
-    })
-}
-
 /// What an open change offers behind ⋮ (`Sheet`): Edit to its author,
 /// Close to a writer, Copy link to all. Close asks again on the sheet
 /// itself (the Expo app's `Dialog`): "Close for good".
@@ -1175,9 +1159,7 @@ fn actions(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         .collect();
     let copy = forge.link(forge_contract::PROGRAM, &segments).map(|link| {
         let copy = cx.listener(move |forge, _: &ClickEvent, _, cx| {
-            cx.host()
-                .notify::<view::methods::ClipboardWrite>(link.clone());
-            forge.on_page.copied = Some(link.clone());
+            forge.copy(link.clone(), ACTIONS_BUTTON, cx);
             forge.close_sheet(cx);
         });
         design::sheet_row(

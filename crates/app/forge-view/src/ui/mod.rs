@@ -243,13 +243,10 @@ fn title(
     let copy = cx.listener({
         let (name, url) = (name.to_owned(), url.clone());
         move |forge, _: &ClickEvent, _, cx| {
-            cx.host()
-                .notify::<view::methods::ClipboardWrite>(url.clone());
-            forge.on_page.copied = Some(name.clone());
-            cx.notify();
+            forge.copy(url.clone(), name.clone(), cx);
         }
     });
-    let copied = forge.on_page.copied.as_deref() == Some(name);
+    let answer = forge.on_page.answers.of(name, cx);
     let mut title = div()
         .id(id("forge-repo-header"))
         .flex()
@@ -306,7 +303,7 @@ fn title(
         .child(
             button(id("forge-repo-copy"), "Copy", ladder, theme, copy)
                 .kind(design::Kind::Quiet)
-                .result("Copied", copied),
+                .result("Copied", answer),
         )
         .into_any_element()
 }

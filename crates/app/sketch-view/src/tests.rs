@@ -320,6 +320,17 @@ fn a_frame_is_passive_until_chosen_and_an_older_phone_can_tap() {
     assert_eq!(cx.host().requests::<Submit<sketch::Sketch>>().len(), 1);
 }
 #[test]
+fn a_boards_link_is_copied_and_its_button_stays() {
+    let (mut cx, _) = open(false, true);
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    cx.simulate_click("control-link");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<ClipboardWrite>().len(), 1);
+    assert_eq!(cx.answers(), [(1, "Board link copied")]);
+    let named = cx.interactivity("control-link").aria.label.as_deref();
+    assert_eq!(named, Some("Copy board link"));
+}
+#[test]
 fn ask_agent_is_offered_only_while_quickchat_runs() {
     let (mut cx, _) = open(false, true);
     assert!(cx.find("ask").is_some(), "{:?}", cx.texts());

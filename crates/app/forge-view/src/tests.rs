@@ -2325,7 +2325,7 @@ fn copy_puts_the_address_on_the_clipboard_without_opening_the_repository() {
         *copied.borrow(),
         "duck://testnet-0a1b2c3d/@ducktape-industries/forge/project"
     );
-    assert!(cx.has_text("Copied"));
+    assert_eq!(cx.answers(), [(1, "Copied")]);
     view.read(|forge| assert!(forge.nav.repo.is_none(), "copy is not open"));
 }
 
@@ -2455,7 +2455,7 @@ fn the_repositories_grid_walks_cells_and_enter_presses_the_active_one() {
         *copied.borrow(),
         format!("duck://testnet-0a1b2c3d/@ducktape-industries/forge/{name}")
     );
-    assert!(cx.has_text("Copied"));
+    assert_eq!(cx.answers(), [(1, "Copied")]);
     view.read(|forge| assert!(forge.nav.repo.is_none(), "copy is not open"));
     cx.simulate_key_down("forge-repos-list", "right");
     assert!(
@@ -3457,19 +3457,16 @@ fn review_bodies_and_replies_render_markdown_on_both_designs() {
 }
 
 #[test]
-fn a_copy_confirmation_is_dropped_once_the_view_moves() {
+fn a_copy_answers_on_the_page_it_was_pressed_on_and_not_on_the_next() {
     let (mut cx, view) = booted("default");
-    cx.update(&view, |forge, _, cx| {
-        forge.on_page.copied =
-            Some("duck://testnet-0a1b2c3d/@ducktape-industries/forge/default/1".into());
-        forge.open_change(Some(1), cx);
-    });
-    view.read(|forge| {
-        assert!(
-            forge.on_page.copied.is_none(),
-            "moving drops what was copied"
-        )
-    });
+    cx.host()
+        .handle::<view::methods::ClipboardWrite>(|_| Ok(()));
+    cx.simulate_click("forge-repo-project-copy");
+    cx.run_until_parked();
+    assert_eq!(cx.answers(), [(1, "Copied")]);
+    cx.update(&view, |forge, _, cx| forge.open_change(Some(1), cx));
+    cx.run_until_parked();
+    assert!(cx.answers().is_empty());
 }
 
 // Where one answer comes to the first branches alone, the tab asks for the rest until every branch

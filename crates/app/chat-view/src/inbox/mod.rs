@@ -22,7 +22,7 @@ pub(crate) struct Inbox {
     saved_cursor: usize,
     saved_menu: Option<saved::RowMenu>,
     saved_refused: Option<String>,
-    saved_copied: bool,
+    answers: design::Answers,
 }
 
 impl Render for Inbox {
@@ -52,7 +52,7 @@ impl Inbox {
             saved_cursor: 0,
             saved_menu: None,
             saved_refused: None,
-            saved_copied: false,
+            answers: design::Answers::default(),
         }
     }
 

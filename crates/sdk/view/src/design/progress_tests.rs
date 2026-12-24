@@ -159,23 +159,6 @@ fn the_top_bar_is_a_busy_status_whose_run_crosses_the_pane_again_and_again() {
     assert!(!repeat(&bar.children()[0]).alternate);
 }
 
-#[test]
-fn an_icon_whose_press_is_done_is_a_check() {
-    let theme = Theme::light();
-    let path = |done: bool| {
-        let (icon, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
-            done_icon("copy", done, text::BODY, &theme)
-        });
-        let shown = |face: &&wire::Node| {
-            let look = &styles[face.style().expect("a styled glyph")];
-            look.opacity == Some(1.)
-        };
-        glyph(icon.children().iter().find(shown).expect("one glyph shows")).to_owned()
-    };
-    assert_eq!(path(false), "icons/copy.svg");
-    assert_eq!(path(true), "icons/check.svg");
-}
-
 fn repeats(node: &wire::Node) -> usize {
     let interactivity = node.interactivity();
     let motion = interactivity.and_then(|interactivity| interactivity.motion.as_ref());

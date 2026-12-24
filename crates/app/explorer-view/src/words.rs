@@ -72,8 +72,6 @@ pub(crate) const ANY_ACCOUNT: &str = "any account";
 pub(crate) const BY_VOTE: &str = "by vote";
 pub(crate) const WAITS_TO_LAND: &str = "due, waits to land";
 pub(crate) const ADD: &str = "Add";
-pub(crate) const CODE_ID: &str = "the code id";
-pub(crate) const LINK: &str = "the link";
 pub(crate) const LINK_COPIED: &str = "Link copied";
 pub(crate) const COPIED: &str = "Copied";
 
@@ -341,7 +339,6 @@ pub(crate) fn note(note: &Note) -> String {
             }
         }
         Note::Unlinked(route) => format!("This link names nothing the Explorer shows: {route}"),
-        Note::Copied(what) => format!("Copied {what}."),
         Note::Sent(words) | Note::Refused(words) => words.clone(),
     }
 }

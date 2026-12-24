@@ -72,7 +72,7 @@ fn an_invite_link_stands_as_a_code_and_is_copied_as_the_link() {
     });
     cx.simulate_click("settings/device-invite/copy");
     cx.run_until_parked();
-    assert!(cx.has_text("Copied"), "{:?}", cx.texts());
+    assert_eq!(cx.answers(), [(1, "Copied")]);
 }
 
 #[test]

@@ -110,12 +110,12 @@ fn copied_send_link(touch: bool) {
         r#"{ "set_manager": { "account": 21, "manager": 17 } }"#.to_owned(),
         abi::hex(&bytes),
     ];
-    for spelling in &spellings {
+    for (times, spelling) in (1..).zip(&spellings) {
         cx.simulate_input("explorer-send-op", spelling);
         cx.run_until_parked();
         cx.simulate_click("explorer-send-link");
         cx.run_until_parked();
-        assert!(cx.has_text("Link copied"), "{:?}", cx.texts());
+        assert_eq!(cx.answers(), [(times, "Link copied")]);
     }
     let base = "duck://testkit-0a1b2c3d/explorer/program/identity/send/";
     assert_eq!(

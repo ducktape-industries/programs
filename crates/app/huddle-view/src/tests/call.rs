@@ -1918,8 +1918,8 @@ fn answering_a_call_from_a_door_withdraws_its_knock() {
     assert!(line.cx.find("huddle-bar").is_some(), "in Bo's call");
 }
 
-/// Copy link puts the call's link on the clipboard and says so until the
-/// next press.
+/// Copy link puts the call's link on the clipboard and says so in place, and
+/// its words stay Copy link.
 #[test]
 fn copy_link_puts_the_calls_link_on_the_clipboard() {
     let mut line = line(false);
@@ -1940,13 +1940,8 @@ fn copy_link_puts_the_calls_link_on_the_clipboard() {
         *copied.borrow(),
         format!("duck://lab-0a1b2c3d/@ducktape-industries/huddle/call/{MINTED}")
     );
-    assert!(line.cx.has_text("Link copied"), "{:?}", line.cx.texts());
-    for _ in 0..60 {
-        line.second();
-    }
-    assert!(line.cx.has_text("Link copied"));
-    line.cx.simulate_click("huddle-mic");
-    assert!(line.cx.has_text("Copy link"));
+    assert_eq!(line.cx.answers(), [(1, "Link copied")]);
+    assert!(line.cx.has_text("Copy link"), "{:?}", line.cx.texts());
 }
 
 #[test]

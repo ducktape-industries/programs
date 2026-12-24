@@ -46,7 +46,7 @@ fn selected_payload_is_plain_readable_exact_and_dismissible_on_both_layouts() {
         let snapshot = cx.snapshot().unwrap();
         cx.simulate_click("payload-copy");
         cx.run_until_parked();
-        assert!(cx.has_text("Copied"));
+        assert!(matches!(cx.answers()[..], [(_, "Copied")]));
         assert_eq!(cx.snapshot().unwrap(), snapshot, "a copy is not kept");
         assert_eq!(cx.host().requests::<ClipboardWrite>(), [raw]);
         cx.simulate_focus("payload-close");

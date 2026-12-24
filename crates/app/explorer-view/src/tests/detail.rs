@@ -251,7 +251,7 @@ fn copy_puts_the_code_id_on_the_clipboard() {
     cx.simulate_click("explorer-copy-code");
     cx.run_until_parked();
     assert_eq!(*copied.borrow(), CHAT_CODE);
-    assert!(cx.has_text("Copied"), "{:?}", cx.texts());
+    assert_eq!(cx.answers(), [(1, "Copied")]);
 }
 
 #[test]

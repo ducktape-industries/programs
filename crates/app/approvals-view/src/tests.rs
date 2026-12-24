@@ -13,9 +13,9 @@ use approvals::{
     ProgramOp, Query, Reply, State, Target, Tone,
 };
 use view::methods::{
-    BlobSection, BulkStep, Bulked, Call, ChainFacts, Description, Facts, FactsPage, Field, Haptic,
-    HostHaptic, HostRoute, HostSession, NamedSubmit, OpBulk, ProgramDescribe, Sectioned, Session,
-    Submitted, Value,
+    BlobSection, BulkStep, Bulked, Call, ChainFacts, ClipboardWrite, Description, Facts, FactsPage,
+    Field, Haptic, HostHaptic, HostRoute, HostSession, NamedSubmit, OpBulk, ProgramDescribe,
+    Sectioned, Session, Submitted, Value,
 };
 use view::prelude::Query as Asks;
 use view::testing::TestAppContext;
@@ -454,6 +454,17 @@ fn builds() -> Book {
 }
 
 #[test]
+fn copy_link_copies_the_link_that_opens_the_request_and_its_button_stays() {
+    let mut cx = opened(&builds(), 3);
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    press(&mut cx, "approval-copy");
+    assert_eq!(cx.host().requests::<ClipboardWrite>(), [REQUEST_3]);
+    assert_eq!(cx.answers(), [(1, words::COPIED)]);
+    let named = cx.interactivity("approval-copy").aria.label.as_deref();
+    assert_eq!(named, Some(words::COPY_LINK));
+}
+
+#[test]
 fn a_signer_sees_the_op_in_its_programs_words_and_the_verbs_approvals_offers() {
     let cx = opened(&builds(), 3);
     let texts = cx.texts();
@@ -464,13 +475,6 @@ fn a_signer_sees_the_op_in_its_programs_words_and_the_verbs_approvals_offers() {
     assert!(shows(&cx, "approval-verb-0"));
     assert!(shows(&cx, "approval-verb-1"));
     assert!(!shows(&cx, "approval-badge"));
-}
-
-#[test]
-fn copy_link_copies_the_link_that_opens_the_request() {
-    let mut cx = opened(&builds(), 3);
-    press(&mut cx, "approval-copy");
-    assert_eq!(cx.host().requests::<ClipboardWrite>(), [REQUEST_3]);
 }
 
 #[test]

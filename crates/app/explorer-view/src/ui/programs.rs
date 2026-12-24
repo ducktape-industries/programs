@@ -278,13 +278,13 @@ pub(super) fn program(
     let id = blob_ref(&code);
     let copy = {
         let id = id.clone();
-        let copied = view.copied(words::CODE_ID);
+        let answer = view.here.answers.of(COPY_CODE, cx);
         let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
-            view.copy(id.clone(), words::CODE_ID, cx)
+            view.copy(id.clone(), COPY_CODE, cx)
         });
-        design::button("explorer-copy-code", "Copy", ladder, theme, copy)
+        design::button(COPY_CODE, "Copy", ladder, theme, copy)
             .kind(design::Kind::Outline)
-            .result(words::COPIED, copied)
+            .result(words::COPIED, answer)
     };
     let code_field = div()
         .flex_1()

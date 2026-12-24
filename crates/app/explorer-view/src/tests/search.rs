@@ -382,7 +382,7 @@ fn a_page_copies_its_link_once_the_session_names_a_chain() {
         *copied.borrow(),
         "duck://testkit-0a1b2c3d/explorer/block/11"
     );
-    assert!(cx.has_text("Link copied"));
+    assert_eq!(cx.answers(), [(1, "Link copied")]);
 }
 
 #[test]

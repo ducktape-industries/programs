@@ -349,7 +349,6 @@ pub fn message_or_none(message: &str) -> &str {
 pub fn note(note: &Note) -> String {
     match note {
         Note::Committed(message) => format!("Committed: {message}"),
-        Note::Copied => LINK_COPIED.into(),
         Note::Saved(name) => format!("Saved {name}"),
         Note::Refused(why) => why.clone(),
     }

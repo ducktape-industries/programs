@@ -40,7 +40,7 @@ pub(super) fn render(
         .caption(caption)
         .trailing(parts::copy_button(
             "forge-commit-copy",
-            ("copy", "Copy the commit id"),
+            ["copy", "Copy the commit id", "Commit id copied"],
             Some(oid.clone()),
             forge,
             cx,

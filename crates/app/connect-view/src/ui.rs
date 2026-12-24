@@ -261,7 +261,7 @@ impl Page<'_> {
     }
 
     fn line(&self, given: String, cx: &mut Context<Outside>) -> Div {
-        let held = self.view.has_copied(&given);
+        let answer = self.view.answers.of(&given, cx);
         let copied = given.clone();
         let copy = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
             view.copy(copied.clone(), cx);
@@ -287,7 +287,7 @@ impl Page<'_> {
             .pl(space::MD)
             .bg(self.theme.surface_raised)
             .child(shown)
-            .child(copy.result(self.words.copied, held))
+            .child(copy.result(self.words.copied, answer))
     }
 
     fn barred(&self, products: &[Product], says: String) -> Div {

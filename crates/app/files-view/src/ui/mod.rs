@@ -65,7 +65,7 @@ pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
     let files = files
         .flex_col()
         .child(bar(view, cx, k))
-        .children(note(view, k))
+        .children(note(view, cx, k))
         .child(
             div()
                 .id("files-main")
@@ -218,12 +218,9 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
         )
 }
 
-fn note(view: &Files, k: &Kit) -> Option<Stateful<Div>> {
-    let note = view.note.as_ref()?;
-    Some(
+fn note(view: &Files, cx: &App, k: &Kit) -> Option<Stateful<Div>> {
+    let line = |said: String| {
         div()
-            .id("files-note")
-            .motion(design::appears())
             .px_5()
             .py_2()
             .border_b_1()
@@ -231,10 +228,23 @@ fn note(view: &Files, k: &Kit) -> Option<Stateful<Div>> {
             .bg(k.theme.surface)
             .text_size(design::text::SECONDARY)
             .text_color(k.theme.muted)
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
-            .child(words::note(note)),
-    )
+            .child(said)
+    };
+    noted(view, cx, line)
+}
+
+fn noted(view: &Files, cx: &App, line: impl FnOnce(String) -> Div) -> Option<Stateful<Div>> {
+    let Some(note) = &view.note else {
+        let said = words::LINK_COPIED;
+        let times = view.answers.of(said, cx)?;
+        return Some(design::done_line(said, times, line(said.to_owned())));
+    };
+    let line = line(words::note(note))
+        .id("files-note")
+        .motion(design::appears())
+        .role(Role::Status)
+        .aria_live(view::accesskit::Live::Polite);
+    Some(line)
 }
 
 fn crumbs(path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {

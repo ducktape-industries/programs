@@ -71,7 +71,7 @@ pub(crate) struct Seen {
     note: Option<String>,
     accessories: Vec<crate::accessories::Held>,
     opened: Vec<String>,
-    copied_code: Option<String>,
+    answers: Vec<u64>,
     threaded: bool,
     replies: Replies,
     counted: bool,
@@ -184,10 +184,7 @@ impl Seen {
             note: chat.note_of(&message.id).map(str::to_owned),
             accessories: chat.accessories_of(&message.id).to_vec(),
             opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
-            copied_code: chat
-                .copied_code
-                .clone()
-                .filter(|control| control.starts_with(&format!("chat-message-{}-", message.id))),
+            answers: (chat.answers).under(&format!("chat-message-{}-", message.id), cx),
             threaded: chat.threaded(pane, seq),
             replies: Replies::of(chat, seq),
             counted: Replies::counted(chat, seq),

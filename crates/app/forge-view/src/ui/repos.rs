@@ -115,6 +115,7 @@ fn table_header(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
 }
 
 const CELLS: usize = 3;
+const COPIED: &str = "Copied";
 
 #[allow(
     clippy::too_many_arguments,
@@ -128,6 +129,7 @@ fn repo_row(
     (items, index, active): (&design::Items, usize, Option<usize>),
     theme: &Theme,
     ladder: &Ladder,
+    cx: &App,
 ) -> AnyElement {
     let name = info.name.clone();
     let group = format!("forge-repo-{name}-row");
@@ -162,6 +164,7 @@ fn repo_row(
             (items, index, active == Some(1)),
             theme,
             ladder,
+            cx,
         ))
         .child(repo_facts(
             info,
@@ -182,6 +185,7 @@ fn repo_title(
     made: (&design::Items, usize, bool),
     theme: &Theme,
     ladder: &Ladder,
+    cx: &App,
 ) -> Div {
     let name = card.name.as_str();
     let quiet = || {
@@ -245,7 +249,7 @@ fn repo_title(
                     div()
                         .id(id(format!("forge-repo-{name}-copy-cell")))
                         .role(Role::GridCell)
-                        .child(copy_button(forge, name, group, made, theme)),
+                        .child(copy_button(forge, name, group, made, theme, cx)),
                 ),
         )
         .children(about.map(|about| quiet().child(about)))
@@ -258,8 +262,9 @@ fn copy_button(
     group: &str,
     (items, index, active): (&design::Items, usize, bool),
     theme: &Theme,
+    cx: &App,
 ) -> Stateful<Div> {
-    let copied = forge.on_page.copied.as_deref() == Some(name);
+    let answer = forge.on_page.answers.of(name, cx);
     let button = div()
         .id(id(format!("forge-repo-{name}-copy")))
         .aria_label(format!("Copy the address of {name}"))
@@ -275,19 +280,9 @@ fn copy_button(
         .text_size(design::text::CAPTION)
         .text_color(theme.muted)
         .hover(|style| style.text_color(theme.foreground))
-        .child(
-            div()
-                .id(if copied { "copied" } else { "copy" })
-                .motion(view::design::appears())
-                .flex()
-                .items_center()
-                .gap(design::space::XXS)
-                .when(copied, |said| said.text_color(theme.success))
-                .child(if copied { "Copied" } else { "Copy" })
-                .children(copied.then(|| design::icon(design::DONE, design::rem(12.)))),
-        );
+        .child(design::done_words("Copy", COPIED, answer, theme));
     let button = items.cell(index, 1, button, Role::Button);
-    match copied || active {
+    match active {
         true => button,
         false => button
             .invisible()
@@ -461,9 +456,7 @@ pub(crate) fn overview(
                 0 => forge.open_repo(name, cx),
                 1 => {
                     let url = forge.repo_link(&name);
-                    cx.host().notify::<view::methods::ClipboardWrite>(url);
-                    forge.on_page.copied = Some(name);
-                    cx.notify();
+                    forge.copy(url, name, cx);
                 }
                 _ => {
                     cx.host()
@@ -487,7 +480,7 @@ pub(crate) fn overview(
     for (index, info) in rows.into_iter().enumerate() {
         let owner = forge.principal_name(&info.repo.owner);
         let made = (&items, index, (index == at).then_some(cell));
-        list = list.child(repo_row(forge, info, owner, table, made, theme, ladder));
+        list = list.child(repo_row(forge, info, owner, table, made, theme, ladder, cx));
     }
     let more = more("forge-repos-more", cards, cx, theme, ladder);
     column.child(list.children(more)).into_any_element()

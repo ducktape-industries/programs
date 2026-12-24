@@ -179,10 +179,6 @@ impl Note {
     pub(crate) fn of_a_write(&self) -> bool {
         matches!(self, Note::Sent(_) | Note::Refused(_))
     }
-
-    pub(crate) fn said_in_place(&self) -> bool {
-        matches!(self, Note::Copied(_))
-    }
 }
 
 /// The page a link named by a hash (`block/<hash>`, `tx/<hash>`).
@@ -192,7 +188,7 @@ pub enum Linked {
     Tx,
 }
 
-/// The line under the bar: what a search, a link or a copy came to. Worded
+/// The line under the bar: what a search, a link or a refused copy came to. Worded
 /// when drawn.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Note {
@@ -206,8 +202,6 @@ pub enum Note {
     },
     /// a link whose path names no page
     Unlinked(String),
-    /// what was copied: "the link", "the code id"
-    Copied(String),
     /// an op the node took, in words
     Sent(String),
     /// a read refused (`design::sentence`), or a write that did not land
@@ -235,6 +229,8 @@ pub(crate) struct Here {
     pub(crate) finding: Option<Task<()>>,
     #[serde(skip)]
     pub(crate) copying: Option<Task<()>>,
+    #[serde(skip)]
+    pub(crate) answers: design::Answers,
     /// the phone's sheet over the page, if one is open
     #[serde(skip)]
     pub(crate) sheet: Option<Sheet>,

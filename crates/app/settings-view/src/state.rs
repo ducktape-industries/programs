@@ -8,6 +8,9 @@ use crate::photo::Photo;
 use crate::policies::OpenSheet;
 use crate::queries::Seat;
 
+pub(crate) const COPY_INVITE: &str = "settings/invite/copy";
+pub(crate) const COPY_DEVICE_INVITE: &str = "settings/device-invite/copy";
+
 pub(crate) const TTL: [u64; 3] = [1, 7, 30];
 
 #[derive(Default, Serialize, Deserialize)]
@@ -20,7 +23,10 @@ pub struct Settings {
     pub(crate) account: Reread<Option<Seat>>,
     pub(crate) invite: Loadable<Invite>,
     pub(crate) ttl: usize,
-    pub(crate) copied: Loadable<()>,
+    #[serde(skip)]
+    pub(crate) uncopied: Option<String>,
+    #[serde(skip)]
+    pub(crate) answers: design::Answers,
     pub(crate) create_account: Form,
     pub(crate) create_agent: Form,
     pub(crate) agent_key: Form,
@@ -66,7 +72,8 @@ pub(crate) struct DeviceInviting {
     pub(crate) standing: Option<Paged<Vec<u8>, Settings>>,
     pub(crate) out: Option<InviteWrite>,
     pub(crate) problem: Option<String>,
-    pub(crate) copied: Loadable<()>,
+    pub(crate) uncopied: Option<String>,
+    pub(crate) answers: design::Answers,
 }
 
 /// An invite's write on its way: one being made, or the withdrawal of the one whose key it names.

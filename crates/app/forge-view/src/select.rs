@@ -239,6 +239,15 @@ impl Forge {
         ducklink::mint(&self.session.chain_id, program, segments)
     }
 
+    pub(crate) fn copy(
+        &mut self,
+        text: String,
+        control: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        design::copies(text, control, |forge| &mut forge.on_page.answers, cx);
+    }
+
     pub(crate) fn repo_query(&self) -> Query {
         Query::Repo {
             repo: self.repo_name(),

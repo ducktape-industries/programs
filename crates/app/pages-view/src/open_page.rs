@@ -31,7 +31,7 @@ pub(crate) struct OpenPage {
     pub(crate) sizing: Option<columns::Sizing>,
     pub(crate) menu: Option<Menu>,
     pub(crate) page_menu: Option<more::PageMenu>,
-    pub(crate) copied: bool,
+    pub(crate) answers: design::Answers,
     pub(crate) asks_to_remove: bool,
     pub(crate) slid: view::design::Slid,
     pub(crate) reveal: Option<(BlockId, u64)>,

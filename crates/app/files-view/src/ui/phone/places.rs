@@ -51,7 +51,7 @@ pub(super) fn places(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
                 }),
             )),
     )
-    .children(note(view, k))
+    .children(note(view, cx, k))
     .into_any_element()
 }
 

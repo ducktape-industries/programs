@@ -2,7 +2,7 @@
 //! plays it in its scene and the pane never renders again for it (`view-wire`'s README). One that would lay the pane
 //! out again rests there, so a frame that asks for one fails here.
 
-use crate::wire::{Node, Pose, StyleId, Styles, TooltipResponse};
+use crate::wire::{ElementIdWire, Live, Node, Pose, StyleId, Styles, TooltipResponse};
 use gpui::{DefiniteLength, Fill, Hsla, Length, Refineable as _, StyleRefinement};
 
 pub(crate) fn assert_frame_repeats_paint(
@@ -44,6 +44,27 @@ pub fn assert_repeats_paint(tree: &Node, styles: &Styles) {
     for child in tree.children() {
         assert_repeats_paint(child, styles);
     }
+}
+
+pub(crate) fn collect_answers<'a>(tree: &'a Node, styles: &Styles, out: &mut Vec<(u64, &'a str)>) {
+    out.extend(answer(tree, styles));
+    for child in tree.children() {
+        collect_answers(child, styles, out);
+    }
+}
+
+fn answer<'a>(node: &'a Node, styles: &Styles) -> Option<(u64, &'a str)> {
+    let ElementIdWire::NamedInteger(_, times) = node.identity()? else {
+        return None;
+    };
+    let status = node.interactivity()?;
+    let leaves = status.motion.as_ref()?.enter.as_ref()?;
+    let is_told = status.aria.live == Some(Live::Polite);
+    let is_gone_at_rest = styles[node.style()?].opacity == Some(0.);
+    let stands_first = leaves.timing.delay_ms > 0;
+    let said = status.aria.label.as_deref()?;
+    let is_answer = is_told && is_gone_at_rest && stands_first;
+    is_answer.then_some((*times, said))
 }
 
 fn paints(own: Option<StyleId>, pose: &Pose, styles: &Styles) -> Result<(), &'static str> {

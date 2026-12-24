@@ -69,13 +69,9 @@ fn copy_button(
     theme: &Theme,
 ) -> impl IntoElement {
     let url = forge.repo_link(name);
-    let said = match forge.on_page.copied.as_deref() == Some(url.as_str()) {
-        true => "Address copied",
-        false => "Copy the address",
-    };
     parts::copy_button(
         "forge-repo-copy",
-        ("copy", said),
+        ["copy", "Copy the address", "Address copied"],
         Some(url),
         forge,
         cx,

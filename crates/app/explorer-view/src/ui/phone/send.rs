@@ -6,6 +6,7 @@ use view::prelude::*;
 use view::wire::TextChange;
 use view::{Div, Stateful};
 
+use crate::actions::COPY_SENT;
 use crate::sending::{Read, Sending};
 use crate::{Cx, Explorer, words};
 
@@ -44,12 +45,12 @@ pub(super) fn sheet(view: &Explorer, sending: &Sending, cx: Cx, k: &Look) -> Any
     let close = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.close_send(cx));
     let copy = view.send_link(sending).map(|link| {
         let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
-            view.copy(link.clone(), words::LINK, cx)
+            view.copy(link.clone(), COPY_SENT, cx)
         });
-        let copied = view.copied(words::LINK);
-        design::button("explorer-send-link", "Copy link", &k.ladder, &k.theme, copy)
+        let answer = view.here.answers.of(COPY_SENT, cx);
+        design::button(COPY_SENT, "Copy link", &k.ladder, &k.theme, copy)
             .kind(design::Kind::Outline)
-            .result(words::LINK_COPIED, copied)
+            .result(words::LINK_COPIED, answer)
     });
     let verbs = design::form_verbs(
         design::button("explorer-send-close", "Close", &k.ladder, &k.theme, close)

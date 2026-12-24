@@ -9,6 +9,7 @@ use view::design::space;
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::actions::COPY_CODE;
 use crate::decode::{bytes_preview, plural};
 use crate::program::{Declared, OpenProgram};
 use crate::state::blob_ref;
@@ -215,13 +216,13 @@ fn about(
 }
 
 fn code_and_copy(view: &Explorer, code: &abi::BlobId, cx: Cx, k: &Look) -> Div {
-    let copied = view.copied(words::CODE_ID);
+    let answer = view.here.answers.of(COPY_CODE, cx);
     let id = blob_ref(code);
     let copy: Press = {
         let id = id.clone();
         Box::new(
             cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
-                view.copy(id.clone(), words::CODE_ID, cx)
+                view.copy(id.clone(), COPY_CODE, cx)
             }),
         )
     };
@@ -231,10 +232,10 @@ fn code_and_copy(view: &Explorer, code: &abi::BlobId, cx: Cx, k: &Look) -> Div {
         .gap(space::SM)
         .child(data(id).flex_1().min_w_0())
         .child(
-            design::button("explorer-copy-code", "Copy", &k.ladder, &k.theme, copy)
+            design::button(COPY_CODE, "Copy", &k.ladder, &k.theme, copy)
                 .kind(design::Kind::Outline)
                 .small()
-                .result(words::COPIED, copied),
+                .result(words::COPIED, answer),
         )
 }
 

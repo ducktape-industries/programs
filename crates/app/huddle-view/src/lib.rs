@@ -189,10 +189,8 @@ pub struct Huddle {
     /// On the way into a call by a link or to a person. Dropped, nothing of it lands.
     #[serde(skip)]
     pub(crate) arriving: Option<call::Arrival>,
-    /// The call's link was copied, and nothing was pressed since: Copy
-    /// link says so.
     #[serde(skip)]
-    pub(crate) copied: bool,
+    pub(crate) answers: design::Answers,
     /// The calls ringing you, as the program lists them: the rings shown
     /// on the check.
     #[serde(skip)]
@@ -631,7 +629,6 @@ impl Huddle {
     /// A press in the room: what it said of the one before goes.
     pub(crate) fn acted(&mut self) {
         self.no_keep_on_top_line = false;
-        self.copied = false;
         if self.screen == Screen::Room {
             self.call_note = None;
         }

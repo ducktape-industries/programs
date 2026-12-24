@@ -137,7 +137,7 @@ fn file_page(
         .caption(caption)
         .trailing(parts::copy_button(
             "forge-blob-copy-path",
-            ("copy", "Copy the path"),
+            ["copy", "Copy the path", "Path copied"],
             Some(path.to_owned()),
             forge,
             cx,
@@ -145,7 +145,7 @@ fn file_page(
         ))
         .trailing(parts::copy_button(
             "forge-blob-copy-link",
-            ("link", "Copy link"),
+            ["link", "Copy link", "Link copied"],
             link,
             forge,
             cx,

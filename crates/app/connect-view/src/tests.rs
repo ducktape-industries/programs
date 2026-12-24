@@ -313,9 +313,9 @@ fn opened_beside(scene: Scene, touch: bool, locale: &str) -> (TestAppContext, Ne
     (cx, networks)
 }
 
-fn copy_says(cx: &TestAppContext) -> String {
-    let named = &cx.interactivity("connect-copy").aria.label;
-    named.as_deref().unwrap_or_default().to_owned()
+fn copied(cx: &mut TestAppContext) {
+    cx.simulate_click("connect-copy");
+    cx.run_until_parked();
 }
 
 fn gives_a_line(cx: &TestAppContext) -> bool {
@@ -340,12 +340,12 @@ fn on_ones_own_computer_claude_code_is_given_the_line_that_adds_it_and_signs_it_
     ));
     assert!(!cx.has_text("연결됨"), "{:?}", cx.texts());
     cx.simulate_click("connect-claude-code");
-    cx.simulate_click("connect-copy");
+    copied(&mut cx);
     let line = format!(
         "claude mcp add --transport http --scope user mina-1f0c2ab4 {NEAR}{MCP}; claude mcp login mina-1f0c2ab4"
     );
     assert_eq!(cx.host().requests::<ClipboardWrite>(), [line]);
-    assert_eq!(copy_says(&cx), "복사됨");
+    assert_eq!(cx.answers(), [(1, "복사됨")]);
 }
 
 #[test]
@@ -387,29 +387,29 @@ fn on_ones_own_computer_claude_is_given_its_line_from_the_https_address_a_person
         &cx,
         &["이 컴퓨터로 이어지는 https 주소를 넣으세요.", &tunnel, DOOR]
     ));
-    cx.simulate_click("connect-copy");
+    copied(&mut cx);
     assert_eq!(cx.host().requests::<ClipboardWrite>(), [DOOR]);
     cx.simulate_input("connect-address", "https://duet");
     assert!(cx.has_text(&tunnel), "{:?}", cx.texts());
     cx.simulate_input("connect-address", "https://duet.example.org/");
     assert!(!cx.has_text(&tunnel), "{:?}", cx.texts());
-    assert_eq!(copy_says(&cx), "복사");
+    assert!(cx.answers().is_empty());
     let unchecked =
         "이 주소가 어디로 이어지는지는 확인하지 않았습니다. 연결되면 아래에 나타납니다.";
     let line = format!("https://duet.example.org{MCP}");
     assert!(ordered(&cx, &[unchecked, &line]), "{:?}", cx.texts());
-    cx.simulate_click("connect-copy");
+    copied(&mut cx);
     assert_eq!(
         cx.host().requests::<ClipboardWrite>(),
         [DOOR.to_owned(), line.clone()]
     );
-    assert_eq!(copy_says(&cx), "복사됨");
+    assert_eq!(cx.answers(), [(2, "복사됨")]);
     cx.simulate_click("connect-chatgpt");
     assert!(cx.has_text(&line), "{:?}", cx.texts());
-    assert_eq!(copy_says(&cx), "복사");
-    cx.simulate_click("connect-copy");
+    assert!(cx.answers().is_empty());
+    copied(&mut cx);
     cx.simulate_input("connect-address", "https://other.example.org");
-    assert_eq!(copy_says(&cx), "복사");
+    assert!(cx.answers().is_empty());
 }
 
 #[test]

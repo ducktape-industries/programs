@@ -397,7 +397,7 @@ fn invite_ttl_copy_and_refusal() {
     });
     cx.simulate_click("settings/invite/copy");
     cx.run_until_parked();
-    assert!(cx.has_text("Copied"));
+    assert_eq!(cx.answers(), [(1, "Copied")]);
     cx.host().handle::<InviteCreate>(|r| {
         assert_eq!(r.ttl_days, 30);
         Ok(Invite {

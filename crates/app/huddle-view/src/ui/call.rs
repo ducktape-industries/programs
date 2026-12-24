@@ -7,7 +7,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::{CARET, MENU_POPUP, anchor, f, open};
-use crate::call::STAGE;
+use crate::call::{COPY_LINK, STAGE};
 use crate::look::{self, glass, white};
 use crate::words;
 use crate::{Huddle, Which};
@@ -154,16 +154,15 @@ pub(super) fn invite(
 }
 
 pub(super) fn link_control(view: &Huddle) -> (&'static str, &'static str, &'static str) {
-    match (view.call.is_some(), view.just_copied()) {
-        (false, _) => ("huddle-start", START, words::START_CALL),
-        (true, false) => ("huddle-copy-link", LINK, words::COPY_LINK),
-        (true, true) => ("huddle-copy-link", LINK, words::LINK_COPIED),
+    match view.call.is_some() {
+        true => (COPY_LINK, LINK, words::COPY_LINK),
+        false => ("huddle-start", START, words::START_CALL),
     }
 }
 
 /// Beside Invite: with no call, Start a call (one with no one rung, whose
-/// link brings people to its door); in a call, Copy link, which says the
-/// link was copied until the next press.
+/// link brings people to its door); in a call, Copy link, with a check over
+/// its glyph for a moment once the link is copied.
 pub(super) fn link_or_start(
     view: &Huddle,
     worded: bool,
@@ -195,7 +194,8 @@ pub(super) fn link_or_start(
         ))
         .child(design::done_icon(
             icon,
-            view.call.is_some() && view.just_copied(),
+            words::LINK_COPIED,
+            view.answers.of(id, cx),
             design::rem(14.),
             &theme,
         ))

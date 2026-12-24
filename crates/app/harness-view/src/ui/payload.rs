@@ -279,7 +279,7 @@ fn detail(
         })
         .child(
             design::button("payload-copy", "Copy raw payload", ladder, theme, copy)
-                .result("Copied", view.just_copied(&raw))
+                .result("Copied", view.answers.of(&raw, cx))
                 .kind(design::Kind::Quiet),
         )
 }

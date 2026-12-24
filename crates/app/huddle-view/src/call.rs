@@ -78,6 +78,7 @@ pub(crate) enum LendStage {
 
 /// The most people the desktop's stage shows; the rest are a "+N" chip.
 pub(crate) const STAGE: usize = 6;
+pub(crate) const COPY_LINK: &str = "huddle-copy-link";
 
 /// Why something in the call did not go through, and what it was for: the
 /// note goes once that comes about another way.
@@ -865,14 +866,14 @@ impl Huddle {
     }
 
     /// The call's link (`duck://<chain>/huddle/call/<id>`) onto the
-    /// clipboard; Copy link says so until the next press in the room.
+    /// clipboard; a check over Copy link says so for a moment.
     pub(crate) fn copy_link(&mut self, cx: &mut Context<Self>) {
         self.acted();
         let Some(link) = self.call_link() else { return };
         let copied = cx.host().ask::<ClipboardWrite>(link);
         cx.land(copied, |view, copied, cx| {
             match copied {
-                Ok(()) => view.copied = true,
+                Ok(()) => view.answers.give(COPY_LINK, cx),
                 Err(refusal) => view.say(words::call_trouble(&refusal.message), About::Press),
             }
             cx.notify();
@@ -913,11 +914,6 @@ impl Huddle {
             cx.notify();
         });
         cx.notify();
-    }
-
-    /// Whether Copy link still says the link was copied.
-    pub(crate) fn just_copied(&self) -> bool {
-        self.copied
     }
 
     /// What identity calls `account`, or its number until it answers.
@@ -1205,7 +1201,7 @@ impl Huddle {
         self.call = Some(call);
         self.sharing = false;
         self.sharing_trouble = None;
-        self.copied = false;
+        self.answers.rest();
         let title = words::in_the_room(1);
         cx.host().notify::<HostTitle>(title);
         cx.notify();

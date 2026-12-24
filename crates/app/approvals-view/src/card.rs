@@ -7,6 +7,8 @@ use view::prelude::*;
 
 use crate::read::{Held, Shown, Source};
 
+pub(crate) const COPY: &str = "approval-copy";
+
 pub(crate) struct CardRead;
 
 impl EventEmitter<CardRead> for Card {}
@@ -16,7 +18,7 @@ pub(crate) struct Card {
     reader: Option<u64>,
     held: Rc<RefCell<Held>>,
     pub(crate) read: Reread<Option<Shown>>,
-    pub(crate) is_copied: bool,
+    pub(crate) answers: design::Answers,
     pub(crate) signed: design::Moves<(), bool>,
 }
 
@@ -32,7 +34,7 @@ impl Card {
             reader,
             held,
             read: Reread::default(),
-            is_copied: false,
+            answers: design::Answers::default(),
             signed: design::Moves::default(),
         };
         card.reread(cx);
@@ -63,8 +65,7 @@ impl Card {
         self.read.ready()?.as_ref()
     }
 
-    pub(crate) fn copied(&mut self, cx: &mut Context<Self>) {
-        self.is_copied = true;
-        cx.notify();
+    pub(crate) fn copy(&mut self, link: String, cx: &mut Context<Self>) {
+        design::copies(link, COPY, |card| &mut card.answers, cx);
     }
 }

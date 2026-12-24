@@ -258,10 +258,13 @@ fn back_closes_what_is_drawn_not_an_about_left_open_under_a_change() {
 #[test]
 fn copy_puts_the_address_on_the_clipboard_and_its_glyph_says_so() {
     let mut cx = repository("default");
+    cx.host()
+        .handle::<view::methods::ClipboardWrite>(|_| Ok(()));
     press(&mut cx, "forge-repo-copy");
+    assert_eq!(cx.answers(), [(1, "Address copied")]);
     assert_eq!(
         cx.interactivity("forge-repo-copy").aria.label.as_deref(),
-        Some("Address copied")
+        Some("Copy the address")
     );
 }
 
@@ -382,6 +385,19 @@ fn a_changes_actions_are_not_drawn_as_the_phones_more() {
     assert!(actions.contains("icons/ellipsis-vertical.svg"), "{actions}");
     let name = &cx.interactivity("forge-change-actions").aria.label;
     assert_eq!(name.as_deref(), Some("Actions"));
+}
+
+#[test]
+fn a_changes_link_copied_from_its_actions_is_answered_on_their_button() {
+    let mut cx = change("default");
+    cx.host()
+        .handle::<view::methods::ClipboardWrite>(|_| Ok(()));
+    press(&mut cx, "forge-change-actions");
+    press(&mut cx, "forge-change-copy-link");
+    assert!(cx.find("forge-change-actions-sheet").is_none());
+    assert_eq!(cx.answers(), [(1, "Link copied")]);
+    let actions = format!("{:?}", cx.node("forge-change-actions"));
+    assert!(actions.contains("Link copied"), "{actions}");
 }
 
 #[test]

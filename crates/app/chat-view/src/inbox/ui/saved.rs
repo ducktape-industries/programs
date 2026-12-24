@@ -42,14 +42,11 @@ pub(crate) fn list(
             .px(design::space::BLOCK)
             .py(design::space::SM)
     });
-    let copied = desk.saved_copied.then(|| {
-        design::quiet(words::LINK_COPIED, theme)
-            .id("desk-saved-copied")
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
-            .motion(design::appears())
+    let copied = desk.answers.of(words::LINK_COPIED, cx).map(|times| {
+        let line = design::quiet(words::LINK_COPIED, theme)
             .px(design::space::BLOCK)
-            .py(design::space::SM)
+            .py(design::space::SM);
+        design::done_line(words::LINK_COPIED, times, line)
     });
     let refused = refused.map(IntoElement::into_any_element);
     let refused = refused.or(copied.map(IntoElement::into_any_element));

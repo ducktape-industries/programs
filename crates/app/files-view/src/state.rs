@@ -350,14 +350,12 @@ pub struct Snapshot {
     pub changes: Vec<DiffEntry>,
 }
 
-/// The line over the page: what the last write or copy did, or, with no
+/// The line over the page: what the last write did, or, with no
 /// form open to show it in, why it did not land. Worded when drawn.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Note {
     /// the commit landed: its message
     Committed(String),
-    /// a link is on the clipboard
-    Copied,
     /// a write that did not land, in every view's words
     /// (`design::failure`)
     Refused(String),
@@ -431,6 +429,7 @@ pub struct Files {
     pub(crate) roots: Reread<Roots>,
     pub(crate) chain: String,
     pub(crate) note: Option<Note>,
+    pub(crate) answers: design::Answers,
     pub(crate) sheet: Option<Sheet>,
     pub(crate) whose: view::Whose,
     pub(crate) opening: Option<crate::actions::Opening>,
@@ -472,6 +471,7 @@ impl Default for Files {
             roots: Reread::default(),
             chain: String::new(),
             note: None,
+            answers: Default::default(),
             sheet: None,
             whose: Default::default(),
             opening: None,

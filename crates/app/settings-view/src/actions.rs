@@ -7,7 +7,8 @@ use view::prelude::*;
 
 use crate::queries::Found;
 use crate::state::{
-    Answering, Choice, DeviceInviting, Form, InviteWrite, MadeInvite, Problem, Section, Sheet, TTL,
+    Answering, COPY_DEVICE_INVITE, COPY_INVITE, Choice, DeviceInviting, Form, InviteWrite,
+    MadeInvite, Problem, Section, Sheet, TTL,
 };
 use crate::{Settings, queries};
 use identity_contract::{Contract as Identity, Op, Ownership, PageRequest, Party, ask};
@@ -515,7 +516,8 @@ impl Settings {
     }
 
     pub(crate) fn mint_invite(&mut self, cx: &mut Context<Self>) {
-        self.copied = Loadable::Idle;
+        self.uncopied = None;
+        self.answers.rest();
         let ask = cx.host().ask::<InviteCreate>(CreateInvite {
             ttl_days: TTL[self.ttl],
         });
@@ -601,7 +603,8 @@ impl Settings {
                 (view.device.made.as_ref()).is_some_and(|made| made.invite.key == withdrawn);
             if is_gone && was_made {
                 view.device.made = None;
-                view.device.copied = Loadable::Idle;
+                view.device.uncopied = None;
+                view.device.answers.rest();
             }
             cx.notify();
         });
@@ -618,8 +621,15 @@ impl Settings {
             return;
         };
         let ask = cx.host().ask::<ClipboardWrite>(made.invite.text.clone());
-        self.device.copied = Loadable::Idle;
-        cx.load(self, ask, |view| &mut view.device.copied);
+        self.device.uncopied = None;
+        let landed = cx.land(ask, |view, written, cx| {
+            match written {
+                Ok(()) => view.device.answers.give(COPY_DEVICE_INVITE, cx),
+                Err(refusal) => view.device.uncopied = Some(design::sentence(&refusal)),
+            }
+            cx.notify();
+        });
+        landed.detach();
     }
 
     pub(crate) fn copy_invite(&mut self, cx: &mut Context<Self>) {
@@ -627,7 +637,14 @@ impl Settings {
             return;
         };
         let ask = cx.host().ask::<ClipboardWrite>(invite.invite.clone());
-        self.copied = Loadable::Idle;
-        cx.load(self, ask, |view| &mut view.copied);
+        self.uncopied = None;
+        let landed = cx.land(ask, |view, written, cx| {
+            match written {
+                Ok(()) => view.answers.give(COPY_INVITE, cx),
+                Err(refusal) => view.uncopied = Some(design::sentence(&refusal)),
+            }
+            cx.notify();
+        });
+        landed.detach();
     }
 }

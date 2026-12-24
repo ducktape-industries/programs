@@ -636,29 +636,26 @@ pub(crate) fn notices(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyE
 
 // ------------------------------------------------------------------ controls
 
-/// A copy control: `text` to the clipboard, its glyph turning to a check
-/// once it is there (the Expo app says so in a toast the view has none
-/// of); off while there is nothing to copy (a link with no chain known).
+/// A copy control: `text` to the clipboard, a check over its glyph for a
+/// moment once it is there; off while there is nothing to copy (a link
+/// with no chain known).
 pub(crate) fn copy_button(
     key: &'static str,
-    (glyph, name): (&'static str, &'static str),
+    [glyph, name, said]: [&'static str; 3],
     text: Option<String>,
     forge: &Forge,
     cx: &mut Context<Forge>,
     (ladder, theme): (&Ladder, &Theme),
 ) -> impl IntoElement {
-    let copied = text.is_some() && forge.on_page.copied == text;
+    let answer = forge.on_page.answers.of(key, cx);
     let enabled = text.is_some();
     let press = cx.listener(move |forge, _: &ClickEvent, _, cx| {
         let Some(text) = text.clone() else { return };
-        cx.host()
-            .notify::<view::methods::ClipboardWrite>(text.clone());
-        forge.on_page.copied = Some(text);
-        cx.notify();
+        forge.copy(text, key, cx);
     });
     design::icon_button(
         id(key),
-        design::done_icon(glyph, copied, ladder.icon, theme),
+        design::done_icon(glyph, said, answer, ladder.icon, theme),
         name,
         ladder,
         theme,

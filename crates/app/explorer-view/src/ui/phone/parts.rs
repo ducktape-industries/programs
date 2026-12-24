@@ -13,6 +13,7 @@ use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
+use crate::actions::COPY_LINK;
 use crate::chain::{Line, lines};
 use crate::decode::{ago, clip, date, grouped, short, sized};
 use crate::words;
@@ -88,17 +89,15 @@ pub(super) fn gone(
 pub(super) fn copy_link(view: &Explorer, route: &Route, cx: Cx, k: &Look) -> Option<AnyElement> {
     let link = view.link(route)?;
     let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
-        view.copy(link.clone(), words::LINK, cx)
+        view.copy(link.clone(), COPY_LINK, cx)
     });
-    let copied = view.copied(words::LINK);
+    let answer = view.here.answers.of(COPY_LINK, cx);
+    let (side, theme) = (k.ladder.icon, &k.theme);
     Some(
         design::icon_button(
-            "explorer-copy-link",
-            design::done_icon("link", copied, k.ladder.icon, &k.theme),
-            match copied {
-                true => words::LINK_COPIED,
-                false => "Copy link",
-            },
+            COPY_LINK,
+            design::done_icon("link", words::LINK_COPIED, answer, side, theme),
+            "Copy link",
             &k.ladder,
             &k.theme,
             copy,
@@ -154,17 +153,11 @@ impl Tone {
 }
 
 pub(super) fn note(view: &Explorer, cx: Cx, k: &Look) -> Option<Stateful<Div>> {
-    let note = view
-        .here
-        .note
-        .as_ref()
-        .filter(|note| !note.said_in_place())?;
+    let note = view.here.note.as_ref()?;
     let tone = match note {
         Note::Sent(_) => Tone::Success,
         Note::Refused(_) => Tone::Danger,
-        Note::NotFound(_) | Note::NoSuchHash { .. } | Note::Unlinked(_) | Note::Copied(_) => {
-            Tone::Quiet
-        }
+        Note::NotFound(_) | Note::NoSuchHash { .. } | Note::Unlinked(_) => Tone::Quiet,
     };
     let dismiss = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.dismiss_note(cx));
     let dismiss = Act {

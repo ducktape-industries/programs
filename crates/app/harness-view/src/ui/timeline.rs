@@ -124,7 +124,7 @@ fn row(
         };
     };
     let (theme, ladder) = (*theme, *ladder);
-    let recorded = Recorded::of(view, &talk, shown, frame);
+    let recorded = Recorded::of(view, &talk, shown, frame, cx);
     let id = SharedString::from(format!("entry-{seq}"));
     let drawn = cx.memo(id, recorded.clone(), move |_, _, cx| {
         entry_row(&recorded, cx, &theme, &ladder)
@@ -163,11 +163,11 @@ struct Recorded {
     withheld: Option<u64>,
     /// Its thoughts that are unfolded.
     unfolded: BTreeSet<usize>,
-    is_copied: bool,
+    answer: Option<u64>,
 }
 
 impl Recorded {
-    fn of(view: &Agents, talk: &Talk, shown: &Transcript, frame: &Rc<Frame>) -> Recorded {
+    fn of(view: &Agents, talk: &Talk, shown: &Transcript, frame: &Rc<Frame>, cx: &App) -> Recorded {
         let (seq, called) = (frame.seq, view.called());
         let heard = || Some(mentions(&frame.body.text(), called));
         #[allow(deprecated)]
@@ -208,7 +208,7 @@ impl Recorded {
                 .find(|withheld| withheld.seq == seq)
                 .map(|withheld| withheld.size),
             unfolded: (0..said).filter(is_unfolded).collect(),
-            is_copied: view.just_copied(&frame_meta(frame)),
+            answer: view.answers.of(&frame_meta(frame), cx),
         }
     }
 }
@@ -373,8 +373,7 @@ fn entry_row(
     let head = said_by(recorded.by.clone(), what, frame.time, theme, ladder);
     let meta = (!ladder.touch).then(|| {
         let chip = SharedString::from(format!("meta-{seq}"));
-        let is_copied = recorded.is_copied;
-        copy_chip(chip, frame_meta(frame), is_copied, cx, theme, ladder).into_any_element()
+        copy_chip(chip, frame_meta(frame), recorded.answer, cx, theme, ladder).into_any_element()
     });
     let is_notice = matches!(frame.body, Body::Notice { .. });
     entry(seq, head, meta, held, cx, theme, ladder).when(is_notice, |row| row.bg(theme.danger_soft))
