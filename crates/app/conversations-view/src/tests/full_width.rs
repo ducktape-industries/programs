@@ -448,15 +448,17 @@ fn a_post_not_sent_says_so_under_its_box_and_takes_no_width_from_its_words() {
                 ))
             });
     });
-    let editor = format!("draft-{}/editor", Address::of(a_page()).place_key());
-    cx.simulate_input(&editor, "on its way");
-    cx.simulate_click("send");
+    let draft = format!("draft-{}", Address::of(a_page()).place_key());
+    cx.simulate_input(&format!("{draft}/editor"), "on its way");
+    cx.simulate_click(&format!("{draft}/send"));
     cx.run_until_parked();
     let post = cx.find("chat-message-message-1-contents");
     let post = post.expect("the post stands where it was written");
     let says_so = |part: &Node| holds(part, "delivery-message-1-retry");
-    let says_so: Vec<bool> = post.children().iter().map(says_so).collect();
-    assert_eq!(says_so, [false, true]);
+    let (under, words) = post.children().split_last().expect("words and a line");
+    assert!(says_so(under), "under the box");
+    assert!(!words.is_empty());
+    assert!(!words.iter().any(says_so), "not beside the words");
 }
 
 #[test]

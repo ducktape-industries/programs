@@ -298,6 +298,15 @@ fn a_row_with_fewer_cells_than_the_longest_leaves_their_place_empty() {
     assert_eq!(shown.told("doc-hours-plot"), "Tue 00");
 }
 
+fn cells(node: &wire::Node) -> Vec<wire::StyleId> {
+    let its_own = match node.identity() {
+        Some(wire::ElementIdWire::NamedInteger(name, _)) if name == "cell" => node.style(),
+        _ => None,
+    };
+    let under = node.children().iter().flat_map(cells);
+    its_own.into_iter().chain(under).collect()
+}
+
 #[test]
 fn a_cell_of_a_heat_map_is_as_deep_in_a_row_that_lights_as_anywhere() {
     let hours = r#"{"root":"hours","elements":{"hours":{"type":"HeatMap","props":{
@@ -306,20 +315,22 @@ fn a_cell_of_a_heat_map_is_as_deep_in_a_row_that_lights_as_anywhere() {
     let page = (shown.cx).update(&shown.charts, |_, _, cx| {
         cx.global::<view::Theme>().background
     });
-    let cells = |shown: &Shown| {
-        ["cell-0", "cell-1", "cell-2"].map(|cell| {
-            let fill = shown.cx.style(cell).background.as_ref();
+    let colours = |shown: &Shown| -> Vec<gpui::Rgba> {
+        let seen = cells(shown.cx.root()).into_iter().map(|cell| {
+            let fill = shown.cx.styles()[cell].background.as_ref();
             let fill = fill.and_then(|fill| fill.color()?.as_solid());
             gpui::Rgba::from(page.blend(fill.expect("a cell's colour")))
-        })
+        });
+        seen.collect()
     };
-    let anywhere = cells(&shown);
+    let anywhere = colours(&shown);
+    assert_eq!(anywhere.len(), 3);
     shown.cx.update(&shown.charts, |charts, _, cx| {
         charts.in_a_row_that_lights = true;
         cx.notify();
     });
     shown.cx.run_until_parked();
-    for (cell, seen) in cells(&shown).into_iter().zip(anywhere) {
+    for (cell, seen) in colours(&shown).into_iter().zip(anywhere) {
         let off = [cell.r - seen.r, cell.g - seen.g, cell.b - seen.b].map(f32::abs);
         assert!(
             off.into_iter().all(|off| off < 0.01),
