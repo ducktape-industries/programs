@@ -116,10 +116,10 @@ fn an_op_on_its_way_turns_the_loading_circle_after_its_word() {
 #[test]
 fn a_spec_nothing_draws_of_says_why_and_shows_no_wait() {
     let rootless = told(r#"{"elements":{}}"#);
-    assert_eq!(rootless.texts(), ["the spec names no root"]);
+    assert_eq!(rootless.texts(), ["the JSON names no root"]);
     let missing = told(r#"{"root":"pane","elements":{}}"#);
     assert_eq!(missing.texts(), ["the root pane is not an element"]);
     let cut = told(r#"{"root":"pane","elements":{"pane":{"type":"Te"#);
-    assert!(cut.texts()[0].starts_with("the spec is not whole JSON"));
+    assert!(cut.texts()[0].starts_with("the JSON is not whole"));
     assert!(told(HIDDEN_SPEC).texts().is_empty());
 }

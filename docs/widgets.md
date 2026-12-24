@@ -47,7 +47,7 @@ Per kind:
 - `stat`: one figure, `value` (a template over the reply; `{count}` is the number of rows left
   after `where` and `except`) and an optional `label`.
 - `text`: the file `[source.text]` reads (below), drawn as markdown as chat draws a message
-  (paragraphs, `**bold**`, `*italic*`, `` `code` ``, links, lists, quotes, fences (a `mermaid` or `spec` one as its picture), dividers,
+  (paragraphs, `**bold**`, `*italic*`, `` `code` ``, links, lists, quotes, fences (a `mermaid` or `json-render` one as its picture), dividers,
   `#` headings and `|` tables; a line is its own paragraph). The header slot says its first
   paragraph.
 - `checklist`: a row per item with a box; `checked = { status = "done" }` (the form of `where`)

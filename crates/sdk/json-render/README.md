@@ -18,9 +18,12 @@ model. `Hydrator::feed` reads it from:
 - The nested tree a model may write (`children` holding elements), made flat as json-render's
   `nestedToFlat` does.
 
-A message, a document or a page carries a spec in a fenced block whose language is `spec`
-(json-render's own inline fence) or `json-render`. A file whose name ends in `.spec.json` is one spec (or its
-SpecStream), which Files draws as its screen (`Preview::Spec` in the view SDK's `file_preview`).
+A message, a document or a page carries a spec in a fenced block whose language is `json-render`
+(`FENCE`), the one name a tool, a description or a refusal gives it. `is_fence` also reads the
+earlier name `spec`, json-render's own inline fence, so a post or a page written under it still
+draws. The words that say why one does not read call it the JSON, since to a person a spec is a
+document. A file whose name ends in `.spec.json` is one spec (or its SpecStream), which Files draws
+as its screen (`Preview::Spec` in the view SDK's `file_preview`).
 
 The spec, its reading and the catalog are `crates/sdk/json-render-spec`, which draws nothing and
 needs no GPUI, so a program judges a spec by the reading a view draws it with; this crate

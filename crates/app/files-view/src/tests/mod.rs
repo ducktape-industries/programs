@@ -287,7 +287,7 @@ pub(crate) const FLOW: &str = "flowchart LR\n  A[Start] --> B[End]";
 
 pub(crate) fn with_pictures() -> Network {
     let net = seeded();
-    let document = format!("# Plan\n\n```mermaid\n{FLOW}\n```\n\n```spec\n{GREETER}\n```\n");
+    let document = format!("# Plan\n\n```mermaid\n{FLOW}\n```\n\n```json-render\n{GREETER}\n```\n");
     let written = put(&net, "/home/dev/plan.md", document.as_bytes());
     commit(&net, net.me(), "A plan", vec![written]);
     net

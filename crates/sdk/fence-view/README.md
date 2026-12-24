@@ -1,7 +1,7 @@
 # fence-view
 
 A fenced code block drawn as the picture its language writes, the same picture in every view that
-shows it: a `mermaid` block draws its diagram, and a `spec` or `json-render` block its
+shows it: a `mermaid` block draws its diagram, and a `json-render` block its
 [json-render](../json-render/README.md) screen. Which languages draw is decided here alone
 (`draws(lang)`, `Picture::of`), so a language added here draws in every view at once, and a view
 never matches a language itself.

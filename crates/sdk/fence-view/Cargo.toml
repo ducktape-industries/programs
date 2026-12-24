@@ -11,7 +11,7 @@ publish = false
 view = { path = "../view" }
 # a block's code, where its picture does not stand
 markdown = { path = "../markdown" }
-# a `spec` or `json-render` block
+# a `json-render` block
 json-render = { path = "../json-render" }
 # a `mermaid` block: rusty-mermaid 0.2.0, vendored (crates/vendor/rusty-mermaid-*/README.ducktape.md),
 # parses and lays it out, and its colours and canvas commands are gpui's

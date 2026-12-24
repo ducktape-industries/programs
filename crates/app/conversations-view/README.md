@@ -310,7 +310,7 @@ shows the file's row.
 
 ## Fenced blocks that draw
 
-A message's `mermaid` block draws as its diagram and a `spec` or `json-render` block as its screen
+A message's `mermaid` block draws as its diagram and a `json-render` block as its screen
 (`crates/sdk/fence-view`), in its room, its thread, the page or task it is said on and a message's
 peek alike; any other block, and one whose source does not read, stands as its code with its copy
 button. A block is named by its message and its place in it, `chat-message-<id>-block-<n>`, wherever

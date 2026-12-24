@@ -737,7 +737,7 @@ pub fn validate(spec: &Spec) -> Vec<Issue> {
     match spec.root.as_deref() {
         None => out.push(Issue {
             element: String::new(),
-            message: "the spec names no root".to_owned(),
+            message: "the JSON names no root".to_owned(),
         }),
         Some(root) if !spec.elements.contains_key(root) => out.push(Issue {
             element: String::new(),

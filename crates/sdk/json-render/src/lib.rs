@@ -16,8 +16,8 @@ use json_render_spec::{catalog, pointer, spec};
 pub use draw::{Hooks, OpRequest, Settle, Submit, render};
 pub use expr::Scope;
 pub use json_render_spec::{
-    CATALOG, Component, Element, FENCES, Hydrator, Issue, Prop, PropKind, Spec, VERSION, check,
-    component, is_spec_fence, validate,
+    CATALOG, Component, Element, FENCE, Hydrator, Issue, Prop, PropKind, Spec, VERSION, check,
+    component, is_fence, validate,
 };
 pub use send::send_op;
 pub use settled::Settled;

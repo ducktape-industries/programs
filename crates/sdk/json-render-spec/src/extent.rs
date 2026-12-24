@@ -9,8 +9,8 @@ use crate::spec::Spec;
 /// How deep elements nest, and a state or a patched spec: as deep as serde_json reads a value.
 pub const NESTING: usize = 128;
 
-const MANY: &str = "the spec draws more elements than its text and state have room for";
-const DEEP: &str = "the spec nests its elements deeper than 128";
+const MANY: &str = "the JSON draws more elements than its text and state have room for";
+const DEEP: &str = "the JSON nests its elements deeper than 128";
 
 /// How many values a value holds, itself included, or none where it nests deeper than `depth`.
 pub(crate) fn values(value: &Value, depth: usize) -> Option<usize> {

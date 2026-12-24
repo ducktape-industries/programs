@@ -30,7 +30,7 @@ out. On the desktop a row counts only until the list is scrolled: a virtual list
 again, and they stand still then.
 
 ## Drawn files
-A `.md` file is drawn by the SDK's `markdown`, its `mermaid` and `spec` blocks by `fence-view` as the
+A `.md` file is drawn by the SDK's `markdown`, its `mermaid` and `json-render` blocks by `fence-view` as the
 diagram and the screen they write (in a change's description, a review and a reply too), and a `.schema` record by the SDK's `schema-view`
 as its parts, variants and fields, a field's type opening beneath it when pressed (the open
 fields kept in `Forge::schema_folds` for the blob on screen). Desktop draws them in place of the

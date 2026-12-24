@@ -99,7 +99,7 @@ pub(crate) const SCHEMA_OID: &str = "5c4e3a5c4e3a5c4e3a5c4e3a5c4e3a5c4e3a5c4e";
 pub(crate) const SCHEMA_PATH: &[u8] = b"crates/protocols/messaging/versions/001.schema";
 const MESSAGING_001: &str = include_str!("../../../protocols/messaging/versions/001.schema");
 
-const PICTURED: &str = "# Plan\n\n```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```\n\n```spec\n{\"root\":\"line\",\"elements\":{\"line\":{\"type\":\"Text\",\"props\":{\"text\":\"Greeter\"}}}}\n```\n";
+const PICTURED: &str = "# Plan\n\n```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```\n\n```json-render\n{\"root\":\"line\",\"elements\":{\"line\":{\"type\":\"Text\",\"props\":{\"text\":\"Greeter\"}}}}\n```\n";
 
 fn text_blob(oid: &str, text: &str) -> Reply {
     Reply::Blob {

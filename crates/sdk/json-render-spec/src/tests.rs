@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use serde_json::json;
 
-use crate::{Hydrator, Spec, check, partial, pointer, read_whole};
+use crate::{FENCE, Hydrator, Spec, check, is_fence, partial, pointer, read_whole};
 
 fn spec_of(source: &str) -> Rc<Spec> {
     Hydrator::default().feed(source)
@@ -128,7 +128,7 @@ fn a_spec_draws_no_more_than_its_text_and_state_have_room_for() {
         r#"{{"root":"l0","elements":{{{},"l30":{{"type":"Text","props":{{"text":"hi"}}}}}}}}"#,
         levels.join(",")
     );
-    let refused = "the spec draws more elements than its text and state have room for";
+    let refused = "the JSON draws more elements than its text and state have room for";
     assert_eq!(messages(&fanned), vec![refused]);
 
     let row = vec!["0"; 60].join(",");
@@ -194,14 +194,22 @@ fn spec_stream_patches_read_whole_only_when_every_line_applies() {
 }
 
 #[test]
+fn a_fence_is_named_json_render_and_one_under_its_earlier_name_still_reads() {
+    assert_eq!(FENCE, "json-render");
+    for lang in [FENCE, " json-render ", "spec"] {
+        assert!(is_fence(lang), "{lang}");
+    }
+    for lang in ["json", "specs", ""] {
+        assert!(!is_fence(lang), "{lang}");
+    }
+}
+
+#[test]
 fn a_spec_that_does_not_read_whole_is_refused_saying_why() {
     let cut = r#"{"root":"a","elements":{"a":{"type":"Text","props":{"text":"Hel"#;
     let said = messages(cut);
     assert_eq!(said.len(), 1);
-    assert!(
-        said[0].starts_with("the spec is not whole JSON: "),
-        "{said:?}"
-    );
+    assert!(said[0].starts_with("the JSON is not whole: "), "{said:?}");
     let unknown = r#"{"root":"a","elements":{"a":{"type":"Marquee","props":{}}}}"#;
     assert_eq!(
         messages(unknown),

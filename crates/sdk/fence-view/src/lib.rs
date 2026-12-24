@@ -1,5 +1,5 @@
 //! A fenced code block drawn as the picture its language writes, the same picture in every view: a
-//! `mermaid` block its diagram, a `spec` or `json-render` block its screen. A view keeps [`Fences`],
+//! `mermaid` block its diagram, a `json-render` block its screen. A view keeps [`Fences`],
 //! draws each such block through them, and hands the code that stands where the picture does not.
 mod diagram;
 mod draw;
@@ -27,7 +27,7 @@ impl Picture {
         let lang = lang.trim();
         match lang.eq_ignore_ascii_case("mermaid") {
             true => Some(Self::Diagram),
-            false => json_render::is_spec_fence(lang).then_some(Self::Screen),
+            false => json_render::is_fence(lang).then_some(Self::Screen),
         }
     }
 }

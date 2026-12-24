@@ -7,7 +7,7 @@ use super::*;
 const PLAN: [(&str, &str); 2] = [
     ("mermaid", "flowchart LR\n  A[Start] --> B[End]"),
     (
-        "spec",
+        "json-render",
         r#"{"root":"card","elements":{
     "card":{"type":"Card","props":{"title":"Greeter"},"children":["line","go"]},
     "line":{"type":"Text","props":{"text":{"$template":"Said: ${/said}"}}},

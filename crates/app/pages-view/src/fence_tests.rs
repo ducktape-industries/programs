@@ -1,4 +1,4 @@
-//! A page's `mermaid` and `spec` blocks under a pointer and a finger: each draws in place as its
+//! A page's `mermaid` and `json-render` blocks under a pointer and a finger: each draws in place as its
 //! picture, its source behind the switch and under the caret, and one that does not read leaves the
 //! paragraphs around it drawn.
 use view::methods::{MeasureText, NamedSubmit};
@@ -69,7 +69,7 @@ fn tree(diagram: &str, screen: &str) -> Tree {
         block(pages::TITLE, pages::Kind::Title, "T", 1),
         block(5, pages::Kind::Paragraph, "앞 문단", 2),
         code(6, "mermaid", diagram, 3),
-        code(7, "spec", screen, 4),
+        code(7, "json-render", screen, 4),
         code(8, "rust", "fn main() {}", 5),
         block(9, pages::Kind::Paragraph, "뒤 문단", 6),
     ])

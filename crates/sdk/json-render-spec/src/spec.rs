@@ -189,7 +189,7 @@ fn empty_document() -> Value {
 }
 
 fn whole_json(body: &str) -> Result<Value, String> {
-    serde_json::from_str(body).map_err(|error| format!("the spec is not whole JSON: {error}"))
+    serde_json::from_str(body).map_err(|error| format!("the JSON is not whole: {error}"))
 }
 
 fn patched_whole(body: &str) -> Result<Value, String> {

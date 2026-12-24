@@ -135,7 +135,7 @@ head, a file by the blobs its `Spans` name (which never change; its first 64 KiB
 it where it draws as a
 picture or a `.schema` record, read once while its content stays the same), a file's text (a
 `.md` file drawn as its document by the SDK's `markdown`, its relative links opening the
-files they name and its `mermaid` and `spec` blocks drawn by `fence-view` as the diagram and the
+files they name and its `mermaid` and `json-render` blocks drawn by `fence-view` as the diagram and the
 screen they write; an `.html` or `.htm` file drawn as its page, an artifact the host opens
 at once, a `.schema` record drawn by the SDK's `schema-view` as its parts, variants and fields,
 a field's type opening beneath it when pressed, and a `.spec.json` file drawn by the SDK's

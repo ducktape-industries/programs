@@ -15,10 +15,12 @@ pub use spec::{Element, Hydrator, Repeat, Spec, read_whole};
 
 pub const VERSION: &str = "0.24.0";
 
-pub const FENCES: [&str; 2] = ["spec", "json-render"];
+pub const FENCE: &str = "json-render";
 
-pub fn is_spec_fence(lang: &str) -> bool {
-    FENCES.contains(&lang.trim())
+const EARLIER_FENCE: &str = "spec";
+
+pub fn is_fence(lang: &str) -> bool {
+    [FENCE, EARLIER_FENCE].contains(&lang.trim())
 }
 
 #[cfg(test)]

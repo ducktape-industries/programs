@@ -37,7 +37,7 @@ chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract" }
 # every post, as conversations announces it at its own address
 subscriptions-contract = { path = "../subscriptions/contract" }
-# whether a post's spec block reads, by the reading the conversations view draws it with
+# whether a post's `json-render` block reads, by the reading the conversations view draws it with
 json-render-spec = { path = "../../sdk/json-render-spec" }
 ducklink = { workspace = true }
 files-contract = { path = "../files/contract" }

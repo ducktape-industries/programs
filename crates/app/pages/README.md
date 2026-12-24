@@ -449,7 +449,7 @@ else, ends the slide with every line where it belongs.
 
 ## Code blocks that draw
 
-A `Code` block whose language is `mermaid`, `spec` or `json-render` is stored as its source, as any
+A `Code` block whose language is `mermaid` or `json-render` is stored as its source, as any
 code is, and the program judges none of it. The view draws it as the picture it writes
 (`crates/sdk/fence-view`), with a switch to the source. The source stands while the caret is in it,
 and where it does not read, with the reason under it. The ops a reader settled on a screen stay on

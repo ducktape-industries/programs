@@ -1,4 +1,4 @@
-//! A message's `mermaid` and `spec` fences draw as their pictures in the room and under a finger, and
+//! A message's `mermaid` and `json-render` fences draw as their pictures in the room and under a finger, and
 //! one that does not read stands as its code. Wherever the message is drawn, what was settled on its
 //! screen stands, and each drawing of its diagram is zoomed and switched apart.
 use std::collections::BTreeMap;
@@ -30,9 +30,9 @@ fn opened_on_pictures() -> TestAppContext {
     let said = MsgRow {
         blocks: vec![
             fenced("mermaid", FLOW),
-            fenced("spec", SCREEN),
+            fenced("json-render", SCREEN),
             fenced("mermaid", "not a diagram"),
-            fenced("spec", "{"),
+            fenced("json-render", "{"),
         ],
         ..row(4, 8, "")
     };
@@ -119,7 +119,7 @@ fn an_op_settled_in_one_place_is_settled_wherever_its_message_is_drawn() {
     for touch in [false, true] {
         let talk = Talk::new();
         let asking = MsgRow {
-            blocks: vec![fenced("spec", ASKS)],
+            blocks: vec![fenced("json-render", ASKS)],
             ..row(4, 8, "")
         };
         let quoting = MsgRow {
@@ -155,7 +155,7 @@ fn an_op_settled_before_on_a_folded_screen_is_settled_in_its_thread_and_its_peek
     let talk = Talk::new();
     let folding = Block::Details {
         summary: Vec::new(),
-        blocks: vec![Block::paragraph("ready?"), fenced("spec", ASKS)],
+        blocks: vec![Block::paragraph("ready?"), fenced("json-render", ASKS)],
     };
     let reply = MsgRow {
         thread: Some(2),

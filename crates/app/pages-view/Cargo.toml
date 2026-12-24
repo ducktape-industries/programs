@@ -32,7 +32,7 @@ words = { path = "../../lib/words" }
 harness-contract = { path = "../harness/contract" }
 hierarchy-contract = { path = "../hierarchy/contract" }
 working-view = { path = "../../sdk/working-view" }
-# a `mermaid`, `spec` or `json-render` block drawn as the picture it writes
+# a `mermaid` or `json-render` block drawn as the picture it writes
 fence-view = { path = "../../sdk/fence-view" }
 
 [dev-dependencies]

@@ -511,24 +511,24 @@ fn shaped(args: &PostArgs) -> Vec<conversations_contract::Block> {
     )
 }
 
-fn spec_source(block: &conversations_contract::Block) -> Option<&str> {
+fn screen_source(block: &conversations_contract::Block) -> Option<&str> {
     match block {
         conversations_contract::Block::Code {
             lang: Some(lang),
             text,
-        } if json_render_spec::is_spec_fence(lang) => Some(text),
+        } if json_render_spec::is_fence(lang) => Some(text),
         _ => None,
     }
 }
 
-fn specs_read(blocks: &[conversations_contract::Block]) -> Result<(), Error> {
+fn screens_read(blocks: &[conversations_contract::Block]) -> Result<(), Error> {
     let mut said = Vec::new();
-    for (index, source) in blocks.iter().filter_map(spec_source).enumerate() {
-        let spec_number = index + 1;
+    for (index, source) in blocks.iter().filter_map(screen_source).enumerate() {
+        let block = format!("{} block {}", json_render_spec::FENCE, index + 1);
         for issue in json_render_spec::check(source) {
             let place = match issue.element.is_empty() {
-                true => format!("spec {spec_number}"),
-                false => format!("spec {spec_number}, element {}", issue.element),
+                true => block.clone(),
+                false => format!("{block}, element {}", issue.element),
             };
             said.push(format!("{place}: {}", issue.message));
         }
@@ -536,17 +536,13 @@ fn specs_read(blocks: &[conversations_contract::Block]) -> Result<(), Error> {
     match said.is_empty() {
         true => Ok(()),
         false => Err(invalid(format!(
-            "a spec block does not read, so nothing was posted: {}",
+            "nothing was posted, since a screen in the text does not read: {}",
             said.join("; ")
         ))),
     }
 }
 
 fn text_schema() -> Value {
-    let fences: Vec<String> = json_render_spec::FENCES
-        .iter()
-        .map(|fence| format!("`{fence}`"))
-        .collect();
     let components: Vec<&str> = json_render_spec::CATALOG
         .iter()
         .map(|component| component.name)
@@ -558,13 +554,13 @@ fn text_schema() -> Value {
         .collect();
     let description = format!(
         "the message, in Markdown. A fenced block whose language is `mermaid` draws as its \
-         diagram, here and in a page. One whose language is {} holds a json-render {} \
-         spec, which readers see drawn as a screen in its place: {{\"root\": \"<key>\", \
+         diagram, here and in a page. One whose language is `{}` holds json-render {} \
+         JSON, which readers see drawn as a screen in its place: {{\"root\": \"<key>\", \
          \"elements\": {{\"<key>\": {{\"type\": \"<component>\", \"props\": {{..}}, \
          \"children\": [\"<key>\", ..]}}}}, \"state\": {{..}}}}. Its components: {}. These \
-         take props of ours beside json-render's: {} A post whose spec does not read whole, or \
+         take props of ours beside json-render's: {} A post whose screen does not read whole, or \
          names what the catalog lacks, is refused saying why.",
-        fences.join(" or "),
+        json_render_spec::FENCE,
         json_render_spec::VERSION,
         components.join(", "),
         extended.join(" "),
@@ -836,7 +832,7 @@ impl Tool for Post {
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: PostArgs) -> Result<Run, Error> {
         let mut blocks = shaped(&args);
-        specs_read(&blocks)?;
+        screens_read(&blocks)?;
         blocks.extend(attached(ctx, seat, &args.attachments)?);
         let placed = Placed {
             at: args.at,
@@ -960,11 +956,11 @@ mod tests {
     }
 
     #[test]
-    fn the_post_tool_names_every_fence_and_component_a_spec_may_hold() {
+    fn the_post_tool_names_the_json_render_fence_alone_and_every_component_it_may_hold() {
         let taught = Post::schema().to_string();
-        for fence in json_render_spec::FENCES {
-            assert!(taught.contains(&format!("`{fence}`")), "{fence}");
-        }
+        assert!(taught.contains("whose language is `json-render` holds"));
+        let mut words = taught.split(|letter: char| !letter.is_alphanumeric());
+        assert!(!words.any(|word| word == "spec"), "{taught}");
         for component in json_render_spec::CATALOG {
             assert!(taught.contains(component.name), "{}", component.name);
         }
@@ -978,22 +974,24 @@ mod tests {
 
     fn refusal(text: &str) -> Option<String> {
         let blocks = conversations::parse_message(text);
-        specs_read(&blocks).err().map(|error| error.message)
+        screens_read(&blocks).err().map(|error| error.message)
     }
 
     #[test]
-    fn a_post_whose_spec_does_not_read_is_refused_saying_why() {
+    fn a_post_whose_screen_does_not_read_is_refused_saying_why() {
         let unknown = concat!(
-            "This week:\n\n```spec\n",
+            "This week:\n\n```json-render\n",
             "{\"root\":\"a\",\"elements\":{\"a\":{\"type\":\"Marquee\",\"props\":{}}}}\n```\n",
         );
-        let marquee = "spec 1, element a: Marquee is not a component of the catalog";
+        let marquee = "json-render block 1, element a: Marquee is not a component of the catalog";
         assert!(refusal(unknown).is_some_and(|said| said.contains(marquee)));
+        let under_its_earlier_name = unknown.replace("```json-render", "```spec");
+        assert_eq!(refusal(&under_its_earlier_name), refusal(unknown));
         let cut = "```json-render\n{\"root\":\"a\",\"elements\":{\n```\n";
-        let not_whole = "spec 1: the spec is not whole JSON";
+        let not_whole = "json-render block 1: the JSON is not whole";
         assert!(refusal(cut).is_some_and(|said| said.contains(not_whole)));
         let drawn = concat!(
-            "```spec\n{\"root\":\"t\",\"elements\":{\"t\":",
+            "```json-render\n{\"root\":\"t\",\"elements\":{\"t\":",
             "{\"type\":\"Text\",\"props\":{\"text\":\"hi\"}}}}\n```\n",
         );
         assert_eq!(refusal(drawn), None);

@@ -122,7 +122,7 @@ impl Surfaces {
                     surfaces.take(kept, &cx.host());
                     cx.notify();
                 }
-                Err(refusal) => cx.log_refused("the settled spec ops", &refusal),
+                Err(refusal) => cx.log_refused("the ops settled on a screen", &refusal),
             }
         })
         .detach();
@@ -516,7 +516,7 @@ impl Surface {
         }
         let issues = json_render_spec::check(source).into_iter();
         let why = issues.map(|issue| issue.message).next();
-        Some(why.unwrap_or_else(|| "it names no root".to_owned()))
+        Some(why.unwrap_or_else(|| "the JSON names no root".to_owned()))
     }
 
     pub(crate) fn plays(&self, part: String, app: &App) -> bool {

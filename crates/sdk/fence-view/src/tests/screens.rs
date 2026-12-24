@@ -1,4 +1,4 @@
-//! A `spec` or `json-render` block: its screen, its source where it is edited, and why one does not
+//! A `json-render` block: its screen, its source where it is edited, and why one does not
 //! draw.
 use super::*;
 
@@ -9,6 +9,9 @@ const SCREEN: &str = r#"{"root":"card","elements":{
 },"state":{"said":"nothing"}}"#;
 const STREAMED: &str = r#"{"op":"add","path":"/root","value":"line"}
 {"op":"add","path":"/elements/line","value":{"type":"Text","props":{"text":"Streamed"}}}"#;
+const EARLIER: &str = r#"{"root":"line","elements":{
+    "line":{"type":"Text","props":{"text":"Written before"}}
+}}"#;
 const UNFINISHED: &str = r#"{"root":"card","elements":{"card":{"type":"Card","props":{"title":"Gr"#;
 const ROOTLESS: &str = r#"{"root":"card","elements":{}}"#;
 
@@ -20,10 +23,16 @@ fn opened(blocks: Vec<Block>) -> (TestAppContext, Entity<Document>) {
 }
 
 #[test]
-fn a_screen_stands_bare_where_it_is_read() {
-    let (cx, _) = opened(vec![read("spec", SCREEN), read("json-render", STREAMED)]);
-    assert!(cx.has_text("Greeter") && cx.has_text("Streamed"));
-    for at in 0..2 {
+fn a_screen_stands_bare_where_it_is_read_under_its_earlier_name_too() {
+    let (cx, _) = opened(vec![
+        read("json-render", SCREEN),
+        read("json-render", STREAMED),
+        read("spec", EARLIER),
+    ]);
+    for shown in ["Greeter", "Streamed", "Written before"] {
+        assert!(cx.has_text(shown), "{shown}: {:?}", cx.texts());
+    }
+    for at in 0..3 {
         assert!(!stands(&cx, &format!("fence-{at}-code")));
         assert!(!stands(&cx, &format!("fence-{at}-switch")));
     }
@@ -31,7 +40,7 @@ fn a_screen_stands_bare_where_it_is_read() {
 
 #[test]
 fn the_switch_shows_an_editable_screens_source_and_keeps_what_was_done_on_it() {
-    let (mut cx, _) = opened(vec![editable("spec", SCREEN)]);
+    let (mut cx, _) = opened(vec![editable("json-render", SCREEN)]);
     clicked(&mut cx, "fence-0-go");
     assert!(cx.has_text("Said: hi"), "{:?}", cx.texts());
     clicked(&mut cx, "fence-0-switch");
@@ -43,19 +52,19 @@ fn the_switch_shows_an_editable_screens_source_and_keeps_what_was_done_on_it() {
 
 #[test]
 fn a_screen_being_edited_stays_code_and_says_nothing_of_a_spec_half_written() {
-    let (mut cx, document) = opened(vec![edited("spec", UNFINISHED)]);
+    let (mut cx, document) = opened(vec![edited("json-render", UNFINISHED)]);
     assert!(stands(&cx, "fence-0-code") && !stands(&cx, "fence-0-failed"));
-    shown(&mut cx, &document, vec![editable("spec", SCREEN)]);
+    shown(&mut cx, &document, vec![editable("json-render", SCREEN)]);
     assert!(cx.has_text("Greeter") && !stands(&cx, "fence-0-code"));
 }
 
 #[test]
 fn a_spec_that_reads_as_no_screen_shows_its_code_and_why_wherever_it_stands() {
     let blocks = vec![
-        read("spec", UNFINISHED),
+        read("json-render", UNFINISHED),
         editable("json-render", UNFINISHED),
-        read("spec", ROOTLESS),
-        editable("spec", ""),
+        read("json-render", ROOTLESS),
+        editable("json-render", ""),
     ];
     let count = blocks.len();
     let (cx, _) = opened(blocks);
