@@ -1,4 +1,4 @@
-use borsh::BorshSerialize;
+use borsh::{BorshSchema, BorshSerialize};
 
 use super::{breaks, callee, calls, meets, needs, since, stops};
 use crate::requires::{self, Stated};
@@ -25,6 +25,59 @@ fn live_code_without_an_interface_is_named_as_what_stops_the_judgment() {
         found.as_deref(),
         Some("the live code could not be read: the node holds no such blob")
     );
+}
+
+#[allow(dead_code)]
+mod was {
+    #[derive(borsh::BorshSchema)]
+    pub enum Asked {
+        One(Kind),
+    }
+
+    #[derive(borsh::BorshSchema)]
+    pub enum Kind {
+        Page,
+    }
+
+    #[derive(borsh::BorshSchema)]
+    pub enum Said {
+        Kinds(Vec<Kind>),
+    }
+}
+
+#[allow(dead_code)]
+mod grew {
+    #[derive(borsh::BorshSchema)]
+    pub enum Kind {
+        Page,
+        Board,
+    }
+
+    #[derive(borsh::BorshSchema)]
+    pub enum Said {
+        Kinds(Vec<Kind>),
+    }
+
+    #[derive(borsh::BorshSchema)]
+    pub enum Retyped {
+        One(u64),
+    }
+}
+
+fn code<Asked: BorshSchema, Said: BorshSchema>() -> super::Read {
+    let interface = abi::section::schema::interface::<Asked, Asked, Said>("fake", &[], &[]);
+    Ok(Some(borsh::to_vec(&interface).unwrap()))
+}
+
+#[test]
+fn an_answer_that_grew_past_earlier_readers_holds_no_new_code_and_a_retyped_op_does() {
+    let live = code::<was::Asked, was::Said>;
+    assert_eq!(breaks(live(), live(), "the new code"), None);
+    let grew = code::<was::Asked, grew::Said>();
+    assert_eq!(breaks(live(), grew, "the new code"), None);
+    let retyped = code::<grew::Retyped, was::Said>();
+    let found = breaks(live(), retyped, "the new code").unwrap();
+    assert!(found.contains("! op::One"), "{found}");
 }
 
 #[test]

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use borsh::schema::BorshSchemaContainer;
-use pack::{Change, Difference, Interface};
+use pack::{Difference, Interface};
 
 type Walked =
     fn(&BorshSchemaContainer, &BorshSchemaContainer) -> Result<Vec<Difference>, &'static str>;
@@ -72,7 +72,7 @@ fn delivered(hands: &Path, takes: &Path) -> pack::Result<bool> {
     }
     Ok(found
         .iter()
-        .any(|difference| difference.change == Change::Breaking))
+        .any(|difference| difference.change.is_refused()))
 }
 
 fn met(old: &Path, new: &Path) -> pack::Result<bool> {
@@ -104,7 +104,7 @@ fn compare(old: &Path, new: &Path, walked: Walked) -> pack::Result<bool> {
     }
     let breaking = found
         .iter()
-        .filter(|difference| difference.change == Change::Breaking)
+        .filter(|difference| difference.change.is_refused())
         .count();
     let summary = match (found.len(), breaking) {
         (0, _) => "the interfaces are the same".to_owned(),

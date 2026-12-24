@@ -143,7 +143,7 @@ mod tests {
     fn breaks(hands: &BorshSchemaContainer, takes: &BorshSchemaContainer) -> bool {
         crate::schema::diff::delivered(hands, takes)
             .iter()
-            .any(|found| found.change == crate::schema::diff::Change::Breaking)
+            .any(|found| found.change.is_refused())
     }
 
     #[test]

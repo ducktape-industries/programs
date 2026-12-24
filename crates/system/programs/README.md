@@ -525,7 +525,8 @@ grow stands in an `abi::open::Open`: a field is added last, as a `Later`; a list
 whose rows may gain kinds is a `Vec<Open<Kind>>`; and an enum of names alone is
 written with `abi::words!`. Core's `docs/growing-shapes.md` gives each form and
 what a reader built earlier sees. `schema-diff` marks `!` a field or a kind added
-to what an answer holds outside one.
+to what an answer holds outside one. A kind added there (`Change::Outgrown`) is refused as a change to a
+contract, and holds no network's update: a network founded before it can only take the code as it is.
 
 An answer that was live before it had one keeps its bytes, and the growing answer
 is a new query beside it. The two may share a type only until that type grows: a

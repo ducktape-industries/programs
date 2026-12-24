@@ -3,7 +3,7 @@
 use halo_contract::{Capability, Contract as Halo, Grants, PlacementId, asks_to};
 use program::requires::{self, StatedHalo};
 use schedule_view::Reader;
-use valset_contract::{Motion, PageRequest};
+use valset_contract::Motion;
 use view::methods::{BlobSection, SectionAsk, Submit};
 use view::prelude::*;
 use vote_view::RoleVote;
@@ -168,13 +168,7 @@ async fn passes_alone(host: &Host, voices: u64) -> Result<bool, Error> {
     if voices == 0 {
         return Ok(false);
     }
-    let waiting = valset_contract::ask::Waiting {
-        page: PageRequest {
-            after: None,
-            limit: Some(1),
-        },
-    };
-    let (needed, _) = host.query(waiting).await?;
+    let (needed, _) = schedule_view::motions(host).await?;
     Ok(voices >= needed)
 }
 

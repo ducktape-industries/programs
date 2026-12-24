@@ -118,7 +118,8 @@ stateDiagram-v2
 - Every program release release is to Set is judged first, with the program SDK's
   `program::schema::diff`, the comparisons the deploy schema check makes:
   - against the program's own code: release reads the `ducktape.schema` section of both, and a
-    Breaking difference (`differences`: its code reads the other's old bytes otherwise) holds it;
+    Breaking difference (`differences`: its code reads the other's old bytes otherwise) holds it. An
+    answer that gained a kind earlier readers can't read (`Outgrown`) does not;
   - against each program it calls: its code's `ducktape.calls` section names each, by the role
     it fills or else by its name, with the interface it was built against (founding writes it from
     the crate's links). release finds a role's program in this network's role table, so a network

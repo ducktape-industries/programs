@@ -111,7 +111,10 @@ pack offers another code for it. Programs call each other both ways, so most upd
 The set is judged as the network will run it, by the judgment release's review makes
 (`program::schema::judge`), over sections of the code read through the host (`blob.section`):
 
-- the new code reads the bytes of the code it replaces as that code did;
+- the new code reads the bytes of the code it replaces as that code did (`judge::breaks`). An answer
+  that gained a kind earlier readers can't read (`Change::Outgrown`) is no reason to stay behind: the
+  contract gate refuses it before a pack is made, and a network founded before such a change has only
+  this code to go to;
 - each program the new code calls meets it. That program's code is the set's where it is in the set,
   else the code scheduled for it, else its live code. One the network does not run stops the update
   only where the new code's `ducktape.requires` section says it cannot run without it

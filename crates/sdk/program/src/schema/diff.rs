@@ -16,8 +16,18 @@ pub enum Change {
     Grown,
     // A variant deleted while a later tag stays: its tag is still taken, so no other bytes move.
     Retired,
+    // An answer gained a variant no `Open` holds: old bytes read the same, and a reader built earlier
+    // that stays on its code can't read an answer that holds it.
+    Outgrown,
     // Old bytes read otherwise, or not at all, or an agent's JSON names it otherwise.
     Breaking,
+}
+
+impl Change {
+    // What a contract in use never does, whoever still reads it.
+    pub fn is_refused(self) -> bool {
+        matches!(self, Change::Outgrown | Change::Breaking)
+    }
 }
 
 // Which way the bytes of the variants `agrees` is asked of go between a client and a program.
@@ -60,7 +70,7 @@ impl fmt::Display for Difference {
             Change::Appended => '+',
             Change::Grown => '~',
             Change::Retired => '-',
-            Change::Breaking => '!',
+            Change::Outgrown | Change::Breaking => '!',
         };
         write!(f, "{mark} {}: {}", self.at, self.what)
     }
@@ -364,7 +374,7 @@ impl<'s> Walk<'s> {
         self.found
             .into_iter()
             .filter(move |found| match found.change {
-                Change::Breaking => true,
+                Change::Outgrown | Change::Breaking => true,
                 Change::Appended => !sending,
                 Change::Grown | Change::Retired => false,
             })
@@ -609,7 +619,7 @@ impl Walk<'_> {
                     let what = format!(
                         "variant {tag} {name} added to what an answer holds, and a reader built earlier can't read the answer: hold the enum in an Open, or name it with words!"
                     );
-                    self.note(at, Change::Breaking, what);
+                    self.note(at, Change::Outgrown, what);
                 }
                 _ => {
                     let what = format!("variant {tag} {name} added at the end");

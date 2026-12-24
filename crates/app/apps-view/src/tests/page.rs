@@ -220,6 +220,8 @@ struct Network {
     rows: Rows,
     node_refuses: bool,
     releases: Option<Releases>,
+    /// Whether its programs know only the questions they answered on 20 December.
+    founded_then: bool,
 }
 
 /// What a network that runs release follows, and what was sent to it.
@@ -337,6 +339,7 @@ impl Default for Network {
             rows: Vec::new(),
             node_refuses: false,
             releases: None,
+            founded_then: false,
         }
     }
 }
@@ -355,6 +358,7 @@ struct Chain {
     adopted: Vec<Upgrade>,
     rows: Rows,
     releases: Option<Releases>,
+    founded_then: bool,
 }
 
 type Held = Rc<RefCell<Chain>>;
@@ -367,6 +371,18 @@ impl Chain {
             waiting,
             ..Chain::default()
         }))
+    }
+
+    fn knows(&self, program: &str, asked: &[u8]) -> Result<(), Error> {
+        let last = match program {
+            valset::PROGRAM => abi::encode(&valset::Query::Core { version: 0 }),
+            programs::PROGRAM => abi::encode(&programs::Query::Lands(0)),
+            _ => abi::encode(&halo::Query::Coordinators),
+        };
+        match self.founded_then && asked[0] > last[0] {
+            true => Err(is_older_than_that(program)),
+            false => Ok(()),
+        }
     }
 
     fn takes(&mut self, op: Op, by: Option<u64>) {
@@ -713,6 +729,7 @@ fn programs_answer(
     chain: Held,
 ) {
     cx.host().handle::<Asked<Programs>>(move |query| {
+        (chain.borrow()).knows(programs::PROGRAM, &abi::encode(&query))?;
         Ok(match query {
             programs::Query::Roster => programs::Reply::Roster {
                 height: height.get(),
@@ -829,6 +846,12 @@ fn valset_answers(
     chain: Held,
 ) {
     cx.host().handle::<Asked<Valset>>(move |query| {
+        (chain.borrow()).knows(valset::PROGRAM, &abi::encode(&query))?;
+        let every = |ballots: &[valset::Waiting]| PageResponse {
+            height: HEIGHT,
+            items: ballots.iter().map(ballot).collect(),
+            next: None,
+        };
         Ok(match query {
             valset::Query::Voices { .. } => valset::Reply::Voices(match voice {
                 true => vec![vec![9; 32]],
@@ -864,6 +887,10 @@ fn valset_answers(
                     next: None,
                 },
             },
+            valset::Query::Ballots { .. } => valset::Reply::Motions {
+                needed,
+                page: every(&motions),
+            },
             valset::Query::ProtocolStart => {
                 valset::Reply::ProtocolStart(Some(Start::Created(Founding {
                     genesis: [0; 32],
@@ -892,6 +919,14 @@ fn valset_answers(
             other => panic!("unexpected query: {other:?}"),
         })
     });
+}
+
+fn ballot(waiting: &valset::Waiting) -> valset::Pending {
+    let motion = waiting.motion.read().unwrap();
+    valset::Pending {
+        motion: abi::decode(&abi::encode(&motion)).unwrap(),
+        voters: waiting.voters.clone(),
+    }
 }
 
 fn kept((program, grants): &(&'static str, Grants)) -> halo::ProgramGrants {
@@ -926,6 +961,7 @@ fn halo_answers(
         }))
     });
     cx.host().handle::<Asked<Halo>>(move |query| {
+        (chain.borrow()).knows(halo::PROGRAM, &abi::encode(&query))?;
         Ok(match query {
             halo::Query::Grants { program } => halo::Reply::Grants(chain.borrow().row(&program)),
             halo::Query::GrantsOf { .. } => halo::Reply::GrantsOf {
@@ -983,6 +1019,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     let chain = Chain::running(&network.runs, network.waiting);
     chain.borrow_mut().serves = network.serves;
     chain.borrow_mut().renames = network.renames;
+    chain.borrow_mut().founded_then = network.founded_then;
     if network.lists_the_old_page {
         chain.borrow_mut().views.push(the_old_page());
     }
@@ -1947,6 +1984,45 @@ fn an_older_app_node_or_valset_lists_no_core_and_updates_the_rest() {
         press(&mut cx, "apps-update-all");
         assert_eq!(cx.host().requests::<Submit<Valset>>().len(), 2);
     }
+}
+
+fn founded_on_20_december() -> Network {
+    let cores = Cores {
+        voted: None,
+        nodes: vec![None],
+        ..Cores::default()
+    };
+    Network {
+        core: Some(cores),
+        founded_then: true,
+        ..Network::default()
+    }
+}
+
+#[test]
+fn a_network_whose_programs_know_only_what_they_did_as_it_was_founded_updates_whole() {
+    let mut cx = network(founded_on_20_december());
+    reads(&cx, &["Update all · 3"]);
+    press(&mut cx, "apps-update-all");
+    reads(&cx, &[FIRST_JUMP]);
+    press(&mut cx, "apps-update-checked");
+    let at = HEIGHT + 2 * NOTICE;
+    assert_eq!(
+        cx.host().requests::<Submit<::updates::Updates>>(),
+        vec![whole(at)]
+    );
+    assert_eq!(cx.host().requests::<Submit<Valset>>().len(), 3);
+}
+
+#[test]
+fn a_vote_that_waits_is_read_from_a_valset_founded_before_waiting() {
+    let vote = pending(&over("identity", IDENTITY, 5, HEIGHT + 1), 9);
+    let cx = network(Network {
+        needed: 3,
+        motions: vec![vote],
+        ..founded_on_20_december()
+    });
+    reads(&cx, &["Vote gathering"]);
 }
 
 fn pending(op: &Op, voter: u8) -> valset::Waiting {

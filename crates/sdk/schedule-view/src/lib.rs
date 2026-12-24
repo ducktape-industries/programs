@@ -4,7 +4,7 @@
 use programs_contract::{Change, Contract as Programs, Holder};
 use serde::{Deserialize, Serialize};
 use valset_contract::protocol::{Activation, Adoption, Start};
-use valset_contract::{Contract as Valset, Motion, PageRequest, Waiting};
+use valset_contract::{Contract as Valset, Motion, Open, PageRequest, Waiting};
 use view::methods::catalog::{CatalogAsk, Offered};
 use view::methods::{BulkStep, ChainCatalog, OpBulk, Session, Submit};
 use view::prelude::*;
@@ -138,8 +138,32 @@ pub async fn motions(host: &Host) -> Result<(u64, Vec<Waiting>), Error> {
             after,
             ..PageRequest::every()
         };
-        let (needed, page) = host.query(valset_contract::ask::Waiting { page }).await?;
+        let asked = valset_contract::ask::Waiting { page };
+        let Some((needed, page)) = known(host.query(asked).await)? else {
+            return ballots(host).await;
+        };
         motions.extend(page.items.iter().filter_map(|row| row.read()));
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return Ok((needed, motions)),
+        }
+    }
+}
+
+async fn ballots(host: &Host) -> Result<(u64, Vec<Waiting>), Error> {
+    let (mut motions, mut after) = (Vec::new(), None);
+    loop {
+        let page = PageRequest {
+            after,
+            ..PageRequest::every()
+        };
+        let (needed, page) = host.query(valset_contract::ask::Ballots { page }).await?;
+        motions.extend(page.items.into_iter().filter_map(|pending| {
+            Some(Waiting {
+                motion: Open::of(&abi::decode(&abi::encode(&pending.motion)).ok()?),
+                voters: pending.voters,
+            })
+        }));
         match page.next {
             Some(next) => after = Some(next),
             None => return Ok((needed, motions)),

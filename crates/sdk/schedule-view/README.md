@@ -20,7 +20,8 @@ change back (apps-view): whose a name is to change, and sending changes that way
 rather than changing its code. `known` turns the refusal of a program older than a question into none.
 
 `motions` reads every vote that waits for more voices, a page at a time (valset `Waiting`), with how
-many one needs.
+many one needs. A valset from before `Waiting` is asked `Ballots`, which tells every kind of vote that
+valset knows, so the Apps page opens on a network that has yet to update it.
 
 `offered` reads the connected node's whole catalog (`chain.catalog`), a page at a time, and `adds`
 is the change that adds an app as the catalog offers it: an app that takes a role is `Publish`ed with

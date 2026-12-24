@@ -522,7 +522,7 @@ fn a_kind_added_inside_an_answer_breaks_unless_a_reader_built_earlier_passes_ove
         marks,
         [
             ("op", Change::Appended),
-            ("reply::Page.0[]", Change::Breaking),
+            ("reply::Page.0[]", Change::Outgrown),
             ("reply::Hits.0[]", Change::Grown),
             ("reply", Change::Appended),
         ],
