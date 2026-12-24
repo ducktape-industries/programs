@@ -894,7 +894,7 @@ impl Sidebar {
                     Target::Group(_) => "Delete, keep its rows",
                     _ => "Delete",
                 };
-                ("delete".to_owned(), label.to_owned(), "trash-2")
+                ("delete".to_owned(), label.to_owned(), "trash")
             }
             Offer::Move(Way::Up) => ("up".to_owned(), "Move up".to_owned(), "arrow-up"),
             Offer::Move(Way::Down) => ("down".to_owned(), "Move down".to_owned(), "arrow-down"),
