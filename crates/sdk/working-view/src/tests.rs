@@ -4,6 +4,7 @@ use store::standings::{On, Stage, Standing};
 use view::faces::Wearer;
 
 mod waits;
+mod widths;
 
 fn work(conversation: u64, root: Option<u64>, state: ActivityState) -> Mark {
     let place = match root {

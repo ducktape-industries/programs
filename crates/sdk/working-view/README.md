@@ -44,7 +44,9 @@ What an agent is doing in a conversation, and beside which message: what every c
   one under way stands as nothing, never as `Stopped`. A link whose program says no standing
   stands only while an agent works there. `Line` is what a row draws and compares, the face of the agent at
   work among it, which the view answers from its own `Faces`, and `line` draws it: its state word whole,
-  then what holds it and the thing's title, each cut short where both do not fit.
+  then what holds it, then the thing's title. The title alone is cut, down to half of what the state word
+  leaves, and what holds the thing is cut only past that; a title shorter than its half takes no more than
+  its own width.
 - `Hold`, `Waits` and `follow_waits` (`src/waits.rs`): the one wording of a wait, for every view that says
   one, of harness's own (`Hold::of`) and of what a program says holds its thing (`Hold::by`). It is said for
   a person: a block as the time it comes (`until about 2:50 AM`, corrected once it is a minute off, `until a
@@ -55,4 +57,5 @@ What an agent is doing in a conversation, and beside which message: what every c
   `Waits::ticked` each head, and draws again when that says a time moved.
 
 Tests (`src/tests.rs`) hold `spot`, `Doing`, `mark_key`, `work_link` and `Stood`, and
-`src/tests/waits.rs` each kind of wait in its words.
+`src/tests/waits.rs` each kind of wait in its words. `src/tests/widths.rs` lays a drawn line out at a phone's
+widths with taffy, the engine gpui lays out with, and holds that no word is drawn over another.

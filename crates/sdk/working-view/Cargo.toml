@@ -23,3 +23,6 @@ forge = { path = "../../app/forge" }
 programs-contract = { path = "../../system/programs/contract" }
 program = { path = "../program" }
 serde.workspace = true
+# the layout engine gpui runs, and gpui's own styles it is given: a line laid out as the app lays it
+gpui.workspace = true
+taffy = { version = "0.15.0", default-features = false, features = ["std", "taffy_tree", "flexbox", "block_layout", "content_size"] }
