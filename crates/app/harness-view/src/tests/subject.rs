@@ -242,7 +242,7 @@ fn a_person_writes_to_the_agent_where_its_work_is() {
         assert!(cx.has_text("Write to Scout"), "{:?}", cx.texts());
         cx.simulate_click("work-write-to");
         let task = "duck://garage-0a1b2c3d/@ducktape-industries/task/42".to_owned();
-        assert_eq!(cx.host().requests::<LinkOpen>(), [task]);
+        assert_eq!(cx.host().visited(LinkPlace::Here), [task]);
     }
 }
 
@@ -252,7 +252,7 @@ fn the_thing_the_work_is_about_opens_from_its_title() {
         let (mut cx, _) = opened(told(asked_once()), phone);
         cx.simulate_click(press);
         let task = "duck://garage-0a1b2c3d/@ducktape-industries/task/42".to_owned();
-        assert_eq!(cx.host().requests::<LinkOpen>(), [task]);
+        assert_eq!(cx.host().visited(LinkPlace::Here), [task]);
     }
 }
 

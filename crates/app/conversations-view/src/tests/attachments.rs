@@ -635,7 +635,8 @@ fn a_picture_opened_whole_takes_its_name_from_the_post_and_gives_it_back() {
     const WHOLE: &str = "chat-gallery/image";
     let shared = |cx: &TestAppContext, key: &str| {
         cx.find(key)?;
-        cx.interactivity(key).motion.as_ref()?.shared.clone()
+        let moves = cx.interactivity(key).motion.as_ref()?.moves.as_ref();
+        moves?.name.clone()
     };
     let (mut cx, _, _) = opened_with_a_picture();
     let name = shared(&cx, POSTED);
@@ -807,10 +808,10 @@ fn a_phone_shows_a_picture_whole_on_the_colours_of_that_picture() {
     let goes = |cx: &TestAppContext, at: usize| {
         let motion = cx.interactivity("chat-gallery/image").motion.as_ref();
         let motion = motion.expect("the picture in front goes by a name");
-        let name = motion.shared.as_deref().unwrap_or_default();
+        let moves = motion.moves.as_ref().expect("it goes from where it was");
+        let name = moves.name.as_deref().unwrap_or_default();
         assert!(name.ends_with(&format!("/{at}")), "{name}");
-        assert!(motion.goes.is_some());
-        assert!(motion.layout.is_none(), "it stays under the finger");
+        assert!(!moves.slides, "it stays under the finger");
     };
     goes(&cx, 0);
     cx.update(&view, |chat, _, cx| {

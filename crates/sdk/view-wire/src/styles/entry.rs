@@ -318,7 +318,7 @@ refinement!(() TextStyleRefinement, 16 {
     text_overflow,
     text_align,
     line_clamp,
-    letter_spacing,
+    retired_letter_spacing,
 });
 refinement!((T) EdgesRefinement<T>, 4 { top, right, bottom, left });
 refinement!((T) SizeRefinement<T>, 2 { width, height });

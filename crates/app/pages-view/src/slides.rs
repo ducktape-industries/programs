@@ -392,7 +392,7 @@ mod tests {
         fn slides(&self) -> Vec<bool> {
             let slides = |line| {
                 let motion = self.slides.placing(line).motion;
-                motion.is_some_and(|motion| motion.layout.is_some())
+                motion.is_some_and(|motion| motion.moves.is_some())
             };
             (0..self.drawn.len()).map(slides).collect()
         }
@@ -527,10 +527,10 @@ mod tests {
         let mut slides = Slides::default();
         slides.begin_within_a_line();
         for _ in 0..DRAWINGS_TO_START {
-            assert!(slides.motion().layout.is_some());
+            assert!(slides.motion().moves.is_some());
             let asked = slides.asks_the_paper().expect("whether it was drawn");
             assert!(slides.told(asked, Spot::Paper, Bounds::default()));
         }
-        assert!(slides.motion().layout.is_none());
+        assert!(slides.motion().moves.is_none());
     }
 }

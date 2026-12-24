@@ -191,8 +191,7 @@ gpui's debug outlines (a debug build's alone) and a pattern background (the
 host refuses it). Text styling cascades to the text inside, as in gpui:
 colour, family, features, fallbacks, size, line height, weight, slant,
 background, underline, strikethrough, white space, overflow, alignment and
-line clamp. Letter spacing (`.letter_spacing(..)`) crosses too, but the app
-draws text at the font's own spacing whatever it says.
+line clamp.
 Sizes are rems (`design::rem(px)`, the design tokens), resolved by the host
 at its window's root as gpui does. That root is `design::ROOT`, 13 px: the
 app's gpui-kit theme takes `design::type_scale::BODY` as its font size, and
@@ -310,9 +309,7 @@ runs under its own manifest, so the piece needs no capability. A host before lev
 nothing for it: `Hosted::draws(NodeKind::Embed)` says which. The embedder may hand the framed view bytes
 (`.given(bytes)`), which that view reads with `cx.follow_framing` (`Framing`: the bytes,
 whether its embedder hears it, and how the embed lays the frame out, `FrameLayout` `Fill`,
-`Flow` or `Fit`, an item at once and one per change). It follows `host.framing` where the host
-lists that kind (`Hosted::has`), and otherwise `host.framed` (`Framed`, the shape a host
-before level 74 answers, whose `flows` reads as `Flow` and anything else as `Fill`), and may hear what it
+`Flow` or `Fit`, an item at once and one per change), and may hear what it
 asks (`.on_ask(listener)`): the framed view's `host.frame_ask` reaches the listener as a
 `FrameAsked`, which the embedder answers with `host.frame_answer` naming its `ask`, at once or
 later. Each ask ends once: answered, or refused `unheard` when nothing hears it as it is asked
@@ -363,12 +360,23 @@ names what it acts on before acting. Acts are for how the person's own screen is
 fact a program keeps for others changes only through that program's ops. A host before level
 89 answers none of the three, and `Acts` then offers nothing.
 
-`link.open_from` (`LinkFrom`: a link and the opener's own number) opens a link as
-`link.open` does. When the pane it lands in opens the item the link names, `slot.showing_from`
-hands that opening's `SlotShowing` back with the number as its `origin`. Every other change
+`cx.host().open_link(link)` opens a link where the person's press says: in place, or beside with
+⌘ held. `open_link_beside` opens it beside the view, which stays, and `visit(Visit)` names the
+place itself (`link.visit`: `LinkPlace::Here`, `Beside` or `Window`). `Hosted::opens_beside` says
+whether the host has room beside. The view in the app's sidebar slot may give a visit `Here` a
+number of its own (`Visit::origin`). When the pane it lands in opens the item the link names,
+`slot.showing_from` hands that opening's `SlotShowing` back with the number. Every other change
 comes with none: the places a view shows on its way to that item, every change after it, and
-what other opens make. An open that changes no pane tells nothing. A host before level 76
-refuses both `unknown_request`.
+what other opens make. An open that changes no pane tells nothing.
+
+`cx.host().fresh_id("message")` is a new id under that prefix, for what the view is about to
+make: the bytes of a `host.random` in hex. Ids say nothing of when they were made, so a list
+that is in order keeps the order itself.
+
+Some names on the wire took over several older ones (view-wire's README, "Names that went"). A
+view asks by the present name alone. Where the host refuses it `unknown_request` and knew a
+former one, the SDK asks again by that, under the same request, and hands the view the answer in
+the present shape, so a view runs on an app from before the change with nothing written for it.
 - `sensor(id, child).on_bounds(listener)` tells a view where layout put
   `child`. gpui hands an element its bounds in its prepaint and paint
   closures, which cannot cross to a view, so the host tells them as an
@@ -1309,14 +1317,14 @@ the view hands it over with the frame and waits on nothing. `design` holds the h
 view names what happened and no duration of its own. Only a box moves, so `motion` is a `div`'s
 (`Movable`): a picture, a drawing or a list moves in one around it. What answers a person plays once and rests; the
 only motions that repeat are the marks of work under way (`pulses`, `turns`, `gleams`, `dots`,
-`rimmed` and the second picture of `stirring` while an agent is at it, `goes_round`, `reads_over`, and the
-band over a check that goes on in forge-view's bar).
+`rimmed` and the second picture of `stirring` while an agent is at it, `goes_round`, the light over
+what an agent reads in pages-view, and the band over a check that goes on in forge-view's bar).
 
 | What happened | A view writes |
 |---|---|
 | A press | `design::button`: the plate its words stand on gives, and a ring spreads over it from the press; the button's own bounds and words stay, so a finger at the edge still presses it. Every kit control and `design::row` does the same; what a view draws itself takes `design::ripples(colour, rests)` round its own motion. |
 | A mark changes to another | `design::swapped_icon(resting, swapped, is_swapped, side)` crosses them; `design::struck_icon(glyph, struck, side)` draws the stroke of `<glyph>-off` over `<glyph>`; `design::tick(on, side, mark, &theme)` fills a box and draws its check; `design::closing_lock(is_closed, side, &theme)` drops the shackle of `lock` shut, and the lock kicks and darkens as it lands. What shows because the lock closed eases with `design::LATCH`, which waits for the landing. Both ends stay in the tree, so none plays when a screen first shows one. |
-| Words say that work goes on | `design::gleams(words, tone, &theme)`, over a node that holds the words itself: they rest at half their tone while a light crosses them. The light stands still thirty times a second rather than moving with the display, and the window sleeps in between, because an agent may work for an hour: a mark that moves on every frame keeps a computer from ever resting. A host before level 97 fades the words to muted and back instead. |
+| Words say that work goes on | `design::gleams(words, tone, &theme)`, over a node that holds the words itself: they rest at half their tone while a light crosses them. The light stands still thirty times a second rather than moving with the display, and the window sleeps in between, because an agent may work for an hour: a mark that moves on every frame keeps a computer from ever resting. A host that knows no light fades the words to muted and back over the same round instead. |
 | A row changes its place | `.motion(design::reorders())`, or `design::slides()` for a row whose ground follows the pointer and must not lag it. Everything the rows push down slides too: the heads, the lines and the rows, and never a box as well as the rows in it, which would move them twice. |
 | A row comes in | `design::appears_in_turn(turn, rests)`, with `turn` from the list's `design::Arrivals`: `self.arrivals.turns(ids, cx)`, asked in every render that draws the list. A list first shown or shown again stands still, and later rows come one after another. A list that draws only its first rows asks `turns_of_first(drawn, ids, cx)` with every row it knows, the drawn ones first, so a row reached by scrolling, or folded away and shown again, stands still. |
 | A hand goes over a row of places (the hours of a day, the things an agent is at) | `design::under_hand(id, label, &self.over, &ladder, &theme, on_hand)`, with `.gap(..)`, `.wide(..)` where a place has a width of its own, `.at(picked)` and one `.place(id, name, stands)` for each. A pointer above it, a finger slid along it, a press and the arrows reach the one listener as a `design::Hand`: `Over` a place or none, `Settled` where a finger was lifted or an arrow stepped, `Pressed`. A row that changes under a still hand says the place again, so a view drops an `Over` it has. The `design::HandOver` is the view's own, kept from render to render, and a view that turns to another row calls its `let_go()`. What stands in a place is the view's: `design::rises(place, at)` is the share it lifts by, whole under the hand and nothing two places away. |
@@ -1330,10 +1338,9 @@ band over a check that goes on in forge-view's bar).
 | A number is told for the first time | `design::rolling_up(id, value, role, delay_ms)`: a `rolling` that comes up from nothing once. A row reached by scrolling is a new node, so a list asks for it only until it is scrolled. |
 | Words take the place of others, and may wrap | `design::rolled_line(said, before, delay_ms)`, with `before` from a `design::Moves`: the new words push the old ones up and out. It is as tall as its words, so words that wrap stay whole. |
 | An agent is at work, or has just finished | `design::rimmed(id, face, size, rim, &theme)`: a line round its face that breathes while it thinks, goes round while it runs something, stands broken where a person's answer is waited for, closes on a check once the work the reader watched is over, and is whole and still where work stopped on an error in the time that is shown. `design::goes_round(ring, tone)` is the going round alone, for a row that tells of one step under way. |
-| An agent reads what is drawn | `design::reads_over(id, tone)`, the first child of a `relative()` box: a soft light passes over it. It says that it is read, never where. |
 | An agent has no work, is called to some, is at it, waits for a person, has just finished or is stuck | `design::stirring(worn, size, &theme)` in place of `design::face`, `worn` from `faces().stirring(account, stirs)`: the view says what the agent is at (`design::Stirs`) and which picture shows that is decided here alone. An agent shows the picture it was given for it (`looks` of its identity `Face`, whose bytes are read once a face's `stirs` is known), its avatar for a look it has none for, and the avatar until every one of its looks has come. One with no picture at all wears the duck, which has a look for each. Asleep nods off first if the reader watched it stop, and finished is glad for a moment and then falls asleep. At work it is startled awake or swells once as it is called, and then the duck blinks and an agent of its own pictures goes between its two at work: a repeat fades and cannot flash, so the second picture steps past above the face and lies on it at the last step of each round. In a list `design::nods_off_in_turn(row)` has the first few go down one after another and leaves the rest asleep, since a doze holds many times what a sleeping face does, and `design::snores(after_ms, size, &theme)` over a face lets three z's rise once. Say it only where the view knows whether the agent is at work. |
 | A press is answered in its own place, as a copy is | `design::copies(text, control, \|view\| &mut view.answers, cx)` writes the clipboard and, once the host has it, answers `control` in the view's `design::Answers`; a press answered some other way calls `answers.give(control, cx)`. What draws the control asks `answers.of(control, cx)` in every render that draws it and hands the answer on: `Button::result(said, answer)`, `SheetRow::done(said, answer)`, `design::done_icon(glyph, said, answer, side, &theme)` in a button that is an icon, or `design::done_line(said, times, line)` where the menu it was pressed in has closed and no button is left to answer in. A check stands over the control for a second and a half and the control is back by itself. |
-| Something goes from one place to another | `design::flies(across, carried)`, drawn where it lands: it comes along an arc and is gone; what took it stands in `design::bumps(delay_ms, ..)`. |
+| Something is handed over | What took it stands in `design::bumps(delay_ms, ..)`: it gives once under the weight. |
 | What a link names comes to stand another way | `moved: Some(LinkMoved { .. })` in the `design::LinkStanding` its card is given: the line turns over from the old words to the new and the card is washed once in the new state's tone. The view says when, with `design::Moves` over what the card stands as. |
 | A step of a job waits, runs and ends | `design::step(id, label, step, was, &ladder, &theme)`, with `was` from a `design::Moves` of the steps: an empty ring, an arc that goes round it, a ring that closes with a check. The arc keeps its length while the step runs, since nobody knows how far it has come. A step that failed is not one of these: it takes a still mark. |
 | Something one line tall gives way to the next, as a pill does | `design::rolls(id, line, was, now)`, a place `line` tall in which `was` rolls up out of sight and `now` comes from under it, with `was` from a `design::Moves` of the lines. The `id` names both, so each change plays, and the place is as wide as the wider of the two, so it stands last in its row. |
@@ -1343,14 +1350,14 @@ band over a check that goes on in forge-view's bar).
 | One of a few is picked | `design::slid_marks(of, placed)` in the picked one draws the mark that slides there from the one before. The kit's segments and strips of tabs do it. |
 | Something is unfolded | `design::fold_mark(is_unfolded, size)`, or `design::drop_mark` at the end of its line, and `design::unfolded(id, held)` in every render, folded too, with `None` for what it holds: it opens to its height and shuts from it. Spacing goes inside what is held. Rows of a `list` turn the mark alone. |
 | A menu opens at a press | `design::grown_ground(Corner::of(at, size, window_size))` behind it, `design::comes_after(turn)` on what it holds and `design::shuts()` on the whole. `design::drawn_out(field, blank, &ladder)` does it for a field that comes out of its magnifier, while the field is blank: one that holds words was opened before, and coming back to it plays nothing. |
-| A picture is opened whole | `.motion(design::opens_in_place(name))` on it in its place and on the whole one, under one name: it grows from there and goes back, over everything until it has come. |
+| A picture is opened whole | `Motion { moves: Some(Moves { timing, name, above: true, .. }), .. }` on it in its place and on the whole one, under one name: it grows from there and goes back, over everything until it has come. |
 | A row opens a page | `design::goes_on(name, what)` round the words or the face in the row and `Page::goes_on(name)` on the page, or `goes_on` again round what stands there: it goes from the one to the other, and back. The name is the row's own, one node on a screen. Under a pointer the row stays on the screen beside the page, and nothing goes. |
-| A page's head gives way to its scroll | `Page::shrinks(scroller)` answers the page and the room that scroller must hold first. `design::recedes(scroller, over)` does it for a picture, and `design::read_line(id, scroller, colour)` draws how far down its reader is. The finger moves them, and no render follows it. |
-| Something is deleted for good | `design::in_its_place(id, what)` while it stands, `what` with `design::turns_to_dust(rests)`, and `design::its_place(id)` where it stood once it has gone: it turns to dust and its place closes behind it. What a neighbour takes over from it, such as the name over a run of messages, stands in `design::opens_behind(id, what)` and opens as the place closes: anything that comes or goes at once moves the rows the dust lies over. Closed, the place takes no room, so it may stay as long as its list does. It is a row of the drawing alone: whatever counts, copies or steps through what stands must not meet it. |
+| A page's head gives way to its scroll | `Page::shrinks(scroller)` answers the page and the room that scroller must hold first. `Motion { follows: Some(Follows { pose, scroll: Some(Scroll { of, distance, .. }), .. }), .. }` does it for anything else: a picture that gives way, a line that grows as its reader goes down. The finger moves them, and no render follows it. |
+| Something is deleted for good | `Exit { timing, dust: true, .. }` turns it to dust as it leaves, from a place that stays: `design::stands_as_tall()` on what holds it, and in the next render the same place with nothing in it and a `height`, so that it closes behind the dust. What a neighbour takes over from it opens as the place closes: anything that comes or goes at once moves the rows the dust lies over. |
 | Something is about to be deleted for good | `design::slide_to(..)` with a `design::Slid` in the view, and `design::slide_verbs(track, cancel, &ladder)` to set it beside its way out. It is the question, so the view asks no other, and it stands where the app's own card asks nothing: an op whose program ships a warning is asked about by the app. |
-| Something goes from one part of the page to another | `.motion(design::carried(name))`, with a `name` one node on the screen carries at a time, as a face that goes from the paragraph its person read to the next one they read. Where a list has one of the two rows out of sight, it goes out or comes in over that edge of the list, for the rows the view sends: `ListState::lower_every_row` makes that every row, and by default one far off is not sent, so it leaves or comes in as itself. It comes in, leaves and, on a host that does not know `shared`, changes its place as `design::appears()` does. |
-| A person speaks | `Motion { voice: Some(Voiced { track, pose }), .. }` on a node drawn while they do: it goes towards `pose` as far as they are loud, moved by the host, so no level reaches the view. A `pose` is held to what a repeat's may change. |
-| A finished row goes to its place | `.motion(design::sinks())` on the rows in the render that moves them and the one after, and `design::stands()` in every other, so a resize never plays the slow slide. A row that goes out of sight is drawn where it goes with `design::sinks_from(above)`. |
+| Something goes from one part of the page to another | `.motion(design::carried(name))`, with a `name` one node on the screen carries at a time, as a face that goes from the paragraph its person read to the next one they read. Where a list has one of the two rows out of sight, it goes out or comes in over that edge of the list, for the rows the view sends: `ListState::lower_every_row` makes that every row, and by default one far off is not sent, so it leaves or comes in as itself. It comes in and leaves as `design::appears()` does. |
+| A person speaks | `Motion { follows: Some(Follows { pose, voice: Some(track), .. }), .. }` on a node drawn while they do: it goes towards `pose` as far as they are loud, moved by the host, so no level reaches the view. A `pose` is held to what a repeat's may change. |
+| A finished row goes to its place | `.motion(design::sinks())` on the rows in the render that moves them and the one after, and `design::stands()` in every other, so a resize never plays the slow slide. |
 | A chart is shown for the first time | `design::Once`: `once.plays(part, cx)`, asked in every render that draws the part, answers true while it has been drawn since it was first shown and never again, so a chart scrolled back to stands. A bar grows with `comes_from(pose, design::grows_in_turn(turn))`; `design::trail` draws a line behind its pen and `design::spark` a row's small one; `design::shares(&shares, side, width, timing)` turns each share out from under the one before it. |
 | A number belongs to a part that grows | `design::counted(id, said, role, timing)` counts up to the words said, keeping what stands around the figure (`$`, `h`, `%`). |
 | A chart's data has not come | `design::chart_to_come(id, title, reads, &ladder, &theme)` stands where the chart will, as tall, and breathes; the `design::chart` of the same `id` fades in there. |
@@ -1676,9 +1683,9 @@ system's secure random source, under `host`), and `store.secret_get` and
 `program.watch` and `host.debug` (a subscription to whether the
 person turned the app's Debug mode on, the first item at subscribe and one
 per change; a view shows its debugging details only while it is true, and
-reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.send` and `voice.mute` (view-wire README); level 10, `Event::WebSocket` and the web pane's `SocketAccept`, `SocketSend` and `SocketClose` commands, by which a view serves a socket the page in its web pane opens; level 11, `Event::Viewport`'s `rem`, the view's pixels one rem is in the window that draws the view (`Window::rem_size()`; a host before it sends none, and the view reads 13, the root every app window has laid rems out at), and the manifest's root line (above); level 14, `Frame::animation_frame`, `Event::AnimationFrame`, and the `at_micros` of it, `KeyDown`, `KeyUp` and `ModifiersChanged` (`Window::request_animation_frame` and `Window::event_at`, above); level 15, `Notification`'s `attention` (the notice needs the person: a carrier raises it past Focus where the OS has a level for that, iOS's Time Sensitive) and `answers` (what the person may answer on the notice itself, each a key, a label and whether it takes typed words), and `notify.answered`, a subscription to the answers picked on this program's notices: the host opens the notice's link and hands the answer (its tag, the answer's key, the words) to the view it opened into. Only the person's gesture on the notice makes one, never a link; a notifier still never signs, the view does; level 25, `Event::Theme`'s `colours` and `strong`: the reader's look (Settings › Appearance: a preset and its accent, greys, contrast and emphasis), every colour by its `design::Palette` name and the weight of strong text, which `Theme::from_host` paints the view's `Theme` global with, over the compiled palette for any name a host leaves out. A view reads its colours and `theme.strong` from that global, never from `design::LIGHT` or `design::DARK`. The `perf` capability, and its `perf.views` and `perf.record`, came in within level 13, so a level-13 host from before them refuses both with no update line; every method kind since takes a level of its own. A view declares `perf` to reach them, as the person sees in what the view may do, since they tell one view about every other: `perf.views` (`PerfAsk { after, limit }` to `PerfPage`) answers a page of the views this app runs, each one's memory, fuel, tick and render time, frame and event bytes and each host call's time from the app's perf registry, with the app's own memory and whether the registry is recording; `perf.record` holds the registry recording while the view holds the subscription (one item, `true`, at subscribe). A host before them refuses both `unknown_request`, and keeps `perf` among a manifest's unknown names. What a host answers is
+reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.send` and `voice.mute` (view-wire README); level 10, `Event::WebSocket` and the web pane's `SocketAccept`, `SocketSend` and `SocketClose` commands, by which a view serves a socket the page in its web pane opens; level 11, `Event::Viewport`'s `rem`, the view's pixels one rem is in the window that draws the view (`Window::rem_size()`; a host before it sends none, and the view reads 13, the root every app window has laid rems out at), and the manifest's root line (above); level 14, `Frame::animation_frame`, `Event::AnimationFrame`, and the `at_micros` of it, `KeyDown`, `KeyUp` and `ModifiersChanged` (`Window::request_animation_frame` and `Window::event_at`, above); level 15, `Notification`'s `attention` (the notice needs the person: a carrier raises it past Focus where the OS has a level for that, iOS's Time Sensitive); level 25, `Event::Theme`'s `colours` and `strong`: the reader's look (Settings › Appearance: a preset and its accent, greys, contrast and emphasis), every colour by its `design::Palette` name and the weight of strong text, which `Theme::from_host` paints the view's `Theme` global with, over the compiled palette for any name a host leaves out. A view reads its colours and `theme.strong` from that global, never from `design::LIGHT` or `design::DARK`. The `perf` capability, and its `perf.views` and `perf.record`, came in within level 13, so a level-13 host from before them refuses both with no update line; every method kind since takes a level of its own. A view declares `perf` to reach them, as the person sees in what the view may do, since they tell one view about every other: `perf.views` (`PerfAsk { after, limit }` to `PerfPage`) answers a page of the views this app runs, each one's memory, fuel, tick and render time, frame and event bytes and each host call's time from the app's perf registry, with the app's own memory and whether the registry is recording; `perf.record` holds the registry recording while the view holds the subscription (one item, `true`, at subscribe). A host before them refuses both `unknown_request`, and keeps `perf` among a manifest's unknown names. What a host answers is
 `host.methods` (`methods::Hosted`): `cx.host().hosted()` asks it once, and
-`Hosted::has("link.window")` says whether to offer what needs it. A host
+`Hosted::has("file.preview")` says whether to offer what needs it. A host
 before wire levels refuses `host.methods`, and `hosted()` answers `None`: ask the
 kind, and fall back on `unknown_request`.
 
@@ -1725,11 +1732,8 @@ into the view's own module, which shares its `alloc`: one build, one
 module, the program's `ducktape.view`. It may not declare what needs a person in front of it (`op`, `invite`,
 `link`, `clipboard`, `web`, `artifact`): the app refuses to start it.
 
-Two host methods are its signals: `store.changes` (a key another instance
-of the program, a pane, set in the store they share: a read cursor moved)
-and `host.screen` (the routes the program's views show on screen, each
-named by its view with `host.showing`: what the person is looking at gets
-no notice). `testing::TestNotifier` drives one against a `FakeHost`.
+`store.changes` is its signal from the program's panes: a key one of them
+set in the store they share, as a read cursor moved. `testing::TestNotifier` drives one against a `FakeHost`.
 A view names its place with `host.showing` whether or not it is on screen:
 the host pairs it with `host.visible` itself, and the app keeps it as the
 place the pane reopens at, so a view that blanks it off screen reopens at
@@ -1749,11 +1753,10 @@ the asks `never` held, with the handler given since: a host slow to answer. A su
 stays open; `stream::<Method>()` is its feed, and a feed nobody hears
 fails the test; `end_refused(code, message)` ends every open subscription
 with the host's refusal, as a feed the node refused ends. `requests::<Method>()` is everything the view sent,
-notifies too (`HostLog`, `LinkOpen`, `HostWidget`). A `duck://` link a view hands
-`link.open`, `link.pane`, `link.window`, `link.press` or `link.open_from` that the
-app cannot read fails the test, and so does a `HostSession` whose `chain_id` is
-spelled as a link spells it, which the app never hands. The store is the one
-ask answered with no handler: a `store.get`, `store.set` or `store.list`
+notifies too (`HostLog`, `LinkVisit`, `HostWidget`), and `visited(place)` the links it opened there.
+A `duck://` link a view hands `link.visit` or `link.press` that the app cannot read fails the test,
+and so does a `HostSession` whose `chain_id` is spelled as a link spells it, which the app never
+hands. The store is the one ask answered with no handler: a `store.get`, `store.set` or `store.list`
 nothing handles reads and writes the host's own store in memory, as the
 app's file does (`keep(key, &value)` seeds it, `kept::<T>(key)` reads it),
 and a test's own `handle::<StoreGet>` still answers in its place. A

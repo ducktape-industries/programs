@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use view::accounts::Principal;
 use view::design::{Ladder, Moved, Nav, space};
-use view::motion::{Motion, Timing};
+use view::motion::{Motion, Moves};
 use view::prelude::*;
 use view::{Bounds, Div, FontWeight, Paged, Pixels, Stateful, sensor};
 
@@ -25,7 +25,7 @@ struct Look {
 
 #[derive(Clone)]
 struct Came {
-    slides: Option<Timing>,
+    slides: Option<Moves>,
     is_new: bool,
     turned_before_the_reader: Option<u64>,
 }
@@ -37,7 +37,7 @@ impl Came {
             false => design::stands(),
         };
         Motion {
-            layout: self.slides.clone(),
+            moves: self.slides.clone(),
             ..comes
         }
     }
@@ -75,8 +75,8 @@ impl Now {
     fn body(&mut self, sleepers: usize, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let Look { theme, ladder, .. } = look;
         let slides = match self.ends.drawn() {
-            Some(()) => design::sinks().layout,
-            None => design::slides().layout,
+            Some(()) => design::sinks().moves,
+            None => design::slides().moves,
         };
         let laying = self.lays.drawn();
         let Some(lines) = &self.lines else {
@@ -305,9 +305,9 @@ fn rolled(room: Vec<Div>, was: Option<(Div, u64)>, now: Div) -> Div {
         .child(run)
 }
 
-fn rule(slides: Option<Timing>, look: &Look) -> Stateful<Div> {
+fn rule(slides: Option<Moves>, look: &Look) -> Stateful<Div> {
     let motion = Motion {
-        layout: slides,
+        moves: slides,
         ..Default::default()
     };
     div()

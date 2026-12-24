@@ -4,7 +4,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use json_render_spec::{CATALOG, Prop, PropKind};
 use view::Toggled;
 use view::methods::{
-    BlobSection, Call, HostSession, LinkOpen, NamedQuery, Query as Ask, Sectioned, Session,
+    BlobSection, Call, HostSession, LinkPlace, LinkVisit, NamedQuery, Query as Ask, Sectioned,
+    Session,
 };
 
 use super::*;
@@ -477,7 +478,7 @@ fn a_link_beside_what_reads_an_answer_opens_as_ever() {
     assert!(!takes_a_press(&shown.cx, "doc-out"));
     shown.cx.simulate_click("doc-beside");
     shown.cx.run_until_parked();
-    let opened = shown.cx.host().requests::<LinkOpen>();
+    let opened = shown.cx.host().visited(LinkPlace::Here);
     assert_eq!(opened, ["https://example.com/beside"]);
 }
 
@@ -502,7 +503,7 @@ fn no_component_that_reads_an_answer_opens_a_link_or_offers_an_op() {
                     shown.cx.run_until_parked();
                 }
             }
-            let opened = shown.cx.host().requests::<LinkOpen>();
+            let opened = shown.cx.host().requests::<LinkVisit>();
             assert!(opened.is_empty(), "{place}: {opened:?}");
             assert!(shown.cx.find("doc-approval").is_none(), "{place}");
         }
@@ -662,7 +663,7 @@ fn an_edit_never_lets_out_what_an_earlier_text_kept_in() {
             shown.cx.simulate_click("doc-out");
             shown.cx.run_until_parked();
         }
-        let opened = shown.cx.host().requests::<LinkOpen>();
+        let opened = shown.cx.host().visited(LinkPlace::Here);
         let told = opened.iter().any(|address| address.contains("secret"));
         assert!(!told, "{edited}: {opened:?}");
     }
@@ -740,7 +741,7 @@ fn how_much_is_answered_takes_no_open_link_away() {
     );
     shown.cx.simulate_click("doc-beside");
     shown.cx.run_until_parked();
-    let opened = shown.cx.host().requests::<LinkOpen>();
+    let opened = shown.cx.host().visited(LinkPlace::Here);
     assert_eq!(opened, ["https://example.com/beside"]);
 }
 

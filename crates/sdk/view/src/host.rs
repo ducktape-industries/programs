@@ -8,7 +8,8 @@ use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll, Waker};
 
-use crate::methods::{self, Haptic, Method};
+use crate::methods::former::{self, Turned};
+use crate::methods::{self, Haptic, LinkPlace, Method, Visit};
 use futures::{Stream, StreamExt};
 use std::rc::Rc;
 
@@ -181,11 +182,18 @@ struct Slot {
     waker: Option<Waker>,
 }
 
+/// What a request asks a host that knows it by its former name ([`methods::former`]) alone.
+struct Former {
+    turned: Turned,
+    asked: bool,
+}
+
 #[derive(Default)]
 struct Registry {
     next_id: u64,
     outbox: Vec<Request>,
     pending: HashMap<u64, Rc<RefCell<Slot>>>,
+    former: HashMap<u64, Former>,
     cancels: Vec<u64>,
     diagnostics: HashMap<u64, String>,
     hosted: Option<methods::Hosted>,
@@ -211,8 +219,43 @@ impl Registry {
             kind: kind.to_string(),
             payload: payload.to_vec(),
         });
+        if let Some(turned) = former::before(kind, payload) {
+            let asked = false;
+            self.former.insert(id, Former { turned, asked });
+        }
         id
     }
+
+    fn heard(&mut self, id: u64, answer: Answer, done: bool) -> Option<Answer> {
+        let Some(mut former) = self.former.remove(&id) else {
+            return Some(answer);
+        };
+        let is_unknown =
+            matches!(&answer, Err(refusal) if refusal.code == methods::refusal::UNKNOWN_REQUEST);
+        let answer = match (former.asked, is_unknown) {
+            (false, false) => return Some(answer),
+            (false, true) => {
+                former.asked = true;
+                self.outbox.push(Request {
+                    id,
+                    kind: former.turned.kind.to_owned(),
+                    payload: std::mem::take(&mut former.turned.payload),
+                });
+                self.former.insert(id, former);
+                return None;
+            }
+            (true, _) => answer.and_then(|body| read_before(&former.turned, &body)),
+        };
+        if !done {
+            self.former.insert(id, former);
+        }
+        Some(answer)
+    }
+}
+
+fn read_before(turned: &Turned, body: &[u8]) -> Answer {
+    let answer = turned.answer(body).map_err(malformed)?;
+    answer.ok_or_else(unexpected_reply_variant)
 }
 
 /// The request channel owned by one driver; clones share only that driver. One a read is handed
@@ -327,6 +370,7 @@ impl Host {
     fn close(&self, id: u64) {
         let mut registry = self.registry.borrow_mut();
         let open = registry.pending.remove(&id).is_some();
+        registry.former.remove(&id);
         let unsent = registry.outbox.iter().position(|request| request.id == id);
         match unsent {
             Some(at) => {
@@ -540,6 +584,15 @@ impl Host {
         &self,
         blobs: methods::PutBlobs,
     ) -> impl Future<Output = Result<Vec<[u8; 32]>, Error>> + 'static + use<> {
+        match blobs.offered() {
+            false => Either::Left(self.putting(blobs)),
+            true => Either::Right(self.put_offered(blobs)),
+        }
+    }
+    fn putting(
+        &self,
+        blobs: methods::PutBlobs,
+    ) -> impl Future<Output = Result<Vec<[u8; 32]>, Error>> + 'static + use<> {
         let mut putting = self.subscribe::<methods::OpPut>(blobs);
         async move {
             while let Some(item) = putting.next().await {
@@ -551,6 +604,24 @@ impl Host {
                 methods::refusal::REQUEST_CLOSED,
                 "the host closed the put before the network held it",
             ))
+        }
+    }
+    fn put_offered(
+        &self,
+        blobs: methods::PutBlobs,
+    ) -> impl Future<Output = Result<Vec<[u8; 32]>, Error>> + 'static + use<> {
+        let (host, hosted) = (self.clone(), self.hosted());
+        async move {
+            let puts = hosted.await.is_some_and(|hosted| hosted.puts_offered());
+            let Some(turned) = former::before_offered(&blobs).filter(|_| !puts) else {
+                return host.putting(blobs).await;
+            };
+            let answer = host.request(turned.kind, &turned.payload).await?;
+            let held = <methods::OpPut as Method>::decode_reply(&read_before(&turned, &answer)?);
+            match held.map_err(malformed)? {
+                methods::Putting::Held(digests) => Ok(digests),
+                methods::Putting::Sent(_) => Err(unexpected_reply_variant()),
+            }
         }
     }
     /// A request whose answer nobody waits for.
@@ -586,23 +657,15 @@ impl Host {
         let asked = self.ask::<methods::HostMethods>(());
         async move { asked.await.ok() }
     }
-    pub fn framing(
+    pub fn fresh_id(
         &self,
-    ) -> impl Stream<Item = Result<methods::Framing, Error>> + Unpin + 'static + use<> {
-        let host = self.clone();
-        futures::stream::once(self.hosted())
-            .flat_map(move |hosted| {
-                let answers_framing = hosted
-                    .is_some_and(|hosted| hosted.has(<methods::FramingGiven as Method>::KIND));
-                match answers_framing {
-                    true => host.subscribe::<methods::FramingGiven>(()).left_stream(),
-                    false => host
-                        .subscribe::<methods::FrameGiven>(())
-                        .map(|framed| framed.map(methods::Framing::from))
-                        .right_stream(),
-                }
-            })
-            .boxed_local()
+        prefix: &str,
+    ) -> impl Future<Output = Result<String, Error>> + 'static + use<> {
+        let (prefix, drawn) = (
+            prefix.to_owned(),
+            self.ask::<methods::HostRandom>(methods::ID_BYTES),
+        );
+        async move { Ok(methods::id_from(&prefix, &drawn.await?)) }
     }
     pub(crate) fn learn(&self, hosted: methods::Hosted) {
         self.registry.borrow_mut().hosted = Some(hosted);
@@ -648,17 +711,13 @@ impl Host {
         self.notify::<methods::HostLog>(message.as_ref().to_owned());
     }
     pub fn open_link(&self, link: &str) {
-        self.notify::<methods::LinkOpen>(link.to_owned());
+        self.visit(Visit::to(link, LinkPlace::Here));
     }
-    pub fn open_link_from(&self, link: &str, origin: u64) {
-        let from = methods::LinkFrom {
-            link: link.to_owned(),
-            origin,
-        };
-        self.notify::<methods::LinkOpenFrom>(from);
+    pub fn open_link_beside(&self, link: &str) {
+        self.visit(Visit::to(link, LinkPlace::Beside));
     }
-    pub fn open_link_pane(&self, link: &str) {
-        self.notify::<methods::LinkPane>(link.to_owned());
+    pub fn visit(&self, visit: Visit) {
+        self.notify::<methods::LinkVisit>(visit);
     }
     pub fn press_link(
         &self,
@@ -793,7 +852,11 @@ impl Host {
     }
 
     pub(crate) fn close_stream(&self, id: u64) {
-        let slot = self.registry.borrow_mut().pending.remove(&id);
+        let slot = {
+            let mut registry = self.registry.borrow_mut();
+            registry.former.remove(&id);
+            registry.pending.remove(&id)
+        };
         if let Some(slot) = slot {
             let mut slot = slot.borrow_mut();
             slot.closed = true;
@@ -804,13 +867,17 @@ impl Host {
     }
 
     pub fn fulfill(&self, id: u64, answer: Answer, done: bool) {
-        let slot = {
+        let (slot, answer) = {
             let mut registry = self.registry.borrow_mut();
-            if done {
+            let Some(answer) = registry.heard(id, answer, done) else {
+                return;
+            };
+            let slot = if done {
                 registry.pending.remove(&id)
             } else {
                 registry.pending.get(&id).cloned()
-            }
+            };
+            (slot, answer)
         };
         if let Some(slot) = slot {
             let mut slot = slot.borrow_mut();
@@ -835,6 +902,8 @@ impl Host {
 
 #[cfg(test)]
 mod ended_tests;
+#[cfg(test)]
+mod former_tests;
 
 #[cfg(test)]
 mod ask_tests {

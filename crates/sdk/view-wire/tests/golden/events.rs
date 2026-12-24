@@ -459,7 +459,7 @@ pub fn every_event() -> Vec<Event> {
             requests_through: 7,
             at_micros: 18_667,
         },
-        Event::WebOpen {
+        Event::RetiredWebOpen {
             handler: 23,
             url: "https://example.org/new".into(),
         },
@@ -570,7 +570,7 @@ pub fn event_variant(event: &Event) -> &'static str {
         Event::FileDrop { .. } => "FileDrop",
         Event::WebSocket { .. } => "WebSocket",
         Event::AnimationFrame { .. } => "AnimationFrame",
-        Event::WebOpen { .. } => "WebOpen",
+        Event::RetiredWebOpen { .. } => "RetiredWebOpen",
         Event::Keys { .. } => "Keys",
         Event::FrameAsked { .. } => "FrameAsked",
         Event::FrameStopped { .. } => "FrameStopped",

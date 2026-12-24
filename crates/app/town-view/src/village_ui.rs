@@ -116,7 +116,7 @@ impl Town {
         if !self.stop_for_control(window, cx) {
             return;
         }
-        // Existing LinkOpen owns routing and errors; it has no success receipt.
+        // `link.visit` owns routing and errors; it has no success receipt.
         // No chat/harness op, synthetic message, or generation request here.
         cx.host().open_link(&link);
         cx.notify();

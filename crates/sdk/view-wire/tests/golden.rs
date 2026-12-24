@@ -74,6 +74,33 @@ fn without_what_went(wrote: &mut serde_json::Value) {
             if let Some(serde_json::Value::Array(named)) = fields.get_mut("capabilities") {
                 named.retain(|name| name != "Socket");
             }
+            for (was, now) in [
+                ("answers", "retired_answers"),
+                ("letter_spacing", "retired_letter_spacing"),
+                ("on_open", "retired_on_open"),
+                ("scroll_overlay", "retired_scroll_overlay"),
+                ("WebOpen", "RetiredWebOpen"),
+            ] {
+                if let Some(kept) = fields.remove(was) {
+                    fields.insert(now.into(), kept);
+                }
+            }
+            for commands in ["commands", "WebCommand"] {
+                let commands = fields
+                    .get_mut(commands)
+                    .and_then(|named| named.as_array_mut());
+                for command in commands.into_iter().flatten() {
+                    match command.as_str() {
+                        Some("StopFinding") => *command = "RetiredStopFinding".into(),
+                        Some("Print") => *command = "RetiredPrint".into(),
+                        _ => {}
+                    }
+                }
+            }
+            let motion = fields.get("motion");
+            if motion.is_some_and(|motion| motion.get("layout").is_some()) {
+                fields.remove("motion");
+            }
             fields.values_mut().for_each(without_what_went);
         }
         serde_json::Value::Array(items) => {
@@ -270,7 +297,8 @@ fn frame_and_events_main_wrote_read_the_same_here() {
         );
     }
     if let Some(main) = main_wrote("units.json") {
-        let wrote: serde_json::Value = serde_json::from_slice(&main).unwrap();
+        let mut wrote: serde_json::Value = serde_json::from_slice(&main).unwrap();
+        without_what_went(&mut wrote);
         assert_eq!(
             units_gone(&wrote, &units_named),
             Vec::<String>::new(),
@@ -743,6 +771,18 @@ fn every_method() -> Vec<Sampled> {
             },
             Putting::Sent(12),
         ),
+        exchange::<OpPut>(
+            PutBlobs {
+                blobs: vec![NewBlob {
+                    kind: "program".into(),
+                    body: BlobBody::Offered {
+                        blob: format!("sha256:{}", "07".repeat(32)),
+                        len: 9,
+                    },
+                }],
+            },
+            Putting::Held(vec![[7; 32]]),
+        ),
         exchange::<FileRelease>(vec![1, 2], ()),
         exchange::<methods::FileRead>(
             methods::ReadFile {
@@ -1003,7 +1043,7 @@ fn every_method() -> Vec<Sampled> {
             },
             vec![[205, 230, 238, 255], [123, 179, 208, 255]],
         ),
-        exchange::<methods::SoundPlay>(
+        exchange::<former::SoundPlay>(
             SaveFile {
                 name: "quack.wav".into(),
                 blobs: vec![[0x11; 32]],
@@ -1049,7 +1089,17 @@ fn every_method() -> Vec<Sampled> {
                 kinds: vec!["link.open".into(), "host.methods".into()],
             },
         ),
-        exchange::<LinkOpen>("duck://chat/room".into(), ()),
+        exchange::<former::LinkOpen>("duck://chat/room".into(), ()),
+        exchange::<LinkVisit>(Visit::to("duck://chat/room", LinkPlace::Here), ()),
+        exchange::<LinkVisit>(Visit::to("duck://chat/room", LinkPlace::Beside), ()),
+        exchange::<LinkVisit>(Visit::to("duck://chat/room", LinkPlace::Window), ()),
+        exchange::<LinkVisit>(
+            Visit {
+                origin: Some(3),
+                ..Visit::to("duck://chat/room", LinkPlace::Here)
+            },
+            (),
+        ),
         exchange::<LinkCatch>(
             CatchAsk {
                 url: "https://accounts.example.com/authorize?state=s1".into(),
@@ -1083,9 +1133,9 @@ fn every_method() -> Vec<Sampled> {
         exchange::<HostHaptic>(Haptic::Failed, ()),
         exchange::<HostHaptic>(Haptic::Murmur, ()),
         exchange::<HostFelt>(Haptic::Murmur, true),
-        exchange::<methods::FrameGiven>(
+        exchange::<former::FrameGiven>(
             (),
-            methods::Framed {
+            former::Framed {
                 given: vec![1, 2],
                 hears: true,
                 flows: true,
@@ -1136,8 +1186,8 @@ fn every_method() -> Vec<Sampled> {
             },
             (),
         ),
-        exchange::<LinkWindow>("duck://chat/room".into(), ()),
-        exchange::<LinkPane>("duck://chat/room".into(), ()),
+        exchange::<former::LinkWindow>("duck://chat/room".into(), ()),
+        exchange::<former::LinkPane>("duck://chat/room".into(), ()),
         exchange::<LinkPress>("duck://chat/room".into(), methods::Pressed::Opened),
         exchange::<LinkPress>(
             "duck://chat/room".into(),
@@ -1150,7 +1200,7 @@ fn every_method() -> Vec<Sampled> {
             methods::Pressed::Preview { at: None },
         ),
         exchange::<HostRoute>((), "tx/00ff".into()),
-        exchange::<HostId>("msg".into(), "msg-1".into()),
+        exchange::<former::HostId>("msg".into(), "msg-1".into()),
         exchange::<ClockTicks>(1000, ()),
         exchange::<HostLog>("hello".into(), ()),
         exchange::<HostWidget>(
@@ -1189,7 +1239,7 @@ fn every_method() -> Vec<Sampled> {
                 tag: "ask/j-212/12".into(),
                 link: "duck://local/chat/j-212/12".into(),
                 attention: true,
-                answers: vec![
+                retired_answers: vec![
                     NoticeAnswer {
                         key: "pick:0".into(),
                         label: "128 MB".into(),
@@ -1204,14 +1254,6 @@ fn every_method() -> Vec<Sampled> {
                 ..Notification::default()
             },
             Delivery::Banner,
-        ),
-        exchange::<NotifyAnswered>(
-            (),
-            Answered {
-                tag: "ask/j-212/12".into(),
-                key: "words".into(),
-                text: "256 MB".into(),
-            },
         ),
         exchange::<StoreGet>("reads/alice".into(), Some(vec![1, 2])),
         exchange::<StoreSet>(("reads/alice".into(), None), ()),
@@ -1374,7 +1416,6 @@ fn every_method() -> Vec<Sampled> {
             methods::KeyState::Failed("the key store refused".into()),
         ),
         exchange::<HostShowing>("general".into(), ()),
-        exchange::<HostScreen>((), vec!["dm-3-5".into(), "general".into()]),
         exchange::<WatchSlotWindows>(
             (),
             SlotWindows {
@@ -1508,7 +1549,7 @@ fn every_method() -> Vec<Sampled> {
             },
             (),
         ),
-        exchange::<WatchSlotShowing>(
+        exchange::<former::WatchSlotShowing>(
             (),
             SlotShowing {
                 window: 2,
@@ -1626,8 +1667,8 @@ fn every_method() -> Vec<Sampled> {
             },
             (),
         ),
-        exchange::<methods::LinkOpenFrom>(
-            methods::LinkFrom {
+        exchange::<former::LinkOpenFrom>(
+            former::LinkFrom {
                 link: "duck://net/chat/general".into(),
                 origin: 3,
             },
@@ -2224,9 +2265,9 @@ fn every_method() -> Vec<Sampled> {
             }),
         ),
         exchange::<methods::ChainDoor>(methods::HaloAt::Computer, None),
-        exchange::<methods::OpCatalogPut>(
-            methods::catalog::CatalogPut {
-                codes: vec![methods::catalog::CatalogCode {
+        exchange::<former::OpCatalogPut>(
+            former::CatalogPut {
+                codes: vec![former::CatalogCode {
                     code: format!("sha256:{}", "07".repeat(32)),
                     len: 9,
                     kind: String::new(),
@@ -2253,7 +2294,7 @@ fn every_method() -> Vec<Sampled> {
                 }],
             },
         ),
-        exchange::<methods::OpCorePut>(format!("sha256:{}", "05".repeat(32)), ()),
+        exchange::<former::OpCorePut>(format!("sha256:{}", "05".repeat(32)), ()),
         exchange::<methods::ChainSlowBlocks>(
             methods::SlowBlocksAsk::default(),
             methods::SlowBlocksPage::default(),
@@ -2478,7 +2519,8 @@ fn a_view_built_before_the_bodies_level_is_answered_the_bytes_main_wrote() {
         built.entry(kind).or_default().push((asked, answered));
     }
     let kinds: BTreeSet<&str> = built.keys().map(String::as_str).collect();
-    let all: BTreeSet<&str> = methods::ALL.iter().copied().collect();
+    let all = methods::ALL.iter().chain(methods::former::ALL);
+    let all: BTreeSet<&str> = all.copied().collect();
     assert_eq!(kinds, all, "an exchange per method in ALL");
     let gone: BTreeSet<&str> = methods::GONE.iter().copied().collect();
     assert!(all.is_disjoint(&gone), "a gone kind's name is taken again");

@@ -509,7 +509,7 @@ fn open_dm_opens_the_readers_room_with_another_account() {
         ducklink::mint(CHAIN, chat::PROGRAM, &[&room]).unwrap()
     };
     assert_eq!(
-        cx.host().requests::<view::methods::LinkOpen>(),
+        cx.host().visited(view::methods::LinkPlace::Here),
         [room(5), room(6)]
     );
     click(&mut cx, "explorer-account-3");

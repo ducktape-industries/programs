@@ -1879,7 +1879,7 @@ fn a_markdown_file_offers_edit_in_pages_only_while_pages_runs() {
         cx.run_until_parked();
         cx.simulate_click("files-edit-in-pages");
         cx.run_until_parked();
-        assert_eq!(cx.host().requests::<methods::LinkOpen>().len(), 1);
+        assert_eq!(cx.host().visited(methods::LinkPlace::Here).len(), 1);
         cx.host().runs(&[]);
         cx.run_until_parked();
         assert!(cx.find("files-edit-in-pages").is_none(), "{:?}", cx.texts());

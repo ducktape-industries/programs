@@ -437,8 +437,12 @@ pub(super) fn shapes() -> (BTreeMap<&'static str, Shape>, Definitions) {
         definitions: d,
         shapes: &mut shapes,
     });
+    former::each_listed(&mut Borsh {
+        definitions: d,
+        shapes: &mut shapes,
+    });
     let kinds: BTreeSet<&str> = shapes.keys().copied().collect();
-    let all: BTreeSet<&str> = ALL.iter().copied().collect();
+    let all: BTreeSet<&str> = ALL.iter().chain(former::ALL).copied().collect();
     assert_eq!(kinds, all, "one line per method in ALL");
     (shapes, definitions)
 }

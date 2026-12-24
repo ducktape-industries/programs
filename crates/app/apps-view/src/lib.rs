@@ -7,7 +7,7 @@ use programs_contract::Op;
 use schedule_view::{Reader, Way};
 use serde::{Deserialize, Serialize};
 use view::Task;
-use view::methods::{ChainHeads, HaloAt, HostSession, OpCorePut, Session, Submit};
+use view::methods::{ChainHeads, HaloAt, HostSession, PutBlobs, Session, Submit};
 use view::prelude::*;
 
 pub mod adding;
@@ -589,10 +589,11 @@ impl Apps {
         };
         self.busy = Some(Busy::Bringing { done, of });
         let host = cx.host();
-        let work = async move { host.ask::<OpCorePut>(binary).await };
-        let brings = cx.land(work, move |view, answer: Result<(), Error>, cx| {
-            match answer {
-                Ok(()) => view.bring(bringing, cx),
+        let blobs = vec![pack::core_to_put(binary)];
+        let work = host.put(PutBlobs { blobs });
+        let brings = cx.land(work, move |view, held, cx| {
+            match held {
+                Ok(_) => view.bring(bringing, cx),
                 Err(refusal) => view.stops_checking(bringing.app, design::sentence(&refusal)),
             }
             cx.notify();

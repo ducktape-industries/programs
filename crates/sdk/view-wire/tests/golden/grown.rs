@@ -303,6 +303,7 @@ impl methods::Listed for Grown {
 fn a_reader_built_before_reads_what_every_method_grew_by() {
     let mut grown = Grown::default();
     methods::each_listed(&mut grown);
+    methods::former::each_listed(&mut grown);
     assert!(grown.met > 100, "{} places a variant stands", grown.met);
     assert!(grown.wrong.is_empty(), "{:#?}", grown.wrong);
 }

@@ -49,7 +49,7 @@ fn hears_a_pull(cx: &TestAppContext) -> bool {
 
 fn glides(cx: &TestAppContext) -> bool {
     let row = cx.interactivity("chat-message-m2-row");
-    (row.motion.as_ref()).is_some_and(|motion| motion.layout.is_some())
+    (row.motion.as_ref()).is_some_and(|motion| motion.moves.is_some())
 }
 
 #[test]

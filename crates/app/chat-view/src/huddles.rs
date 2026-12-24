@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use huddle_contract::{Place, Placed};
 use view::Running;
-use view::methods::LinkWindow;
+use view::methods::{LinkPlace, LinkVisit, Visit};
 use view::prelude::*;
 
 use crate::{Chat, words};
@@ -170,7 +170,9 @@ impl Chat {
         let Some(link) = ducklink::mint(&self.session.chain_id, program, &route) else {
             return;
         };
-        let opened = cx.host().ask::<LinkWindow>(link);
+        let opened = cx
+            .host()
+            .ask::<LinkVisit>(Visit::to(link, LinkPlace::Window));
         cx.land(opened, |_, opened, cx| {
             if let Err(refusal) = opened {
                 cx.log_refused("the huddle's window", &refusal);

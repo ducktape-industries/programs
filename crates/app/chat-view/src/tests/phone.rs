@@ -6,7 +6,6 @@ use super::*;
 pub(super) fn phone() -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     let view = cx.open::<Chat>();
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
@@ -349,7 +348,7 @@ fn a_new_channel_who_may_post_and_create_opens_it_in_the_forms_place() {
         assert!(chat.create.is_none());
         assert_eq!(
             chat.room.as_ref().map(|room| room.id.as_str()),
-            Some("channel-1")
+            Some(super::MINTED)
         );
     });
 }
@@ -453,7 +452,7 @@ fn a_direct_rooms_info_opens_its_notifications_and_the_persons_profile_is_one_st
     ] {
         assert!(cx.find(id).is_none(), "{id} offered in a direct room");
     }
-    let opened = |cx: &TestAppContext| cx.host().requests::<view::methods::LinkOpen>();
+    let opened = |cx: &TestAppContext| cx.host().visited(view::methods::LinkPlace::Here);
     assert!(opened(&cx).is_empty());
     cx.simulate_click("chat-details-profile");
     cx.run_until_parked();

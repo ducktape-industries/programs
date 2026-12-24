@@ -349,7 +349,7 @@ fn on_a_phone_the_sheet_offers_the_way_to_an_agent_that_no_head_above_its_day_do
     cx.simulate_click("agent-sheet-open");
     cx.run_until_parked();
     assert!(cx.find("agent-sheet").is_none(), "{:?}", cx.texts());
-    assert_eq!(cx.host().requests::<LinkOpen>().len(), 1);
+    assert_eq!(cx.host().visited(LinkPlace::Here).len(), 1);
 }
 
 #[test]

@@ -654,7 +654,7 @@ impl<V: 'static> Context<'_, V> {
         &mut self,
         mut each: impl FnMut(&mut V, Result<crate::methods::Framing, Error>, &mut Context<V>) + 'static,
     ) -> Task<()> {
-        let mut framing = self.host().framing();
+        let mut framing = self.host().subscribe::<crate::methods::FramingGiven>(());
         self.spawn_hearing(async move |this, cx| {
             while let Some(item) = framing.next().await {
                 if this.update(cx, |view, cx| each(view, item, cx)).is_err() {

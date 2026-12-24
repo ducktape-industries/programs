@@ -112,7 +112,7 @@ by_variant! {
         Overlay { id, label, style, on_dismiss, children },
         Sheet { id, label, style, detents, on_dismiss, child, docks_below },
         Canvas { style, commands },
-        Web { id, url, style, revision, commands, on_state, serves, on_socket, on_open },
+        Web { id, url, style, revision, commands, on_state, serves, on_socket, retired_on_open },
         Camera { id, style, device, mirror, object_fit, on_state, publish },
         Microphone {
             id, style, device, output, monitor, revision, commands, on_state, publish, muted,

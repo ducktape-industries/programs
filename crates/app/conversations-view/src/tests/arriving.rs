@@ -128,15 +128,20 @@ fn a_picture_sent_alone_rises_once_and_has_one_name_until_it_is_delivered() {
     let (mut cx, view, talk) = opened_at(&at);
     cx.host().never::<Ask<files::Files>>();
     sends_a_picture_alone(&mut cx, &view, &at);
-    assert_eq!(rises(&cx, "message-1"), Some(22.));
-    assert_eq!(waiting_names(&view, &at), ["message-1"], "still going up");
+    let named = waiting_id(&view);
+    assert_eq!(rises(&cx, &named), Some(22.));
+    assert_eq!(
+        waiting_names(&view, &at),
+        [named.as_str()],
+        "still going up"
+    );
     let key = draft_key(&at);
     cx.update(&view, |chat, _, cx| {
         let mut draft = chat.drafts.get_mut(&key).unwrap();
         let post = &mut draft.waiting[0];
         post.files[0].upload =
             crate::composer::Upload::Landed(conversations::message::Attachment {
-                path: "/chat/general/message-1/cover.png".into(),
+                path: format!("/chat/general/{named}/cover.png"),
                 snapshot: [8; 32],
                 name: "cover.png".into(),
                 size: 5,
@@ -148,18 +153,18 @@ fn a_picture_sent_alone_rises_once_and_has_one_name_until_it_is_delivered() {
     });
     cx.run_until_parked();
     let posted = talk.posted.borrow().iter().any(|op| match op {
-        conversations::Op::Post { message_id, .. } => message_id == "message-1",
+        conversations::Op::Post { message_id, .. } => *message_id == named,
         _ => false,
     });
     assert!(posted, "the picture was posted");
-    assert_eq!(waiting_names(&view, &at), ["message-1"]);
+    assert_eq!(waiting_names(&view, &at), [named.as_str()]);
     let delivered = MsgRow {
-        message_id: "message-1".into(),
+        message_id: named.clone(),
         ..row(4, 7, "cover")
     };
     comes(&mut cx, &talk, delivered);
     comes(&mut cx, &talk, row(5, 8, "an answer"));
-    assert_eq!(rises(&cx, "message-1"), None);
+    assert_eq!(rises(&cx, &named), None);
     assert_eq!(rises(&cx, "m5"), Some(8.));
 }
 
@@ -169,7 +174,7 @@ fn a_picture_sent_before_its_places_seal_is_read_has_its_name_already() {
     talk.seal_unread.set(true);
     let (mut cx, view, _talk) = open_on(talk, |_| {});
     sends_a_picture_alone(&mut cx, &view, &at());
-    assert_eq!(waiting_names(&view, &at()), ["message-1"]);
+    assert_eq!(waiting_names(&view, &at()), [waiting_id(&view)]);
 }
 
 #[test]
@@ -177,14 +182,14 @@ fn a_post_refused_an_id_takes_one_where_it_stands_when_it_is_sent_again() {
     let at = general();
     let (mut cx, view, _talk) = opened_at(&at);
     cx.host()
-        .handle::<view::methods::HostId>(|_| Err(view::host::Error::new("failed", "No ID")));
+        .refuse::<view::methods::HostRandom>("failed", "No ID");
     post_at(&mut cx, &view, &at.place_key(), None, "on its way");
     let unnamed = format!("{}/waiting/1", draft_key(&at));
     assert_eq!(rises(&cx, &unnamed), Some(22.));
-    cx.host()
-        .handle::<view::methods::HostId>(|_| Ok("given".into()));
+    cx.host().mints(0);
     cx.simulate_click(&format!("delivery-{unnamed}-retry"));
     cx.run_until_parked();
-    assert_eq!(waiting_names(&view, &at), ["given"]);
-    assert_eq!(rises(&cx, "given"), None, "it stood there already");
+    let given = waiting_id(&view);
+    assert_eq!(waiting_names(&view, &at), [given.as_str()]);
+    assert_eq!(rises(&cx, &given), None, "it stood there already");
 }

@@ -1,7 +1,7 @@
 //! What a block does to the network's pane: the heart by its name beats once, and the strip of the
 //! newest blocks' intervals slides on by one, the newest growing in. Nothing moves between blocks.
 use view::design::{ARRIVE, CHANGE, Ladder, rem, space};
-use view::motion::{Curve, Leg, Motion, Pose, Timing};
+use view::motion::{Curve, Enter, Motion, Pose, Timing};
 use view::prelude::*;
 use view::wire::{CanvasCommand, CanvasSegment, CanvasShape};
 use view::{Canvas, Div, Stateful, StyleRefinement, relative};
@@ -37,10 +37,10 @@ const SPREADS: Timing = Timing {
 
 fn from(pose: Pose, timing: Timing) -> Motion {
     Motion {
-        enter: Some(Leg {
+        enter: Some(Enter {
             pose,
             timing,
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     }
@@ -106,13 +106,13 @@ pub(super) fn heart(height: u64, theme: &Theme) -> Div {
 
 fn bar(point: &Sample, top: f64, is_newest: bool, grows: bool, theme: &Theme) -> Stateful<Div> {
     let share = point.interval_ms.map_or(0., |ms| ms as f64 / top);
-    let enter = grows.then(|| Leg {
+    let enter = grows.then(|| Enter {
         pose: Pose {
             style: Some(StyleRefinement::default().h(relative(0.))),
             ..Default::default()
         },
         timing: ARRIVE,
-        alternate: false,
+        ..Default::default()
     });
     div()
         .id(SharedString::from(format!("block-{}", point.height)))
@@ -126,8 +126,7 @@ fn bar(point: &Sample, top: f64, is_newest: bool, grows: bool, theme: &Theme) ->
         .motion(Motion {
             enter,
             change: Some(CHANGE),
-            layout: Some(CHANGE),
-            ..Default::default()
+            ..design::slides()
         })
 }
 

@@ -3,7 +3,7 @@
 //! [`Draft::handle`], which asks the host for the edits.
 
 use super::draft::{Draft, MentionChoice, matching_choices};
-use crate::attach::gallery::{InPlace, PicturePlace, pictured};
+use crate::attach::gallery::{InPlace, PicturePlace, opens_in_place, pictured};
 use crate::words;
 use conversations_contract::message::Attachment;
 use std::collections::BTreeMap;
@@ -882,7 +882,7 @@ impl Chip<'_> {
         match place {
             InPlace::Gone => stands,
             InPlace::Beside => stands.child(photo),
-            InPlace::Named(name) => stands.motion(design::opens_in_place(name)).child(photo),
+            InPlace::Named(name) => stands.motion(opens_in_place(name)).child(photo),
         }
     }
 

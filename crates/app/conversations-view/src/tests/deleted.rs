@@ -81,8 +81,8 @@ fn what_a_message_takes_over_from_a_deleted_one_opens_as_its_place_closes() {
     let closes = closes.expect("the place closes").height;
     for part in &taken {
         let opens = cx.interactivity(part).motion.clone().expect("it opens");
-        assert!(opens.later, "{part}");
         assert_eq!(opens.height, closes, "{part}");
+        assert!(opens.enter.expect("it fades in").joining, "{part}");
     }
     talk.rows.borrow_mut().push(row(4, 7, "a fourth"));
     moved(&mut cx);

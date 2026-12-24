@@ -86,7 +86,9 @@ pub use style::{FullBleed, GroupRefinement, Interactivity, Pans, ScrollOverlay, 
 mod styles;
 pub use styles::{Interner, Style, StyleId, Styles, entry_fields};
 mod motion;
-pub use motion::{Curve, Leg, Light, Motion, Pose, Scrolled, Timing, Voiced};
+pub use motion::{
+    Curve, Enter, Exit, Follows, Light, Motion, Moves, Pose, Press, Repeat, Ripple, Scroll, Timing,
+};
 
 mod qr;
 pub use qr::{Qr, QrCorrection, QrSize, QrVersion};

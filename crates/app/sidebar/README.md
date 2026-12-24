@@ -14,10 +14,12 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   `host.showing`; the title is the view's `host.title`, which names the place its
   `host.showing` reports by the end of the same turn. While a pane's item is still asked it names none, and it names none when its view answers an empty
   item: the route is none of that program's items.
-- `slot.showing`: one item each time a pane comes to show an item (its window, program, item and
+- `slot.showing_from`: one item each time a pane comes to show an item (its window, program, item and
   title, and what the pane showed until then in `before`, empty when it showed none), and each time
-  the title of the item a pane shows changes (`retitled`, with `before` empty), in order. A host
-  before level 54 refuses it `unknown_request`.
+  the title of the item a pane shows changes (`retitled`, with `before` empty), in order. Each comes
+  with the number of the visit whose item the change opened (`link.visit`'s `origin`), and with none
+  for any other change: the places a view shows on its way there, and every change after it. A host
+  before level 54 refuses it `unknown_request`, and one before level 76 names no visit.
 - `slot.close`: the view closes every pane of its network, in any window, that shows an item.
 - `slot.unread` (level 65): the items the notification centre holds unread notices about on this
   network, each with its program, its title, how many are unread and when the newest was posted.
@@ -122,11 +124,9 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 - `slot.create` (level 57): asks the view of a row's program to make one thing of its label. The
   host opens that program and hands its view the ask (`host.create_asks`); the view answers once
   (`host.created`), and the sidebar hears `Made` with the item or `Cancelled`.
-- `slot.showing_from` (level 76): `slot.showing` with the number of the `link.open_from` whose
-  item the change opened, none for any other change (the places a view shows on its way there,
-  and every change after it). The view follows it where the host answers it
-  (`host.methods`), and opens a Workspace line with `link.open_from`; a change it tagged is a look.
-  An older host is followed on `slot.showing` and opened with `link.open`, as before.
+- `link.visit`: a press on a Workspace line opens it with a number, where the host names one back
+  (`host.methods` lists `slot.showing_from`), so the change it makes is known for a look. Elsewhere
+  the line opens as any link does.
 - `host.acts` (level 89): the view offers each Desk row's acts through `view::acts`: Star or
   Unstar, whichever the row is not, and Remove, each named by what it does and the row's key, so
   Spotlight and the app gateway can run them. It offers them only while Desk is ready to write
@@ -157,8 +157,7 @@ program stands on the rail, which is while its code carries that view, so a netw
 that leads nowhere. On a phone the unfolded head then opens the screen, and its chevron alone folds Now.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
-owner: a row is added only by an opening the host tells (`slot.showing_from`, or `slot.showing`
-from an app that predates it) other than the sidebar's own looks, a notice the person was told
+owner: a row is added only by an opening the host tells (`slot.showing_from`) other than the sidebar's own looks, a notice the person was told
 (below), or a double click on an item line of Workspace, or Put on Desk or Star in an item
 line's menu, taken over only by an
 opening that turns a pane away from the row's item (the new item takes its place; a starred row
@@ -422,7 +421,7 @@ shows as one line at the top:
 - Workspace (the default): the hierarchy's top level as everyone sees it, its folders (folding
   heads) and entries in the one order the hierarchy keeps; pressing a head unfolds that folder's level one step in, in place,
   every line above and below staying. An entry shows its program's icon and the title its program's
-  notifier tells; a press opens its item for a look (`link.open_from`, which the host names back
+  notifier tells; a press opens its item for a look (a `link.visit` with a number, which the host names back
   on `slot.showing_from`), which leaves Desk alone, and a double click puts it on Desk; an entry that something is filed under (the hierarchy's
   `Holds`, so a chevron shows only there) unfolds the same way. Each level shown is one standing
   `Level` read for as many lines as the column fits, that many more each time it is scrolled near

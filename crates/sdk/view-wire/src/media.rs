@@ -5,7 +5,7 @@
 //! the host tells back ([`MediaState`]). No picture or sound crosses: the
 //! host captures, encodes, publishes, subscribes, decodes, paints and
 //! plays, and the view places the pieces and steers them (what follows how
-//! loud a voice is, the host moves: [`crate::Motion::voice`]). The devices to
+//! loud a voice is, the host moves: [`crate::Follows::voice`]). The devices to
 //! pick from are methods (`camera.devices`, `microphone.devices`), their
 //! types in [`crate::methods`].
 use serde::{Deserialize, Serialize};

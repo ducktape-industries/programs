@@ -23,7 +23,8 @@ pub fn assert_repeats_paint(tree: &Node, styles: &Styles) {
         .interactivity()
         .and_then(|interactivity| interactivity.motion.as_ref());
     let key = tree.key().unwrap_or_default();
-    if motion.is_some_and(|motion| motion.light.is_some()) {
+    let repeats = motion.and_then(|motion| motion.repeat.as_ref());
+    if repeats.is_some_and(|repeats| repeats.light.is_some()) {
         let words = tree
             .children()
             .iter()
@@ -33,9 +34,10 @@ pub fn assert_repeats_paint(tree: &Node, styles: &Styles) {
             "the light of \"{key}\" has no words of its own to go over"
         );
     }
-    let repeats = motion.and_then(|motion| motion.repeat.as_ref());
-    let voiced = motion.and_then(|motion| motion.voice.as_ref());
-    let poses = (repeats.map(|leg| &leg.pose).into_iter()).chain(voiced.map(|voice| &voice.pose));
+    let follows = motion.and_then(|motion| motion.follows.as_ref());
+    let voiced = follows.filter(|follows| follows.voice.is_some());
+    let poses = (repeats.map(|repeats| &repeats.pose).into_iter())
+        .chain(voiced.map(|follows| &follows.pose));
     for pose in poses {
         if let Err(why) = paints(tree.style(), pose, styles) {
             panic!("the host rests the repeating motion of \"{key}\": {why}");
@@ -147,7 +149,7 @@ mod tests {
     use super::*;
     use crate::View;
     use crate::methods::LiveTrack;
-    use crate::motion::{Leg, Motion, Pose, Voiced};
+    use crate::motion::{Follows, Motion, Pose, Repeat};
     use crate::prelude::*;
     use crate::testing::{TestAppContext, lower};
     use serde::{Deserialize, Serialize};
@@ -159,7 +161,7 @@ mod tests {
 
     fn repeats(style: StyleRefinement) -> Motion {
         Motion {
-            repeat: Some(Leg {
+            repeat: Some(Repeat {
                 pose: Pose {
                     style: Some(style),
                     ..Default::default()
@@ -211,15 +213,16 @@ mod tests {
         let mut wide = StyleRefinement::default();
         wide.size.width = Some(gpui::px(9.).into());
         let voiced = Motion {
-            voice: Some(Voiced {
-                track: LiveTrack {
-                    room: "team".into(),
-                    name: "mic/7".into(),
-                },
+            follows: Some(Follows {
                 pose: Pose {
                     style: Some(wide),
                     ..Default::default()
                 },
+                voice: Some(LiveTrack {
+                    room: "team".into(),
+                    name: "mic/7".into(),
+                }),
+                ..Default::default()
             }),
             ..Default::default()
         };

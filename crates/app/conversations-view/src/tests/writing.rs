@@ -125,18 +125,19 @@ fn retry_and_discard_address_exactly_one_failed_post_not_the_current_draft() {
         let key = format!("draft-{}/editor", at.place_key());
         cx.simulate_input(&key, "later");
         assert!(cx.has_text("Not sent"));
-        let header = cx.find("chat-message-message-2-header");
+        let [first, second] = waiting_ids(&view).try_into().expect("two posts wait");
+        let header = cx.find(&format!("chat-message-{second}-header"));
         assert!(
-            header.is_some_and(|header| holds(header, "delivery-message-2-retry")),
+            header.is_some_and(|header| holds(header, &format!("delivery-{second}-retry"))),
             "a failed post heads its run and offers its controls beside its time"
         );
-        assert!(cx.find("delivery-message-1-sending").is_none());
-        cx.simulate_click("delivery-message-1-retry");
+        assert!(cx.find(&format!("delivery-{first}-sending")).is_none());
+        cx.simulate_click(&format!("delivery-{first}-retry"));
         cx.run_until_parked();
-        cx.simulate_click("delivery-message-2-discard");
+        cx.simulate_click(&format!("delivery-{second}-discard"));
         cx.run_until_parked();
         assert_eq!(cx.field_text(&key).as_deref(), Some("later"));
-        assert!(cx.find("delivery-message-2-retry").is_none());
+        assert!(cx.find(&format!("delivery-{second}-retry")).is_none());
         let calls = talk.posted.borrow();
         assert_eq!(calls.len(), 3);
         assert_eq!(calls[0], calls[2]);
@@ -150,17 +151,19 @@ fn a_post_being_sent_shows_three_dots_until_its_row_settles() {
         let (mut cx, view, talk) = opened_at(&at);
         cx.simulate_touch(phone);
         post_at(&mut cx, &view, &at.place_key(), None, "on its way");
-        assert!(cx.find("delivery-message-1-sending").is_some());
+        let post = waiting_id(&view);
+        let sending = format!("delivery-{post}-sending");
+        assert!(cx.find(&sending).is_some());
         assert!(
-            comes_before(&cx, "delivery-message-1-sending", "on its way"),
+            comes_before(&cx, &sending, "on its way"),
             "the mark sits beside the post, never under it"
         );
         let mut registered = row(4, 7, "on its way");
-        registered.message_id = "message-1".into();
+        registered.message_id = post;
         registered.root_key = at.root_key();
         talk.rows.borrow_mut().push(registered);
         moved(&mut cx);
-        assert!(cx.find("delivery-message-1-sending").is_none());
+        assert!(cx.find(&sending).is_none());
     }
 }
 
@@ -182,12 +185,14 @@ fn an_unconfirmed_post_settles_only_on_its_own_row(at: &Address) {
             })
         });
     post_at(&mut cx, &view, &at.place_key(), None, "unknown");
-    assert!(cx.find("delivery-message-1-sending").is_some());
+    let post = waiting_id(&view);
+    let [sending, retry] = ["sending", "retry"].map(|part| format!("delivery-{post}-{part}"));
+    assert!(cx.find(&sending).is_some());
     let mut offline = session();
     offline.connected = false;
     cx.host().stream::<HostSession>().send(offline);
     cx.run_until_parked();
-    assert!(cx.find("delivery-message-1-retry").is_none());
+    assert!(cx.find(&retry).is_none());
     let mut different = session();
     different.signer = "other".into();
     cx.host().stream::<HostSession>().send(different);
@@ -195,14 +200,14 @@ fn an_unconfirmed_post_settles_only_on_its_own_row(at: &Address) {
     assert!(!cx.has_text("unknown"));
     cx.host().stream::<HostSession>().send(session());
     cx.run_until_parked();
-    assert!(cx.find("delivery-message-1-sending").is_some());
+    assert!(cx.find(&sending).is_some());
     let mut registered = row(4, 7, "unknown");
-    registered.message_id = "message-1".into();
+    registered.message_id = post;
     registered.root_key = at.root_key();
     talk.rows.borrow_mut().push(registered);
     moved(&mut cx);
-    assert!(cx.find("delivery-message-1-sending").is_none());
-    assert!(cx.find("delivery-message-1-retry").is_none());
+    assert!(cx.find(&sending).is_none());
+    assert!(cx.find(&retry).is_none());
 }
 
 #[test]
@@ -328,8 +333,10 @@ fn failed_upload_waits_for_the_person_and_does_not_sweep_in_the_new_draft() {
         );
     });
     cx.run_until_parked();
-    assert!(comes_before(&cx, "delivery-message-1-sending", "first"));
-    assert!(cx.find("delivery-message-1-sending").is_some());
+    let post = waiting_id(&view);
+    let [sending, retry] = ["sending", "retry"].map(|part| format!("delivery-{post}-{part}"));
+    assert!(comes_before(&cx, &sending, "first"));
+    assert!(cx.find(&sending).is_some());
     cx.simulate_input(&format!("{key}/editor"), "new text");
     cx.update(&view, |chat, _, cx| {
         let mut draft = chat.drafts.get_mut(&key).unwrap();
@@ -339,7 +346,7 @@ fn failed_upload_waits_for_the_person_and_does_not_sweep_in_the_new_draft() {
     });
     cx.run_until_parked();
     assert!(cx.has_text("Attach cover.pdf again"));
-    assert!(cx.find("delivery-message-1-retry").is_none());
+    assert!(cx.find(&retry).is_none());
     assert!(talk.posted.borrow().is_empty());
     assert_eq!(
         cx.field_text(&format!("{key}/editor")).as_deref(),
@@ -376,7 +383,7 @@ fn a_post_nothing_can_tell_of_any_more_is_sent_again_under_its_own_id() {
                 until: 8,
             })
         });
-    cx.simulate_click("delivery-message-1-retry");
+    cx.simulate_click(&format!("delivery-{}-retry", waiting_id(&view)));
     cx.run_until_parked();
     let again: Vec<Option<String>> = (talk.posted.borrow().iter())
         .map(|op| match op {
@@ -428,7 +435,8 @@ fn a_lost_reply_offers_another_attempt_once_nothing_holds_or_signs_it() {
             });
         }
         post(&mut cx, &view, None, "a signature");
-        assert_eq!(cx.find("delivery-message-1-retry").is_some(), expected);
+        let retry = format!("delivery-{}-retry", waiting_id(&view));
+        assert_eq!(cx.find(&retry).is_some(), expected);
     }
 }
 
@@ -447,7 +455,7 @@ fn an_id_refusal_belongs_to_the_files_that_asked_not_an_earlier_commit() {
         size: 5,
     };
     cx.host()
-        .handle::<view::methods::HostId>(|_| Err(Error::new("failed", "No ID")));
+        .refuse::<view::methods::HostRandom>("failed", "No ID");
     cx.update(&view, |chat, _, cx| {
         let mut draft = chat.drafts.get_mut(&key).unwrap();
         draft.attach(pick(1), None);
@@ -591,7 +599,7 @@ fn a_post_that_told_no_one_says_so_in_the_room() {
     });
     post(&mut cx, &view, None, "hi <@8>");
     let mut registered = row(4, 7, "hi <@8>");
-    registered.message_id = "message-1".into();
+    registered.message_id = waiting_id(&view);
     talk.rows.borrow_mut().push(registered);
     cx.host().stand::<conversations::Conversations>().moved();
     cx.run_until_parked();

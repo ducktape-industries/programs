@@ -73,7 +73,7 @@ challenge, the state and the nonce, which answers the page to open and where it 
 computer (a loopback `back`) and the host answers `link.catch`, the view asks it to open the page
 and hand back the address the browser returns to; the ask is sent inside the press, which a
 browser open needs. Otherwise (Claude's page shows a code, or an app that predates `link.catch`)
-it opens the page with `link.open` and the person pastes the code into **Code**.
+it opens the page with `link.visit` and the person pastes the code into **Code**.
 
 What came back, or an API key, is then made into an account by the node that will hold it: the view
 seals `(the name model runs as, Given)` to that node's key (model's `sign_in::request`) and

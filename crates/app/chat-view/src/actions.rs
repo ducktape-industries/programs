@@ -304,7 +304,7 @@ impl Chat {
         let invited = create.invited.clone();
         let host = cx.host();
         let created = async move {
-            let channel_id = host.ask::<HostId>("channel".into()).await?;
+            let channel_id = host.fresh_id("channel").await?;
             let op = new_channel(channel_id.clone(), name, members_only, invited);
             let submitted = host.ask::<Submit<::chat_contract::Contract>>(op).await?;
             Ok::<_, Error>((channel_id, submitted))

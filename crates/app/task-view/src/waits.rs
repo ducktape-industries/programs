@@ -142,7 +142,7 @@ fn yours_row(line: &Line, ladder: &Ladder, theme: &Theme, cx: &mut Context<List>
     let link = row.wait.as_ref().map(|wait| wait.link.clone());
     let open = cx.listener(move |_: &mut List, _: &ClickEvent, _, cx| {
         if let Some(link) = &link {
-            cx.host().open_link_pane(link);
+            cx.host().open_link_beside(link);
         }
     });
     let title = design::row_title(task_title(row.id, &row.title), ladder, theme);
@@ -240,7 +240,7 @@ pub(crate) fn line(
         return line.into_any_element();
     };
     let open =
-        cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_pane(&link));
+        cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));
     let pressed = design::pressed_row(line.cursor_pointer(), ladder)
         .role(Role::Button)
         .aria_label(format!("Open {place}"))

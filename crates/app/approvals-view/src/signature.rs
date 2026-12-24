@@ -2,7 +2,7 @@
 //! unsigned and standing written for any other. The app draws no part of a curve, so a stroke is cut
 //! where it turns back, and a box that opens the way a piece runs uncovers it.
 use view::design::{self, Ladder};
-use view::motion::{Leg, Motion, Pose};
+use view::motion::{Enter, Motion, Pose};
 use view::prelude::*;
 use view::wire::{self, Curve, Timing};
 use view::{Canvas, Div, Stateful, StyleRefinement, relative};
@@ -256,10 +256,10 @@ fn ink<'a>(strokes: impl Iterator<Item = &'a [At]>, within: &Ends, tone: Hsla) -
 
 fn enters(pose: Pose, timing: Timing) -> Motion {
     Motion {
-        enter: Some(Leg {
+        enter: Some(Enter {
             pose,
             timing,
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     }

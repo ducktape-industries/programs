@@ -4,7 +4,7 @@
 use harness_contract::ToolKind;
 use view::accounts::Principal;
 use view::design::{Hand, rem, space};
-use view::motion::Motion;
+use view::motion::{Motion, Moves};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, relative};
 use working_view::{Busy, Doing, On, Work};
@@ -403,8 +403,11 @@ impl Now {
         };
         let id = format!("now-card-{}", work.conversation);
         let motion = Motion {
-            shared: Some(id.clone()),
-            goes: design::slides().layout,
+            moves: Some(Moves {
+                timing: design::CHANGE,
+                name: Some(id.clone()),
+                ..Default::default()
+            }),
             ..design::ripples(ink, design::changes())
         };
         div()

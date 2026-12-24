@@ -169,7 +169,8 @@ pub(crate) use sparse;
 // `#[serde(default)]`; a variant at its enum's end. Nothing leaves from between:
 // a field or a variant crosses as its place in the declaration, whatever borsh
 // discriminant it has, so one nobody uses any more stays declared where it is.
-// A method can go whole, its name kept in [`methods::GONE`]. This reader is what
+// A method can go whole, its name kept in [`methods::GONE`], or in
+// [`methods::former`] where another does its work. This reader is what
 // lets a build grow: it steps over the fields past the ones it knows, fills one it was not
 // sent with its default, and where it meets a variant it does not know, loses
 // as little as the types allow:

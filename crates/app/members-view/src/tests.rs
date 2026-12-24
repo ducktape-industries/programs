@@ -352,13 +352,13 @@ fn choosing_a_person_shows_their_devices_the_agents_they_manage_and_their_activi
     assert!(cx.find("members-open-dm").is_none());
     cx.simulate_click("members-explorer");
     assert_eq!(
-        cx.host().requests::<view::methods::LinkOpen>(),
+        cx.host().visited(view::methods::LinkPlace::Here),
         vec!["duck://explorer/account/7".to_owned()]
     );
     cx.simulate_click("members-tx-0");
     assert_eq!(
         cx.host()
-            .requests::<view::methods::LinkOpen>()
+            .visited(view::methods::LinkPlace::Here)
             .last()
             .map(String::as_str),
         Some("duck://explorer/tx/12/0")
@@ -388,7 +388,7 @@ fn an_agent_names_its_manager_its_standing_and_its_devices() {
     assert!(!cx.has_text("block 12 · 0") && !cx.has_text("block 11 · 0"));
     cx.simulate_click("members-open-dm");
     assert_eq!(
-        cx.host().requests::<view::methods::LinkOpen>(),
+        cx.host().visited(view::methods::LinkPlace::Here),
         vec![ducklink::mint("testnet#0a1b2c3d", chat::PROGRAM, &["dm-7-9"]).unwrap()]
     );
     cx.simulate_click("members-manager");
@@ -406,7 +406,7 @@ fn a_program_has_no_devices_and_is_dmed_as_any_account() {
     assert!(!cx.has_text("Recent activity") && !cx.has_text("1 device"));
     cx.simulate_click("members-open-dm");
     assert_eq!(
-        cx.host().requests::<view::methods::LinkOpen>(),
+        cx.host().visited(view::methods::LinkPlace::Here),
         vec![ducklink::mint("testnet#0a1b2c3d", chat::PROGRAM, &["dm-7-8"]).unwrap()]
     );
     assert!(cx.find("members-explorer").is_some());
@@ -724,7 +724,7 @@ fn recent_activity_lists_frames_and_reads_no_transaction() {
     cx.simulate_click("members-tx-1");
     assert_eq!(
         cx.host()
-            .requests::<view::methods::LinkOpen>()
+            .visited(view::methods::LinkPlace::Here)
             .last()
             .map(String::as_str),
         Some("duck://explorer/tx/11/2")

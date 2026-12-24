@@ -2,8 +2,8 @@
 //! of one goes up as the rest of the next comes from under it. A word a press is answered with stands
 //! a moment and gives way to the button's own by itself.
 use super::answers::{GOES, STANDS_MS, done_check, passes};
-use super::{CHANGE, CROSS_IN, CROSS_OUT, comes_from, eases, fades_from, joins, space, swells};
-use crate::motion::{Motion, Pose};
+use super::{CROSS_IN, CROSS_OUT, comes_from, eases, fades_from, joins, slides, space, swells};
+use crate::motion::Pose;
 use crate::prelude::*;
 use crate::wire::Timing;
 use crate::{Div, Stateful, px};
@@ -55,16 +55,12 @@ pub(super) fn morphed(words: &[&str], at: usize, stem: usize) -> Stateful<Div> {
             .motion(eases(timing))
             .child(word[stem..].to_owned())
     });
-    let stays = Motion {
-        layout: Some(CHANGE),
-        ..Default::default()
-    };
     div()
         .id("morphed")
         .flex()
         .items_center()
         .whitespace_nowrap()
-        .motion(stays)
+        .motion(slides())
         .child(stands)
         .child(div().relative().flex().children(ends))
 }

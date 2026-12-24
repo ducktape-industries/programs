@@ -164,7 +164,7 @@ fn card(
         .border_1()
         .border_color(edge)
         .motion(Motion {
-            layout: Some(MOVES_UP),
+            moves: design::slides_in(MOVES_UP).moves,
             ..design::fades_from(0., design::STROKE)
         })
         .child(

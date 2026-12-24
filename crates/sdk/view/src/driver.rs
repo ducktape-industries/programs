@@ -346,7 +346,6 @@ impl<V: View> Driver<V> {
                 self.app.inner.event_at.set(None);
                 callback
             }
-            wire::Event::WebOpen { handler, url } => self.route(handler, &url),
             wire::Event::FrameAsked {
                 handler,
                 ask,
@@ -387,6 +386,7 @@ impl<V: View> Driver<V> {
                 None
             }
             wire::Event::Theme { .. }
+            | wire::Event::RetiredWebOpen { .. }
             | wire::Event::Pointer { .. }
             | wire::Event::Viewport { .. }
             | wire::Event::Offset { .. }

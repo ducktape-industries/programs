@@ -802,6 +802,9 @@ impl Network {
                         methods::BlobBody::Picked { file, offset, len } => self
                             .picked(file, offset, len)
                             .ok_or_else(|| malformed("no file the view holds holds that slice"))?,
+                        methods::BlobBody::Offered { .. } => {
+                            return Err(malformed("the fake node offers nothing to put"));
+                        }
                     };
                     bodies.push((blob.kind, body));
                 }

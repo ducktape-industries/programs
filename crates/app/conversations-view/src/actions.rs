@@ -635,7 +635,7 @@ impl Conversation {
     pub(crate) fn open_in_pane(&mut self, link: String, cx: &mut Context<Self>) {
         self.close_menu();
         match links::pressed_link(link, &self.session.chain_id) {
-            Some(url) => cx.host().open_link_pane(&url),
+            Some(url) => cx.host().open_link_beside(&url),
             None => cx.host().log("no link to open: the session names no chain"),
         }
     }

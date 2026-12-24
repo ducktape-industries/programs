@@ -29,7 +29,7 @@ offers it to nobody here.
 Adding an app adds it with each need it names that the network lacks and has not scheduled yet, in
 catalog order, by one press. It lacks one that does not run, unless a program of the network's own
 fills its roles (schedule-view `lacks`). The view first asks the host to put their code, as the
-catalog offered it, from the node's archive (`op.catalog_put`, answered once the blobs program holds
+catalog offered it, from the node's archive (`op.put` of blobs `Offered`, answered once the blobs program holds
 it), then schedules each name:
 
 - not after founding, where nobody holds the name and it has no namespace: programs refuses a new
@@ -139,7 +139,7 @@ What the check judged holds only while the rest of the network runs the codes it
 so the page drops a check once any of them changes, and reads them again as the update is sent.
 
 The check starts from the apps asked for and puts their code from the node's archive
-(`op.catalog_put`), save what a followed network sent, which the network holds already. It then
+(`op.put`), save what a followed network sent, which the network holds already. It then
 grows the set until nothing joins it: each need the catalog names that the network lacks, and each
 app the new code calls whose live code does not meet what that code was built against, where the
 pack offers another code for it. Programs call each other both ways, so most update only together.
@@ -304,7 +304,7 @@ can go first is valset, where the network's own does not know this vote (`ByVote
 offers valset's, the pane names it, and the core is offered once it has landed. A valset that old, with
 no newer one here, lists no row for the core.
 
-Update brings each platform's binaries onto the network once the apps are judged, one `op.core_put` at a
+Update brings each platform's binaries onto the network once the apps are judged, one `op.put` at a
 time, and votes after the last. A binary the network holds is answered at once, so a press that stopped
 half way, or another validator's, goes on from the binary it was at.
 

@@ -144,7 +144,7 @@ fn a_refusal_stops_only_dependent_drafts_and_never_expands_to_the_whole_board() 
 use sketch::{PageResponse, Query as Read, Reply};
 use view::{
     methods::{
-        ChainHeads, FrameGiven, Framed, HostMethods, HostRandom, HostRoute, HostSession,
+        ChainHeads, Framing, FramingGiven, HostMethods, HostRandom, HostRoute, HostSession,
         Query as Asked, Session as Identity,
     },
     testing::TestAppContext,
@@ -209,14 +209,14 @@ fn open(inline: bool, cancel: bool) -> (TestAppContext, Entity<Sketches>) {
         ..Default::default()
     });
     cx.run_until_parked();
-    cx.host().stream::<FrameGiven>().send(Framed {
+    cx.host().stream::<FramingGiven>().send(Framing {
         given: view::Given {
             inline,
             ..view::Given::default()
         }
         .to_bytes(),
         hears: true,
-        flows: false,
+        ..Framing::default()
     });
     cx.run_until_parked();
     (cx, entity)
@@ -885,10 +885,10 @@ fn shown(state: &str) -> TestAppContext {
         ..Default::default()
     });
     cx.run_until_parked();
-    cx.host().stream::<FrameGiven>().send(Framed {
+    cx.host().stream::<FramingGiven>().send(Framing {
         given: view::Given::default().to_bytes(),
         hears: true,
-        flows: false,
+        ..Framing::default()
     });
     cx.run_until_parked();
     cx.simulate_resize(size.0, size.1);

@@ -84,7 +84,7 @@ fn a_conversation_is_called_by_its_place_in_few_words_and_opens_there() {
             };
             assert!(cx.has_text(opens), "{opens}: {:?}", cx.texts());
             cx.simulate_click(opener);
-            let opened = cx.host().requests::<LinkOpen>();
+            let opened = cx.host().visited(LinkPlace::Here);
             assert_eq!(opened, [link.clone(), link.clone()]);
         }
     }

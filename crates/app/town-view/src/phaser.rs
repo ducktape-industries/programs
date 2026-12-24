@@ -381,7 +381,7 @@ impl Town {
                     .zip(bridge.menu_key.clone());
                 if let Some((action, key)) = chosen {
                     // talk_to revalidates current scope, proximity and exact
-                    // roster action, STOPs, then invokes the host LinkOpen.
+                    // roster action, STOPs, then visits its link.
                     self.talk_to(&key, &action, window, cx);
                 }
             }
@@ -464,7 +464,7 @@ pub(crate) mod tests {
             8_000,
         );
         assert!(
-            cx.host().requests::<LinkOpen>().is_empty(),
+            cx.host().visited(LinkPlace::Here).is_empty(),
             "a choice made for 42 cannot open 21"
         );
         let action = town.read(|town| format!("{}:0", town.runtime.phaser.menu_generation));
@@ -474,7 +474,7 @@ pub(crate) mod tests {
             9_000,
         );
         assert_eq!(
-            cx.host().requests::<LinkOpen>(),
+            cx.host().visited(LinkPlace::Here),
             vec!["duck://duckpond-725bcad1/@ducktape-industries/chat/dm-21-98".to_owned()]
         );
     }
@@ -484,7 +484,7 @@ pub(crate) mod tests {
         let (mut cx, town) = joined(26);
         crate::tests::residents_at(&mut cx, &town, &[(17, 960, 700)]);
         assert!(
-            cx.host().requests::<LinkOpen>().is_empty(),
+            cx.host().visited(LinkPlace::Here).is_empty(),
             "approach is not navigation"
         );
         let scope = town.read(Town::phaser_scope);
@@ -499,7 +499,7 @@ pub(crate) mod tests {
             serde_json::json!({"kind":"talk", "scope":scope, "action":action}),
             28_000,
         );
-        let links = cx.host().requests::<LinkOpen>();
+        let links = cx.host().visited(LinkPlace::Here);
         assert_eq!(
             links,
             vec!["duck://duckpond-725bcad1/@ducktape-industries/chat/dm-17-98".to_owned()]
@@ -519,7 +519,7 @@ pub(crate) mod tests {
             30_000,
         );
         assert_eq!(
-            cx.host().requests::<LinkOpen>(),
+            cx.host().visited(LinkPlace::Here),
             links,
             "a stale page choice cannot retarget a missing resident"
         );
@@ -560,7 +560,7 @@ pub(crate) mod tests {
             110_000,
         );
         assert_eq!(
-            cx.host().requests::<LinkOpen>(),
+            cx.host().visited(LinkPlace::Here),
             vec!["duck://duckpond-725bcad1/@ducktape-industries/chat/dm-17-98".to_owned()]
         );
         let sends = cx.host().requests::<SessionSendInput>();

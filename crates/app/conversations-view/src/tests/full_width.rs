@@ -6,7 +6,7 @@ use super::*;
 use ::store::standings::{On, Stage};
 use conversations::frame::Given;
 use harness::{ActivityState, Asking, PostDetails, PostFacts, TurnNow};
-use view::methods::{BlobGet, ChainHeads, Framing, FramingGiven, Head, LinkPane};
+use view::methods::{BlobGet, ChainHeads, Framing, FramingGiven, Head, LinkPlace, LinkVisit};
 use view::wire::Node;
 use view::wire::gpui::Rgba;
 
@@ -28,7 +28,7 @@ pub(super) fn drawn(
         roster(cx, vec![person(7, "eddy"), ada_the_agent()]);
         cx.host()
             .handle::<BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nada".to_vec())));
-        cx.host().handle::<LinkPane>(|_| Ok(()));
+        cx.host().handle::<LinkVisit>(|_| Ok(()));
     });
     cx.simulate_touch(true);
     cx.simulate_resize(402., 780.);
@@ -77,7 +77,7 @@ fn at_work() -> Works {
 fn pressed(cx: &mut TestAppContext, key: &str) -> Vec<String> {
     cx.simulate_click(key);
     cx.run_until_parked();
-    cx.host().requests::<LinkPane>()
+    cx.host().visited(LinkPlace::Beside)
 }
 
 fn stands(cx: &TestAppContext, message: &str, part: &str) -> bool {

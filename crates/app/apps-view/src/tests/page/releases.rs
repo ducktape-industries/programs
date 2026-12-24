@@ -148,7 +148,7 @@ fn update_all_puts_on_what_a_followed_network_sent_and_tells_release_nothing() {
             cx.host().requests::<Submit<::updates::Updates>>(),
             vec![whole(AT)]
         );
-        assert!(cx.host().requests::<OpCatalogPut>().is_empty());
+        assert!(put(&cx, false).is_empty());
         reads(&cx, &["Updates around 3:42 PM"]);
 
         press(&mut cx, "apps-take-back");
@@ -263,8 +263,8 @@ fn a_core_and_a_web_app_that_came_are_each_put_up_by_a_validators_press() {
     press(&mut cx, "apps-update");
     assert_eq!(votes(&cx), vec![core_vote(), voted_web()]);
     assert!(told(&cx).is_empty());
-    assert!(cx.host().requests::<OpCorePut>().is_empty());
-    assert!(cx.host().requests::<OpCatalogPut>().is_empty());
+    assert!(put(&cx, true).is_empty());
+    assert!(put(&cx, false).is_empty());
     press(&mut cx, "app-core");
     reads(&cx, &["Updating", "0 of 1 computer"]);
 }

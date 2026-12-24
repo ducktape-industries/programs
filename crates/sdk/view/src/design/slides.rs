@@ -2,15 +2,18 @@
 //! leads arrives first and the one behind it follows, so the mark stretches on its way. It is two
 //! marks laid over one another, one quick and one slow.
 use super::{LEADS, TRAILS};
-use crate::motion::Motion;
+use crate::motion::{Motion, Moves};
 use crate::prelude::*;
 use crate::{Div, Stateful};
 
 pub fn slid_marks(of: &str, placed: impl Fn(Stateful<Div>) -> Stateful<Div>) -> [Stateful<Div>; 2] {
     [("trails", TRAILS), ("leads", LEADS)].map(|(edge, timing)| {
         let slides = Motion {
-            goes: Some(timing),
-            shared: Some(format!("{of}/{edge}")),
+            moves: Some(Moves {
+                timing,
+                name: Some(format!("{of}/{edge}")),
+                ..Default::default()
+            }),
             ..Default::default()
         };
         placed(div().id(edge).absolute()).motion(slides)

@@ -167,7 +167,7 @@ fn a_link_to_a_group_shows_its_manager_members_and_policies_and_one_opens_its_pa
     cx.simulate_click("members-policy/owner/link");
     assert_eq!(
         cx.host()
-            .requests::<view::methods::LinkOpen>()
+            .visited(view::methods::LinkPlace::Here)
             .last()
             .map(String::as_str),
         Some("duck://testnet-0a1b2c3d/identity/group/4")

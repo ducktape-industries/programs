@@ -64,15 +64,15 @@ pub mod duck {
 
 pub(crate) mod moves {
     use view::StyleRefinement;
-    use view::motion::{Leg, Motion, Pose};
+    use view::motion::{Enter, Motion, Pose};
     use view::wire::Timing;
 
     fn enters(pose: Pose, timing: Timing) -> Motion {
         Motion {
-            enter: Some(Leg {
+            enter: Some(Enter {
                 pose,
                 timing,
-                alternate: false,
+                ..Default::default()
             }),
             ..Default::default()
         }

@@ -31,7 +31,7 @@
 //! - what changes by itself: a number, [`rolling`]; a line that gives way to the next, [`rolls`];
 //!   a row's value, [`Moves`] and [`lit`]; a share done, [`done_ring`]
 //! - what ends: a step of a job, [`step`], with [`Moves`] for what its row showed before; a line
-//!   struck through or written, [`wipes_off`] and [`wipes_in`]; a finished row, [`sinks`]
+//!   struck through or written, [`wipes_off`] and [`wipes_in`]
 //! - a press: [`pressed`], [`hit`] for a control smaller than a finger,
 //!   [`dense`] for a dense list's row
 //! - words: [`sentence`], [`failure`], [`ended`], [`away`], [`fingerprint`], [`short_hex`]
@@ -40,6 +40,7 @@ pub use ::design::*;
 mod answers;
 mod arrivals;
 mod blocks;
+mod bump;
 mod carried;
 mod chart;
 mod counted;
@@ -47,12 +48,10 @@ mod covered;
 mod curve;
 mod disc;
 mod faces;
-mod flight;
 mod format;
 #[cfg(test)]
 mod gallery_tests;
 mod grows;
-mod light;
 mod lines;
 mod looks;
 mod morphs;
@@ -98,6 +97,7 @@ pub use blocks::{
     Column, Section, cell, fact, figures, legend, section, section_bar, share_part, share_row,
     share_track, status_line, table_head, table_row, widths,
 };
+pub use bump::bumps;
 pub use carried::{CarriedRows, Carries, Carrying, Lands, LetGo, carried_within};
 pub use chart::{
     Chart, Series, Span, Stacks, chart, chart_to_come, column_at, nearest, plot, shade, stacked,
@@ -107,26 +107,22 @@ pub use counted::counted;
 pub use covered::{Sent, covered};
 pub use disc::disc_button;
 pub use faces::{NAME_TAG_H, face, initialed, name_tag};
-pub use flight::{FLIGHT, bumps, flies};
 pub(crate) use format::set_utc_offset;
 pub use format::{
     ago, byte_size, clock, date, day, first_day_of_its_year, grouped, initial, local, plural,
 };
 pub use grows::{Corner, comes_after, drawn_out, drawn_out_ground, grown_ground, shuts};
-pub use light::reads_over;
 pub use lines::{DRAWS, Ink, SPARK_STAGGER_MS, SPARKS, bent, spark, trail};
 pub use morphs::said_in_turn;
 use morphs::{morphed, stem};
 pub use motion::{
-    ARRIVE, CARRY, CHANGE, DRAWN_OUT, DROP, FOLD, GROW, KICK, LATCH, LEAVE, OPENS_IN_PLACE, POP,
-    PULSE, SHUTS, SINK, STAGGER_MS, STROKE, TAP, TURN, WAKES, along, appears, appears_in_turn,
-    arrives, arrives_from, carried, changes, comes_from, drop_mark, eases, fades_from, fades_in,
-    fold_mark, folds, gives, goes_on, grows_in_turn, in_its_place, its_place, joins, opens_behind,
-    opens_in_place, pops_in, pulses, read_line, recedes, reorders, ripples, rolled_line,
-    rolls_from, sinks, sinks_from, slides, slides_after, sprung, stands, stands_as_tall, swells,
-    turns, turns_to_dust, unfolded, unfolds,
+    ARRIVE, CARRY, CHANGE, DRAWN_OUT, DROP, FOLD, GROW, KICK, LATCH, LEAVE, POP, PULSE, SHUTS,
+    SINK, STAGGER_MS, STROKE, TAP, TURN, WAKES, along, appears, appears_in_turn, arrives,
+    arrives_from, carried, changes, comes_from, drop_mark, eases, fades_from, fades_in, fold_mark,
+    folds, goes_on, grows_in_turn, joins, pops_in, pulses, reorders, ripples, rolled_line,
+    rolls_from, sinks, slides, slides_in, sprung, stands, stands_as_tall, swells, turns, unfolded,
 };
-use motion::{COMES_OUT, CROSS_IN, CROSS_OUT, LEADS, TRAILS, TURNS_OVER, faded};
+use motion::{COMES_OUT, CROSS_IN, CROSS_OUT, LEADS, TRAILS, TURNS_OVER, faded, gives};
 pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};
 pub use once::Once;
 pub use opening::Opening;
@@ -254,18 +250,14 @@ pub fn width_class(width: Pixels, rem_size: Pixels) -> WidthClass {
     }
 }
 
-/// A text role: its size, and the line height it is set on and the space
-/// after each letter, where the role names them. Set on an element with
-/// [`TextType::text_type`]. A pointer's roles name neither (the host's line
-/// height and the font's own spacing stand, as on the desktop today); a
-/// finger's are the Expo app's (`theme.ts` `type`).
+/// A text role: its size, and the line height it is set on where the role
+/// names one. Set on an element with [`TextType::text_type`]. A pointer's
+/// roles name none (the host's line height stands, as on the desktop
+/// today); a finger's are the Expo app's (`theme.ts` `type`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Type {
     pub size: Rems,
     pub line: Option<Rems>,
-    /// Added after each letter (CSS `letter-spacing`, Expo's
-    /// `letterSpacing`); negative sets the letters tighter.
-    pub letter_spacing: Option<Pixels>,
 }
 
 const HOSTS_LINE_PER_SIZE: f32 = 1.618_034;
@@ -273,29 +265,17 @@ const HOSTS_LINE_PER_SIZE: f32 = 1.618_034;
 impl Type {
     /// A role at `size` on the host's line height.
     pub const fn size(size: Rems) -> Self {
-        Self {
-            size,
-            line: None,
-            letter_spacing: None,
-        }
+        Self { size, line: None }
     }
     /// A role at `size` on a `line` tall line.
     pub const fn lined(size: f64, line: f64) -> Self {
         Self {
             size: rem(size),
             line: Some(rem(line)),
-            letter_spacing: None,
         }
     }
     pub fn line_h(self) -> Rems {
         self.line.unwrap_or(Rems(self.size.0 * HOSTS_LINE_PER_SIZE))
-    }
-    /// This role with `letter_spacing` px after each letter.
-    pub const fn spaced(self, letter_spacing: f64) -> Self {
-        Self {
-            letter_spacing: Some(px(letter_spacing as f32)),
-            ..self
-        }
     }
 }
 
@@ -303,12 +283,8 @@ impl Type {
 pub trait TextType: Styled + Sized {
     fn text_type(self, role: Type) -> Self {
         let element = self.text_size(role.size);
-        let element = match role.line {
+        match role.line {
             Some(line) => element.line_height(line),
-            None => element,
-        };
-        match role.letter_spacing {
-            Some(letter_spacing) => element.letter_spacing(letter_spacing),
             None => element,
         }
     }
@@ -508,9 +484,9 @@ pub const TOUCH: Ladder = {
         icon: rem(h::ICON),
         icon_row: rem(h::ICON_ROW),
         icon_sheet: rem(h::ICON_SHEET),
-        display: Type::lined(t::DISPLAY, t::DISPLAY_LINE).spaced(t::DISPLAY_LETTER_SPACING),
+        display: Type::lined(t::DISPLAY, t::DISPLAY_LINE),
         large_title: Type::lined(t::LARGE_TITLE, t::LARGE_TITLE_LINE),
-        big_title: Type::lined(t::BIG_TITLE, t::BIG_TITLE_LINE).spaced(t::BIG_TITLE_LETTER_SPACING),
+        big_title: Type::lined(t::BIG_TITLE, t::BIG_TITLE_LINE),
         heading: Type::lined(t::HEADING, t::HEADING_LINE),
         title: Type::lined(t::TITLE, t::TITLE_LINE),
         body: Type::lined(t::BODY, t::BODY_LINE),
@@ -519,7 +495,7 @@ pub const TOUCH: Ladder = {
         secondary: Type::lined(t::SECONDARY, t::SECONDARY_LINE),
         caption: Type::lined(t::CAPTION, t::CAPTION_LINE),
         tiny: Type::lined(t::TINY, t::TINY_LINE),
-        eyebrow: Type::lined(t::EYEBROW, t::EYEBROW_LINE).spaced(t::EYEBROW_LETTER_SPACING),
+        eyebrow: Type::lined(t::EYEBROW, t::EYEBROW_LINE),
         code: Type::lined(t::CODE, t::CODE_LINE),
     }
 };
@@ -3518,7 +3494,7 @@ pub fn count(
 }
 
 /// A link: subdued mono text that underlines under the pointer and opens
-/// `href` through `link.open`, in a box no smaller than [`Ladder::hit`]
+/// `href` through `link.visit`, in a box no smaller than [`Ladder::hit`]
 /// with the text centred down it. Its text is its name; a caller that
 /// says more adds `.aria_label(..)`. Its click consumes the press: a
 /// clickable card under it does not hear it.
@@ -3907,17 +3883,15 @@ mod tests {
         assert_eq!(words.transform, Some(wire::TextTransform::Uppercase));
         let text = &styles[node.style().expect("a styled box")].text;
         assert_eq!(text.font_size, Some(TOUCH.eyebrow.size.into()));
-        assert_eq!(text.letter_spacing, TOUCH.eyebrow.letter_spacing);
         assert_eq!(text.font_family.as_deref(), Some(fonts::FAMILY_MONO));
         assert_eq!(text.color, Some(theme.muted));
     }
 
     #[test]
     fn the_touch_ladder_is_the_expo_theme() {
-        let role = |(size, line, letter_spacing): (f64, f64, Option<f32>)| Type {
+        let role = |(size, line): (f64, f64)| Type {
             size: rem(size),
             line: Some(rem(line)),
-            letter_spacing: letter_spacing.map(px),
         };
         let roles = |l: Ladder| {
             [
@@ -3955,19 +3929,19 @@ mod tests {
         assert_eq!(
             roles(t),
             [
-                (36., 44., Some(1.44)),
-                (34., 41., None),
-                (22., 27., Some(-0.22)),
-                (20., 24., None),
-                (17., 21., None),
-                (15., 21., None),
-                (15., 21., None),
-                (14., 19., None),
-                (13., 18., None),
-                (12., 16., None),
-                (11., 14., None),
-                (11., 14., Some(0.66)),
-                (12., 20., None)
+                (36., 44.),
+                (34., 41.),
+                (22., 27.),
+                (20., 24.),
+                (17., 21.),
+                (15., 21.),
+                (15., 21.),
+                (14., 19.),
+                (13., 18.),
+                (12., 16.),
+                (11., 14.),
+                (11., 14.),
+                (12., 20.)
             ]
             .map(role)
         );
@@ -3980,11 +3954,7 @@ mod tests {
                 Some(FontWeight::MEDIUM)
             ))
         );
-        assert!(
-            roles(POINTER)
-                .iter()
-                .all(|role| role.line.is_none() && role.letter_spacing.is_none())
-        );
+        assert!(roles(POINTER).iter().all(|role| role.line.is_none()));
     }
 
     #[test]
@@ -5197,7 +5167,7 @@ mod tests {
         picker.read(|view| assert_eq!(view.pressed, Vec::<usize>::new()));
         cx.simulate_click("inside");
         assert_eq!(
-            cx.host().requests::<crate::methods::LinkOpen>(),
+            cx.host().visited(crate::methods::LinkPlace::Here),
             ["duck://a/b"]
         );
         cx.simulate_focus("picker");

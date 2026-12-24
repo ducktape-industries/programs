@@ -51,7 +51,7 @@ impl Chat {
         let hosted = cx.host().hosted();
         cx.spawn(async move |this, cx| {
             let hosted = hosted.await.unwrap_or_default();
-            let opens_panes = hosted.has(<view::methods::LinkPane as view::methods::Method>::KIND);
+            let opens_panes = hosted.opens_beside();
             let names_items =
                 hosted.has(<view::methods::WatchItemAsks as view::methods::Method>::KIND);
             let _ = this.update(cx, |chat, cx| {

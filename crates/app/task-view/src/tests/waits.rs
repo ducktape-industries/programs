@@ -119,7 +119,7 @@ fn the_tasks_waiting_on_the_readers_answer_lead_the_list_and_open_where_to_answe
         assert!(cx.find("yours-1702").is_none(), "it waits on a change");
         cx.simulate_click("yours-1720");
         cx.run_until_parked();
-        assert_eq!(cx.host().requests::<LinkPane>(), [ROOM]);
+        assert_eq!(cx.host().visited(LinkPlace::Beside), [ROOM]);
         assert!(!shows_task(&cx), "the place opens, not the task");
     }
 }
@@ -193,7 +193,7 @@ fn a_waiting_task_says_under_its_title_what_holds_it_and_a_press_opens_it() {
             has(&cx, lines);
             cx.simulate_click("task-wait");
             cx.run_until_parked();
-            assert_eq!(cx.host().requests::<LinkPane>(), [*link]);
+            assert_eq!(cx.host().visited(LinkPlace::Beside), [*link]);
         }
     }
 }

@@ -1,6 +1,6 @@
 //! A line that gives its place to the next: the one that stood rolls up out of it as the new one
 //! comes from under it, and neither is seen past the place's edges.
-use crate::motion::{Leg, Motion, Pose};
+use crate::motion::{Enter, Motion, Pose};
 use crate::prelude::*;
 use crate::wire::{Curve, Timing};
 use crate::{Div, Rems, Stateful};
@@ -18,13 +18,13 @@ pub const ROLL: Timing = Timing {
 
 fn rolling(stood: StyleRefinement) -> Motion {
     Motion {
-        enter: Some(Leg {
+        enter: Some(Enter {
             pose: Pose {
                 style: Some(stood),
                 ..Default::default()
             },
             timing: ROLL,
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     }

@@ -161,7 +161,8 @@ fn a_staged_picture_opens_out_of_its_place_and_goes_back_into_it() {
     let names = |cx: &TestAppContext, keys: [&str; 3]| {
         keys.map(|key| {
             cx.find(key)?;
-            cx.interactivity(key).motion.as_ref()?.shared.clone()
+            let moves = cx.interactivity(key).motion.as_ref()?.moves.as_ref();
+            moves?.name.clone()
         })
     };
     for touch in [false, true] {

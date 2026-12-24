@@ -371,7 +371,7 @@ fn rows(
             Stands::Message(at) => at,
             Stands::Closing(id) => {
                 let place = crate::message::place_key(id);
-                return design::its_place(place).into_any_element();
+                return super::dust::its_place(place).into_any_element();
             }
         };
         let Some(message) = messages.get(at).cloned() else {
@@ -477,7 +477,7 @@ fn rows(
             None => drawn,
         };
         let look = (&theme, &ladder);
-        let drawn = design::in_its_place(crate::message::place_key(&id), drawn);
+        let drawn = super::dust::in_its_place(crate::message::place_key(&id), drawn);
         let drawn = drawn.into_any_element();
         let drawn = super::hosted::around(chat, pane, &messages, at, drawn, cx, look);
         crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx, look)

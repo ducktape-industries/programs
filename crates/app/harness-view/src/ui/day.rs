@@ -2,7 +2,7 @@
 //! by what came of their work, and the pieces of work that took the most of it, in the same columns.
 //! The hour under a hand, or the one it kept, is read in all three.
 use view::design::{CHANGE, Face, Hand, HandOver, Ladder, Rim, Stirs, Type, rem};
-use view::design::{appears_in_turn, eases, rises, space, under_hand};
+use view::design::{appears_in_turn, eases, rises, slides_in, space, under_hand};
 use view::faces::Worn;
 use view::motion::{Motion, Timing};
 use view::prelude::*;
@@ -627,11 +627,7 @@ fn lines(
     let came = view.day().came.turns(drawn.iter().map(Line::id), cx);
     let lines = drawn.into_iter().map(|line| {
         let id = line.id();
-        let rests = Motion {
-            layout: Some(CHANGE_PLACES),
-            ..Motion::default()
-        };
-        let motion = appears_in_turn(came.get(&id).copied(), rests);
+        let motion = appears_in_turn(came.get(&id).copied(), slides_in(CHANGE_PLACES));
         let row = div()
             .id(SharedString::from(format!("{id}-row")))
             .motion(motion);

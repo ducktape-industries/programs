@@ -204,7 +204,7 @@ pub(crate) fn section(
             .and_then(|chain| working_view::work_link(chain, row.agent, row.conversation));
         let open = cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| {
             if let Some(link) = &link {
-                cx.host().open_link_pane(link);
+                cx.host().open_link_beside(link);
             }
         });
         let said = div()

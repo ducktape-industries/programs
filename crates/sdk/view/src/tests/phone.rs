@@ -273,7 +273,6 @@ fn under_touch_a_page_is_the_expo_header() {
     let root = text(&cx, "rooms-heading");
     assert_eq!(root.font_size, Some(design::rem(22.).into()));
     assert_eq!(root.line_height, Some(design::rem(27.).into()));
-    assert_eq!(root.letter_spacing, Some(px(-0.22)));
     assert_eq!(root.font_weight, Some(gpui::FontWeight::MEDIUM));
     let hairline = |cx: &TestAppContext| {
         let row = cx.style("rooms-title");
@@ -285,7 +284,6 @@ fn under_touch_a_page_is_the_expo_header() {
     let detail = text(&cx, "rooms-heading");
     assert_eq!(detail.font_size, Some(design::rem(17.).into()));
     assert_eq!(detail.line_height, Some(design::rem(21.).into()));
-    assert_eq!(detail.letter_spacing, None);
     let theme = crate::Theme::light();
     assert_eq!(hairline(&cx), (Some(px(1.).into()), Some(theme.border)));
     assert_eq!(

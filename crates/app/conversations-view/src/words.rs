@@ -349,7 +349,7 @@ pub(crate) const MICROPHONE_GONE: &str = "The microphone was disconnected.";
 pub(crate) const MICROPHONE_FAILED: &str = "The microphone did not start.";
 pub(crate) const OPEN_SETTINGS: &str = "Open settings";
 pub(crate) const NOTHING_HEARD: &str = "Nothing was recorded.";
-pub(crate) const VOICE_FAILED: &str = "This voice message can’t be played here.";
+pub(crate) const VOICE_FAILED: &str = "This sound can’t be played here.";
 pub(crate) const VOICE_LOST: &str = "The recording is gone. Record it again.";
 
 pub(crate) fn lasted(ms: u64) -> String {

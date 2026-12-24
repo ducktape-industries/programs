@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 
 use super::{
     BlobManifest, Call, Capability, Change, HostMethods, HostWidget, Manifested, Method as _,
-    Pushed, Submitted,
+    Pushed, Submitted, former,
 };
 
 const LAST_CAPABILITY: Capability = Capability::Text;
@@ -60,7 +60,9 @@ impl Bodies {
             BlobManifest::KIND => Self::answered::<String>(manifested),
             "program.changes" => Self::of::<String, Option<Change>>(),
             HostWidget::KIND | HostMethods::KIND => Self::UNMOVED,
-            _ => super::listed(kind).unwrap_or(Self::UNMOVED),
+            _ => super::listed(kind)
+                .or_else(|| former::listed(kind))
+                .unwrap_or(Self::UNMOVED),
         }
     }
 }

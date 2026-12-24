@@ -1,6 +1,6 @@
 use super::*;
 use conversations_contract as conversations;
-use view::methods::LinkOpen;
+use view::methods::LinkPlace;
 
 fn page<T>(items: Vec<T>) -> identity::PageResponse<T> {
     identity::PageResponse {
@@ -78,7 +78,7 @@ fn who_runs_the_network_opens_its_reports_from_account() {
             cx.texts()
         );
         cx.simulate_click("settings/running/open");
-        let opened = cx.host().requests::<LinkOpen>();
+        let opened = cx.host().visited(LinkPlace::Here);
         assert!(
             matches!(opened.as_slice(), [link] if link.ends_with("/conversations/reports")),
             "{opened:?}"

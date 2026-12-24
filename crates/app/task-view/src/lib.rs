@@ -5,6 +5,7 @@ mod age;
 mod detail;
 mod event;
 mod faces;
+mod flight;
 mod handover;
 mod list;
 mod notifier;
@@ -31,8 +32,8 @@ use serde::{Deserialize, Serialize};
 use view::accounts::Accounts;
 use view::design::Moves;
 use view::methods::{
-    AnswerItem, ChainHeads, Head as Tip, HostRoute, HostSession, ItemIs, LinkWindow, Session,
-    WatchItemAsks, refusal,
+    AnswerItem, ChainHeads, Head as Tip, HostRoute, HostSession, ItemIs, LinkPlace, LinkVisit,
+    Session, Visit, WatchItemAsks, refusal,
 };
 use view::prelude::*;
 use view::{Cards, VisitNumber, Visits, Whose};
@@ -331,7 +332,9 @@ impl Tasks {
         let Some(link) = self.link_of(task) else {
             return;
         };
-        let opened = cx.host().ask::<LinkWindow>(link);
+        let opened = cx
+            .host()
+            .ask::<LinkVisit>(Visit::to(link, LinkPlace::Window));
         cx.land(opened, |_, opened, cx| {
             if let Err(refusal) = opened {
                 cx.log_refused("the task's window", &refusal);
@@ -342,7 +345,7 @@ impl Tasks {
 
     pub(crate) fn open_apart(&mut self, cx: &mut Context<Self>) {
         if let Some(link) = self.opened.and_then(|task| self.link_of(task)) {
-            cx.host().open_link_pane(&link);
+            cx.host().open_link_beside(&link);
         }
     }
 

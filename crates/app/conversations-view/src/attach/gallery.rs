@@ -10,6 +10,7 @@ use crate::{
 };
 use conversations_contract::message::Attachment;
 use std::sync::Arc;
+use view::motion::{Moves, Timing};
 use view::prelude::*;
 use view::wire::interactivity::TouchPhase;
 
@@ -207,6 +208,21 @@ pub(crate) enum InPlace {
     Named(String),
     Beside,
     Gone,
+}
+
+const OPENS: Timing = design::along(380, 0, [0.2, 0.0, 0.0, 1.0]);
+
+/// The picture going from its place to whole and back, over everything until it has come.
+pub(crate) fn opens_in_place(name: String) -> view::motion::Motion {
+    view::motion::Motion {
+        moves: Some(Moves {
+            timing: OPENS,
+            name: Some(name),
+            above: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
 }
 
 /// The picture seen whole: its file, and the place it opened from, which stands empty meanwhile.

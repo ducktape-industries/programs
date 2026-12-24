@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use super::motion::faded;
 use super::{CHANGE, stands};
-use crate::motion::{Leg, Motion, Pose};
+use crate::motion::{Enter, Motion, Pose};
 use crate::prelude::*;
 use crate::wire::{Curve, Timing};
 use crate::{Div, Point, Sensor, Stateful};
@@ -361,7 +361,10 @@ impl<'a, V: Carries> CarriedRows<'a, V> {
         let carrying = self.view.carrying();
         if let Some(slide) = carrying.slide(key) {
             let motion = &mut row.interactivity().interactions().motion;
-            motion.get_or_insert_default().layout = Some(slide);
+            let moves = &mut motion.get_or_insert_default().moves;
+            let moves = moves.get_or_insert_default();
+            moves.timing = slide;
+            moves.slides = true;
         }
         match carrying.settled.as_ref() == Some(key) {
             true => row.behind(plate(false, self.ground, self.theme)),
@@ -562,10 +565,10 @@ fn left_behind(mut row: Stateful<Div>) -> Stateful<Div> {
         ..Default::default()
     };
     let fades = Motion {
-        enter: Some(Leg {
+        enter: Some(Enter {
             pose: whole,
             timing: LIFTS,
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     };
@@ -581,10 +584,10 @@ fn plate(lifted: bool, ground: Hsla, theme: &Theme) -> Stateful<Div> {
         false => (0., SETTLES),
     };
     let motion = Motion {
-        enter: Some(Leg {
+        enter: Some(Enter {
             pose: faded(0.),
             timing: timing.clone(),
-            alternate: false,
+            ..Default::default()
         }),
         change: Some(timing),
         ..Default::default()

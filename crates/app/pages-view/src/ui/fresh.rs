@@ -3,7 +3,7 @@
 //! the ring of the page's to-dos beside its title. Each plays once and rests.
 use pages_contract::BlockId;
 use view::design::space;
-use view::motion::{Curve, Leg, Motion, Pose, Timing};
+use view::motion::{Curve, Enter, Motion, Pose, Timing};
 use view::prelude::*;
 use view::{
     Anchor, Div, FontWeight, HighlightStyle, Stateful, StyleRefinement, StyledText, relative,
@@ -61,7 +61,7 @@ const fn springs(damping: f32, duration_ms: u32) -> Timing {
 
 fn comes(scale: f32, from: [f32; 2], timing: Timing) -> Motion {
     Motion {
-        enter: Some(Leg {
+        enter: Some(Enter {
             pose: Pose {
                 style: Some(StyleRefinement::default().opacity(0.)),
                 scale: Some(scale),
@@ -69,7 +69,7 @@ fn comes(scale: f32, from: [f32; 2], timing: Timing) -> Motion {
                 ..Default::default()
             },
             timing,
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     }

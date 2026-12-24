@@ -11,7 +11,7 @@ use newest_view::testing::{
     a_room, answered, did, posted, serve,
 };
 use subscriptions::Subscriptions;
-use view::methods::{ChainHeads, Head, HostSession, HostShowing, HostTitle, LinkOpen, Session};
+use view::methods::{ChainHeads, Head, HostSession, HostShowing, HostTitle, LinkPlace, Session};
 use view::motion::Timing;
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
@@ -207,13 +207,14 @@ fn picked(cx: &TestAppContext, agent: u64) -> String {
 }
 
 fn slides_by(cx: &TestAppContext, key: &str) -> Option<Timing> {
-    cx.interactivity(key).motion.clone()?.layout
+    let moves = cx.interactivity(key).motion.clone()?.moves;
+    moves.map(|moves| moves.timing)
 }
 
 fn comes_in(cx: &TestAppContext, account: u64) -> bool {
     let motion = cx.interactivity(&format!("now-{account}")).motion.clone();
     let motion = motion.expect("a row slides");
-    assert!(motion.layout.is_some());
+    assert!(motion.moves.is_some());
     motion.enter.is_some()
 }
 
@@ -287,7 +288,7 @@ fn a_hand_picks_a_thing_and_a_press_on_the_picked_one_or_its_title_opens_it() {
     cx.simulate_click("now-hand-11");
     cx.run_until_parked();
     assert_eq!(picked(&cx, ADA), "A calmer sidebar");
-    assert!(cx.host().requests::<LinkOpen>().is_empty());
+    assert!(cx.host().visited(LinkPlace::Here).is_empty());
 
     let strip = format!("now-strip-{ADA}");
     cx.simulate_bounds(&format!("{strip}-places"), (0., 0.), (84., 32.));
@@ -307,7 +308,7 @@ fn a_hand_picks_a_thing_and_a_press_on_the_picked_one_or_its_title_opens_it() {
     cx.simulate_click("now-hand-10");
     cx.simulate_click(&format!("now-title-{ADA}"));
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<LinkOpen>(), [THE_FILM, THE_FILM]);
+    assert_eq!(cx.host().visited(LinkPlace::Here), [THE_FILM, THE_FILM]);
 }
 
 #[test]
@@ -318,7 +319,7 @@ fn the_only_card_of_an_agent_is_named_and_a_press_on_it_opens_its_thing() {
     assert_eq!(label(&cx, "now-card-9"), "Ship the film: thinking");
     cx.simulate_click("now-card-9");
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<LinkOpen>(), [THE_FILM]);
+    assert_eq!(cx.host().visited(LinkPlace::Here), [THE_FILM]);
 }
 
 #[test]
@@ -342,10 +343,11 @@ fn a_press_on_the_count_lays_the_cards_out_and_another_gathers_them() {
     let count = format!("now-count-{ADA}");
     let goes = |cx: &TestAppContext| {
         let motion = cx.interactivity("now-card-11").motion.clone();
-        let motion = motion.expect("a card goes by its name");
-        (motion.shared, motion.goes.is_some(), motion.layout)
+        let moves = motion.and_then(|motion| motion.moves);
+        let moves = moves.expect("a card goes by its name");
+        (moves.name, moves.timing, moves.slides)
     };
-    let by_its_name = (Some("now-card-11".to_owned()), true, None);
+    let by_its_name = (Some("now-card-11".to_owned()), design::CHANGE, false);
     assert_eq!(goes(&cx), by_its_name);
     cx.simulate_click(&count);
     assert_eq!(
@@ -357,7 +359,7 @@ fn a_press_on_the_count_lays_the_cards_out_and_another_gathers_them() {
     assert_eq!(label(&cx, "now-line-10"), "Ship the film: thinking");
     cx.simulate_click("now-line-10");
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<LinkOpen>(), [THE_FILM]);
+    assert_eq!(cx.host().visited(LinkPlace::Here), [THE_FILM]);
     cx.simulate_click(&count);
     assert!(cx.find("now-line-10").is_none());
     assert!(cx.find(&format!("now-strip-{ADA}")).is_some());
@@ -385,7 +387,7 @@ fn an_agent_that_ends_goes_down_after_its_rim_closes_and_one_called_goes_up() {
     for seconds in [60, 120, 180] {
         at(&mut cx, seconds);
     }
-    assert_eq!(slides_by(&cx, &ada), design::slides().layout);
+    assert_eq!(slides_by(&cx, &ada), Some(design::CHANGE));
     assert!(!holds(&cx, "now-56", "finished"), "asleep all along");
 
     net.begins(work(14, ADA, "Called again"));
@@ -454,7 +456,7 @@ fn a_press_on_a_line_opens_what_was_done() {
     assert_eq!(label(&cx, &line), "account 18, Tasks: Done: Ship the film");
     cx.simulate_click(&line);
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<LinkOpen>(), [THE_FILM]);
+    assert_eq!(cx.host().visited(LinkPlace::Here), [THE_FILM]);
 }
 
 #[test]

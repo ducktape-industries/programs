@@ -40,23 +40,12 @@ fn colors(palette: &Palette) -> Vec<(&'static str, String)> {
 }
 
 fn role(name: &str, role: Type) -> Vec<(String, String)> {
-    let Type {
-        size,
-        line,
-        letter_spacing,
-    } = role;
+    let Type { size, line } = role;
     vec![
         (format!("type-{name}-size"), length(size)),
         (
             format!("type-{name}-line"),
             line.map_or_else(|| "var(--line-host)".to_owned(), length),
-        ),
-        (
-            format!("type-{name}-tracking"),
-            letter_spacing.map_or_else(
-                || "normal".to_owned(),
-                |spacing| pixels(f64::from(f32::from(spacing))),
-            ),
         ),
     ]
 }
@@ -249,11 +238,7 @@ fn every_palette_field_and_ladder_rung_is_a_token() {
     for name in ["--sidebar-foreground", "--agent-soft", "--border-strong"] {
         assert_eq!(tokens.matches(name).count(), 2, "{name} in light and dark");
     }
-    for name in [
-        "--hit:",
-        "--type-eyebrow-tracking:",
-        "--avatar-detail-side:",
-    ] {
+    for name in ["--hit:", "--type-eyebrow-line:", "--avatar-detail-side:"] {
         assert_eq!(
             tokens.matches(name).count(),
             2,

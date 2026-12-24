@@ -40,7 +40,8 @@ Gathered into new files, each item copied as published:
 `lib.rs` is ours: the modules and the re-exports the SDK names.
 
 What differs from the published types (the wire carries each):
-- `TextStyle.letter_spacing` and `Styled::letter_spacing` (the Expo type roles).
+- `TextStyle.retired_letter_spacing`: the place of a field the app no longer draws, kept because a
+  style crosses by its fields' places.
 - `Background::as_linear_gradient`, the gradient's payload read back.
 - `TextInputConfiguration.virtual_keyboard` and `.secure`, with `VirtualKeyboard`.
 - `ImageSource` has no `Custom` loader: one needs a window, which a view has not.

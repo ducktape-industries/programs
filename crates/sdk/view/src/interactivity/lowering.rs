@@ -73,7 +73,7 @@ impl Interactions {
             focus: self.focus.map(|style| lowering.style(&style)),
             in_focus: self.in_focus.map(|style| lowering.style(&style)),
             focus_within: self.focus_within.map(|style| lowering.style(&style)),
-            scroll_overlay: self.scroll_overlay,
+            retired_scroll_overlay: None,
             focus_visible: match self.focus_visible {
                 Some(style) => Some(lowering.style(&style)),
                 None => self

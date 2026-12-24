@@ -994,7 +994,7 @@ impl Huddle {
             place,
         };
         self.starting = Some(request.clone());
-        let minted = cx.host().ask::<HostId>("call".into());
+        let minted = cx.host().fresh_id("call");
         cx.land(minted, move |view, id, cx| {
             view.start_minted(request, start, id, cx);
         })

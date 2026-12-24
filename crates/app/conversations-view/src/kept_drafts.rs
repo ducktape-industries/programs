@@ -5,7 +5,7 @@ use std::cell::Ref;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
-use view::methods::{self, HostId, StoreChanges, StoreSet};
+use view::methods::{self, StoreChanges, StoreSet};
 use view::prelude::*;
 use view::wire::TextRange;
 
@@ -251,7 +251,7 @@ impl Conversation {
 
     fn name_record(&mut self, key: String, cx: &mut Context<Self>) {
         self.records.naming.insert(key.clone());
-        let id = cx.host().ask::<HostId>("draft".into());
+        let id = cx.host().fresh_id("draft");
         cx.land(id, move |chat, id, cx| {
             let id = match id {
                 Ok(id) => id,

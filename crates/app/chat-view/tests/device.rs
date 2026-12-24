@@ -10,8 +10,8 @@ use mls_view::mls_keys::{self, Kept, Keys, Names, Store};
 use rig::Network;
 use view::host::Error;
 use view::methods::{
-    ChainStatus, HostId, HostRandom, HostSession, HostVisible, KeyMls, KeyMlsTurn, KeySign,
-    LivePublishTrack, LiveTracks, NodeStatus,
+    ChainStatus, HostSession, HostVisible, KeyMls, KeyMlsTurn, KeySign, LivePublishTrack,
+    LiveTracks, NodeStatus,
 };
 use view::testing::TestAppContext;
 
@@ -143,14 +143,9 @@ fn a_device_whose_app_replaced_its_keys_enters_its_account_as_chat_opens_with_no
         })
     });
     let key = holds_a_member(&cx, b"net".to_vec(), net.me());
-    cx.host().handle::<HostRandom>(|n| Ok(vec![7; n as usize]));
+    cx.host().mints(0);
     let _ = cx.host().stream::<LiveTracks>();
     let _ = cx.host().stream::<LivePublishTrack>();
-    let mut minted = 0;
-    cx.host().handle::<HostId>(move |prefix| {
-        minted += 1;
-        Ok(format!("{prefix}-{minted}"))
-    });
     let session = cx.host().stream::<HostSession>();
     let visible = cx.host().stream::<HostVisible>();
     cx.open::<Chat>();

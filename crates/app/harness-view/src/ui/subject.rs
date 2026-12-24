@@ -526,7 +526,7 @@ impl Whole {
             let toggle = toggler(format!("{every}-{}", made.link), cx);
             let paned = made.link.clone();
             let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                cx.host().open_link_pane(&paned);
+                cx.host().open_link_beside(&paned);
             };
             let standing = made.stands.as_ref().map(|line| LinkStanding {
                 line: working_view::line(format!("{id}-stands"), line, None, theme, ladder)

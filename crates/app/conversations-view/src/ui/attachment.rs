@@ -11,7 +11,7 @@ use view::{Div, Img, Stateful};
 
 use super::INSET;
 use super::button;
-use crate::attach::gallery::{InPlace, PicturePlace};
+use crate::attach::gallery::{InPlace, PicturePlace, opens_in_place};
 use crate::attach::{Enlarged, Picture, Place, Unread, Watching};
 use crate::copy_picture::Holder;
 use crate::{Conversation, words};
@@ -65,7 +65,7 @@ pub(crate) fn standing(
             stands.w(px(width)).h(px(height)).bg(theme.surface)
         }
         InPlace::Beside => stands.child(drawn),
-        InPlace::Named(name) => stands.motion(design::opens_in_place(name)).child(drawn),
+        InPlace::Named(name) => stands.motion(opens_in_place(name)).child(drawn),
     }
 }
 
@@ -176,7 +176,7 @@ pub(crate) fn view(
     );
     let video = files.plays_video(file);
     let watching = files.watching_at(&key, at);
-    let playing = files.plays(file) || watching.is_some();
+    let playing = files.listened(file).is_some() || watching.is_some();
     let refused = (files.sound_refused(file).map(str::to_owned))
         .or_else(|| files.watch_refused.get(&key).cloned());
     let (said, tone, waits) = match (shown, unread, refused) {
@@ -189,7 +189,7 @@ pub(crate) fn view(
             (words::FILE_READING.to_owned(), theme.muted, true)
         }
     };
-    let sound = preview == view::file_preview::Preview::Sound;
+    let sound = chat.host_plays_voices && preview == view::file_preview::Preview::Sound;
     let lead = match (video, sound) {
         (true, _) => video_button(&id, file, at, playing, saves, cx, theme, ladder),
         (false, true) => sound_button(&id, file, playing, saves, cx, theme, ladder),
@@ -370,7 +370,7 @@ fn sound_button(
         cx.listener(move |chat, _: &ClickEvent, _, cx| {
             chat.files_held().update(cx, |files, cx| match playing {
                 true => files.stop_sound(cx),
-                false => files.play_sound(&file, cx),
+                false => files.listen(&file, cx),
             })
         })
     };

@@ -372,7 +372,7 @@ impl Requests {
 
     pub(crate) fn open_whole(&mut self, cx: &mut Context<Self>) {
         if let Some(link) = self.link() {
-            cx.host().open_link_pane(&link);
+            cx.host().open_link_beside(&link);
         }
     }
 }

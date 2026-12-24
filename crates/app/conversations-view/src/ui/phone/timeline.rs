@@ -8,6 +8,7 @@ use super::message;
 use super::parts::{self, HAIRLINE, quiet, waiting};
 use crate::listing::{Listing, Stands, stands_at};
 use crate::message::{ChatMessage, new_day};
+use crate::ui::dust;
 use crate::words;
 use crate::{Conversation, Pane};
 use view::design::Ladder;
@@ -217,7 +218,7 @@ fn rows(
                 Stands::Message(at) => at,
                 Stands::Closing(id) => {
                     let place = crate::message::place_key(id);
-                    return design::its_place(place).into_any_element();
+                    return dust::its_place(place).into_any_element();
                 }
             };
             let Some(message) = messages.get(at) else {
@@ -301,7 +302,7 @@ fn rows(
                     .into_any_element(),
             };
             let place = crate::message::place_key(&message.id);
-            let row = design::in_its_place(place, row).into_any_element();
+            let row = dust::in_its_place(place, row).into_any_element();
             let row = crate::ui::hosted::around(chat, pane, &messages, at, row, cx, look);
             crate::listing::edged(chat, pane, original_indices[at], &message.id, row, cx, look)
         }),

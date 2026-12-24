@@ -1,10 +1,11 @@
 //! The people of the opened task, whose it is first. A handover the reader watched is drawn as one:
 //! who had it, the task flying across, and who has it now, in the line above as well.
-use view::design::{FLIGHT, LEAVE, Ladder, Moved, bumps, flies};
+use view::design::{CHANGE, LEAVE, Ladder, Moved, bumps};
 use view::motion::Timing;
 use view::prelude::*;
 use view::{Div, Stateful, StyleRefinement, relative};
 
+use crate::flight::{FLIGHT, flies};
 use crate::{Head, Tasks};
 
 const APART: f32 = 84.;
@@ -170,11 +171,15 @@ pub(crate) fn whose(
     });
     let owner = div().id("task-owner").whitespace_nowrap().child(owner);
     let name = design::rolled_line(owner, before, FLIGHT.duration_ms).flex_none();
+    let gives_way = Timing {
+        delay_ms: FLIGHT.duration_ms,
+        ..CHANGE
+    };
     let rest = div()
         .id("task-asked")
         .min_w_0()
         .truncate()
-        .motion(design::slides_after(FLIGHT.duration_ms))
+        .motion(design::slides_in(gives_way))
         .child(asked);
     div()
         .flex()

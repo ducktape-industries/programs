@@ -1,25 +1,10 @@
-//! A thing handed from one place to another: it flies along a low arc, gone once it lands, and what
-//! took it gives once under its weight. A pose moves along one curve, so an arc and a bump are each
-//! two poses that undo one another, one ahead of the other.
+//! What took something gives once under its weight. A pose moves along one curve, so a bump is two
+//! poses that undo one another, one ahead of the other.
 use super::motion::comes_from;
-use super::{ARRIVE, LEAVE, clears_from};
 use crate::motion::Pose;
 use crate::prelude::*;
 use crate::wire::{Curve, Timing};
 use crate::{Div, Stateful};
-use gpui::StyleRefinement;
-
-const ACROSS: [f32; 4] = [0.45, 0.0, 0.35, 1.0];
-const LAGS: [f32; 4] = [0.7, 0.0, 0.3, 0.8];
-const LEADS: [f32; 4] = [0.5, 0.1, 0.05, 1.0];
-const ARC_HEIGHT: f32 = 22.;
-const FADES_MS: u32 = 160;
-
-pub const FLIGHT: Timing = Timing {
-    duration_ms: 700,
-    delay_ms: 0,
-    curve: along(ACROSS),
-};
 
 const GIVES_BY: f32 = 0.75;
 const BUMP: Timing = Timing {
@@ -55,30 +40,6 @@ fn scaled(by: f32) -> Pose {
     }
 }
 
-pub fn flies(across: f32, carried: impl IntoElement) -> Stateful<Div> {
-    let shown = StyleRefinement::default().opacity(1.);
-    let lands = Timing {
-        duration_ms: FADES_MS,
-        delay_ms: FLIGHT.duration_ms - FADES_MS / 2,
-        curve: LEAVE.curve,
-    };
-    let hidden = StyleRefinement::default().opacity(0.);
-    let carried = div()
-        .id("shows")
-        .motion(clears_from(hidden, ARRIVE))
-        .child(carried);
-    let carried = div()
-        .id("lands")
-        .opacity(0.)
-        .motion(clears_from(shown, lands))
-        .child(carried);
-    let (lags, leads) = (along(LAGS), along(LEADS));
-    let half = |curve| Timing { curve, ..FLIGHT };
-    let falls = from("falls", moved([0., 2. * ARC_HEIGHT]), half(leads), carried);
-    let rises = from("rises", moved([0., -2. * ARC_HEIGHT]), half(lags), falls);
-    from("flies", moved([-across, 0.]), FLIGHT, rises)
-}
-
 pub fn bumps(delay_ms: u32, holds: impl IntoElement) -> Stateful<Div> {
     let settles = Timing { delay_ms, ..BUMP };
     let swells = Timing {
@@ -107,18 +68,6 @@ mod tests {
             }
         }
         point(y1, y2, low)
-    }
-
-    #[test]
-    fn a_flight_starts_and_lands_on_its_line_and_is_highest_midway() {
-        let height = |time| {
-            let left = |curve| 1. - at(along(curve), time);
-            2. * ARC_HEIGHT * (left(LAGS) - left(LEADS))
-        };
-        assert!(height(0.).abs() < 0.1 && height(1.).abs() < 0.1);
-        let midway = (0..=100).map(|step| height(step as f32 / 100.));
-        let highest = midway.fold(0., f32::max);
-        assert!((highest - ARC_HEIGHT).abs() < 2., "{highest}");
     }
 
     #[test]

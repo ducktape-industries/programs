@@ -431,17 +431,29 @@ fn place_label(at: &Address) -> Option<conversations::Label> {
     })
 }
 
+fn waiting_ids(view: &Entity<Conversation>) -> Vec<String> {
+    view.read(|chat| {
+        let mut ids = Vec::new();
+        for draft in chat.drafts.values() {
+            ids.extend(
+                draft
+                    .waiting
+                    .iter()
+                    .filter_map(|post| post.message_id.clone()),
+            );
+        }
+        ids
+    })
+}
+
+fn waiting_id(view: &Entity<Conversation>) -> String {
+    let ids = waiting_ids(view);
+    ids.into_iter().next().expect("a post waits under its id")
+}
+
 fn quiet_methods(cx: &mut TestAppContext) {
     cx.host().runs(&[::chat::PROGRAM]);
-    cx.host()
-        .handle::<view::methods::HostRandom>(|n| Ok(vec![7; n as usize]));
-    let ids = RefCell::new(std::collections::BTreeMap::<String, u64>::new());
-    cx.host().handle::<view::methods::HostId>(move |kind| {
-        let mut ids = ids.borrow_mut();
-        let id = ids.entry(kind.clone()).or_default();
-        *id += 1;
-        Ok(format!("{kind}-{id}"))
-    });
+    cx.host().mints(0);
     cx.host().handle::<view::methods::ChainTx>(|_| Ok(None));
     cx.host().handle::<view::methods::ChainStatus>(|()| {
         Ok(view::methods::NodeStatus {

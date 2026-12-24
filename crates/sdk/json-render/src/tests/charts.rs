@@ -190,7 +190,7 @@ fn pressing_a_head_orders_the_rows_by_it_and_pressing_it_again_turns_them_round(
     assert_eq!(press("Order by Agent"), ["Tess", "Rae", "Ada"]);
     let slides = shown
         .motion("doc-team-row-0")
-        .and_then(|row| row.layout.clone());
+        .and_then(|row| row.moves.clone());
     assert!(slides.is_some(), "a row slides to the place it takes");
 }
 

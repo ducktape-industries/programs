@@ -231,7 +231,7 @@ impl Sketches {
             quickchat_contract::PROGRAM,
             &[&n.to_string()],
         ) {
-            cx.host().notify::<LinkWindow>(link);
+            cx.host().visit(Visit::to(link, LinkPlace::Window));
         }
     }
 }

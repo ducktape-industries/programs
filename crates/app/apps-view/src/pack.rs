@@ -11,8 +11,8 @@ use schedule_view::{Reader, Undone, VOTE_FLOOR, Way, Whose};
 use serde::{Deserialize, Serialize};
 use valset_contract::Motion;
 use view::block_clock::BlockClock;
-use view::methods::catalog::{CatalogCode, CatalogPut, Offered};
-use view::methods::{BlobSection, OpCatalogPut, SectionAsk};
+use view::methods::catalog::{CORE, Offered};
+use view::methods::{BlobBody, BlobSection, NewBlob, PutBlobs, SectionAsk};
 use view::prelude::*;
 
 use crate::by_vote::{ByVote, Goes};
@@ -1159,15 +1159,22 @@ impl Judge<'_> {
     }
 }
 
-pub fn code_to_put(app: &Offered) -> CatalogCode {
+pub fn code_to_put(app: &Offered) -> NewBlob {
     let kind = match web_app::is(app) {
         true => web_app::KIND,
         false => programs_contract::CODE_KIND,
     };
-    CatalogCode {
-        code: app.code.clone(),
-        len: app.code_len,
+    offered(kind, app.code.clone(), app.code_len)
+}
+
+pub fn core_to_put(binary: String) -> NewBlob {
+    offered(CORE, binary, 0)
+}
+
+fn offered(kind: &str, blob: String, len: u64) -> NewBlob {
+    NewBlob {
         kind: kind.to_owned(),
+        body: BlobBody::Offered { blob, len },
     }
 }
 
@@ -1188,9 +1195,9 @@ impl Codes<'_> {
         if unput.is_empty() {
             return Ok(());
         }
-        let codes = unput.iter().map(|at| code_to_put(&pack.offered[*at]));
-        let codes = codes.collect();
-        self.host.ask::<OpCatalogPut>(CatalogPut { codes }).await?;
+        let blobs = unput.iter().map(|at| code_to_put(&pack.offered[*at]));
+        let blobs = blobs.collect();
+        self.host.put(PutBlobs { blobs }).await?;
         self.put.extend(unput);
         Ok(())
     }

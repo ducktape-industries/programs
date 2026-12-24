@@ -70,14 +70,8 @@ impl WebHandle {
             forward,
         });
     }
-    pub fn stop_finding(&self) {
-        self.push(wire::WebCommand::StopFinding);
-    }
     pub fn zoom(&self, percent: u16) {
         self.push(wire::WebCommand::Zoom(percent));
-    }
-    pub fn print(&self) {
-        self.push(wire::WebCommand::Print);
     }
 }
 
@@ -104,7 +98,6 @@ pub struct Web {
     on_state: Option<EventListener<WebState>>,
     serves: Vec<String>,
     on_socket: Option<EventListener<PageSocket>>,
-    on_open: Option<EventListener<String>>,
     style: Box<StyleRefinement>,
 }
 
@@ -116,7 +109,6 @@ pub fn web(id: impl Into<ElementId>, url: impl Into<String>) -> Web {
         on_state: None,
         serves: Vec::new(),
         on_socket: None,
-        on_open: None,
         style: Box::default(),
     }
 }
@@ -145,11 +137,6 @@ impl Web {
     ) -> Self {
         self.serves = prefixes.into_iter().map(Into::into).collect();
         self.on_socket = Some(Box::new(listener));
-        self
-    }
-
-    pub fn on_open(mut self, listener: impl Fn(&String, &mut Window, &mut App) + 'static) -> Self {
-        self.on_open = Some(Box::new(listener));
         self
     }
 }
@@ -184,9 +171,7 @@ impl Element for Web {
             on_socket: self
                 .on_socket
                 .map(|listener| lowering.route(crate::slots::Kind::WebSocket, listener)),
-            on_open: self
-                .on_open
-                .map(|listener| lowering.route(crate::slots::Kind::WebOpen, listener)),
+            retired_on_open: None,
         }
     }
 }
@@ -265,21 +250,6 @@ impl crate::testing::TestAppContext {
         };
         let handler = *handler;
         self.simulate_event(wire::Event::Web { handler, state });
-    }
-
-    pub fn simulate_web_open(&mut self, name: &str, url: &str) {
-        let wire::Node::Web {
-            on_open: Some(handler),
-            ..
-        } = self.node(name)
-        else {
-            panic!("{name:?} is no web piece with an open route");
-        };
-        let handler = *handler;
-        self.simulate_event(wire::Event::WebOpen {
-            handler,
-            url: url.to_owned(),
-        });
     }
 
     pub fn simulate_web_socket(&mut self, name: &str, socket: u32, event: SocketEvent) {

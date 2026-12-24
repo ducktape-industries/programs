@@ -1,7 +1,7 @@
 //! What passes over words from left to right, as a pen does: a cover that leaves them, or the words
 //! themselves coming. A box as wide as the words travels across them and what it holds travels back
 //! as far, so the words stand where they are and only the box's edge moves.
-use crate::motion::{Leg, Motion, Pose};
+use crate::motion::{Enter, Motion, Pose};
 use crate::prelude::*;
 use crate::wire::{Curve, Timing};
 use crate::{Div, Stateful};
@@ -21,13 +21,13 @@ fn travels(from: f32, timing: Timing) -> Motion {
     let mut stood = StyleRefinement::default();
     stood.inset.left = Some(relative(from).into());
     Motion {
-        enter: Some(Leg {
+        enter: Some(Enter {
             pose: Pose {
                 style: Some(stood),
                 ..Default::default()
             },
             timing,
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     }

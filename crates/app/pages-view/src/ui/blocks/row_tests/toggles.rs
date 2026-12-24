@@ -83,9 +83,9 @@ fn a_toggle_folds_as_it_is_pressed_and_its_lines_come_in_turn() {
     cx.run_until_parked();
     assert!(eases(&cx));
     let waits = LINES.map(|line| {
-        let motion = motion(&cx, line);
-        assert!(motion.later, "a list that scrolls to it shows it still");
-        motion.enter.map(|enter| enter.timing.delay_ms)
+        let enter = motion(&cx, line).enter.expect("a line comes in");
+        assert!(enter.joining, "a list that scrolls to it shows it still");
+        enter.timing.delay_ms
     });
     assert!(waits[0] < waits[1], "{waits:?}");
 }

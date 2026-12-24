@@ -136,6 +136,17 @@ impl FakeHost {
         self.handle_or_hold::<C>(|_| None);
     }
 
+    pub fn mints(&self, run: u64) {
+        let mut drawn = 0u64;
+        self.handle::<methods::HostRandom>(move |length| {
+            if length != methods::ID_BYTES {
+                return Ok(vec![7; length as usize]);
+            }
+            drawn += 1;
+            Ok([run.to_be_bytes(), drawn.to_be_bytes()].concat())
+        });
+    }
+
     // Answers now, with what answers `C` by then, every ask of `C` the host held out (`never`)
     // and the view still waits for: a host slow to answer, not one that never does. Each lands
     // on the view's next tick.
@@ -187,6 +198,23 @@ impl FakeHost {
         state
             .refusals
             .insert(key::<C>(), answer::<C>(move |_| Some(Err(refusal.clone()))));
+    }
+
+    pub(super) fn refuse_unlisted(&self, hosted: &methods::Hosted) {
+        let refused = |request: &Request| {
+            let message = format!("unknown request `{}`", request.kind);
+            Some(Event::Response {
+                id: request.id,
+                result: Err(Error::new(methods::refusal::UNKNOWN_REQUEST, message)),
+                done: true,
+            })
+        };
+        let mut state = self.0.borrow_mut();
+        for kind in methods::ALL.iter().filter(|kind| !hosted.has(kind)) {
+            let key = ((*kind).to_owned(), None);
+            state.asks.insert(key.clone(), Box::new(refused));
+            state.refusals.insert(key, Box::new(refused));
+        }
     }
 
     pub fn runs_no_bulk(&self) -> String {
@@ -255,6 +283,12 @@ impl FakeHost {
             .filter(|r| matches::<C>(r))
             .map(|r| C::decode_request(&r.payload).expect("valid capability request"))
             .collect()
+    }
+
+    pub fn visited(&self, place: methods::LinkPlace) -> Vec<String> {
+        let visits = self.requests::<methods::LinkVisit>().into_iter();
+        let there = visits.filter(|visit| visit.place == place);
+        there.map(|visit| visit.link).collect()
     }
 
     // Seeds the host's own store: `value` kept under `key`, borsh-encoded
@@ -604,13 +638,10 @@ impl FakeHost {
 
 fn opened_link(request: &Request) -> Option<String> {
     let link = match request.kind.as_str() {
-        methods::LinkOpen::KIND => methods::LinkOpen::decode_request(&request.payload),
-        methods::LinkPane::KIND => methods::LinkPane::decode_request(&request.payload),
-        methods::LinkWindow::KIND => methods::LinkWindow::decode_request(&request.payload),
-        methods::LinkPress::KIND => methods::LinkPress::decode_request(&request.payload),
-        methods::LinkOpenFrom::KIND => {
-            methods::LinkOpenFrom::decode_request(&request.payload).map(|from| from.link)
+        methods::LinkVisit::KIND => {
+            methods::LinkVisit::decode_request(&request.payload).map(|visit| visit.link)
         }
+        methods::LinkPress::KIND => methods::LinkPress::decode_request(&request.payload),
         _ => return None,
     };
     link.ok()
@@ -764,15 +795,18 @@ fn kept(state: &mut State, request: &Request) -> Option<Event> {
     };
     let payload = &request.payload;
     let result = if request.kind == methods::HostMethods::KIND {
-        let kinds = methods::ALL.iter().map(|kind| (*kind).to_owned());
+        let kinds = methods::ALL.iter().chain(methods::former::ALL);
+        let kinds = kinds.map(|kind| (*kind).to_owned());
         let nodes = crate::wire::NodeKind::ALL.iter().map(|node| node.listed());
-        let commands = crate::wire::WebCommandKind::ALL.iter();
+        use crate::wire::WebCommandKind::{self, RetiredPrint, RetiredStopFinding};
+        let went = |command: &&WebCommandKind| matches!(command, RetiredStopFinding | RetiredPrint);
+        let commands = WebCommandKind::ALL.iter().filter(|command| !went(command));
         Ok(methods::HostMethods::encode_reply(&methods::Hosted {
             level: crate::wire::WIRE_LEVEL,
             kinds: kinds
                 .chain(nodes)
                 .chain(commands.map(|command| command.listed()))
-                .chain([crate::wire::TAKES.to_owned()])
+                .chain([crate::wire::TAKES, methods::PUTS_OFFERED].map(str::to_owned))
                 .collect(),
         }))
     } else if request.kind == methods::LinkPress::KIND {
@@ -1385,9 +1419,9 @@ mod tests {
     fn opens(link: &str) {
         let host = FakeHost::default();
         let channel = crate::host::Host::default();
-        channel.open_link_pane(link);
+        channel.open_link_beside(link);
         flush(&host, &channel);
-        assert_eq!(host.requests::<methods::LinkPane>(), [link]);
+        assert_eq!(host.visited(methods::LinkPlace::Beside), [link]);
     }
 
     #[test]
@@ -1404,13 +1438,13 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "hands `link.pane` a link the app cannot read")]
+    #[should_panic(expected = "hands `link.visit` a link the app cannot read")]
     fn a_link_with_the_sessions_spelling_of_its_network_fails_the_test() {
         opens("duck://example#0a1b2c3d/@owner/requests/59");
     }
 
     #[test]
-    #[should_panic(expected = "hands `link.pane` a link the app cannot read")]
+    #[should_panic(expected = "hands `link.visit` a link the app cannot read")]
     fn a_link_to_an_owned_program_with_no_network_fails_the_test() {
         opens("duck://@owner/requests/59");
     }

@@ -217,7 +217,6 @@ fn enter_before_people_are_found_opens_only_whom_it_was_pressed_for() {
 fn hand(rooms: Vec<ChannelInfo>, newest: Vec<(u64, u64)>) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     answer(&cx, rooms, newest);
     let view = cx.open::<Chat>();
     cx.simulate_touch(true);

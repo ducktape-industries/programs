@@ -16,11 +16,12 @@ use programs::{Change, Holder, NOTICE, Op, PageResponse, Pending, Programs, Sche
 use release::Release;
 use valset::protocol::{Activation, Binary, Core, Founding, Platform, Start, Upgrade};
 use valset::{Motion, Runs, Valset};
-use view::methods::catalog::{CatalogPage, CoreOffer, Offered, PackPage, Packed};
+use view::methods::catalog::{CORE, CatalogPage, CoreOffer, Offered, PackPage, Packed};
 use view::methods::{
-    BlobSection, ChainCatalog, ChainCore, ChainDoor, ChainHeads, ChainPacked, ChainStatus, Changes,
-    Head, HostMethods, HostSession, Hosted, Method, NamedQuery, NamedSubmit, NodeStatus,
-    OpCatalogPut, OpCorePut, Sectioned, Session, Submit, Submitted, refusal,
+    BlobBody, BlobSection, ChainCatalog, ChainCore, ChainDoor, ChainHeads, ChainPacked,
+    ChainStatus, Changes, Head, HostMethods, HostSession, Hosted, Method, NamedQuery, NamedSubmit,
+    NodeStatus, OpPut, PUTS_OFFERED, PutBlobs, Putting, Sectioned, Session, Submit, Submitted,
+    refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -637,7 +638,8 @@ fn catalog(cx: &TestAppContext, accounts_offered: u8, crosspond_offered: u8, oth
 
 fn pack(cx: &TestAppContext, lists: Lists) {
     if matches!(lists, Lists::NothingAsTheAppIsOlder) {
-        let kinds = view::methods::ALL.iter().map(|kind| (*kind).to_owned());
+        let kinds = view::methods::ALL.iter().chain(&[PUTS_OFFERED]);
+        let kinds = kinds.map(|kind| (*kind).to_owned());
         let not_yet = [ChainPacked::KIND, ChainCore::KIND];
         let kinds: Vec<String> = kinds
             .filter(|kind| !not_yet.contains(&kind.as_str()))
@@ -684,7 +686,21 @@ fn offers_core(cx: &TestAppContext, offers: Option<CoreOffer>) {
             .host()
             .refuse::<ChainCore>(refusal::UNKNOWN_REQUEST, "no such method"),
     }
-    cx.host().handle::<OpCorePut>(|_| Ok(()));
+}
+
+fn holds(put: PutBlobs) -> Result<Putting, Error> {
+    Ok(Putting::Held(vec![[7; 32]; put.blobs.len()]))
+}
+
+fn put(cx: &TestAppContext, of_the_core: bool) -> Vec<String> {
+    let blobs = cx.host().requests::<OpPut>().into_iter();
+    let blobs = blobs.flat_map(|put| put.blobs);
+    let blobs = blobs.filter(|blob| (blob.kind == CORE) == of_the_core);
+    let named = blobs.map(|blob| match blob.body {
+        BlobBody::Offered { blob, .. } => blob,
+        body => panic!("the node offers what is put: {body:?}"),
+    });
+    named.collect()
 }
 
 fn node_key(at: usize) -> Vec<u8> {
@@ -1077,7 +1093,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
         network.motions,
         chain.clone(),
     );
-    cx.host().handle::<OpCatalogPut>(|_| Ok(()));
+    cx.host().ends::<OpPut>(holds);
     chain.borrow_mut().rows = network.rows;
     halo_answers(&cx, chain.clone(), network.takes_connections, network.does);
     chain.borrow_mut().releases = network.releases;
@@ -1484,10 +1500,12 @@ fn the_packs_web_app_is_one_of_the_updates_and_goes_up_by_the_same_press() {
         ],
     );
     press(&mut cx, "apps-update-all");
-    let puts = cx.host().requests::<OpCatalogPut>();
+    let puts = cx.host().requests::<OpPut>();
     let put_as = |code: &str| {
-        let mut codes = puts.iter().flat_map(|put| &put.codes);
-        let put = codes.find(|put| put.code == code);
+        let mut blobs = puts.iter().flat_map(|put| &put.blobs);
+        let of_code =
+            |body: &BlobBody| matches!(body, BlobBody::Offered { blob, .. } if blob == code);
+        let put = blobs.find(|put| of_code(&put.body));
         put.map(|put| put.kind.as_str())
     };
     assert_eq!(put_as(&code(WEB)), Some("web"));
@@ -1654,13 +1672,10 @@ fn one_press_moves_the_networks_core_alone_whatever_the_apps_behind_it() {
         reads(&cx, &["Network software", "0 of 1 computer", PAUSES]);
         assert!(cx.find("apps-code").is_none(), "{:?}", cx.texts());
         press(&mut cx, "apps-update");
-        assert_eq!(
-            cx.host().requests::<OpCorePut>(),
-            [code(NEW_CORE), code(NEW_CORE + 1)]
-        );
+        assert_eq!(put(&cx, true), [code(NEW_CORE), code(NEW_CORE + 1)]);
         assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![core_vote()]);
         assert!(cx.host().requests::<Submit<Programs>>().is_empty());
-        assert!(cx.host().requests::<OpCatalogPut>().is_empty());
+        assert!(put(&cx, false).is_empty());
         reads(
             &cx,
             &[
@@ -1747,7 +1762,7 @@ fn a_valset_that_does_not_know_the_vote_goes_first_and_is_named() {
             "Network software goes after Validators: the Validators this network runs now does not know the vote for it yet. Update Network software once Validators has landed.",
         ],
     );
-    assert!(cx.host().requests::<OpCorePut>().is_empty());
+    assert!(put(&cx, true).is_empty());
     press(&mut cx, "apps-update-checked");
     let at = HEIGHT + 2 * NOTICE;
     let first = voted(&over("valset", NEW_VALSET, 4, at));
@@ -1769,8 +1784,8 @@ fn a_core_that_could_not_be_brought_whole_is_not_voted() {
         core: Some(Cores::default()),
         ..Network::default()
     });
-    cx.host().handle::<OpCorePut>(|binary| match binary {
-        binary if binary == code(NEW_CORE) => Ok(()),
+    cx.host().ends::<OpPut>(|put| match &put.blobs[0].body {
+        BlobBody::Offered { blob, .. } if *blob == code(NEW_CORE) => holds(put),
         _ => Err(Error::new("node_failed", "the release server is away")),
     });
     press(&mut cx, "app-core");
@@ -1997,7 +2012,7 @@ fn a_network_that_hears_no_node_takes_its_first_jump_only_from_a_node_already_on
     press(&mut cx, "app-core");
     reads(&cx, &[FIRST_JUMP]);
     press(&mut cx, "apps-update");
-    assert!(cx.host().requests::<OpCorePut>().is_empty());
+    assert!(put(&cx, true).is_empty());
     assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![first_jump()]);
     reads(&cx, &["Updating"]);
 }
@@ -2761,7 +2776,7 @@ fn the_old_page_alone_is_removed_from_its_own_pane_and_can_be_kept_until_it_goes
     let at = HEIGHT + 2 * NOTICE;
     let removed = voted(&removes_the_old_page(at));
     assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![removed]);
-    assert!(cx.host().requests::<OpCatalogPut>().is_empty());
+    assert!(put(&cx, false).is_empty());
     reads(&cx, &["Removing", "Goes around 3:42 PM"]);
     press(&mut cx, "apps-take-back");
     assert!(chain.borrow().waiting.is_empty(), "{:?}", cx.texts());
@@ -2890,13 +2905,19 @@ fn what_stopped_a_check_stands_in_the_pane_it_was_pressed_in_whatever_was_picked
         core: Some(Cores::default()),
         ..Network::default()
     });
-    cx.host().never::<OpCorePut>();
+    cx.host().never::<HostMethods>();
     press(&mut cx, "app-core");
     press(&mut cx, "apps-update");
     press(&mut cx, "app-identity");
     cx.host()
-        .refuse::<OpCorePut>("node_failed", "the release server is away");
-    cx.host().answer_held::<OpCorePut>();
+        .refuse::<OpPut>("node_failed", "the release server is away");
+    cx.host().handle::<HostMethods>(|()| {
+        Ok(Hosted {
+            level: view::wire::WIRE_LEVEL,
+            kinds: vec![PUTS_OFFERED.into()],
+        })
+    });
+    cx.host().answer_held::<HostMethods>();
     cx.run_until_parked();
     let says_why = |cx: &TestAppContext| {
         let texts = cx.texts();

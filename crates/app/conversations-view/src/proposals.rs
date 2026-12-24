@@ -9,9 +9,7 @@ use conversations_contract::message::{Attachment, Mark};
 use conversations_contract::reread::RowsHeld;
 use conversations_contract::{Block, MsgRow};
 use serde::Deserialize;
-use view::methods::{
-    Call, Description, Field, HostId, NamedSubmit, ProgramDescribe, Submitted, Value,
-};
+use view::methods::{Call, Description, Field, NamedSubmit, ProgramDescribe, Submitted, Value};
 use view::prelude::*;
 use view::{Ended, Host};
 
@@ -457,7 +455,7 @@ impl Conversation {
         };
         let host = cx.host();
         let post = async move {
-            let id = host.ask::<HostId>("message".into()).await?;
+            let id = host.fresh_id("message").await?;
             let op = crate::composer::op(id, &send, &[], &target)?;
             Ok::<_, Error>(crate::compose::submit(&host, op).await)
         };

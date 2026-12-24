@@ -654,7 +654,7 @@ impl View for Fanout {
     const CAPABILITIES: &'static [Capability] = &[Capability::Host];
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         for n in 0..300 {
-            let ask = cx.host().ask::<crate::methods::HostId>(format!("n{n}"));
+            let ask = cx.host().ask::<crate::methods::HostRandom>(n);
             self.asks.push(cx.spawn(async move |this, cx| {
                 ask.await.unwrap();
                 this.update(cx, |view, cx| {
@@ -676,15 +676,15 @@ impl Render for Fanout {
 fn three_hundred_asks_go_out_in_one_frame_and_every_one_is_answered() {
     let mut cx = TestAppContext::new();
     cx.host()
-        .handle::<crate::methods::HostId>(|prefix| Ok(format!("{prefix}-1")));
+        .handle::<crate::methods::HostRandom>(|length| Ok(vec![1; length as usize]));
     let fanout = cx.open::<Fanout>();
     let sent: Vec<_> = cx.reports().iter().map(|tick| tick.requests).collect();
     assert_eq!(sent.first(), Some(&300));
     assert_eq!(sent.iter().sum::<usize>(), 300);
     fanout.read(|view| assert_eq!(view.answers, 300));
-    let asked = cx.host().requests::<crate::methods::HostId>();
-    assert_eq!(asked.first().map(String::as_str), Some("n0"));
-    assert_eq!(asked.last().map(String::as_str), Some("n299"));
+    let asked = cx.host().requests::<crate::methods::HostRandom>();
+    assert_eq!(asked.first(), Some(&0));
+    assert_eq!(asked.last(), Some(&299));
 }
 
 #[test]

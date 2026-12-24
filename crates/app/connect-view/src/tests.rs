@@ -8,8 +8,8 @@ use halo_contract::Contract as Halo;
 use std::cell::RefCell;
 use std::rc::Rc;
 use view::methods::{
-    BlobSection, ChainDoor, HaloDoor, HostMethods, Hosted as Answers, LinkOpen, Query as Asked,
-    Sectioned, refusal,
+    BlobSection, ChainDoor, HaloDoor, HostMethods, Hosted as Answers, LinkPlace, LinkVisit,
+    Query as Asked, Sectioned, refusal,
 };
 use view::testing::{Standings, TestAppContext, applied};
 
@@ -292,7 +292,7 @@ fn opened_beside(scene: Scene, touch: bool, locale: &str) -> (TestAppContext, Ne
     cx.host()
         .handle::<Submit<Connect>>(|_| Ok(applied(Vec::new())));
     cx.host().handle::<ClipboardWrite>(|_| Ok(()));
-    cx.host().handle::<LinkOpen>(|_| Ok(()));
+    cx.host().handle::<LinkVisit>(|_| Ok(()));
     let networks = Networks {
         halo: cx.host().stand::<Halo>(),
         valset: cx.host().stand::<valset_contract::Contract>(),
@@ -370,7 +370,7 @@ fn at_a_public_address_claude_is_given_the_address_and_its_makers_page() {
         assert!(cx.has_text(&format!("{FAR}{MCP}")));
         cx.simulate_click("connect-page-of");
         assert_eq!(
-            cx.host().requests::<LinkOpen>(),
+            cx.host().visited(LinkPlace::Here),
             ["https://claude.ai/customize/connectors"]
         );
     }

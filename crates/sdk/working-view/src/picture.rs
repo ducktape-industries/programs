@@ -1,7 +1,7 @@
 //! The picture of a kind of act beside what an agent does: a magnifier that looks about, a pencil that
 //! writes and a hammer that strikes, each moving for as long as the act is under way.
 use harness_contract::ToolKind;
-use view::motion::{Leg, Motion, Pose};
+use view::motion::{Enter, Motion, Pose, Repeat};
 use view::prelude::*;
 use view::wire::{Curve, Timing};
 use view::{Div, Rems, Stateful, StyleRefinement};
@@ -29,7 +29,7 @@ const STRIKE: Curve = Curve {
 
 fn goes(pose: Pose, duration_ms: u32, curve: Curve, alternate: bool) -> Motion {
     Motion {
-        repeat: Some(Leg {
+        repeat: Some(Repeat {
             pose,
             timing: Timing {
                 duration_ms,
@@ -37,6 +37,7 @@ fn goes(pose: Pose, duration_ms: u32, curve: Curve, alternate: bool) -> Motion {
                 curve,
             },
             alternate,
+            ..Default::default()
         }),
         ..Default::default()
     }
@@ -52,7 +53,7 @@ fn turns(by: f32) -> Motion {
 
 fn comes_in() -> Motion {
     Motion {
-        enter: Some(Leg {
+        enter: Some(Enter {
             pose: Pose {
                 style: Some(StyleRefinement {
                     opacity: Some(0.),
@@ -62,7 +63,7 @@ fn comes_in() -> Motion {
                 ..Default::default()
             },
             timing: design::ARRIVE,
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     }

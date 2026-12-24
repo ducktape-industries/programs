@@ -4,7 +4,7 @@ use super::seals::{hears, left_and_reopened, reread, restarted};
 use super::*;
 use crate::composer::Target;
 use crate::delivery::Stage;
-use view::methods::{Held, HostId, OpHeld, StoreChanges, StoreSecretGet, StoreSet};
+use view::methods::{Held, OpHeld, StoreChanges, StoreSecretGet, StoreSet};
 
 const SAID: &str = "a question";
 
@@ -39,15 +39,11 @@ pub(super) fn record(view: &Entity<Conversation>) -> String {
 fn another_pane(
     first: &TestAppContext,
     talk: Talk,
-    name: &'static str,
+    run: u64,
 ) -> (TestAppContext, Entity<Conversation>, Talk) {
     open_on(talk, |cx| {
         cx.host().share_store(&first.host());
-        let ids = std::cell::Cell::new(0);
-        cx.host().handle::<HostId>(move |kind| {
-            ids.set(ids.get() + 1);
-            Ok(format!("{kind}-{name}-{}", ids.get()))
-        });
+        cx.host().mints(run);
     })
 }
 
@@ -60,7 +56,7 @@ pub(super) fn hears_the_change(cx: &mut TestAppContext, label: &str) {
 fn a_draft_of_an_open_place_outlives_the_app_that_held_it() {
     let (mut cx, _view, talk) = opened();
     typed(&mut cx, SAID);
-    let (next, _view, _talk) = another_pane(&cx, talk, "next");
+    let (next, _view, _talk) = another_pane(&cx, talk, 1);
     assert_eq!(said(&next), SAID);
 }
 
@@ -72,17 +68,17 @@ fn a_cleared_draft_leaves_nothing_in_the_store() {
     assert!(cx.host().kept::<Vec<u8>>(&label).is_some());
     typed(&mut cx, "");
     assert!(cx.host().kept::<Vec<u8>>(&label).is_none());
-    let (next, _view, _talk) = another_pane(&cx, talk, "next");
+    let (next, _view, _talk) = another_pane(&cx, talk, 1);
     assert_eq!(said(&next), "");
 }
 
 #[test]
 fn two_panes_that_write_in_one_place_lose_neither_draft() {
     let (mut one, _view, talk) = opened();
-    let (mut other, _view, talk) = another_pane(&one, talk, "other");
+    let (mut other, _view, talk) = another_pane(&one, talk, 2);
     typed(&mut one, "from the one");
     typed(&mut other, "from the other");
-    let (mut next, _view, _talk) = another_pane(&one, talk, "next");
+    let (mut next, _view, _talk) = another_pane(&one, talk, 1);
     let first = said(&next);
     typed(&mut next, "");
     left_and_reopened(&mut next);
@@ -97,7 +93,7 @@ fn a_draft_sent_from_another_pane_is_offered_by_none() {
     typed(&mut one, SAID);
     let label = record(&view);
     let left = one.snapshot().expect("a snapshot");
-    let (mut other, _view, _talk) = another_pane(&one, talk, "other");
+    let (mut other, _view, _talk) = another_pane(&one, talk, 2);
     assert_eq!(said(&other), SAID);
     sent(&mut other);
     hears_the_change(&mut one, &label);
@@ -114,7 +110,7 @@ fn words_typed_since_stand_over_what_another_pane_did_to_the_draft() {
     let (mut one, view, talk) = opened();
     typed(&mut one, SAID);
     let label = record(&view);
-    let (mut other, _view, _talk) = another_pane(&one, talk, "other");
+    let (mut other, _view, _talk) = another_pane(&one, talk, 2);
     typed(&mut other, "");
     one.host().never::<StoreSet>();
     typed(&mut one, "a longer question");
@@ -152,7 +148,7 @@ fn a_sealed_write_still_out_does_not_give_an_open_places_words_away_for_older_on
 #[test]
 fn a_post_taken_up_after_the_host_said_what_it_holds_still_ends() {
     let (mut one, _view, talk) = opened();
-    let (mut next, view, _talk) = another_pane(&one, talk, "next");
+    let (mut next, view, _talk) = another_pane(&one, talk, 1);
     next.host().stream::<OpHeld>().send(Held::Now {
         holding: Vec::new(),
         ended: Vec::new(),
@@ -168,15 +164,15 @@ fn a_post_taken_up_after_the_host_said_what_it_holds_still_ends() {
 
 #[test]
 fn a_post_taken_up_whose_message_the_place_has_is_shown_once() {
-    let (mut one, _view, talk) = opened();
+    let (mut one, view, talk) = opened();
     one.host().never::<Submit<conversations::Conversations>>();
     typed(&mut one, SAID);
     sent(&mut one);
     let mut landed = row(4, 7, SAID);
-    landed.message_id = "message-1".into();
+    landed.message_id = waiting_id(&view);
     landed.root_key = at().root_key();
     talk.rows.borrow_mut().push(landed);
-    let (next, view, _talk) = another_pane(&one, talk, "next");
+    let (next, view, _talk) = another_pane(&one, talk, 1);
     let waits = view.read(|chat| {
         let mut drafts = chat.drafts.values();
         drafts.any(|draft| !draft.waiting.is_empty())

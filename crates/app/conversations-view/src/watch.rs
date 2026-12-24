@@ -42,7 +42,7 @@ impl Conversation {
             let Some(hosted) = hosted.await else {
                 return;
             };
-            let opens_panes = hosted.has(<view::methods::LinkPane as view::methods::Method>::KIND);
+            let opens_panes = hosted.opens_beside();
             let names_items =
                 hosted.has(<view::methods::WatchItemAsks as view::methods::Method>::KIND);
             let is_felt = hosted.has(<view::methods::HostFelt as view::methods::Method>::KIND);

@@ -98,7 +98,7 @@ fn full_style() -> gpui::StyleRefinement {
     style.text.text_overflow = Some(gpui::TextOverflow::TruncateMiddle("...".into()));
     style.text.text_align = Some(gpui::TextAlign::Center);
     style.text.line_clamp = Some(3);
-    style.text.letter_spacing = Some(gpui::px(-0.5));
+    style.text.retired_letter_spacing = Some(gpui::px(-0.5));
     style
 }
 
@@ -197,7 +197,7 @@ fn full_interactivity() -> Interactivity {
         pans: Some(view_wire::Pans::Left),
         consumes_own_keys: vec!["backspace".into()],
         focus_within: Some(style()),
-        scroll_overlay: Some(view_wire::ScrollOverlay::BeforeEnd),
+        retired_scroll_overlay: Some(view_wire::ScrollOverlay::BeforeEnd),
         on_press_cancel: Some(26),
         motion: Some(Box::new(every_motion())),
         title_row: Some(view_wire::TitleRow {
@@ -217,7 +217,7 @@ fn every_motion() -> view_wire::Motion {
         curve,
     };
     view_wire::Motion {
-        enter: Some(view_wire::Leg {
+        enter: Some(view_wire::Enter {
             pose: view_wire::Pose {
                 style: Some(StyleId(4)),
                 scale: Some(0.96),
@@ -228,9 +228,9 @@ fn every_motion() -> view_wire::Motion {
                 bezier: Some([0.05, 0.7, 0.1, 1.0]),
                 ..Default::default()
             }),
-            alternate: false,
+            joining: true,
         }),
-        exit: Some(view_wire::Leg {
+        exit: Some(view_wire::Exit {
             pose: view_wire::Pose {
                 style: Some(StyleId(4)),
                 ..Default::default()
@@ -239,11 +239,21 @@ fn every_motion() -> view_wire::Motion {
                 spring_damping: Some(0.8),
                 ..Default::default()
             }),
-            alternate: false,
+            dust: true,
         }),
         change: Some(timing(Default::default())),
-        press: Some(timing(Default::default())),
-        repeat: Some(view_wire::Leg {
+        height: Some(timing(Default::default())),
+        press: Some(view_wire::Press {
+            timing: timing(view_wire::Curve {
+                spring_damping: Some(0.4),
+                ..Default::default()
+            }),
+            ripple: Some(view_wire::Ripple {
+                style: Some(StyleId(4)),
+                timing: timing(Default::default()),
+            }),
+        }),
+        repeat: Some(view_wire::Repeat {
             pose: view_wire::Pose {
                 scale: Some(1.05),
                 ..Default::default()
@@ -253,49 +263,32 @@ fn every_motion() -> view_wire::Motion {
                 ..Default::default()
             }),
             alternate: true,
-        }),
-        layout: Some(timing(Default::default())),
-        shared: Some("face-21".into()),
-        light: Some(view_wire::Light {
-            rest: 0.5,
-            reach: 54.0,
-            timing: timing(view_wire::Curve {
-                steps: Some(57),
-                ..Default::default()
+            light: Some(view_wire::Light {
+                rest: 0.5,
+                reach: 54.0,
             }),
         }),
-        goes: Some(timing(Default::default())),
-        height: Some(timing(Default::default())),
-        ripple: Some(view_wire::Leg {
-            pose: view_wire::Pose {
-                style: Some(StyleId(4)),
-                ..Default::default()
-            },
+        moves: Some(view_wire::Moves {
             timing: timing(Default::default()),
-            alternate: false,
+            name: Some("face-21".into()),
+            slides: true,
+            line: true,
+            above: true,
         }),
-        scrolled: Some(view_wire::Scrolled {
-            of: Some(id("rooms")),
-            over: Some(56.0),
+        follows: Some(view_wire::Follows {
             pose: view_wire::Pose {
                 scale: Some(0.5),
                 ..Default::default()
             },
-            leaves: true,
-        }),
-        dust: Some(timing(Default::default())),
-        later: true,
-        line: true,
-        over: true,
-        voice: Some(view_wire::Voiced {
-            track: Some(methods::LiveTrack {
+            scroll: Some(view_wire::Scroll {
+                of: Some(id("rooms")),
+                distance: Some(56.0),
+                from_pose: true,
+            }),
+            voice: Some(methods::LiveTrack {
                 room: "team".into(),
                 name: "mic/7".into(),
             }),
-            pose: view_wire::Pose {
-                scale: Some(2.0),
-                ..Default::default()
-            },
         }),
     }
 }
@@ -479,14 +472,14 @@ fn first_nodes() -> Vec<Node> {
                     text: "duck".into(),
                     forward: false,
                 },
-                WebCommand::StopFinding,
+                WebCommand::RetiredStopFinding,
                 WebCommand::Zoom(125),
-                WebCommand::Print,
+                WebCommand::RetiredPrint,
             ],
             on_state: Some(17),
             serves: vec!["wss://example.com/room/".into()],
             on_socket: Some(18),
-            on_open: Some(19),
+            retired_on_open: Some(19),
         },
         Node::Camera {
             id: id("camera"),

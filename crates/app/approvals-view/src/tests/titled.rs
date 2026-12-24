@@ -2,7 +2,7 @@
 //! verbs, and where it only opens the whole.
 use approvals::{Answered, Target};
 use view::Given;
-use view::methods::{FrameLayout, Framing, FramingGiven, LinkPane, OpBulk};
+use view::methods::{FrameLayout, Framing, FramingGiven, LinkPlace, LinkVisit, OpBulk};
 use view::testing::TestAppContext;
 
 use super::{Book, REQUEST_3, archive, asked, builds, opened, press, ran, rename, shows, step};
@@ -55,9 +55,9 @@ fn several_ops_are_summed_up_with_no_approve_and_open_whole() {
         "{texts:?}"
     );
     assert!(cx.has_text("Review all 3"), "{texts:?}");
-    cx.host().handle::<LinkPane>(|_| Ok(()));
+    cx.host().handle::<LinkVisit>(|_| Ok(()));
     press(&mut cx, "approval-review");
-    assert_eq!(cx.host().requests::<LinkPane>(), [REQUEST_3]);
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [REQUEST_3]);
     assert!(cx.host().requests::<OpBulk>().is_empty());
 }
 

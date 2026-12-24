@@ -1,6 +1,6 @@
-//! A view-wire scenario played for one seat over the fake host: each item the host sends that seat
-//! goes to the view's subscription, each call the seat makes is looked for, in order, among the
-//! requests the view sent, and `host.methods` answers as the scenario records that seat's host did.
+//! A view-wire scenario played for one seat over the fake host: the host's items go to the view's
+//! subscriptions, the seat's calls are looked for, in order, among the requests it sent, and what
+//! the recorded host did not list is refused `unknown_request`.
 use super::TestAppContext;
 use crate::methods;
 use crate::wire::scenario::{self, Line, Scenario, Seat};
@@ -20,6 +20,7 @@ impl<'a> Replay<'a> {
                 scenario.name
             )
         });
+        cx.host().refuse_unlisted(&hosted);
         cx.host()
             .handle::<methods::HostMethods>(move |()| Ok(hosted.clone()));
         Self {

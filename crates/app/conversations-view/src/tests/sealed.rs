@@ -3,7 +3,7 @@
 use super::seals::left_and_reopened;
 use super::*;
 use conversations::frame::{Given, POST, Posted, SEALED_OPEN, SealedOpen, SealedOpened};
-use view::methods::{FrameAsk, Framing, FramingGiven, LinkOpen};
+use view::methods::{FrameAsk, Framing, FramingGiven, LinkPlace};
 
 const SAID: &str = "the offer is 40";
 const HASH_OF_THE_BYTES: &str =
@@ -312,7 +312,7 @@ fn shows_what_the_network_holds(cx: &mut TestAppContext, whose: &str, said: &str
     cx.simulate_click(crate::ui::proof::BLOCK);
     cx.run_until_parked();
     assert_eq!(
-        cx.host().requests::<LinkOpen>(),
+        cx.host().visited(LinkPlace::Here),
         [crate::links::block_link(1)]
     );
     assert!(!cx.has_text(words::NETWORK_HOLDS));

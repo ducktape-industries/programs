@@ -1,5 +1,5 @@
-//! The connected node's catalog of first-party apps, a page at a time, the put of the code of the
-//! apps a view names from the node's own archive, and the core the node's release channel offers.
+//! What the connected node offers to install, a page at a time: its catalog of apps, the blobs of its
+//! pack, and the core its release channel offers. `op.put` puts any of them.
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
@@ -63,30 +63,8 @@ pub struct Packed {
     pub len: u64,
 }
 
-/// What a view puts of the node's pack, each as the catalog offered it (`Offered::code`, `code_len`)
-/// or the pack listed it (`Packed::blob`, `len`, `kind`), which the host puts from the node's
-/// archive; answered once the blobs program holds it.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct CatalogPut {
-    pub codes: Vec<CatalogCode>,
-}
-
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, Serialize, Deserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct CatalogCode {
-    pub code: String,
-    pub len: u64,
-    /// The kind the pack listed it under, empty for a program's code. The node refuses one its pack
-    /// holds under another.
-    #[serde(default)]
-    #[borsh(skip)]
-    pub kind: String,
-}
+/// The kind of a core binary's blob, as `op.put` names one [`chain.core`](super::ChainCore) offers.
+pub const CORE: &str = "core";
 
 /// The core the connected node's release channel offers: `node` is that node's key, `executes` the
 /// newest protocol version it runs itself, `commit` the build the offered binaries come from, as a

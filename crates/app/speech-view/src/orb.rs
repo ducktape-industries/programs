@@ -1,7 +1,7 @@
 //! What a live call is at, as one shape over its words: it listens, the agent thinks, or the voice
 //! speaks. The view hears no loudness, so each moves at a pace of its own, and only while it is so.
 use view::design::{Arc, Ladder, Ring, arc, of_px};
-use view::motion::{Curve, Leg, Motion, Pose, Timing};
+use view::motion::{Curve, Motion, Pose, Repeat, Timing};
 use view::prelude::*;
 use view::{Div, Stateful, StyleRefinement};
 
@@ -67,10 +67,11 @@ fn eased(duration_ms: u32) -> Timing {
 
 fn to_and_fro(pose: Pose, duration_ms: u32) -> Motion {
     Motion {
-        repeat: Some(Leg {
+        repeat: Some(Repeat {
             pose,
             timing: eased(duration_ms),
             alternate: true,
+            ..Default::default()
         }),
         ..Default::default()
     }
@@ -137,13 +138,13 @@ fn thinks(theme: &Theme) -> Div {
         ..Default::default()
     };
     let circles = Motion {
-        repeat: Some(Leg {
+        repeat: Some(Repeat {
             pose: round,
             timing: Timing {
                 duration_ms: 1500,
                 ..Default::default()
             },
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     };

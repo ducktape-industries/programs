@@ -37,12 +37,13 @@ than writing it twice.
   offers what another program does (a button, a link into it) only while that program runs,
   unless its entry in [catalog.toml](../crates/sdk/founding/catalog.toml) `needs` it. A test
   names what runs with `cx.host().runs(&[…])`.
-- `view-wire`: every method a view may ask of the host (`view_wire::methods`).
+- `view-wire`: every method a view may ask of the host (`view_wire::methods`). Its
+  [README](../crates/sdk/view-wire/README.md) says what each does and what may be added.
 - `policy-view`: "Who can edit" on an item, one policy's page, and a policy, a party and a scope in words.
 - `trust-view`: reporting a message or an account, blocking and suspending someone: the dialogs, their words and their ops.
 - `ducklink`: the `duck://` link's one grammar (`duck://<chain>/<id>/<tail>`, an `owner/name` id
   written `@<owner>/<name>`), and a path on the reader's own chain (`path`, `on_chain`) for a
-  program, which can't name its chain. It is core's crate (`crates/ducklink`),
+  program, which can't name its chain. It is core's crate of that name,
   and its README there is its contract.
 - `program::is_id` and `program::slug`: a program id's one spelling (a name, or `owner/name`, each
   name `1..=64` of `[a-z0-9_-]`), and the id written as one segment (`/` as `-`) where a channel

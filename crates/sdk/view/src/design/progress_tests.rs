@@ -3,7 +3,7 @@
 use super::*;
 use crate::wire;
 
-fn repeat(node: &wire::Node) -> &wire::Leg {
+fn repeat(node: &wire::Node) -> &wire::Repeat {
     node.interactivity()
         .and_then(|interactivity| interactivity.motion.as_ref())
         .and_then(|motion| motion.repeat.as_ref())
@@ -120,29 +120,24 @@ fn toned_dots_light_in_the_tone_they_are_given() {
 }
 
 #[test]
-fn a_light_goes_over_words_under_way_and_an_older_host_has_them_breathe() {
+fn a_light_goes_over_words_under_way_and_a_host_that_knows_none_has_them_breathe() {
     let theme = Theme::light();
     let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
         gleams(div().id("thinking").child("thinking"), theme.agent, &theme)
     });
-    let motion = node.interactivity().and_then(|said| said.motion.as_ref());
-    let light = motion.and_then(|motion| motion.light.as_ref());
-    let light = light.expect("a light over the words");
+    let passes = repeat(&node);
+    let light = passes.light.as_ref().expect("a light over the words");
     assert!(
         light.rest > 0. && light.rest < 1.,
         "read between two lights"
     );
-    let steps = light.timing.curve.steps.expect("a round in steps");
-    let a_second = steps * 1000 / light.timing.duration_ms;
+    let steps = passes.timing.curve.steps.expect("a round in steps");
+    let a_second = steps * 1000 / passes.timing.duration_ms;
     assert_eq!(a_second, 30, "the window sleeps every other frame");
-    let look = |id: wire::StyleId| &styles[id];
-    assert_eq!(
-        look(node.style().expect("styled words")).text.color,
-        Some(theme.agent)
-    );
-    let breath = repeat(&node);
-    assert!(breath.alternate, "out and back in");
-    let out = look(breath.pose.style.expect("a pose with a look"));
+    let words = &styles[node.style().expect("styled words")];
+    assert_eq!(words.text.color, Some(theme.agent));
+    assert!(passes.alternate, "out and back in");
+    let out = &styles[passes.pose.style.expect("a pose with a look")];
     assert_eq!(out.text.color, Some(theme.muted));
     assert_eq!(out.opacity, None);
 }

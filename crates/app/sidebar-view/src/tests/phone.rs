@@ -2,8 +2,7 @@
 //! and their marks, a Workspace line's sheet, the apps of Resources, and the sweep over all three.
 use super::*;
 use view::methods::{
-    HostRoute, HostSession, HostShowing, LinkOpen, LinkOpenFrom, Session, SlotFolderList, Submit,
-    Submitted,
+    HostRoute, HostSession, HostShowing, LinkPlace, Session, SlotFolderList, Submit, Submitted,
 };
 use view::wire;
 
@@ -145,13 +144,13 @@ fn a_tap_on_a_desk_row_opens_it_and_its_cross_takes_it_away() {
     on_desk(&mut phone, &["notes", "general"]);
     let Workspace { mut cx, .. } = phone;
     tap(&mut cx, &row("notes"));
-    let opened = format!("{:?}", cx.host().requests::<LinkOpen>());
+    let opened = format!("{:?}", cx.host().visited(LinkPlace::Here));
     assert!(opened.contains("chat/notes"), "{opened}");
     let cross = format!("remove-{}", open_key("chat", "notes"));
     tap(&mut cx, &cross);
     assert!(cx.find(&row("notes")).is_none());
     assert!(cx.find(&row("general")).is_some());
-    assert_eq!(cx.host().requests::<LinkOpen>().len(), 1);
+    assert_eq!(cx.host().visited(LinkPlace::Here).len(), 1);
 }
 
 #[test]
@@ -225,9 +224,7 @@ fn tidy_on_a_phone_is_stopped_by_a_second_tap_and_its_undo_stands_over_the_list(
     assert!(cx.has_text(says), "{:?}", cx.texts());
     assert!(cx.has_text("See chat"), "{:?}", cx.texts());
     tap(&mut cx, "desk-tidy-chat");
-    let opened: Vec<String> = (cx.host().requests::<LinkOpenFrom>().into_iter())
-        .map(|from| from.link)
-        .collect();
+    let opened = cx.host().visited(LinkPlace::Here);
     let link = "duck://testnet-0a1b2c3d/@ducktape-industries/quickchat/7";
     assert_eq!(opened, [link]);
     let answer = conversations::Block::Code {
@@ -369,7 +366,7 @@ fn a_long_press_on_a_workspace_line_offers_desk_and_star_on_a_sheet() {
     finger(&mut cx, "filed-chat/notes", true);
     assert!(cx.find("sidebar-menu/desk").is_some(), "{:?}", cx.texts());
     assert!(
-        cx.host().requests::<LinkOpenFrom>().is_empty(),
+        cx.host().visited(LinkPlace::Here).is_empty(),
         "it opens nothing"
     );
     cx.simulate_back();
@@ -438,9 +435,9 @@ fn a_program_with_a_list_shows_it_one_level_in_and_back_shows_the_grid() {
     assert!(cx.find("entry-chat/notes").is_some(), "{:?}", cx.texts());
     assert!(cx.find("program-chat").is_none(), "its name is the title");
     assert!(cx.find("app-forge").is_none(), "{:?}", cx.texts());
-    assert!(cx.host().requests::<LinkOpen>().is_empty());
+    assert!(cx.host().visited(LinkPlace::Here).is_empty());
     tap(&mut cx, "app-open");
-    assert_eq!(cx.host().requests::<LinkOpen>().len(), 1);
+    assert_eq!(cx.host().visited(LinkPlace::Here).len(), 1);
     tap(&mut cx, "sidebar-back");
     assert!(cx.find("app-chat").is_some(), "{:?}", cx.texts());
     tap(&mut cx, "app-chat");
@@ -488,7 +485,7 @@ fn a_program_with_no_list_opens() {
     let Workspace { mut cx, .. } = phone();
     turned_to(&mut cx, "resources");
     tap(&mut cx, "app-forge");
-    let opened = format!("{:?}", cx.host().requests::<LinkOpen>());
+    let opened = format!("{:?}", cx.host().visited(LinkPlace::Here));
     assert!(opened.contains("forge"), "{opened}");
     assert!(cx.find("app-forge").is_some(), "{:?}", cx.texts());
 }

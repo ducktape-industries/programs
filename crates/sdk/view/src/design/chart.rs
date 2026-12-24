@@ -1,7 +1,7 @@
 //! A time series on the canvas: its line over a time axis, the grid under it, a dashed limit and
 //! the moment picked, drawn at the size layout gave its plot; before its data comes, its place.
-use super::{Ladder, STROKE, fades_from, pulses, rem, space};
-use crate::motion::Motion;
+use super::{Ladder, STROKE, faded, fades_from, pulses, rem, space};
+use crate::motion::{Exit, Motion};
 use crate::prelude::*;
 use crate::{Canvas, Div, FontWeight, Rems, Stateful};
 use gpui::{Size, point, relative, size};
@@ -319,7 +319,11 @@ pub fn chart_to_come(
 fn to_come(theme: &Theme) -> Stateful<Div> {
     let bar = |share| div().flex_1().h(relative(share)).bg(theme.border_strong);
     let breathes = Motion {
-        exit: fades_from(0., STROKE).enter,
+        exit: Some(Exit {
+            pose: faded(0.),
+            timing: STROKE,
+            ..Default::default()
+        }),
         ..pulses()
     };
     div()

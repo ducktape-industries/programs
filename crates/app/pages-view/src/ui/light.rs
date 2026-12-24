@@ -1,10 +1,9 @@
 //! A soft light passing down over what an agent is reading, a line at its left keeping it company. It
 //! says that it reads, never which line it has reached, and is drawn only while it does.
-use crate::motion::{Leg, Motion, Pose};
-use crate::prelude::*;
-use crate::wire::Timing;
-use crate::{Div, Stateful};
-use gpui::{StyleRefinement, linear_color_stop, linear_gradient, relative};
+use view::motion::{Curve, Motion, Pose, Repeat, Timing};
+use view::prelude::*;
+use view::wire::gpui::{linear_color_stop, linear_gradient};
+use view::{Div, Stateful, StyleRefinement, relative};
 
 const LIGHT: f32 = 64.;
 const LIT: f32 = 0.16;
@@ -15,7 +14,7 @@ const LINE_TO_LIGHT: f32 = 5.;
 const PASSES: Timing = Timing {
     duration_ms: 2600,
     delay_ms: 0,
-    curve: crate::wire::Curve {
+    curve: Curve {
         bezier: None,
         spring_damping: None,
         steps: None,
@@ -25,19 +24,19 @@ const PASSES: Timing = Timing {
 fn passes() -> Motion {
     let past_the_end = StyleRefinement::default().top(relative(1.));
     Motion {
-        repeat: Some(Leg {
+        repeat: Some(Repeat {
             pose: Pose {
                 style: Some(past_the_end),
                 ..Default::default()
             },
             timing: PASSES,
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     }
 }
 
-pub fn reads_over(id: impl Into<ElementId>, tone: Hsla) -> Stateful<Div> {
+pub(crate) fn reads_over(id: impl Into<ElementId>, tone: Hsla) -> Stateful<Div> {
     let half = |from: f32, to: f32| {
         let stops = (
             linear_color_stop(tone.opacity(from), 0.),

@@ -233,7 +233,7 @@ fn an_arrow_and_enter_on_the_rooms_opens_the_next_room() {
     cx.run_until_parked();
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "dm-7-8"));
     assert_eq!(
-        cx.host().requests::<view::methods::LinkOpen>(),
+        cx.host().visited(view::methods::LinkPlace::Here),
         Vec::<String>::new()
     );
 }

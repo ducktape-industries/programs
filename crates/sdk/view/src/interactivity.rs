@@ -58,7 +58,6 @@ pub(crate) struct Interactions {
     pub(crate) focus: Option<Box<StyleRefinement>>,
     pub(crate) in_focus: Option<Box<StyleRefinement>>,
     pub(crate) focus_within: Option<Box<StyleRefinement>>,
-    pub(crate) scroll_overlay: Option<crate::wire::ScrollOverlay>,
     pub(crate) focus_visible: Option<Box<StyleRefinement>>,
     pub(crate) focus_handle: Option<FocusHandle>,
     scroll_handle: Option<ScrollHandle>,
@@ -499,13 +498,6 @@ pub trait InteractiveElement: Sized {
     fn focus_visible(mut self, f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
         self.interactivity().interactions().focus_visible =
             Some(Box::new(f(StyleRefinement::default())));
-        self
-    }
-}
-
-impl Div {
-    pub fn scroll_overlay(mut self, when: crate::wire::ScrollOverlay) -> Self {
-        self.interactivity().interactions().scroll_overlay = Some(when);
         self
     }
 }

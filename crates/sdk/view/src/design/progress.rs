@@ -1,7 +1,7 @@
 //! What a view draws while work is under way, one form per kind of wait. A wait that failed ends in
 //! `refused`, with the way to try again. A line a mark follows carries its own id.
 use super::*;
-use crate::motion::{Leg, Light, Motion, Pose};
+use crate::motion::{Light, Motion, Pose, Repeat};
 use crate::wire::{Curve, Timing};
 use gpui::StyleRefinement;
 
@@ -15,14 +15,14 @@ pub const FAILED: &str = "circle-x";
 const GLEAM: Light = Light {
     rest: 0.5,
     reach: 54.,
-    timing: Timing {
-        duration_ms: 1900,
-        delay_ms: 0,
-        curve: Curve {
-            bezier: None,
-            spring_damping: None,
-            steps: Some(57),
-        },
+};
+const GLEAMS: Timing = Timing {
+    duration_ms: 1900,
+    delay_ms: 0,
+    curve: Curve {
+        bezier: None,
+        spring_damping: None,
+        steps: Some(57),
     },
 };
 const RUN: f32 = 0.4;
@@ -117,14 +117,14 @@ pub fn gleams(words: Stateful<Div>, tone: Hsla, theme: &Theme) -> Stateful<Div> 
     let mut faint = StyleRefinement::default();
     faint.text.color = Some(theme.muted);
     words.text_color(tone).motion(Motion {
-        light: Some(GLEAM),
-        repeat: Some(Leg {
+        repeat: Some(Repeat {
             pose: Pose {
                 style: Some(faint),
                 ..Default::default()
             },
-            timing: PULSE,
+            timing: GLEAMS,
             alternate: true,
+            light: Some(GLEAM),
         }),
         ..Default::default()
     })
@@ -168,13 +168,13 @@ fn runs_across() -> Motion {
     let mut across = StyleRefinement::default();
     across.inset.left = Some(gpui::relative(1.).into());
     Motion {
-        repeat: Some(Leg {
+        repeat: Some(Repeat {
             pose: Pose {
                 style: Some(across),
                 ..Default::default()
             },
             timing: RUNS,
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     }
@@ -208,7 +208,7 @@ fn lit_in_turn(
 
 fn dims_after_its_turn(place: u32, unlit: Hsla) -> Motion {
     Motion {
-        repeat: Some(Leg {
+        repeat: Some(Repeat {
             pose: Pose {
                 style: Some(StyleRefinement {
                     background: Some(unlit.into()),
@@ -224,7 +224,7 @@ fn dims_after_its_turn(place: u32, unlit: Hsla) -> Motion {
                     ..Default::default()
                 },
             },
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     }

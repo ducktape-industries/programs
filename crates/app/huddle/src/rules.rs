@@ -355,7 +355,7 @@ pub(crate) fn migrate(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 /// A call id as a room and a link segment take it: 1 to [`MAX_CALL_ID`]
-/// bytes of ASCII letters, digits, `-` and `_` (what `host.id` mints).
+/// bytes of ASCII letters, digits, `-` and `_` (what the view SDK's `fresh_id` mints).
 fn valid_id(id: &str) -> Result<(), Error> {
     let fits = (1..=MAX_CALL_ID).contains(&id.len());
     let plain = id

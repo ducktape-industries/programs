@@ -417,7 +417,7 @@ impl Conversation {
         for post in draft.waiting.iter_mut().filter(|post| post.wants_a_name()) {
             post.naming = true;
             let attempt = post.attempt();
-            let id = cx.host().ask::<HostId>("message".into());
+            let id = cx.host().fresh_id("message");
             cx.land(id, move |chat, id, cx| chat.take_name(&attempt, id, cx))
                 .detach();
         }

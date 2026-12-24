@@ -1,7 +1,7 @@
 //! How far a commit's checks are, as one bar: a segment a check, the ones that ended first, each
 //! filled as it ends while the page shows it; a band crosses the next two until they end.
 use forge_contract::{CheckState, CommitStatus};
-use view::motion::{Curve, Leg, Motion, Pose, Timing};
+use view::motion::{Curve, Motion, Pose, Repeat, Timing};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, StyleRefinement};
 
@@ -124,13 +124,13 @@ fn band(theme: &Theme) -> Stateful<Div> {
     let mut across = StyleRefinement::default();
     across.inset.left = Some(view::relative(1.).into());
     let crosses = Motion {
-        repeat: Some(Leg {
+        repeat: Some(Repeat {
             pose: Pose {
                 style: Some(across),
                 ..Default::default()
             },
             timing: CROSSES,
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     };

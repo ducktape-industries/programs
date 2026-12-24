@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use newest_view::testing::{self, ADA, BEN, COMPUTE, Kept, READER, a_busy_network, did, posted};
 use subscriptions::{Newest, Subscriptions};
-use view::methods::{HostSession, LinkOpen, Session, SlotRail, SlotRow, WatchSlotRail};
+use view::methods::{HostSession, LinkPlace, Session, SlotRail, SlotRow, WatchSlotRail};
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 
@@ -177,7 +177,7 @@ fn a_newer_activity_comes_in_below_the_rest_and_the_dot_beats_once() {
     let comes = |n: u64| {
         let motion = cx.interactivity(&format!("now-{n}")).motion.clone();
         let motion = motion.expect("a line slides");
-        assert!(motion.layout.is_some() & motion.exit.is_some());
+        assert!(motion.moves.is_some() & motion.exit.is_some());
         motion.enter.is_some()
     };
     assert_eq!([1, 3, 6].map(comes), [false, false, true]);
@@ -187,7 +187,7 @@ fn a_newer_activity_comes_in_below_the_rest_and_the_dot_beats_once() {
 
     cx.simulate_click("now-6");
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<LinkOpen>().len(), 1);
+    assert_eq!(cx.host().visited(LinkPlace::Here).len(), 1);
 }
 
 #[test]
@@ -231,10 +231,10 @@ fn under_a_finger_now_is_one_row_until_a_press_unfolds_it_and_one_on_its_head_fo
         let came = motion.is_some_and(|motion| motion.enter.is_some());
         assert!(!came, "line {n} was there and only unfolds");
     }
-    assert!(cx.host().requests::<LinkOpen>().is_empty());
+    assert!(cx.host().visited(LinkPlace::Here).is_empty());
 
     press(&mut cx, "now-1");
-    let opened = cx.host().requests::<LinkOpen>();
+    let opened = cx.host().visited(LinkPlace::Here);
     let task = "duck://testnet-0a1b2c3d/@ducktape-industries/task/12";
     assert_eq!(
         opened.iter().map(|open| open.as_str()).collect::<Vec<_>>(),
@@ -317,7 +317,7 @@ fn with_a_screen(cx: &mut TestAppContext) {
 }
 
 fn links_opened(cx: &TestAppContext) -> Vec<String> {
-    cx.host().requests::<LinkOpen>()
+    cx.host().visited(LinkPlace::Here)
 }
 
 #[test]

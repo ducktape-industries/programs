@@ -112,10 +112,10 @@ pub(super) fn go(cx: &mut TestAppContext, route: &str) {
 }
 
 pub(super) fn framed(cx: &mut TestAppContext) {
-    cx.host().stream::<FrameGiven>().send(Framed {
+    cx.host().stream::<FramingGiven>().send(Framing {
         given: view::Given::default().to_bytes(),
         hears: true,
-        flows: false,
+        ..Framing::default()
     });
     cx.run_until_parked();
 }

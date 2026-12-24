@@ -6,8 +6,7 @@ use std::collections::BTreeSet;
 use view::methods::{
     Choices, Creatables, Hosted, Method, SlotRail, SlotRow, SlotWindows, WatchSlotCreatables,
     WatchSlotDoorless, WatchSlotFolderListed, WatchSlotItemed, WatchSlotListed, WatchSlotRail,
-    WatchSlotShowing, WatchSlotShowingFrom, WatchSlotTitled, WatchSlotUnread, WatchSlotWindows,
-    refusal,
+    WatchSlotShowingFrom, WatchSlotTitled, WatchSlotUnread, WatchSlotWindows, refusal,
 };
 use view::prelude::*;
 
@@ -74,10 +73,17 @@ impl Sidebar {
             async move { Ok::<_, Error>(hosted.await) },
             |view, hosted, cx| {
                 let hosted = hosted.ok().flatten();
+                let tags = |hosted: &Hosted| hosted.has(WatchSlotShowingFrom::KIND);
+                view.slot.opens_tagged = hosted.as_ref().is_some_and(tags);
                 view.follow_choices(hosted.as_ref(), cx);
-                view.follow_showing(hosted, cx);
             },
         )
+        .detach();
+        cx.follow::<WatchSlotShowingFrom>((), |view, opened, cx| {
+            if let Some(opened) = told(opened, "the slot's openings", cx) {
+                view.opened(opened.showing, opened.origin.is_some(), cx);
+            }
+        })
         .detach();
         cx.follow::<WatchSlotUnread>((), |view, unread, cx| {
             if let Some(unread) = told(unread, "the slot's unread items", cx) {
@@ -142,24 +148,6 @@ impl Sidebar {
             }
         })
         .detach();
-    }
-
-    fn follow_showing(&mut self, hosted: Option<Hosted>, cx: &mut Context<Self>) {
-        let kind = WatchSlotShowingFrom::KIND;
-        self.slot.opens_tagged = (hosted.as_ref()).is_some_and(|hosted| hosted.has(kind));
-        let showing = match self.slot.opens_tagged {
-            true => cx.follow::<WatchSlotShowingFrom>((), |view, opened, cx| {
-                if let Some(opened) = told(opened, "the slot's openings", cx) {
-                    view.opened(opened.showing, opened.origin.is_some(), cx);
-                }
-            }),
-            false => cx.follow::<WatchSlotShowing>((), |view, opened, cx| {
-                if let Some(opened) = told(opened, "the slot's openings", cx) {
-                    view.opened(opened, false, cx);
-                }
-            }),
-        };
-        showing.detach();
     }
 }
 

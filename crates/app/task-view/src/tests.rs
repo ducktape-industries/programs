@@ -7,7 +7,7 @@ use ::task::{
 use conversations::frame::{Given, LANDED, Landed, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
 use view::methods::{
     BlobGet, ChainHeads, ChainStatus, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession,
-    HostShowing, HostTitle, LinkPane, LinkWindow, NodeStatus, Session,
+    HostShowing, HostTitle, LinkPlace, LinkVisit, NodeStatus, Session,
 };
 use view::prelude::{Error, Query as Asked};
 use view::testing::TestAppContext;
@@ -574,7 +574,7 @@ fn turns_active(cx: &mut TestAppContext) {
 fn comes_in(cx: &TestAppContext, row: &str) -> bool {
     let motion = cx.interactivity(row).motion.as_ref();
     let motion = motion.unwrap_or_else(|| panic!("{row} moves where it stands"));
-    assert!(motion.layout.is_some(), "{row} slides to a new place");
+    assert!(motion.moves.is_some(), "{row} slides to a new place");
     assert!(motion.repeat.is_none(), "{row} comes to rest");
     motion.enter.is_some()
 }
@@ -784,7 +784,7 @@ fn pressing_a_row_opens_its_task_beside_the_list() {
     let showing = cx.host().requests::<HostShowing>();
     assert_eq!(showing.last().map(String::as_str), Some("1111"));
     assert!(
-        cx.host().requests::<LinkWindow>().is_empty(),
+        cx.host().visited(LinkPlace::Window).is_empty(),
         "a plain press turns this frame and opens no window"
     );
 }
@@ -797,14 +797,14 @@ fn a_secondary_press_on_a_row_opens_its_task_in_a_new_window_and_leaves_this_fra
     ];
     for (command_keys, secondary) in secondaries {
         let mut cx = opened_with(false, false);
-        cx.host().handle::<LinkWindow>(|_| Ok(()));
+        cx.host().handle::<LinkVisit>(|_| Ok(()));
         cx.simulate_command_keys(command_keys);
         cx.simulate_resize(1600., 900.);
         cx.run_until_parked();
         cx.simulate_click_with("task-1111", secondary);
         cx.run_until_parked();
         let link = ducklink::mint("example-0a1b2c3d", ::task::PROGRAM, &["1111"]);
-        assert_eq!(cx.host().requests::<LinkWindow>(), Vec::from_iter(link));
+        assert_eq!(cx.host().visited(LinkPlace::Window), Vec::from_iter(link));
         assert!(!shows_task(&cx), "this frame opens no task");
         let showing = cx.host().requests::<HostShowing>();
         assert!(
@@ -968,7 +968,7 @@ fn a_link_unfolds_what_it_links_in_place_and_opens_it_in_a_pane() {
     assert!(cx.find("link-0").is_none(), "pressed again, it folds");
     cx.simulate_click("link-0-open");
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<LinkPane>(), [PAGE_LINK]);
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [PAGE_LINK]);
 }
 
 #[test]
@@ -1648,7 +1648,7 @@ fn pressing_a_session_opens_its_conversation_in_a_pane() {
     cx.simulate_click("session-41");
     cx.run_until_parked();
     let opened = working_view::work_link("example-0a1b2c3d", 21, 41).expect("a session's link");
-    assert_eq!(cx.host().requests::<LinkPane>(), [opened]);
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [opened]);
 }
 
 #[test]

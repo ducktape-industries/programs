@@ -528,7 +528,6 @@ fn a_phone_shows_the_pinned_card_in_the_room_and_the_side_widget_in_details() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     serve(&cx, rooms, held);
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     let _view = cx.open::<Chat>();
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
@@ -810,7 +809,6 @@ fn board(touch: bool, slots: &[&str]) -> (TestAppContext, Entity<Chat>) {
             query => chat_reply(query),
         })
     });
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     let view = cx.open::<Chat>();
     match touch {
         true => {
@@ -1093,7 +1091,6 @@ fn export_job_pane_screens() {
         let mut cx = TestAppContext::new();
         configure(&mut cx);
         serve(&cx, rooms, held);
-        cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
         let _view = cx.open::<Chat>();
         if touch {
             cx.simulate_touch(true);
@@ -1157,7 +1154,6 @@ fn a_text_widgets_fence_draws_as_its_picture_on_a_phone() {
     configure(&mut cx);
     serve(&cx, rooms(&[("widget.side", JOB)]), held);
     cx.host().measure_text();
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     let _view = cx.open::<Chat>();
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);

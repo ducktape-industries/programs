@@ -132,7 +132,7 @@ fn a_press_on_a_column_orders_the_rows_and_a_second_turns_them() {
         slides
             .motion
             .as_ref()
-            .is_some_and(|slides| slides.layout.is_some())
+            .is_some_and(|slides| slides.moves.is_some())
     );
 }
 

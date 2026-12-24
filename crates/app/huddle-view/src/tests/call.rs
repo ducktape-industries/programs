@@ -10,7 +10,7 @@ use ::program::{Cause, Env, MockHost, Program};
 use huddle::{Huddle as Calls, Op};
 use identity_contract::mock::{HostIdentity as _, Roster};
 use view::methods::{
-    ChainHeads, ChainTx, Haptic, Head, HostHaptic, HostId, HostRoute, HostSession, HostUnfloat,
+    ChainHeads, ChainTx, Haptic, Head, HostHaptic, HostRandom, HostRoute, HostSession, HostUnfloat,
     LiveAnnounce, LiveMode, LiveTrack, LiveTracks, Located, LowerHostCard, NamedChanges,
     OpFarewell, Outcome, Query as Ask, RaiseHostCard, Receipt, Session, Submit, Tx, WatchHostCards,
     Watching, refusal,
@@ -29,7 +29,7 @@ const ADA: u64 = 2;
 const BO: u64 = 3;
 
 /// The call the host mints, and the one Ada starts.
-const MINTED: &str = "call-18f2c0a1-1";
+const MINTED: &str = "call-18181818181818181818181818181818";
 const ADAS: &str = "call-ada";
 
 const KNOCK_SECS: u64 = huddle::KNOCK_MS / 1000;
@@ -224,7 +224,8 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
         let answer = identity::mock::found(&people.map(identity::Face::from), &query);
         Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
     });
-    cx.host().handle::<HostId>(|_| Ok(MINTED.into()));
+    cx.host()
+        .handle::<HostRandom>(|n| Ok(vec![0x18; n as usize]));
     cx.host()
         .handle::<Ask<programs::Programs>>(|query| Ok(voice(query, Some(VOICE_RUNS_AS))));
     let sessions = cx.host().stream::<HostSession>();
@@ -2140,7 +2141,7 @@ fn public_directory_join_uses_check_without_a_private_knock() {
 }
 
 fn pending_public_start(line: &mut Line) -> crate::call::StartRequest {
-    line.cx.host().never::<HostId>();
+    line.cx.host().never::<HostRandom>();
     line.cx.update(&line.view, |view, _, cx| {
         view.screen = crate::Screen::Room;
         view.start_public(cx);
@@ -2771,7 +2772,7 @@ fn calling_an_agent_lends_the_room_and_draws_speechs_view_in_the_call_until_it_i
     assert!(
         line.cx
             .host()
-            .requests::<view::methods::LinkPane>()
+            .visited(view::methods::LinkPlace::Beside)
             .is_empty(),
         "no other window opens"
     );
@@ -2895,11 +2896,14 @@ fn a_lend_the_host_refuses_says_why_and_offers_calling_again() {
     let mut line = line(false);
     let lent = line.cx.host().stream::<view::methods::VoiceLendRoom>();
     calls_an_agent(&mut line, "place/lobby/7");
-    lent.refuse("refused", "room call-18f2c0a1-1 is lent already");
+    lent.refuse(
+        "refused",
+        "room call-18181818181818181818181818181818 is lent already",
+    );
     line.cx.run_until_parked();
     no_agent_is_in_the_call(
         &mut line,
-        "Couldn't call your agent: room call-18f2c0a1-1 is lent already",
+        "Couldn't call your agent: room call-18181818181818181818181818181818 is lent already",
     );
 }
 
@@ -3004,8 +3008,8 @@ fn an_agent_someone_else_called_plays_and_says_who_called_it() {
 
 fn voiced(line: &Line, key: &str) -> Option<String> {
     let motion = line.cx.interactivity(key).motion.as_ref()?;
-    let voice = motion.voice.as_ref()?;
-    Some(voice.track.as_ref()?.name.clone())
+    let track = motion.follows.as_ref()?.voice.as_ref()?;
+    Some(track.name.clone())
 }
 
 #[test]

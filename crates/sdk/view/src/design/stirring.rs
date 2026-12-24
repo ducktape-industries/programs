@@ -3,13 +3,13 @@
 //! (`Looks`) or, with no picture at all, the duck. Only a face at work repeats anything.
 use std::sync::Arc;
 
+use super::bump::{along, moved};
 use super::faces::{acts, cornered, ground, paper, portrait, wears_the_duck};
-use super::flight::{along, moved};
 use super::looks::{ASKING, ASLEEP, AWAKE, GLAD, NIGHT, SHUT, STARTLED, STUCK};
 use super::motion::{LAST_TO_WAIT, comes_from};
 use super::{Face, ROOT, bumps, clears_from, face, of_px};
 use crate::faces::{Looks, Wearer, Worn};
-use crate::motion::{Leg, Motion, Pose};
+use crate::motion::{Motion, Pose, Repeat};
 use crate::prelude::*;
 use crate::wire::{Curve, Timing};
 use crate::{Div, Image, Img, Stateful};
@@ -137,7 +137,7 @@ fn gives_way(layer: Div, name: &'static str, delay_ms: u32) -> Stateful<Div> {
 fn in_turn(layer: Div, name: &'static str, turn: Turn) -> Stateful<Div> {
     let mut past = StyleRefinement::default();
     past.inset.top = Some(relative(1.).into());
-    let round = Leg {
+    let round = Repeat {
         pose: Pose {
             style: Some(past),
             ..Default::default()
@@ -151,7 +151,7 @@ fn in_turn(layer: Div, name: &'static str, turn: Turn) -> Stateful<Div> {
                 steps: Some(turn.steps),
             },
         },
-        alternate: false,
+        ..Default::default()
     };
     layer
         .id(name)

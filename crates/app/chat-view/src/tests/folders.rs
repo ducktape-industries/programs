@@ -380,7 +380,6 @@ fn the_per_device_folders_and_room_order_are_removed_on_load() {
 #[test]
 fn a_new_rooms_typed_folders_file_it_once_and_its_name_drops_them() {
     let (mut cx, pane) = desk(&[]);
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     cx.host()
         .handle::<Submit<hierarchy::Hierarchy>>(|_| Ok(view::testing::applied(Vec::new())));
     home(&mut cx, &pane);
@@ -394,21 +393,19 @@ fn a_new_rooms_typed_folders_file_it_once_and_its_name_drops_them() {
         "{sent:?}"
     );
     let filed = cx.host().requests::<Submit<hierarchy::Hierarchy>>();
-    assert!(
-        matches!(
-            filed.as_slice(),
-            [hierarchy::Op::FileByPath { address, folders }]
-                if address == "@ducktape-industries/chat/channel-1" && folders == &["tf".to_owned()]
-        ),
-        "{} filings",
-        filed.len()
+    let [hierarchy::Op::FileByPath { address, folders }] = filed.as_slice() else {
+        panic!("{} filings", filed.len());
+    };
+    let made = format!("@ducktape-industries/chat/{}", super::MINTED);
+    assert_eq!(
+        (address, folders.as_slice()),
+        (&made, &["tf".to_owned()][..])
     );
 }
 
 #[test]
 fn a_new_room_its_typed_folders_do_not_take_says_so_in_the_room() {
     let (mut cx, pane) = desk(&[]);
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     cx.host().handle::<Submit<hierarchy::Hierarchy>>(|_| {
         Ok(view::methods::Submitted::Refused {
             frame: [0; 32],
@@ -435,7 +432,6 @@ fn a_new_room_its_typed_folders_do_not_take_says_so_in_the_room() {
 #[test]
 fn a_new_room_named_without_a_slash_is_filed_nowhere() {
     let (mut cx, pane) = desk(&[]);
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     cx.host().never::<Submit<hierarchy::Hierarchy>>();
     home(&mut cx, &pane);
     cx.simulate_click("chat-sidebar-new-channel");

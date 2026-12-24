@@ -13,8 +13,8 @@ use ::program::{Cause, Env, MockHost, Program};
 use huddle::{Huddle as Calls, Op};
 use view::methods::{
     AudioDevice, AudioDevices, AudioKind, CameraDevice, CameraDevices, ClipboardWrite, Facing,
-    HostFloat, HostId, HostRoute, HostSession, MicrophoneDevices, Placement, Query as Ask, Session,
-    Submit,
+    HostFloat, HostRandom, HostRoute, HostSession, MicrophoneDevices, Placement, Query as Ask,
+    Session, Submit,
 };
 use view::testing::{Standings, StreamSender, TestAppContext};
 
@@ -24,7 +24,7 @@ const ME: u64 = 1;
 const ADA: u64 = 2;
 const BO: u64 = 3;
 const CY: u64 = 4;
-const MINTED: &str = "call-18f2c0a1-1";
+const MINTED: &str = "call-18181818181818181818181818181818";
 const ADAS: &str = "call-ada";
 
 const DESK: (f32, f32) = (768., 500.);
@@ -88,7 +88,8 @@ fn line(touch: bool, dark: bool) -> Line {
             on_top: false,
         })
     });
-    cx.host().handle::<HostId>(|_| Ok(MINTED.into()));
+    cx.host()
+        .handle::<HostRandom>(|n| Ok(vec![0x18; n as usize]));
     let chain = MockHost::default();
     let now = Rc::new(Cell::new(1_000));
     let (asked, at) = (chain.clone(), now.clone());

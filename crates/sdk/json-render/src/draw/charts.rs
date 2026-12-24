@@ -2,7 +2,7 @@
 //! chart whose data has not come stands as a faint frame as tall as the chart, so what is under it
 //! stays where it is when the data comes.
 use super::*;
-use view::design::{DRAWS, Ink, ROUND, comes_from, fades_from, grows_in_turn};
+use view::design::{DRAWS, Ink, ROUND, comes_from, fades_from, grows_in_turn, slides_in};
 use view::faces::Wearer;
 use view::motion::{Motion, Pose, Timing};
 use view::{Rems, StyleRefinement};
@@ -427,7 +427,6 @@ impl Draw<'_> {
             let role = design::Type {
                 size: TOTAL,
                 line: Some(TOTAL_LINE),
-                ..self.ladder.title
             };
             design::counted(format!("{id}-total"), total, role, plays.then_some(ROUND))
                 .font_weight(FontWeight::SEMIBOLD)
@@ -980,10 +979,7 @@ impl Draw<'_> {
                 .border_color(self.theme.border)
                 .text_type(self.ladder.secondary)
                 .text_color(self.theme.foreground)
-                .motion(Motion {
-                    layout: Some(TRADES_PLACES),
-                    ..Default::default()
-                })
+                .motion(slides_in(TRADES_PLACES))
                 .children(cells)
         });
         div()

@@ -2,7 +2,7 @@
 use std::cell::Cell;
 
 use super::*;
-use view::methods::OpBulk;
+use view::methods::{LinkPlace, OpBulk};
 
 const CHIEF: u64 = 40;
 
@@ -251,7 +251,7 @@ fn a_network_without_a_ready_model_account_is_sent_to_models_first() {
     assert!(cx.find("agents-empty-team").is_none(), "{:?}", cx.texts());
     cx.simulate_click("agents-empty-models");
     assert_eq!(
-        cx.host().requests::<LinkOpen>(),
+        cx.host().visited(LinkPlace::Here),
         ["duck://garage-0a1b2c3d/@ducktape-industries/model"]
     );
 }

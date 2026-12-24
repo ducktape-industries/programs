@@ -174,7 +174,7 @@ macro_rules! kinds {
 
 kinds! {
     methods::WatchSlotWindows => Feed::State,
-    methods::WatchSlotShowing => Feed::Each,
+    methods::former::WatchSlotShowing => Feed::Each,
     methods::CloseSlotItem => Feed::Asked,
     methods::HostShowing => Feed::Asked,
 }
@@ -382,7 +382,9 @@ mod tests {
     fn every_kind_a_scenario_records_is_one_a_host_of_this_wire_answers() {
         for scenario in all().expect("every scenario reads") {
             for (seat, kinds) in &scenario.methods {
-                let answered = |kind: &str| methods::ALL.contains(&kind);
+                let answered = |kind: &str| {
+                    methods::ALL.contains(&kind) || methods::former::ALL.contains(&kind)
+                };
                 let unanswered: Vec<&String> =
                     kinds.iter().filter(|kind| !answered(kind)).collect();
                 assert!(

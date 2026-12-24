@@ -61,8 +61,6 @@ fn nothing_that_answers_a_person_keeps_moving() {
         eases(STROKE),
         eases(ROLL),
         clears_from(StyleRefinement::default(), LIT),
-        sinks(),
-        sinks_from(px(320.)),
         changes(),
     ];
     for motion in once {
@@ -109,10 +107,8 @@ fn a_press_moves_the_plate_and_never_the_buttons_bounds() {
         let (button, styles) = drawn(|| button("save", "Save", ladder, &theme, |_, _, _| {}));
         assert!(motion(&button).is_none(), "the button stands still");
         let plate = &button.children()[0];
-        assert_eq!(
-            motion(plate).and_then(|motion| motion.press.clone()),
-            Some(TAP)
-        );
+        let press = motion(plate).and_then(|motion| motion.press.as_ref());
+        assert_eq!(press.map(|press| &press.timing), Some(&TAP));
         let rests = look(plate, &styles).inset.top;
         let held = plate.interactivity().and_then(|plate| plate.active);
         let held = styles[held.expect("a look while held")].inset.top;
@@ -209,7 +205,7 @@ fn a_tick_draws_its_check_from_nothing() {
 fn a_row_comes_in_after_the_ones_before_it_and_no_batch_makes_the_last_wait_long() {
     let delay = |turn| {
         let motion = appears_in_turn(turn, reorders());
-        assert!(motion.layout.is_some() && motion.change.is_some());
+        assert!(motion.moves.is_some() && motion.change.is_some());
         motion.enter.map(|enter| enter.timing.delay_ms)
     };
     assert_eq!(delay(None), None);
@@ -261,8 +257,8 @@ fn a_link_card_without_its_box_stands_on_a_ground_with_its_chevron_after_its_wor
 }
 
 fn starts_after(node: &wire::Node) -> Vec<u32> {
-    let plays = motion(node).filter(|motion| !motion.later);
-    let own = plays.and_then(|motion| motion.enter.as_ref());
+    let enter = motion(node).and_then(|motion| motion.enter.as_ref());
+    let own = enter.filter(|enter| !enter.joining);
     let below = node.children().iter().flat_map(starts_after);
     own.map(|enter| enter.timing.delay_ms)
         .into_iter()
@@ -365,7 +361,6 @@ fn what_tells_of_work_under_way_is_moved_without_a_layout() {
         width: 2.,
     };
     let marks = [
-        drawn(|| reads_over("light", theme.agent)),
         drawn(|| goes_round(ring, theme.agent)),
         drawn(|| rimmed("thinks", div(), px(32.), Some(Rim::Thinks), &theme)),
         drawn(|| rimmed("runs", div(), px(32.), Some(Rim::Runs), &theme)),

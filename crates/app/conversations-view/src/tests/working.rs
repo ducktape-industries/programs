@@ -130,7 +130,7 @@ fn pressing_a_mark_opens_the_agent_s_conversation_beside_it() {
     let (mut cx, _view, _) = opened_with(answering(vec![writing.clone()]));
     cx.simulate_click(&beside("m2", &writing));
     cx.run_until_parked();
-    let opened = cx.host().requests::<view::methods::LinkPane>();
+    let opened = cx.host().visited(view::methods::LinkPlace::Beside);
     assert_eq!(opened.len(), 1, "{opened:?}");
     assert!(opened[0].contains("/harness/8/"), "{opened:?}");
     assert!(opened[0].ends_with("41"), "{opened:?}");

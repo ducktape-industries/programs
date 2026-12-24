@@ -98,12 +98,12 @@ fn held_streams_remain_open_and_dropping_tasks_cancels_them() {
 
 #[test]
 fn a_view_mid_write_hands_its_state_over_and_its_restore_asks_again_for_what_it_follows() {
-    use wire::methods::{HostId, Method};
+    use wire::methods::{HostRandom, Method};
     let (mut cx, _) = opened::<Probe>();
-    cx.host().never::<HostId>();
+    cx.host().never::<HostRandom>();
     cx.app_mut()
         .spawn(async move |cx| {
-            cx.host().ask::<HostId>("write".into()).await.unwrap();
+            cx.host().ask::<HostRandom>(4).await.unwrap();
         })
         .detach();
     cx.tick(vec![]);
@@ -120,7 +120,7 @@ fn a_view_mid_write_hands_its_state_over_and_its_restore_asks_again_for_what_it_
         .map(|request| request.kind.clone())
         .collect();
     assert_eq!(asked.len(), 2, "attach follows again: {asked:?}");
-    assert!(!asked.iter().any(|kind| kind == HostId::KIND));
+    assert!(!asked.iter().any(|kind| kind == HostRandom::KIND));
 }
 
 #[test]

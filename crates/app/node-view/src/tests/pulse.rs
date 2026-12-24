@@ -5,7 +5,7 @@ use super::*;
 fn grows(cx: &TestAppContext, height: u64) -> bool {
     let bar = cx.interactivity(&format!("block-{height}"));
     let motion = bar.motion.as_ref().expect("a bar slides");
-    assert!(motion.layout.is_some() && motion.repeat.is_none());
+    assert!(motion.moves.is_some() && motion.repeat.is_none());
     motion.enter.is_some()
 }
 

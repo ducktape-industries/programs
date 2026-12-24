@@ -68,7 +68,6 @@ host.reads_taken None ReadsTaken -> ()
 host.reads_told None Vec<SealedMark> -> bool
 host.return None () -> Vec<u8>
 host.route None () -> String
-host.screen None () -> Vec<String>
 host.session None () -> Session
 host.show None Place -> ()
 host.showing None String -> ()
@@ -90,6 +89,7 @@ link.open_from None LinkFrom -> ()
 link.pane None String -> ()
 link.press None String -> Pressed
 link.read None LinkAsk -> LinkContent
+link.visit None Visit -> ()
 link.window None String -> ()
 live.publish None LivePublish -> Publishing
 live.send None LiveSend -> ()
@@ -97,7 +97,6 @@ live.subscribe None LiveSubscribe -> LiveItem
 live.tracks None String -> Watching
 microphone.chime None Option<String> -> ()
 microphone.devices None () -> AudioDevices
-notify.answered None () -> Answered
 notify.change None NoticeOfChange -> Delivery
 notify.ended None EndedAnswer -> ()
 notify.endings None () -> TitleAsked
@@ -186,7 +185,6 @@ ActOutcome__Refused = Struct { fields: UnnamedFields(["String"]) }
 ActRan = Struct { fields: NamedFields([("run", "u64"), ("outcome", "ActOutcome")]) }
 ActRun = Struct { fields: NamedFields([("run", "u64"), ("key", "u64"), ("values", "Vec<String>")]) }
 ActsOffered = Struct { fields: NamedFields([("whole", "bool"), ("put", "Vec<ActOffer>"), ("gone", "Vec<u64>")]) }
-Answered = Struct { fields: NamedFields([("tag", "String"), ("key", "String"), ("text", "String")]) }
 Ask = Struct { fields: NamedFields([("halo_after", "Option<HaloKey>"), ("halo_limit", "u32"), ("peer_after", "Option<Vec<u8>>"), ("peer_limit", "u32"), ("egress_after", "Option<String>"), ("egress_limit", "u32")]) }
 AudioDevice = Struct { fields: NamedFields([("id", "String"), ("name", "String"), ("default", "bool"), ("kind", "AudioKind")]) }
 AudioDevices = Struct { fields: NamedFields([("inputs", "Vec<AudioDevice>"), ("outputs", "Vec<AudioDevice>")]) }
@@ -195,8 +193,9 @@ AudioKind__Earpiece = Struct { fields: Empty }
 AudioKind__Headphones = Struct { fields: Empty }
 AudioKind__Other = Struct { fields: Empty }
 AudioKind__Speaker = Struct { fields: Empty }
-BlobBody = Enum { tag_width: 1, variants: [(0, "Bytes", "BlobBody__Bytes"), (1, "Picked", "BlobBody__Picked")] }
+BlobBody = Enum { tag_width: 1, variants: [(0, "Bytes", "BlobBody__Bytes"), (1, "Picked", "BlobBody__Picked"), (2, "Offered", "BlobBody__Offered")] }
 BlobBody__Bytes = Struct { fields: UnnamedFields(["Vec<u8>"]) }
+BlobBody__Offered = Struct { fields: NamedFields([("blob", "String"), ("len", "u64")]) }
 BlobBody__Picked = Struct { fields: NamedFields([("file", "u64"), ("offset", "u64"), ("len", "u64")]) }
 BlobLog = Struct { fields: NamedFields([("segments", "u64"), ("segment_bytes", "u64"), ("live_bytes", "u64"), ("dead_bytes", "u64"), ("records", "u64"), ("framed_files", "u64"), ("framed_bytes", "u64")]) }
 BlobTransfers = Struct { fields: NamedFields([("fetching", "TransferCounts"), ("serving", "TransferCounts")]) }
@@ -357,6 +356,10 @@ LaneCall = Struct { fields: NamedFields([("node", "Vec<u8>"), ("lane", "String")
 LinkAsk = Struct { fields: NamedFields([("link", "String"), ("offset", "u64"), ("limit", "u64")]) }
 LinkContent = Struct { fields: NamedFields([("status", "u16"), ("content_type", "Option<String>"), ("total", "Option<u64>"), ("body", "Vec<u8>"), ("next", "Option<u64>")]) }
 LinkFrom = Struct { fields: NamedFields([("link", "String"), ("origin", "u64")]) }
+LinkPlace = Enum { tag_width: 1, variants: [(0, "Here", "LinkPlace__Here"), (1, "Beside", "LinkPlace__Beside"), (2, "Window", "LinkPlace__Window")] }
+LinkPlace__Beside = Struct { fields: Empty }
+LinkPlace__Here = Struct { fields: Empty }
+LinkPlace__Window = Struct { fields: Empty }
 ListAnswer = Struct { fields: NamedFields([("ask", "u64"), ("listing", "Listing")]) }
 ListAsk = Struct { fields: NamedFields([("program", "String"), ("limit", "u32")]) }
 ListAsked = Enum { tag_width: 1, variants: [(0, "Open", "ListAsked__Open"), (1, "Closed", "ListAsked__Closed")] }
@@ -409,7 +412,7 @@ NoticeNews__Past = Struct { fields: Empty }
 NoticeNews__Received = Struct { fields: Empty }
 NoticeOfChange = Struct { fields: NamedFields([("seq", "u64"), ("fresh", "bool"), ("notice", "Notification"), ("item", "String"), ("title", "String")]) }
 NoticeTold = Struct { fields: NamedFields([("seq", "u64"), ("news", "NoticeNews"), ("notice", "Notification"), ("item", "String"), ("title", "String")]) }
-Notification = Struct { fields: NamedFields([("title", "String"), ("body", "String"), ("tag", "String"), ("link", "String"), ("kind", "NoticeKind"), ("until", "u64"), ("end_link", "String"), ("attention", "bool"), ("answers", "Vec<NoticeAnswer>")]) }
+Notification = Struct { fields: NamedFields([("title", "String"), ("body", "String"), ("tag", "String"), ("link", "String"), ("kind", "NoticeKind"), ("until", "u64"), ("end_link", "String"), ("attention", "bool"), ("retired_answers", "Vec<NoticeAnswer>")]) }
 Offered = Struct { fields: NamedFields([("id", "String"), ("title", "String"), ("summary", "String"), ("roles", "Vec<String>"), ("view", "bool"), ("founded", "bool"), ("required", "bool"), ("needs", "Vec<String>"), ("needed_by", "Vec<String>"), ("code", "String"), ("code_len", "u64"), ("params", "Vec<u8>")]) }
 Option<(f32, f32)> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "(f32, f32)")] }
 Option<Block> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Block")] }
@@ -651,6 +654,7 @@ Vec<[u8; 4]> = Sequence { length_width: 4, length_range: 0..=4294967295, element
 Vec<u64> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "u64" }
 Vec<u8> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "u8" }
 ViewCost = Struct { fields: NamedFields([("seat", "Seat"), ("memory", "Option<u64>"), ("fuel", "Samples"), ("tick_micros", "Samples"), ("frame_bytes", "Samples"), ("events_bytes", "Samples"), ("render_micros", "Samples"), ("host_calls", "Vec<HostCalls>")]) }
+Visit = Struct { fields: NamedFields([("link", "String"), ("place", "LinkPlace"), ("origin", "Option<u64>")]) }
 VoiceAccept = Struct { fields: NamedFields([("call", "u64"), ("sealed", "Vec<u8>")]) }
 VoiceFarewell = Struct { fields: NamedFields([("call", "u64"), ("event", "String")]) }
 VoiceItem = Enum { tag_width: 1, variants: [(0, "Offer", "VoiceItem__Offer"), (1, "Connected", "VoiceItem__Connected"), (2, "Event", "VoiceItem__Event"), (3, "Microphone", "VoiceItem__Microphone"), (4, "Closed", "VoiceItem__Closed"), (5, "Reconnecting", "VoiceItem__Reconnecting"), (6, "Room", "VoiceItem__Room"), (7, "Speaker", "VoiceItem__Speaker")] }
@@ -1092,7 +1096,7 @@ Event enum
     elapsed_micros: U64
     requests_through: U64
     at_micros: U64
-  41 WebOpen struct
+  41 RetiredWebOpen struct
     handler: U32
     url: Str
   42 Keys struct
@@ -1115,6 +1119,10 @@ Event enum
     at_ms: U64
   48 Drawn struct
     drawn: Bool
+Follows struct
+  pose: TypeName("Pose")
+  scroll: Option(TypeName("Scroll"))
+  voice: Option(TypeName("LiveTrack"))
 FontFallbacks NewTypeStruct(Seq(Str))
 FontStyle enum
   0 Normal: Unit
@@ -1239,7 +1247,7 @@ Interactivity struct
   pans: Option(TypeName("Pans"))
   consumes_own_keys: Seq(Str)
   focus_within: Option(U32)
-  scroll_overlay: Option(TypeName("ScrollOverlay"))
+  retired_scroll_overlay: Option(TypeName("ScrollOverlay"))
   on_press_cancel: Option(U32)
   motion: Option(TypeName("Motion"))
   title_row: Option(TypeName("TitleRow"))
@@ -1280,10 +1288,12 @@ Leg struct
   pose: TypeName("Pose")
   timing: TypeName("Timing")
   alternate: Bool
+  joining: Bool
+  dust: Bool
+  light: Option(TypeName("Light"))
 Light struct
   rest: F32
   reach: F32
-  timing: TypeName("Timing")
 ListAlignment enum
   0 Top: Unit
   1 Bottom: Unit
@@ -1319,6 +1329,10 @@ ListScroll struct
 ListSizingBehavior enum
   0 Infer: Unit
   1 Auto: Unit
+Lit struct
+  rest: F32
+  reach: F32
+  timing: TypeName("Timing")
 Live enum
   0 off: Unit
   1 polite: Unit
@@ -1384,11 +1398,11 @@ Motion struct
   enter: Option(TypeName("Leg"))
   exit: Option(TypeName("Leg"))
   change: Option(TypeName("Timing"))
-  press: Option(TypeName("Timing"))
+  press: Option(TypeName("Press"))
   repeat: Option(TypeName("Leg"))
   layout: Option(TypeName("Timing"))
   shared: Option(Str)
-  light: Option(TypeName("Light"))
+  light: Option(TypeName("Lit"))
   goes: Option(TypeName("Timing"))
   height: Option(TypeName("Timing"))
   ripple: Option(TypeName("Leg"))
@@ -1398,6 +1412,8 @@ Motion struct
   line: Bool
   over: Bool
   voice: Option(TypeName("Voiced"))
+  moves: Option(TypeName("Moves"))
+  follows: Option(TypeName("Follows"))
 MouseButton enum
   0 Left: Unit
   1 Right: Unit
@@ -1428,6 +1444,12 @@ MouseUp struct
   position: TypeName("Point")
   modifiers: TypeName("Modifiers")
   click_count: U32
+Moves struct
+  timing: TypeName("Timing")
+  name: Option(Str)
+  slides: Bool
+  line: Bool
+  above: Bool
 Named enum
   0 Enter: Unit
   1 Tab: Unit
@@ -1631,7 +1653,7 @@ Node enum
     on_state: Option(U32)
     serves: Seq(Str)
     on_socket: Option(U32)
-    on_open: Option(U32)
+    retired_on_open: Option(U32)
   17 Camera struct
     id: TypeName("WireRepr")
     style: U32
@@ -1743,6 +1765,11 @@ Pose struct
   scale: Option(F32)
   rotate_turns: Option(F32)
   translate: Option(TupleArray { content: F32, size: 2 })
+Press struct
+  duration_ms: U32
+  delay_ms: U32
+  curve: TypeName("Curve")
+  ripple: Option(TypeName("Ripple"))
 PressureStage enum
   0 Zero: Unit
   1 Normal: Unit
@@ -1773,6 +1800,9 @@ RichTextHover struct
   position: TypeName("Point")
   pressed_button: Option(TypeName("MouseButton"))
   modifiers: TypeName("Modifiers")
+Ripple struct
+  style: Option(U32)
+  timing: TypeName("Timing")
 Role enum
   0 unknown: Unit
   1 textRun: Unit
@@ -1959,6 +1989,10 @@ Role enum
 Runs enum
   0 Highlights: NewType(Seq(Tuple([TypeName("Range"), TypeName("HighlightStyle")])))
   1 Runs: NewType(Seq(TypeName("TextRun")))
+Scroll struct
+  of: Option(TypeName("WireRepr"))
+  distance: Option(F32)
+  from_pose: Bool
 ScrollDelta enum
   0 Lines struct
     x: F32
@@ -2156,9 +2190,9 @@ WebCommand enum
   8 Find struct
     text: Str
     forward: Bool
-  9 StopFinding: Unit
+  9 RetiredStopFinding: Unit
   10 Zoom: NewType(U16)
-  11 Print: Unit
+  11 RetiredPrint: Unit
 WebState struct
   url: Str
   title: Str
@@ -2415,7 +2449,7 @@ TextStyleRefinement struct
   text_overflow: Option(TypeName("TextOverflow"))
   text_align: Option(TypeName("TextAlign"))
   line_clamp: Option(U64)
-  letter_spacing: Option(TypeName("Pixels"))
+  retired_letter_spacing: Option(TypeName("Pixels"))
 Visibility enum
   0 Visible: Unit
   1 Hidden: Unit

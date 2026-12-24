@@ -597,10 +597,10 @@ fn pressing_a_line_of_the_foot_opens_its_work() {
         .standings
         .replace(vec![(7, standing(Stage::UnderWay, 5))]);
     let (mut cx, _view, _talk) = a_thread_linking(&[7], &works);
-    cx.host().handle::<view::methods::LinkPane>(|_| Ok(()));
+    cx.host().handle::<view::methods::LinkVisit>(|_| Ok(()));
     cx.simulate_click("chat-thread-2-foot-0");
     cx.run_until_parked();
-    let opened = cx.host().requests::<view::methods::LinkPane>();
+    let opened = cx.host().visited(view::methods::LinkPlace::Beside);
     assert_eq!(opened.len(), 1, "{opened:?}");
 }
 

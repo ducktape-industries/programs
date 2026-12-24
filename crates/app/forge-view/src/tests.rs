@@ -10,7 +10,7 @@ use crate::state::{ChangeTab, Filter, RepoTab};
 use forge::{
     ChangeFilter, ChangeState, MergeStanding, MergeWay, Op, PageRequest, PageResponse, Query, Reply,
 };
-use view::methods::{HostId, HostSession, Session};
+use view::methods::{HostSession, Session};
 use view::methods::{Query as ProgramQuery, Submit};
 use view::testing::TestAppContext;
 use view::{Entity, Theme, wire};
@@ -644,7 +644,6 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
                 query => panic!("unexpected programs query: {query:?}"),
             })
         });
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     let opened = std::sync::atomic::AtomicU32::new(0);
     cx.host().handle::<view::methods::CodeOpen>(move |_| {
         Ok(opened.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1)
@@ -1015,7 +1014,7 @@ fn the_repositories_list_shows_every_column_of_the_plan() {
     );
     cx.simulate_click("forge-repo-project-activity");
     assert_eq!(
-        cx.host().requests::<view::methods::LinkOpen>(),
+        cx.host().visited(view::methods::LinkPlace::Here),
         [format!("duck://explorer/block/{active}")]
     );
 }
@@ -1434,7 +1433,7 @@ fn a_relative_link_opens_its_file_in_the_code_tab() {
     view.read(|forge| assert!(forge.notice.contains("missing.md"), "{}", forge.notice));
     follow(&mut cx, b"", "https://x.example");
     assert_eq!(
-        cx.host().requests::<view::methods::LinkOpen>(),
+        cx.host().visited(view::methods::LinkPlace::Here),
         vec!["https://x.example"]
     );
 }
@@ -2465,7 +2464,7 @@ fn the_repositories_grid_walks_cells_and_enter_presses_the_active_one() {
     );
     cx.simulate_key_down("forge-repos-list", "enter");
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<view::methods::LinkOpen>().len(), 1);
+    assert_eq!(cx.host().visited(view::methods::LinkPlace::Here).len(), 1);
     cx.simulate_key_down("forge-repos-list", "home");
     cx.simulate_key_down("forge-repos-list", "enter");
     cx.run_until_parked();

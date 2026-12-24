@@ -127,8 +127,9 @@ pub struct Interactivity {
     pub consumes_own_keys: Vec<SharedString>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus_within: Option<StyleId>,
+    #[doc(hidden)]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub scroll_overlay: Option<ScrollOverlay>,
+    pub retired_scroll_overlay: Option<ScrollOverlay>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on_press_cancel: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -168,6 +169,7 @@ pub struct TitleRow {
     pub rises: bool,
 }
 
+#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ScrollOverlay {
     BeforeEnd,

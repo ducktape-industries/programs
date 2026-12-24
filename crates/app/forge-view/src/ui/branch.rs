@@ -2,7 +2,7 @@
 //! opens, and a change's branch beside the one it goes into, which it runs into as it merges.
 //! Each plays once; at rest both stand drawn whole.
 use view::design::{Ladder, space};
-use view::motion::{Curve, Leg, Motion, Pose, Timing};
+use view::motion::{Curve, Enter, Motion, Pose, Timing};
 use view::prelude::*;
 use view::wire::{
     CanvasCommand, CanvasLineCap, CanvasLineJoin, CanvasSegment, CanvasShape, CanvasStroke,
@@ -49,10 +49,10 @@ fn spring(duration_ms: u32, delay_ms: u32) -> Timing {
 
 fn from(pose: Pose, timing: Timing) -> Motion {
     Motion {
-        enter: Some(Leg {
+        enter: Some(Enter {
             pose,
             timing,
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     }

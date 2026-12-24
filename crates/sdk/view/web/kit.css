@@ -42,20 +42,20 @@ html, body { margin: 0; }
 .kit input, .kit textarea { font: inherit; color: inherit; margin: 0; outline: none; }
 
 .kit-type-display, .kit-type-large-title, .kit-type-big-title, .kit-type-heading, .kit-type-title, .kit-type-body, .kit-type-label,
-.kit-type-small, .kit-type-secondary, .kit-type-caption, .kit-type-tiny, .kit-type-eyebrow, .kit-type-code { font-size: var(--size); line-height: var(--line); letter-spacing: var(--tracking); }
-.kit-type-display { --size: var(--type-display-size); --line: var(--type-display-line); --tracking: var(--type-display-tracking); }
-.kit-type-large-title { --size: var(--type-large-title-size); --line: var(--type-large-title-line); --tracking: var(--type-large-title-tracking); }
-.kit-type-big-title { --size: var(--type-big-title-size); --line: var(--type-big-title-line); --tracking: var(--type-big-title-tracking); }
-.kit-type-heading { --size: var(--type-heading-size); --line: var(--type-heading-line); --tracking: var(--type-heading-tracking); }
-.kit-type-title { --size: var(--type-title-size); --line: var(--type-title-line); --tracking: var(--type-title-tracking); }
-.kit-type-body { --size: var(--type-body-size); --line: var(--type-body-line); --tracking: var(--type-body-tracking); }
-.kit-type-label { --size: var(--type-label-size); --line: var(--type-label-line); --tracking: var(--type-label-tracking); }
-.kit-type-small { --size: var(--type-small-size); --line: var(--type-small-line); --tracking: var(--type-small-tracking); }
-.kit-type-secondary { --size: var(--type-secondary-size); --line: var(--type-secondary-line); --tracking: var(--type-secondary-tracking); }
-.kit-type-caption { --size: var(--type-caption-size); --line: var(--type-caption-line); --tracking: var(--type-caption-tracking); }
-.kit-type-tiny { --size: var(--type-tiny-size); --line: var(--type-tiny-line); --tracking: var(--type-tiny-tracking); }
-.kit-type-eyebrow { --size: var(--type-eyebrow-size); --line: var(--type-eyebrow-line); --tracking: var(--type-eyebrow-tracking); }
-.kit-type-code { --size: var(--type-code-size); --line: var(--type-code-line); --tracking: var(--type-code-tracking); font-family: var(--font-mono); }
+.kit-type-small, .kit-type-secondary, .kit-type-caption, .kit-type-tiny, .kit-type-eyebrow, .kit-type-code { font-size: var(--size); line-height: var(--line); }
+.kit-type-display { --size: var(--type-display-size); --line: var(--type-display-line); }
+.kit-type-large-title { --size: var(--type-large-title-size); --line: var(--type-large-title-line); }
+.kit-type-big-title { --size: var(--type-big-title-size); --line: var(--type-big-title-line); }
+.kit-type-heading { --size: var(--type-heading-size); --line: var(--type-heading-line); }
+.kit-type-title { --size: var(--type-title-size); --line: var(--type-title-line); }
+.kit-type-body { --size: var(--type-body-size); --line: var(--type-body-line); }
+.kit-type-label { --size: var(--type-label-size); --line: var(--type-label-line); }
+.kit-type-small { --size: var(--type-small-size); --line: var(--type-small-line); }
+.kit-type-secondary { --size: var(--type-secondary-size); --line: var(--type-secondary-line); }
+.kit-type-caption { --size: var(--type-caption-size); --line: var(--type-caption-line); }
+.kit-type-tiny { --size: var(--type-tiny-size); --line: var(--type-tiny-line); }
+.kit-type-eyebrow { --size: var(--type-eyebrow-size); --line: var(--type-eyebrow-line); }
+.kit-type-code { --size: var(--type-code-size); --line: var(--type-code-line); font-family: var(--font-mono); }
 
 .kit-muted { color: var(--muted); }
 .kit-faint { color: var(--faint); }
@@ -71,7 +71,7 @@ html, body { margin: 0; }
 .kit-heading.is-page { font-size: var(--text-title); }
 .kit-quiet { font-size: var(--text-secondary); color: var(--muted); }
 .kit-mono { font-family: var(--font-mono); font-size: var(--text-mono); white-space: nowrap; }
-.kit-eyebrow { font-family: var(--font-mono); color: var(--muted); text-transform: uppercase; font-size: var(--type-eyebrow-size); line-height: var(--type-eyebrow-line); letter-spacing: var(--type-eyebrow-tracking); }
+.kit-eyebrow { font-family: var(--font-mono); color: var(--muted); text-transform: uppercase; font-size: var(--type-eyebrow-size); line-height: var(--type-eyebrow-line); }
 
 .kit :focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); border-color: var(--accent); }
 
@@ -89,7 +89,7 @@ html, body { margin: 0; }
 [data-ladder="touch"] .kit-page.is-root .kit-page-header { border-bottom-color: transparent; }
 [data-ladder="touch"] .kit-page-title { flex: 1; min-width: 0; min-height: 0; gap: var(--space-sm); padding: 0 var(--space-sm); }
 [data-ladder="touch"] .kit-page-title > .kit-heading { font-weight: 500; }
-[data-ladder="touch"] .kit-page.is-root .kit-page-title > .kit-heading { font-size: var(--type-big-title-size); line-height: var(--type-big-title-line); letter-spacing: var(--type-big-title-tracking); }
+[data-ladder="touch"] .kit-page.is-root .kit-page-title > .kit-heading { font-size: var(--type-big-title-size); line-height: var(--type-big-title-line); }
 [data-ladder="touch"] .kit-page-state { font-size: var(--type-caption-size); line-height: var(--type-caption-line); }
 
 .kit-row { width: 100%; min-height: var(--row); display: flex; align-items: center; gap: var(--space-lg); padding: var(--space-xs) var(--space-block); border-bottom: 1px solid var(--border); }
@@ -217,7 +217,7 @@ html, body { margin: 0; }
 
 .kit-figure { display: flex; flex-direction: column; gap: var(--space-xxs); min-width: 0; }
 .kit-figure-label, .kit-figure-note { color: var(--muted); font-size: var(--type-caption-size); line-height: var(--type-caption-line); }
-.kit-figure-value { color: var(--foreground); font-weight: 500; font-size: var(--type-title-size); line-height: var(--type-title-line); letter-spacing: var(--type-title-tracking); }
+.kit-figure-value { color: var(--foreground); font-weight: 500; font-size: var(--type-title-size); line-height: var(--type-title-line); }
 
 .kit-meter { display: flex; flex-direction: column; gap: var(--space-hair); min-width: 0; }
 .kit-meter-named { display: flex; justify-content: space-between; gap: var(--space-xs); font-size: var(--type-caption-size); line-height: var(--type-caption-line); }

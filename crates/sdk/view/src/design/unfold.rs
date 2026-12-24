@@ -1,7 +1,7 @@
 //! How a link's card comes in under a message that just arrived: a line draws along its top, the box
 //! opens under it, and its words follow one after another.
 use super::{ARRIVE, CHANGE, HAIRLINE, Ladder, TITLE_GAP, Type, arrives_from, space};
-use crate::motion::{Leg, Motion, Pose, Timing};
+use crate::motion::{Enter, Motion, Pose, Timing};
 use crate::prelude::*;
 use crate::{Div, Rems, Stateful, StyleRefinement};
 use gpui::relative;
@@ -15,7 +15,7 @@ const LINE_OF_A_SIZE: f32 = 1.7;
 
 fn once_the_row_stands(style: StyleRefinement, duration_ms: u32) -> Motion {
     Motion {
-        enter: Some(Leg {
+        enter: Some(Enter {
             pose: Pose {
                 style: Some(style),
                 ..Default::default()
@@ -25,7 +25,7 @@ fn once_the_row_stands(style: StyleRefinement, duration_ms: u32) -> Motion {
                 delay_ms: ARRIVE.duration_ms,
                 ..CHANGE
             },
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     }

@@ -494,7 +494,6 @@ fn export_details_screens() {
         let only = a_policy(4, 7, ownership::ONLY_ME, ownership::Writers::Owner);
         let general = chat::owned_key("general");
         owned(&cx, general, 7, only.clone(), vec![only]);
-        cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
         cx.open::<Chat>();
         cx.simulate_touch(touch);
         cx.simulate_resize(width as f32, height as f32);

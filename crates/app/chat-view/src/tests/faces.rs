@@ -21,7 +21,6 @@ fn card(number: u64) -> identity::Account {
 fn pictured(touch: bool) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     knowing(&cx, [card(7), card(8)]);
     cx.host().handle::<BlobGet>(|_| Ok(Some(PNG.to_vec())));
     let view = cx.open::<Chat>();

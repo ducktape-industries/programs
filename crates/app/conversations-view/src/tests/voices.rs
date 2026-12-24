@@ -6,9 +6,7 @@ use super::*;
 use crate::voice::Stage;
 use files::{BlobId, Change as Changed, Content};
 use std::collections::BTreeMap;
-use view::methods::{
-    BlobGet, HostId, HostMethods, HostShow, Hosted, OpPut, Picked, Place, Putting,
-};
+use view::methods::{BlobGet, HostMethods, HostShow, Hosted, OpPut, Picked, Place, Putting};
 use view::wire::{MicCommand, Node};
 use view::{MediaState, MediaStatus, Playback, Taken};
 
@@ -417,8 +415,7 @@ fn another_pane(first: &TestAppContext, talk: Talk, kept: &Kept) -> TestAppConte
     let (cx, _view, _talk) = open_on(talk, |cx| {
         cx.host().share_store(&first.host());
         kept.serve(cx);
-        cx.host()
-            .handle::<HostId>(|kind| Ok(format!("{kind}-other")));
+        cx.host().mints(1);
     });
     cx
 }

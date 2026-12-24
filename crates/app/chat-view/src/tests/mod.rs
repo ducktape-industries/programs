@@ -13,7 +13,7 @@ use view::{Entity, StyleRefinement, Styled};
 
 use identity::Identity;
 use view::methods::Query as Ask;
-use view::methods::{HostId, HostSession, HostVisible, Session, Submit};
+use view::methods::{HostSession, HostVisible, Session, Submit};
 
 mod agents;
 mod archived;
@@ -145,6 +145,8 @@ fn reactors(seqs: Vec<u64>) -> Answer {
             .collect(),
     ))
 }
+
+const MINTED: &str = "channel-07070707070707070707070707070707";
 
 fn quiet_methods(cx: &mut TestAppContext) {
     cx.host().handle::<HostRandom>(|n| Ok(vec![7; n as usize]));

@@ -52,7 +52,7 @@ fn told(source: &str) -> TestAppContext {
     cx
 }
 
-fn repeat(node: &wire::Node) -> Option<&wire::Leg> {
+fn repeat(node: &wire::Node) -> Option<&wire::Repeat> {
     let motion = node.interactivity()?.motion.as_ref()?;
     motion.repeat.as_ref()
 }

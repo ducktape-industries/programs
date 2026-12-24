@@ -1,50 +1,68 @@
-//! A view's half of the wire's motion (`wire::Motion`): the same triggers, with a pose's look
-//! written as a style, lowered into the frame's style table like every other style.
+//! A view's half of the wire's motion (`wire::Motion`): the same whens, with a pose's look written
+//! as a style, lowered into the frame's style table like every other style.
 use crate::methods::LiveTrack;
 use crate::{Lowering, wire};
 use gpui::{ElementId, StyleRefinement};
-pub use wire::{Curve, Light, Timing};
+pub use wire::{Curve, Light, Moves, Timing};
 
 #[derive(Clone, Default)]
 pub struct Motion {
-    pub enter: Option<Leg>,
-    pub exit: Option<Leg>,
+    pub enter: Option<Enter>,
+    pub exit: Option<Exit>,
     pub change: Option<Timing>,
-    pub press: Option<Timing>,
-    pub repeat: Option<Leg>,
-    pub layout: Option<Timing>,
-    pub shared: Option<String>,
-    pub light: Option<Light>,
-    pub goes: Option<Timing>,
     pub height: Option<Timing>,
-    pub ripple: Option<Leg>,
-    pub scrolled: Option<Scrolled>,
-    pub dust: Option<Timing>,
-    pub later: bool,
-    pub line: bool,
-    pub over: bool,
-    pub voice: Option<Voiced>,
+    pub press: Option<Press>,
+    pub repeat: Option<Repeat>,
+    pub moves: Option<Moves>,
+    pub follows: Option<Follows>,
 }
 
 #[derive(Clone, Default)]
-pub struct Scrolled {
-    pub of: Option<ElementId>,
-    pub over: Option<f32>,
+pub struct Enter {
     pub pose: Pose,
-    pub leaves: bool,
-}
-
-#[derive(Clone)]
-pub struct Voiced {
-    pub track: LiveTrack,
-    pub pose: Pose,
+    pub timing: Timing,
+    pub joining: bool,
 }
 
 #[derive(Clone, Default)]
-pub struct Leg {
+pub struct Exit {
+    pub pose: Pose,
+    pub timing: Timing,
+    pub dust: bool,
+}
+
+#[derive(Clone, Default)]
+pub struct Press {
+    pub timing: Timing,
+    pub ripple: Option<Ripple>,
+}
+
+#[derive(Clone, Default)]
+pub struct Ripple {
+    pub style: StyleRefinement,
+    pub timing: Timing,
+}
+
+#[derive(Clone, Default)]
+pub struct Repeat {
     pub pose: Pose,
     pub timing: Timing,
     pub alternate: bool,
+    pub light: Option<Light>,
+}
+
+#[derive(Clone, Default)]
+pub struct Follows {
+    pub pose: Pose,
+    pub scroll: Option<Scroll>,
+    pub voice: Option<LiveTrack>,
+}
+
+#[derive(Clone, Default)]
+pub struct Scroll {
+    pub of: Option<ElementId>,
+    pub distance: Option<f32>,
+    pub from_pose: bool,
 }
 
 #[derive(Clone, Default)]
@@ -57,49 +75,48 @@ pub struct Pose {
 
 impl Motion {
     pub(crate) fn into_wire(self, lowering: &Lowering<'_>) -> wire::Motion {
-        let leg = |leg: Option<Leg>| leg.map(|leg| leg.into_wire(lowering));
         wire::Motion {
-            enter: leg(self.enter),
-            exit: leg(self.exit),
+            enter: self.enter.map(|enter| wire::Enter {
+                pose: enter.pose.into_wire(lowering),
+                timing: enter.timing,
+                joining: enter.joining,
+            }),
+            exit: self.exit.map(|exit| wire::Exit {
+                pose: exit.pose.into_wire(lowering),
+                timing: exit.timing,
+                dust: exit.dust,
+            }),
             change: self.change,
-            press: self.press,
-            repeat: leg(self.repeat),
-            layout: self.layout,
-            shared: self.shared,
-            light: self.light,
-            goes: self.goes,
             height: self.height,
-            ripple: leg(self.ripple),
-            scrolled: self.scrolled.map(|scrolled| scrolled.into_wire(lowering)),
-            dust: self.dust,
-            later: self.later,
-            line: self.line,
-            over: self.over,
-            voice: self.voice.map(|voice| wire::Voiced {
-                track: Some(voice.track),
-                pose: voice.pose.into_wire(lowering),
+            press: self.press.map(|press| wire::Press {
+                timing: press.timing,
+                ripple: press.ripple.map(|ripple| wire::Ripple {
+                    style: Some(lowering.style(&ripple.style)),
+                    timing: ripple.timing,
+                }),
+            }),
+            repeat: self.repeat.map(|repeat| wire::Repeat {
+                pose: repeat.pose.into_wire(lowering),
+                timing: repeat.timing,
+                alternate: repeat.alternate,
+                light: repeat.light,
+            }),
+            moves: self.moves,
+            follows: self.follows.map(|follows| wire::Follows {
+                pose: follows.pose.into_wire(lowering),
+                scroll: follows.scroll.map(Scroll::into_wire),
+                voice: follows.voice,
             }),
         }
     }
 }
 
-impl Leg {
-    fn into_wire(self, lowering: &Lowering<'_>) -> wire::Leg {
-        wire::Leg {
-            pose: self.pose.into_wire(lowering),
-            timing: self.timing,
-            alternate: self.alternate,
-        }
-    }
-}
-
-impl Scrolled {
-    fn into_wire(self, lowering: &Lowering<'_>) -> wire::Scrolled {
-        wire::Scrolled {
+impl Scroll {
+    fn into_wire(self) -> wire::Scroll {
+        wire::Scroll {
             of: self.of.map(crate::element::wire_id),
-            over: self.over,
-            pose: self.pose.into_wire(lowering),
-            leaves: self.leaves,
+            distance: self.distance,
+            from_pose: self.from_pose,
         }
     }
 }

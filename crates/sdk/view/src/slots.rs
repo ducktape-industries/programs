@@ -66,7 +66,6 @@ pub(crate) enum Kind {
     Bounds,
     WebState,
     WebSocket,
-    WebOpen,
     MediaState,
     Level,
     Drag,

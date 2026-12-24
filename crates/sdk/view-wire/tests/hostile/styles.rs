@@ -161,9 +161,6 @@ pub(super) fn check_native_style(style: &StyleRefinement) {
     if let Some(clamp) = style.text.line_clamp {
         assert!(clamp >= 1);
     }
-    if let Some(spacing) = style.text.letter_spacing {
-        length_in(spacing.into(), true);
-    }
     if let Some(underline) = &style.text.underline {
         length_in(underline.thickness.into(), false);
         if let Some(color) = underline.color {
@@ -292,7 +289,6 @@ pub(super) fn gen_native_style(rng: &mut Rng) -> gpui::StyleRefinement {
         thickness: px(gen_f32(rng)),
         color: Some(gen_color(rng)),
     });
-    style.text.letter_spacing = Some(px(gen_f32(rng)));
     style
 }
 

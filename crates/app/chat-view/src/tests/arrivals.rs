@@ -6,7 +6,7 @@ use super::*;
 fn waits(cx: &TestAppContext, row: &str) -> Option<u32> {
     let motion = cx.interactivity(row).motion.as_ref();
     let motion = motion.unwrap_or_else(|| panic!("{row} moves where it stands"));
-    assert!(motion.layout.is_some(), "{row} slides to a new place");
+    assert!(motion.moves.is_some(), "{row} slides to a new place");
     assert!(motion.repeat.is_none(), "{row} comes to rest");
     motion.enter.as_ref().map(|enter| enter.timing.delay_ms)
 }

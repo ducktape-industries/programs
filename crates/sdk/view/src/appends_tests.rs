@@ -428,10 +428,13 @@ fn under_the_update_line_the_views_back_stays_at_the_root() {
 
 #[test]
 fn a_host_without_framing_still_hands_a_frame_its_bytes_and_layout() {
-    use methods::{FrameGiven, FrameLayout, Framed, Framing, FramingGiven};
+    use methods::former::{FrameGiven, Framed};
+    use methods::{FrameLayout, Framing, FramingGiven};
     let mut cx = TestAppContext::new();
-    cx.host()
-        .handle::<HostMethods>(|_| Ok(hosting_without(FramingGiven::KIND)));
+    cx.host().refuse::<FramingGiven>(
+        methods::refusal::UNKNOWN_REQUEST,
+        "unknown request `host.framing`",
+    );
     let old = cx.host().stream::<FrameGiven>();
     let view = cx.open::<Asks>();
     let heard = Rc::new(RefCell::new(Vec::new()));
@@ -441,7 +444,7 @@ fn a_host_without_framing_still_hands_a_frame_its_bytes_and_layout() {
             .detach();
     });
     cx.run_until_parked();
-    assert!(cx.host().requests::<FramingGiven>().is_empty());
+    assert_eq!(cx.host().requests::<FramingGiven>().len(), 1);
     for flows in [false, true] {
         old.send(Framed {
             given: vec![7],

@@ -179,7 +179,7 @@ fn would_land(shelf: &Entity<Shelf>) -> Option<(u64, Lands)> {
 
 fn slides_over(cx: &TestAppContext, row: &str) -> Option<u32> {
     let motion = cx.interactivity(row).motion.as_ref()?;
-    motion.layout.as_ref().map(|slide| slide.duration_ms)
+    motion.moves.as_ref().map(|moves| moves.timing.duration_ms)
 }
 
 #[test]

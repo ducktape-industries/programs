@@ -15,7 +15,7 @@ use view::block_clock::BlockClock;
 use view::design;
 use view::host::Page;
 use view::labels::{Named, Stands, of_link};
-use view::motion::{Leg, Motion, Pose};
+use view::motion::{Enter, Motion, Pose};
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -38,13 +38,13 @@ pub struct Did {
 }
 
 pub fn beat(newest: u64, came: bool, theme: &Theme) -> Stateful<Div> {
-    let big = Leg {
+    let big = Enter {
         pose: Pose {
             scale: Some(1.6),
             ..Default::default()
         },
         timing: design::TAP,
-        alternate: false,
+        ..Default::default()
     };
     div()
         .id(ElementId::Name(format!("now-beat-{newest}").into()))

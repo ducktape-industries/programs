@@ -14,11 +14,6 @@ use crate::composer::attachments::Kept;
 use crate::voice::{Heard, Listening};
 use crate::{Conversation, words};
 
-pub(crate) struct Playing {
-    pub(crate) key: FileKey,
-    _asked: Task<()>,
-}
-
 /// A file's read ended with what it holds.
 pub(crate) struct Landed;
 
@@ -34,7 +29,6 @@ pub(crate) struct Files {
     unread: BTreeMap<FileKey, (Attachment, Unread)>,
     follows: BTreeMap<FileKey, Task<()>>,
     reads: BTreeMap<FileKey, Task<()>>,
-    pub(crate) playing: Option<Playing>,
     pub(crate) watching: Option<Watching>,
     pub(crate) listening: Option<Listening>,
     pub(crate) sound_refused: Option<(FileKey, String)>,
@@ -277,42 +271,13 @@ impl Files {
     }
 
     pub(crate) fn silence(&mut self) {
-        self.playing = None;
         self.watching = None;
         self.listening = None;
     }
 
-    pub(crate) fn play_sound(&mut self, file: &Attachment, cx: &mut Context<Self>) {
-        let Some(blobs) = self.chunks(file) else {
-            return;
-        };
-        let ask = cx.host().ask::<SoundPlay>(SaveFile {
-            name: file.name.clone(),
-            blobs,
-        });
-        let key = key_of(file);
-        let played = key.clone();
-        let asked = cx.land(ask, move |files, answer, cx| {
-            files.playing = None;
-            if let Err(refusal) = answer {
-                files.sound_refused = Some((played, design::sentence(&refusal)));
-            }
-            cx.notify();
-        });
-        self.silence();
-        self.sound_refused = None;
-        self.playing = Some(Playing { key, _asked: asked });
-        cx.notify();
-    }
-
     pub(crate) fn stop_sound(&mut self, cx: &mut Context<Self>) {
-        self.playing = None;
+        self.listening = None;
         cx.notify();
-    }
-
-    pub(crate) fn plays(&self, file: &Attachment) -> bool {
-        let key = key_of(file);
-        (self.playing.as_ref()).is_some_and(|playing| playing.key == key)
     }
 
     pub(crate) fn sound_refused(&self, file: &Attachment) -> Option<&str> {

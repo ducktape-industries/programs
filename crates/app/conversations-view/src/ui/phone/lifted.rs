@@ -1,7 +1,7 @@
 //! A pressed message, lifted off its room where it stands: the room steps back and the message opens
 //! above into reactions and below into what is done with it, with the rest under More. Its row stays
 //! in the list, unseen, so what the list holds never moves.
-use view::motion::{Leg, Motion, Pose, Timing};
+use view::motion::{Enter, Exit, Motion, Pose, Timing};
 use view::prelude::*;
 use view::{Div, Point, Rems, Stateful, StyleRefinement};
 
@@ -322,11 +322,11 @@ fn origin(
     Some(origin.child(about).child(tall))
 }
 
-fn leg(pose: Pose, timing: Timing) -> Option<Leg> {
-    Some(Leg {
+fn from(pose: Pose, timing: Timing) -> Option<Enter> {
+    Some(Enter {
         pose,
         timing,
-        alternate: false,
+        ..Default::default()
     })
 }
 
@@ -346,7 +346,7 @@ fn moved(by: f32) -> Pose {
 
 fn fades(timing: Timing) -> Motion {
     Motion {
-        enter: leg(clear(), timing),
+        enter: from(clear(), timing),
         ..design::shuts()
     }
 }
@@ -358,7 +358,7 @@ fn opens_from(around: &Around, inset: Pixels) -> Motion {
         .bottom(px(around.below))
         .left(-inset);
     Motion {
-        enter: leg(
+        enter: from(
             Pose {
                 style: Some(shut),
                 ..Default::default()
@@ -371,7 +371,7 @@ fn opens_from(around: &Around, inset: Pixels) -> Motion {
 
 fn comes_from(by: f32) -> Motion {
     Motion {
-        enter: leg(moved(by), OPENS),
+        enter: from(moved(by), OPENS),
         change: Some(design::FOLD),
         ..Default::default()
     }
@@ -379,7 +379,11 @@ fn comes_from(by: f32) -> Motion {
 
 fn goes_home(by: f32) -> Motion {
     Motion {
-        exit: leg(moved(by), design::SHUTS),
+        exit: Some(Exit {
+            pose: moved(by),
+            timing: design::SHUTS,
+            ..Default::default()
+        }),
         change: Some(design::FOLD),
         ..Default::default()
     }

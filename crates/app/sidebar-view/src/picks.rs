@@ -83,7 +83,11 @@ impl Sidebar {
         }
         self.close_preview(cx);
         if let Some(link) = link {
-            cx.host().open_link_from(&link, LOOK);
+            let origin = Some(LOOK);
+            cx.host().visit(Visit {
+                origin,
+                ..Visit::to(link, LinkPlace::Here)
+            });
         }
     }
 

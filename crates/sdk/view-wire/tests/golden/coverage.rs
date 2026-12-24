@@ -27,6 +27,8 @@
 //! method's request or reply reaches, read off the exchanges' own bytes. A
 //! borsh body never holds what [`NEVER_IN_BORSH`] names: a kind that goes in
 //! first kinds, and a capability `methods::older` leaves out of its answers.
+//! Neither does a frame hold a place [`READ_FROM_BEFORE`] names: one only a view
+//! built before still fills, whose reading its own module tests.
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::schema::{Declaration, Definition, Fields};
@@ -36,7 +38,27 @@ use view_wire::methods::older;
 
 use super::schema::{Definitions, Shape, shapes, wire};
 
+const READ_FROM_BEFORE: &[(&str, &[&str])] = &[(
+    "Motion",
+    &[
+        "layout", "shared", "light", "goes", "ripple", "scrolled", "dust", "later", "line", "over",
+        "voice",
+    ],
+)];
+
 const NEVER_IN_BORSH: &[(&str, &str)] = &[("Value", "Op"), ("Capability", "Recording")];
+
+fn written_now(mut registry: Registry) -> Registry {
+    for (name, before) in READ_FROM_BEFORE {
+        let Some(ContainerFormat::Struct(fields)) = registry.get_mut(*name) else {
+            panic!("`{name}` is no struct of the wire")
+        };
+        let declared = fields.len();
+        fields.retain(|field| !before.contains(&field.name.as_str()));
+        assert_eq!(fields.len() + before.len(), declared, "{name}");
+    }
+    registry
+}
 
 fn container<'a>(registry: &'a Registry, name: &str) -> &'a ContainerFormat {
     registry
@@ -206,7 +228,7 @@ fn elements(value: &Json) -> &[Json] {
 
 #[test]
 fn every_reachable_variant_and_field_is_sampled() {
-    let registry = wire();
+    let registry = written_now(wire());
     let names = reachable(&registry, &["Frame", "Event", "WidgetCommand"]);
     let expected = expected(&registry, &names);
 

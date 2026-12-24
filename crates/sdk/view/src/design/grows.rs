@@ -1,7 +1,7 @@
 //! What opens from where it was pressed: its ground grows out of one corner of the place it takes,
 //! and what stands on it comes in turn, each at its own size. It leaves by fading.
 use super::{COMES_OUT, DRAWN_OUT, Ladder, SHUTS, faded};
-use crate::motion::{Leg, Motion, Pose};
+use crate::motion::{Enter, Exit, Motion, Pose};
 use crate::prelude::*;
 use crate::wire::Timing;
 use crate::{Div, Stateful};
@@ -66,13 +66,13 @@ fn whole(id: impl Into<ElementId>) -> Stateful<Div> {
 
 fn from(shut: StyleRefinement, timing: Timing) -> Motion {
     Motion {
-        enter: Some(Leg {
+        enter: Some(Enter {
             pose: Pose {
                 style: Some(shut),
                 ..Default::default()
             },
             timing,
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     }
@@ -115,10 +115,10 @@ pub fn comes_after(turn: usize) -> Motion {
 
 pub fn shuts() -> Motion {
     Motion {
-        exit: Some(Leg {
+        exit: Some(Exit {
             pose: faded(0.),
             timing: SHUTS,
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     }

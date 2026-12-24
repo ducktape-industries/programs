@@ -41,12 +41,12 @@ fn a_live_huddle_shows_in_the_header_and_the_list_and_opens_at_the_room() {
         cx.texts()
     );
     assert!(cx.has_text("Join huddle \u{b7} 2"));
-    cx.host().handle::<view::methods::LinkWindow>(|_| Ok(()));
+    cx.host().handle::<view::methods::LinkVisit>(|_| Ok(()));
     cx.simulate_click("chat-room-huddle");
     cx.run_until_parked();
     assert_eq!(
         cx.host()
-            .requests::<view::methods::LinkWindow>()
+            .visited(view::methods::LinkPlace::Window)
             .last()
             .cloned(),
         ducklink::mint(&chain, huddle::PROGRAM, &["place", &room])
@@ -116,12 +116,12 @@ fn a_renamed_huddle_is_followed_and_opened_under_the_id_programs_answers() {
     cx.host().stand::<huddle::Huddle>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Join huddle \u{b7} 2"), "{:?}", cx.texts());
-    cx.host().handle::<view::methods::LinkWindow>(|_| Ok(()));
+    cx.host().handle::<view::methods::LinkVisit>(|_| Ok(()));
     cx.simulate_click("chat-room-huddle");
     cx.run_until_parked();
     assert_eq!(
         cx.host()
-            .requests::<view::methods::LinkWindow>()
+            .visited(view::methods::LinkPlace::Window)
             .last()
             .cloned(),
         ducklink::mint(&chain, RENAMED, &["place", &room])

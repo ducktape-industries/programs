@@ -27,7 +27,8 @@ use crate::page_lines::{Beside, Drawn, Line};
 use crate::present::Person;
 use crate::sections::Section;
 use crate::slides::{Leaving, Spot};
-use crate::ui::fresh;
+use crate::ui::light::reads_over;
+use crate::ui::{follows, fresh};
 use crate::{Cx, Kit, MenuKind, Pages, words};
 use working_view::Shown;
 
@@ -126,7 +127,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             let drawn = match tops(view, index, line) {
                 true => div()
                     .id("pages-top-picture")
-                    .motion(design::recedes(ROWS, PICTURE_WAY))
+                    .motion(follows::recedes(ROWS, PICTURE_WAY))
                     .child(drawn)
                     .into_any_element(),
                 false => drawn,
@@ -158,7 +159,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .on_key_down(keys)
         .capture_any_mouse_down(pressed)
         .child(rows)
-        .child(design::read_line("pages-read", ROWS, k.theme.primary))
+        .child(follows::read_line("pages-read", ROWS, k.theme.primary))
         .when(!leaving.is_empty(), |paper| {
             paper.child(
                 div()
@@ -214,7 +215,7 @@ fn leaves(view: &Pages, left: &Leaving, marks: &Marks, cx: Cx, k: &Kit) -> Optio
         .top_full()
         .left_0()
         .right_0()
-        .motion(design::sinks_from(left.way))
+        .motion(follows::sinks_from(left.way))
         .children(drawn);
     Some(left.into_any_element())
 }
@@ -405,7 +406,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let read_now = (marks.working.get(&id)).is_some_and(|at| at.iter().any(Shown::reads));
     if read_now {
         let light = ElementId::Name(format!("pages-row-{id}-read").into());
-        line = line.child(design::reads_over(light, theme.agent));
+        line = line.child(reads_over(light, theme.agent));
     }
     let framed = matches!(&row.block.kind, Kind::Embed { link, .. } if view.embed_open(id, link));
     line = if framed {
@@ -2244,7 +2245,7 @@ mod row_tests {
             modifiers,
             ..Default::default()
         };
-        let opened = || host.requests::<view::methods::LinkOpen>();
+        let opened = || host.visited(view::methods::LinkPlace::Here);
         let pressed = MouseDownEvent {
             modifiers: command,
             ..Default::default()
@@ -2940,7 +2941,7 @@ mod row_tests {
         cx.simulate_click("pages-embed-7-open");
         cx.run_until_parked();
         assert_eq!(
-            cx.host().requests::<view::methods::LinkOpen>(),
+            cx.host().visited(view::methods::LinkPlace::Here),
             [FRAME_LINK.to_owned()]
         );
         cx.simulate_click("pages-embed-7-unfold");

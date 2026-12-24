@@ -101,7 +101,7 @@ fn slides(cx: &TestAppContext) -> bool {
     let slides = |line: &Node| {
         let place = line.children()[1].children()[0].interactivity();
         let motion = place.and_then(|place| place.motion.as_ref());
-        motion.is_some_and(|motion| motion.layout.is_some())
+        motion.is_some_and(|motion| motion.moves.is_some())
     };
     lines(cx).iter().any(slides)
 }

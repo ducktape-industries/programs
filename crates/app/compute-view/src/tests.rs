@@ -246,7 +246,7 @@ fn the_page_says_what_runs_builds_and_links_how_to_add_one_with_offers_or_none()
         cx.simulate_click("add-computer");
         cx.run_until_parked();
         assert_eq!(
-            cx.host().requests::<view::methods::LinkOpen>(),
+            cx.host().visited(view::methods::LinkPlace::Here),
             ["https://ducktape.industries/start.html#compute"]
         );
     }

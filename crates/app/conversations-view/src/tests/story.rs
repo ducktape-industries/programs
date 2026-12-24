@@ -9,7 +9,7 @@ use harness::{
     Principal as By, Query, Reply, Since, Stretch, ToolKind, TurnNow, WaitFor,
 };
 use std::collections::BTreeMap;
-use view::methods::{Framing, FramingGiven, LinkPane};
+use view::methods::{Framing, FramingGiven, LinkPlace};
 
 const ANSWER: &str = "harness-41-answer";
 const EIGHT_IN_THE_MORNING: u64 = 1_800_000_000_000;
@@ -417,7 +417,7 @@ fn an_agent_at_work_says_since_when_and_its_steps_with_the_one_under_way_last() 
         });
         seen.says("Reading pages");
         seen.presses(&format!("{row}-steps"));
-        let opened = seen.cx.host().requests::<LinkPane>();
+        let opened = seen.cx.host().visited(LinkPlace::Beside);
         assert!(opened[0].ends_with("41"), "{opened:?}");
         let works = agent.0.borrow();
         let whole = works.stretches.len();
@@ -469,7 +469,7 @@ fn the_steps_fold_over_the_answer_as_it_is_written_and_stay_once_it_is_posted() 
         seen.says("Reading code");
         seen.says("Searching code");
         seen.presses(&of_answer(ANSWER, "log"));
-        let opened = seen.cx.host().requests::<LinkPane>();
+        let opened = seen.cx.host().visited(LinkPlace::Beside);
         assert!(opened[0].ends_with("41"), "{opened:?}");
         seen.presses(&of_answer(ANSWER, "steps"));
         seen.never_says("Reading code");

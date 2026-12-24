@@ -3,7 +3,8 @@
 //! answers by the same type, and a kind that is not here is a compile error
 //! on one side and [`refusal::UNKNOWN_REQUEST`] on the other. [`ALL`] is
 //! what a host test checks its handlers against, and [`refusal`] lists every
-//! code a host refuses one with.
+//! code a host refuses one with. The README says what may be added and what
+//! each kind does; its rows and this list hold the same names.
 //!
 //! THE CODEC RULE. Two layers cross the view boundary and they want
 //! opposite things. What a view and its host say to each other (the tree, an
@@ -129,7 +130,7 @@ macro_rules! methods {
         /// Every kind, so a host can assert it answers each one.
         pub const ALL: &[&str] = &[$($also,)* $($kind),*];
 
-        fn listed(kind: &str) -> Option<older::Bodies> {
+        pub(in crate::methods) fn listed(kind: &str) -> Option<older::Bodies> {
             match kind {
                 $($kind => Some(older::Bodies::of::<$request, $reply>()),)*
                 _ => None,
@@ -138,18 +139,24 @@ macro_rules! methods {
 
         // Each method the list declares, in its order, to `listed`.
         #[cfg(feature = "schema")]
-        pub fn each_listed(listed: &mut impl Listed) {
+        pub fn each_listed(listed: &mut impl $crate::methods::Listed) {
             $(listed.method::<$name>();)*
         }
     };
 }
 
+pub mod former;
+
+/// Names no view asks by any more and no host answers. One that another name took over is in
+/// [`former::ALL`] instead, which a host still answers.
 pub const GONE: &[&str] = &[
     "chain.pack",
     "host.act_asks",
     "host.acted",
+    "host.screen",
     "link.shows",
     "notify.about",
+    "notify.answered",
     "notify.needs",
     "notify.opened",
     "notify.opening",
@@ -922,19 +929,6 @@ pub struct Placement {
     pub floating: bool,
     pub on_top: bool,
 }
-/// What a host before [`FramingGiven`] hands a view drawn in another's [`Node::Embed`](crate::Node::Embed) ([`FrameGiven`]): the embed's `given` bytes, whether its embedder hears its asks, and whether the frame flows in its embedder's page (`flows`); a host from level 74 hands the same as [`Framing`] too, and keeps this shape for views built before it.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct Framed {
-    #[serde(with = "crate::codec::bin")]
-    pub given: Vec<u8>,
-    pub hears: bool,
-    #[serde(default)]
-    pub flows: bool,
-}
-
 /// How the view that embeds a frame lays it out ([`Framing`]), from the embed's `flows` and `fits`.
 #[derive(
     Clone,
@@ -980,26 +974,6 @@ pub struct Framing {
     pub hears: bool,
     #[serde(default)]
     pub layout: FrameLayout,
-}
-
-impl From<Framed> for Framing {
-    fn from(framed: Framed) -> Self {
-        Self {
-            given: framed.given,
-            hears: framed.hears,
-            layout: FrameLayout::of(framed.flows, false),
-        }
-    }
-}
-
-impl From<&Framing> for Framed {
-    fn from(framing: &Framing) -> Self {
-        Self {
-            given: framing.given.clone(),
-            hears: framing.hears,
-            flows: framing.layout == FrameLayout::Flow,
-        }
-    }
 }
 
 /// An ask of the view that embeds this one ([`FrameAsk`]): a kind the two agree on, and its body.
@@ -1126,7 +1100,19 @@ pub enum BlobBody {
         offset: u64,
         len: u64,
     },
+    /// what the connected node offers and the network may not hold yet, by its id as `blob.get`
+    /// names one, with the framed length it was listed with (`chain.catalog`, `chain.packed`). The
+    /// node takes one of [`catalog::CORE`] from its release channel, at the length that names now.
+    /// Its bytes never reach the device. A host that puts one lists [`PUTS_OFFERED`].
+    Offered {
+        blob: String,
+        len: u64,
+    },
 }
+
+/// What a host that puts a [`BlobBody::Offered`] lists in `host.methods`.
+pub const PUTS_OFFERED: &str = "put/Offered";
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum Putting {
@@ -1205,10 +1191,13 @@ pub struct Notification {
     /// program. What that hang-up means is the program's to decide, as
     /// `link` decides what Answer means. Empty: nothing is opened.
     pub end_link: String,
+    /// It needs the person: the carrier raises it past Focus where the OS has a level for that
+    /// (iOS Time Sensitive).
     #[serde(default)]
     pub attention: bool,
+    #[doc(hidden)]
     #[serde(default)]
-    pub answers: Vec<NoticeAnswer>,
+    pub retired_answers: Vec<NoticeAnswer>,
 }
 /// A notice about attribution change `seq` to the person. The host reads the change and files it under what the change names (its program, or a message's conversation's program; its tag; its link; a reply's thread), so `notice` carries only words and leaves its tag and link empty. `fresh` says the person has yet to hear of the change: one that is not is filed read, with no banner. `item` is what it is about in that program's `host.showing` grammar and `title` that item's title. A withdrawn or transferred-out change needs no words.
 #[derive(
@@ -1386,10 +1375,7 @@ pub enum KeyState {
     /// This device holds no key for this account, and none will open here.
     Absent,
 }
-/// What the person may answer on a [`Notification`] itself, where the carrier offers it: `key` the
-/// program's own name for the answer, handed back in [`Answered`]; `typed` asks for words with it.
-/// A notice with `attention` needs the person: the carrier raises it past Focus where the OS has
-/// a level for that (iOS Time Sensitive).
+#[doc(hidden)]
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -1400,17 +1386,6 @@ pub struct NoticeAnswer {
     pub typed: bool,
 }
 
-/// One answer the person picked on a notice this program posted (`notify.answered`): its `tag`,
-/// the [`NoticeAnswer`]'s `key`, and the words typed with it (empty when it took none).
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct Answered {
-    pub tag: String,
-    pub key: String,
-    pub text: String,
-}
 /// What a [`Notification`] is to the app and to a push server that carry
 /// it: they know a call from a notice by this alone, never by its program.
 #[derive(
@@ -1870,7 +1845,7 @@ pub struct Hosted {
 }
 
 impl Hosted {
-    // Whether this host answers `kind` (`link.window`).
+    // Whether this host answers `kind` (`host.float`).
     pub fn has(&self, kind: &str) -> bool {
         self.kinds.iter().any(|known| known == kind)
     }
@@ -1904,6 +1879,15 @@ impl Hosted {
 
     pub fn records_takes(&self) -> bool {
         self.has(crate::TAKES)
+    }
+
+    pub fn puts_offered(&self) -> bool {
+        self.has(PUTS_OFFERED)
+    }
+
+    /// Whether a link opens beside the view here ([`LinkPlace::Beside`]).
+    pub fn opens_beside(&self) -> bool {
+        self.has(LinkVisit::KIND) || self.has(former::LinkPane::KIND)
     }
 
     pub fn draws_field_tokens(&self) -> bool {
@@ -2100,6 +2084,75 @@ pub enum Pressed {
     /// Nothing opened: the view previews the link, by the press's place in the window if a pointer made it.
     Preview { at: Option<(f32, f32)> },
 }
+/// Where a [`Visit`] opens its link.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    BorshSerialize,
+    BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum LinkPlace {
+    /// Where the view stands. A press holding ⌘ (Ctrl off a Mac) opens it in a new pane beside the
+    /// view, behind it; with Shift too, in front of it.
+    #[default]
+    Here,
+    /// In a new pane beside the view and in front (a phone: over it, Back returning to it).
+    Beside,
+    /// In a window of its own; the one an earlier visit opened for the same link comes forward
+    /// instead. A host with one window (a phone) opens it here.
+    Window,
+}
+impl PutBlobs {
+    /// Whether the put holds what the node offers ([`BlobBody::Offered`]).
+    pub fn offered(&self) -> bool {
+        let offered = |blob: &NewBlob| matches!(blob.body, BlobBody::Offered { .. });
+        self.blobs.iter().any(offered)
+    }
+}
+
+/// What `link.visit` asks: a link, where it opens, and for the view in the app's sidebar slot its own
+/// number for the visit, which `slot.showing_from` hands back with the item a visit `Here` opened.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Visit {
+    pub link: String,
+    pub place: LinkPlace,
+    #[serde(default)]
+    pub origin: Option<u64>,
+}
+
+impl Visit {
+    pub fn to(link: impl Into<String>, place: LinkPlace) -> Self {
+        Self {
+            link: link.into(),
+            place,
+            origin: None,
+        }
+    }
+}
+
+/// How many bytes of `host.random` an id is made of ([`id_from`]).
+pub const ID_BYTES: u32 = 16;
+
+/// A fresh id of the view's own making: `prefix`, `-`, and the bytes drawn in hex.
+pub fn id_from(prefix: &str, drawn: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut id = format!("{prefix}-");
+    for byte in drawn {
+        let _ = write!(id, "{byte:02x}");
+    }
+    id
+}
+
 /// What `code.open` hands the host: a whole text of code and its language (a fence's name or a file name).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
@@ -2178,7 +2231,7 @@ methods! {
     /// `host.float`: this view's pane in a window of its own, laid out at
     /// the request's size and never under its minimum, kept above other
     /// windows where the platform can. Floating already: only `on_top` is
-    /// applied. Honoured at a press or key in the view, as `link.open` is,
+    /// applied. Honoured at a press or key in the view, as `link.visit` is,
     /// else refused [`refusal::NEEDS_GESTURE`]. The reply says what the
     /// host could do: `on_top` is false where it keeps no window on top
     /// (Wayland, always). A host that cannot float a pane (a phone) answers
@@ -2204,23 +2257,12 @@ methods! {
     /// tab (the app words it "N unread").
     HostBadge, "host.badge", i64, ();
     HostNetworkMark, "host.network_mark", Option<[u8; 32]>, ();
-    /// `link.open`: a `duck://` link, opened in the app, or an `https://`
-    /// one, opened in the view that declares [`Capability::Browse`] (as its
-    /// `host.route`) when the app has one and a web view, else handed to
-    /// the system browser. Any other scheme is refused
-    /// (`malformed_request`). Only a person's press or key in the view
-    /// opens one: a request without one is refused `needs_gesture`. A
-    /// press holding ⌘ (Ctrl off a Mac) opens a `duck://` link in a new
-    /// pane beside the view, behind it; with Shift too, in front of it.
-    LinkOpen, "link.open", String, ();
-    /// `link.window`: a link as [`LinkOpen`] takes it, the same schemes
-    /// and the same press rule (`needs_gesture`), but a `duck://` link's
-    /// view opens in a window of its own; the window an earlier
-    /// `link.window` opened for the same link comes forward instead. A
-    /// host with one window (a phone) and an `https://` link open it as
-    /// `link.open` does. A host older than this method refuses it
-    /// `unknown_request`.
-    LinkWindow, "link.window", String, ();
+    /// `link.visit`: a link opened ([`Visit`]). A `duck://` one opens in the app, where
+    /// [`Visit::place`] says. An `https://` one opens in the view that declares
+    /// [`Capability::Browse`] (as its `host.route`) when the app has one and a web view, else in the
+    /// system browser, whatever the place. Any other scheme is refused `malformed_request`. Only a
+    /// person's press or key in the view opens one, else `needs_gesture`.
+    LinkVisit, "link.visit", Visit, ();
     /// `host.route`: a subscription, one item per `duck://` link opened into
     /// this view: the path after the view's own segment (`tx/<hash>` of
     /// `duck://<chain>/explorer/tx/<hash>`). The route is delivered DECODED:
@@ -2249,19 +2291,10 @@ methods! {
     HostRoute, "host.route", (), String;
     /// `host.showing`: the route this view shows now, in the grammar
     /// `host.route` hands it (`general` for a room `duck://<chain>/chat/general`
-    /// opens); empty for none. The host keeps it while the view is on
-    /// screen, for `host.screen`. The host judges a pane's place from what
+    /// opens); empty for none. The host judges a pane's place from what
     /// one turn of its view sent, so this and the `host.title` of the same
     /// place go in either order within that turn.
     HostShowing, "host.showing", String, ();
-    /// `host.screen`: a subscription to the routes this program's views
-    /// show on screen now (each one's `host.showing`, while it is on screen
-    /// as `host.visible` says), sorted, one item per change, the first at
-    /// once: what a notifier reads to leave alone what the person is
-    /// looking at.
-    HostScreen, "host.screen", (), Vec<String>;
-    /// `host.id`: a fresh id under the named prefix.
-    HostId, "host.id", String, String;
     /// `clock.ticks`: an item per period, in milliseconds.
     ClockTicks, "clock.ticks", i64, ();
     /// `host.log`: one line to the host's log.
@@ -2312,7 +2345,7 @@ methods! {
     HostTitle, "host.title", String, ();
     /// `host.show`: bring up one of the host's own places ([`Place`]).
     /// Only a person's press or key in the view brings one up, as with
-    /// [`LinkOpen`]: a request without one is refused `needs_gesture`. A
+    /// [`LinkVisit`]: a request without one is refused `needs_gesture`. A
     /// host older than this method refuses it `unknown_request`.
     HostShow, "host.show", Place, ();
     /// `live.publish`: a subscription that IS the published track; its
@@ -2409,15 +2442,20 @@ methods! {
     // its bytes. A blob may be of any size: the host moves its bytes to the
     // node in parts as the upload takes them, which the view never sees. A
     // [`BlobBody::Picked`] slice goes from the file to the node, never
-    // through the view. The method is an op (`op`); its picked bodies name
-    // handles only `file.pick` (`file`) makes. The host builds the op
+    // through the view. A [`BlobBody::Offered`] one goes from the node's own
+    // archive, or its release channel, and never to the device: such a put
+    // tells no `Sent` and holds nothing but offered blobs, and a core binary
+    // the network holds already is not put again. The method is an op (`op`);
+    // its picked bodies name handles only `file.pick` (`file`) makes. The host
+    // builds the op
     // itself, so a view can only ask it to keep bytes, and no confirm card
     // asks: as for an op to a program bound to no role, the person's press
     // that sent them is the yes. A held blob stays, and anyone may read it
     // by its id.
     //
     // Refused [`refusal::MALFORMED_REQUEST`]: no blob, a kind that is not
-    // one word, or a slice past the file's size as picked.
+    // one word, a slice past the file's size as picked, or an offered blob
+    // beside one that is not.
     // [`refusal::HOST_FAULT`]: a picked file that cannot be read, or whose
     // size changed since the pick. [`refusal::SESSION_LOCKED`]: no key is
     // unlocked to sign it. `anchor`: no block carried the put by the last
@@ -2428,13 +2466,6 @@ methods! {
     // ids, in a bundle of their own. The answer waits as long as the
     // network takes to hold the bundle.
     OpPut, "op.put", PutBlobs, Putting;
-    /// `op.catalog_put`: the named apps' code put from the node's archive, a blobs put the
-    /// reader's key signs as `op.put`'s; answered once the blobs program holds it.
-    OpCatalogPut, "op.catalog_put", catalog::CatalogPut, ();
-    /// `op.core_put`: one binary of the core `chain.core` offers, by its blob, which the node takes
-    /// from its release channel and a blobs put the reader's key signs, as `op.put`'s, brings onto
-    /// the network; answered once the blobs program holds it, at once where it does already.
-    OpCorePut, "op.core_put", String, ();
     /// `op.allow`: the person's one yes, under a press, to this view's ops on the role program it
     /// names, for as long as the view is open; answered once given.
     OpAllow, "op.allow", String, ();
@@ -2476,27 +2507,20 @@ methods! {
     /// `chain.catalog`: a page of the apps the connected node's catalog offers.
     ChainCatalog, "chain.catalog", catalog::CatalogAsk, catalog::CatalogPage;
     /// `chain.packed`: a page of every blob the connected node's pack holds, each with its kind, of
-    /// which `op.catalog_put` puts any under that kind; `unknown_request` before.
+    /// which `op.put` puts any under that kind ([`BlobBody::Offered`]); `unknown_request` before.
     ChainPacked, "chain.packed", catalog::CatalogAsk, catalog::PackPage;
     /// `chain.core`: the core the connected node's release channel offers its network, which
-    /// `op.core_put` puts; `unknown_request` where the app or that node is older than the offer.
+    /// `op.put` puts ([`BlobBody::Offered`]); `unknown_request` where the app or that node is older
+    /// than the offer.
     ChainCore, "chain.core", (), catalog::CoreOffer;
     /// `chain.door`: where one halo answers this app, and which halo it is; `None` where no halo
     /// stands there.
     ChainDoor, "chain.door", HaloAt, Option<HaloDoor>;
     ChainTxs, "chain.txs", TxRange, TxPage;
     FilePreview, "file.preview", PreviewFiles, bool;
-    SoundPlay, "sound.play", SaveFile, ();
-    /// `notify.answered`: a subscription, one item per answer the person picked on a notice this
-    /// program posted. The host opens the notice's link first and hands the answer to the view it
-    /// opened into; only the person's gesture on the notice makes one, never a link.
-    NotifyAnswered, "notify.answered", (), Answered;
     ClipboardImage, "clipboard.image", SaveFile, ();
-    /// `link.pane`: a link as [`LinkOpen`] takes it, its `duck://` view in a new pane beside the
-    /// asking one and in front (a phone: over it, Back returning to it); `unknown_request` before.
-    LinkPane, "link.pane", String, ();
     /// `link.press`: a press on a link in a view's text. With the secondary modifier held (⌘ on a
-    /// Mac) the host opens it in a pane as a `link.open` would and answers [`Pressed::Opened`];
+    /// Mac) the host opens it in a pane as a `link.visit` would and answers [`Pressed::Opened`];
     /// otherwise it opens nothing and answers [`Pressed::Preview`]; `unknown_request` before.
     LinkPress, "link.press", String, Pressed;
     /// `voice.lend`: a subscription that IS the lend of this view's room to one voice call that a
@@ -2549,8 +2573,6 @@ methods! {
     WatchEndingAsks, "notify.endings", (), TitleAsked;
     /// `notify.ended`: a notifier's answer to an ask `notify.endings` opened.
     AnswerEnded, "notify.ended", EndedAnswer, ();
-    /// `host.framed`: a subscription for a view drawn in another's [`Node::Embed`](crate::Node::Embed): what its embedder hands it ([`Framed`]), an item at subscribe and one per change. A view in a pane is handed `Framed::default()`.
-    FrameGiven, "host.framed", (), Framed;
     /// `host.frame_ask`: an ask of the view that embeds this one, answered with what the embedder answers. Each ask ends once: answered by the embedder (`host.frame_answer`), or refused [`refusal::UNHEARD`] when no embedder hears it as it is asked, when its embed drops `on_ask`, or when the embedder's view goes before answering; a framed view let go ends its asks with it. A notice that wants no answer is `host.frame_tell`.
     FrameAsk, "host.frame_ask", FrameAsking, Vec<u8>;
     /// `host.frame_tell`: a notice to the view that embeds this one, answered by the host as it hands it on and holding nothing open: the embedder hears it as `Event::FrameAsked` with no `ask` and answers nothing. Refused [`refusal::UNHEARD`] when no embedder hears this view.
@@ -2573,9 +2595,6 @@ methods! {
     NotifySeenAll, "notify.seen_all", (), ();
     /// `host.key`: a subscription to this network's device key ([`KeyState`]): the state at subscribe, then an item per change, handed before the `host.session` item the same change moves. `unknown_request` before.
     WatchKey, "host.key", (), KeyState;
-    /// `slot.showing`: each time a pane comes to show an item, that item and what the pane showed
-    /// until then ([`SlotShowing`]). `unknown_request` before.
-    WatchSlotShowing, "slot.showing", (), SlotShowing;
     /// `slot.creatables`: every label the app's views name in their manifest's `creates` line, an item at subscribe and one per change.
     WatchSlotCreatables, "slot.creatables", (), Creatables;
     /// `slot.create`: asks the view of a program to make one thing of a label, answered once when it is made or let go.
@@ -2584,7 +2603,9 @@ methods! {
     WatchCreateAsks, "host.create_asks", (), CreateAsk;
     /// `host.created`: this view's one answer to an ask, which ends it.
     AnswerCreated, "host.created", CreateAnswer, ();
-    LinkOpenFrom, "link.open_from", LinkFrom, ();
+    /// `slot.showing_from`: a subscription for the slot's view: each time a pane comes to show an
+    /// item, that item, what the pane showed until then, and the number of the `link.visit` that
+    /// opened it ([`SlotShowingFrom`]).
     WatchSlotShowingFrom, "slot.showing_from", (), SlotShowingFrom;
     /// `text.measure`: how big each run draws on this host, in the view's style units before the host's text scale, in the order asked. `unknown_request` before.
     MeasureText, "text.measure", Vec<TextRun>, Vec<TextSize>;
@@ -2594,7 +2615,7 @@ methods! {
     KeyMls, "key.mls", KeysAsk, Vec<u8>;
     /// `key.mls_turn`: a subscription that IS this view's turn on a program's MLS member, exclusive across every view and process of this device: its one item says the turn is held, and the host saves the member as it ends. `unknown_request` before.
     KeyMlsTurn, "key.mls_turn", String, ();
-    /// `host.framing`: a subscription for a view drawn in another's [`Node::Embed`](crate::Node::Embed): what its embedder hands it and how the embed lays the frame out ([`Framing`]), an item at subscribe and one per change. A view in a pane is handed `Framing::default()`. A host serves it beside `host.framed`. `unknown_request` before.
+    /// `host.framing`: a subscription for a view drawn in another's [`Node::Embed`](crate::Node::Embed): what its embedder hands it and how the embed lays the frame out ([`Framing`]), an item at subscribe and one per change. A view in a pane is handed `Framing::default()`.
     FramingGiven, "host.framing", (), Framing;
     WatchReadParts, "host.read_parts", Vec<ReadPart>, Vec<PartRead>;
     StartReadDisplay, "host.start_read_display", Vec<ReadStart>, ();
@@ -2621,7 +2642,7 @@ methods! {
     /// `slot.doorless`: a subscription for the slot's view: the programs on `slot.rail` whose view declares no door of its own (`manifest::doorless`), which a link opens and no list of doors shows, an item per change, the first at subscribe. `unknown_request` before.
     WatchSlotDoorless, "slot.doorless", (), SlotDoorless;
     /// `link.catch`: [`CatchAsk::url`], an `https://` page, handed to the system browser as
-    /// `link.open` hands one, once the host listens at [`CatchAsk::back`], a loopback `http://`
+    /// `link.visit` hands one, once the host listens at [`CatchAsk::back`], a loopback `http://`
     /// address with a port on this computer; the first request to `back`'s path is answered with
     /// the whole address it came to and the tab is told it can be closed, and any other request
     /// there (a preconnect, a favicon) is answered without ending the catch. The host reads nothing
@@ -2926,17 +2947,7 @@ pub enum ActOutcome {
     Cancelled,
 }
 
-/// A link to open, with the opener's own number for it.
-#[derive(
-    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
-)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct LinkFrom {
-    pub link: String,
-    pub origin: u64,
-}
-
-/// A pane's change, with the number of the `link.open_from` whose item it opened, none for any other
+/// A pane's change, with the number of the `link.visit` whose item it opened, none for any other
 /// change: the places a view shows on its way to that item, and every change after it.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
@@ -3660,7 +3671,7 @@ pub enum Capability {
     Key = 18,
     /// WebRTC voice calls on the app's own microphone and speaker (`voice.*`).
     Voice,
-    /// The view plays sound files on the app's speaker (`sound.play`, [`crate::Node::Sound`]) and
+    /// The view plays sound files on the app's speaker ([`crate::Node::Sound`]) and
     /// videos with their sound ([`crate::Node::Video`]).
     Sound,
     /// The view reads what every view this app runs costs it (`perf.views`) and holds the app's
@@ -4004,7 +4015,7 @@ mod tests {
         assert!(!phone.draws(NodeKind::Screen));
         assert!(phone.carries_out(WebCommandKind::Back));
         assert!(!phone.carries_out(WebCommandKind::Find));
-        let earlier = hosted(32, &["link.open"]);
+        let earlier = hosted(32, &["link.press"]);
         assert!(earlier.draws(NodeKind::Screen));
         assert!(earlier.draws(NodeKind::Video));
         assert!(!earlier.draws(NodeKind::Embed));
@@ -4301,9 +4312,9 @@ mod tests {
             .collect();
         prefixes.sort_unstable();
         prefixes.dedup();
-        // `web`, `artifact` and `screen` gate a node (`Node::Web`,
-        // `Node::Artifact`, `Node::Screen`), `recording` a microphone's
-        // take, not a method, and `recipient`'s methods are gone
+        // `web`, `artifact`, `screen` and `sound` gate a node (`Node::Web`,
+        // `Node::Artifact`, `Node::Screen`, `Node::Sound`), `recording` a
+        // microphone's take, not a method, and `recipient`'s methods are gone
         let mut known: Vec<&str> = Capability::ALL
             .into_iter()
             .filter(|capability| {
@@ -4315,6 +4326,7 @@ mod tests {
                         | Capability::Browse
                         | Capability::Recipient
                         | Capability::Recording
+                        | Capability::Sound
                 )
             })
             .map(Capability::as_str)

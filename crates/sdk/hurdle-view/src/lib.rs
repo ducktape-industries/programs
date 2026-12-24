@@ -37,12 +37,12 @@ impl Hurdles {
             game.hidden = visible.is_ok_and(|visible| !visible);
             game.keep_time(cx);
         });
-        let id = cx.host().ask::<HostId>("hurdles".into());
-        cx.land(id, |game, id, _| {
-            if let Ok(id) = id
-                && game.round.stands() == Stands::Ready
-            {
-                game.round = Round::new(seed(&id));
+        let drawn = cx.host().ask::<HostRandom>(size_of::<u64>() as u32);
+        cx.land(drawn, |game, drawn, _| {
+            let seed = drawn.ok().and_then(|drawn| drawn.try_into().ok());
+            let not_begun = game.round.stands() == Stands::Ready;
+            if let Some(seed) = seed.filter(|_| not_begun) {
+                game.round = Round::new(u64::from_le_bytes(seed));
             }
         })
         .detach();
@@ -76,12 +76,6 @@ impl Hurdles {
             })
         });
     }
-}
-
-fn seed(id: &str) -> u64 {
-    id.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-    })
 }
 
 impl Render for Hurdles {

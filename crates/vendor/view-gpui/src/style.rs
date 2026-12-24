@@ -473,7 +473,8 @@ pub struct TextStyle {
     pub line_clamp: Option<usize>,
 
     /// Extra space after each letter, as CSS `letter-spacing`. `None` keeps the shaper's own spacing.
-    pub letter_spacing: Option<Pixels>,
+    #[doc(hidden)]
+    pub retired_letter_spacing: Option<Pixels>,
 }
 
 impl Default for TextStyle {
@@ -495,7 +496,7 @@ impl Default for TextStyle {
             text_overflow: None,
             text_align: TextAlign::default(),
             line_clamp: None,
-            letter_spacing: None,
+            retired_letter_spacing: None,
         }
     }
 }

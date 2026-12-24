@@ -1,7 +1,7 @@
 //! What Tidy asks under a pointer before it asks an agent: the line, what was said before and who
 //! tidies, and what becomes of the words.
 use super::*;
-use view::methods::{LinkOpen, LinkOpenFrom, Submit, Submitted};
+use view::methods::{LinkVisit, Submit, Submitted};
 use view::wire;
 
 const LINE: &str = "desk-tidy-line";
@@ -171,13 +171,12 @@ fn the_quickchat_a_tidy_is_asked_in_opens_from_its_line_and_joins_no_desk() {
     assert!(cx.has_text(&says), "{:?}", cx.texts());
     press(&mut cx, CHAT);
 
-    let opened: Vec<String> = (cx.host().requests::<LinkOpenFrom>().into_iter())
-        .map(|from| from.link)
-        .collect();
+    let opened = cx.host().requests::<LinkVisit>();
+    let links: Vec<&str> = opened.iter().map(|visit| visit.link.as_str()).collect();
     let link = "duck://testnet-0a1b2c3d/@ducktape-industries/quickchat/7";
-    assert_eq!(opened, [link, link]);
+    assert_eq!(links, [link, link]);
     assert!(
-        cx.host().requests::<LinkOpen>().is_empty(),
+        opened.iter().all(|visit| visit.origin.is_some()),
         "it is a look, which puts no row on Desk"
     );
 }

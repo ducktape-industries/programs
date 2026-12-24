@@ -93,7 +93,6 @@ fn the_phone_draws_the_chips_over_its_room_and_filters_by_them() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     serve(&cx);
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     let _view = cx.open::<Chat>();
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);

@@ -1078,7 +1078,7 @@ fn a_harness_agent_keeps_its_photo_and_opens_in_agents() {
     );
     cx.simulate_click("settings/agents/12/open");
     assert_eq!(
-        cx.host().requests::<view::methods::LinkOpen>(),
+        cx.host().visited(view::methods::LinkPlace::Here),
         ["duck://garage-0a1b2c3d/@ducktape-industries/harness/12".to_owned()]
     );
 }
@@ -1112,7 +1112,7 @@ fn an_external_agent_takes_a_key_and_runs_on_harness_from_its_row() {
     }
     cx.simulate_click("settings/agents/12/harness");
     assert_eq!(
-        cx.host().requests::<view::methods::LinkOpen>(),
+        cx.host().visited(view::methods::LinkPlace::Here),
         ["duck://garage-0a1b2c3d/@ducktape-industries/harness/create/12".to_owned()]
     );
     cx.simulate_click("settings/agents/12/key/open");

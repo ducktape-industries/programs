@@ -36,7 +36,7 @@ struct Played {
 fn opened() -> Played {
     let mut cx = TestAppContext::new();
     cx.host()
-        .handle::<HostId>(|kind: String| Ok(format!("{kind}-18f2c0a1-1")));
+        .handle::<HostRandom>(|_| Ok(0x99aa_3d15_79f1_e2c5_u64.to_le_bytes().to_vec()));
     let ticks = cx.host().stream::<ClockTicks>();
     let sight = cx.host().stream::<HostVisible>();
     cx.open::<Pane>();

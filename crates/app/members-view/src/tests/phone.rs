@@ -31,7 +31,7 @@ pub(super) fn on_a_phone(cx: &mut TestAppContext) {
 
 fn last_link(cx: &TestAppContext) -> Option<String> {
     cx.host()
-        .requests::<view::methods::LinkOpen>()
+        .visited(view::methods::LinkPlace::Here)
         .last()
         .cloned()
 }
@@ -273,10 +273,8 @@ fn a_members_name_and_face_go_on_from_their_row_to_their_page() {
 
 fn carries(cx: &TestAppContext, name: &str) {
     let motion = cx.interactivity(name).motion.as_ref();
-    assert_eq!(
-        motion.and_then(|motion| motion.shared.as_deref()),
-        Some(name)
-    );
+    let moves = motion.and_then(|motion| motion.moves.as_ref());
+    assert_eq!(moves.and_then(|moves| moves.name.as_deref()), Some(name));
 }
 
 #[test]

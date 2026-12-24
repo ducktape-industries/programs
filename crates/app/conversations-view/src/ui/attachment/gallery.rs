@@ -1,14 +1,16 @@
 //! Shared message thumbnails and the gallery overlay: pictures fitted and zoomed on a ground of
 //! their own colours, following a finger from one to the next, and videos played.
 use super::ground;
-use crate::attach::gallery::{Action, Direction, Draw, Gallery, PicturePlace, Step};
+use crate::attach::gallery::{
+    Action, Direction, Draw, Gallery, PicturePlace, Step, opens_in_place,
+};
 use crate::attach::{Place, Tile};
 use crate::composer::attachments::is_on_its_way;
 use crate::copy_picture::Holder;
 use crate::{Conversation, words};
 use conversations_contract::message::Attachment;
 use view::design::Ladder;
-use view::motion::{Curve, Leg, Motion, Pose, Timing};
+use view::motion::{Curve, Enter, Motion, Pose, Timing};
 use view::prelude::*;
 use view::wire::FullBleed;
 use view::wire::gpui::StyleRefinement;
@@ -326,7 +328,7 @@ fn image(
         .w(px(draw.width))
         .h(px(draw.height))
         .when_some(front, |image, place| {
-            (image.role(Role::Image).aria_label(name)).motion(design::opens_in_place(place))
+            (image.role(Role::Image).aria_label(name)).motion(opens_in_place(place))
         })
         .child(picture)
 }
@@ -340,13 +342,13 @@ fn grounds(gallery: &Gallery) -> impl Iterator<Item = AnyElement> + use<> {
     let change = gallery.held().is_none().then_some(TURNS);
     near.into_iter().filter_map(move |(at, ground, covers)| {
         let soaks = Motion {
-            enter: Some(Leg {
+            enter: Some(Enter {
                 pose: Pose {
                     style: Some(StyleRefinement::default().opacity(0.)),
                     ..Default::default()
                 },
                 timing: TURNS,
-                alternate: false,
+                ..Default::default()
             }),
             change: change.clone(),
             ..Default::default()

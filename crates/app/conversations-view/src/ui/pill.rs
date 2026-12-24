@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use view::design::{CHANGE, Ladder, TAP, rem};
-use view::motion::{Curve, Leg, Motion, Pose, Timing};
+use view::motion::{Curve, Enter, Motion, Pose, Timing};
 use view::prelude::*;
 use view::{FontWeight, Rems, StyleRefinement};
 
@@ -70,14 +70,14 @@ pub(crate) fn pills(
 
 fn enters(from: Pose, duration_ms: u32, curve: Curve) -> Motion {
     Motion {
-        enter: Some(Leg {
+        enter: Some(Enter {
             pose: from,
             timing: Timing {
                 duration_ms,
                 delay_ms: 0,
                 curve,
             },
-            alternate: false,
+            ..Default::default()
         }),
         ..Motion::default()
     }

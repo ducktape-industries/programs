@@ -499,7 +499,7 @@ impl Conversation {
         let next = files.find(|file| file.is_unfinished()).map(|file| file.id);
         if let Some(request) = next {
             draft.minting = true;
-            let ask = cx.host().ask::<HostId>("message".into());
+            let ask = cx.host().fresh_id("message");
             let on = target.clone();
             cx.spawn(async move |this, cx| {
                 let minted = ask.await;

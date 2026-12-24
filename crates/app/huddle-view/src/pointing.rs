@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use gpui::size;
 use huddle_contract::pointing::{Mark, Pointed, Spot};
 use view::live::{Received, Track};
-use view::motion::{Leg, Motion, Pose, Timing};
+use view::motion::{Exit, Motion, Pose, Timing};
 use view::prelude::*;
 use view::wire::{
     CanvasCommand, CanvasLineCap, CanvasLineJoin, CanvasSegment, CanvasShape, CanvasStroke, Curve,
@@ -519,18 +519,18 @@ fn takes_your_hand(
         }))
 }
 
-fn fades(timing: Timing) -> Option<Leg> {
+fn fades(timing: Timing) -> Option<Exit> {
     let gone = StyleRefinement {
         opacity: Some(0.),
         ..Default::default()
     };
-    Some(Leg {
+    Some(Exit {
         pose: Pose {
             style: Some(gone),
             ..Default::default()
         },
         timing,
-        alternate: false,
+        ..Default::default()
     })
 }
 

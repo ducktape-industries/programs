@@ -45,7 +45,7 @@ use harness::{
 };
 use view::block_clock::BlockClock;
 use view::methods::{
-    BlobBody, BlobSection, Call, ChainHeads, ChainStatus, ClipboardWrite, Head, LinkOpen,
+    BlobBody, BlobSection, Call, ChainHeads, ChainStatus, ClipboardWrite, Head, LinkPlace,
     NamedQuery, NodeStatus, OpPut, Putting, Query, Sectioned, Session, Submitted,
 };
 use view::testing::TestAppContext;
@@ -1668,7 +1668,7 @@ fn a_thread_shows_its_transcript_calls_and_usage() {
     assert!(cx.find("call-toolu_01").is_none());
     cx.simulate_click("Open in chat");
     assert_eq!(
-        cx.host().requests::<LinkOpen>(),
+        cx.host().visited(LinkPlace::Here),
         ["duck://garage-0a1b2c3d/@ducktape-industries/chat/general"]
     );
 }

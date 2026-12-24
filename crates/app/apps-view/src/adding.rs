@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use hosting_view::stopped;
 use programs_contract::{Change, NOTICE};
 use schedule_view::{VOTE_FLOOR, Way, Whose};
-use view::methods::OpCatalogPut;
-use view::methods::catalog::{CatalogPut, Offered};
+use view::methods::PutBlobs;
+use view::methods::catalog::Offered;
 use view::prelude::*;
 
 use crate::pack::{self, Pack};
@@ -95,8 +95,8 @@ pub async fn add(host: Host, pack: Pack, adds: Vec<(String, Whose)>) -> Result<V
         Ok(steps) => steps,
         Err(problem) => return Ok(vec![problem]),
     };
-    let codes = apps.iter().map(|(app, _)| pack::code_to_put(app)).collect();
-    host.ask::<OpCatalogPut>(CatalogPut { codes }).await?;
+    let blobs = apps.iter().map(|(app, _)| pack::code_to_put(app)).collect();
+    host.put(PutBlobs { blobs }).await?;
     let votes = !pack.voices.is_empty();
     for (app, _) in apps.iter().filter(|(app, _)| votes && !app.view) {
         let Some(row) = hosting_view::lacks(&host, &app.id, &app.code).await? else {

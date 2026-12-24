@@ -137,7 +137,7 @@ impl Seen {
                         .opening
                         .as_ref()
                         .is_some_and(|opening| opening.key == key);
-                    let playing = files.plays(file);
+                    let playing = files.listened(file).is_some();
                     let sound_refused = files.sound_refused(file).map(str::to_owned);
                     let watching_paused = files
                         .watching_at(&key, crate::attach::Place::Card)
@@ -474,7 +474,7 @@ pub(crate) fn taken(
         return what.into_any_element();
     }
     let what = div().w_full().pt(over).pb(under).child(what);
-    design::opens_behind(format!("chat-message-{id}-{part}-taken"), what)
+    super::dust::opens_behind(format!("chat-message-{id}-{part}-taken"), what)
         .mb(Rems(-under.0))
         .into_any_element()
 }

@@ -1,7 +1,7 @@
 //! An account's days as squares, a column a week with Monday at its top, deeper the more it did.
 //! Today's square pops when its depth changes; the days before it are one picture that stands.
 use view::design::{Ladder, space};
-use view::motion::{Curve, Leg, Motion, Pose, Timing};
+use view::motion::{Curve, Enter, Motion, Pose, Timing};
 use view::prelude::*;
 use view::wire::{CanvasCommand, CanvasShape};
 use view::{Canvas, Div, StyleRefinement};
@@ -49,10 +49,10 @@ fn weekday(day: u64) -> u64 {
 
 fn enters(pose: Pose, timing: Timing) -> Motion {
     Motion {
-        enter: Some(Leg {
+        enter: Some(Enter {
             pose,
             timing,
-            alternate: false,
+            ..Default::default()
         }),
         ..Default::default()
     }

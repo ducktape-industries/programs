@@ -3,7 +3,7 @@
 //! stage. The desktop's tree (`ui`) and the phone's (`ui::phone`) both read
 //! these, at their own ladder; neither draws them its own way.
 use view::design::Ladder;
-use view::motion::{Motion, Pose, Voiced};
+use view::motion::{Follows, Motion, Pose};
 use view::prelude::*;
 use view::{Div, Stateful, relative};
 
@@ -339,9 +339,13 @@ pub(crate) struct Speaks {
 
 impl Speaks {
     fn moves(&self, pose: Pose) -> Motion {
-        let voice = self.voice.clone().map(|track| Voiced { track, pose });
+        let follows = self.voice.clone().map(|track| Follows {
+            pose,
+            voice: Some(track),
+            ..Default::default()
+        });
         Motion {
-            voice,
+            follows,
             ..Default::default()
         }
     }

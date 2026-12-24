@@ -31,7 +31,6 @@ fn started(
 ) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     prepare(&cx);
     let view = cx.open::<Chat>();
     cx.simulate_touch(touch);

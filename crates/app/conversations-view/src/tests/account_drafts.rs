@@ -6,7 +6,7 @@ use crate::account_reads::tests::{ADA, LAPTOP, PHONE, World, signed};
 use conversations::{Op, Query};
 use files_sealed::settings::Shared;
 use std::cell::Cell;
-use view::methods::{ChainHeads, Head, HostId, HostRandom, Submitted};
+use view::methods::{ChainHeads, Head, HostRandom, Submitted};
 
 const SAID: &str = "a question";
 
@@ -50,21 +50,17 @@ impl Device {
         let mut cx = TestAppContext::new();
         configure(&mut cx, &talk);
         let host = cx.host();
-        let mut run = "first";
+        let mut run = 0;
         if let Some(store) = store {
             host.share_store(&store.host());
-            run = "next";
+            run = 1;
         }
         world.node(&host, key);
         host.handle::<Ask<Identity>>(|query| match query {
             identity::Query::Generation { .. } => Ok(identity::Reply::Generation(1)),
             query => in_the_roster(&[person(ADA, "ada")], query),
         });
-        let ids = Cell::new(0);
-        host.handle::<HostId>(move |kind| {
-            ids.set(ids.get() + 1);
-            Ok(format!("{kind}-{run}-{}", ids.get()))
-        });
+        host.mints(run);
         let (answering, chain) = (talk.clone(), world.chain.clone());
         host.handle::<Ask<conversations::Conversations>>(move |query| match query {
             Query::KeptDrafts { .. } if !keeps_drafts => Err(view::host::Error::new(

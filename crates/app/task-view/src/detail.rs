@@ -301,7 +301,7 @@ fn card(
         cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_card(&toggled, cx));
     let paned = link.to_owned();
     let open =
-        cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_pane(&paned));
+        cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&paned));
     let card = LinkCard {
         link,
         label: view.open.labels.label(link),

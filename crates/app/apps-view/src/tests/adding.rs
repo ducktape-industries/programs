@@ -11,10 +11,11 @@ use programs::{Holder, NOTICE, Op, Pending, Programs};
 use schedule_view::{PAGE, Way, adds as change};
 use valset::protocol::{Founding, Start};
 use valset::{Motion, Valset};
-use view::methods::catalog::{CatalogCode, CatalogPage, CatalogPut, Offered};
+use view::methods::catalog::{CatalogPage, Offered};
 use view::methods::{
-    BlobSection, ChainCatalog, ChainCore, ChainDoor, ChainPacked, ChainStatus, HaloDoor,
-    HostSession, NodeStatus, OpCatalogPut, Sectioned, Session, Submit, refusal,
+    BlobBody, BlobSection, ChainCatalog, ChainCore, ChainDoor, ChainPacked, ChainStatus, HaloDoor,
+    HostMethods, HostSession, Hosted, NewBlob, NodeStatus, OpPut, PUTS_OFFERED, PutBlobs, Putting,
+    Sectioned, Session, Submit, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -180,7 +181,8 @@ fn node(cx: &TestAppContext, voices: bool, namespace: Option<Holder>) {
         .refuse::<ChainPacked>(refusal::UNKNOWN_REQUEST, "no such method");
     cx.host()
         .refuse::<ChainCore>(refusal::UNKNOWN_REQUEST, "no such method");
-    cx.host().handle::<OpCatalogPut>(|_| Ok(()));
+    cx.host()
+        .ends::<OpPut>(|put| Ok(Putting::Held(vec![[7; 32]; put.blobs.len()])));
     let waiting = Waiting::default();
     programs_answer(cx, namespace, waiting.clone());
     valset_answers(cx, voices, valset::Outcome::Applied);
@@ -689,15 +691,17 @@ fn a_founder_adds_town_with_the_sessions_it_needs_by_name_and_by_vote() {
     assert!(cx.host().requests::<Submit<Programs>>().is_empty());
     cx.simulate_click("apps-add");
     cx.run_until_parked();
-    let code = CatalogCode {
-        code: format!("sha256:{}", "07".repeat(32)),
-        len: 9,
+    let code = NewBlob {
         kind: "program".into(),
+        body: BlobBody::Offered {
+            blob: format!("sha256:{}", "07".repeat(32)),
+            len: 9,
+        },
     };
-    let put = CatalogPut {
-        codes: vec![code.clone(), code],
+    let put = PutBlobs {
+        blobs: vec![code.clone(), code],
     };
-    assert_eq!(cx.host().requests::<OpCatalogPut>(), vec![put]);
+    assert_eq!(cx.host().requests::<OpPut>(), vec![put]);
     let town = offered("ducktape-industries/town", &["sessions"], &[], false);
     let sessions = offered("sessions", &[], &["sessions"], false);
     assert_eq!(
@@ -725,9 +729,8 @@ fn seat(cx: &mut TestAppContext, account: Option<u64>) {
 
 #[test]
 fn what_one_account_began_is_never_signed_by_the_next_nor_is_its_page_pressed_by_them() {
-    let mut cx = opened_where(true, Some(Holder::Account(21)), false, |cx| {
-        cx.host().never::<OpCatalogPut>();
-    });
+    let mut cx = opened_where(true, Some(Holder::Account(21)), false, |_| {});
+    cx.host().never::<HostMethods>();
     cx.simulate_click("app-ducktape-industries/town");
     cx.run_until_parked();
     cx.simulate_click("apps-add");
@@ -735,9 +738,15 @@ fn what_one_account_began_is_never_signed_by_the_next_nor_is_its_page_pressed_by
     cx.host().never::<Asked<Programs>>();
     seat(&mut cx, Some(22));
     assert!(cx.find("apps-add").is_none(), "{:?}", cx.texts());
-    cx.host().handle::<OpCatalogPut>(|_| Ok(()));
-    cx.host().answer_held::<OpCatalogPut>();
+    cx.host().handle::<HostMethods>(|()| {
+        Ok(Hosted {
+            level: view::wire::WIRE_LEVEL,
+            kinds: vec![PUTS_OFFERED.into()],
+        })
+    });
+    cx.host().answer_held::<HostMethods>();
     cx.run_until_parked();
+    assert_eq!(cx.host().requests::<OpPut>().len(), 1);
     assert!(cx.host().requests::<Submit<Programs>>().is_empty());
     assert!(cx.host().requests::<Submit<Valset>>().is_empty());
 }

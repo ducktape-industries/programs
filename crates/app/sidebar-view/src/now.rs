@@ -5,7 +5,7 @@ use futures::StreamExt as _;
 use newest_view::{Did, Place, beat};
 use view::accounts::Principal;
 use view::design::{self, Ladder};
-use view::motion::{Leg, Motion, Pose, Timing};
+use view::motion::{Enter, Exit, Motion, Pose, Timing};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, StyleRefinement, relative};
 
@@ -239,10 +239,10 @@ impl Sidebar {
                 .left_0()
                 .top(Rems(-height.0))
                 .opacity(0.)
-                .motion(design::comes_from(from(1., height).pose, ROLLS))
+                .motion(design::comes_from(placed(1., height), ROLLS))
         });
         let line = line(newest, format!("now-{}", newest.n)).when(came, |line| {
-            line.motion(design::comes_from(from(0., height).pose, ROLLS))
+            line.motion(design::comes_from(placed(0., height), ROLLS))
         });
         let rolls = div()
             .relative()
@@ -319,24 +319,27 @@ fn in_a_row(line: Div) -> Div {
     line.flex().items_center().gap(design::space::SM)
 }
 
-fn from(opacity: f32, below: Rems) -> Leg {
-    Leg {
-        pose: Pose {
-            style: Some(StyleRefinement::default().opacity(opacity)),
-            translate: Some([0., below.0 * design::ROOT as f32]),
-            ..Default::default()
-        },
-        timing: ROLLS,
-        alternate: false,
+fn placed(opacity: f32, below: Rems) -> Pose {
+    Pose {
+        style: Some(StyleRefinement::default().opacity(opacity)),
+        translate: Some([0., below.0 * design::ROOT as f32]),
+        ..Default::default()
     }
 }
 
 fn rolls(came: bool, each: Rems) -> Motion {
     Motion {
-        enter: came.then(|| from(0., each)),
-        exit: Some(from(0., Rems(-each.0))),
-        layout: Some(ROLLS),
-        ..Default::default()
+        enter: came.then(|| Enter {
+            pose: placed(0., each),
+            timing: ROLLS,
+            ..Default::default()
+        }),
+        exit: Some(Exit {
+            pose: placed(0., Rems(-each.0)),
+            timing: ROLLS,
+            ..Default::default()
+        }),
+        ..design::slides_in(ROLLS)
     }
 }
 

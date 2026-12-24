@@ -2,7 +2,9 @@
 //! person was told, a star and a removal write, and the order the rows show in.
 use std::collections::BTreeSet;
 
-use view::methods::{SlotPane, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindow, SlotWindows};
+use view::methods::{
+    LinkPlace, SlotPane, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindow, SlotWindows,
+};
 
 use abi::BlobId;
 use abi::open::Open;
@@ -897,7 +899,7 @@ fn holds(node: &view::wire::Node, key: &str) -> bool {
 fn comes_in(cx: &TestAppContext, row: &str) -> bool {
     let motion = cx.interactivity(row).motion.as_ref();
     let motion = motion.unwrap_or_else(|| panic!("{row} moves where it stands"));
-    assert!(motion.layout.is_some(), "{row} slides to a new place");
+    assert!(motion.moves.is_some(), "{row} slides to a new place");
     assert!(motion.repeat.is_none(), "{row} comes to rest");
     motion.enter.is_some()
 }
@@ -2654,8 +2656,7 @@ fn clicking_a_lit_desk_row_reads_it_as_pressing_it_by_key_does() {
     use conversations::Conversations;
     use std::cell::RefCell;
     use view::methods::{
-        HostSession, LinkOpen, Session, SlotItem, SlotOldestUnread, TellShown, WatchSlotUnread,
-        refusal,
+        HostSession, Session, SlotItem, SlotOldestUnread, TellShown, WatchSlotUnread, refusal,
     };
     let mut cx = TestAppContext::new();
     let session = cx.host().stream::<HostSession>();
@@ -2695,7 +2696,7 @@ fn clicking_a_lit_desk_row_reads_it_as_pressing_it_by_key_does() {
         cx.find(&format!("unread-{key}")).is_some(),
         "the reply lights the Desk row"
     );
-    let opened_before = cx.host().requests::<LinkOpen>().len();
+    let opened_before = cx.host().visited(LinkPlace::Here).len();
 
     cx.simulate_click(&format!("row-{key}"));
     cx.run_until_parked();
@@ -2706,7 +2707,7 @@ fn clicking_a_lit_desk_row_reads_it_as_pressing_it_by_key_does() {
             .any(|place| place.conversation == notes && place.since == 9 && place.read_to == 9),
         "a click reads the Desk row's room as Enter does: {told:?}"
     );
-    let opened = cx.host().requests::<LinkOpen>();
+    let opened = cx.host().visited(LinkPlace::Here);
     assert_eq!(
         opened.len(),
         opened_before + 1,
@@ -3568,7 +3569,7 @@ fn sharing(tree: Tree) -> Workspace {
 
 #[test]
 fn a_workspace_line_opens_for_a_look_and_a_double_click_puts_it_on_desk() {
-    use view::methods::{LinkOpen, LinkOpenFrom};
+    use view::methods::LinkVisit;
     let Workspace {
         mut cx,
         view,
@@ -3577,14 +3578,15 @@ fn a_workspace_line_opens_for_a_look_and_a_double_click_puts_it_on_desk() {
     } = notes_filed();
     cx.simulate_click("filed-chat/notes");
     cx.run_until_parked();
-    let looks: Vec<u64> = (cx.host().requests::<LinkOpenFrom>().into_iter())
-        .map(|from| from.origin)
+    let looks: Vec<Option<u64>> = (cx.host().requests::<LinkVisit>().into_iter())
+        .map(|visit| visit.origin)
         .collect();
-    assert_eq!(looks.len(), 1, "a press opens its item for a look");
-    assert!(cx.host().requests::<LinkOpen>().is_empty());
+    let [Some(look)] = looks[..] else {
+        panic!("a press opens its item once, for a look: {looks:?}");
+    };
     openings.0.send(SlotShowingFrom {
         showing: opened(0, "chat", "notes", "#notes"),
-        origin: Some(looks[0]),
+        origin: Some(look),
     });
     cx.run_until_parked();
     assert!(
@@ -5156,7 +5158,6 @@ fn a_refused_ask_says_why_only_where_tidy_was_pressed_until_the_next_ask() {
 fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_holds_it() {
     use attribution::{Attribution, Kind, PageResponse, Strength};
     use std::cell::RefCell;
-    use view::methods::LinkOpen;
     let quickchat: Quickchat = Rc::default();
     quickchat
         .borrow_mut()
@@ -5206,7 +5207,7 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
     tidy_with_chief(&mut cx);
     assert!(cx.has_text("chief is tidying"), "{:?}", cx.texts());
     assert!(
-        cx.host().requests::<LinkOpen>().is_empty(),
+        cx.host().visited(LinkPlace::Here).is_empty(),
         "pressing Tidy leaves the person where they are"
     );
 
@@ -5228,7 +5229,7 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
     );
     assert_eq!(cx.host().kept::<u64>("noticed"), Some(2));
     assert!(
-        cx.host().requests::<LinkOpen>().is_empty(),
+        cx.host().visited(LinkPlace::Here).is_empty(),
         "nor does the tidy's end open anything"
     );
 

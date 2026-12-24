@@ -505,7 +505,7 @@ impl Forge {
         let host = cx.host();
         let sent = text.clone();
         let post = async move {
-            let message_id = match host.ask::<HostId>("message".into()).await {
+            let message_id = match host.fresh_id("message").await {
                 Ok(message_id) => message_id,
                 Err(refusal) => return Ended::Unsent(refusal),
             };
