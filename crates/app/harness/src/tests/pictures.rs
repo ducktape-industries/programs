@@ -450,6 +450,44 @@ fn a_picture_whose_read_no_member_answers_is_shown_from_the_frame() {
     assert!(chain.reads().is_empty(), "nothing waits on a member");
 }
 
+fn shown_where_its_read_is_refused(refusal: ::program::Error) -> Value {
+    let world = world();
+    let chain = &world.chain;
+    let bytes = speckled(2400, 1200);
+    let shot = put(chain, SHOT, &bytes);
+    mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
+    let look = chain
+        .reads()
+        .into_iter()
+        .find(|(_, open)| looks_at_a_picture(open))
+        .map(|(id, _)| id)
+        .expect("the picture asked of $reads");
+    chain.refuse_read(look, refusal).unwrap();
+    json!(last_content(chain))
+}
+
+#[test]
+fn a_picture_whose_read_the_members_own_fault_ended_is_shown_from_the_frame() {
+    use ::program::code;
+    for code in [code::CORRUPT, code::NOT_FOUND, code::EXHAUSTED] {
+        let fault = ::program::Error::new(code, "the validator that ran the read failed");
+        let said = shown_where_its_read_is_refused(fault).to_string();
+        assert!(said.contains("image/jpeg"), "{code}: {said}");
+        assert!(!said.contains("not shown"), "{code}: {said}");
+    }
+}
+
+#[test]
+fn a_picture_a_member_could_not_finish_reading_is_words_and_no_block_reads_it() {
+    let out_of_fuel = ::program::Error::new(::program::code::TRAP, "the run spent its fuel");
+    let said = shown_where_its_read_is_refused(out_of_fuel).to_string();
+    assert!(!said.contains("image/jpeg"), "{said}");
+    assert!(
+        said.contains("reading it was refused (trap: the run spent its fuel)"),
+        "{said}"
+    );
+}
+
 #[test]
 fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
     let world = world();

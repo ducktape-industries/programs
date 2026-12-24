@@ -436,6 +436,12 @@ impl MockChain {
         Ok(())
     }
 
+    pub fn refuse_read(&self, id: Ticket, refusal: Error) -> Result<(), Error> {
+        self.open_read(id)?;
+        self.reads.borrow_mut().remove(&id);
+        self.submission(|| self.resolve_read(id, Err(refusal)))
+    }
+
     pub fn ready_read(&self, id: Ticket) -> Result<(), Error> {
         let open = self.open_read(id)?;
         let Some(read) = open.answered else {

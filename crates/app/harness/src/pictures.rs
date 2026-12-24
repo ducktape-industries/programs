@@ -481,7 +481,12 @@ pub(crate) async fn show(
         let read = answered.and_then(|bytes| {
             abi::decode::<reads::Read>(&bytes).map_err(::program::kernel::error_from)
         });
-        if let Some(seen) = read.ok().and_then(|read| held(ctx, &read)) {
+        let seen = match read {
+            Ok(read) => held(ctx, &read),
+            Err(error) if error.code == code::TRAP => unread(ctx, thread, at, &error)?,
+            Err(_) => None,
+        };
+        if let Some(seen) = seen {
             keep_seen(ctx, thread, wire, at, seen)?;
         }
         if let Ok(ticket) = ticket {
@@ -489,6 +494,23 @@ pub(crate) async fn show(
         }
     }
     Ok(())
+}
+
+// what a picture reads as where its read trapped, as past the fuel one read may burn: every member
+// would do that work again in the block, so the block never does. Any other refusal tells of the
+// member that answered, or that none did, never of the picture, so the frame reads it then
+fn unread(ctx: &ExecCtx, thread: u64, at: &Unshown, error: &Error) -> Result<Option<Seen>, Error> {
+    let pictures = PICTURES.get(ctx, &(thread, at.seq))?.unwrap_or_default();
+    let picture = usize::try_from(at.index)
+        .ok()
+        .and_then(|index| pictures.get(index));
+    Ok(picture.map(|picture| {
+        Seen::Words(format!(
+            "{}: not shown, as reading it was refused ({}); a copy with fewer pixels takes less to read",
+            picture.label(),
+            refusal(error)
+        ))
+    }))
 }
 
 fn held(ctx: &ExecCtx, read: &reads::Read) -> Option<Seen> {

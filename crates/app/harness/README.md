@@ -276,6 +276,10 @@ ready account serves asks no model. The routes, pool switches, preferred service
 passed-over services harness kept before the one pool, and the retired budget's per-service paces
 and per-account login facts, are let go by `RetireRoutes { limit }`, at most limit rows a call,
 run again until it is refused as not_found.
+A file's picture is read and scaled once, by a member off the block path (`$reads` asking `Look`).
+Where that read trapped, as past the fuel one read may burn, the picture reads as words saying so and
+no block does the work again. Any other refusal of the read is about the member, which failed itself,
+or says that none read, and never about the picture: the block that shows it reads it then.
 The pictures harness kept before each named its source (a files path at a snapshot, or a sealed blob
 held for the conversation, as a workspace screenshot is, which harness never reads and the model
 node that answers opens; a screenshot kept unsealed before that reads as words, never shown) move to the rows that name it by
