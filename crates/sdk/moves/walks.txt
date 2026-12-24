@@ -37,6 +37,7 @@ egress: when a node last served let go
 files: files by extension
 files: watches let go
 files: the head on its lines
+forge: staged squashes by place
 forge: reviews asked, told
 forge: repositories listed
 forge: watches let go

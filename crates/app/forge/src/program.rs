@@ -68,8 +68,7 @@ impl Program for Forge {
     }
 
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
-        crate::ci::answered(ctx, id, outcome)?;
-        crate::line::replied(ctx, id, outcome)
+        crate::ci::answered(ctx, id, outcome)
     }
 
     /// Runs one op as the account the host resolved
@@ -282,6 +281,11 @@ impl Program for Forge {
                     page,
                 }
             }
+            Query::MergeTested { repo, into, page } => Reply::MergeTested {
+                height,
+                depth: crate::line::depth(ctx, repo)?,
+                page: crate::line::tested(ctx, repo, into, &listing(page)?)?,
+            },
             Query::MergeLeft { repo, n } => {
                 crate::state::load_change(ctx, repo, *n)?;
                 Reply::MergeLeft {
@@ -411,6 +415,9 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             reporter,
             required,
         } => crate::checks::set_required(ctx, &repo, context, reporter, required).map(|()| None),
+        Op::SetMergeDepth { repo, depth } => {
+            crate::line::set_depth(ctx, &repo, depth).map(|()| None)
+        }
         Op::Watch { deliver } => return watch(ctx, deliver).map(|()| None),
         Op::Tool(tool) => return crate::tool::run(ctx, tool).map(|said| Some(abi::encode(&said))),
         Op::Create { repo, hash } => create(ctx, actor, &repo, hash).map(|()| None),
@@ -611,6 +618,11 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
         } => crate::line::enter(ctx, actor, &repo, n, &expected_from).map(|()| None),
         Op::MergeLeave { repo, n } => crate::line::leave(ctx, &repo, n).map(Some),
         Op::MergeStage { repo, into } => crate::line::stage(ctx, &repo, &into).map(|()| None),
+        Op::MergeStageRefused {
+            repo,
+            into,
+            refused,
+        } => crate::line::booked_step_refused(ctx, &repo, &into, &refused).map(|()| None),
         Op::LetChecksGo { after, limit } => crate::let_checks_go::let_checks_go(ctx, after, limit)
             .map(|next| {
                 ctx.set_return_data(abi::encode(&next));

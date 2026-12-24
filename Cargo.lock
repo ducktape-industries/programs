@@ -3775,6 +3775,7 @@ dependencies = [
  "ownership-contract",
  "program",
  "programs-contract",
+ "scheduler-contract",
  "serde",
  "serde_json",
  "store",

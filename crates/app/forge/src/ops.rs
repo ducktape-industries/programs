@@ -142,6 +142,7 @@ pub(crate) fn changes_settings(op: &Op) -> bool {
         op,
         Op::RequireReview { .. }
             | Op::RequireStatus { .. }
+            | Op::SetMergeDepth { .. }
             | Op::Configure { .. }
             | Op::Protect { .. }
             | Op::SetTrain { .. }
@@ -153,6 +154,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
     match op {
         Op::RequireReview { repo, .. }
         | Op::RequireStatus { repo, .. }
+        | Op::SetMergeDepth { repo, .. }
         | Op::Configure { repo, .. }
         | Op::Protect { repo, .. }
         | Op::SetTrain { repo, .. }
@@ -194,6 +196,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::Unstage { .. }
         | Op::CarryOn
         | Op::MergeStage { .. }
+        | Op::MergeStageRefused { .. }
         | Op::LetChecksGo { .. }
         | Op::SetFileLimit { .. }
         | Op::Tool(_) => None,
@@ -205,6 +208,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         Op::Tool(tool) => return crate::tool::needs(ctx, tool),
         Op::RequireReview { repo, .. }
         | Op::RequireStatus { repo, .. }
+        | Op::SetMergeDepth { repo, .. }
         | Op::Configure { repo, .. }
         | Op::Protect { repo, .. }
         | Op::SetTrain { repo, .. }
@@ -262,6 +266,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Unwatch { .. }
         | Op::Migrate { .. }
         | Op::MergeStage { .. }
+        | Op::MergeStageRefused { .. }
         | Op::LetChecksGo { .. }
         | Op::Unreached { .. }
         | Op::SetFileLimit { .. }

@@ -3,8 +3,8 @@
 use ::program::{Error, ProgramId, QueryCtx, unexpected_reply};
 use forge_ci_contract::Event;
 use forge_contract::{
-    Change, ChangeState, CheckState, FileRead, FolderFile, Op, PageRequest, Principal, Query,
-    Reply, Revision, Right,
+    Change, ChangeState, CheckState, FileRead, FolderFile, MergeTested, Op, PageRequest, Principal,
+    Query, Reply, Revision, Right,
 };
 
 use crate::runs::Started;
@@ -289,16 +289,27 @@ pub(crate) fn checked(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<bool, 
     }))
 }
 
-pub(crate) fn staged(ctx: &QueryCtx, repo: &str, into: &[u8]) -> Result<Option<String>, Error> {
-    let asked = Query::MergeLine {
-        repo: repo.to_owned(),
-        into: into.to_vec(),
-        page: PageRequest::first(1),
-    };
-    match ask(ctx, &asked)? {
-        Reply::MergeLine { staged, .. } => Ok(staged.map(|staged| staged.commit)),
-        reply => other(ctx, "MergeLine", &reply),
-    }
+pub(crate) fn is_staged(
+    ctx: &QueryCtx,
+    repo: &str,
+    into: &[u8],
+    commit: &str,
+) -> Result<bool, Error> {
+    let tested = every(|page| {
+        let asked = Query::MergeTested {
+            repo: repo.to_owned(),
+            into: into.to_vec(),
+            page,
+        };
+        match ask(ctx, &asked)? {
+            Reply::MergeTested { page, .. } => Ok(page),
+            reply => other(ctx, "MergeTested", &reply),
+        }
+    })?;
+    Ok(tested
+        .iter()
+        .filter_map(|tested| tested.read())
+        .any(|tested| matches!(tested, MergeTested::Staged(staged) if staged.commit == commit)))
 }
 
 pub(crate) fn status(

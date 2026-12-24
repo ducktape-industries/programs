@@ -267,7 +267,11 @@ fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
             let (settles, asks) = match status.state {
                 CheckState::Pending => return Ok(None),
                 CheckState::Passed | CheckState::Superseded { .. } => (true, false),
-                CheckState::Failed | CheckState::Errored => (true, true),
+                CheckState::Failed | CheckState::Errored => {
+                    let may_be_anothers_fault =
+                        crate::line::is_tested_behind_another(ctx, repo, commit)?;
+                    (true, !may_be_anothers_fault)
+                }
             };
             Some(Said {
                 tail: crate::check_path(repo, commit, &status.context),

@@ -42,8 +42,8 @@ only.
   pack, a branch deleted, a rebase, and closing someone else's change)
   writes it, while the shared record (`p/`) takes every op's activity. Its settings are a
   second owned row (`f/`, kind `forge.settings`), its creator's from `Create`:
-  `Configure`, `Protect`, `RequireReview`, `RequireStatus` and `Archive` write that row, so the
-  settings' own policy decides them. A repository created before the settings row has none,
+  `Configure`, `Protect`, `RequireReview`, `RequireStatus`, `SetMergeDepth` and `Archive` write that
+  row, so the settings' own policy decides them. A repository created before the settings row has none,
   and those ops write its custody row as the other ops do.
   A repository's number counter allocates the shared future issue/change number space.
 - Every table is declared once in `contract/src/tables.rs` as a typed `store::Map`/`Set`/`Item`:
@@ -356,6 +356,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `Create { repo: r, hash: HashKind::Sha1 }` | actor owns a new repo; a name in a space (~account/name) needs the space's key; empty output |
 | `RequireReview { repo: r, required: true }` | repository settings writers opt into independent approval of the source for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
 | `RequireStatus { repo: r, context: "gates.toml#tests".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` on the commit a merge line lands, and `Merge` and `SquashMerge` refuse and `Push` moves none of its protected branches while one is required (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
+| `SetMergeDepth { repo: r, depth: 3 }` | repository settings writers say how many changes of each merge line are tested at once, 1 or more, 1 where it was never set; a squash that stands already is kept while the commit it is built on is still the one in front of it; `MergeTested { repo: r, into, page }` reads it; empty output |
 | `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
 | `Receive { repo: r, pack: Some(PackFrom { pack, from: 0 }), shallow, refs }` | one run of a push of any size: entries of the held pack from the byte `from`, then the refs in order, as many as the run holds; `Received`: each ref decided, and the byte the next run goes on from |
@@ -449,25 +450,55 @@ retains the existing `stale` refusal.
 With `RequireStatus { context, reporter, required: true }`, `Merge` and `SquashMerge` refuse
 `wrong_state`, pointing to the merge line. `MergeAsk { repo, n, expected_from }` (whoever the
 repository's policy admits, under the same review requirement as a merge) puts change `n` at the
-end of its target's line while its source is still at `expected_from`. forge sends itself
-`MergeStage { repo, into }` (forge's own op; anyone else is refused), which builds the squash of
-the line's front change on the target's current head, keeps it and announces
-`Staged { repo, n, into, commit }`. When a status lands on that commit and every required context
-is `Passed` from its reporter, forge checks the review again, moves the target to the commit and
-marks the change merged; a status of the same context from anyone else does not count. A required
-status `Failed`, `Errored` or `Superseded` there, a squash that cannot be built, a moved source, a close or
-`MergeLeave { repo, n }` (its author, or whom the repository's policy admits) takes the change out
-and tells `Left { repo, n, into, reason }` (after `Closed` or `Merged` when the change ended), and
-the next change is staged. A target that moves while
-a change is staged has its squash built again on the new head, and the old commit never lands.
-`MergeLine { repo, into, page }` reads the staged squash and the waiting changes, front first.
-`MergeAsk` answers once the line's front was staged, in its own frame: `OpReply::Change` while the
-change is in its line, `Merged` when it landed at once (no status is required), `Left` with the
+end of its target's line while its source is still at `expected_from`. Changes land in the order
+they were asked.
+
+The line's first places are tested at once, as many as the repository's depth (`SetMergeDepth`; the
+front one alone where it was never set). The front change's squash is built on the target's current
+head and each next one's on the squash in front of it, so each change is tested on exactly what the
+target will hold once all in front of it land. `MERGE_TESTED` keeps what each place is tested as:
+its squash (`Staged`), or why it has none on the commit in front of it (`Refused`). What a place
+has is good while its `base` is still that commit, and one function reads the whole line by that
+rule for the next thing to do (`next_work`, `src/line.rs`). forge does it in a step,
+`MergeStage { repo, into }` (forge's own op; anyone else is refused): the step builds one squash at
+most, keeps it and announces `Staged { repo, n, into, commit }`, and lands the front change or lets
+it go. An ask runs a step in its own frame, for its answer. Every other step is booked for the next
+block (the scheduler's `ScheduleTold`), one after another while more is left to do, so each is a run
+of its own: however many changes land or are built again in a row, each has the fuel of a whole run
+and starts at the top of core's bound on nested messages. A booked step refused whole comes back as
+`MergeStageRefused { repo, into, refused }`, and the change it was working on takes the refusal.
+
+Only the front change lands or leaves by its test. When a status lands on its squash and every
+required context is `Passed` from its reporter, forge checks the review again, moves the target to
+the commit and marks the change merged; a status of the same context from anyone else does not
+count. A required status `Failed`, `Errored` or `Superseded` there takes it out. What the ones
+behind it do:
+
+- **The front change lands.** The next one is the front, on a squash that stands on the target's new
+  head already: its test goes on, or it lands at once where that passed before.
+- **A change leaves**, by its test, by a moved source, by a close or by `MergeLeave { repo, n }` (its
+  author, or whom the repository's policy admits). `Left { repo, n, into, reason }` is told (after
+  `Closed` or `Merged` when the change ended). The squashes behind it held it, so each is built and
+  tested again; those in front of it are not.
+- **One behind the front fails.** Nothing happens until it is the front, since the fault may be of
+  a change in front of it that is yet to fail. So its failed check asks nobody to look
+  (see "Announced").
+- **One behind the front has no squash**: it conflicts with one in front of it, or the program in
+  the role `ci` refused it. It keeps its place, because the one it conflicts with may still leave,
+  and the ones behind it are tested on what is in front of it. Once all in front of it landed it
+  leaves with that reason, and theirs still stand.
+- **The target moves another way**, or what the repository requires changes: every squash is built
+  and tested again, and none built before lands.
+
+`MergeLine { repo, into, page }` reads the front change's squash and the waiting changes, front
+first; `MergeTested { repo, into, page }` reads the depth and what each place is tested as.
+`MergeAsk` answers once the line's next squash was built, in its own frame: `OpReply::Change` while
+the change is in its line, `Merged` when it landed at once (no status is required), `Left` with the
 reason when it is out already (its squash conflicts, say). `MergeLeft { repo, n }` answers why, from
 which target's line and at what height an open change last left, until it is asked again or its
 source moves: a reader that came after `Left` was told reads it there, as wake does when a wake is
 armed.
-One change per target is staged at a time, and nothing times a staged change out.
+Nothing times a staged change out.
 
 An author opens with `reviewers` naming who should review; Forge sends those
 reviewers `Opened`, which forge tells them in the change's conversation. A passing reviewer submits `ReviewSubmit` with
@@ -618,8 +649,8 @@ goes, or that is placed on no node, does no collecting.
 
 The roots are every ref of every repository, archived ones included; an open change's oid
 source and the commit and base of each of its reviews; a merged change's merge commit (its
-merged heads, for a merge that recorded none); the squash a merge line staged
-(`MERGE_STAGED`); and each object a `Stage`, or a `Receive` before a push's last run,
+merged heads, for a merge that recorded none); each squash a merge line tests
+(`MERGE_TESTED`); and each object a `Stage`, or a `Receive` before a push's last run,
 stored (`STAGED_BY`, with who staged it). A stage
 ends by what it was for, never by a count of blocks: a ref reaches its object, which the node
 finds by walking the other roots first and tells forge in a `Let` page's `unstaged`, or whoever
@@ -810,7 +841,7 @@ applied, and for every check announced (a task refuses to wait on what is closed
 | `staged` | `Staged` | no | no |
 | `left` | `Left` | yes | yes |
 | `dispatched` | `Dispatched` | no | no |
-| `checked` | `Status`, once it passed, failed, errored or was superseded | yes | when it failed or errored |
+| `checked` | `Status`, once it passed, failed, errored or was superseded | yes | when it failed or errored, unless its commit is a squash behind its merge line's front |
 
 `Watch { deliver }` (a program only: `sending_program`) with a non-empty `deliver` is refused:
 forge tells no watcher. An empty one drops the watch a program kept from before, and an upgrade
@@ -830,7 +861,7 @@ refused: a rename leaves nothing to migrate.
 | `Reviewed { n, id, verdict, by }` | `ReviewSubmit` |
 | `Status { commit, status }` | `Status`: a reporter set `status` (its `CommitStatus` row) on `commit` |
 | `Dispatched { event_type, payload, commit, by }` | `Dispatch` |
-| `Staged { n, into, commit }` | the squash of change `n`, front of `into`'s merge line, stands on `into`'s head as `commit` |
+| `Staged { n, into, commit }` | the squash of change `n`, one of the first in `into`'s merge line, stands as `commit` on `into`'s head or on the squash in front of it |
 | `Left { n, into, reason }` | change `n` left its merge line without landing |
 
 ### What a CI program uses
@@ -842,7 +873,8 @@ suite's is `crates/app/forge-ci`), and needs four things of forge:
   `Status`, as it happens (`src/ci.rs`). Its refusal undoes nothing of forge's, so no fault of it
   refuses a push, and is not lost: forge puts an `Errored` status of its own, `ci refused this commit:
   <why>`, on the commit it told of, and where the commit is a staged squash that waits for that
-  program's word, which will not come now, takes the change out of the line with the same words.
+  program's word, which will not come now, takes the change out of the line with the same words,
+  once it is the front.
 - **What a commit holds**: `Folder { repo, at, into, path, page }`, the files right under a folder at a
   commit, each as text or why it is not; with `into`, as a merge of the two would leave them,
   `Unmerged` where both sides changed one and the two do not merge.
@@ -917,7 +949,7 @@ still edit the transient marked merge.
 large the repository.** A run pays core for what it makes the node read. Forge counts each piece
 of a blob, 1 MiB at most, at what a full one costs, 2,000,000 fuel (`BLOB_FRAME_READ` in core's
 `crates/kernel/runtime/src/price.rs`): a node may charge a short one by its bytes, and none charges
-more. The default is 2,000,000,000 a run (`Limits::default` in its `crates/kernel/abi`), so a run
+more. The default is 2,000,000,000 a run (`Limits::default` in core's `crates/kernel/abi`), so a run
 is sure of fewer than 1,000 objects. Three rules keep forge inside it:
 
 - What a commit or a tag names is a row. `LINKS` holds a commit's tree, parents and committer time,

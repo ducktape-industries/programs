@@ -9,6 +9,7 @@ notifications-contract = { path = "../../attribution/contract" }
 programs-contract = { path = "../../../system/programs/contract" }
 identity-contract = { path = "../../../system/identity/contract" }
 ownership-contract = { path = "../../../system/ownership/contract" }
+scheduler-contract = { path = "../../../system/scheduler/contract" }
 abi = { workspace = true }
 program = { path = "../../../sdk/program", features = ["serde"] }
 borsh = { workspace = true }

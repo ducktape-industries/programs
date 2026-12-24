@@ -12,6 +12,7 @@ activity n/ which rows name each program, asked by nobody since a rename moves n
 activity named-walk how far the walk that filled n/ had come: cleared by the walk "walk of that index let go"
 blobs indexed how far the walk over bundles by putter had come: cleared by the walk "walk of bundles by putter let go"
 conversations posted/ the newest post of each writer, which wrote/ answers: cleared by the walk "newest post of each writer let go"
+forge merge-staging/ the line each merge step forge sent itself was for: put as the step was sent and removed as it ended, in the same frame, so no network holds a row between blocks
 identity named/ which rows name each program, asked by nobody since a rename moves no row: cleared by the walk "index of programs named let go"
 identity named-walk how far the walk that filled named/ had come: cleared by the walk "walk of that index let go"
 ownership named-policy/ which policies name each program, asked by nobody since a rename moves no row: cleared by the walk "index of programs policies name let go"

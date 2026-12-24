@@ -116,6 +116,8 @@ fn op_variants_only_append() {
             "LetChecksGo",
             "CarryOn",
             "Receive",
+            "SetMergeDepth",
+            "MergeStageRefused",
         ]
     );
 }

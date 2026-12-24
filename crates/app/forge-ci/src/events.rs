@@ -142,8 +142,7 @@ fn start(ctx: &ExecCtx, mut started: Started, event: &Watched) -> Result<(), Err
             forge::target_of(ctx, repo, *n, commit)?
         }
         Watched::Staged { n, into, .. } => {
-            let still_staged = forge::staged(ctx, repo, into)?.as_ref() == Some(commit);
-            if !still_staged {
+            if !forge::is_staged(ctx, repo, into, commit)? {
                 return Ok(());
             }
             forge::target_of(ctx, repo, *n, commit)?

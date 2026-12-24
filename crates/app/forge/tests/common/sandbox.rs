@@ -118,11 +118,12 @@ impl Program for Checks {
 pub const AGENT_MANAGER: u64 = 11;
 
 /// The account identity registered for each program.
-pub const PROGRAMS: [(&str, u64); 4] = [
+pub const PROGRAMS: [(&str, u64); 5] = [
     (forge::PROGRAM, 900),
     ("watcher", 901),
     ("access", 902),
     (CHECKS, CHECKS_ACCOUNT),
+    (scheduler::PROGRAM, 906),
 ];
 
 /// The program whose account `number` is.

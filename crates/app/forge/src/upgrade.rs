@@ -14,6 +14,10 @@ pub(crate) const ASKS: &[&str] = &[notifications_contract::ROLE];
 
 pub(crate) const MOVES: &[Move] = &[
     Move {
+        name: "staged squashes by place",
+        page: |ctx, _| Ok(moves::more(crate::line::keep_staged_by_place(ctx, 100)?)),
+    },
+    Move {
         name: "reviews asked, told",
         page: |ctx, after| tell_reviews_page(ctx, after, None),
     },

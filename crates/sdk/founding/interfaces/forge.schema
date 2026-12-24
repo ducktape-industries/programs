@@ -41,17 +41,6 @@
       }
     ],
     [
-      "(String, Vec<u8>)",
-      {
-        "tuple": {
-          "elements": [
-            "String",
-            "Vec<u8>"
-          ]
-        }
-      }
-    ],
-    [
       "(String, u32)",
       {
         "tuple": {
@@ -2323,6 +2312,50 @@
       }
     ],
     [
+      "MergeTested",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Staged",
+              "MergeTested__Staged"
+            ],
+            [
+              1,
+              "Refused",
+              "MergeTested__Refused"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MergeTested__Refused",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "RefusedMerge"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MergeTested__Staged",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "StagedMerge"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MergeWaiting",
       {
         "struct": {
@@ -3487,6 +3520,16 @@
               58,
               "Receive",
               "Op__Receive"
+            ],
+            [
+              59,
+              "SetMergeDepth",
+              "Op__SetMergeDepth"
+            ],
+            [
+              60,
+              "MergeStageRefused",
+              "Op__MergeStageRefused"
             ]
           ]
         }
@@ -4055,6 +4098,29 @@
       }
     ],
     [
+      "Op__MergeStageRefused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "into",
+                "Vec<u8>"
+              ],
+              [
+                "refused",
+                "RunRefused"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Migrate",
       {
         "struct": {
@@ -4320,6 +4386,25 @@
       }
     ],
     [
+      "Op__SetMergeDepth",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "depth",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__SetTrain",
       {
         "struct": {
@@ -4552,6 +4637,19 @@
     ],
     [
       "Open<FolderFile>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<MergeTested>",
       {
         "sequence": {
           "elements": "u8",
@@ -5575,6 +5673,29 @@
       }
     ],
     [
+      "PageResponse<Open<MergeTested>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<MergeTested>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<RefInfo>",
       {
         "struct": {
@@ -6420,6 +6541,11 @@
               68,
               "RefsNamed",
               "Query__RefsNamed"
+            ],
+            [
+              69,
+              "MergeTested",
+              "Query__MergeTested"
             ]
           ]
         }
@@ -7048,6 +7174,29 @@
     ],
     [
       "Query__MergeLine",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "into",
+                "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MergeTested",
       {
         "struct": {
           "fields": {
@@ -7778,6 +7927,48 @@
       }
     ],
     [
+      "Refusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "sentence",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RefusedMerge",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "base",
+                "String"
+              ],
+              [
+                "reason",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -8047,6 +8238,11 @@
               65,
               "RefsNamed",
               "Reply__RefsNamed"
+            ],
+            [
+              66,
+              "MergeTested",
+              "Reply__MergeTested"
             ]
           ]
         }
@@ -8620,6 +8816,29 @@
               [
                 "page",
                 "PageResponse<MergeWaiting>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MergeTested",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "depth",
+                "u64"
+              ],
+              [
+                "page",
+                "PageResponse<Open<MergeTested>>"
               ]
             ]
           }
@@ -9560,6 +9779,25 @@
       }
     ],
     [
+      "RunRefused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entry",
+                "u64"
+              ],
+              [
+                "refusal",
+                "Refusal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Service",
       {
         "enum": {
@@ -10128,16 +10366,20 @@
                 "StagedMerge"
               ],
               [
+                "merge-tested/",
+                "MergeTested"
+              ],
+              [
+                "merge-depth/",
+                "u64"
+              ],
+              [
                 "merge-commit/",
                 "Vec<u8>"
               ],
               [
                 "merge-asks",
                 "u64"
-              ],
-              [
-                "merge-staging/",
-                "(String, Vec<u8>)"
               ],
               [
                 "telling-ci/",
@@ -11047,6 +11289,19 @@
       {
         "sequence": {
           "elements": "Open<FolderFile>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<MergeTested>>",
+      {
+        "sequence": {
+          "elements": "Open<MergeTested>",
           "length_range": {
             "end": 4294967295,
             "start": 0

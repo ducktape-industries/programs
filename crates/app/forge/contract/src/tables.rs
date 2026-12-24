@@ -1,7 +1,7 @@
 //! Every table forge keeps, declared once with the rows it holds: what a view follows and reads.
 use crate::{
-    Bounds, Change, CommitStatus, MergeLeft, MergeWaiting, ObjectKind, Principal, Repo, Review,
-    StagedMerge, Unreached,
+    Bounds, Change, CommitStatus, MergeLeft, MergeTested, MergeWaiting, ObjectKind, Principal,
+    Repo, Review, StagedMerge, Unreached,
 };
 use ::program::{BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -103,10 +103,11 @@ pub const NEWEST_NAMED: Item<u64> = Item::new("unreached-newest");
 pub const MERGE_LINE: Map<(String, Vec<u8>, u64), MergeWaiting> = Map::new("merge-line/");
 pub const MERGE_PLACE: Map<(String, u64), (Vec<u8>, u64)> = Map::new("merge-place/");
 pub const MERGE_LEFT: Map<(String, u64), MergeLeft> = Map::new("merge-left/");
+pub const MERGE_DEPTH: Map<String, u64> = Map::new("merge-depth/");
+pub const MERGE_TESTED: Map<(String, Vec<u8>, u64), MergeTested> = Map::new("merge-tested/");
 pub const MERGE_STAGED: Map<(String, Vec<u8>), StagedMerge> = Map::new("merge-staged/");
 pub const MERGE_BY_COMMIT: Map<(String, String), Vec<u8>> = Map::new("merge-commit/");
 pub const MERGE_ASKS: Item<u64> = Item::new("merge-asks");
-pub const MERGE_STAGING: Map<u64, (String, Vec<u8>)> = Map::new("merge-staging/");
 pub const TELLING_CI: Map<u64, ToldCi> = Map::new("telling-ci/");
 
 /// A commit the program in the role `ci` is told of, by the message that tells it; `into` is the

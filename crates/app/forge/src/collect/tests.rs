@@ -7,8 +7,11 @@ use runtime::price;
 
 use super::{LET_A_RUN, closed, current, given_up, let_go, opened, reached, reaches, staged};
 use crate::objects::{ObjectWriter, blob_id_of};
-use crate::state::{BOUNDS, NAMED, NEWEST_NAMED, OBJECTS, STAGED_BY, STAGED_IN, UNREACHED};
-use crate::{Bounds, Collecting, Principal, Unreached};
+use crate::state::{
+    BOUNDS, MERGE_BY_COMMIT, MERGE_PLACE, MERGE_STAGED, MERGE_TESTED, NAMED, NEWEST_NAMED, OBJECTS,
+    STAGED_BY, STAGED_IN, UNREACHED,
+};
+use crate::{Bounds, Collecting, MergeTested, Principal, StagedMerge, Unreached};
 
 const WALK: u64 = 4;
 
@@ -292,4 +295,34 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     moves::walked(|| at(&host, 2), crate::upgrade::MOVES);
     let watches = crate::state::WATCHERS.all(&at(&host, 2)).unwrap();
     assert!(watches.is_empty(), "{watches:?}");
+}
+
+#[test]
+fn an_upgrade_keeps_the_squash_each_line_was_testing_at_its_changes_place() {
+    let host = host();
+    let ctx = at(&host, 2);
+    let line = |branch: &str| ("project".to_owned(), branch.as_bytes().to_vec());
+    let staged = |n: u64| StagedMerge {
+        n,
+        source: format!("source of {n}"),
+        base: "the target's head".to_owned(),
+        commit: format!("squash of {n}"),
+    };
+    let by_commit = |n: u64| ("project".to_owned(), staged(n).commit);
+    for (branch, n) in [("main", 7), ("gone", 8)] {
+        MERGE_STAGED.put(&ctx, &line(branch), &staged(n));
+        MERGE_BY_COMMIT.put(&ctx, &by_commit(n), &branch.as_bytes().to_vec());
+    }
+    MERGE_PLACE.put(&ctx, &("project".to_owned(), 7), &(b"main".to_vec(), 3));
+
+    moves::walked(|| at(&host, 2), crate::upgrade::MOVES);
+
+    let ctx = at(&host, 3);
+    let place = ("project".to_owned(), b"main".to_vec(), 3);
+    let kept = vec![(place, MergeTested::Staged(staged(7)))];
+    assert_eq!(MERGE_TESTED.all(&ctx).unwrap(), kept);
+    assert!(MERGE_STAGED.all(&ctx).unwrap().is_empty());
+    let of_the_line = MERGE_BY_COMMIT.get(&ctx, &by_commit(7)).unwrap();
+    assert_eq!(of_the_line, Some(b"main".to_vec()));
+    assert!(!MERGE_BY_COMMIT.has(&ctx, &by_commit(8)));
 }

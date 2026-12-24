@@ -79,6 +79,11 @@ pub fn describe(op: &Op) -> Description {
                 field("required", Value::Text(required.to_string())),
             ],
         ),
+        Op::SetMergeDepth { repo, depth } => (
+            "Set how many changes of a merge line are tested at once",
+            repo,
+            vec![field("depth", Value::text(depth.to_string()))],
+        ),
         Op::Configure { repo, settings } => (
             "Configure",
             repo,
@@ -172,9 +177,21 @@ pub fn describe(op: &Op) -> Description {
         ),
         Op::MergeLeave { repo, n } => ("Take change out of its merge line", repo, vec![change(n)]),
         Op::MergeStage { repo, into } => (
-            "Stage the merge line's front change",
+            "Stage the merge line's next change",
             repo,
             vec![field("into", text(into))],
+        ),
+        Op::MergeStageRefused {
+            repo,
+            into,
+            refused,
+        } => (
+            "Say why the merge line's step was refused",
+            repo,
+            vec![
+                field("into", text(into)),
+                field("refusal", Value::text(refused.refusal.sentence.clone())),
+            ],
         ),
         Op::Stage { repo, pack } => (
             "Stage objects",

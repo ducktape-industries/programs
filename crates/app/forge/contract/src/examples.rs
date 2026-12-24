@@ -649,6 +649,32 @@ pub fn merge_line() -> Query {
     }
 }
 
+pub(crate) fn merge_stage_refused() -> Op {
+    Op::MergeStageRefused {
+        repo: repo(),
+        into: main(),
+        refused: scheduler_contract::RunRefused {
+            entry: 7,
+            refusal: abi::Refusal::new("out_of_fuel", "the run is out of fuel"),
+        },
+    }
+}
+
+pub(crate) fn set_merge_depth() -> Op {
+    Op::SetMergeDepth {
+        repo: repo(),
+        depth: 3,
+    }
+}
+
+pub fn merge_tested() -> Query {
+    Query::MergeTested {
+        repo: repo(),
+        into: main(),
+        page: page(),
+    }
+}
+
 pub fn merge_left() -> Query {
     Query::MergeLeft { repo: repo(), n: 1 }
 }

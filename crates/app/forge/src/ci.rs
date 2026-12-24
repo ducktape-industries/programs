@@ -56,18 +56,18 @@ pub(crate) fn answered(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resu
 fn refused_commit(ctx: &ExecCtx, told: ToldCi, refusal: &str) -> Result<(), Error> {
     let ToldCi { repo, commit, into } = told;
     let first_line = refusal.lines().next().unwrap_or_default();
-    if let Some(into) = into {
-        crate::line::ci_refused(ctx, &repo, &into, &commit, first_line)?;
+    if let Some(forge) = crate::checks::itself(ctx)? {
+        let status = CommitStatus {
+            reporter: forge,
+            context: format!("ci refused this commit: {first_line}"),
+            state: CheckState::Errored,
+            url: None,
+            height: ctx.env().height,
+        };
+        crate::checks::record(ctx, repo.clone(), commit.clone(), status)?;
     }
-    let Some(forge) = crate::checks::itself(ctx)? else {
-        return Ok(());
-    };
-    let status = CommitStatus {
-        reporter: forge,
-        context: format!("ci refused this commit: {first_line}"),
-        state: CheckState::Errored,
-        url: None,
-        height: ctx.env().height,
-    };
-    crate::checks::record(ctx, repo, commit, status)
+    match into {
+        Some(into) => crate::line::ci_refused(ctx, &repo, &into, &commit, first_line),
+        None => Ok(()),
+    }
 }

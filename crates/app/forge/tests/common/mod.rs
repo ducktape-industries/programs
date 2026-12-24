@@ -19,6 +19,7 @@ pub use program::{Blob, BlobId, Env, HashKind, Origin, code};
 pub use program::{MockHost, Program};
 
 pub mod deltas;
+pub mod line;
 pub mod names;
 pub mod sandbox;
 pub mod story;

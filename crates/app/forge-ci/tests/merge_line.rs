@@ -188,3 +188,93 @@ fn a_squash_is_checked_once_however_often_it_is_told() {
         assert_eq!(builds(&staged), 0);
     }
 }
+
+fn tested(world: &World) -> Vec<(u64, String)> {
+    let asked = forge::Query::MergeTested {
+        repo: REPO.into(),
+        into: MAIN.to_vec(),
+        page: PageRequest::first(16),
+    };
+    let forge::Reply::MergeTested { page, .. } = world.ask_forge(&asked) else {
+        panic!("MergeTested answers MergeTested");
+    };
+    let rows = page.items.iter().map(read);
+    rows.filter_map(|row| row.staged().map(|staged| (staged.n, staged.commit.clone())))
+        .collect()
+}
+
+fn two_tested_at_once(world: &mut World) -> [String; 2] {
+    let base = world.main_with(ON_MERGE_ONLY);
+    world.require("ci.toml#build");
+    let depth = forge::Op::SetMergeDepth {
+        repo: REPO.into(),
+        depth: 2,
+    };
+    world.forge(&depth).unwrap();
+    for (n, branch) in [(1, "first"), (2, "second")] {
+        let head = world.commit(&[base], &[("ci.toml", ON_MERGE_ONLY)]);
+        world.push(None, head, branch);
+        world.open(branch);
+        let ask = forge::Op::MergeAsk {
+            repo: REPO.into(),
+            n,
+            expected_from: head.to_hex(),
+        };
+        world.forge(&ask).unwrap();
+    }
+    let [(1, first), (2, second)] = &tested(world)[..] else {
+        panic!("both changes are staged");
+    };
+    [first.clone(), second.clone()]
+}
+
+#[test]
+fn changes_a_line_tests_at_once_are_checked_side_by_side() {
+    let mut world = World::new();
+    let [first, second] = two_tested_at_once(&mut world);
+    let ahead = world.check(&first, "build");
+    let behind = world.check(&second, "build");
+    assert_eq!([ahead.state, behind.state], [State::Queued, State::Queued]);
+    let base = world.head("main");
+
+    world.pass(behind.id);
+    assert_eq!(world.head("main"), base);
+    world.pass(ahead.id);
+
+    assert_eq!(world.head("main"), Some(second));
+}
+
+#[test]
+fn a_squash_built_again_ends_the_run_of_the_one_it_replaces() {
+    let mut world = World::new();
+    let [first, second] = two_tested_at_once(&mut world);
+
+    world.fail(world.check(&first, "build").id);
+
+    let [(2, again)] = &tested(&world)[..] else {
+        panic!("change 2 alone is staged");
+    };
+    assert_ne!(*again, second);
+    assert_eq!(world.check(&second, "build").state, State::Superseded);
+    assert_eq!(world.jobs(again), ["build"]);
+    world.pass(world.check(again, "build").id);
+    assert_eq!(world.head("main"), Some(again.clone()));
+}
+
+#[test]
+fn a_change_that_leaves_from_behind_ends_its_own_run_alone() {
+    let mut world = World::new();
+    let [first, second] = two_tested_at_once(&mut world);
+
+    let leave = forge::Op::MergeLeave {
+        repo: REPO.into(),
+        n: 2,
+    };
+    world.forge(&leave).unwrap();
+
+    assert_eq!(world.check(&second, "build").state, State::Superseded);
+    let build = world.check(&first, "build");
+    assert_eq!(build.state, State::Queued);
+    world.pass(build.id);
+    assert_eq!(world.head("main"), Some(first));
+}

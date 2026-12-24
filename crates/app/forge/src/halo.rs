@@ -10,7 +10,7 @@ use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, Range, code};
 use crate::collect::{LET_A_RUN, change_roots, hex_roots, oid_from, review_roots};
 use crate::reach::{Next, Reach, Round};
 use crate::state::{
-    BOUNDS, CHANGES, MERGE_STAGED, NAMED, NEWEST_NAMED, OBJECTS, REFS, REVIEWS, STAGED, STAGED_BY,
+    BOUNDS, CHANGES, MERGE_TESTED, NAMED, NEWEST_NAMED, OBJECTS, REFS, REVIEWS, STAGED, STAGED_BY,
     UNREACHED, storage,
 };
 use crate::{ChangeState, Op, Query, Reply, UnreachedStep};
@@ -284,8 +284,9 @@ fn roots(ctx: &QueryCtx, bound: u64, reach: &mut Reach) -> Result<(), Error> {
             reach.found(review_roots(&review));
         }
     }
-    for (_, staged) in maps(ctx, &MERGE_STAGED, bound)? {
-        reach.found(hex_roots([&Some(staged.commit)]));
+    for (_, tested) in maps(ctx, &MERGE_TESTED, bound)? {
+        let staged = tested.staged().map(|staged| staged.commit.clone());
+        reach.found(hex_roots([&staged]));
     }
     Ok(())
 }

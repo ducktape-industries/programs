@@ -72,7 +72,7 @@ and a notice a conversation does not take, undo nothing.
 Where `Heard` itself is refused, by a fault of forge-ci or because forge-ci could not book its step,
 forge-ci can write nothing, so forge says it (`forge/src/ci.rs`): an `Errored` status of its own on
 the commit, with the refusal in its context, and the change whose squash it was leaves its merge
-line with the same words.
+line with the same words once it is the front.
 
 One event forge-ci refuses on purpose: a squash staged (`Staged`) in a repository that requires
 statuses of forge-ci and is not turned on, whose change would otherwise wait for a status nobody
@@ -141,9 +141,12 @@ something newer happens on that line, one rule says what an older run does (`src
 The line ends with its change, and every run on it gives way. One that gave way is not run again,
 but for those the exception covers. A trigger stands on no line, so nothing newer ends its run.
 
-A merge line's squash runs only the jobs the repository requires of forge-ci's account, and what
-they need. A required file or job that is not there reports `Errored` on its context, so the line
-takes the change out.
+A merge line may have several of its changes tested at once, each on the squash in front of it. Each
+change has its own line here, so they run side by side, and a squash built again ends the run of the
+one it replaces and no other. A squash forge no longer tests (its `MergeTested`) starts nothing. A
+squash runs only the jobs the repository requires of forge-ci's account, and what they need. A
+required file or job that is not there reports `Errored` on its context, so the line takes the change
+out.
 
 `Trigger`, `Rerun` and `Start` are for whoever may push (forge's `Admits … Push`). `Trigger` is refused
 at the squash a merge line is checking: its own checks decide it.

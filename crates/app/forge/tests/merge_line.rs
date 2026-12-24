@@ -1,44 +1,10 @@
 mod common;
+use common::line::*;
 use common::sandbox::{CHECKS, CHECKS_ACCOUNT};
 use common::story::*;
 use common::*;
-use forge::{CheckState, MergeLeft, MergeWaiting, OpReply, Principal, StagedMerge, Watched};
+use forge::{CheckState, MergeLeft, OpReply, Watched};
 use gitcore::{Hash, Oid};
-
-const MERGE: &str = "merge";
-const MAIN: &[u8] = b"refs/heads/main";
-
-fn require_merge(rig: &mut Rig) -> Principal {
-    let checker = rig.principal(b"talker");
-    rig.execute(&Op::RequireStatus {
-        repo: REPO.into(),
-        context: MERGE.into(),
-        reporter: checker.clone(),
-        required: true,
-    })
-    .unwrap();
-    checker
-}
-
-fn open_clean(rig: &mut Rig) {
-    rig.execute(&Op::ChangeOpen {
-        repo: REPO.into(),
-        from: reference("clean"),
-        into: MAIN.to_vec(),
-        title: "Clean".into(),
-        body: String::new(),
-        reviewers: vec![Principal::Account(2)],
-    })
-    .unwrap();
-}
-
-fn ask(n: u64, head: &str) -> Op {
-    Op::MergeAsk {
-        repo: REPO.into(),
-        n,
-        expected_from: head.into(),
-    }
-}
 
 fn squash(story: &Story) -> Op {
     Op::SquashMerge {
@@ -52,94 +18,6 @@ fn squash(story: &Story) -> Op {
     }
 }
 
-fn line(rig: &Rig) -> (Option<StagedMerge>, Vec<MergeWaiting>) {
-    let query = Query::MergeLine {
-        repo: REPO.into(),
-        into: MAIN.to_vec(),
-        page: PageRequest::default(),
-    };
-    match abi::decode::<Reply>(&rig.query(&query).unwrap()).unwrap() {
-        Reply::MergeLine { staged, page, .. } => (staged, page.items),
-        other => panic!("{other:?}"),
-    }
-}
-
-fn staged(rig: &Rig) -> StagedMerge {
-    line(rig).0.expect("the front change is staged")
-}
-
-fn asked(rig: &mut Rig, n: u64, head: &str) -> OpReply {
-    abi::decode(&rig.execute(&ask(n, head)).unwrap()).unwrap()
-}
-
-fn last_left(rig: &Rig, n: u64) -> Option<MergeLeft> {
-    let query = Query::MergeLeft {
-        repo: REPO.into(),
-        n,
-    };
-    match abi::decode::<Reply>(&rig.query(&query).unwrap()).unwrap() {
-        Reply::MergeLeft { left, .. } => left,
-        other => panic!("{other:?}"),
-    }
-}
-
-fn report(rig: &mut Rig, commit: &str, state: CheckState) {
-    rig.actor = b"talker".to_vec();
-    rig.execute(&Op::Status {
-        repo: REPO.into(),
-        commit: commit.into(),
-        context: MERGE.into(),
-        state,
-        url: None,
-    })
-    .unwrap();
-    rig.actor = TESTER.to_vec();
-}
-
-fn main_head(rig: &Rig) -> Option<String> {
-    rig.sandbox
-        .heard()
-        .into_iter()
-        .filter_map(|event| match event {
-            Watched::Moved { reference, new, .. } if reference == MAIN => new,
-            _ => None,
-        })
-        .next_back()
-}
-
-fn left(rig: &Rig) -> Vec<(u64, String)> {
-    rig.sandbox
-        .heard()
-        .into_iter()
-        .filter_map(|event| match event {
-            Watched::Left { n, reason, .. } => Some((n, reason)),
-            _ => None,
-        })
-        .collect()
-}
-
-fn staged_events(rig: &Rig) -> Vec<(u64, String)> {
-    rig.sandbox
-        .heard()
-        .into_iter()
-        .filter_map(|event| match event {
-            Watched::Staged { n, commit, .. } => Some((n, commit)),
-            _ => None,
-        })
-        .collect()
-}
-
-fn merged(rig: &Rig) -> Vec<(u64, String)> {
-    rig.sandbox
-        .heard()
-        .into_iter()
-        .filter_map(|event| match event {
-            Watched::Merged { n, oid, .. } => Some((n, oid)),
-            _ => None,
-        })
-        .collect()
-}
-
 fn oid(hex: &str) -> Oid {
     Oid::from_hex(Hash::Sha1, hex.as_bytes()).unwrap()
 }
@@ -150,7 +28,7 @@ fn the_line_lands_the_staged_squash_once_the_required_status_passes() {
     let story = Story::pushed(&mut rig);
     rig.execute(&story.open("Line")).unwrap();
     require_merge(&mut rig);
-    rig.execute(&ask(1, &story.feature)).unwrap();
+    asked(&mut rig, 1, &story.feature);
     let (front, waiting) = line(&rig);
     let front = front.expect("the front change is staged");
     assert_eq!(
@@ -182,7 +60,7 @@ fn a_repository_requiring_no_status_lands_on_the_ask() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);
     rig.execute(&story.open("Line")).unwrap();
-    rig.execute(&ask(1, &story.feature)).unwrap();
+    asked(&mut rig, 1, &story.feature);
     let (_, commit) = staged_events(&rig).pop().expect("staged");
     assert_eq!(main_head(&rig), Some(commit.clone()));
     assert_eq!(merged(&rig), vec![(1, commit)]);
@@ -257,10 +135,10 @@ fn a_failed_required_status_takes_the_change_out_and_stages_the_next() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);
     rig.execute(&story.open("Line")).unwrap();
-    open_clean(&mut rig);
+    open(&mut rig, "clean");
     require_merge(&mut rig);
-    rig.execute(&ask(1, &story.feature)).unwrap();
-    rig.execute(&ask(2, &story.clean)).unwrap();
+    asked(&mut rig, 1, &story.feature);
+    asked(&mut rig, 2, &story.clean);
     let first = staged(&rig);
     assert_eq!(first.n, 1);
     report(&mut rig, &first.commit, CheckState::Failed);
@@ -285,10 +163,10 @@ fn a_landing_stages_the_next_change_on_the_new_head() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);
     rig.execute(&story.open("Line")).unwrap();
-    open_clean(&mut rig);
+    open(&mut rig, "clean");
     require_merge(&mut rig);
-    rig.execute(&ask(1, &story.feature)).unwrap();
-    rig.execute(&ask(2, &story.clean)).unwrap();
+    asked(&mut rig, 1, &story.feature);
+    asked(&mut rig, 2, &story.clean);
     let first = staged(&rig);
     report(&mut rig, &first.commit, CheckState::Passed);
     let next = staged(&rig);
@@ -304,7 +182,7 @@ fn an_unprotected_target_a_push_moves_has_the_squash_built_again_and_the_old_one
     let story = Story::pushed(&mut rig);
     rig.execute(&story.open("Line")).unwrap();
     require_merge(&mut rig);
-    rig.execute(&ask(1, &story.feature)).unwrap();
+    asked(&mut rig, 1, &story.feature);
     let old = staged(&rig);
     rig.execute(&Op::Configure {
         repo: REPO.into(),
@@ -320,6 +198,7 @@ fn an_unprotected_target_a_push_moves_has_the_squash_built_again_and_the_old_one
         pack: None,
     })
     .unwrap();
+    settle(&mut rig);
     let again = staged(&rig);
     assert_eq!((again.n, again.base.as_str()), (1, story.clean.as_str()));
     assert_ne!(again.commit, old.commit);
@@ -336,8 +215,8 @@ fn a_moved_source_takes_the_change_out() {
     let mut story = Story::pushed(&mut rig);
     rig.execute(&story.open("Line")).unwrap();
     require_merge(&mut rig);
-    let asked = story.feature.clone();
-    rig.execute(&ask(1, &asked)).unwrap();
+    let head = story.feature.clone();
+    asked(&mut rig, 1, &head);
     let tip = story.push_follow_up(&mut rig, "later.txt", b"later\n");
     assert_eq!(
         left(&rig),
@@ -346,7 +225,7 @@ fn a_moved_source_takes_the_change_out() {
             format!(
                 "its source moved to {}, past the head {} it was asked at",
                 &tip[..12],
-                &asked[..12]
+                &head[..12]
             )
         )]
     );
@@ -358,10 +237,10 @@ fn a_closed_change_leaves_and_the_author_or_a_writer_takes_one_out() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);
     rig.execute(&story.open("Line")).unwrap();
-    open_clean(&mut rig);
+    open(&mut rig, "clean");
     require_merge(&mut rig);
-    rig.execute(&ask(1, &story.feature)).unwrap();
-    rig.execute(&ask(2, &story.clean)).unwrap();
+    asked(&mut rig, 1, &story.feature);
+    asked(&mut rig, 2, &story.clean);
     let leave = |n| Op::MergeLeave {
         repo: REPO.into(),
         n,
@@ -392,7 +271,7 @@ fn a_change_that_closes_in_its_line_is_told_closed_before_it_is_told_left() {
     let story = Story::pushed(&mut rig);
     rig.execute(&story.open("Line")).unwrap();
     require_merge(&mut rig);
-    rig.execute(&ask(1, &story.feature)).unwrap();
+    asked(&mut rig, 1, &story.feature);
     rig.execute(&Op::ChangeClose {
         repo: REPO.into(),
         n: 1,
@@ -417,31 +296,17 @@ fn an_ask_names_the_source_head_and_waits_once() {
     let story = Story::pushed(&mut rig);
     rig.execute(&story.open("Line")).unwrap();
     require_merge(&mut rig);
-    rig.refused(&ask(1, &story.root));
-    rig.execute(&ask(1, &story.feature)).unwrap();
-    rig.refused(&ask(1, &story.feature));
-}
-
-fn open_with_body(body: &str) -> Op {
-    Op::ChangeOpen {
-        repo: REPO.into(),
-        from: reference("feature"),
-        into: MAIN.to_vec(),
-        title: "Large".into(),
-        body: body.into(),
-        reviewers: vec![Principal::Account(2)],
-    }
+    rig.refused(&merge_ask(1, &story.root));
+    asked(&mut rig, 1, &story.feature);
+    rig.refused(&merge_ask(1, &story.feature));
 }
 
 #[test]
 fn a_refused_merge_step_takes_the_front_change_out_with_the_refusal() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);
-    let mut body = "ab".repeat(bounds().record_bytes as usize / 2);
-    while rig.execute(&open_with_body(&body)).is_err() {
-        body.truncate(body.len() - 8);
-    }
-    rig.execute(&ask(1, &story.feature)).unwrap();
+    open_too_large_to_land(&mut rig);
+    asked(&mut rig, 1, &story.feature);
     let (n, reason) = left(&rig).pop().expect("the change left its line");
     assert_eq!(n, 1);
     assert!(
@@ -457,10 +322,23 @@ fn a_refused_merge_step_takes_the_front_change_out_with_the_refusal() {
 fn only_forge_stages_its_line() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     Story::pushed(&mut rig);
-    rig.refused(&Op::MergeStage {
+    let step = Op::MergeStage {
         repo: REPO.into(),
         into: MAIN.to_vec(),
-    });
+    };
+    assert_eq!(rig.refused(&step).code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn only_the_scheduler_says_that_a_step_was_refused() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Line")).unwrap();
+    require_merge(&mut rig);
+    asked(&mut rig, 1, &story.feature);
+    let refused = rig.refused(&step_out_of_fuel());
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert_eq!(staged(&rig).n, 1);
 }
 
 fn push_of(old: Oid, new: Oid, reference: &str) -> Op {
@@ -531,7 +409,7 @@ fn a_superseded_required_status_takes_the_change_out_and_never_lands() {
     let story = Story::pushed(&mut rig);
     rig.execute(&story.open("Line")).unwrap();
     require_merge(&mut rig);
-    rig.execute(&ask(1, &story.feature)).unwrap();
+    asked(&mut rig, 1, &story.feature);
     let front = staged(&rig);
     let superseded = CheckState::Superseded {
         by: Some(story.feature.clone()),
@@ -556,33 +434,6 @@ fn with_checks() -> (Rig, Story) {
     let story = Story::pushed(&mut rig);
     rig.execute(&story.open("Teach")).unwrap();
     (rig, story)
-}
-
-fn require_of(rig: &mut Rig, account: u64) {
-    rig.execute(&Op::RequireStatus {
-        repo: REPO.into(),
-        context: MERGE.into(),
-        reporter: Principal::Account(account),
-        required: true,
-    })
-    .unwrap();
-}
-
-fn let_checks_go(rig: &mut Rig) {
-    rig.execute(&Op::LetChecksGo {
-        after: None,
-        limit: 100,
-    })
-    .unwrap();
-}
-
-fn told_staged(rig: &Rig) -> Vec<(u64, String)> {
-    let told = rig.sandbox.told_to_checks().into_iter();
-    told.filter_map(|event| match event {
-        Watched::Staged { n, commit, .. } => Some((n, commit)),
-        _ => None,
-    })
-    .collect()
 }
 
 #[test]
@@ -620,21 +471,6 @@ fn a_squash_ci_refuses_that_waits_for_another_reporter_stays_and_lands() {
 
 const FORGE_ACCOUNT: u64 = 900;
 
-fn reported_by(rig: &Rig, program: &str, commit: &str, state: CheckState) {
-    let status = Op::Status {
-        repo: REPO.into(),
-        commit: commit.into(),
-        context: MERGE.into(),
-        state,
-        url: None,
-    };
-    let origin = Origin::Program(program.into());
-    rig.sandbox
-        .chain
-        .submit(origin, forge::PROGRAM, &status)
-        .unwrap();
-}
-
 #[test]
 fn a_status_required_of_forge_itself_is_the_word_of_the_program_in_the_ci_role() {
     let (mut rig, story) = with_checks();
@@ -653,9 +489,9 @@ fn a_status_required_of_forge_itself_is_the_word_of_the_program_in_the_ci_role()
 
     asked(&mut rig, 1, &story.feature);
     let commit = staged(&rig).commit;
-    reported_by(&rig, forge::PROGRAM, &commit, CheckState::Passed);
+    reported_by(&mut rig, forge::PROGRAM, &commit, CheckState::Passed);
     assert_eq!(staged(&rig).commit, commit);
-    reported_by(&rig, CHECKS, &commit, CheckState::Passed);
+    reported_by(&mut rig, CHECKS, &commit, CheckState::Passed);
     assert_eq!(main_head(&rig), Some(commit));
 }
 
@@ -679,7 +515,7 @@ fn a_program_that_takes_the_role_is_told_the_squash_that_waits_for_its_first_wor
     require_of(&mut rig, FORGE_ACCOUNT);
     asked(&mut rig, 1, &story.feature);
     let commit = staged(&rig).commit;
-    reported_by(&rig, forge::PROGRAM, &commit, CheckState::Pending);
+    reported_by(&mut rig, forge::PROGRAM, &commit, CheckState::Pending);
 
     let_checks_go(&mut rig);
 
@@ -688,7 +524,7 @@ fn a_program_that_takes_the_role_is_told_the_squash_that_waits_for_its_first_wor
     assert_eq!(staged(&rig).commit, commit);
     assert_eq!(staged_events(&rig), [(1, commit.clone())]);
 
-    reported_by(&rig, CHECKS, &commit, CheckState::Pending);
+    reported_by(&mut rig, CHECKS, &commit, CheckState::Pending);
     let_checks_go(&mut rig);
     assert_eq!(told_staged(&rig), told_twice);
 }
@@ -696,7 +532,7 @@ fn a_program_that_takes_the_role_is_told_the_squash_that_waits_for_its_first_wor
 #[test]
 fn a_program_that_takes_the_role_and_refuses_what_waits_frees_the_line_for_the_one_behind() {
     let (mut rig, story) = with_checks();
-    open_clean(&mut rig);
+    open(&mut rig, "clean");
     require_of(&mut rig, FORGE_ACCOUNT);
     asked(&mut rig, 1, &story.feature);
     asked(&mut rig, 2, &story.clean);
@@ -714,6 +550,6 @@ fn a_program_that_takes_the_role_and_refuses_what_waits_frees_the_line_for_the_o
     let next = staged(&rig);
     assert_eq!(next.n, 2);
     assert_eq!(told_staged(&rig).last(), Some(&(2, next.commit.clone())));
-    reported_by(&rig, CHECKS, &next.commit, CheckState::Passed);
+    reported_by(&mut rig, CHECKS, &next.commit, CheckState::Passed);
     assert_eq!(main_head(&rig), Some(next.commit));
 }

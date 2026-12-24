@@ -206,7 +206,7 @@ pub enum Op {
     } = 31,
     #[tool_op(description = "What a forge_* tool sends: its arguments as the tool takes them (a branch, a full ref or a commit id as text), run as the op they make (ChangeOpen; ReviewSubmit with the verdict Comment, pinned to the change's current head; ChangeClose), or for a commit built by forge and pushed as the sender, answered as the JSON text the tool shows (json) and the number of the change it acted on (number).", returns = crate::tool::ToolSaid, example = crate::examples::tool_op)]
     Tool(crate::tool::ToolOp) = 33,
-    #[tool_op(description = "Put change n in its target's merge line at its reviewed source head expected_from, a full oid. forge builds the squash of the line's front change on the target's head and tells the program in the role ci and whoever subscribes Staged; once every status the repository requires is Passed on that commit, forge moves the target to it and marks the change merged, deleting its source branch unless that branch is protected or another open change has it as its source or target. A required status Failed, Errored or Superseded there, a moved source, a close or MergeLeave takes the change out (Left), and a moved target has the squash built again. Whoever the repository's policy admits; a repository requiring review needs an Approve from a named reviewer other than its author that covers expected_from: of expected_from itself, or of a commit expected_from reached only by merging the target in cleanly. Returns what became of the ask once the line's front was staged: Change while change n is in its line, Merged when it landed at once, Left with the reason when it is out of the line already.", returns = OpReply, example = crate::examples::merge_ask)]
+    #[tool_op(description = "Put change n in its target's merge line at its reviewed source head expected_from, a full oid. forge builds the squash of each of the line's first changes, as many as the repository's depth (SetMergeDepth; the front one alone where it was never set): the front one's on the target's head, each next one's on the squash in front of it. It tells the program in the role ci and whoever subscribes Staged of each; once every status the repository requires is Passed on the front one's, forge moves the target to it and marks the change merged, deleting its source branch unless that branch is protected or another open change has it as its source or target. A required status Failed, Errored or Superseded on the front one's, a moved source, a close or MergeLeave takes the change out (Left), and has the squashes behind it built again; a moved target has them all built again. Whoever the repository's policy admits; a repository requiring review needs an Approve from a named reviewer other than its author that covers expected_from: of expected_from itself, or of a commit expected_from reached only by merging the target in cleanly. Returns what became of the ask once the line's next squash was built: Change while change n is in its line, Merged when it landed at once, Left with the reason when it is out of the line already.", returns = OpReply, example = crate::examples::merge_ask)]
     MergeAsk {
         repo: String,
         n: u64,
@@ -214,7 +214,7 @@ pub enum Op {
     } = 35,
     #[tool_op(description = "Take change n out of its target's merge line. Its author, or whom the repository's policy admits. Returns Change.", returns = OpReply, example = crate::examples::merge_leave)]
     MergeLeave { repo: String, n: u64 },
-    #[tool_op(description = "forge's own step of a merge line: build the squash of into's front change on into's head and tell the program in the role ci and whoever subscribes Staged, or take the change out saying why it cannot be built. Only forge sends it.", example = crate::examples::merge_stage)]
+    #[tool_op(description = "forge's own step of a merge line: build the squash of the first change within the repository's depth that has none on the commit in front of it (into's head for the front one) and tell the program in the role ci and whoever subscribes Staged, land the front change or take it out saying why, and book itself for the next block while more is left to do, so each step is a run of its own. Only forge sends it.", example = crate::examples::merge_stage)]
     MergeStage { repo: String, into: Vec<u8> },
     #[tool_op(description = "Register forge's changes with conversations, each change's conversation at kind change and id <repo>:<n>, as forge's init does on a new network. Anyone may; sending it again changes nothing.", example = crate::examples::discuss)]
     Discuss = 46,
@@ -260,6 +260,14 @@ pub enum Op {
         shallow: Vec<String>,
         refs: Vec<RefMove>,
     },
+    #[tool_op(description = "Set how many changes of each merge line of repo are tested at once: its depth, 1 or more. At 1, as in a repository that never set it, only the front change is tested. At 3 the first three are, each on the squash of the one in front of it: the second as if the first had landed, the third as if both had. So each still lands on exactly what was tested and in the order asked, and one that leaves has those behind it tested again without it. From the next step of each line on: a lower depth throws no test away. Whoever the repository settings policy admits. MergeTested answers it.", example = crate::examples::set_merge_depth)]
+    SetMergeDepth { repo: String, depth: u64 },
+    #[tool_op(description = "Why a MergeStage forge booked for the merge line of repo into into was refused whole: the change that step was working on takes the refusal. The front one leaves the line with it; one behind it waits without a squash. Only the scheduler sends it.", example = crate::examples::merge_stage_refused)]
+    MergeStageRefused {
+        repo: String,
+        into: Vec<u8>,
+        refused: scheduler_contract::RunRefused,
+    },
 }
 
 /// A held pack and the byte of it a run takes entries from.
@@ -296,6 +304,7 @@ impl Op {
             Op::Create { repo, .. }
             | Op::RequireReview { repo, .. }
             | Op::RequireStatus { repo, .. }
+            | Op::SetMergeDepth { repo, .. }
             | Op::Configure { repo, .. }
             | Op::Push { repo, .. }
             | Op::Receive { repo, .. }
@@ -317,6 +326,7 @@ impl Op {
             | Op::MergeAsk { repo, .. }
             | Op::MergeLeave { repo, .. }
             | Op::MergeStage { repo, .. }
+            | Op::MergeStageRefused { repo, .. }
             | Op::Retarget { repo, .. }
             | Op::Prune { repo, .. } => Some(repo),
             Op::Tool(tool) => Some(tool.repo()),
@@ -657,7 +667,7 @@ pub enum Query {
     #[tool_query(description = "Which of the commits asked of (at most the founded page size) forge holds without a parent, each a shallow boundary a push named that every history walk stops at; the others, and oids it holds no commit for, are left out.", example = crate::examples::boundaries)]
     Boundaries { repo: String, oids: Vec<String> },
     #[ask(Reply::MergeLine { height: u64, staged: Option<StagedMerge>, page: PageResponse<MergeWaiting> })]
-    #[tool_query(description = "A target branch's merge line: the squash staged for its front change (null while none is), and the changes waiting, front first, each with the source head it was asked at and who asked, a page at a time.", example = crate::examples::merge_line)]
+    #[tool_query(description = "A target branch's merge line: the squash staged for its front change (null while none is), and the changes waiting, front first, each with the source head it was asked at and who asked, a page at a time. MergeTested answers the squashes behind the front one's.", example = crate::examples::merge_line)]
     MergeLine {
         repo: String,
         into: Vec<u8>,
@@ -754,6 +764,13 @@ pub enum Query {
     #[ask(Reply::RefsNamed(Vec<RefInfo>))]
     #[tool_query(description = "The refs of a repository that bear one of the full names asked, as bytes, in the order asked; a name no ref bears is left out.", example = crate::examples::refs_named)]
     RefsNamed { repo: String, names: Vec<Vec<u8>> },
+    #[ask(Reply::MergeTested { height: u64, depth: u64, page: PageResponse<Open<MergeTested>> })]
+    #[tool_query(description = "What a target branch's merge line is testing: how many of its changes are tested at once (depth, which SetMergeDepth sets), and for each of them, front first, a page at a time, its squash and the commit it stands on (Staged), or why it has none on that commit (Refused): one behind the front waits so until those in front of it land, when it leaves, or one of them leaves, when it is built again.", example = crate::examples::merge_tested)]
+    MergeTested {
+        repo: String,
+        into: Vec<u8>,
+        page: PageRequest,
+    },
 }
 
 impl Query {
@@ -786,6 +803,7 @@ impl Query {
             | Query::Statuses { page, .. }
             | Query::ArchivedRepos { page }
             | Query::MergeLine { page, .. }
+            | Query::MergeTested { page, .. }
             | Query::Folder { page, .. }
             | Query::ChangesListed { page, .. }
             | Query::RefsUnder { page, .. }
@@ -848,6 +866,7 @@ impl Query {
             | Query::Statuses { page, .. }
             | Query::ArchivedRepos { page }
             | Query::MergeLine { page, .. }
+            | Query::MergeTested { page, .. }
             | Query::Folder { page, .. }
             | Query::ChangesListed { page, .. }
             | Query::RefsUnder { page, .. }
@@ -1132,6 +1151,11 @@ pub enum Reply {
     RepoCard(RepoCard),
     RefsUnder(PageRows<RefInfo>),
     RefsNamed(Vec<RefInfo>),
+    MergeTested {
+        height: u64,
+        depth: u64,
+        page: PageResponse<Open<MergeTested>>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1616,13 +1640,44 @@ pub struct MergeLeft {
     pub height: u64,
 }
 
-/// The squash forge built for a merge line's front change: its source, the target head it sits on.
+/// The squash forge built for a change in a merge line: its source, the commit in front it sits on.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct StagedMerge {
     pub n: u64,
     pub source: String,
     pub base: String,
     pub commit: String,
+}
+
+/// Why a change in a merge line has no squash on `base`, the commit in front of it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RefusedMerge {
+    pub n: u64,
+    pub base: String,
+    pub reason: String,
+}
+
+/// What a change in a merge line is tested as.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum MergeTested {
+    Staged(StagedMerge),
+    Refused(RefusedMerge),
+}
+
+impl MergeTested {
+    pub fn base(&self) -> &str {
+        match self {
+            MergeTested::Staged(staged) => &staged.base,
+            MergeTested::Refused(refused) => &refused.base,
+        }
+    }
+
+    pub fn staged(&self) -> Option<&StagedMerge> {
+        match self {
+            MergeTested::Staged(staged) => Some(staged),
+            MergeTested::Refused(_) => None,
+        }
+    }
 }
 
 pub const PACK_KIND: &str = "pack";
