@@ -7,9 +7,9 @@ use crate::groups::SHARES;
 use crate::invites::INVITES_OF;
 use crate::recovery::{KEYS, SEALS};
 use crate::rules::{
-    FIRST_ACCOUNT, FOREIGN_NAMED, FOUNDER, GENERATION, LOOKS, MANAGED, NAMES, NEXT, NEXT_FOREIGN,
-    OF_FOREIGN, OF_PROGRAM, READER_KEYS, READER_KEYS_BY, READER_KEYS_OF, REMOVAL_AGREEMENTS,
-    STATUSES, SUSPENDED,
+    BOUND_TO, FIRST_ACCOUNT, FOREIGN_NAMED, FOUNDER, GENERATION, LOOKS, MANAGED, NAMES, NEXT,
+    NEXT_FOREIGN, OF_FOREIGN, OF_PROGRAM, OF_RESOURCE, READER_KEYS, READER_KEYS_BY, READER_KEYS_OF,
+    REMOVAL_AGREEMENTS, STATUSES, SUSPENDED,
 };
 use ::program::schema::{Table, joined};
 use identity_contract::tables::{
@@ -56,6 +56,8 @@ const OWN: &[Table] = &[
     OF_FOREIGN.table(),
     NEXT_FOREIGN.table(),
     FOREIGN_NAMED.table(),
+    OF_RESOURCE.table(),
+    BOUND_TO.table(),
     REMOVAL_AGREEMENTS.table(),
     KEYS.table(),
     SEALS.table(),

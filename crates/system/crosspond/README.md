@@ -240,8 +240,8 @@ call each op is in its [README](README.md)
 ## Cards
 
 A card is what a network says of one of its own accounts to a linked one: identity's `Crossing`
-(its name, its picture's blob id, when it changed there and its `Nature`: a person, an agent or a
-machine with its standing, or a program's own account). identity writes it and identity reads it;
+(its name, its picture's blob id, when it changed there and its `Nature`: a person, an agent, a
+machine or a resource with its standing, or a program's own account). identity writes it and identity reads it;
 crosspond carries it as the bytes it is, so identity may add to a card without crosspond changing. Cards ride beside packets, never inside them, so a
 packet and its ack are the same bytes whether cards ride or not, and a network whose crosspond
 reads no cards takes the packets as before.

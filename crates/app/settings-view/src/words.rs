@@ -173,6 +173,10 @@ pub(crate) fn what(kind: &Kind) -> String {
             ..
         } => "Agent".into(),
         Kind::Program {
+            category: Category::Resource,
+            ..
+        } => "Resource".into(),
+        Kind::Program {
             category: Category::Other(_),
             ..
         } => "Account".into(),

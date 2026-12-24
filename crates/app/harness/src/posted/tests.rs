@@ -87,6 +87,14 @@ fn an_account_is_a_person_or_an_agent_as_identity_says_here_or_over_a_link() {
         standing: Standing::Active,
     };
     assert_eq!(who_is(Some(machine), listens).unwrap(), Who::Other);
+    let collective = Nature::Resource {
+        standing: Standing::Active,
+    };
+    assert_eq!(
+        who_is(Some(collective), listens).unwrap(),
+        Who::Other,
+        "a resource's account takes no turns"
+    );
     assert_eq!(
         who_is(None, listens).unwrap(),
         Who::Other,

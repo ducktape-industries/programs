@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(String, String)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<String>)",
       {
         "tuple": {
@@ -446,6 +457,11 @@
               "Category__Agent"
             ],
             [
+              1,
+              "Resource",
+              "Category__Resource"
+            ],
+            [
               255,
               "Other",
               "Category__Other"
@@ -464,6 +480,14 @@
     ],
     [
       "Category__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Category__Resource",
       {
         "struct": {
           "fields": "empty"
@@ -1362,6 +1386,11 @@
               3,
               "Node",
               "Nature__Node"
+            ],
+            [
+              4,
+              "Resource",
+              "Nature__Resource"
             ]
           ]
         }
@@ -1410,6 +1439,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Nature__Resource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "standing",
+                "Standing"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1633,6 +1677,11 @@
               44,
               "SetAvatar",
               "Op__SetAvatar"
+            ],
+            [
+              45,
+              "ResourceAccount",
+              "Op__ResourceAccount"
             ]
           ]
         }
@@ -2187,6 +2236,29 @@
       }
     ],
     [
+      "Op__ResourceAccount",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Resume",
       {
         "struct": {
@@ -2610,6 +2682,19 @@
       }
     ],
     [
+      "Open<ResourceAddress>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Shown>",
       {
         "sequence": {
@@ -2890,6 +2975,26 @@
               1,
               "Some",
               "Open<Face>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<ResourceAddress>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<ResourceAddress>"
             ]
           ]
         }
@@ -3829,6 +3934,16 @@
               58,
               "Count",
               "Query__Count"
+            ],
+            [
+              59,
+              "OfResource",
+              "Query__OfResource"
+            ],
+            [
+              60,
+              "BoundTo",
+              "Query__BoundTo"
             ]
           ]
         }
@@ -3991,6 +4106,21 @@
               [
                 "pairs",
                 "Vec<(u64, u64)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__BoundTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
               ]
             ]
           }
@@ -4576,6 +4706,29 @@
             "named_fields": [
               [
                 "program",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__OfResource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
                 "String"
               ]
             ]
@@ -5363,6 +5516,11 @@
               44,
               "Count",
               "Reply__Count"
+            ],
+            [
+              45,
+              "BoundTo",
+              "Reply__BoundTo"
             ]
           ]
         }
@@ -5483,6 +5641,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<bool>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__BoundTo",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<ResourceAddress>>"
             ]
           }
         }
@@ -5937,6 +6107,29 @@
       }
     ],
     [
+      "ResourceAddress",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
@@ -5977,6 +6170,10 @@
               [
                 "AskToJoin",
                 "Asked"
+              ],
+              [
+                "ResourceAccount",
+                "u64"
               ]
             ]
           }
@@ -6470,6 +6667,14 @@
               [
                 "fn/",
                 "()"
+              ],
+              [
+                "resource/",
+                "u64"
+              ],
+              [
+                "bound-to/",
+                "(String, String)"
               ],
               [
                 "removal/",

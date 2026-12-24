@@ -61,7 +61,11 @@ impl Kind {
             } => Some(Being::Agent {
                 standing: *standing,
             }),
-            Self::System(_) => Some(Being::Program),
+            Self::System(_)
+            | Self::Program {
+                category: Category::Resource,
+                ..
+            } => Some(Being::Program),
             Self::Program { .. } | Self::Foreign { .. } => None,
         }
     }
@@ -78,6 +82,8 @@ abi::words! {
     pub enum Category {
         /// It speaks and works as itself.
         Agent = 0,
+        /// It is a resource's: the program that keeps the resource acts as it.
+        Resource = 1,
     }
 }
 
@@ -100,6 +106,8 @@ pub enum Nature {
     Program,
     /// A node's account, with its standing.
     Node { standing: Standing },
+    /// The account of a resource a program keeps, with its standing.
+    Resource { standing: Standing },
 }
 
 /// What a network tells the networks linked to it of one of its accounts. It crosses in an
@@ -140,7 +148,7 @@ impl From<Nature> for Being {
         match nature {
             Nature::Person => Being::Person,
             Nature::Agent { standing } | Nature::Node { standing } => Being::Agent { standing },
-            Nature::Program => Being::Program,
+            Nature::Program | Nature::Resource { .. } => Being::Program,
         }
     }
 }
@@ -243,6 +251,14 @@ pub struct Account {
     pub number: AccountNumber,
     pub card: Card,
     pub control: Control,
+}
+
+/// A resource as the program that keeps it names it; it has one account at most, for good.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ResourceAddress {
+    pub program: ProgramId,
+    pub kind: String,
+    pub id: String,
 }
 
 /// What a screen shows of an account: no keys, and nothing it takes another question to read. It
@@ -605,6 +621,14 @@ impl Account {
     pub fn nature(&self, halo: Option<AccountNumber>) -> Option<Nature> {
         match &self.control {
             Control::User { .. } => Some(Nature::Person),
+            Control::Program {
+                category: Category::Resource,
+                life,
+                ..
+            } => {
+                let standing = life.standing();
+                Some(Nature::Resource { standing })
+            }
             Control::Program { manager, life, .. } if halo == Some(*manager) => {
                 let standing = life.standing();
                 Some(Nature::Node { standing })
@@ -699,7 +723,7 @@ pub struct AskingAnswer {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Who is who on the network. Use it to look up an account by number or name, see whether it is a person or an agent and who manages it, create an agent, or add or remove a signing key. Accounts and who acts as each: users and the keys they hold, program accounts (agents) with their manager, keys and script, and each program's own system account."
+    "Who is who on the network. Use it to look up an account by number or name, see whether it is a person or an agent and who manages it, create an agent, or add or remove a signing key. A program asks it for an account of a resource it keeps, to act as that resource and nothing else. Accounts and who acts as each: users and the keys they hold, program accounts (agents) with their manager, keys and script, the accounts of resources, each acted as by the program that keeps the resource, and each program's own system account."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -915,6 +939,12 @@ pub enum Op {
         account: AccountNumber,
         avatar: Option<BlobId>,
     },
+    #[tool_op(description = "A program, acting as itself, alone: the account of one resource it keeps, by the kind and id it knows the resource by. The program is the one that sends this, so none asks for another's. The first time identity gives the resource an account of its own, of the Resource category; from then on it answers the same one, and shows it by name. That program then sends messages as the account and reads what is private to it (Runs), and nothing else ever sends as it: it takes no signing key, no script and no other manager. When the resource goes, its program revokes the account (Revoke), after handing on what it owns; the resource then has no account again, so one made later under the same kind and id is refused. Returns its number.", returns = AccountNumber, example = examples::resource_account)]
+    ResourceAccount {
+        kind: String,
+        id: String,
+        name: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -957,7 +987,7 @@ pub enum Query {
         limit: u32,
     },
     #[ask(Reply::Number(Option<AccountNumber>))]
-    #[tool_query(description = "The account if program runs it (its script calls program), else null.", example = examples::runs)]
+    #[tool_query(description = "The account if program runs it: its script calls program, or it is the account of a resource program keeps; refused otherwise.", example = examples::runs)]
     Runs {
         program: ProgramId,
         account: AccountNumber,
@@ -1194,7 +1224,7 @@ pub enum Query {
     #[tool_query(description = "What a screen shows of each account asked for, in the order asked, null where there is none: its number, name, picture, kind, whether it is revoked, what it is (a person, an agent, a program's own account; a linked network's account as that network's last card says it), for a program account that narrowed it, whom it answers, and the pictures it shows for what it is at, one for each look it was given (SetLook). No keys: Get has the whole record.", example = examples::faces)]
     Faces { accounts: Vec<AccountNumber> },
     #[ask(Reply::Found(PageRows<Open<Face>>))]
-    #[tool_query(description = "The accounts whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time, each as Faces shows it; every account by its name where starts is empty. A linked network's accounts are among them, programs' own accounts only where programs is true, a revoked account never.", example = examples::named)]
+    #[tool_query(description = "The accounts whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time, each as Faces shows it; every account by its name where starts is empty. A linked network's accounts are among them, programs' own accounts and their resources' only where programs is true, a revoked account never.", example = examples::named)]
     Named {
         starts: String,
         programs: bool,
@@ -1207,11 +1237,21 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Found(PageRows<Open<Face>>))]
-    #[tool_query(description = "This network's people, its agents or its programs' accounts, in number order a page at a time, each as Faces shows it. Neither a revoked account nor a linked network's user is among them.", example = examples::among)]
+    #[tool_query(description = "This network's people, its agents or its programs' accounts and their resources', in number order a page at a time, each as Faces shows it. Neither a revoked account nor a linked network's user is among them.", example = examples::among)]
     Among { sort: Sort, page: PageRequest },
     #[ask(Reply::Count(u64))]
     #[tool_query(description = "How many accounts Among pages through for a sort.", example = examples::count)]
     Count { sort: Sort },
+    #[ask(Reply::Number(Option<AccountNumber>))]
+    #[tool_query(description = "The account of the resource program keeps as kind and id, or null before program asked for one (ResourceAccount). A revoked one is still answered, since the resource never gets another.", example = examples::of_resource)]
+    OfResource {
+        program: ProgramId,
+        kind: String,
+        id: String,
+    },
+    #[ask(Reply::BoundTo(Option<Open<ResourceAddress>>))]
+    #[tool_query(description = "The resource an account is the account of: the program that keeps it, by the id it runs under now, and the kind and id that program knows it by; null for any other account.", example = examples::bound_to)]
+    BoundTo { account: AccountNumber },
 }
 
 /// Whether a key acts for an account, and if it did, the height it stopped at: `Until` a height
@@ -1284,6 +1324,7 @@ pub enum Reply {
     Faces(Vec<Option<Open<Face>>>),
     Found(PageRows<Open<Face>>),
     Count(u64),
+    BoundTo(Option<Open<ResourceAddress>>),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -1627,6 +1668,7 @@ fn op_variants_only_append() {
             "SetLook",
             "AnswerParty",
             "SetAvatar",
+            "ResourceAccount",
         ]
     );
 }
@@ -1695,6 +1737,8 @@ fn query_and_reply_variants_only_append() {
             "RunBy",
             "Among",
             "Count",
+            "OfResource",
+            "BoundTo",
         ]
     );
     assert_eq!(
@@ -1745,6 +1789,7 @@ fn query_and_reply_variants_only_append() {
             "Faces",
             "Found",
             "Count",
+            "BoundTo",
         ]
     );
 }

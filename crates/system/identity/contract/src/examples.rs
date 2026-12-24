@@ -743,3 +743,23 @@ pub(crate) fn acts() -> Query {
         key: key(),
     }
 }
+
+pub(crate) fn resource_account() -> Op {
+    Op::ResourceAccount {
+        kind: "collective".into(),
+        id: "7".into(),
+        name: "Tidepool Lab".into(),
+    }
+}
+
+pub(crate) fn of_resource() -> Query {
+    Query::OfResource {
+        program: "tidepool/collective".into(),
+        kind: "collective".into(),
+        id: "7".into(),
+    }
+}
+
+pub(crate) fn bound_to() -> Query {
+    Query::BoundTo { account: 40 }
+}

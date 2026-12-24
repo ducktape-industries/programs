@@ -976,8 +976,9 @@ block: `scheduler_contract::run_apart(ctx, target, payload)`.
 same message as `account` instead of this program's own account. The host
 asks the identity role `Runs { program, account }` and runs the message as
 `account` only when identity answers with it: an active program account
-whose script calls this program (identity's `SetScript`). Any other answer refuses
-the message, which `reply` then handles like any refusal. A call acts as an
+whose script calls this program (identity's `SetScript`), or the active account of a
+resource this program keeps, which it gets by asking (identity's `ResourceAccount`). Any
+other answer refuses the message, which `reply` then handles like any refusal. A call acts as an
 account the same way (`ctx.call_as`, `call_raw_as`, below), and the refusal
 is the call's answer. A call or message acting as an account still comes
 from this program: its target sees this program as its origin, so a watcher,

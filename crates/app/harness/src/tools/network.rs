@@ -27,6 +27,7 @@ fn kind(kind: &Kind) -> Value {
         } => {
             let what = match category {
                 Category::Agent => "an agent",
+                Category::Resource => "of a resource,",
                 Category::Other(_) => "of a kind this build does not know",
             };
             let standing = match standing {

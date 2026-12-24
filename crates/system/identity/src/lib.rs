@@ -422,6 +422,14 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("acts", Value::Text(active.to_string())),
             ],
         ),
+        Op::ResourceAccount { kind, id, name } => (
+            "Account of a resource".into(),
+            vec![
+                field("kind", Value::Text(kind.clone())),
+                field("id", Value::Text(id.clone())),
+                field("name", Value::Text(name.clone())),
+            ],
+        ),
         Op::AskToJoin { scheme: s, .. } => ("Ask to join an account".into(), vec![scheme(s)]),
         Op::StopAsking { request } => (
             "Stop asking to join an account".into(),

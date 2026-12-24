@@ -738,6 +738,11 @@ pub fn badge(
             ..
         } => Some(format!("Agent · managed by {}", name_of(*manager))),
         Kind::Program {
+            manager,
+            category: Category::Resource,
+            ..
+        } => Some(format!("Resource · managed by {}", name_of(*manager))),
+        Kind::Program {
             category: Category::Other(_),
             ..
         } => None,
@@ -889,6 +894,16 @@ mod tests {
             Some("Program · chat")
         );
         assert_eq!(badge(&Kind::User, named), None);
+        let of_a_resource = Kind::Program {
+            manager: 7,
+            category: Category::Resource,
+            standing: Standing::Active,
+            script: None,
+        };
+        assert_eq!(
+            badge(&of_a_resource, named).as_deref(),
+            Some("Resource · managed by #7")
+        );
         assert_eq!(note(&active), None);
         assert_eq!(note(&agent(Standing::Suspended)), Some("suspended"));
         assert_eq!(note(&agent(Standing::Revoked)), Some("revoked"));

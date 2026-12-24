@@ -83,6 +83,7 @@ pub fn warning(op: &Op) -> Description {
         | Op::PublishRecoveryKey { .. }
         | Op::SealToRecoveryKey { .. }
         | Op::NodeAccount { .. }
+        | Op::ResourceAccount { .. }
         | Op::Invite { .. }
         | Op::WithdrawInvite { .. }
         | Op::CreateInvited { .. }

@@ -12,7 +12,8 @@ use crate::finding::keep;
 use crate::{
     Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control,
     Crossing, FOREIGN, Founder, Genesis, Key, Life, LinkId, Look, Op, PageRequest, PageResponse,
-    ReaderKey, Reference, RemovalAgreement, Reply, Script, Shown, Standing, Status,
+    ReaderKey, Reference, RemovalAgreement, Reply, ResourceAddress, Script, Shown, Standing,
+    Status,
 };
 
 pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS, CROSSINGS, DEPARTED, OF_KEY};
@@ -27,6 +28,9 @@ pub(crate) const FOUNDER: Item<AccountNumber> = Item::new("founder");
 const FOUNDER_NAME: &str = "founder";
 pub(crate) const OF_FOREIGN: Map<(LinkId, AccountNumber), AccountNumber> = Map::new("f/");
 pub(crate) const NEXT_FOREIGN: Item<AccountNumber> = Item::new("next-foreign");
+pub(crate) const OF_RESOURCE: Map<(AccountNumber, String, String), AccountNumber> =
+    Map::new("resource/");
+pub(crate) const BOUND_TO: Map<AccountNumber, (String, String)> = Map::new("bound-to/");
 pub(crate) const FOREIGN_NAMED: Set<(LinkId, String, AccountNumber)> = Set::new("fn/");
 pub(crate) const REMOVAL_AGREEMENTS: Set<(AccountNumber, Vec<u8>, Vec<u8>)> = Set::new("removal/");
 pub(crate) const READER_KEYS: Map<Vec<u8>, ReaderKey> = Map::new("reader/");
@@ -622,24 +626,32 @@ fn halo_account(ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {
     }
 }
 
-fn crosspond_as_itself(ctx: &ExecCtx) -> Result<(), Error> {
+fn program_as_itself(ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {
     let env = ctx.env();
-    let crosspond = env.role(abi::role::CROSSPOND).ok();
-    let from_crosspond =
-        matches!(&env.origin, Origin::Program(program) if Some(program) == crosspond);
-    let its_own_account = match crosspond {
-        Some(program) => OF_PROGRAM.get(ctx, program)?,
-        None => None,
+    let Origin::Program(program) = &env.origin else {
+        return Ok(None);
     };
-    let as_itself = its_own_account
-        .is_some_and(|number| env.sender == Some(::program::Principal::Account(number)));
-    let issuing = from_crosspond && as_itself;
-    if !issuing {
-        return Err(unauthorized(
-            "only the program bound to the crosspond role, acting as itself, issues a foreign account or writes its card",
-        ));
+    let its_own_account = OF_PROGRAM.get(ctx, program)?;
+    Ok(its_own_account.filter(|number| env.sender == Some(::program::Principal::Account(*number))))
+}
+
+fn role_as_itself(ctx: &QueryCtx, role: &str) -> Result<Option<AccountNumber>, Error> {
+    let env = ctx.env();
+    let bound = env.role(role).ok();
+    let from_it = matches!(&env.origin, Origin::Program(program) if Some(program) == bound);
+    match from_it {
+        true => program_as_itself(ctx),
+        false => Ok(None),
     }
-    Ok(())
+}
+
+fn crosspond_as_itself(ctx: &ExecCtx) -> Result<(), Error> {
+    match role_as_itself(ctx, abi::role::CROSSPOND)? {
+        Some(_) => Ok(()),
+        None => Err(unauthorized(
+            "only the program bound to the crosspond role, acting as itself, issues a foreign account or writes its card",
+        )),
+    }
 }
 
 fn issued(ctx: &ExecCtx, link: LinkId, account: AccountNumber) -> Result<AccountNumber, Error> {
@@ -683,17 +695,11 @@ const NODE_NAME_HEX_DIGITS: usize = 8;
 const ED25519_KEY_BYTES: usize = 32;
 
 fn halo_as_itself(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
-    let env = ctx.env();
-    let halo = env.role(abi::role::HALO).ok();
-    let from_halo = matches!(&env.origin, Origin::Program(program) if Some(program) == halo);
-    let as_itself = halo_account(ctx)?
-        .filter(|number| env.sender == Some(::program::Principal::Account(*number)));
-    match (from_halo, as_itself) {
-        (true, Some(number)) => Ok(number),
-        _ => Err(unauthorized(
+    role_as_itself(ctx, abi::role::HALO)?.ok_or_else(|| {
+        unauthorized(
             "only the program bound to the halo role, acting as itself, gives a node's key its account",
-        )),
-    }
+        )
+    })
 }
 
 pub(crate) fn node_account(ctx: &ExecCtx, key: Vec<u8>, active: bool) -> Result<(), Error> {
@@ -738,18 +744,8 @@ fn first_node_account(
         label: Some(NODE_KEY_LABEL.to_owned()),
         added_at: ctx.env().time,
     };
-    let account = Account {
-        number,
-        card: fresh_named_card(ctx, name)?,
-        control: Control::Program {
-            manager: halo,
-            category: Category::Agent,
-            life: Life::Active { keys: vec![held] },
-            script: None,
-        },
-    };
-    keep(ctx, &account)?;
-    MANAGED.insert(ctx, &(halo, number));
+    let card = fresh_named_card(ctx, name)?;
+    keep_managed(ctx, number, card, halo, Category::Agent, vec![held])?;
     Ok(Some(number))
 }
 
@@ -805,24 +801,142 @@ fn look_line(number: AccountNumber, look: Look) -> Vec<u8> {
     [looks_line(number).as_slice(), &[look.byte()]].concat()
 }
 
-pub(crate) fn create_agent(ctx: &ExecCtx, name: String) -> Result<(), Error> {
-    let manager = acting(ctx)?;
-    let card = fresh_named_card(ctx, name)?;
-    let number = next_number(ctx)?;
+fn keep_managed(
+    ctx: &ExecCtx,
+    number: AccountNumber,
+    card: Card,
+    manager: AccountNumber,
+    category: Category,
+    keys: Vec<Key>,
+) -> Result<(), Error> {
     let account = Account {
         number,
         card,
         control: Control::Program {
             manager,
-            category: Category::Agent,
-            life: Life::Active { keys: Vec::new() },
+            category,
+            life: Life::Active { keys },
             script: None,
         },
     };
     keep(ctx, &account)?;
     MANAGED.insert(ctx, &(manager, number));
+    Ok(())
+}
+
+pub(crate) fn create_agent(ctx: &ExecCtx, name: String) -> Result<(), Error> {
+    let manager = acting(ctx)?;
+    let card = fresh_named_card(ctx, name)?;
+    let number = next_number(ctx)?;
+    keep_managed(ctx, number, card, manager, Category::Agent, Vec::new())?;
     ctx.set_return_data(abi::encode(&number));
     Ok(())
+}
+
+pub(crate) fn resource_account(
+    ctx: &ExecCtx,
+    kind: String,
+    id: String,
+    name: String,
+) -> Result<(), Error> {
+    let program = program_as_itself(ctx)?.ok_or_else(|| {
+        unauthorized(
+            "only a program, acting as itself, asks for the account of a resource it keeps",
+        )
+    })?;
+    let resource = (program, kind, id);
+    let number = match OF_RESOURCE.get(ctx, &resource)? {
+        Some(number) => shown_by_name(ctx, number, name)?,
+        None => first_resource_account(ctx, resource, name)?,
+    };
+    ctx.set_return_data(abi::encode(&number));
+    Ok(())
+}
+
+fn first_resource_account(
+    ctx: &ExecCtx,
+    resource: (AccountNumber, String, String),
+    name: String,
+) -> Result<AccountNumber, Error> {
+    let card = fresh_named_card(ctx, name)?;
+    let number = next_number(ctx)?;
+    OF_RESOURCE.put(ctx, &resource, &number);
+    let (program, kind, id) = resource;
+    BOUND_TO.put(ctx, &number, &(kind, id));
+    keep_managed(ctx, number, card, program, Category::Resource, Vec::new())?;
+    Ok(number)
+}
+
+fn shown_by_name(
+    ctx: &ExecCtx,
+    number: AccountNumber,
+    name: String,
+) -> Result<AccountNumber, Error> {
+    let mut account = account(ctx, number)?;
+    if account.revoked() {
+        return Err(revoked(number));
+    }
+    let name = named(name)?;
+    if account.card.name != name {
+        account.card.name = name;
+        save(ctx, account)?;
+    }
+    Ok(number)
+}
+
+pub(crate) fn of_resource(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    kind: String,
+    id: String,
+) -> Result<Option<AccountNumber>, Error> {
+    match OF_PROGRAM.get(ctx, program)? {
+        Some(program) => OF_RESOURCE.get(ctx, &(program, kind, id)),
+        None => Ok(None),
+    }
+}
+
+pub(crate) fn bound_to(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+) -> Result<Option<Open<ResourceAddress>>, Error> {
+    let Some((kind, id)) = BOUND_TO.get(ctx, &number)? else {
+        return Ok(None);
+    };
+    let program = program_keeping(ctx, &account(ctx, number)?)?;
+    Ok(program.map(|program| Open::of(&ResourceAddress { program, kind, id })))
+}
+
+fn program_keeping(ctx: &QueryCtx, held: &Account) -> Result<Option<ProgramId>, Error> {
+    let Control::Program {
+        manager,
+        category: Category::Resource,
+        ..
+    } = held.control
+    else {
+        return Ok(None);
+    };
+    match account(ctx, manager)?.control {
+        Control::System { program } => Ok(Some(program)),
+        Control::User { .. } | Control::Program { .. } | Control::Foreign { .. } => Ok(None),
+    }
+}
+
+fn no_resources_account(account: &Account) -> Result<(), Error> {
+    let a_resources = matches!(
+        account.control,
+        Control::Program {
+            category: Category::Resource,
+            ..
+        }
+    );
+    match a_resources {
+        true => Err(wrong_state(format!(
+            "account {} is a resource's: the program that keeps the resource acts as it, and nothing else ever does",
+            account.number
+        ))),
+        false => Ok(()),
+    }
 }
 
 fn managing(ctx: &ExecCtx, manager: AccountNumber, number: AccountNumber) -> Result<(), Error> {
@@ -889,6 +1003,7 @@ pub(crate) fn add_key(
 ) -> Result<(), Error> {
     let env = ctx.env();
     let mut account = account(ctx, consent.account)?;
+    no_resources_account(&account)?;
     let consenting = |keys: &[Key]| {
         keys.iter()
             .find(|key| key.key == consent.key)
@@ -1251,6 +1366,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::SetManager { .. }
         | Op::Create { .. }
         | Op::CreateAgent { .. }
+        | Op::ResourceAccount { .. }
         | Op::AddKey { .. }
         | Op::AddReaderKey { .. }
         | Op::Foreign { .. }
@@ -1587,6 +1703,7 @@ pub(crate) fn set_script(
 ) -> Result<(), Error> {
     let mut account = account(ctx, number)?;
     stewarded(ctx, &account)?;
+    no_resources_account(&account)?;
     let Control::Program {
         life,
         script: current,
@@ -1615,6 +1732,7 @@ pub(crate) fn runs(
     let not_run = || unauthorized(format!("{program} does not run account {number}"));
     let account = account(ctx, number)?;
     not_suspended(ctx, &account)?;
+    let keeps_its_resource = program_keeping(ctx, &account)?.as_ref() == Some(program);
     let (life, script) = match account.control {
         Control::Program { life, script, .. } => (life, script),
         Control::Foreign { .. } => {
@@ -1628,7 +1746,8 @@ pub(crate) fn runs(
         Control::User { .. } | Control::System { .. } => return Err(not_run()),
     };
     let calls_program = script.is_some_and(|script| &script.calls == program);
-    if !calls_program {
+    let runs_it = calls_program || keeps_its_resource;
+    if !runs_it {
         return Err(not_run());
     }
     match life {
@@ -1718,6 +1837,7 @@ pub(crate) fn set_manager(
     manager: AccountNumber,
 ) -> Result<(), Error> {
     let mut account = account(ctx, number)?;
+    no_resources_account(&account)?;
     let Control::Program {
         manager: current,
         life,

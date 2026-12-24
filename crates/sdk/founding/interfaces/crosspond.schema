@@ -1204,6 +1204,11 @@
               3,
               "Node",
               "Nature__Node"
+            ],
+            [
+              4,
+              "Resource",
+              "Nature__Resource"
             ]
           ]
         }
@@ -1252,6 +1257,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Nature__Resource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "standing",
+                "Standing"
+              ]
+            ]
+          }
         }
       }
     ],

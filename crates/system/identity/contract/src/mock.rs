@@ -9,8 +9,8 @@ use program::{Acts, Book, Error, IdentityAnswers, MockChain, ProgramId};
 use store::{PageResponse, PageRows};
 
 use crate::{
-    Account, AccountNumber, Card, Control, Crossing, Face, Key, Kind, Nature, Profile, Query,
-    Reference, Reply, Sort, Standing, name,
+    Account, AccountNumber, Card, Category, Control, Crossing, Face, Key, Kind, Nature, Profile,
+    Query, Reference, Reply, Sort, Standing, name,
 };
 
 /// Who holds what, for a host with no identity program seated: each key the account it holds,
@@ -35,23 +35,35 @@ impl From<Vec<Profile>> for Roster {
 
 impl Roster {
     pub fn book(&self) -> Book {
+        let program_of = |number: AccountNumber| match &self.profiles.get(&number)?.kind {
+            Kind::System(program) => Some(program.clone()),
+            Kind::User | Kind::Program { .. } | Kind::Foreign { .. } => None,
+        };
         Book {
             keys: self.keys.clone(),
             accounts: (self.profiles.values())
-                .map(|profile| (profile.number, acts(&profile.kind)))
+                .map(|profile| (profile.number, acts(&profile.kind, program_of)))
                 .collect(),
         }
     }
 }
 
-pub fn acts(kind: &Kind) -> Acts {
+fn acts(kind: &Kind, program_of: impl FnOnce(AccountNumber) -> Option<ProgramId>) -> Acts {
     match kind {
         Kind::User => Acts::User,
         Kind::System(program) => Acts::System(program.clone()),
         Kind::Program {
-            script, standing, ..
+            manager,
+            category,
+            script,
+            standing,
         } => Acts::Program {
-            calls: script.as_ref().map(|script| script.calls.clone()),
+            calls: match category {
+                Category::Resource => program_of(*manager),
+                Category::Agent | Category::Other(_) => {
+                    script.as_ref().map(|script| script.calls.clone())
+                }
+            },
             active: *standing == Standing::Active,
         },
         Kind::Foreign { link, account } => Acts::Foreign {
@@ -112,6 +124,11 @@ fn crossing_of(
     let nature = match profile.kind {
         Kind::User => Nature::Person,
         Kind::System(_) => Nature::Program,
+        Kind::Program {
+            category: Category::Resource,
+            standing,
+            ..
+        } => Nature::Resource { standing },
         Kind::Program { standing, .. } => Nature::Agent { standing },
         Kind::Foreign { .. } => return None,
     };
@@ -414,9 +431,12 @@ pub trait Profiles {
 
 impl Profiles for MockChain {
     fn profile(&self, profile: Profile) {
-        self.book_mut()
-            .accounts
-            .insert(profile.number, acts(&profile.kind));
+        let program_of = |number: AccountNumber| match self.book().accounts.get(&number)? {
+            Acts::System(program) => Some(program.clone()),
+            Acts::User | Acts::Program { .. } | Acts::Foreign { .. } => None,
+        };
+        let acts = acts(&profile.kind, program_of);
+        self.book_mut().accounts.insert(profile.number, acts);
         profiled(self)
             .profiles
             .borrow_mut()

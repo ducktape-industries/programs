@@ -164,7 +164,7 @@ gives two: the work the account asked agents for, and what waits on the account 
   them: they are read, and reported on, under the new id where they stand.
 - What one account was told is that account's alone, on every query that can say it. Its reader is
   a key identity says acts as the recipient or reads as it, the program whose own account the
-  recipient is, a program asking for an account whose script calls it (`Query::Runs`, how harness
+  recipient is, a program asking for an account it runs (`Query::Runs`, how harness
   asks for an agent), or the chain (`Reading`, `crates/system/identity/contract/src/lib.rs`):
   - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `Reads`, `ChangesTo`, `LiveTo`,
     `ChangesToAfter` and `Panels` refuse anyone else;

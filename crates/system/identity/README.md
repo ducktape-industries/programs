@@ -4,7 +4,8 @@ identity holds every account that acts, `Account { number, card, control }`: a u
 person holding their own keys), a program account's (managed by the account that created
 it, which suspends, resumes and revokes it and sets the script that runs its actions;
 whom it answers is its `SetOwnership`, or `AnswerParty` for one party more or fewer, which harness
-asks with `Hears`) and each program's own system account (registered by the kernel as it admits the
+asks with `Hears`), the account of a resource (given to the program that keeps the resource, which
+alone acts as it) and each program's own system account (registered by the kernel as it admits the
 program).
 The kernel alone registers and renames these accounts. A direct system request carrying the
 identity role’s inner ask and a dedicated kernel request use the same rules. Registering an
@@ -312,12 +313,12 @@ one whose picture came later): it renews an account issued here by the same rule
 copy's `Card.updated_at` stays the time it changed here. The copy is read-only: `SetName`,
 `SetProfile` and `SetAvatar` refuse a foreign account.
 
-`Crossing { number }` answers what an account is with its card: a person, an agent or a machine with
-its standing, or a program's own account; for one of this network's own accounts it is the card
+`Crossing { number }` answers what an account is with its card: a person, an agent, a machine or a
+resource with its standing, or a program's own account; for one of this network's own accounts it is the card
 crosspond gives linked networks, and for a foreign account the last card its network said, null
 before one came. `Being { number }` and `HomeCard { number }` answer the same in the shapes readers
-built before `Nature` know, where a machine reads as an agent and a nature this build has no name
-for as null; `HomeCard` is null for another network's account.
+built before `Nature` know, where a machine reads as an agent, a resource as a program's own account
+and a nature this build has no name for as null; `HomeCard` is null for another network's account.
 
 ## Accounts of listed nodes
 
@@ -337,17 +338,57 @@ that suspended itself never makes halo's call refuse. With halo as
 manager, only a key already on the account adds another, by its own consent. It answers the
 account halo manages for the key, or null.
 
+## Accounts of resources
+
+A program may keep things that act: a collective that owns repositories, say. Each such resource gets
+an account of its own here, and the program sends messages as it (`ctx.emit_as`), so what the resource
+owns, writes and approves is its own and no other resource's.
+
+`ResourceAccount { kind, id, name }`, from a program acting as itself, answers the account of the
+resource that program knows as `kind` and `id`. The first time it makes one: a program account of the
+`Resource` category, shown as `name`, managed by the program's own account, with no key and no script.
+Every later ask answers the same account, and renames it when it shows another name.
+
+- A resource is told apart by its whole address, the program, the kind and the id. The account's
+  number is the next free one and says nothing of the resource. So `OfResource { program, kind, id }`
+  answers the account of a resource and `BoundTo { account }` the resource of an account, and whoever
+  must know that an account is a certain resource's asks these. Its name proves nothing: names are not
+  unique.
+- The op does not name the program: it is the one that sent the op, so no program asks for the account
+  of another's resource. It is kept by the program's own account, which a program renamed in place
+  keeps, and with it the accounts of its resources.
+- `Runs` admits the program that keeps the resource and nobody else, while the account acts. `AddKey`,
+  `SetScript` and `SetManager` refuse the account to everyone, its own program and the validators' vote
+  too, because each would let someone else act as it. A reader key signs nothing, so it may have one.
+- `Runs` decides who reads for an account too (`Reading`; `docs/roles.md`, A query for an account). So
+  the program that keeps the resource also reads whatever other programs show that account alone: its
+  notices, its direct rooms, its read marks.
+- In all else it is a program account. Its program and the account itself name it, pause it and revoke
+  it; the network's operators and the validators' vote stop it. forge, ownership, approvals and every
+  other program take it as they take any account.
+
+identity does not see a resource go. The program that keeps it says so with `Revoke`, once it has
+handed on what the account owns, since nothing acts as the account after that. The resource keeps its
+revoked account for good, and a later ask for the same kind and id is refused, so nothing made later
+under an id used before inherits what the first one owned. A program whose resources can be renamed, or
+made again under the same name, therefore asks by an id it never gives twice, and not by the name.
+
+`Resource` came to `Category` after `Category` could grow. A program or view built when `Agent` was its
+only word cannot read the `Profile` or `Account` of a resource's account, so a network updates those
+that ask before a program there asks for the first one.
+
 ## Showing a name and finding one
 
 A screen asks for the accounts it shows, by number: `Faces { accounts }` answers each one's name,
 picture, looks, kind, standing and what it is, without its keys. A person who types part of a name is
 answered by `Named { starts, programs, page }`, the accounts a word of whose name starts so, a page
-at a time, by that word, programs' own accounts only where `programs` asks for them; a revoked
-account is found by no name. A program that must know whom a typed
-name means asks `Resolve` with a `Name`: the one account of this network that goes by it, or null
-where several do. The program accounts whose script calls a program are `RunBy { program, page }`,
-under any id the program had. A list of a network's people, of its agents, of its programs'
-accounts or of the linked networks' users seen here pages through `Among { sort, page }`, and
+at a time, by that word; a revoked account is found by no name. Nobody speaks to a program's own
+account or to a resource's, so those are found only where `programs` asks for them. A program that
+must know whom a typed name means asks `Resolve` with a `Name`: the one account of this network that
+goes by it, or null where several do. The program accounts whose script calls a program are
+`RunBy { program, page }`, under any id the program had; a resource's account has no script and is not
+among them. A list of a network's people, of its agents, of its programs' accounts and their
+resources', or of the linked networks' users seen here pages through `Among { sort, page }`, and
 `Count { sort }` says how many it holds. None of these reads an account it does not answer, so
 nothing walks `List` or `Profiles` to show a name, to count or to look one up: those two are for
 the reader that must have every account, such as a program that seats everyone, and for a list of

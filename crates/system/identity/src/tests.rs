@@ -21,6 +21,7 @@ mod post_quantum;
 mod readers;
 mod recovery;
 mod renames;
+mod resources;
 mod revoke;
 mod status;
 

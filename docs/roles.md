@@ -97,7 +97,8 @@ hands it to the program as `Env.sender`:
 - a message a program sends as another account (`ctx.emit_as(account, ..)`,
   `Message.acting`) acts as that account when identity answers
   `Runs { program, account }` with it: a program account whose script calls
-  that program, while the account is active. Any other answer, or a refusal,
+  that program, or the account of a resource that program keeps, while the
+  account is active. Any other answer, or a refusal,
   rejects the message, so no key is held anywhere for an account a program
   runs;
 - a user of a linked network acts as the account identity issued them
@@ -127,7 +128,7 @@ avatar, bio); the `Control` is who acts as it:
 - `Program { manager, category, life, script }`: a program account. Its
   manager, the account that created it (a user, another program account or
   a system account) until `SetManager` moves it to another account or to the
-  account itself, declares its `category` (`Agent`), gives it keys, sets
+  account itself, gives it keys, sets
   its `script`, and decides its `Life`: `Active { keys }`,
   `Suspended { keys }` (keys kept, frames refused) or `Revoked` (keys
   dropped, final). A `Script { calls, config }` names the program that runs
@@ -138,8 +139,11 @@ avatar, bio); the `Control` is who acts as it:
   `crates/app/attribution/contract`'s) hands every change
   about it to the program `calls` names, once that program registered with
   it (`Register { deliver }`); a change about any other account reaches no
-  program. Not every program account is an agent; `Agent` is the one
-  category so far.
+  program. Its `category` says what it is for: `Agent`, or `Resource` for the
+  account of a resource a program keeps (`ResourceAccount`), such as a
+  collective. The manager of a resource's account is the own account of the
+  program that keeps the resource, for good: it takes no key, no script and no
+  other manager, so nothing but that program ever acts as it.
 - `System { program }`: a program's own account, registered by the kernel
   as it admits the program. It holds no keys; the program alone acts as it.
 
@@ -157,10 +161,11 @@ Who may do what (the acting account is `ctx.sender()`):
 | `AskToJoin { scheme, hello }` | a key that holds no account and reads as none; it asks once at a time |
 | `StopAsking { request }` | the key that asked, while that request stands |
 | `AnswerAsking { request, hello, sealed }` | anyone, while the request stands and took fewer answers than it takes, each part no longer than the longest sealed consent. It lets nobody in: `AddKey` judges the consent it carries |
-| `AddKey` | the account itself, a user's or an active program account's: the new key signs the frame and a key already on the account consents. A program account's manager too: the manager signs and the new key consents to itself. Never a system account's, a suspended program account's by its own key, or a revoked program account's. On a program account that manages itself or whose manager is revoked, its own consenting key as above, or else only the validators' vote, as its manager |
+| `AddKey` | the account itself, a user's or an active program account's: the new key signs the frame and a key already on the account consents. A program account's manager too: the manager signs and the new key consents to itself. Never a system account's, the account of a resource, a suspended program account's by its own key, or a revoked program account's. On a program account that manages itself or whose manager is revoked, its own consenting key as above, or else only the validators' vote, as its manager |
 | `RemoveKey` | the account's own key removes itself or a junior one, never the last, on a user's or an active program account. A junior key asking to remove a senior key records its agreement; the senior key goes once two distinct other keys of the account have agreed, or one where the account holds only two keys. An agreement goes with the key that gave it or the key it targets, and `RemovalAgreements { account }` reads those still recorded. A program account's manager removes any of its keys; for one that manages itself or whose manager is revoked, the validators' vote |
 | `AddReaderKey { account, scheme, key, label }` | the account itself (a key on it signs), or a program account's manager; never a system account's or a revoked one's, nor an empty key or one that already belongs to an account. The key then reads as the account while the account acts (`ReadsAs { key }`; `ReaderKeys { account, page }` lists them) and signs nothing for it: `OfKey` answers null, so a frame it signs is one of a key on no account. The key is not asked, so its own signature outranks this: once it joins an account or gets one of its own, it is a reader key no more. What a device hands a server that reads the account's notices for it. It keeps the key that signed the op (`added_by`) and goes when that key leaves its account (`RemoveKey` of it, or revoking the account that held it), so a reader a device derived from its own key goes with that key, and a program account's go when `SetManager` hands it to another manager. `RemoveKey` takes it away; revoking the account drops it |
 | `NodeAccount { key, active }` | the program bound to the halo role, acting as itself, alone. `active` gives an Ed25519 key that never held an account a program account halo's own account manages (`Agent`, no script, named `machine-` and the key's first 8 hex digits, the key labelled `halo node`), and lets the account halo manages for the key act again; not `active` stops it acting, its key kept. Asked to act, a key that is no Ed25519 key, held an account before or is on a revoked one is refused, saying why. A key on an account halo does not manage changes nothing, nor does the same state twice. It answers the account halo manages for the key, or null |
+| `ResourceAccount { kind, id, name }` | any program, acting as itself, for a resource of its own: the program is the one that sends the op, so none names another's. The first time it gives the resource, by the kind and id its program knows it by, a program account of the `Resource` category, with no key and no script, that the program's own account manages and the program alone acts as (`Runs`); from then on it answers the same account, renamed to `name` when it shows another. Refused once that account is revoked: a resource never gets a second one |
 | `PublishDeviceEntry { kind, program, agreement_key, mls_signature_key, signature }`, `RetireDeviceEntry { program }` | the key that signs the frame, on its own device record, while the sender's account holds it; a publish must carry that key's signature over `device_entry_statement` under VIEW_SIGN. A replaced or retired entry, and a record that goes with its key (`RemoveKey`, `Revoke`, `RevokeMany`), lands in the removal log (`Removals { after, limit }`) |
 | `FoundDeviceGroup { program, generation, chain }`, `CommitDeviceGroup { program, commit, welcome, chain }`, `PublishDeviceKeyPackages { program, key_packages, last_resort }`, `SetAccountMlsKey { program, generation, epoch, mls_signature_key, sealed }`, `ShareSecret { program, name, generation, epoch, sealed }` | a person's own device: the key that signs the frame, with a live entry for the program on its device record. Founding the next generation from any such device, in the current group or out of it; a commit by the committer's own leaf; the account's MLS key and a shared secret from a device that holds a live leaf of the group, on its current epoch while it is not behind. A key or an entry that leaves marks the group behind, retires the account's MLS key and raises `Departed { account }` in that same op |
 | `PublishRecoveryKey { scheme, sealing_key }` | the key that signs the frame, for itself, while the sender's account holds it. It goes when the key leaves the account |
@@ -170,10 +175,10 @@ Who may do what (the acting account is `ctx.sender()`):
 | `Block { account, blocked }` | any account, for its own list |
 | `Revoke { account }` | the account itself, a program account's manager, and the validators' vote for any user or program account, as identity decides from the account. Only the vote revokes another user's account or a program account that manages itself or whose manager is revoked. Its keys are dropped and its avatar, looks, bio and status cleared; its number, name and history stay |
 | `RevokeMany { accounts }` | each account as `Revoke`, all or none, so one vote revokes a list |
-| `SetScript { account, script }` | a program account's, by its manager or the program account itself, not once revoked. `Some(Script { calls, config })` names in `calls` a program that has an account; that program then sends messages as the account (`Runs`) and reads `config`. `None` takes it back |
+| `SetScript { account, script }` | a program account's, by its manager or the program account itself, not once revoked and never the account of a resource. `Some(Script { calls, config })` names in `calls` a program that has an account; that program then sends messages as the account (`Runs`) and reads `config`. `None` takes it back |
 | `SetOwnership { account, ownership }` | a program account's, by its manager or the program account itself, not once revoked: whom it answers. `Anyone` (the default, kept as no row), `Owner` (its manager only) or `Listed(parties)` (its manager and these accounts or programs), kept settled: sorted, each once, the manager left out |
 | `AnswerParty { account, party, answered }` | as `SetOwnership`: one party more, or no longer, among whom a program account answers, the rest left as it is now. An account that answers `Anyone` goes on doing so |
-| `SetManager { account, manager }` | a program account's manager, not once revoked; for one that manages itself or whose manager is revoked, only the validators' vote. Moves it at once to `manager` (an account that exists and is not revoked, or the account itself), drops its reader keys, re-settles whom it answers against the new manager and, while a program fills the access role, clears the list on its key there (identity sends access `Set { list: None }` as itself), so the old manager and whom they listed keep nothing. A program account that manages itself still writes its key (its name, profile, script and whom it answers), and the owner of that key is the program bound to the validators role: only the validators' vote lists others there, and only it suspends, resumes, revokes or moves the account, or adds a key to it that no key of the account consents to, sending the op as a `Motion::Role { role: "identity", op }` that valset enacts as its own message |
+| `SetManager { account, manager }` | a program account's manager, not once revoked and never the account of a resource; for one that manages itself or whose manager is revoked, only the validators' vote. Moves it at once to `manager` (an account that exists and is not revoked, or the account itself), drops its reader keys, re-settles whom it answers against the new manager and, while a program fills the access role, clears the list on its key there (identity sends access `Set { list: None }` as itself), so the old manager and whom they listed keep nothing. A program account that manages itself still writes its key (its name, profile, script and whom it answers), and the owner of that key is the program bound to the validators role: only the validators' vote lists others there, and only it suspends, resumes, revokes or moves the account, or adds a key to it that no key of the account consents to, sending the op as a `Motion::Role { role: "identity", op }` that valset enacts as its own message |
 
 The role's queries, which views and other programs ask too, are
 `Account(key)`, `OfProgram(program)`, `Profile(number)`,
@@ -182,10 +187,12 @@ The role's queries, which views and other programs ask too, are
 `Program { manager, category, standing, script }` or `System(id)`. `design::badge`, `design::runner_badge` and `design::note` turn it into what a view
 shows beside a name ("Agent · managed by Dev" in chat; "Agent · harness · managed by Dev"
 in members and explorer, where `design::runs` names the program an agent's script calls,
-or `external` for an agent with no script; "Program · chat"; "suspended"),
+or `external` for an agent with no script; "Resource · managed by tidepool/collectives"; "Program · chat"; "suspended"),
 the one place that happens.
 
-Beyond the role's, identity answers `Answers { account }`: whom a program
+Beyond the role's, identity answers which account a resource has
+(`OfResource { program, kind, id }`) and which resource an account is the
+account of (`BoundTo { account }`). It answers `Answers { account }`: whom a program
 account answers, as `SetOwnership` and `AnswerParty` left it (`None` for an account that is no
 program account). And `Hears { account, from }`: whether that account takes
 a message from `from`, its manager always, anyone else as `Answers` says,

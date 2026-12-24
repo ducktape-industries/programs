@@ -769,6 +769,11 @@
               "Category__Agent"
             ],
             [
+              1,
+              "Resource",
+              "Category__Resource"
+            ],
+            [
               255,
               "Other",
               "Category__Other"
@@ -787,6 +792,14 @@
     ],
     [
       "Category__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Category__Resource",
       {
         "struct": {
           "fields": "empty"

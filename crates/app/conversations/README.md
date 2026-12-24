@@ -286,9 +286,9 @@ a sealed room's posts (Sealed rooms, below) are ciphertext on chain.
 conversations honours it only from a program its params list: a borsh `Vec` of program ids, set with
 conversations' Set by whoever holds the name. From any other program
 it reads as that program's own account, and from a signed key as that key's account. An `As`
-inside an `As` is refused `invalid_input`. A program that asks for an account whose script calls it
-needs no such list: the SDK's `reads_for` envelope carries the account and identity judges it
-(`docs/roles.md`, A query for an account), which is how harness asks for an agent.
+inside an `As` is refused `invalid_input`. A program that asks for an account it runs
+(identity's `Runs`) needs no such list: the SDK's `reads_for` envelope carries the account and
+identity judges it (`docs/roles.md`, A query for an account), which is how harness asks for an agent.
 
 `Label` and `PlaceLabel` answer a conversation's title, and `PlaceOf` the place of an object in one,
 to its readers alone: a direct room's, a quickchat's or a kept page's title says as much as its

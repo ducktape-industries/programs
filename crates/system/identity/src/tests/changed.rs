@@ -117,6 +117,26 @@ fn an_agent_the_network_suspends_is_brought_and_again_once_it_is_lifted() {
 }
 
 #[test]
+fn a_resources_account_is_brought_once_its_program_asks_under_another_name() {
+    let store = memory();
+    account_of(&store, "tidepool/collectives");
+    let keeper = linked(from_program(&store, "tidepool/collectives"));
+    let asked = |name: &str| {
+        let op = Op::ResourceAccount {
+            kind: "collective".into(),
+            id: "7".into(),
+            name: name.into(),
+        };
+        run(&store, &keeper, op).unwrap()
+    };
+    let lab = asked("Tidepool Lab");
+    asked("Tidepool Lab");
+    assert_eq!(brought(&store), [0; 0]);
+    asked("Reef Lab");
+    assert_eq!(brought(&store), [lab]);
+}
+
+#[test]
 fn another_networks_card_is_brought_to_no_one() {
     let store = memory();
     kernel(

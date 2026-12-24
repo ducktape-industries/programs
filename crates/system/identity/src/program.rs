@@ -10,9 +10,9 @@ use crate::rules::{
     ACCOUNTS, FOUNDER, MANAGED, NAMES, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_key,
     add_reader_key, answer_party, answers, as_now, create, create_agent, foreign, foreign_named,
     generation, hears, narrowed, needs, of_key, profiles, reader_keys, reads_as, register_program,
-    removal_agreements, remove_key, rename_program, resolve, resource, resume, revoke, revoke_many,
-    runs, set_avatar, set_look, set_manager, set_name, set_ownership, set_profile, set_script,
-    set_status, shown, suspend, told,
+    removal_agreements, remove_key, rename_program, resolve, resource, resource_account, resume,
+    revoke, revoke_many, runs, set_avatar, set_look, set_manager, set_name, set_ownership,
+    set_profile, set_script, set_status, shown, suspend, told,
 };
 use crate::{Op, Query, Reply};
 
@@ -181,6 +181,7 @@ impl Program for Identity {
                 proof,
             } => crate::invites::add_key_invited(ctx, scheme, label, consent, invite, proof),
             Op::NodeAccount { key, active } => crate::rules::node_account(ctx, key, active),
+            Op::ResourceAccount { kind, id, name } => resource_account(ctx, kind, id, name),
             Op::PublishRecoveryKey {
                 scheme,
                 sealing_key,
@@ -441,6 +442,10 @@ impl Program for Identity {
                     .map(|number| crate::rules::standing(ctx, number))
                     .collect::<Result<Vec<_>, _>>()?,
             ),
+            Query::OfResource { program, kind, id } => {
+                Reply::Number(crate::rules::of_resource(ctx, &program, kind, id)?)
+            }
+            Query::BoundTo { account } => Reply::BoundTo(crate::rules::bound_to(ctx, account)?),
         })
     }
 }

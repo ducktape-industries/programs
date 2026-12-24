@@ -417,7 +417,7 @@ fn who_is(
             standing: Standing::Active,
         }) => Who::Agent(hears()?),
         Some(Nature::Agent { standing }) => Who::Stopped(standing),
-        Some(Nature::Program | Nature::Node { .. }) | None => Who::Other,
+        Some(Nature::Program | Nature::Node { .. } | Nature::Resource { .. }) | None => Who::Other,
     })
 }
 
