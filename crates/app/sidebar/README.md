@@ -119,8 +119,8 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   `host.item` for the same route, or an empty item for an address that is none of its items. The
   ask stays open while that notifier is replaced, as a title ask does.
 - `slot.creatables` (level 57): what the app's views make, a row per label their manifest's
-  `creates` line names (chat's Chat, pages' Page). A host before level 57 refuses it
-  `unknown_request`, and the + offers New folder alone.
+  `creates` line names (chat's Chat, pages' Page, task's Task). A host before level 57 refuses
+  it `unknown_request`, and the + offers New folder alone.
 - `slot.create` (level 57): asks the view of a row's program to make one thing of its label. The
   host opens that program and hands its view the ask (`host.create_asks`); the view answers once
   (`host.created`), and the sidebar hears `Made` with the item or `Cancelled`.

@@ -1,6 +1,6 @@
 //! The opened task, each part drawn again alone: its title row and what it waits on on top, the
-//! preamble the row folds (its people, brief, NOW and links), and its conversation in the rest, its
-//! sessions docked beside it where the pane holds both, else folded or pinned over its right edge.
+//! preamble that row folds (its people, the controls over it, brief, NOW and links), and in the rest
+//! its conversation, its sessions docked beside it or, too narrow, folded or pinned over its edge.
 use std::collections::BTreeMap;
 
 use view::design::{Ladder, LinkCard, Nav, Page};
@@ -11,7 +11,7 @@ use crate::panes::{Panes, Placement};
 use crate::rename::{self, Renaming};
 use crate::ui::{caption, counted, reading_line};
 use crate::words::task_title;
-use crate::{Head, Tasks, handover, sessions, stages, waits};
+use crate::{Head, Tasks, handover, sessions, stages, steer, waits};
 
 const NOW_RISES: f32 = 12.;
 
@@ -100,6 +100,21 @@ fn title_row(
         .opened(shown)
     });
     let (word, tone) = waits::stands(task.status, task.wait.as_ref());
+    let said = format!("{word}. {action}");
+    let unfold = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_preamble(cx));
+    let status = div()
+        .id("task-status-press")
+        .flex_none()
+        .min_h(ladder.hit)
+        .flex()
+        .items_center()
+        .cursor_pointer()
+        .child(design::status("task-status", word, tone, theme));
+    let status = design::pressed(status, ladder)
+        .role(Role::Button)
+        .aria_label(said)
+        .focusable()
+        .on_click(unfold);
     let row = div()
         .flex()
         .items_center()
@@ -113,7 +128,7 @@ fn title_row(
         return row;
     }
     row.children(rename)
-        .child(design::status("task-status", word, tone, theme))
+        .child(status)
         .child(design::icon_button(
             "task-fold",
             design::fold_mark(view.preamble_open, ladder.icon),
@@ -371,6 +386,7 @@ fn preamble(
         .flex()
         .flex_col()
         .child(people(view, task, ladder, theme, cx))
+        .children(steer::controls(view, task, ladder, theme, cx))
         .child(brief_now(view, task, ladder, theme, cx))
         .children(links_row(view, ladder, theme, cx))
         .child(design::unfolded(

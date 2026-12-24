@@ -37,6 +37,11 @@ pub(crate) struct Picked {
 
 impl EventEmitter<Picked> for List {}
 
+/// The New task button pressed.
+pub(crate) struct Began;
+
+impl EventEmitter<Began> for List {}
+
 /// What a row says that no block's time moves: a row that would say the same is kept.
 #[derive(Clone, PartialEq)]
 pub(crate) struct Shown {

@@ -1,0 +1,242 @@
+//! Who does a task, picked among the people and agents found by name: a picker on the new task's
+//! page and one among the opened task's details, one list open at a time.
+use identity_contract::{Category, Kind, Standing};
+use view::accounts::{Found, Principal};
+use view::design::Ladder;
+use view::prelude::*;
+use view::{Div, TextField};
+
+use crate::Tasks;
+
+const WHO: &str = "Who does it";
+const NO_ONE: &str = "No one yet";
+
+/// The task whose owner is picked: the one being made or the one opened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Of {
+    New,
+    Opened,
+}
+
+impl Of {
+    fn control(self) -> &'static str {
+        match self {
+            Of::New => "task-new-owner",
+            Of::Opened => "task-give",
+        }
+    }
+}
+
+/// The list open over its control, and what is typed in its search.
+pub(crate) struct Picking {
+    of: Of,
+    over: Option<Bounds<Pixels>>,
+    active: usize,
+    search: TextField,
+    scroll: UniformListScrollHandle,
+}
+
+impl Tasks {
+    fn toggle_whom(&mut self, of: Of, window: &mut Window, cx: &mut Context<Self>) {
+        let is_open = self.picking.as_ref().is_some_and(|open| open.of == of);
+        if is_open {
+            return self.close_whom(window, cx);
+        }
+        self.picking = Some(Picking {
+            of,
+            over: None,
+            active: 0,
+            search: TextField::default(),
+            scroll: UniformListScrollHandle::default(),
+        });
+        cx.notify();
+    }
+
+    fn place_whom(&mut self, over: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let unplaced = self.picking.as_mut().filter(|open| open.over.is_none());
+        let Some(open) = unplaced else {
+            return;
+        };
+        open.over = Some(over);
+        window.focus(design::picker_search(open.of.control()));
+        cx.notify();
+    }
+
+    fn move_in_whom(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(open) = &mut self.picking {
+            open.active = index;
+        }
+        cx.notify();
+    }
+
+    fn close_whom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(open) = self.picking.take() {
+            window.focus(open.of.control());
+        }
+        cx.notify();
+    }
+
+    fn pick_whom(
+        &mut self,
+        of: Of,
+        owner: Option<u64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_whom(window, cx);
+        match of {
+            Of::New => self.give_the_new_one(owner, cx),
+            Of::Opened => self.give(owner, cx),
+        }
+    }
+
+    pub(crate) fn look_for_whom(&mut self, cx: &mut Context<Self>) {
+        let Some(open) = &self.picking else {
+            self.people.close();
+            return;
+        };
+        let typed = open.search.text().trim().to_owned();
+        Found::look(
+            self,
+            &typed,
+            cx,
+            |view| &mut view.people,
+            |view| &mut view.accounts,
+        );
+    }
+
+    fn is_agent(&self, account: u64) -> bool {
+        let names = self.accounts.names();
+        matches!(
+            names.kind(&Principal::Account(account)),
+            Some(Kind::Program {
+                category: Category::Agent,
+                ..
+            })
+        )
+    }
+
+    /// Whether harness runs this agent, so a task given to it is begun with no word more.
+    pub(crate) fn starts_by_itself(&self, account: u64) -> bool {
+        let names = self.accounts.names();
+        let Some(Kind::Program {
+            category: Category::Agent,
+            standing: Standing::Active,
+            script: Some(script),
+            ..
+        }) = names.kind(&Principal::Account(account))
+        else {
+            return false;
+        };
+        script.calls == harness_contract::PROGRAM
+    }
+
+    fn picked_now(&self, of: Of) -> Option<u64> {
+        match of {
+            Of::New => self.new_ones_owner(),
+            Of::Opened => self.open.head().and_then(|task| task.owner),
+        }
+    }
+
+    /// Who is picked now leads, so the list closed on its first choice changes nothing.
+    fn offered(&self, picked: Option<u64>) -> Vec<Option<u64>> {
+        let found = self.people.faces().iter().map(|face| face.number);
+        let others = self.account.into_iter();
+        let others = others.chain(found.filter(|number| Some(*number) != self.account));
+        let others = others.map(Some).filter(|other| *other != picked);
+        let no_one = picked.map(|_| None);
+        std::iter::once(picked)
+            .chain(others)
+            .chain(no_one)
+            .collect()
+    }
+
+    fn called(&self, owner: Option<u64>) -> String {
+        match owner {
+            Some(_) => self.who(owner),
+            None => NO_ONE.to_owned(),
+        }
+    }
+
+    fn is_said_to_be(&self, account: u64) -> Option<&'static str> {
+        match self.account == Some(account) {
+            true => Some("You"),
+            false => self.is_agent(account).then_some("Agent"),
+        }
+    }
+}
+
+pub(crate) fn control(
+    view: &Tasks,
+    of: Of,
+    owner: Option<u64>,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Div {
+    let id = of.control();
+    let open = view.picking.as_ref().filter(|open| open.of == of);
+    let toggled = cx.listener(move |view: &mut Tasks, _: &(), window, cx| {
+        view.toggle_whom(of, window, cx);
+    });
+    let toggled = move |window: &mut Window, app: &mut App| toggled(&(), window, app);
+    let called = view.called(owner);
+    let control = design::picker(id, WHO, called, ladder, theme, toggled).open(open.is_some());
+    let placed = cx.listener(|view: &mut Tasks, bounds: &Bounds<Pixels>, window, cx| {
+        view.place_whom(*bounds, window, cx);
+    });
+    let anchor = open.is_some_and(|open| open.over.is_none()).then(|| {
+        let anchor = SharedString::from(format!("{id}-anchor"));
+        sensor(anchor, div().size_full())
+            .absolute()
+            .inset_0()
+            .on_bounds(placed)
+    });
+    let held = div().relative().child(control).children(anchor);
+    div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .child(crate::ui::caption(WHO, ladder, theme))
+        .child(held)
+}
+
+pub(crate) fn list(
+    view: &Tasks,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Option<AnyElement> {
+    let open = view.picking.as_ref()?;
+    let (of, over) = (open.of, open.over?);
+    let moved = cx.processor(|view: &mut Tasks, index: usize, _, cx| view.move_in_whom(index, cx));
+    let closed = cx.listener(|view: &mut Tasks, _: &(), window, cx| view.close_whom(window, cx));
+    let mut list = design::picker_list(
+        of.control(),
+        WHO,
+        over,
+        &open.search,
+        &open.scroll,
+        ladder,
+        theme,
+    )
+    .placeholder("Search people and agents")
+    .active(open.active)
+    .on_move(moved)
+    .on_dismiss(move |window, app| closed(&(), window, app));
+    let picked = view.picked_now(of);
+    for owner in view.offered(picked) {
+        let pick = cx.listener(move |view: &mut Tasks, _: &(), window, cx| {
+            view.pick_whom(of, owner, window, cx);
+        });
+        let named = owner.map_or_else(|| "no-one".to_owned(), |owner| owner.to_string());
+        let id = SharedString::from(format!("{}-{named}", of.control()));
+        let pressed = move |window: &mut Window, app: &mut App| pick(&(), window, app);
+        let choice = design::picker_choice(id, view.called(owner), pressed).picked(owner == picked);
+        list = list.choice(match owner.and_then(|owner| view.is_said_to_be(owner)) {
+            Some(said) => choice.caption(said),
+            None => choice,
+        });
+    }
+    Some(list.into_any_element())
+}

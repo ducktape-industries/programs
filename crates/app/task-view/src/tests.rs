@@ -16,6 +16,7 @@ use view::wire::Node;
 use super::*;
 use crate::river::Period;
 
+mod making;
 mod parts;
 mod stages;
 mod waits;

@@ -60,6 +60,7 @@ impl Tasks {
     pub(crate) fn open(&mut self, task: Option<u32>, cx: &mut Context<Self>) {
         if self.opened != task {
             self.opened = task;
+            self.picking = None;
             self.let_untried_renames_go();
             self.show(cx);
         }

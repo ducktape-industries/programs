@@ -1,0 +1,371 @@
+//! A person at the task view: a task written down for themselves or an agent found by name, from the
+//! head or the app's own New menu, a refusal kept, and what they change of the opened one.
+use ::task::Op;
+use view::methods::{
+    AnswerCreated, CreateAnswer, CreateAsk, Submit, Submitted, WatchCreateAsks, encode,
+};
+use view::testing::applied;
+
+use super::*;
+
+type Sends = Submit<::task::Task>;
+
+const READER: u64 = 15;
+const BUILDER: u64 = 30;
+
+fn faces() -> Vec<identity::Face> {
+    let user = |(number, name): (u64, &str)| {
+        identity::Face::from(identity::Profile {
+            number,
+            name: name.into(),
+            kind: identity::Kind::User,
+        })
+    };
+    let builder = identity::Face::from(identity::Profile {
+        number: BUILDER,
+        name: "builder".into(),
+        kind: identity::Kind::Program {
+            manager: READER,
+            category: identity::Category::Agent,
+            standing: identity::Standing::Active,
+            script: Some(identity::Script {
+                calls: harness::PROGRAM.into(),
+                config: "/home/builder/agent.toml".into(),
+            }),
+        },
+    });
+    PEOPLE.map(user).into_iter().chain([builder]).collect()
+}
+
+fn seated(empty: bool) -> TestAppContext {
+    let mut cx = hosted(empty);
+    cx.host().handle::<Asked<identity::Identity>>(|query| {
+        let found = identity::mock::found(&faces(), &query);
+        Ok(found.unwrap_or(identity::Reply::Account(None)))
+    });
+    cx.open::<Tasks>();
+    cx.host().stream::<HostSession>().send(Session {
+        chain_id: "example#0a1b2c3d".into(),
+        account: Some(READER),
+        ..Session::default()
+    });
+    head_at(&mut cx, NOW);
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    cx
+}
+
+fn press(cx: &mut TestAppContext, id: &str) {
+    cx.simulate_click(id);
+    cx.run_until_parked();
+}
+
+fn type_in(cx: &mut TestAppContext, id: &str, text: &str) {
+    cx.simulate_input(id, text);
+    cx.run_until_parked();
+}
+
+fn open_the_people(cx: &mut TestAppContext, control: &str) {
+    press(cx, control);
+    cx.simulate_bounds(&format!("{control}-anchor"), (24., 120.), (420., 28.));
+    cx.run_until_parked();
+}
+
+fn takes_as(cx: &TestAppContext, task: u32) {
+    cx.host()
+        .handle::<Sends>(move |_| Ok(applied(encode(&task))));
+}
+
+fn refuses(cx: &TestAppContext, why: &'static str) {
+    cx.host().handle::<Sends>(move |_| {
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 9,
+            refusal: Error::new("invalid", why),
+        })
+    });
+}
+
+fn says(cx: &TestAppContext, why: &str) -> bool {
+    let texts = cx.texts();
+    texts.iter().any(|text| text.to_lowercase().contains(why))
+}
+
+fn drafts(cx: &TestAppContext) -> bool {
+    cx.find("task-new-page").is_some()
+}
+
+fn asked_to_make(cx: &mut TestAppContext, ask: u64, label: &str) {
+    let label = label.to_owned();
+    let asks = cx.host().stream::<WatchCreateAsks>();
+    asks.send(CreateAsk { ask, label });
+    cx.run_until_parked();
+}
+
+fn made(cx: &TestAppContext) -> Vec<CreateAnswer> {
+    cx.host().requests::<AnswerCreated>()
+}
+
+#[test]
+fn a_person_writes_a_task_down_for_an_agent_found_by_name_and_it_opens() {
+    for empty in [false, true] {
+        let mut cx = seated(empty);
+        takes_as(&cx, 1111);
+        press(&mut cx, "tasks-new");
+        assert!(drafts(&cx), "{:?}", cx.texts());
+        has(&cx, &["orthory"]);
+        type_in(&mut cx, "task-new-title", " Book the ferry ");
+        open_the_people(&mut cx, "task-new-owner");
+        type_in(&mut cx, "task-new-owner-search", "buil");
+        press(&mut cx, "task-new-owner-30");
+        has(&cx, &["builder starts on it as soon as it is made."]);
+        press(&mut cx, "task-new-create");
+        let sent = cx.host().requests::<Sends>();
+        let expected = Op::Create {
+            title: "Book the ferry".into(),
+            owner: Some(BUILDER),
+            requester: Some(READER),
+            now: String::new(),
+            links: Vec::new(),
+        };
+        assert_eq!(sent, [expected]);
+        assert!(!drafts(&cx));
+        assert!(shows_task(&cx), "the task made opens in its place");
+    }
+}
+
+#[test]
+fn a_task_with_no_title_is_not_sent() {
+    let mut cx = seated(false);
+    takes_as(&cx, 1111);
+    press(&mut cx, "tasks-new");
+    type_in(&mut cx, "task-new-title", "  ");
+    cx.simulate_submit("task-new-title");
+    cx.run_until_parked();
+    assert!(cx.host().requests::<Sends>().is_empty());
+    assert!(drafts(&cx));
+}
+
+#[test]
+fn the_apps_new_menu_is_answered_with_the_task_made_or_as_let_go() {
+    let mut cx = seated(false);
+    takes_as(&cx, 1111);
+    asked_to_make(&mut cx, 6, "Page");
+    assert!(!drafts(&cx), "it makes tasks alone");
+    asked_to_make(&mut cx, 7, "Task");
+    assert!(drafts(&cx));
+    press(&mut cx, "task-new-cancel");
+    assert!(!drafts(&cx));
+    asked_to_make(&mut cx, 8, "Task");
+    type_in(&mut cx, "task-new-title", "Book the ferry");
+    press(&mut cx, "task-new-create");
+    let one = Some("1111".to_owned());
+    let expected = [(6, None), (7, None), (8, one)].map(|(ask, item)| CreateAnswer { ask, item });
+    assert_eq!(made(&cx), expected);
+}
+
+#[test]
+fn a_refused_task_comes_back_with_its_title_wherever_the_reader_went() {
+    let mut cx = seated(false);
+    cx.host().handle_or_hold::<Sends>(|_| None);
+    press(&mut cx, "tasks-new");
+    type_in(&mut cx, "task-new-title", "Book the ferry");
+    press(&mut cx, "task-new-create");
+    press(&mut cx, "task-1111");
+    assert!(shows_task(&cx) && !drafts(&cx));
+    refuses(&cx, "no room for another");
+    cx.host().answer_held::<Sends>();
+    cx.run_until_parked();
+    assert!(drafts(&cx));
+    assert!(says(&cx, "no room for another"), "{:?}", cx.texts());
+    takes_as(&cx, 1111);
+    press(&mut cx, "task-new-create");
+    let sent = cx.host().requests::<Sends>();
+    let titles = sent.iter().map(|op| match op {
+        Op::Create { title, .. } => title.as_str(),
+        other => panic!("a task is made: {other:?}"),
+    });
+    let titles: Vec<&str> = titles.collect();
+    assert_eq!(titles, ["Book the ferry", "Book the ferry"]);
+}
+
+#[test]
+fn a_task_that_lands_after_its_page_was_left_leaves_the_reader_where_they_are() {
+    let mut cx = seated(false);
+    cx.host().handle_or_hold::<Sends>(|_| None);
+    press(&mut cx, "tasks-new");
+    type_in(&mut cx, "task-new-title", "Book the ferry");
+    press(&mut cx, "task-new-create");
+    press(&mut cx, "task-1111");
+    takes_as(&cx, 1112);
+    cx.host().answer_held::<Sends>();
+    cx.run_until_parked();
+    assert!(shows_task(&cx) && !drafts(&cx));
+    let showing = cx.host().requests::<HostShowing>();
+    assert_eq!(showing.last().map(String::as_str), Some("1111"));
+}
+
+#[test]
+fn on_a_phone_the_new_task_takes_the_page_and_back_lets_it_go() {
+    let mut cx = seated(false);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    press(&mut cx, "tasks-new");
+    assert!(drafts(&cx));
+    lacks(&cx, &["T-1112 · halo light proof"]);
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(!drafts(&cx));
+    has(&cx, &["T-1112 · halo light proof"]);
+}
+
+fn opened_in(status: Status) -> TestAppContext {
+    let mut cx = seated(false);
+    cx.host()
+        .handle::<Asked<::task::Task>>(move |query| match query {
+            Query::Task { task: 1111 } => {
+                let opened = row(1111, "Op cards", status, "", 90 * DAY);
+                Ok(Reply::Task(Some(opened)))
+            }
+            query => answer(query, false),
+        });
+    cx.host().stream::<HostRoute>().send("1111".into());
+    cx.run_until_parked();
+    press(&mut cx, "task-status-press");
+    cx
+}
+
+#[test]
+fn a_person_starts_finishes_cancels_and_reopens_a_task_as_its_status_leaves() {
+    let every = ["task-start", "task-done", "task-cancel", "task-reopen"];
+    let leaves: [(Status, &[(&str, Status)]); 3] = [
+        (
+            Status::Todo,
+            &[
+                ("task-start", Status::Active),
+                ("task-done", Status::Done),
+                ("task-cancel", Status::Cancelled),
+            ],
+        ),
+        (
+            Status::Active,
+            &[
+                ("task-done", Status::Done),
+                ("task-cancel", Status::Cancelled),
+            ],
+        ),
+        (Status::Done, &[("task-reopen", Status::Todo)]),
+    ];
+    for (stands, steps) in leaves {
+        let mut cx = opened_in(stands);
+        takes_as(&cx, 0);
+        for id in every {
+            let offered = steps.iter().any(|(step, _)| *step == id);
+            assert_eq!(cx.find(id).is_some(), offered, "{id} in {stands:?}");
+        }
+        for (id, _) in steps {
+            press(&mut cx, id);
+        }
+        let expected = steps.iter().map(|(_, status)| Op::SetStatus {
+            task: 1111,
+            status: *status,
+        });
+        assert_eq!(cx.host().requests::<Sends>(), expected.collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn a_refused_change_says_why_under_that_task_until_its_next_one() {
+    let mut cx = opened_in(Status::Active);
+    refuses(&cx, "only its workspace changes it");
+    press(&mut cx, "task-done");
+    assert!(
+        says(&cx, "only its workspace changes it"),
+        "{:?}",
+        cx.texts()
+    );
+    cx.host().stream::<HostRoute>().send("1188".into());
+    cx.run_until_parked();
+    assert!(cx.find("task-refused").is_none(), "it is the other task's");
+    cx.host().stream::<HostRoute>().send("1111".into());
+    cx.run_until_parked();
+    assert!(cx.find("task-refused").is_some());
+    takes_as(&cx, 0);
+    press(&mut cx, "task-done");
+    assert!(cx.find("task-refused").is_none());
+}
+
+#[test]
+fn an_opened_task_is_given_to_another_or_to_no_one_and_enter_at_once_changes_nothing() {
+    let mut cx = opened_in(Status::Active);
+    takes_as(&cx, 0);
+    open_the_people(&mut cx, "task-give");
+    cx.simulate_submit("task-give-search");
+    cx.run_until_parked();
+    assert!(cx.find("task-give-search").is_none());
+    assert!(cx.host().requests::<Sends>().is_empty());
+    open_the_people(&mut cx, "task-give");
+    has(&cx, &["You", "Agent"]);
+    press(&mut cx, "task-give-30");
+    open_the_people(&mut cx, "task-give");
+    press(&mut cx, "task-give-no-one");
+    let expected = [Some(BUILDER), None].map(|owner| Op::Assign { task: 1111, owner });
+    assert_eq!(cx.host().requests::<Sends>(), expected);
+}
+
+#[test]
+fn a_reader_with_no_account_is_offered_nothing_to_change() {
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    unfold(&mut cx);
+    for id in ["tasks-new", "task-give", "task-done", "task-cancel"] {
+        assert!(cx.find(id).is_none(), "{id}");
+    }
+    assert!(cx.find("participants").is_some());
+    takes_as(&cx, 1111);
+    asked_to_make(&mut cx, 9, "Task");
+    has(
+        &cx,
+        &["You need an account on this network to make a task."],
+    );
+    type_in(&mut cx, "task-new-title", "Book the ferry");
+    cx.simulate_submit("task-new-title");
+    cx.run_until_parked();
+    assert!(cx.host().requests::<Sends>().is_empty());
+    assert!(made(&cx).is_empty(), "the ask waits on its page");
+    press(&mut cx, "task-new-cancel");
+    assert_eq!(made(&cx), [CreateAnswer { ask: 9, item: None }]);
+}
+
+#[test]
+fn an_ask_that_comes_before_the_app_tells_who_reads_is_made_by_them() {
+    let mut cx = hosted(false);
+    takes_as(&cx, 1111);
+    cx.open::<Tasks>();
+    asked_to_make(&mut cx, 5, "Task");
+    lacks(
+        &cx,
+        &["You need an account on this network to make a task."],
+    );
+    cx.host().stream::<HostSession>().send(Session {
+        chain_id: "example#0a1b2c3d".into(),
+        account: Some(READER),
+        ..Session::default()
+    });
+    head_at(&mut cx, NOW);
+    type_in(&mut cx, "task-new-title", "Book the ferry");
+    press(&mut cx, "task-new-create");
+    let sent = cx.host().requests::<Sends>();
+    let theirs = |op: &Op| {
+        matches!(
+            op,
+            Op::Create {
+                owner: Some(READER),
+                requester: Some(READER),
+                ..
+            }
+        )
+    };
+    assert!(matches!(sent.as_slice(), [op] if theirs(op)), "{sent:?}");
+}

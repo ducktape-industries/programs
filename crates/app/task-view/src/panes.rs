@@ -1,5 +1,5 @@
-//! The panes side by side: the task list, the opened task, and the task's sessions beside its
-//! conversation. How each stands at a size is worked out here alone.
+//! The panes side by side: the task list, the task opened or being made, and a task's sessions
+//! beside its conversation. How each stands at a size is worked out here alone.
 use view::design::{self, Held, SidePane};
 use view::prelude::*;
 
@@ -26,6 +26,7 @@ pub(crate) enum Placement {
 pub(crate) struct Panes {
     pub(crate) list: SidePane,
     pub(crate) sessions: SidePane,
+    /// Whether a task, opened or being made, stands beside the list or in its place.
     opened: bool,
 }
 
@@ -37,7 +38,8 @@ impl Default for Panes {
 
 impl Panes {
     pub(crate) fn of(view: &Tasks) -> Self {
-        Self::wanting(view.list_w, view.sessions_w, view.opened.is_some())
+        let opened = view.opened.is_some() || view.drafted().is_some();
+        Self::wanting(view.list_w, view.sessions_w, opened)
     }
 
     fn wanting(list_w: f32, sessions_w: f32, opened: bool) -> Self {
@@ -54,6 +56,10 @@ impl Panes {
             },
             opened,
         }
+    }
+
+    pub(crate) fn has_a_task(self) -> bool {
+        self.opened
     }
 
     pub(crate) fn beside(self, width: Pixels) -> bool {

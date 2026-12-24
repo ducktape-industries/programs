@@ -1,6 +1,6 @@
-//! Tasks: a section per status, each newest first and its rows items over bars on one time axis,
-//! and the task picked: its head with its brief, NOW and every link under its kind, each read in
-//! place, over its conversation, where its steps stand as rows.
+//! Tasks: a section per status, its rows items over bars on one time axis, and the task opened or
+//! being made: its head with what a person changes of it, its brief, NOW and every link under its
+//! kind, each read in place, over its conversation, where its steps stand as rows.
 mod age;
 mod detail;
 mod event;
@@ -8,6 +8,7 @@ mod faces;
 mod flight;
 mod handover;
 mod list;
+mod making;
 mod notifier;
 mod opened;
 mod panes;
@@ -18,35 +19,41 @@ mod rows;
 mod sections;
 mod sessions;
 mod stages;
+mod steer;
 mod steps;
 #[cfg(test)]
 mod tests;
 mod told;
 mod ui;
 mod waits;
+mod whom;
 mod words;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use view::accounts::Accounts;
+use view::accounts::{Accounts, Found};
 use view::design::Moves;
 use view::methods::{
     AnswerItem, ChainHeads, Head as Tip, HostRoute, HostSession, ItemIs, LinkPlace, LinkVisit,
-    Session, Visit, WatchItemAsks, refusal,
+    Session, Visit, WatchCreateAsks, WatchItemAsks, refusal,
 };
 use view::prelude::*;
 use view::{Cards, VisitNumber, Visits, Whose};
 
-use crate::list::{Around, List, Picked};
+use crate::list::{Around, Began, List, Picked};
+use crate::making::Making;
 pub use crate::notifier::TaskTitles;
 use crate::opened::OpenTask;
 use crate::panes::{Panes, Placement};
 use crate::rename::Renaming;
+use crate::whom::Picking;
 use crate::words::tab_title;
 view::export_notifier!(TaskTitles);
 
 pub const PAGE: u64 = 20;
+/// What the app's own New menu asks this view to make.
+pub(crate) const TASK: &str = "Task";
 
 /// The list and the task opened beside it, and what a person chose of how they stand.
 #[derive(Default, Serialize, Deserialize)]
@@ -64,6 +71,15 @@ pub struct Tasks {
     pub(crate) open: OpenTask,
     #[serde(skip)]
     pub(crate) renames: BTreeMap<u32, Renaming>,
+    #[serde(skip)]
+    pub(crate) making: Option<Making>,
+    #[serde(skip)]
+    pub(crate) picking: Option<Picking>,
+    #[serde(skip)]
+    pub(crate) people: Found,
+    /// What refused the last change of each task.
+    #[serde(skip)]
+    pub(crate) refusals: BTreeMap<u32, String>,
     #[serde(skip)]
     pub(crate) owners: Moves<u32, Option<u64>>,
     #[serde(skip)]
@@ -170,6 +186,7 @@ impl View for Tasks {
     const TINT: Tint = Tint::Green;
     const GROUP: &'static str = "Work";
     const TAKES: &'static [&'static str] = &["ducktape-industries/task/task"];
+    const CREATES: &'static [&'static str] = &[TASK];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,
@@ -183,6 +200,7 @@ impl View for Tasks {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        self.people = Found::who_answer();
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => {
                 view.visits.routed();
@@ -210,6 +228,12 @@ impl View for Tasks {
             Err(refused) => cx.log_refused("the host's item asks", &refused),
         })
         .detach();
+        cx.follow::<WatchCreateAsks>((), |view, ask, cx| match ask {
+            Ok(ask) => view.create_asked(ask, cx),
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the host's create asks", &refused),
+        })
+        .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.seated(session, cx),
             Err(refused) => cx.log_refused("the session", &refused),
@@ -226,6 +250,10 @@ impl View for Tasks {
             view.pick(picked, cx)
         })
         .detach();
+        cx.subscribe(&*list, |view: &mut Tasks, _, _: &Began, cx| {
+            view.begin_task(None, cx);
+        })
+        .detach();
         self.show(cx);
         cx.observe_self(Self::settle).detach();
     }
@@ -234,6 +262,11 @@ impl View for Tasks {
 export_view!(Tasks);
 
 impl Tasks {
+    /// The opened task on screen: a new one being made stands over it.
+    pub(crate) fn shown(&self) -> Option<u32> {
+        self.opened.filter(|_| self.drafted().is_none())
+    }
+
     pub(crate) fn list(&self) -> &Entity<List> {
         self.list.as_ref().expect("held since the view attached")
     }
@@ -244,6 +277,9 @@ impl Tasks {
         self.account = session.account;
         if somebody_else {
             self.renames.clear();
+            self.refusals.clear();
+            self.making = None;
+            self.picking = None;
             self.card_refused = None;
             self.read_anew(cx);
             self.list().update(cx, List::read_for_another);
@@ -281,6 +317,7 @@ impl Tasks {
         if task.is_some() {
             let landing = seq.map(|seq| seq.to_string());
             (self.visit).opens(self.opened == task, landing.as_deref());
+            self.leave_the_new_one(cx);
         }
         self.open(task, cx);
     }
@@ -289,6 +326,7 @@ impl Tasks {
         if let Some(visit) = visit {
             self.visit.returned(visit.number);
         }
+        self.leave_the_new_one(cx);
         self.open(visit.map(|visit| visit.task), cx);
         self.open.landing = None;
     }
@@ -349,7 +387,9 @@ impl Tasks {
         }
     }
 
-    fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.point_at_the_title(window);
+        self.look_for_whom(cx);
         self.say_where(cx);
         self.tell_the_list(cx);
         self.show_linked(cx);
@@ -358,13 +398,14 @@ impl Tasks {
     }
 
     fn say_where(&mut self, cx: &mut Context<Self>) {
-        let title = match (self.opened, self.open.head()) {
+        let title = match (self.shown(), self.open.head()) {
             (Some(_), Some(task)) => tab_title(task.status, task.id, &task.title),
             (Some(id), None) => format!("T-{id}"),
+            (None, _) if self.drafted().is_some() => making::NEW.to_owned(),
             (None, _) => "Tasks".to_owned(),
         };
         cx.set_title(title);
-        let showing = self.opened.map(|id| id.to_string()).unwrap_or_default();
+        let showing = self.shown().map(|id| id.to_string()).unwrap_or_default();
         let number = self.visit.shown();
         let visit = self.opened.map(|task| words::Visit { task, number });
         let depth = usize::from(visit.is_some());
@@ -378,7 +419,7 @@ impl Tasks {
             chain: self.chain.clone(),
             account: self.account,
             panes: Panes::of(self),
-            opened: self.opened,
+            opened: self.shown(),
         };
         let faces = self.accounts.faces();
         self.list()

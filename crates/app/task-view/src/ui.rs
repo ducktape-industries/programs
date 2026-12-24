@@ -5,13 +5,13 @@ use view::design::{Ladder, Nav, Page, Tone};
 use view::prelude::*;
 use view::{Div, Paged, Stateful, relative};
 
-use crate::list::{Line, List};
+use crate::list::{Began, Line, List};
 use crate::panes::Panes;
 use crate::read::status_word;
 use crate::river::{Axis, Bar, Period};
 use crate::sections::ORDER;
 use crate::words::task_title;
-use crate::{Row, Tasks, Word, detail, waits};
+use crate::{Row, Tasks, Word, detail, making, waits, whom};
 
 pub(crate) fn tone(word: Word) -> Tone {
     match word {
@@ -358,8 +358,21 @@ fn list(view: &List, ladder: &Ladder, theme: &Theme, cx: &mut Context<List>) -> 
     grid
 }
 
+const NO_TASKS_YET: &str =
+    "Press New task to write down something to be done, by you, someone else or an agent.";
+
+fn new_task(ladder: &Ladder, theme: &Theme, cx: &mut Context<List>) -> impl IntoElement {
+    let pressed = cx.listener(|_: &mut List, _: &ClickEvent, _, cx| cx.emit(Began));
+    design::button("tasks-new", making::NEW, ladder, theme, pressed).small()
+}
+
 fn listing(view: &List, ladder: &Ladder, theme: &Theme, cx: &mut Context<List>) -> Page {
     let page = design::page("tasks-page", "Tasks", Nav::Child, ladder, theme);
+    let makes = view.around.account.is_some();
+    let page = match makes {
+        true => page.trailing(new_task(ladder, theme, cx)),
+        false => page,
+    };
     match (view.counts.failed(), view.is_listing()) {
         (Some(refusal), _) => {
             let retry = cx.listener(|view: &mut List, _: &ClickEvent, _, cx| view.read_anew(cx));
@@ -375,7 +388,10 @@ fn listing(view: &List, ladder: &Ladder, theme: &Theme, cx: &mut Context<List>) 
             "tasks-empty",
             scene_view::in_a_hammock(),
             "No tasks",
-            "A task shows here once someone opens one.",
+            match makes {
+                true => NO_TASKS_YET,
+                false => "A task shows here once someone opens one.",
+            },
             ladder,
             theme,
         )),
@@ -397,8 +413,8 @@ impl Render for Tasks {
         let ladder = &design::ladder(window.touch());
         let panes = Panes::of(self);
         let beside = cx.measure(move |size| panes.beside(size.width));
-        let list_beside = beside && self.opened.is_some();
-        let list_drawn = beside || self.opened.is_none();
+        let list_beside = beside && panes.has_a_task();
+        let list_drawn = beside || !panes.has_a_task();
         let list_pane = list_drawn.then(|| {
             let pane = div().h_full().flex().flex_col();
             let pane = match list_beside {
@@ -417,15 +433,21 @@ impl Render for Tasks {
                 |view: &mut Tasks, width| view.list_w = width,
             )
         });
-        let task_pane = self.opened.map(|id| {
-            let page = detail::task_page(self, id, beside, ladder, &theme, cx);
+        let page = match (self.drafted(), self.opened) {
+            (Some(making), _) => Some(making::page(self, making, beside, ladder, &theme, cx)),
+            (None, Some(id)) => Some(detail::task_page(self, id, beside, ladder, &theme, cx)),
+            (None, None) => None,
+        };
+        let task_pane = page.map(|page| {
             let pane = div().h_full().flex().flex_col().child(page);
             match list_beside {
                 true => panes.list.rest(pane),
                 false => pane.flex_1().min_w(px(0.)),
             }
         });
-        let pushed = !beside && self.opened.is_some() && self.visits.pops(1);
+        let drafting = self.drafted().is_some();
+        let pushed = !beside && (drafting || (self.opened.is_some() && self.visits.pops(1)));
+        let whom = whom::list(self, ladder, &theme, cx);
         div()
             .id("tasks")
             .size_full()
@@ -433,10 +455,16 @@ impl Render for Tasks {
             .bg(theme.background)
             .text_color(theme.foreground)
             .when(pushed, |root| {
-                root.on_back(cx.listener(|view: &mut Tasks, _: &BackEvent, _, cx| view.back(cx)))
+                root.on_back(cx.listener(move |view: &mut Tasks, _: &BackEvent, _, cx| {
+                    match drafting {
+                        true => view.leave_the_new_one(cx),
+                        false => view.back(cx),
+                    }
+                }))
             })
             .children(list_pane)
             .children(list_edge)
             .children(task_pane)
+            .children(whom)
     }
 }

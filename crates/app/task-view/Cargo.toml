@@ -16,6 +16,7 @@ view = { path = "../../sdk/view" }
 error = { path = "../../sdk/error" }
 scene-view = { path = "../../sdk/scene-view" }
 task-contract = { path = "../task/contract" }
+identity-contract = { path = "../../system/identity/contract" }
 conversations-contract = { path = "../conversations/contract" }
 forge-contract = { path = "../forge/contract" }
 harness-contract = { path = "../harness/contract" }
