@@ -1,5 +1,8 @@
-use model_wire::adapt::{self, Ask, CLAUDE_AGENT_IDENTITY, Credential, Provider, Summarizing};
-use model_wire::{Message, Request, Target, UserBlock, codex};
+use model_wire::adapt::{
+    self, Ask, CLAUDE_AGENT_IDENTITY, Credential, Folding, Provider, Summarizing,
+};
+use model_wire::{Event, Message, Request, Target, UserBlock, codex};
+use serde_json::{Value, json};
 
 fn request(target: Target) -> Request {
     Request {
@@ -246,4 +249,87 @@ fn only_a_refusal_of_the_account_itself_says_the_account_was_refused() {
     );
     assert!(adapt::account_refused(Provider::Codex, 401, b"{}").is_some());
     assert_eq!(adapt::account_refused(Provider::Codex, 403, b"{}"), None);
+}
+
+struct Wire {
+    provider: Provider,
+    credential: Credential,
+    opening: Vec<Value>,
+    thought: fn(&str) -> Value,
+}
+
+fn google_thought(text: &str) -> Value {
+    let part = json!({ "text": text, "thought": true });
+    json!({ "candidates": [{ "content": { "parts": [part] } }] })
+}
+
+fn wires_that_think() -> Vec<Wire> {
+    let started =
+        json!({ "model": "m", "content": [], "usage": { "input_tokens": 1, "output_tokens": 1 } });
+    let thinking = json!({ "type": "thinking", "thinking": "", "signature": "" });
+    let reasoning = json!({ "type": "reasoning", "id": "rs_1", "summary": [] });
+    vec![
+        Wire {
+            provider: Provider::Anthropic,
+            credential: Credential::Key,
+            opening: vec![
+                json!({ "type": "message_start", "message": started }),
+                json!({ "type": "content_block_start", "index": 0, "content_block": thinking }),
+            ],
+            thought: |text| {
+                let delta = json!({ "type": "thinking_delta", "thinking": text });
+                json!({ "type": "content_block_delta", "index": 0, "delta": delta })
+            },
+        },
+        Wire {
+            provider: Provider::Codex,
+            credential: Credential::Key,
+            opening: vec![
+                json!({ "type": "response.output_item.added", "output_index": 0, "item": reasoning }),
+            ],
+            thought: |text| {
+                json!({
+                    "type": "response.reasoning_summary_text.delta",
+                    "output_index": 0, "summary_index": 0, "delta": text,
+                })
+            },
+        },
+        Wire {
+            provider: Provider::Google,
+            credential: Credential::Key,
+            opening: vec![google_thought("So")],
+            thought: google_thought,
+        },
+        Wire {
+            provider: Provider::Google,
+            credential: Credential::Login,
+            opening: vec![
+                json!({ "event_type": "step.start", "index": 0, "step": { "type": "thought" } }),
+            ],
+            thought: |text| {
+                let content = json!({ "type": "text", "text": text });
+                let delta = json!({ "type": "thought_summary", "content": content });
+                json!({ "event_type": "step.delta", "index": 0, "delta": delta })
+            },
+        },
+    ]
+}
+
+#[test]
+fn a_piece_that_says_nothing_is_no_event_on_any_wire() {
+    for wire in wires_that_think() {
+        let name = format!("{} {:?}", wire.provider.word(), wire.credential);
+        let mut folding = Folding::new(wire.provider, wire.credential, "model-test");
+        for event in &wire.opening {
+            folding.event(&event.to_string());
+        }
+        let silence = folding.event(&(wire.thought)("").to_string());
+        assert_eq!(silence, Vec::<Event>::new(), "{name}: silence");
+        let words = Event::Delta {
+            index: 0,
+            text: "Hm.".into(),
+        };
+        let said = folding.event(&(wire.thought)("Hm.").to_string());
+        assert_eq!(said, vec![words], "{name}: words still pass");
+    }
 }

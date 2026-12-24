@@ -23,8 +23,8 @@ release, and only then.
 
 | | request | answer |
 |---|---|---|
-| `POST /turn` | a `Request` | server-sent events, each `data:` one `Event`; the stream ends with exactly one `reply` or `failed`. A comment line (`: <name>`) carries no `Event`: the adapter sends one for each provider event that makes none, so model hears a model that thinks in silence |
-| `POST /summary` | a `Request`; `Accept: text/event-stream` asks for progress | a `Summarized` (200), else a `Failure`; every provider's summary is asked streamed (Anthropic's compaction too, so its connection never sits silent), and with progress asked the answer is a comment per provider event and one `SummaryEvent` (`summary` or `failed`), then ends |
+| `POST /turn` | a `Request` | server-sent events, each `data:` one `Event`; the stream ends with exactly one `reply` or `failed`. Every line sent is a write on the chain, so what says nothing is not sent: neither a provider event that makes no `Event` nor a `delta` with no text (`adapt::Folding`) |
+| `POST /summary` | a `Request`; `Accept: text/event-stream` asks for the answer as an event | a `Summarized` (200), else a `Failure`; every provider's summary is asked streamed (Anthropic's compaction too, so its connection never sits silent), and asked as an event the answer is one `SummaryEvent` (`summary` or `failed`), then ends |
 | `GET /models/{name}` | | a `Model` (200), else a `Failure` |
 
 An answer that is no reply carries a `Failure` as its body, under the provider's own status, with
@@ -75,7 +75,7 @@ How the vocabulary grows, and what each side does with a word it was not built f
   tool use, a server-tool use and result, and a summary. `sealed` and `citations` hold what a
   provider issued and takes back verbatim; nothing on harness's side reads them.
 - `Event`: a block opens at its place in the reply (`block`), grows by text (`delta`: its text, its
-  reasoning or its input's JSON) and ends (`end`); then `reply` (the authority on the turn) or
+  reasoning or its input's JSON, never empty) and ends (`end`); then `reply` (the authority on the turn) or
   `failed`. A signature or other seal never streams: it arrives in the reply.
 - `Usage`: input (the prompt's uncached share), output (reasoning included), cache read and write.
   `Reply.prompt` is the prompt's own size where the provider reports it before answering, and

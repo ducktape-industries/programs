@@ -46,9 +46,7 @@ impl Replying {
 
     pub(crate) fn event(&mut self, lines: &str) {
         if !self.streamed {
-            if !lines.starts_with(':') {
-                self.whole.extend_from_slice(lines.as_bytes());
-            }
+            self.whole.extend_from_slice(lines.as_bytes());
             return;
         }
         let lines = lines.strip_suffix('\n').unwrap_or(lines);

@@ -357,6 +357,10 @@ impl Event {
     pub fn ends(&self) -> bool {
         matches!(self, Event::Reply(_) | Event::Failed(_))
     }
+
+    pub fn says_nothing(&self) -> bool {
+        matches!(self, Event::Delta { text, .. } if text.is_empty())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

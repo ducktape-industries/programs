@@ -384,7 +384,7 @@ impl Fold {
     }
 
     fn grown(&mut self, wire: u64, grown: Option<&str>) -> Option<Event> {
-        let grown = grown.filter(|grown| !grown.is_empty())?;
+        let grown = grown?;
         let index = *self.open.get(&wire)?;
         match self.said.get_mut(&index)? {
             Block::Text { text: held, .. }

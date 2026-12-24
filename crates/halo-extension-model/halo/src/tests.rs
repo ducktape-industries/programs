@@ -4,7 +4,7 @@ use halo_queue::Assigned;
 use model_wire::adapt::{Ask, Credential, Provider};
 
 use crate::accounts::{self, Account, Auth, Grant};
-use crate::answer::{Asking, Summary, body_of, limited_report, merged_into, named, periods};
+use crate::answer::{Asking, Summary, body_of, limited_report, merged_into, periods};
 use crate::kept;
 use crate::opening;
 use crate::reply::Replying;
@@ -316,12 +316,6 @@ fn the_splitter_yields_each_event_across_chunks_and_line_endings() {
 }
 
 #[test]
-fn a_quiet_event_is_named_for_its_event_line() {
-    assert_eq!(named(b"event: ping\ndata: {}\n"), "ping");
-    assert_eq!(named(b"data: {}\n"), "event");
-}
-
-#[test]
 fn a_credential_header_joins_one_already_asked() {
     let asked = vec![("Anthropic-Beta".to_owned(), "x".to_owned())];
     let added = vec![
@@ -496,10 +490,9 @@ fn only_a_login_account_speaks_as_the_agent_sdk() {
 }
 
 #[test]
-fn a_turn_answered_whole_carries_every_folded_event_and_no_keep_alive() {
+fn a_turn_answered_whole_carries_every_folded_event() {
     let mut whole = Replying::new(attempt(7), false);
     whole.event("event: delta\ndata: {\"a\":1}\n\n");
-    whole.event(": ping\n\n");
     whole.event("event: reply\ndata: {\"b\":2}\n\n");
     let ended = Response {
         status: 200,
@@ -539,15 +532,14 @@ fn an_anthropic_summary_streamed_in_chunks_reads_back_as_its_compaction() {
         "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
     );
     let mut summary = Summary::new(&asking, Credential::Key);
-    let mut replying = Replying::new(attempt(1), false);
     let mut split = Splitter::default();
     for chunk in stream.as_bytes().chunks(7) {
         for event in split.push(chunk) {
-            summary.heard(&mut replying, &event);
+            summary.heard(&event);
         }
     }
     for event in split.finish() {
-        summary.heard(&mut replying, &event);
+        summary.heard(&event);
     }
     let summarized = summary.outcome().unwrap();
     assert_eq!(summarized.text, "So far.");

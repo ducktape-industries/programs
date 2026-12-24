@@ -941,9 +941,9 @@ agent's `compact_at`, or the next answer would not fit, or the model says the re
 was too long, it has the model summarize the thread so far in its wire (Anthropic's
 compaction, its tools still defined and `tool_choice` none, so the model answers only the
 summary; Codex's with no tools) and sends that summary in place of the messages it covers; a summary frame
-names the wire that wrote it, and another wire is handed only its text. A summary asks for streamed delivery: a provider
-that streams compaction forwards upstream progress to keep the request alive, and
-harness commits only its completed summary after the stream ends successfully. A
+names the wire that wrote it, and another wire is handed only its text. A summary asks for
+streamed delivery and is answered in one event, the completed summary, which harness
+commits after the stream ends successfully. A
 cut, broken or invalid summary that the next answer needs to fit the window leaves the
 conversation idle with a final error, and the next input compacts again; it is not treated
 as a context overflow. A summary asked only because the context reached `compact_at`, while

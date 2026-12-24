@@ -429,11 +429,11 @@ async fn answered_summary(
     let mut split = Splitter::default();
     while let Some(chunk) = replying.next(ctx, stream).await? {
         for event in split.push(&chunk) {
-            summary.heard(replying, &event);
+            summary.heard(&event);
         }
     }
     for event in split.finish() {
-        summary.heard(replying, &event);
+        summary.heard(&event);
     }
     let read = summary.outcome();
     if read.is_ok() {
@@ -458,7 +458,6 @@ async fn answered_summary(
 
 pub(crate) struct Summary {
     summarizing: Summarizing,
-    events: bool,
     read: Option<Result<Summarized, Failure>>,
 }
 
@@ -466,21 +465,16 @@ impl Summary {
     pub(crate) fn new(asking: &Asking, credential: Credential) -> Summary {
         Summary {
             summarizing: Summarizing::new(asking.provider, credential, &asking.request.model),
-            events: asking.events,
             read: None,
         }
     }
 
-    pub(crate) fn heard(&mut self, replying: &mut Replying, event: &[u8]) {
+    pub(crate) fn heard(&mut self, event: &[u8]) {
         if self.read.is_some() {
             return;
         }
         let data = event_data(event);
         self.read = data.and_then(|data| self.summarizing.event(&data));
-        let silent = self.events && self.read.is_none();
-        if silent {
-            replying.event(&format!(": {}\n\n", named(event)));
-        }
     }
 
     pub(crate) fn outcome(mut self) -> Result<Summarized, Failure> {
@@ -501,7 +495,6 @@ impl Folded {
         let folded = event_data(event)
             .map(|data| self.folding.event(&data))
             .unwrap_or_default();
-        let mut said = false;
         for event in folded {
             if self.ended.is_some() {
                 break;
@@ -509,14 +502,9 @@ impl Folded {
             let event = kept(ctx, event).await;
             let ends = event.ends();
             replying.event(&sse(&event));
-            said = true;
             if ends {
                 self.ended = Some(event);
             }
-        }
-        let silent = !said && self.ended.is_none();
-        if silent {
-            replying.event(&format!(": {}\n\n", named(event)));
         }
     }
 
@@ -532,14 +520,4 @@ impl Folded {
             }
         }
     }
-}
-
-pub(crate) fn named(event: &[u8]) -> String {
-    let text = String::from_utf8_lossy(event);
-    let name = text
-        .split(['\n', '\r'])
-        .find_map(|line| line.strip_prefix("event:"))
-        .map(str::trim)
-        .filter(|name| !name.is_empty());
-    name.unwrap_or("event").to_owned()
 }

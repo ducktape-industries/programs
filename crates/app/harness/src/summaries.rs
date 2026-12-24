@@ -1,6 +1,6 @@
-//! Summary streams retain only their terminal answer; progress extends the model flight. A failed
-//! summary is a final error, unless the turn behind it can go on uncompacted: the compaction was
-//! optional, or it was asked while idle and input came meanwhile.
+//! Summary streams retain only their terminal answer. A failed summary is a final error, unless the
+//! turn behind it can go on uncompacted: the compaction was optional, or it was asked while idle
+//! and input came meanwhile.
 use ::program::{Error, ExecCtx};
 use abi::role::halo::http;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};

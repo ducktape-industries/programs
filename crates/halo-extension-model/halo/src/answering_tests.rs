@@ -1,12 +1,15 @@
 //! A model node's runs against a fake host: a call whose account is gone, expired or never connected
-//! is given back unsent, one cut after it was sent fails, one whose run broke fails with why, and one
-//! a restart left is lost.
-use abi::BlobId;
-use abi::role::halo::http::{Head, Method};
+//! is given back unsent, one cut after it was sent fails, one whose run broke fails with why, one a
+//! restart left is lost, and a streamed one writes what its provider says and never its silence.
+use std::collections::VecDeque;
+
+use abi::role::halo::http::{Head, Method, Opened};
 use abi::role::halo::{self, Event, SecretAsk, Seeding};
+use abi::{Blob, BlobId};
 use contract::{Answer, Ask, Attempt, Call, Delivery, Evidence, Op, Report, Use};
 use program::awaiting::{Step, resume, start};
 use program::{Called, Error, MockHost, code};
+use serde_json::{Value, json};
 use store::{Map, Set};
 
 use crate::accounts::{Account, Auth, Grant};
@@ -66,6 +69,10 @@ fn keyed() -> Account {
 }
 
 struct Node {
+    attempt: Attempt,
+    call: Call,
+    body: Vec<u8>,
+    says: Option<VecDeque<Vec<u8>>>,
     accounts: Vec<Account>,
     opens: Error,
     asked: Vec<String>,
@@ -75,10 +82,53 @@ struct Node {
 impl Node {
     fn holding(accounts: Vec<Account>) -> Node {
         Node {
+            attempt: attempt(),
+            call: call(),
+            body: Vec::new(),
+            says: None,
             accounts,
             opens: Error::new(code::WRONG_STATE, "the connection closed"),
             asked: Vec::new(),
             landed: Vec::new(),
+        }
+    }
+
+    fn streaming_a_turn_of_openai(says: &[Value]) -> Node {
+        let provider = model_wire::codex::PROVIDER;
+        let account = Account {
+            base: "https://api.openai.com/v1".into(),
+            ..keyed()
+        };
+        let request = model_wire::Request {
+            model: "gpt-test".into(),
+            ..model_wire::Request::default()
+        };
+        let ask = Ask {
+            account: "a".into(),
+            provider: provider.into(),
+            head: Head {
+                method: Method::Post,
+                target: model_wire::TURN.into(),
+                headers: Vec::new(),
+            },
+            body: vec![BlobId::Sha256([1; 32])],
+        };
+        let says = says.iter().map(|event| format!("data: {event}\n\n"));
+        Node {
+            attempt: Attempt {
+                account: model::registered(&(provider.to_owned(), "a".to_owned()), Some(7)),
+                ..attempt()
+            },
+            call: Call {
+                ask: abi::encode(&ask),
+                delivery: Delivery::Batches {
+                    deliver: Vec::new(),
+                },
+                ..call()
+            },
+            body: serde_json::to_vec(&request).unwrap(),
+            says: Some(says.map(String::into_bytes).collect()),
+            ..Node::holding(vec![account])
         }
     }
 
@@ -95,7 +145,10 @@ impl Node {
                 by: 0,
                 since: 0,
             })),
-            halo::BLOBS_READ => Ok(abi::encode(&Vec::<Option<abi::Blob>>::new())),
+            halo::BLOBS_READ => Ok(abi::encode(&vec![Some(Blob {
+                kind: "part".into(),
+                body: self.body.clone(),
+            })])),
             halo::SECRETS => {
                 let SecretAsk::Get { name } = abi::decode(&asked.payload).unwrap() else {
                     panic!("a call only reads this node's secrets");
@@ -104,7 +157,16 @@ impl Node {
                     .then(|| serde_json::to_vec(&self.accounts).unwrap());
                 Ok(abi::encode(&accounts))
             }
+            halo::HTTP_OPEN if self.says.is_some() => Ok(abi::encode(&Opened {
+                status: 200,
+                headers: Vec::new(),
+                stream: 1,
+            })),
             halo::HTTP_OPEN => Err(self.opens.clone()),
+            halo::HTTP_NEXT => {
+                let said = self.says.as_mut().and_then(VecDeque::pop_front);
+                Ok(abi::encode(&said))
+            }
             halo::LAND => {
                 let (_, op): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
                 self.landed.push(abi::decode(&op).unwrap());
@@ -116,14 +178,14 @@ impl Node {
 
     fn runs(&mut self, event: &Event) -> Result<(), Error> {
         let host = MockHost::default();
-        let rows = Box::new(|_, asked: &[u8]| {
+        let assignment = (0u8, self.attempt.clone(), 0u64, None::<String>, false, true);
+        let held = [
+            (CALLS.key(&1u64), abi::encode(&(self.call.clone(), 1u64))),
+            (model::ASSIGNMENTS.key(&1u64), abi::encode(&assignment)),
+        ];
+        let rows = Box::new(move |_, asked: &[u8]| {
             let asked: abi::Scan = abi::decode(asked).unwrap();
-            let assignment = (0u8, attempt(), 0u64, None::<String>, false, true);
-            let held = [
-                (CALLS.key(&1u64), abi::encode(&(call(), 1u64))),
-                (model::ASSIGNMENTS.key(&1u64), abi::encode(&assignment)),
-            ];
-            let rows = (held.into_iter())
+            let rows = (held.clone().into_iter())
                 .filter(|(key, _)| *key == asked.lo)
                 .map(|(key, value)| halo::Row { key, value })
                 .collect();
@@ -138,16 +200,17 @@ impl Node {
             ..MockHost::env(contract::PROGRAM)
         };
         let mut step = start::<ModelHalo>(host.exec(env()), &abi::encode(event));
+        let mut waiting = VecDeque::new();
         loop {
             let parked = match step {
                 Step::Done(done) => return done,
                 Step::Parked(parked) => parked,
             };
-            let calls = host.take_calls();
-            let [asked] = calls.as_slice() else {
-                panic!("{calls:?}");
+            waiting.extend(host.take_calls());
+            let Some(asked) = waiting.pop_front() else {
+                panic!("a run waits on nothing it asked");
             };
-            let answer = self.answered(asked);
+            let answer = self.answered(&asked);
             step = resume(parked, env(), asked.ticket, answer);
         }
     }
@@ -257,4 +320,81 @@ fn a_call_whose_run_broke_fails_with_why_and_is_never_asked_again_as_one_a_resta
     };
     let lost = Answer::Lost(RESTARTED.into());
     assert_eq!(node.reported(&restarted), Report::Answer(lost, unconfirmed));
+}
+
+fn reasoning(summary: &str) -> Value {
+    json!({
+        "type": "reasoning", "id": "rs_1",
+        "summary": [{ "type": "summary_text", "text": summary }],
+    })
+}
+
+fn thought(piece: &str) -> Value {
+    json!({
+        "type": "response.reasoning_summary_text.delta",
+        "output_index": 0, "summary_index": 0, "delta": piece,
+    })
+}
+
+fn a_long_silent_thought() -> Vec<Value> {
+    let running = json!({
+        "type": "response.in_progress",
+        "response": { "id": "resp_1", "model": "gpt-test", "status": "in_progress" },
+    });
+    let silence = [thought(""), running].into_iter().cycle().take(600);
+    let opened = json!({
+        "type": "response.output_item.added", "output_index": 0,
+        "item": { "type": "reasoning", "id": "rs_1", "summary": [] },
+    });
+    let done = json!({
+        "type": "response.output_item.done", "output_index": 0, "item": reasoning("Hm."),
+    });
+    let completed = json!({
+        "type": "response.completed",
+        "response": {
+            "id": "resp_1", "model": "gpt-test", "status": "completed",
+            "output": [reasoning("Hm.")],
+            "usage": { "input_tokens": 1, "output_tokens": 1 },
+        },
+    });
+    let mut says = vec![opened];
+    says.extend(silence);
+    says.extend([thought("Hm."), done, completed]);
+    says
+}
+
+#[test]
+fn a_model_that_streams_silence_writes_only_what_it_says() {
+    let mut node = Node::streaming_a_turn_of_openai(&a_long_silent_thought());
+    node.runs(&assigned()).unwrap();
+    let mut said = Vec::new();
+    let mut ended = None;
+    for op in &node.landed {
+        let Op::Report { report, .. } = op else {
+            panic!("{op:?}");
+        };
+        match report {
+            Report::Events(events) => said.extend(events.iter().map(|event| {
+                let data = model_wire::event_data(&event.data).expect("an event says something");
+                serde_json::from_str::<model_wire::Event>(&data).unwrap()
+            })),
+            Report::End { events, .. } => ended = Some(*events),
+            other => panic!("{other:?}"),
+        }
+    }
+    let [
+        model_wire::Event::Block { .. },
+        model_wire::Event::Delta { text, .. },
+        model_wire::Event::End { .. },
+        model_wire::Event::Reply(_),
+    ] = said.as_slice()
+    else {
+        panic!("{} events: {said:?}", said.len());
+    };
+    assert_eq!((text.as_str(), ended), ("Hm.", Some(4)));
+    assert!(
+        node.landed.len() <= 5,
+        "600 silent events add no write: {} ops",
+        node.landed.len()
+    );
 }

@@ -138,12 +138,14 @@ impl Folding {
     }
 
     pub fn event(&mut self, data: &str) -> Vec<Event> {
-        match self {
+        let mut events = match self {
             Folding::Anthropic(fold) => fold.event(data),
             Folding::Codex(fold) => fold.event(data),
             Folding::Google(fold) => fold.event(data),
             Folding::Interactions(fold) => fold.event(data),
-        }
+        };
+        events.retain(|event| !event.says_nothing());
+        events
     }
 
     pub fn end(&mut self) -> Option<Event> {

@@ -24,7 +24,7 @@ The types are model-wire's (`crates/lib/model-wire/src/lib.rs`), as JSON;
 
 | ask | body | answer |
 |---|---|---|
-| `POST /turn` | a `Request` | server-sent events, each `data:` one `Event` (`block`, `delta`, `end`), ending in one `reply` or `failed`; a line that starts with `:` keeps the stream alive and is skipped |
+| `POST /turn` | a `Request` | server-sent events, each `data:` one `Event` (`block`, `delta`, `end`), ending in one `reply` or `failed`; a line that starts with `:` says nothing and is skipped, and program model sends none, since every line it sends is a write on the chain |
 | `POST /summary` | a `Request`, its `compaction_instruction` the words the summary is asked with (none: model-wire `adapt::SUMMARIZE`) | a `Summarized`; asked with `accept: text/event-stream`, a service may answer comment lines then one `SummaryEvent` |
 | `GET /models/{name}` | none | a `Model`: its provider, context window and picture limits |
 | `GET /models` | none | the provider's own list, `[{id, name}]` (`Offered`) |
