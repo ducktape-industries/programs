@@ -100,7 +100,7 @@ pub(super) fn handled(held: &Held) -> TestAppContext {
 pub(super) fn seat(cx: &mut TestAppContext, account: u64) {
     cx.host().stream::<HostSession>().send(Identity {
         account: Some(account),
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         ..Default::default()
     });
     cx.run_until_parked();

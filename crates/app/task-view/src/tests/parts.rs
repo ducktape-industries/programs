@@ -209,7 +209,7 @@ fn a_task_kept_from_the_reader_leaves_the_screen_and_its_window_and_a_node_away_
 
 fn seated(cx: &mut TestAppContext, account: u64) {
     cx.host().stream::<HostSession>().send(Session {
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         account: Some(account),
         ..Session::default()
     });
@@ -328,7 +328,7 @@ fn a_linked_conversation_is_found_by_any_name_of_harness_on_this_network_alone_a
     let link = |chain: &str, conversation| {
         working_view::work_link(chain, 21, conversation).expect("a conversation has a link")
     };
-    let here = "duckpond-725bcad1";
+    let here = "example-0a1b2c3d";
     let by_its_former_name = link(here, 52).replace("@ducktape-industries/harness", "harness");
     let links = [
         link(here, 51),

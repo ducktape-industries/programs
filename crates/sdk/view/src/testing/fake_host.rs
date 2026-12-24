@@ -484,6 +484,14 @@ impl FakeHost {
         let mut submitted = false;
         for request in &frame.requests {
             state.requests.push(request.clone());
+            let unread = opened_link(request).filter(|link| !the_app_reads(link));
+            assert!(
+                unread.is_none(),
+                "the view hands `{}` a link the app cannot read: {}. `ducklink::mint` writes one \
+                 from the session's `chain_id`",
+                request.kind,
+                unread.unwrap_or_default(),
+            );
             if let (Some(declared), Some((capability, _)), false) = (
                 state.declared,
                 methods::Capability::of_kind(&request.kind),
@@ -592,6 +600,36 @@ impl FakeHost {
         hooks.append(&mut state.after_frame);
         state.after_frame = hooks;
     }
+}
+
+fn opened_link(request: &Request) -> Option<String> {
+    let link = match request.kind.as_str() {
+        methods::LinkOpen::KIND => methods::LinkOpen::decode_request(&request.payload),
+        methods::LinkPane::KIND => methods::LinkPane::decode_request(&request.payload),
+        methods::LinkWindow::KIND => methods::LinkWindow::decode_request(&request.payload),
+        methods::LinkPress::KIND => methods::LinkPress::decode_request(&request.payload),
+        methods::LinkOpenFrom::KIND => {
+            methods::LinkOpenFrom::decode_request(&request.payload).map(|from| from.link)
+        }
+        _ => return None,
+    };
+    link.ok()
+}
+
+fn the_app_reads(link: &str) -> bool {
+    let Some(rest) = link.strip_prefix("duck://") else {
+        return true;
+    };
+    let (view, route) = match rest.split_once('/') {
+        Some((view, route)) => (view, Some(route)),
+        None => (rest, None),
+    };
+    let names_a_view = !view.is_empty()
+        && (view.bytes()).all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_')
+        });
+    let opens_a_view = names_a_view && route.is_none_or(|route| ducklink::tail(route).is_ok());
+    opens_a_view || ducklink::Link::parse(link).is_ok()
 }
 
 fn answer<C: Method>(
@@ -1063,6 +1101,20 @@ pub struct StreamSender<C: Method> {
     marker: PhantomData<C>,
 }
 impl<C: Method> StreamSender<C> {
+    fn encoded(item: &C::Reply) -> Vec<u8> {
+        let payload = C::encode_reply(item);
+        if C::KIND == methods::HostSession::KIND {
+            let session = methods::HostSession::decode_reply(&payload).expect("a session");
+            let chain = session.chain_id.parse::<ducklink::ChainId>().ok();
+            let spelled = chain.map_or(session.chain_id.clone(), |chain| chain.to_string());
+            assert_eq!(
+                session.chain_id, spelled,
+                "the app hands a session its network as `<label>#<salt>`; `<label>-<salt>` is how \
+                 a link writes it"
+            );
+        }
+        payload
+    }
     /// One item to every open subscription; with none open, the item would
     /// reach nobody, and the test fails instead.
     pub fn send(&self, item: C::Reply) {
@@ -1083,7 +1135,7 @@ impl<C: Method> StreamSender<C> {
              first) or it dropped the stream, and the item would reach nobody",
             C::KIND
         );
-        let payload = C::encode_reply(&item);
+        let payload = Self::encoded(&item);
         let mut host = self.host.0.borrow_mut();
         host.events
             .extend(state.ids.iter().map(|id| Event::Response {
@@ -1098,7 +1150,7 @@ impl<C: Method> StreamSender<C> {
     /// `item` to every open subscription and to each one opened later as its first item, as a
     /// host's watch answers whoever subscribes with what stands.
     pub fn hold(&self, item: C::Reply) {
-        let payload = C::encode_reply(&item);
+        let payload = Self::encoded(&item);
         let mut state = self.state.borrow_mut();
         state.held = Some(payload.clone());
         self.host
@@ -1328,6 +1380,53 @@ mod tests {
         flush(&host, &channel);
         assert_eq!(host.requests::<crate::methods::HostLog>(), ["hello"]);
         assert!(host.take_events().is_empty());
+    }
+
+    fn opens(link: &str) {
+        let host = FakeHost::default();
+        let channel = crate::host::Host::default();
+        channel.open_link_pane(link);
+        flush(&host, &channel);
+        assert_eq!(host.requests::<methods::LinkPane>(), [link]);
+    }
+
+    #[test]
+    fn a_link_the_app_reads_is_opened() {
+        for link in [
+            "duck://example-0a1b2c3d/@owner/requests/59",
+            "duck://example-0a1b2c3d/chat/forge%3Aweb%3A3",
+            "duck://explorer",
+            "duck://explorer/block/7",
+            "https://example.com/a?b#c",
+        ] {
+            opens(link);
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "hands `link.pane` a link the app cannot read")]
+    fn a_link_with_the_sessions_spelling_of_its_network_fails_the_test() {
+        opens("duck://example#0a1b2c3d/@owner/requests/59");
+    }
+
+    #[test]
+    #[should_panic(expected = "hands `link.pane` a link the app cannot read")]
+    fn a_link_to_an_owned_program_with_no_network_fails_the_test() {
+        opens("duck://@owner/requests/59");
+    }
+
+    #[test]
+    #[should_panic(expected = "the app hands a session its network as `<label>#<salt>`")]
+    fn a_session_with_a_links_spelling_of_its_network_fails_the_test() {
+        let host = FakeHost::default();
+        let channel = crate::host::Host::default();
+        let sessions = host.stream::<methods::HostSession>();
+        let _stream = channel.subscribe::<methods::HostSession>(());
+        flush(&host, &channel);
+        sessions.send(methods::Session {
+            chain_id: "example-0a1b2c3d".into(),
+            ..methods::Session::default()
+        });
     }
 
     #[test]

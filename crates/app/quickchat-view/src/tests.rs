@@ -151,7 +151,7 @@ fn routed_in(
     open(&mut cx);
     cx.host().stream::<HostSession>().send(Session {
         account: Some(ORTHORY),
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         ..Session::default()
     });
     cx.host().stream::<HostRoute>().send(route.into());
@@ -369,7 +369,7 @@ fn a_question_in_doubt_outlives_its_view_and_is_never_sent_as_another_account() 
     cx.restore::<Quickchats>(&kept).expect("the view is back");
     let session = |account| Session {
         account: Some(account),
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         ..Session::default()
     };
     cx.host().stream::<HostSession>().send(session(ORTHORY));
@@ -538,7 +538,7 @@ fn with_no_agent_to_ask_or_a_refused_list_nothing_is_sent() {
     cx.open::<Quickchats>();
     cx.host().stream::<HostSession>().send(Session {
         account: Some(ORTHORY),
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         ..Session::default()
     });
     cx.host().stream::<HostRoute>().send(String::new());
@@ -813,7 +813,7 @@ fn with_no_account_here_the_list_and_the_composer_say_why() {
 fn seated(account: Option<u64>) -> Session {
     Session {
         account,
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         ..Session::default()
     }
 }
@@ -923,7 +923,7 @@ fn an_agents_name_and_the_agents_to_ask_refused_once_come_as_their_program_moves
     cx.open::<Quickchats>();
     cx.host().stream::<HostSession>().send(Session {
         account: Some(ORTHORY),
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         ..Session::default()
     });
     cx.host().stream::<HostRoute>().send("7".into());
@@ -961,7 +961,7 @@ fn the_list_and_an_opened_quickchat_both_reading_each_say_so_in_its_own_pane() {
     cx.open::<Quickchats>();
     cx.host().stream::<HostSession>().send(Session {
         account: Some(ORTHORY),
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         ..Session::default()
     });
     cx.host().stream::<HostRoute>().send("7".into());

@@ -298,8 +298,8 @@ impl Requests {
     pub(crate) fn link(&self) -> Option<String> {
         let chain = self.chain.as_deref()?;
         let card = self.card.as_ref()?.get();
-        let n = card.shown()?.asked.n;
-        Some(words::link(chain, approvals_contract::PROGRAM, n))
+        let n = card.shown()?.asked.n.to_string();
+        ducklink::mint(chain, approvals_contract::PROGRAM, &[&n])
     }
 
     pub(crate) fn copy_link(&mut self, cx: &mut Context<Self>) {

@@ -57,7 +57,7 @@ fn why_a_send_stopped_is_still_told_once_its_account_is_told_again() {
     let mut cx = opened(&book, 3);
     press(&mut cx, "approval-verb-0");
     cx.host().stream::<HostSession>().send(Session {
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: super::CHAIN.into(),
         ..Session::default()
     });
     cx.run_until_parked();

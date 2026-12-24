@@ -5,7 +5,7 @@ use view::Given;
 use view::methods::{FrameLayout, Framing, FramingGiven, LinkPane, OpBulk};
 use view::testing::TestAppContext;
 
-use super::{Book, archive, asked, builds, opened, press, ran, rename, shows, step};
+use super::{Book, REQUEST_3, archive, asked, builds, opened, press, ran, rename, shows, step};
 
 fn titled(book: &Book, n: u64) -> TestAppContext {
     let mut cx = opened(book, n);
@@ -57,7 +57,7 @@ fn several_ops_are_summed_up_with_no_approve_and_open_whole() {
     assert!(cx.has_text("Review all 3"), "{texts:?}");
     cx.host().handle::<LinkPane>(|_| Ok(()));
     press(&mut cx, "approval-review");
-    assert_eq!(cx.host().requests::<LinkPane>().len(), 1);
+    assert_eq!(cx.host().requests::<LinkPane>(), [REQUEST_3]);
     assert!(cx.host().requests::<OpBulk>().is_empty());
 }
 

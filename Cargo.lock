@@ -315,6 +315,7 @@ dependencies = [
  "approvals",
  "approvals-contract",
  "chat",
+ "ducklink",
  "error",
  "futures",
  "identity",

@@ -139,7 +139,7 @@ fn line(touch: bool, dark: bool) -> Line {
     cx.simulate_theme(dark);
     sessions.send(Session {
         connected: true,
-        chain_id: "lab-0a1b2c3d".into(),
+        chain_id: "lab#0a1b2c3d".into(),
         signer: "0102".into(),
         account: Some(ME),
         endpoint: String::new(),

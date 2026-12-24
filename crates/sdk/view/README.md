@@ -681,9 +681,12 @@ reads it. An SVG is a picture only where the host draws one:
 (`Hosted::draws_svg_pictures`, wire level 73).
 
 `Session` (`methods.rs`, `cx.follow::<HostSession>`) is what every view is handed:
-`connected`, `chain_id`, `signer` (the seated key, hex), `account` (its
-account number, `None` until the host resolves one), `endpoint`; an item per
-change. Read "who am I" from `account`; no view asks identity for it.
+`connected`, `chain_id` (the network as `<label>#<salt>`), `signer` (the seated
+key, hex), `account` (its account number, `None` until the host resolves one),
+`endpoint`; an item per change. Read "who am I" from `account`; no view asks
+identity for it. A link spells the same network `<label>-<salt>`, so a view never
+writes `chain_id` into one: `ducklink::mint(&session.chain_id, program, &tail)`
+is the link, or `None` where no network is named.
 
 `KeyState` (`cx.follow::<WatchKey>`, `host.key`) is this network's device
 key as the host holds it: `Closed`, `Opening`, `Open` (its public key, hex),
@@ -1694,7 +1697,10 @@ the asks `never` held, with the handler given since: a host slow to answer. A su
 stays open; `stream::<Method>()` is its feed, and a feed nobody hears
 fails the test; `end_refused(code, message)` ends every open subscription
 with the host's refusal, as a feed the node refused ends. `requests::<Method>()` is everything the view sent,
-notifies too (`HostLog`, `LinkOpen`, `HostWidget`). The store is the one
+notifies too (`HostLog`, `LinkOpen`, `HostWidget`). A `duck://` link a view hands
+`link.open`, `link.pane`, `link.window`, `link.press` or `link.open_from` that the
+app cannot read fails the test, and so does a `HostSession` whose `chain_id` is
+spelled as a link spells it, which the app never hands. The store is the one
 ask answered with no handler: a `store.get`, `store.set` or `store.list`
 nothing handles reads and writes the host's own store in memory, as the
 app's file does (`keep(key, &value)` seeds it, `kept::<T>(key)` reads it),

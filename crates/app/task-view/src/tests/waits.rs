@@ -11,10 +11,10 @@ use super::*;
 const HOUR: u64 = 3_600_000;
 const EDDY: u64 = 18;
 const ASKS_EDDY: u32 = 1720;
-const ROOM: &str = "duck://duckpond-725bcad1/@ducktape-industries/chat/channel-1";
+const ROOM: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/channel-1";
 const ROOM_NAMED: &str = "ducktape-industries/chat · channel-1";
 const ANSWER: &str = "Answer in ducktape-industries/chat · channel-1";
-const OTHER_TASK: &str = "duck://duckpond-725bcad1/@ducktape-industries/task/1624";
+const OTHER_TASK: &str = "duck://example-0a1b2c3d/@ducktape-industries/task/1624";
 const CHANGE_NAMED: &str = "ducktape-industries/forge · programs/change/1490";
 
 fn waiting(answered: bool) -> Vec<TaskRow> {
@@ -89,7 +89,7 @@ fn seat(cx: &mut TestAppContext, account: Option<u64>, touch: bool) {
     };
     cx.simulate_resize(width, height);
     cx.host().stream::<HostSession>().send(Session {
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         account,
         ..Session::default()
     });

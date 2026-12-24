@@ -19,6 +19,7 @@ error = { path = "../../sdk/error" }
 identity-contract = { path = "../../system/identity/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 abi.workspace = true
+ducklink.workspace = true
 futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true

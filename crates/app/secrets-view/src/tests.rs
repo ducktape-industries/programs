@@ -137,7 +137,7 @@ fn seat(cx: &mut TestAppContext, account: u64) {
 fn told(cx: &mut TestAppContext, account: Option<u64>) {
     cx.host().stream::<HostSession>().send(Session {
         account,
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         ..Session::default()
     });
     cx.run_until_parked();

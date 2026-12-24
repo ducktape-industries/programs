@@ -22,9 +22,9 @@ mod waits;
 
 const DAY: u64 = 86_400_000;
 const NOW: u64 = 100 * DAY;
-const CHANGE: &str = "duck://duckpond-725bcad1/@ducktape-industries/forge/programs/change/1490";
-const CHANGED: &str = "duck://duckpond-725bcad1/forge/programs/change/1669";
-const PAGE_LINK: &str = "duck://duckpond-725bcad1/@ducktape-industries/pages/1796200001";
+const CHANGE: &str = "duck://example-0a1b2c3d/@ducktape-industries/forge/programs/change/1490";
+const CHANGED: &str = "duck://example-0a1b2c3d/forge/programs/change/1669";
+const PAGE_LINK: &str = "duck://example-0a1b2c3d/@ducktape-industries/pages/1796200001";
 const LONG_TASK: u32 = 1188;
 const LONG_LINKS: usize = 40;
 
@@ -402,7 +402,7 @@ fn opened_with(empty: bool, touch: bool) -> TestAppContext {
 
 fn in_session(cx: &mut TestAppContext, touch: bool) {
     cx.host().stream::<HostSession>().send(Session {
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         ..Session::default()
     });
     head_at(cx, NOW);
@@ -802,7 +802,7 @@ fn a_secondary_press_on_a_row_opens_its_task_in_a_new_window_and_leaves_this_fra
         cx.run_until_parked();
         cx.simulate_click_with("task-1111", secondary);
         cx.run_until_parked();
-        let link = ducklink::mint("duckpond-725bcad1", ::task::PROGRAM, &["1111"]);
+        let link = ducklink::mint("example-0a1b2c3d", ::task::PROGRAM, &["1111"]);
         assert_eq!(cx.host().requests::<LinkWindow>(), Vec::from_iter(link));
         assert!(!shows_task(&cx), "this frame opens no task");
         let showing = cx.host().requests::<HostShowing>();
@@ -981,7 +981,7 @@ fn the_conversation_asks_for_rows_and_is_answered_the_steps_a_page_at_a_time() {
         keys,
         [
             "step-7",
-            "checks-dd75c25e1f04-duck://duckpond-725bcad1/@ducktape-industries/forge/programs/change/1490",
+            "checks-dd75c25e1f04-duck://example-0a1b2c3d/@ducktape-industries/forge/programs/change/1490",
             "step-3"
         ],
         "the task's messages are its own"
@@ -1620,7 +1620,7 @@ fn pressing_a_session_opens_its_conversation_in_a_pane() {
     );
     cx.simulate_click("session-41");
     cx.run_until_parked();
-    let opened = working_view::work_link("duckpond-725bcad1", 21, 41).expect("a session's link");
+    let opened = working_view::work_link("example-0a1b2c3d", 21, 41).expect("a session's link");
     assert_eq!(cx.host().requests::<LinkPane>(), [opened]);
 }
 

@@ -205,7 +205,7 @@ fn open(inline: bool, cancel: bool) -> (TestAppContext, Entity<Sketches>) {
     cx.host().stream::<HostRoute>().send("7".into());
     cx.host().stream::<HostSession>().send(Identity {
         account: Some(1),
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         ..Default::default()
     });
     cx.run_until_parked();
@@ -398,7 +398,7 @@ fn a_board_opens_a_page_at_a_time_and_an_opening_that_breaks_off_leaves_nothing_
     cx.host().stream::<HostRoute>().send("7".into());
     cx.host().stream::<HostSession>().send(Identity {
         account: Some(1),
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         ..Default::default()
     });
     cx.run_until_parked();
@@ -478,7 +478,7 @@ fn the_opening_cut_a_pushed_head_and_a_reconnect_each_replay_only_the_gap() {
     cx.host().stream::<HostRoute>().send("7".into());
     cx.host().stream::<HostSession>().send(Identity {
         account: Some(1),
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         ..Default::default()
     });
     cx.run_until_parked();
@@ -852,7 +852,7 @@ fn shown(state: &str) -> TestAppContext {
     cx.host().stream::<HostRoute>().send("7".into());
     cx.host().stream::<HostSession>().send(Identity {
         account: Some(1),
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         ..Default::default()
     });
     cx.run_until_parked();

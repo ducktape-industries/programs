@@ -170,7 +170,7 @@ fn answers(cx: &TestAppContext, chain: &MockHost, now: &Rc<Cell<u64>>) {
 fn reads_as(account: u64, signer: &str) -> Session {
     Session {
         connected: true,
-        chain_id: "lab-0a1b2c3d".into(),
+        chain_id: "lab#0a1b2c3d".into(),
         signer: signer.into(),
         account: Some(account),
         endpoint: String::new(),
@@ -2211,7 +2211,7 @@ fn changing_principal_cancels_pending_start_without_using_the_new_signer() {
     let old = pending_public_start(&mut line);
     line.cx.host().stream::<HostSession>().send(Session {
         connected: true,
-        chain_id: "lab-0a1b2c3d".into(),
+        chain_id: "lab#0a1b2c3d".into(),
         signer: "0304".into(),
         account: Some(ADA),
         endpoint: String::new(),
@@ -2438,7 +2438,7 @@ fn a_call_names_the_node_the_app_is_on_and_the_next_one_once_it_moves() {
     let sessions = line.cx.host().stream::<HostSession>();
     sessions.send(Session {
         connected: true,
-        chain_id: "lab-0a1b2c3d".into(),
+        chain_id: "lab#0a1b2c3d".into(),
         signer: "0102".into(),
         account: Some(ME),
         endpoint: "https://second.example".into(),
@@ -2495,7 +2495,7 @@ fn one_in_a_call_as_the_view_is_replaced_names_their_node_as_they_return() {
     let sessions = line.cx.host().stream::<HostSession>();
     sessions.send(Session {
         connected: true,
-        chain_id: "lab-0a1b2c3d".into(),
+        chain_id: "lab#0a1b2c3d".into(),
         signer: "0102".into(),
         account: Some(ME),
         endpoint: String::new(),

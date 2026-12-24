@@ -28,6 +28,8 @@ mod reader;
 mod signed;
 mod titled;
 
+const CHAIN: &str = "example#0a1b2c3d";
+const REQUEST_3: &str = "duck://example-0a1b2c3d/@ducktape-industries/approvals/3";
 const TECH: u64 = 21;
 const CHIEF: u64 = 17;
 const ORTHORY: u64 = 15;
@@ -406,7 +408,7 @@ fn hosting(book: &Book) -> TestAppContext {
 fn sign_in(cx: &TestAppContext, account: u64) {
     cx.host().stream::<HostSession>().send(Session {
         account: Some(account),
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: CHAIN.into(),
         ..Session::default()
     });
 }
@@ -461,6 +463,13 @@ fn a_signer_sees_the_op_in_its_programs_words_and_the_verbs_approvals_offers() {
     assert!(shows(&cx, "approval-verb-0"));
     assert!(shows(&cx, "approval-verb-1"));
     assert!(!shows(&cx, "approval-badge"));
+}
+
+#[test]
+fn copy_link_copies_the_link_that_opens_the_request() {
+    let mut cx = opened(&builds(), 3);
+    press(&mut cx, "approval-copy");
+    assert_eq!(cx.host().requests::<ClipboardWrite>(), [REQUEST_3]);
 }
 
 #[test]

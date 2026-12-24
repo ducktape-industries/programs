@@ -59,10 +59,6 @@ pub fn route_of(route: &str) -> Option<u64> {
     route.trim_matches('/').parse().ok()
 }
 
-pub fn link(chain: &str, program: &str, n: u64) -> String {
-    format!("duck://{chain}/@{program}/{n}")
-}
-
 pub fn open_request(n: u64) -> String {
     format!("Open request {n}")
 }
@@ -337,13 +333,5 @@ mod tests {
     fn a_time_is_told_to_all_the_op_holds_of_it() {
         assert_eq!(moment(0), "1 Jan 1970, 00:00:00");
         assert_eq!(moment(61_007), "1 Jan 1970, 00:01:01.007");
-    }
-
-    #[test]
-    fn the_link_names_the_program_by_its_namespace() {
-        assert_eq!(
-            link("duckpond-725bcad1", "ducktape-industries/approvals", 7),
-            "duck://duckpond-725bcad1/@ducktape-industries/approvals/7"
-        );
     }
 }

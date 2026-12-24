@@ -55,7 +55,7 @@ fn row(seq: u64, author: u64, paragraphs: &[&str]) -> MsgRow {
 fn session() -> Session {
     Session {
         connected: true,
-        chain_id: "duckpond-725bcad1".into(),
+        chain_id: "example#0a1b2c3d".into(),
         account: Some(ME),
         ..Session::default()
     }
