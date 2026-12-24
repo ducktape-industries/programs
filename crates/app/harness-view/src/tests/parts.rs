@@ -13,7 +13,7 @@ fn scout_works(net: &Shared, time: u64) {
         .push((7, post(seq, "The invoice was read twice.")));
 }
 
-fn drawn_until_parked(cx: &mut TestAppContext) -> BTreeSet<String> {
+pub(super) fn drawn_until_parked(cx: &mut TestAppContext) -> BTreeSet<String> {
     let mut drawn = BTreeSet::new();
     loop {
         let tick = cx.tick(Vec::new());

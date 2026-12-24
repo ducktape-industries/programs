@@ -4,6 +4,7 @@ mod busy;
 mod compact_at;
 mod context;
 mod conversations;
+mod day;
 mod faces;
 mod failing;
 mod frame_capture;

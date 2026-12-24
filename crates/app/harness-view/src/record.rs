@@ -13,11 +13,13 @@ use store::standings::Stage;
 use view::accounts::Names;
 use view::labels::{Labels, Progresses, Standings};
 use view::prelude::*;
-use working_view::story::{Stories, Story};
+use working_view::story::{Asked, Stories, Story};
 use working_view::{Doing, Hold, Turns};
 
 use crate::places::Opening;
 use crate::told::tell;
+use crate::ui::subject::Text;
+use crate::words::{Called, first_words, quoted};
 use crate::work::{Page, Stands, resting};
 use crate::{Agents, Look};
 
@@ -39,6 +41,43 @@ impl Words {
         Words {
             bare: Rc::new(markdown::labels::bare_links(&read)),
             blocks: Rc::new(blocks),
+        }
+    }
+}
+
+/// What gave a conversation its work: the thing it was asked at, or the words it was asked in a room,
+/// by whom.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Given {
+    At(String),
+    Said { by: u64, words: Words },
+}
+
+impl Given {
+    /// What is said to a conversation begins with the names it calls.
+    fn of(asked: &Asked) -> Option<Given> {
+        let by = asked.by?;
+        let at = asked.at.as_ref();
+        let at_a_thing = at.filter(|spot| spot.resource.program != chat_contract::PROGRAM);
+        if let Some(label) = at_a_thing.and_then(|spot| spot.label.as_ref()) {
+            return Some(Given::At(label.title.clone()));
+        }
+        let mut said = asked.text.trim_start();
+        while let Some((_, rest)) = said.strip_prefix("<@").and_then(|to| to.split_once('>')) {
+            said = rest.trim_start();
+        }
+        let words = Words::of(said);
+        (!said.is_empty()).then_some(Given::Said { by, words })
+    }
+
+    pub(crate) fn title(&self, called: Called) -> String {
+        match self {
+            Given::At(title) => title.clone(),
+            Given::Said { by, words } => {
+                let said = Text::of(words, &Labels::default(), called.names);
+                let said = first_words(&said.line(called.names));
+                format!("{}: {}", called.name(*by), quoted(&said))
+            }
         }
     }
 }
@@ -85,6 +124,7 @@ pub(crate) struct Run {
     gists: Vec<Gist>,
     stories: Stories,
     said: BTreeMap<u64, Said>,
+    given: Option<Given>,
     /// How many asks it is read back to.
     asks: usize,
     refused: Option<Error>,
@@ -110,10 +150,19 @@ impl Run {
         stories.filter(|story| !story.asked.is_empty()).count()
     }
 
-    /// The frame to read back to, while an ask it should tell is not read.
-    fn reads_back_to(&self) -> Option<u64> {
+    /// What gave it its work is read, or was said before `since`.
+    fn is_named_since(&self, since: u64) -> bool {
+        let began = self.gists.first().map(|gist| gist.time);
+        self.given.is_some() || began.is_some_and(|began| began < since)
+    }
+
+    /// The frame to read back to, while an ask it should tell is not read, or what gave it its work
+    /// since the time it is `named` by.
+    fn reads_back_to(&self, named: Option<u64>) -> Option<u64> {
         let read = self.asks_read();
-        let is_done = self.from <= 1 || read >= self.asks || self.lost.is_some();
+        let is_named = named.is_none_or(|since| self.is_named_since(since));
+        let has_all = read >= self.asks && is_named;
+        let is_done = self.from <= 1 || has_all || self.lost.is_some();
         if is_done {
             return None;
         }
@@ -159,6 +208,8 @@ impl Run {
             (story.seq, held.unwrap_or_else(|| Said::of(story)))
         });
         self.said = said.collect();
+        let mut asked = self.stories.all.iter().rev();
+        self.given = asked.find_map(|story| story.asked.iter().rev().find_map(Given::of));
     }
 
     /// Its stories, but for one whose ask is not read yet while another follows it. What the
@@ -233,6 +284,9 @@ struct Follows {
     recorded: Vec<u64>,
     /// The ones it says only the last answer of.
     answered: Vec<u64>,
+    /// The ones that are called by what gave them their work, and since when that is looked for.
+    named: BTreeSet<u64>,
+    since: u64,
     /// Those of the ones it tells that rest before they are over, and how.
     resting: BTreeMap<u64, Stands>,
     chain: String,
@@ -246,6 +300,8 @@ pub(crate) struct State {
     followed: BTreeSet<u64>,
     /// The conversations whose asks and answers the page tells, the newest first.
     pub recorded: Vec<u64>,
+    named: BTreeSet<u64>,
+    since: u64,
     resting: BTreeMap<u64, Stands>,
     more: usize,
     turns: Turns,
@@ -283,6 +339,8 @@ impl State {
             runs: BTreeMap::new(),
             followed: BTreeSet::new(),
             recorded: Vec::new(),
+            named: BTreeSet::new(),
+            since: 0,
             resting: BTreeMap::new(),
             more: 0,
             turns: Turns::default(),
@@ -360,6 +418,13 @@ impl State {
         run.said.get(&last.seq)?.answer.as_ref()
     }
 
+    /// What gave each conversation that is called by it its work.
+    pub(crate) fn given(&self) -> BTreeMap<u64, Given> {
+        let named = self.named.iter();
+        let given = named.filter_map(|id| Some((*id, self.runs.get(id)?.given.clone()?)));
+        given.collect()
+    }
+
     /// The things `said` made: its links here, but for the work itself and for what was only said.
     pub(crate) fn made<'a>(&'a self, said: &'a Said) -> impl Iterator<Item = &'a String> {
         said.links.iter().filter(|link| self.is_a_thing(link))
@@ -392,12 +457,15 @@ impl State {
         let Follows {
             recorded,
             answered,
+            named,
+            since,
             resting,
             chain,
             about,
             stands,
         } = follows;
-        let wanted: BTreeSet<u64> = recorded.iter().copied().chain(answered).collect();
+        let told = recorded.iter().chain(&answered);
+        let wanted: BTreeSet<u64> = told.chain(&named).copied().collect();
         let tells_the_same = self.recorded == recorded && self.about == about;
         let stands_the_same = self.resting == resting && self.stands == stands;
         if !(tells_the_same && stands_the_same) {
@@ -405,6 +473,7 @@ impl State {
         }
         (self.recorded, self.about, self.chain) = (recorded, about, chain);
         (self.resting, self.stands) = (resting, stands);
+        (self.named, self.since) = (named, since);
         if !self.followed.is_subset(&wanted) {
             self.rest(&wanted);
         }
@@ -444,10 +513,15 @@ impl State {
     }
 
     fn read_back(&mut self, cx: &mut Context<Self>) {
-        for conversation in self.recorded.clone() {
-            let run = self.runs.entry(conversation).or_default();
+        for conversation in &self.recorded {
+            let run = self.runs.entry(*conversation).or_default();
             run.asks = run.asks.max(1);
-            let from = run.reads_back_to().filter(|_| run.earlier.is_none());
+        }
+        let told: BTreeSet<u64> = self.recorded.iter().chain(&self.named).copied().collect();
+        for conversation in told {
+            let named = self.named.contains(&conversation).then_some(self.since);
+            let run = self.runs.entry(conversation).or_default();
+            let from = run.reads_back_to(named).filter(|_| run.earlier.is_none());
             let Some(from) = from else {
                 continue;
             };
@@ -658,7 +732,14 @@ impl Agents {
             }
             Some(Page::Everyones | Page::Agents(_)) => follows.answered = self.work().finished(),
         }
+        (follows.named, follows.since) = self.work().called_by_their_asks();
         tell(&self.record, cx, |record, cx| record.follow(follows, cx));
+    }
+
+    /// Tells the work what its conversations are called by, as that is read.
+    pub(crate) fn settle_given(&mut self, cx: &mut Context<Self>) {
+        let given = self.record().given();
+        tell(&self.work, cx, |work, cx| work.is_given(given, cx));
     }
 
     pub(crate) fn record_ticked(&mut self, cx: &mut Context<Self>) {
@@ -672,5 +753,80 @@ impl Agents {
 
     pub(crate) fn record_earlier(&mut self, cx: &mut Context<Self>) {
         tell(&self.record, cx, State::show_earlier);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use conversations_contract::{Label, Resource};
+    use harness_contract::{Asked as Said, GistTold, Principal, Spot};
+
+    use super::*;
+
+    const EDDY: u64 = 18;
+
+    fn said(text: &str) -> Said {
+        Said {
+            by: Principal::Account(EDDY),
+            name: None,
+            at: None,
+            text: text.to_owned(),
+            answered_at: Vec::new(),
+        }
+    }
+
+    fn at(program: &str, title: &str, text: &str) -> Said {
+        let spot = Spot {
+            resource: Resource {
+                program: program.to_owned(),
+                kind: "any".to_owned(),
+                id: "7".to_owned(),
+            },
+            post: None,
+            label: Some(Label {
+                path: Vec::new(),
+                title: title.to_owned(),
+            }),
+        };
+        Said {
+            at: Some(spot),
+            ..said(text)
+        }
+    }
+
+    fn given(asked: Vec<Said>) -> Option<Given> {
+        let gists = asked.into_iter().zip(1..).map(|(asked, seq)| Gist {
+            seq,
+            time: seq,
+            told: vec![Open::of(&GistTold::Asked(asked))],
+        });
+        let mut run = Run::default();
+        run.reach_back(1, gists.collect());
+        run.given
+    }
+
+    fn in_words(text: &str) -> Option<Given> {
+        Some(Given::Said {
+            by: EDDY,
+            words: Words::of(text),
+        })
+    }
+
+    #[test]
+    fn work_is_given_by_the_newest_ask_at_a_thing_or_in_its_own_words() {
+        let at_a_task = at("example/task", "Move the ledger", "<@21> go on");
+        let ledger = Some(Given::At("Move the ledger".to_owned()));
+        assert_eq!(given(vec![said("Is it out?"), at_a_task]), ledger);
+        let in_a_room = at(chat_contract::PROGRAM, "general", "<@21> <@39>  Is it out?");
+        assert_eq!(given(vec![in_a_room]), in_words("Is it out?"));
+        let only_called = vec![said("Is it out?"), said("<@21>")];
+        assert_eq!(given(only_called), in_words("Is it out?"));
+    }
+
+    #[test]
+    fn the_first_words_end_at_a_sentence_and_not_inside_a_number() {
+        let asked = "The timeout is 0.8 s now. Why?\nLook at it.";
+        assert_eq!(first_words(asked), "The timeout is 0.8 s now.");
+        assert_eq!(first_words("Is v1.2.3 out"), "Is v1.2.3 out");
     }
 }

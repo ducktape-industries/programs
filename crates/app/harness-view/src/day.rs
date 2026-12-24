@@ -1,317 +1,405 @@
-//! An agent's last day under a hand the reader drags: the hours it moved in, and the work it had
-//! moved by the time the hand stands at, newest first.
-use std::collections::{BTreeMap, BTreeSet};
+//! An agent's last day: the model calls of each of its hours by what came of the work they were for,
+//! the pieces of work that took the most, and the hand that reads one hour of it or keeps it. Nothing
+//! else is drawn as a hand goes over it, and a call more draws it alone.
+use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
-use view::TouchPhase;
+use view::design::{Arrivals, Hand, HandOver};
 use view::prelude::*;
 
 use crate::Agents;
 use crate::tokens::HOUR;
 use crate::told::tell;
-use crate::work::{self, About, DRAWN, Lead, MORE, Seat};
+use crate::work::{self, About, DRAWN, Lead, Outcome, Seat, Stands};
 
-/// How far across the window what holds the hand is, while it holds it: past the track's ends too.
-pub(crate) type Across = Pixels;
+pub(crate) const HOURS: usize = 24;
 
-/// The time the reader holds the hand at on one agent's day. None stands at now.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Hand {
-    agent: u64,
-    at: u64,
-    rows: usize,
+/// How many are of work that is finished by now, of work still open and of work that failed.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Parts {
+    pub finished: u64,
+    pub open: u64,
+    pub failed: u64,
 }
 
-/// The hours of the last day the agent worked in, and the time that day begins.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Worked {
-    from: u64,
-    hours: BTreeSet<u64>,
+impl Parts {
+    fn add(&mut self, outcome: Outcome, many: u64) {
+        let part = match outcome {
+            Outcome::Finished => &mut self.finished,
+            Outcome::Open => &mut self.open,
+            Outcome::Failed => &mut self.failed,
+        };
+        *part += many;
+    }
+
+    pub(crate) fn all(&self) -> u64 {
+        self.finished + self.open + self.failed
+    }
 }
 
-/// The day on the track, which ends at now.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Hour {
+    pub calls: Parts,
+    pub pieces: Parts,
+}
+
+/// The day of one agent, and the pieces of work that took the most of it or of the hour kept.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Day {
-    worked: Worked,
-    pub now: u64,
-}
-
-/// A part of a day, as shares of the whole.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Part {
-    pub from: f32,
-    pub to: f32,
-}
-
-/// One piece of work as the hand finds it: the conversation that moved it last and when.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Past {
-    pub about: About,
-    pub lead: Lead,
-    pub moved: u64,
-}
-
-pub(crate) fn hour_before(time: u64) -> u64 {
-    time.saturating_sub(1) / HOUR * HOUR
-}
-
-pub(crate) fn hour_after(time: u64) -> u64 {
-    time / HOUR * HOUR + HOUR
+    pub agent: u64,
+    pub from: u64,
+    pub hours: [Hour; HOURS],
+    pub pieces: Parts,
+    /// The most calls one of the day's biggest pieces made in an hour.
+    pub deepest: u64,
+    pub kept: Option<usize>,
+    pub rows: Vec<Row>,
 }
 
 impl Day {
-    pub(crate) fn begins(&self) -> u64 {
-        self.worked.from
+    pub(crate) fn begins(&self, hour: usize) -> u64 {
+        self.from + hour as u64 * HOUR
     }
 
-    fn within(&self, time: u64) -> u64 {
-        time.min(self.now).max(self.begins())
+    pub(crate) fn calls(&self) -> u64 {
+        self.hours.iter().map(|hour| hour.calls.all()).sum()
     }
 
-    fn long(&self) -> f64 {
-        self.now.saturating_sub(self.begins()).max(1) as f64
-    }
-
-    pub(crate) fn share(&self, time: u64) -> f32 {
-        ((self.within(time) - self.begins()) as f64 / self.long()) as f32
-    }
-
-    fn time_at(&self, share: f64) -> u64 {
-        let into = share.clamp(0., 1.) * self.long();
-        self.within(self.begins() + into.round() as u64)
-    }
-
-    pub(crate) fn parts(&self) -> Vec<Part> {
-        let mut runs: Vec<(u64, u64)> = Vec::new();
-        for hour in &self.worked.hours {
-            match runs.last_mut().filter(|(_, ends)| ends == hour) {
-                Some((_, ends)) => *ends = hour + HOUR,
-                None => runs.push((*hour, hour + HOUR)),
-            }
-        }
-        let part = |(from, to): (u64, u64)| Part {
-            from: self.share(from),
-            to: self.share(to),
-        };
-        let drawn = |part: &Part| part.to > part.from;
-        runs.into_iter().map(part).filter(drawn).collect()
+    /// The piece of work it is all of, where there is one.
+    pub(crate) fn alone(&self) -> Option<&Row> {
+        self.rows.first().filter(|_| self.pieces.all() == 1)
     }
 }
 
-fn past_of<'a>(seats: impl Iterator<Item = &'a Seat>, by: u64) -> Vec<Past> {
-    let mut past: BTreeMap<About, Past> = BTreeMap::new();
-    for seat in seats {
-        let Some(moved) = seat.moved_by(by) else {
-            continue;
-        };
-        let newer = past
-            .get(&seat.about)
-            .is_none_or(|held| (held.moved, held.lead.conversation) < (moved, seat.conversation));
-        if newer {
-            let (about, lead) = (seat.about.clone(), Lead::of(seat));
-            past.insert(about.clone(), Past { about, lead, moved });
+/// A piece of the day's work and the calls it made in each hour.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Row {
+    pub about: About,
+    pub lead: Lead,
+    pub stands: Stands,
+    pub calls: [u64; HOURS],
+    failed_in: Option<usize>,
+}
+
+impl Row {
+    /// What came of it as one hour counts it: it failed in the hour it failed in, and in the others
+    /// it is not finished.
+    pub(crate) fn outcome_in(&self, hour: usize) -> Outcome {
+        match self.stands.outcome() {
+            Outcome::Failed if self.failed_in != Some(hour) => Outcome::Open,
+            outcome => outcome,
         }
     }
-    let mut past: Vec<Past> = past.into_values().collect();
-    past.sort_by_key(|past| std::cmp::Reverse((past.moved, past.lead.conversation)));
-    past
+
+    pub(crate) fn calls_in(&self, read: Option<usize>) -> u64 {
+        read.map_or_else(|| self.calls.iter().sum(), |hour| self.calls[hour])
+    }
+
+    fn has_failed(&self, read: Option<usize>) -> bool {
+        let outcome = read.map_or_else(|| self.stands.outcome(), |hour| self.outcome_in(hour));
+        outcome == Outcome::Failed
+    }
+
+    fn is_in(&self, read: Option<usize>) -> bool {
+        self.calls_in(read) > 0 || self.has_failed(read)
+    }
+
+    fn against(&self, other: &Row, read: Option<usize>) -> Ordering {
+        let weight = |row: &Row| (row.has_failed(read), row.calls_in(read));
+        let heavier_first = weight(other).cmp(&weight(self));
+        heavier_first.then_with(|| self.about.cmp(&other.about))
+    }
+}
+
+fn hour_of(from: u64, time: u64) -> Option<usize> {
+    let hour = time.checked_sub(from)? / HOUR;
+    usize::try_from(hour).ok().filter(|hour| *hour < HOURS)
+}
+
+fn ranked(pieces: &mut [Row], read: Option<usize>) {
+    pieces.sort_by(|one, other| one.against(other, read));
+}
+
+impl Day {
+    fn of(agent: u64, from: u64, kept: Option<u64>, mut pieces: Vec<Row>) -> Day {
+        let kept = kept.and_then(|hour| hour_of(from, hour));
+        let (mut hours, mut all) = ([Hour::default(); HOURS], Parts::default());
+        for piece in &pieces {
+            all.add(piece.stands.outcome(), 1);
+            for (at, hour) in hours.iter_mut().enumerate() {
+                if piece.is_in(Some(at)) {
+                    let outcome = piece.outcome_in(at);
+                    hour.pieces.add(outcome, 1);
+                    hour.calls.add(outcome, piece.calls[at]);
+                }
+            }
+        }
+        ranked(&mut pieces, None);
+        let biggest = pieces.iter().take(DRAWN).flat_map(|piece| piece.calls);
+        let deepest = biggest.max().unwrap_or_default();
+        if pieces.len() > 1 {
+            pieces.retain(|piece| kept.is_none() || piece.is_in(kept));
+            ranked(&mut pieces, kept);
+            pieces.truncate(DRAWN);
+        }
+        Day {
+            agent,
+            from,
+            hours,
+            pieces: all,
+            deepest,
+            kept,
+            rows: pieces,
+        }
+    }
 }
 
 impl work::State {
-    fn seats_of_the_agent(&self) -> impl Iterator<Item = &Seat> {
-        let agent = self.agent();
-        let opened = self.opened.ready().into_iter();
-        let seats = opened.flat_map(move |()| self.seats());
-        seats.filter(move |seat| Some(seat.agent) == agent)
+    pub(crate) fn day_of(&self, agent: u64, kept: Option<u64>) -> Option<Day> {
+        let (from, _) = self.span()?;
+        self.opened.ready()?;
+        let its = |seat: &&Seat| seat.agent == agent;
+        let abouts: BTreeSet<&About> = self.seats().filter(its).map(|seat| &seat.about).collect();
+        let pieces = abouts.into_iter().filter_map(|about| {
+            let seats: Vec<&Seat> = self.seats_at(about).filter(its).collect();
+            self.piece(about, &seats, from)
+        });
+        Some(Day::of(agent, from, kept, pieces.collect()))
     }
 
-    pub(crate) fn worked(&self) -> Option<Worked> {
-        let (from, to) = self.span()?;
-        let hours = self.seats_of_the_agent().flat_map(|seat| &seat.hours);
-        let hours: BTreeSet<u64> = hours
-            .copied()
-            .filter(|at| (from..to).contains(at))
-            .collect();
-        (!hours.is_empty()).then_some(Worked { from, hours })
+    fn piece(&self, about: &About, seats: &[&Seat], from: u64) -> Option<Row> {
+        let (lead, stands) = self.led(about, seats)?;
+        let mut calls = [0; HOURS];
+        for (hour, made) in seats.iter().flat_map(|seat| &seat.hours) {
+            if let Some(hour) = hour_of(from, *hour) {
+                calls[hour] += made;
+            }
+        }
+        let failed_at = seats
+            .iter()
+            .filter_map(|seat| self.failed_at(seat.conversation));
+        let row = Row {
+            about: about.clone(),
+            lead,
+            stands,
+            calls,
+            failed_in: failed_at.max().and_then(|time| hour_of(from, time)),
+        };
+        let is_of_the_day = row.calls_in(None) > 0 || row.failed_in.is_some();
+        is_of_the_day.then_some(row)
+    }
+}
+
+/// The day that is drawn, the hour a hand is over and the one it kept, by when that began.
+#[derive(Default)]
+pub(crate) struct State {
+    /// Whose hour is kept.
+    agent: Option<u64>,
+    pub day: Option<Day>,
+    pub hand: HandOver,
+    over: Option<usize>,
+    kept: Option<u64>,
+    pub came: Arrivals<String>,
+}
+
+impl State {
+    /// The hour that is read: the one under the hand, else the one it kept.
+    pub(crate) fn read(&self) -> Option<usize> {
+        self.over.or(self.day.as_ref()?.kept)
     }
 
-    pub(crate) fn day(&self) -> Option<Day> {
-        let (worked, now) = (self.shows.worked.clone()?, self.now);
-        Some(Day { worked, now })
+    pub(crate) fn rows(&self) -> impl Iterator<Item = &Row> {
+        self.day.iter().flat_map(|day| &day.rows)
     }
 
-    fn hand(&self) -> Option<Hand> {
-        let agent = self.agent();
-        self.hand.filter(|hand| Some(hand.agent) == agent)
+    /// Goes to the page of this agent, or to one that shows no day. The hour stays kept over that one,
+    /// so whoever opened a line of it comes back to it, until `forget`.
+    pub(crate) fn turn_to(&mut self, agent: Option<u64>, cx: &mut Context<Self>) -> Option<u64> {
+        let is_the_same = agent.is_some() && self.agent == agent;
+        if is_the_same {
+            return self.kept;
+        }
+        if agent.is_some() {
+            (self.agent, self.kept) = (agent, None);
+        }
+        if self.day.take().is_some() {
+            self.let_go(cx);
+            cx.notify();
+        }
+        None
     }
 
-    pub(crate) fn hand_on(&self, day: &Day) -> u64 {
-        day.within(self.held_at().unwrap_or(day.now))
+    pub(crate) fn forget(&mut self) {
+        self.kept = None;
     }
 
-    pub(crate) fn held_at(&self) -> Option<u64> {
-        Some(self.hand()?.at)
-    }
-
-    pub(crate) fn past(&self) -> Option<(Vec<Past>, bool)> {
-        let hand = self.hand()?;
-        let mut past = past_of(self.seats_of_the_agent(), hand.at);
-        let more = past.len() > hand.rows;
-        past.truncate(hand.rows);
-        Some((past, more))
-    }
-
-    fn past_more(&mut self, cx: &mut Context<Self>) {
-        if let Some(hand) = self.hand.as_mut() {
-            hand.rows += MORE;
-            self.asked_otherwise(cx);
+    pub(crate) fn let_go(&mut self, cx: &mut Context<Self>) {
+        self.hand.let_go();
+        if self.over.take().is_some() {
+            cx.notify();
         }
     }
 
-    fn hand_stands(&self) -> Option<Across> {
-        let (track, day) = (self.track?, self.day()?);
-        Some(track.origin.x + track.size.width * day.share(self.hand_on(&day)))
-    }
-
-    fn hand_dragged(&mut self, by: Pixels, cx: &mut Context<Self>) {
-        let Some(from) = self.dragged.or_else(|| self.hand_stands()) else {
-            return;
-        };
-        self.dragged = Some(from + by);
-        self.hand_put(from + by, cx);
-    }
-
-    /// A finger that pans over the day, wherever on it: sideways it takes the hand along, and one
-    /// that goes up or down scrolls the page.
-    fn finger_panned(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
-        let by = event.delta.pixel_delta(px(1.));
-        let at = match event.touch_phase {
-            TouchPhase::Started => Some(event.position.x + by.x),
-            TouchPhase::Moved | TouchPhase::Ended => self.panned.map(|at| at + by.x),
-            TouchPhase::Cancelled => None,
-        };
-        let at = at.filter(|_| by.y == px(0.));
-        let goes_on = matches!(event.touch_phase, TouchPhase::Started | TouchPhase::Moved);
-        self.panned = at.filter(|_| goes_on);
-        if let Some(at) = at.filter(|_| by.x != px(0.)) {
-            self.hand_put(at, cx);
+    pub(crate) fn counted(&mut self, day: Option<Day>, cx: &mut Context<Self>) -> bool {
+        if self.day == day {
+            return false;
         }
+        let before = std::mem::replace(&mut self.day, day);
+        cx.notify();
+        let before = before.iter().flat_map(|day| &day.rows);
+        let stood = before.map(|row| (&row.about, &row.lead, &row.stands));
+        !stood.eq(self.rows().map(|row| (&row.about, &row.lead, &row.stands)))
     }
 
-    fn hand_put(&mut self, across: Across, cx: &mut Context<Self>) {
-        let Some(track) = self.track else {
-            return;
+    fn keep(&mut self, hour: Option<usize>) -> bool {
+        let Some(day) = &self.day else {
+            return false;
         };
-        let into = f32::from(across - track.origin.x) / f32::from(track.size.width);
-        self.move_hand(|day, _| day.time_at(into.into()), cx);
+        let kept = hour.map(|hour| day.begins(hour));
+        std::mem::replace(&mut self.kept, kept) != kept
     }
 
-    fn hand_stepped(&mut self, to: fn(u64) -> u64, cx: &mut Context<Self>) {
-        self.move_hand(|day, at| day.within(to(at)), cx);
-    }
-
-    fn move_hand(&mut self, to: impl FnOnce(&Day, u64) -> u64, cx: &mut Context<Self>) {
-        let (Some(agent), Some(day)) = (self.agent(), self.day()) else {
-            return;
-        };
-        let at = to(&day, self.hand_on(&day));
-        let rows = self.hand().map_or(DRAWN, |hand| hand.rows);
-        self.hand = (at < day.now).then_some(Hand { agent, at, rows });
-        self.asked_otherwise(cx);
+    fn heard(&mut self, hand: Hand, cx: &mut Context<Self>) -> bool {
+        match hand {
+            Hand::Over(over) => {
+                if self.over != over {
+                    self.over = over;
+                    cx.notify();
+                }
+                false
+            }
+            Hand::Settled(hour) => self.keep(Some(hour)),
+            Hand::Pressed(hour) => {
+                let kept = self.day.as_ref().and_then(|day| day.kept);
+                self.keep(Some(hour).filter(|hour| kept != Some(*hour)))
+            }
+        }
     }
 }
 
 impl Agents {
-    pub(crate) fn past_more(&mut self, cx: &mut Context<Self>) {
-        tell(&self.work, cx, work::State::past_more);
-    }
-
-    pub(crate) fn hand_dragged(&mut self, by: Pixels, cx: &mut Context<Self>) {
-        tell(&self.work, cx, |work, cx| work.hand_dragged(by, cx));
-    }
-
-    pub(crate) fn hand_let_go(&mut self, cx: &mut Context<Self>) {
-        tell(&self.work, cx, |work, _| work.dragged = None);
-    }
-
-    pub(crate) fn finger_panned(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
-        tell(&self.work, cx, |work, cx| work.finger_panned(event, cx));
-    }
-
-    pub(crate) fn hand_put(&mut self, across: Across, cx: &mut Context<Self>) {
-        tell(&self.work, cx, |work, cx| work.hand_put(across, cx));
-    }
-
-    pub(crate) fn hand_stepped(&mut self, to: fn(u64) -> u64, cx: &mut Context<Self>) {
-        tell(&self.work, cx, |work, cx| work.hand_stepped(to, cx));
-    }
-
-    pub(crate) fn track_at(&mut self, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
-        tell(&self.work, cx, |work, _| work.track = Some(bounds));
+    pub(crate) fn hand_on_the_day(&mut self, hand: Hand, cx: &mut Context<Self>) {
+        if tell(&self.day, cx, |day, cx| day.heard(hand, cx)) {
+            tell(&self.work, cx, work::State::recount);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tokens::Range;
 
-    fn seat(conversation: u64, hours: &[u64]) -> Seat {
-        Seat {
-            conversation,
+    const FROM: u64 = 400 * HOUR;
+
+    fn piece(task: u64, stands: Stands, calls: &[(usize, u64)]) -> Row {
+        let about = About::Conversation(task);
+        let seat = Seat {
+            conversation: task,
             agent: 1,
             place: None,
-            about: About::Conversation(conversation),
-            hours: hours.iter().map(|hour| hour * HOUR).collect(),
+            about: about.clone(),
+            hours: Default::default(),
             open: None,
-        }
-    }
-
-    #[test]
-    fn work_stands_by_the_last_hour_it_moved_in_before_the_hand() {
-        let seats = [seat(1, &[1, 5]), seat(2, &[3]), seat(3, &[6])];
-        let by = |hour: u64| {
-            let past = past_of(seats.iter(), hour * HOUR);
-            let row = |past: &Past| (past.lead.conversation, past.moved / HOUR);
-            past.iter().map(row).collect::<Vec<_>>()
         };
-        assert_eq!(by(0), []);
-        assert_eq!(by(4), [(2, 3), (1, 1)]);
-        assert_eq!(by(5), [(1, 5), (2, 3)]);
+        let mut row = Row {
+            lead: Lead::of(&seat),
+            about,
+            stands,
+            calls: [0; HOURS],
+            failed_in: None,
+        };
+        (calls.iter()).for_each(|(hour, calls)| row.calls[*hour] = *calls);
+        row
     }
 
-    #[test]
-    fn hours_that_follow_one_another_are_one_part_of_the_day() {
-        let day = day(&[1, 2, 3, 7, 9], 10 * HOUR);
-        let part = |from, to| Part { from, to };
-        let parts = [part(0.1, 0.4), part(0.7, 0.8), part(0.9, 1.)];
-        assert_eq!(day.parts(), parts);
-    }
-
-    fn day(hours: &[u64], now: u64) -> Day {
-        let hours = hours.iter().map(|hour| hour * HOUR).collect();
-        let worked = Worked { from: 0, hours };
-        Day { worked, now }
-    }
-
-    #[test]
-    fn a_day_ends_at_now_and_so_does_the_hour_under_way() {
-        let now = 9 * HOUR + HOUR / 12;
-        let day = day(&[9], now);
-        assert_eq!(day.parts()[0].to, 1.);
-        assert_eq!(day.time_at(1.), now);
-        assert_eq!(day.time_at(2.), now);
-        assert!(day.time_at(0.999) < now);
-        assert_eq!(day.time_at(-1.), 0);
-    }
-
-    #[test]
-    fn a_step_from_now_lands_on_the_hour_and_each_one_after_it_on_the_next() {
-        let now = 1_760_000_303_000;
-        let mut at = now;
-        for back in 0..24 {
-            at = hour_before(at);
-            assert_eq!(at, (now / HOUR - back) * HOUR);
+    fn failed(task: u64, hour: usize, calls: &[(usize, u64)]) -> Row {
+        Row {
+            failed_in: Some(hour),
+            ..piece(task, Stands::Failing("No room".to_owned()), calls)
         }
-        assert_eq!(hour_after(at), at + HOUR);
-        assert_eq!(hour_after(at + 1), at + HOUR);
+    }
+
+    fn day(kept: Option<usize>, pieces: Vec<Row>) -> Day {
+        let kept = kept.map(|hour| FROM + hour as u64 * HOUR);
+        Day::of(1, FROM, kept, pieces)
+    }
+
+    fn drawn(day: &Day) -> Vec<About> {
+        day.rows.iter().map(|row| row.about.clone()).collect()
+    }
+
+    fn parts(finished: u64, open: u64, failed: u64) -> Parts {
+        Parts {
+            finished,
+            open,
+            failed,
+        }
+    }
+
+    #[test]
+    fn a_day_has_as_many_hours_as_its_reads_span() {
+        assert_eq!(HOURS as u64, Range::Day.hours());
+        assert_eq!(hour_of(FROM, FROM), Some(0));
+        assert_eq!(hour_of(FROM, FROM + 24 * HOUR - 1), Some(23));
+        assert_eq!(hour_of(FROM, FROM + 24 * HOUR), None);
+        assert_eq!(hour_of(FROM, FROM - 1), None, "an hour that left the day");
+    }
+
+    #[test]
+    fn an_hour_is_cut_by_what_came_of_its_work_by_now() {
+        let day = day(
+            None,
+            vec![
+                piece(1, Stands::Answered, &[(2, 30), (3, 5)]),
+                piece(2, Stands::Working, &[(3, 10)]),
+            ],
+        );
+        assert_eq!(day.hours[2].calls, parts(30, 0, 0));
+        assert_eq!(day.hours[3].calls, parts(5, 10, 0));
+        assert_eq!(day.hours[3].pieces, parts(1, 1, 0));
+        assert_eq!(day.hours[4], Hour::default());
+        assert_eq!((day.pieces, day.calls()), (parts(1, 1, 0), 45));
+    }
+
+    #[test]
+    fn a_piece_that_failed_did_so_in_one_hour_and_is_open_in_the_others() {
+        let day = day(None, vec![failed(1, 4, &[(2, 30), (4, 6)])]);
+        assert_eq!(day.hours[2].calls, parts(0, 30, 0));
+        assert_eq!(day.hours[4].calls, parts(0, 0, 6));
+        assert_eq!(day.pieces, parts(0, 0, 1), "the whole day counts it so");
+        let no_call_in_it = self::day(None, vec![failed(1, 5, &[(2, 30)])]);
+        assert_eq!(no_call_in_it.hours[5].pieces, parts(0, 0, 1));
+    }
+
+    #[test]
+    fn what_failed_is_listed_first_then_what_took_the_most_and_a_kept_hour_lists_its_own() {
+        let pieces = || {
+            vec![
+                piece(1, Stands::Answered, &[(2, 90)]),
+                piece(2, Stands::Answered, &[(2, 1), (6, 40)]),
+                failed(3, 6, &[(2, 7), (6, 2)]),
+            ]
+        };
+        let of = |tasks: &[u64]| -> Vec<About> {
+            tasks
+                .iter()
+                .map(|task| About::Conversation(*task))
+                .collect()
+        };
+        assert_eq!(drawn(&day(None, pieces())), of(&[3, 1, 2]));
+        assert_eq!(drawn(&day(Some(2), pieces())), of(&[1, 3, 2]));
+        assert_eq!(drawn(&day(Some(6), pieces())), of(&[3, 2]));
+        assert_eq!(drawn(&day(Some(7), pieces())), of(&[]));
+        assert_eq!(day(Some(6), pieces()).deepest, 90, "one hour is kept");
+    }
+
+    #[test]
+    fn the_one_piece_of_a_day_is_named_in_every_hour_that_is_kept() {
+        let alone = |kept| day(kept, vec![piece(1, Stands::Working, &[(2, 3)])]);
+        assert!(alone(None).alone().is_some());
+        assert!(alone(Some(9)).alone().is_some());
+        let two = [1, 2].map(|task| piece(task, Stands::Working, &[(2, 3)]));
+        assert!(day(None, two.into()).alone().is_none());
     }
 }

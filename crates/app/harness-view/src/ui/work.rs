@@ -34,15 +34,12 @@ pub(crate) fn of_agent(
     ladder: &Ladder,
 ) -> AnyElement {
     const ID: &str = "agent-record";
+    let day = super::day::of_agent(cx, theme, ladder);
     let (theme, ladder) = (*theme, *ladder);
     let of_agent = cx.part(ID, move |view, _, cx| {
-        let work = view.work();
-        let day = work.day();
-        let track = day.map(|day| super::day::track(&work, &day, cx, &theme, &ladder));
-        let below = match &work.shows.past {
-            Some((past, more)) => vec![super::day::past(view, past, *more, cx, &theme, &ladder)],
-            None => as_it_stands(view, agent, cx, &theme, &ladder),
-        };
+        let by_work = view.look == Look::Work;
+        let shelved = by_work.then(|| shelves(view, Some(agent), cx, &theme, &ladder));
+        let asked = recorded(by_work, cx, &theme, &ladder);
         let every = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.usage_tab(crate::usage::Tab::Conversations, cx)
         });
@@ -58,24 +55,17 @@ pub(crate) fn of_agent(
             .id(ID)
             .flex()
             .flex_col()
-            .children(track)
-            .children(below)
+            .children(shelved)
+            .child(asked)
             .child(inset(div(), &ladder).py(space::MD).flex().child(every))
     });
-    of_agent.into_any_element()
-}
-
-fn as_it_stands(
-    view: &Agents,
-    agent: u64,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Vec<AnyElement> {
-    let by_work = view.look == Look::Work;
-    let shelved = by_work.then(|| shelves(view, Some(agent), cx, theme, ladder));
-    let asked = recorded(by_work, cx, theme, ladder);
-    shelved.into_iter().chain([asked]).collect()
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::BLOCK)
+        .child(day)
+        .child(of_agent)
+        .into_any_element()
 }
 
 /// What a phone, which lists the agents on a page of their own, offers while there are none.
@@ -119,18 +109,15 @@ fn shelves(
         .iter()
         .all(|shelved| shelved.rows.is_empty() && !shelved.more)
     {
-        let offered = match agent {
-            None => nobody(view, cx, theme, ladder),
-            Some(_) => None,
-        };
-        if let Some(offered) = offered {
+        let is_everyones = agent.is_none();
+        let offered = is_everyones.then(|| nobody(view, cx, theme, ladder));
+        if let Some(offered) = offered.flatten() {
             return offered;
         }
         if work.opened.ready().is_none() {
             return to_come(view, &work, cx, theme, ladder);
         }
-        let resting = agent.is_none() || view.record().recorded.is_empty();
-        return match resting {
+        return match is_everyones {
             true => design::empty_state(
                 "work-empty",
                 "bot",
@@ -287,17 +274,25 @@ fn known_as(lead: &Lead, called: Called) -> String {
     }
 }
 
+/// A thing is called by its own title, and a conversation that is its own work by what gave it that.
+fn title(view: &Agents, about: &About) -> Option<String> {
+    let work = view.work();
+    let given = work.given(about).map(|given| given.title(view.called()));
+    given.or_else(|| work.named(about)?.title.clone())
+}
+
 pub(super) fn called(view: &Agents, about: &About, lead: &Lead) -> (String, Option<String>) {
     let names = view.called();
-    let work = view.work();
-    let named = work.named(about);
-    let title = named.and_then(|named| named.title.clone());
+    let title = title(view, about);
     let of_it = match about {
         About::Conversation(_) => {
-            let beside_its_topic = title.is_some() && lead.place.is_some();
-            beside_its_topic.then(|| known_as(lead, names))
+            let is_said_in_a_room = title.is_some() && lead.place.is_some();
+            is_said_in_a_room.then(|| known_as(lead, names))
         }
-        About::Resource(_) => named.and_then(|named| named.topic.clone()),
+        About::Resource(_) => {
+            let work = view.work();
+            work.named(about).and_then(|named| named.topic.clone())
+        }
     };
     let title = title.unwrap_or_else(|| known_as(lead, names));
     (title, of_it)
@@ -323,7 +318,7 @@ impl Said {
         let came_of_it = (shelf == Shelf::Finished).then(|| view.record());
         let came_of_it = came_of_it.and_then(|record| {
             let answer = record.answer(lead.conversation)?;
-            Some(Text::of(answer, &record, called.names).line(called.names))
+            Some(Text::of(answer, &record.labels, called.names).line(called.names))
         });
         let (colour, words) = match &row.stands {
             Stands::Working => (theme.agent, of_it.unwrap_or_else(|| "Working".to_owned())),
@@ -468,7 +463,8 @@ impl Agents {
     }
 
     pub(crate) fn subject_title(&self) -> String {
-        let named = self.subject_named().and_then(|named| named.title);
+        let about = self.subject.as_deref().map(About::of_key);
+        let named = about.and_then(|about| title(self, &about));
         let lead = self.subject_lead();
         let known = lead.map(|lead| known_as(&lead, self.called()));
         named.or(known).unwrap_or_else(|| "Work".to_owned())

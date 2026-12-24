@@ -2,19 +2,18 @@
 //! folded (its front matter, read or edited in place, whom it answers, its file and who may change
 //! it), its prompt folded, what its turns used. Its head, each tab and each conversation draw apart.
 use harness_contract::AgentSetup;
-use view::FontWeight;
 use view::design::Ladder;
 use view::design::{space, text};
 use view::prelude::*;
-use view::{Memo, Stateful};
+use view::{FontWeight, Memo};
 
 use super::create::input;
 use super::list::{ROW, pressable};
 use super::setup::editor;
 use super::{
     BOUND_WORDS, agent_gone, agent_to_come, back, bound_badge, caption, closed_badge,
-    current_badge, fact, fold, meter, no_node, opened, panel, sessions_more, sessions_toggle,
-    state_badge,
+    current_badge, docked, fact, fold, is_said_by_its_day, meter, no_node, opened, panel,
+    sessions_more, sessions_toggle, state_badge,
 };
 use crate::detail::Session;
 use crate::policies::{CLAIM, CLAIM_HINT};
@@ -35,15 +34,7 @@ pub(super) fn render(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let back = back("agent-back", "Agents".into(), cx, theme, ladder);
-    let page = page(agent, cx, theme, ladder);
-    div()
-        .flex()
-        .flex_col()
-        .gap(space::BLOCK)
-        .child(div().flex().child(back))
-        .child(page)
-        .into_any_element()
+    page(agent, cx, theme, ladder).into_any_element()
 }
 
 const PAGE: &str = "agent-page";
@@ -54,10 +45,33 @@ const SETUP: &str = "agent-setup";
 fn page(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     let (theme, ladder) = (*theme, *ladder);
     cx.part(PAGE, move |view, _, cx| {
-        let shown = agent_to_come(view, cx, &theme, &ladder)
-            .unwrap_or_else(|| detail(view, agent, cx, &theme, &ladder));
+        let shown = match agent_to_come(view, cx, &theme, &ladder) {
+            Some(to_come) => under_back(to_come, cx, &theme, &ladder),
+            None => detail(view, agent, cx, &theme, &ladder),
+        };
         div().id(PAGE).flex().flex_col().child(shown)
     })
+}
+
+/// What stands where an agent has no head, which draws its own way back.
+fn under_back(
+    shown: impl IntoElement,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::BLOCK)
+        .child(to_the_list(cx, theme, ladder))
+        .child(shown)
+        .into_any_element()
+}
+
+fn to_the_list(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> view::Div {
+    let back = back("agent-back", "Agents".into(), cx, theme, ladder);
+    div().flex().child(back)
 }
 
 fn detail(
@@ -72,7 +86,7 @@ fn detail(
         return div().into_any_element();
     };
     let Some(setup) = detail.setup.as_ref() else {
-        return agent_gone(agent, theme, ladder).into_any_element();
+        return under_back(agent_gone(agent, theme, ladder), cx, theme, ladder);
     };
     let name = view.agent_name(agent);
     let reached = setup.configured.reached();
@@ -101,7 +115,15 @@ fn detail(
         .child(match tab {
             Tab::Metrics => crate::usage::metrics(agent, cx, theme, ladder),
             Tab::Conversations => sessions(cx, theme, ladder).into_any_element(),
-            Tab::Record => super::work::of_agent(agent, cx, theme, ladder),
+            Tab::Record => {
+                let pane_goes_on = docked(view, cx);
+                let work = div()
+                    .pl(space::SM)
+                    .when(pane_goes_on, |work| work.pr(space::XL));
+                let work = work.when(!pane_goes_on, |work| work.pr(space::SM));
+                let of_agent = super::work::of_agent(agent, cx, theme, ladder);
+                work.child(of_agent).into_any_element()
+            }
             Tab::Calls => crate::usage::calls(agent, cx, theme, ladder),
             Tab::Setup => setup_tab(cx, theme, ladder).into_any_element(),
         })
@@ -116,9 +138,26 @@ fn head(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Mem
         let card = roster.and_then(|roster| roster.card(agent));
         let detail = read.data.ready();
         let set_up = detail.and_then(|detail| Some((detail, detail.setup.as_ref()?)));
-        match set_up {
-            Some((detail, setup)) => who(view, setup, detail, card, cx, &theme, &ladder),
-            None => div().id(HEAD),
+        let head = div().id(HEAD).flex();
+        let Some((detail, setup)) = set_up else {
+            return head;
+        };
+        let back = to_the_list(cx, &theme, &ladder);
+        let acts = actions(view, setup, detail, card, cx, &theme, &ladder);
+        match is_said_by_its_day(view) {
+            true => {
+                let name = design::heading("agent-name", view.agent_name(agent), 1, &theme)
+                    .text_size(design::rem(15.))
+                    .flex_1()
+                    .min_w_0()
+                    .truncate();
+                let line = head.items_center().gap(space::SM);
+                line.child(back).child(name).child(acts)
+            }
+            false => {
+                let who = who(view, setup, detail, card, &theme, &ladder).child(acts);
+                head.flex_col().gap(space::BLOCK).child(back).child(who)
+            }
         }
     })
 }
@@ -151,34 +190,15 @@ fn who(
     setup: &AgentSetup,
     detail: &Detail,
     card: Option<&Card>,
-    cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Stateful<view::Div> {
+) -> view::Div {
     let agent = setup.agent;
     let called = view.called();
     let name = called.name(agent);
-    let manages = view.me == Some(setup.manager);
     let state = card.map_or(State::Idle, agent_state);
     let sentence = card.map(|card| upper_first(&agent_sentence(card, called, &view.waits)));
-    let reach = reach(view, detail, agent);
-    let edit_name = card.map_or_else(|| name.clone(), |card| card.name.clone());
-    let edit =
-        cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.edit(&edit_name, cx));
-    let acts = setup.standing != identity_contract::Standing::Revoked;
-    let edits = runs_here(&setup.configured);
-    let rename =
-        cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.begin_rename(agent, cx));
-    let opens = |id: &'static str, opened: Option<(String, String)>| {
-        opened.map(|(label, link)| {
-            design::button(id, label, ladder, theme, move |_, _, cx: &mut App| {
-                cx.host().open_link(&link)
-            })
-            .kind(design::Kind::Outline)
-        })
-    };
     div()
-        .id(HEAD)
         .flex()
         .flex_wrap()
         .items_start()
@@ -205,30 +225,57 @@ fn who(
                     theme,
                 )),
         )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(space::SM)
-                .children(opens("agent-open", reach.place))
-                .children(opens("agent-dm", reach.dm))
-                .when(manages, |actions| {
-                    actions
-                        .when(acts, |actions| {
-                            actions.child(
-                                design::button("agent-rename", "Rename…", ladder, theme, rename)
-                                    .kind(design::Kind::Outline),
-                            )
-                        })
-                        .when(edits, |actions| {
-                            actions.child(
-                                design::button("agent-edit", "Edit…", ladder, theme, edit)
-                                    .kind(design::Kind::Outline),
-                            )
-                        })
-                        .child(more(view, agent, cx, theme, ladder))
-                }),
-        )
+}
+
+fn actions(
+    view: &Agents,
+    setup: &AgentSetup,
+    detail: &Detail,
+    card: Option<&Card>,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> view::Div {
+    let agent = setup.agent;
+    let manages = view.me == Some(setup.manager);
+    let reach = reach(view, detail, agent);
+    let edit_name = card.map_or_else(|| view.agent_name(agent), |card| card.name.clone());
+    let edit =
+        cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.edit(&edit_name, cx));
+    let acts = setup.standing != identity_contract::Standing::Revoked;
+    let edits = runs_here(&setup.configured);
+    let rename =
+        cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.begin_rename(agent, cx));
+    let opens = |id: &'static str, opened: Option<(String, String)>| {
+        opened.map(|(label, link)| {
+            design::button(id, label, ladder, theme, move |_, _, cx: &mut App| {
+                cx.host().open_link(&link)
+            })
+            .kind(design::Kind::Outline)
+        })
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .children(opens("agent-open", reach.place))
+        .children(opens("agent-dm", reach.dm))
+        .when(manages, |actions| {
+            actions
+                .when(acts, |actions| {
+                    actions.child(
+                        design::button("agent-rename", "Rename…", ladder, theme, rename)
+                            .kind(design::Kind::Outline),
+                    )
+                })
+                .when(edits, |actions| {
+                    actions.child(
+                        design::button("agent-edit", "Edit…", ladder, theme, edit)
+                            .kind(design::Kind::Outline),
+                    )
+                })
+                .child(more(view, agent, cx, theme, ladder))
+        })
 }
 
 fn problem(setup: &AgentSetup, theme: &Theme) -> Option<impl IntoElement + use<>> {

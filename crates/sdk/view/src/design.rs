@@ -81,6 +81,7 @@ mod steps;
 mod stirring;
 mod swaps;
 mod timeline;
+mod under_hand;
 mod unfold;
 mod wakes;
 #[cfg(test)]
@@ -150,6 +151,7 @@ pub use steps::{Step, step};
 pub use stirring::{Stirs, nods_off_in_turn, snores, stirring};
 pub use swaps::{closing_lock, struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
+pub use under_hand::{Hand, HandOver, UnderHand, rises, under_hand};
 pub use wakes::{hops, woken_ground};
 pub use wipes::{STRIKE, wipes_in, wipes_off};
 pub use words::{away, ended, failure, sentence, unread};

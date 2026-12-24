@@ -1,14 +1,14 @@
 //! The three looks: the work page's shelves and one piece of work, an agent's asks and answers, the
 //! log as it was, and what one look kept opened by another.
 use super::*;
-use view::{Point, ScrollDelta, ScrollSource, TouchPhase};
 
 type Dress = fn(&mut Agents);
 
 const LEDGER: u64 = 41;
-const INVOICES: u64 = 42;
+pub(super) const INVOICES: u64 = 42;
 const RECEIPTS: u64 = 43;
-const REMINDERS: u64 = 44;
+pub(super) const REMINDERS: u64 = 44;
+pub(super) const ASKED_OF_PAYMENTS: &str = "Ada: “Why is payments slow?”";
 
 fn task_of(conversation: u64) -> &'static str {
     match conversation {
@@ -20,12 +20,12 @@ fn task_of(conversation: u64) -> &'static str {
     }
 }
 
-fn at_a_task(conversation: u64, agent: u64) -> ThreadRow {
+pub(super) fn at_a_task(conversation: u64, agent: u64) -> ThreadRow {
     let place = format!("ducktape-industries/task task {conversation}");
     thread(conversation, agent, EDDY, &place)
 }
 
-fn spent_in(agent: u64, conversation: u64) -> harness::UsageRecord {
+pub(super) fn spent_in(agent: u64, conversation: u64) -> harness::UsageRecord {
     harness::UsageRecord {
         agent,
         conversation,
@@ -80,7 +80,7 @@ fn of_frames(query: &harness::Query) -> bool {
     matches!(query, harness::Query::Gists { .. })
 }
 
-fn working() -> Net {
+pub(super) fn working() -> Net {
     let mut net = Net::default();
     let mut invoices = at_a_task(INVOICES, SCOUT);
     invoices.closed = true;
@@ -90,6 +90,7 @@ fn working() -> Net {
         invoices,
         at_a_task(RECEIPTS, ATLAS),
     ]);
+    net.frames[0] = (7, post(1, "Why is payments slow?"));
     net.frames.extend([
         (INVOICES, post(1, "Send the invoices on time")),
         (INVOICES, posts(2, "**Invoices** go out on the first.")),
@@ -137,15 +138,15 @@ fn dressed(net: Net, dress: Dress) -> TestAppContext {
     seated_wearing(net, EDDY, dress).0
 }
 
-fn by_work(agents: &mut Agents) {
+pub(super) fn by_work(agents: &mut Agents) {
     agents.wear(Look::Work);
 }
 
-fn by_asks(agents: &mut Agents) {
+pub(super) fn by_asks(agents: &mut Agents) {
     agents.wear(Look::Activity);
 }
 
-fn in_order(cx: &TestAppContext, texts: &[&str]) {
+pub(super) fn in_order(cx: &TestAppContext, texts: &[&str]) {
     let drawn = cx.texts();
     let mut from = 0;
     for text in texts {
@@ -164,7 +165,7 @@ fn holds_each_shelf(cx: &TestAppContext) {
             "Move the ledger to the new store",
             "Atlas · Waiting on Eddy’s answer in #general",
             "Working now",
-            "Finding why payments is slow",
+            ASKED_OF_PAYMENTS,
             "Scout · #general",
             "Finished in the last day",
             "Send invoices on the first of the month",
@@ -174,6 +175,8 @@ fn holds_each_shelf(cx: &TestAppContext) {
         ],
     );
     assert!(!cx.has_text("Keep receipts for seven years"));
+    let its_topic = "Finding why payments is slow";
+    assert!(!cx.has_text(its_topic), "an agent wrote it for itself");
 }
 
 #[test]
@@ -210,6 +213,23 @@ fn a_day_in_which_no_agent_moved_says_so() {
     }
     let cx = dressed(net, by_work);
     assert!(cx.has_text("Nothing in the last day"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_model_call_more_in_a_known_hour_draws_nothing_on_everyones_work() {
+    let (mut cx, net) = seated_wearing(working(), EDDY, by_work);
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    holds_each_shelf(&cx);
+    let changes = cx.host().stand::<harness::Harness>();
+    let renders = cx.renders();
+    for _ in 0..3 {
+        net.borrow_mut().usage.push(spent_in(SCOUT, 7));
+        changes.moved();
+        cx.run_until_parked();
+    }
+    assert_eq!(cx.renders(), renders, "{:?}", cx.memos_lowered_for());
 }
 
 #[test]
@@ -275,7 +295,8 @@ fn work_that_moves_is_drawn_with_its_new_answer_and_its_new_name() {
         invoices_asked_again(&mut net);
         net.threads.push(at_a_task(REMINDERS, SCOUT));
         net.usage.push(spent_in(SCOUT, REMINDERS));
-        net.topics = vec![(7, "Payments is fixed".into())];
+        net.threads[0].frames = 4;
+        net.frames.push((7, post(4, "Is payments fixed?")));
     }
     assert!(!cx.has_text("Remind whoever pays late"));
     node.moved();
@@ -283,7 +304,7 @@ fn work_that_moves_is_drawn_with_its_new_answer_and_its_new_name() {
     for text in [
         "Remind whoever pays late",
         "Scout · Reminders go out too.",
-        "Payments is fixed",
+        "Ada: “Is payments fixed?”",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -427,9 +448,9 @@ fn an_ask_nobody_answered_does_not_wear_the_answer_before_it() {
 }
 
 #[test]
-fn work_its_agent_never_named_is_drawn_by_where_it_is() {
+fn work_no_ask_is_read_of_is_drawn_by_where_it_is() {
     let mut net = working();
-    net.topics.clear();
+    net.frames.retain(|(id, frame)| *id != 7 || frame.seq > 1);
     net.threads.push(thread(REMINDERS, ATLAS, EDDY, ""));
     net.usage.push(spent_in(ATLAS, REMINDERS));
     net.failing = vec![failing::failing(REMINDERS, 1)];
@@ -682,203 +703,4 @@ fn an_asks_steps_stand_while_it_is_worked_on_and_fold_into_a_line_that_opens_the
     cx.simulate_click("entry-7-1");
     cx.run_until_parked();
     in_order(&cx, &["Ada asked Scout", "Why is payments slow?"]);
-}
-
-#[test]
-fn an_agents_day_stands_as_its_reader_drags_the_hand_back_and_as_now_when_it_is_let_go_there() {
-    let mut net = working();
-    let hour = crate::tokens::HOUR;
-    let moved_earlier = |conversation, hours: u64| harness::UsageRecord {
-        time: LAST_TIME - hours * hour,
-        ..spent_in(SCOUT, conversation)
-    };
-    net.usage.push(moved_earlier(REMINDERS, 12));
-    net.threads.push(at_a_task(REMINDERS, SCOUT));
-    let mut cx = dressed(net, by_work);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    in_order(&cx, &["Last 24 hours", "Now", "Working now"]);
-    cx.simulate_bounds("day-track-sensor", (0., 0.), (240., 26.));
-    cx.simulate_drag("day-hand", -60., 0.);
-    cx.run_until_parked();
-    assert!(cx.has_text("Remind whoever pays late"), "{:?}", cx.texts());
-    assert!(!cx.has_text("Working now"), "{:?}", cx.texts());
-    assert!(!cx.has_text("Send invoices on the first of the month"));
-    cx.simulate_drag("day-hand", -120., 0.);
-    cx.run_until_parked();
-    assert!(cx.has_text("Nothing yet by then"), "{:?}", cx.texts());
-    cx.simulate_drag("day-hand", 240., 0.);
-    cx.run_until_parked();
-    in_order(&cx, &["Now", "Working now"]);
-}
-
-fn point(x: f32, y: f32) -> Point<Pixels> {
-    Point { x: px(x), y: px(y) }
-}
-
-const SAYS_IT_DRAGS: &str = "Drag back to see its work at an earlier time";
-
-fn day_on(touch: bool) -> TestAppContext {
-    let mut cx = dressed(working(), by_work);
-    if touch {
-        cx.simulate_touch(true);
-        cx.simulate_resize(390., 844.);
-        cx.run_until_parked();
-        cx.simulate_click("agents-tab-agents");
-        cx.run_until_parked();
-    }
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_bounds("day-track-sensor", (16., 300.), (240., 26.));
-    cx.run_until_parked();
-    cx
-}
-
-/// What the page says the hand stands at, `across` the track of `day_on` as a share of it.
-fn stands_at(cx: &TestAppContext, across: f64) -> bool {
-    let begins = NOW / crate::tokens::HOUR * crate::tokens::HOUR - 23 * crate::tokens::HOUR;
-    let into = across * (NOW - begins) as f64;
-    let time = design::clock(begins + into.round() as u64);
-    cx.has_text(&format!("By {time}"))
-}
-
-#[test]
-fn a_day_says_it_can_be_dragged_back_until_it_is_and_a_press_on_it_puts_the_hand_there() {
-    for touch in [false, true] {
-        let mut cx = day_on(touch);
-        assert!(cx.has_text(SAYS_IT_DRAGS), "touch {touch}");
-        let pressed = view::MouseDownEvent {
-            position: point(136., 310.),
-            ..Default::default()
-        };
-        cx.simulate_mouse_down("day-track", pressed);
-        cx.run_until_parked();
-        assert!(stands_at(&cx, 0.5), "touch {touch}: {:?}", cx.texts());
-        assert!(!cx.has_text(SAYS_IT_DRAGS), "touch {touch}");
-        let pane = cx.style("past").min_size.height;
-        assert!(
-            pane.is_some(),
-            "a page that grew shorter would slide the track away"
-        );
-    }
-}
-
-#[test]
-fn a_days_track_ends_short_of_its_pane_which_would_cut_the_hand_at_either_end() {
-    for touch in [false, true] {
-        let cx = day_on(touch);
-        let kept = &cx.style("day-pan").padding;
-        assert!(kept.left.is_some(), "touch {touch}");
-        assert!(kept.right.is_some(), "touch {touch}");
-    }
-}
-
-fn pan(cx: &mut TestAppContext, touch_phase: TouchPhase, (x, y): (f32, f32)) {
-    let event = ScrollEvent {
-        position: point(196., 310.),
-        delta: ScrollDelta::Pixels(point(x, y)),
-        touch_phase,
-        source: ScrollSource::Touch,
-        ..Default::default()
-    };
-    cx.simulate_scroll_wheel("day-pan", event);
-    cx.run_until_parked();
-}
-
-#[test]
-fn a_finger_that_goes_sideways_anywhere_on_a_day_takes_the_hand_along() {
-    let mut cx = day_on(true);
-    pan(&mut cx, TouchPhase::Started, (-10., 0.));
-    assert!(stands_at(&cx, 170. / 240.), "{:?}", cx.texts());
-    pan(&mut cx, TouchPhase::Moved, (-50., 0.));
-    assert!(stands_at(&cx, 0.5), "{:?}", cx.texts());
-    pan(&mut cx, TouchPhase::Moved, (-200., 0.));
-    pan(&mut cx, TouchPhase::Moved, (110., 0.));
-    assert!(
-        stands_at(&cx, 30. / 240.),
-        "past the end and back, it is under the finger: {:?}",
-        cx.texts()
-    );
-    pan(&mut cx, TouchPhase::Ended, (0., 0.));
-    pan(&mut cx, TouchPhase::Moved, (60., 0.));
-    assert!(
-        stands_at(&cx, 30. / 240.),
-        "the glide after it is no finger's: {:?}",
-        cx.texts()
-    );
-    pan(&mut cx, TouchPhase::Started, (-8., 0.));
-    pan(&mut cx, TouchPhase::Cancelled, (0., 0.));
-    pan(&mut cx, TouchPhase::Moved, (-60., 0.));
-    assert!(stands_at(&cx, 172. / 240.), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_finger_that_scrolls_the_page_over_a_day_leaves_the_hand() {
-    let mut cx = day_on(true);
-    pan(&mut cx, TouchPhase::Started, (0., -12.));
-    pan(&mut cx, TouchPhase::Moved, (0., -80.));
-    pan(&mut cx, TouchPhase::Moved, (-30., 0.));
-    pan(&mut cx, TouchPhase::Ended, (0., 0.));
-    assert!(cx.has_text(SAYS_IT_DRAGS), "{:?}", cx.texts());
-    let mut cx = day_on(false);
-    assert!(
-        cx.interactivity("day-pan").on_scroll_wheel.is_none(),
-        "a wheel over a day scrolls its page"
-    );
-    cx.simulate_drag("day-hand", 30., 0.);
-    cx.simulate_drag("day-hand", -90., 0.);
-    cx.run_until_parked();
-    assert!(
-        stands_at(&cx, 0.75),
-        "past now and back, it is under the pointer: {:?}",
-        cx.texts()
-    );
-    cx.simulate_release("day-hand");
-    cx.simulate_drag("day-hand", -60., 0.);
-    cx.run_until_parked();
-    assert!(stands_at(&cx, 0.5), "{:?}", cx.texts());
-    cx.simulate_drag("day-hand", 200., 0.);
-    cx.simulate_click("agent-back");
-    cx.run_until_parked();
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_drag("day-hand", -60., 0.);
-    cx.run_until_parked();
-    assert!(
-        stands_at(&cx, 0.75),
-        "a page opened anew holds no drag from before: {:?}",
-        cx.texts()
-    );
-}
-
-#[test]
-fn the_hand_steps_from_one_whole_hour_to_the_next_and_never_past_now() {
-    const HOUR: u64 = crate::tokens::HOUR;
-    let mut cx = dressed(working(), by_work);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    let by = |time| format!("By {}", design::clock(time));
-    let under_way = NOW / HOUR * HOUR;
-    cx.simulate_focus("day-hand");
-    for back in 0..3 {
-        cx.simulate_key_down("day-hand", "left");
-        cx.run_until_parked();
-        let hour = by(under_way - back * HOUR);
-        assert!(cx.has_text(&hour), "{hour}: {:?}", cx.texts());
-    }
-    for _ in 0..3 {
-        cx.simulate_key_down("day-hand", "right");
-        cx.run_until_parked();
-    }
-    in_order(&cx, &["Now", "Working now"]);
-    cx.simulate_bounds("day-track-sensor", (0., 0.), (240., 26.));
-    cx.simulate_drag("day-hand", -1., 0.);
-    cx.run_until_parked();
-    let day = NOW - (under_way - 23 * HOUR);
-    let a_little_ago = by(NOW - day / 240);
-    assert!(
-        cx.has_text(&a_little_ago),
-        "{a_little_ago}: {:?}",
-        cx.texts()
-    );
 }

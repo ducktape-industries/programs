@@ -513,10 +513,11 @@ pub(crate) fn prompt(configured: &Configured) -> Result<&str, &'static str> {
     }
 }
 
-fn first_words(prompt: &str) -> String {
-    let line = prompt.lines().next().unwrap_or_default();
-    let sentence = line.find(['.', '!', '?']).map_or(line, |end| &line[..=end]);
-    sentence.to_owned()
+pub(crate) fn first_words(text: &str) -> String {
+    let line = text.lines().next().unwrap_or_default();
+    let mut ends = line.match_indices(['.', '!', '?']).map(|(end, _)| end + 1);
+    let end = ends.find(|end| line[*end..].starts_with(char::is_whitespace));
+    line[..end.unwrap_or(line.len())].to_owned()
 }
 
 pub(crate) fn no_sessions(closed: bool) -> &'static str {

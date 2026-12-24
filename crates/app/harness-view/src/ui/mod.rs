@@ -20,12 +20,14 @@ pub(crate) mod tokens;
 pub(crate) mod work;
 
 use harness_contract::Thinking;
-use view::design::Ladder;
+use view::design::{Face, Ladder, Rim};
 use view::design::{fonts, space, text};
+use view::faces::Worn;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::lately::Listed;
+use crate::usage::Tab;
 use crate::words::{thinking_short, thinking_words};
 use crate::{Agents, Look, Screen, State};
 
@@ -235,16 +237,21 @@ pub(crate) fn caption(words: impl Into<SharedString>, theme: &Theme) -> Div {
         .child(words.into())
 }
 
-pub(crate) fn listed_face(
-    listed: &Listed,
-    size: impl Into<view::design::Face>,
+pub(crate) fn listed_face(listed: &Listed, size: impl Into<Face>, theme: &Theme) -> Stateful<Div> {
+    let id = format!("agent-{}-face", listed.agent);
+    worn_face(id, listed.worn.clone(), listed.rim, size.into(), theme)
+}
+
+fn worn_face(
+    id: impl Into<ElementId>,
+    worn: Worn,
+    rim: Option<Rim>,
+    size: Face,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let size = size.into();
-    let face = design::stirring(listed.worn.clone(), size, theme);
-    let snores = listed.worn.stirs.and_then(design::Stirs::nods_off);
-    let id = format!("agent-{}-face", listed.agent);
-    design::rimmed(id, face, size, listed.rim, theme)
+    let snores = worn.stirs.and_then(design::Stirs::nods_off);
+    let face = design::stirring(worn, size, theme);
+    design::rimmed(id, face, size, rim, theme)
         .children(snores.map(|after_ms| design::snores(after_ms, size, theme)))
 }
 
@@ -356,6 +363,13 @@ pub(crate) fn agent_gone(agent: u64, theme: &Theme, ladder: &Ladder) -> impl Int
         ladder,
         theme,
     )
+}
+
+/// Whether its day stands under the tabs and says how the agent stands, so the head does not. A day
+/// that could not be read says nothing.
+fn is_said_by_its_day(view: &Agents) -> bool {
+    let is_refused = view.work().opened.failed().is_some();
+    view.usage().tab == Tab::Record && !is_refused
 }
 
 /// What stands in an agent's place until it is read, and the roster that says what it does.

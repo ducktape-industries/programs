@@ -13,6 +13,7 @@ use harness_contract::{Asking, Place, Spot};
 use view::accounts::Names;
 use view::design::{Face, Ladder, LinkCard, LinkStanding, Rim, Type, space};
 use view::faces::Wearer;
+use view::labels::Labels;
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Rems, Stateful, Window};
 use working_view::story::{self, Asked, Step};
@@ -68,14 +69,14 @@ pub(super) fn beside(face: impl IntoElement, body: Div) -> Div {
 
 /// Words as they are drawn: what was said, and what the accounts and links in it are called.
 #[derive(Clone, PartialEq)]
-pub(super) struct Text {
+pub(crate) struct Text {
     words: Words,
     people: Vec<String>,
     links: BTreeMap<String, String>,
 }
 
 impl Text {
-    pub(super) fn of(words: &Words, record: &record::State, names: &Names) -> Text {
+    pub(crate) fn of(words: &Words, labels: &Labels, names: &Names) -> Text {
         let spans = every_block(&words.blocks).flat_map(Block::spans);
         let people = spans
             .flat_map(|span| &span.marks)
@@ -84,7 +85,7 @@ impl Text {
                 _ => None,
             });
         let links = words.bare.iter();
-        let links = links.map(|link| (link.clone(), record.labels.shown(link)));
+        let links = links.map(|link| (link.clone(), labels.shown(link)));
         Text {
             people: people.collect(),
             links: links.collect(),
@@ -97,7 +98,7 @@ impl Text {
         markdown::labels::labelled(&said, &|link| self.links.get(link).cloned())
     }
 
-    pub(super) fn line(&self, names: &Names) -> String {
+    pub(crate) fn line(&self, names: &Names) -> String {
         document::on_one_line(&self.document(names))
     }
 
@@ -277,7 +278,7 @@ impl Whole {
             ..
         } = *drawn;
         let called = view.called();
-        let text = |words: &Words| Text::of(words, record, called.names);
+        let text = |words: &Words| Text::of(words, &record.labels, called.names);
         let asks_earlier = run.asks_earlier(story);
         let asks = match (&run.lost, asks_earlier) {
             (Some(refusal), true) => Asks::Lost(design::sentence(refusal)),
@@ -596,7 +597,7 @@ struct Row {
 impl Row {
     fn of(view: &Agents, record: &record::State, drawn: &Drawn) -> Row {
         let called = view.called();
-        let text = |words: &Words| Text::of(words, record, called.names);
+        let text = |words: &Words| Text::of(words, &record.labels, called.names);
         let agent = called.name(drawn.row.agent);
         let first = drawn.story.asked.first();
         let by = first.and_then(|asked| asked.by).unwrap_or(drawn.row.agent);
@@ -897,7 +898,7 @@ impl Head {
             title: view.subject_title(),
             in_a_room,
             stands: stands.into_iter().flatten().collect::<Vec<_>>().join(" · "),
-            now: now.map(|now| Text::of(&now, &record, names)),
+            now: now.map(|now| Text::of(&now, &record.labels, names)),
             link: named.link,
         }
     }

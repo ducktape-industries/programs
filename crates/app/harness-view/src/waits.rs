@@ -33,7 +33,10 @@ impl Agents {
         let of_agents = newest
             .chain(armed)
             .map(|row| Hold::of(&row.event, &self.chain));
+        let day = self.day();
+        let of_the_day = day.rows().filter_map(|row| row.stands.hold());
         (of_agents.chain(self.work().held().cloned()))
+            .chain(of_the_day.cloned())
             .chain(self.record().holds())
             .collect()
     }

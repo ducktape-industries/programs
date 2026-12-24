@@ -37,8 +37,10 @@ same and offers no button.
 `src/work.rs` reads which conversations moved in the last day (`UsageThreadHours`), where each is
 bound (`ThreadPlaces`) and how each stands (`StandingOf`). Conversations
 bound to one resource are one piece of work, whoever holds them; one bound to a room, or to nothing,
-is its own, called by the topic its agent set. Work with no title is drawn all the same, by the place
-it is bound to, or by its conversation's number. A row speaks for one conversation, its lead: the one
+is its own, called by what gave it its work: the thing it was asked at, or the words of its newest ask
+that day and who said them (`record::Given`). The topic its agent set is that agent's note to itself and
+names nothing here. Work with no title is drawn all the same, by the place it is bound to, or by its
+conversation's number. A row speaks for one conversation, its lead: the one
 that stopped, is asking or waits, when that is what the row says, else the newest. The name, the face
 and the side of a direct room are the lead's. How a resource stands is its
 program's to say, through its link's standing. A piece of work waits on a person when harness's own
@@ -55,8 +57,8 @@ says each frame in words a person reads (`Gists`), and `working-view`'s `Stories
 ask; a tool is called as harness calls it, so this library names none. The last forty frames are read
 first, then only those a conversation gains. Where the ask they are for stands before them, the frames
 back to it are read once, since one written never changes, and its place is held by its shape until
-then. Nothing here is summed up by a model: a line is what was said, what was done, or the topic the
-agent wrote.
+then. A conversation called by its ask is read back to it, or to where the day begins. Nothing here is
+summed up by a model: a line is what was said or what was done.
 
 `src/ui/subject.rs` draws one piece of work as a page a person reads. On top stands what it is about, by
 its title: its kind, how far it is and the line it says of itself, as its own program answers them
@@ -82,17 +84,20 @@ comes (`src/ui/placeholders.rs`), never as a word at the edge. A line that folds
 never several lines cut (`line_clamp`): an app built before app change 1129 keeps the breaks of the cut
 text when the same words are then drawn whole.
 
-An agent's Work begins with its last 24 hours as one track, the hours it moved in filled in one tone
-(`src/day.rs`, `src/ui/day.rs`), and a hand that stands at now, where the track ends, with two arrows on
-its knob and words beside it that say it can be dragged back. The track ends half a knob short of its
-pane at each side, which would cut the hand there. Dragged back, or stepped with the arrow
-keys from one whole hour to the next, the hand puts the page at that time: in place of the shelves and
-the record stand the pieces of work that had moved by then, newest first. A press on the track puts it
-there, and a finger that goes sideways anywhere on the day takes it along. The hand holds a time and not
-a place on the track, so it says the time it was put at whatever the track is drawn at; only while it is
-dragged does the day keep where what drags it is, so a finger that went past an end comes back with it.
-What stands under the day while it is held back is as tall as its pane, however few the pieces are, so a
-page that was scrolled does not slide the track from under the finger.
+An agent's Work begins with its last 24 hours (`src/day.rs`, `src/ui/day.rs`): what it is at, a column
+for each hour, and the pieces of work that took the most of them, in the same columns. It is counted
+from the model calls the shelves are laid from, and asks nothing more. A piece of work is finished,
+still open or stopped as it stands now (`Stands::outcome`, by which the shelves part too), so the calls of
+an early hour turn finished as their work ends, and that is what a column's colours say; only the hour a
+piece stopped in counts it as stopped. Its calls are always said as model calls: the Calls tab counts the
+tools' too, which are several times as many.
+
+A hand over an hour reads that hour in the face, the words and the columns, and moves no line of the
+list, so nothing leaves from under it. A press, or a finger lifted there, keeps the hour and lists what
+ran in it, and a press on the kept hour lets go. The hour under the hand and the one it kept are
+`day::State`, an entity of their own: told to `work::State`, every hour a hand crosses would lay the
+shelves again. The head above an agent's Work is one line, since its day says the rest, and a phone, which
+has no head there, offers the ways to the agent in its sheet.
 
 A face in the list of agents says what its agent is at: thinking, running something, waiting on
 a person, or just finished while the reader watched (`design::rimmed`), and the picture it wears says
@@ -174,7 +179,9 @@ the numbers in it and one question for each row drawn:
   moved has landed. Only the pieces that something moved for are stood again and put in their new
   places (`work::State::moved_by`, `src/shelves.rs`): at every block a few of hundreds move, and the
   view hears each. The list says which agents, so the day is read again when it or the hour names
-  others. A name asks `Topic` and its place's label, and a refused one is asked again while the
+  others. A model call more in an hour known to hold some moves no piece and no shelf: the day on that
+  agent's own page is counted again, and nothing else (`work::Otherwise`). A name asks its place's label,
+  and `Topic` of the conversation a thing's row is drawn by, and a refused one is asked again while the
   others stand.
 - Each conversation shown by what it was asked stands its `Thread` and the `Gists` of the frames it
   gained while a screen draws it; the ones before them are read once, back to the ask (`src/record.rs`).
@@ -190,6 +197,7 @@ when it says it moved. An answer that moves no word on the screen is held and dr
 | --- | --- | --- |
 | The agents, as the list and an agent's head say them | `Roll` | the list, and one row for the agent that moved; the head of an agent's page, for that agent alone |
 | The day's work, laid on its shelves as it lands | `work::State` | the shelves, and one row for the piece that moved |
+| The day of the agent whose page is open, with the hour under a hand and the one it kept | `day::State` | that day alone: its face and words, its columns and each line are memos of what they say |
 | What was asked and answered | `record::State` | the record under the shelves and a piece of work's page |
 | An agent's setup and conversations | `Detailed` | that agent's page, and one row for the conversation that moved |
 | Usage and calls of one agent | `usage::State` | the open tab |

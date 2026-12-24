@@ -9,7 +9,7 @@ use crate::offers::Offers;
 use crate::read::Transcript;
 use crate::roll::Roll;
 use crate::talk::Talk;
-use crate::{Agents, record, stats, tokens, usage, work};
+use crate::{Agents, day, record, stats, tokens, usage, work};
 
 pub(crate) type Told<T> = Option<Entity<T>>;
 
@@ -34,6 +34,10 @@ impl Agents {
 
     pub(crate) fn work(&self) -> Ref<'_, work::State> {
         read_of(&self.work)
+    }
+
+    pub(crate) fn day(&self) -> Ref<'_, day::State> {
+        read_of(&self.day)
     }
 
     pub(crate) fn record(&self) -> Ref<'_, record::State> {

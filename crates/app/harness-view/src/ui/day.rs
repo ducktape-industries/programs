@@ -1,271 +1,743 @@
-//! An agent's last day as a track with a hand to drag back over it, and under it the work it had
-//! moved by then.
-use view::design::{Ladder, space};
+//! An agent's last day as a person reads it: its face and the day in words, its hours as columns cut
+//! by what came of their work, and the pieces of work that took the most of it, in the same columns.
+//! The hour under a hand, or the one it kept, is read in all three.
+use view::design::{CHANGE, Face, Hand, HandOver, Ladder, Rim, Stirs, Type, rem};
+use view::design::{appears_in_turn, eases, rises, space, under_hand};
+use view::faces::Worn;
+use view::motion::{Motion, Timing};
 use view::prelude::*;
-use view::{CursorStyle, Div, KeyDownEvent, MouseButton, MouseDownEvent, Rems, relative};
-use view::{resize_handle, sensor};
+use view::{Div, FontWeight, Memo, Rems, Stateful, relative};
 
-use super::subject::inset;
-use super::work::{called, heading, line_pair};
-use crate::day::{Day, Past, hour_after, hour_before};
-use crate::{Agents, work};
+use super::tokens::short;
+use super::work::called;
+use super::{side_fits, worn_face};
+use crate::day::{Day, HOURS, Parts, Row};
+use crate::waits::held_by;
+use crate::work::{About, Outcome, Shelf, Stands, shelf};
+use crate::{Agents, Look, Screen};
 
-const TRACK: f64 = 26.;
-const HAND_OVER: f64 = 5.;
-const HAND_WIDTH: f64 = 2.;
-const AHEAD: f32 = 0.28;
+const WIDE: Pixels = px(560.);
+const NOW: usize = HOURS - 1;
+const LIFT: f32 = 8.;
+const APART: f32 = 2.;
+const LEAST: f32 = 3.;
+const LEAST_FAILED: f32 = 6.;
+const CELL: f64 = 12.;
+const LABEL: f64 = 64.;
+const STANDS_BACK: f32 = 0.3;
+const MARKS: [usize; 4] = [0, 6, 12, 18];
 
-/// The round end of the hand under the track, which a finger or a pointer takes hold of.
-struct Knob {
-    size: Rems,
-    arrows: Rems,
+/// How large the day is drawn in the room it has.
+#[derive(Clone, Copy, PartialEq)]
+struct Sizes {
+    face: Face,
+    beside_the_face: Rems,
+    words: Rems,
+    apart: Rems,
+    gap: Rems,
+    high: f32,
+    lines: usize,
+    line: Rems,
+    is_narrow: bool,
 }
 
-impl Knob {
-    fn of(ladder: &Ladder) -> Self {
-        let (size, arrows) = match ladder.touch {
-            true => (28., 16.),
-            false => (20., 12.),
-        };
-        Self {
-            size: design::rem(size),
-            arrows: design::rem(arrows),
+const IN_A_WINDOW: Sizes = Sizes {
+    face: Face::of(72.),
+    beside_the_face: rem(20.),
+    words: rem(80.),
+    apart: rem(18.),
+    gap: rem(5.),
+    high: 140.,
+    lines: 5,
+    line: rem(52.),
+    is_narrow: false,
+};
+
+const IN_LITTLE_ROOM: Sizes = Sizes {
+    face: Face::of(56.),
+    beside_the_face: rem(16.),
+    words: rem(66.),
+    apart: rem(14.),
+    gap: rem(3.),
+    high: 92.,
+    lines: 3,
+    line: rem(74.),
+    is_narrow: true,
+};
+
+/// The type of the day's words, under a pointer and under a finger.
+#[derive(Clone, Copy)]
+struct Types {
+    big: Type,
+    said: Type,
+    small: Type,
+}
+
+const TITLE: Type = Type::lined(17., 23.);
+const LINE_TITLE: Type = Type::lined(14., 19.);
+
+impl Types {
+    fn of(ladder: &Ladder) -> Types {
+        match ladder.touch {
+            true => Types {
+                big: Type::lined(20., 26.),
+                said: Type::lined(14., 20.),
+                small: Type::lined(13., 20.),
+            },
+            false => Types {
+                big: Type::lined(22., 30.),
+                said: Type::lined(13., 20.),
+                small: Type::lined(12., 20.),
+            },
         }
     }
 }
 
-fn hours(work: &work::State, day: &Day, theme: &Theme) -> Div {
-    let at = day.share(work.hand_on(day));
-    let parts = day.parts().into_iter().map(|part| {
-        let wide = part.to - part.from;
-        let past = ((at - part.from) / wide).clamp(0., 1.);
-        div()
-            .absolute()
-            .top_0()
-            .h_full()
-            .left(relative(part.from))
-            .w(relative(wide))
-            .bg(theme.agent.opacity(AHEAD))
-            .child(div().h_full().w(relative(past)).bg(theme.agent))
-    });
-    div()
-        .relative()
-        .h(design::rem(TRACK))
-        .overflow_hidden()
-        .bg(theme.surface)
-        .children(parts)
+/// The other hours step back as one is read, and come forward a little slower.
+fn steps_back(read: Option<usize>) -> Motion {
+    let duration_ms = match read {
+        Some(_) => 160,
+        None => 220,
+    };
+    eases(Timing {
+        duration_ms,
+        ..CHANGE
+    })
 }
 
-fn hand(
-    work: &work::State,
-    day: &Day,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> impl IntoElement + use<> {
-    let Knob { size, arrows } = Knob::of(ladder);
-    let wide = match ladder.touch {
-        true => ladder.hit,
-        false => size,
+fn tone(outcome: Outcome, theme: &Theme) -> Hsla {
+    match outcome {
+        Outcome::Finished => theme.success,
+        Outcome::Open => theme.agent,
+        Outcome::Failed => theme.danger,
+    }
+}
+
+fn clock(day: &Day, hour: usize) -> String {
+    design::clock(day.begins(hour)).replacen(":00", "", 1)
+}
+
+fn when(day: &Day, read: Option<usize>) -> String {
+    match read {
+        None => "Last 24 hours".to_owned(),
+        Some(NOW) => format!("Since {}", clock(day, NOW)),
+        Some(hour) => format!("{} to {}", clock(day, hour), clock(day, hour + 1)),
+    }
+}
+
+fn model_calls(calls: u64) -> String {
+    let word = match calls {
+        1 => "model call",
+        _ => "model calls",
     };
-    let line = div()
-        .flex_none()
-        .w(design::rem(HAND_WIDTH))
-        .h(design::rem(HAND_OVER + TRACK) + space::XS)
-        .bg(theme.foreground);
-    let knob = div()
-        .flex_none()
-        .size(size)
-        .rounded_full()
-        .bg(theme.foreground)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(design::icon("chevrons-left-right", arrows).text_color(theme.background));
-    let grip = div()
-        .w(wide)
-        .flex()
-        .flex_col()
-        .items_center()
-        .child(line)
-        .child(knob);
-    let dragged =
-        cx.listener(|view: &mut Agents, by: &(Pixels, Pixels), _, cx| view.hand_dragged(by.0, cx));
-    let let_go = cx.listener(|view: &mut Agents, _: &(), _, cx| view.hand_let_go(cx));
-    let stepped = cx.listener(|view: &mut Agents, event: &KeyDownEvent, _, cx| {
-        match event.keystroke.key.as_str() {
-            "left" | "down" => view.hand_stepped(hour_before, cx),
-            "right" | "up" => view.hand_stepped(hour_after, cx),
-            _ => {}
+    format!("{} {word}", short(calls))
+}
+
+fn things(many: u64) -> String {
+    design::plural(many, "thing", "things")
+}
+
+/// What is said of the day or of the hour that is read.
+#[derive(Clone, PartialEq)]
+enum Says {
+    /// The one piece of work it is all of.
+    Title(String),
+    /// How many pieces it holds, or what the agent was at, with how many came to what.
+    Words(String, Vec<(Outcome, String)>),
+}
+
+#[derive(Clone, PartialEq)]
+struct Stage {
+    worn: Worn,
+    rim: Option<Rim>,
+    when: String,
+    says: Says,
+    calls: Option<String>,
+}
+
+impl Stage {
+    fn of(view: &Agents, day: &Day, read: Option<usize>, sizes: &Sizes, cx: &App) -> Stage {
+        let (rim, stirs) = wears(view, day, read, cx);
+        let is_at_it = matches!(stirs, Some(Stirs::AtWork { .. }));
+        let pieces = read.map_or(day.pieces, |hour| day.hours[hour].pieces);
+        let calls = read.map_or_else(|| day.calls(), |hour| day.hours[hour].calls.all());
+        let words = |words: &str| Says::Words(words.to_owned(), Vec::new());
+        let says = match (read, pieces.all(), day.alone()) {
+            (_, 0, _) if is_at_it => words("At work"),
+            (None, 0, _) => words("Nothing ran"),
+            (Some(_), 0, _) => words("Asleep"),
+            (None, _, Some(alone)) => Says::Title(called(view, &alone.about, &alone.lead).0),
+            (Some(_), _, Some(_)) if pieces.failed > 0 => words("Stopped on an error"),
+            (Some(_), _, Some(_)) => words("At work"),
+            (_, many, None) => Says::Words(things(many), came_to(pieces, sizes)),
+        };
+        let calls = match (read, pieces.all()) {
+            (_, 1..) => Some(model_calls(calls)),
+            (Some(_), 0) if !is_at_it => Some("nothing ran".to_owned()),
+            (_, 0) => None,
+        };
+        Stage {
+            worn: view.faces().stirring(day.agent, stirs),
+            rim,
+            when: when(day, read),
+            says,
+            calls,
         }
-    });
-    let (first, last) = (day.begins() as f64, day.now as f64);
-    let at = work.hand_on(day);
-    let grip = resize_handle("day-hand", grip)
-        .on_drag(dragged)
-        .on_release(let_go)
-        .cursor(CursorStyle::ResizeLeftRight)
-        .role(Role::Splitter)
-        .aria_label(format!("The day up to {}", design::clock(at)))
-        .aria_orientation(design::Orientation::Horizontal)
-        .aria_numeric_value(at as f64)
-        .aria_min_numeric_value(first)
-        .aria_max_numeric_value(last)
-        .focusable()
-        .tab_stop(true)
-        .on_key_down(stepped);
-    div()
-        .absolute()
-        .top(design::rem(-HAND_OVER))
-        .left(relative(day.share(at)))
-        .ml(-wide / 2.)
-        .child(grip)
-}
+    }
 
-pub(super) fn track(
-    work: &work::State,
-    day: &Day,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let held = work.held_at().map(|at| {
-        let by = format!("By {}", design::clock(at));
-        div().text_color(theme.foreground).child(by)
-    });
-    let ends = div()
-        .flex()
-        .justify_between()
-        .text_type(ladder.caption)
-        .text_color(theme.muted)
-        .child(design::clock(day.begins()))
-        .children(held)
-        .child("Now");
-    let pressed = cx.listener(|view: &mut Agents, event: &MouseDownEvent, _, cx| {
-        view.hand_put(event.position.x, cx)
-    });
-    let panned =
-        cx.listener(|view: &mut Agents, event: &ScrollEvent, _, cx| view.finger_panned(event, cx));
-    let placed =
-        cx.listener(|view: &mut Agents, bounds: &Bounds<Pixels>, _, cx| view.track_at(*bounds, cx));
-    let hours = sensor("day-track-sensor", hours(work, day, theme)).w_full();
-    let knob = Knob::of(ladder).size;
-    let at_now = work.held_at().is_none();
-    let says = at_now.then_some("Drag back to see its work at an earlier time");
-    let beside_the_knob = div()
-        .mt(space::XS)
-        .h(knob)
-        .pr(knob / 2. + space::SM)
-        .flex()
-        .items_center()
-        .justify_end()
-        .text_type(ladder.caption)
-        .text_color(theme.muted)
-        .children(says.map(|says| div().min_w_0().truncate().child(says)));
-    let track = div()
-        .id("day-track")
-        .role(Role::Group)
-        .aria_label("The hours it worked")
-        .cursor_pointer()
-        .on_mouse_down(MouseButton::Left, pressed)
-        .relative()
-        .child(hours.on_bounds(placed))
-        .child(beside_the_knob)
-        .child(hand(work, day, cx, theme, ladder));
-    let track = div()
-        .flex()
-        .flex_col()
-        .gap(space::SM)
-        .py(space::SM)
-        .child(ends)
-        .child(track);
-    let track = match ladder.touch {
-        true => inset(track, ladder),
-        false => track.px(knob / 2.),
-    };
-    let track = track
-        .id("day-pan")
-        .when(ladder.touch, |day| day.on_scroll_wheel(panned));
-    div()
-        .id("day")
-        .flex()
-        .flex_col()
-        .child(heading("day", "Last 24 hours", theme, ladder))
-        .child(track)
-        .into_any_element()
-}
-
-fn row(
-    view: &Agents,
-    past: &Past,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> impl IntoElement + use<> {
-    let Past { about, lead, moved } = past;
-    let name = view.called().name(lead.agent);
-    let face = design::face(view.faces().of(lead.agent), ladder.avatar, theme);
-    let (title, of_it) = called(view, about, lead);
-    let below = div()
-        .truncate()
-        .text_type(ladder.secondary)
-        .text_color(theme.muted)
-        .child(of_it.unwrap_or(name));
-    let key = about.key();
-    let id = SharedString::from(format!("past-{key}"));
-    let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-        view.open_work(Some(key.clone()), cx)
-    });
-    line_pair(id, face, title, design::clock(*moved), below, theme, ladder).on_click(open)
-}
-
-pub(super) fn past(
-    view: &Agents,
-    past: &[Past],
-    more: bool,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let came = view
-        .work()
-        .came
-        .turns(past.iter().map(|past| past.about.key()), cx);
-    let rows: Vec<_> = past
-        .iter()
-        .map(|past| {
-            let key = past.about.key();
-            let motion = design::appears_in_turn(came.get(&key).copied(), design::slides());
-            div()
-                .id(SharedString::from(format!("past-{key}-row")))
-                .motion(motion)
-                .child(row(view, past, cx, theme, ladder))
-        })
-        .collect();
-    let none = rows.is_empty().then(|| {
-        inset(div(), ladder)
-            .py(space::SM)
-            .text_color(theme.muted)
-            .child("Nothing yet by then")
-    });
-    let more = more.then(|| {
-        let press = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.past_more(cx));
-        let button = design::button("past-more", "Show more", ladder, theme, press);
-        inset(div(), ladder)
-            .pt(space::XS)
+    fn drawn(self, sizes: &Sizes, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+        let types = Types::of(ladder);
+        let muted = |words: String| div().flex_none().text_color(theme.muted).child(words);
+        let calls = self.calls.map(muted);
+        let when = muted(self.when)
+            .id("day-when")
+            .font_weight(FontWeight::MEDIUM);
+        let words = div()
+            .flex_1()
+            .min_w_0()
+            .h(sizes.words)
             .flex()
-            .child(button.kind(design::Kind::Quiet))
+            .flex_col()
+            .justify_center()
+            .text_type(types.said);
+        let words = match self.says {
+            Says::Title(title) => {
+                let head = div().flex().gap(space::SM).child(when).children(calls);
+                let title = div()
+                    .id("day-words")
+                    .text_type(TITLE)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .line_clamp(2)
+                    .child(title);
+                words.child(head).child(title)
+            }
+            Says::Words(said, came_to) => {
+                let said = div()
+                    .id("day-words")
+                    .text_type(types.big)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .truncate()
+                    .child(said);
+                let came_to = came_to.into_iter().map(|(outcome, said)| {
+                    let square = div().flex_none().size(rem(8.)).bg(tone(outcome, theme));
+                    let said = match outcome {
+                        Outcome::Failed => div().text_color(theme.danger).child(said),
+                        Outcome::Finished | Outcome::Open => div().child(said),
+                    };
+                    let part = div().flex_none().flex().items_center().gap(rem(5.));
+                    part.child(square).child(said)
+                });
+                let one_line = div()
+                    .id("day-came-to")
+                    .h(types.said.line_h())
+                    .overflow_hidden()
+                    .flex()
+                    .flex_wrap()
+                    .gap_x(rem(14.))
+                    .children(came_to)
+                    .children(calls);
+                words.child(when).child(said).child(one_line)
+            }
+        };
+        let face = worn_face("day-face", self.worn, self.rim, sizes.face, theme);
+        div()
+            .id("day-stage")
+            .flex()
+            .items_center()
+            .gap(sizes.beside_the_face)
+            .child(face)
+            .child(words)
+    }
+}
+
+/// The face of a past hour goes by what ran in it, of the hour under way and of the day by now.
+fn wears(view: &Agents, day: &Day, read: Option<usize>, cx: &App) -> (Option<Rim>, Option<Stirs>) {
+    let Some(hour) = read.filter(|hour| *hour != NOW) else {
+        let roll = view.roll();
+        let roster = roll.roster.ready();
+        let card = roster.and_then(|roster| roster.card(day.agent));
+        return card.map_or((None, None), |card| view.at_work(card, None, cx));
+    };
+    let pieces = day.hours[hour].pieces;
+    match (pieces.failed, pieces.all()) {
+        (1.., _) => (Some(Rim::Stopped), Some(Stirs::Stuck)),
+        (0, 1..) => (None, Some(Stirs::AtWork { called: false })),
+        (0, 0) => (None, Some(Stirs::Asleep { nods_off: None })),
+    }
+}
+
+fn came_to(pieces: Parts, sizes: &Sizes) -> Vec<(Outcome, String)> {
+    let failed = match sizes.is_narrow {
+        true => "stopped",
+        false => "stopped on an error",
+    };
+    let each = [
+        (Outcome::Failed, pieces.failed, failed),
+        (Outcome::Finished, pieces.finished, "finished"),
+        (Outcome::Open, pieces.open, "still open"),
+    ];
+    let each = each.into_iter().filter(|(_, many, _)| *many > 0);
+    each.map(|(outcome, many, said)| (outcome, format!("{} {said}", design::grouped(many))))
+        .collect()
+}
+
+/// How tall what failed, what is open and what is finished stand in an hour's column, from its top.
+/// Each that is there is seen, however few its calls were.
+type Cut = [u16; 3];
+
+fn cut(calls: Parts, pieces: Parts, busiest: u64, high: f32) -> Cut {
+    let parts = [
+        (pieces.failed, calls.failed, LEAST_FAILED),
+        (pieces.open, calls.open, LEAST),
+        (pieces.finished, calls.finished, LEAST),
+    ];
+    let there = parts.iter().filter(|(pieces, ..)| *pieces > 0);
+    let least: f32 = there.clone().map(|(.., least)| least).sum();
+    let apart = APART * (there.count() as f32 - 1.).max(0.);
+    let all = calls.all().max(1) as f32;
+    let tall = high * calls.all() as f32 / busiest.max(1) as f32;
+    let over = (tall - apart).max(LEAST_FAILED).max(least) - least;
+    parts.map(|(pieces, calls, least)| match pieces {
+        0 => 0,
+        _ => (least + over * calls as f32 / all).round() as u16,
+    })
+}
+
+#[derive(Clone, PartialEq)]
+struct Hours {
+    from: u64,
+    read: Option<usize>,
+    named: Vec<String>,
+    cut: Vec<Cut>,
+    marks: [String; MARKS.len()],
+    said: Option<String>,
+}
+
+impl Hours {
+    fn of(day: &Day, read: Option<usize>, sizes: &Sizes) -> Hours {
+        let busiest = day.hours.iter().map(|hour| hour.calls.all()).max();
+        let busiest = busiest.unwrap_or_default();
+        let hours = day.hours.iter().enumerate();
+        let named = hours.map(|(at, hour)| {
+            let what = match hour.pieces.all() {
+                0 => "nothing ran".to_owned(),
+                many => format!("{}, {}", things(many), model_calls(hour.calls.all())),
+            };
+            format!("{}: {what}", when(day, Some(at)))
+        });
+        let cut = day.hours.iter();
+        let cut = cut.map(|hour| self::cut(hour.calls, hour.pieces, busiest, sizes.high));
+        Hours {
+            from: day.from,
+            read,
+            named: named.collect(),
+            cut: cut.collect(),
+            marks: MARKS.map(|hour| clock(day, hour)),
+            said: read.map(|hour| match hour {
+                NOW => "Now".to_owned(),
+                hour => clock(day, hour),
+            }),
+        }
+    }
+
+    fn column(&self, hour: usize, sizes: &Sizes, theme: &Theme) -> Div {
+        let stand = sizes.high + LIFT;
+        let up = relative(LIFT * rises(hour, self.read) / stand);
+        let cut = self.cut[hour];
+        let there = cut.iter().filter(|tall| **tall > 0).count();
+        let steps_back = steps_back(self.read);
+        let is_read = self.read == Some(hour);
+        let column = div().id("hour").absolute().left_0().w_full().bottom(up);
+        let column = match there {
+            0 => {
+                let line = match is_read {
+                    true => theme.foreground,
+                    false => theme.border_strong,
+                };
+                column.h(rem(3.)).bg(line)
+            }
+            _ => {
+                let tall = f32::from(cut.iter().sum::<u16>()) + APART * (there as f32 - 1.);
+                let outcomes = [Outcome::Failed, Outcome::Open, Outcome::Finished];
+                let parts = outcomes.into_iter().zip(cut).filter(|(_, part)| *part > 0);
+                let parts = parts.map(|(outcome, part)| {
+                    let share = relative(f32::from(part) / tall);
+                    div().flex_none().w_full().h(share).bg(tone(outcome, theme))
+                });
+                let is_back = self.read.is_some() && !is_read;
+                column
+                    .h(relative(tall / stand))
+                    .flex()
+                    .flex_col()
+                    .gap(rem(f64::from(APART)))
+                    .when(is_back, |column| column.opacity(STANDS_BACK))
+                    .children(parts)
+            }
+        };
+        div()
+            .relative()
+            .w_full()
+            .h(rem(f64::from(stand)))
+            .child(column.motion(steps_back))
+    }
+
+    fn drawn(
+        self,
+        hand: &HandOver,
+        sizes: &Sizes,
+        cx: &mut Context<Agents>,
+        theme: &Theme,
+        ladder: &Ladder,
+    ) -> Stateful<Div> {
+        let heard = cx.listener(|view: &mut Agents, hand: &Hand, _, cx| {
+            view.hand_on_the_day(*hand, cx);
+        });
+        let strip = under_hand("day-hours", "The last 24 hours", hand, ladder, theme, heard);
+        let strip = strip.gap(sizes.gap).at(self.read);
+        let strip = (0..HOURS).fold(strip, |strip, hour| {
+            let id = format!("day-hour-{}", self.from + hour as u64 * crate::tokens::HOUR);
+            let column = self.column(hour, sizes, theme);
+            strip.place(id, self.named[hour].clone(), column)
+        });
+        let axis = self.axis(sizes, theme, ladder);
+        div()
+            .id("day-hours-and-axis")
+            .flex()
+            .flex_col()
+            .child(strip)
+            .child(axis)
+    }
+
+    fn axis(self, sizes: &Sizes, theme: &Theme, ladder: &Ladder) -> Div {
+        let half = sizes.gap / 2.;
+        let label = |hour: usize, said: String| {
+            let label = div().absolute().top_0().child(said);
+            match hour {
+                0 => label.left(half),
+                NOW => label.right(half),
+                _ => {
+                    let centre = relative((hour as f32 + 0.5) / HOURS as f32);
+                    let label = label.left(centre).ml(rem(-LABEL / 2.)).w(rem(LABEL));
+                    label.text_center()
+                }
+            }
+        };
+        let room = match sizes.is_narrow {
+            true => 3,
+            false => 2,
+        };
+        let read = self.read;
+        let marks = MARKS.into_iter().zip(self.marks);
+        let marks = marks.chain([(NOW, "Now".to_owned())]);
+        let marks = marks.map(|(hour, said)| {
+            let gives_way = read.is_some_and(|read| read.abs_diff(hour) <= room);
+            let seen = match gives_way {
+                true => 0.,
+                false => 1.,
+            };
+            label(hour, said)
+                .id(("mark", hour))
+                .text_color(theme.muted)
+                .opacity(seen)
+                .motion(steps_back(read))
+        });
+        let said = read.zip(self.said).map(|(hour, said)| {
+            label(hour, said)
+                .id("day-hour-read")
+                .font_weight(FontWeight::SEMIBOLD)
+        });
+        div()
+            .relative()
+            .mx(-half)
+            .mt(space::XXS)
+            .h(rem(20.))
+            .text_type(Types::of(ladder).small)
+            .children(marks)
+            .children(said)
+    }
+}
+
+/// What a piece of work ran in one hour: as deep as its calls are many beside the most of any.
+#[derive(Clone, Copy, PartialEq)]
+struct Ran {
+    outcome: Outcome,
+    percent: u8,
+}
+
+fn depth(calls: u64, deepest: u64) -> u8 {
+    let share = (calls as f32 / deepest.max(1) as f32).min(1.);
+    (26. + 74. * share.sqrt()).round() as u8
+}
+
+#[derive(Clone, PartialEq)]
+struct Line {
+    about: About,
+    conversation: u64,
+    title: String,
+    stands: (String, Hsla),
+    calls: String,
+    ran: Vec<Option<Ran>>,
+    read: Option<usize>,
+}
+
+fn stands(view: &Agents, row: &Row, theme: &Theme) -> (String, Hsla) {
+    let called = view.called();
+    match &row.stands {
+        Stands::Working => ("Working now".to_owned(), theme.agent),
+        Stands::Held(hold) if shelf(&row.stands, called.names) == Shelf::Held => {
+            let held = held_by(hold, row.lead.agent, called, &view.waits);
+            (format!("Waiting {held}"), theme.warning)
+        }
+        stands => {
+            let outcome = stands.outcome();
+            let said = match outcome {
+                Outcome::Finished => "Done",
+                Outcome::Open => "Still open",
+                Outcome::Failed => "Stopped on an error",
+            };
+            (said.to_owned(), tone(outcome, theme))
+        }
+    }
+}
+
+impl Line {
+    fn of(view: &Agents, day: &Day, row: &Row, read: Option<usize>, theme: &Theme) -> Line {
+        let ran = row.calls.iter().enumerate().map(|(hour, calls)| {
+            let outcome = row.outcome_in(hour);
+            let is_there = *calls > 0 || outcome == Outcome::Failed;
+            is_there.then(|| Ran {
+                outcome,
+                percent: depth(*calls, day.deepest),
+            })
+        });
+        Line {
+            about: row.about.clone(),
+            conversation: row.lead.conversation,
+            title: called(view, &row.about, &row.lead).0,
+            stands: stands(view, row, theme),
+            calls: short(row.calls_in(read)),
+            ran: ran.collect(),
+            read,
+        }
+    }
+
+    fn id(&self) -> String {
+        format!("day-line-{}", self.about.key())
+    }
+
+    fn cells(&self, sizes: &Sizes, theme: &Theme) -> Div {
+        let read = self.read;
+        let cells = self.ran.iter().enumerate().map(|(hour, ran)| {
+            let is_back = read.is_some_and(|read| read != hour);
+            let cell = div().id(("ran", hour)).flex_1().motion(steps_back(read));
+            let (cell, back) = match ran {
+                Some(Ran { outcome, percent }) => {
+                    let ground = tone(*outcome, theme).opacity(f32::from(*percent) / 100.);
+                    (cell.h_full().bg(ground), 0.38)
+                }
+                None => (cell.h(rem(2.)).bg(theme.border), 0.7),
+            };
+            cell.when(is_back, |cell| cell.opacity(back))
+        });
+        div()
+            .h(rem(CELL))
+            .flex()
+            .items_center()
+            .gap(sizes.gap)
+            .children(cells)
+    }
+
+    fn drawn(
+        self,
+        sizes: &Sizes,
+        cx: &mut Context<Agents>,
+        theme: &Theme,
+        ladder: &Ladder,
+    ) -> Stateful<Div> {
+        let types = Types::of(ladder);
+        let cells = self.cells(sizes, theme);
+        let id = SharedString::from(self.id());
+        let (said, tone) = self.stands;
+        let name = format!("{}, {said}, {}", self.title, self.calls);
+        let title = div().min_w_0().text_type(LINE_TITLE);
+        let calls = div()
+            .flex_none()
+            .text_type(types.said)
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(theme.muted)
+            .child(self.calls);
+        let head = div().flex().items_start().gap(space::BLOCK);
+        let head = match sizes.is_narrow {
+            true => head.child(title.flex_1().line_clamp(2).child(self.title)),
+            false => {
+                let said = div()
+                    .flex_none()
+                    .max_w(relative(0.4))
+                    .truncate()
+                    .text_type(types.small)
+                    .text_color(tone)
+                    .child(said);
+                head.child(title.truncate().child(self.title))
+                    .child(said)
+                    .child(div().flex_1())
+            }
+        };
+        let (about, conversation) = (self.about, self.conversation);
+        let open = cx.listener(
+            move |view: &mut Agents, _: &ClickEvent, _, cx| match view.look {
+                Look::Work => view.open_work(Some(about.key()), cx),
+                Look::Log | Look::Activity => view.go(Screen::Thread(conversation), cx),
+            },
+        );
+        let line = div()
+            .id(id)
+            .h(sizes.line)
+            .pt(rem(3.))
+            .flex()
+            .flex_col()
+            .gap(rem(5.))
+            .cursor_pointer()
+            .role(Role::Button)
+            .aria_label(name)
+            .focusable()
+            .on_click(open)
+            .child(head.child(calls))
+            .child(cells);
+        design::pressed_row(line, ladder)
+    }
+}
+
+fn lines(
+    view: &Agents,
+    day: &Day,
+    read: Option<usize>,
+    sizes: Sizes,
+    cx: &Context<Agents>,
+    theme: Theme,
+    ladder: Ladder,
+) -> Div {
+    const CHANGE_PLACES: Timing = Timing {
+        duration_ms: 300,
+        ..CHANGE
+    };
+    let drawn = day.rows.iter().take(sizes.lines);
+    let drawn: Vec<Line> = drawn
+        .map(|row| Line::of(view, day, row, read, &theme))
+        .collect();
+    let came = view.day().came.turns(drawn.iter().map(Line::id), cx);
+    let lines = drawn.into_iter().map(|line| {
+        let id = line.id();
+        let rests = Motion {
+            layout: Some(CHANGE_PLACES),
+            ..Motion::default()
+        };
+        let motion = appears_in_turn(came.get(&id).copied(), rests);
+        let row = div()
+            .id(SharedString::from(format!("{id}-row")))
+            .motion(motion);
+        let deps = (line.clone(), sizes);
+        row.child(cx.memo(id, deps, move |_, _, cx| {
+            line.drawn(&sizes, cx, &theme, &ladder)
+        }))
     });
-    let as_tall_as_its_pane = cx.measure(|pane| pane.height);
+    let lines: Vec<_> = lines.collect();
+    let of_the_day = sizes.lines.min(day.pieces.all() as usize);
     div()
-        .id("past")
-        .min_h(as_tall_as_its_pane)
+        .h(Rems(sizes.line.0 * of_the_day as f32))
         .flex()
         .flex_col()
-        .border_t_1()
-        .border_color(theme.border)
-        .children(rows)
-        .children(none)
-        .children(more)
-        .into_any_element()
+        .children(lines)
+}
+
+/// The day of the agent whose page stands, apart from its shelves: a hand that goes over it and a
+/// call more draw it alone.
+pub(super) fn of_agent(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
+    const ID: &str = "agent-day";
+    let (theme, ladder) = (*theme, *ladder);
+    cx.part(ID, move |view, _, cx| {
+        let page = div().id(ID).flex().flex_col();
+        let state = view.day();
+        let Some(day) = &state.day else {
+            return page;
+        };
+        let has_room = !ladder.touch && side_fits(view, WIDE, cx);
+        let sizes = match has_room {
+            true => IN_A_WINDOW,
+            false => IN_LITTLE_ROOM,
+        };
+        let read = state.read();
+        let stage = Stage::of(view, day, read, &sizes, cx);
+        let stage = cx.memo("day-stage-drawn", (stage.clone(), sizes), move |_, _, _| {
+            stage.drawn(&sizes, &theme, &ladder)
+        });
+        let (hours, hand) = (Hours::of(day, read, &sizes), state.hand.clone());
+        let hours = cx.memo(
+            "day-hours-drawn",
+            (hours.clone(), sizes),
+            move |_, _, cx| hours.drawn(&hand, &sizes, cx, &theme, &ladder),
+        );
+        let is_of_many = day.pieces.all() > 1;
+        let lines = is_of_many.then(|| lines(view, day, read, sizes, cx, theme, ladder));
+        page.gap(sizes.apart)
+            .when(ladder.touch, |page| page.px(space::BLOCK))
+            .pt(space::SM)
+            .child(stage)
+            .child(hours)
+            .children(lines)
+            .child(div().h(px(1.)).bg(theme.border))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parts(failed: u64, open: u64, finished: u64) -> Parts {
+        Parts {
+            finished,
+            open,
+            failed,
+        }
+    }
+
+    #[test]
+    fn a_column_is_as_tall_as_its_hour_was_busy_and_cut_by_what_came_of_it() {
+        let two = parts(0, 1, 1);
+        let [failed, open, finished] = cut(parts(0, 50, 50), two, 100, 140.);
+        assert_eq!((failed, open), (0, finished));
+        assert_eq!(open + finished + 2, 140);
+        assert_eq!(cut(parts(0, 0, 50), parts(0, 0, 1), 100, 140.), [0, 0, 70]);
+    }
+
+    #[test]
+    fn what_there_is_the_least_of_in_an_hour_is_seen() {
+        let of_each = parts(1, 1, 1);
+        let [failed, open, finished] = cut(parts(1, 1, 5000), of_each, 5002, 140.);
+        assert_eq!((failed, open), (6, 3));
+        assert_eq!(failed + open + finished + 4, 140);
+        assert_eq!(cut(parts(1, 1, 1), of_each, 5000, 140.), [6, 3, 3]);
+        assert_eq!(cut(parts(0, 0, 1), parts(0, 0, 1), 5000, 140.), [0, 0, 6]);
+        let without_a_call = cut(parts(0, 0, 0), parts(1, 0, 0), 5000, 140.);
+        assert_eq!(without_a_call, [6, 0, 0], "an error it made no call after");
+        assert_eq!(cut(parts(0, 0, 0), parts(0, 0, 0), 5000, 140.), [0, 0, 0]);
+    }
+
+    #[test]
+    fn a_piece_is_as_deep_as_its_calls_are_many_beside_the_most_of_any() {
+        assert_eq!(depth(100, 100), 100);
+        assert_eq!(depth(25, 100), 63);
+        assert_eq!(
+            depth(300, 100),
+            100,
+            "a piece only an hour that is kept lists"
+        );
+        assert!(depth(1, 100_000) >= 26);
+    }
+
+    #[test]
+    fn calls_are_said_as_the_models() {
+        assert_eq!(model_calls(0), "0 model calls");
+        assert_eq!(model_calls(1), "1 model call");
+        assert_eq!(model_calls(4_120), "4.1k model calls");
+    }
 }

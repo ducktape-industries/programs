@@ -152,7 +152,7 @@ impl Agents {
     pub(crate) fn listed(&self, roll: &Roll, card: &Card, place: usize, cx: &App) -> Listed {
         let agent = card.setup.agent;
         let (rim, stirs) = match stands(card) {
-            true => self.at_work(card, place, cx),
+            true => self.at_work(card, Some(place), cx),
             false => (None, None),
         };
         let model = card.setup.configured.config();

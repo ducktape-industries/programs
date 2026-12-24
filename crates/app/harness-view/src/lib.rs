@@ -69,6 +69,8 @@ pub struct Agents {
     #[serde(skip)]
     work: Told<work::State>,
     #[serde(skip)]
+    day: Told<day::State>,
+    #[serde(skip)]
     waits: working_view::Waits,
     #[serde(skip)]
     record: Told<record::State>,
@@ -273,7 +275,7 @@ impl Agents {
     pub(crate) fn at_work(
         &self,
         card: &read::Card,
-        at: usize,
+        at: Option<usize>,
         cx: &App,
     ) -> (Option<design::Rim>, Option<design::Stirs>) {
         let state = agent_state(card);
@@ -297,7 +299,8 @@ impl Agents {
                     Some(design::Stirs::Finished),
                 ),
                 None => {
-                    let nods_off = self.dozes_as_the_list_opens(card.setup.agent, at, cx);
+                    let agent = card.setup.agent;
+                    let nods_off = at.and_then(|at| self.dozes_as_the_list_opens(agent, at, cx));
                     (None, Some(design::Stirs::Asleep { nods_off }))
                 }
             },
@@ -421,15 +424,20 @@ impl Agents {
     /// The day's work and what was asked are named as this reader may see them.
     fn begin_the_work(&mut self, cx: &mut Context<Self>) {
         let (rooms, tip) = (self.rooms.clone(), self.now);
-        let work = cx.new(|_| work::State::of(rooms));
+        let day = cx.new(|_| day::State::default());
+        let work = cx.new(|_| work::State::of(rooms, day.clone()));
+        self.day = Some(day);
         cx.observe(&work, |view, _, cx| view.settle_soon(cx))
             .detach();
         cx.subscribe(&work, |view, _, _: &work::Landed, cx| view.settle_soon(cx))
             .detach();
         self.work = Some(work);
         let record = cx.new(|cx| record::State::at(tip, cx));
-        cx.observe(&record, |view, _, cx| view.settle_waits(cx))
-            .detach();
+        cx.observe(&record, |view, _, cx| {
+            view.settle_given(cx);
+            view.settle_waits(cx);
+        })
+        .detach();
         self.record = Some(record);
     }
 
@@ -482,6 +490,7 @@ impl Agents {
         self.settle_rooms(cx);
         self.settle_work(cx);
         self.settle_record(cx);
+        self.settle_given(cx);
         self.settle_waits(cx);
         self.arrange_stats(cx);
     }
@@ -626,7 +635,6 @@ impl Agents {
         self.sheet = None;
         self.conversations_policy.close_sheet(cx);
         self.notice = None;
-        self.hand_let_go(cx);
         self.read_screen(cx);
         cx.notify();
     }

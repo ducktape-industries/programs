@@ -38,7 +38,7 @@ fn seat(conversation: u64, last_time: u64) -> Seat {
         agent: 1 + conversation % 3,
         place: room.then_some(Place::Channel { channel }),
         about,
-        hours: BTreeSet::from([last_time / HOUR * HOUR]),
+        hours: Hourly::from([(last_time / HOUR * HOUR, 1)]),
         open: Some(opened(conversation, last_time)),
     }
 }
@@ -51,6 +51,7 @@ struct Told {
     revoked: Option<u64>,
     asking: BTreeSet<u64>,
     failing: BTreeMap<u64, String>,
+    failed_at: BTreeMap<u64, u64>,
     owners: BTreeMap<About, Standing>,
     closed: BTreeMap<About, u64>,
     is_eddy_known: bool,
@@ -92,6 +93,7 @@ impl Told {
                 .collect(),
             asking: self.asking.clone(),
             failing: self.failing.clone(),
+            failed_at: self.failed_at.clone(),
             people: state.people(&self.names()),
             owners: self.owners.clone(),
             closed: self.closed.clone(),
@@ -320,8 +322,8 @@ fn an_hour_that_lands_dates_the_conversations_it_says_otherwise_of() {
     state.hours.insert(now, Slot::default());
 
     let moved = |conversations: &[u64], hour: u64| -> Moved {
-        let hours = conversations.iter().map(|at| (*at, BTreeSet::from([hour])));
-        hours.collect()
+        let hours = conversations.iter();
+        hours.map(|at| (*at, Hourly::from([(hour, 1)]))).collect()
     };
     state.hours_landed(over, Ok(moved(&[4, 5], from)));
     assert!(!state.is_in(), "the hour under way is not read");
@@ -343,9 +345,98 @@ fn an_hour_that_lands_dates_the_conversations_it_says_otherwise_of() {
     );
     assert_eq!(state.pieces.moved, BTreeSet::from([at_a_task(5)]));
     let dated = state.seat(5).map(|seat| seat.hours.clone());
-    assert_eq!(dated, Some(BTreeSet::from([from, NOW])));
+    assert_eq!(dated, Some(Hourly::from([(from, 1), (NOW, 1)])));
 
     state.hours_landed(over, Ok(moved(&[4], from)));
     state.hours_landed(now, Ok(Moved::new()));
     assert_eq!(state.date(), BTreeSet::from([Block::of(4)]), "one left it");
+}
+
+#[test]
+fn a_call_more_in_a_known_hour_dates_its_conversation_and_moves_no_piece() {
+    let (from, to) = (NOW, NOW + HOUR);
+    let now = Hours { agent: 1, from, to };
+    let mut state = State {
+        asked: Some(Day {
+            agents: vec![1],
+            working: BTreeSet::new(),
+            from,
+            to,
+        }),
+        hours: BTreeMap::from([(now, Slot::default())]),
+        ..State::default()
+    };
+    let made = |calls: u64| -> Result<Moved, Error> {
+        Ok(Moved::from([(5, Hourly::from([(NOW, calls)]))]))
+    };
+    assert_eq!(state.hours_landed(now, made(1)), Otherwise::Hours);
+    state.date();
+    let seats = Seats::from([(5, seat(5, NOW))]);
+    state.block_landed(Block::of(5), Ok(seats));
+    state.pieces.moved.clear();
+    state.is_stale = false;
+
+    assert_eq!(state.hours_landed(now, made(1)), Otherwise::Nothing);
+    assert_eq!(state.hours_landed(now, made(2)), Otherwise::Calls);
+    assert_eq!(state.date(), BTreeSet::new(), "no block is of others");
+    assert_eq!(state.pieces.moved, BTreeSet::new());
+    assert!(!state.is_stale, "no shelf is laid again");
+    let hours = state.seat(5).map(|seat| seat.hours.clone());
+    assert_eq!(hours, Some(Hourly::from([(NOW, 2)])));
+}
+
+#[test]
+fn an_agents_day_is_counted_from_its_own_conversations_and_by_when_one_failed() {
+    let from = NOW - 23 * HOUR;
+    let mut told = Told {
+        agent: Some(1),
+        ..Told::default()
+    };
+    let hours: [(u64, &[(u64, u64)]); 4] = [
+        (3, &[(from, 5), (NOW, 1)]),
+        (6, &[(from, 2)]),
+        (9, &[(NOW, 4)]),
+        (4, &[(from, 90)]),
+    ];
+    for (conversation, hours) in hours {
+        let hours = hours.iter().copied().collect();
+        let seat = Seat {
+            hours,
+            ..seat(conversation, NOW)
+        };
+        told.seats.insert(conversation, seat);
+    }
+    told.failing.insert(6, "No room".to_owned());
+    told.failed_at.insert(6, from + HOUR);
+    let mut state = State {
+        page: Some(Page::Agents(1)),
+        opened: Loadable::Ready(()),
+        asked: Some(Day {
+            agents: vec![1],
+            working: BTreeSet::new(),
+            from,
+            to: NOW + HOUR,
+        }),
+        ..State::default()
+    };
+    told.lay(&mut state);
+    let day = |kept: Option<u64>| state.day_of(1, kept).expect("it worked");
+    let drawn = |kept: Option<u64>| -> Vec<About> {
+        let rows = day(kept).rows;
+        rows.into_iter().map(|row| row.about).collect()
+    };
+    let tasks = |tasks: &[u64]| -> Vec<About> { tasks.iter().map(|at| at_a_task(*at)).collect() };
+    let whole = day(None);
+    assert_eq!((whole.calls(), whole.pieces.all()), (12, 3));
+    assert_eq!(whole.pieces.failed, 1);
+    let calls = [0, 1, 23].map(|hour| whole.hours[hour].calls.all());
+    assert_eq!(calls, [7, 0, 5]);
+    let failed = [0, 1, 23].map(|hour| whole.hours[hour].pieces.failed);
+    assert_eq!(failed, [0, 1, 0]);
+    assert_eq!(drawn(None), tasks(&[6, 3, 9]));
+    assert_eq!(drawn(Some(NOW)), tasks(&[9, 3]));
+    assert_eq!(drawn(Some(from + HOUR)), tasks(&[6]));
+    assert_eq!(drawn(Some(from + 2 * HOUR)), tasks(&[]));
+    let gone = day(Some(from - HOUR));
+    assert_eq!(gone, whole, "an hour that left the day is let go");
 }

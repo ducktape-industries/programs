@@ -1,0 +1,411 @@
+//! A row of places a hand goes over: a pointer above it, a finger slid along it, a press and the
+//! arrows reach one listener, each by the place it is at. The view says what stands in each place.
+use super::{Ladder, Orientation, composite, focus_shown};
+use crate::prelude::*;
+use crate::{Div, Rems, TouchPhase};
+use std::cell::Cell;
+use std::rc::Rc;
+
+const REACH: f32 = 1.8;
+
+/// What a hand did to a row of places.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hand {
+    /// It is over this place now, or over none of them.
+    Over(Option<usize>),
+    /// A finger was lifted at this place, or an arrow stepped onto it.
+    Settled(usize),
+    /// It pressed this place, or Enter or Space did while the arrows stood on it.
+    Pressed(usize),
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Held {
+    row: Option<Bounds<Pixels>>,
+    at: Option<Pixels>,
+    said: Option<usize>,
+}
+
+impl Held {
+    fn place(&self, count: usize) -> Option<usize> {
+        let (row, at) = (self.row?, self.at?);
+        let into = f32::from(at - row.origin.x) / f32::from(row.size.width).max(1.);
+        let place = (into.max(0.) * count as f32) as usize;
+        Some(place.min(count.checked_sub(1)?))
+    }
+}
+
+/// Where the hand is over one row, kept by the view that draws the row. A view that shows the row
+/// of something else lets go of it, since a row taken from under a hand says nothing.
+#[derive(Clone, Debug, Default)]
+pub struct HandOver(Rc<Cell<Held>>);
+
+impl HandOver {
+    pub fn let_go(&self) {
+        self.0.set(Held {
+            row: self.0.get().row,
+            ..Held::default()
+        });
+    }
+
+    fn goes_to(&self, at: Option<Pixels>, count: usize) -> Option<Hand> {
+        let held = Held { at, ..self.0.get() };
+        let over = held.place(count);
+        self.0.set(Held { said: over, ..held });
+        (over != held.said).then_some(Hand::Over(over))
+    }
+
+    fn lies(&self, row: Bounds<Pixels>, count: usize) -> Option<Hand> {
+        let held = Held {
+            row: Some(row),
+            ..self.0.get()
+        };
+        let over = held.place(count);
+        self.0.set(Held { said: over, ..held });
+        over.map(|place| Hand::Over(Some(place)))
+    }
+
+    fn slid(&self, event: &ScrollEvent, count: usize) -> Vec<Hand> {
+        let by = event.delta.pixel_delta(px(1.));
+        let held = self.0.get();
+        let at = match event.touch_phase {
+            TouchPhase::Started => Some(event.position.x + by.x),
+            TouchPhase::Moved | TouchPhase::Ended => held.at.map(|at| at + by.x),
+            TouchPhase::Cancelled => None,
+        };
+        let Some(at) = at.filter(|_| by.y == px(0.)) else {
+            return self.goes_to(None, count).into_iter().collect();
+        };
+        let over = match by.x == px(0.) {
+            true => {
+                self.0.set(Held {
+                    at: Some(at),
+                    ..held
+                });
+                None
+            }
+            false => self.goes_to(Some(at), count),
+        };
+        let mut says: Vec<Hand> = over.into_iter().collect();
+        if matches!(event.touch_phase, TouchPhase::Ended) {
+            says.extend(self.0.get().said.map(Hand::Settled));
+            says.extend(self.goes_to(None, count));
+        }
+        says
+    }
+}
+
+pub fn rises(place: usize, at: Option<usize>) -> f32 {
+    at.map_or(0., |at| (1. - place.abs_diff(at) as f32 / REACH).max(0.))
+}
+
+type OnHand = Rc<dyn Fn(&Hand, &mut Window, &mut App)>;
+
+struct Place {
+    id: SharedString,
+    name: SharedString,
+    stands: AnyElement,
+}
+
+/// The row being built: its places share its width, or each is as wide as it says while they fit.
+pub struct UnderHand {
+    id: SharedString,
+    label: SharedString,
+    over: HandOver,
+    ladder: Ladder,
+    theme: Theme,
+    on_hand: OnHand,
+    at: Option<usize>,
+    gap: Rems,
+    wide: Option<Rems>,
+    places: Vec<Place>,
+}
+
+pub fn under_hand(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    over: &HandOver,
+    ladder: &Ladder,
+    theme: &Theme,
+    on_hand: impl Fn(&Hand, &mut Window, &mut App) + 'static,
+) -> UnderHand {
+    UnderHand {
+        id: id.into(),
+        label: label.into(),
+        over: over.clone(),
+        ladder: *ladder,
+        theme: *theme,
+        on_hand: Rc::new(on_hand),
+        at: None,
+        gap: Rems(0.),
+        wide: None,
+        places: Vec::new(),
+    }
+}
+
+impl UnderHand {
+    pub fn at(mut self, place: Option<usize>) -> Self {
+        self.at = place;
+        self
+    }
+
+    pub fn gap(mut self, gap: Rems) -> Self {
+        self.gap = gap;
+        self
+    }
+
+    pub fn wide(mut self, wide: Rems) -> Self {
+        self.wide = Some(wide);
+        self
+    }
+
+    pub fn place(
+        mut self,
+        id: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        stands: impl IntoElement,
+    ) -> Self {
+        self.places.push(Place {
+            id: id.into(),
+            name: name.into(),
+            stands: stands.into_any_element(),
+        });
+        self
+    }
+}
+
+impl IntoElement for UnderHand {
+    type Element = Div;
+
+    fn into_element(self) -> Div {
+        let Self {
+            id,
+            label,
+            over,
+            ladder,
+            theme,
+            on_hand,
+            at,
+            gap,
+            wide,
+            places,
+        } = self;
+        let (count, half) = (places.len(), gap / 2.);
+        let (stepped, pressed) = (on_hand.clone(), on_hand.clone());
+        let row = composite(id.clone(), Role::ListBox, label)
+            .orientation(Orientation::Horizontal)
+            .active(at.unwrap_or(count.saturating_sub(1)), count)
+            .on_move(move |place, window, cx| stepped(&Hand::Settled(place), window, cx))
+            .on_press(move |press, window, cx| pressed(&Hand::Pressed(press.index), window, cx));
+        let items = row.items();
+        let places = places.into_iter().enumerate().map(|(index, place)| {
+            let stands = div()
+                .id(place.id)
+                .aria_label(place.name)
+                .aria_selected(at == Some(index))
+                .min_w_0()
+                .px(half)
+                .cursor_pointer()
+                .child(place.stands);
+            let stands = match wide {
+                Some(wide) => stands.w(wide + gap),
+                None => stands.flex_1(),
+            };
+            items.item(index, stands, Role::ListBoxOption)
+        });
+        let row = row.children(places).build();
+        let row = focus_shown(row, &theme, |style| style).flex().w_full();
+        let row = match ladder.touch {
+            true => {
+                let (over, on_hand) = (over.clone(), on_hand.clone());
+                row.on_scroll_wheel(move |event: &ScrollEvent, window, cx| {
+                    for hand in over.slid(event, count) {
+                        on_hand(&hand, window, cx);
+                    }
+                })
+            }
+            false => {
+                let (moved, left) = (over.clone(), over.clone());
+                let (moves, leaves) = (on_hand.clone(), on_hand.clone());
+                row.on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
+                    if let Some(hand) = moved.goes_to(Some(event.position.x), count) {
+                        moves(&hand, window, cx);
+                    }
+                })
+                .on_mouse_exit(move |_, window, cx| {
+                    if let Some(hand) = left.goes_to(None, count) {
+                        leaves(&hand, window, cx);
+                    }
+                })
+            }
+        };
+        let lies = sensor(SharedString::from(format!("{id}-places")), row).on_bounds(
+            move |row, window, cx| {
+                if let Some(hand) = over.lies(*row, count) {
+                    on_hand(&hand, window, cx);
+                }
+            },
+        );
+        let lies = match wide {
+            Some(_) => lies.min_w_0(),
+            None => lies.w_full(),
+        };
+        div().flex().mx(-half).child(lies)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::point;
+    use serde::{Deserialize, Serialize};
+
+    use super::*;
+    use crate::design::{ladder, space};
+    use crate::testing::TestAppContext;
+    use crate::{ScrollDelta, ScrollSource};
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Hours {
+        #[serde(skip)]
+        heard: Vec<Hand>,
+        #[serde(skip)]
+        over: HandOver,
+    }
+
+    impl View for Hours {
+        const NAME: &'static str = "Hours";
+    }
+
+    impl Render for Hours {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = Theme::light();
+            let ladder = ladder(window.touch());
+            let heard = cx.listener(|hours: &mut Self, hand: &Hand, _, _| hours.heard.push(*hand));
+            let row = under_hand("hours", "Hours", &self.over, &ladder, &theme, heard);
+            (0..4).fold(row.gap(space::XS), |row, hour| {
+                let stands = div().h(space::LG);
+                row.place(format!("hour-{hour}"), format!("Hour {hour}"), stands)
+            })
+        }
+    }
+
+    fn hours(touch: bool) -> (TestAppContext, Entity<Hours>) {
+        let mut cx = TestAppContext::new();
+        let hours = cx.open::<Hours>();
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        cx.simulate_bounds("hours-places", (10., 0.), (400., 40.));
+        (cx, hours)
+    }
+
+    fn heard(cx: &mut TestAppContext, hours: &Entity<Hours>) -> Vec<Hand> {
+        cx.update(hours, |hours, _, _| std::mem::take(&mut hours.heard))
+    }
+
+    fn moves(cx: &mut TestAppContext, x: f32) {
+        let event = MouseMoveEvent {
+            position: point(px(x), px(20.)),
+            ..Default::default()
+        };
+        cx.simulate_mouse_move("hours", event);
+    }
+
+    fn slides(cx: &mut TestAppContext, touch_phase: TouchPhase, x: f32, y: f32) {
+        let event = ScrollEvent {
+            position: point(px(196.), px(20.)),
+            delta: ScrollDelta::Pixels(point(px(x), px(y))),
+            touch_phase,
+            source: ScrollSource::Touch,
+            ..Default::default()
+        };
+        cx.simulate_scroll_wheel("hours", event);
+    }
+
+    #[test]
+    fn a_pointer_says_each_place_once_and_that_it_left() {
+        let (mut cx, hours) = hours(false);
+        moves(&mut cx, 12.);
+        moves(&mut cx, 90.);
+        moves(&mut cx, 215.);
+        moves(&mut cx, 409.);
+        cx.simulate_mouse_exit("hours", MouseExitEvent::default());
+        let said = [Some(0), Some(2), Some(3), None].map(Hand::Over);
+        assert_eq!(heard(&mut cx, &hours), said);
+    }
+
+    #[test]
+    fn a_row_that_changes_under_a_still_hand_says_the_place_again() {
+        let (mut cx, hours) = hours(false);
+        cx.simulate_bounds("hours-places", (10., 0.), (300., 40.));
+        assert_eq!(heard(&mut cx, &hours), [], "no hand is over it");
+        moves(&mut cx, 215.);
+        cx.simulate_bounds("hours-places", (10., 0.), (800., 40.));
+        cx.simulate_bounds("hours-places", (20., 0.), (800., 40.));
+        let said = [Some(2), Some(1), Some(0)].map(Hand::Over);
+        assert_eq!(heard(&mut cx, &hours), said);
+    }
+
+    #[test]
+    fn a_row_let_go_of_says_the_place_of_the_next_move() {
+        let (mut cx, hours) = hours(false);
+        moves(&mut cx, 215.);
+        cx.update(&hours, |hours, _, _| hours.over.let_go());
+        cx.simulate_bounds("hours-places", (10., 0.), (410., 40.));
+        moves(&mut cx, 215.);
+        let said = [Some(2), Some(2)].map(Hand::Over);
+        assert_eq!(heard(&mut cx, &hours), said);
+    }
+
+    #[test]
+    fn a_finger_slid_along_it_settles_where_it_is_lifted() {
+        let (mut cx, hours) = hours(true);
+        slides(&mut cx, TouchPhase::Started, -10., 0.);
+        slides(&mut cx, TouchPhase::Moved, 100., 0.);
+        slides(&mut cx, TouchPhase::Moved, 900., 0.);
+        slides(&mut cx, TouchPhase::Moved, -900., 0.);
+        slides(&mut cx, TouchPhase::Ended, 0., 0.);
+        slides(&mut cx, TouchPhase::Moved, -100., 0.);
+        let said = [
+            Hand::Over(Some(1)),
+            Hand::Over(Some(2)),
+            Hand::Over(Some(3)),
+            Hand::Over(Some(2)),
+            Hand::Settled(2),
+            Hand::Over(None),
+        ];
+        assert_eq!(heard(&mut cx, &hours), said);
+    }
+
+    #[test]
+    fn a_finger_that_scrolls_the_page_or_is_called_off_settles_nowhere() {
+        let (mut cx, hours) = hours(true);
+        slides(&mut cx, TouchPhase::Started, 0., -10.);
+        slides(&mut cx, TouchPhase::Moved, -50., 0.);
+        slides(&mut cx, TouchPhase::Ended, 0., 0.);
+        assert_eq!(heard(&mut cx, &hours), []);
+        slides(&mut cx, TouchPhase::Started, -10., 0.);
+        slides(&mut cx, TouchPhase::Cancelled, 0., 0.);
+        let said = [Some(1), None].map(Hand::Over);
+        assert_eq!(heard(&mut cx, &hours), said);
+    }
+
+    #[test]
+    fn a_press_names_its_place_and_the_arrows_begin_at_the_last() {
+        for touch in [false, true] {
+            let (mut cx, hours) = hours(touch);
+            cx.simulate_click("hour-1");
+            cx.simulate_focus("hours");
+            cx.simulate_key_down("hours", "left");
+            let said = [Hand::Pressed(1), Hand::Settled(2)];
+            assert_eq!(heard(&mut cx, &hours), said, "touch {touch}");
+        }
+    }
+
+    #[test]
+    fn a_hand_lifts_the_places_beside_it_and_none_two_away() {
+        assert_eq!([4, 6, 7].map(|place| rises(place, Some(4))), [1., 0., 0.]);
+        assert_eq!(rises(3, Some(4)), rises(5, Some(4)));
+        assert!(rises(5, Some(4)) > 0.4);
+        assert_eq!(rises(4, None), 0.);
+    }
+}

@@ -14,7 +14,7 @@ use crate::setup::Press;
 use crate::ui::setup::editor;
 use crate::ui::{
     BOUND_WORDS, agent_gone, agent_to_come, bound_badge, closed_badge, current_badge,
-    sessions_more, sessions_toggle, state_badge,
+    is_said_by_its_day, sessions_more, sessions_toggle, state_badge,
 };
 use crate::usage::Tab;
 use crate::words::{
@@ -66,7 +66,27 @@ fn drawn(
 fn offers(view: &Agents, detail: &Detail) -> bool {
     let setup = detail.setup.as_ref();
     let manages = setup.is_some_and(|setup| view.me == Some(setup.manager));
-    manages || detail.may_start
+    let reaches =
+        setup.is_some_and(|setup| !reached_from_the_sheet(view, detail, setup).is_empty());
+    manages || detail.may_start || reaches
+}
+
+/// The ways to it that stand in a row above its tabs where its day does not take the head's place.
+fn reached_from_the_sheet(
+    view: &Agents,
+    detail: &Detail,
+    setup: &AgentSetup,
+) -> Vec<(&'static str, String, String)> {
+    if !is_said_by_its_day(view) {
+        return Vec::new();
+    }
+    let reach = reach(view, detail, setup.agent);
+    let of = |id, way: Option<(String, String)>| way.map(|(label, link)| (id, label, link));
+    let ways = [
+        of("agent-sheet-open", reach.place),
+        of("agent-sheet-dm", reach.dm),
+    ];
+    ways.into_iter().flatten().collect()
 }
 
 fn read_through(
@@ -90,8 +110,10 @@ fn read_through(
     div()
         .flex()
         .flex_col()
-        .child(head(agent, cx, theme, ladder))
-        .children(reach_row(view, detail, agent, theme, ladder))
+        .when(!is_said_by_its_day(view), |page| {
+            page.child(head(agent, cx, theme, ladder))
+                .children(reach_row(view, detail, agent, theme, ladder))
+        })
         .children(setup.configured.problem(&setup.path).map(|problem| {
             notice(
                 "agent-problem",
@@ -739,9 +761,18 @@ pub(super) fn sheet(
                 view.arming = Some(Arm::Revoke(agent));
                 cx.notify();
             });
+            let ways = reached_from_the_sheet(view, detail, setup).into_iter();
+            let ways = ways.map(|(id, label, link)| {
+                let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+                    view.show_sheet(None, cx);
+                    cx.host().open_link(&link);
+                });
+                design::sheet_row(id, label, ladder, theme, open).icon("arrow-up-right")
+            });
             div()
                 .flex()
                 .flex_col()
+                .children(ways)
                 .when(manages && edits, |rows| {
                     rows.child(
                         design::sheet_row(

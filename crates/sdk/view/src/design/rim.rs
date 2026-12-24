@@ -1,6 +1,6 @@
 //! What an agent is at, as a line round its face: it breathes while the agent thinks, goes round while
-//! it runs something, stands broken where a person's answer is waited for, and closes on a check once
-//! the work the reader watched is over.
+//! it runs something, stands broken where a person's answer is waited for, closes on a check once the
+//! work the reader watched is over, and is whole and still where work stopped on an error.
 use super::ring::{Arc, Ring, arc, dashed, swept};
 use super::{Face, ROOT, icon, of_px, pops_in, pulses, turns};
 use crate::motion::Motion;
@@ -14,6 +14,8 @@ pub enum Rim {
     AsksAPerson,
     /// Finished before the reader's eyes, this many times by now.
     Finished(u64),
+    /// Its work stopped on an error in the time that is shown.
+    Stopped,
 }
 
 const LINE: f32 = 2.;
@@ -107,6 +109,7 @@ fn round_it(rim: Rim, side: f32, theme: &Theme) -> Stateful<Div> {
             let closes = swept(1., Some(ARC.to), ring, theme.success, ground);
             div().id(("finished", times)).child(closes)
         }
+        Rim::Stopped => div().id("stopped").child(whole(ring, theme.danger)),
     }
 }
 
@@ -129,7 +132,7 @@ pub fn rimmed(
             let check = icon("check", of_px(px(9.))).text_color(theme.primary_foreground);
             Some(badge(("finished-mark", times), theme.success, check, theme))
         }
-        Some(Rim::Thinks | Rim::Runs) | None => None,
+        Some(Rim::Thinks | Rim::Runs | Rim::Stopped) | None => None,
     };
     let line = rim.map(|rim| {
         div()
@@ -168,8 +171,8 @@ mod tests {
         };
         assert_eq!([Rim::Thinks, Rim::Runs].map(moves), [true, true]);
         assert_eq!(
-            [Rim::AsksAPerson, Rim::Finished(1)].map(moves),
-            [false, false]
+            [Rim::AsksAPerson, Rim::Finished(1), Rim::Stopped].map(moves),
+            [false, false, false]
         );
     }
 }
