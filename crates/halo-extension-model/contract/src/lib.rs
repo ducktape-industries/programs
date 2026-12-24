@@ -149,7 +149,7 @@ pub enum Registration {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Add an account to a node model is placed on, or add one you added again, which replaces it and moves it to that node: its name, the base it calls (api.anthropic.com is anthropic; api.openai.com and chatgpt.com are openai; generativelanguage.googleapis.com is google), its kind, and the account itself (credential included) sealed to the node's key. It joins the one pool once the node takes it; a replaced account takes no call until then, and calls that no account can take wait for one.", example = crate::examples::add)]
+    #[tool_op(description = "Add an account to a node model is placed on, or add one you added again, which replaces it and moves it to that node: its name, the base it calls (api.anthropic.com is anthropic; api.openai.com and chatgpt.com are openai; generativelanguage.googleapis.com is google), its kind, and the account itself (credential included) sealed to the node's key: an age file to that ed25519 key of the borsh of this program's id and the account's JSON bytes, `name` and `base` as here, `auth` (`\"none\"`, `{\"key\": {\"header\": .., \"value\": ..}}` or a login's `{\"grant\": ..}`, of the kind named) and, where every call carries more, `headers` as [name, value] pairs. model's sign-in lane makes it from a key or a plan's sign-in and answers it sealed. A name another account added is refused. It joins the one pool once the node takes it; a replaced account takes no call until then, and calls that no account can take wait for one.", example = crate::examples::add)]
     Add {
         node: Vec<u8>,
         name: String,

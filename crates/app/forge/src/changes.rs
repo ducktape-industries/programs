@@ -9,7 +9,7 @@ use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, capacity, invalid, not_found, stale, unexpected_reply,
     wrong_state,
 };
-use gitcore::{Commit, Hash, Kind, Object, Objects, Oid, Signature, WriteObjects};
+use gitcore::{Commit, Hash, Kind, Link, Object, Objects, Oid, Signature, WriteObjects};
 
 use crate::objects::{ObjectStore, ObjectWriter, object_not_held};
 use crate::ops::{cap, refusal_of, require_named};
@@ -747,16 +747,11 @@ pub(crate) fn retarget(
 }
 
 fn root_tree(objects: &impl Objects, id: &Oid) -> Result<Oid, Error> {
-    let object = objects
-        .get(id)
-        .map_err(refusal_of)?
-        .ok_or_else(|| object_not_held(id))?;
-    if object.kind != Kind::Commit {
-        return Err(invalid(format!("{id} is not a commit")));
+    let link = objects.link(id).map_err(refusal_of)?;
+    match link.ok_or_else(|| object_not_held(id))? {
+        Link::Commit(commit) => Ok(commit.tree),
+        _ => Err(invalid(format!("{id} is not a commit"))),
     }
-    Ok(Commit::parse(&object.body, id.hash())
-        .map_err(refusal_of)?
-        .tree)
 }
 
 fn squash_message(given: Option<String>, change: Option<&Change>) -> Result<Vec<u8>, Error> {

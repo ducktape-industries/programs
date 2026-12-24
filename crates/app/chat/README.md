@@ -3,8 +3,8 @@
 The `chat` program: channels, direct rooms, seats, room names, meta and links to other
 networks. Its rooms' conversations (messages, threads, reactions, notices, reads, sealing) live
 in `ducktape-industries/conversations` ([its README](../conversations/README.md)), keyed by
-the room's resource (chat, room, id). Its contract is its row in the repository's README;
-`src/lib.rs` says how its files are laid out.
+the room's resource (chat, room, id). Its contract is `contract/src/lib.rs`: each op and query, with
+what it does and who may send it.
 
 ## Conversations
 
@@ -56,8 +56,7 @@ it and the op goes with that ([docs/sealed-rooms.md](../../../docs/sealed-rooms.
 seat in, in the order asked, so a reader that lists its rooms learns its seats in one read. A
 room's owner posts there seated or not, so whether someone may post is `ChannelRow::admits` with
 what `Seated` says. `Query::Member { channel_id, principal }` answers one principal's seat in a
-room, or null: what a reader holding `Members` reads for each seat a block took or left, which
-`view::members_written(keys, channel_id)` names.
+room, or null.
 
 ## Joining
 
@@ -80,15 +79,11 @@ is neither archived nor direct, each room's owner in its own, and counts every n
 seats. In a room whose meta says `listed = involved` (forge's change rooms)
 it seats the owner alone, so it stays listed for whoever takes part in it. Chat keeps where the walk stopped,
 so a run goes on from there, a run a block until the last, then marks itself done.
-`UnjoinUninvolved { since, until, limit }` takes back what a JoinEveryone that ran before that
-rule seated in such rooms: each seat taken in a block `since..=until`, of an account that never
-wrote in the room, was never mentioned in its threads nor in a message posted there from
-`since` on (the mentions posting seats), doesn't own it and doesn't listen there.
-Its first run is the validators' vote's or chat's name holder's and fixes the blocks; it then
-walks the rooms from chat's own cursor, a run a block, and marks itself done.
-`UnjoinRevoked { since, until, limit }` does the same for what a JoinEveryone that ran before
-it held to keyed users gave user accounts holding no key (identity's revoked users): each such
-seat taken in a block `since..=until` in an open, unarchived room, the owner's left.
+`UnjoinRevoked { since, until, limit }` takes back what a JoinEveryone that ran before it held to
+keyed users gave user accounts holding no key (identity's revoked users): each such seat taken in a
+block `since..=until` in an open, unarchived room, the owner's left. Its first run is the validators'
+vote's or chat's name holder's and fixes the blocks; it then walks the rooms from chat's own cursor, a
+run a block, and marks itself done.
 
 ## The list a reader's chat shows
 
@@ -185,21 +180,6 @@ asked, and nothing else of the room (no meta, no head): a reader that holds room
 conversations name their place as `chat/<channel>`) names them in one read. An id no room has is
 left out.
 
-## Room mentions
-
-A typed `@channel`, `@all`, `@here` or `@agents`, as a post or an edit resolves typed names and
-before any account's name, is stored as `Mark::RoomMention(RoomMention)`, never as an account's
-mention, so it is no tag in harness's one-agent wake rule. `@channel` and `@all` call every person
-in the room: `notice::why` answers `Why::RoomMention` for an account that listens to the room or
-is in it (`Followed::room`, from when it came in), in a thread as well, unless it turned the room
-`Off`; a cut to `Mentions` keeps it. `@here` calls the same people only while they are in the app
-as it arrives: conversations relates it under `here`, and sidebar's notifier tells it only while
-it is followed as it happens, never when caught up on. `@agents` calls no person: a top-level post with it relates each agent (a program
-account) that holds a seat in the room (`InRoom`; an owner is seated as it creates the room) and
-relates to it in no other way, as `agents`; an agent that listens without a seat is related as a
-listener and is not called (`attributed::AGENTS`), and such a post from a person passes its turn to each of
-them but one that turned the room `Off` (conversations README, Whose turn a message is).
-
 ## Users of other networks
 
 A user of a linked network is an account of this network's identity: identity issues it for the
@@ -215,13 +195,8 @@ channel: `Nameable` answers every account of this network and a user of another 
 channel linked to that user's own network, so in any other channel conversations keeps a typed name of one
 as its text and a marked mention of one as plain text, and the post or edit lands; a
 `SetMembership` that seats one is refused `unauthorized` there. Their names are identity's, and
-chat-view and harness write them `name@link`, with the name crosspond holds for the link.
-
-A typed `@18@network` is the account identity issued for account 18 of the network linked under
-that name, and `@chief@network` the one account identity issued under that name over that link, if
-exactly one; a network name that no link or several links hold, a name no account or several
-hold, or an account the room may not name, stays text. The network is this one's own name (`Env.chain_id`) for this network's accounts:
-`@18@net` is `<@18>` here. The stored span is the mention of the account here, `<@N>`.
+chat-view and harness write them `network/name`, with the name crosspond holds for the link. How a typed
+`@name` or `@network/name` becomes a mention is conversations' (its README, Typed names).
 
 ## Linked channels
 
@@ -348,47 +323,3 @@ stands here, and hears the refusal when it does not. The line goes on either way
 as before; a variant one side lacks, such as a `Mark` or `Block` appended on one network only,
 makes that side refuse the packet: the write stands where it was made and is missing on the other
 side.
-
-## Repository overview
-
-the reference app program: `chat` is a library of its types, rules and `Chat` program
-(native, tested over `MockHost`), and its wasm exports are its `program/` crate's.
-`chat-view` links `chat` as it is: the types, no host import, no program export. A mention is a span marked `Mark::Mention`: picking an
-account in the composer writes `<@n>`, and chat itself, as a message is posted or
-edited, turns a typed `@name` into the same span when exactly one account holds that
-name (the identity role's profiles, compared after NFC and lowercasing). A typed name is
-an `@` at the start of a word (not after a letter, a digit, `-`, `_`, `.` or `@`)
-followed by letters, digits, `-`, `_` and `.`, less any trailing `.`, so `@chief,` and
-`@chief.` name `chief`; it is read in paragraph and quote text, never in code or a link.
-A name that no account or several hold stays text, and a name with any other character
-(a space) is picked, not typed. conversations tells attribution (`conversations_contract::attributed`) each
-message's mentions, a direct message's counterpart (`DIRECT`), and for a thread reply
-each account that took part in the thread before it (`THREAD`): the root's author, every
-account the root mentions, and every account whose first reply or first mention there came
-earlier. chat-view also draws widgets: TOML
-files in files that a channel's meta names (`widget.header`, `widget.pinned`,
-`widget.side`), each one program's query read by that program's schema and drawn as a
-list, columns, a table, a stat or a checklist ([widgets.md](../../../docs/widgets.md)).
-A channel's `rules` meta says how to talk in the room: the text, or a files path whose
-file holds it, which people and agents read alike through `Query::Channel` and nothing
-enforces; chat-view shows them in the room's details, where they are set and cleared,
-and says "This room has rules" over the composer ([chat's README](README.md)). Public answers use harness Activity and human live typing, not chat draft rows.
-Explicit `Take`, `Release`, `Break`, `Busy` and `Holders`, and the `cleared` activity
-conversations announces at a place's path when its holds end, remain separate from typing (see "Public answers and explicit holds"). A module's status line is a notice
-(`Notify`, open to whoever may post in the room): a message of one `Block::Notice`
-(kind, group, subject, link, status, detail, concerns), never edited and refused as a
-block of any other message; conversations tells attribution of it only the accounts it concerns
-(`NOTICE`) and a wait watching the room, never its listeners, `Unread` counts it only
-for those it concerns, and chat-view draws it as one quiet line ([chat's
-README](README.md), "Notices"). A user of a linked network is an account identity issues
-them (`Kind::Foreign`): they post, are seated, own their messages and are mentioned as an
-account is; a typed `@network/name`, or the older `@18@network` or `@name@network`, resolves
-through crosspond's link names and identity, and chat-view and harness name them
-`network/name`. In a linked channel the `@` menu offers its members from other networks. A channel linked to
-its peer on another network (`Link`, by whoever may rename it, never a direct room, only to
-a link crosspond holds open) sends every post, notice, edit, delete and reaction an account
-of this network makes there to the peer through crosspond's `SendFor`, as `FromPeer`, which
-chat takes only from crosspond running an account of the link the channel is linked over,
-and runs as that author under the room's rules; what arrives from another network is never
-sent on. `Peer` answers anyone
-([chat's README](README.md), "Users of other networks", "Linked channels")

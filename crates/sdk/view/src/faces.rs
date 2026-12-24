@@ -4,10 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use ::design::names::{Names, Read, unnamed};
-use identity_contract::{Account, AccountNumber, Being, Face};
+use identity_contract::{Account, AccountNumber, Being, Face, Look, Shown};
 use program::Principal;
 use program::abi::BlobId;
+use program::abi::open::Open;
 
+use crate::design::Stirs;
 use crate::feed::AskAgain;
 use crate::host::unanswered;
 use crate::methods::BlobGet;
@@ -93,6 +95,55 @@ impl Wearer {
     }
 }
 
+/// The pictures an account shows for what it is at; none until every one of them has come, so a
+/// face never goes from one look to another by way of nothing.
+#[derive(Clone, Debug, Default)]
+pub struct Looks(Vec<Held>);
+
+type Held = (Look, Arc<Image>);
+
+impl Looks {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn of(&self, look: Look) -> Option<Arc<Image>> {
+        let held = self.0.iter().find(|(held, _)| *held == look);
+        held.map(|(_, picture)| Arc::clone(picture))
+    }
+}
+
+impl FromIterator<Held> for Looks {
+    fn from_iter<Every: IntoIterator<Item = Held>>(every: Every) -> Self {
+        Self(every.into_iter().collect())
+    }
+}
+
+impl PartialEq for Looks {
+    fn eq(&self, other: &Self) -> bool {
+        let same = |(one, other): (&Held, &Held)| one.0 == other.0 && Arc::ptr_eq(&one.1, &other.1);
+        self.0.len() == other.0.len() && self.0.iter().zip(&other.0).all(same)
+    }
+}
+
+/// A face and what the one who wears it is at, where the view knows it (`design::stirring`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Worn {
+    pub wearer: Wearer,
+    pub stirs: Option<Stirs>,
+    pub looks: Looks,
+}
+
+impl From<Wearer> for Worn {
+    fn from(wearer: Wearer) -> Self {
+        Self {
+            wearer,
+            stirs: None,
+            looks: Looks::default(),
+        }
+    }
+}
+
 /// What identity says of an account's face.
 #[derive(Clone, Debug)]
 pub struct Card {
@@ -151,6 +202,19 @@ pub struct Portraits {
 }
 
 impl Portraits {
+    fn looks(&mut self, shown: &[Open<Shown>], cx: &mut Context<Self>) -> Looks {
+        let pictures: Vec<(Look, Picture)> = (shown.iter())
+            .filter_map(Open::read)
+            .map(|shown| (shown.look, self.picture(Some(shown.picture), cx)))
+            .collect();
+        let still_coming = |(_, picture): &(Look, Picture)| *picture == Picture::Coming;
+        if pictures.iter().any(still_coming) {
+            return Looks::default();
+        }
+        let drawn = |(look, picture): (Look, Picture)| Some((look, picture.drawn()?));
+        pictures.into_iter().filter_map(drawn).collect()
+    }
+
     fn picture(&mut self, avatar: Option<BlobId>, cx: &mut Context<Self>) -> Picture {
         let Some(blob) = avatar else {
             return Picture::Unset;
@@ -253,6 +317,27 @@ impl Faces {
 
     pub fn wearing(&self, card: impl Into<Card>, cx: &mut impl AppContext) -> Wearer {
         card.into().worn(self.portraits.as_ref(), cx)
+    }
+
+    /// Account `account`'s face at `stirs`; its first ask reads the pictures it shows for that.
+    pub fn stirring(
+        &self,
+        account: AccountNumber,
+        stirs: Option<Stirs>,
+        cx: &mut impl AppContext,
+    ) -> Worn {
+        let wearer = self.of(account, cx);
+        let looks = match (self.names.read(account), &self.portraits) {
+            (Read::Is(face), Some(portraits)) if stirs.is_some() => {
+                portraits.update(cx, |portraits, cx| portraits.looks(&face.looks.0, cx))
+            }
+            _ => Looks::default(),
+        };
+        Worn {
+            wearer,
+            stirs,
+            looks,
+        }
     }
 
     /// The one who did something: an account's, or the chain's own.

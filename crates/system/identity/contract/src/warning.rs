@@ -64,6 +64,7 @@ pub fn warning(op: &Op) -> Description {
         | Op::Migrate { .. }
         | Op::SetManager { .. }
         | Op::SetStatus { .. }
+        | Op::SetLook { .. }
         | Op::AddReaderKey { .. }
         | Op::Index { .. }
         | Op::Foreign { .. }

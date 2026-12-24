@@ -456,7 +456,7 @@ fn body_of(
     chat: &mut Conversation,
     message: ChatMessage,
     pane: Pane,
-    (active, worn): (Option<usize>, crate::worn::Worn),
+    (active, worn): (Option<usize>, view::faces::Worn),
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,

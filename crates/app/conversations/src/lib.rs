@@ -24,7 +24,6 @@ mod mentions;
 mod moved;
 mod names;
 mod naming;
-pub mod notice;
 mod opened;
 mod ops;
 mod order;

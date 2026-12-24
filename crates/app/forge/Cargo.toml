@@ -53,6 +53,8 @@ awaits = { path = "../../system/awaits" }
 awaits-contract = { path = "../../system/awaits/contract" }
 scheduler = { path = "../../system/scheduler" }
 sha2 = { version = "0.10", default-features = false }
+# what a node charges a run for its reads: the prices `tests/default_limits.rs` counts by
+runtime = { workspace = true }
 
 [[bench]]
 name = "tree"

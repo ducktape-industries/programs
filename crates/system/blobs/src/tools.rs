@@ -36,13 +36,13 @@ fn blob() -> BlobId {
 
 impl Described for Ops {
     const RETURNS: &'static [Return] = <crate::Contract as ::program::Interface>::RETURNS;
-    const ABOUT: &'static str = "How content too large for an op gets onto the network and stays there until a program takes it: program code, file chunks, request bodies. The bytes travel beside the frame that puts them (an agent's blob_put sends both); Put records them in custody by id, kind and length, and the op that uses them names the blob's id. Custody of blobs: an account puts a numbered bundle of blobs by id, length and kind, each current validator's node key receipts it once its node holds every blob, and a quorum of receipts marks the bundle held; once a program holds a blob, its putter ends its bundles' custody of it with Taken, or of every blob of a kind across a range of its bundles with Release.";
+    const ABOUT: &'static str = "How content too large for an op gets onto the network and stays there until a program takes it: program code, file chunks, request bodies. The bytes travel beside the frame that puts them (an agent's blob_put sends both); Put records them in custody by id, kind and framed length, and the op that uses them names the blob's id. Custody of blobs: an account puts a numbered bundle of blobs by id, framed length and kind, each current validator's node key receipts it once its node holds every blob, and a quorum of receipts marks the bundle held; once a program holds a blob, its putter ends its bundles' custody of it with Taken, or of every blob of a kind across a range of its bundles with Release.";
 
     fn tools() -> Vec<Tool> {
         vec![
             op(
                 "Put",
-                "Put a bundle of one or more blobs, each by id, length in bytes and kind (one word, such as program or chunk), as the sender. Returns the bundle's number; its custody starts receipted by no one.",
+                "Put a bundle of one or more blobs, each by id, framed length and kind (one word, such as program or chunk), as the sender. The framed length counts what the id is the hash of: the header (the kind, a space, the content's length in decimal, a zero byte) and then the content, so 5 bytes of kind part are 12. An agent's blob_put answers entry, which names all three and goes here as it is. No validator receipts a blob named by another length, so its bundle is never held. Returns the bundle's number; its custody starts receipted by no one.",
                 Op::Put {
                     blobs: vec![Entry {
                         id: blob(),
@@ -86,12 +86,12 @@ impl Described for Queries {
         vec![
             query(
                 "Held",
-                "Where a blob is held: the first held bundle that names it, with its length, kind and the height it was held since; null while no bundle naming it is held.",
+                "Where a blob is held: the first held bundle that names it, with its framed length (Put says what it counts), kind and the height it was held since; null while no bundle naming it is held.",
                 Query::Held { blob: blob() },
             ),
             query(
                 "Bundle",
-                "Bundle n: who put it and at what height, its blobs, and its custody (the keys that receipted it, or the height it was held since); null for no such bundle.",
+                "Bundle n: who put it and at what height, its blobs (each by id, framed length and kind), and its custody (the keys that receipted it, or the height it was held since); null for no such bundle.",
                 Query::Bundle { n: 0 },
             ),
         ]

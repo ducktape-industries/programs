@@ -23,18 +23,19 @@ a founding seats and offers.
 The kernel calls the boot programs by role, never by id. Each founding
 program names the roles it fills (`roles = [...]` on its `[[programs]]`
 entry in `founding.toml`): `programs`, `validators`, `identity`, `blobs`,
-`awaits` and `halo` always (`abi::role::REQUIRED`), and optionally
-`access`, `egress`, `scheduler` and `ownership` (the template fills all but
-`access`; on a network that fills no ownership role, no write is guarded). The programs role keeps that table from genesis
+`awaits` and `halo` always (`abi::role::REQUIRED`), and any other the network
+wants: the template leaves `access` unfilled, and on a network that fills no
+ownership role, no write is guarded. The programs role keeps that table from genesis
 on, and only the validators' vote changes it, by publishing a program with
 the roles it fills. Every `Env` carries the table (`env.roles`, a map from
-role name to program; the names are constants in `abi::role`, and a new
-role is a new row). The host asks the identity role once per frame which
+role name to program, and a new role is a new row; the names core knows are
+constants in `abi::role`). The host asks the identity role once per frame which
 account the frame acts as, and hands it to the program as `ctx.sender()`.
 Before an op runs (not a reply and not the chain's own call), the host
 asks the target program what the op needs and has the access role check
-it. A role is an interface in `abi`,
-so another program that speaks it can fill the role.
+it. A role is an interface, so another program that speaks it can fill the
+role: what the kernel asks of one is `abi::kernel`, and the rest is the contract
+crate of the program here that fills it.
 [`docs/roles.md`](roles.md) has the roles, the account model,
 the update path, and how to write a program for a role.
 
@@ -47,8 +48,7 @@ that holds the id (the vote holds every founded one, and `Own` hands one
 on), which sets the code of a program that fills a role but never removes,
 renames or publishes it, and changes nothing of one filling a role that
 sends as other accounts (crosspond). An
-update replaces a program's code under the same id. The system programs beyond the boot set are archived at
-`ducktape-industries/ducktape-system-modules-archive`.
+update replaces a program's code under the same id.
 
 ## A program
 
@@ -204,7 +204,7 @@ workspaces with a `Cargo.lock` each, so a change that moves core's rev or a depe
 
 The manifests name core at `duck://duckpond-725bcad1/forge/core`. That is the source's name and not the
 only place it is read from. Where that network cannot be reached, any clone of core that holds the pinned
-commit builds this workspace, and `Cargo.lock` stays as it is:
+commits builds this workspace, and `Cargo.lock` stays as it is:
 `git config --global url."<path or address of the clone>".insteadOf duck://duckpond-725bcad1/forge/core`.
 Core takes no crate from another ducktape repository: that one clone and crates.io are enough.
 
@@ -375,10 +375,9 @@ view with `--profile why` (release plus names, its own output dir) and runs
 `twiggy top -n 25` over it; the release profile strips names, which is why
 twiggy cannot read the shipped bytes.
 
-GPUI uses the fork's default-off consumer configuration: `web` is disabled for
-views and remains default-on in the native app. The root patches select the
-fork's scheduler, logging, and MessagePack crates as well. MessagePack's `typed`
-feature is enabled only for wasm: it follows the wire's Serde shapes and retains
+A view links gpui's data types alone: the workspace's `gpui` is `crates/vendor/view-gpui`, which
+says what it took (its `README.ducktape.md`). view-wire takes MessagePack from
+`crates/vendor/rmp-serde`, whose `typed` feature is enabled only for wasm: it follows the wire's Serde shapes and retains
 the existing named encoding. Dynamic/ignored values remain supported. Shared
 writers and table-driven keyboard enums avoid duplicate generated codec code.
 Native and view roundtrip, limit, and malformed-input tests cover that boundary.

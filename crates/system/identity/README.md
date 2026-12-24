@@ -65,6 +65,23 @@ avatar no one holds is refused; one the account already shows never stops a chan
 upgrade holds the pictures set before identity did this, by itself (`src/upgrade.rs`), as `Migrate`
 does.
 
+## Looks
+
+An account may show a picture of its own for each thing it is seen at (`Look`): asleep while it has
+no work, two shown in turn while it works, asking while it waits for a person's answer, glad as it
+finishes, stuck when its work failed. `SetLook { account, look, picture }` sets one or, with null,
+takes it away; whoever may rename the account sends it, and the account's `Face` holds those it has,
+beside its avatar (`Faces`, `Named`, `RunBy`, `Among`). identity knows no account's state and says
+nothing of it: a reader that knows what the account is at (a view that draws an agent of the harness
+role) shows the picture of that look, and the avatar for a look the account has none for. Which look a
+face shows is decided once, in the view SDK's `design::stirring`. The avatar stays the account's face
+everywhere else, and an older reader, which reads no looks in a `Face`, draws every account as before.
+A look a later build names is kept by its byte.
+
+Each picture is held on a line of its own as the avatar is, from the op that sets it until another
+takes its place, and all go when the account is revoked. Looks stay on this network: a `Crossing`
+carries the avatar alone.
+
 ## A device that asks to join
 
 A new device and a device of the account need nothing but this network to find each other. The new
@@ -194,11 +211,11 @@ these groups, whose cipher suite is not post-quantum (task 1808). Both name the 
 one once a device group's suite is post-quantum: the folder key then comes from the group and files'
 grants go. Whoever changes the suite here makes that change with it.
 
-A view follows these rows by the tables the contract publishes: `DEVICE_GROUP_GENERATIONS` (a
-founding), `DEVICE_GROUP_CHAINS` (a founding's carry and every commit), `ACCOUNT_MLS_KEYS`,
-`RECOVERY_KEYS` (a recovery key to seal to), `DEVICE_OFFERS` (how many times the account's devices offered KeyPackages for a program, raised by
-each `PublishDeviceKeyPackages`, so a live device learns a sibling waits to be added) and
-`DEPARTED`. `DeviceGroup` and `DeviceKeyPackages` declare them as what they read.
+The contract publishes the tables these rows are in: `DEVICE_GROUP_GENERATIONS` (a founding),
+`DEVICE_GROUP_CHAINS` (a founding's carry and every commit), `ACCOUNT_MLS_KEYS`, `DEVICE_OFFERS` (how
+many times the account's devices offered KeyPackages for a program, raised by each
+`PublishDeviceKeyPackages`, so a live device learns a sibling waits to be added) and `DEPARTED`. A
+view needs none of them: it keeps the answers of these queries, and is told when a row they read moves.
 
 Device KeyPackages are kept per program: one offered for a program is never handed out for,
 used up by or replaced through another, even where a device carries one MLS key under both.
@@ -321,7 +338,7 @@ account halo manages for the key, or null.
 ## Showing a name and finding one
 
 A screen asks for the accounts it shows, by number: `Faces { accounts }` answers each one's name,
-picture, kind, standing and what it is, without its keys. A person who types part of a name is
+picture, looks, kind, standing and what it is, without its keys. A person who types part of a name is
 answered by `Named { starts, programs, page }`, the accounts a word of whose name starts so, a page
 at a time, by that word, programs' own accounts only where `programs` asks for them; a revoked
 account is found by no name. A program that must know whom a typed

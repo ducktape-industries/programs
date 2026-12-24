@@ -1,3 +1,3 @@
 # view-derive
 
-See the [view-wire contract](../view-wire/README.md) for the shared SDK or view contract.
+How a view uses it is in [Writing a view](../view/README.md).

@@ -41,13 +41,12 @@ pub(crate) fn file() -> Op {
     Op::File {
         filings: vec![
             Filing {
-                address: "@ducktape-industries/chat/channel-18ef38e906c64991-1796717325387357"
-                    .into(),
+                address: "@ducktape-industries/chat/general".into(),
                 parent: Parent::Folder(3),
                 spot: Spot::Last,
             },
             Filing {
-                address: "@ducktape-industries/pages/1796975457".into(),
+                address: "@ducktape-industries/pages/7".into(),
                 parent: Parent::Folder(3),
                 spot: Spot::First,
             },
@@ -57,13 +56,13 @@ pub(crate) fn file() -> Op {
 
 pub(crate) fn unfile() -> Op {
     Op::Unfile {
-        addresses: vec!["@ducktape-industries/pages/1796975457".into()],
+        addresses: vec!["@ducktape-industries/pages/7".into()],
     }
 }
 
 pub(crate) fn file_by_path() -> Op {
     Op::FileByPath {
-        address: "@ducktape-industries/chat/channel-18ef38e906c64991-1796717325387357".into(),
+        address: "@ducktape-industries/chat/general".into(),
         folders: vec!["tf".into()],
     }
 }
@@ -81,8 +80,8 @@ pub(crate) fn level() -> Query {
 pub(crate) fn where_filed() -> Query {
     Query::Where {
         addresses: vec![
-            "@ducktape-industries/chat/channel-18ef38e906c64991-1796717325387357".into(),
-            "@ducktape-industries/pages/1796975457".into(),
+            "@ducktape-industries/chat/general".into(),
+            "@ducktape-industries/pages/7".into(),
         ],
     }
 }
@@ -94,8 +93,8 @@ pub(crate) fn folder() -> Query {
 pub(crate) fn holds() -> Query {
     Query::Holds {
         addresses: vec![
-            "@ducktape-industries/pages/1021000001".into(),
-            "@ducktape-industries/chat/channel-18ef38e906c64991-1796717325387357".into(),
+            "@ducktape-industries/pages/8".into(),
+            "@ducktape-industries/chat/general".into(),
         ],
     }
 }
@@ -110,8 +109,8 @@ pub(crate) fn arrivals() -> Query {
 pub(crate) fn trails() -> Query {
     Query::Trails {
         addresses: vec![
-            "@ducktape-industries/pages/1796975458".into(),
-            "@ducktape-industries/chat/channel-18ef38e906c64991-1796717325387357".into(),
+            "@ducktape-industries/pages/9".into(),
+            "@ducktape-industries/chat/general".into(),
         ],
     }
 }
@@ -218,7 +217,7 @@ pub(crate) fn kept() -> Query {
     Query::Kept {
         children: vec![
             Child::Folder(4),
-            Child::Entry("@ducktape-industries/pages/1796975457".into()),
+            Child::Entry("@ducktape-industries/pages/7".into()),
         ],
     }
 }

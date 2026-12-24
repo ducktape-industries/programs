@@ -1,19 +1,12 @@
 //! What the face beside a message wears: its author's own, and for the newest face of an agent in a
 //! list whether that agent is at work here.
 use view::design::Stirs;
-use view::faces::Wearer;
+use view::faces::Worn;
 use view::prelude::*;
 
 use crate::message::ChatMessage;
 use crate::working::at_work;
 use crate::{Conversation, Pane};
-
-/// Who a row's face is and how it stirs.
-#[derive(Clone, PartialEq)]
-pub(crate) struct Worn {
-    pub wearer: Wearer,
-    pub stirs: Option<Stirs>,
-}
 
 pub(crate) fn worn(
     chat: &Conversation,
@@ -21,9 +14,11 @@ pub(crate) fn worn(
     message: &ChatMessage,
     cx: &mut Context<Conversation>,
 ) -> Worn {
-    let wearer = chat.faces().by(&message.from, cx);
     let stirs = stirs(chat, pane, message, cx);
-    Worn { wearer, stirs }
+    match message.from.account() {
+        Some(author) => chat.faces().stirring(author, stirs, cx),
+        None => chat.faces().by(&message.from, cx).into(),
+    }
 }
 
 fn stirs(chat: &Conversation, pane: Pane, message: &ChatMessage, cx: &App) -> Option<Stirs> {
@@ -36,13 +31,13 @@ fn stirs(chat: &Conversation, pane: Pane, message: &ChatMessage, cx: &App) -> Op
         let (worked, on) = &moved.from;
         (*worked, *on == message.id)
     });
-    let stirs = match at_work {
-        true => Stirs::AtWork {
+    let has_just_finished = worked_on.is_some_and(|(worked, _)| worked);
+    let stirs = match (at_work, has_just_finished) {
+        (true, _) => Stirs::AtWork {
             called: worked_on == Some((false, true)),
         },
-        false => Stirs::Asleep {
-            nods_off: worked_on.filter(|(worked, _)| *worked).map(|_| 0),
-        },
+        (false, true) => Stirs::Finished,
+        (false, false) => Stirs::Asleep { nods_off: None },
     };
     Some(stirs)
 }

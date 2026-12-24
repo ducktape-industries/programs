@@ -2,9 +2,7 @@
 //! resolves to, and `Entries` answers each entry's own bytes, `Bounds.diff_bytes` at a time.
 mod common;
 use common::*;
-use forge::tables::{PLACES, Place};
-use forge::{BlobView, ObjectEntry, ObjectKind, PACK_KIND, StoredEntry};
-use gitcore::Limits;
+use forge::{BlobView, ObjectEntry, ObjectKind, StoredEntry};
 use gitcore::pack::{self, Indexed};
 
 const DELTAS: &[u8] = include_bytes!("fixtures/ofs.pack");
@@ -18,21 +16,7 @@ fn packed(diff_bytes: u64) -> (MemorySandbox, Vec<Indexed>) {
     };
     sandbox.chain.init(forge::PROGRAM, &narrow).unwrap();
     create(&sandbox, "project", HashKind::Sha1);
-    let pack = held_blob(&sandbox, PACK_KIND, DELTAS);
-    let indexed = pack::index(DELTAS, Hash::Sha1, &Limits::generous(), |_| Ok(None)).unwrap();
-    let ctx = sandbox.exec(1);
-    for entry in &indexed {
-        let place = Place {
-            pack,
-            offset: entry.offset as u64,
-            end: entry.end as u64,
-            kind: ObjectKind::from(entry.object.kind),
-            len: entry.object.body.len() as u64,
-            base: entry.base.as_ref().map(forge::blob_id_of),
-            depth: entry.depth as u64,
-        };
-        PLACES.put(&ctx, &entry.id.as_bytes().to_vec(), &place);
-    }
+    let indexed = common::deltas::placed(&sandbox, DELTAS);
     (sandbox, indexed)
 }
 
@@ -81,6 +65,22 @@ fn every_packed_blob_reads_whole_and_by_range_as_its_pack_resolves_it() {
         let part = blob_view(&sandbox, &entry.id, Some(range));
         assert_eq!(part.bytes, body[offset..end], "{}", entry.id);
     }
+}
+
+// A packed object has no blob of its own, and asking a node for one nobody holds costs a run a call to
+// the blobs program.
+#[test]
+fn a_packed_object_is_read_without_asking_for_a_blob_of_its_own() {
+    let (sandbox, indexed) = packed(bounds().diff_bytes);
+    let oids: Vec<String> = indexed.iter().map(|entry| entry.id.to_hex()).collect();
+    sandbox.forge.borrow_mut().work = program::Work::default();
+    entries(&sandbox, &oids, 0);
+    for entry in indexed.iter().filter(|e| e.object.kind == Kind::Blob) {
+        blob_view(&sandbox, &entry.id, None);
+    }
+    let work = sandbox.forge.borrow().work;
+    assert!(work.blob_reads > 0);
+    assert_eq!(work.blob_stats, 0);
 }
 
 #[test]

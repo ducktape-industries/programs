@@ -11,8 +11,8 @@ use crate::rules::{
     add_reader_key, answers, as_now, create, create_agent, foreign, foreign_named, generation,
     hears, narrowed, needs, of_key, profiles, reader_keys, reads_as, register_program,
     removal_agreements, remove_key, rename_program, resolve, resource, resume, revoke, revoke_many,
-    runs, set_manager, set_name, set_ownership, set_profile, set_script, set_status, shown,
-    suspend, told,
+    runs, set_look, set_manager, set_name, set_ownership, set_profile, set_script, set_status,
+    shown, suspend, told,
 };
 use crate::{Op, Query, Reply};
 
@@ -59,6 +59,11 @@ impl Program for Identity {
                 avatar,
                 bio,
             } => set_profile(ctx, account, avatar, bio),
+            Op::SetLook {
+                account,
+                look,
+                picture,
+            } => set_look(ctx, account, look, picture),
             Op::Suspend { account } => suspend(ctx, account),
             Op::Resume { account } => resume(ctx, account),
             Op::Revoke { account } => revoke(ctx, account),

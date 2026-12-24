@@ -8,6 +8,7 @@ use ::program::invalid;
 use gitcore::{Mode, Oid, diff};
 use store::Listing;
 
+const PAST_THE_END: &str = "cursor past the end of this listing";
 const MALFORMED_CURSOR: &str = "a diff cursor is a file offset, then a line within it";
 
 pub fn query(
@@ -39,9 +40,7 @@ pub fn stat(
     paging: &Listing,
 ) -> Result<Reply, Error> {
     let changes = changes(r, base, head, None)?;
-    let page = paging
-        .slice(&changes)?
-        .try_map(|c| file(r, &c).map(file_stat))?;
+    let page = stats(r, &changes, paging)?;
     let (base, head) = endpoints(r, base, head)?;
     Ok(Reply::DiffStat {
         height,
@@ -50,6 +49,30 @@ pub fn stat(
         total_files: changes.len() as u64,
         page,
     })
+}
+
+// The page ends at its limit, or before the first file the question's budget does not cover.
+fn stats(
+    r: &Reading<'_>,
+    changes: &[diff::Change],
+    paging: &Listing,
+) -> Result<PageResponse<FileStat>, Error> {
+    let start = paging.offset()?;
+    if start > changes.len() {
+        return Err(invalid(PAST_THE_END));
+    }
+    let mut stats = Vec::new();
+    for change in changes.iter().skip(start).take(cap(paging.limit())) {
+        let counted = file(r, change);
+        let page_spent = !stats.is_empty() && r.store.is_spent();
+        if page_spent {
+            break;
+        }
+        stats.push(file_stat(counted?));
+    }
+    let end = start + stats.len();
+    let next = (end < changes.len()).then(|| resume_at(end, 0));
+    Ok(paging.page(stats, next))
 }
 
 fn changes(
@@ -64,7 +87,8 @@ fn changes(
     let old = base.as_ref().map(|s| r.tree_id(s)).transpose()?;
     let new = r.tree_id(head)?;
     let Some(path) = path else {
-        return r.result(diff::tree_diff(&r.store, old.as_ref(), Some(&new)));
+        let trees = r.store.listing_changes();
+        return r.result(diff::tree_diff(&trees, old.as_ref(), Some(&new)));
     };
     let change = r.result(diff::file_diff(&r.store, old.as_ref(), Some(&new), path))?;
     Ok(change.into_iter().collect())
@@ -131,7 +155,7 @@ fn page(
 ) -> Result<PageResponse<FileDiff>, Error> {
     let (first_file, first_line) = position(paging)?;
     if first_file > changes.len() {
-        return Err(invalid("cursor past the end of this listing"));
+        return Err(invalid(PAST_THE_END));
     }
     let unit_limit = paging.limit();
     let byte_budget = r.bounds.blob_bytes;
@@ -146,7 +170,12 @@ fn page(
         if stop_before_this_file {
             return Ok(paging.page(items, Some(resume_at(index, 0))));
         }
-        let mut diffed = file(r, change)?;
+        let diffed = file(r, change);
+        let page_spent = page_has_files && r.store.is_spent();
+        if page_spent {
+            return Ok(paging.page(items, Some(resume_at(index, 0))));
+        }
+        let mut diffed = diffed?;
         let hunks = std::mem::take(&mut diffed.hunks);
         let line_count: usize = hunks.iter().map(|h| h.lines.len()).sum();
         let cursor_inside_file = from == 0 || from < line_count;
@@ -301,13 +330,16 @@ fn file(r: &Reading<'_>, c: &diff::Change) -> Result<FileDiff, Error> {
     }
     let old = old_blob.as_ref().map_or(&[][..], |b| &b.bytes);
     let new = new_blob.as_ref().map_or(&[][..], |b| &b.bytes);
-    result.hunks = match hunks(old, new, cap(r.bounds.merge_cost)) {
+    let edits = match diff::lines(old, new, cap(r.bounds.merge_cost)) {
         Err(gitcore::Error::CapReached) => {
+            r.store.worked(searched(r.bounds.merge_cost));
             result.content = Content::Oversize;
             return Ok(result);
         }
-        hunks => r.result(hunks)?,
+        edits => r.result(edits)?,
     };
+    result.hunks = hunks(old, new, &edits);
+    r.store.worked(work(&edits, &result.hunks));
     for line in result.hunks.iter().flat_map(|h| &h.lines) {
         result.additions += u64::from(line.kind == LineKind::Added);
         result.deletions += u64::from(line.kind == LineKind::Deleted);
@@ -364,15 +396,32 @@ type Row = (usize, usize, DiffLine);
 
 const CONTEXT: usize = 3;
 
-fn hunks(old: &[u8], new: &[u8], cost: usize) -> gitcore::Result<Vec<DiffHunk>> {
-    let rows = rows(old, new, cost)?;
-    Ok(groups(&rows)
-        .into_iter()
-        .map(|(start, end)| hunk(&rows, start, end))
-        .collect())
+// What a file costs beyond its bytes, in fuel, as forge's wasm was measured: a line split and
+// compared, a line shown, and the search for the shortest edit, which grows with the square of the
+// lines it finds added and deleted.
+const LINE: u64 = 300;
+const SHOWN: u64 = 1_000;
+const SEARCH: u64 = 130;
+
+fn searched(edits: u64) -> u64 {
+    edits.saturating_mul(edits).saturating_mul(SEARCH)
 }
 
-fn rows(old: &[u8], new: &[u8], cost: usize) -> gitcore::Result<Vec<Row>> {
+fn work(edits: &[diff::Hunk], shown: &[DiffHunk]) -> u64 {
+    let lines: usize = edits.iter().map(|e| e.old.len() + e.new.len()).sum();
+    let shown: usize = shown.iter().map(|hunk| hunk.lines.len()).sum();
+    let changed = || edits.iter().filter(|edit| edit.op != diff::Op::Equal);
+    // Lines added or deleted in one place are found without a search.
+    let search = match changed().count() {
+        0 | 1 => 0,
+        _ => searched(changed().map(|e| (e.old.len() + e.new.len()) as u64).sum()),
+    };
+    (lines as u64 * LINE + shown as u64 * SHOWN).saturating_add(search)
+}
+
+// Each run of changes with `CONTEXT` equal lines around it; two runs join where no line between them
+// is left out.
+fn hunks(old: &[u8], new: &[u8], edits: &[diff::Hunk]) -> Vec<DiffHunk> {
     let a = diff::split_lines(old);
     let b = diff::split_lines(new);
     let line = |kind, old: Option<usize>, new: Option<usize>, bytes: &[u8]| DiffLine {
@@ -381,60 +430,55 @@ fn rows(old: &[u8], new: &[u8], cost: usize) -> gitcore::Result<Vec<Row>> {
         new_line: new.map(|j| j as u64 + 1),
         text: LineText::of(bytes),
     };
-    let mut rows = Vec::new();
-    for edit in diff::lines(old, new, cost)? {
+    let equal = |(i, j): (usize, usize)| (i, j, line(LineKind::Context, Some(i), Some(j), a[i]));
+    let mut hunks = Vec::new();
+    let mut rows: Vec<Row> = Vec::new();
+    for (index, edit) in edits.iter().enumerate() {
         match edit.op {
-            diff::Op::Equal => rows.extend(
-                edit.old
-                    .zip(edit.new)
-                    .map(|(i, j)| (i, j, line(LineKind::Context, Some(i), Some(j), a[i]))),
-            ),
-            diff::Op::Delete => rows.extend(edit.old.map(|i| {
+            diff::Op::Equal => {
+                let len = edit.old.len();
+                let below = if index == 0 { 0 } else { CONTEXT };
+                let above = if index + 1 == edits.len() { 0 } else { CONTEXT };
+                let lines = edit.old.clone().zip(edit.new.clone());
+                if len <= below + above {
+                    rows.extend(lines.map(equal));
+                    continue;
+                }
+                rows.extend(lines.clone().take(below).map(equal));
+                hunks.extend(hunk(std::mem::take(&mut rows)));
+                rows.extend(lines.skip(len - above).map(equal));
+            }
+            diff::Op::Delete => rows.extend(edit.old.clone().map(|i| {
                 let at = edit.new.start;
                 (i, at, line(LineKind::Deleted, Some(i), None, a[i]))
             })),
-            diff::Op::Insert => rows.extend(edit.new.map(|j| {
+            diff::Op::Insert => rows.extend(edit.new.clone().map(|j| {
                 let at = edit.old.start;
                 (at, j, line(LineKind::Added, None, Some(j), b[j]))
             })),
         }
     }
-    Ok(rows)
+    hunks.extend(hunk(rows));
+    hunks
 }
 
-fn groups(rows: &[Row]) -> Vec<(usize, usize)> {
-    let mut groups: Vec<(usize, usize)> = Vec::new();
-    for (i, (_, _, line)) in rows.iter().enumerate() {
-        if line.kind == LineKind::Context {
-            continue;
-        }
-        let start = i.saturating_sub(CONTEXT);
-        let end = (i + CONTEXT + 1).min(rows.len());
-        if let Some(last) = groups.last_mut().filter(|last| start <= last.1) {
-            last.1 = end;
-        } else {
-            groups.push((start, end));
-        }
-    }
-    groups
-}
-
-fn hunk(rows: &[Row], start: usize, end: usize) -> DiffHunk {
-    let lines: Vec<_> = rows[start..end]
-        .iter()
-        .map(|(_, _, line)| line.clone())
-        .collect();
-    let old_count = lines.iter().filter(|l| l.old_line.is_some()).count() as u64;
-    let new_count = lines.iter().filter(|l| l.new_line.is_some()).count() as u64;
-    DiffHunk {
+fn hunk(rows: Vec<Row>) -> Option<DiffHunk> {
+    let (old_start, new_start, _) = *rows.first()?;
+    let lines: Vec<DiffLine> = rows.into_iter().map(|(_, _, line)| line).collect();
+    let old_count = old_lines(&lines);
+    let new_count = new_lines(&lines);
+    Some(DiffHunk {
         old: LineRange {
-            start: rows[start].0 as u64 + u64::from(old_count != 0),
+            start: old_start as u64 + u64::from(old_count != 0),
             count: old_count,
         },
         new: LineRange {
-            start: rows[start].1 as u64 + u64::from(new_count != 0),
+            start: new_start as u64 + u64::from(new_count != 0),
             count: new_count,
         },
         lines,
-    }
+    })
 }
+
+#[cfg(test)]
+mod tests;

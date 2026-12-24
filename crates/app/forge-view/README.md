@@ -137,8 +137,8 @@ list's end comes into view, on "Show more" where a list is drawn whole, and to i
 is typed: repositories, refs, changes, commits, and a change's conversation from its newest line back.
 A figure over a list not read to its end says "+". A repository's screen counts from its one
 `RepoCard`, reads the ref it browses by name, and lists refs only where they show; the Refs tab reads
-the standing of the branches it lists in one `Compares`. Accounts are read by number as they are drawn
-(`view::accounts`), and by name in the pickers of people. A change's conversation carries its checks: forge's
+the standing of the branches it lists in one `Compares`, and in the next the branches its answer did
+not come to. Accounts are read by number as they are drawn (`view::accounts`), and by name in the pickers of people. A change's conversation carries its checks: forge's
 `Statuses` of its head. A check that ends while its row is on screen closes its ring into a check
 once; one that had ended before the row was drawn stands closed, and one that failed, or was
 superseded, takes a still mark.

@@ -124,3 +124,27 @@ fn compare_walks_only_where_the_histories_part() {
     assert_eq!((near.ahead, near.behind), (1, 0));
     assert!(compare(&narrow, "far").is_err());
 }
+
+// Two histories of at most eight commits and four objects are one question's reads: thirty branches
+// come in several answers, each a page of the ones before it left.
+#[test]
+fn branches_past_one_questions_reads_are_answered_by_the_next() {
+    let sandbox = branches(Bounds {
+        log_walk: 8,
+        tree_walk: 4,
+        ..bounds()
+    });
+    let near = compare(&sandbox, "near").unwrap();
+    let mut left = vec!["near"; 30];
+    let mut answers = 0;
+    while !left.is_empty() {
+        let compared = compares(&sandbox, &left);
+        assert!(!compared.is_empty());
+        for item in &compared {
+            assert_eq!(item.tally, Tally::Counted(near.clone()));
+        }
+        left.drain(..compared.len());
+        answers += 1;
+    }
+    assert!(answers > 1, "one answer held all thirty");
+}

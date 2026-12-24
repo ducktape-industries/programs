@@ -132,7 +132,9 @@ impl Source {
             .collect();
         let most = usize::try_from(self.bounds.push_walk).unwrap_or(usize::MAX);
         let mut edges = Vec::with_capacity(listed.len());
-        for ids in listed.chunks(most) {
+        while edges.len() < listed.len() {
+            let rest = &listed[edges.len()..];
+            let ids = &rest[..rest.len().min(most)];
             let asked = Query::Reaches {
                 oids: ids.iter().map(|id| id.as_bytes().to_vec()).collect(),
             };
@@ -140,9 +142,10 @@ impl Source {
                 Reply::Reaches { children, .. } => children,
                 other => return Err(unexpected_reply(&self.forge, "Reaches", &other)),
             };
-            if children.len() != ids.len() {
+            let some_of_them = (1..=ids.len()).contains(&children.len());
+            if !some_of_them {
                 return Err(wrong_state(format!(
-                    "forge answered what {} objects name, not {}",
+                    "forge answered what {} objects name, of {} asked",
                     children.len(),
                     ids.len()
                 )));

@@ -279,7 +279,7 @@ it; a host before level 80 keeps every frame so. In a fitted column,
 item instead of giving it a height of 100%. Pointer and scroll go to the view under the
 pointer, keys to the focused one, and a press inside the frame moves focus in. The inner view
 runs under its own manifest, so the piece needs no capability. A host before level 46 draws
-nothing for it: `Hosted::draws_embeds` says which. The embedder may hand the framed view bytes
+nothing for it: `Hosted::draws(NodeKind::Embed)` says which. The embedder may hand the framed view bytes
 (`.given(bytes)`), which that view reads with `cx.follow_framing` (`Framing`: the bytes,
 whether its embedder hears it, and how the embed lays the frame out, `FrameLayout` `Fill`,
 `Flow` or `Fit`, an item at once and one per change). It follows `host.framing` where the host
@@ -580,8 +580,8 @@ it is and whichever view draws it, so one account looks the same everywhere:
 a `faces::Wearer` says what the account is (identity's own `Being`: a person,
 an agent with its standing, a program), the name it goes by and what is known
 of its picture. A person with none wears a pattern drawn from their name
-(`design::pattern`), an agent the duck (`::design::duck`), a program its letter
-on a square. An agent that no longer acts, suspended or revoked, wears its face
+(`design::pattern`), an agent the duck on its poster's paper (`::design::duck`),
+a program its letter on a square. An agent that no longer acts, suspended or revoked, wears its face
 faded, on every screen. While the picture is on its way, and while the name or
 the being is not read, the face is the plain ground: nothing stands in for a
 face that is about to come. An account identity cannot say the being of wears
@@ -595,6 +595,8 @@ view draws and no others. A view keeps one (`#[serde(skip)]`), makes it first in
 `Accounts::follow(cx, |view| &mut view.accounts)`, and draws from it: `names()` is what each is called
 and `faces().of(account, cx)` its `Wearer`. Drawing one not read yet is what asks for it, up to 20 in
 one question, and each question stands, so a name or a picture that changes is drawn again by itself.
+`faces().stirring(account, stirs, cx)` answers a `Worn`: the same face, what the view says its agent
+is at, and the pictures the account shows for that, whose bytes are read only for a face that says it.
 The view declares `Capability::Program`; one that declares `Capability::Store` too draws the names it
 last read at once, before identity answers.
 Until it is read a name is empty and a face the plain ground; only `mention` and `spoken` write a
@@ -1193,7 +1195,7 @@ the view hands it over with the frame and waits on nothing. `design` holds the h
 view names what happened and no duration of its own. Only a box moves, so `motion` is a `div`'s
 (`Movable`): a picture, a drawing or a list moves in one around it. What answers a person plays once and rests; the
 only motions that repeat are the marks of work under way (`pulses`, `turns`, `gleams`, `dots`,
-`rimmed` and the blink of `stirring` while an agent is at it, `goes_round`, `reads_over`, and the
+`rimmed` and the second picture of `stirring` while an agent is at it, `goes_round`, `reads_over`, and the
 band over a check that goes on in forge-view's bar).
 
 | What happened | A view writes |
@@ -1214,7 +1216,7 @@ band over a check that goes on in forge-view's bar).
 | Words take the place of others, and may wrap | `design::rolled_line(said, before, delay_ms)`, with `before` from a `design::Moves`: the new words push the old ones up and out. It is as tall as its words, so words that wrap stay whole. |
 | An agent is at work, or has just finished | `design::rimmed(id, face, size, rim, &theme)`: a line round its face that breathes while it thinks, goes round while it runs something, stands broken where a person's answer is waited for, and closes on a check once the work the reader watched is over. `design::goes_round(ring, tone)` is the going round alone, for a row that tells of one step under way. |
 | An agent reads what is drawn | `design::reads_over(id, tone)`, the first child of a `relative()` box: a soft light passes over it. It says that it is read, never where. |
-| An agent has no work, is called to some, or is at it | `design::stirring(wearer, size, stirs, &theme)` in place of `design::face`: asleep, nodding off first if the reader watched it stop, startled awake as it is called, and blinking while it works (a repeat fades and cannot flash, so the shut eyes step past above the face and lie on it at the last step of each round). Its own picture only swells once as it is called. In a list `design::nods_off_in_turn(row)` has the first few go down one after another and leaves the rest asleep, since a doze holds many times what a sleeping face does, and `design::snores(after_ms, size, &theme)` over a face lets three z's rise once. Say it only where the view knows whether the agent is at work. |
+| An agent has no work, is called to some, is at it, waits for a person, has just finished or is stuck | `design::stirring(worn, size, &theme)` in place of `design::face`, `worn` from `faces().stirring(account, stirs, cx)`: the view says what the agent is at (`design::Stirs`) and which picture shows that is decided here alone. An agent shows the picture it was given for it (`looks` of its identity `Face`, whose bytes are read once a face's `stirs` is known), its avatar for a look it has none for, and the avatar until every one of its looks has come. One with no picture at all wears the duck, which has a look for each. Asleep nods off first if the reader watched it stop, and finished is glad for a moment and then falls asleep. At work it is startled awake or swells once as it is called, and then the duck blinks and an agent of its own pictures goes between its two at work: a repeat fades and cannot flash, so the second picture steps past above the face and lies on it at the last step of each round. In a list `design::nods_off_in_turn(row)` has the first few go down one after another and leaves the rest asleep, since a doze holds many times what a sleeping face does, and `design::snores(after_ms, size, &theme)` over a face lets three z's rise once. Say it only where the view knows whether the agent is at work. |
 | Something goes from one place to another | `design::flies(across, carried)`, drawn where it lands: it comes along an arc and is gone; what took it stands in `design::bumps(delay_ms, ..)`. |
 | What a link names comes to stand another way | `moved: Some(LinkMoved { .. })` in the `design::LinkStanding` its card is given: the line turns over from the old words to the new and the card is washed once in the new state's tone. The view says when, with `design::Moves` over what the card stands as. |
 | A step of a job waits, runs and ends | `design::step(id, label, step, was, &ladder, &theme)`, with `was` from a `design::Moves` of the steps: an empty ring, an arc that goes round it, a ring that closes with a check. The arc keeps its length while the step runs, since nobody knows how far it has come. A step that failed is not one of these: it takes a still mark. |
@@ -1626,9 +1628,9 @@ Screen export: a test that writes each screen's whole frame (its tree and
 the styles it names, `TestAppContext::whole_frame`) as JSON, with a
 manifest beside them (`*manifest.json`: each frame's `name`, `width`,
 `height` and `theme`; `cx.viewport()` is the pane's size). It asks
-`testing::screens(var, folder)` where to write: `$SHOTS/<folder>` in a
-run of the design canvas's publish (tools `design-canvas/publish.sh`),
-which then draws every listed frame to a PNG with the app's renderer; else the view's own `*_SCREEN_EXPORT` (`FORGE_SCREEN_EXPORT`,
+`testing::screens(var, folder)` where to write: `$SHOTS/<folder>` where
+`SHOTS` is set, one folder for every view's export; else the view's own
+`*_SCREEN_EXPORT` (`FORGE_SCREEN_EXPORT`,
 `crates/app/forge-view/src/screen_tests.rs`; `CHAT_SCREEN_EXPORT`,
 `crates/app/chat-view/src/tests/mod.rs`), an absolute path or `target/<folder>`;
 else the test does nothing. The app draws a frame with `dev/screens/png.sh`

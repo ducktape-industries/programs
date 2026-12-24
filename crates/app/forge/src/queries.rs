@@ -9,12 +9,13 @@ use gitcore::wire::upload::{Command, capability_advertisement, ls_refs_response,
 use store::{KeyCodec, Listing};
 
 use gitcore::walk::{Closed, closure as close, history as walk_history, shallow_history};
+use gitcore::{Link, Objects};
 
-use crate::objects::{ObjectStore, blob_id_of, object_not_held, oid_of};
+use crate::objects::{Held, ObjectStore, object_not_held, oid_of};
 use crate::ops::{cap, refusal_of};
 use crate::state::{
-    ACTIVITY, ARCHIVED, PROTECTED, REFS, load_bounds, load_refs, load_repo, parse_oid, place_of,
-    ref_key, repo_hash, storage, writes,
+    ACTIVITY, ARCHIVED, PROTECTED, REFS, load_bounds, load_refs, load_repo, parse_oid, ref_key,
+    repo_hash, storage, writes,
 };
 use crate::*;
 
@@ -68,18 +69,9 @@ pub(crate) fn boundaries(
     let mut held_without_a_parent = Vec::new();
     for text in oids {
         let id = parse_oid(hash, text)?;
-        let held = gitcore::Objects::has(&store, &id).map_err(refusal_of)?;
-        if !held {
-            continue;
-        }
-        let header = store.header(&id).map_err(refusal_of)?;
-        if header.kind != gitcore::Kind::Commit.as_str() {
-            continue;
-        }
-        let Some(object) = gitcore::Objects::get(&store, &id).map_err(refusal_of)? else {
+        let Some(Link::Commit(commit)) = store.link(&id).map_err(refusal_of)? else {
             continue;
         };
-        let commit = gitcore::Commit::parse(&object.body, hash).map_err(refusal_of)?;
         let shallow_boundary =
             gitcore::walk::held_without_parents(&store, &commit.parents).map_err(refusal_of)?;
         if shallow_boundary {
@@ -334,12 +326,18 @@ pub(crate) fn entries(
 ) -> Result<Reply, Error> {
     let repo = load_repo(ctx, name)?;
     let hash = repo_hash(&repo);
+    let store = ObjectStore::querying(ctx, bounds, bounds.tree_walk);
     let mut room = bounds.diff_bytes;
     let mut from = first_entry_from;
     let mut entries = Vec::new();
     for hex in oids.iter().take(cap(bounds.tree_walk)) {
         let id = parse_oid(hash, hex)?;
-        let stored = stored_entry(ctx, &id, from, room)?;
+        let stored = stored_entry(&store, &id, from, room);
+        let page_spent = !entries.is_empty() && store.is_spent();
+        if page_spent {
+            break;
+        }
+        let stored = stored?;
         from = 0;
         if let StoredEntry::Packed { bytes, .. } = &stored {
             room -= bytes.len() as u64;
@@ -356,23 +354,22 @@ pub(crate) fn entries(
 }
 
 fn stored_entry(
-    ctx: &QueryCtx,
+    store: &ObjectStore,
     id: &gitcore::Oid,
     from: u64,
     room: u64,
 ) -> Result<StoredEntry, Error> {
-    let Some(place) = place_of(ctx, id)? else {
-        let held = ctx.blob_stat(blob_id_of(id)).is_some();
-        return match held {
-            true => Ok(StoredEntry::Loose),
-            false => Err(object_not_held(id)),
-        };
+    let place = match store.held(id).map_err(refusal_of)? {
+        Some(Held::Packed(place)) => place,
+        Some(Held::Loose(_)) => return Ok(StoredEntry::Loose),
+        None => return Err(object_not_held(id)),
     };
     let entry_len = place.end.saturating_sub(place.offset);
     let from = from.min(entry_len);
     let wanted = (entry_len - from).min(room);
-    let bytes = ctx
-        .blob_read(place.pack, place.offset + from, wanted)
+    let bytes = store
+        .range(place.pack, place.offset + from, wanted)
+        .map_err(refusal_of)?
         .ok_or_else(|| object_not_held(id))?;
     Ok(StoredEntry::Packed {
         kind: place.kind,

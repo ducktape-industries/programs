@@ -1,6 +1,6 @@
 # node-view
 
-See the [members-view contract](../members-view/README.md) for the shared SDK or view contract.
+What every view shares is in [Writing a view](../../sdk/view/README.md).
 
 Nodes is laid out as Compute is: on a desktop the list beside the one picked, on a phone the list
 as the root page and the one picked as its own page with Back (the phone's own Back too). The page

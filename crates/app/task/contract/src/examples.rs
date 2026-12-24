@@ -15,7 +15,7 @@ pub(crate) fn create() -> Op {
         owner: Some(21),
         requester: Some(18),
         now: "reading files-view's player".into(),
-        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/1795920001".into()],
+        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/7".into()],
     }
 }
 
@@ -75,7 +75,7 @@ pub(crate) fn open() -> Op {
         owner: Some(21),
         requester: Some(18),
         now: "reading files-view's player".into(),
-        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/1795920001".into()],
+        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/7".into()],
         brief: "Videos in chat play in place, without opening a file window.".into(),
     }
 }
@@ -289,7 +289,7 @@ pub(crate) fn linking() -> Query {
 pub(crate) fn set_link_kind() -> Op {
     Op::SetLinkKind {
         task: 1104,
-        link: "duck://example-0a1b2c3d/@ducktape-industries/pages/1796200001".into(),
+        link: "duck://example-0a1b2c3d/@ducktape-industries/pages/8".into(),
         kind: "Specification".into(),
     }
 }
@@ -337,7 +337,7 @@ pub(crate) fn kinded_links() -> Query {
 pub(crate) fn kinded_links_of() -> Query {
     Query::KindedLinksOf {
         task: 1104,
-        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/1799050801".into()],
+        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/9".into()],
         page: first_page(),
     }
 }

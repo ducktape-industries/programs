@@ -91,6 +91,10 @@ pub const STAGED_BY: Set<(Vec<u8>, Principal, String)> = Set::new("collect-stage
 pub const STAGED_IN: Set<(Principal, String, Vec<u8>)> = Set::new("collect-staged-in/");
 // Every object forge holds, by oid: what a flush stored and what an earlier collection walked.
 pub const OBJECTS: Set<Vec<u8>> = Set::new("collect-objects/");
+// What each commit and tag forge holds names, by oid: a walk of history and a peeled tag read this
+// row and not the object. The object is what it says; one an earlier build stored may have no row
+// yet and is read itself.
+pub const LINKS: Map<Vec<u8>, HeldLink> = Map::new("links/");
 // The collection forge's node works out off chain: refs gone, the open one, what it let go of.
 pub const UNREACHED: Item<Unreached> = Item::new("unreached");
 // Each object named while a collection was open, by the height it was named at.
@@ -146,6 +150,17 @@ pub struct Place {
     pub len: u64,
     pub base: Option<BlobId>,
     pub depth: u64,
+}
+
+/// What a commit names and when it was committed, or the object a tag names.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub enum HeldLink {
+    Commit {
+        tree: BlobId,
+        parents: Vec<BlobId>,
+        time: i64,
+    },
+    Tag(BlobId),
 }
 
 impl Kind for Review {

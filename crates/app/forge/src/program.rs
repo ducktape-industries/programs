@@ -13,7 +13,7 @@ use crate::changes::{
 };
 use crate::checks::{Report, status, statuses};
 use crate::ops::{
-    configure, create, delete_branch, init, needs, protect, push, resource, stage, touch,
+    configure, create, delete_branch, init, needs, protect, push, receive, resource, stage, touch,
 };
 use crate::queries::{
     advertise, closure, entries, history, listing, protected_branches, ref_names, refs, refs_after,
@@ -478,6 +478,15 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             submit_review(ctx, actor, &repo, n, review).map(Some)
         }
         Op::Stage { repo, pack } => stage(ctx, actor, &repo, pack).map(|()| None),
+        Op::Receive {
+            repo,
+            pack,
+            shallow,
+            refs,
+        } => receive(ctx, actor, &repo, pack, &shallow, &refs).map(|received| {
+            ctx.set_return_data(abi::encode(&received));
+            None
+        }),
         Op::Unstage { repo } => {
             let more = crate::collect::given_up(ctx, actor, repo)?;
             ctx.set_return_data(abi::encode(&more));
@@ -543,7 +552,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
         }
         Op::SetTrain { .. } => {
             return Err(::program::wrong_state(
-                "merge scheduling is retired; merge the exact reviewed source and target heads",
+                "merge scheduling is retired: MergeAsk puts a change in its target's merge line, and SquashMerge merges at once where the repository requires no status",
             ));
         }
         Op::AdoptOwners { kind, after, limit } => {

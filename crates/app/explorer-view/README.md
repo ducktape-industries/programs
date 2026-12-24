@@ -1,6 +1,6 @@
 # explorer-view
 
-See the [members-view contract](../members-view/README.md) for the shared SDK or view contract.
+What every view shares is in [Writing a view](../../sdk/view/README.md).
 
 The Programs page distinguishes a pending vote from a passed one. For a passed role vote it
 reports the result of the change itself, including a refusal and the reason the program gave.

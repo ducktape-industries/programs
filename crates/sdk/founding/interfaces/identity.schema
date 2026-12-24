@@ -815,6 +815,10 @@
               [
                 "answers",
                 "Option<Ownership>"
+              ],
+              [
+                "looks",
+                "Later<Vec<Open<Shown>>>"
               ]
             ]
           }
@@ -1026,6 +1030,16 @@
       }
     ],
     [
+      "Later<Vec<Open<Shown>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<Open<Shown>>"
+          ]
+        }
+      }
+    ],
+    [
       "Leaf",
       {
         "struct": {
@@ -1135,6 +1149,107 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Look",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Asleep",
+              "Look__Asleep"
+            ],
+            [
+              1,
+              "Working",
+              "Look__Working"
+            ],
+            [
+              2,
+              "WorkingOn",
+              "Look__WorkingOn"
+            ],
+            [
+              3,
+              "Asking",
+              "Look__Asking"
+            ],
+            [
+              4,
+              "Glad",
+              "Look__Glad"
+            ],
+            [
+              5,
+              "Stuck",
+              "Look__Stuck"
+            ],
+            [
+              255,
+              "Other",
+              "Look__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Look__Asking",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Look__Asleep",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Look__Glad",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Look__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Look__Stuck",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Look__Working",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Look__WorkingOn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1503,6 +1618,11 @@
               41,
               "Recrossed",
               "Op__Recrossed"
+            ],
+            [
+              42,
+              "SetLook",
+              "Op__SetLook"
             ]
           ]
         }
@@ -2156,6 +2276,29 @@
       }
     ],
     [
+      "Op__SetLook",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "look",
+                "Look"
+              ],
+              [
+                "picture",
+                "Option<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__SetManager",
       {
         "struct": {
@@ -2403,6 +2546,19 @@
     ],
     [
       "Open<Nature>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Shown>",
       {
         "sequence": {
           "elements": "u8",
@@ -5906,6 +6062,25 @@
       }
     ],
     [
+      "Shown",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "look",
+                "Look"
+              ],
+              [
+                "picture",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Sort",
       {
         "enum": {
@@ -6221,6 +6396,10 @@
                 "Status"
               ],
               [
+                "look/",
+                "BlobId"
+              ],
+              [
                 "next",
                 "u64"
               ],
@@ -6489,6 +6668,19 @@
       {
         "sequence": {
           "elements": "Open<Face>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Shown>>",
+      {
+        "sequence": {
+          "elements": "Open<Shown>",
           "length_range": {
             "end": 4294967295,
             "start": 0

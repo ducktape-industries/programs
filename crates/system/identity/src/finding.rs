@@ -2,7 +2,7 @@
 //! and no others.
 
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx};
-use abi::open::Open;
+use abi::open::{Later, Open};
 use identity_contract::name;
 use store::{Counted, Indexed, Set};
 
@@ -251,6 +251,7 @@ fn face(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Face>, Error> {
     Ok(Some(Face {
         being,
         answers,
+        looks: Later(rules::looks(ctx, number)?),
         ..account.face()
     }))
 }

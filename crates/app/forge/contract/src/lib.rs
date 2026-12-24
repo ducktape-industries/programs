@@ -115,6 +115,7 @@ fn op_variants_only_append() {
             "Unstage",
             "LetChecksGo",
             "CarryOn",
+            "Receive",
         ]
     );
 }

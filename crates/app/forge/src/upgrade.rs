@@ -5,6 +5,7 @@ use moves::Move;
 
 use crate::Op;
 use crate::change_lists::note_page;
+use crate::collect::link_page;
 use crate::listing::index_repos;
 use crate::state::WATCHERS;
 use crate::told::tell_reviews_page;
@@ -27,6 +28,10 @@ pub(crate) const MOVES: &[Move] = &[
     Move {
         name: "changes by state and author",
         page: |ctx, _| Ok(moves::more(!note_page(ctx, 100)?)),
+    },
+    Move {
+        name: "commits and tags linked",
+        page: link_page,
     },
 ];
 

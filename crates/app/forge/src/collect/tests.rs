@@ -2,9 +2,10 @@
 //! needs a gone ref, Let lets go of what forge holds and counts it, a page read before a later name
 //! is stale, and Close clears the names and covers the gone count.
 use gitcore::{Hash, Kind, Object, Oid, WriteObjects};
-use program::{ExecCtx, MockHost, code};
+use program::{ExecCtx, MockHost, Work, code};
+use runtime::price;
 
-use super::{closed, current, given_up, let_go, opened, reached, reaches, staged};
+use super::{LET_A_RUN, closed, current, given_up, let_go, opened, reached, reaches, staged};
 use crate::objects::{ObjectWriter, blob_id_of};
 use crate::state::{BOUNDS, NAMED, NEWEST_NAMED, OBJECTS, STAGED_BY, STAGED_IN, UNREACHED};
 use crate::{Bounds, Collecting, Principal, Unreached};
@@ -127,6 +128,44 @@ fn a_page_holds_at_most_push_walk_objects_and_stages() {
     let stages = vec![vec![2; 20]];
     let refused = let_go(&ctx, &mut state, &page, &stages).unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT);
+}
+
+// Every read and write of the run at its price, within nine tenths of what the default limits give it.
+fn within_a_default_run(host: &MockHost, released: u64) {
+    let work = host.borrow().work;
+    let charged = (work.gets + work.scanned + work.blob_stats) * price::ROW_READ
+        + (work.sets + work.deletes) * price::ROW_WRITTEN
+        + released * price::RELEASED;
+    let most = abi::kernel::validators::Limits::default().fuel / 10 * 9;
+    assert!(charged <= most, "{charged} fuel: {work:?}");
+}
+
+#[test]
+fn what_a_run_lets_go_of_fits_the_default_limits() {
+    let host = host();
+    let roomy = Bounds {
+        push_walk: 10_000,
+        ..bounds()
+    };
+    let ctx = at(&host, 5);
+    BOUNDS.put(&ctx, &roomy);
+    let ada = Principal::Account(2);
+    let page: Vec<Vec<u8>> = (0..LET_A_RUN)
+        .map(|n| {
+            let object = stored(&ctx, &n.to_le_bytes());
+            staged(&ctx, &ada, "kept", &[object]);
+            object.as_bytes().to_vec()
+        })
+        .collect();
+    let mut state = gone();
+    opened(&ctx, &mut state).unwrap();
+    host.borrow_mut().work = Work::default();
+    let_go(&ctx, &mut state, &page, &[]).unwrap();
+    assert_eq!(state.released, LET_A_RUN);
+    within_a_default_run(&host, state.released);
+    host.borrow_mut().work = Work::default();
+    assert!(given_up(&ctx, &ada, "kept".into()).unwrap());
+    within_a_default_run(&host, 0);
 }
 
 #[test]

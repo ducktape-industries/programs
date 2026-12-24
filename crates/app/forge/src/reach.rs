@@ -23,6 +23,11 @@ impl Reach {
         self.pending.split_off(at)
     }
 
+    // Puts back the objects of a batch the answer did not come to.
+    pub fn again(&mut self, rest: impl IntoIterator<Item = Oid>) {
+        self.pending.extend(rest);
+    }
+
     pub fn resumed(walks: impl IntoIterator<Item = (Vec<Oid>, Vec<Oid>)>) -> Reach {
         let mut kept = BTreeSet::new();
         let mut asked = BTreeSet::new();

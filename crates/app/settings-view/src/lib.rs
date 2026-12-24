@@ -1,4 +1,4 @@
-//! Account (the `settings` program's view): the seated key's account, its
+//! Account (the view `settings`, which `programs` carries): the seated key's account, its
 //! picture and keys, whom it blocks, the reports where it runs the network and its deletion
 //! (`trust`), its agents, policies and invites, each a section a route opens (`agents`); `ui/` draws for a pointer, `ui/phone/` for a finger.
 mod actions;

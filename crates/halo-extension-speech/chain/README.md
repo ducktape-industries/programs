@@ -7,7 +7,7 @@ WebRTC offer and seals it to a node `Serving` names; `Open` hands it, with the
 program's own setup and the data-channel events it allows, to that node through
 halo-queue, and keeps the session's answer sealed to the app. The audio then
 goes between the app and the model and never through blocks. `Ring` calls a
-person back. Shapes: `src/lib.rs`; checks: `src/rules.rs`; the placed code:
+person back. Shapes: `../contract`; checks: `src/rules.rs`; the placed code:
 `../halo`.
 
 ## Who may call each op
@@ -17,17 +17,6 @@ person back. Shapes: `src/lib.rs`; checks: `src/rules.rs`; the placed code:
 | `Open { session, room, with, node, offer, to, answers }` | speech's owners, or an account `SetOpeners` names; anyone while they name none; with `answers`, only the account that ring rings, while it rings. `with` must be an agent (identity names it a program account of the agent category): a session never talks with a person. `offer` is an age file (a plain offer is refused), `node` one `Serving` names, `to` a 32-byte X25519 key |
 | `Close { session }` | the account that opened the session, or the account it talks with (`with`) |
 | `Ring { ring, to, room, reason }` | an agent, as `Open` names one: a person's ring could not be answered |
-
-The app's side of a call is `crates/app/speech-view` (its README): the call screen, and the delegation handler that posts each ask to the agent's room and speaks its reply.
-
-A session ends once: refused with its reason, or closed. A `Close` after that
-changes nothing. An account has one session open at a time (`open/<account>`),
-and its next `Open` closes the one before, so a session whose app died ends
-there at the latest.
-
-An ask has no deadline: a session is `Connecting` until its node answers, someone
-who may closes it, or its node leaves speech's placements. Closing it while it
-connects takes the ask back, so an answer that lands after is refused.
 | `Decline { ring }` | the account the ring rings, while it rings |
 | `SetSetup { setup }` | speech's owners |
 | `Expire { ring }` | speech's own scheduled run, which `Ring` books |
@@ -40,6 +29,17 @@ connects takes the ask back, so an answer that lands after is refused.
 | `Lapse { id }` | speech's own scheduled run, for an ask made while asks still had a wait |
 | `Lost { node, limit }` | anyone; halo has it run when a node stops running speech: that node's open asks end `queue_node_lost` |
 | `Hear` | anyone: names `Lost` to halo, as speech's placed code does when it loads |
+
+The app's side of a call is `crates/app/speech-view` (its README): the call screen, and the delegation handler that posts each ask to the agent's room and speaks its reply.
+
+A session ends once: refused with its reason, or closed. A `Close` after that
+changes nothing. An account has one session open at a time (`open/<account>`),
+and its next `Open` closes the one before, so a session whose app died ends
+there at the latest.
+
+An ask has no deadline: a session is `Connecting` until its node answers, someone
+who may closes it, or its node leaves speech's placements. Closing it while it
+connects takes the ask back, so an answer that lands after is refused.
 
 speech checks each of these itself; nothing else gates them. Its owners are the one
 account `Config::owner` named from `init`, else the network's owners (ownership's `Owners`), whom

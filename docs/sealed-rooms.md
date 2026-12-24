@@ -1,16 +1,17 @@
 # Sealed rooms on MLS
 
 A sealed room is a direct room between two people, or a members-only room of people, whose posts
-are MLS (RFC 9420) application messages to the room's group, one leaf per reader's device. chat is
-the Delivery Service: it keeps the group's commits, Welcomes, KeyPackages and posts, and checks
-their framing and the leaf table. identity is the Authentication Service: it holds each device's
-key-signed entry. Every device does its own crypto with openmls (`crates/vendor/openmls`).
+are MLS (RFC 9420) application messages to the room's group, one leaf per reader's device.
+conversations is the Delivery Service: it keeps the group's commits, Welcomes, KeyPackages and posts,
+and checks their framing and the leaf table. chat, whose room it is, says who reads it and what its
+group is called. identity is the Authentication Service: it holds each device's key-signed entry.
+Every device does its own crypto with openmls (`crates/vendor/openmls`).
 Participation still shows: who posts, when, how much, reactions and thread shape.
 
 ## What it guarantees
 
-- Only a device that is a leaf of the group at a post's epoch opens it. chat, the validators and
-  anyone holding a block see ciphertext.
+- Only a device that is a leaf of the group at a post's epoch opens it. conversations, the validators
+  and anyone holding a block see ciphertext.
 - A device joins at the epoch whose commit added it and reads from there on. Posts from before it
   joined open on it only through its own account's archive (Your devices and history, below);
   no other account's device opens them.
@@ -37,29 +38,29 @@ is the signature the entry needs: `signature` is empty, so a view publishes it a
 its person nothing. Who may submit it for a program is the app's to say, as for any op a view
 submits. A `signature` that is not empty, as older views send, must be the key's under
 `ducktape/view-sign/v1` over `device_entry_statement(program, chain id, account, key,
-agreement_key, mls_signature_key)`. Publishing again replaces the entry, under chat's current id
+agreement_key, mls_signature_key)`. Publishing again replaces the entry, under the program's current id
 or one it was renamed from (identity's `Device::entry_for`); `DeviceEntry` and `DeviceEntries` read
-the one entry that serves chat across renames. `RetireDeviceEntry` drops one; `remove_key` and
+the one entry that serves a program across renames. `RetireDeviceEntry` drops one; `remove_key` and
 `revoke` drop the whole record. Each drop raises the account's `Departed` count in identity in the
-same op, which chat reads at every post (The group, below). `Devices { account, page }` lists an
+same op, which conversations reads at every post (The group, below). `Devices { account, page }` lists an
 account's records; `Device { key }` reads one.
 
-chat's entry holds the device's X25519 agreement key (the key old wraps were sealed to, kept so
-pre-MLS history still opens) and its Ed25519 MLS signature key. chat counts an entry only on a
+A room's devices are entries for its program, chat. chat's entry holds the device's X25519 agreement
+key (the key old wraps were sealed to, kept so pre-MLS history still opens) and its Ed25519 MLS signature key. conversations counts an entry only on a
 person's device (`kind: Person`, held by a User account): KeyPackages, commits and every check
 below read that one rule (mls-groups' `Admits::People`; files passes `PeopleAndNodes` for its
 company folders, which also seats a `Node`-kind device).
 
 ## KeyPackages
 
-`PublishKeyPackages { key_packages, last_resort }` publishes one-time KeyPackages, and a
+`PublishKeyPackages { program, key_packages, last_resort }` publishes one-time KeyPackages, and a
 last-resort one that replaces the device's last, for the device whose key signs the frame. Each
 is of cipher suite 1, its leaf signs with the device's chat MLS key, and its basic credential is
-`chat_contract::credential(chain id, account)`. An add takes a one-time one up; it takes the last-resort
+`mls_groups::credential(chain id, account)`. An add takes a one-time one up; it takes the last-resort
 one only once none is left. KeyPackages are kept under the MLS key they were made for, and
-`KeyPackages { devices }` answers, for each device, one under its current key, so a device that
+`KeyPackages { program, devices }` answers, for each device, one under its current key, so a device that
 replaces its entry is never added with a stale one. chat-view (through mls-view) keeps 8 one-time ones and a last-resort one, and
-publishes 8 more when chat offers it only its last resort.
+publishes 8 more when conversations offers it only its last resort.
 
 A package stands until its device's MLS key changes or its device leaves, and nobody refuses one for
 its age: not the program, not the committer, not the device that joins by it. The program insists
@@ -68,15 +69,16 @@ program still counts, no commit could satisfy both and the room would take no po
 
 ## The group
 
-`Group { channel_id }` answers the room's group: `group_id = chat_contract::group_id(chain id, channel)`,
-its epoch, its leaves (device key, account, MLS key, and `added`, the epoch whose commit added
+Each op and query here takes the room's `resource` (chat, `room`, its id). `Group { resource }` answers
+the room's group: its id, the one chat names as conversations asks it (`Discussable`),
+`chat_contract::group_id(chain id, room)`, its epoch, its leaves (device key, account, MLS key, and `added`, the epoch whose commit added
 the leaf, whose Welcome it joins by), whether it is Behind, and the accounts seated since its last
 commit.
 
-- `SealGroup { channel_id }` seals a room, for good, or gives a room sealed before MLS its group.
+- `SealGroup { resource }` seals a room, for good, or gives a room sealed before MLS its group.
   The device that signs it, a reader's with a live chat entry, becomes leaf 0 at epoch 0. The
   other readers count as seated, so the room is Behind until a commit adds their devices.
-- `Commit { channel_id, commit, welcome }` moves the group to its next epoch. `commit` is an RFC
+- `Commit { resource, commit, welcome }` moves the group to its next epoch. `commit` is an RFC
   9420 PublicMessage at the current epoch from the signing device's own leaf, its path leaf (if
   any) under that device's current chat MLS key, its proposals by value, adds and removes only.
   A leaf belongs to its account's MLS key: a device that changed its signing key and publishes the
@@ -96,7 +98,7 @@ commit.
   moved holds the room until its next commit, which checks every staying leaf live against
   identity. Nothing is swept: `Sweep` does nothing and `Swept` answers 0 of 0, both kept for
   earlier clients.
-- `PostMls { channel_id, message_id, thread, message }` (and `PostMlsAlsoInChannel`) posts a
+- `PostMls { at, message_id, message, in_timeline }` posts a
   PrivateMessage at the current epoch, from a device that holds a leaf of the group. It is
   refused "commit first" while the room is Behind, so nothing is sealed to a group that still
   holds a gone device.
@@ -138,18 +140,18 @@ generation 0 here. files starts another folder beside a lost one instead, or del
 `CloseSealed`, `crates/app/files/README.md`), since each of its files is sealed under its path and
 the group's key, which another group does not have.
 
-`mls-check` (`crates/lib/mls-check`) is how chat reads the bytes: a KeyPackage's suite, leaf key
+`mls-check` (`crates/lib/mls-check`) is how conversations reads the bytes: a KeyPackage's suite, leaf key
 and credential; a commit's group, epoch, committer, path leaf, adds and removes; an application
 message's group and epoch. It decrypts nothing.
 
 ## Reading
 
-`MlsSealed { channel_id, after, limit }` answers the room's MLS posts past seq `after`, in seq
+`MlsSealed { resource, after, limit }` answers the room's MLS posts past seq `after`, in seq
 order with thread replies among them, each with its author, message id and epoch. `Commits {
-channel_id, from, limit }` answers the commits from an epoch on, and `Welcome { channel_id, epoch
+resource, from, limit }` answers the commits from an epoch on, and `Welcome { resource, epoch
 }` the Welcome a commit carried. A device catches up by applying commits in epoch order,
 interleaved with the posts by seq, so each post opens at its epoch. Every other read shows a
-sealed post as `chat::SEALED` ("🔒 Sealed message"); `TextSearch` and `TagSearch` leave sealed
+sealed post as `conversations::SEALED` ("🔒 Sealed message"); `TextSearch` and `TagSearch` leave sealed
 rooms out, and a sealed post's notice says who wrote it and why it reached its reader, with no line
 of it.
 
@@ -169,8 +171,8 @@ of `Group`'s leaves by account.
 ## Rooms sealed before MLS
 
 A room sealed with the earlier scheme (`Seal`, `Rekey`, `Wrap`, per-epoch keys wrapped to each
-device's X25519 key) keeps its wraps and its ciphertext. `Sealed { channel_id, seqs }`, `Wraps {
-channel_id, devices }` and `Sealing { channel_ids }` still answer them, and a device holding its
+device's X25519 key) keeps its wraps and its ciphertext. `Sealed { resource, seqs }`, `Wraps {
+resource, devices }` and `Sealing { resources }` still answer them, and a device holding its
 X25519 key opens them as before. Those ops are gone: the room takes no new post until a device
 gives it a group with `SealGroup`, and from then on it is an MLS room.
 
@@ -187,10 +189,10 @@ the chain back to every earlier archive key. identity also keeps the account's M
 program (`SetAccountMlsKey`) and the secrets its devices share by name (`ShareSecret`), and a key
 or a device entry that leaves marks the group behind if it held a leaf of the current generation,
 and retires the account key in the removing op if it held one of any generation from the key's to
-the current one. chat asks identity (`AccountLeaves`, `Departures`) and keeps none of it.
+the current one. conversations asks identity (`AccountLeaves`, `Departures`) and keeps none of it.
 
-The device groups chat kept before identity owned them (`devices/<program>/<account>/<generation>`)
-stay as frozen rows (`conversations/src/legacy.rs`). `DeviceGroup`, `DeviceCommits`,
+The device groups conversations kept before identity owned them (`devices/<program>/<account>/<generation>`)
+stay as frozen rows (`crates/app/conversations/src/legacy.rs`). `DeviceGroup`, `DeviceCommits`,
 `DeviceWelcome`, `ArchiveChain`, `AccountKey` and `AccountUploads` still answer them, for a device
 that moves its account and for archive rows sealed under those generations; `SealDevices`,
 `CommitDevices` and the op `AccountKey` are refused, naming identity's op. A device moves its
@@ -364,7 +366,7 @@ on another key than the current one. So a device that sets a key also moves ever
   can open, it shares that key's secret with the account's devices (`ShareSecret` under
   `share_name(key)`), so any of them can finish the moves.
 - conversations keeps which rooms each account sits in by its account leaf, and the key each leaf
-  stands on (`conversations/src/seats.rs`), in the op that changes the leaf. `OldSeats { program,
+  stands on (`crates/app/conversations/src/seats.rs`), in the op that changes the leaf. `OldSeats { program,
   after, limit }` answers the asking account's seats that stand on another key than its current one,
   a page at a time, and answers no one else.
 - `move_seats`, in each pass of `keep_account`, walks `OldSeats` each time a device's view starts and each time

@@ -96,7 +96,7 @@ pub enum Packing {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Mirrors of linked networks' forge repositories: Mirror names a repository of the network over a link and the name of its mirror in this forge, which forge-sync creates with the other's hash and head and alone writes, and starts its first sync; Sync walks the other network's refs, as its chain proves them over crosspond's crosspond/forge-sync role, and the mirror's own side by side a page at a time, and pushes each page's changes with one pack of what it lacks, its parts fetched and staged one by one, deleting the refs the other network no longer has. Repoint gives a mirror another link or repository, End ends one. It answers the same for the networks that mirror this forge: what a repository is, a page of its refs, and one live pack per link and repository, built by forge-sync's halo and offered to that link alone until its asker lets it go."
+    "Mirrors of linked networks' forge repositories: Mirror names a repository of the network over a link and the name of its mirror in this forge, which forge-sync creates with the other's hash and head and alone writes, and starts its first sync; Sync walks the other network's refs, as its chain proves them over crosspond's crosspond/forge-sync role, and the mirror's own side by side a page at a time, and pushes each page's changes with one pack of what it lacks, its parts fetched one by one and taken by forge a run at a time, deleting the refs the other network no longer has. Repoint gives a mirror another link or repository, End ends one. It answers the same for the networks that mirror this forge: what a repository is, a page of its refs, and one live pack per link and repository, built by forge-sync's halo and offered to that link alone until its asker lets it go."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -137,6 +137,10 @@ pub enum Op {
     Built { n: u64 } = 12,
     #[tool_op(description = "End what waits on a link that has closed: each mirror waiting for a pack from it fails with that reason, and each live pack asked over it is let go. crosspond sends it as the link closes, which forge-sync asks of it with each pack; anyone may send it for a closed link, and it does a page a block until nothing waits.", example = crate::examples::closed)]
     Closed { link: LinkId } = 13,
+    #[tool_op(description = "Have forge take the next run of what mirror local's sync brought it: the entries of the part it holds, then the page's refs, as many as one run of forge's Receive has room for. forge-sync books each run itself, a block after the one before it; anyone may run one sooner.", example = crate::examples::take)]
+    Take { local: String } = 14,
+    #[tool_op(description = "Give up in forge the next page of what a stopped or failed sync of mirror local stored there without a ref. forge-sync books each page itself; anyone may run one sooner. Does nothing once none is left, and while another sync of the mirror stores there: that one's end goes on with it.", example = crate::examples::unstage)]
+    Unstage { local: String } = 15,
 }
 
 #[derive(

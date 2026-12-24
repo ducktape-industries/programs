@@ -5,9 +5,10 @@ use super::stirring::awake;
 use super::{Face, fonts, initial, pattern, rem, space};
 use crate::faces::{Known, Picture, Wearer};
 use crate::prelude::*;
-use crate::{Div, FontWeight, Rems, Stateful};
+use crate::{Div, FontWeight, Image, Img, Rems, Stateful};
 use gpui::Rgba;
 use identity_contract::{Being, Standing};
+use std::sync::Arc;
 
 const DISC: f32 = 0.5;
 
@@ -20,36 +21,28 @@ pub const NAME_TAG_H: Rems = rem(12.);
 /// nothing stands in for a face that is about to come. An account no one can say the kind of
 /// wears its name's first letter in grey, which claims neither a person nor an agent.
 pub fn face(wearer: Wearer, size: impl Into<Face>, theme: &Theme) -> Div {
-    let Wearer {
-        being,
-        name,
-        picture,
-    } = wearer;
     let size = size.into();
-    let size = match (being, size.corner) {
+    let size = match (wearer.being, size.corner) {
         (Known::Is(Being::Program), None) => size.boxed(Rems(0.)),
         _ => size,
     };
-    let acts = match being {
-        Known::Is(Being::Agent { standing }) => standing == Standing::Active,
-        _ => true,
-    };
-    let face = match picture {
+    let face = match &wearer.picture {
         Picture::Drawn(picture) => {
-            let theme = *theme;
-            let fallback =
-                move || -> AnyElement { stand_in(being, &name, size, &theme).into_any_element() };
-            ground(size, theme.surface_raised).child(
-                cornered(img(picture), size)
-                    .size_full()
-                    .object_fit(ObjectFit::Cover)
-                    .with_fallback(fallback),
-            )
+            ground(size, theme.surface_raised).child(portrait(picture, &wearer, size, theme))
         }
-        Picture::Unset => stand_in(being, &name, size, theme),
+        Picture::Unset => stand_in(wearer.being, &wearer.name, size, theme),
         Picture::Coming => ground(size, theme.surface_raised),
     };
-    face.when(!acts, |face| face.opacity(NOT_ACTING))
+    face.when(!acts(wearer.being), |face| face.opacity(NOT_ACTING))
+}
+
+pub(super) fn portrait(picture: &Arc<Image>, wearer: &Wearer, size: Face, theme: &Theme) -> Img {
+    let (being, name, theme) = (wearer.being, wearer.name.clone(), *theme);
+    let fallback = move || stand_in(being, &name, size, &theme).into_any_element();
+    cornered(img(Arc::clone(picture)), size)
+        .size_full()
+        .object_fit(ObjectFit::Cover)
+        .with_fallback(fallback)
 }
 
 /// The first letter of a name in grey: nobody's face, for words that name no account.
@@ -84,7 +77,7 @@ fn stand_in(being: Known, name: &str, size: Face, theme: &Theme) -> Div {
         Known::Coming => ground(size, theme.surface_raised),
         Known::Unsaid => initialed(name, size, theme),
         Known::Is(Being::Person) => patterned(name, size),
-        Known::Is(Being::Agent { .. }) => ground(size, theme.agent_soft).child(awake(size)),
+        Known::Is(Being::Agent { .. }) => ground(size, paper()).child(awake(size)),
         Known::Is(Being::Program) => initialed(name, size, theme).font_family(fonts::FAMILY_MONO),
     }
 }
@@ -100,14 +93,21 @@ fn patterned(name: &str, size: Face) -> Div {
     ground(size, pale).child(shapes)
 }
 
-pub(super) fn wears_the_duck(wearer: &Wearer) -> bool {
-    let acts = Known::Is(Being::Agent {
-        standing: Standing::Active,
-    });
-    match &wearer.picture {
-        Picture::Unset => wearer.being == acts && !wearer.name.trim().is_empty(),
-        Picture::Coming | Picture::Drawn(_) => false,
+pub(super) fn paper() -> Hsla {
+    tone(::design::duck::PAPER)
+}
+
+pub(super) fn acts(being: Known) -> bool {
+    match being {
+        Known::Is(Being::Agent { standing }) => standing == Standing::Active,
+        _ => true,
     }
+}
+
+pub(super) fn wears_the_duck(wearer: &Wearer) -> bool {
+    let is_an_agent = matches!(wearer.being, Known::Is(Being::Agent { .. }));
+    let is_named = !wearer.name.trim().is_empty();
+    is_an_agent && is_named && wearer.picture == Picture::Unset
 }
 
 fn tone([r, g, b, a]: ::design::Color) -> Hsla {
@@ -144,7 +144,6 @@ mod tests {
     use super::*;
     use crate::design::TOUCH;
     use crate::wire::{Node, SvgSource};
-    use std::sync::Arc;
 
     const AGENT: Being = Being::Agent {
         standing: Standing::Active,

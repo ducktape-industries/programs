@@ -110,13 +110,14 @@ impl Accounts {
         accounts.keeps = V::CAPABILITIES.contains(&Capability::Store);
         let kept = accounts
             .keeps
-            .then(|| crate::store::get::<Vec<Face>>(&cx.host(), KEPT));
+            .then(|| crate::store::get::<Vec<Open<Face>>>(&cx.host(), KEPT));
         accounts.asking = Some(cx.spawn(async move |this, cx| {
             let kept = match kept {
                 Some(kept) => kept.await.ok().flatten().unwrap_or_default(),
                 None => Vec::new(),
             };
             let drawn = this.update(cx, |view, cx| {
+                let kept = kept.iter().filter_map(Open::read);
                 of(view).faces.names.keep(kept);
                 shown.moved(view, cx);
             });
@@ -215,7 +216,8 @@ fn ask<V: View>(view: &mut V, fresh: Vec<AccountNumber>, cx: &mut Context<V>, sh
             }
             if (shown.of)(view).answered(&answered, answer) {
                 if (shown.of)(view).keeps {
-                    let faces: Vec<Face> = (shown.of)(view).names().faces().cloned().collect();
+                    let faces = (shown.of)(view).names().faces().map(Open::of);
+                    let faces: Vec<Open<Face>> = faces.collect();
                     crate::store::set(&cx.host(), KEPT, Some(&faces));
                 }
                 shown.moved(view, cx);
@@ -517,9 +519,9 @@ mod tests {
     use profile_contract::{BlobId, Bytes, LinkedLogo, Picture};
     use serde::{Deserialize, Serialize};
 
-    use super::{Accounts, Found, Principal};
+    use super::{Accounts, Found, KEPT, Open, Principal};
     use crate::host::Error;
-    use crate::methods::{self, Capability};
+    use crate::methods::{self, Capability, StoreGet};
     use crate::testing::TestAppContext;
     use crate::{Context, Entity, IntoElement, ParentElement, Render, View, Window};
 
@@ -552,6 +554,28 @@ mod tests {
             let called = self.shown.iter();
             let called = called.map(|number| names.member(&Principal::Account(*number)));
             crate::div().children(called.collect::<Vec<_>>())
+        }
+    }
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Keeper {
+        #[serde(skip)]
+        accounts: Accounts,
+    }
+
+    impl View for Keeper {
+        const NAME: &'static str = "Keeper";
+        const CAPABILITIES: &'static [Capability] = &[Capability::Program, Capability::Store];
+        fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+            self.accounts = Accounts::follow(cx, |keeper| &mut keeper.accounts);
+        }
+    }
+
+    impl Render for Keeper {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let names = self.accounts.names();
+            let called = [1, 2, 3].map(|number| names.member(&Principal::Account(number)));
+            crate::div().children(called)
         }
     }
 
@@ -637,6 +661,28 @@ mod tests {
         cx.host().landed();
         cx.run_until_parked();
         assert!(cx.has_text("countess"), "{:?}", cx.texts());
+    }
+
+    #[test]
+    fn faces_an_older_build_kept_with_fewer_fields_are_drawn_before_identity_answers() {
+        let mut cx = TestAppContext::new();
+        let kept: Vec<_> = (people().take().into_iter())
+            .map(|face| {
+                let answers = face.answers;
+                let being = face.being;
+                let its_own = (face.number, face.name, face.avatar);
+                Open::of(&(its_own, face.kind, face.revoked, being, answers))
+            })
+            .collect();
+        let kept = methods::encode(&kept);
+        cx.host()
+            .handle::<StoreGet>(move |key| Ok((key == KEPT).then(|| kept.clone())));
+        cx.host().never::<Identity>();
+        cx.open::<Keeper>();
+        cx.run_until_parked();
+        for name in ["ada", "grace", "alan"] {
+            assert!(cx.has_text(name), "{name}: {:?}", cx.texts());
+        }
     }
 
     #[test]

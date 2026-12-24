@@ -74,9 +74,10 @@ What stands under the day while it is held back is as tall as its pane, however 
 page that was scrolled does not slide the track from under the finger.
 
 A face in the list of agents says what its agent is at: thinking, running something, waiting on
-a person, or just finished while the reader watched (`design::rimmed`). The face of one with no work
-falls asleep and starts awake when it is called (`design::stirring`); one a person owes an answer does
-not sleep.
+a person, or just finished while the reader watched (`design::rimmed`), and the picture it wears says
+the same (`design::stirring`): asleep with no work, awake as it is called, at work, asking while a
+person owes it an answer, glad as it finishes and then asleep, stuck where its work failed or no node
+answers it. One that is not set up wears its plain face.
 
 ## Home
 

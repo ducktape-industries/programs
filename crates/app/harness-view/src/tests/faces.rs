@@ -80,3 +80,25 @@ fn on_a_phone_the_root_leads_with_the_readers_picture_and_waiting_input_with_its
     assert!(!pictured_at(&cx, "entry-2"), "Recorded rows are plain logs");
     read_once(&cx, &[EDDY, ADA, SCOUT]);
 }
+
+#[test]
+fn a_face_that_says_what_its_agent_is_at_wears_the_pictures_it_was_given_for_that() {
+    for touch in [false, true] {
+        let shown = |look, picture| identity::Shown { look, picture };
+        let asleep = BlobId::Sha256([0x60; 32]);
+        let working = BlobId::Sha256([0x61; 32]);
+        let mut net = pictured();
+        net.looks = vec![
+            (SCOUT, shown(identity::Look::Asleep, asleep)),
+            (SCOUT, shown(identity::Look::Working, working)),
+        ];
+        let (mut cx, _) = seated(net, EDDY);
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let reads = cx.host().requests::<BlobGet>();
+        for look in [asleep, working] {
+            let read = view::pictures::blob_get_id(&look);
+            assert!(reads.contains(&read), "touch {touch}: {reads:?}");
+        }
+    }
+}

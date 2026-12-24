@@ -44,8 +44,12 @@ pub const FILES: [(&str, &str); 12] = [
 use std::cmp::Ordering;
 use std::collections::VecDeque;
 
+use crate::objects::ObjectStore;
+use crate::reads::{Reading, entry_kind, reading};
+use crate::state::load_bounds;
 use crate::{ChangeFilter, ChangeState, Content, EntryKind, Query, Reply, Revision};
 use ::program::{Error, QueryCtx, invalid, not_found};
+use gitcore::Oid;
 use serde_json::{Value, json};
 use store::{PageRequest, PageResponse};
 
@@ -146,29 +150,19 @@ fn reference(name: &str) -> Vec<u8> {
     }
 }
 
-fn listed(
-    ctx: &QueryCtx,
-    repo: &str,
-    at: &str,
-    dir: &str,
-) -> Result<Vec<(String, EntryKind, String)>, Error> {
-    let entries = every(|page| {
-        let asked = Query::Tree {
-            repo: repo.into(),
-            at: at.into(),
-            path: dir.as_bytes().to_vec(),
-            page,
-        };
-        match ask(ctx, asked)? {
-            Reply::Tree { page, .. } => Ok(page),
-            other => Err(unexpected_reply(crate::PROGRAM, "Tree", &other)),
-        }
-    })?;
+type Entry = (String, EntryKind, Oid);
+
+fn listed(r: &Reading, at: &str, dir: &str) -> Result<Vec<Entry>, Error> {
+    folder(r, &r.folder(at, dir.as_bytes())?)
+}
+
+fn folder(r: &Reading, id: &Oid) -> Result<Vec<Entry>, Error> {
+    let entries = r.tree(id)?.entries;
     Ok(entries
         .into_iter()
         .map(|entry| {
             let name = String::from_utf8_lossy(&entry.name).into_owned();
-            (name, entry.kind, entry.oid)
+            (name, entry_kind(entry.mode), entry.id)
         })
         .collect())
 }
@@ -181,7 +175,9 @@ fn entry_at(
 ) -> Result<Option<(EntryKind, String)>, Error> {
     let path = path.trim_matches('/');
     let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
-    let found = match listed(ctx, repo, at, dir) {
+    let bounds = load_bounds(ctx)?;
+    let r = reading(ctx, repo, &bounds, bounds.tree_walk)?;
+    let found = match listed(&r, at, dir) {
         Ok(entries) => entries,
         Err(missing) if missing.code == ::program::code::NOT_FOUND => return Ok(None),
         Err(refused) => return Err(refused),
@@ -189,7 +185,7 @@ fn entry_at(
     Ok(found
         .into_iter()
         .find(|(entry, _, _)| entry == name)
-        .map(|(_, kind, id)| (kind, id)))
+        .map(|(_, kind, id)| (kind, id.to_hex())))
 }
 
 fn blob_of(
@@ -589,17 +585,32 @@ impl Change {
     }
 }
 
+// What an entry or a line found costs beyond its folder or file, in fuel, as forge's wasm was
+// measured: its path made, and its answer written as JSON.
+const FOUND: u64 = 50_000;
+
+// A page of the entries under a prefix: it ends at `limit` of them, or before the entry or the folder
+// its budget does not cover, and `stopped` is the last entry it came to.
 struct Walk<'a> {
+    store: ObjectStore<'a>,
     prefix: &'a str,
+    from: Option<&'a str>,
     after: Option<&'a str>,
     limit: usize,
-    found: Vec<(String, EntryKind, String)>,
-    more: bool,
+    found: Vec<Entry>,
+    stopped: Option<String>,
 }
 
-fn walked(ctx: &QueryCtx, repo: &str, at: &str, dir: &str, walk: &mut Walk) -> Result<(), Error> {
-    for (name, kind, id) in listed(ctx, repo, at, dir)? {
-        if walk.more {
+impl Walk<'_> {
+    fn has_room(&self) -> bool {
+        let first = self.found.is_empty();
+        first || (self.found.len() < self.limit && self.store.affords(FOUND))
+    }
+}
+
+fn walked(r: &Reading, dir: &str, entries: Vec<Entry>, walk: &mut Walk) -> Result<(), Error> {
+    for (name, kind, id) in entries {
+        if walk.stopped.is_some() {
             return Ok(());
         }
         let path = match dir {
@@ -616,22 +627,28 @@ fn walked(ctx: &QueryCtx, repo: &str, at: &str, dir: &str, walk: &mut Walk) -> R
                 continue;
             }
         } else if matches {
-            if walk.found.len() == walk.limit {
-                walk.more = true;
+            if !walk.has_room() {
+                walk.stopped = walk.found.last().map(|(path, _, _)| path.clone());
                 return Ok(());
             }
             walk.found.push((path.clone(), kind, id));
         }
-        if inside {
-            walked(ctx, repo, at, &path, walk)?;
+        if !inside {
+            continue;
         }
+        let below = folder(r, &id);
+        let unread = below.is_err() && r.store.is_spent();
+        if unread && walk.from != Some(path.as_str()) {
+            walk.stopped = Some(path);
+            return Ok(());
+        }
+        walked(r, &path, below?, walk)?;
     }
     Ok(())
 }
 
 fn under_prefix<'a>(
-    ctx: &QueryCtx,
-    repo: &str,
+    r: &Reading<'a>,
     at: &str,
     prefix: &'a str,
     after: Option<&'a str>,
@@ -640,19 +657,20 @@ fn under_prefix<'a>(
     let prefix = prefix.trim_start_matches('/');
     let dir = prefix.rsplit_once('/').map_or("", |(dir, _)| dir);
     let mut walk = Walk {
+        store: r.store.clone(),
         prefix,
+        from: after,
         after,
         limit,
         found: Vec::new(),
-        more: false,
+        stopped: None,
     };
-    match walked(ctx, repo, at, dir, &mut walk) {
-        Err(missing) if missing.code == ::program::code::NOT_FOUND => match walk.found.is_empty() {
-            true => Ok(walk),
-            false => Err(missing),
-        },
-        walked => walked.map(|()| walk),
-    }
+    let top = match listed(r, at, dir) {
+        Err(missing) if missing.code == ::program::code::NOT_FOUND => return Ok(walk),
+        listed => listed?,
+    };
+    walked(r, dir, top, &mut walk)?;
+    Ok(walk)
 }
 
 fn find_resumed(cursor: &Option<String>) -> Result<Option<(String, String)>, Error> {
@@ -689,15 +707,18 @@ impl Find {
         }
         let limit = usize::try_from(limit).unwrap_or(usize::MAX);
         let prefix = args.prefix.unwrap_or_default();
-        let walk = under_prefix(ctx, &args.repo, &at, &prefix, after.as_deref(), limit)?;
-        let resume = match (walk.more, walk.found.last()) {
-            (true, Some((path, _, _))) => Some(format!("{at}\0{path}").into_bytes()),
-            _ => None,
-        };
+        let bounds = load_bounds(ctx)?;
+        let r = reading(ctx, &args.repo, &bounds, bounds.tree_walk)?;
+        let walk = under_prefix(&r, &at, &prefix, after.as_deref(), limit)?;
+        let resume = walk
+            .stopped
+            .map(|path| format!("{at}\0{path}").into_bytes());
         let entries: Vec<Value> = walk
             .found
             .into_iter()
-            .map(|(path, kind, id)| json!({ "path": path, "kind": kind_name(kind), "id": id }))
+            .map(|(path, kind, id)| {
+                json!({ "path": path, "kind": kind_name(kind), "id": id.to_hex() })
+            })
             .collect();
         Ok(json!({ "commit": at, "entries": entries, "next": next(&resume) }))
     }
@@ -771,9 +792,9 @@ impl Grep {
         let dir = prefix.rsplit_once('/').map_or("", |(dir, _)| dir);
         let spans = text_reads::grep::Spans::new(&sought.patterns, sought.fold);
         let kept = spans.kept();
+        let bounds = load_bounds(ctx)?;
         let mut search = Search {
-            ctx,
-            repo: &args.repo,
+            r: reading(ctx, &args.repo, &bounds, bounds.tree_walk)?,
             at: &at,
             prefix,
             glob: args.glob.as_deref(),
@@ -785,14 +806,13 @@ impl Grep {
             limit,
             counted: 0,
             from: resume.map(|resume| (resume.path, resume.place)),
-            served: None,
             read: 0,
             hits: Vec::new(),
             skipped: 0,
             next: None,
             named: false,
         };
-        let top = match listed(ctx, &args.repo, &at, dir) {
+        let top = match listed(&search.r, &at, dir) {
             Err(missing) if missing.code == ::program::code::NOT_FOUND => Vec::new(),
             listing => listing?,
         };
@@ -848,8 +868,7 @@ fn wild(pattern: &[char], text: &[char]) -> bool {
 }
 
 struct Search<'a> {
-    ctx: &'a QueryCtx,
-    repo: &'a str,
+    r: Reading<'a>,
     at: &'a str,
     prefix: &'a str,
     glob: Option<&'a str>,
@@ -861,7 +880,6 @@ struct Search<'a> {
     limit: usize,
     counted: u64,
     from: Option<(String, Place)>,
-    served: Option<u64>,
     read: u64,
     hits: Vec<Value>,
     skipped: u64,
@@ -870,11 +888,7 @@ struct Search<'a> {
 }
 
 impl Search<'_> {
-    fn entries(
-        &mut self,
-        dir: &str,
-        entries: Vec<(String, EntryKind, String)>,
-    ) -> Result<(), Error> {
+    fn entries(&mut self, dir: &str, entries: Vec<Entry>) -> Result<(), Error> {
         for (name, kind, id) in entries {
             if self.next.is_some() {
                 return Ok(());
@@ -896,8 +910,10 @@ impl Search<'_> {
                     let skipped = matches && self.excluded(&path);
                     let descends = inside && !skipped && self.reaches(&path);
                     if descends {
-                        let below = listed(self.ctx, self.repo, self.at, &path)?;
-                        self.entries(&path, below)?;
+                        let below = folder(&self.r, &id);
+                        if let Some(below) = self.within(below, &format!("{path}/"), START)? {
+                            self.entries(&path, below)?;
+                        }
                     }
                 }
                 _ => {}
@@ -933,23 +949,44 @@ impl Search<'_> {
         after.starts_with(&inside) || inside.as_str() > after.as_str()
     }
 
-    fn stops_at(&mut self, path: &str, place: Place) -> bool {
-        let moved = match &self.from {
+    fn moved_to(&self, path: &str, place: Place) -> bool {
+        match &self.from {
             Some((after, from)) if after == path => place.offset > from.offset,
             _ => true,
-        };
-        let spent = self.read >= GREP_BYTES && moved;
+        }
+    }
+
+    // What was read, or none where the page's budget ends before it and the next page starts at it.
+    fn within<T>(
+        &mut self,
+        read: Result<T, Error>,
+        path: &str,
+        place: Place,
+    ) -> Result<Option<T>, Error> {
+        let unread = read.is_err() && self.r.store.is_spent();
+        if unread && self.moved_to(path, place) {
+            self.next = Some(cursor(self.at, path, place));
+            return Ok(None);
+        }
+        read.map(Some)
+    }
+
+    fn stops_at(&mut self, path: &str, place: Place) -> bool {
+        let spent = self.read >= GREP_BYTES && self.moved_to(path, place);
         if spent {
             self.next = Some(cursor(self.at, path, place));
         }
         self.next.is_some()
     }
 
-    fn file(&mut self, path: &str, id: &str, from: Place) -> Result<(), Error> {
+    fn file(&mut self, path: &str, id: &Oid, from: Place) -> Result<(), Error> {
         if self.stops_at(path, from) {
             return Ok(());
         }
-        let blob = blob_of(self.ctx, self.repo, id, None)?;
+        let blob = self.r.blob(id, None);
+        let Some(blob) = self.within(blob, path, from)? else {
+            return Ok(());
+        };
         match blob.content {
             Content::Text => {
                 self.read += blob.size;
@@ -978,12 +1015,8 @@ impl Search<'_> {
         Ok(())
     }
 
-    fn ranges(&mut self, path: &str, id: &str, size: u64, from: Place) -> Result<(), Error> {
-        let most = match self.served {
-            Some(most) => most,
-            None => served(self.ctx, self.repo)?,
-        };
-        self.served = Some(most);
+    fn ranges(&mut self, path: &str, id: &Oid, size: u64, from: Place) -> Result<(), Error> {
+        let most = self.r.bounds.blob_bytes;
         let mut carried: Vec<u8> = Vec::new();
         let mut recent: VecDeque<Place> = VecDeque::new();
         let Place {
@@ -1004,7 +1037,10 @@ impl Search<'_> {
                 offset: at,
                 len: most,
             };
-            let part = blob_of(self.ctx, self.repo, id, Some(range))?;
+            let part = self.r.blob(id, Some(range));
+            let Some(part) = self.within(part, path, resume)? else {
+                return Ok(());
+            };
             if part.range.len == 0 {
                 break;
             }
@@ -1068,7 +1104,7 @@ impl Search<'_> {
             }
             let (line, offset) = each.at;
             let full = match self.mode {
-                Mode::Lines => self.hits.len() >= self.limit && prev != Some(each.at),
+                Mode::Lines => prev != Some(each.at) && !self.has_room(),
                 Mode::Files | Mode::Count => self.counted == 0 && self.hits.len() >= self.limit,
             };
             if full {
@@ -1087,6 +1123,11 @@ impl Search<'_> {
                 Mode::Files | Mode::Count => self.counted += 1,
             }
         }
+    }
+
+    fn has_room(&self) -> bool {
+        let first = self.hits.is_empty();
+        first || (self.hits.len() < self.limit && self.r.store.affords(FOUND))
     }
 
     fn settled(&self) -> bool {

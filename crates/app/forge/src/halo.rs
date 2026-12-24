@@ -7,7 +7,7 @@ use abi::role::halo::{
 use gitcore::Oid;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, Range, code};
 
-use crate::collect::{change_roots, hex_roots, oid_from, review_roots};
+use crate::collect::{LET_A_RUN, change_roots, hex_roots, oid_from, review_roots};
 use crate::reach::{Next, Reach, Round};
 use crate::state::{
     BOUNDS, CHANGES, MERGE_STAGED, NAMED, NEWEST_NAMED, OBJECTS, REFS, REVIEWS, STAGED, STAGED_BY,
@@ -110,7 +110,7 @@ async fn steps(
     landed: &mut Vec<Vec<u8>>,
     bound: u64,
 ) -> Result<(Result<(), Error>, u64), Error> {
-    let page = usize::try_from(bound).unwrap_or(usize::MAX);
+    let page = usize::try_from(bound.min(LET_A_RUN)).unwrap_or(usize::MAX);
     let unreached = still_held(ctx, pass.reach.unreached(held))?;
     *landed = still_staged(ctx, std::mem::take(landed))?;
     for oids in unreached.chunks(page) {
@@ -319,7 +319,7 @@ async fn landed(ctx: &Ctx, base: u64) -> Result<Option<Vec<Vec<u8>>>, Error> {
 async fn walked(ctx: &Ctx, pass: &mut Pass, bound: u64) -> Result<(), Error> {
     let batch = usize::try_from(bound).unwrap_or(usize::MAX);
     while !pass.reach.walked() {
-        let asked: Vec<Vec<u8>> = (pass.reach.next(batch).iter())
+        let mut asked: Vec<Vec<u8>> = (pass.reach.next(batch).iter())
             .map(|oid| oid.as_bytes().to_vec())
             .collect();
         let query = QueryAsk {
@@ -334,6 +334,17 @@ async fn walked(ctx: &Ctx, pass: &mut Pass, bound: u64) -> Result<(), Error> {
         let Reply::Reaches { children, .. } = reply else {
             return Err(storage("forge answered Reaches with another reply"));
         };
+        let walked = children.len();
+        let some_of_the_batch = (1..=asked.len()).contains(&walked);
+        if !some_of_the_batch {
+            return Err(storage(format!(
+                "forge answered what {walked} objects name, of {} asked",
+                asked.len()
+            )));
+        }
+        let rest = asked.split_off(walked);
+        pass.reach
+            .again(rest.iter().filter_map(|bytes| oid_from(bytes)));
         let children: Vec<Vec<u8>> = children.into_iter().flatten().collect();
         pass.reach
             .found(children.iter().filter_map(|bytes| oid_from(bytes)));

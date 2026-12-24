@@ -1,10 +1,10 @@
 # view-wire
 
-the host<->view wire (`view_wire::methods`: every method a view may ask, and in
-`methods::refusal` every code the host refuses one with), the runtime a wasm view is
-written against, the palette, and how keys, bytes and accounts read to a person
-(`short_hex`, `fingerprint`, `unhex`, `preview`, and an account's `badge` and `note`)
-
+The wire between the host and a view: the nodes a view draws and the events it hears, every method
+it may ask (`view_wire::methods`), and every code the host refuses one with (`methods::refusal`).
+The runtime a view is written against is [`crates/sdk/view`](../view/README.md). The palette, and how
+keys, bytes and accounts read to a person (`short_hex`, `fingerprint`, `preview`, an account's `badge`
+and `note`), are [`crates/sdk/design`](../design/README.md)'s.
 
 At wire level 96 (`SOUND_LEVEL`) a view can keep a voice, on a device whose `host.methods` lists
 `mic/Take` (`Hosted::records_takes`). A `Node::Microphone` told

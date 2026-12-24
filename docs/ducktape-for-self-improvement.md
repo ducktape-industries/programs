@@ -26,7 +26,7 @@ The commands of §4, §5 and §8 run as they stand, one after the other, in an e
 
 | Need | Read |
 |---|---|
-| The repository's map: every crate and what it is | [README.md](../README.md) |
+| The repository's map: the guides, and what each folder of crates holds | [README.md](../README.md) |
 | Writing a program, all of it: the crate, Op/Query/Reply, tables, errors, identity, other programs, describe, tests, founding | [the programs guide](../crates/system/programs/README.md) |
 | The roles, accounts, who may write a key, updating a program, hooks | [roles.md](roles.md) |
 | Writing a view: the whole surface | [crates/sdk/view/README.md](../crates/sdk/view/README.md) |

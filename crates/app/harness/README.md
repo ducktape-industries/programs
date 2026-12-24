@@ -97,10 +97,6 @@ in the answering request. Harness keeps that setting with the ask, then records 
 the first turn for each call. `off` is explicit. No setting is reported for an unset
 request, a turn still streaming or an older turn without a record. This is not a measure
 of reasoning tokens and is never inferred from the agent's current configuration.
-`post_facts_written(keys)` names what a block's keys may have moved of `PostFacts`: the posts
-whose origin it noted, the conversations whose row, topic, turn or external mark it wrote, the
-agents whose current conversation it may have moved, and whether it wrote a binding, which
-moves any post's place. A reader asks `PostFacts` again for the posts these name alone.
 
 `ChannelTallies { channels, page }` lists every conversation, of any agent, bound to each
 chat channel named (`OpenThread`, `Bind`, and a `Renew` heir), by channel then conversation,
@@ -334,8 +330,7 @@ it names, so a commit elsewhere in files moves none of them. Why a call found no
 `Askable { account, page }` answers the agents an account may ask, number and name, in account
 order a page at a time: each active agent whose script calls harness and that identity says
 hears the account (`Hears`, the rule harness delivers by). It is what a person chooses whom to
-ask from (the app's quickchat agent, in Settings and the quickchat window), so no reader guesses
-it from identity's accounts. It pages identity's `RunBy` for harness, so an account harness does not
+ask from (a quickchat's agent), so no reader guesses it from identity's accounts. It pages identity's `RunBy` for harness, so an account harness does not
 run is never read; `Cards` and `Agents` page the same agents first, a stopped one too, and then
 the accounts harness only keeps conversations for (`external-agent/`).
 Any account may send `ducktape-industries/model` one `AddMany` with accounts sealed to one node model runs on.
@@ -1012,10 +1007,8 @@ block; a post it matches meanwhile may end it before an older one is read. `wait
 requires it for all of them but a message, so a new event of that kind needs a `seen` too. A chat message wait
 stays harness's, a filter on what harness already hears from chat; the message that ends it
 reaches the conversation as its heard input, marked `wait=N`. harness watches
-nothing else for a wait itself: its own watchers' ops (`WaitDue`, `PodWait`, `PodEvent`,
-`Forged`, `Filed`) and the one-time `MoveWaits` that put their waits on wakes are
-retired, each tag kept and refused, so a network takes this harness only after the one
-before it ran `MoveWaits` until it answered null. A conversation that takes a closed one's
+nothing else for a wait itself: the ops its own watchers sent, and the one that moved their
+waits onto wakes, are retired, each tag kept so no later op takes it. A conversation that takes a closed one's
 place is its heir: for a canonical one, the next canonical (`NewThread`, `ForkThread`, or the
 fresh one an input opens after a `Close`); for a bound one, the one `Renew` opens there, else
 the next `OpenThread` or `Bind` at its place.
@@ -1247,16 +1240,8 @@ working conversations under their resource as `activity-place/` keeps them under
 `Marks { at, page }`, `MarksOf { at, conversations }` and `MarksInParts { resource, page }`
 answer the same rows as `Working`, `WorkingOf` and `WorkingInParts` without the post's text, for
 a view that shows only who works where; chat-view, conversations-view and pages-view read only
-these. `marks_written(keys, at)` names what a block's keys may have moved of `Marks` at one
-place: the conversations a turn placed or held there, those whose own rows it wrote, and whether
-it wrote a binding, which moves where any conversation answers, so `Marks` is read again. A
-reader holding `Marks` asks `MarksOf` for the conversations whose rows it holds.
-`marks_in_parts_written(keys, resource)` names the same of `MarksInParts`: each part a
-conversation was placed at or taken from, as the part's address with the conversation, the
-conversations whose own rows it wrote, and whether it wrote a binding; a reader holding
-`MarksInParts` asks `MarksOf` at each part for those conversations alone. A draft growing
-(partial, piece and frame keys) moves no mark, so a block that only grows an agent's post asks
-these readers nothing.
+these. A draft growing (partial, piece and frame keys) moves no mark, so a block that only grows
+an agent's post asks these readers nothing.
 
 `Drafts { held }` is what the growing of a post does ask: a view that draws the post as it is written
 names, for each conversation its marks say is answering, the message and how many bytes of its text it

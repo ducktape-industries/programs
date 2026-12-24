@@ -3,7 +3,7 @@
 
 use ::program::{Error, QueryCtx};
 use gitcore::walk::{Verdict, is_ancestor, merge_base};
-use gitcore::{Commit, Error as GitError, Kind, Objects, Oid};
+use gitcore::{CommitLink, Error as GitError, Kind, Link, Objects, Oid};
 
 use crate::objects::ObjectStore;
 use crate::ops::{cap, refusal_of};
@@ -86,14 +86,13 @@ impl TargetMerges<'_> {
         Ok(only_merged_the_target.then_some(*before))
     }
 
-    fn commit(&self, id: &Oid) -> gitcore::Result<Commit> {
-        let object = self.objects.get(id)?.ok_or(GitError::MissingObject(*id))?;
-        if object.kind != Kind::Commit {
-            return Err(GitError::WrongKind {
+    fn commit(&self, id: &Oid) -> gitcore::Result<CommitLink> {
+        match self.objects.link(id)?.ok_or(GitError::MissingObject(*id))? {
+            Link::Commit(commit) => Ok(commit),
+            _ => Err(GitError::WrongKind {
                 id: *id,
                 expected: Kind::Commit,
-            });
+            }),
         }
-        Commit::parse(&object.body, id.hash())
     }
 }

@@ -15,7 +15,7 @@ pub use abi::carrier::crosspond::LinkId;
 pub use abi::kernel::identity::{
     Admission, CONSENT_NAMESPACE, Consent, Founder, Founding, Genesis,
 };
-use abi::open::Open;
+use abi::open::{Later, Open};
 pub use abi::{AccountNumber, FOREIGN};
 pub use acting::{account_of, by_itself};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -248,6 +248,7 @@ pub struct Face {
     pub revoked: bool,
     pub being: Option<Being>,
     pub answers: Option<Ownership>,
+    pub looks: Later<Vec<Open<Shown>>>,
 }
 
 impl From<Profile> for Face {
@@ -264,6 +265,7 @@ impl From<Profile> for Face {
             being: profile.kind.being(),
             kind: profile.kind,
             answers: None,
+            looks: Later::default(),
         }
     }
 }
@@ -281,6 +283,31 @@ pub struct Card {
 pub struct Status {
     pub text: String,
     pub set_by: Vec<Party>,
+}
+
+abi::words! {
+    /// What an account is seen at, for each of which it may show a picture of its own.
+    pub enum Look {
+        /// It has no work.
+        Asleep = 0,
+        /// It is at work.
+        Working = 1,
+        /// At work a moment on: shown in turn with Working for as long as the work goes on.
+        WorkingOn = 2,
+        /// It waits for a person's answer.
+        Asking = 3,
+        /// It has just finished.
+        Glad = 4,
+        /// Its work failed and does not go on.
+        Stuck = 5,
+    }
+}
+
+/// The picture an account shows for a look. It crosses in an [`Open`], as [`Face`] does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Shown {
+    pub look: Look,
+    pub picture: BlobId,
 }
 
 /// An account that has a status, in a list of them.
@@ -617,6 +644,7 @@ impl Account {
             revoked: self.revoked(),
             being: self.being(),
             answers: None,
+            looks: Later::default(),
         }
     }
 }
@@ -699,7 +727,7 @@ pub enum Op {
     Suspend { account: AccountNumber },
     #[tool_op(description = "Let a suspended account act again. A program account's manager or the account itself lifts its pause; an operator of the network or the validators' vote lifts the network's suspension. An account that was both paused and suspended acts once both are lifted.", example = examples::resume)]
     Resume { account: AccountNumber },
-    #[tool_op(description = "Stop an account for good: its keys are dropped and its avatar, bio and status cleared; its number, name and history stay. The account itself, a program account's manager, and the validators' vote for any user or program account; only the vote revokes another user's account, one that manages itself or one whose manager is revoked.", example = examples::revoke)]
+    #[tool_op(description = "Stop an account for good: its keys are dropped and its avatar, looks, bio and status cleared; its number, name and history stay. The account itself, a program account's manager, and the validators' vote for any user or program account; only the vote revokes another user's account, one that manages itself or one whose manager is revoked.", example = examples::revoke)]
     Revoke { account: AccountNumber },
     #[tool_op(description = "Set whom a program account answers: Anyone (the default), Owner (its manager only) or Listed (its manager and these accounts or programs). Its manager or the account itself, not once revoked.", example = examples::set_ownership)]
     SetOwnership {
@@ -717,7 +745,7 @@ pub enum Op {
         first: Option<AccountNumber>,
         last: Option<AccountNumber>,
     } = 13,
-    #[tool_op(description = "Move a program account to a new manager at once, dropping every reader key it has (whoever reads as it for the new manager gets one of theirs), and, while a program fills the access role, clear the list on its key there. Its manager sends it; for an account that manages itself or whose manager is revoked, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes or moves it, or adds a key to it that no key of its own consents to. Not a user's, a system account's or a revoked one's, and never to a revoked account or one the network suspended.", example = examples::set_manager)]
+    #[tool_op(description = "Move a program account to a new manager at once, dropping every reader key it has (whoever reads as it for the new manager gets one of theirs), and, while a program fills the access role, clear the list on its key there. Its signing keys stay, whoever added them: a key the old manager holds still signs as the account until the new manager takes it off (RemoveKey). Its manager sends it; for an account that manages itself or whose manager is revoked, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes or moves it, or adds a key to it that no key of its own consents to. Not a user's, a system account's or a revoked one's, and never to a revoked account or one the network suspended.", example = examples::set_manager)]
     SetManager {
         account: AccountNumber,
         manager: AccountNumber,
@@ -861,6 +889,12 @@ pub enum Op {
         account: AccountNumber,
         card: Open<Crossing>,
         pictured: bool,
+    },
+    #[tool_op(description = "Give an account a picture (a blob) of its own for one look: Asleep while it has no work, Working and WorkingOn shown in turn while it works, Asking while it waits for a person's answer, Glad as it finishes, Stuck when its work failed. Null takes the look away. Where an app knows what the account is at, its face is the picture of that look, or the avatar for a look it has none for; everywhere else its face stays the avatar. Whoever may rename it, one look an op. identity holds the picture while the account shows it, so whoever put it may end their own upload once this applies; one no one holds is refused.", example = examples::set_look)]
+    SetLook {
+        account: AccountNumber,
+        look: Look,
+        picture: Option<BlobId>,
     },
 }
 
@@ -1138,7 +1172,7 @@ pub enum Query {
     #[tool_query(description = "For each account, in the order given, whether it acts, is suspended or is revoked, a user's as well as a program account's; null for no account.", example = examples::standings)]
     Standings { accounts: Vec<AccountNumber> },
     #[ask(Reply::Faces(Vec<Option<Open<Face>>>))]
-    #[tool_query(description = "What a screen shows of each account asked for, in the order asked, null where there is none: its number, name, picture, kind, whether it is revoked, what it is (a person, an agent, a program's own account; a linked network's account as that network's last card says it) and, for a program account that narrowed it, whom it answers. No keys: Get has the whole record.", example = examples::faces)]
+    #[tool_query(description = "What a screen shows of each account asked for, in the order asked, null where there is none: its number, name, picture, kind, whether it is revoked, what it is (a person, an agent, a program's own account; a linked network's account as that network's last card says it), for a program account that narrowed it, whom it answers, and the pictures it shows for what it is at, one for each look it was given (SetLook). No keys: Get has the whole record.", example = examples::faces)]
     Faces { accounts: Vec<AccountNumber> },
     #[ask(Reply::Found(PageRows<Open<Face>>))]
     #[tool_query(description = "The accounts whose name starts with starts, or has a word that does, whatever its case, by that word a page at a time, each as Faces shows it; every account by its name where starts is empty. A linked network's accounts are among them, programs' own accounts only where programs is true, a revoked account never.", example = examples::named)]
@@ -1571,6 +1605,7 @@ fn op_variants_only_append() {
             "CarryOn",
             "Block",
             "Recrossed",
+            "SetLook",
         ]
     );
 }

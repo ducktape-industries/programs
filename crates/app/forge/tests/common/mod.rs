@@ -4,17 +4,21 @@
 
 pub use std::collections::{BTreeMap, BTreeSet};
 
-pub use forge::{Bounds, Forge, Op, PageRequest, Principal, Query, Reply, Service, Settings};
+pub use forge::{
+    Bounds, Forge, Op, PackFrom, PageRequest, Principal, Query, Received, RefMove, Reply, Service,
+    Settings,
+};
 pub use gitcore::walk::{Closed, Listing};
 pub use gitcore::wire::pktline::{self, Pkt, Reader};
 pub use gitcore::wire::upload::{Command, parse_command, respond};
 pub use gitcore::{
-    Commit, Hash, Kind, Limits, MemoryObjects, Mode, Object, Objects, Oid, Signature, Tree,
+    Commit, Hash, Kind, Limits, MemoryObjects, Mode, Object, Objects, Oid, Signature, Tag, Tree,
     TreeEntry, pack,
 };
 pub use program::{Blob, BlobId, Env, HashKind, Origin, code};
 pub use program::{MockHost, Program};
 
+pub mod deltas;
 pub mod names;
 pub mod sandbox;
 pub mod story;
@@ -178,6 +182,55 @@ pub fn pack_of(store: &MemoryObjects, ids: &[Oid]) -> Vec<u8> {
 
 pub fn all_ids(store: &MemoryObjects) -> Vec<Oid> {
     store.ids().copied().collect()
+}
+
+fn names(store: &MemoryObjects, id: &Oid) -> Vec<Oid> {
+    let object = store.get(id).unwrap().unwrap();
+    match object.kind {
+        Kind::Commit => {
+            let commit = Commit::parse(&object.body, store.hash()).unwrap();
+            commit.parents.into_iter().chain([commit.tree]).collect()
+        }
+        Kind::Tree => {
+            let tree = Tree::parse(&object.body, store.hash()).unwrap();
+            tree.entries.into_iter().map(|entry| entry.id).collect()
+        }
+        Kind::Tag => vec![Tag::parse(&object.body, store.hash()).unwrap().object],
+        Kind::Blob => Vec::new(),
+    }
+}
+
+pub fn ids_as_receive_takes_them(store: &MemoryObjects) -> Vec<Oid> {
+    let mut placed = BTreeSet::new();
+    let mut order = Vec::new();
+    for id in store.ids() {
+        let mut open = vec![*id];
+        while let Some(id) = open.last().copied() {
+            let mut before = names(store, &id);
+            before.retain(|named| store.get(named).unwrap().is_some() && !placed.contains(named));
+            if !before.is_empty() {
+                open.extend(before);
+                continue;
+            }
+            open.pop();
+            if placed.insert(id) {
+                order.push(id);
+            }
+        }
+    }
+    order
+}
+
+pub fn ref_moves(commands: &[(Oid, Oid, &str)]) -> Vec<RefMove> {
+    let named = |oid: &Oid| (!oid.is_zero()).then(|| oid.to_hex());
+    commands
+        .iter()
+        .map(|(old, new, name)| RefMove {
+            name: name.as_bytes().to_vec(),
+            old: named(old),
+            new: named(new),
+        })
+        .collect()
 }
 
 pub fn push_request(commands: &[(Oid, Oid, &str)]) -> Vec<u8> {

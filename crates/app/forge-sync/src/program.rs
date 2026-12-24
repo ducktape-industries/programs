@@ -9,7 +9,8 @@ use protocol::{Peer, Speaks};
 
 use crate::rules;
 use crate::state::{
-    COMMANDS, LIVE, MIRRORS, NEXT_ASK, NEXT_PACK, OFFERED, OPEN, PACKS, PENDING, PROVEN, WAITING,
+    COMMANDS, LIVE, MIRRORS, NEXT_ASK, NEXT_PACK, OFFERED, OPEN, PACKS, PENDING, PROVEN, TAKING,
+    UNSTAGING, WAITING,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -85,6 +86,8 @@ impl Program for ForgeSync {
         MIRRORS.table(),
         PROVEN.table(),
         COMMANDS.table(),
+        TAKING.table(),
+        UNSTAGING.table(),
         NEXT_ASK.table(),
         WAITING.table(),
         PENDING.table(),
@@ -113,6 +116,8 @@ impl Program for ForgeSync {
             Op::End { local } => rules::end(ctx, local),
             Op::Sync { local } => rules::sync(ctx, local),
             Op::Compare { local } => rules::compare(ctx, local),
+            Op::Take { local } => rules::take(ctx, local),
+            Op::Unstage { local } => rules::unstage(ctx, local),
             Op::Begin { n } => rules::begin(ctx, n),
             Op::Part { n, part } => rules::part(ctx, n, part),
             Op::Built { n } => rules::built(ctx, n),

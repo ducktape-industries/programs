@@ -302,9 +302,7 @@ pub(crate) fn titles() -> Query {
 }
 
 pub(crate) fn kept() -> Op {
-    Op::Kept {
-        rest: "1796975457".into(),
-    }
+    Op::Kept { rest: "7".into() }
 }
 
 pub(crate) fn index_writers() -> Op {
@@ -319,7 +317,7 @@ pub(crate) fn retell_kept() -> Op {
 
 pub(crate) fn alone() -> Query {
     Query::Alone {
-        rest: "1796975457".into(),
+        rest: "7".into(),
         account: 15,
     }
 }
@@ -346,7 +344,7 @@ pub(crate) fn words() -> Query {
 }
 
 pub(crate) fn prepare_live() -> Op {
-    Op::PrepareLive { page: 1796975457 }
+    Op::PrepareLive { page: 7 }
 }
 
 pub(crate) fn show_place() -> Op {
@@ -355,7 +353,7 @@ pub(crate) fn show_place() -> Op {
 
 pub(crate) fn presence() -> Query {
     Query::Presence {
-        page: 1796975457,
+        page: 7,
         account: 15,
     }
 }

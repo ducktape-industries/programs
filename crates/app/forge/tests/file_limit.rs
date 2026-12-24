@@ -106,6 +106,16 @@ fn a_part_that_brings_a_larger_file_before_its_commit_is_refused_naming_its_blob
     });
     let blob = format!("git blob {large} is 11 bytes");
     names(&refusal, &[&blob, "at most 10 bytes"]);
+    let refusal = with_pack(&sandbox, &pack_of(&store, &[large]), |pack| {
+        let run = Op::Receive {
+            repo: REPO.into(),
+            pack: pack.map(|pack| PackFrom { pack, from: 0 }),
+            shallow: Vec::new(),
+            refs: Vec::new(),
+        };
+        refused(&sandbox, OWNER, &run)
+    });
+    names(&refusal, &[&blob, "at most 10 bytes"]);
 }
 
 #[test]

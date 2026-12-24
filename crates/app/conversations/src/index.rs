@@ -1,5 +1,5 @@
 //! The word index search reads: each word of a message's text and each of its `#tags`, kept as
-//! the message is written, chat-wide and room by room, so a search reads the messages holding its
+//! the message is written, over every conversation and one by one, so a search reads the messages holding its
 //! words and no others.
 pub(crate) use conversations_contract::{Place, SearchAt};
 use std::cmp::Reverse;

@@ -8,7 +8,7 @@ use crate::state::{
 use crate::*;
 use ::program::Error;
 use ::program::{QueryCtx, invalid, not_found};
-use gitcore::{Commit, Hash, Kind, Mode, Objects, Oid, Signature, Tag, Tree};
+use gitcore::{Commit, Hash, Kind, Link, Mode, Objects, Oid, Signature, Tree};
 use store::Listing;
 
 pub struct Reading<'a> {
@@ -23,14 +23,15 @@ impl Reading<'_> {
     pub fn oid(&self, s: &str) -> Result<Oid, Error> {
         parse_oid(self.hash, s)
     }
+    fn link(&self, id: &Oid) -> Result<Link, Error> {
+        self.result(self.store.link(id))?
+            .ok_or_else(|| object_not_held(id))
+    }
     pub fn commit_id(&self, mut id: Oid) -> Result<Oid, Error> {
         loop {
-            let object = self
-                .result(self.store.get(&id))?
-                .ok_or_else(|| object_not_held(id))?;
-            match object.kind {
-                Kind::Tag => id = self.result(Tag::parse(&object.body, self.hash))?.object,
-                Kind::Commit => return Ok(id),
+            match self.link(&id)? {
+                Link::Tag(object) => id = object,
+                Link::Commit(_) => return Ok(id),
                 _ => return Err(invalid("expected a commit or a tag pointing to a commit")),
             }
         }
@@ -55,14 +56,26 @@ impl Reading<'_> {
     }
     pub fn tree_id(&self, at: &str) -> Result<Oid, Error> {
         let id = self.oid(at)?;
-        let object = self
-            .result(self.store.get(&id))?
-            .ok_or_else(|| object_not_held(id))?;
-        match object.kind {
-            Kind::Tree => Ok(id),
-            Kind::Commit => Ok(self.result(Commit::parse(&object.body, self.hash))?.tree),
+        match self.link(&id)? {
+            Link::Tree => Ok(id),
+            Link::Commit(commit) => Ok(commit.tree),
             _ => Err(invalid("tree endpoint must be a commit or tree")),
         }
+    }
+    // The directory at `path` under the commit or tree `at`.
+    pub fn folder(&self, at: &str, path: &[u8]) -> Result<Oid, Error> {
+        crate::changes::check_path(path, true)?;
+        let root = self.tree_id(at)?;
+        if path.is_empty() {
+            return Ok(root);
+        }
+        let entry = self
+            .result(gitcore::walk::tree_at_path(&self.store, &root, path))?
+            .ok_or_else(|| not_found("no entry at this path"))?;
+        if entry.mode != Mode::Directory {
+            return Err(invalid("tree path names a directory"));
+        }
+        Ok(entry.id)
     }
     pub fn blob(&self, id: &Oid, range: Option<ByteRange>) -> Result<BlobView, Error> {
         let header = self.result(self.store.header(id))?;
@@ -238,20 +251,8 @@ pub fn tree(
     path: &[u8],
     listing: &Listing,
 ) -> Result<Reply, Error> {
-    crate::changes::check_path(path, true)?;
     let r = reading(ctx, name, bounds, bounds.tree_walk)?;
-    let root = r.tree_id(at)?;
-    let tree = if path.is_empty() {
-        root
-    } else {
-        let entry = r
-            .result(gitcore::walk::tree_at_path(&r.store, &root, path))?
-            .ok_or_else(|| not_found("no entry at this path"))?;
-        if entry.mode != Mode::Directory {
-            return Err(invalid("tree path names a directory"));
-        }
-        entry.id
-    };
+    let tree = r.folder(at, path)?;
     let entries = r.tree(&tree)?.entries;
     Ok(Reply::Tree {
         height,
@@ -277,14 +278,16 @@ pub fn lines(
     if start > reads.len() {
         return Err(invalid("cursor past the end of this listing"));
     }
+    let store = ObjectStore::querying(ctx, bounds, bounds.tree_walk);
     let mut items = Vec::new();
     let mut line_bytes = 0u64;
     for read in reads.iter().skip(start).take(listing.limit() as usize) {
-        let answered = file_lines(ctx, bounds, read);
+        let answered = file_lines(ctx, &store, bounds, read);
         let bytes: u64 = answered.as_ref().map_or(0, |file| {
             file.lines.iter().map(|line| line.len() as u64).sum()
         });
-        let page_full = !items.is_empty() && line_bytes.saturating_add(bytes) > bounds.blob_bytes;
+        let too_much = store.is_spent() || line_bytes.saturating_add(bytes) > bounds.blob_bytes;
+        let page_full = !items.is_empty() && too_much;
         if page_full {
             break;
         }
@@ -299,13 +302,22 @@ pub fn lines(
     })
 }
 
-pub(crate) fn file_lines(ctx: &QueryCtx, bounds: &Bounds, read: &LineRead) -> Option<FileLines> {
+pub(crate) fn file_lines(
+    ctx: &QueryCtx,
+    store: &ObjectStore,
+    bounds: &Bounds,
+    read: &LineRead,
+) -> Option<FileLines> {
     let counted_from_one = read.first >= 1 && read.first <= read.last;
     if !counted_from_one {
         return None;
     }
     crate::changes::check_path(&read.path, false).ok()?;
-    let r = reading(ctx, &read.repo, bounds, bounds.tree_walk).ok()?;
+    let r = Reading {
+        store: store.clone(),
+        hash: repo_hash(&load_repo(ctx, &read.repo).ok()?),
+        bounds,
+    };
     let root = r.tree_id(&read.at).ok()?;
     let entry = r
         .result(gitcore::walk::tree_at_path(&r.store, &root, &read.path))
@@ -379,11 +391,12 @@ pub fn diff_stat(
     crate::diffs::stat(&r, height, base, head, listing)
 }
 
-// The object reads one comparison takes.
+// The reads of a question that walks two histories: each side's commits within the walk bound, and
+// the trees where they meet.
 pub(crate) fn compare_reads(bounds: &Bounds) -> u64 {
     bounds
         .log_walk
-        .saturating_mul(8)
+        .saturating_mul(2)
         .saturating_add(bounds.tree_walk)
 }
 
@@ -402,8 +415,8 @@ pub fn comparison(
     Ok(Reply::Compare { height, comparison })
 }
 
-// Each of `from` against `into`, each read on a budget of its own, so one that cannot be counted
-// is refused alone.
+// Each of `from` against `into`, all on one budget: the answer ends before the first branch it does
+// not read, and a branch past the walk bound, or one that spends the budget by itself, is refused alone.
 pub fn comparisons(
     ctx: &QueryCtx,
     height: u64,
@@ -414,14 +427,14 @@ pub fn comparisons(
 ) -> Result<Reply, Error> {
     let r = reading(ctx, name, bounds, compare_reads(bounds))?;
     let into = r.commit_id(resolve(ctx, name, into, r.hash)?)?;
-    let mut compared = Vec::with_capacity(from.len());
+    let mut compared: Vec<Compared> = Vec::with_capacity(from.len());
     for revision in from {
-        let own = Reading {
-            store: ObjectStore::querying(ctx, bounds, compare_reads(bounds)),
-            hash: r.hash,
-            bounds,
-        };
-        let tally = match counted(ctx, &own, name, revision, into) {
+        let comparison = counted(ctx, &r, name, revision, into);
+        let page_spent = !compared.is_empty() && r.store.is_spent();
+        if page_spent {
+            break;
+        }
+        let tally = match comparison {
             Ok(comparison) => Tally::Counted(comparison),
             Err(refusal) => Tally::Refused(refusal.message),
         };
@@ -507,17 +520,9 @@ fn head_commit(
     target: &[u8],
 ) -> Result<HeadCommit, Error> {
     let r = reading(ctx, name, bounds, bounds.tree_walk)?;
-    let mut id = Oid::from_bytes(r.hash, target).map_err(|e| storage(e.to_string()))?;
-    let commit = loop {
-        let object = r
-            .result(r.store.get(&id))?
-            .ok_or_else(|| object_not_held(id))?;
-        match object.kind {
-            Kind::Tag => id = r.result(Tag::parse(&object.body, r.hash))?.object,
-            Kind::Commit => break r.result(Commit::parse(&object.body, r.hash))?,
-            _ => return Err(invalid("expected a commit or a tag pointing to a commit")),
-        }
-    };
+    let target = Oid::from_bytes(r.hash, target).map_err(|e| storage(e.to_string()))?;
+    let id = r.commit_id(target)?;
+    let commit = r.commit(&id)?;
     let oid = id.to_hex();
     let summary = String::from_utf8_lossy(&commit.message)
         .lines()

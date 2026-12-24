@@ -1,6 +1,6 @@
 //! The mirroring network: each mirror's sync asks what the other repository is, makes or sets the
 //! local one to match, walks both sides' refs a page at a time, and lands each page with one pack of
-//! what it lacks, fetched and staged part by part.
+//! what it lacks, fetched part by part and taken by forge a run at a time.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{
@@ -8,10 +8,11 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 use crosspond_contract::{Carried, Carrying, Delivery, LinkId};
-use forge_contract::Repo;
+use forge_contract::{PackFrom, Received, RefMove, Repo, hash_of};
 use forge_sync_protocol::{Answer, Code, PAGE, Ref, asks_whole_packs};
 use gitcore::server::valid_ref_name;
-use gitcore::wire::pktline::{self, Pkt, Reader};
+use gitcore::wire::pktline;
+use gitcore::wire::receive::parse_request;
 use protocol::Peer;
 use store::{PageRequest, PageResponse};
 
@@ -19,7 +20,9 @@ use super::{
     book, exhausted, notice, own_account, port, refs_after, repo_of, role, tried_at_crosspond,
     untold, watched,
 };
-use crate::state::{COMMANDS, MIRRORS, NEXT_ASK, PENDING, PROVEN, Pending, WAITING};
+use crate::state::{
+    COMMANDS, MIRRORS, NEXT_ASK, PENDING, PROVEN, Pending, TAKING, Taking, UNSTAGING, WAITING,
+};
 use crate::{Ahead, BlobId, HashKind, Mirror, Op, Syncing};
 
 fn from_crosspond(ctx: &QueryCtx) -> Result<(), Error> {
@@ -153,19 +156,21 @@ pub(crate) fn sync(ctx: &ExecCtx, local: String) -> Result<(), Error> {
 }
 
 fn stopped(ctx: &ExecCtx, row: &Mirror) -> Result<(), Error> {
-    match &row.state {
-        Syncing::Making { .. } | Syncing::Staging { .. } | Syncing::Landing { .. } => {
-            Err(wrong_state(format!(
-                "mirror {} waits on forge, which answers in this block or the next: send this again then",
-                row.local
-            )))
-        }
-        _ => {
-            fetch_cancelled(ctx, row)?;
-            stages_given_up(ctx, row)?;
-            cleared(ctx, row)
-        }
+    let taking = TAKING.get(ctx, &row.local)?;
+    let forge_answers =
+        matches!(row.state, Syncing::Making { .. }) || taking.is_some_and(|taking| taking.asked);
+    if forge_answers {
+        return Err(waits_on_forge(&row.local));
     }
+    fetch_cancelled(ctx, row)?;
+    stages_given_up(ctx, row)?;
+    cleared(ctx, row)
+}
+
+fn waits_on_forge(local: &str) -> Error {
+    wrong_state(format!(
+        "mirror {local} waits on forge, which answers in this block or the next: send this again then"
+    ))
 }
 
 fn fetch_cancelled(ctx: &ExecCtx, row: &Mirror) -> Result<(), Error> {
@@ -180,20 +185,28 @@ fn fetch_cancelled(ctx: &ExecCtx, row: &Mirror) -> Result<(), Error> {
 
 fn holds_stages(row: &Mirror) -> bool {
     match row.state {
-        Syncing::Fetching { at, .. } | Syncing::Staging { at, .. } => at > 0,
-        Syncing::Landing { .. } => true,
+        Syncing::Fetching { at, .. } => at > 0,
+        Syncing::Staging { .. } | Syncing::Landing { .. } => true,
         _ => false,
     }
 }
 
 fn stages_given_up(ctx: &ExecCtx, row: &Mirror) -> Result<(), Error> {
     match holds_stages(row) {
-        true => unstage(ctx, row.local.clone()),
+        true => a_page_unstaged(ctx, row.local.clone()),
+        false => earlier_stages_given_up(ctx, &row.local),
+    }
+}
+
+fn earlier_stages_given_up(ctx: &ExecCtx, local: &str) -> Result<(), Error> {
+    let local = local.to_owned();
+    match UNSTAGING.has(ctx, &local) {
+        true => book(ctx, &Op::Unstage { local }),
         false => Ok(()),
     }
 }
 
-fn unstage(ctx: &ExecCtx, local: String) -> Result<(), Error> {
+fn a_page_unstaged(ctx: &ExecCtx, local: String) -> Result<(), Error> {
     let op = forge_contract::Op::Unstage {
         repo: local.clone(),
     };
@@ -205,10 +218,20 @@ fn unstaged(ctx: &ExecCtx, local: String, outcome: &Outcome) -> Result<(), Error
         return Ok(());
     };
     let more: bool = abi::decode(output).map_err(::program::kernel::error_from)?;
+    if !more {
+        UNSTAGING.remove(ctx, &local);
+        return Ok(());
+    }
+    UNSTAGING.insert(ctx, &local);
+    book(ctx, &Op::Unstage { local })
+}
+
+pub(crate) fn unstage(ctx: &ExecCtx, local: String) -> Result<(), Error> {
     let another_sync_stages = MIRRORS.get(ctx, &local)?.as_ref().is_some_and(holds_stages);
-    match (more, another_sync_stages) {
-        (true, false) => unstage(ctx, local),
-        _ => Ok(()),
+    let goes_on = UNSTAGING.has(ctx, &local) && !another_sync_stages;
+    match goes_on {
+        true => a_page_unstaged(ctx, local),
+        false => Ok(()),
     }
 }
 
@@ -370,11 +393,24 @@ fn cleared(ctx: &ExecCtx, row: &Mirror) -> Result<(), Error> {
         PROVEN.remove(ctx, &key);
     }
     COMMANDS.remove(ctx, &row.local);
+    part_let_go(ctx, &row.local);
     match &row.state {
         Syncing::Packing { ask, .. }
         | Syncing::Fetching { ask, .. }
         | Syncing::Staging { ask, .. } => pack_let_go(ctx, row, *ask),
         _ => Ok(()),
+    }
+}
+
+fn taken_on(local: &str) -> Vec<u8> {
+    [b"taking/".to_vec(), abi::encode(&local)].concat()
+}
+
+fn part_let_go(ctx: &ExecCtx, local: &str) {
+    let holds_one = TAKING.has(ctx, &local.to_owned());
+    if holds_one {
+        TAKING.remove(ctx, &local.to_owned());
+        ctx.blob_release_lines(taken_on(local));
     }
 }
 
@@ -401,6 +437,7 @@ fn failed(ctx: &ExecCtx, row: Mirror, why: String) -> Result<(), Error> {
 
 fn done(ctx: &ExecCtx, mut row: Mirror) -> Result<(), Error> {
     cleared(ctx, &row)?;
+    earlier_stages_given_up(ctx, &row.local)?;
     row.synced = Some(ctx.env().height);
     moved(ctx, row, Syncing::Idle)
 }
@@ -552,8 +589,7 @@ pub(crate) fn compare(ctx: &ExecCtx, local: String) -> Result<(), Error> {
         .filter(|named| within(&named.name))
         .map(|named| (named.name, named.target))
         .collect();
-    let zero = "0".repeat(oid_width(repo.hash));
-    let mut lines = Vec::new();
+    let mut moves = Vec::new();
     let mut wants = BTreeSet::new();
     let mut haves = BTreeSet::new();
     let scan = PROVEN.prefix_of(&local).limit(u64::from(PAGE));
@@ -567,19 +603,26 @@ pub(crate) fn compare(ctx: &ExecCtx, local: String) -> Result<(), Error> {
         if old.as_ref() == Some(&new) {
             continue;
         }
-        let old = old.unwrap_or_else(|| zero.clone());
-        lines.push(format!("{old} {new} {name}"));
-        wants.insert(new);
+        wants.insert(new.clone());
+        moves.push(RefMove {
+            name: name.into_bytes(),
+            old,
+            new: Some(new),
+        });
     }
     for (name, old) in mine {
-        lines.push(format!("{old} {zero} {name}"));
-        haves.insert(old);
+        haves.insert(old.clone());
+        moves.push(RefMove {
+            name: name.into_bytes(),
+            old: Some(old),
+            new: None,
+        });
     }
     let ahead = Ahead { to, bound };
-    if lines.is_empty() {
+    if moves.is_empty() {
         return walked(ctx, row, ahead);
     }
-    COMMANDS.put(ctx, &local, &request_of(&lines));
+    COMMANDS.put(ctx, &local, &request_of(repo.hash, &moves));
     let haves = with_more_held(ctx, &local, &repo, haves)?;
     let lacked: Vec<String> = wants.difference(&haves).cloned().collect();
     if lacked.is_empty() {
@@ -631,17 +674,35 @@ fn head_target(ctx: &QueryCtx, local: &str, head: &[u8]) -> Result<Option<String
     }
 }
 
-fn request_of(lines: &[String]) -> Vec<u8> {
+fn request_of(hash: HashKind, moves: &[RefMove]) -> Vec<u8> {
+    let zero = "0".repeat(oid_width(hash));
     let mut request = Vec::new();
-    for (at, line) in lines.iter().enumerate() {
-        let said = match at {
-            0 => format!("{line}\0report-status"),
-            _ => line.clone(),
-        };
-        pktline::push(&mut request, said.as_bytes());
+    for moved in moves {
+        let old = moved.old.as_ref().unwrap_or(&zero);
+        let new = moved.new.as_ref().unwrap_or(&zero);
+        let line = [format!("{old} {new} ").as_bytes(), &moved.name].concat();
+        pktline::push(&mut request, &line);
     }
     request.extend_from_slice(pktline::flush());
     request
+}
+
+fn moves_of(ctx: &QueryCtx, local: &str, hash: HashKind) -> Result<Vec<RefMove>, Error> {
+    let request = COMMANDS
+        .get(ctx, &local.to_owned())?
+        .ok_or_else(|| not_found(format!("mirror {local} holds no page of commands to push")))?;
+    let request = parse_request(&request, hash_of(hash))
+        .map_err(|error| wrong_state(format!("mirror {local}'s page of commands: {error}")))?;
+    let named = |oid: gitcore::Oid| (!oid.is_zero()).then(|| oid.to_hex());
+    Ok(request
+        .commands
+        .into_iter()
+        .map(|command| RefMove {
+            name: command.name,
+            old: named(command.old),
+            new: named(command.new),
+        })
+        .collect())
 }
 
 fn walked(ctx: &ExecCtx, row: Mirror, ahead: Ahead) -> Result<(), Error> {
@@ -804,14 +865,7 @@ fn received(
         pack_let_go(ctx, &row, ask)?;
         return land(ctx, row, ahead, Some(part));
     }
-    let stage = forge_contract::Op::Stage {
-        repo: row.local.clone(),
-        pack: part,
-    };
-    let pending = Pending::Stage {
-        local: row.local.clone(),
-    };
-    to_forge(ctx, &stage, Some(pending))?;
+    to_take(ctx, &row.local, Some(part), 0)?;
     let state = Syncing::Staging {
         ask,
         parts,
@@ -822,38 +876,105 @@ fn received(
 }
 
 fn land(ctx: &ExecCtx, row: Mirror, ahead: Ahead, pack: Option<BlobId>) -> Result<(), Error> {
-    let request = COMMANDS.get(ctx, &row.local)?.ok_or_else(|| {
-        not_found(format!(
-            "mirror {} holds no page of commands to push",
-            row.local
-        ))
-    })?;
-    let push = forge_contract::Op::Push {
-        repo: row.local.clone(),
-        request,
-        pack,
-    };
-    let pending = Pending::Push {
-        local: row.local.clone(),
-    };
-    to_forge(ctx, &push, Some(pending))?;
+    to_take(ctx, &row.local, pack, 0)?;
     moved(ctx, row, Syncing::Landing { ahead })
 }
 
-fn pushed(ctx: &ExecCtx, row: Mirror, ahead: Ahead, report: &[u8]) -> Result<(), Error> {
-    let mut refused = Vec::new();
-    for pkt in Reader::new(report) {
-        let Ok(Pkt::Data(line)) = pkt else {
-            continue;
-        };
-        let line = String::from_utf8_lossy(pktline::strip_newline(line)).into_owned();
-        let fine = line == "unpack ok" || line.starts_with("ok ");
-        if !fine {
-            refused.push(line);
-        }
+fn to_take(ctx: &ExecCtx, local: &str, pack: Option<BlobId>, from: u64) -> Result<(), Error> {
+    if let Some(pack) = pack {
+        ctx.blob_hold_on(pack, taken_on(local))?;
     }
+    let taking = Taking {
+        pack,
+        from,
+        asked: false,
+    };
+    TAKING.put(ctx, &local.to_owned(), &taking);
+    book(
+        ctx,
+        &Op::Take {
+            local: local.to_owned(),
+        },
+    )
+}
+
+pub(crate) fn take(ctx: &ExecCtx, local: String) -> Result<(), Error> {
+    let row = mirror_of(ctx, &local)?;
+    let Some(taking) = TAKING.get(ctx, &local)? else {
+        return Err(wrong_state(format!(
+            "mirror {local} is {:?}: it has nothing for forge to take",
+            row.state
+        )));
+    };
+    if taking.asked {
+        return Err(waits_on_forge(&local));
+    }
+    let (refs, pending) = match &row.state {
+        Syncing::Landing { .. } => {
+            let local = local.clone();
+            let hash = mirrored(ctx, &local)?.hash;
+            (moves_of(ctx, &local, hash)?, Pending::Push { local })
+        }
+        _ => {
+            let local = local.clone();
+            (Vec::new(), Pending::Stage { local })
+        }
+    };
+    let from = taking.from;
+    let receive = forge_contract::Op::Receive {
+        repo: local.clone(),
+        pack: taking.pack.map(|pack| PackFrom { pack, from }),
+        shallow: Vec::new(),
+        refs,
+    };
+    to_forge(ctx, &receive, Some(pending))?;
+    let asked = Taking {
+        asked: true,
+        ..taking
+    };
+    TAKING.put(ctx, &local, &asked);
+    Ok(())
+}
+
+fn taken(ctx: &ExecCtx, row: Mirror, output: &[u8]) -> Result<(), Error> {
+    let Some(taking) = TAKING.get(ctx, &row.local)? else {
+        return Ok(());
+    };
+    let received: Received = abi::decode(output).map_err(::program::kernel::error_from)?;
+    let refused: Vec<String> = received
+        .refs
+        .iter()
+        .filter_map(|decided| {
+            let why = decided.refused.as_ref()?;
+            Some(format!("{}: {why}", String::from_utf8_lossy(&decided.name)))
+        })
+        .collect();
     if !refused.is_empty() {
-        return failed(ctx, row, format!("forge's report: {}", refused.join("; ")));
+        return failed(ctx, row, format!("forge refused {}", refused.join("; ")));
+    }
+    if let Some(from) = received.next {
+        return to_take(ctx, &row.local, taking.pack, from);
+    }
+    part_let_go(ctx, &row.local);
+    match row.state.clone() {
+        Syncing::Staging {
+            ask,
+            parts,
+            at,
+            ahead,
+        } => fetch(ctx, row, ask, parts, at + 1, ahead),
+        Syncing::Landing { ahead } => landed(ctx, row, ahead, received.refs.len()),
+        _ => Ok(()),
+    }
+}
+
+fn landed(ctx: &ExecCtx, row: Mirror, ahead: Ahead, decided: usize) -> Result<(), Error> {
+    let hash = mirrored(ctx, &row.local)?.hash;
+    let moves = moves_of(ctx, &row.local, hash)?;
+    let left = moves.get(decided..).unwrap_or_default();
+    if !left.is_empty() {
+        COMMANDS.put(ctx, &row.local, &request_of(hash, left));
+        return to_take(ctx, &row.local, None, 0);
     }
     COMMANDS.remove(ctx, &row.local);
     match walked(ctx, row.clone(), ahead) {
@@ -926,13 +1047,7 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
             configure(ctx, &local, settings_of(&head))?;
             ask_refs(ctx, row, None)
         }
-        Syncing::Staging {
-            ask,
-            parts,
-            at,
-            ahead,
-        } => fetch(ctx, row, ask, parts, at + 1, ahead),
-        Syncing::Landing { ahead } => pushed(ctx, row, ahead, output),
+        Syncing::Staging { .. } | Syncing::Landing { .. } => taken(ctx, row, output),
         _ => Ok(()),
     }
 }

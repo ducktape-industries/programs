@@ -2,6 +2,8 @@
 use ::program::preview::{Preview, PreviewBody};
 use ::program::{Error, QueryCtx};
 
+use crate::objects::ObjectStore;
+
 fn short(commit: &str) -> &str {
     commit.get(..7).unwrap_or(commit)
 }
@@ -52,7 +54,8 @@ pub(crate) fn preview(
         last: shown_last,
         ..link.read()
     };
-    let Some(file) = crate::reads::file_lines(ctx, bounds, &read) else {
+    let store = ObjectStore::querying(ctx, bounds, bounds.tree_walk);
+    let Some(file) = crate::reads::file_lines(ctx, &store, bounds, &read) else {
         return Ok(None);
     };
     let name = link.path.rsplit('/').next().unwrap_or(&link.path);

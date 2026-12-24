@@ -239,11 +239,8 @@ pub(crate) fn face_at_work(
     let agent = card.setup.agent;
     let size = size.into();
     let (rim, stirs) = view.at_work(card, at, cx);
-    let face = design::stirring(view.faces().of(agent, cx), size, stirs, theme);
-    let snores = match stirs {
-        Some(design::Stirs::Asleep { nods_off }) => nods_off,
-        Some(design::Stirs::AtWork { .. }) | None => None,
-    };
+    let face = design::stirring(view.faces().stirring(agent, stirs, cx), size, theme);
+    let snores = stirs.and_then(design::Stirs::nods_off);
     design::rimmed(format!("agent-{agent}-face"), face, size, rim, theme)
         .children(snores.map(|after_ms| design::snores(after_ms, size, theme)))
 }

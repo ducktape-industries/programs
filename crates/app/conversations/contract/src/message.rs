@@ -72,14 +72,6 @@ impl RoomMention {
             .find(|mention| mention.word() == word)
     }
 
-    pub fn reaches_people(self, reader_in_app: bool) -> bool {
-        match self {
-            RoomMention::Channel | RoomMention::All => true,
-            RoomMention::Here => reader_in_app,
-            RoomMention::Agents => false,
-        }
-    }
-
     pub fn wakes_agents(self) -> bool {
         self == RoomMention::Agents
     }

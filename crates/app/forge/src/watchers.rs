@@ -2,7 +2,7 @@
 //! and the subscriptions role (`announced.rs`); a watch kept from before is only dropped (Watch with
 //! an empty deliver, Unwatch) or moved with a renamed program.
 use ::program::{Error, ExecCtx, ProgramId, invalid, not_found};
-use gitcore::{Kind, Objects};
+use gitcore::{Link, Objects};
 
 use crate::objects::ObjectStore;
 use crate::ops::refusal_of;
@@ -103,8 +103,8 @@ pub(crate) fn dispatch(
         ));
     }
     let commit = resolve(ctx, repo, at, repo_hash(&record))?;
-    let held = ObjectStore::new(ctx).get(&commit).map_err(refusal_of)?;
-    if held.is_none_or(|object| object.kind != Kind::Commit) {
+    let named = ObjectStore::new(ctx).link(&commit).map_err(refusal_of)?;
+    if !matches!(named, Some(Link::Commit(_))) {
         return Err(not_found(format!(
             "{repo} holds no commit {commit}: dispatch at a branch or at a full commit id forge holds"
         )));

@@ -7,7 +7,7 @@ use crate::groups::SHARES;
 use crate::invites::INVITES_OF;
 use crate::recovery::{KEYS, SEALS};
 use crate::rules::{
-    FIRST_ACCOUNT, FOREIGN_NAMED, FOUNDER, GENERATION, MANAGED, NAMES, NEXT, NEXT_FOREIGN,
+    FIRST_ACCOUNT, FOREIGN_NAMED, FOUNDER, GENERATION, LOOKS, MANAGED, NAMES, NEXT, NEXT_FOREIGN,
     OF_FOREIGN, OF_PROGRAM, READER_KEYS, READER_KEYS_BY, READER_KEYS_OF, REMOVAL_AGREEMENTS,
     STATUSES, SUSPENDED,
 };
@@ -50,6 +50,7 @@ const OWN: &[Table] = &[
     GENERATION.table(),
     MANAGED.table(),
     STATUSES.table(),
+    LOOKS.table(),
     NEXT.table(),
     FOUNDER.table(),
     OF_FOREIGN.table(),

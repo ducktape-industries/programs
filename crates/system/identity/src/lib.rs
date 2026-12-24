@@ -48,6 +48,10 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Ownership::Anyone => Value::text("anyone"),
     };
+    let picture_shown = |picture: &Option<abi::BlobId>| match picture {
+        Some(blob) => Value::Hash(blob.digest().to_vec()),
+        None => Value::text("—"),
+    };
     let scheme = |scheme: &abi::Scheme| field("scheme", Value::text(format!("{scheme:?}")));
     let (title, fields) = match op {
         Op::SetStatus {
@@ -101,15 +105,17 @@ pub fn describe(op: &Op) -> describe::Description {
             "Set profile".into(),
             vec![
                 account(number),
-                field(
-                    "avatar",
-                    avatar.map_or_else(
-                        || Value::text("—"),
-                        |blob| Value::Hash(blob.digest().to_vec()),
-                    ),
-                ),
+                field("avatar", picture_shown(avatar)),
                 field("bio", optional(bio)),
             ],
+        ),
+        Op::SetLook {
+            account: number,
+            look,
+            picture,
+        } => (
+            format!("Set look · {look:?}"),
+            vec![account(number), field("picture", picture_shown(picture))],
         ),
         Op::Suspend { account: number } => ("Suspend".into(), vec![account(number)]),
         Op::Resume { account: number } => ("Resume".into(), vec![account(number)]),

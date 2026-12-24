@@ -1,6 +1,6 @@
 //! The rank extension on a MockChain: anyone adds a ranker to a node rank is placed on, its node
-//! says it ready, and an ask goes to the first ready one whose node's slot takes its params' labels,
-//! to the node with the fewest asks open, and past one that left.
+//! says it ready, and an ask goes to the node with the fewest asks open whose slot takes it, to that node's
+//! first ready ranker by name, and past one that left.
 use ::program::{
     Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
 };
@@ -283,7 +283,7 @@ fn an_ask_waits_on_the_node_of_the_first_ready_ranker_until_it_answers() {
     assert_eq!(
         (handed.ranker.as_str(), handed.service),
         ("jev", service()),
-        "the first ready ranker by name, whoever added it"
+        "the node's first ready ranker by name, whoever added it"
     );
     assert_eq!(handed.limit, 2);
     let best = Match {
@@ -585,7 +585,7 @@ fn an_ask_goes_only_to_a_node_whose_slot_carries_its_params_labels_and_to_the_on
     waited(&chain, None);
     assert!(
         pending_on(&chain, RIVAL).is_empty(),
-        "the first ranker by name is on a node that is not trusted"
+        "the ranker whose name sorts first is on a node that is not trusted"
     );
     assert_eq!(pending_on(&chain, NODE), [1]);
     for id in 2..5 {

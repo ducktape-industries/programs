@@ -910,26 +910,32 @@ impl Forge {
         }
         let into = Revision::Ref(head);
         let from = Revision::Ref(name.to_vec());
-        let compares = self.data.iter().find_map(|(query, slot)| match query {
-            Query::Compares {
-                into: asked,
-                from: branches,
+        self.data.iter().find_map(|(query, slot)| {
+            let Query::Compares {
+                into: against,
+                from: asked,
                 ..
-            } if (*asked == into) & branches.contains(&from) => Some(&**slot),
-            _ => None,
-        });
-        Some(match compares {
-            Some(Loadable::Ready(reply) | Loadable::Reloading(reply, _)) => {
-                let Reply::Compares { compared, .. } = &**reply else {
-                    return None;
-                };
-                match &compared.iter().find(|item| item.from == from)?.tally {
-                    Tally::Counted(comparison) => words::compared(comparison),
-                    Tally::Refused(why) => why.clone(),
-                }
+            } = query
+            else {
+                return None;
+            };
+            if (*against != into) | !asked.contains(&from) {
+                return None;
             }
-            Some(Loadable::Failed(refusal)) => design::sentence(refusal),
-            _ => return None,
+            match &**slot {
+                Loadable::Ready(reply) | Loadable::Reloading(reply, _) => {
+                    let Reply::Compares { compared, .. } = &**reply else {
+                        return None;
+                    };
+                    let answered = compared.iter().find(|item| item.from == from)?;
+                    Some(match &answered.tally {
+                        Tally::Counted(comparison) => words::compared(comparison),
+                        Tally::Refused(why) => why.clone(),
+                    })
+                }
+                Loadable::Failed(refusal) => Some(design::sentence(refusal)),
+                _ => None,
+            }
         })
     }
 
@@ -938,6 +944,8 @@ impl Forge {
         asked.any(|query| matches!(self.stage(&query), Stage::Loading))
     }
 
+    // Every branch listed but the browsed one against it: a page of them in a question, and where its
+    // answer came to the first of them alone, the rest in the next.
     pub(crate) fn compares_queries(&self) -> Vec<Query> {
         let Some((_, bounds)) = self.repo() else {
             return Vec::new();
@@ -949,14 +957,26 @@ impl Forge {
         let branches: Vec<Revision> = branches
             .map(|info| Revision::Ref(info.name.clone()))
             .collect();
-        let pages = branches.chunks((bounds.page_size as usize).max(1));
-        pages
-            .map(|from| Query::Compares {
-                repo: self.repo_name(),
-                into: Revision::Ref(head.clone()),
-                from: from.to_vec(),
-            })
-            .collect()
+        let mut queries = Vec::new();
+        for page in branches.chunks((bounds.page_size as usize).max(1)) {
+            let mut from = page;
+            while !from.is_empty() {
+                let query = Query::Compares {
+                    repo: self.repo_name(),
+                    into: Revision::Ref(head.clone()),
+                    from: from.to_vec(),
+                };
+                let answered = match self.ready(&query) {
+                    Some(Reply::Compares { compared, .. }) if !compared.is_empty() => {
+                        compared.len()
+                    }
+                    _ => from.len(),
+                };
+                from = &from[answered.min(from.len())..];
+                queries.push(query);
+            }
+        }
+        queries
     }
 
     /// What the open repository's settings forbid a push, once read.

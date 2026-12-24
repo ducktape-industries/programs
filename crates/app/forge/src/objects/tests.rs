@@ -1,11 +1,13 @@
-//! `ObjectWriter::flush` over the mock host: an object is stored under the id the pack reader gave it, or the flush fails naming both ids, and one forge holds is not written again.
+//! `ObjectWriter::flush` over the mock host: an object is stored under the id the pack reader gave it, or the flush fails naming both ids, and one forge holds is not written again. And a question counts its reads at core's prices.
 
-use gitcore::{Hash, Kind, Object, Oid, WriteObjects};
+use abi::kernel::validators::Limits;
+use gitcore::{Hash, Kind, Object, Objects, Oid, Tag, WriteObjects};
 use program::{BlobId, MockHost, code};
+use runtime::price;
 
-use super::{ObjectWriter, blob_id_of};
+use super::{BUDGET, ObjectStore, ObjectWriter, PIECE, ROW, ROW_WRITTEN, UNHELD, blob_id_of};
 use crate::ObjectKind;
-use crate::state::{OBJECTS, PLACES, Place};
+use crate::state::{LINKS, OBJECTS, PLACES, Place};
 
 fn oid(hash: Hash, body: &[u8]) -> Oid {
     gitcore::oid_of(hash, Kind::Blob, body).expect("a blob's id")
@@ -112,4 +114,55 @@ fn an_object_forge_holds_in_a_pack_is_not_stored_beside_it() {
     assert_eq!(writer.flush().expect("flushed"), vec![id]);
     assert!(host.borrow().puts.is_empty());
     assert!(!OBJECTS.has(&ctx, &id.as_bytes().to_vec()));
+}
+
+// The build before `LINKS` lets go of an object and leaves its row. The row then says nothing: a push
+// that names the object, or a ref moved to it, is refused as one that names what forge does not hold.
+#[test]
+fn a_row_left_behind_does_not_stand_for_an_object_forge_let_go_of() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env("forge"));
+    let tag = Tag {
+        object: oid(Hash::Sha1, b"named\n"),
+        kind: Kind::Blob,
+        name: b"v1".to_vec(),
+        tagger: None,
+        message: b"v1\n".to_vec(),
+    };
+    let body = tag.serialize();
+    let id = gitcore::oid_of(Hash::Sha1, Kind::Tag, &body).expect("a tag's id");
+    let mut writer = ObjectWriter::new(&ctx, Hash::Sha1);
+    writer.keep(id, Object::new(Kind::Tag, body)).expect("kept");
+    writer.flush().expect("flushed");
+    let store = ObjectStore::new(&ctx);
+    assert!(store.has(&id).expect("looked up"));
+    assert!(store.link(&id).expect("looked up").is_some());
+
+    let key = id.as_bytes().to_vec();
+    OBJECTS.remove(&ctx, &key);
+    host.borrow_mut().blobs.remove(&blob_id_of(&id));
+    assert!(LINKS.has(&ctx, &key));
+    let store = ObjectStore::new(&ctx);
+    assert!(!store.has(&id).expect("looked up"));
+    assert!(store.link(&id).expect("looked up").is_none());
+}
+
+#[test]
+fn a_question_reads_for_three_quarters_of_a_default_run_at_cores_prices() {
+    assert_eq!(PIECE, price::BLOB_FRAME_READ);
+    const {
+        assert!(
+            ROW > price::ROW_READ,
+            "a call and its key come with the row"
+        );
+        assert!(
+            UNHELD > price::INSTANCE,
+            "the blobs program runs to answer for a blob nobody holds"
+        );
+        assert!(
+            ROW_WRITTEN > price::ROW_WRITTEN,
+            "a call and its key come with the row"
+        );
+    }
+    assert_eq!(BUDGET, Limits::default().fuel / 4 * 3);
 }

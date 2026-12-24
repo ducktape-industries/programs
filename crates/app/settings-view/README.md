@@ -1,6 +1,7 @@
 # settings-view
 
-See the [members-view contract](../members-view/README.md) for the shared SDK or view contract.
+What every view shares is in [Writing a view](../../sdk/view/README.md). Its routes are `account`,
+`agents`, `policies` and `invites`, each the section of that name (`Section::of_slug`).
 
 Account also shows whom the reader blocks (identity's `Blocked`), and to an account that runs the
 network (identity's `Operators`) how many reports nobody settled (conversations' `NewReports`)

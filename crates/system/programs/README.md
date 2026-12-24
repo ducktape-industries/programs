@@ -466,8 +466,8 @@ network that ran it.
 The test above lives in the crate it guards, so the change that edits the
 enum can edit the list too. The gate a change can't edit is the tools
 repo's standalone `interfaces.py`. It reads each
-program's `crates/sdk/founding/interfaces/<program>.schema` at the change's
-merge base with dev and at the change, and fails on any difference
+program's `crates/sdk/founding/interfaces/<program>.schema` at the base it is
+given and at the change, and fails on any difference
 `schema-diff` marks `!` (a field added, removed or retyped, a variant
 renamed, retyped or dropped from the end, or a tag taken again, in `Op`,
 `Query` or `Reply`), or on a program's file that goes. A variant retired

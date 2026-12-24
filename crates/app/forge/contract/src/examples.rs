@@ -111,6 +111,22 @@ pub fn stage() -> Op {
     }
 }
 
+pub fn receive() -> Op {
+    Op::Receive {
+        repo: repo(),
+        pack: Some(PackFrom {
+            pack: BlobId::Sha256([0; 32]),
+            from: 0,
+        }),
+        shallow: Vec::new(),
+        refs: vec![RefMove {
+            name: main(),
+            old: None,
+            new: Some(oid()),
+        }],
+    }
+}
+
 pub fn unstage() -> Op {
     Op::Unstage { repo: repo() }
 }

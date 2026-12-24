@@ -1852,6 +1852,61 @@
       }
     ],
     [
+      "HeldLink",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Commit",
+              "HeldLink__Commit"
+            ],
+            [
+              1,
+              "Tag",
+              "HeldLink__Tag"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "HeldLink__Commit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tree",
+                "BlobId"
+              ],
+              [
+                "parents",
+                "Vec<BlobId>"
+              ],
+              [
+                "time",
+                "i64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HeldLink__Tag",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "BlobId"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "IndexWalk",
       {
         "enum": {
@@ -3427,6 +3482,11 @@
               57,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              58,
+              "Receive",
+              "Op__Receive"
             ]
           ]
         }
@@ -4111,6 +4171,33 @@
               [
                 "expected_head",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Receive",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "pack",
+                "Option<PackFrom>"
+              ],
+              [
+                "shallow",
+                "Vec<String>"
+              ],
+              [
+                "refs",
+                "Vec<RefMove>"
               ]
             ]
           }
@@ -4857,6 +4944,26 @@
       }
     ],
     [
+      "Option<PackFrom>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PackFrom"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Preview>",
       {
         "enum": {
@@ -5173,6 +5280,25 @@
               "u64"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "PackFrom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "pack",
+                "BlobId"
+              ],
+              [
+                "from",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -7553,6 +7679,44 @@
       }
     ],
     [
+      "Received",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "refs",
+                "Vec<RefDecided>"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RefDecided",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "Vec<u8>"
+              ],
+              [
+                "refused",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "RefInfo",
       {
         "struct": {
@@ -7565,6 +7729,29 @@
               [
                 "target",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RefMove",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "Vec<u8>"
+              ],
+              [
+                "old",
+                "Option<String>"
+              ],
+              [
+                "new",
+                "Option<String>"
               ]
             ]
           }
@@ -9122,6 +9309,10 @@
               [
                 "LetChecksGo",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "Receive",
+                "Received"
               ]
             ]
           }
@@ -9901,6 +10092,10 @@
                 "()"
               ],
               [
+                "links/",
+                "HeldLink"
+              ],
+              [
                 "unreached",
                 "Unreached"
               ],
@@ -10627,6 +10822,19 @@
       }
     ],
     [
+      "Vec<BlobId>",
+      {
+        "sequence": {
+          "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<ChangeSummary>",
       {
         "sequence": {
@@ -10887,10 +11095,36 @@
       }
     ],
     [
+      "Vec<RefDecided>",
+      {
+        "sequence": {
+          "elements": "RefDecided",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<RefInfo>",
       {
         "sequence": {
           "elements": "RefInfo",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<RefMove>",
+      {
+        "sequence": {
+          "elements": "RefMove",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -1,5 +1,5 @@
-//! Every table forge keeps, declared once: the records, the indexes over
-//! them and the counters. Git objects are not here: an object's blob id is
+//! Reads and writes over the tables the contract declares (`contract/src/tables.rs`): the records,
+//! the indexes over them and the counters. Git objects are not here: an object's blob id is
 //! its oid (`objects`). People are [`Principal`]s: accounts.
 
 use std::collections::BTreeMap;

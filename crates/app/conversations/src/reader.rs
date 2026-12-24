@@ -186,6 +186,6 @@ pub(crate) fn proxied(params: &[u8]) -> Result<Vec<ProgramId>, Error> {
         return Ok(Vec::new());
     }
     abi::decode(params).map_err(|_| {
-        invalid("chat's params do not read as its proxies: a borsh Vec of program ids")
+        invalid("conversations' params do not read as its proxies: a borsh Vec of program ids")
     })
 }

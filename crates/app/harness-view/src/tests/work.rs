@@ -577,9 +577,9 @@ fn stirs(cx: &TestAppContext, agent: u64) -> (usize, bool) {
 #[test]
 fn an_agent_sleeps_while_it_has_no_work_and_starts_awake_as_it_is_called() {
     const BLINKS: (usize, bool) = (2, true);
-    const NODS_OFF: (usize, bool) = (2, false);
+    const GLAD_AND_NODS_OFF: (usize, bool) = (4, false);
     const STARTS: (usize, bool) = (3, true);
-    const OWED_AN_ANSWER: (usize, bool) = (1, false);
+    const ASKS: (usize, bool) = (1, false);
     for touch in [false, true] {
         let mut net = working();
         net.armed.truncate(1);
@@ -588,12 +588,12 @@ fn an_agent_sleeps_while_it_has_no_work_and_starts_awake_as_it_is_called() {
         cx.simulate_touch(touch);
         cx.run_until_parked();
         assert_eq!(stirs(&cx, SCOUT), BLINKS, "touch {touch}");
-        assert_eq!(stirs(&cx, ATLAS), OWED_AN_ANSWER, "touch {touch}");
+        assert_eq!(stirs(&cx, ATLAS), ASKS, "touch {touch}");
 
         payments_answered(&mut shared.borrow_mut());
         node.moved();
         cx.run_until_parked();
-        assert_eq!(stirs(&cx, SCOUT), NODS_OFF, "touch {touch}");
+        assert_eq!(stirs(&cx, SCOUT), GLAD_AND_NODS_OFF, "touch {touch}");
 
         let payments = |row: &&mut harness::ThreadRow| row.id == 7;
         let mut net = shared.borrow_mut();
@@ -623,7 +623,7 @@ fn only_the_first_few_of_a_long_list_doze_as_it_opens_and_the_rest_are_drawn_asl
     let (cx, _) = seated(net, EDDY);
     let looks: Vec<usize> = (101..=112).map(|agent| stirs(&cx, agent).0).collect();
     let (dozes, sleeps) = looks.split_at(10);
-    assert_eq!((dozes, sleeps), ([2; 10].as_slice(), [1; 2].as_slice()));
+    assert_eq!((dozes, sleeps), ([3; 10].as_slice(), [2; 2].as_slice()));
 }
 
 #[test]

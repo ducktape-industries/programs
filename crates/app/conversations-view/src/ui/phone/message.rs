@@ -67,7 +67,7 @@ pub(super) fn row(
         super::actions::open(chat, pane, seq, own.rev, mode, window);
     });
     let worn = crate::worn::worn(chat, pane, message, cx);
-    let face = design::stirring(worn.wearer.clone(), ladder.avatar, worn.stirs, theme);
+    let face = design::stirring(worn.clone(), ladder.avatar, theme);
     let gutter = match message.show_author {
         true => None,
         false => {
@@ -218,7 +218,7 @@ pub(super) fn still_face(
 
 fn kept_content(
     chat: &Conversation,
-    (message, worn): (&ChatMessage, crate::worn::Worn),
+    (message, worn): (&ChatMessage, view::faces::Worn),
     pane: Pane,
     shared: &std::rc::Rc<Shared>,
     cx: &mut Context<Conversation>,

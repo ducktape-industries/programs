@@ -20,6 +20,8 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::End { local } => format!("End mirror {local}"),
         Op::Sync { local } => format!("Sync mirror {local}"),
         Op::Compare { local } => format!("Compare a page of mirror {local}'s refs"),
+        Op::Take { local } => format!("Have forge take the next run of mirror {local}'s sync"),
+        Op::Unstage { local } => format!("Give up what mirror {local}'s ended sync left in forge"),
         Op::Begin { n } => format!("Begin building pack {n}"),
         Op::Part { n, .. } => format!("Add a part to pack {n}"),
         Op::Built { n } => format!("Pack {n} is built"),

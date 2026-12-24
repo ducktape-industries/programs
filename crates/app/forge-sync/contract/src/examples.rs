@@ -43,6 +43,18 @@ pub(crate) fn compare() -> Op {
     }
 }
 
+pub(crate) fn take() -> Op {
+    Op::Take {
+        local: "upstream-programs".into(),
+    }
+}
+
+pub(crate) fn unstage() -> Op {
+    Op::Unstage {
+        local: "upstream-programs".into(),
+    }
+}
+
 pub(crate) fn closed() -> Op {
     Op::Closed { link: 1 }
 }

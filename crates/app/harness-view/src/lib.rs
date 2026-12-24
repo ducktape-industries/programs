@@ -335,20 +335,20 @@ impl Agents {
                 (Some(rim), Some(design::Stirs::AtWork { called }))
             }
             State::Idle if work::waits_for_a_person(card, self.accounts.names(), &self.chain) => {
-                (Some(design::Rim::AsksAPerson), None)
+                (Some(design::Rim::AsksAPerson), Some(design::Stirs::Asking))
             }
-            State::Idle => {
-                let finished = moved.filter(|moved| moved.from == State::Working);
-                let nods_off = match &finished {
-                    Some(_) => Some(0),
-                    None => self.dozes_as_the_list_opens(card.setup.agent, at, cx),
-                };
-                (
-                    finished.map(|moved| design::Rim::Finished(moved.times)),
-                    Some(design::Stirs::Asleep { nods_off }),
-                )
-            }
-            State::Stuck | State::NoNode | State::Unconfigured => (None, None),
+            State::Idle => match moved.filter(|moved| moved.from == State::Working) {
+                Some(finished) => (
+                    Some(design::Rim::Finished(finished.times)),
+                    Some(design::Stirs::Finished),
+                ),
+                None => {
+                    let nods_off = self.dozes_as_the_list_opens(card.setup.agent, at, cx);
+                    (None, Some(design::Stirs::Asleep { nods_off }))
+                }
+            },
+            State::Stuck | State::NoNode => (None, Some(design::Stirs::Stuck)),
+            State::Unconfigured => (None, None),
         }
     }
 }

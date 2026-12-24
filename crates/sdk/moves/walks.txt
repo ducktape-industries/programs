@@ -41,6 +41,7 @@ forge: reviews asked, told
 forge: repositories listed
 forge: watches let go
 forge: changes by state and author
+forge: commits and tags linked
 halo: placements before slots
 halo: nodes their owners switch
 halo: codes the vote approved

@@ -9,9 +9,8 @@ use ::program::{
 use abi::Roles;
 use abi::role::halo::Placement;
 use crosspond_contract::{Carried, Carrying, Delivery};
-use forge_contract::{Bounds, Repo, Settings};
+use forge_contract::{Bounds, Received, RefDecided, Repo, Settings};
 use forge_sync_protocol::{Answer, Code, ForgeSyncPeer, PAGE, Ref};
-use gitcore::wire::pktline::{self, Pkt, Reader};
 use identity_contract::mock::HostIdentity;
 use identity_contract::{Kind, Profile};
 use protocol::{Envelope, Peer, Protocol, Version};
@@ -406,6 +405,18 @@ fn compare_op() -> Op {
     }
 }
 
+fn take_op() -> Op {
+    Op::Take {
+        local: LOCAL.into(),
+    }
+}
+
+fn unstage_op() -> Op {
+    Op::Unstage {
+        local: LOCAL.into(),
+    }
+}
+
 fn proven(name: &str, digit: char) -> Ref {
     Ref {
         name: name.into(),
@@ -415,25 +426,6 @@ fn proven(name: &str, digit: char) -> Ref {
 
 fn code_of(blob: BlobId) -> Code {
     Code { blob, len: LEN }
-}
-
-fn lines(request: &[u8]) -> Vec<String> {
-    Reader::new(request)
-        .filter_map(|pkt| match pkt.unwrap() {
-            Pkt::Data(line) => Some(String::from_utf8(line.to_vec()).unwrap()),
-            _ => None,
-        })
-        .map(|line| line.trim_end_matches("\0report-status").to_owned())
-        .collect()
-}
-
-fn report(said: &[&str]) -> Vec<u8> {
-    let mut out = Vec::new();
-    for line in said {
-        pktline::push(&mut out, format!("{line}\n").as_bytes());
-    }
-    out.extend_from_slice(pktline::flush());
-    out
 }
 
 fn is(hash: HashKind) -> Answer {
@@ -468,6 +460,14 @@ fn packing(host: &MockHost) {
         Syncing::Packing { ask: 3, .. }
     ));
     sent(host);
+}
+
+fn landing(host: &MockHost) {
+    packing(host);
+    told_parts(host, 3, &[FIRST]).unwrap();
+    requested(host, FIRST, 77);
+    carried(host, 77, FIRST);
+    assert!(matches!(mirror(host).state, Syncing::Landing { .. }));
 }
 
 fn told_parts(host: &MockHost, ask: u64, blobs: &[BlobId]) -> Result<(), Error> {
@@ -510,19 +510,57 @@ fn carried(host: &MockHost, request: u64, blob: BlobId) {
     run(host, from_crosspond(), op).unwrap();
 }
 
-fn push_of(op: &forge_contract::Op) -> (Option<BlobId>, Vec<String>) {
-    let forge_contract::Op::Push {
+struct Run {
+    seq: u64,
+    pack: Option<(BlobId, u64)>,
+    moves: Vec<String>,
+}
+
+fn a_run_booked(host: &MockHost) -> Run {
+    let booking = sent(host);
+    assert_eq!((booking.booked, booking.forge.len()), (1, 0));
+    a_run(host)
+}
+
+fn a_run(host: &MockHost) -> Run {
+    run(host, signed(STRANGER), take_op()).unwrap();
+    let (seq, op) = sent(host).forge.remove(0);
+    let forge_contract::Op::Receive {
         repo,
-        request,
         pack,
+        shallow,
+        refs,
     } = op
     else {
-        panic!("{op:?} is no push");
+        panic!("{op:?} is no run of a push");
     };
-    assert_eq!(repo, LOCAL);
-    let mut commands = lines(request);
-    commands.sort();
-    (*pack, commands)
+    assert_eq!((repo.as_str(), shallow), (LOCAL, Vec::new()));
+    let or_none = |oid: Option<String>| oid.unwrap_or_else(|| self::oid('0'));
+    let moves = refs.into_iter().map(|moved| {
+        let name = String::from_utf8(moved.name).unwrap();
+        format!("{} {} {name}", or_none(moved.old), or_none(moved.new))
+    });
+    Run {
+        seq,
+        pack: pack.map(|from| (from.pack, from.from)),
+        moves: moves.collect(),
+    }
+}
+
+fn received(host: &MockHost, seq: u64, moved: &[&str], next: Option<u64>) {
+    let refs = moved.iter().map(|name| RefDecided {
+        name: name.as_bytes().to_vec(),
+        refused: None,
+    });
+    let received = Received {
+        refs: refs.collect(),
+        next,
+    };
+    applied(host, FORGE, seq, abi::encode(&received));
+}
+
+fn gives_up_stages(op: &forge_contract::Op) -> bool {
+    matches!(op, forge_contract::Op::Unstage { repo } if repo == LOCAL)
 }
 
 fn ask_pack(host: &MockHost, repo: &str, ask: u64) -> Result<u64, Error> {
@@ -664,7 +702,7 @@ fn a_network_that_speaks_only_the_first_version_is_not_mirrored_yet() {
 }
 
 #[test]
-fn a_sync_walks_both_sides_a_page_at_a_time_and_lands_each_page_part_by_part() {
+fn a_sync_walks_both_sides_a_page_at_a_time_and_lands_each_page_part_by_part_and_run_by_run() {
     let (host, _) = host();
     reading(&host);
     sent(&host);
@@ -701,16 +739,21 @@ fn a_sync_walks_both_sides_a_page_at_a_time_and_lands_each_page_part_by_part() {
     told_parts(&host, ask, &[FIRST, SECOND]).unwrap();
     requested(&host, FIRST, 77);
     carried(&host, 77, FIRST);
-    let staged = sent(&host);
-    assert!(staged.crosspond.is_empty(), "one part is fetched at a time");
-    let (seq, forge_contract::Op::Stage { repo, pack }) = &staged.forge[0] else {
-        panic!("{:?}", staged.forge);
-    };
-    assert_eq!((repo.as_str(), *pack), (LOCAL, FIRST));
-    applied(&host, FORGE, *seq, Vec::new());
+    assert_eq!(
+        host.borrow().lines.len(),
+        1,
+        "the part is held while it is taken"
+    );
+    let first = a_run_booked(&host);
+    assert_eq!((first.pack, first.moves), (Some((FIRST, 0)), Vec::new()));
+    received(&host, first.seq, &[], Some(3));
+    let second = a_run_booked(&host);
+    assert_eq!(second.pack, Some((FIRST, 3)), "from where forge ended");
+    received(&host, second.seq, &[], None);
     requested(&host, SECOND, 78);
     carried(&host, 78, SECOND);
     let landing = sent(&host);
+    assert_eq!(landing.booked, 1);
     assert_eq!(
         said(&landing.crosspond[0].1),
         forge_sync_protocol::Op::LetGo {
@@ -719,17 +762,20 @@ fn a_sync_walks_both_sides_a_page_at_a_time_and_lands_each_page_part_by_part() {
         }
     );
     let zero = oid('0');
-    let (pack, commands) = push_of(&landing.forge[0].1);
-    assert_eq!(pack, Some(SECOND));
+    let made = format!("{zero} {} refs/heads/feature", oid('f'));
+    let moved = format!("{} {} {MAIN}", oid('b'), oid('e'));
+    let last = a_run(&host);
+    assert_eq!(last.pack, Some((SECOND, 0)));
+    assert_eq!(last.moves, [made, moved.clone()]);
+    received(&host, last.seq, &["refs/heads/feature"], None);
+    let refs_left = a_run_booked(&host);
     assert_eq!(
-        commands,
-        vec![
-            format!("{zero} {} refs/heads/feature", oid('f')),
-            format!("{} {} {MAIN}", oid('b'), oid('e')),
-        ]
+        (refs_left.pack, refs_left.moves),
+        (None, vec![moved]),
+        "the pack is in, one ref is left"
     );
-    let output = report(&["unpack ok", "ok refs/heads/feature", "ok refs/heads/main"]);
-    applied(&host, FORGE, landing.forge[0].0, output);
+    received(&host, refs_left.seq, &[MAIN], None);
+    assert!(host.borrow().lines.is_empty(), "no part stays held");
     let next = sent(&host).crosspond;
     assert!(matches!(
         said(&next[0].1),
@@ -745,15 +791,10 @@ fn a_sync_walks_both_sides_a_page_at_a_time_and_lands_each_page_part_by_part() {
     );
     sent(&host);
     run(&host, signed(STRANGER), compare_op()).unwrap();
-    let (seq, push) = sent(&host).forge.remove(0);
+    let push = a_run_booked(&host);
     let deleted = vec![format!("{} {zero} refs/heads/old", oid('c'))];
-    assert_eq!(push_of(&push), (None, deleted));
-    applied(
-        &host,
-        FORGE,
-        seq,
-        report(&["unpack ok", "ok refs/heads/old"]),
-    );
+    assert_eq!((push.pack, push.moves), (None, deleted));
+    received(&host, push.seq, &["refs/heads/old"], None);
     let synced = mirror(&host);
     assert_eq!(synced.state, Syncing::Idle);
     assert_eq!(synced.synced, Some(1));
@@ -772,10 +813,9 @@ fn a_new_name_for_what_the_mirror_holds_already_is_pushed_with_no_pack() {
     answer(&host, 2, Answer::Refs { refs, next: None });
     sent(&host);
     run(&host, signed(STRANGER), compare_op()).unwrap();
-    let landing = sent(&host);
-    assert!(landing.crosspond.is_empty(), "nothing is lacked");
+    let landing = a_run_booked(&host);
     let named = format!("{} {} refs/heads/branched", oid('0'), oid('d'));
-    assert_eq!(push_of(&landing.forge[0].1), (None, vec![named]));
+    assert_eq!((landing.pack, landing.moves), (None, vec![named]));
 }
 
 #[test]
@@ -785,11 +825,11 @@ fn a_part_forge_refuses_fails_the_sync_and_lets_the_pack_go() {
     told_parts(&host, 3, &[FIRST, SECOND]).unwrap();
     requested(&host, FIRST, 77);
     carried(&host, 77, FIRST);
-    let (seq, _) = sent(&host).forge.remove(0);
+    let part = a_run_booked(&host);
     replied(
         &host,
         FORGE,
-        seq,
+        part.seq,
         Outcome::Rejected(not_found("names an object it lacks")),
     );
     failed_for(&host, "part of a pack: names an object it lacks");
@@ -810,18 +850,85 @@ fn a_sync_that_ends_after_staging_a_part_gives_its_stages_up_a_page_at_a_time() 
     told_parts(&host, 3, &[FIRST, SECOND]).unwrap();
     requested(&host, FIRST, 77);
     carried(&host, 77, FIRST);
-    let (seq, _) = sent(&host).forge.remove(0);
-    applied(&host, FORGE, seq, Vec::new());
+    let part = a_run_booked(&host);
+    received(&host, part.seq, &[], None);
     requested(&host, SECOND, 78);
     told_unpackable(&host, 3);
-    let gives_up = |op: &forge_contract::Op| matches!(op, forge_contract::Op::Unstage { repo } if repo == LOCAL);
     let (seq, op) = sent(&host).forge.remove(0);
-    assert!(gives_up(&op), "{op:?}");
+    assert!(gives_up_stages(&op), "{op:?}");
     applied(&host, FORGE, seq, abi::encode(&true));
+    let ended = sent(&host);
+    assert!(
+        ended.forge.is_empty(),
+        "each page goes in a block of its own"
+    );
+    assert_eq!(ended.booked, 1);
+    run(&host, signed(STRANGER), unstage_op()).unwrap();
     let (seq, op) = sent(&host).forge.remove(0);
-    assert!(gives_up(&op), "more were left: {op:?}");
+    assert!(gives_up_stages(&op), "more were left: {op:?}");
     applied(&host, FORGE, seq, abi::encode(&false));
-    assert!(sent(&host).forge.is_empty());
+    run(&host, signed(STRANGER), unstage_op()).unwrap();
+    let none_left = sent(&host);
+    assert_eq!((none_left.forge.len(), none_left.booked), (0, 0));
+}
+
+#[test]
+fn a_ref_forge_refuses_fails_the_sync_with_its_reason() {
+    let (host, _) = host();
+    landing(&host);
+    let last = a_run_booked(&host);
+    let received = Received {
+        refs: vec![RefDecided {
+            name: MAIN.into(),
+            refused: Some("only its merge line moves it".into()),
+        }],
+        next: None,
+    };
+    applied(&host, FORGE, last.seq, abi::encode(&received));
+    failed_for(
+        &host,
+        "forge refused refs/heads/main: only its merge line moves it",
+    );
+}
+
+#[test]
+fn a_sync_stops_between_two_runs_and_its_stages_go_however_the_next_one_ends() {
+    let (host, _) = host();
+    landing(&host);
+    let part = a_run_booked(&host);
+    let answering = run(&host, signed(HOLDER), sync_op()).unwrap_err();
+    assert!(answering.message.contains("waits on forge"));
+    let twice = run(&host, signed(STRANGER), take_op()).unwrap_err();
+    assert!(twice.message.contains("waits on forge"));
+    received(&host, part.seq, &[], Some(3));
+    sent(&host);
+    run(&host, signed(HOLDER), sync_op()).unwrap();
+    assert_eq!(mirror(&host).state, Syncing::Asking { ask: 4 });
+    assert!(host.borrow().lines.is_empty(), "no part stays held");
+    let late = run(&host, signed(STRANGER), take_op()).unwrap_err();
+    assert!(late.message.contains("nothing for forge to take"));
+    let (seq, op) = sent(&host).forge.remove(0);
+    assert!(gives_up_stages(&op), "{op:?}");
+    applied(&host, FORGE, seq, abi::encode(&true));
+    sent(&host);
+
+    answer(&host, 4, is(HashKind::Sha1));
+    answer(&host, 5, main_moved());
+    run(&host, signed(STRANGER), compare_op()).unwrap();
+    sent(&host);
+    told_parts(&host, 6, &[FIRST]).unwrap();
+    requested(&host, FIRST, 78);
+    carried(&host, 78, FIRST);
+    let last = a_run_booked(&host);
+    run(&host, signed(STRANGER), unstage_op()).unwrap();
+    let storing = sent(&host);
+    assert_eq!((storing.forge.len(), storing.booked), (0, 0));
+    let moved = [MAIN, "refs/heads/old", "refs/tags/v1"];
+    received(&host, last.seq, &moved, None);
+    assert_eq!(mirror(&host).state, Syncing::Idle);
+    assert_eq!(sent(&host).booked, 1, "what the first one left goes on");
+    run(&host, signed(STRANGER), unstage_op()).unwrap();
+    assert!(gives_up_stages(&sent(&host).forge[0].1));
 }
 
 #[test]
@@ -1034,10 +1141,9 @@ fn a_link_closed_during_the_last_parts_fetch_fails_the_sync_that_needs_it_again(
     requested(&host, FIRST, 77);
     world.borrow_mut().closed = true;
     carried(&host, 77, FIRST);
-    let landing = sent(&host);
-    assert!(landing.crosspond.is_empty());
-    let output = report(&["unpack ok", "ok refs/heads/main"]);
-    applied(&host, FORGE, landing.forge[0].0, output);
+    assert!(sent(&host).crosspond.is_empty());
+    let last = a_run(&host);
+    received(&host, last.seq, &[MAIN], None);
     failed_for(&host, "is closed");
     assert!(sent(&host).crosspond.is_empty());
 }

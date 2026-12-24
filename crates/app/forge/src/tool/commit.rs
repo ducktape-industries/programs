@@ -4,6 +4,7 @@
 use forge_contract::tool::{CommitArgs, CopyArg, FileArg};
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::objects::ObjectStore;
 use crate::{Bounds, EntryKind, Query, Reply, Repo, Settings};
 use ::program::{
     BlobId, Error, ExecCtx, HashKind, capacity, code, invalid, not_found, stale, wrong_state,
@@ -11,7 +12,7 @@ use ::program::{
 use files_contract::{EntryInfo, Node};
 use gitcore::merge::{Clash, Conflict};
 use gitcore::wire::pktline::{self, Pkt};
-use gitcore::{Hash, Kind, Mode, Object, Oid, Signature, Tree, TreeEntry, pack};
+use gitcore::{Hash, Kind, Link, Mode, Object, Oid, Signature, Tree, TreeEntry, pack};
 use identity_contract::AccountNumber;
 use serde_json::{Value, json};
 
@@ -579,22 +580,6 @@ struct Merged {
     text_bytes: usize,
 }
 
-struct Stored<'a>(&'a ExecCtx);
-
-impl gitcore::Objects for Stored<'_> {
-    fn get(&self, id: &Oid) -> gitcore::Result<Option<Object>> {
-        let Some(blob) = self.0.blob_get(crate::blob_id_of(id)) else {
-            return Ok(None);
-        };
-        let kind = Kind::parse(blob.kind.as_bytes())?;
-        Ok(Some(Object::new(kind, blob.body)))
-    }
-
-    fn has(&self, id: &Oid) -> gitcore::Result<bool> {
-        Ok(self.0.blob_stat(crate::blob_id_of(id)).is_some())
-    }
-}
-
 fn git_refusal(error: gitcore::Error) -> Error {
     match error {
         gitcore::Error::CapReached => capacity(
@@ -609,12 +594,12 @@ fn bound(value: u64) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
 }
 
-fn tree_of(store: &Stored, id: &Oid) -> Result<Oid, Error> {
-    let Some(object) = gitcore::Objects::get(store, id).map_err(git_refusal)? else {
-        return Err(not_found(format!("forge holds no object {id}")));
-    };
-    let commit = gitcore::Commit::parse(&object.body, id.hash()).map_err(git_refusal)?;
-    Ok(commit.tree)
+fn tree_of(store: &ObjectStore, id: &Oid) -> Result<Oid, Error> {
+    match gitcore::Objects::link(store, id).map_err(git_refusal)? {
+        Some(Link::Commit(commit)) => Ok(commit.tree),
+        Some(_) => Err(invalid(format!("{id} is not a commit"))),
+        None => Err(not_found(format!("forge holds no object {id}"))),
+    }
 }
 
 fn merging(
@@ -649,7 +634,7 @@ fn merging(
         }
         None => return Err(not_found(format!("forge holds no commit {hex} to merge"))),
     }
-    let store = Stored(ctx);
+    let store = ObjectStore::new(ctx);
     let walk = bound(bounds.log_walk);
     let Some(base) =
         gitcore::walk::merge_base(&store, &ours, &theirs, walk).map_err(git_refusal)?
@@ -717,7 +702,7 @@ fn holds_a_conflict_marker(body: &[u8]) -> bool {
 }
 
 fn unmarked(ctx: &ExecCtx, merged: &Merged, puts: &[Put]) -> Result<(), Error> {
-    let store = Stored(ctx);
+    let store = ObjectStore::new(ctx);
     let mut marked = Vec::new();
     for put in puts {
         let path = put.path.trim_matches('/');

@@ -18,8 +18,8 @@ and the word index by place first).
 
 - `page/` — each page: its place (`Shared`, or `Home(account)`), the page it is under, who made it,
   and the seq of its latest edit.
-- `block/` — each block: its parent and position, kind, text, marks, tokens, to-do state and
-  revision. Block 0 is the page's title.
+- `block/` — each block: its parent and position, kind, text, marks, to-do state and revision.
+  Block 0 is the page's title.
 - `order/` — each parent's children by position. A position is a byte key between its neighbours'
   (`order::between`), so placing a block writes its own row, never a list in its parent.
 - `log/` — the splices that made each block revision, for carrying an older edit over them.
@@ -53,8 +53,7 @@ and the word index by place first).
 - `threads/`, `onblock/`, `notes/`, `resolved/`, `follower/`, `answered/` — the comment threads,
   notes and followers pages kept before its discussions were conversations. The hand stream
   (`Held`, `Handed`) gives each note to conversations as a message under its block's part and each
-  follower as a conversations follower, and then these rows go. `thread/` and `note/`, the rows
-  older still, must be empty before the stream starts.
+  follower as a conversations follower, and then these rows go.
 - `writer/`, `written-through/`, `writers-pass`: each page with each account that has written it,
   put by every `Edit` and `WriteMarkdown` and with every block author pages notes (an edit's, a
   closed run's, `IndexHistory`'s), and by `IndexWriters` for the edits a build that kept no writers
@@ -78,10 +77,10 @@ Offsets are UTF-8 bytes; one inside a character is refused. `text::transform` ca
 list over another read at the same text: text both sides insert at one offset keeps the landed
 text first, and a stale delete keeps what was typed inside its span since. Either side carried
 over the other ends on one text, so a client that carries its pending edits over what it hears
-lands where the program lands them. Marks and tokens move with every edit: bold, italic and
-strike take in what is typed at their end. A mention is one token: `text::apply_keeping_tokens_whole`,
-which `EditText` applies once an edit is carried, lands text typed inside a mention at its end
-and widens a delete that reaches into one to the whole mention, carrying the edit's later splices
+lands where the program lands them. Marks move with every edit: bold, italic and strike take in
+what is typed at their end. A mention is a mark that stays whole (`Style::is_whole`):
+`text::apply_keeping_tokens_whole`, which `EditText` applies once an edit is carried, lands text
+typed inside a mention at its end and widens a delete that reaches into one to the whole mention, carrying the edit's later splices
 over each such move, so no edit ever splits one.
 
 ## History

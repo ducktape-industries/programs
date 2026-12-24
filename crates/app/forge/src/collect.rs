@@ -2,17 +2,22 @@
 //! `UNREACHED`, a node forge is placed on opens a collection and walks the roots itself (`halo`),
 //! and forge lets go of what it found, refusing a page read before an object was named again.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
-use gitcore::{Commit, Hash, Kind, Objects, Oid, Tag, Tree};
+use gitcore::{Commit, Hash, Kind, Link, Objects, Oid, Tree};
 
-use crate::objects::{ObjectStore, blob_id_of, oid_of};
+use crate::objects::{Held, ObjectStore, blob_id_of, oid_of, row_of};
 use crate::state::{
-    NAMED, NEWEST_NAMED, OBJECTS, PLACES, STAGED, STAGED_BY, STAGED_IN, UNREACHED, load_bounds,
-    place_of, storage,
+    LINKS, NAMED, NEWEST_NAMED, OBJECTS, PLACES, STAGED, STAGED_BY, STAGED_IN, UNREACHED,
+    load_bounds, storage,
 };
 use crate::{
     Change, ChangeState, Collecting, HeldCommit, Principal, Review, Revision, Unreached,
     UnreachedStep,
 };
+
+// The objects one run lets go of. Each costs it about 530,000 fuel at core's prices (a row and a blob
+// looked at, two rows and a hold dropped), so they spend about half of what a network founded with
+// the default limits gives a run.
+pub(crate) const LET_A_RUN: u64 = 2_000;
 
 const RETIRED_KEYS: [&str; 3] = ["collection", "collect-again", "collect-swept"];
 
@@ -52,11 +57,14 @@ pub(crate) fn root_gone(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn is_open(ctx: &QueryCtx) -> Result<bool, Error> {
+    let unreached = UNREACHED.get(ctx)?;
+    Ok(unreached.is_some_and(|unreached| unreached.open.is_some()))
+}
+
 pub(crate) fn reached(ctx: &ExecCtx, oids: &[Oid]) -> Result<(), Error> {
-    let open = UNREACHED
-        .get(ctx)?
-        .is_some_and(|unreached| unreached.open.is_some());
-    if !open || oids.is_empty() {
+    let nobody_asks = oids.is_empty() || !is_open(ctx)?;
+    if nobody_asks {
         return Ok(());
     }
     let height = ctx.env().height;
@@ -89,7 +97,7 @@ fn dropped(ctx: &ExecCtx, stage: Stage) {
 }
 
 pub(crate) fn given_up(ctx: &ExecCtx, by: &Principal, repo: String) -> Result<bool, Error> {
-    let bound = load_bounds(ctx)?.push_walk;
+    let bound = load_bounds(ctx)?.push_walk.min(LET_A_RUN);
     let theirs = STAGED_IN.prefix_of(&(by.clone(), repo)).limit(bound);
     let stages = STAGED_IN.scan(ctx, theirs)?;
     let more = stages.len() as u64 == bound;
@@ -219,6 +227,7 @@ fn let_go(
             continue;
         }
         OBJECTS.remove(ctx, bytes);
+        LINKS.remove(ctx, bytes);
         let Some(id) = oid_from(bytes).map(|oid| blob_id_of(&oid)) else {
             continue;
         };
@@ -258,26 +267,34 @@ fn closed(ctx: &ExecCtx, state: &mut Unreached) -> Result<(), Error> {
 }
 
 pub(crate) fn reaches(ctx: &QueryCtx, oids: &[Vec<u8>]) -> Result<Vec<Vec<Vec<u8>>>, Error> {
-    let bound = load_bounds(ctx)?.push_walk;
+    let bounds = load_bounds(ctx)?;
+    let bound = bounds.push_walk;
     if oids.len() as u64 > bound {
         return Err(invalid(format!(
             "Reaches reads at most {bound} objects, not {}",
             oids.len()
         )));
     }
-    let store = ObjectStore::new(ctx);
-    oids.iter()
-        .map(|bytes| {
-            let Some(oid) = oid_from(bytes) else {
-                return Ok(Vec::new());
-            };
-            let found = children(ctx, &store, &oid)?;
-            Ok(found
+    let store = ObjectStore::querying(ctx, &bounds, bound);
+    let mut answered: Vec<Vec<Vec<u8>>> = Vec::with_capacity(oids.len());
+    for bytes in oids {
+        let found = match oid_from(bytes) {
+            Some(oid) => children(ctx, &store, &oid),
+            None => Ok(Vec::new()),
+        };
+        let page_spent = !answered.is_empty() && store.is_spent();
+        if page_spent {
+            break;
+        }
+        let found = found?;
+        answered.push(
+            found
                 .iter()
                 .map(|child| child.as_bytes().to_vec())
-                .collect())
-        })
-        .collect()
+                .collect(),
+        );
+    }
+    Ok(answered)
 }
 
 pub(crate) fn commits(
@@ -287,6 +304,26 @@ pub(crate) fn commits(
     limit: u64,
 ) -> Result<(Vec<HeldCommit>, Option<Vec<u8>>), Error> {
     let limit = bounded(ctx, limit)?;
+    let bounds = load_bounds(ctx)?;
+    let store = ObjectStore::querying(ctx, &bounds, bounds.push_walk);
+    let mut commits = Vec::new();
+    let next = held_page(ctx, &store, packed, after, limit, |oid| {
+        commits.extend(held_commit(&store, oid)?);
+        Ok(())
+    })?;
+    Ok((commits, next))
+}
+
+// Hands `each` the objects forge holds, loose or packed, after the key `after`, `limit` of them or as
+// many as the store's budget reads, and answers where the next page starts.
+fn held_page(
+    ctx: &QueryCtx,
+    store: &ObjectStore,
+    packed: bool,
+    after: Option<&[u8]>,
+    limit: u64,
+    mut each: impl FnMut(&Oid) -> Result<(), Error>,
+) -> Result<Option<Vec<u8>>, Error> {
     let (oids, next) = if packed {
         let page = PLACES.batch(ctx, after, limit)?;
         let oids: Vec<Vec<u8>> = page.rows.into_iter().map(|(oid, _)| oid).collect();
@@ -296,14 +333,52 @@ pub(crate) fn commits(
         let oids: Vec<Vec<u8>> = page.rows.into_iter().map(|(oid, ())| oid).collect();
         (oids, page.next)
     };
-    let store = ObjectStore::new(ctx);
-    let mut commits = Vec::new();
-    for oid in oids.iter().filter_map(|bytes| oid_from(bytes)) {
-        if let Some(commit) = held_commit(&store, &oid)? {
-            commits.push(commit);
+    let mut last = None;
+    for bytes in oids {
+        let read = oid_from(&bytes).map_or(Ok(()), |oid| each(&oid));
+        if let Some(last) = last.filter(|_| store.is_spent()) {
+            return Ok(Some(match packed {
+                true => PLACES.key(&last),
+                false => OBJECTS.key(&last),
+            }));
         }
+        read?;
+        last = Some(bytes);
     }
-    Ok((commits, next))
+    Ok(next)
+}
+
+// Writes the row of each commit and tag an earlier build stored without one, a page a run: the loose
+// objects, then the packed ones. One this node cannot read keeps none.
+pub(crate) fn link_page(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Error> {
+    let bounds = load_bounds(ctx)?;
+    let (packed, after): (bool, Option<Vec<u8>>) = moves::cursor(after)?.unwrap_or_default();
+    let store = ObjectStore::querying(ctx, &bounds, bounds.tree_walk);
+    let limit = bounds.tree_walk;
+    let next = held_page(ctx, &store, packed, after.as_deref(), limit, |oid| {
+        linked(ctx, &store, oid);
+        Ok(())
+    })?;
+    let after = match (packed, next) {
+        (_, Some(next)) => (packed, Some(next)),
+        (false, None) => (true, None),
+        (true, None) => return Ok(None),
+    };
+    Ok(Some(abi::encode(&after)))
+}
+
+fn linked(ctx: &ExecCtx, store: &ObjectStore, oid: &Oid) {
+    let names_another = store
+        .header(oid)
+        .is_ok_and(|header| matches!(header.kind.as_str(), "commit" | "tag"));
+    let has_its_row = || store.linked(oid).is_ok_and(|link| link.is_some());
+    if !names_another || has_its_row() {
+        return;
+    }
+    let object = store.get(oid).ok().flatten();
+    if let Some(row) = object.and_then(|object| row_of(&object, oid.hash())) {
+        LINKS.put(ctx, &oid.as_bytes().to_vec(), &row);
+    }
 }
 
 fn held_commit(store: &ObjectStore, oid: &Oid) -> Result<Option<HeldCommit>, Error> {
@@ -335,37 +410,37 @@ fn held_commit(store: &ObjectStore, oid: &Oid) -> Result<Option<HeldCommit>, Err
 }
 
 fn children(ctx: &QueryCtx, store: &ObjectStore, oid: &Oid) -> Result<Vec<Oid>, Error> {
-    let place = place_of(ctx, oid)?;
-    let held = place.is_some() || OBJECTS.has(ctx, &oid.as_bytes().to_vec());
-    let base = place.and_then(|place| place.base).map(|base| oid_of(&base));
-    let Ok(header) = store.header(oid) else {
-        if held {
+    let unread = |error: gitcore::Error| storage(format!("object {oid}: {error}"));
+    let Some(held) = store.held(oid).map_err(unread)? else {
+        if OBJECTS.has(ctx, &oid.as_bytes().to_vec()) {
             return Err(storage(format!(
                 "object {oid} is forge's, but this node read none of it: no walk reads it as a leaf"
             )));
         }
         return Ok(Vec::new());
     };
-    let Ok(kind) = Kind::parse(header.kind.as_bytes()) else {
-        return Ok(Vec::new());
+    let base = match &held {
+        Held::Packed(place) => place.base.as_ref().map(oid_of),
+        Held::Loose(_) => None,
     };
-    let hash = oid.hash();
-    let unread = |error: gitcore::Error| storage(format!("object {oid}: {error}"));
-    let body = || -> Result<Vec<u8>, Error> {
-        let object = store.get(oid).map_err(unread)?;
-        Ok(object.map(|object| object.body).unwrap_or_default())
+    let Ok(kind) = Kind::parse(held.header().kind.as_bytes()) else {
+        return Ok(Vec::new());
     };
     let mut found = match kind {
         Kind::Blob => Vec::new(),
-        Kind::Commit => {
-            let commit = Commit::parse(&body()?, hash).map_err(unread)?;
-            std::iter::once(commit.tree).chain(commit.parents).collect()
-        }
+        Kind::Commit | Kind::Tag => match store.link(oid).map_err(unread)? {
+            Some(Link::Commit(commit)) => {
+                std::iter::once(commit.tree).chain(commit.parents).collect()
+            }
+            Some(Link::Tag(object)) => vec![object],
+            Some(Link::Tree | Link::Blob) | None => Vec::new(),
+        },
         Kind::Tree => {
-            let tree = Tree::parse(&body()?, hash).map_err(unread)?;
+            let object = store.get(oid).map_err(unread)?;
+            let body = object.map(|object| object.body).unwrap_or_default();
+            let tree = Tree::parse(&body, oid.hash()).map_err(unread)?;
             tree.entries.into_iter().map(|entry| entry.id).collect()
         }
-        Kind::Tag => vec![Tag::parse(&body()?, hash).map_err(unread)?.object],
     };
     found.extend(base);
     Ok(found)

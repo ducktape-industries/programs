@@ -1,20 +1,21 @@
-//! The duck an agent with no picture of its own wears, and how it stirs: asleep while the agent has
-//! no work, startled awake when it is called, blinking while it works. Only the blink repeats, and
-//! it stands for as long as the work does.
+//! What an agent's face shows of its work: asleep while it has none, startled awake when it is
+//! called, at work, asking, glad as it finishes, stuck. An agent wears its own pictures for that
+//! (`Looks`) or, with no picture at all, the duck. Only a face at work repeats anything.
 use std::sync::Arc;
 
-use super::faces::{cornered, ground, wears_the_duck};
+use super::faces::{acts, cornered, ground, paper, portrait, wears_the_duck};
 use super::flight::{along, moved};
-use super::looks::{ASLEEP, AWAKE, Drawn, SHUT, STARTLED};
+use super::looks::{ASKING, ASLEEP, AWAKE, GLAD, NIGHT, SHUT, STARTLED, STUCK};
 use super::motion::{LAST_TO_WAIT, comes_from};
 use super::{Face, ROOT, bumps, clears_from, face, of_px};
-use crate::faces::Wearer;
+use crate::faces::{Looks, Wearer, Worn};
 use crate::motion::{Leg, Motion, Pose};
 use crate::prelude::*;
 use crate::wire::{Curve, Timing};
 use crate::{Div, Image, Img, Stateful};
 use ::design::duck::NOD;
 use gpui::{StyleRefinement, relative};
+use identity_contract::Look;
 
 /// What an agent's face shows of its work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,7 +25,25 @@ pub enum Stirs {
     Asleep { nods_off: Option<u32> },
     /// It is at work, `called` to it before the reader's eyes.
     AtWork { called: bool },
+    /// It waits for a person's answer.
+    Asking,
+    /// Its work ended before the reader's eyes: it is glad for a moment and falls asleep.
+    Finished,
+    /// Its work failed and does not go on.
+    Stuck,
 }
+
+impl Stirs {
+    pub fn nods_off(self) -> Option<u32> {
+        match self {
+            Self::Asleep { nods_off } => nods_off,
+            Self::Finished => Some(GLAD_MS),
+            Self::AtWork { .. } | Self::Asking | Self::Stuck => None,
+        }
+    }
+}
+
+const GLAD_MS: u32 = 2400;
 
 const EYES_SHUT_MS: u32 = 700;
 const NODS: Timing = Timing {
@@ -32,6 +51,9 @@ const NODS: Timing = Timing {
     delay_ms: 900,
     curve: along([0.45, 0., 0.35, 1.]),
 };
+
+const GIVES_WAY_MS: u32 = 500;
+const GIVES_WAY: Curve = along([0.45, 0., 0.55, 1.]);
 
 const STARTLED_MS: u32 = 650;
 const HOPS: f32 = 9. / 180.;
@@ -41,15 +63,19 @@ const LANDS: Timing = Timing {
     curve: along([0.45, 0., 0.35, 1.]),
 };
 
-const BLINK_STEPS: u32 = 21;
-const BLINKS: Timing = Timing {
-    duration_ms: 2300,
-    delay_ms: 0,
-    curve: Curve {
-        bezier: None,
-        spring_damping: None,
-        steps: Some(BLINK_STEPS),
-    },
+/// A picture that lies on the face for the last of `steps` equal parts of each round.
+struct Turn {
+    steps: u32,
+    round_ms: u32,
+}
+
+const BLINKS: Turn = Turn {
+    steps: 21,
+    round_ms: 2300,
+};
+const WORKS_ON: Turn = Turn {
+    steps: 2,
+    round_ms: 1400,
 };
 
 const Z: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 3H9L3 9H9\"/></svg>";
@@ -72,16 +98,18 @@ pub fn nods_off_in_turn(at: usize) -> Option<u32> {
 }
 
 pub(super) fn awake(size: Face) -> Img {
-    worn(&AWAKE, size)
+    pictured(&AWAKE, size)
 }
 
-fn worn(look: &Drawn, size: Face) -> Img {
-    let look: Arc<Image> = Arc::clone(look);
-    cornered(img(look), size).size_full()
+fn pictured(look: &Arc<Image>, size: Face) -> Img {
+    cornered(img(Arc::clone(look)), size).size_full()
 }
 
-fn over(look: &Drawn, size: Face) -> Div {
-    let look = worn(look, size);
+fn over(look: &Arc<Image>, size: Face) -> Div {
+    laid_over(pictured(look, size))
+}
+
+fn laid_over(look: Img) -> Div {
     div().absolute().top_0().left_0().size_full().child(look)
 }
 
@@ -97,23 +125,128 @@ fn at_once(delay_ms: u32) -> Timing {
     }
 }
 
-pub fn stirring(wearer: Wearer, size: impl Into<Face>, stirs: Option<Stirs>, theme: &Theme) -> Div {
+fn gives_way(layer: Div, name: &'static str, delay_ms: u32) -> Stateful<Div> {
+    let goes = Timing {
+        duration_ms: GIVES_WAY_MS,
+        delay_ms,
+        curve: GIVES_WAY,
+    };
+    (layer.id(name).opacity(0.)).motion(clears_from(seen(1.), goes))
+}
+
+fn in_turn(layer: Div, name: &'static str, turn: Turn) -> Stateful<Div> {
+    let mut past = StyleRefinement::default();
+    past.inset.top = Some(relative(1.).into());
+    let round = Leg {
+        pose: Pose {
+            style: Some(past),
+            ..Default::default()
+        },
+        timing: Timing {
+            duration_ms: turn.round_ms,
+            delay_ms: 0,
+            curve: Curve {
+                bezier: None,
+                spring_damping: None,
+                steps: Some(turn.steps),
+            },
+        },
+        alternate: false,
+    };
+    layer
+        .id(name)
+        .top(relative(1. - turn.steps as f32))
+        .motion(Motion {
+            repeat: Some(round),
+            ..Default::default()
+        })
+}
+
+pub fn stirring(worn: Worn, size: impl Into<Face>, theme: &Theme) -> Div {
     let size = size.into();
-    let face = match stirs.filter(|_| wears_the_duck(&wearer)) {
-        Some(Stirs::Asleep { nods_off }) => asleep(nods_off, size, theme),
-        Some(Stirs::AtWork { called }) => at_work(called, size, theme),
+    let Worn {
+        wearer,
+        stirs,
+        looks,
+    } = worn;
+    let at_it = stirs.filter(|_| acts(wearer.being));
+    let its_own = at_it.and_then(|stirs| in_its_own_looks(stirs, &looks, &wearer, size, theme));
+    let the_duck = || {
+        let stirs = at_it.filter(|_| wears_the_duck(&wearer))?;
+        Some(as_the_duck(stirs, size))
+    };
+    let drawn = match its_own.or_else(the_duck) {
+        Some(drawn) => drawn,
         None => face(wearer, size, theme),
     };
     match stirs {
-        Some(Stirs::AtWork { called: true }) => div().flex_none().child(bumps(0, face)),
-        Some(Stirs::AtWork { called: false } | Stirs::Asleep { .. }) | None => face,
+        Some(Stirs::AtWork { called: true }) => div().flex_none().child(bumps(0, drawn)),
+        _ => drawn,
     }
 }
 
-fn asleep(nods_off: Option<u32>, size: Face, theme: &Theme) -> Div {
-    let ground = ground(size, theme.agent_soft).relative();
+fn on_paper(size: Face) -> Div {
+    ground(size, paper()).relative().overflow_hidden()
+}
+
+fn in_its_own_looks(
+    stirs: Stirs,
+    looks: &Looks,
+    wearer: &Wearer,
+    size: Face,
+    theme: &Theme,
+) -> Option<Div> {
+    if looks.is_empty() {
+        return None;
+    }
+    let avatar = wearer.picture.clone().drawn();
+    let own = |picture: &Arc<Image>| portrait(picture, wearer, size, theme);
+    let layer = |picture: &Arc<Image>| laid_over(own(picture));
+    let shown = |look| {
+        let picture = looks.of(look).or_else(|| avatar.clone())?;
+        Some(on_paper(size).child(own(&picture)))
+    };
+    let face = match stirs {
+        Stirs::Asleep { nods_off } => {
+            let awake = nods_off.zip(avatar.as_ref());
+            let dozes = awake.map(|(after_ms, avatar)| {
+                gives_way(layer(avatar), "dozes", after_ms + EYES_SHUT_MS)
+            });
+            shown(Look::Asleep)?.children(dozes)
+        }
+        Stirs::AtWork { .. } => {
+            let works_on = looks.of(Look::WorkingOn);
+            let works_on = works_on.map(|look| in_turn(layer(&look), "works-on", WORKS_ON));
+            shown(Look::Working)?.children(works_on)
+        }
+        Stirs::Asking => shown(Look::Asking)?,
+        Stirs::Finished => {
+            let glad = looks.of(Look::Glad).or(avatar.clone());
+            let glad = glad.map(|glad| gives_way(layer(&glad), "glad", GLAD_MS));
+            shown(Look::Asleep)?.children(glad)
+        }
+        Stirs::Stuck => shown(Look::Stuck)?,
+    };
+    Some(face)
+}
+
+fn as_the_duck(stirs: Stirs, size: Face) -> Div {
+    match stirs {
+        Stirs::Asleep { nods_off } => asleep(nods_off, size),
+        Stirs::AtWork { called } => at_work(called, size),
+        Stirs::Asking => on_paper(size).child(pictured(&ASKING, size)),
+        Stirs::Finished => {
+            let glad = gives_way(over(&GLAD, size), "glad", GLAD_MS);
+            asleep(Some(GLAD_MS), size).child(glad)
+        }
+        Stirs::Stuck => on_paper(size).child(pictured(&STUCK, size)),
+    }
+}
+
+fn asleep(nods_off: Option<u32>, size: Face) -> Div {
+    let night = on_paper(size).child(pictured(&NIGHT, size));
     let Some(after_ms) = nods_off else {
-        return ground.child(worn(&ASLEEP, size));
+        return night.child(over(&ASLEEP, size));
     };
     let side = size.side.0 * ROOT as f32;
     let (turns, by) = NOD.undone();
@@ -126,6 +259,8 @@ fn asleep(nods_off: Option<u32>, size: Face, theme: &Theme) -> Div {
         delay_ms: after_ms + NODS.delay_ms,
         ..NODS
     };
+    let day = cornered(div(), size).absolute().inset_0().bg(paper());
+    let day = gives_way(day, "day", after_ms + EYES_SHUT_MS);
     let head = over(&ASLEEP, size)
         .id("nods")
         .motion(comes_from(upright, nods));
@@ -133,13 +268,13 @@ fn asleep(nods_off: Option<u32>, size: Face, theme: &Theme) -> Div {
         .id("shuts-its-eyes")
         .opacity(0.)
         .motion(clears_from(seen(1.), at_once(after_ms + EYES_SHUT_MS)));
-    ground.child(head).child(awake)
+    night.child(day).child(head).child(awake)
 }
 
-fn at_work(called: bool, size: Face, theme: &Theme) -> Div {
-    let ground = ground(size, theme.agent_soft).relative().overflow_hidden();
+fn at_work(called: bool, size: Face) -> Div {
+    let ground = on_paper(size);
     let ground = match called {
-        false => ground.child(worn(&AWAKE, size)),
+        false => ground.child(pictured(&AWAKE, size)),
         true => {
             let calms = clears_from(seen(0.), at_once(STARTLED_MS));
             ground
@@ -147,7 +282,7 @@ fn at_work(called: bool, size: Face, theme: &Theme) -> Div {
                 .child(startled(size))
         }
     };
-    ground.child(blinks(size))
+    ground.child(in_turn(over(&SHUT, size), "blinks", BLINKS))
 }
 
 fn startled(size: Face) -> Stateful<Div> {
@@ -162,26 +297,6 @@ fn startled(size: Face) -> Stateful<Div> {
         .inset_0()
         .motion(comes_from(hop, LANDS))
         .child(startled)
-}
-
-fn blinks(size: Face) -> Stateful<Div> {
-    let mut past = StyleRefinement::default();
-    past.inset.top = Some(relative(1.).into());
-    let round = Leg {
-        pose: Pose {
-            style: Some(past),
-            ..Default::default()
-        },
-        timing: BLINKS,
-        alternate: false,
-    };
-    over(&SHUT, size)
-        .id("blinks")
-        .top(relative(1. - BLINK_STEPS as f32))
-        .motion(Motion {
-            repeat: Some(round),
-            ..Default::default()
-        })
 }
 
 pub fn snores(after_ms: u32, size: impl Into<Face>, theme: &Theme) -> Div {
@@ -220,87 +335,4 @@ pub fn snores(after_ms: u32, size: impl Into<Face>, theme: &Theme) -> Div {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::design::TOUCH;
-    use crate::design::looks::held;
-    use crate::faces::Picture;
-    use crate::wire::{self, Node};
-    use ::design::duck::{Look, picture};
-    use identity_contract::{Being, Standing};
-
-    const NEW: Stirs = Stirs::AtWork { called: true };
-    const BUSY: Stirs = Stirs::AtWork { called: false };
-    const SLEPT: Stirs = Stirs::Asleep { nods_off: None };
-    const NODS_OFF: Stirs = Stirs::Asleep { nods_off: Some(0) };
-
-    fn drawn(stirs: Option<Stirs>, picture: Picture) -> Node {
-        let agent = Being::Agent {
-            standing: Standing::Active,
-        };
-        let theme = Theme::light();
-        let wearer = Wearer::new(agent, "ada", picture);
-        let face = |_: &mut Context<()>| stirring(wearer, TOUCH.avatar, stirs, &theme);
-        crate::testing::lower(face).0
-    }
-
-    fn motions(node: &Node) -> Vec<wire::Motion> {
-        let own = node.interactivity().and_then(|own| own.motion.as_deref());
-        let below = node.children().iter().flat_map(motions);
-        own.cloned().into_iter().chain(below).collect()
-    }
-
-    fn pictures(node: &Node) -> Vec<u64> {
-        let own = match node {
-            Node::Image { hash, .. } => Some(*hash),
-            _ => None,
-        };
-        let below = node.children().iter().flat_map(pictures);
-        own.into_iter().chain(below).collect()
-    }
-
-    #[test]
-    fn every_look_is_the_square_of_one_face() {
-        for look in [Look::Awake, Look::Shut, Look::Startled, Look::Asleep] {
-            let size = crate::picture::picture_size(picture(look));
-            assert_eq!(size, Some((256, 256)), "{look:?}");
-        }
-    }
-
-    #[test]
-    fn a_duck_moves_on_its_own_only_while_its_agent_is_at_work() {
-        let repeats = |stirs| {
-            let motions = motions(&drawn(Some(stirs), Picture::Unset));
-            motions.iter().any(|motion| motion.repeat.is_some())
-        };
-        assert_eq!([NEW, BUSY].map(repeats), [true, true]);
-        assert_eq!([SLEPT, NODS_OFF].map(repeats), [false, false]);
-        assert!(motions(&drawn(Some(SLEPT), Picture::Unset)).is_empty());
-    }
-
-    #[test]
-    fn an_agent_with_a_picture_of_its_own_only_swells_as_it_is_called() {
-        let photo = || Picture::Drawn(held(b"a photo"));
-        let still = drawn(None, photo());
-        for stirs in [BUSY, SLEPT, NODS_OFF] {
-            assert_eq!(drawn(Some(stirs), photo()), still);
-        }
-        let called = drawn(Some(NEW), photo());
-        assert_eq!(pictures(&called), pictures(&still));
-        let moves = motions(&called);
-        assert_eq!(moves.len(), 2);
-        assert!(moves.iter().all(|motion| motion.repeat.is_none()));
-    }
-
-    #[test]
-    fn what_plays_once_leaves_the_look_it_ends_in() {
-        let asleep = pictures(&drawn(Some(SLEPT), Picture::Unset));
-        assert_eq!(
-            pictures(&drawn(Some(NODS_OFF), Picture::Unset))[0],
-            asleep[0]
-        );
-        let at_work = pictures(&drawn(Some(BUSY), Picture::Unset));
-        assert_eq!(pictures(&drawn(Some(NEW), Picture::Unset))[0], at_work[0]);
-        assert_eq!(pictures(&drawn(None, Picture::Unset)), at_work[..1]);
-    }
-}
+mod tests;

@@ -78,6 +78,15 @@ fn account(number: u64, name: &str, control: identity::Control) -> identity::Acc
     }
 }
 
+fn dressed(face: identity::Face, looks: &[(u64, identity::Shown)]) -> identity::Face {
+    let its_own = looks.iter().filter(|(of, _)| *of == face.number);
+    let its_own = its_own.map(|(_, shown)| abi::open::Open::of(shown));
+    identity::Face {
+        looks: abi::open::Later(its_own.collect()),
+        ..face
+    }
+}
+
 fn person(number: u64, name: &str) -> identity::Account {
     account(number, name, identity::mock::user(number))
 }
@@ -359,6 +368,7 @@ struct Net {
     refuses: Option<fn(&harness::Query) -> bool>,
     // who starts any agent's conversations beside its manager
     starters: Vec<u64>,
+    looks: Vec<(u64, identity::Shown)>,
 }
 
 // The one node model's accounts are held on.
@@ -506,6 +516,7 @@ impl Default for Net {
             kept: Vec::new(),
             refuses: None,
             starters: Vec::new(),
+            looks: Vec::new(),
             runs_no_model: false,
             model_runs_as: model::PROGRAM,
             harness_runs_as: harness::PROGRAM,
@@ -1104,8 +1115,14 @@ fn seated_in(
                     .find(|(agent, _)| *agent == account)
                     .map_or(identity::Ownership::Anyone, |(_, list)| list.clone()),
             )),
-            query => identity::mock::held(&net.accounts, &query)
-                .unwrap_or_else(|| panic!("unexpected query: {query:?}")),
+            query => {
+                let faces: Vec<identity::Face> = (net.accounts.iter())
+                    .map(|account| dressed(account.face(), &net.looks))
+                    .collect();
+                identity::mock::found(&faces, &query)
+                    .or_else(|| identity::mock::held(&net.accounts, &query))
+                    .unwrap_or_else(|| panic!("unexpected query: {query:?}"))
+            }
         })
     });
     cx.host()

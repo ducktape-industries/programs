@@ -1,14 +1,26 @@
 //! The duck of the launch poster, which an agent with no picture of its own wears: a whole picture
-//! per look. The looks differ in the eyes and the bill alone, so one laid over another changes
-//! nothing else, but for `Asleep`, whose head is down.
+//! per look. Awake, shut and startled differ in the eyes and the bill alone, so one laid over
+//! another changes nothing else. The ones that bring no ground of their own stand on [`PAPER`].
+use crate::{Color, hex};
+
+/// The poster's paper.
+pub const PAPER: Color = hex(0xFCE5CD);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Look {
     Awake,
     Shut,
     Startled,
-    /// [`Look::Shut`] with its head down by [`NOD`].
+    /// [`Look::Shut`] with its head down by [`NOD`], to stand on [`Look::Night`].
     Asleep,
+    /// The night it sleeps in, with no duck.
+    Night,
+    /// Waiting for a person's answer, on a ground of its own.
+    Asking,
+    /// Its work just done, on a ground of its own.
+    Glad,
+    /// Its work failed, on a ground of its own.
+    Stuck,
 }
 
 pub const fn picture(look: Look) -> &'static [u8] {
@@ -17,6 +29,10 @@ pub const fn picture(look: Look) -> &'static [u8] {
         Look::Shut => include_bytes!("../assets/duck/shut.webp"),
         Look::Startled => include_bytes!("../assets/duck/startled.webp"),
         Look::Asleep => include_bytes!("../assets/duck/asleep.webp"),
+        Look::Night => include_bytes!("../assets/duck/night.webp"),
+        Look::Asking => include_bytes!("../assets/duck/asking.webp"),
+        Look::Glad => include_bytes!("../assets/duck/glad.webp"),
+        Look::Stuck => include_bytes!("../assets/duck/stuck.webp"),
     }
 }
 

@@ -3693,6 +3693,7 @@ dependencies = [
  "program",
  "programs",
  "programs-contract",
+ "runtime",
  "scheduler",
  "scheduler-contract",
  "serde",
@@ -4223,7 +4224,7 @@ dependencies = [
 [[package]]
 name = "gitcore"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=1b10ba331dd58aaaa866ef67a30e0e5b0944ed79#1b10ba331dd58aaaa866ef67a30e0e5b0944ed79"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=357c57f9a1cf97ed4c92e8245d4908c25aa0743c#357c57f9a1cf97ed4c92e8245d4908c25aa0743c"
 dependencies = [
  "miniz_oxide 0.8.9",
  "sha1-checked",

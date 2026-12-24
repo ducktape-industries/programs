@@ -231,7 +231,7 @@ pub enum PeerDelivery {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Channels(PageResponse<ChannelInfo>))]
-    #[tool_query(description = "Every channel a page at a time: id, name, post policy, owner, archived and meta. A page with limit null is every row.", example = examples::channels)]
+    #[tool_query(description = "Every channel a page at a time: id, name, post policy, owner, archived and meta. A page with limit null is 20 rows, and next resumes it.", example = examples::channels)]
     Channels { page: PageRequest } = 0,
     #[ask(Reply::Channel(Option<ChannelInfo>))]
     #[tool_query(description = "One channel by id, with its meta (rules among them), or null.", example = examples::channel)]

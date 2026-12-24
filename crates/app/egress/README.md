@@ -2,7 +2,7 @@
 
 Outbound HTTP for programs. A program's call to a service registered here is answered by one of
 the nodes that run egress, whole, as individual events or as ordered event batches. Shapes:
-`src/lib.rs`; checks: `src/rules.rs`.
+`contract/`; checks: `src/rules.rs`.
 Three services are egress's own and never registered: `http`, `relay` and
 `crosspond`. The validators' vote says who answers them, and
 each is asked only as its own `Request` variant (`Http`, `Relay`,

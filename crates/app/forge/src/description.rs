@@ -181,6 +181,15 @@ pub fn describe(op: &Op) -> Description {
             repo,
             vec![field("pack", Value::Hash(pack.digest().to_vec()))],
         ),
+        Op::Receive {
+            repo, pack, refs, ..
+        } => {
+            let pack = pack
+                .iter()
+                .map(|from| field("pack", Value::Hash(from.pack.digest().to_vec())));
+            let refs = refs.iter().map(|moved| field("ref", text(&moved.name)));
+            ("Push", repo, pack.chain(refs).collect())
+        }
         Op::SquashMerge {
             repo,
             into,

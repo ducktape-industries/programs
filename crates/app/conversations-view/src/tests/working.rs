@@ -197,23 +197,31 @@ fn an_agents_newest_face_sleeps_until_it_is_called_and_again_once_its_work_is_ov
         cx.run_until_parked();
         let node = cx.host().stand::<harness::Harness>();
         let moves = |cx: &TestAppContext| {
-            ["startled", "blinks", "nods"].map(|part| cx.find(part).is_some())
+            ["startled", "blinks", "glad", "nods"].map(|part| cx.find(part).is_some())
         };
         let awake = worn(&cx, "m1");
         assert_eq!(awake.len(), 1, "touch {touch}");
         assert_ne!(worn(&cx, "m3"), awake, "asleep, touch {touch}");
-        assert_eq!(moves(&cx), [false; 3], "it slept already, touch {touch}");
+        assert_eq!(moves(&cx), [false; 4], "it slept already, touch {touch}");
 
         *works.borrow_mut() = vec![work(41, Some(4), ActivityState::Preparing)];
         node.moved();
         cx.run_until_parked();
-        assert_eq!(moves(&cx), [true, true, false], "called, touch {touch}");
+        assert_eq!(
+            moves(&cx),
+            [true, true, false, false],
+            "called, touch {touch}"
+        );
         assert_eq!(worn(&cx, "m1"), awake, "touch {touch}");
 
         works.borrow_mut().clear();
         node.moved();
         cx.run_until_parked();
-        assert_eq!(moves(&cx), [false, false, true], "done, touch {touch}");
+        assert_eq!(
+            moves(&cx),
+            [false, false, true, true],
+            "done, touch {touch}"
+        );
     }
 }
 

@@ -11,8 +11,8 @@ use store::{Item, Map, Renamed, Set};
 use crate::finding::keep;
 use crate::{
     Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control,
-    Crossing, FOREIGN, Founder, Genesis, Key, Life, LinkId, Op, PageRequest, PageResponse,
-    ReaderKey, Reference, RemovalAgreement, Reply, Script, Standing, Status,
+    Crossing, FOREIGN, Founder, Genesis, Key, Life, LinkId, Look, Op, PageRequest, PageResponse,
+    ReaderKey, Reference, RemovalAgreement, Reply, Script, Shown, Standing, Status,
 };
 
 pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS, CROSSINGS, DEPARTED, OF_KEY};
@@ -20,6 +20,7 @@ pub(crate) const OF_PROGRAM: Map<ProgramId, AccountNumber> = Map::new("m/");
 pub(crate) const GENERATION: Map<Vec<u8>, u64> = Map::new("g/");
 pub(crate) const MANAGED: Set<(AccountNumber, AccountNumber)> = Set::new("d/");
 pub(crate) const STATUSES: Map<AccountNumber, Status> = Map::new("status/");
+pub(crate) const LOOKS: Map<(AccountNumber, u8), BlobId> = Map::new("look/");
 pub(crate) const FIRST_ACCOUNT: Map<Vec<u8>, AccountNumber> = Map::new("first-account/");
 pub(crate) const NEXT: Item<AccountNumber> = Item::new("next");
 pub(crate) const FOUNDER: Item<AccountNumber> = Item::new("founder");
@@ -795,6 +796,14 @@ fn picture_line(number: AccountNumber) -> Vec<u8> {
     [b"picture/".as_slice(), &number.to_be_bytes()].concat()
 }
 
+fn looks_line(number: AccountNumber) -> Vec<u8> {
+    [b"look/".as_slice(), &number.to_be_bytes()].concat()
+}
+
+fn look_line(number: AccountNumber, look: Look) -> Vec<u8> {
+    [looks_line(number).as_slice(), &[look.byte()]].concat()
+}
+
 pub(crate) fn create_agent(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     let manager = acting(ctx)?;
     let card = fresh_named_card(ctx, name)?;
@@ -1223,6 +1232,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         Op::SetName { account, .. }
         | Op::SetProfile { account, .. }
         | Op::SetStatus { account, .. }
+        | Op::SetLook { account, .. }
         | Op::Suspend { account }
         | Op::Resume { account }
         | Op::Revoke { account }
@@ -1387,6 +1397,39 @@ pub(crate) fn set_profile(
     save(ctx, account)
 }
 
+pub(crate) fn set_look(
+    ctx: &ExecCtx,
+    number: AccountNumber,
+    look: Look,
+    picture: Option<abi::BlobId>,
+) -> Result<(), Error> {
+    card_editable(ctx, number)?;
+    let at = (number, look.byte());
+    if LOOKS.get(ctx, &at)? == picture {
+        return Ok(());
+    }
+    match picture {
+        Some(picture) => {
+            ctx.blob_hold_on(picture, look_line(number, look))?;
+            LOOKS.put(ctx, &at, &picture);
+        }
+        None => {
+            ctx.blob_release_lines(look_line(number, look));
+            LOOKS.remove(ctx, &at);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn looks(ctx: &QueryCtx, number: AccountNumber) -> Result<Vec<Open<Shown>>, Error> {
+    let held = LOOKS.scan(ctx, LOOKS.prefix_of(&number))?.into_iter();
+    let shown = held.map(|((_, look), picture)| Shown {
+        look: Look::of_byte(look),
+        picture,
+    });
+    Ok(shown.map(|shown| Open::of(&shown)).collect())
+}
+
 fn already_suspended(number: AccountNumber) -> Error {
     wrong_state(format!("account {number} is already suspended"))
 }
@@ -1489,6 +1532,10 @@ pub(crate) fn revoke_many(ctx: &ExecCtx, accounts: Vec<AccountNumber>) -> Result
         forget_removal_agreements(ctx, account.number, |_, _| true)?;
         STATUSES.remove(ctx, &account.number);
         ctx.blob_release_lines(picture_line(account.number));
+        ctx.blob_release_lines(looks_line(account.number));
+        for (at, _) in LOOKS.scan(ctx, LOOKS.prefix_of(&account.number))? {
+            LOOKS.remove(ctx, &at);
+        }
         account.card.avatar = None;
         account.card.bio = None;
         save(ctx, account)?;

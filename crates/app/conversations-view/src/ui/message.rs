@@ -9,7 +9,6 @@ use crate::message::{ChatMessage, SpanStyle, SystemLine};
 use crate::threads_open::StripShows;
 use crate::ui::reply_mark::Replies;
 use crate::ui::{badge, proof};
-use crate::worn::Worn;
 use crate::{Control, Conversation, Mode, Pane};
 use chat_contract::Principal;
 use conversations_contract::frame::Slot;
@@ -27,6 +26,7 @@ use controls::{Face, action_button, reaction_button, replies_button};
 use fence_view::{Fence, Key, Source};
 use rich::{rich_line, said_line};
 use view::design::Ladder;
+use view::faces::Worn;
 
 const LIST_MARKER: Pixels = px(16.);
 
@@ -556,7 +556,7 @@ fn avatar(
         };
     }
     let id = format!("chat-message-{}-avatar", message.id);
-    let face = design::stirring(worn.wearer, corners(), worn.stirs, theme).id(id.clone());
+    let face = design::stirring(worn, corners(), theme).id(id.clone());
     let Principal::Account(account) = message.from else {
         return face.into_any_element();
     };

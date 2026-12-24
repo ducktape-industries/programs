@@ -71,7 +71,7 @@ pub enum Op {
     Create { repo: String, hash: HashKind },
     #[tool_op(description = "Set a repository's settings: its head branch and whether pushes may force or delete refs. Whoever its policy admits (its owner by default).", example = crate::examples::configure)]
     Configure { repo: String, settings: Settings },
-    #[tool_op(description = "A git receive-pack: request is its pkt-lines (`<old> <new> <ref>\\0report-status`, then 0000) and pack a blob of the pack. Objects land once the pack unpacks; each ref moves where the repository's policy admits you, its settings allow it, it fast-forwards unless force is allowed and it is not a protected branch of a repository that requires statuses, which only its merge line moves. Refused whole when it brings a new file larger than the network's limit (FileLimit), naming the file. Returns git's report.", example = crate::examples::push)]
+    #[tool_op(description = "A git receive-pack: request is its pkt-lines (`<old> <new> <ref>\\0report-status`, then 0000) and pack a blob of the pack. Objects land once the pack unpacks; each ref moves where the repository's policy admits you, its settings allow it, it fast-forwards unless force is allowed and it is not a protected branch of a repository that requires statuses, which only its merge line moves. Refused whole when it brings a new file larger than the network's limit (FileLimit), naming the file. It runs whole: a network that limits a run's fuel has room for a few thousand objects or some tens of refs in one, and Receive goes on where a run ended. Returns git's report.", example = crate::examples::push)]
     Push {
         repo: String,
         request: Vec<u8>,
@@ -113,7 +113,7 @@ pub enum Op {
         n: u64,
         review: ReviewDraft,
     },
-    #[tool_op(description = "Store a pack's objects without moving a ref: a part of a push sent in several, or a Merge result. forge keeps each object until a ref reaches it, however long that takes, or until you drop it with Unstage. Whoever the repository's policy admits.", example = crate::examples::stage)]
+    #[tool_op(description = "Store a whole pack's objects in one run without moving a ref: a part of a push sent in several, or a Merge result. A network that limits a run's fuel has room for a few thousand objects in one; Receive goes on where a run ended. forge keeps each object until a ref reaches it, however long that takes, or until you drop it with Unstage. Whoever the repository's policy admits.", example = crate::examples::stage)]
     Stage { repo: String, pack: BlobId },
     // forge builds the merge itself: one squash commit on `into`'s head, under `Merge`'s CAS.
     #[tool_op(description = "forge builds one squash commit of from onto into's head and moves into to it, both heads checked, and marks change merged, deleting its source branch unless that branch is protected or another open change has it as its source or target. into is a full ref name, from a revision (a ref or an oid), and expected_into and expected_from full oids; message null takes the change's title. Whoever the repository's policy admits. A repository requiring review needs an open change whose source a named independent reviewer approved. A text conflict is refused naming each path. A repository that requires statuses refuses it: its changes merge through MergeAsk. Returns Merged.", returns = OpReply, example = crate::examples::squash)]
@@ -189,13 +189,13 @@ pub enum Op {
         first: Option<::program::ProgramId>,
         last: Option<::program::ProgramId>,
     } = 27,
-    #[tool_op(description = "Retired merge-train wire tag. Always refuses without writing; use an exact-head SquashMerge.", example = crate::examples::set_train)]
+    #[tool_op(description = "Retired merge-train wire tag. Always refuses without writing: MergeAsk puts a change in its target's merge line, and SquashMerge merges at once where the repository requires no status.", example = crate::examples::set_train)]
     SetTrain {
         repo: String,
         branch: Vec<u8>,
         train: Option<Train>,
     },
-    #[tool_op(description = "Require exact source/target approval by a named independent reviewer for merges in this repository, or disable the requirement. Whoever the repository settings policy admits.", example = crate::examples::require_review)]
+    #[tool_op(description = "Require, for a change to merge in this repository, that one of its named reviewers other than its author approve it: that reviewer's newest verdict but a Comment is an Approve, and what they read covers the source head. The target may have moved since. Or stop requiring it. Whoever the repository settings policy admits.", example = crate::examples::require_review)]
     RequireReview { repo: String, required: bool },
     #[tool_op(description = "Require that the commit a merge line lands in this repository (MergeAsk) carry a Passed status in context reported by reporter (a status is its reporter's, so the requirement names whose; forge's own account stands for whatever program fills the role ci), or stop requiring it with required false; while one is required, SquashMerge and Merge refuse. Whoever the repository settings policy admits.", example = crate::examples::require_status)]
     RequireStatus {
@@ -253,6 +253,41 @@ pub enum Op {
         description = "The next page of what forge's rows from earlier builds need. An upgrade starts it and forge books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
+    #[tool_op(description = "Take what one run holds of a git push, of any size: the entries of a held pack from the byte pack.from on (0 the first time), then refs in order. A pack's entries come each after every object it names and after the base of its delta, which it names by its id, never by its place in the pack; git's own order puts commits first, and git over duck:// makes this one. shallow names the commits pushed without their parents. Each ref moves from old to new (a full oid; null for no ref) where Push would move it, and one that may not says why in refused, moving nothing. Returns Received: next is the byte to send the same op from again, or null once the whole pack is in; no ref moves before that. refs answers the first of those asked, as many as the run came to: send the rest again, without the pack. With no refs it stores a part of a push sent in several, or a Merge result. forge keeps what it stored until a ref reaches it, however long that takes, or until you drop it with Unstage. Refused whole when it brings a new file larger than the network's limit (FileLimit), naming the file. Whoever the repository's policy admits.", returns = Received, example = crate::examples::receive)]
+    Receive {
+        repo: String,
+        pack: Option<PackFrom>,
+        shallow: Vec<String>,
+        refs: Vec<RefMove>,
+    },
+}
+
+/// A held pack and the byte of it a run takes entries from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PackFrom {
+    pub pack: BlobId,
+    pub from: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RefMove {
+    pub name: Vec<u8>,
+    pub old: Option<String>,
+    pub new: Option<String>,
+}
+
+/// The refs one [`Op::Receive`] decided, and the byte of the pack the next one goes on from.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Received {
+    pub refs: Vec<RefDecided>,
+    pub next: Option<u64>,
+}
+
+/// A ref that moved, or why it did not.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RefDecided {
+    pub name: Vec<u8>,
+    pub refused: Option<String>,
 }
 
 impl Op {
@@ -263,6 +298,7 @@ impl Op {
             | Op::RequireStatus { repo, .. }
             | Op::Configure { repo, .. }
             | Op::Push { repo, .. }
+            | Op::Receive { repo, .. }
             | Op::Merge { repo, .. }
             | Op::ChangeOpen { repo, .. }
             | Op::ChangeEdit { repo, .. }
@@ -476,7 +512,7 @@ pub enum Query {
     },
     /// None base means the empty tree, for a root commit's diff.
     #[ask(Reply::Diff { height: u64, base: Option<String>, head: String, total_files: u64, page: PageResponse<FileDiff> })]
-    #[tool_query(description = "What changed from base (null: the empty tree) to head, per file with hunks, or one file when path is given. A page holds limit files (with a path, limit lines of that file) and at most Bounds.blob_bytes of line bytes; a file cut short goes on in the next page, its header repeated.", example = crate::examples::diff)]
+    #[tool_query(description = "What changed from base (null: the empty tree) to head, per file with hunks, or one file when path is given. A page holds limit files (with a path, limit lines of that file) at most Bounds.blob_bytes of line bytes and no more than one question reads; a file cut short goes on in the next page, its header repeated.", example = crate::examples::diff)]
     Diff {
         repo: String,
         base: Option<String>,
@@ -523,7 +559,7 @@ pub enum Query {
     },
     // what `Diff` answers less the hunks: each file's paths as text, kinds, sizes and line counts
     #[ask(Reply::DiffStat { height: u64, base: Option<String>, head: String, total_files: u64, page: PageResponse<FileStat> })]
-    #[tool_query(description = "What Diff answers less the hunks, each changed file once and limit files a page: each file's path as text, status, kinds, sizes and line counts.", example = crate::examples::diff_stat)]
+    #[tool_query(description = "What Diff answers less the hunks, each changed file once and limit files a page, or as many as one question reads: each file's path as text, status, kinds, sizes and line counts.", example = crate::examples::diff_stat)]
     DiffStat {
         repo: String,
         base: Option<String>,
@@ -558,9 +594,10 @@ pub enum Query {
     #[tool_query(description = "For a shallow fetch (git fetch --depth): History cut deepen commits below each want, and once its depths are walked the boundary, shallow (new) and unshallow (the client's, now passed); send next back for the rest.", example = crate::examples::shallow)]
     Shallow { repo: String, walk: DeepWalk },
     // Each of `from` against `into`, in order, as `Compare` answers one: a branch that cannot be
-    // counted (past the walk bound, or no such ref) is refused alone.
+    // counted (past the walk bound, or no such ref) is refused alone. The answer may come to the
+    // first of `from` alone, one at least, where the rest are past what one question reads.
     #[ask(Reply::Compares { height: u64, into: String, compared: Vec<Compared> })]
-    #[tool_query(description = "Many branches against one head in one read: each one's ahead, behind, base and mergeability as Compare answers it, or why it could not be counted.", example = crate::examples::compares)]
+    #[tool_query(description = "Many branches against one head in one read: each one's ahead, behind, base and mergeability as Compare answers it, or why it could not be counted. The answer may come to the first of from alone, one at least, where the rest are past what one question reads: ask for those again.", example = crate::examples::compares)]
     Compares {
         repo: String,
         into: Revision,
@@ -582,7 +619,7 @@ pub enum Query {
     #[tool_query(description = "Plain-text title and state labels for [repo, change number] or [repo, change, change number] link paths, sorted and deduplicated, a page at a time. Missing or unsupported targets have a null label. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Entries { height: u64, entries: Vec<ObjectEntry> })]
-    #[tool_query(description = "For a fetch: how Forge stores each named object, loose (read it as the blob whose id is its oid) or packed (its kind, size, delta base and a slice of its pack entry's bytes). Packed bytes stop at the founded diff bytes; first_entry_from resumes the first object's entry at that byte.", example = crate::examples::entries)]
+    #[tool_query(description = "For a fetch: how Forge stores each named object, loose (read it as the blob whose id is its oid) or packed (its kind, size, delta base and a slice of its pack entry's bytes). Packed bytes stop at the founded diff bytes, and the answer where one question's reads do, at one object at least: ask for the rest again; first_entry_from resumes the first object's entry at that byte.", example = crate::examples::entries)]
     Entries {
         repo: String,
         oids: Vec<String>,
@@ -636,13 +673,13 @@ pub enum Query {
     #[tool_query(description = "Where change n's conversation is: its resource in conversations, kind change and id <repo>:<n>; null where there is no such change.", example = crate::examples::conversation)]
     Conversation { repo: String, n: u64 },
     #[ask(Reply::Reaches { height: u64, children: Vec<Vec<Vec<u8>>> })]
-    #[tool_query(description = "The objects each of oids names, in order: a commit's tree and parents, a tree's entries, a tag's object, and a packed object's delta base; none for a blob or an object forge does not hold. At most push_walk oids; an object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::reaches)]
+    #[tool_query(description = "The objects each of oids names, in order: a commit's tree and parents, a tree's entries, a tag's object, and a packed object's delta base; none for a blob or an object forge does not hold. At most push_walk oids, and the answer may come to the first of them alone, one at least, where the rest are past what one question reads: ask for those again. An object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::reaches)]
     Reaches { oids: Vec<Vec<u8>> } = 52,
     #[ask(Reply::Unreached { height: u64, unreached: Unreached, newest_named: Option<u64> })]
     #[tool_query(description = "The collection of the objects no forge root reaches: refs deleted so far (gone), how many of those the last closed collection covered (done), the open one's start and its gone count, the objects let go of and their bytes, and the newest height an object was named at while one was open.", example = crate::examples::unreached_state)]
     Unreached,
     #[ask(Reply::Commits { height: u64, commits: Vec<HeldCommit>, next: Option<Vec<u8>> })]
-    #[tool_query(description = "Every commit forge holds, a page at a time in oid order: the loose ones (packed false, the objects a flush stored) or the packed ones (packed true, the objects of the packs forge holds), each with its parents, author, author time and summary line. A page reads limit objects, at most push_walk, and skips what is not a commit; next is the raw key to resume after, null after the last page. An object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::commits)]
+    #[tool_query(description = "Every commit forge holds, a page at a time in oid order: the loose ones (packed false, the objects a flush stored) or the packed ones (packed true, the objects of the packs forge holds), each with its parents, author, author time and summary line. A page reads limit objects, at most push_walk or as many as one question reads, and skips what is not a commit; next is the raw key to resume after, null after the last page. An object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::commits)]
     Commits {
         packed: bool,
         after: Option<Vec<u8>>,
@@ -984,7 +1021,7 @@ pub enum Reply {
         shallow: Vec<String>,
         unshallow: Vec<String>,
     },
-    // A `Compares`: `into` resolved, and each branch asked, in order.
+    // A `Compares`: `into` resolved, and the branches asked, in order, as far as one question reads.
     Compares {
         height: u64,
         into: String,

@@ -6,7 +6,8 @@ mod pack;
 
 pub(crate) use closed::closed;
 pub(crate) use mirror::{
-    answered, carried, compare, end, mirror, mirrors, parts, replied, repoint, sync, unpackable,
+    answered, carried, compare, end, mirror, mirrors, parts, replied, repoint, sync, take,
+    unpackable, unstage,
 };
 pub(crate) use pack::{begin, built, let_go, pack, part, refs, repo, unbuilt};
 

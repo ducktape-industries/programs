@@ -171,7 +171,7 @@ A close ends everything the link holds, and each program that waited is told: ev
 | `Home` | this network's id |
 | `Linked { name, after, limit }` | the ids of the links whose `Open` or `Join` named the other network so, closed ones too, a page at a time |
 | `To { network, after, limit }` | the ids of the links to a network, closed ones too, a page at a time |
-| `Relays { after, limit }` | each link's relays, by link after `after`, at most `limit` (64 if none, `MAX_RELAYS_PAGE`), with the link to read on from |
+| `Relays { after, limit }` | each link's relays, by link after `after`, at most `limit` (64 if none, `MAX_PAGE`), with the link to read on from |
 | `Low { to }` | the newest acks' low-water mark kept for packets over link `to`, which a delivery proves |
 | `Door` | the door, or none while it is shut |
 | `Halos` | the halos named to speak for this network, running crosspond or not; empty for none |

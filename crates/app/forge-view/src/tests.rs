@@ -192,6 +192,8 @@ fn answer(query: &Query, mode: &str) -> Reply {
         Query::Diff { .. } => reply("diff-text"),
         Query::Compare { .. } if mode == "diverged" => reply("compare-diverged"),
         Query::Compare { .. } => reply("compare"),
+        Query::Compares { from, .. } if mode == "many-refs" => compares(from, from.len()),
+        Query::Compares { from, .. } if mode == "short-compares" => compares(from, 40),
         Query::Compares { .. } => reply("compares"),
         Query::ChangesListed { filter, page, .. } => {
             Reply::ChangesListed(paged(changes(filter, mode), page))
@@ -274,7 +276,7 @@ fn refs_in(name: &str) -> Vec<forge::RefInfo> {
 fn refs(mode: &str) -> Vec<forge::RefInfo> {
     let many = match mode {
         "unborn" => return Vec::new(),
-        "many-refs" => 120,
+        "many-refs" | "short-compares" => 120,
         _ => 0,
     };
     let many = (0..many).map(|n| forge::RefInfo {
@@ -287,6 +289,23 @@ fn refs(mode: &str) -> Vec<forge::RefInfo> {
         .collect();
     refs.extend(many);
     refs
+}
+
+// The first `most` of `from`, each counted as the fixture's first branch is.
+fn compares(from: &[forge::Revision], most: usize) -> Reply {
+    let mut answered = reply("compares");
+    if let Reply::Compares { compared, .. } = &mut answered {
+        let tally = compared[0].tally.clone();
+        *compared = from
+            .iter()
+            .take(most)
+            .map(|from| forge::Compared {
+                from: from.clone(),
+                tally: tally.clone(),
+            })
+            .collect();
+    }
+    answered
 }
 
 pub(crate) fn of_refs(mut refs: Vec<forge::RefInfo>, query: &Query) -> Reply {
@@ -3398,4 +3417,34 @@ fn a_copy_confirmation_is_dropped_once_the_view_moves() {
         forge.open_change(Some(1), cx);
     });
     view.read(|forge| assert!(forge.copied.is_none(), "moving drops what was copied"));
+}
+
+// Where one answer comes to the first branches alone, the tab asks for the rest until every branch
+// it lists stands.
+#[test]
+fn a_short_answer_of_standings_is_followed_by_the_branches_it_left() {
+    let (mut cx, view) = opened("short-compares");
+    cx.simulate_click("forge-tab-refs");
+    cx.run_until_parked();
+    let asked: Vec<usize> = cx
+        .host()
+        .requests::<Ask>()
+        .iter()
+        .filter_map(|query| match query {
+            Query::Compares { from, .. } => Some(from.len()),
+            _ => None,
+        })
+        .collect();
+    view.read(|forge| {
+        let listed = forge.refs[&forge.refs_query()].rows().iter();
+        let branches: Vec<_> = listed
+            .map(|info| &info.name)
+            .filter(|name| name.starts_with(b"refs/heads/") && **name != forge.head_name())
+            .collect();
+        let others = branches.len();
+        assert!(others > 80, "{others} branches");
+        assert_eq!(asked, [others, others - 40, others - 80]);
+        assert!(branches.iter().all(|name| forge.standing(name).is_some()));
+        assert!(!forge.comparing_refs());
+    });
 }

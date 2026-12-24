@@ -70,6 +70,7 @@ pub struct MockState {
     pub owners: BTreeMap<ProgramId, Owners>,
     pub verifier: Option<Verifier>,
     pub work: Work,
+    pub decoded: Option<(BlobId, u64)>,
     pub client: Option<String>,
     pub replayed: Option<abi::Root>,
     pub placed: bool,
@@ -85,6 +86,24 @@ pub struct Work {
     pub blob_gets: u64,
     pub blob_stats: u64,
     pub blob_reads: u64,
+    // The pieces of blobs a node decodes for these reads, each priced by core: the one decoded last
+    // is read again for nothing.
+    pub blob_pieces: u64,
+}
+
+// How a node keeps a blob: by the MiB (core's `blob::FRAME_BYTES`).
+const PIECE_BYTES: u64 = 1 << 20;
+
+impl MockState {
+    fn decode(&mut self, id: BlobId, size: usize, offset: u64, len: u64) {
+        let end = offset.saturating_add(len).min(size as u64);
+        if offset >= end {
+            return;
+        }
+        let (first, last) = (offset / PIECE_BYTES, (end - 1) / PIECE_BYTES);
+        let kept = self.decoded.replace((id, last)) == Some((id, first));
+        self.work.blob_pieces += last - first + 1 - u64::from(kept);
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -486,7 +505,9 @@ impl MockHost {
             }
             HostOp::BlobGet(id) => {
                 mock.work.blob_gets += 1;
-                HostReply::Blob(mock.blobs.get(&id).cloned().or(in_custody))
+                let blob = mock.blobs.get(&id).cloned().or(in_custody);
+                mock.decode(id, blob.as_ref().map_or(0, |b| b.body.len()), 0, u64::MAX);
+                HostReply::Blob(blob)
             }
             HostOp::BlobStat(id) => {
                 mock.work.blob_stats += 1;
@@ -499,11 +520,14 @@ impl MockHost {
             HostOp::BlobRead { id, offset, len } => {
                 mock.work.blob_reads += 1;
                 let blob = mock.blobs.get(&id).or(in_custody.as_ref());
-                HostReply::Value(blob.map(|b| {
+                let size = blob.map_or(0, |b| b.body.len());
+                let read = blob.map(|b| {
                     let start = (offset as usize).min(b.body.len());
                     let end = start.saturating_add(len as usize).min(b.body.len());
                     b.body[start..end].to_vec()
-                }))
+                });
+                mock.decode(id, size, offset, len);
+                HostReply::Value(read)
             }
             HostOp::Root(program) => {
                 let runs = mock.siblings.contains_key(&program);

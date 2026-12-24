@@ -178,6 +178,14 @@ pub(crate) fn set_profile() -> Op {
     }
 }
 
+pub(crate) fn set_look() -> Op {
+    Op::SetLook {
+        account: 21,
+        look: crate::Look::Asleep,
+        picture: Some(abi::BlobId::Sha256([7; 32])),
+    }
+}
+
 pub(crate) fn suspend() -> Op {
     Op::Suspend { account: 40 }
 }

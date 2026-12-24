@@ -1,5 +1,5 @@
-//! An entry's address: the chain-less duck:// path ducklink writes (`chat/general`,
-//! `@ducktape-industries/pages/7`), taken in its one spelling only, and kept as its program and the
+//! An entry's address: the chain-less duck:// path ducklink writes
+//! (`@ducktape-industries/chat/general`), taken in its one spelling only, and kept as its program and the
 //! rest, so the entries of one program are read by their key.
 use ::program::{Error, invalid};
 
@@ -16,7 +16,7 @@ impl Address {
 
 pub(crate) fn refused(address: &str) -> Error {
     invalid(format!(
-        "{address:?} is not a resource's duck:// path on this network in its one spelling, written without duck:// and the network, such as chat/general or @ducktape-industries/pages/7"
+        "{address:?} is not a resource's duck:// path on this network in its one spelling, written without duck:// and the network, such as @ducktape-industries/chat/general or @ducktape-industries/pages/7"
     ))
 }
 

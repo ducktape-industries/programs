@@ -79,11 +79,12 @@ abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "1b10ba331dd58aaaa866
 # `duck://` grammar and git's objects, packs and walks
 borsh-json = { git = "duck://duckpond-725bcad1/forge/core", rev = "1b10ba331dd58aaaa866ef67a30e0e5b0944ed79" }
 ducklink = { git = "duck://duckpond-725bcad1/forge/core", rev = "1b10ba331dd58aaaa866ef67a30e0e5b0944ed79" }
-gitcore = { git = "duck://duckpond-725bcad1/forge/core", rev = "1b10ba331dd58aaaa866ef67a30e0e5b0944ed79" }
+gitcore = { git = "duck://duckpond-725bcad1/forge/core", rev = "357c57f9a1cf97ed4c92e8245d4908c25aa0743c" }
 
 # ---- the blobs contract the blobs program records and the programs that read
 # held blobs ask it by; the key schemes, and the node other crates' tests use
 blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "1b10ba331dd58aaaa866ef67a30e0e5b0944ed79" }
+runtime = { git = "duck://duckpond-725bcad1/forge/core", rev = "1b10ba331dd58aaaa866ef67a30e0e5b0944ed79" }
 keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "1b10ba331dd58aaaa866ef67a30e0e5b0944ed79" }
 light = { git = "duck://duckpond-725bcad1/forge/core", rev = "1b10ba331dd58aaaa866ef67a30e0e5b0944ed79", default-features = false }
 state = { git = "duck://duckpond-725bcad1/forge/core", rev = "1b10ba331dd58aaaa866ef67a30e0e5b0944ed79" }

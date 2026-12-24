@@ -44,12 +44,11 @@ only.
   second owned row (`f/`, kind `forge.settings`), its creator's from `Create`:
   `Configure`, `Protect`, `RequireReview`, `RequireStatus` and `Archive` write that row, so the
   settings' own policy decides them. A repository created before the settings row has none,
-  and those three write its custody row as the other ops do.
+  and those ops write its custody row as the other ops do.
   A repository's number counter allocates the shared future issue/change number space.
-- Every table is declared once in `src/state.rs` as a typed `store::Map`/`Set`/`Item`:
-  records (repos, refs, changes, reviews), the indexes over them (activity,
-  involvement, authored reviews) and the counters. A remove path takes its index
-  rows with it. Git objects are the one exception: an object is either the entry
+- Every table is declared once in `contract/src/tables.rs` as a typed `store::Map`/`Set`/`Item`:
+  records (repos, refs, changes, reviews), the indexes over them and the counters.
+  A remove path takes its index rows with it. Git objects are the one exception: an object is either the entry
   `PLACES` names in a pack blob (the pack, the entry's byte range, its kind and
   size, and a delta's base oid) or, with no row there, the blob whose id is its oid
   (`src/objects.rs`). Forge holds an object until a collection lets it go
@@ -132,10 +131,10 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Tree { repo: r, at: b, path: b"src".to_vec(), cursor: None, limit: 20 }` | resolved tree OID and `page<TreeInfo>`: name, OID, kind/mode; `at` accepts commit or tree |
 | `Blob { repo: r, oid: blob, range: Some(ByteRange { offset: 0, len: 100 }) }` | OID, total size, classification, actual byte range and bytes |
 | `Lines { reads: vec![LineRead { repo: r, at: b, path: b"src/lib.rs".to_vec(), first: 120, last: 148 }], page }` | `page<(LineRead, Option<FileLines>)>`: the reads sorted and deduplicated, each with its file's blob OID, classification, line count and lines `first..=last` cut at the file's end, or `None` where the repository, commit or file is not there or the range does not count from 1 in order; a file over `Bounds.blob_bytes` answers `Oversize` with no lines, and a page stops before `Bounds.blob_bytes` of line bytes. Chat draws a `.../blob/<commit>/<path>/L<a>-L<b>` link from it |
-| `Diff { repo: r, base: Some(a), head: b, path: None, cursor: None, limit: 20 }` | normalized endpoints, total matching file count, `page<FileDiff>`: `limit` files a page, or with a `path` `limit` lines of that file, and at most `Bounds.blob_bytes` line bytes |
-| `DiffStat { repo: r, base: Some(a), head: b, page }` | what `Diff` with no path answers, less the hunks, each changed file once and `limit` files a page: `page<FileStat>`, each file's path as a `String` (its new path, or its old one for a delete), status, kinds, sizes, content class and line counts |
+| `Diff { repo: r, base: Some(a), head: b, path: None, cursor: None, limit: 20 }` | normalized endpoints, total matching file count, `page<FileDiff>`: `limit` files a page, or with a `path` `limit` lines of that file, and at most `Bounds.blob_bytes` line bytes or what one question reads (Bounds, below) |
+| `DiffStat { repo: r, base: Some(a), head: b, page }` | what `Diff` with no path answers, less the hunks, each changed file once and `limit` files a page, or as many as one question reads: `page<FileStat>`, each file's path as a `String` (its new path, or its old one for a delete), status, kinds, sizes, content class and line counts |
 | `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is walked from its tip to where the two histories meet, within `Bounds.log_walk` commits |
-| `Compares { repo: r, into: main, from: vec![feature, clean] }` | `into` resolved, and for each of `from` in order a `Compared`: `Tally::Counted(Comparison)` as `Compare` answers it, or `Tally::Refused(why)` for a branch past the walk bound or no such ref, each counted on a read budget of its own. A view's list of branches reads every standing in this one query |
+| `Compares { repo: r, into: main, from: vec![feature, clean] }` | `into` resolved, and for each of `from` in order a `Compared`: `Tally::Counted(Comparison)` as `Compare` answers it, or `Tally::Refused(why)` for a branch past the walk bound or no such ref. All are counted on one read budget, so the answer may come to the first of `from` alone, one at least, and its asker sends the rest again, as the view's list of branches does |
 | `Changes { repo: r, filter: ChangeFilter { state: Some(ChangeState::Open), ..Default::default() }, cursor: None, limit: 20 }` | `page<ChangeSummary>` with author, endpoints, counts and historical verdict totals |
 | `ChangesListed { repo: r, filter, page }` | `ChangesListed(PageRows<ChangeSummary>)`: as `Changes` filters them, from the newest opened. A page reads at most `limit` changes, so one that few match answers fewer, even none, with a `next`; its cursor is a change number and outlasts forge's writes |
 | `Change { repo: r, n: 1, cursor: None, limit: 20 }` | full change record/body, optional source/target heads (current while open, retained after closing or merging), `reviews: PageResponse<Review>` |
@@ -145,7 +144,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Upload { repo: r, request: git_v2_ls_refs_bytes }` | raw Git protocol v2 `ls-refs` response |
 | `Closure { repo: r, walk: Walk::of(gitcore::walk::Walk::of(&wants, &haves)) }` | `listed`: the ids and kinds of the objects `wants` reach less what `haves` reach, and `next`, the walk to send back for the next page |
 | `History { repo: r, walk: Walk::of(gitcore::walk::Walk::of(&wants, &haves)) }` | `Reply::Closure` less the trees: the commits `wants` reach less what `haves` reach, newest first, and the tags, trees and blobs a want names itself; `next` as for `Closure` |
-| `Entries { repo: r, oids, first_entry_from: 0 }` | `entries`: each of `oids` in order as Forge stores it, `Loose` (the node serves the blob whose id is the oid) or `Packed` (its kind, size, a delta's base oid, and its pack entry's bytes from `from`, of `entry_len`), until `Bounds.tree_walk` objects or `Bounds.diff_bytes` entry bytes; an entry cut short goes on with `oids` from it and `first_entry_from` the bytes already read |
+| `Entries { repo: r, oids, first_entry_from: 0 }` | `entries`: each of `oids` in order as Forge stores it, `Loose` (the node serves the blob whose id is the oid) or `Packed` (its kind, size, a delta's base oid, and its pack entry's bytes from `from`, of `entry_len`), until `Bounds.tree_walk` objects, `Bounds.diff_bytes` entry bytes or what one question reads (Bounds, below), so an answer may come to fewer than were asked, one at least; an entry cut short goes on with `oids` from it and `first_entry_from` the bytes already read |
 | `Shallow { repo: r, walk: DeepWalk::of(gitcore::walk::Deep::of(&wants, &haves, Some(depth), &client_shallows)) }` | `History` cut `depth` commits below each want (`git fetch --depth`): `listed` and `next` as for `History`, and once the depths are walked the boundary, `shallow` (the new boundary commits) and `unshallow` (the client's boundaries the walk went past) |
 | `Protected { repo: r, cursor: None, limit: 20 }` | `page<Vec<u8>>`: the protected branch names in byte order; the head is protected besides |
 | `Statuses { repo: r, commit: c, page }` | `page<CommitStatus>`: every status of `c`, by reporter then context, each with its state, url and height |
@@ -167,7 +166,7 @@ It asks `Entries` how each object is stored, reads the loose ones from its
 node's blobs and resolves the packed ones from their entries.
 
 `Closure` lists ids, never bytes. Each page reads at most `Bounds.tree_walk`
-objects and `Bounds.diff_bytes` bytes. Commits are walked newest first, as
+objects, `Bounds.diff_bytes` bytes and what one question may read. Commits are walked newest first, as
 git's upload-pack walks them: a commit `haves` reaches is the client's, and so
 are its ancestors, so the walk stops wherever the client's history begins,
 not only at the commits it named. Each listed commit's tree is compared with
@@ -179,9 +178,9 @@ blob id is its oid: `forge::blob_id_of(&oid)` names the blob a node serves at
 `/v1/blobs`. A packed one has no blob of its own: `Entries` answers its entry.
 
 `History` walks as `Closure` does and leaves the trees to the client. It lists the
-commits, and the tags, trees and blobs a want names itself, reading each commit
-once: a commit queues its parents unread at its own time, and each settles its own
-time when it comes up, so one commit's step reads one object however many parents
+commits, and the tags, trees and blobs a want names itself, reading each commit's
+`LINKS` row once and no object: a commit queues its parents unread at its own time, and each settles its own
+time when it comes up, so one commit's step reads one row however many parents
 it has, and a page holds about `Bounds.tree_walk` commits where a `Closure` page
 holds that many objects of every kind. A `Closure` step reads every parent of its
 commit to compare the trees, so `Closure` refuses a commit with more parents than
@@ -313,7 +312,7 @@ change's key and the repository's; the author, or a repository writer, closes; r
 A repository's writers are whoever its list in the access program allows, at
 `forge::repo_key(repo)`: its owner alone unless the owner sets a list there
 (`access_contract::Op::Set`). A repository created before forge kept that default (it has no row in
-`REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes until its owner sets a list. `Push`, `Merge`, `SquashMerge`, `MergeAsk`, `Stage`, `DeleteBranch`, `Prune`, `Retarget` and
+`REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes until its owner sets a list. `Push`, `Receive`, `Merge`, `SquashMerge`, `MergeAsk`, `Stage`, `DeleteBranch`, `Prune`, `Retarget` and
 a `ChangeClose` by anyone but the change's author need that key; `Configure`,
 `Protect`, `RequireReview`, `RequireStatus` and `Archive` need `forge::settings_key(repo)`: its owner alone unless
 the owner sets a list there; on a repository from before the default it follows the
@@ -359,7 +358,8 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `RequireStatus { repo: r, context: "gates.toml#tests".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` on the commit a merge line lands, and `Merge` and `SquashMerge` refuse and `Push` moves none of its protected branches while one is required (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
 | `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
-| `Stage { repo: r, pack }` | stores the held pack's objects and moves no ref; empty output |
+| `Receive { repo: r, pack: Some(PackFrom { pack, from: 0 }), shallow, refs }` | one run of a push of any size: entries of the held pack from the byte `from`, then the refs in order, as many as the run holds; `Received`: each ref decided, and the byte the next run goes on from |
+| `Stage { repo: r, pack }` | stores the held pack's objects in one run and moves no ref; empty output |
 | `Unstage { repo: r }` | drops the sender's own stages in the repository, a page of them: an upload given up; whether more are left |
 | `ChangeOpen { repo: r, from: feature, into: b"refs/heads/main".to_vec(), title: "Fix parser".into(), body: "Why this changes".into(), reviewers: vec![reviewer] }` | assigns `n`, stores body, announces `Opened`; `OpReply::Change { height, n }` |
 | `ChangeEdit { repo: r, n: 1, title: None, body: Some("Updated rationale".into()), reviewers: None }` | `None` leaves a field unchanged; `Some(vec![])` clears requests; `OpReply::Change` |
@@ -386,19 +386,37 @@ pack --wait`, which returns once two thirds of the current validators hold it,
 then submits the op naming the blob. `request` holds only git's ref commands
 and capabilities, through their flush; a request with bytes after the flush is
 refused. A shallow clone's `shallow <oid>` lines, which git sends before the
-commands, are read past: forge takes the push as from a full clone, and a pack
-whose objects reach past what forge stores is refused as any missing object is. forge reads the pack, checks it as git's receive-pack does, and puts
+commands, name the commits it pushes without their parents: forge stores such a
+commit though it holds no parent of it, and refuses any other object that names
+one it lacks. forge reads the pack, checks it as git's receive-pack does, and puts
 each object. A pack the blobs role does not hold is `not_found`; a held blob
 of another kind is `invalid`.
 
-A pack may go in parts: each part a `Stage`, then a
-`Push` with the last part moves the refs. Every object a part names must be
-held when the part lands, in that part or already stored, so the parts go in
-the order git's objects reference each other: blobs and trees before the
-commits naming them. A delta may be against an object already stored. The
-repository's writers push and stage. forge keeps what a part stored until the
-`Push` reaches it, however long the upload takes, or until its sender gives it up
-with `Unstage`.
+A push of any size goes in as many runs as it takes, each a `Receive`, and forge
+says how many: a run takes entries of the pack until its budget is spent (see
+"Bounds"), stores them, and answers in `next` the byte the next `Receive` goes on
+from. Once the whole pack is in, it decides the refs in order on what is left of
+the same budget, and answers those it came to; the sender asks the rest again
+without the pack. A small push is one run, as a `Push` is, and one that is
+refused stores nothing. forge keeps no cursor of its own, so a sender that breaks
+off sends the same op again. A run always stores one object or decides one ref,
+whatever that costs, so a push goes on wherever its largest object fits a run at
+all.
+
+An object is stored only once every object it names is, since a ref asks no more
+of its commit than that forge holds it. So a pack for `Receive` holds each entry
+after every object it names and after the base of its delta, which it names by its
+id (`REF_DELTA`): a run that starts in the middle knows nothing of the entries
+before it but the objects they stored. git's own pack puts commits first and
+names a base by its place, so git-remote-duck makes it over before it sends it,
+and forge-sync builds its packs so. A pack past what a sender puts in one blob
+goes in parts, each a pack of its own: with no refs a `Receive` stores a part, and
+the last one brings the refs. forge keeps what a run stored until a ref reaches
+it, however long the push takes, or until its sender gives it up with `Unstage`.
+
+`Push` and `Stage` take a whole pack in one run, in any order: git's own push as it
+is. They stay for who sends them already, and a pack past what one run may spend
+is refused there.
 
 A merge requires a nonzero result that advances the target, correct endpoint
 hash kinds, writer authority and matching current heads. A target branch the
@@ -601,11 +619,11 @@ goes, or that is placed on no node, does no collecting.
 The roots are every ref of every repository, archived ones included; an open change's oid
 source and the commit and base of each of its reviews; a merged change's merge commit (its
 merged heads, for a merge that recorded none); the squash a merge line staged
-(`MERGE_STAGED`); and each object a `Stage` stored (`STAGED_BY`, with who staged it). A stage
+(`MERGE_STAGED`); and each object a `Stage`, or a `Receive` before a push's last run,
+stored (`STAGED_BY`, with who staged it). A stage
 ends by what it was for, never by a count of blocks: a ref reaches its object, which the node
 finds by walking the other roots first and tells forge in a `Let` page's `unstaged`, or whoever
-staged it gives it up with `Unstage`. A push sent in several parts may so take as long as it
-takes. From a root the walk keeps a commit's
+staged it gives it up with `Unstage`. A push in many runs may so take as long as it takes. From a root the walk keeps a commit's
 tree and parents, a tree's entries, a tag's object and a packed entry's delta base. A closed change keeps
 no commit: its diff reads while its branch is there, and its record, reviews and conversation
 stay after its branch is deleted and its objects are collected. A merged change keeps its diff:
@@ -651,7 +669,9 @@ The steps of `Unreached { step }`, each from a node the validators' vote placed 
   `collection`, `collect-again` and `collect-swept`.
 - `Let { base, read, oids, unstaged }` takes each of `oids` forge holds out of `OBJECTS` and,
   for a loose git object, releases forge's hold with `blob_release`, counted with its bytes;
-  each stage of `unstaged` that lapsed is dropped. At most `Bounds.push_walk` of the two a page.
+  each stage of `unstaged` that lapsed is dropped. An object's `LINKS` row goes with it. At most
+  `Bounds.push_walk` of the two a page; forge's node code sends 2,000 at most, about half of what
+  a network founded with the default limits lets a run spend.
   Pack blobs and their `PLACES` rows are not released.
 - `Close { base, read }` removes `Bounds.push_walk` rows of `NAMED` a step and closes the
   collection once none is left, so `done` covers the gone count it opened with.
@@ -659,12 +679,13 @@ The steps of `Unreached { step }`, each from a node the validators' vote placed 
   step's block.
 - A tool commit (`Tool`) lets go of the pack it put once its `Push` stored the pack's objects.
 
-`Reaches { oids }` answers what each object names, at most `Bounds.push_walk` of them, and
-`Unreached` the collection's state with `NEWEST_NAMED`. `Commits { packed, after, limit }`
+`Reaches { oids }` answers what each object names, at most `Bounds.push_walk` of them. Where they
+are past what one question reads it answers the first of them, one at least, and its asker sends
+the rest again. `Unreached` answers the collection's state with `NEWEST_NAMED`. `Commits { packed, after, limit }`
 pages every commit forge holds in oid order, the loose ones from `OBJECTS` or, with `packed`,
 the packed ones from `PLACES`, each with its parents, author, author time and summary line:
-`limit` objects a page, at most `Bounds.push_walk`, skipping what is not a commit, resumed after
-the raw key `next` names. Its cursor is a key, not a listing, so forge's writes do not restart
+`limit` objects a page, at most `Bounds.push_walk` and fewer where they are past what one question
+reads, skipping what is not a commit, resumed after the raw key `next` names. Its cursor is a key, not a listing, so forge's writes do not restart
 a long paging. `Collection { list, from, limit }` is
 retired with the collection forge ran in its own blocks: it always answers null. A push or merge
 onto an object let go of brings its objects again.
@@ -864,7 +885,8 @@ wherever forge runs, and each sends one of:
 - `Query::Tool(ToolQuery)`: repos, log, tree, read, find, grep, changes, change, with the tool's
   own arguments (a branch, a full ref or a commit id as text; the head branch where it is
   omitted). `Reply::Tool { height, json }` is the JSON text the tool shows. A tool file made of
-  queries alone runs off the block path, as a read.
+  queries alone runs off the block path, as a read. A page of find or grep ends where one
+  question's reads do, perhaps with nothing found yet, and `next` goes on from there.
 - `Op::Tool(ToolOp)`: change_open, change_comment and change_close run as the op they make
   (`ChangeOpen`; `ReviewSubmit` with the verdict Comment pinned to the change's current head;
   `ChangeClose`) and are judged by that op's needs; commit builds its commit in forge (sources read
@@ -891,9 +913,52 @@ still edit the transient marked merge.
 
 ## Bounds, refusals, and the current host seam
 
+**No question grows past what a network founded with the default limits lets a run spend, however
+large the repository.** A run pays core for what it makes the node read. Forge counts each piece
+of a blob, 1 MiB at most, at what a full one costs, 2,000,000 fuel (`BLOB_FRAME_READ` in core's
+`crates/kernel/runtime/src/price.rs`): a node may charge a short one by its bytes, and none charges
+more. The default is 2,000,000,000 a run (`Limits::default` in its `crates/kernel/abi`), so a run
+is sure of fewer than 1,000 objects. Three rules keep forge inside it:
+
+- What a commit or a tag names is a row. `LINKS` holds a commit's tree, parents and committer time,
+  or the object a tag names, by oid. `ObjectWriter::flush` writes it with the object, a
+  collection's `Let` drops it with the object, and `ObjectStore::link` reads it. Every walk of
+  history and every peeled tag asks `link` (`gitcore::Objects::link`), so it costs rows and
+  opens no object. A new walk asks `link` too, never `get`. The object stays the truth: a
+  commit or a tag an earlier build stored has no row until the move `commits and tags linked`
+  (`src/upgrade.rs`) comes to it, and is read itself until then. Nor does a row say that forge
+  holds the object: a build without `LINKS` lets go of one and leaves its row, so a
+  row is read only where `OBJECTS` or `PLACES` names the object (`ObjectStore::linked`).
+- What a question reads is counted as it reads it, on one budget however many objects it was asked
+  of: `BUDGET` (`src/objects.rs`), three quarters of the default. A row and a piece count at core's
+  prices, and with them the work forge makes of what it read, as its wasm was measured: each byte of
+  an object and each entry unpacked from a pack, each byte of a tree whose changes are listed, each
+  line a diff compares or shows and its search (`src/diffs.rs`), each entry a find and each line a
+  grep answers (`src/tool/mod.rs`). Work that grows with what was read and is not among these is
+  added to them (`ObjectStore::worked`). A paged question ends its page there and goes on from its
+  cursor; one with no page is refused as `capacity`. `Bounds` cannot hold this number: a founding
+  fixes them, and core's price is not the founding's.
+- A push counts on the same `BUDGET` what each object and each ref costs to take, and ends its run
+  there (`Receive`). An object costs what storing it writes (`OBJECT_STORED`: its blob put, its row and
+  the two of its stage; a row more for the link of a commit or a tag, and one while a collection is
+  open) and its bytes: those its entry in the pack unpacks to (`BYTE_INFLATED`), those it is made of,
+  which are hashed and handed over (`BYTE_MADE`, and `TREE_BYTE_MORE` for the ids a tree names), and
+  those of the delta's base it is made from (`BASE_BYTE`). Every run reads the whole pack
+  (`PACK_BYTE_READ`). A ref (`REF_MOVED`) costs its rows, and what the programs told of it spend of
+  the same frame's fuel: the one in the role `ci` reads the commit's workflows. Its walk back to the
+  old head counts as a question's reads do. The numbers are forge's wasm as it was measured. A
+  network that votes itself a larger run gets no larger ones from forge: a run of thousands of
+  objects holds a block for seconds.
+
+`Upload`'s `ls-refs` alone is not counted: git takes every ref in one answer, which costs a row a
+ref and two more a tag.
+
+`tests/default_limits.rs` counts what the largest questions, and each run of a first push, make a
+node do, at core's prices.
+
 New bounds are `page_size`, `log_walk`, `tree_walk`, `diff_bytes`, `blob_bytes`,
-and `record_bytes`. Defaults live in qa's `forge_smoke::default_bounds()` (which also writes a founding's `forge.params`); founding
-chooses deployment values. `log_walk` bounds a DAG walk. A log with no `exclude` walks only as
+and `record_bytes`. A founding chooses them in its `forge.params`, which the template writes from
+`founding::forge_bounds()`. `log_walk` bounds a DAG walk. A log with no `exclude` walks only as
 far as its page: the commits before its cursor, the page and one more, in the
 walk's own order. A log with `exclude` walks to where the two histories meet.
 Either refuses past `log_walk` commits rather than inventing partial ancestry,
@@ -906,7 +971,7 @@ side. Beside each commit read there, one of the other's history is read, and the
 answer is no once all that is left to walk lies in both. `tree_walk` bounds
 object reads in tree/blob/diff queries and in a `Folder` at one commit; a log has a derived read
 budget (`3 * log_walk + 2`), and so have a compare and a `Folder` with `into`, which walk two
-histories (`8 * log_walk + tree_walk`).
+histories (`2 * log_walk + tree_walk`).
 `diff_bytes` bounds aggregate object bytes read, including metadata; existing
 `merge_cost` bounds the Myers edit distance searched per file (in a merge, each side's to the
 base, and twice it between the sides): the common head and
@@ -921,8 +986,8 @@ packs may hold, so lowering the limit closes no stored file. Every object forge 
 `ObjectWriter::flush`, which asks the limit of each blob forge does not hold yet (`OBJECTS`,
 `PLACES`): a push, a stage, a squash or a rebase that would store a larger one is refused
 whole as `capacity`, naming the file's path in the commit that brings it, its size and the
-limit. A `Stage` whose part brings the blob before any commit has no path to read, so it names
-the blob and the git command that prints its path. A blob forge holds already is never asked:
+limit. A run that brings the blob before any commit that names it, a `Stage`'s or a `Receive`'s, has
+no path to read, so it names the blob and the git command that prints its path. A blob forge holds already is never asked:
 its file reads, clones, and is pushed again, to another repository too.
 
 A UI query failure is an ABI `Refusal { reason, sentence }`. Stable reasons
@@ -931,15 +996,10 @@ include `object_not_held`, `capacity`, `invalid_input`, `not_found`, `stale`, an
 and `wrong_state`; no record/emit survives a rejected operation. Malformed Borsh
 requests and Git protocol failures use the ABI refusal path.
 
-The current kernel revision `5d1d1f61d89960164cab919dfbb16a1d8cdb3b36` distinguishes
-unrostered blobs (`None`) from rostered blobs absent locally (`BlobUnavailable`).
-The latter is a host error before the program receives a usable reply: `BlobStat`
-is not a local-availability probe either. The program therefore returns
-`object_not_held` on every observable missing-object result, with **no retry or
-wait loop in a query**, but cannot intercept the host's required-blob failure.
-Core/SDK must provide a query-local nonblocking blob read/stat, or convert
-`BlobUnavailable` at the query boundary. Do not change required reads in execution
-into refusals. This limitation is not proven away by the in-process smoke in qa.
+The kernel answers a blob the chain does not hold as `None`, and forge refuses a read of such an
+object `object_not_held`, with **no retry or wait loop in a query**. A blob the chain holds and this
+node lacks is the host's own error (`BlobUnavailable`), raised before forge gets a reply: `BlobStat`
+raises it too, so forge neither tells that case apart nor refuses it by name.
 
 ## View and SDK handoff
 

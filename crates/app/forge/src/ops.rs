@@ -1,5 +1,5 @@
 //! The execute path: who acts, which op, what it needs of the access program, and the
-//! repository ops (create, configure, push, stage, protect, delete a branch). Change ops live
+//! repository ops (create, configure, push, stage, receive, protect, delete a branch). Change ops live
 //! in `changes`.
 
 use crate::PROGRAM;
@@ -9,10 +9,10 @@ use ::program::{
     wrong_state,
 };
 use identity_contract::RequireAccount as _;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use gitcore::server::{Policy, RefUpdate};
-use gitcore::wire::receive::parse_request;
+use gitcore::server::{Policy, RefUpdate, Taken};
+use gitcore::wire::receive::{RefCommand, parse_request};
 use gitcore::{Error as GitError, Hash, Limits, Oid, server};
 
 use crate::changes::check_branch;
@@ -23,8 +23,8 @@ use crate::state::{
     repo_exists, repo_hash, save_bounds, save_repo, set_ref, storage,
 };
 use crate::{
-    Bounds, Op, PACK_KIND, Principal, Repo, Settings, change_key, repo_key, settings_key,
-    valid_repo_name,
+    Bounds, Op, PACK_KIND, PackFrom, Principal, Received, RefDecided, RefMove, Repo, Settings,
+    change_key, repo_key, settings_key, valid_repo_name,
 };
 
 pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
@@ -157,6 +157,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::Protect { repo, .. }
         | Op::SetTrain { repo, .. }
         | Op::Push { repo, .. }
+        | Op::Receive { repo, .. }
         | Op::Merge { repo, .. }
         | Op::Stage { repo, .. }
         | Op::SquashMerge { repo, .. }
@@ -211,6 +212,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
             vec![Need::write(settings_key(repo))]
         }
         Op::Push { repo, .. }
+        | Op::Receive { repo, .. }
         | Op::Merge { repo, .. }
         | Op::Stage { repo, .. }
         | Op::SquashMerge { repo, .. }
@@ -342,21 +344,157 @@ pub(crate) fn push(
         objects.flush()?;
     }
     for (reference, update) in &outcome.moves {
-        match update {
-            RefUpdate::Set(target) => {
-                if !refs.contains_key(reference) {
-                    repo.refs_count += 1;
-                }
-                set_ref(ctx, name, reference, target)?;
-            }
-            RefUpdate::Delete => {
-                repo.refs_count -= 1;
-                delete_ref(ctx, name, reference)?;
-            }
-        }
+        move_ref(
+            ctx,
+            name,
+            &mut repo,
+            reference,
+            update,
+            refs.contains_key(reference),
+        )?;
     }
     save_repo(ctx, name, &repo)?;
     Ok(outcome.report)
+}
+
+fn move_ref(
+    ctx: &ExecCtx,
+    name: &str,
+    repo: &mut Repo,
+    reference: &[u8],
+    update: &RefUpdate,
+    was_there: bool,
+) -> Result<(), Error> {
+    match update {
+        RefUpdate::Set(target) => {
+            if !was_there {
+                repo.refs_count += 1;
+            }
+            set_ref(ctx, name, reference, target)
+        }
+        RefUpdate::Delete => {
+            repo.refs_count -= 1;
+            delete_ref(ctx, name, reference)
+        }
+    }
+}
+
+struct Decided<'r> {
+    reference: &'r RefMove,
+    was_there: bool,
+    decision: server::Decision,
+}
+
+pub(crate) fn receive(
+    ctx: &ExecCtx,
+    actor: &Principal,
+    name: &str,
+    pack: Option<PackFrom>,
+    shallow: &[String],
+    refs: &[RefMove],
+) -> Result<Received, Error> {
+    let mut repo = load_repo(ctx, name)?;
+    let bounds = load_bounds(ctx)?;
+    let hash = repo_hash(&repo);
+    let mut objects = ObjectWriter::receiving(ctx, hash)?;
+    let taken = match pack {
+        Some(PackFrom { pack: id, from }) => {
+            let shallow = shallow.iter().map(|oid| parse_oid(hash, oid));
+            let shallow = shallow.collect::<Result<BTreeSet<Oid>, Error>>()?;
+            let pack = held_pack(ctx, id)?;
+            objects.read_a_pack(id, &pack).map_err(refusal_of)?;
+            let limits = limits_of(&bounds);
+            server::take_pack(&mut objects, &pack, cap(from), &shallow, hash, &limits)
+                .map_err(refusal_of)?
+        }
+        None => Taken::default(),
+    };
+    let decided = match taken.next {
+        Some(_) => Vec::new(),
+        None => first_refs_decided(ctx, name, &repo, &objects, refs, cap(bounds.push_walk))?,
+    };
+    let goes_on = taken.next.is_some() || decided.len() < refs.len();
+    let waits_for_a_ref = goes_on || refs.is_empty();
+    let admitted = objects.flush()?;
+    if waits_for_a_ref {
+        crate::collect::staged(ctx, actor, name, &admitted);
+    }
+    let mut told = Vec::with_capacity(decided.len());
+    for Decided {
+        reference,
+        was_there,
+        decision,
+    } in decided
+    {
+        let refused = match decision {
+            Ok(update) => {
+                move_ref(ctx, name, &mut repo, &reference.name, &update, was_there)?;
+                None
+            }
+            Err(refusal) => Some(String::from_utf8_lossy(refusal.as_bytes()).into_owned()),
+        };
+        told.push(RefDecided {
+            name: reference.name.clone(),
+            refused,
+        });
+    }
+    save_repo(ctx, name, &repo)?;
+    Ok(Received {
+        refs: told,
+        next: taken.next.map(|next| next as u64),
+    })
+}
+
+fn first_refs_decided<'r>(
+    ctx: &ExecCtx,
+    name: &str,
+    repo: &Repo,
+    objects: &ObjectWriter<'_>,
+    refs: &'r [RefMove],
+    walk: usize,
+) -> Result<Vec<Decided<'r>>, Error> {
+    let hash = repo_hash(repo);
+    let mut named = BTreeSet::new();
+    let mut decided = Vec::new();
+    for reference in refs {
+        let id = |oid: &Option<String>| match oid {
+            Some(oid) => parse_oid(hash, oid),
+            None => Ok(hash.zero()),
+        };
+        let command = RefCommand {
+            old: id(&reference.old)?,
+            new: id(&reference.new)?,
+            name: reference.name.clone(),
+        };
+        if objects.move_a_ref().is_err() {
+            break;
+        }
+        let current = load_ref(ctx, name, &reference.name, hash)?;
+        let only_this = std::slice::from_ref(&reference.name);
+        let policy = Policy {
+            allow_force: repo.settings.allow_force,
+            allow_delete: repo.settings.allow_delete,
+            refs_only_merges_move: crate::line::moved_only_by_their_line(
+                ctx, name, repo, only_this,
+            )?,
+        };
+        let first = named.insert(&reference.name);
+        let decision = match first {
+            true => server::decide(objects, current.as_ref(), &command, &policy, walk),
+            false => Ok(Err(server::Refusal::Duplicate)),
+        };
+        let decision = match decision {
+            Err(GitError::CapReached) => break,
+            other => other.map_err(refusal_of)?,
+        };
+        objects.got_on();
+        decided.push(Decided {
+            reference,
+            was_there: current.is_some(),
+            decision,
+        });
+    }
+    Ok(decided)
 }
 
 fn requested_refs(request: &[u8], hash: Hash) -> Vec<Vec<u8>> {
