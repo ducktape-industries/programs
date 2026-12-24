@@ -193,11 +193,20 @@ fn a_page_of_the_walk_takes_a_hundred_rows_and_no_more() {
     assert_eq!(left, [150, 50, 0]);
 }
 
+fn packs_are_full(ctx: &ExecCtx, rows: u64, value: &str) {
+    let stored = abi::encode(&value.to_owned()).len();
+    let row = PACKED.key(&(0u64, 0u64)).len() - "row/".len() + stored + 2;
+    let packs = ctx.scan(Range::prefix("packs/")).len();
+    let fewest = rows as usize / (FULL / row);
+    assert!(
+        packs <= fewest + 8,
+        "{packs} packs where {fewest} hold the rows"
+    );
+}
+
 #[test]
 fn rows_that_come_in_order_fill_their_packs_whichever_way_the_order_runs() {
     let value = "x".repeat(30);
-    let row = PACKED.key(&(0u64, 0u64)).len() - "row/".len() + abi::encode(&value).len() + 2;
-    let full = FULL / row;
     let mut numbers = Numbers(5);
     for falls in [false, true] {
         let ctx = exec();
@@ -209,12 +218,27 @@ fn rows_that_come_in_order_fill_their_packs_whichever_way_the_order_runs() {
             kept.insert((n % 4, at), value.clone());
         }
         agrees(&ctx, &kept, &mut numbers);
-        let packs = ctx.scan(Range::prefix("packs/")).len();
-        let fewest = rows as usize / full;
-        assert!(
-            packs <= fewest + 8,
-            "{packs} packs where {fewest} hold the rows"
-        );
+        packs_are_full(&ctx, rows, &value);
+    }
+}
+
+#[test]
+fn rows_that_come_in_order_fill_their_packs_beside_a_pack_another_row_fills() {
+    let value = "x".repeat(30);
+    let filling = "y".repeat(FULL - 60);
+    let mut numbers = Numbers(11);
+    for (beside, falls) in [(1, false), (1, true), (3, false), (3, true)] {
+        let ctx = exec();
+        let mut kept = BTreeMap::from([((beside, 0), filling.clone())]);
+        PACKED.put(&ctx, &(beside, 0), &filling);
+        let rows = 1000;
+        for n in 0..rows {
+            let at = if falls { rows - n } else { n };
+            PACKED.put(&ctx, &(2, at), &value);
+            kept.insert((2, at), value.clone());
+        }
+        agrees(&ctx, &kept, &mut numbers);
+        packs_are_full(&ctx, rows, &value);
     }
 }
 

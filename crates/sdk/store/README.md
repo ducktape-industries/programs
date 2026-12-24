@@ -37,8 +37,9 @@ packs stand under.
 - Every read and write is the plain table's own, and so are its keys and cursors. `put_all` and
   `insert_all` write many rows and each pack once.
 - A pack holds the rows from its key up to the next pack's, compressed. It is cut in two past 2 KiB
-  of plain rows, so a write rewrites little, and rows that come in order, rising or falling, leave
-  full packs behind.
+  of plain rows, so a write rewrites little. The keys between the two parts go to the part the new
+  row is in, so rows that come in order, rising or falling, leave full packs behind, whatever lies
+  beside them.
 - Pack a table of small rows, many of them, seldom rewritten: each write rewrites its pack. A row
   other programs read by `rows_of`, or one someone owns, is stored by itself.
 - A table that was plain is packed in place: declare it `packed` under its old prefix, list

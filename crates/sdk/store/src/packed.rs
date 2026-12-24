@@ -1,7 +1,7 @@
 //! Rows of one table kept many to a stored row. A pack holds the rows from its own key up to the next
 //! pack's, in key order and compressed; the first stands at the packs' bare prefix, so every key has
-//! a pack to go to. A full pack is cut in two, where rows that come in order go on filling one part
-//! and leave their neighbours in the other. A row no pack has taken yet lies under its own key.
+//! a pack to go to. A full pack is cut in two, and the keys between the parts go to the one the new
+//! row is in, so rows that come in order fill it. A row no pack has taken lies under its own key.
 use std::ops::Range as Span;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -132,22 +132,20 @@ impl Pack {
         let is_full = self.plain.len() > FULL && last > 0;
         let (rising, falling) = (at == before + 1, at == before && at < last);
         is_full.then(|| match (rising, falling) {
-            (true, _) if at == last => self.cut_before(at),
-            (true, _) => self.cut_before(at + 1),
-            (_, true) if at > 0 => self.cut_after(at - 1),
-            (_, true) => self.cut_before(1),
-            _ => self.cut_before(self.rows.len() / 2),
+            _ if at == last => self.cut_beside(at, at),
+            (true, _) => self.cut_beside(at, at + 1),
+            (_, true) => self.cut_beside(at, at.max(1)),
+            _ => self.cut_beside(at, self.rows.len() / 2),
         })
     }
 
-    fn cut_before(&self, at: usize) -> Cut {
-        let from = self.plain[self.rows[at].key.clone()].to_vec();
+    fn cut_beside(&self, landed: usize, at: usize) -> Cut {
+        let key = |row: usize| self.plain[self.rows[row].key.clone()].to_vec();
+        let from = match at == landed {
+            true => [key(at - 1), vec![0]].concat(),
+            false => key(at),
+        };
         Cut { at, from }
-    }
-
-    fn cut_after(&self, row: usize) -> Cut {
-        let from = [&self.plain[self.rows[row].key.clone()], &[0]].concat();
-        Cut { at: row + 1, from }
     }
 
     fn let_go(&mut self, at: usize) {
