@@ -200,8 +200,9 @@ that job's status (forge's `RequireStatus`, context `gates.toml#<job>`, reported
 a new one requires it as soon as the merge is on main, and not before: a change staged on a main without the
 job fails the status it is asked for and leaves the line. `make guide-check` is what holds the way in for
 someone outside this repository: it runs every block marked `sh run` or `diff run` in
-[`ducktape-for-self-improvement.md`](ducktape-for-self-improvement.md), packing with `tools/pack.sh --fast`, then release's judge over the
-two builds they end in, then `make new-program` and `make new-view`. `examples` and `fuzz` are
+[`ducktape-for-self-improvement.md`](ducktape-for-self-improvement.md), packing with `tools/pack.sh --fast`, and beside them builds what
+`make new-program` and `make new-view` write in another checkout; then release's judge over the two
+builds the page ends in. `examples` and `fuzz` are
 workspaces with a `Cargo.lock` each, so a change that moves core's rev or a dependency they share runs
 `cargo metadata` in both and commits what it writes. The toolchain is pinned in `rust-toolchain.toml`.
 

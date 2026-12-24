@@ -2,9 +2,9 @@
 """Runs what docs/ducktape-for-self-improvement.md tells someone outside this repository to run, from
 this checkout, in an empty folder: every block marked `sh run`, and each `diff run` applied, in the
 order the page has them, but for one word: what the page packs to ship is packed with `pack.sh --fast`
-here, since nothing ships from a check. The page ends with a program packed twice, the second an update of the first;
-release's judge then has to set the second over the first with nobody asked. Last, `make new-program`
-and `make new-view` in the checkout the page cloned, whose crates must build and test.
+here, since nothing ships from a check. Beside the page, `make new-program` and `make new-view` in a checkout of
+their own, whose crates must build and test. The page ends with a program packed twice, the second an
+update of the first; last, release's judge has to set the second over the first with nobody asked.
   tools/guide-check.py [FOLDER]   FOLDER (target/guide-check if omitted) is emptied first
 """
 
@@ -34,20 +34,18 @@ def main(folder):
     env = outside(folder)
     steps = (step(kind, body) for kind, body in BLOCK.findall(GUIDE.read_text()))
     script = "\n".join(['cargo() { command $CARGO "$@"; }', *steps])
-    run(["bash", "-euxo", "pipefail", "-c", script], empty, env)
-    sdk, target = empty / "programs", {"CARGO_TARGET_DIR": str(target_dir())}
-    old, new = (str(empty / name) for name in PACKED)
-    judged = env | target | {"LIVE_CODE": old, "RELEASED_CODE": new}
-    cargo(["test", "--locked", "-p", "release", "--lib", "--", "--ignored", "--exact", JUDGED], sdk, judged)
-    run(["make", "new-program", "NAME=scaffolded"], sdk, env)
-    run(["make", "new-view", "NAME=scaffolded-view"], sdk, env)
-    lock_the_scaffold(sdk, env)
+    sdk = scaffolded(folder, env)
+    own = env | {"CARGO_TARGET_DIR": str(target_dir())}
+    tested = packages("scaffolded", "scaffolded-contract", "scaffolded-view")
+    built = packages("scaffolded-program", "scaffolded-describe", "scaffolded-view")
     beside(
-        ["test", "--locked", *packages("scaffolded", "scaffolded-contract", "scaffolded-view")],
-        ["build", "--locked", *WASM, *packages("scaffolded-program", "scaffolded-describe", "scaffolded-view")],
-        folder=sdk,
-        env=env | target,
+        ("the guide's commands", ["bash", "-euxo", "pipefail", "-c", script], empty, env),
+        ("the scaffold's tests", [*CARGO.split(), "test", "--locked", *tested], sdk, own),
+        ("the scaffold's wasm", [*CARGO.split(), "build", "--locked", *WASM, *built], sdk, own),
     )
+    old, new = (str(empty / name) for name in PACKED)
+    judge = ["test", "--locked", "-p", "release", "--lib", "--", "--ignored", "--exact", JUDGED]
+    run([*CARGO.split(), *judge], sdk, own | {"LIVE_CODE": old, "RELEASED_CODE": new})
     print("guide-check: the guide's commands run in an empty folder, its update is set by itself, and the scaffold builds here")
 
 
@@ -110,17 +108,25 @@ def cargo_home(folder):
     return home
 
 
-# The scaffold's crates enter Cargo.lock here, once, so neither build below writes it under the other.
-def lock_the_scaffold(sdk, env):
+# A checkout of its own with a program and a view scaffolded in it: the page packs from the one it cloned,
+# whose Cargo.lock has to stay as it came. The new crates enter this one's here, once, so that neither
+# build of them writes it under the other.
+def scaffolded(folder, env):
+    sdk = folder / "scaffold"
+    run(["git", "clone", "--quiet", f"duck://{NETWORK}/forge/programs", str(sdk)], folder, env)
+    run(["make", "new-program", "NAME=scaffolded"], sdk, env)
+    run(["make", "new-view", "NAME=scaffolded-view"], sdk, env)
     subprocess.run(["cargo", "metadata", "--format-version", "1"], cwd=sdk, env=env, check=True, stdout=subprocess.DEVNULL)
+    return sdk
 
 
-# The tests are the host's and the build wasm32's, so cargo keeps them in two folders and both go at once.
-def beside(*commands, folder, env):
-    running = [subprocess.Popen([*CARGO.split(), *args], cwd=folder, env=env) for args in commands]
-    ended = [one.wait() for one in running]
-    if any(ended):
-        sys.exit(f"guide-check: the scaffold's cargo {' and '.join(args[0] for args, code in zip(commands, ended) if code)} failed")
+# Each builds in a folder no other builds in: the page in a target of its own, the scaffold's tests in the
+# host's folder of this job's target and its wasm in wasm32's. All of them end before one that failed is said.
+def beside(*jobs):
+    running = [(name, subprocess.Popen(command, cwd=folder, env=env)) for name, command, folder, env in jobs]
+    failed = [name for name, one in running if one.wait()]
+    if failed:
+        sys.exit(f"guide-check: {' and '.join(failed)} failed")
 
 
 def packages(*names):
@@ -129,10 +135,6 @@ def packages(*names):
 
 def target_dir():
     return pathlib.Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).absolute()
-
-
-def cargo(args, folder, env):
-    run([*CARGO.split(), *args], folder, env)
 
 
 def run(command, folder, env):

@@ -155,8 +155,8 @@ new-view:
 	@tools/scaffold.py view $(NAME)
 
 ## what someone outside this repository does, from this checkout: the guide's own commands
-## in an empty folder, a program packed twice, and release's judge taking the second over
-## the first; then new-program and new-view inside a copy of it (tools/guide-check.py).
+## in an empty folder and, beside them, new-program and new-view inside another copy of it; then
+## release's judge taking the program the guide packed second over the first (tools/guide-check.py).
 guide-check:
 	@tools/guide-check.py
 
