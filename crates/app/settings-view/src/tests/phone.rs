@@ -194,7 +194,8 @@ fn an_unregistered_key_creates_its_account() {
         sent(&cx)[..],
         [identity::Op::Create { ref name, scheme: abi::Scheme::Ed25519 }] if name == "Maya"
     ));
-    assert!(cx.has_text("Creating"), "{:?}", cx.texts());
+    let create = cx.interactivity("settings/account/create/submit");
+    assert_eq!(create.aria.label.as_deref(), Some("Creating"));
 }
 
 #[test]
@@ -727,7 +728,8 @@ fn whom_it_answers_waits_while_any_write_is_out() {
     cx.simulate_click("settings/agents/12");
     cx.simulate_click("settings/agents/12/suspend");
     cx.simulate_click("settings/agents/12/answers/open");
-    has_all(&cx, &["Who it answers · Saving", "Adding"]);
+    has_all(&cx, &["Who it answers · Saving"]);
+    assert!(says(&cx, "settings/agents/12/answers/add", "Adding"));
     for off in [
         "settings/agents/12/answers/8/remove",
         "settings/agents/12/answers/add",

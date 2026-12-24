@@ -106,6 +106,10 @@ fn a_page_someone_else_deleted_is_said_to_be_gone_where_it_is_open() {
     assert!(cx.has_text(words::GONE), "{:?}", cx.texts());
 }
 
+fn may_cancel(cx: &TestAppContext) -> bool {
+    cx.interactivity("pages-remove-cancel").on_click.is_some()
+}
+
 #[test]
 fn a_deletion_in_doubt_waits_for_its_end_and_closes_the_page_only_if_it_was_deleted() {
     for is_carried in [true, false] {
@@ -115,10 +119,10 @@ fn a_deletion_in_doubt_waits_for_its_end_and_closes_the_page_only_if_it_was_dele
         goes_in_doubt(&cx);
         cx.simulate_click("pages-remove");
         cx.run_until_parked();
-        cx.simulate_click("pages-remove-confirm");
+        cx.simulate_slide_to("pages-remove-confirm");
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(PLANS)));
-        assert!(cx.find("pages-remove-cancel").is_none(), "it is on its way");
+        assert!(!may_cancel(&cx), "it is on its way");
         if is_carried {
             chain.0.borrow_mut().remove(&PLANS);
             node.moved();
@@ -141,7 +145,7 @@ fn a_page_someone_else_deleted_first_is_said_to_be_gone_once_ones_own_deletion_i
     let node = cx.host().stand::<pages::Pages>();
     cx.simulate_click("pages-remove");
     cx.run_until_parked();
-    cx.simulate_click("pages-remove-confirm");
+    cx.simulate_slide_to("pages-remove-confirm");
     cx.run_until_parked();
     chain.0.borrow_mut().remove(&PLANS);
     node.moved();
@@ -161,7 +165,7 @@ fn a_deletion_on_its_way_is_not_asked_for_again_on_coming_back_to_the_page() {
     let (mut cx, pages, _) = at_plans();
     cx.simulate_click("pages-remove");
     cx.run_until_parked();
-    cx.simulate_click("pages-remove-confirm");
+    cx.simulate_slide_to("pages-remove-confirm");
     cx.run_until_parked();
     goes_to(&mut cx, &pages, NOTES);
     assert!(
@@ -170,7 +174,7 @@ fn a_deletion_on_its_way_is_not_asked_for_again_on_coming_back_to_the_page() {
     );
     goes_to(&mut cx, &pages, PLANS);
     assert!(cx.find("pages-remove-confirm").is_some());
-    assert!(cx.find("pages-remove-cancel").is_none(), "it is on its way");
+    assert!(!may_cancel(&cx), "it is on its way");
 }
 
 #[test]

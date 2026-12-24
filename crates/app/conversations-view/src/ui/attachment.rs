@@ -5,12 +5,13 @@ pub(crate) mod gallery;
 mod ground;
 
 use conversations_contract::message::Attachment;
-use view::Img;
 use view::design::Ladder;
 use view::prelude::*;
+use view::{Div, Img, Stateful};
 
 use super::INSET;
 use super::button;
+use crate::attach::gallery::{InPlace, PicturePlace};
 use crate::attach::{Enlarged, Picture, Place, Unread, Watching};
 use crate::copy_picture::Holder;
 use crate::{Conversation, words};
@@ -46,6 +47,28 @@ fn bounded(image: Img, (width, height): (u32, u32)) -> Img {
         .object_fit(ObjectFit::Contain)
 }
 
+pub(crate) fn standing(
+    chat: &Conversation,
+    id: String,
+    place: PicturePlace<'_>,
+    picture: &Picture,
+    room: (f32, f32),
+    name: String,
+    theme: Theme,
+) -> Stateful<Div> {
+    let seen = chat.picture_up().map(|up| up.place());
+    let stands = div().id(id).flex().flex_none().max_w_full();
+    let drawn = drawn(picture, room, name, theme).max_w_full();
+    match place.holds(seen) {
+        InPlace::Gone => {
+            let (width, height) = view::picture::fit(picture.size, room);
+            stands.w(px(width)).h(px(height)).bg(theme.surface)
+        }
+        InPlace::Beside => stands.child(drawn),
+        InPlace::Named(name) => stands.motion(design::opens_in_place(name)).child(drawn),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn view(
     chat: &Conversation,
@@ -71,9 +94,9 @@ pub(crate) fn view(
             .as_ref()
             .is_some_and(|opening| opening.key == key);
         let open = {
-            let file = file.clone();
+            let (from, file) = (id.clone(), file.clone());
             cx.listener(move |chat, _: &ClickEvent, _, cx| {
-                chat.see(vec![file.clone()], 0, touch, cx)
+                chat.see(from.clone(), vec![file.clone()], 0, touch, cx)
             })
         };
         let note = opening.then(|| {
@@ -95,9 +118,15 @@ pub(crate) fn view(
                 .justify_center()
                 .child(said)
         });
-        let picture = drawn(picture, (FILE_W.into(), PICTURE_H.into()), name, theme)
-            .max_w_full()
-            .id(format!("{id}/picture"));
+        let picture = standing(
+            chat,
+            format!("{id}/picture"),
+            PicturePlace { files: &id, at: 0 },
+            picture,
+            (FILE_W.into(), PICTURE_H.into()),
+            name,
+            theme,
+        );
         let button = div()
             .id(id)
             .relative()
@@ -283,14 +312,14 @@ fn video_screen(
         })
     };
     let press = {
-        let file = file.clone();
+        let (from, file) = (id.to_owned(), file.clone());
         cx.listener(move |chat, _: &ClickEvent, _, cx| {
             let watched = chat.files().watching_at(&key, at).is_some();
             match (watched, at) {
                 (true, _) => chat
                     .files_held()
                     .update(cx, |files, cx| files.pause_or_resume_video(cx)),
-                (false, Place::Card) => chat.see(vec![file.clone()], 0, touch, cx),
+                (false, Place::Card) => chat.see(from.clone(), vec![file.clone()], 0, touch, cx),
                 (false, Place::Gallery) => chat
                     .files_held()
                     .update(cx, |files, cx| files.watch_video(&file, at, cx)),

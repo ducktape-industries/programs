@@ -6,7 +6,7 @@ use std::rc::Rc;
 use view::list as gpui_list;
 use view::prelude::*;
 
-use crate::listing::Listing;
+use crate::listing::{Listing, Stands, row_of, stands_at};
 use crate::message::{ChatMessage, new_day};
 use crate::state::{Cursor, Spot};
 use crate::tagged::Filter;
@@ -15,7 +15,7 @@ use crate::ui::{message, quiet};
 use crate::words;
 use crate::{Conversation, Mode, Pane};
 use view::design::Ladder;
-use view::{Div, Stateful};
+use view::{Div, Rems, Stateful};
 
 /// A pane's messages: the room's timeline or the open thread. Around the
 /// list: paging older, the copy range's bar, the way back to the latest
@@ -193,9 +193,8 @@ fn grid(
     chat: &Conversation,
     pane: Pane,
     messages: &Rc<[ChatMessage]>,
-    lead: bool,
     groups: &std::collections::BTreeMap<String, crate::bursts::Burst>,
-    state: &ListState,
+    reveal: impl Fn(usize) + 'static,
     cx: &mut Context<Conversation>,
 ) -> (Stateful<Div>, Option<String>, usize, design::Items) {
     let cursor = chat.cursor(pane);
@@ -206,7 +205,6 @@ fn grid(
         .unwrap_or(messages.len().saturating_sub(1));
     let active_id = messages.get(at).map(|message| message.id.clone());
     let cell = cursor.cell;
-    let reveal = state.clone();
     let moved_to = messages.clone();
     let pressed = messages.clone();
     let cell_row = active_id.clone();
@@ -230,7 +228,7 @@ fn grid(
     .on_move(cx.processor(move |chat, index: usize, _, cx| {
         chat.let_go();
         chat.set_cursor(pane, Cursor::on(moved_to[index].id.clone()));
-        reveal.scroll_to_reveal_item(index + usize::from(lead));
+        reveal(index);
         cx.notify();
     }))
     .on_move_cell(cx.processor(move |chat, step: design::CellStep, _, cx| {
@@ -332,6 +330,7 @@ fn rows(
     chat.drawn(pane).borrow_mut().stands(cx);
     let Listing {
         messages,
+        closing,
         groups,
         original_indices,
         shape,
@@ -345,8 +344,12 @@ fn rows(
         busy,
         held_draft,
     } = listing;
-    let lead = intro.is_some();
-    let (grid, active_id, cell, items) = grid(chat, pane, &messages, lead, &groups, &state, cx);
+    let lead = usize::from(intro.is_some());
+    let reveal = {
+        let (state, closing) = (state.clone(), closing.clone());
+        move |at: usize| state.scroll_to_reveal_item(lead + row_of(at, &closing))
+    };
+    let (grid, active_id, cell, items) = grid(chat, pane, &messages, &groups, reveal, cx);
     let theme = *theme;
     let shared = message::Shared::of(chat);
     let list = gpui_list(
@@ -356,12 +359,19 @@ fn rows(
             if let Some(text) = intro.as_ref().filter(|_| index == 0) {
                 return intro_row(text, &theme).into_any_element();
             }
-            let after_intro = index - usize::from(lead);
+            let after_intro = index - lead;
             if steps_only && after_intro == 0 {
                 return super::hosted::only(chat, pane, cx, &theme, &ladder)
                     .unwrap_or_else(|| div().into_any_element());
             }
-            let at = after_intro - usize::from(steps_only);
+            let row = after_intro - usize::from(steps_only);
+            let at = match stands_at(row, &closing) {
+                Stands::Message(at) => at,
+                Stands::Closing(id) => {
+                    let place = crate::message::place_key(id);
+                    return design::its_place(place).into_any_element();
+                }
+            };
             let Some(message) = messages.get(at).cloned() else {
                 let after = at - messages.len();
                 if bare && after == 0 {
@@ -408,9 +418,7 @@ fn rows(
                     .w_full()
                     .flex()
                     .flex_col()
-                    .children(day.map(|day| day_marker(&id, day, &theme).into_any_element()))
-                    .children(message.starts_again.then(|| again_marker(&id, &theme)))
-                    .children(unread.then(|| unread_marker(&theme)))
+                    .children(marks(&message, day, unread, &theme))
                     .child(
                         design::item(
                             div().id(format!("chat-message-{id}")).child(row),
@@ -453,12 +461,14 @@ fn rows(
                 Some(thread) => super::below::wrap(&id, row, thread),
                 None => row,
             };
-            let drawn = marked(&id, row, (day, shown.starts_again, unread), &theme);
+            let drawn = marked(row, marks(&shown, day, unread, &theme));
             let drawn = match group {
                 Some(burst) => super::bursts::row(pane, burst, Some(drawn), cx, &theme, &ladder),
                 None => drawn,
             };
             let look = (&theme, &ladder);
+            let drawn = design::in_its_place(crate::message::place_key(&id), drawn);
+            let drawn = drawn.into_any_element();
             let drawn = super::hosted::around(chat, pane, &messages, at, drawn, cx, look);
             crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx, look)
         }),
@@ -490,26 +500,32 @@ fn body_of(
     message::card(chat, message, pane, (active, worn), cx, theme, ladder)
 }
 
-fn marked(
-    id: &str,
-    row: AnyElement,
-    (day, again, unread): (Option<String>, bool, bool),
+fn marks(
+    message: &ChatMessage,
+    day: Option<String>,
+    unread: bool,
     theme: &Theme,
-) -> AnyElement {
+) -> Vec<AnyElement> {
+    let (id, took) = (message.id.as_str(), message.took);
+    let mark = |took, part, mark| message::taken(took, (id, part), (Rems(0.), Rems(0.)), mark);
     let day = day.map(|day| day_marker(id, day, theme).into_any_element());
-    let unread = unread.then(|| unread_marker(theme));
-    let again = again.then(|| again_marker(id, theme));
-    if day.is_none() && again.is_none() && unread.is_none() {
+    let again = (message.starts_again).then(|| again_marker(id, theme).into_any_element());
+    let unread = unread.then(|| unread_marker(theme).into_any_element());
+    let day = day.map(|day| mark(took.day, "day", day));
+    let again = again.map(|again| mark(took.again, "again", again));
+    let unread = unread.map(|unread| mark(took.unread, "unread", unread));
+    day.into_iter().chain(again).chain(unread).collect()
+}
+
+fn marked(row: AnyElement, marks: Vec<AnyElement>) -> AnyElement {
+    if marks.is_empty() {
         return row;
     }
     div()
-        .id(format!("chat-message-{id}-marked"))
         .w_full()
         .flex()
         .flex_col()
-        .children(day)
-        .children(again)
-        .children(unread)
+        .children(marks)
         .child(row)
         .into_any_element()
 }

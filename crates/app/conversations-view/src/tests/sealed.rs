@@ -326,7 +326,9 @@ fn any_sealed_messages_menu_shows_what_the_network_holds_of_it() {
         let (mut cx, _, _) = on_a(touch, talk, holds);
         match touch {
             true => {
-                cx.simulate_aux_click("chat-message-m2-row");
+                lifted::held(&mut cx, "m2");
+                lifted::laid(&mut cx);
+                cx.simulate_click("chat-actions-more");
                 cx.run_until_parked();
                 cx.simulate_click("chat-actions-encryption");
             }
@@ -353,6 +355,23 @@ fn the_lock_by_the_readers_newest_message_opens_what_the_network_holds_of_it() {
         cx.run_until_parked();
         shows_what_the_network_holds(&mut cx, words::YOU_WROTE, &words_of(3));
     }
+}
+
+#[test]
+fn a_held_message_keeps_the_lock_beside_its_words() {
+    let talk = sealed_talk();
+    talk.rows.borrow_mut().extend([sealed(3, 7), sealed(4, 7)]);
+    let (mut cx, view, _) = on_a(true, talk, opens);
+    let messages = view.read(|chat| chat.messages(Pane::Timeline));
+    let last = messages.last().expect("the newest message");
+    assert!(
+        last.just_sealed && !last.show_author,
+        "it stands in its author's run"
+    );
+    lifted::held(&mut cx, "m4");
+    lifted::laid(&mut cx);
+    let lock = crate::ui::proof::key(last);
+    assert!(menus::holds(cx.node("chat-lifted-card"), &lock), "{lock}");
 }
 
 #[test]

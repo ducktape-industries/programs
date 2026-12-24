@@ -130,7 +130,8 @@ mod tests {
     fn menu(cx: &TestAppContext) -> Option<((f32, f32), Vec<String>)> {
         fn items(menu: &Node) -> Vec<String> {
             let keys = menu.children().iter().filter_map(Node::key);
-            keys.map(str::to_owned).collect()
+            let items = keys.filter(|key| *key != "ground");
+            items.map(str::to_owned).collect()
         }
         fn find(node: &Node) -> Option<((f32, f32), Vec<String>)> {
             let here = match node {

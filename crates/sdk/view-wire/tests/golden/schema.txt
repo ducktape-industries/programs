@@ -1388,6 +1388,14 @@ Motion struct
   layout: Option(TypeName("Timing"))
   shared: Option(Str)
   light: Option(TypeName("Light"))
+  goes: Option(TypeName("Timing"))
+  height: Option(TypeName("Timing"))
+  ripple: Option(TypeName("Leg"))
+  scrolled: Option(TypeName("Scrolled"))
+  dust: Option(TypeName("Timing"))
+  later: Bool
+  line: Bool
+  over: Bool
 MouseButton enum
   0 Left: Unit
   1 Right: Unit
@@ -1974,6 +1982,11 @@ ScrollWheel struct
   delta: TypeName("ScrollDelta")
   modifiers: TypeName("Modifiers")
   touch_phase: TypeName("TouchPhase")
+Scrolled struct
+  of: Option(TypeName("WireRepr"))
+  over: Option(F32)
+  pose: TypeName("Pose")
+  leaves: Bool
 Size struct
   width: TypeName("Pixels")
   height: TypeName("Pixels")

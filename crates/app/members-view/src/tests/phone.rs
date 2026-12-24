@@ -255,6 +255,31 @@ fn a_phone_row_opens_its_member_and_back_returns() {
 }
 
 #[test]
+fn a_members_name_and_face_go_on_from_their_row_to_their_page() {
+    let mut cx = phone();
+    for name in ["member-7-name", "member-7-face"] {
+        carries(&cx, name);
+    }
+    cx.simulate_click("members-row-7");
+    cx.run_until_parked();
+    assert!(
+        cx.find("members-row-7").is_none(),
+        "the page took the row's place"
+    );
+    for name in ["member-7-name", "member-7-face"] {
+        carries(&cx, name);
+    }
+}
+
+fn carries(cx: &TestAppContext, name: &str) {
+    let motion = cx.interactivity(name).motion.as_ref();
+    assert_eq!(
+        motion.and_then(|motion| motion.shared.as_deref()),
+        Some(name)
+    );
+}
+
+#[test]
 fn a_member_page_marks_this_phone_and_links_its_blocks_explorer_and_a_dm() {
     let mut cx = phone();
     cx.simulate_click("members-row-7");

@@ -1141,7 +1141,7 @@ pub(super) fn actions_sheet(
     let dismiss = cx.listener(|forge, _: &(), _, cx| forge.close_sheet(cx));
     let asking = forge.closing.is_some() && forge.open_change_key() == forge.closing;
     let body = match asking {
-        true => close_for_good(cx, ladder, theme),
+        true => close_for_good(forge, cx, ladder, theme),
         false => actions(forge, cx, ladder, theme),
     };
     design::sheet(
@@ -1165,7 +1165,7 @@ fn actions(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         forge.close_sheet(cx);
         forge.start_edit(window, cx);
     });
-    let close = cx.listener(|forge, _: &ClickEvent, _, cx| forge.close_change(cx));
+    let close = cx.listener(|forge, _: &ClickEvent, _, cx| forge.ask_to_close(cx));
     // nothing to copy while no chain is known: the row waits for one
     let repo = forge.repo_name();
     let number = change.n.to_string();
@@ -1203,19 +1203,7 @@ fn actions(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         .children(copy)
 }
 
-/// Close asked again (`Dialog`): closing is final; Close for good, or
-/// Cancel. Asked inside the Actions sheet, in Expo's words, until the SDK
-/// draws a dialog.
-// SDK gap: the kit's `Dialog` (`kit/Dialog.tsx`); the SDK builds it later
-fn close_for_good(cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> Div {
-    let confirm = cx.listener(|forge, _: &ClickEvent, _, cx| {
-        forge.close_change(cx);
-        forge.close_sheet(cx);
-    });
-    let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| {
-        forge.closing = None;
-        cx.notify();
-    });
+fn close_for_good(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> Div {
     let head = design::sheet_title(id("forge-close-head"), words::CLOSE_FOR_GOOD, ladder, theme)
         .child(
             div()
@@ -1223,28 +1211,11 @@ fn close_for_good(cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> Di
                 .text_color(theme.muted)
                 .child(words::CLOSING_IS_FINAL),
         );
-    div()
-        .flex()
-        .flex_col()
-        .child(head)
-        .child(
-            design::sheet_row(
-                id("forge-close-confirm"),
-                words::CLOSE_FOR_GOOD,
-                ladder,
-                theme,
-                confirm,
-            )
-            .icon("x")
-            .danger(),
-        )
-        .child(design::sheet_row(
-            id("forge-close-cancel"),
-            "Cancel",
-            ladder,
-            theme,
-            cancel,
-        ))
+    div().flex().flex_col().child(head).child(
+        crate::ui::change::close_for_good(forge, cx, theme, ladder)
+            .px(design::SHEET_INSET)
+            .py(design::space::SM),
+    )
 }
 
 fn checks(

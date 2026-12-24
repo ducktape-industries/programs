@@ -95,6 +95,45 @@ fn the_readers_own_words_stand_in_a_box_without_a_face_and_anyone_elses_under_a_
 }
 
 #[test]
+fn a_message_held_lifts_as_it_stands_at_the_whole_width() {
+    for (message, own) in [("m1", true), ("m2", false)] {
+        let works = Works::default();
+        let (mut cx, _view) = drawn(true, page_wide(), Talk::new(), |cx| works.serve(cx));
+        cx.simulate_aux_click(&format!("chat-message-{message}-row"));
+        cx.run_until_parked();
+        lifted::laid(&mut cx);
+        let card = cx.node("chat-lifted-card");
+        let holds = |part: &str| menus::holds(card, &format!("chat-message-{message}-{part}"));
+        assert_eq!((holds("own"), holds("avatar")), (own, !own), "{message}");
+    }
+}
+
+#[test]
+fn what_a_message_takes_from_a_deleted_one_opens_as_that_ones_place_closes() {
+    for (author, own) in [(7, true), (8, false)] {
+        let works = Works::default();
+        let talk = Talk::new();
+        let rows = [
+            row(1, author, "first"),
+            row(2, author, "and on"),
+            row(3, author, "and on"),
+        ];
+        talk.rows.replace(rows.into());
+        let (mut cx, _view) = drawn(true, page_wide(), talk.clone(), |cx| works.serve(cx));
+        let top = |cx: &TestAppContext| cx.style("chat-message-m2-row").padding.top;
+        let went_on = top(&cx);
+        assert_ne!(cx.style("chat-message-m1-row").padding.top, went_on);
+
+        talk.rows.borrow_mut()[0].deleted = true;
+        moved(&mut cx);
+        assert!(stands(&cx, "m2", "head-taken"), "{author}");
+        assert!(!stands(&cx, "m3", "head-taken"), "{author}");
+        assert_eq!(stands(&cx, "m2", "author"), !own, "{author}");
+        assert_eq!(top(&cx), went_on, "its words stay where they were");
+    }
+}
+
+#[test]
 fn off_every_message_stands_beside_its_face_and_what_is_under_way_stands_under_it() {
     let works = at_work();
     let (cx, _view) = drawn(false, page_wide(), Talk::new(), |cx| works.serve(cx));
@@ -146,10 +185,15 @@ fn an_agent_at_work_is_said_before_one_that_waits_its_turn() {
     let said = says(&cx, IN_THE_ROOM);
     let both = ["ada", "searching code", "ada", "received, waiting its turn"];
     assert_eq!(said[1..], both, "{said:?}");
+    let room = format!("{IN_THE_ROOM}-room");
+    let motion = cx.interactivity(&room).motion.clone();
+    assert!(motion.is_some_and(|motion| motion.height.is_some()));
+    assert!(!cx.node(&room).children().is_empty());
 
     cx.simulate_click(&fold);
     cx.run_until_parked();
     assert_eq!(says(&cx, IN_THE_ROOM), folded);
+    assert!(cx.node(&room).children().is_empty());
 }
 
 #[test]
@@ -302,6 +346,10 @@ fn where_a_post_was_written_opens_from_its_name_or_from_a_press_held_on_one_with
 
     assert!(!stands(&cx, "m2", "author"), "it goes on under m1's name");
     cx.simulate_aux_click("chat-message-m2-row");
+    cx.run_until_parked();
+    lifted::laid(&mut cx);
+    assert!(!stands(&cx, "m2", "about"), "it is one of the rest");
+    cx.simulate_click("chat-actions-more");
     cx.run_until_parked();
     let about = says(&cx, "chat-message-m2-about");
     assert!(

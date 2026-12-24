@@ -41,6 +41,11 @@ fn begin(cx: &mut TestAppContext, write: &str) {
     cx.run_until_parked();
 }
 
+fn commits(cx: &TestAppContext) -> bool {
+    let submit = cx.interactivity("files/write/submit");
+    submit.aria.label.as_deref() == Some(words::COMMITTING)
+}
+
 fn commit_form(cx: &mut TestAppContext) {
     cx.simulate_click("files/write/submit");
     cx.run_until_parked();
@@ -683,7 +688,7 @@ fn a_commit_in_doubt_is_waited_out_before_its_form_says_how_it_ended() {
     begin(&mut cx, "new-folder");
     cx.simulate_input("files/write/name", "drafts");
     commit_form(&mut cx);
-    assert!(shows(&cx, words::COMMITTING), "{:?}", cx.texts());
+    assert!(commits(&cx), "{:?}", cx.texts());
     assert!(cx.find("files/write/refused").is_none());
     heads.send(Head {
         height: UNTIL + 1,
@@ -691,7 +696,7 @@ fn a_commit_in_doubt_is_waited_out_before_its_form_says_how_it_ended() {
     });
     cx.run_until_parked();
     assert!(cx.find("files/write/refused").is_some(), "{:?}", cx.texts());
-    assert!(!shows(&cx, words::COMMITTING), "{:?}", cx.texts());
+    assert!(!commits(&cx), "{:?}", cx.texts());
 }
 
 #[test]

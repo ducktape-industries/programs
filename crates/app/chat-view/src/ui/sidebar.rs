@@ -513,8 +513,9 @@ struct At {
 }
 
 impl At {
-    fn motion(self) -> Motion {
-        design::appears_in_turn(self.came, design::slides())
+    fn motion(self, theme: &Theme) -> Motion {
+        let rests = design::ripples(theme.accent, design::slides());
+        design::appears_in_turn(self.came, rests)
     }
 }
 
@@ -554,7 +555,7 @@ fn folder_row(
     let glyph = design::sidebar_fold(format!("{id}-fold"), folder.open, ladder, theme);
     let row = design::sidebar_folder(id.clone(), at.active, 0, ladder, theme);
     let row = design::sidebar_gap(row, gap)
-        .motion(at.motion())
+        .motion(at.motion(theme))
         .cursor_pointer()
         .aria_selected(false)
         .aria_label(words::folder(&folder.name))
@@ -666,7 +667,7 @@ fn channel_button(
     let row_id = format!("chat-sidebar-channel-{}", info.channel.id);
     let row = design::sidebar_row(row_id, raised, ladder, theme);
     let mut row = design::sidebar_gap(row, gap)
-        .motion(at.motion())
+        .motion(at.motion(theme))
         .cursor_pointer()
         .aria_selected(selected)
         .consumes_click()
@@ -726,7 +727,7 @@ fn dm_button(
     let raised = selected || at.active;
     let row_id = format!("chat-sidebar-dm-{key}");
     let mut row = design::sidebar_row(row_id, raised, ladder, theme)
-        .motion(at.motion())
+        .motion(at.motion(theme))
         .cursor_pointer()
         .aria_label(spoken)
         .when(agent, |row| row.aria_description(words::AGENT))

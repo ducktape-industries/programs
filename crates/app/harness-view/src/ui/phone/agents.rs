@@ -12,7 +12,6 @@ use crate::lately::Listed;
 use crate::read::{Card, Groups};
 use crate::roll::Roll;
 use crate::ui::{REVOKED, fold, listed_face, opened, state_badge, waiting};
-use crate::words::network;
 use crate::{Agents, Look, Screen};
 
 const PAGE: &str = "agents-page";
@@ -24,16 +23,12 @@ pub(super) fn page(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let caption = network(&view.chain).to_owned();
-    let body = listed(cx, theme, ladder);
-    super::page(PAGE, "Agents", view, cx, theme, ladder)
-        .caption(caption)
-        .child(
-            scroller("agents-list")
-                .child(tabs(view, cx, theme, ladder))
-                .child(body),
-        )
-        .into_any_element()
+    let body = vec![
+        tabs(view, cx, theme, ladder).into_any_element(),
+        listed(cx, theme, ladder).into_any_element(),
+    ];
+    let names = (PAGE, "Agents");
+    super::first(names, "agents-list", body, view, cx, theme, ladder)
 }
 
 pub(super) fn team(
@@ -42,12 +37,10 @@ pub(super) fn team(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let caption = network(&view.chain).to_owned();
     let body = crate::ui::team::body(view, cx, theme, ladder).p(design::space::BLOCK);
-    super::page("team-page", crate::team::TITLE, view, cx, theme, ladder)
-        .caption(caption)
-        .child(scroller("team-scroll").child(body))
-        .into_any_element()
+    let names = ("team-page", crate::team::TITLE);
+    let body = vec![body.into_any_element()];
+    super::first(names, "team-scroll", body, view, cx, theme, ladder)
 }
 
 pub(super) fn stats(
@@ -56,20 +49,16 @@ pub(super) fn stats(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let caption = network(&view.chain).to_owned();
-    super::page("agents-stats-page", "Agents", view, cx, theme, ladder)
-        .caption(caption)
-        .child(
-            scroller("agents-stats-list")
-                .child(tabs(view, cx, theme, ladder))
-                .child(
-                    div()
-                        .px(design::space::BLOCK)
-                        .py(design::space::SM)
-                        .child(crate::ui::stats::body(cx, theme, ladder)),
-                ),
-        )
-        .into_any_element()
+    let numbers = div()
+        .px(design::space::BLOCK)
+        .py(design::space::SM)
+        .child(crate::ui::stats::body(cx, theme, ladder));
+    let body = vec![
+        tabs(view, cx, theme, ladder).into_any_element(),
+        numbers.into_any_element(),
+    ];
+    let names = ("agents-stats-page", "Agents");
+    super::first(names, "agents-stats-list", body, view, cx, theme, ladder)
 }
 
 pub(super) fn work(
@@ -78,16 +67,12 @@ pub(super) fn work(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let caption = network(&view.chain).to_owned();
-    let body = crate::ui::work::page(cx, theme, ladder);
-    super::page("agents-work-page", "Agents", view, cx, theme, ladder)
-        .caption(caption)
-        .child(
-            scroller("agents-work-list")
-                .child(tabs(view, cx, theme, ladder))
-                .child(body),
-        )
-        .into_any_element()
+    let body = vec![
+        tabs(view, cx, theme, ladder).into_any_element(),
+        crate::ui::work::page(cx, theme, ladder).into_any_element(),
+    ];
+    let names = ("agents-work-page", "Agents");
+    super::first(names, "agents-work-list", body, view, cx, theme, ladder)
 }
 
 pub(super) fn subject(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
@@ -256,7 +241,10 @@ fn agent_row(
     });
     let badge = state_badge(format!("agent-{agent}-state"), listed.state, theme, ladder);
     let words = badged(
-        design::row_title(listed.name.clone(), ladder, theme),
+        design::goes_on(
+            super::name_key(agent),
+            design::row_title(listed.name.clone(), ladder, theme),
+        ),
         Some(badge),
         Some(listed.said.clone()),
         theme,

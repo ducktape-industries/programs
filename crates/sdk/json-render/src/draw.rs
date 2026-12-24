@@ -860,7 +860,6 @@ impl Draw<'_> {
         open: bool,
         click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Stateful<Div> {
-        let glyph = if open { "chevron-up" } else { "chevron-down" };
         let title_cell = cell_taking_the_room_left(format!("{id}-title"));
         let head = div()
             .id(id)
@@ -879,7 +878,7 @@ impl Draw<'_> {
             .text_color(self.theme.foreground)
             .on_click(click)
             .child(title_cell.child(title))
-            .child(design::icon(glyph, self.ladder.icon).text_color(self.theme.muted));
+            .child(design::drop_mark(open, self.ladder.icon).text_color(self.theme.muted));
         design::focus_shown(head, &self.theme, |style| style)
     }
 
@@ -907,15 +906,16 @@ impl Draw<'_> {
                     open,
                     click,
                 ))
-                .when(open, |section| {
-                    section.child(
+                .child(design::unfolded(
+                    format!("{item_id}-held"),
+                    open.then(|| {
                         div()
                             .pb(space::SM)
                             .text_type(self.ladder.body)
                             .text_color(self.theme.muted)
-                            .child(field_of(item, "content")),
-                    )
-                })
+                            .child(field_of(item, "content"))
+                    }),
+                ))
         });
         div()
             .id(id.to_owned())
@@ -952,9 +952,18 @@ impl Draw<'_> {
             .w_full()
             .flex()
             .flex_col()
-            .gap(space::SM)
             .child(head)
-            .when(open, |section| section.children(children))
+            .child(design::unfolded(
+                format!("{id}-held"),
+                open.then(|| {
+                    div()
+                        .pt(space::SM)
+                        .flex()
+                        .flex_col()
+                        .gap(space::SM)
+                        .children(children)
+                }),
+            ))
             .into_any_element()
     }
 

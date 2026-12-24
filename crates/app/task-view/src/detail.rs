@@ -36,9 +36,9 @@ fn title_row(
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> Div {
-    let (chevron, action) = match view.preamble_open {
-        false => ("chevron-right", "Show the task's details"),
-        true => ("chevron-down", "Hide the task's details"),
+    let action = match view.preamble_open {
+        false => "Show the task's details",
+        true => "Hide the task's details",
     };
     let fold = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_preamble(cx));
     let apart = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.open_apart(cx));
@@ -113,7 +113,7 @@ fn title_row(
         .child(design::status("task-status", word, tone, theme))
         .child(design::icon_button(
             "task-fold",
-            design::icon(chevron, ladder.icon),
+            design::fold_mark(view.preamble_open, ladder.icon),
             action,
             ladder,
             theme,
@@ -269,9 +269,9 @@ fn links_head(
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> impl IntoElement {
-    let (chevron, action) = match open {
-        true => ("chevron-down", "Hide"),
-        false => ("chevron-right", "Show"),
+    let action = match open {
+        true => "Hide",
+        false => "Show",
     };
     let pressed = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_links(cx));
     let end = div()
@@ -279,7 +279,7 @@ fn links_head(
         .items_center()
         .gap(design::space::SM)
         .child(shown)
-        .child(design::icon(chevron, ladder.icon_row));
+        .child(design::fold_mark(open, ladder.icon_row));
     let head = design::section_head("task-links", "Links", ladder, theme).child(end);
     design::pressed_row(head, ladder)
         .role(Role::Button)
@@ -349,15 +349,15 @@ fn preamble(
 ) -> Stateful<Div> {
     div()
         .id(format!("task-preamble-{}", task.id))
-        .flex_initial()
-        .min_h_0()
         .flex()
         .flex_col()
-        .overflow_y_scroll()
         .child(people(view, task, ladder, theme, cx))
         .child(brief_now(view, task, ladder, theme, cx))
         .children(links_row(view, ladder, theme, cx))
-        .children(link_cards(view, ladder, theme, cx))
+        .child(design::unfolded(
+            "task-links-held",
+            link_cards(view, ladder, theme, cx),
+        ))
 }
 
 fn unread(
@@ -425,7 +425,8 @@ pub(crate) fn task_page(
             cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.step_back(cx)),
         ),
     };
-    let page = design::page("task-page", title, nav, ladder, theme);
+    let page =
+        design::page("task-page", title, nav, ladder, theme).goes_on(crate::ui::title_key(id));
     let Some(task) = view.open.head().cloned() else {
         return page.child(unread(view, id, ladder, theme, cx));
     };
@@ -489,9 +490,15 @@ pub(crate) fn task_page(
         .child(conversation)
         .children(edge)
         .children(sessions);
+    let preamble = div()
+        .id("task-preamble-room")
+        .flex_initial()
+        .min_h_0()
+        .overflow_y_scroll()
+        .child(design::unfolded("task-preamble-held", preamble));
     page.child(top)
         .children(waits)
         .children(stages)
-        .children(preamble)
+        .child(preamble)
         .child(body)
 }

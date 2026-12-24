@@ -21,6 +21,10 @@ pub(crate) mod tree;
 
 const SIDE_W: f32 = 340.;
 
+fn title_key(page: pages_contract::PageId) -> String {
+    format!("pages-{page}-title")
+}
+
 fn beside(view: &Pages) -> SidePane {
     SidePane::after(SIDE_W, SIDE_W).wants(view.side_w)
 }
@@ -292,6 +296,8 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         .into_any_element()
 }
 
+const ASK_W: view::Rems = design::rem(220.);
+
 fn removing(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
     let is_on_its_way = view.is_removing();
     let is_shown = view.open_page.asks_to_remove | is_on_its_way;
@@ -302,6 +308,21 @@ fn removing(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
         view.open_page.asks_to_remove = false;
         cx.notify();
     });
+    let says = design::Says {
+        slide: words::SLIDE_TO_DELETE,
+        done: words::DELETING,
+        glyph: "trash",
+    };
+    let track = design::slide_to(
+        "pages-remove-confirm",
+        says,
+        (view.open_page.slid, is_on_its_way),
+        &k.ladder,
+        &k.theme,
+        cx,
+        |view| &mut view.open_page.slid,
+        |view, _, cx| view.remove_page(cx),
+    );
     let cancel = design::button(
         "pages-remove-cancel",
         words::CANCEL,
@@ -310,31 +331,23 @@ fn removing(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
         cancel,
     )
     .kind(design::Kind::Quiet)
-    .small();
-    let delete = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.remove_page(cx));
+    .enabled(!is_on_its_way);
     Some(
         div()
             .id("pages-removing")
             .px(space::BLOCK)
             .py(space::SM)
             .flex()
-            .items_center()
             .gap(space::MD)
+            .when(k.ladder.touch, |asks| asks.flex_col())
+            .when(!k.ladder.touch, |asks| asks.items_center().flex_wrap())
             .bg(k.theme.warning_soft)
-            .child(div().flex_1().child(words::DELETE_ASK))
-            .children((!is_on_its_way).then_some(cancel))
             .child(
-                design::button(
-                    "pages-remove-confirm",
-                    words::DELETE,
-                    &k.ladder,
-                    &k.theme,
-                    delete,
-                )
-                .kind(design::Kind::Primary)
-                .small()
-                .busy(is_on_its_way),
+                div()
+                    .when(!k.ladder.touch, |ask| ask.flex_1().min_w(ASK_W))
+                    .child(words::DELETE_ASK),
             )
+            .child(design::slide_verbs(track, cancel, &k.ladder))
             .into_any_element(),
     )
 }

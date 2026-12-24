@@ -67,10 +67,6 @@ pub fn section(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
         return None;
     }
     let is_open = on.view.code_is_open;
-    let glyph = match is_open {
-        true => "chevron-down",
-        false => "chevron-right",
-    };
     let pressed = cx.listener(|view: &mut Apps, _: &ClickEvent, _, cx| view.toggle_code(cx));
     let head = div()
         .id("apps-code")
@@ -86,7 +82,8 @@ pub fn section(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
         .on_click(pressed)
         .map(|head| design::pressed_row(head, on.ladder))
         .child(heading("Code", on))
-        .child(design::icon(glyph, on.ladder.icon_row).text_color(on.theme.faint));
-    let rows = is_open.then_some(rows).into_iter().flatten();
-    Some(design::section(on.theme).child(head).children(rows))
+        .child(design::fold_mark(is_open, on.ladder.icon_row).text_color(on.theme.faint));
+    let rows = is_open.then(|| div().flex().flex_col().children(rows));
+    let rows = design::unfolded("apps-code-held", rows);
+    Some(design::section(on.theme).child(head).child(rows))
 }

@@ -20,7 +20,7 @@ fn open(n: usize) -> Gallery {
         size: 1,
         content_type: "image/png".into(),
     };
-    Gallery::open(vec![file; n], 0)
+    Gallery::open("post".into(), vec![file; n], 0)
 }
 fn send(g: &mut Gallery, actions: &[Action]) -> Draw {
     for &action in actions {

@@ -225,14 +225,10 @@ fn tree_row(view: &Pages, found: &Found, cx: Cx, k: &Kit) -> Stateful<Div> {
     let fold = match folds {
         true => {
             let open = view.unfolded.contains(&page);
-            let chevron = match open {
-                true => "chevron-down",
-                false => "chevron-right",
-            };
             let toggle =
                 cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.fold(page, cx));
             slot.id(ElementId::Name(format!("pages-tree-fold-{page}").into()))
-                .child(design::icon(chevron, k.ladder.icon_row).text_color(theme.muted))
+                .child(design::fold_mark(open, k.ladder.icon_row).text_color(theme.muted))
                 .role(Role::Button)
                 .focusable()
                 .aria_label(words::pages_under(&label))
@@ -256,7 +252,13 @@ fn tree_row(view: &Pages, found: &Found, cx: Cx, k: &Kit) -> Stateful<Div> {
         .when(here, |row| row.bg(theme.accent_soft))
         .child(fold)
         .child(design::icon("file-text", k.ladder.icon_row).text_color(theme.muted))
-        .child(div().flex_1().min_w_0().truncate().child(label.clone()))
+        .child(
+            design::goes_on(
+                super::title_key(page),
+                div().truncate().child(label.clone()),
+            )
+            .flex_1(),
+        )
         .role(Role::TreeItem)
         .aria_label(label)
         .aria_level(found.depth + 1)

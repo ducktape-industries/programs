@@ -303,6 +303,7 @@ fn create_account(
         pressed,
     )
     .kind(ButtonKind::Primary)
+    .turns([words::CREATE_ACCOUNT.verb, words::CREATE_ACCOUNT.busy])
     .busy(form.busy());
     column("settings/account/create")
         .gap(design::space::SM)

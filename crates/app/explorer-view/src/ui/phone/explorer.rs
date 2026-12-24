@@ -171,14 +171,9 @@ fn searching(view: &Explorer, cx: Cx, k: &Look) -> Stateful<Div> {
         cx.notify();
     });
     let ends = design::TitleRow::default();
+    let field = design::drawn_out(field(view, cx, k), view.search.is_blank(), &k.ladder);
     let row = design::title_row("explorer-root-title", ends, &k.ladder, &k.theme)
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .px(space::XS)
-                .child(field(view, cx, k)),
-        )
+        .child(field)
         .child(design::icon_button(
             "explorer-search-close",
             design::icon("x", k.ladder.icon),

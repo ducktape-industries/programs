@@ -52,10 +52,8 @@ fn title_row(
         .input_action(TextInputAction::Search)
         .placeholder(words::SEARCH_MESSAGES)
         .on_submit(submit);
-    let field = div()
-        .flex_1()
-        .min_w(px(0.))
-        .child(design::field(input, ladder, theme).lead("search"));
+    let field = design::field(input, ladder, theme).lead("search");
+    let field = design::drawn_out(field, chat.search.draft.is_blank(), ladder);
     let row = design::TitleRow {
         back: true,
         rises: false,

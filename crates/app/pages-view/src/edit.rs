@@ -640,6 +640,7 @@ impl Pages {
         }
         self.forget_undrawn();
         self.edited(cx);
+        self.open_page.folding = Some(id);
         cx.notify();
     }
 

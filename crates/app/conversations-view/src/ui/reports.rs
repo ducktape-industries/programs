@@ -422,10 +422,14 @@ fn with_delete(
         let keep = design::button("report-keep", words::CANCEL, ladder, theme, keep)
             .kind(Kind::Quiet)
             .enabled(!sending);
-        let delete = cx.listener(|chat, _: &ClickEvent, _, cx| chat.delete_reported(cx));
-        let delete = design::button("report-delete-it", words::DELETE, ladder, theme, delete)
-            .kind(Kind::Danger)
-            .busy(sending);
+        let track = super::menu::delete_track(
+            chat,
+            ("report-delete-it", sending),
+            cx,
+            theme,
+            ladder,
+            Conversation::delete_reported,
+        );
         let says = words::what_the_delete_does(network, &name);
         trust_view::Dialog::new("report-deleting", words::DELETE_THIS_MESSAGE, ladder, theme)
             .says(says, ladder, theme)
@@ -435,7 +439,7 @@ fn with_delete(
                 ladder,
                 theme,
             )
-            .verbs(keep, delete)
+            .holds(design::slide_verbs(track, keep, ladder))
     });
     let dismiss = cx.listener(|chat, _: &(), _, cx| chat.reports_back(cx));
     trust_view::dialog_over("report-overlay", screen, dialog, false, theme, dismiss)

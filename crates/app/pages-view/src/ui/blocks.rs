@@ -7,6 +7,7 @@ use std::rc::Rc;
 use fence_view::{Fence, Key, Source, Stance};
 use view::design::{self, space};
 use view::faces::Wearer;
+use view::motion::Motion;
 use view::prelude::*;
 use view::wire::{Edge, Mark, TextRange};
 use view::{
@@ -60,6 +61,8 @@ impl Marks {
 }
 
 pub(crate) const LANE_ROOM: f32 = 72.;
+const ROWS: &str = "pages-rows";
+const PICTURE_WAY: Pixels = px(260.);
 const COMMENTER_STEP: f32 = 12.;
 const GUTTER: f32 = 12.;
 const BAND: &str = "pages-row-band";
@@ -114,12 +117,20 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let kit = *k;
     let lines_marks = marks.clone();
     let rows = view::list(
-        "pages-rows",
+        ROWS,
         state,
         cx.processor(move |view: &mut Pages, index: usize, _, cx| {
             let view = &*view;
             let line = laid.lines.get(index).copied().unwrap_or(Line::End);
             let drawn = drawn_line(view, line, &lines_marks, cx, &kit);
+            let drawn = match tops(view, index, line) {
+                true => div()
+                    .id("pages-top-picture")
+                    .motion(design::recedes(ROWS, PICTURE_WAY))
+                    .child(drawn)
+                    .into_any_element(),
+                false => drawn,
+            };
             placed(view, (index, line), drawn, cx, &kit)
         }),
     )
@@ -147,6 +158,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .on_key_down(keys)
         .capture_any_mouse_down(pressed)
         .child(rows)
+        .child(design::read_line("pages-read", ROWS, k.theme.primary))
         .when(!leaving.is_empty(), |paper| {
             paper.child(
                 div()
@@ -157,6 +169,14 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             )
         })
         .children(asked)
+}
+
+fn tops(view: &Pages, index: usize, line: Line) -> bool {
+    let Line::Block(id) = line else {
+        return false;
+    };
+    let row = view.doc.as_ref().and_then(|doc| doc.row(id));
+    index == 1 && row.is_some_and(|row| matches!(row.block.kind, Kind::Image { .. }))
 }
 
 fn told_place(name: String, asked: u64, spot: Spot, cx: Cx) -> AnyElement {
@@ -497,34 +517,61 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         under_the_words(view, k)
             .flex()
             .flex_col()
+            .pt(space::XS)
             .gap(space::XS)
             .children(under)
             .children(card)
     });
-    let stacked = (open & !row.children.is_empty()) | below.is_some();
+    let folds = matches!(row.block.kind, Kind::Toggle { .. }) & !row.children.is_empty();
+    let stacked = folds | below.is_some();
     match stacked {
         true => div()
             .flex()
             .flex_col()
-            .gap(space::XS)
             .child(line)
             .children(below)
-            .children((row.children.iter()).filter(|_| open).map(|child| {
-                let drawn = block(view, child, depth + 1, marks, cx, k);
-                match child.block.kind.is_list() {
-                    true => div()
-                        .id(ElementId::Name(
-                            format!("pages-row-{}-place", child.id).into(),
-                        ))
-                        .motion(view.open_page.listed.motion())
-                        .child(drawn)
-                        .into_any_element(),
-                    false => drawn,
-                }
-            }))
+            .children(folds.then(|| inside(view, row, open, depth, marks, cx, k)))
             .into_any_element(),
         false => line.into_any_element(),
     }
+}
+
+fn inside(
+    view: &Pages,
+    row: &Row,
+    open: bool,
+    depth: usize,
+    marks: &Marks,
+    cx: Cx,
+    k: &Kit,
+) -> Stateful<Div> {
+    let pressed = view.open_page.folding == Some(row.id);
+    let held = (row.children.iter().enumerate()).filter(|_| open);
+    let held: Vec<_> = held
+        .map(|(at, child)| {
+            let rests = match child.block.kind.is_list() {
+                true => view.open_page.listed.motion(),
+                false => Motion::default(),
+            };
+            let turn = pressed.then_some(at);
+            div()
+                .id(ElementId::Name(
+                    format!("pages-row-{}-place", child.id).into(),
+                ))
+                .pt(space::XS)
+                .motion(design::joins(design::appears_in_turn(turn, rests)))
+                .child(block(view, child, depth + 1, marks, cx, k))
+        })
+        .collect();
+    div()
+        .id(ElementId::Name(
+            format!("pages-row-{}-inside", row.id).into(),
+        ))
+        .motion(match pressed {
+            true => design::folds(),
+            false => design::stands_as_tall(),
+        })
+        .children(held)
 }
 
 #[derive(PartialEq)]
@@ -979,14 +1026,10 @@ fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
         Kind::Toggle { open } => {
             let toggle =
                 cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.toggle(id, cx));
-            let glyph = match open {
-                true => "chevron-down",
-                false => "chevron-right",
-            };
             Some(
                 design::icon_button(
                     ElementId::Name(format!("pages-toggle-{id}").into()),
-                    design::icon(glyph, k.ladder.icon_row),
+                    design::fold_mark(*open, k.ladder.icon_row),
                     words::BLOCKS,
                     &k.ladder,
                     &theme,
@@ -1979,6 +2022,7 @@ mod row_tests {
     mod comment_box;
     mod panel_heads;
     mod to_dos;
+    mod toggles;
 
     use view::accounts::Accounts;
     use view::prelude::*;

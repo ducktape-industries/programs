@@ -569,6 +569,7 @@ fn people(
                     add,
                 )
                 .kind(ButtonKind::Outline)
+                .turns([words::ADD_PERSON.verb, words::ADD_PERSON.busy])
                 .busy(busy),
             ),
         )

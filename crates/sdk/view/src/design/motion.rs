@@ -1,11 +1,15 @@
 //! The house motion every view shares: one timing for what arrives, one for what leaves, one
 //! for a look that changes in place, one for what gives under a press, one for what pulses while
 //! a read runs, and the motions built from them.
-use crate::Div;
-use crate::motion::{Leg, Motion, Pose};
+use crate::motion::{Leg, Motion, Pose, Scrolled};
 use crate::prelude::*;
 use crate::wire::{Curve, Timing};
-use gpui::{Pixels, StyleRefinement, relative};
+use crate::{Div, Hsla, Rems, Stateful, StyleRefinement};
+use gpui::{Pixels, relative};
+
+const RECEDED: f32 = 0.86;
+const RECEDED_FADE: f32 = 0.35;
+const READ_LINE: Pixels = px(2.);
 
 pub const ARRIVE: Timing = Timing {
     duration_ms: 250,
@@ -115,9 +119,65 @@ pub const CARRY: Timing = Timing {
 pub(super) const GROWS: [f32; 4] = [0.2, 0.7, 0.1, 1.0];
 const GROW_STAGGER_MS: u32 = 45;
 
+pub const fn along(duration_ms: u32, delay_ms: u32, bezier: [f32; 4]) -> Timing {
+    Timing {
+        duration_ms,
+        delay_ms,
+        curve: Curve {
+            bezier: Some(bezier),
+            spring_damping: None,
+            steps: None,
+        },
+    }
+}
+
+pub const fn sprung(duration_ms: u32, delay_ms: u32, damping: f32) -> Timing {
+    Timing {
+        duration_ms,
+        delay_ms,
+        curve: Curve {
+            bezier: None,
+            spring_damping: Some(damping),
+            steps: None,
+        },
+    }
+}
+
+pub const TURNS_OVER: Timing = along(300, 0, [0.3, 0.0, 0.2, 1.0]);
+
+pub const LEADS: Timing = along(200, 0, [0.2, 0.0, 0.0, 1.0]);
+
+pub const TRAILS: Timing = along(330, 0, [0.2, 0.0, 0.0, 1.0]);
+
+pub const FOLD: Timing = along(320, 0, [0.2, 0.0, 0.0, 1.0]);
+
+pub const GOES_ON: Timing = along(400, 0, [0.2, 0.0, 0.0, 1.0]);
+
+pub const COMES_OUT: Timing = sprung(420, 0, 0.68);
+
+pub const SHUTS: Timing = along(180, 0, [0.4, 0.0, 1.0, 1.0]);
+
+pub const DRAWN_OUT: Timing = along(340, 0, [0.2, 0.0, 0.0, 1.0]);
+
+pub const CROSS_OUT: Timing = along(155, 0, [0.2, 0.0, 0.0, 1.0]);
+
+pub const CROSS_IN: Timing = along(155, 125, [0.2, 0.0, 0.0, 1.0]);
+
+pub const WAKES: Timing = sprung(460, 0, 0.42);
+
+pub const RIPPLE: Timing = along(760, 0, [0.1, 0.6, 0.2, 1.0]);
+
+pub const WIPE: Timing = along(620, 0, [0.3, 0.0, 0.7, 1.0]);
+
+const CLOSES_BEHIND: Timing = along(260, 1000, [0.3, 0.0, 0.1, 1.0]);
+
+pub const OPENS_IN_PLACE: Timing = along(380, 0, [0.2, 0.0, 0.0, 1.0]);
+
 pub const STAGGER_MS: u32 = 30;
 
 pub(super) const LAST_TO_WAIT: usize = 10;
+
+const RIPPLED: f32 = 0.13;
 
 // gpui-kit's skeleton (`skeleton.rs`): opacity 1 to 0.5 and back over two seconds, eased in
 // and out each way.
@@ -262,6 +322,10 @@ pub fn arrives_from(below: f32) -> Motion {
     }
 }
 
+pub fn fades_in() -> Motion {
+    arrives_from(0.)
+}
+
 pub fn slides() -> Motion {
     slides_after(0)
 }
@@ -313,6 +377,27 @@ pub fn carried(name: impl Into<String>) -> Motion {
     }
 }
 
+pub fn goes_on(name: impl Into<String>, what: impl IntoElement) -> Div {
+    let name = name.into();
+    let motion = Motion {
+        goes: Some(GOES_ON),
+        shared: Some(name.clone()),
+        line: true,
+        ..Default::default()
+    };
+    let what = div().id(name).min_w_0().motion(motion).child(what);
+    div().flex().min_w_0().child(what)
+}
+
+pub fn opens_in_place(name: impl Into<String>) -> Motion {
+    Motion {
+        goes: Some(OPENS_IN_PLACE),
+        shared: Some(name.into()),
+        over: true,
+        ..Default::default()
+    }
+}
+
 pub fn appears_in_turn(turn: Option<usize>, rests: Motion) -> Motion {
     let Some(turn) = turn else {
         return rests;
@@ -324,9 +409,198 @@ pub fn appears_in_turn(turn: Option<usize>, rests: Motion) -> Motion {
     Motion { enter, ..rests }
 }
 
+pub fn folds() -> Motion {
+    Motion {
+        height: Some(FOLD),
+        ..Default::default()
+    }
+}
+
+pub fn stands_as_tall() -> Motion {
+    Motion {
+        height: Some(along(0, 0, [0., 0., 1., 1.])),
+        ..Default::default()
+    }
+}
+
+pub fn unfolds() -> Motion {
+    Motion {
+        enter: Some(Leg {
+            pose: faded(0.),
+            timing: FOLD,
+            alternate: false,
+        }),
+        ..folds()
+    }
+}
+
+pub fn joins(motion: Motion) -> Motion {
+    Motion {
+        later: true,
+        ..motion
+    }
+}
+
+pub fn fold_mark(unfolded: bool, size: Rems) -> Stateful<Div> {
+    match unfolded {
+        true => turned_in("unfolded", "chevron-down", -0.25, size),
+        false => turned_in("folded", "chevron-right", 0.25, size),
+    }
+}
+
+pub fn drop_mark(unfolded: bool, size: Rems) -> Stateful<Div> {
+    match unfolded {
+        true => turned_in("unfolded", "chevron-up", -0.5, size),
+        false => turned_in("folded", "chevron-down", 0.5, size),
+    }
+}
+
+fn turned_in(part: &'static str, glyph: &str, from: f32, size: Rems) -> Stateful<Div> {
+    let turns = Motion {
+        enter: Some(Leg {
+            pose: Pose {
+                rotate_turns: Some(from),
+                ..Default::default()
+            },
+            timing: FOLD,
+            alternate: false,
+        }),
+        ..Default::default()
+    };
+    div()
+        .id(part)
+        .flex_none()
+        .motion(joins(turns))
+        .child(super::icon(glyph, size))
+}
+
+pub fn unfolded(id: impl Into<ElementId>, held: Option<impl IntoElement>) -> Stateful<Div> {
+    div().id(id).w_full().motion(folds()).children(held)
+}
+
+pub fn ripples(colour: Hsla, rests: Motion) -> Motion {
+    Motion {
+        ripple: Some(Leg {
+            pose: Pose {
+                style: Some(StyleRefinement {
+                    background: Some(colour.opacity(RIPPLED).into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            timing: RIPPLE,
+            alternate: false,
+        }),
+        ..rests
+    }
+}
+
+pub fn turns_to_dust(rests: Motion) -> Motion {
+    Motion {
+        dust: Some(WIPE),
+        ..rests
+    }
+}
+
+pub fn in_its_place(id: impl Into<ElementId>, what: impl IntoElement) -> Stateful<Div> {
+    let what = div()
+        .id("what")
+        .w_full()
+        .motion(turns_to_dust(Motion::default()))
+        .child(what);
+    div().id(id).w_full().motion(stands_as_tall()).child(what)
+}
+
+pub fn its_place(id: impl Into<ElementId>) -> Stateful<Div> {
+    let closes = Motion {
+        height: Some(CLOSES_BEHIND),
+        ..Default::default()
+    };
+    div().id(id).w_full().motion(closes).child(div().id("gone"))
+}
+
+pub fn opens_behind(id: impl Into<ElementId>, what: impl IntoElement) -> Stateful<Div> {
+    let opens = Motion {
+        enter: Some(Leg {
+            pose: faded(0.),
+            timing: CLOSES_BEHIND,
+            alternate: false,
+        }),
+        height: Some(CLOSES_BEHIND),
+        later: true,
+        ..Default::default()
+    };
+    div().id(id).w_full().motion(opens).child(what)
+}
+
+fn scrolled(of: Option<ElementId>, over: Option<Pixels>, pose: Pose, leaves: bool) -> Motion {
+    Motion {
+        scrolled: Some(Scrolled {
+            of,
+            over: over.map(f32::from),
+            pose,
+            leaves,
+        }),
+        ..Default::default()
+    }
+}
+
+fn styled(style: StyleRefinement) -> Pose {
+    Pose {
+        style: Some(style),
+        ..Default::default()
+    }
+}
+
+pub(super) fn settles(of: Option<ElementId>, over: Pixels, from: StyleRefinement) -> Motion {
+    scrolled(of, Some(over), styled(from), true)
+}
+
+pub fn recedes(of: impl Into<ElementId>, over: Pixels) -> Motion {
+    let receded = Pose {
+        scale: Some(RECEDED),
+        ..styled(StyleRefinement::default().opacity(RECEDED_FADE))
+    };
+    scrolled(Some(of.into()), Some(over), receded, false)
+}
+
+pub fn read_line(
+    id: impl Into<ElementId>,
+    of: impl Into<ElementId>,
+    colour: Hsla,
+) -> Stateful<Div> {
+    let whole = StyleRefinement::default().w(gpui::relative(1.));
+    div()
+        .id(id)
+        .absolute()
+        .top_0()
+        .left_0()
+        .h(READ_LINE)
+        .w(gpui::relative(0.))
+        .bg(colour)
+        .motion(scrolled(Some(of.into()), None, styled(whole), false))
+}
+
 pub fn gives() -> Motion {
     Motion {
         press: Some(TAP),
+        ..Default::default()
+    }
+}
+
+pub fn swells() -> Motion {
+    Motion {
+        enter: Some(Leg {
+            pose: Pose {
+                scale: Some(0.2),
+                ..faded(0.)
+            },
+            timing: Timing {
+                delay_ms: CROSS_IN.delay_ms,
+                ..TAP
+            },
+            alternate: false,
+        }),
         ..Default::default()
     }
 }

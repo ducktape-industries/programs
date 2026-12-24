@@ -69,7 +69,7 @@ which is a cubic Bezier, a spring's damping ratio over the duration, or a number
 linear when it names none. The host plays it with its toolkit's native animation, and the view
 never waits on it: the view's state is already the new one when the motion starts, and a node
 that leaves is drawn by the host as a ghost that takes no input and that the view never hears
-of. Every value of a style that has an in-between is interpolated, and one that has none
+of, unless it stood hidden or out of sight: what nobody saw leaves nothing. Every value of a style that has an in-between is interpolated, and one that has none
 switches at the end. A motion that begins before another of its node has ended starts from where
 the node is drawn, and a slide (`layout`) goes on beside the others, each in its own time. A
 `repeat` stands for as long as what it tells of, so it costs no render: a host plays it in its
@@ -89,19 +89,62 @@ the host moves or resizes whole takes along what stands in it, and neither plays
 the same place in the tree is the same node, with a name or without. A node that leaves one place in the tree and stands in
 another is followed by a name of the view's own, `shared`: the host takes the node carrying the name now
 for the one that carried it in the frame it drew last, wherever the two stand (another row of a list, a
-layer over the pane), and `layout` moves it from the box it had to the one it has. What it holds goes
+layer over the pane), and `goes` moves it from the box it had to the one it has, or `layout` where it
+says no `goes`. The two differ in where the node stands: `layout` slides it as well when it is laid
+elsewhere in the same place in the tree, and a node with `goes` alone moves with what holds it then, as
+the name in a row does when the row moves down its list. What it holds goes
 with it: a node in it with an id neither enters nor leaves nor slides by itself, and a change of look on
 its way goes on. It grows with its box,
 all of it as one picture, corners and words with it, and is cut to the box where the two shapes differ,
 never stretched. Turned back on its way it goes on from where it is drawn. A list draws,
 of the rows a frame holds, those in sight alone. So a node that goes to a row the frame holds out of
 sight in the same list leaves past the edge that row lies beyond, and one that comes from such a row
-comes in over that edge, both in `layout`'s timing. A row the view does not send is in no frame and gives
+comes in over that edge, both in the timing its name takes (`goes`, or `layout`). A row the view does not send is in no frame and gives
 no edge. Without one, a node that goes out of sight leaves by its own `exit` and one that comes from
 there enters. A name two nodes carry in one frame names
 neither: each enters, leaves and moves as itself. A node that leaves with an `exit` of its own is drawn
 leaving without the named node it held, where that one goes on elsewhere, and keeps its room. A host
-that does not know `shared` lets the node leave the one place and enter the other. Under the system's Reduce Motion a host draws each leg's end at
+that does not know `shared` lets the node leave the one place and enter the other. A node that holds
+one line of words says so with `line`: it grows as its box grows tall and starts where the box starts,
+so a name cut short in one place and whole in the other keeps its letters where they are read. A node
+says `over` where nothing may cover or cut it on its way: it is drawn over the whole window, past the
+edges of what holds it, until it has come, and then stands where it is laid, cut as that cuts it. A name
+that two pages of one view hold (a row, and the head of the page it opens) goes from the one to the
+other over both, and the pages fade instead of sliding; a page drawn off by a finger slides with
+everything it holds.
+
+`height` eases how tall a container stands when what it holds changes. The host draws it in a frame of
+the height reached so far and cuts what is past the frame, so nothing in it is squeezed and what stands
+below it moves with it. One that also has an `enter` opens from nothing the first time it is drawn. One
+that holds nothing has no height, and shows what it held, inert, until it has closed; filled again on
+its way it opens from where it is. The node has an id, and is as tall as its content and never as its
+parent. One that holds another on its way goes with it. A `height` with no duration is applied at once
+and remembered, so the node can later close from it.
+
+`scrolled` gives a node's look to a scroller's place: at the scroller's top the node has its own look,
+`over` pixels further it has the pose, and between the two it stands where the finger holds it. `of` names
+the scroller by its id, the nearest to the node of those that carry it, or none for the scroller the node
+stands in; no `over` is the scroller's whole way. Where that scroller is not on the screen, or not laid
+yet, it counts as standing at its top, so a page with nothing to scroll looks as one that has not been
+scrolled. With `leaves` it is the other way round: the pose is
+the look at the top and the node's own is the one it comes to, so a host that does not know `scrolled`
+rests on the end that is right without it. The node has an id and gives the look it eases no `change`.
+This is no animation: it takes no time, comes back as the scroller does, and is the same under Reduce
+Motion.
+
+`ripple` is the mark of a press: the pose's background spreads over the node from where it
+was pressed, within the node's corners and under what it holds, and fades; its timing is the whole mark.
+It plays only on a node that takes a click. Of the nodes a press falls on, the innermost that takes a
+click has the press, with a ripple or without one, so a plain button, a link or an embedded view in a
+row that ripples leaves the row still.
+`dust` plays in place of `exit` in a host that knows it: the node is wiped away from its left edge in the
+timing, and what it was drawn with rises off it as dots, which fade about as long again after the wipe.
+It plays only where what held the node stays, so a row scrolled out of a list and a screen that is left
+go without it. `later` keeps `enter` the same way: the node comes in only where what holds it was drawn
+before it, so a mark that turns as it changes stands still when a screen first shows it or a list
+scrolls to it.
+
+Under the system's Reduce Motion a host draws each leg's end at
 once and a repeating node still. Every struct under `motion` is sparse: a host before level 88
 skips it and draws the node as it always did, and a trigger or curve a later build adds is
 skipped the same way.

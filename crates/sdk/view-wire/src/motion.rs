@@ -1,7 +1,7 @@
-//! How a node moves: as it enters, leaves, changes look, is pressed, repeats, or moves in its
-//! layout. Every struct is sparse, so a host before this skips it and draws the node still,
-//! and a key a later build adds is stepped over. The host plays it; the view never waits on it.
-use crate::StyleId;
+//! How a node moves: as it enters, leaves, changes look or height, is pressed, repeats, moves in
+//! its layout, or follows a scroller. Every struct is sparse: a host before this draws the node still
+//! and steps over a key a later build adds. The host plays it; the view never waits on it.
+use crate::{ElementIdWire, StyleId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -23,6 +23,22 @@ pub struct Motion {
     pub shared: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub light: Option<Light>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub goes: Option<Timing>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<Timing>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ripple: Option<Leg>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scrolled: Option<Scrolled>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dust: Option<Timing>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub later: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub line: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub over: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -34,6 +50,19 @@ pub struct Light {
     pub reach: f32,
     #[serde(skip_serializing_if = "crate::is_default")]
     pub timing: Timing,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, remote = "Self")]
+pub struct Scrolled {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub of: Option<ElementIdWire>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub over: Option<f32>,
+    #[serde(skip_serializing_if = "crate::is_default")]
+    pub pose: Pose,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub leaves: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -84,30 +113,54 @@ pub struct Curve {
 
 crate::codec::sparse!(Motion);
 crate::codec::sparse!(Light);
+crate::codec::sparse!(Scrolled);
 crate::codec::sparse!(Leg);
 crate::codec::sparse!(Pose);
 crate::codec::sparse!(Timing);
 crate::codec::sparse!(Curve);
 
 impl Motion {
+    fn legs(&mut self) -> impl Iterator<Item = &mut Leg> {
+        [
+            &mut self.enter,
+            &mut self.exit,
+            &mut self.repeat,
+            &mut self.ripple,
+        ]
+        .into_iter()
+        .flatten()
+    }
+
     pub(crate) fn style_slots(&mut self) -> impl Iterator<Item = &mut StyleId> {
-        [&mut self.enter, &mut self.exit, &mut self.repeat]
-            .into_iter()
-            .flatten()
-            .filter_map(|leg| leg.pose.style.as_mut())
+        let scrolled = self.scrolled.iter_mut().map(|scrolled| &mut scrolled.pose);
+        [
+            &mut self.enter,
+            &mut self.exit,
+            &mut self.repeat,
+            &mut self.ripple,
+        ]
+        .into_iter()
+        .flatten()
+        .map(|leg| &mut leg.pose)
+        .chain(scrolled)
+        .filter_map(|pose| pose.style.as_mut())
     }
 
     pub(crate) fn sanitize(&mut self) {
-        for leg in [&mut self.enter, &mut self.exit, &mut self.repeat]
-            .into_iter()
-            .flatten()
-        {
+        for leg in self.legs() {
             leg.pose.sanitize();
             leg.timing.curve.sanitize();
         }
-        for timing in [&mut self.change, &mut self.press, &mut self.layout]
-            .into_iter()
-            .flatten()
+        for timing in [
+            &mut self.change,
+            &mut self.press,
+            &mut self.layout,
+            &mut self.goes,
+            &mut self.height,
+            &mut self.dust,
+        ]
+        .into_iter()
+        .flatten()
         {
             timing.curve.sanitize();
         }
@@ -115,6 +168,10 @@ impl Motion {
             light.rest = crate::finite(light.rest).clamp(0., 1.);
             light.reach = crate::finite(light.reach).max(0.);
             light.timing.curve.sanitize();
+        }
+        if let Some(scrolled) = &mut self.scrolled {
+            scrolled.pose.sanitize();
+            scrolled.over = scrolled.over.map(crate::finite);
         }
     }
 }
@@ -167,7 +224,7 @@ mod tests {
                     steps: None,
                 },
             },
-            alternate: false,
+            ..Default::default()
         };
         let mut motion = Motion {
             enter: Some(leg),
@@ -176,10 +233,15 @@ mod tests {
                 reach: f32::INFINITY,
                 ..Default::default()
             }),
+            scrolled: Some(Scrolled {
+                over: Some(f32::NAN),
+                ..Default::default()
+            }),
             ..Default::default()
         };
         motion.sanitize();
         let light = motion.light.unwrap();
+        let over = motion.scrolled.as_ref().and_then(|scrolled| scrolled.over);
         let leg = motion.enter.unwrap();
         let floats = [
             leg.pose.scale.unwrap(),
@@ -189,6 +251,7 @@ mod tests {
             leg.timing.curve.spring_damping.unwrap(),
             light.rest,
             light.reach,
+            over.unwrap(),
         ];
         assert!(floats.iter().all(|value| value.is_finite()), "{floats:?}");
     }
@@ -203,9 +266,16 @@ mod tests {
                 },
                 ..Default::default()
             }),
+            scrolled: Some(Scrolled {
+                pose: Pose {
+                    style: Some(StyleId(5)),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }),
             ..Default::default()
         };
         let slots: Vec<StyleId> = motion.style_slots().map(|style| *style).collect();
-        assert_eq!(slots, vec![StyleId(3)]);
+        assert_eq!(slots, vec![StyleId(3), StyleId(5)]);
     }
 }

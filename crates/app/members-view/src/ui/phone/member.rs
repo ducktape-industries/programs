@@ -12,7 +12,7 @@ use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
-use super::parts::{name_line, quiet, waiting};
+use super::parts::{face_key, name_key, name_line, quiet, waiting};
 use crate::activity::{Recent, Signed};
 use crate::member::Member;
 use crate::{
@@ -140,7 +140,10 @@ fn head(
         .gap(space::LG)
         .p(space::BLOCK)
         .pb(space::LG)
-        .child(design::face(view.wearer(row), ladder.avatar_detail, theme))
+        .child(design::goes_on(
+            face_key(row.number),
+            design::face(view.wearer(row), ladder.avatar_detail, theme),
+        ))
         .child(
             div()
                 .flex_1()
@@ -148,7 +151,7 @@ fn head(
                 .flex()
                 .flex_col()
                 .gap(space::XXS)
-                .child(title)
+                .child(design::goes_on(name_key(row.number), title))
                 .child(account_line(view, row, cx, ladder, theme))
                 .child(badges(view, row, ladder, theme)),
         )

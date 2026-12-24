@@ -90,6 +90,15 @@ delivered. Of several that come in one read the newest rises. Only the row that 
 never sideways; the rows above it are placed at once, as before, and one that left the screen has
 arrived. The card of a link it carries unfolds once the row stands.
 
+A message a person deletes while its list holds it leaves the messages at once: whatever reads them
+(`Conversation::messages`) never meets it again. The list alone keeps its row, empty (`Closing`,
+`listing::stands_at`), so the place closes behind it, for as long as the room holds the deleted row.
+One that was answered stands as "Message deleted", since its replies hang from it, and a program's
+post leaves no place, so the run it stood in folds together.
+The post under the place keeps the head it had, and what it takes over from the one that went, a
+head or a line over it, opens as the place closes (`ChatMessage::took`), so no row moves while the
+dust lies there.
+
 A post has one name for as long as it is drawn. Send asks the host for its id before its files or
 its place's seal are waited on (`delivery.rs`, `name_posts`), and nothing of it is drawn until the
 answer, so it is drawn under that id from the start. One the host refused an id, or that was cut off
@@ -353,6 +362,10 @@ that part enlarge it. The whole screen is the modal's, the clock's strip and the
 goes to the device viewer with the whole gallery, as every sent picture does on a phone that cannot read a
 picture's colours: `Conversation::see` is the one place that says which.
 
+A picture grows out of its place, in a post or in a composer, and goes back into it as it is closed:
+the place and the modal draw it under one name (`PicturePlace`), and the place stands empty meanwhile.
+The pictures beside it have no name then, so one turned to does not fly.
+
 A picture staged in a composer opens in the same modal from a press on it there, in a room, a thread
 or a frame, with the composer's other pictures beside it (`Conversation::see_staged`), on every phone
 and desktop. It needs no connection and no finished upload: the modal draws the device's own copy
@@ -424,8 +437,9 @@ always drew. The type stays the size it is and what stood around the words goes
 - A post that goes on its author's run has no such line. Its marks (the dots, the lock, an embedder's
   own) stand in the right margin, or beside the box of the reader's own, so nothing below them moves.
 - Where a post was written from, and what debug mode says of it, stand on no line of the message. They
-  open with the card a press on its name opens, and a post without a name shows them over the actions a
-  held press opens (`post_debug::about`).
+  open with the card a press on its name opens, and a post without a name shows them under More of the
+  actions a held press opens (`post_debug::about`).
+- A message held lifts as it stands here, the reader's own in its box (`message::still`).
 - Words stand on the page, and a thing among them stands on one soft ground as wide as they are, so
   where it starts and ends is plain without a border: a screen or a diagram
   (`json_render::Stance::Filled`) and a link's card (`LinkCard::boxed`), its chevron after its words.
@@ -444,8 +458,8 @@ always drew. The type stays the size it is and what stood around the words goes
 ## Debug mode
 
 The view follows the host’s debug setting (`HostDebug`). Only in debug mode does it show a
-recorded block number: beside the time as an Explorer link on desktop, in the message actions
-on a phone, and on the line that says who is answering. Switching modes updates the open
+recorded block number: beside the time as an Explorer link on desktop, after a held message's
+author and time under its More on a phone, and on the line that says who is answering. Switching modes updates the open
 conversation, including posts by people. The time, answering status and Break action do not
 depend on debug mode.
 

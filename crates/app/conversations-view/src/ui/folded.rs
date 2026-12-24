@@ -17,10 +17,6 @@ pub(crate) fn view(
     let open = folded.is_some();
     let toggled = key.clone();
     let click = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.toggle_opened(&toggled, cx));
-    let glyph = match open {
-        true => "chevron-up",
-        false => "chevron-down",
-    };
     let head = div()
         .id(format!("{key}-summary"))
         .flex()
@@ -34,7 +30,7 @@ pub(crate) fn view(
         .focusable()
         .on_click(click)
         .child(div().min_w(px(0.)).child(summary))
-        .child(design::icon(glyph, ladder.icon).text_color(theme.muted));
+        .child(design::drop_mark(open, ladder.icon).text_color(theme.muted));
     let body = folded.map(|blocks| {
         div()
             .flex()
@@ -45,12 +41,12 @@ pub(crate) fn view(
             .border_color(theme.border)
             .children(blocks)
     });
+    let body = body.map(|body| div().pt(design::space::XXS).child(body));
     div()
         .id(key)
         .flex()
         .flex_col()
-        .gap(design::space::XXS)
         .child(head)
-        .children(body)
+        .child(design::unfolded("held", body))
         .into_any_element()
 }

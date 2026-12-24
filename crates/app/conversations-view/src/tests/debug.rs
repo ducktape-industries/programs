@@ -68,20 +68,20 @@ fn block_links_follow_debug_even_without_agent_diagnostics() {
 }
 
 #[test]
-fn the_open_phone_sheet_joins_only_the_visible_metadata() {
+fn what_a_held_message_is_about_heads_the_rest_under_more() {
     let (mut cx, _view, _) = opened();
-    cx.simulate_touch(true);
-    cx.simulate_resize(390., 640.);
+    lifted::held(&mut cx, "m3");
+    lifted::laid(&mut cx);
+    let about = format!("eddy · {}", design::clock(0));
+    let detailed = format!("{about} · block 1");
+    assert!(!cx.has_text(&about), "only under More");
+    cx.simulate_click("chat-actions-more");
     cx.run_until_parked();
-    cx.simulate_aux_click("chat-message-m3-row");
-    cx.run_until_parked();
-    let caption = format!("eddy · {}", design::clock(0));
-    let detailed = format!("{caption} · block 1");
-    assert!(cx.has_text(&caption));
+    assert!(cx.has_text(&about), "{:?}", cx.texts());
     debug(&mut cx, true);
-    assert!(cx.has_text(&detailed));
+    assert!(cx.has_text(&detailed), "{:?}", cx.texts());
     debug(&mut cx, false);
-    assert!(cx.has_text(&caption));
+    assert!(cx.has_text(&about));
     assert!(!cx.has_text(&detailed));
 }
 

@@ -1311,7 +1311,7 @@ fn the_title_row_stays_over_a_preamble_that_scrolls_itself_and_a_conversation_th
     for part in ["participants", "task-links", "link-0-unfold", &last] {
         assert!(holds(cx.node(&preamble), part), "{part} is in the preamble");
     }
-    let scrolled = cx.style(&preamble);
+    let scrolled = cx.style("task-preamble-room");
     assert_eq!(
         format!("{:?}", scrolled.overflow.y),
         "Some(Scroll)",

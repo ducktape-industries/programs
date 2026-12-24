@@ -1,8 +1,8 @@
 //! The embedder's rows among accepted messages, ahead of the timeline's pending posts.
 use conversations_contract::frame::{Piece, Row, Tone};
-use view::FontWeight;
 use view::design::Ladder;
 use view::prelude::*;
+use view::{Div, FontWeight};
 
 use crate::message::ChatMessage;
 use crate::{Conversation, Pane};
@@ -46,7 +46,6 @@ pub(crate) fn around(
         .map(|row| line(chat, row, cx, theme, ladder))
         .collect();
     div()
-        .id(format!("chat-message-{}-hosted", message.id))
         .w_full()
         .flex()
         .flex_col()
@@ -186,10 +185,6 @@ fn line(
         .text_type(ladder.caption)
         .text_color(theme.muted);
     if !row.details.is_empty() {
-        let glyph = match unfolded {
-            true => "chevron-down",
-            false => "chevron-right",
-        };
         let key = row.key.clone();
         let toggle = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.toggle_row(&key, cx));
         head = head.child(
@@ -201,7 +196,7 @@ fn line(
                 .focusable()
                 .on_click(toggle)
                 .consumes_click()
-                .child(design::icon(glyph, ladder.icon_row)),
+                .child(design::fold_mark(unfolded, ladder.icon_row)),
         );
     }
     let actors: Vec<String> = row.actors.iter().map(|actor| name(chat, *actor)).collect();
@@ -217,28 +212,36 @@ fn line(
         .py(design::space::XS)
         .flex()
         .flex_col()
-        .gap(design::space::XS)
         .child(head);
     if let Some(link) = row.link.clone() {
         drawn = drawn.cursor_pointer().role(Role::Link).on_click(
             move |_: &ClickEvent, _: &mut Window, app: &mut App| app.host().open_link(&link),
         );
     }
-    if unfolded {
-        for (index, detail) in row.details.iter().enumerate() {
+    if !row.details.is_empty() {
+        let details = row.details.iter().enumerate();
+        let details = details.filter(|_| unfolded).map(|(index, detail)| {
             let detail_id = format!("{id}-detail-{index}");
-            drawn = drawn.child(
-                div()
-                    .pl(design::space::MD)
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(design::space::XS)
-                    .text_type(ladder.caption)
-                    .text_color(theme.muted)
-                    .children(pieces(chat, &detail_id, detail, theme, ladder)),
-            );
-        }
+            div()
+                .pl(design::space::MD)
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(design::space::XS)
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .children(pieces(chat, &detail_id, detail, theme, ladder))
+        });
+        let details: Vec<Div> = details.collect();
+        let details = unfolded.then(|| {
+            div()
+                .pt(design::space::XS)
+                .flex()
+                .flex_col()
+                .gap(design::space::XS)
+                .children(details)
+        });
+        drawn = drawn.child(design::unfolded("held", details));
     }
     drawn.into_any_element()
 }

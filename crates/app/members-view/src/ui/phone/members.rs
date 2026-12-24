@@ -12,7 +12,7 @@ use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use super::parts::{name_line, waiting};
+use super::parts::{face_key, name_key, name_line, waiting};
 use crate::ui::{found_more, list_more};
 use crate::{Group, Members, Roster, Told, name_or_number, standing_badge, words};
 
@@ -91,7 +91,7 @@ fn filter_row(
     let field = design::field(input, ladder, theme).lead("search");
     let row = design::TitleRow::default();
     design::title_row("members-roster-title", row, ladder, theme)
-        .child(div().flex_1().min_w_0().px(space::XS).child(field))
+        .child(design::drawn_out(field, view.filter.is_blank(), ladder))
         .child(design::icon_button(
             "members-filter-close",
             design::icon("x", ladder.icon),
@@ -289,14 +289,16 @@ fn member_row(
         .aria_label(row.name.clone())
         .aria_description(description)
         .aria_selected(place.cursor)
-        .child(design::lead(design::face(
-            view.wearer(row),
-            ladder.avatar,
-            theme,
+        .child(design::lead(design::goes_on(
+            face_key(number),
+            design::face(view.wearer(row), ladder.avatar, theme),
         )))
         .child(
-            design::row_words(name_line(row, me, ladder.body, ladder, theme))
-                .children(managed_by.map(|words| design::row_caption(words, ladder, theme))),
+            design::row_words(design::goes_on(
+                name_key(number),
+                name_line(row, me, ladder.body, ladder, theme),
+            ))
+            .children(managed_by.map(|words| design::row_caption(words, ladder, theme))),
         )
         .child(tail)
         .child(design::chevron(ladder, theme));

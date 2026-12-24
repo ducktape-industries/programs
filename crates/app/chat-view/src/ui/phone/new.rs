@@ -91,7 +91,10 @@ fn create_button(
         .role(Role::Button)
         .aria_label(label)
         .aria_disabled(!enabled)
-        .child(label);
+        .child(design::said_in_turn(
+            &["Create", "Creating"],
+            usize::from(create.busy),
+        ));
     let button = match create.busy {
         true => design::spinner_after(button.aria_busy(true), label, theme),
         false => button,

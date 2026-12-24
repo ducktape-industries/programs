@@ -230,7 +230,8 @@ fn on_a_phone_an_agents_sheet_changes_and_removes_its_picture() {
         [read],
         "row and sheet, once"
     );
-    assert!(cx.has_text("Change photo…") && cx.has_text("Remove photo"));
+    assert!(cx.has_text("Change photo…"));
+    assert!(cx.has_text("Remove photo"));
     let set = identity::Op::SetAvatar {
         account: 12,
         avatar: None,

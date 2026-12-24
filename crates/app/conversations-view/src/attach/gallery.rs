@@ -27,6 +27,7 @@ pub(crate) fn pictured(
 }
 
 pub(crate) struct Gallery {
+    from: String,
     pub(crate) files: Vec<Attachment>,
     photos: Vec<Option<Arc<Image>>>,
     pub(crate) selected: usize,
@@ -193,10 +194,61 @@ impl Area {
     }
 }
 
+/// A picture of a post, by the files it is drawn among and its turn there.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct PicturePlace<'a> {
+    pub(crate) files: &'a str,
+    pub(crate) at: usize,
+}
+
+/// What a picture's place holds: the picture, by the name it opens under, or nothing while it is
+/// seen whole. One beside it keeps its place and has no name, so that only the one opened moves.
+pub(crate) enum InPlace {
+    Named(String),
+    Beside,
+    Gone,
+}
+
+/// The picture seen whole: its file, and the place it opened from, which stands empty meanwhile.
+#[derive(PartialEq)]
+pub(crate) struct Up {
+    from: String,
+    at: usize,
+    file: Attachment,
+}
+
+impl Up {
+    pub(crate) fn place(&self) -> PicturePlace<'_> {
+        PicturePlace {
+            files: &self.from,
+            at: self.at,
+        }
+    }
+
+    pub(crate) fn shows(&self, file: &Attachment) -> bool {
+        self.file == *file
+    }
+}
+
+impl PicturePlace<'_> {
+    pub(crate) fn name(&self) -> String {
+        format!("picture/{}/{}", self.files, self.at)
+    }
+
+    pub(crate) fn holds(&self, seen: Option<PicturePlace<'_>>) -> InPlace {
+        match seen.filter(|seen| seen.files == self.files) {
+            None => InPlace::Named(self.name()),
+            Some(seen) if seen.at == self.at => InPlace::Gone,
+            Some(_) => InPlace::Beside,
+        }
+    }
+}
+
 impl Gallery {
-    fn open(files: Vec<Attachment>, selected: usize) -> Self {
+    fn open(from: String, files: Vec<Attachment>, selected: usize) -> Self {
         let grounds = vec![Ground::Unread; files.len()];
         Self {
+            from,
             photos: vec![None; files.len()],
             files,
             selected,
@@ -286,6 +338,13 @@ impl Gallery {
         match step {
             Step::Previous => self.selected > 0,
             Step::Next => self.selected + 1 < self.files.len(),
+        }
+    }
+
+    pub(crate) fn place(&self) -> PicturePlace<'_> {
+        PicturePlace {
+            files: &self.from,
+            at: self.selected,
         }
     }
 
@@ -511,13 +570,14 @@ impl Conversation {
 
     pub(crate) fn see(
         &mut self,
+        from: String,
         files: Vec<Attachment>,
         selected: usize,
         touch: bool,
         cx: &mut Context<Self>,
     ) {
         match self.shows_whole(&files, selected, touch) {
-            true => self.open_gallery(files, selected, cx),
+            true => self.open_gallery(from, files, selected, cx),
             false => self.preview_gallery(files, selected, cx),
         }
     }
@@ -551,7 +611,7 @@ impl Conversation {
         let files = staged.iter().map(named).collect();
         Some(Gallery {
             photos: staged.iter().map(|file| file.photo.clone()).collect(),
-            ..Gallery::open(files, selected)
+            ..Gallery::open(key.to_owned(), files, selected)
         })
     }
 
@@ -627,8 +687,34 @@ impl Conversation {
         cx.notify();
     }
 
+    pub(crate) fn picture_up(&self) -> Option<&Up> {
+        self.up.as_ref()
+    }
+
+    pub(crate) fn settle_picture_up(&mut self) -> bool {
+        let up = self.seen_whole();
+        let moved = self.up != up;
+        self.up = up;
+        moved
+    }
+
+    fn seen_whole(&self) -> Option<Up> {
+        let Some(Enlarged::Gallery(gallery)) = &self.enlarged else {
+            return None;
+        };
+        let gallery = gallery.get();
+        let (_, size) = self.pictured(&gallery, gallery.selected)?;
+        gallery.draw(size)?;
+        Some(Up {
+            from: gallery.from.clone(),
+            at: gallery.selected,
+            file: gallery.file().clone(),
+        })
+    }
+
     pub(crate) fn open_gallery(
         &mut self,
+        from: String,
         files: Vec<Attachment>,
         selected: usize,
         cx: &mut Context<Self>,
@@ -637,7 +723,7 @@ impl Conversation {
             return;
         };
         let held = self.files_held().clone();
-        let gallery = cx.new(|cx| Gallery::open(files, selected).soaked_from(&held, cx));
+        let gallery = cx.new(|cx| Gallery::open(from, files, selected).soaked_from(&held, cx));
         self.enlarge(Some(Enlarged::Gallery(gallery)));
         held.update(cx, |files, cx| {
             if files.plays_video(&file) {
@@ -672,6 +758,9 @@ impl Conversation {
         });
         if stepped {
             self.leave_gallery_video();
+        }
+        if self.settle_picture_up() {
+            cx.notify();
         }
     }
 }

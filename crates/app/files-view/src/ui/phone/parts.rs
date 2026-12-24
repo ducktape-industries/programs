@@ -14,19 +14,27 @@ pub(super) fn page(
     cx: Cx,
     k: &Kit,
 ) -> design::Page {
-    let nav = nav(view, cx);
-    let page = design::page(id, title, nav, &k.ladder, &k.theme);
-    let page = match actions_control(view, cx, k) {
-        Some(control) => page.trailing(control),
-        None => page,
-    };
     match note(view, k) {
-        Some(note) => page.child(note),
+        Some(note) => bare(id, title, view, cx, k).child(note),
+        None => bare(id, title, view, cx, k),
+    }
+}
+
+pub(super) fn bare(
+    id: &'static str,
+    title: impl Into<SharedString>,
+    view: &Files,
+    cx: Cx,
+    k: &Kit,
+) -> design::Page {
+    let page = design::page(id, title, nav(view, cx), &k.ladder, &k.theme);
+    match actions_control(view, cx, k) {
+        Some(control) => page.trailing(control),
         None => page,
     }
 }
 
-fn note(view: &Files, k: &Kit) -> Option<Stateful<Div>> {
+pub(super) fn note(view: &Files, k: &Kit) -> Option<Stateful<Div>> {
     let note = view.note.as_ref()?;
     Some(
         div()

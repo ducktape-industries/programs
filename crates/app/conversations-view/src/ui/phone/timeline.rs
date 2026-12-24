@@ -6,12 +6,12 @@ use view::prelude::*;
 
 use super::message;
 use super::parts::{self, HAIRLINE, quiet, waiting};
-use crate::listing::Listing;
+use crate::listing::{Listing, Stands, stands_at};
 use crate::message::{ChatMessage, new_day};
 use crate::words;
 use crate::{Conversation, Pane};
-use view::FontWeight;
 use view::design::Ladder;
+use view::{FontWeight, Rems};
 
 // Kept until the conversation, or the thread it reads, moves.
 pub(super) fn list(
@@ -182,6 +182,7 @@ fn rows(
     chat.drawn(pane).borrow_mut().stands(cx);
     let Listing {
         messages,
+        closing,
         groups,
         original_indices,
         shape,
@@ -211,7 +212,14 @@ fn rows(
                 return crate::ui::hosted::only(chat, pane, cx, &theme, &ladder)
                     .unwrap_or_else(|| div().into_any_element());
             }
-            let at = after_intro - usize::from(steps_only);
+            let row = after_intro - usize::from(steps_only);
+            let at = match stands_at(row, &closing) {
+                Stands::Message(at) => at,
+                Stands::Closing(id) => {
+                    let place = crate::message::place_key(id);
+                    return design::its_place(place).into_any_element();
+                }
+            };
             let Some(message) = messages.get(at) else {
                 let after = at - messages.len();
                 if bare && after == 0 {
@@ -284,7 +292,6 @@ fn rows(
             let row = match marks.is_empty() && count.is_none() {
                 true => row,
                 false => div()
-                    .id(format!("chat-message-{}-marked", message.id))
                     .w_full()
                     .flex()
                     .flex_col()
@@ -293,6 +300,8 @@ fn rows(
                     .children(count)
                     .into_any_element(),
             };
+            let place = crate::message::place_key(&message.id);
+            let row = design::in_its_place(place, row).into_any_element();
             let row = crate::ui::hosted::around(chat, pane, &messages, at, row, cx, look);
             crate::listing::edged(chat, pane, original_indices[at], &message.id, row, cx, look)
         }),
@@ -355,6 +364,14 @@ fn marks(
             ladder,
         )
     });
+    let took = message.took;
+    let mark = |took, part, mark| {
+        let bare = (Rems(0.), Rems(0.));
+        crate::ui::message::taken(took, (&message.id, part), bare, mark)
+    };
+    let day = day.map(|day| mark(took.day, "day", day));
+    let again = again.map(|again| mark(took.again, "again", again));
+    let new = new.map(|new| mark(took.unread, "unread", new));
     day.into_iter().chain(again).chain(new).collect()
 }
 

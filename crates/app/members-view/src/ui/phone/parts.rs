@@ -9,6 +9,14 @@ use view::{Div, FontWeight};
 
 use crate::words;
 
+pub(super) fn name_key(account: u64) -> String {
+    format!("member-{account}-name")
+}
+
+pub(super) fn face_key(account: u64) -> String {
+    format!("member-{account}-face")
+}
+
 /// An account's name on one line in `role`, faint when it no longer acts,
 /// with `you` after the reader's own: secondary, faint, regular, two
 /// spaces on (`index.tsx:57-60`, `[number].tsx:84-88`).

@@ -8,11 +8,17 @@ use view::{Div, FontWeight, Rems, Stateful};
 
 use super::message::{beside_the_name, lock, profile, said, under};
 use crate::message::ChatMessage;
+use crate::ui::message::taken;
 use crate::ui::{accessory, answering};
 use crate::worn::Beside;
 use crate::{Conversation, Pane};
 
 const ASIDE: Rems = design::rem(40.);
+const HEADED_TOP: Rems = space::XL;
+const UNHEADED_TOP: Rems = space::SM;
+const BETWEEN: Rems = space::XXS;
+const HEAD_TAKES: Rems = Rems(HEADED_TOP.0 - UNHEADED_TOP.0);
+const OWN_TAKES: Rems = Rems(HEAD_TAKES.0 - BETWEEN.0);
 const FACE: Face = Face::of(design::height::AVATAR_SM as f32);
 
 pub(super) fn beside_its_words() -> Rems {
@@ -32,17 +38,17 @@ pub(super) fn edge(chat: &Conversation, pane: Pane) -> Rems {
     }
 }
 
-pub(super) fn edges(
-    row: Stateful<Div>,
+pub(super) fn edges<E: Styled>(
+    row: E,
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-) -> Stateful<Div> {
+) -> E {
     row.pl(edge(chat, pane))
         .pr(space::BLOCK)
-        .pt(match message.show_author {
-            true => space::XL,
-            false => space::SM,
+        .pt(match message.stands_headed() {
+            true => HEADED_TOP,
+            false => UNHEADED_TOP,
         })
 }
 
@@ -67,16 +73,14 @@ pub(super) fn content(
         .gap(space::XXS)
         .children(said);
     let under = under(chat, message, pane, cx, theme, ladder);
-    let column = div()
-        .flex_1()
-        .min_w(px(0.))
-        .flex()
-        .flex_col()
-        .gap(space::XXS);
+    let column = div().flex_1().min_w(px(0.)).flex().flex_col().gap(BETWEEN);
+    let took = message.took.head;
+    let key = (message.id.as_str(), "head");
     if !is_own {
         let byline = message.show_author.then(|| {
             let beside = beside_the_name(chat, message, pane, cx, theme, ladder);
-            byline((message, worn), pane, beside, cx, theme, ladder)
+            let byline = byline((message, worn), pane, beside, cx, theme, ladder);
+            taken(took, key, (HEAD_TAKES, BETWEEN), byline)
         });
         return column.children(byline).child(said).children(under);
     }
@@ -95,6 +99,7 @@ pub(super) fn content(
         .child(words);
     column
         .items_end()
+        .children(took.then(|| taken(took, key, (OWN_TAKES, BETWEEN), div())))
         .child(line)
         .children(unsent)
         .children(under)

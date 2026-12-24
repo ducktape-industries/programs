@@ -48,6 +48,9 @@ impl Conversation {
         cx.subscribe(&files, |chat, _, _: &Landed, cx| {
             chat.settle_previews(cx);
             chat.settle_proposals(cx);
+            if chat.settle_picture_up() {
+                cx.notify();
+            }
         })
         .detach();
         self.files = Some(files);

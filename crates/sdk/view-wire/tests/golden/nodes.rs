@@ -264,6 +264,29 @@ fn every_motion() -> view_wire::Motion {
                 ..Default::default()
             }),
         }),
+        goes: Some(timing(Default::default())),
+        height: Some(timing(Default::default())),
+        ripple: Some(view_wire::Leg {
+            pose: view_wire::Pose {
+                style: Some(StyleId(4)),
+                ..Default::default()
+            },
+            timing: timing(Default::default()),
+            alternate: false,
+        }),
+        scrolled: Some(view_wire::Scrolled {
+            of: Some(id("rooms")),
+            over: Some(56.0),
+            pose: view_wire::Pose {
+                scale: Some(0.5),
+                ..Default::default()
+            },
+            leaves: true,
+        }),
+        dust: Some(timing(Default::default())),
+        later: true,
+        line: true,
+        over: true,
     }
 }
 

@@ -48,7 +48,7 @@ fn drawn(
     let name = view.agent_name(agent);
     let read = view.detail();
     let detail = read.data.ready();
-    let mut page = super::page(PAGE, name, view, cx, theme, ladder);
+    let mut page = super::page(PAGE, name, view, cx, theme, ladder).goes_on(super::name_key(agent));
     if let Some(setup) = detail.and_then(|detail| detail.setup.as_ref()) {
         page = page.caption(format!(
             "account {agent} · managed by {}",

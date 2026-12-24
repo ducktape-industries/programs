@@ -48,14 +48,20 @@ pub(super) fn strip(
     let more = crate::working::more(chat);
     let look = (theme, ladder);
     let unfolded_in = chat.room.as_ref().and_then(|room| room.under_way);
-    let shown = match (items.len(), more) {
+    let (line, rows) = match (items.len(), more) {
         (0, false) => return None,
-        (0, true) => Some(the_rest(chat, pane, cx, look).into_any_element()),
-        (1, false) => folded(chat, items, pane, None, cx, look),
-        _ if unfolded_in == Some(pane) => unfolded(chat, items, pane, cx, look),
+        (0, true) => (
+            Some(the_rest(chat, pane, cx, look).into_any_element()),
+            None,
+        ),
+        (1, false) => (folded(chat, items, pane, None, cx, look), None),
+        _ if unfolded_in == Some(pane) => {
+            let (head, rows) = unfolded(chat, items, pane, cx, look);
+            (Some(head), Some(rows))
+        }
         (said, more) => {
             let others = words::and_others(said as u64 - 1, more);
-            folded(chat, items, pane, Some(others), cx, look)
+            (folded(chat, items, pane, Some(others), cx, look), None)
         }
     };
     let strip = div()
@@ -64,7 +70,11 @@ pub(super) fn strip(
         .flex_none()
         .role(Role::Group)
         .aria_label(words::UNDER_WAY)
-        .children(shown);
+        .children(line)
+        .child(design::unfolded(
+            format!("chat-under-way-{pane:?}-room"),
+            rows,
+        ));
     Some(strip.into_any_element())
 }
 
@@ -197,7 +207,7 @@ fn folded(
                 .aria_expanded(false)
                 .on_click(turn(pane, true, cx));
             line.child(div().flex_none().child(others))
-                .child(design::icon("chevron-up", ladder.icon_row).text_color(theme.muted))
+                .child(design::drop_mark(true, ladder.icon_row).text_color(theme.muted))
                 .child(unfold)
         }
         None => {
@@ -216,14 +226,14 @@ fn unfolded(
     pane: Pane,
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
-) -> Option<AnyElement> {
+) -> (AnyElement, AnyElement) {
     let fold = press(format!("chat-under-way-{pane:?}-fold"), ladder)
         .aria_label(words::FOLD_UNFINISHED)
         .aria_expanded(true)
         .on_click(turn(pane, false, cx));
     let head = line(chat, pane, theme, ladder)
         .child(div().flex_1().min_w_0().truncate().child(words::UNDER_WAY))
-        .child(design::icon("chevron-down", ladder.icon_row).text_color(theme.muted))
+        .child(design::drop_mark(false, ladder.icon_row).text_color(theme.muted))
         .child(fold);
     let edge = full::edge(chat, pane);
     let rows: Vec<_> = (items.into_iter())
@@ -240,7 +250,7 @@ fn unfolded(
     let rows = fitted(rows, |size, style| {
         style.max_h(crate::threads_open::composer_tallest(size.height))
     });
-    Some(div().child(head).child(rows).into_any_element())
+    (head.into_any_element(), rows.into_any_element())
 }
 
 fn the_rest(

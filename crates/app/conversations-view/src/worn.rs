@@ -17,6 +17,13 @@ pub(crate) struct Beside {
 }
 
 impl Beside {
+    pub(crate) fn still(wearer: view::faces::Wearer) -> Self {
+        Self {
+            worn: wearer.into(),
+            rim: None,
+        }
+    }
+
     pub(crate) fn drawn(
         self,
         id: impl Into<ElementId>,

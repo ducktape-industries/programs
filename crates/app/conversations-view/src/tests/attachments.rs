@@ -231,7 +231,7 @@ fn a_picture_that_lands_draws_the_messages_and_not_the_composer() {
 fn a_picture_zoomed_in_the_gallery_draws_no_message_behind_it() {
     let (mut cx, view, _) = opened_with_a_picture();
     cx.update(&view, |chat, _, cx| {
-        chat.open_gallery(vec![tape()], 0, cx);
+        chat.open_gallery("post".into(), vec![tape()], 0, cx);
     });
     cx.run_until_parked();
     cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
@@ -588,7 +588,7 @@ fn picture_keys_and_pinch_share_the_open_modal_and_never_step_while_zoomed() {
         let reads = cx.host().requests::<BlobGet>().len();
         let open = |cx: &mut TestAppContext| {
             cx.update(&view, |chat, _, cx| {
-                chat.open_gallery(vec![tape(); count], 0, cx);
+                chat.open_gallery("post".into(), vec![tape(); count], 0, cx);
             });
             cx.run_until_parked();
             cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
@@ -627,6 +627,30 @@ fn picture_keys_and_pinch_share_the_open_modal_and_never_step_while_zoomed() {
         open(&mut cx);
         assert_eq!(cx.host().requests::<BlobGet>().len(), reads);
     }
+}
+
+#[test]
+fn a_picture_opened_whole_takes_its_name_from_the_post_and_gives_it_back() {
+    const POSTED: &str = "chat-message-m4-block-0/picture";
+    const WHOLE: &str = "chat-gallery/image";
+    let shared = |cx: &TestAppContext, key: &str| {
+        cx.find(key)?;
+        cx.interactivity(key).motion.as_ref()?.shared.clone()
+    };
+    let (mut cx, _, _) = opened_with_a_picture();
+    let name = shared(&cx, POSTED);
+    assert!(name.is_some());
+    cx.simulate_click("chat-message-m4-block-0");
+    cx.run_until_parked();
+    cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
+    cx.run_until_parked();
+    assert_eq!(
+        (shared(&cx, POSTED), shared(&cx, WHOLE)),
+        (None, name.clone())
+    );
+    cx.simulate_click("chat-gallery/close");
+    cx.run_until_parked();
+    assert_eq!((shared(&cx, POSTED), shared(&cx, WHOLE)), (name, None));
 }
 
 #[test]
@@ -780,6 +804,15 @@ fn a_phone_shows_a_picture_whole_on_the_colours_of_that_picture() {
         ground.opacity
     };
     assert_eq!([covers(&cx, 0), covers(&cx, 1)], [Some(1.), Some(0.)]);
+    let goes = |cx: &TestAppContext, at: usize| {
+        let motion = cx.interactivity("chat-gallery/image").motion.as_ref();
+        let motion = motion.expect("the picture in front goes by a name");
+        let name = motion.shared.as_deref().unwrap_or_default();
+        assert!(name.ends_with(&format!("/{at}")), "{name}");
+        assert!(motion.goes.is_some());
+        assert!(motion.layout.is_none(), "it stays under the finger");
+    };
+    goes(&cx, 0);
     cx.update(&view, |chat, _, cx| {
         let next = crate::attach::gallery::Step::Next;
         chat.picture_action(crate::attach::gallery::Action::Select(next), cx);
@@ -787,6 +820,7 @@ fn a_phone_shows_a_picture_whole_on_the_colours_of_that_picture() {
     cx.run_until_parked();
     assert!(cx.has_text("2 of 2"));
     assert_eq!([covers(&cx, 0), covers(&cx, 1)], [Some(1.), Some(1.)]);
+    goes(&cx, 1);
     cx.simulate_back();
     cx.run_until_parked();
     assert!(cx.find("chat-gallery").is_none());
@@ -824,7 +858,9 @@ fn a_phone_that_reads_no_colours_hands_its_pictures_to_the_device_viewer() {
     });
     cx.host().never::<FilePreview>();
     on_a_phone(&mut cx);
-    cx.update(&view, |chat, _, cx| chat.see(two_pictures(), 1, true, cx));
+    cx.update(&view, |chat, _, cx| {
+        chat.see("post".into(), two_pictures(), 1, true, cx)
+    });
     cx.run_until_parked();
     let sent = cx.host().requests::<FilePreview>();
     assert_eq!(sent.len(), 1);
@@ -886,7 +922,7 @@ fn a_picked_picture_shows_itself_while_it_goes_up_and_its_cover_leaves_once_it_i
     let id = view.read(|chat| chat.drafts.get(&target.key()).unwrap().attachments[0].id);
     let part = |name: &str| format!("draft-{}/file/{id}/{name}", place());
     let shows_itself = |cx: &TestAppContext| {
-        let parts = cx.node(&part("picture")).children().iter();
+        let parts = cx.node(&part("photo")).children().iter();
         parts
             .filter(|part| matches!(part, view::wire::Node::Image { .. }))
             .count()

@@ -185,6 +185,36 @@ fn closing(forge: &Forge, change: &Change) -> bool {
     forge.closing == Some(crate::state::change_key(&forge.repo_name(), change.n))
 }
 
+pub(super) fn close_for_good(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| {
+        forge.closing = None;
+        cx.notify();
+    });
+    let says = design::Says {
+        slide: words::SLIDE_TO_CLOSE,
+        done: words::CLOSING,
+        glyph: "x",
+    };
+    let track = design::slide_to(
+        "forge-close-confirm",
+        says,
+        (forge.slid, forge.closes()),
+        ladder,
+        theme,
+        cx,
+        |forge| &mut forge.slid,
+        |forge, _, cx| forge.close_change(cx),
+    );
+    let cancel =
+        button(id("forge-close-cancel"), "Cancel", ladder, theme, cancel).kind(design::Kind::Quiet);
+    design::slide_verbs(track, cancel, ladder)
+}
+
 fn title_line(
     forge: &Forge,
     change: &Change,
@@ -193,7 +223,7 @@ fn title_line(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let edit = cx.listener(|forge, _: &ClickEvent, window, cx| forge.start_edit(window, cx));
-    let close = cx.listener(|forge, _: &ClickEvent, _, cx| forge.close_change(cx));
+    let close = cx.listener(|forge, _: &ClickEvent, _, cx| forge.ask_to_close(cx));
     let merge = cx.listener(|forge, _: &ClickEvent, _, cx| forge.merge(cx));
     let open = change.state == ChangeState::Open;
     let edits = forge.may_edit_change();
@@ -226,21 +256,13 @@ fn title_line(
                     .kind(design::Kind::Quiet)
                     .enabled(edits),
             )
-            .child(
-                button(
-                    id("forge-close-change"),
-                    if closing {
-                        words::CLOSE_FOR_GOOD
-                    } else {
-                        "Close"
-                    },
-                    ladder,
-                    theme,
-                    close,
-                )
-                .kind(design::Kind::Outline)
-                .enabled(forge.may_close_change()),
-            )
+            .child(match closing {
+                true => close_for_good(forge, cx, theme, ladder).into_any_element(),
+                false => button(id("forge-close-change"), "Close", ladder, theme, close)
+                    .kind(design::Kind::Outline)
+                    .enabled(forge.may_close_change())
+                    .into_any_element(),
+            })
             .child(
                 button(id("forge-merge"), "Merge", ladder, theme, merge)
                     .kind(design::Kind::Primary)

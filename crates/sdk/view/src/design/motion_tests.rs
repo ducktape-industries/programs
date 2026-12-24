@@ -261,7 +261,8 @@ fn a_link_card_without_its_box_stands_on_a_ground_with_its_chevron_after_its_wor
 }
 
 fn starts_after(node: &wire::Node) -> Vec<u32> {
-    let own = motion(node).and_then(|motion| motion.enter.as_ref());
+    let plays = motion(node).filter(|motion| !motion.later);
+    let own = plays.and_then(|motion| motion.enter.as_ref());
     let below = node.children().iter().flat_map(starts_after);
     own.map(|enter| enter.timing.delay_ms)
         .into_iter()

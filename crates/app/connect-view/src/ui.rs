@@ -149,10 +149,6 @@ impl Page<'_> {
     ) -> Div {
         let open = self.view.is_open(product);
         let name = self.words.product(product);
-        let mark = match open {
-            true => "chevron-down",
-            false => "chevron-right",
-        };
         let press = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
             view.press(product, cx);
         });
@@ -166,12 +162,12 @@ impl Page<'_> {
             .cursor_pointer()
             .on_click(press)
             .child(design::row_words(title))
-            .child(design::icon(mark, self.ladder.icon_row).text_color(self.theme.faint));
-        let row = design::pressed(row, self.ladder);
-        match open {
-            false => div().child(row),
-            true => div().child(row.border_b_0()).child(under(cx)),
-        }
+            .child(design::fold_mark(open, self.ladder.icon_row).text_color(self.theme.faint))
+            .when(open, |row| row.border_b_0());
+        let held = open.then(|| under(cx));
+        div()
+            .child(design::pressed(row, self.ladder))
+            .child(design::unfolded(format!("{}-held", row_id(product)), held))
     }
 
     fn under(&self) -> Div {

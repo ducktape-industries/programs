@@ -386,6 +386,7 @@ fn a_changes_actions_are_not_drawn_as_the_phones_more() {
 
 #[test]
 fn actions_offer_edit_close_and_copy_link_and_close_asks_again() {
+    use view::wire::gpui::TouchPhase::{Ended, Moved, Started};
     let mut cx = change("default");
     press(&mut cx, "forge-change-actions");
     assert!(
@@ -398,7 +399,14 @@ fn actions_offer_edit_close_and_copy_link_and_close_asks_again() {
     press(&mut cx, "forge-change-close");
     assert!(cx.has_text("Closing is final: a closed change cannot be reopened."));
     assert!(submitted(&cx).is_empty(), "the first press only asks");
-    press(&mut cx, "forge-close-confirm");
+    let steps = [(Started, 0.), (Moved, 120.), (Ended, 0.)];
+    let glides = [(Moved, 300.), (Ended, 0.)];
+    cx.simulate_bounds("forge-close-confirm-room", (0., 0.), (300., 44.));
+    for (phase, by) in steps.into_iter().chain(glides) {
+        cx.simulate_pan("forge-close-confirm", phase, by);
+    }
+    assert!(submitted(&cx).is_empty(), "a flick does not carry it there");
+    cx.simulate_slide_to("forge-close-confirm");
     assert!(
         submitted(&cx)
             .iter()

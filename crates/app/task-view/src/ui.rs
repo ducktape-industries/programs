@@ -176,6 +176,7 @@ fn item(line: &Line, ladder: &Ladder, theme: &Theme, cx: &mut Context<List>) -> 
     let row = &shown.row;
     let state = waits::state(row, shown.place.clone(), theme);
     let title = design::row_title(task_title(row.id, &row.title), ladder, theme);
+    let title = design::goes_on(title_key(row.id), title);
     let first = div()
         .flex()
         .items_center()
@@ -245,6 +246,10 @@ fn section_head(
     fold_head(named, named, folded, count, ladder, theme, pressed)
 }
 
+pub(crate) fn title_key(task: u32) -> String {
+    format!("task-{task}-title")
+}
+
 pub(crate) fn fold_head(
     id: &str,
     named: &'static str,
@@ -254,16 +259,16 @@ pub(crate) fn fold_head(
     theme: &Theme,
     pressed: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let (chevron, action) = match folded {
-        true => ("chevron-right", "Show"),
-        false => ("chevron-down", "Hide"),
+    let action = match folded {
+        true => "Show",
+        false => "Hide",
     };
     let end = div()
         .flex()
         .items_center()
         .gap(design::space::SM)
         .children(count)
-        .child(design::icon(chevron, ladder.icon_row));
+        .child(design::fold_mark(!folded, ladder.icon_row));
     let head = design::section_head(format!("section-{id}"), named, ladder, theme)
         .motion(design::slides())
         .flex_none()

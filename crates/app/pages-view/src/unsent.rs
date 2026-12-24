@@ -136,6 +136,7 @@ impl Pages {
     }
 
     pub(crate) fn edited(&mut self, cx: &mut Context<Self>) {
+        self.open_page.folding = None;
         if let Some(doc) = &mut self.doc {
             doc.saving = Saving::Edited;
         }

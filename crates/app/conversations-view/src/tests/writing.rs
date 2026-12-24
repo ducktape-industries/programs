@@ -620,7 +620,7 @@ fn a_deleted_messages_files_are_left_to_conversations_and_one_still_there_is_nam
         cx.notify();
     });
     cx.run_until_parked();
-    cx.simulate_click(crate::CONFIRM_DELETE);
+    cx.simulate_slide_to(crate::CONFIRM_DELETE);
     cx.run_until_parked();
     let deleted = conversations::Op::Delete {
         resource: at().resource,

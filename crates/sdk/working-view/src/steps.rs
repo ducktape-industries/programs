@@ -108,11 +108,7 @@ pub fn folded(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let glyph = match open {
-        true => "chevron-down",
-        false => "chevron-right",
-    };
-    let chevron = design::icon(glyph, ladder.icon_row).text_color(theme.faint);
+    let chevron = design::fold_mark(open, ladder.icon_row).text_color(theme.faint);
     let mark = div()
         .flex_none()
         .w(design::rem(MARK))

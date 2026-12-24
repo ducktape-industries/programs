@@ -157,8 +157,17 @@ fn composed(
     };
     let pictures = |file: &conversations_contract::message::Attachment| chat.files().picture(file);
     let shows = chat.shows_of(draft);
+    let seen = chat.picture_up().map(|up| up.place());
     let chips = chips(
-        draft, &key, editable, &handle, cx, ladder, &pictures, shows, voices,
+        draft,
+        &key,
+        editable,
+        &handle,
+        cx,
+        ladder,
+        &pictures,
+        (shows, seen),
+        voices,
     );
     let tick =
         offers_channel.then(|| to_channel(draft, &key, editable, &editor_id, &handle, cx, ladder));

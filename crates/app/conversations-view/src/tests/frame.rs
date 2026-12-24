@@ -544,9 +544,17 @@ fn hosted_rows_stay_in_place_through_pending_sends() {
             }],
             false => vec![],
         };
+        let named = |key: &str, time| Row {
+            pieces: vec![Piece::Text(key.into())],
+            ..hosted_row(key, time)
+        };
         let rows = Rows {
-            items: vec![hosted_row("new", 3), hosted_row("old", 1)],
+            items: vec![named("new", 3), named("old", 1)],
             ..Rows::default()
+        };
+        let mut shown = match accepted {
+            true => vec!["old", "served", "new"],
+            false => vec!["old", "new"],
         };
         let (mut cx, view, _) = open_on(talk, |cx| {
             rows_answered(cx, rows);
@@ -573,20 +581,46 @@ fn hosted_rows_stay_in_place_through_pending_sends() {
                 chat.hold(&target, pending, cx);
             });
             cx.run_until_parked();
-            assert!(cx.has_text(id));
-            let (anchor, new_at) = match accepted {
-                true => {
-                    assert!(cx.find("chat-message-first-hosted").is_none());
-                    ("chat-message-m1-hosted", 2)
-                }
-                false => ("chat-message-first-hosted", 1),
-            };
-            let children = cx.node(anchor).children();
-            assert_eq!(children.len(), 3);
-            assert_eq!(children[0].key(), Some("hosted-old"));
-            assert_eq!(children[new_at].key(), Some("hosted-new"));
-            assert!(cx.find("chat-message-second-hosted").is_none());
+            shown.push(id);
+            let mut texts = cx.texts();
+            texts.retain(|text| ["old", "served", "new", "first", "second"].contains(&&**text));
+            assert_eq!(texts, shown);
         }
+    }
+}
+
+#[test]
+fn a_deleted_message_takes_no_row_of_its_embedder_with_it() {
+    for deleted in [1, 2] {
+        let talk = Talk::new();
+        for (row, time) in talk.rows.borrow_mut().iter_mut().zip([10, 20, 30]) {
+            row.time = time;
+        }
+        let rows = Rows {
+            items: vec![hosted_row("after", 35), hosted_row("between", 15)],
+            ..Rows::default()
+        };
+        let (mut cx, _view, talk) = open_on(talk, |cx| {
+            rows_answered(cx, rows);
+        });
+        let given = Given {
+            rows: Some(1),
+            ..Given::default()
+        };
+        cx.host().stream::<FramingGiven>().send(Framing {
+            given: borsh::to_vec(&given).unwrap(),
+            ..Framing::default()
+        });
+        cx.run_until_parked();
+        talk.rows.borrow_mut()[deleted].deleted = true;
+        moved(&mut cx);
+        let place = format!("chat-message-m{}-place", deleted + 1);
+        assert!(
+            cx.find(&place)
+                .is_some_and(|place| place.children().len() == 1)
+        );
+        assert!(cx.find("hosted-between").is_some());
+        assert!(cx.find("hosted-after").is_some());
     }
 }
 

@@ -100,8 +100,7 @@ fn the_message_is_deleted_once_confirmed_and_the_report_settled() {
     cx.simulate_click("report-delete");
     cx.run_until_parked();
     assert!(talk.posted.borrow().is_empty(), "it asks first");
-    cx.simulate_click("report-delete-it");
-    cx.run_until_parked();
+    cx.simulate_slide_to("report-delete-it");
     assert!(cx.find("report-deleting").is_none());
     cx.simulate_click("report-settle");
     cx.run_until_parked();

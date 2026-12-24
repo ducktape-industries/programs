@@ -83,13 +83,9 @@ fn fold(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let (said, glyph, name) = match unfolded {
-        true => (count.to_string(), "chevron-down", words::FOLD_UNFINISHED),
-        false => (
-            format!("+{}", count - 1),
-            "chevron-right",
-            words::UNFOLD_UNFINISHED,
-        ),
+    let (said, name) = match unfolded {
+        true => (count.to_string(), words::FOLD_UNFINISHED),
+        false => (format!("+{}", count - 1), words::UNFOLD_UNFINISHED),
     };
     let toggle = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, _| {
         let threads = chat.room.as_ref().map(|room| &room.threads);
@@ -108,7 +104,7 @@ fn fold(
         .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(said)
-        .child(design::icon(glyph, ladder.icon_row).text_color(theme.muted));
+        .child(design::fold_mark(unfolded, ladder.icon_row).text_color(theme.muted));
     design::pressed(fold, ladder)
         .role(Role::Button)
         .aria_label(name)

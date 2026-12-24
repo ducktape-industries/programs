@@ -7,7 +7,7 @@ use conversations_contract::Block;
 use view::prelude::*;
 
 use crate::message::{ChatMessage, new_day, unread_seq};
-use crate::{Conversation, Pane};
+use crate::{Closing, Conversation, Pane};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Burst {
@@ -28,6 +28,7 @@ pub(crate) struct Projection {
     pub(crate) messages: Rc<[ChatMessage]>,
     pub(crate) groups: BTreeMap<String, Burst>,
     pub(crate) original_indices: Vec<usize>,
+    pub(crate) closing: Rc<[Closing]>,
 }
 
 fn ranges(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Vec<Range<usize>> {
@@ -118,6 +119,12 @@ impl Conversation {
             at = range.end;
         }
         original_indices.extend(at..messages.len());
+        let places = drawn.folded.iter().flat_map(|folded| &folded.closing);
+        let closing = places.map(|place| Closing {
+            id: place.id.clone(),
+            above: original_indices.partition_point(|at| *at < place.above),
+        });
+        let closing: Rc<[Closing]> = closing.collect();
         drop(drawn);
         let messages = match groups.is_empty() {
             true => messages,
@@ -127,6 +134,7 @@ impl Conversation {
             messages,
             groups,
             original_indices,
+            closing,
         }
     }
 

@@ -51,6 +51,7 @@ pub(super) fn screen(
             ladder,
             theme,
         )
+        .goes_on(super::name_key(&room.id))
         .child(place)
         .into_any_element();
     }
@@ -60,7 +61,8 @@ pub(super) fn screen(
         back_nav(chat, back),
         ladder,
         theme,
-    );
+    )
+    .goes_on(super::name_key(&room.id));
     let page = match chat.huddles.runs() {
         true => page.trailing(huddle(chat, cx, theme, ladder)),
         false => page,
@@ -69,7 +71,8 @@ pub(super) fn screen(
     let peer = chat.dm_peer_face();
     let page = match chat.dm_peer() {
         Some(_) => {
-            page.leading(design::face(peer, ladder.avatar_inline, theme).id("chat-room-avatar"))
+            let face = design::face(peer, ladder.avatar_inline, theme).id("chat-room-avatar");
+            page.leading(design::goes_on(super::face_key(&room.id), face))
         }
         None => match caption(chat, room) {
             Some(caption) => page.caption(caption),

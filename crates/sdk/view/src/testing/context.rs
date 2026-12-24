@@ -996,6 +996,37 @@ impl TestAppContext {
         Some(held.text.clone())
     }
 
+    pub fn simulate_slide_to(&mut self, name: &str) {
+        const LONG: f32 = 400.;
+        self.simulate_bounds(&format!("{name}-room"), (0., 0.), (LONG, 44.));
+        self.run_until_parked();
+        let grip = format!("{name}-grip");
+        if self.find(&grip).is_some() {
+            self.simulate_drag(&grip, f64::from(LONG), 0.);
+            self.run_until_parked();
+            self.simulate_release(&grip);
+            return self.run_until_parked();
+        }
+        let phases = [
+            (gpui::TouchPhase::Started, 0.),
+            (gpui::TouchPhase::Moved, LONG),
+            (gpui::TouchPhase::Ended, 0.),
+        ];
+        for (phase, by) in phases {
+            self.simulate_pan(name, phase, by);
+        }
+    }
+
+    pub fn simulate_pan(&mut self, name: &str, phase: gpui::TouchPhase, by: f32) {
+        let event = gpui::ScrollEvent {
+            delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(by), gpui::px(0.))),
+            touch_phase: phase,
+            ..Default::default()
+        };
+        self.simulate_scroll_wheel(name, event);
+        self.run_until_parked();
+    }
+
     /// The field with key or placeholder `name` now reads `text`: the
     /// host's engine took the typing into the text it holds and says so,
     /// caret at the end.

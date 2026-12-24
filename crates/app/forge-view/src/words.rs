@@ -271,6 +271,8 @@ pub(crate) fn edit_change(n: u64) -> String {
 }
 
 pub(crate) const CLOSE_FOR_GOOD: &str = "Close for good";
+pub(crate) const SLIDE_TO_CLOSE: &str = "Slide to close";
+pub(crate) const CLOSING: &str = "Closing";
 pub(crate) const CLOSING_IS_FINAL: &str = "Closing is final: a closed change cannot be reopened.";
 pub(crate) const REPLY_IN_CHANGE: &str = "Reply in this change";
 pub(crate) const OPENED_IT: &str = "opened this change";

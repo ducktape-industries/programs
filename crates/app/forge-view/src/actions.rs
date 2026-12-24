@@ -295,25 +295,40 @@ impl Forge {
         }
     }
 
+    pub(crate) fn ask_to_close(&mut self, cx: &mut Context<Self>) {
+        self.closing = self.open_change_key();
+        cx.notify();
+    }
+
+    pub(crate) fn closes(&self) -> bool {
+        let closing = self.closing.clone().map(Scope::Change);
+        self.pending.iter().any(|op| {
+            Some(op.id) == self.close_sent
+                && Some(&op.scope) == closing.as_ref()
+                && matches!(op.progress, Progress::Submitting)
+        })
+    }
+
     pub(crate) fn close_change(&mut self, cx: &mut Context<Self>) {
         let (Some(repo), Some(n)) = (self.nav().repo.clone(), self.nav().change) else {
             return;
         };
         let key = change_key(&repo, n);
-        if self.closing.take() != Some(key.clone()) {
-            self.closing = Some(key);
-            cx.notify();
+        let asks_to_close = self.closing.as_ref() == Some(&key) && !self.closes();
+        if !asks_to_close {
             return;
         }
-        self.submit(
-            Op::ChangeClose {
-                repo: repo.clone(),
-                n,
-            },
-            Scope::Change(change_key(&repo, n)),
-            "Closing this change",
-            cx,
-        );
+        let id = self.issue(Scope::Change(key.clone()), None, "Closing this change", cx);
+        self.close_sent = Some(id);
+        let sent = submitted(cx.host(), Op::ChangeClose { repo, n });
+        cx.hear(sent, move |forge, ended, cx| {
+            forge.settle(id, &ended);
+            if forge.closing.as_ref() == Some(&key) {
+                forge.close_sheet(cx);
+            }
+            cx.notify();
+        })
+        .detach();
     }
 
     pub(crate) fn merge(&mut self, cx: &mut Context<Self>) {

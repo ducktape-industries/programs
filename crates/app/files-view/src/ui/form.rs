@@ -206,6 +206,10 @@ fn buttons(form: &Form, cx: Cx, k: &Kit) -> Div {
     let cancel = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.close_sheet(cx));
     let commit =
         cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.with_form(Form::submit, cx));
+    let turns = match &form.write {
+        Write::Remove { .. } => [words::DELETE, words::DELETING],
+        _ => [words::COMMIT, words::COMMITTING],
+    };
     let verb = match (&form.write, form.sending) {
         (Write::Remove { .. }, false) => words::DELETE.into(),
         (Write::Remove { .. }, true) => words::DELETING.into(),
@@ -228,6 +232,7 @@ fn buttons(form: &Form, cx: Cx, k: &Kit) -> Div {
         .child(
             design::button("files/write/submit", verb, &k.ladder, &k.theme, commit)
                 .kind(design::Kind::Primary)
+                .turns(turns)
                 .enabled(form.committable())
                 .busy(form.sending),
         )

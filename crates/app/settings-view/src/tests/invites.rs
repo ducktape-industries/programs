@@ -112,8 +112,9 @@ fn withdrawing_another_invite_brings_no_used_code_back() {
     maker.set(None);
     identity_moves(&mut cx);
     cx.host().never::<Submit<Identity>>();
-    cx.simulate_click("settings/device-invites/5a5a5a5a5a5a/withdraw");
+    let withdraw = "settings/device-invites/5a5a5a5a5a5a/withdraw";
+    cx.simulate_click(withdraw);
     cx.run_until_parked();
-    assert!(cx.has_text("Withdrawing"), "{:?}", cx.texts());
+    assert!(says(&cx, withdraw, "Withdrawing"), "{:?}", cx.texts());
     assert!(shows(&cx, "used") && !shows(&cx, "code"));
 }

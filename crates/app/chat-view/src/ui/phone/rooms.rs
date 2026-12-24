@@ -15,6 +15,7 @@ use crate::words;
 use view::design::Ladder;
 
 const DOT: Pixels = px(8.);
+const ROOMS: &str = "chat-rooms";
 
 type Came = HashMap<String, usize>;
 
@@ -40,6 +41,7 @@ pub(super) fn screen(
         ladder,
         theme,
     )
+    .caption(caption(chat))
     .trailing(design::icon_button(
         "chat-rooms-search",
         design::icon("search", ladder.icon),
@@ -62,8 +64,10 @@ pub(super) fn screen(
         theme,
         cx,
     ));
+    let (page, room) = page.shrinks(ROOMS);
     if !chat.session.connected && chat.session_heard {
         return page
+            .children(room)
             .child(quiet(
                 "chat-rooms-offline",
                 "Not connected to a node.",
@@ -72,14 +76,13 @@ pub(super) fn screen(
             ))
             .into_any_element();
     }
-    let page = page.caption(caption(chat));
     match chat.channels.failed() {
         Some(refusal) => {
             let retry = cx.listener(|chat, _: &ClickEvent, _window, cx| {
                 cx.notify();
                 chat.load_channels(cx);
             });
-            page.child(design::refused(
+            page.children(room).child(design::refused(
                 "chat-rooms",
                 design::sentence(refusal),
                 ladder,
@@ -87,7 +90,7 @@ pub(super) fn screen(
                 retry,
             ))
         }
-        None => page.child(rooms(chat, cx, theme, ladder)),
+        None => page.child(rooms(chat, room, cx, theme, ladder)),
     }
     .into_any_element()
 }
@@ -100,15 +103,22 @@ fn caption(chat: &Chat) -> String {
         .join(" · ")
 }
 
-fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+fn rooms(
+    chat: &Chat,
+    room: Option<Stateful<Div>>,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     // which rooms are the reader's waits on who reads
     if !chat.session_heard {
         return div()
-            .id("chat-rooms")
+            .id(ROOMS)
             .flex_1()
             .min_h(px(0.))
             .flex()
             .flex_col()
+            .children(room)
             .child(design::section_head(
                 "chat-rooms-channels-head",
                 words::CHANNELS,
@@ -133,7 +143,7 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
         dms.push(dm_row(chat, dm, &came, cx, theme, ladder));
     }
     div()
-        .id("chat-rooms")
+        .id(ROOMS)
         .flex_1()
         .min_h(px(0.))
         .overflow_y_scroll()
@@ -141,6 +151,7 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
         .flex_col()
         .role(Role::Group)
         .aria_label(words::ROOMS)
+        .children(room)
         .child(inbox_row(cx, theme, ladder))
         .child(
             design::section_head("chat-rooms-channels-head", words::CHANNELS, ladder, theme)
@@ -249,7 +260,7 @@ fn channel_row(
     )
     .pl(indent(depth))
     .child(design::lead(hash.text_color(theme.muted)))
-    .child(title(name, theme, ladder))
+    .child(goes_on(&channel.id, title(name, theme, ladder)))
     .child(tail)
     .into_any_element()
 }
@@ -270,12 +281,8 @@ fn folder_row(
         chat.toggle_folder(held, cx);
         cx.notify();
     });
-    let shape = if folder.open {
-        "chevron-down"
-    } else {
-        "chevron-right"
-    };
-    let chevron = design::lead(design::icon(shape, ladder.icon_row).text_color(theme.muted));
+    let mark = design::fold_mark(folder.open, ladder.icon_row);
+    let chevron = design::lead(mark.text_color(theme.muted));
     let tail = div()
         .flex()
         .flex_none()
@@ -292,7 +299,7 @@ fn folder_row(
         });
     let counted = (folder.unread > 0).then(|| words::unread_rooms(folder.unread));
     let line = design::row(id.clone(), ladder, theme)
-        .motion(design::reorders())
+        .motion(design::ripples(theme.accent, design::reorders()))
         .pl(indent(0));
     let name = title(folder.name.clone(), theme, ladder);
     line.role(Role::Button)
@@ -336,14 +343,19 @@ fn dm_row(
             ))
         })
         .when(unread, |tail| tail.child(dot(&id, theme)));
-    let room = entry.info.channel.id.clone();
+    let room = &entry.info.channel.id;
     let face = design::face(chat.faces().by(peer), ladder.avatar, theme);
-    row(&id, spoken, room, came, cx, theme, ladder)
+    let face = design::goes_on(super::face_key(room), face);
+    row(&id, spoken, room.clone(), came, cx, theme, ladder)
         .when(agent, |row| row.aria_description(words::AGENT))
         .child(design::lead(face))
-        .child(title(name, theme, ladder))
+        .child(goes_on(room, title(name, theme, ladder)))
         .child(tail)
         .into_any_element()
+}
+
+fn goes_on(room: &str, name: Div) -> Div {
+    design::goes_on(super::name_key(room), name).flex_1()
 }
 
 fn row(
@@ -361,7 +373,10 @@ fn row(
         chat.choose(room.clone(), cx)
     });
     design::row(id.to_owned(), ladder, theme)
-        .motion(design::appears_in_turn(turn, design::reorders()))
+        .motion(design::appears_in_turn(
+            turn,
+            design::ripples(theme.accent, design::reorders()),
+        ))
         .role(Role::Button)
         .aria_label(name)
         .focusable()

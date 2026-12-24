@@ -6,7 +6,7 @@ use view::wire::{AnchoredPositionMode, Node};
 const MORE: &str = "chat-room-message-action-focus";
 const PICKER: &str = "chat-room-message-reaction-frame";
 
-fn holds(node: &Node, key: &str) -> bool {
+pub(super) fn holds(node: &Node, key: &str) -> bool {
     node.key() == Some(key) || node.children().iter().any(|child| holds(child, key))
 }
 

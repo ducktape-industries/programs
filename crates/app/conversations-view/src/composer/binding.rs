@@ -3,7 +3,7 @@
 //! [`Draft::handle`], which asks the host for the edits.
 
 use super::draft::{Draft, MentionChoice, matching_choices};
-use crate::attach::gallery::pictured;
+use crate::attach::gallery::{InPlace, PicturePlace, pictured};
 use crate::words;
 use conversations_contract::message::Attachment;
 use std::collections::BTreeMap;
@@ -45,14 +45,15 @@ const NAMED: Rems = design::rem(280.);
 const HAIRLINE: Pixels = px(1.);
 
 /// What the conversation draws for its composer: a voice's chips by file, the strip one is said
-/// into, the tools beside its own and the mentions drawn in the text.
+/// into, the tools beside its own, the mentions drawn in the text and the picture seen whole.
 #[derive(Default)]
-pub struct Pieces {
+pub struct Pieces<'a> {
     pub shows: view::file_preview::Shows,
     pub chips: BTreeMap<u64, AnyElement>,
     pub strip: Option<AnyElement>,
     pub tools: Vec<AnyElement>,
     pub tokens: Vec<(String, AnyElement)>,
+    pub(crate) seen: Option<PicturePlace<'a>>,
 }
 
 pub type Handle<V> = Rc<dyn Fn(&mut V, Event, &mut Window, &mut Context<V>)>;
@@ -142,6 +143,8 @@ impl RenderOnce for Mark {
     }
 }
 
+const ASLEEP: Pixels = px(3.);
+
 #[derive(IntoElement)]
 struct ActionButton {
     id: ElementId,
@@ -153,28 +156,37 @@ struct ActionButton {
 impl RenderOnce for ActionButton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        // A primary button that can't act yet reads as resting, not as ink.
-        let (background, foreground, border) = match (self.primary, self.on_click.is_some()) {
-            (true, true) => (theme.primary, theme.primary_foreground, theme.primary),
-            (true, false) => (theme.surface_raised, theme.muted, theme.surface_raised),
-            (false, _) => (theme.surface, theme.foreground, theme.border),
-        };
-        let mut button = div()
+        let awake = self.on_click.is_some();
+        let button = div()
             .id(self.id)
             .role(Role::Button)
             .aria_label(self.label.clone())
-            .aria_disabled(self.on_click.is_none())
+            .aria_disabled(!awake)
             .flex()
             .items_center()
             .justify_center()
             .h(design::size::CONTROL)
             .px_2()
-            .border_1()
-            .border_color(border)
-            .bg(background)
-            .text_color(foreground)
-            .text_size(design::text::SECONDARY)
-            .child(self.label);
+            .text_size(design::text::SECONDARY);
+        let mut button = match self.primary {
+            true => {
+                let ink = match awake {
+                    true => theme.primary_foreground,
+                    false => theme.muted,
+                };
+                button
+                    .relative()
+                    .text_color(ink)
+                    .child(design::woken_ground(awake, ASLEEP, &theme))
+                    .child(design::hops(awake, self.label))
+            }
+            false => button
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.surface)
+                .text_color(theme.foreground)
+                .child(self.label),
+        };
         if let Some(on_click) = self.on_click {
             button = button.focusable().on_click(on_click);
             if self.primary {
@@ -384,7 +396,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     offers_channel: bool,
     choices: &[MentionChoice],
     pictures: &dyn Fn(&Attachment) -> Option<Picture>,
-    pieces: Pieces,
+    pieces: Pieces<'_>,
     cx: &mut Context<V>,
     handle: F,
 ) -> impl IntoElement + use<V, F> {
@@ -413,7 +425,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         cx,
         &design::POINTER,
         pictures,
-        pieces.shows,
+        (pieces.shows, pieces.seen),
         pieces.chips,
     );
     let field_row = rows.len();
@@ -727,7 +739,7 @@ pub(crate) fn chips<V: 'static>(
     cx: &Context<V>,
     ladder: &Ladder,
     pictures: &dyn Fn(&Attachment) -> Option<Picture>,
-    shows: view::file_preview::Shows,
+    (shows, seen): (view::file_preview::Shows, Option<PicturePlace<'_>>),
     mut drawn: BTreeMap<u64, AnyElement>,
 ) -> Option<Stateful<Div>> {
     let files: Vec<_> = draft.attachments.iter().filter(|file| !file.sent).collect();
@@ -737,6 +749,7 @@ pub(crate) fn chips<V: 'static>(
     let theme = *cx.global::<Theme>();
     let editor_id = super::draft::editor_id(key);
     let presses = presses(editable, &editor_id, handle, cx);
+    let mut at = 0;
     let chips = files.into_iter().map(|file| {
         if let Some(chip) = drawn.remove(&file.id) {
             return div().flex_none().child(chip).into_any_element();
@@ -752,8 +765,11 @@ pub(crate) fn chips<V: 'static>(
         match file.is_picture(shows) {
             true => {
                 let kept = file.read_as().and_then(pictures);
-                let photo = pictured(file.photo.as_ref(), kept.as_ref())
-                    .map(|(photo, _)| (photo, sees(file.id, handle, cx)));
+                let photo = pictured(file.photo.as_ref(), kept.as_ref()).map(|(photo, _)| {
+                    let place = PicturePlace { files: key, at };
+                    at += 1;
+                    (photo, place.holds(seen), sees(file.id, handle, cx))
+                });
                 chip.picture(draft.went.before(file, cx), photo)
             }
             false => chip.named(),
@@ -804,11 +820,12 @@ impl Chip<'_> {
     fn picture(
         mut self,
         was: Option<design::Sent>,
-        photo: Option<(view::Img, Click)>,
+        photo: Option<(view::Img, InPlace, Click)>,
     ) -> Stateful<Div> {
         let (said, _, _) = self.status();
-        let (photo, sees) = photo.unzip();
-        let photo = photo.map(|photo| photo.size_full().object_fit(ObjectFit::Cover));
+        let (photo, sees) = photo
+            .map(|(photo, place, sees)| (self.photo(photo, place), sees))
+            .unzip();
         let failed = self.file.failed().map(str::to_owned);
         let covered = match failed {
             Some(_) => Vec::new(),
@@ -857,6 +874,16 @@ impl Chip<'_> {
             .flex_none()
             .child(framed)
             .children(why)
+    }
+
+    fn photo(&self, photo: view::Img, place: InPlace) -> Stateful<Div> {
+        let stands = div().id(self.part("photo")).size_full();
+        let photo = photo.size_full().object_fit(ObjectFit::Cover);
+        match place {
+            InPlace::Gone => stands,
+            InPlace::Beside => stands.child(photo),
+            InPlace::Named(name) => stands.motion(design::opens_in_place(name)).child(photo),
+        }
     }
 
     fn takes_out(&mut self) -> Div {

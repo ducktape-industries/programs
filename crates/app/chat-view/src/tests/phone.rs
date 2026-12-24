@@ -226,6 +226,8 @@ fn search_asks_on_the_search_key_and_a_hit_opens_its_room_over_the_page() {
     cx.simulate_click("Search");
     assert!(cx.find("chat-search-page").is_some());
     assert!(cx.has_text("All rooms"));
+    let grows = |cx: &TestAppContext| cx.interactivity("ground").motion.is_some();
+    assert!(grows(&cx), "the field comes out of its magnifier");
     cx.simulate_input("search", "hello");
     cx.simulate_submit("search");
     cx.run_until_parked();
@@ -240,6 +242,7 @@ fn search_asks_on_the_search_key_and_a_hit_opens_its_room_over_the_page() {
         "Back returns to the hits"
     );
     assert!(cx.has_text("2 · newest first"));
+    assert!(!grows(&cx), "and stands as it was left");
 }
 
 #[test]

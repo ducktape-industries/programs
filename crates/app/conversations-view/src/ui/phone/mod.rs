@@ -12,6 +12,7 @@ mod card;
 mod composer;
 mod field;
 mod full;
+pub(crate) mod lifted;
 mod message;
 mod parts;
 mod picker;
@@ -34,7 +35,6 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
     let theme = *cx.global::<Theme>();
     let ladder = &design::TOUCH;
     let sheet = crate::ui::emoji_add::sheet(chat, cx, &theme, ladder)
-        .or_else(|| actions::sheet(chat, cx, &theme, ladder))
         .or_else(|| actions::reactors(chat, cx, &theme, ladder))
         .or_else(|| card::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::ui::proof::sheet(chat, cx, &theme, ladder))
@@ -44,7 +44,9 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
         .or_else(|| crate::policies::sheet(chat, ladder, &theme));
     let confirm = actions::confirm(chat, cx, &theme, ladder);
     let is_asking = chat.trust_held().get().is_open();
-    let open = sheet.is_some() || confirm.is_some() || is_asking || chat.enlarged.is_some();
+    let asks = sheet.is_some() || confirm.is_some();
+    let over = chat.lifts_any() || chat.enlarged.is_some();
+    let open = asks || over || is_asking;
     let back = open.then(|| {
         cx.listener(|chat, _: &BackEvent, _window, cx| {
             let is_asking = chat.trust_held().get().is_open();
@@ -68,8 +70,10 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
         .aria_label(words::CHAT)
         .child(screen(chat, cx, &theme, ladder))
         .children(sheet)
+        .children(lifted::frame_heard(chat, cx))
         .children(crate::ui::voice::pieces(chat, cx))
         .into_any_element();
+    let screen = lifted::over(chat, screen, cx, &theme, ladder);
     let screen = actions::with_confirm(chat, screen, confirm, cx, &theme);
     let screen = crate::ui::attachment::over(chat, screen, cx, &theme, ladder);
     let screen = crate::trust::over(chat, screen, ladder, &theme);

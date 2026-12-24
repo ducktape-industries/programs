@@ -10,7 +10,7 @@ use super::parts::HAIRLINE;
 use super::{full, rich};
 use crate::message::{ChatMessage, SystemLine};
 use crate::state::Spot;
-use crate::ui::message::{RowDeps, Seen, Shared};
+use crate::ui::message::{RowDeps, Seen, Shared, taken};
 use crate::ui::proof;
 use crate::ui::reply_mark::Replies;
 use crate::words;
@@ -20,6 +20,9 @@ use conversations_contract::Reaction;
 use conversations_contract::frame::Slot;
 use view::design::Ladder;
 
+const HEADED_TOP: Rems = design::space::MD;
+const HEAD_TAKES: Rems = Rems(HEADED_TOP.0 - design::space::HAIR.0);
+const UNDER_HEAD: Rems = design::space::XXS;
 const CHIP_HEIGHT: Rems = design::rem(30.);
 const CHIP_WIDTH: Rems = design::rem(40.);
 const CHIP_EMOJI: design::Type = design::Type::lined(14., 18.);
@@ -53,7 +56,7 @@ pub(super) fn row(
     });
     let held = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
-        chat.show_menu(pane, seq, rev, Mode::More, chat.layout.pressed(), cx);
+        chat.show_menu(pane, seq, rev, Mode::Lifted, chat.layout.pressed(), cx);
     });
     let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
         let own = {
@@ -78,6 +81,8 @@ pub(super) fn row(
         .w_full()
         .flex()
         .pb(design::space::HAIR)
+        .when(chat.is_lifted((pane, seq)), |row| row.opacity(0.))
+        .children(super::lifted::row_heard(chat, (pane, seq), cx))
         .when(pointed == crate::state::Pointed::Tapped, |row| {
             row.bg(crate::threads_open::shade(chat.on_thread_shade(pane), theme).hover)
         })
@@ -146,13 +151,8 @@ fn beside_the_face(
             crate::ui::accessory::pressed(chat, message, Slot::Gutter, pane, cx, (theme, ladder))
         }
     };
-    let drawn = crate::ui::message::in_gutter(chat, message, theme, ladder);
-    let locked = (!message.show_author)
-        .then(|| lock(chat, message, pane, cx, theme, ladder))
-        .flatten()
-        .map(|lock| crate::ui::message::beside_the_first_line(lock, ladder));
-    let gutter = drawn.or(locked).or(gutter);
-    let gutter = gutter.map(|gutter| div().flex().justify_center().child(gutter));
+    let gutter = in_gutter(chat, message, pane, cx, theme, ladder).or(gutter);
+    let gutter = gutter.map(centred);
     let face = message.show_author.then(|| {
         let id = format!("chat-message-{}-face", message.id);
         let face = worn.clone().drawn(id, ladder.avatar, theme);
@@ -168,7 +168,9 @@ fn beside_the_face(
                 ladder.avatar.side,
                 theme,
             ));
-        profile(avatar, message, pane, cx, theme, ladder)
+        let avatar = profile(avatar, message, pane, cx, theme, ladder);
+        let key = (message.id.as_str(), "face");
+        taken(message.took.head, key, (HEAD_TAKES, Rems(0.)), avatar)
     });
     let column = div()
         .w(ladder.avatar.side)
@@ -182,13 +184,60 @@ fn beside_the_face(
                 .items_center()
                 .child(crate::ui::below::down_the_row(&message.id, theme))
         });
+    spaced(row, message).child(column)
+}
+
+pub(super) fn still(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let row = div().w_full().flex().pb(design::space::HAIR);
+    let wearer = chat.faces().by(&message.from);
+    if chat.full_width {
+        let worn = Beside::still(wearer);
+        let content = full::content(chat, (message, &worn), pane, cx, theme, ladder);
+        return full::edges(row, chat, message, pane)
+            .children(chat.appearance(pane, message, cx))
+            .child(content);
+    }
+    let face = (message.show_author).then(|| {
+        let face = design::face(wearer, ladder.avatar, theme);
+        let network = message.home();
+        div()
+            .h(ladder.hit)
+            .flex()
+            .items_center()
+            .child(design::network_badge(
+                face,
+                network,
+                ladder.avatar.side,
+                theme,
+            ))
+    });
+    let gutter = in_gutter(chat, message, pane, cx, theme, ladder).map(centred);
+    spaced(row, message)
+        .child(
+            div()
+                .w(ladder.avatar.side)
+                .flex_none()
+                .children(face)
+                .children(gutter),
+        )
+        .children(chat.appearance(pane, message, cx))
+        .child(content(chat, message, pane, cx, theme, ladder))
+}
+
+fn spaced<E: Styled>(row: E, message: &ChatMessage) -> E {
     row.gap(design::space::MD)
         .px(design::space::BLOCK)
-        .pt(match message.show_author {
-            true => design::space::MD,
+        .pt(match message.stands_headed() {
+            true => HEADED_TOP,
             false => design::space::HAIR,
         })
-        .child(column)
 }
 
 fn marks(
@@ -263,6 +312,26 @@ fn kept_content(
         .into_any_element()
 }
 
+fn in_gutter(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let drawn = crate::ui::message::in_gutter(chat, message, theme, ladder);
+    let locked = (!message.show_author)
+        .then(|| lock(chat, message, pane, cx, theme, ladder))
+        .flatten()
+        .map(|lock| crate::ui::message::beside_the_first_line(lock, ladder));
+    drawn.or(locked)
+}
+
+fn centred(gutter: AnyElement) -> Div {
+    div().flex().justify_center().child(gutter)
+}
+
 pub(super) fn lock(
     chat: &Conversation,
     message: &ChatMessage,
@@ -303,14 +372,16 @@ fn content(
 ) -> Div {
     let byline = message.show_author.then(|| {
         let beside = beside_the_name(chat, message, pane, cx, theme, ladder);
-        byline(message, pane, beside, cx, theme, ladder)
+        let byline = byline(message, pane, beside, cx, theme, ladder);
+        let key = (message.id.as_str(), "head");
+        taken(message.took.head, key, (HEAD_TAKES, UNDER_HEAD), byline)
     });
     div()
         .flex_1()
         .min_w(px(0.))
         .flex()
         .flex_col()
-        .gap(design::space::XXS)
+        .gap(UNDER_HEAD)
         .children(byline)
         .children(crate::post_debug::draw(chat, message, theme, ladder))
         .children(said(chat, message, pane, cx, theme, ladder))

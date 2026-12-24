@@ -87,14 +87,23 @@ pub(crate) fn list(
     let rows: Vec<AnyElement> = (shown.iter().enumerate())
         .map(|(at, shown)| {
             let active = at == desk.saved_cursor;
-            match shown {
+            let (saved, row) = match shown {
                 Shown::Kept(saved) => {
-                    saved_row(desk, saved, (at, active), &items, cx, theme, ladder)
+                    let row = saved_row(desk, saved, (at, active), &items, cx, theme, ladder);
+                    (saved, row)
                 }
                 Shown::Removed(saved) => {
-                    removed_row(saved, (at, active), &items, cx, theme, ladder)
+                    let row = removed_row(saved, (at, active), &items, cx, theme, ladder);
+                    (saved, row)
                 }
-            }
+            };
+            let room = crate::place::of(&saved.message);
+            div()
+                .id(format!("desk-saved-{room}-{}-place", saved.message.seq))
+                .w_full()
+                .motion(design::folds())
+                .child(row)
+                .into_any_element()
         })
         .collect();
     let list = list.build().mr(-design::size::SCROLLBAR).children(rows);
@@ -251,9 +260,10 @@ fn removed_row(
     let row = design::row(key, ladder, theme)
         .items_center()
         .gap(design::space::SM)
-        .py(design::space::MD)
+        .py(design::space::SM)
         .border_b_1()
         .border_color(theme.border)
+        .motion(design::fades_in())
         .aria_label(words::REMOVED)
         .aria_selected(active)
         .child(

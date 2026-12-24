@@ -3,6 +3,7 @@
 //! the list state those keys splice, where a landed room opens, and the
 //! intro, closing line and unread marker around the rows. A pane is laid once the conversation, or
 //! its thread, moved (`Conversation::lay`), and the drawing reads how it lies.
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::rc::Rc;
@@ -12,7 +13,7 @@ use view::prelude::*;
 
 use crate::message::{ChatMessage, unread_seq};
 use crate::threads_open::ListFit;
-use crate::{Aim, Arriving, Conversation, Drawn, Pane, Shape};
+use crate::{Aim, Arriving, Closing, Conversation, Drawn, Pane, Shape};
 use view::design::Ladder;
 
 pub(crate) const OVERDRAW: f32 = 600.;
@@ -129,6 +130,7 @@ impl Conversation {
 #[derive(Clone)]
 pub(crate) struct Listing {
     pub messages: Rc<[ChatMessage]>,
+    pub closing: Rc<[Closing]>,
     pub groups: BTreeMap<String, crate::bursts::Burst>,
     // where each message stands among the pane's own, before a folded run took its rows
     pub original_indices: Vec<usize>,
@@ -150,6 +152,7 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
         messages,
         groups,
         original_indices,
+        closing,
     } = chat.burst_projection(pane);
     let messages = &messages;
     let room = chat.room.as_ref();
@@ -172,15 +175,15 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
     let steps_only = chat.steps_only(pane, messages);
     let keys = (intro.as_ref().map(|_| "intro".to_owned()).into_iter())
         .chain(steps_only.then_some("hosted".to_owned()))
-        .chain(messages.iter().map(|message| message.id.clone()))
+        .chain(keys(messages, &closing))
         .chain(bare.then_some("no-replies".to_owned()))
         .chain(answering.iter().map(answering_key))
         .chain(activity.then_some("agent-working".to_owned()))
         .chain(busy.as_ref().map(|_| "busy".to_owned()))
         .collect::<Vec<_>>();
     let landing = || match shape {
-        Shape::Landed => landing(chat, messages).map(|at| at + lead),
-        Shape::Thread => thread_landing(chat, pane, messages),
+        Shape::Landed => landing(chat, messages).map(|at| row_of(at, &closing) + lead),
+        Shape::Thread => thread_landing(chat, pane, messages).map(|at| row_of(at, &closing)),
         Shape::Tail | Shape::Tagged => None,
     };
     let whole = replies.is_some();
@@ -192,6 +195,7 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
     );
     Listing {
         messages: messages.clone(),
+        closing,
         groups,
         original_indices,
         shape,
@@ -205,6 +209,37 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
         busy,
         held_draft,
     }
+}
+
+/// What a list draws in one of its rows: a message, or the place one closes behind it.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Stands<'a> {
+    Message(usize),
+    Closing(&'a str),
+}
+
+pub(crate) fn stands_at(row: usize, closing: &[Closing]) -> Stands<'_> {
+    for (closed, place) in closing.iter().enumerate() {
+        match row.cmp(&(place.above + closed)) {
+            Ordering::Less => return Stands::Message(row - closed),
+            Ordering::Equal => return Stands::Closing(&place.id),
+            Ordering::Greater => {}
+        }
+    }
+    Stands::Message(row - closing.len())
+}
+
+pub(crate) fn row_of(message: usize, closing: &[Closing]) -> usize {
+    let above = closing.iter().filter(|place| place.above <= message);
+    message + above.count()
+}
+
+fn keys(messages: &[ChatMessage], closing: &[Closing]) -> impl Iterator<Item = String> {
+    let rows = 0..messages.len() + closing.len();
+    rows.map(|row| match stands_at(row, closing) {
+        Stands::Message(at) => messages[at].id.clone(),
+        Stands::Closing(id) => id.to_owned(),
+    })
 }
 
 fn drawn_in(answering: &[crate::typing::Typist], holder: &conversations_contract::Holder) -> bool {
@@ -451,4 +486,30 @@ fn longest_run(old: &[String], new: &[String]) -> Option<(usize, usize, usize)> 
         j += len;
     }
     longest
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_closing_place_takes_a_row_and_no_message_changes_its_number() {
+        let place = |id: &str, above| Closing {
+            id: id.into(),
+            above,
+        };
+        let closing = [place("top", 0), place("one", 2), place("two", 2)];
+        let rows: Vec<Stands<'_>> = (0..6).map(|row| stands_at(row, &closing)).collect();
+        let drawn = [
+            Stands::Closing("top"),
+            Stands::Message(0),
+            Stands::Message(1),
+            Stands::Closing("one"),
+            Stands::Closing("two"),
+            Stands::Message(2),
+        ];
+        assert_eq!(rows, drawn);
+        let back: Vec<usize> = (0..3).map(|at| row_of(at, &closing)).collect();
+        assert_eq!(back, [1, 2, 5]);
+    }
 }

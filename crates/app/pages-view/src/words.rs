@@ -88,7 +88,8 @@ pub(crate) const WIDE: &str = "Wide page";
 pub(crate) const DELETE_PAGE: &str = "Delete page";
 pub(crate) const DELETE_ASK: &str =
     "Delete this page? The pages under it are not deleted. A deleted page can't be restored.";
-pub(crate) const DELETE: &str = "Delete";
+pub(crate) const SLIDE_TO_DELETE: &str = "Slide to delete";
+pub(crate) const DELETING: &str = "Deleting";
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const PAGE_DELETED: &str = "The page was deleted";
 pub(crate) const BLOCK: &str = "Block";

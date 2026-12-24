@@ -561,7 +561,7 @@ impl Sidebar {
             ladder,
             &theme,
         );
-        let star = design::struck_icon("star", item.favourite, ladder.icon_row);
+        let star = design::star(item.favourite, ladder.icon_row, theme.sidebar_foreground);
         let stars = resources::end_mark(format!("star-{key}"), star, star_name, ladder).on_click(
             cx.listener(move |view, _, _, cx| {
                 let (program, item, title) = &starred;

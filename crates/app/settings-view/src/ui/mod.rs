@@ -297,6 +297,7 @@ pub(crate) fn device_invite(
             make,
         )
         .kind(design::Kind::Primary)
+        .turns(["Make invite", "Making"])
         .busy(device.out.is_some()),
         ladder,
         theme,
@@ -370,6 +371,7 @@ fn made_invite(
                 withdraw,
             )
             .kind(design::Kind::Outline)
+            .turns(["Withdraw", "Withdrawing"])
             .busy(device.out.is_some()),
         );
     let title = |title: &'static str| {
@@ -500,6 +502,7 @@ fn standing_invites(
                         withdraw,
                     )
                     .kind(design::Kind::Outline)
+                    .turns(["Withdraw", "Withdrawing"])
                     .busy(device.out.is_some()),
                 )
         })
@@ -613,9 +616,12 @@ fn submit(
     theme: &Theme,
     pressed: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    let words = [label, busy_label];
+    let at = usize::from(busy);
+    let button = plain(id, words[at], design::said_in_turn(&words, at), theme);
     let button = match primary {
-        true => self::primary(id.to_owned(), if busy { busy_label } else { label }, theme),
-        false => self::button(id.to_owned(), if busy { busy_label } else { label }, theme),
+        true => inked(button, theme),
+        false => button,
     };
     button
         .aria_disabled(busy)
@@ -627,6 +633,16 @@ fn submit(
 }
 
 fn button(id: impl Into<String>, label: impl Into<String>, theme: &Theme) -> Stateful<Div> {
+    let label = label.into();
+    plain(id, &label, label.clone(), theme)
+}
+
+fn plain(
+    id: impl Into<String>,
+    name: &str,
+    words: impl IntoElement,
+    theme: &Theme,
+) -> Stateful<Div> {
     let theme = *theme;
     div()
         .id(id.into())
@@ -642,12 +658,13 @@ fn button(id: impl Into<String>, label: impl Into<String>, theme: &Theme) -> Sta
         .border_color(theme.border_strong)
         .hover(move |style| style.bg(theme.surface))
         .role(Role::Button)
+        .aria_label(name.to_owned())
         .focusable()
-        .child(label.into())
+        .child(words)
 }
 
-fn primary(id: impl Into<String>, label: impl Into<String>, theme: &Theme) -> Stateful<Div> {
-    let button = button(id, label, theme)
+fn inked(button: Stateful<Div>, theme: &Theme) -> Stateful<Div> {
+    let button = button
         .bg(theme.primary)
         .border_color(theme.primary)
         .text_color(theme.primary_foreground)

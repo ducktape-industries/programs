@@ -18,6 +18,11 @@ fn a_new_message_an_edit_and_a_deletion_show_and_cross_alone() {
     moved(&mut cx);
     assert!(cx.has_text("hello, edited"), "{:?}", cx.texts());
     assert!(!cx.has_text("hi there"), "{:?}", cx.texts());
+    assert!(cx.find("chat-message-m2-row").is_none());
+    assert!(
+        cx.find("chat-message-m2-place").is_some(),
+        "its place closes"
+    );
 }
 
 #[test]

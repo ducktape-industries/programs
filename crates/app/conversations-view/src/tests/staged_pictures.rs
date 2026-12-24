@@ -156,6 +156,42 @@ fn a_press_on_a_staged_picture_opens_it_whole_and_closing_leaves_the_draft_as_it
 }
 
 #[test]
+fn a_staged_picture_opens_out_of_its_place_and_goes_back_into_it() {
+    const WHOLE: &str = "chat-gallery/image";
+    let names = |cx: &TestAppContext, keys: [&str; 3]| {
+        keys.map(|key| {
+            cx.find(key)?;
+            cx.interactivity(key).motion.as_ref()?.shared.clone()
+        })
+    };
+    for touch in [false, true] {
+        let (mut cx, view) = on(touch);
+        let staged = stages(&mut cx, &view, &under(&view, None), &["one.png", "two.png"]);
+        let [first, second] = [0, 1].map(|at: usize| format!("{}/photo", staged[at]));
+        let keys = [first.as_str(), second.as_str(), WHOLE];
+        let rests = names(&cx, keys);
+        let [Some(one), Some(two), None] = &rests else {
+            panic!("{rests:?}");
+        };
+        assert_ne!(one, two);
+
+        presses(&mut cx, &staged[1]);
+        assert_eq!(names(&cx, keys), [None, None, Some(two.clone())]);
+        assert!(
+            cx.find(&second).unwrap().children().is_empty(),
+            "its place is empty"
+        );
+
+        match touch {
+            true => cx.simulate_back(),
+            false => cx.simulate_click("chat-gallery/close"),
+        }
+        cx.run_until_parked();
+        assert_eq!(names(&cx, keys), rests);
+    }
+}
+
+#[test]
 fn a_finger_on_a_staged_picture_never_reaches_the_field_around_it() {
     for touch in [false, true] {
         let (mut cx, view) = on(touch);

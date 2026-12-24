@@ -1,17 +1,19 @@
 //! What a press does: the message menus, the writes (reactions and deletes), copying and links.
 use chat_contract::Principal;
 use conversations_contract::MsgRow;
+use view::accounts::Names;
 use view::prelude::*;
 
 use crate::composer::Target;
 use crate::copy_picture::Holder;
-use crate::message::{ChatMessage, chat_message, mark_message_groups, zone};
+use crate::message::{ChatMessage, chat_message, mark_message_groups, unread_seq, zone};
 use crate::stamped::Stamped;
 use crate::state::{RowStamps, Spot};
 use crate::{
-    Control, Conversation, CopyRange, Folded, InThread, Menu, Mode, Pane, links, queries, words,
+    Closing, Control, Conversation, CopyRange, Folded, InThread, Menu, Mode, Pane, links, queries,
+    words,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use view::{Paged, Reading};
 
@@ -150,9 +152,20 @@ impl Conversation {
             .is_some_and(|menu| menu.pane == pane && menu.seq == seq && menu.mode == mode);
         self.settle_menu_picture(pane, seq, reopened);
         self.menu = Some(Menu::new(pane, seq, rev, mode, from));
+        self.lift = Default::default();
         self.menu_cursor = 0;
         self.menu_at_pointer = false;
         true
+    }
+
+    pub(crate) fn unfold_menu(&mut self) {
+        let Some(menu) = self.menu.as_mut() else {
+            return;
+        };
+        menu.mode = match menu.mode {
+            Mode::More => Mode::Lifted,
+            _ => Mode::More,
+        };
     }
 
     pub(crate) fn close_menu(&mut self) {
@@ -304,6 +317,7 @@ impl Conversation {
             .collect();
         let mut timeline = crate::read::Timeline::default();
         let context = usize::from(held_above && rows.len() > 1);
+        let closing = self.closing(pane, &rows[context..], drawn.folded.as_ref(), names);
         let mut messages: Vec<ChatMessage> = rows
             .iter()
             .enumerate()
@@ -339,6 +353,7 @@ impl Conversation {
         for (message, sealed) in messages.iter_mut().zip(sealed) {
             message.sealed = sealed;
             message.just_sealed = false;
+            message.took = Default::default();
         }
         if let (Some(row), Some(message)) = (rows.last(), messages.last_mut()) {
             message.just_sealed = message.sealed && locks.stands_by(row);
@@ -346,6 +361,21 @@ impl Conversation {
         mark_message_groups(&mut messages, boundary, restarts);
         rows.drain(..context);
         messages.drain(..context);
+        if let Some(was) = &drawn.folded {
+            let line = (
+                unread_seq(&was.messages, was.boundary),
+                unread_seq(&messages, boundary),
+            );
+            for place in &closing {
+                let Some(next) = messages.get_mut(place.above) else {
+                    continue;
+                };
+                let Some(stood) = was.messages.iter().find(|was| was.id == next.id) else {
+                    continue;
+                };
+                next.takes_over(stood, line);
+            }
+        }
         let messages: Rc<[ChatMessage]> = messages.into();
         drawn.folded = Some(Folded {
             timeline: Rc::new(timeline),
@@ -362,8 +392,42 @@ impl Conversation {
             zone,
             locks,
             messages: messages.clone(),
+            closing,
         });
         messages
+    }
+
+    fn closing(
+        &self,
+        pane: Pane,
+        rows: &[MsgRow],
+        before: Option<&Folded>,
+        names: &Names,
+    ) -> Vec<Closing> {
+        let Some(before) = before else {
+            return Vec::new();
+        };
+        let stood = before.rows.iter().map(|row| &row.message_id);
+        let closed = before.closing.iter().map(|place| &place.id);
+        let drawn: BTreeSet<&String> = stood.chain(closed).collect();
+        let mut above = 0;
+        let mut closing = Vec::new();
+        let shown = self.shown(pane);
+        for row in shown.held() {
+            let stands_next =
+                (rows.get(above)).is_some_and(|next| next.message_id == row.message_id);
+            let by_a_person = names.program(&row.author).is_none();
+            let left = !row.stands() && by_a_person && drawn.contains(&row.message_id);
+            match (stands_next, left) {
+                (true, _) => above += 1,
+                (false, true) => closing.push(Closing {
+                    id: row.message_id.clone(),
+                    above,
+                }),
+                (false, false) => {}
+            }
+        }
+        closing
     }
 
     pub(crate) fn row_stamps(&self, pane: Pane) -> RowStamps {
@@ -449,21 +513,37 @@ impl Conversation {
     }
 
     pub(crate) fn delete_armed(&mut self, cx: &mut Context<Self>) {
-        let Some(menu) = self.menu.take() else { return };
-        if menu.mode != Mode::Delete {
+        let Some(menu) = self.menu.as_mut() else {
+            return;
+        };
+        let asks_to_delete = menu.mode == Mode::Delete && !menu.sent;
+        if !asks_to_delete {
             return;
         }
+        menu.sent = true;
+        let menu = menu.clone();
         let delete = conversations_contract::Op::Delete {
             resource: crate::place::resource(&self.room_id()),
             seq: menu.seq,
         };
         let deleted = self.message_id_at(menu.pane, menu.seq);
+        let seq = menu.seq;
         self.submit_then(
             delete,
-            move |chat, cx| chat.read_refused(deleted, cx),
-            |_, _| {},
+            move |chat, cx| {
+                chat.answered_delete(seq);
+                chat.read_refused(deleted, cx)
+            },
+            move |chat, _| chat.answered_delete(seq),
             cx,
         );
+    }
+
+    fn answered_delete(&mut self, seq: u64) {
+        let asked = |menu: &Menu| menu.sent && menu.seq == seq;
+        if self.menu.as_ref().is_some_and(asked) {
+            self.close_menu();
+        }
     }
 
     // ---------- copying and links ----------

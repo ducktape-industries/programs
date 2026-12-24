@@ -13,6 +13,8 @@ use view::accounts::{Accounts, Found, Names};
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct Conversation {
+    #[serde(default)]
+    pub(crate) slid: design::Slid,
     #[serde(skip)]
     pub(crate) shared: files_sealed::settings::Shared,
     #[serde(skip)]
@@ -90,6 +92,8 @@ pub struct Conversation {
     /// the banner over the room: the last refusal, until the reader moves on
     pub(crate) notice: String,
     pub(crate) layout: Layout,
+    #[serde(skip)]
+    pub(crate) lift: crate::ui::phone::lifted::Lift,
     #[serde(skip)]
     pub(crate) reads: crate::read::Reads,
     #[serde(skip)]
@@ -215,6 +219,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) enlarged: Option<crate::attach::Enlarged>,
     #[serde(skip)]
+    pub(crate) up: Option<crate::attach::gallery::Up>,
+    #[serde(skip)]
     pub(crate) opening: Option<crate::attach::Opening>,
     // what the attach button opened over its composer
     #[serde(skip)]
@@ -336,6 +342,14 @@ pub struct Folded {
     pub(crate) zone: u64,
     pub(crate) locks: crate::sealed::Locks,
     pub(crate) messages: Rc<[ChatMessage]>,
+    pub(crate) closing: Vec<Closing>,
+}
+
+/// The place a deleted message leaves in its list, below as many messages as stand above it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Closing {
+    pub(crate) id: String,
+    pub(crate) above: usize,
 }
 
 impl Conversation {
@@ -510,6 +524,8 @@ pub struct Thread {
 pub struct Layout {
     #[serde(skip, default = "root_size")]
     pub(crate) rem: f32,
+    #[serde(skip)]
+    pub(crate) window: (f32, f32),
     /// where the pointer last pressed: a menu opens there
     pub(crate) press: (f32, f32),
     /// the room composer's height: the timeline's last rows scroll up from under it
@@ -521,6 +537,7 @@ impl Default for Layout {
     fn default() -> Self {
         Self {
             rem: root_size(),
+            window: (0., 0.),
             press: (0., 0.),
             composer: 0.,
         }
@@ -534,6 +551,18 @@ fn root_size() -> f32 {
 impl Layout {
     pub(crate) fn pixels(&self, size: view::Rems) -> f32 {
         f32::from(size.to_pixels(px(self.rem)))
+    }
+
+    pub(crate) fn corner(&self, at: (f32, f32), size: Option<(f32, f32)>) -> design::Corner {
+        let pair = |(x, y): (f32, f32)| view::Size {
+            width: px(x),
+            height: px(y),
+        };
+        let at = view::Point {
+            x: px(at.0),
+            y: px(at.1),
+        };
+        design::Corner::of(at, pair(size.unwrap_or_default()), pair(self.window))
     }
 
     pub(crate) fn pressed(&self) -> Spot {
@@ -560,6 +589,7 @@ impl Pane {
 pub enum Mode {
     /// chosen: the floating actions stay open
     Toolbar,
+    Lifted,
     More,
     Reactions,
     Editing,
@@ -588,6 +618,8 @@ pub struct Menu {
     pub(crate) at: (f32, f32),
     #[serde(default)]
     pub(crate) keyed: bool,
+    #[serde(skip)]
+    pub(crate) sent: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -609,6 +641,7 @@ impl Menu {
             mode,
             at,
             keyed,
+            sent: false,
         }
     }
 

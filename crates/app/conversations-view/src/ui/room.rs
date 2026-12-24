@@ -335,6 +335,7 @@ fn composed(
         strip: super::voice::strip(chat, &target, draft, cx, &theme, ladder),
         tools: mic.into_iter().collect(),
         tokens: super::pill::pills(chat, draft, &theme, ladder),
+        seen: chat.picture_up().map(|up| up.place()),
     };
     let label = match target {
         Target::Post { thread: None, .. } => words::NEW_MESSAGE,

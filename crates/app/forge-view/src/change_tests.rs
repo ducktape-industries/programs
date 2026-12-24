@@ -291,10 +291,10 @@ fn an_operation_shows_its_submission_then_a_refusal_reverts_it_with_the_reason()
     cx.simulate_click("forge-close-change");
     cx.run_until_parked();
     assert!(
-        cx.has_text("Close for good") && !cx.has_text("Closing this change"),
-        "the first press only asks"
+        cx.has_text("Slide to close") && !cx.has_text("Closing this change"),
+        "the press only asks"
     );
-    cx.simulate_click("forge-close-change");
+    cx.simulate_slide_to("forge-close-confirm");
     cx.run_until_parked();
     assert!(
         cx.has_text("That didn’t go through: this key may not close that change"),

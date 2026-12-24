@@ -1,7 +1,7 @@
 //! A view's half of the wire's motion (`wire::Motion`): the same triggers, with a pose's look
 //! written as a style, lowered into the frame's style table like every other style.
 use crate::{Lowering, wire};
-use gpui::StyleRefinement;
+use gpui::{ElementId, StyleRefinement};
 pub use wire::{Curve, Light, Timing};
 
 #[derive(Clone, Default)]
@@ -14,6 +14,22 @@ pub struct Motion {
     pub layout: Option<Timing>,
     pub shared: Option<String>,
     pub light: Option<Light>,
+    pub goes: Option<Timing>,
+    pub height: Option<Timing>,
+    pub ripple: Option<Leg>,
+    pub scrolled: Option<Scrolled>,
+    pub dust: Option<Timing>,
+    pub later: bool,
+    pub line: bool,
+    pub over: bool,
+}
+
+#[derive(Clone, Default)]
+pub struct Scrolled {
+    pub of: Option<ElementId>,
+    pub over: Option<f32>,
+    pub pose: Pose,
+    pub leaves: bool,
 }
 
 #[derive(Clone, Default)]
@@ -43,6 +59,14 @@ impl Motion {
             layout: self.layout,
             shared: self.shared,
             light: self.light,
+            goes: self.goes,
+            height: self.height,
+            ripple: leg(self.ripple),
+            scrolled: self.scrolled.map(|scrolled| scrolled.into_wire(lowering)),
+            dust: self.dust,
+            later: self.later,
+            line: self.line,
+            over: self.over,
         }
     }
 }
@@ -50,14 +74,31 @@ impl Motion {
 impl Leg {
     fn into_wire(self, lowering: &Lowering<'_>) -> wire::Leg {
         wire::Leg {
-            pose: wire::Pose {
-                style: self.pose.style.map(|style| lowering.style(&style)),
-                scale: self.pose.scale,
-                rotate_turns: self.pose.rotate_turns,
-                translate: self.pose.translate,
-            },
+            pose: self.pose.into_wire(lowering),
             timing: self.timing,
             alternate: self.alternate,
+        }
+    }
+}
+
+impl Scrolled {
+    fn into_wire(self, lowering: &Lowering<'_>) -> wire::Scrolled {
+        wire::Scrolled {
+            of: self.of.map(crate::element::wire_id),
+            over: self.over,
+            pose: self.pose.into_wire(lowering),
+            leaves: self.leaves,
+        }
+    }
+}
+
+impl Pose {
+    fn into_wire(self, lowering: &Lowering<'_>) -> wire::Pose {
+        wire::Pose {
+            style: self.style.map(|style| lowering.style(&style)),
+            scale: self.scale,
+            rotate_turns: self.rotate_turns,
+            translate: self.translate,
         }
     }
 }

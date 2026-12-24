@@ -77,8 +77,8 @@ fn a_post_taps_as_it_is_sent_and_a_refused_one_says_so_once() {
 #[test]
 fn an_edit_that_may_have_gone_is_not_felt_to_fail_and_one_refused_is() {
     let (mut cx, _view) = on_a_phone();
-    cx.simulate_aux_click("chat-message-m1-row");
-    cx.run_until_parked();
+    lifted::held(&mut cx, "m1");
+    lifted::laid(&mut cx);
     cx.simulate_click("chat-actions-edit");
     cx.run_until_parked();
     let editor = format!("edit-{}-1/editor", Address::of(a_page()).place_key());
@@ -104,8 +104,8 @@ fn an_edit_that_may_have_gone_is_not_felt_to_fail_and_one_refused_is() {
 #[test]
 fn a_message_held_catches_and_the_reaction_put_on_it_touches() {
     let (mut cx, _view) = on_a_phone();
-    cx.simulate_aux_click("chat-message-m1-row");
-    cx.run_until_parked();
+    lifted::held(&mut cx, "m1");
+    lifted::laid(&mut cx);
     assert_eq!(felt(&cx), [Haptic::Catch]);
     cx.simulate_click("chat-actions-react-👍");
     cx.run_until_parked();

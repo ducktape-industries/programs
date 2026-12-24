@@ -673,7 +673,7 @@ fn unregistered_key_creates_an_account() {
     });
     cx.simulate_click("settings/account/create/submit");
     cx.run_until_parked();
-    assert!(cx.has_text("Creating"), "{:?}", cx.texts());
+    assert!(says(&cx, "settings/account/create/submit", "Creating"));
     props.send(Session {
         signer: "abcd".into(),
         account: Some(9),
@@ -686,6 +686,10 @@ fn unregistered_key_creates_an_account() {
     assert!(cx.find("settings/account/create/name").is_none());
 }
 
+fn says(cx: &TestAppContext, key: &str, words: &str) -> bool {
+    cx.interactivity(key).aria.label.as_deref() == Some(words)
+}
+
 #[test]
 fn create_account_disables_controls_while_busy() {
     let mut cx = fixture("unregistered", false);
@@ -693,7 +697,7 @@ fn create_account_disables_controls_while_busy() {
     cx.simulate_input("settings/account/create/name", "Maya");
     cx.simulate_click("settings/account/create/submit");
     cx.run_until_parked();
-    assert!(cx.has_text("Creating"));
+    assert!(says(&cx, "settings/account/create/submit", "Creating"));
     let Some(wire::Node::Container(wire::ContainerNode {
         interactivity: Some(interactivity),
         ..
@@ -716,11 +720,12 @@ fn a_view_replaced_while_a_write_is_out_leaves_its_form_free() {
     cx.simulate_input("settings/account/create/name", "Maya");
     cx.simulate_click("settings/account/create/submit");
     cx.run_until_parked();
-    assert!(cx.has_text("Creating"), "{:?}", cx.texts());
+    let submit = "settings/account/create/submit";
+    assert!(says(&cx, submit, "Creating"), "{:?}", cx.texts());
     let snapshot = cx.snapshot().unwrap();
     cx.restore::<Settings>(&snapshot).unwrap();
     cx.run_until_parked();
-    assert!(!cx.has_text("Creating"), "{:?}", cx.texts());
+    assert!(!says(&cx, submit, "Creating"), "{:?}", cx.texts());
     let name = cx.field_text("settings/account/create/name");
     assert_eq!(name.as_deref(), Some("Maya"));
 }
@@ -1521,9 +1526,10 @@ fn an_agent_reads_as_answering_its_manager_some_people_or_anyone() {
 
     let (cx, _) = answering(listed(&[8, 9]));
     assert_eq!(picked(&cx), ["specific"]);
-    for text in ["Bob", "account 8", "Eve", "account 9", "Add someone"] {
+    for text in ["Bob", "account 8", "Eve", "account 9"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
+    assert!(says(&cx, "settings/agents/12/answers/add", "Add someone"));
     assert!(cx.find("settings/agents/12/answers/8/remove").is_some());
     assert!(!cx.has_text(WARNING));
 

@@ -80,16 +80,30 @@ pub fn floating(
             (composite.build(), Some(made))
         }
     };
-    let content = message_menu(chat, menu, made.as_ref(), cx, theme, ladder);
-    let frame = design::focus_shown(frame, theme, |style| style.shadow_lg())
-        .when_some(size, |frame, (w, h)| {
-            frame.w(px(w)).h(px(h)).overflow_hidden()
-        })
+    let hangs_right = menu.mode == Mode::More && !chat.menu_at_pointer;
+    let corner = match hangs_right {
+        true => design::Corner::TopRight,
+        false => chat.layout.corner(at, size),
+    };
+    let ground = design::grown_ground(corner)
         .border_1()
         .border_color(theme.border)
         .bg(theme.background)
-        .shadow_lg()
+        .shadow_lg();
+    let content = message_menu(chat, menu, made.as_ref(), cx, theme, ladder);
+    let content = div()
+        .id("chat-menu-content")
+        .relative()
+        .when(size.is_some(), |content| {
+            content.size_full().overflow_hidden()
+        })
+        .child(content);
+    let frame = design::focus_shown(frame, theme, |style| style)
+        .relative()
+        .when_some(size, |frame, (w, h)| frame.w(px(w)).h(px(h)))
+        .motion(design::shuts())
         .occlude()
+        .child(ground)
         .child(content);
     let (spot, placed) = match menu.keyed {
         true => (crate::state::key_spot(cx), AnchoredPositionMode::Local),
@@ -103,7 +117,7 @@ pub fn floating(
         .position_mode(placed)
         .snap_to_window_with_margin(Edges::all(design::space::SM));
     let popup = match menu.mode {
-        Mode::More if !chat.menu_at_pointer => popup.anchor(Anchor::TopRight).offset(Point {
+        _ if hangs_right => popup.anchor(Anchor::TopRight).offset(Point {
             x: px(0.),
             y: px(STRIP_CLEAR),
         }),
@@ -119,7 +133,7 @@ fn popup_geometry(menu: &Menu, items: &[Action]) -> Option<(Pair, Option<Pair>)>
         Mode::More => Some(menu_size(items)),
         Mode::Reactions => Some(picker_size()),
         Mode::Delete | Mode::Profile | Mode::Proof => None,
-        Mode::Toolbar | Mode::Editing | Mode::Reactors => return None,
+        Mode::Toolbar | Mode::Lifted | Mode::Editing | Mode::Reactors => return None,
     };
     Some((menu.at, size))
 }
@@ -157,9 +171,9 @@ fn message_menu(
     ladder: &Ladder,
 ) -> AnyElement {
     match menu.mode {
-        Mode::Toolbar | Mode::More => actions(chat, menu, made, theme),
+        Mode::Toolbar | Mode::Lifted | Mode::More => actions(chat, menu, made, theme),
         Mode::Reactions => reactions(chat, menu, cx, theme, ladder),
-        Mode::Delete => delete(chat, cx, theme),
+        Mode::Delete => delete(chat, cx, theme, ladder),
         Mode::Profile => card::card(chat, menu, cx, theme, ladder),
         Mode::Proof => crate::ui::proof::card(chat, menu, cx, theme, ladder),
         Mode::Editing | Mode::Reactors => div().into_any_element(),
@@ -236,6 +250,10 @@ fn actions(
             made_by: made.map(|made| (made.clone(), index)),
             ..action_item(action, chat, menu, theme)
         };
+        let item = div()
+            .id(("comes", index))
+            .motion(design::comes_after(index))
+            .child(item);
         let rule = (ruled == Some(index)).then(|| {
             div()
                 .h(px(RULE))
@@ -266,11 +284,17 @@ fn action_item(action: Action, chat: &Conversation, menu: &Menu, theme: &Theme) 
         Action::CopyQuote => Item::new(
             "chat-menu-copy-quote",
             "clipboard-copy",
-            "Copy quote",
+            words::COPY_QUOTE,
             press,
             *theme,
         ),
-        Action::Quote => Item::new("chat-menu-quote", "quote", "Quote message", press, *theme),
+        Action::Quote => Item::new(
+            "chat-menu-quote",
+            "quote",
+            words::QUOTE_MESSAGE,
+            press,
+            *theme,
+        ),
         Action::Reply => Item::new(
             "chat-menu-reply",
             "message-square-reply",
@@ -429,17 +453,55 @@ fn text_of(chat: &Conversation, pane: Pane, seq: u64) -> Option<String> {
     (!message.deleted && !message.body.is_empty()).then(|| message.body.clone())
 }
 
-fn delete(_chat: &Conversation, cx: &mut Context<Conversation>, theme: &Theme) -> AnyElement {
+pub(super) fn delete_track(
+    chat: &Conversation,
+    (id, acting): (&str, bool),
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+    act: fn(&mut Conversation, &mut Context<Conversation>),
+) -> AnyElement {
+    let says = design::Says {
+        slide: words::SLIDE_TO_DELETE,
+        done: words::DELETING,
+        glyph: "trash",
+    };
+    design::slide_to(
+        id,
+        says,
+        (chat.slid, acting),
+        ladder,
+        theme,
+        cx,
+        |chat| &mut chat.slid,
+        move |chat, _, cx| act(chat, cx),
+    )
+}
+
+pub(super) fn delete_asked(
+    chat: &Conversation,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let sent = chat.menu.as_ref().is_some_and(|menu| menu.sent);
+    let of = (CONFIRM_DELETE, sent);
+    delete_track(chat, of, cx, theme, ladder, Conversation::delete_armed)
+}
+
+fn delete(
+    chat: &Conversation,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     let cancel = cx.listener(|chat, _: &ClickEvent, _, cx| {
         chat.close_menu();
         cx.notify();
     });
-    let confirm = Some({
-        Box::new(cx.listener(|chat, _: &ClickEvent, _, cx| {
-            cx.notify();
-            chat.delete_armed(cx)
-        })) as Press
-    });
+    let track = delete_asked(chat, cx, theme, ladder);
+    let cancel = design::button(CANCEL_DELETE, words::CANCEL, ladder, theme, cancel)
+        .kind(design::Kind::Quiet);
     div()
         .flex()
         .flex_col()
@@ -456,26 +518,7 @@ fn delete(_chat: &Conversation, cx: &mut Context<Conversation>, theme: &Theme) -
                 .text_color(theme.muted)
                 .child("It leaves the room for everyone."),
         )
-        .child(
-            div()
-                .flex()
-                .justify_end()
-                .gap_2()
-                .child(Item::text(
-                    CANCEL_DELETE,
-                    words::CANCEL,
-                    Some(Box::new(cancel)),
-                    *theme,
-                ))
-                .child(Item::toned(
-                    CONFIRM_DELETE,
-                    words::DELETE,
-                    confirm,
-                    *theme,
-                    theme.danger,
-                    theme.danger_soft,
-                )),
-        )
+        .child(design::slide_verbs(track, cancel, ladder).mt(design::space::SM))
         .into_any_element()
 }
 
@@ -611,6 +654,7 @@ mod tests {
             mode,
             at: (617., 449.),
             keyed: false,
+            sent: false,
         };
         let sized = |mode, items: &[Action]| {
             let (spot, size) = popup_geometry(&at(mode), items).expect("a popup");

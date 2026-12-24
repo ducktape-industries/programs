@@ -90,6 +90,7 @@ struct FileSeen {
     watching_paused: Option<bool>,
     watch_refused: Option<String>,
     host_plays_videos: bool,
+    up: bool,
     host_shrinks_pictures: bool,
     voice: Option<crate::voice::Seen>,
 }
@@ -151,6 +152,7 @@ impl Seen {
                         watching_paused,
                         watch_refused,
                         host_plays_videos: files.host_plays_videos,
+                        up: chat.picture_up().is_some_and(|up| up.shows(file)),
                         host_shrinks_pictures: files.host_shrinks_pictures,
                         voice: chat.voice_seen(file),
                     }
@@ -236,6 +238,9 @@ impl Shared {
 }
 const STRIP_OVERHANG: Rems = design::rem(13.);
 const RUN_GAP: Rems = design::space::SM;
+const HEADED_TOP: Rems = design::space::XXS;
+const HEAD_TAKES: Rems = Rems(RUN_GAP.0 + HEADED_TOP.0 - design::space::HAIR.0);
+const UNDER_HEAD: Rems = Rems(0.25);
 
 pub fn card(
     chat: &Conversation,
@@ -290,9 +295,12 @@ pub fn card(
     let drawn = in_gutter(chat, &message, theme, ladder);
     let gutter = drawn.or(locked).or(gutter);
     let face = avatar(&message, worn, gutter, pane, &cells, cx, theme);
-    let face = match chat.holds_a_thread_below(pane, seq) {
-        true => super::below::from_the_face(&id, face, theme).into_any_element(),
-        false => face,
+    let takes = message.took.head;
+    let face = taken(takes, (&id, "face"), (HEAD_TAKES, Rems(0.)), face);
+    let face = match (chat.holds_a_thread_below(pane, seq), takes) {
+        (true, _) => super::below::from_the_face(&id, face, theme).into_any_element(),
+        (false, true) => (div().w(FACE).flex_shrink_0().child(face)).into_any_element(),
+        (false, false) => face,
     };
     let card = div()
         .id(format!("chat-message-{id}-card"))
@@ -300,10 +308,9 @@ pub fn card(
         .flex()
         .gap(design::space::MD)
         .px(EDGE)
-        .pt(if message.show_author {
-            design::space::XXS
-        } else {
-            design::space::HAIR
+        .pt(match message.stands_headed() {
+            true => HEADED_TOP,
+            false => design::space::HAIR,
         })
         .pb(design::space::HAIR)
         .bg(if accented {
@@ -407,10 +414,25 @@ fn pointed(
 }
 
 fn gap(message: &ChatMessage) -> Rems {
-    match message.show_author {
+    match message.stands_headed() {
         true => RUN_GAP,
         false => Rems(0.),
     }
+}
+
+pub(crate) fn taken(
+    took: bool,
+    (id, part): (&str, &str),
+    (over, under): (Rems, Rems),
+    what: impl IntoElement,
+) -> AnyElement {
+    if !took {
+        return what.into_any_element();
+    }
+    let what = div().w_full().pt(over).pb(under).child(what);
+    design::opens_behind(format!("chat-message-{id}-{part}-taken"), what)
+        .mb(Rems(-under.0))
+        .into_any_element()
 }
 
 pub(crate) fn acts(
@@ -711,7 +733,16 @@ fn content(
     ladder: &Ladder,
 ) -> AnyElement {
     let header = match message.show_author {
-        true => Some(header(chat, &message, pane, cells, cx, theme, ladder)),
+        true => {
+            let header = header(chat, &message, pane, cells, cx, theme, ladder);
+            let key = (message.id.as_str(), "head");
+            Some(taken(
+                message.took.head,
+                key,
+                (HEAD_TAKES, UNDER_HEAD),
+                header,
+            ))
+        }
         false => None,
     };
     let press: crate::ui::story::Press = &mut |id, control, drawn, cx| {
@@ -761,7 +792,7 @@ fn content(
         .min_w(px(0.))
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(UNDER_HEAD)
         .children(header)
         .children(crate::post_debug::draw(chat, &message, theme, ladder))
         .children(story)

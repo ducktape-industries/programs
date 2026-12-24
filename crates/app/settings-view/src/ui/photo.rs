@@ -46,6 +46,7 @@ pub(crate) fn presses(
         design::button("settings/photo/remove", label, ladder, theme, pressed)
             .kind(Kind::Quiet)
             .small()
+            .turns([words::REMOVE_PHOTO, words::REMOVING])
             .busy(view.photo_removing(number))
     });
     let stopped = view
@@ -106,6 +107,7 @@ pub(crate) fn sheet(
         .kind(Kind::Quiet),
         design::button("settings/photo/save", save_label, ladder, theme, save)
             .kind(Kind::Primary)
+            .turns([words::SAVE, words::SAVING])
             .busy(saving),
     );
     let body = div()

@@ -138,9 +138,13 @@ impl Render for Agents {
             .bg(theme.surface)
             .role(Role::Button)
             .focusable()
+            .aria_label(if creating { "Creating" } else { "Create" })
             .aria_disabled(creating)
             .when(!creating, |button| button.on_click(pressed))
-            .child(if creating { "Creating" } else { "Create" })
+            .child(design::said_in_turn(
+                &["Create", "Creating"],
+                usize::from(creating),
+            ))
             .when(creating, |button| {
                 design::spinner_after(button.aria_busy(true), "Creating", &theme)
             });

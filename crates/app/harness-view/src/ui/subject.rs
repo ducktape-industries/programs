@@ -453,7 +453,10 @@ impl Whole {
         let body = div()
             .child(said_by(&self.agent, "", theme, ladder))
             .child(self.did(cx, theme, ladder))
-            .children(self.log(cx, theme, ladder))
+            .child(design::unfolded(
+                format!("{}-log", self.key),
+                self.log(cx, theme, ladder),
+            ))
             .children(self.made(cx, theme, ladder))
             .children(answer);
         beside(worn, body)

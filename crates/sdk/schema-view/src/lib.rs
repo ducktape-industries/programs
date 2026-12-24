@@ -395,10 +395,6 @@ impl Drawing<'_> {
         let Some(target) = &field.opens else {
             return row.child(div().child(field.ty.clone())).into_any_element();
         };
-        let chevron = match is_open {
-            true => "chevron-down",
-            false => "chevron-right",
-        };
         let fold = self.on_fold.clone();
         let held = key.to_owned();
         let said = format!("{} {}", field.name.as_deref().unwrap_or_default(), field.ty);
@@ -416,14 +412,14 @@ impl Drawing<'_> {
                     .gap(space::XXS)
                     .text_color(theme.link)
                     .child(field.ty.clone())
-                    .child(design::icon(chevron, ladder.icon_row)),
+                    .child(design::fold_mark(is_open, ladder.icon_row)),
             );
         let opened = is_open.then(|| self.opened(key, target));
         div()
             .flex()
             .flex_col()
             .child(row)
-            .children(opened)
+            .child(design::unfolded(format!("{key}-held"), opened))
             .into_any_element()
     }
 

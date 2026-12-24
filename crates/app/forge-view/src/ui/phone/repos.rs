@@ -36,6 +36,7 @@ pub(super) fn render(
             theme,
             new,
         ));
+    let (page, room) = page.shrinks(id("forge-repos-scroll"));
     let body = div()
         .id(id("forge-repos-scroll"))
         .flex_1()
@@ -43,12 +44,13 @@ pub(super) fn render(
         .overflow_y_scroll()
         .flex()
         .flex_col()
+        .children(room)
         .child(filter(forge, ladder, theme))
         .children(parts::pending(forge, &Scope::Repos, cx, ladder, theme))
         .children(judgment(forge, cx, ladder, theme))
         .children(repositories(forge, cx, ladder, theme));
-    page.children(parts::notices(forge, ladder, theme))
-        .child(body)
+    page.child(body)
+        .children(parts::notices(forge, ladder, theme))
         .into_any_element()
 }
 

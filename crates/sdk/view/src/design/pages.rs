@@ -2,11 +2,11 @@
 //! and the [`page`] frame one page is drawn in under a Compact body.
 use serde::{Deserialize, Serialize};
 
-use super::{Ladder, TextType, heading, space};
+use super::{Ladder, TextType, heading, rem, space};
 use crate::faces::Wearer;
 use crate::interactivity::EventListener;
 use crate::prelude::*;
-use crate::{AnyElement, Div, FontWeight, Hsla, Stateful};
+use crate::{AnyElement, Div, FontWeight, Hsla, Rems, Stateful, StyleRefinement};
 use gpui::SharedString;
 
 /// The view's own route stack, newest last: part of the view's state, so
@@ -223,6 +223,8 @@ pub fn page(
         nav,
         nav_named,
         own_back,
+        goes_on: None,
+        shrinks: None,
         leading: Vec::new(),
         trailing: Vec::new(),
         ladder: *ladder,
@@ -361,6 +363,8 @@ pub struct Page {
     nav: Option<AnyElement>,
     nav_named: bool,
     own_back: bool,
+    goes_on: Option<String>,
+    shrinks: Option<ElementId>,
     leading: Vec<AnyElement>,
     trailing: Vec<AnyElement>,
     ladder: Ladder,
@@ -368,11 +372,46 @@ pub struct Page {
     body: Vec<AnyElement>,
 }
 
+const TITLE_ROOM: Rems = rem(60.);
+const TITLE_WAY: Pixels = px(60.);
+const TITLE_BOX: Rems = rem(36.);
+const TITLE_DOWN: Rems = rem(10.);
+
+fn title_room(caption: Option<SharedString>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let caption = caption.map(|caption| {
+        div()
+            .id("caption")
+            .text_type(ladder.caption)
+            .text_color(theme.muted)
+            .truncate()
+            .child(caption)
+    });
+    div()
+        .id("title-room")
+        .flex_none()
+        .px(space::BLOCK)
+        .pt(TITLE_DOWN + TITLE_BOX)
+        .min_h(TITLE_ROOM)
+        .children(caption)
+}
+
 impl Page {
     /// A line under the title (`{id}-caption`, [`Ladder::caption`] size,
     /// truncating): a count, a state, who the page is with.
     pub fn caption(mut self, caption: impl Into<SharedString>) -> Self {
         self.caption = Some(caption.into());
+        self
+    }
+    pub fn shrinks(mut self, of: impl Into<ElementId>) -> (Self, Option<Stateful<Div>>) {
+        if !self.ladder.touch {
+            return (self, None);
+        }
+        self.shrinks = Some(of.into());
+        let room = title_room(self.caption.take(), &self.ladder, &self.theme);
+        (self, Some(room))
+    }
+    pub fn goes_on(mut self, name: impl Into<String>) -> Self {
+        self.goes_on = Some(name.into());
         self
     }
     /// What stands on the title's own line, right after it: a dot on a page
@@ -417,23 +456,51 @@ impl IntoElement for Page {
     fn into_element(self) -> Self::Element {
         let (ladder, theme, id, root) = (self.ladder, self.theme, self.id, self.root);
         let header = match ladder.touch {
+            _ if self.shrinks.is_some() => {
+                let of = self.shrinks;
+                let before = self.leading.len() + usize::from(self.nav.is_some());
+                let title = shrinking(
+                    page_part_key(&id, "heading"),
+                    self.title,
+                    of.clone(),
+                    (before, self.trailing.len()),
+                    &ladder,
+                    &theme,
+                );
+                let row = TitleRow {
+                    back: self.own_back,
+                    rises: false,
+                };
+                let bare = StyleRefinement::default().border_color(theme.border.opacity(0.));
+                title_row(page_part_key(&id, "title"), row, &ladder, &theme)
+                    .border_b_1()
+                    .border_color(theme.border)
+                    .motion(super::motion::settles(of, TITLE_WAY, bare))
+                    .children(self.nav)
+                    .children(self.leading)
+                    .child(title)
+                    .children(self.mark)
+                    .children(self.trailing)
+                    .into_any_element()
+            }
             true => {
                 let title = match root {
                     true => ladder.big_title,
                     false => ladder.title,
                 };
+                let heading = heading(page_part_key(&id, "heading"), self.title, 1, &theme)
+                    .truncate()
+                    .text_type(title)
+                    .font_weight(FontWeight::MEDIUM);
                 let words = div()
                     .flex_grow(1.)
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(marked(
-                        heading(page_part_key(&id, "heading"), self.title, 1, &theme)
-                            .truncate()
-                            .text_type(title)
-                            .font_weight(FontWeight::MEDIUM),
-                        self.mark,
-                    ))
+                    .child(match self.goes_on {
+                        Some(name) => marked(super::goes_on(name, heading), self.mark),
+                        None => marked(heading, self.mark),
+                    })
                     .children(self.caption.map(|caption| {
                         div()
                             .id(page_part_key(&id, "caption"))
@@ -487,15 +554,49 @@ impl IntoElement for Page {
             .when_some(self.depth.filter(|_| ladder.touch), |page, depth| {
                 page.page_depth(depth)
             });
-        page.flex().flex_col().size_full().child(header).child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .children(self.body),
-        )
+        let body = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .children(self.body);
+        page.flex().flex_col().size_full().child(header).child(body)
     }
+}
+
+fn shrinking(
+    id: ElementId,
+    title: SharedString,
+    of: Option<ElementId>,
+    (before, after): (usize, usize),
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
+    let place = ladder.hit + space::XXS;
+    let past = |controls: usize| space::BLOCK - space::SM * 2. - place * controls as f32;
+    let big = StyleRefinement::default()
+        .top((ladder.header + TITLE_BOX) * 0.5 + TITLE_DOWN)
+        .left(past(before))
+        .right(past(after))
+        .text_size(ladder.big_title.size);
+    let title = heading(id, title, 1, theme)
+        .absolute()
+        .top(rem(0.))
+        .left(rem(0.))
+        .right(rem(0.))
+        .h(TITLE_BOX)
+        .line_height(TITLE_BOX)
+        .truncate()
+        .text_size(ladder.title.size)
+        .font_weight(FontWeight::MEDIUM)
+        .motion(super::motion::settles(of, TITLE_WAY, big));
+    div()
+        .relative()
+        .flex_1()
+        .min_w_0()
+        .mx(space::SM)
+        .h(TITLE_BOX)
+        .child(title)
 }
 
 fn marked(words: impl Styled + IntoElement, mark: Option<AnyElement>) -> AnyElement {

@@ -78,26 +78,7 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         view.new_page(place, cx)
     });
     let reader = (view.me).map_or_else(Wearer::unknown, |me| view.faces().of(me));
-    let list = div()
-        .id("pages-places-list")
-        .flex_1()
-        .min_h_0()
-        .overflow_y_scroll()
-        .child(design::section_head(
-            "pages-shared",
-            words::SHARED,
-            &k.ladder,
-            &theme,
-        ))
-        .children(shared)
-        .child(design::section_head(
-            "pages-mine",
-            words::MINE,
-            &k.ladder,
-            &theme,
-        ))
-        .children(mine);
-    design::page(
+    let (page, room) = design::page(
         "pages-places",
         words::PAGES,
         Nav::root(reader),
@@ -115,9 +96,30 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         )
         .enabled(view.making.is_none()),
     )
-    .children(super::note(view, cx, k))
-    .child(design::carried_within(view, list, cx).flex_1())
-    .into_any_element()
+    .shrinks("pages-places-list");
+    let list = div()
+        .id("pages-places-list")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .children(room)
+        .child(design::section_head(
+            "pages-shared",
+            words::SHARED,
+            &k.ladder,
+            &theme,
+        ))
+        .children(shared)
+        .child(design::section_head(
+            "pages-mine",
+            words::MINE,
+            &k.ladder,
+            &theme,
+        ))
+        .children(mine);
+    page.child(design::carried_within(view, list, cx).flex_1())
+        .children(super::note(view, cx, k))
+        .into_any_element()
 }
 
 fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
@@ -146,7 +148,8 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             turn,
         )
     });
-    let page = design::page("pages-page", title, nav, &k.ladder, &theme);
+    let page = design::page("pages-page", title, nav, &k.ladder, &theme)
+        .goes_on(super::title_key(doc.page.id));
     let page = match place {
         Some(place) => page.trailing(place),
         None => page,

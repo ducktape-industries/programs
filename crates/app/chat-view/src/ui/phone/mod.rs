@@ -17,6 +17,14 @@ mod rooms;
 mod search;
 mod thread;
 
+fn name_key(room: &str) -> String {
+    format!("chat-room-{room}-name")
+}
+
+fn face_key(room: &str) -> String {
+    format!("chat-room-{room}-face")
+}
+
 pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::TOUCH;

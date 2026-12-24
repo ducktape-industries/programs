@@ -81,6 +81,10 @@ impl Conversation {
         }
     }
 
+    pub(crate) fn pressed_a_picture(&self) -> bool {
+        self.menu_picture.is_some()
+    }
+
     pub(crate) fn settle_menu_picture(&mut self, pane: Pane, seq: u64, reopened: bool) {
         if !reopened {
             self.menu_picture = None;
@@ -100,10 +104,10 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         cx.notify();
-        let open = self
-            .menu
-            .as_ref()
-            .is_some_and(|menu| menu.mode == Mode::More && menu.pane == pane && menu.seq == seq);
+        let open = (self.menu.as_ref()).is_some_and(|menu| {
+            let chosen = matches!(menu.mode, Mode::More | Mode::Lifted);
+            chosen && menu.pane == pane && menu.seq == seq
+        });
         if open && self.holds_picture(pane, seq, &picture) {
             self.menu_picture = Some(picture);
             return;
@@ -127,7 +131,7 @@ impl Conversation {
                     .is_some_and(|menu| menu.seq == seq && menu.mode == Mode::More);
             }
             None => {
-                self.show_menu(pane, seq, rev, Mode::More, self.layout.pressed(), cx);
+                self.show_menu(pane, seq, rev, Mode::Lifted, self.layout.pressed(), cx);
             }
         }
     }

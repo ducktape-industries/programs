@@ -45,6 +45,7 @@ pub struct ChatMessage {
     /// The first row posted since its sealed conversation started again, so that is said above it
     /// ([`mark_message_groups`]).
     pub starts_again: bool,
+    pub took: Took,
     /// the author is an agent
     pub agent: bool,
     /// what the author is beside a person, by its name: "Agent · managed
@@ -233,6 +234,7 @@ pub fn chat_message(
         newest_face: false,
         opens_day: time.is_some(),
         starts_again: false,
+        took: Took::default(),
         agent: agent(names, &row.author),
         badge: names.badge(&row.author),
         network: home.map(|home| home.name.to_owned()),
@@ -406,6 +408,37 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>, 
         }
         messages[index].starts_again = starts_again;
     }
+}
+
+/// What a message took over from a deleted one above it, which opens as that one's place closes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Took {
+    pub head: bool,
+    pub day: bool,
+    pub again: bool,
+    pub unread: bool,
+}
+
+impl ChatMessage {
+    pub(crate) fn takes_over(&mut self, was: &ChatMessage, line: (Option<u64>, Option<u64>)) {
+        let (unread_was, unread) = line;
+        let line_moved_here = unread == Some(self.seq) && unread_was != unread;
+        self.took = Took {
+            head: was.took.head || (self.show_author && !was.show_author),
+            day: was.took.day || (self.opens_day && !was.opens_day),
+            again: was.took.again || (self.starts_again && !was.starts_again),
+            unread: was.took.unread || line_moved_here,
+        };
+        self.show_author |= was.show_author;
+    }
+
+    pub(crate) fn stands_headed(&self) -> bool {
+        self.show_author && !self.took.head
+    }
+}
+
+pub(crate) fn place_key(id: &str) -> String {
+    format!("chat-message-{id}-place")
 }
 
 /// The message as one run of plain text — the copy range's lines and the

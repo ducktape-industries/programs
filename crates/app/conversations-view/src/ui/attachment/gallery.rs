@@ -1,7 +1,7 @@
 //! Shared message thumbnails and the gallery overlay: pictures fitted and zoomed on a ground of
 //! their own colours, following a finger from one to the next, and videos played.
 use super::ground;
-use crate::attach::gallery::{Action, Direction, Draw, Gallery, Step};
+use crate::attach::gallery::{Action, Direction, Draw, Gallery, PicturePlace, Step};
 use crate::attach::{Place, Tile};
 use crate::composer::attachments::is_on_its_way;
 use crate::copy_picture::Holder;
@@ -66,12 +66,19 @@ pub(crate) fn view(
                     };
                     let shown = chat.files().tile(file);
                     let content = match shown {
-                        Tile::Picture(picture) => {
-                            super::drawn(&picture, thumbnail(), file.name.clone(), theme)
-                                .max_w_full()
-                                .id(format!("{key}/picture"))
-                                .into_any_element()
-                        }
+                        Tile::Picture(picture) => super::standing(
+                            chat,
+                            format!("{key}/picture"),
+                            PicturePlace {
+                                files: &id,
+                                at: selected,
+                            },
+                            &picture,
+                            thumbnail(),
+                            file.name.clone(),
+                            theme,
+                        )
+                        .into_any_element(),
                         Tile::Video(poster) => {
                             let file_key = (file.path.clone(), file.snapshot);
                             let heard = cx.listener(
@@ -109,9 +116,9 @@ pub(crate) fn view(
                         Tile::Failed => named(words::FILE_FAILED.to_owned()),
                         Tile::NoPicture => named(words::size(file.size)),
                     };
-                    let files = all.clone();
+                    let (from, files) = (id.clone(), all.clone());
                     let open = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-                        chat.see(files.clone(), selected, touch, cx)
+                        chat.see(from.clone(), files.clone(), selected, touch, cx)
                     });
                     let picture_key = (file.path.clone(), file.snapshot);
                     let tile = div()
@@ -280,23 +287,28 @@ fn tool(
         )
 }
 
+fn under(ground: Hsla) -> impl IntoElement + use<> {
+    div()
+        .id("chat-gallery/under")
+        .absolute()
+        .inset_0()
+        .bg(ground)
+        .motion(design::fades_in())
+}
+
 fn image(
     draw: &Draw,
     picture: view::Img,
     name: String,
-    front: bool,
+    front: Option<String>,
     theme: Theme,
 ) -> impl IntoElement + use<> {
     let dx = draw.left;
     let dy = draw.top;
     let label = name.clone();
-    picture
+    let picture = picture
         .object_fit(ObjectFit::Contain)
-        .absolute()
-        .left(px(dx))
-        .top(px(dy))
-        .w(px(draw.width))
-        .h(px(draw.height))
+        .size_full()
         .with_loading(move || div().size_full().bg(theme.surface).into_any_element())
         .with_fallback(move || {
             div()
@@ -305,9 +317,18 @@ fn image(
                 .top(px((-dy).max(0.)))
                 .child(design::quiet(label.clone(), &theme))
                 .into_any_element()
-        })
+        });
+    div()
         .id("chat-gallery/image")
-        .when(front, |image| image.role(Role::Image).aria_label(name))
+        .absolute()
+        .left(px(dx))
+        .top(px(dy))
+        .w(px(draw.width))
+        .h(px(draw.height))
+        .when_some(front, |image, place| {
+            (image.role(Role::Image).aria_label(name)).motion(design::opens_in_place(place))
+        })
+        .child(picture)
 }
 
 fn grounds(gallery: &Gallery) -> impl Iterator<Item = AnyElement> + use<> {
@@ -414,7 +435,8 @@ fn shown(
             true => gallery.draw(size),
             false => gallery.draw_beside(size),
         };
-        let image = image(&draw?, picture, file.name.clone(), front, *theme);
+        let place = front.then(|| gallery.place().name());
+        let image = image(&draw?, picture, file.name.clone(), place, *theme);
         return Some(image.into_any_element());
     }
     if chat.files().plays_video(file) {
@@ -492,7 +514,7 @@ fn stage(
         .size_full()
         .overflow_hidden()
         .when(!chat.files().host_shrinks_pictures, |stage| {
-            stage.bg(theme.surface_raised)
+            stage.child(under(theme.surface_raised))
         })
         .on_scroll_wheel(wheel)
         .on_pinch(pinch)
@@ -653,8 +675,8 @@ pub(crate) fn whole(
         .when(soaks, |whole| {
             whole
                 .full_bleed(FullBleed { dark: true })
-                .bg(ground::plain())
                 .text_color(theme.foreground)
+                .child(under(ground::plain()))
                 .children(grounds(gallery))
         });
     let whole = match touch {

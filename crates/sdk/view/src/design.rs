@@ -48,9 +48,11 @@ mod flight;
 mod format;
 #[cfg(test)]
 mod gallery_tests;
+mod grows;
 mod light;
 mod lines;
 mod looks;
+mod morphs;
 mod motion;
 #[cfg(test)]
 mod motion_tests;
@@ -72,11 +74,15 @@ mod rolls;
 #[cfg(test)]
 mod row_tests;
 mod side_pane;
+mod slide_to;
+mod slides;
+mod stars;
 mod steps;
 mod stirring;
 mod swaps;
 mod timeline;
 mod unfold;
+mod wakes;
 #[cfg(test)]
 mod web_tests;
 mod wipes;
@@ -100,14 +106,21 @@ pub(crate) use format::set_utc_offset;
 pub use format::{
     ago, byte_size, clock, date, day, first_day_of_its_year, grouped, initial, local, plural,
 };
+pub use grows::{Corner, comes_after, drawn_out, drawn_out_ground, grown_ground, shuts};
 pub use light::reads_over;
 pub use lines::{DRAWS, Ink, SPARK_STAGGER_MS, SPARKS, bent, spark, trail};
+pub use morphs::said_in_turn;
+use morphs::{morphed, stem};
 pub use motion::{
-    ARRIVE, CARRY, CHANGE, DROP, GROW, KICK, LATCH, LEAVE, POP, PULSE, SINK, STAGGER_MS, STROKE,
-    TAP, TURN, appears, appears_in_turn, arrives, arrives_from, carried, changes, comes_from,
-    eases, fades_from, gives, grows_in_turn, pops_in, pulses, reorders, rolled_line, rolls_from,
-    sinks, sinks_from, slides, slides_after, stands, turns,
+    ARRIVE, CARRY, CHANGE, DRAWN_OUT, DROP, FOLD, GROW, KICK, LATCH, LEAVE, OPENS_IN_PLACE, POP,
+    PULSE, SHUTS, SINK, STAGGER_MS, STROKE, TAP, TURN, WAKES, along, appears, appears_in_turn,
+    arrives, arrives_from, carried, changes, comes_from, drop_mark, eases, fades_from, fades_in,
+    fold_mark, folds, gives, goes_on, grows_in_turn, in_its_place, its_place, joins, opens_behind,
+    opens_in_place, pops_in, pulses, read_line, recedes, reorders, ripples, rolled_line,
+    rolls_from, sinks, sinks_from, slides, slides_after, sprung, stands, stands_as_tall, swells,
+    turns, turns_to_dust, unfolded, unfolds,
 };
+use motion::{COMES_OUT, CROSS_IN, CROSS_OUT, LEADS, TRAILS, TURNS_OVER, faded};
 pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};
 pub use once::Once;
 pub use opening::Opening;
@@ -129,10 +142,15 @@ pub use ring::{Arc, ROUND, Ring, arc, done_ring, shares};
 pub use rolling::{COUNT, rolling, rolling_up};
 pub use rolls::{ROLL, rolls};
 pub use side_pane::SidePane;
+pub use slide_to::{Says, Slid, slide_to, slide_verbs};
+pub use slides::slid_marks;
+use slides::strip_of;
+pub use stars::star;
 pub use steps::{Step, step};
 pub use stirring::{Stirs, nods_off_in_turn, snores, stirring};
 pub use swaps::{closing_lock, struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
+pub use wakes::{hops, woken_ground};
 pub use wipes::{STRIKE, wipes_in, wipes_off};
 pub use words::{away, ended, failure, sentence, unread};
 
@@ -140,7 +158,7 @@ use crate::element::Capitals;
 use crate::prelude::*;
 use crate::{AnyElement, Div, FontWeight, Hsla, Pixels, Rems, Stateful, StyleRefinement};
 pub use gpui::Orientation;
-use gpui::{BoxShadow, ScrollStrategy};
+use gpui::{BoxShadow, ScrollStrategy, relative};
 
 pub const ROOT: f64 = ::design::ROOT;
 
@@ -1056,7 +1074,7 @@ pub fn row(id: impl Into<ElementId>, ladder: &Ladder, theme: &Theme) -> Stateful
     div()
         .id(id)
         .when(ladder.touch, Stateful::detent)
-        .motion(changes())
+        .motion(ripples(theme.accent, changes()))
         .w_full()
         .min_h(ladder.row)
         .flex()
@@ -1213,10 +1231,6 @@ pub fn sidebar_fold(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let glyph = match unfolded {
-        true => "chevron-down",
-        false => "chevron-right",
-    };
     div()
         .id(id)
         .min_w(ladder.hit)
@@ -1224,7 +1238,7 @@ pub fn sidebar_fold(
         .flex()
         .items_center()
         .justify_center()
-        .child(icon(glyph, ladder.icon_row).text_color(theme.faint))
+        .child(fold_mark(unfolded, ladder.icon_row).text_color(theme.faint))
 }
 
 pub fn sidebar_indent(depth: usize) -> Rems {
@@ -1594,6 +1608,7 @@ where
     small: bool,
     busy: bool,
     result: Option<(SharedString, bool)>,
+    turns: Vec<&'static str>,
     click: F,
 }
 
@@ -1619,6 +1634,7 @@ where
         small: false,
         busy: false,
         result: None,
+        turns: Vec::new(),
         click,
     }
 }
@@ -1663,6 +1679,10 @@ where
         self.busy = busy;
         self
     }
+    pub fn turns(mut self, words: impl Into<Vec<&'static str>>) -> Self {
+        self.turns = words.into();
+        self
+    }
     /// The press's result said in the button itself once `done`: `said` and
     /// a check in the success tone. The button is as wide as the wider of
     /// its two states in both, so nothing beside it moves.
@@ -1677,24 +1697,40 @@ where
 
     fn words(&self) -> AnyElement {
         let Some((said, done)) = self.result.clone() else {
-            return self.label.clone().into_any_element();
+            return match self.turn() {
+                Some(at) => {
+                    let stem = stem(self.turns.iter().copied());
+                    morphed(&self.turns, at, stem).into_any_element()
+                }
+                None => self.label.clone().into_any_element(),
+            };
         };
-        let line = |shown: bool, words: Div| {
+        let check = || icon(DONE, rem(::design::height::ICON)).text_color(self.theme.success);
+        let line = |words: Div| {
             words
                 .flex()
                 .items_center()
                 .gap(space::XS)
                 .whitespace_nowrap()
-                .when(!shown, |words| words.h_0().overflow_hidden().invisible())
         };
-        let check = icon(DONE, rem(::design::height::ICON)).text_color(self.theme.success);
+        let unseen = |words: Div| line(words).h_0().overflow_hidden().invisible();
+        let words = [self.label.as_ref(), said.as_ref()];
+        let shown = line(div().child(morphed(&words, usize::from(done), stem(words))));
         div()
             .flex()
             .flex_col()
             .items_center()
-            .child(line(!done, div().child(self.label.clone())))
-            .child(line(done, div().child(said).child(check)))
+            .child(unseen(div().child(self.label.clone())))
+            .child(unseen(div().child(said.clone()).child(check())))
+            .child(shown.when(done, |line| {
+                line.child(div().id("done").motion(joins(swells())).child(check()))
+            }))
             .into_any_element()
+    }
+
+    fn turn(&self) -> Option<usize> {
+        let label = self.label.as_ref();
+        self.turns.iter().position(|word| *word == label)
     }
 
     fn named(&self) -> SharedString {
@@ -1702,6 +1738,10 @@ where
             Some((said, true)) => said.clone(),
             _ => self.label.clone(),
         }
+    }
+
+    fn drawn_in_parts(&self) -> bool {
+        self.result.is_some() || self.turn().is_some()
     }
 }
 
@@ -1780,6 +1820,7 @@ where
         let enabled = self.enabled && !self.busy;
         let done = self.done();
         let (words, named) = (self.words(), self.named());
+        let in_parts = self.drawn_in_parts();
         let clear = Hsla::transparent_black();
         let bordered = done || self.kind != Kind::Primary;
         let (plate, tone) = match (self.kind, selected) {
@@ -1846,7 +1887,7 @@ where
         let (across, over) = (gpui::rems(0.5), gpui::rems(0.25));
         let mut element = div()
             .id(self.id)
-            .when(self.result.is_some(), |element| element.aria_label(named))
+            .when(in_parts, |element| element.aria_label(named))
             .relative()
             .px(across)
             .py(over)
@@ -1903,6 +1944,7 @@ where
     fn touched(self, root: Pixels) -> AnyElement {
         let done = self.done();
         let (says, named) = (self.words(), self.named());
+        let in_parts = self.drawn_in_parts();
         let Self {
             id,
             label,
@@ -1914,8 +1956,8 @@ where
             item,
             small,
             busy,
-            result,
             click,
+            ..
         } = self;
         let chosen = selected == Some(true);
         let clear = Hsla::transparent_black();
@@ -1975,7 +2017,7 @@ where
             enabled,
             busy,
             item,
-            named: result.is_some().then_some(named),
+            named: in_parts.then_some(named),
         };
         if !small {
             let ring = match kind {
@@ -2086,10 +2128,11 @@ where
             .hover(move |style| style.text_color(theme.foreground)),
     };
     IconButton {
-        element: element.role(Role::Button).aria_label(name).child(glyph),
+        element: element.role(Role::Button).aria_label(name),
+        glyph: glyph.into_any_element(),
         ladder: *ladder,
         theme,
-        filled: false,
+        filled: None,
         enabled: true,
         toggled: None,
         opened: None,
@@ -2098,6 +2141,8 @@ where
     }
 }
 
+const ASLEEP: f32 = 0.13;
+
 /// An [`icon_button`] being built.
 #[derive(IntoElement)]
 pub struct IconButton<F>
@@ -2105,9 +2150,10 @@ where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
     element: Stateful<Div>,
+    glyph: AnyElement,
     ladder: Ladder,
     theme: Theme,
-    filled: bool,
+    filled: Option<bool>,
     enabled: bool,
     toggled: Option<bool>,
     opened: Option<bool>,
@@ -2121,9 +2167,10 @@ where
 {
     /// `true` makes it the ink square with the glyph in the ink's
     /// foreground (the Expo `Hit`'s `filled`, `Button.tsx:120`, `:125`): a
-    /// composer's Send once there is something to send.
+    /// composer's Send once there is something to send. `false` is the same
+    /// square asleep, smaller and quiet, which wakes into the other.
     pub fn filled(mut self, filled: bool) -> Self {
-        self.filled = filled;
+        self.filled = Some(filled);
         self
     }
     /// `false` keeps it visible and unpressable, and says so: the glyph's
@@ -2174,11 +2221,16 @@ where
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let theme = self.theme;
         let mut element = self.element;
-        if self.filled {
-            element = element
-                .bg(theme.primary)
-                .text_color(theme.primary_foreground);
-        }
+        element = match self.filled {
+            None => element.child(self.glyph),
+            Some(awake) => element
+                .relative()
+                .when(awake, |element| {
+                    element.text_color(theme.primary_foreground)
+                })
+                .child(woken_ground(awake, relative(ASLEEP), &theme))
+                .child(hops(awake, self.glyph)),
+        };
         if let Some(on) = self.toggled {
             element = element.aria_toggled(on.into()).motion(eases(CHANGE));
         }
@@ -2189,7 +2241,7 @@ where
             return element.text_color(theme.faint).aria_disabled(true);
         }
         element = pressed(element, &self.ladder);
-        if self.filled {
+        if self.filled == Some(true) {
             element = focus_shown_on_ink(element, &theme);
         }
         takes_press(element, self.item, self.click)
@@ -2216,7 +2268,11 @@ const HAIRLINE: Pixels = px(1.);
 /// underline 10 in from each side just above the hairline; no hover, and a
 /// press does not dim (`Strip` sets no pressed look). Its own box is the
 /// strip's whole [`Ladder::strip`], reaching over the bar's hairline, so
-/// the press is a finger tall where Expo's is 43, and nothing drawn moves.
+/// the press is a finger tall where Expo's is 43.
+///
+/// The underline slides from the tab chosen before to the one chosen now.
+/// The tabs of one strip say they are one by their ids, which end in each
+/// tab's own key after the last `-` or `/` and are alike up to there.
 /// A size or text style the caller sets after it replaces the strip's.
 pub fn tab(
     id: impl Into<ElementId>,
@@ -2227,9 +2283,20 @@ pub fn tab(
     click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let theme = *theme;
+    let id = id.into();
+    let marks = selected.then(|| {
+        slid_marks(&strip_of(&id), move |mark| {
+            let mark = mark.h(UNDERLINE).bg(theme.foreground);
+            match ladder.touch {
+                true => mark.left(space::MD).right(space::MD).bottom(HAIRLINE),
+                false => mark.left_0().right_0().bottom(-UNDERLINE),
+            }
+        })
+    });
     let tab = div()
         .id(id)
         .motion(changes())
+        .relative()
         .flex()
         .items_center()
         .text_color(if selected {
@@ -2241,37 +2308,22 @@ pub fn tab(
         .role(Role::Tab)
         .aria_selected(selected)
         .on_click(click)
+        .children(marks.into_iter().flatten())
         .child(label.into());
     match ladder.touch {
         true => tab
-            .relative()
             .h(ladder.strip)
             .pb(HAIRLINE)
             .px(space::MD)
             .text_type(ladder.small)
-            .whitespace_nowrap()
-            .when(selected, |tab| {
-                tab.child(
-                    div()
-                        .absolute()
-                        .left(space::MD)
-                        .right(space::MD)
-                        .bottom(HAIRLINE)
-                        .h(UNDERLINE)
-                        .bg(theme.foreground),
-                )
-            }),
+            .whitespace_nowrap(),
         false => tab
             .px_2()
             .py_1()
             .min_h(ladder.hit)
             .text_type(ladder.label)
             .border_b_2()
-            .border_color(if selected {
-                theme.foreground
-            } else {
-                theme.background
-            })
+            .border_color(Hsla::transparent_black())
             .hover(move |style| style.text_color(theme.foreground)),
     }
 }
@@ -2713,6 +2765,7 @@ pub fn menu(
 }
 
 /// A [`menu`] being built.
+#[derive(IntoElement)]
 pub struct Menu {
     composite: Composite,
     at: gpui::Point<Pixels>,
@@ -2741,9 +2794,8 @@ impl Menu {
     }
 }
 
-impl IntoElement for Menu {
-    type Element = crate::Anchored;
-    fn into_element(self) -> crate::Anchored {
+impl RenderOnce for Menu {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
         let Self {
             composite,
             at,
@@ -2757,29 +2809,40 @@ impl IntoElement for Menu {
         let press = move |press: &Press, window: &mut Window, app: &mut App| {
             clicks[press.index](&press.click, window, app)
         };
+        let root = window.rem_size();
+        let tall = items.iter().map(|item| item.ladder.control.to_pixels(root));
+        let tall = tall.fold(px(0.), |tall, row| tall + row);
+        let corner = Corner::of(
+            at,
+            gpui::size(MENU_W.to_pixels(root), tall),
+            window.viewport_size(),
+        );
         let composite = composite.active(active, count).on_press(press);
         let made = composite.items();
-        let items = items
-            .into_iter()
-            .enumerate()
-            .map(|(index, item)| item.drawn(index, index == active, &made));
+        let items = items.into_iter().enumerate().map(|(index, item)| {
+            (item.drawn(index, index == active, &made)).motion(comes_after(index))
+        });
+        let ground = grown_ground(corner)
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.background)
+            .shadow_lg();
         let frame = composite
-            .children(items)
             .build()
+            .child(ground)
+            .children(items)
+            .relative()
             .min_w(MENU_W)
             .flex()
             .flex_col()
             .gap(space::HAIR)
             .p(space::XXS)
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.background)
-            .shadow_lg()
+            .motion(shuts())
             .occlude();
         crate::anchored()
             .position(at)
             .snap_to_window_with_margin(gpui::Edges::all(space::SM))
-            .child(focus_shown(frame, &theme, |style| style.shadow_lg()))
+            .child(focus_shown(frame, &theme, |style| style))
     }
 }
 
@@ -2880,10 +2943,10 @@ pub fn asks_for_menu(keystroke: &gpui::Keystroke) -> bool {
 /// state filter, an object format, an invite's lifetime. `label` names the
 /// choice, `choices` are each segment's id and label, `picked` the one
 /// that is, or none (the arrows then start at the first); the box draws
-/// the edge they share. A radio group: one Tab stop, and ← → pick the
-/// next choice (`on_pick`), wrapping at the ends. Under a finger it is the
-/// Expo kit's `Segmented` (`Choice.tsx:12-43`): 36 tall, the choices
-/// sharing its width.
+/// the edge they share, and the fill slides to the one picked next. A radio
+/// group: one Tab stop, and ← → pick the next choice (`on_pick`), wrapping at
+/// the ends. Under a finger it is the Expo kit's `Segmented`
+/// (`Choice.tsx:12-43`): 36 tall, the choices sharing its width.
 pub fn segmented(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -2893,6 +2956,8 @@ pub fn segmented(
     choices: impl IntoIterator<Item = (ElementId, SharedString)>,
     on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    let id = id.into();
+    let name = id.to_string();
     let choices: Vec<_> = choices.into_iter().collect();
     let count = choices.len();
     let active = picked.unwrap_or(0);
@@ -2905,16 +2970,27 @@ pub fn segmented(
     let segments = choices.into_iter().enumerate().map(|(index, (id, label))| {
         let click = items.click(index);
         let (selected, active) = (picked == Some(index), index == active);
+        let marks = selected.then(|| {
+            let ground = theme.primary;
+            slid_marks(&name, move |mark| mark.inset_0().bg(ground))
+        });
+        let marks = marks.into_iter().flatten();
         match ladder.touch {
             true => {
-                touch_segment(id, label, selected, active, ladder, theme, click).into_any_element()
+                let press = hit(id, ladder.hit, SEGMENT_HEIGHT, px(0.), ladder)
+                    .aria_label(label.clone())
+                    .aria_toggled(selected.into())
+                    .on_click(click);
+                touch_segment(index, selected, ladder, theme)
+                    .children(marks)
+                    .child(div().min_w_0().truncate().child(label))
+                    .child(item(press, Role::RadioButton, active))
             }
-            false => item(
-                segment(id, label, selected, ladder, theme, click),
-                Role::RadioButton,
-                active,
-            )
-            .into_any_element(),
+            false => {
+                let segment = segment(id, selected, ladder, theme, click);
+                let segment = segment.children(marks).child(label);
+                item(segment, Role::RadioButton, active)
+            }
         }
     });
     group
@@ -2930,8 +3006,7 @@ pub fn segmented(
 }
 
 fn segment(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
+    id: ElementId,
     selected: bool,
     ladder: &Ladder,
     theme: &Theme,
@@ -2940,6 +3015,7 @@ fn segment(
     let theme = *theme;
     div()
         .id(id)
+        .relative()
         .h(ladder.row)
         .px(space::MD)
         .flex()
@@ -2948,10 +3024,9 @@ fn segment(
         .border_color(theme.border_strong)
         .text_type(ladder.label)
         .whitespace_nowrap()
+        .motion(eases(LEADS))
         .map(|segment| match selected {
-            true => segment
-                .bg(theme.primary)
-                .text_color(theme.primary_foreground),
+            true => segment.text_color(theme.primary_foreground),
             false => segment
                 .text_color(theme.muted)
                 .hover(move |style| style.text_color(theme.foreground)),
@@ -2959,25 +3034,13 @@ fn segment(
         .role(Role::RadioButton)
         .aria_toggled(selected.into())
         .on_click(click)
-        .child(label.into())
 }
 
 const SEGMENT_HEIGHT: Rems = rem(::design::height::touch::SEGMENTED - 2.);
 
-fn touch_segment(
-    id: ElementId,
-    label: SharedString,
-    selected: bool,
-    active: bool,
-    ladder: &Ladder,
-    theme: &Theme,
-    click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Div {
-    let press = hit(id, ladder.hit, SEGMENT_HEIGHT, px(0.), ladder)
-        .aria_label(label.clone())
-        .aria_toggled(selected.into())
-        .on_click(click);
+fn touch_segment(index: usize, selected: bool, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     div()
+        .id(("segment", index))
         .relative()
         .flex_auto()
         .min_w_0()
@@ -2989,19 +3052,15 @@ fn touch_segment(
         .border_l_1()
         .border_color(theme.border_strong)
         .text_type(ladder.secondary)
+        .motion(eases(LEADS))
         .map(|segment| match selected {
             true => segment
-                .bg(theme.primary)
                 .text_color(theme.primary_foreground)
                 .font_weight(FontWeight::MEDIUM),
             false => segment.text_color(theme.muted),
         })
-        .child(div().min_w_0().truncate().child(label))
-        .child(item(press, Role::RadioButton, active))
 }
 
-/// An on/off switch: a pill with its knob at the on or the off end, in a
-/// box no smaller than [`Ladder::hit`] each way.
 pub fn switch(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -3011,21 +3070,28 @@ pub fn switch(
     theme: &Theme,
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let knob = div().size(rem(12.)).rounded_full().bg(theme.background);
+    let (ground, stands) = match on {
+        true => (theme.primary, rem(14.)),
+        false => (theme.border_strong, rem(2.)),
+    };
+    let knob = div()
+        .id("knob")
+        .absolute()
+        .top(rem(2.))
+        .left(stands)
+        .size(rem(12.))
+        .rounded_full()
+        .bg(theme.background)
+        .motion(eases(TURNS_OVER));
     let pill = div()
+        .id("pill")
+        .relative()
         .w(rem(28.))
         .h(rem(16.))
         .flex_none()
-        .flex()
-        .items_center()
-        .px(rem(2.))
         .rounded_full()
-        .bg(if on {
-            theme.primary
-        } else {
-            theme.border_strong
-        })
-        .when(on, |pill| pill.justify_end())
+        .bg(ground)
+        .motion(eases(TURNS_OVER))
         .child(knob);
     let element = div()
         .id(id)
@@ -3545,13 +3611,13 @@ pub fn link_card(
         true => *theme,
         false => theme.on_ground(),
     };
-    let (glyph, said) = match card.unfolded {
-        true => ("chevron-down", "Hide it"),
-        false => ("chevron-right", "Show it here"),
+    let said = match card.unfolded {
+        true => "Hide it",
+        false => "Show it here",
     };
     let unfold = icon_button(
         format!("{id}-unfold"),
-        icon(glyph, ladder.icon),
+        fold_mark(card.unfolded, ladder.icon),
         said,
         ladder,
         theme,
@@ -3820,8 +3886,10 @@ mod tests {
         let held = interactivity(frame);
         assert_eq!(held.role, Some(Role::Menu));
         assert!(held.focusable && held.on_key_down.is_some());
-        let claims: Vec<bool> = frame
-            .children()
+        let [_ground, items @ ..] = frame.children() else {
+            panic!("a ground under its items: {frame:?}");
+        };
+        let claims: Vec<bool> = items
             .iter()
             .map(|item| {
                 let item = interactivity(item);
@@ -3988,12 +4056,16 @@ mod tests {
             (style.size.width, style.size.height),
             (Some(rem(44.).into()), Some(rem(44.).into()))
         );
-        assert_eq!(style.background, Some(theme.primary.into()));
+        let ground = look(&node.children()[0], &styles);
+        assert_eq!(ground.background, Some(theme.primary.into()));
+        assert_eq!(ground.inset.top, Some(px(0.).into()));
         assert_eq!(style.text.color, Some(theme.primary_foreground));
         assert!(interactivity(&node).on_click.is_some());
         let (node, styles) = send(false);
         let style = &styles[node.style().expect("a styled container")];
-        assert_eq!(style.background, None);
+        let ground = look(&node.children()[0], &styles);
+        assert_eq!(ground.background, Some(theme.surface_raised.into()));
+        assert_eq!(ground.inset.top, Some(relative(ASLEEP).into()));
         assert_eq!(style.text.color, Some(theme.faint));
         let control = interactivity(&node);
         assert!(control.on_click.is_none() && control.aria.disabled == Some(true));
@@ -4576,14 +4648,7 @@ mod tests {
     #[test]
     fn the_picked_segment_reports_toggled_true_and_is_the_active_one() {
         let theme = Theme::light();
-        let node = lower(segment(
-            "sha1",
-            "SHA-1",
-            true,
-            &POINTER,
-            &theme,
-            |_, _, _| {},
-        ));
+        let node = lower(segment("sha1".into(), true, &POINTER, &theme, |_, _, _| {}));
         let control = interactivity(&node);
         assert_eq!(control.role, Some(Role::RadioButton));
         assert_eq!(control.aria.toggled, Some(Toggled::True));

@@ -4,6 +4,7 @@
 use view::design::{Ladder, Nav, TOUCH};
 use view::prelude::*;
 
+use crate::words::network;
 use crate::{Agents, Screen};
 
 mod agent;
@@ -63,6 +64,10 @@ fn nav(view: &Agents, cx: &mut Context<Agents>) -> Nav {
     }
 }
 
+fn name_key(agent: u64) -> String {
+    format!("agent-{agent}-name")
+}
+
 fn page(
     id: &'static str,
     title: impl Into<SharedString>,
@@ -73,4 +78,21 @@ fn page(
 ) -> design::Page {
     let nav = nav(view, cx);
     design::page(id, title, nav, ladder, theme).children(parts::note(view, theme, ladder))
+}
+
+fn first(
+    (id, title): (&'static str, &'static str),
+    scroller: &'static str,
+    body: Vec<AnyElement>,
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let (page, room) = design::page(id, title, nav(view, cx), ladder, theme)
+        .caption(network(&view.chain).to_owned())
+        .shrinks(scroller);
+    page.child(parts::scroller(scroller).children(room).children(body))
+        .children(parts::note(view, theme, ladder))
+        .into_any_element()
 }

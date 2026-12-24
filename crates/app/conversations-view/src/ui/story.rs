@@ -122,21 +122,24 @@ fn folded(
     let line = steps::folded(key.clone(), said.clone(), open, theme, ladder)
         .aria_label(said)
         .aria_expanded(open);
+    let held = format!("{key}-held");
     let line = press(key.clone(), Control::Unfold(key), line, cx);
     let under = open.then(|| {
         let log = format!("{id}-log");
         let link = steps::log(log.clone(), theme, ladder);
-        [
-            steps::all(&led.steps, theme, ladder).into_any_element(),
-            as_wide_as_it_is(press(log, log_of(led), link, cx)).into_any_element(),
-        ]
+        div()
+            .pt(design::space::XXS)
+            .flex()
+            .flex_col()
+            .gap(design::space::XXS)
+            .child(steps::all(&led.steps, theme, ladder))
+            .child(as_wide_as_it_is(press(log, log_of(led), link, cx)))
     });
     let drawn = div()
         .flex()
         .flex_col()
-        .gap(design::space::XXS)
         .child(as_wide_as_it_is(line))
-        .children(under.into_iter().flatten());
+        .child(design::unfolded(held, under));
     Some(drawn.into_any_element())
 }
 

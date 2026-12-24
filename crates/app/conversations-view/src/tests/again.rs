@@ -97,7 +97,12 @@ fn opens_the_menu(cx: &mut TestAppContext, on: &str, touch: bool) {
         ..Default::default()
     };
     match touch {
-        true => cx.simulate_aux_click(on),
+        true => {
+            cx.simulate_aux_click(on);
+            cx.run_until_parked();
+            lifted::laid(cx);
+            cx.simulate_click("chat-actions-more");
+        }
         false => cx.simulate_mouse_down(on, press),
     }
     cx.run_until_parked();
@@ -459,6 +464,7 @@ fn a_file_of_a_sealed_folder_is_not_attached_again() {
             chat.close_menu();
             cx.notify();
         });
+        cx.run_until_parked();
         attaches_from_the_menu(&mut cx, ROW, touch);
         assert_eq!(names(&view, &under(&view, None)), ["reel.png"]);
     }

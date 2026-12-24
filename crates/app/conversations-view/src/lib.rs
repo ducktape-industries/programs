@@ -162,6 +162,10 @@ impl Conversation {
     // after it only reads. A pass notifies when it moved something, and is then run again.
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.layout.rem = window.rem_size().into();
+        if self.menu.is_some() {
+            let whole = window.viewport_size();
+            self.layout.window = (whole.width.into(), whole.height.into());
+        }
         self.find_fresh();
         self.retire_indexed(cx);
         self.seat_drafts(cx);
@@ -193,6 +197,7 @@ impl Conversation {
         self.settle_flat_replies(cx);
         self.settle_questions(cx);
         self.settle_typing(cx);
+        self.settle_picture_up();
         self.lay_panes(cx);
     }
 }
