@@ -1,7 +1,7 @@
 //! What conversations-view keeps between runs: the recent reactions and skin tone, shared across
-//! the account's devices through files-sealed settings (this device's earlier values offered once
-//! as first values), and the spec ops settled, kept on this device per reader.
-use files_sealed::settings::{self, Kind, Seat, Shared, Sharing, WriteMode};
+//! the account's devices through files-sealed settings (this device's earlier values offered to an
+//! account that keeps none), and the spec ops settled, kept on this device per reader.
+use files_sealed::settings::{self, Kind, Seat, Shared, Sharing, Write};
 use view::prelude::*;
 use view::store;
 
@@ -71,7 +71,7 @@ impl Conversation {
             if first.is_empty() {
                 return;
             }
-            if let Err(refusal) = Shared::edit(chat, WriteMode::Initial, first, cx) {
+            if let Err(refusal) = Shared::edit(chat, Write::Offer, first, cx) {
                 cx.log_refused("offering the kept reactions", &refusal);
             }
         })
@@ -81,7 +81,7 @@ impl Conversation {
 
     pub(crate) fn save_emoji(&mut self, cx: &mut Context<Self>) {
         let edit = vec![(EMOJI.to_owned(), Some(settings::encode(&self.recent_emoji)))];
-        if let Err(refusal) = Shared::edit(self, WriteMode::Edit, edit, cx) {
+        if let Err(refusal) = Shared::edit(self, Write::Edit, edit, cx) {
             cx.log_refused("sharing the recent reactions", &refusal);
         }
     }
@@ -89,7 +89,7 @@ impl Conversation {
     pub(crate) fn save_tone(&mut self, cx: &mut Context<Self>) {
         let tone = self.skin_tone as u64;
         let edit = vec![(TONE.to_owned(), Some(settings::encode(&tone)))];
-        if let Err(refusal) = Shared::edit(self, WriteMode::Edit, edit, cx) {
+        if let Err(refusal) = Shared::edit(self, Write::Edit, edit, cx) {
             cx.log_refused("sharing the skin tone", &refusal);
         }
     }

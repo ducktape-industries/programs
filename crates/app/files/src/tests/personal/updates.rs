@@ -37,6 +37,83 @@ fn page(devices: &Devices, since: u64, after: Option<Vec<u8>>) -> PageResponse<P
     page
 }
 
+fn put_bytes(devices: &Devices, sequence: u64, name: &str, bytes: &[u8]) {
+    let mut write = publish(devices, sequence, WriteMode::Edit, &[name]);
+    if let Op::PublishPersonal { changes, .. } = &mut write
+        && let Some(Change::Put { content, .. }) = changes.first_mut()
+    {
+        *content = chunks(&devices.host, bytes);
+    }
+    devices.run(LAPTOP, write).unwrap();
+}
+
+fn contents(
+    devices: &Devices,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> (Vec<PersonalContent>, Option<Vec<u8>>) {
+    let ctx = devices.host.query(ada().signed(LAPTOP.to_vec(), Some(1)));
+    let query = Query::PersonalContents {
+        path: PATH.into(),
+        since: 0,
+        page: PageRequest::resume(after, limit),
+    };
+    let Reply::PersonalContents(page) = Files::query(&ctx, query).unwrap() else {
+        panic!()
+    };
+    let rows = page.items.iter().map(|row| row.read().unwrap());
+    (rows.collect(), page.next)
+}
+
+#[test]
+fn contents_carry_what_each_file_holds_and_a_page_ends_before_it_passes_one_chunk() {
+    let devices = Devices::new();
+    let long = vec![7; CHUNK_SIZE as usize + 1];
+    put_bytes(&devices, 1, OTHER, b"short");
+    put_bytes(&devices, 2, ID, &long);
+    let (first, next) = contents(&devices, None, 10);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].path, format!("{PATH}/{OTHER}"));
+    assert_eq!(first[0].bytes, b"short");
+    assert_eq!(first[0].entry, page(&devices, 0, None).items[0].entry);
+    let (rest, end) = contents(&devices, next, 10);
+    assert_eq!(rest.len(), 1);
+    assert_eq!(rest[0].path, format!("{PATH}/{ID}"));
+    assert!(rest[0].bytes == long[..CHUNK_SIZE as usize]);
+    assert_eq!(end, None);
+
+    put_bytes(&devices, 3, ID, b"now short");
+    let (both, end) = contents(&devices, None, 2);
+    let bytes: Vec<_> = both.iter().map(|row| row.bytes.as_slice()).collect();
+    assert_eq!(bytes, [&b"short"[..], b"now short"]);
+    assert_eq!(end, None);
+    let (one, next) = contents(&devices, None, 1);
+    assert_eq!((one.len(), next.is_some()), (1, true));
+}
+
+#[test]
+fn a_deleted_file_holds_nothing_and_a_folder_answers_its_own_account_alone() {
+    let devices = Devices::new();
+    put_bytes(&devices, 1, ID, b"short");
+    let path = format!("{PATH}/{ID}");
+    let remove = Op::SealedCommit {
+        folder: PATH.into(),
+        epoch: 0,
+        base: head(&devices.host),
+        message: String::new(),
+        changes: vec![Change::Remove { path: path.clone() }],
+    };
+    devices.run(LAPTOP, remove).unwrap();
+    let (rows, _) = contents(&devices, None, 10);
+    let row = rows.first().unwrap();
+    assert_eq!(row.path, path);
+    assert_eq!((&row.entry, row.bytes.as_slice()), (&None, &b""[..]));
+    let (path, since, page) = (PATH.to_owned(), 0, PageRequest::default());
+    let query = Query::PersonalContents { path, since, page };
+    let refused = ask(&devices.host, query).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+}
+
 #[test]
 fn a_page_boundary_does_not_skip_the_rest_of_a_snapshot() {
     let devices = Devices::new();

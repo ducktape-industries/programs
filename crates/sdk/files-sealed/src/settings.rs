@@ -1,9 +1,11 @@
 //! One program's shared settings on this device: the fields its views declare, the values Files
-//! accepted, edits not yet sent and the one batch awaiting its receipt.
+//! accepted, edits not yet sent, the one batch awaiting its receipt, and whether this device has
+//! joined what the account keeps.
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize, io};
 use error::Error;
+use files_contract::WriteMode;
 use files_contract::delivery::Admission;
 
 #[cfg(all(feature = "view", feature = "personal"))]
@@ -12,15 +14,13 @@ pub mod envelope;
 #[cfg(all(feature = "view", feature = "personal"))]
 mod follow;
 #[cfg(all(feature = "view", feature = "personal"))]
-pub use follow::{Earlier, Seat, Shared, Sharing, Start, before, hold_earlier};
+pub use follow::{Earlier, Edits, Seat, Shared, Sharing, Start, before, hold_earlier};
 #[cfg(any(feature = "personal", test))]
 mod rows;
 #[cfg(any(feature = "personal", test))]
 pub use rows::{Row, Unopened};
 #[cfg(test)]
 mod tests;
-
-pub use files_contract::WriteMode;
 
 pub const FILES: &str = files_contract::OWN_FOLDER;
 
@@ -74,6 +74,7 @@ impl BorshDeserialize for Kind {
 pub struct Field {
     pub name: Name,
     pub kind: Kind,
+    joins_with: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, BorshSerialize, BorshDeserialize)]
@@ -92,6 +93,27 @@ pub struct Batch {
 
 pub type Arrived = BTreeMap<String, Option<(Entry, Value)>>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Write {
+    Edit,
+    Add,
+    Offer,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+enum Step {
+    #[default]
+    Untold,
+    Started,
+    Joined,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Joining {
+    step: Step,
+    added: BTreeSet<Entry>,
+}
+
 fn malformed(what: &str) -> Error {
     Error::new("malformed", format!("shared settings: {what}"))
 }
@@ -100,6 +122,7 @@ pub fn field(key: &str, kind: Kind) -> Field {
     Field {
         name: Name::Key(key.into()),
         kind,
+        joins_with: None,
     }
 }
 
@@ -107,10 +130,28 @@ pub fn children(prefix: &str, kind: Kind) -> Field {
     Field {
         name: Name::Children(prefix.into()),
         kind,
+        joins_with: None,
     }
 }
 
 impl Field {
+    fn named(&self) -> &str {
+        match &self.name {
+            Name::Key(name) | Name::Children(name) => name,
+        }
+    }
+
+    pub fn joins_with(self, field: &str) -> Self {
+        Self {
+            joins_with: Some(field.to_owned()),
+            ..self
+        }
+    }
+
+    fn joined_as(&self) -> &str {
+        self.joins_with.as_deref().unwrap_or_else(|| self.named())
+    }
+
     pub fn includes(&self, key: &str) -> bool {
         match &self.name {
             Name::Key(name) => !name.is_empty() && key == name,
@@ -157,11 +198,22 @@ impl Declared {
                 return Err(malformed("empty or overlapping fields"));
             }
         }
+        let leads = |name: &str| {
+            let mut fields = fields.iter();
+            fields.any(|field| field.named() == name && field.joins_with.is_none())
+        };
+        if !fields.iter().all(|field| leads(field.joined_as())) {
+            return Err(malformed("a field joins with one that is not declared"));
+        }
         Ok(Self(fields))
     }
 
+    fn field(&self, key: &str) -> Option<&Field> {
+        self.0.iter().find(|field| field.includes(key))
+    }
+
     pub fn entry(&self, key: &str) -> Option<Entry> {
-        let field = self.0.iter().find(|field| field.includes(key))?;
+        let field = self.field(key)?;
         Some(Entry {
             key: key.to_owned(),
             kind: field.kind,
@@ -181,6 +233,10 @@ pub struct Values {
     names: BTreeMap<String, Entry>,
     flight: Option<Batch>,
     through: u64,
+    #[borsh(skip)]
+    joining: Joining,
+    #[borsh(skip)]
+    found_at_joining: Option<BTreeSet<String>>,
 }
 
 impl Values {
@@ -190,6 +246,89 @@ impl Values {
 
     pub fn flight(&self) -> Option<&Batch> {
         self.flight.as_ref()
+    }
+
+    pub fn joining(&self) -> &Joining {
+        &self.joining
+    }
+
+    pub fn with(self, joining: Joining) -> Self {
+        Self { joining, ..self }
+    }
+
+    pub fn has_joined(&self) -> bool {
+        self.joining.step == Step::Joined
+    }
+
+    pub fn has_received(&self, declared: &Declared, key: &str) -> bool {
+        let entry = declared.entry(key);
+        entry.is_some_and(|entry| self.received.contains_key(&entry))
+    }
+
+    fn has_received_any_of(&self, field: &Field) -> bool {
+        let from = Entry {
+            key: field.named().to_owned(),
+            kind: Kind::Flag,
+        };
+        self.received
+            .range(from..)
+            .take_while(|(entry, _)| entry.key.starts_with(field.named()))
+            .any(|(entry, _)| field.includes(&entry.key))
+    }
+
+    fn account_keeps(&self, declared: &Declared, field: &Field) -> bool {
+        let mut fields = declared.0.iter();
+        fields
+            .any(|other| other.joined_as() == field.joined_as() && self.has_received_any_of(other))
+    }
+
+    pub fn found_at_joining(&self, field: &str) -> Option<bool> {
+        Some(self.found_at_joining.as_ref()?.contains(field))
+    }
+
+    pub fn found_anything_at_joining(&self) -> bool {
+        let found = self.found_at_joining.as_ref();
+        found.is_some_and(|fields| !fields.is_empty())
+    }
+
+    pub fn found_the_field_of(&self, declared: &Declared, key: &str) -> bool {
+        let field = declared.field(key);
+        field.is_some_and(|field| self.found_at_joining(field.joined_as()) == Some(true))
+    }
+
+    pub fn start_joining(&mut self, has_published: bool) {
+        if self.joining.step != Step::Untold {
+            return;
+        }
+        let has_shared_before = has_published || self.flight.is_some();
+        if has_shared_before {
+            self.joining.step = Step::Joined;
+            self.found_at_joining = Some(BTreeSet::new());
+            return;
+        }
+        self.joining.step = Step::Started;
+        let received = &self.received;
+        self.edits.retain(|entry, _| !received.contains_key(entry));
+    }
+
+    pub fn join(&mut self, declared: &Declared) {
+        if self.has_joined() {
+            return;
+        }
+        self.joining.step = Step::Joined;
+        let kept = (declared.0.iter()).filter(|field| self.has_received_any_of(field));
+        self.found_at_joining = Some(kept.map(|field| field.joined_as().to_owned()).collect());
+        let own = self.first.keys().chain(self.edits.keys());
+        let gives_way: Vec<Entry> = own
+            .filter(|entry| !self.received.contains_key(entry))
+            .filter(|entry| self.found_the_field_of(declared, &entry.key))
+            .cloned()
+            .collect();
+        for entry in &gives_way {
+            self.first.remove(entry);
+            self.edits.remove(entry);
+            self.joining.added.remove(entry);
+        }
     }
 
     fn get(&self, entry: &Entry) -> Value {
@@ -248,7 +387,7 @@ impl Values {
     pub fn keep(
         &mut self,
         declared: &Declared,
-        mode: WriteMode,
+        write: Write,
         items: impl IntoIterator<Item = (String, Value)>,
     ) -> Result<Vec<String>, Error> {
         let mut staged = BTreeMap::new();
@@ -269,23 +408,30 @@ impl Values {
         let mut changed = Vec::new();
         for (entry, value) in staged {
             let known = self.known(&entry);
-            let skip = match mode {
-                WriteMode::Initial => known,
-                WriteMode::Edit => known && self.get(&entry) == value,
+            let skip = match write {
+                Write::Edit => {
+                    self.joining.added.remove(&entry);
+                    known && self.get(&entry) == value
+                }
+                Write::Add => self.get(&entry).is_some(),
+                Write::Offer => {
+                    let field = declared.field(&entry.key);
+                    known || field.is_some_and(|field| self.account_keeps(declared, field))
+                }
             };
             if skip {
                 continue;
             }
             changed.push(entry.key.clone());
-            match mode {
-                WriteMode::Initial => {
-                    self.first.insert(entry, value);
-                }
-                WriteMode::Edit => {
-                    self.first.remove(&entry);
-                    self.edits.insert(entry, value);
-                }
+            if write == Write::Offer {
+                self.first.insert(entry, value);
+                continue;
             }
+            if write == Write::Add {
+                self.joining.added.insert(entry.clone());
+            }
+            self.first.remove(&entry);
+            self.edits.insert(entry, value);
         }
         Ok(changed)
     }
@@ -312,6 +458,10 @@ impl Values {
     }
 
     pub fn start_again(&mut self) {
+        self.joining = Joining {
+            step: Step::Started,
+            added: BTreeSet::new(),
+        };
         if let Some(batch) = self.flight.clone() {
             self.release(&batch);
         }
@@ -352,6 +502,7 @@ impl Values {
             let Some((entry, value)) = queue.pop_first() else {
                 break;
             };
+            self.joining.added.remove(&entry);
             values.insert(entry, value);
         }
         let batch = Batch {
@@ -408,6 +559,12 @@ impl Values {
         }
         for (entry, value) in updates {
             self.first.remove(&entry);
+            let was_added = self.joining.added.contains(&entry);
+            let gives_way = !self.has_joined() || (was_added && value.is_some());
+            if gives_way {
+                self.edits.remove(&entry);
+                self.joining.added.remove(&entry);
+            }
             self.received.insert(entry, value);
         }
         self.through = self.through.max(through);

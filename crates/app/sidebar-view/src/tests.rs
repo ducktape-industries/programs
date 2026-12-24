@@ -22,6 +22,7 @@ use attribution::Filed;
 use hierarchy::{Hierarchy, Parent, Placed};
 use std::rc::Rc;
 
+mod devices;
 mod groups;
 mod phone;
 mod screens;
@@ -179,6 +180,37 @@ const READER: u64 = 7;
 
 fn filer_here() -> SlotWindows {
     windows(1, 1, &[(1, "chat", "x")])
+}
+
+#[test]
+fn a_write_carries_only_what_moved_and_a_new_row_is_only_offered_its_place() {
+    use files_sealed::settings::Write;
+    let fields = |rows: &Rows, writes: &Writes| {
+        let edits = crate::desk::edits(&rows.open, writes);
+        let fields = edits.iter().flat_map(|(write, items)| {
+            let named = items.iter().map(|(key, _)| key.split('/').nth(1).unwrap());
+            named.map(|field| (*write, field.to_owned()))
+        });
+        fields.collect::<Vec<_>>()
+    };
+    let named = |write, fields: &[&str]| {
+        let fields = fields.iter().map(|field| (write, (*field).to_owned()));
+        fields.collect::<Vec<_>>()
+    };
+    let mut rows = Rows::default();
+    let new = rows.opened(&opened(1, "chat", "general", "#general"));
+    let placed = [named(Write::Edit, &["row"]), named(Write::Add, &["place"])];
+    assert_eq!(fields(&rows, &new), placed.concat());
+    applied(&mut rows, new);
+    let titled = rows.opened(&retitled(1, "chat", "general", "#town"));
+    assert_eq!(fields(&rows, &titled), named(Write::Edit, &["row"]));
+    applied(&mut rows, titled);
+    let starred = rows.starred("chat", "general", "");
+    assert_eq!(fields(&rows, &starred), named(Write::Edit, &["star"]));
+    applied(&mut rows, starred);
+    let removed = rows.removed(&open_key("chat", "general"));
+    let all = named(Write::Edit, &["group", "place", "row", "star"]);
+    assert_eq!(fields(&rows, &removed), all);
 }
 
 #[test]

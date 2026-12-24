@@ -1,6 +1,6 @@
 //! Every view that follows the chain's heads hears one in its own tests, where the test host refuses
 //! a draw that shows nothing new (`crates/sdk/view/README.md`, "When a view renders"), and every view
-//! that draws faces declares what their pictures are read and asked again with.
+//! that draws faces or shares settings declares what those are read and asked again with.
 use std::path::Path;
 
 fn source(folder: &Path, text: &mut String) {
@@ -60,4 +60,17 @@ fn every_view_that_draws_faces_declares_what_their_pictures_are_read_with() {
         }
     }
     assert!(drawing > 0, "faces moved: this test reads none");
+}
+
+#[test]
+fn every_view_that_shares_settings_declares_the_blocks_an_unanswered_pass_goes_on_at() {
+    let mut sharing = 0;
+    for (view, text) in views() {
+        if text.contains("Sharing for ") {
+            sharing += 1;
+            let declared = "Capability::Chain";
+            assert!(text.contains(declared), "{view} declares no {declared}");
+        }
+    }
+    assert!(sharing > 0, "shared settings moved: this test reads none");
 }

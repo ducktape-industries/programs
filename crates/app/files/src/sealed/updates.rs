@@ -1,13 +1,21 @@
-//! A personal folder's changed entries in stamp order, and replay-safe batches of sealed files.
+//! A personal folder's changed entries in stamp order, alone or with what their files hold, and
+//! replay-safe batches of sealed files.
+use std::collections::BTreeMap;
+
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
+use abi::open::Open;
+use store::Listing;
 
 use crate::delivery::Admission;
-use crate::objects::At;
+use crate::objects::{At, file_at, read, tree_at};
 use crate::paths::{change_path, join};
 use crate::sight::Sight;
 use crate::state::{APPLIED, FOLDER_UPDATES, HEAD, TOUCHED};
 use crate::tree::node_at;
-use crate::{Change, PageRequest, PageResponse, PersonalUpdate, WriteMode};
+use crate::{
+    CHUNK_SIZE, Change, EntryInfo, Node, PageRequest, PageResponse, PageRows, PersonalContent,
+    PersonalUpdate, WriteMode,
+};
 
 pub(crate) fn record(
     ctx: &ExecCtx,
@@ -29,6 +37,61 @@ pub(crate) fn record(
     Ok(())
 }
 
+type Touched = (Vec<u8>, (u64, String));
+
+fn touched(
+    ctx: &QueryCtx,
+    folder: &str,
+    since: u64,
+    page: &PageRequest,
+) -> Result<(Listing, Vec<Touched>), Error> {
+    super::personal::folder(ctx, folder)?;
+    if Sight::of(ctx).hides_folder(folder)? {
+        return Err(unauthorized("this account cannot read the folder"));
+    }
+    let prefix = FOLDER_UPDATES.key(&(folder.to_owned(),));
+    let scope = PageRequest::scope_of(&(&prefix, since));
+    let listing = page.listing(ctx, scope)?;
+    let Some(first) = since.checked_add(1) else {
+        return Ok((listing, Vec::new()));
+    };
+    let mut range = listing.scan_ahead(&prefix);
+    let from = FOLDER_UPDATES.key(&(folder.to_owned(), first));
+    range.start = range.start.max(from);
+    let rows = FOLDER_UPDATES.scan(ctx, range)?.into_iter();
+    let rows = rows.map(|(key, ())| (FOLDER_UPDATES.key(&key), (key.1, key.2)));
+    Ok((listing, rows.collect()))
+}
+
+struct Children {
+    folder: String,
+    nodes: BTreeMap<String, Node>,
+}
+
+impl Children {
+    fn of(ctx: &QueryCtx, folder: String) -> Result<Self, Error> {
+        let head = HEAD
+            .get(ctx)?
+            .ok_or_else(|| wrong_state("folder has no snapshot"))?;
+        let nodes = match node_at(ctx, &head.root, &change_path(&folder)?, At::Head)? {
+            Some(Node::Dir { tree, .. }) => tree_at(ctx, &tree, At::Head)?.entries,
+            _ => BTreeMap::new(),
+        };
+        Ok(Self { folder, nodes })
+    }
+
+    fn node(&self, path: &str) -> Option<&Node> {
+        let (folder, name) = path.rsplit_once('/')?;
+        self.nodes.get(name).filter(|_| folder == self.folder)
+    }
+
+    fn entry(&self, ctx: &QueryCtx, path: &str) -> Result<Option<EntryInfo>, Error> {
+        self.node(path)
+            .map(|node| crate::queries::info(ctx, path.to_owned(), node.clone(), At::Head))
+            .transpose()
+    }
+}
+
 pub(crate) fn since(
     ctx: &QueryCtx,
     path: &str,
@@ -36,38 +99,56 @@ pub(crate) fn since(
     page: PageRequest,
 ) -> Result<PageResponse<PersonalUpdate>, Error> {
     let folder = super::folder_of(path)?;
-    super::personal::folder(ctx, &folder)?;
-    if Sight::of(ctx).hides_folder(&folder)? {
-        return Err(unauthorized("this account cannot read the folder"));
-    }
-    let prefix = FOLDER_UPDATES.key(&(folder.clone(),));
-    let scope = PageRequest::scope_of(&(&prefix, since));
-    let listing = page.listing(ctx, scope)?;
-    let Some(first) = since.checked_add(1) else {
-        return Ok(listing.page(Vec::new(), None));
-    };
-    let mut range = listing.scan_ahead(&prefix);
-    range.start = range.start.max(FOLDER_UPDATES.key(&(folder, first)));
-    let rows = FOLDER_UPDATES
-        .scan(ctx, range)?
-        .into_iter()
-        .map(|(key, ())| (FOLDER_UPDATES.key(&key), (key.1, key.2)));
-    let page = listing.reply(rows);
-    let head = HEAD
-        .get(ctx)?
-        .ok_or_else(|| wrong_state("folder has no snapshot"))?;
-    let mut items = Vec::with_capacity(page.items.len());
-    for (seq, path) in page.items {
-        let entry = node_at(ctx, &head.root, &change_path(&path)?, At::Head)?
-            .map(|node| crate::queries::info(ctx, path.clone(), node, At::Head))
-            .transpose()?;
-        items.push(PersonalUpdate { seq, path, entry });
-    }
-    Ok(PageResponse {
-        height: page.height,
-        items,
-        next: page.next,
+    let (listing, rows) = touched(ctx, &folder, since, &page)?;
+    let children = Children::of(ctx, folder)?;
+    listing.reply(rows).try_map(|(seq, path)| {
+        let entry = children.entry(ctx, &path)?;
+        Ok(PersonalUpdate { seq, path, entry })
     })
+}
+
+pub(crate) fn contents(
+    ctx: &QueryCtx,
+    path: &str,
+    since: u64,
+    page: PageRequest,
+) -> Result<PageRows<Open<PersonalContent>>, Error> {
+    let folder = super::folder_of(path)?;
+    let (listing, rows) = touched(ctx, &folder, since, &page)?;
+    let children = Children::of(ctx, folder)?;
+    let mut rows = rows.into_iter().peekable();
+    let (mut items, mut last, mut carried) = (Vec::new(), None, 0);
+    while let Some((_, (_, path))) = rows.peek() {
+        let first_chunk = match children.node(path) {
+            Some(Node::File { size, .. }) => (*size).min(CHUNK_SIZE),
+            _ => 0,
+        };
+        carried += first_chunk;
+        let is_past_a_bound = items.len() as u64 == listing.limit() || carried > CHUNK_SIZE;
+        let is_full = is_past_a_bound && !items.is_empty();
+        if is_full {
+            break;
+        }
+        let Some((key, (seq, path))) = rows.next() else {
+            break;
+        };
+        let entry = children.entry(ctx, &path)?;
+        let bytes = match children.node(&path) {
+            Some(Node::File { file, .. }) => {
+                read(ctx, &file_at(ctx, file, At::Head)?, 0, first_chunk)?
+            }
+            _ => Vec::new(),
+        };
+        items.push(Open::from(PersonalContent {
+            seq,
+            path,
+            entry,
+            bytes,
+        }));
+        last = Some(key);
+    }
+    let resume_after = last.filter(|_| rows.peek().is_some());
+    Ok(listing.page(items, resume_after).into())
 }
 
 pub(crate) fn applied(ctx: &QueryCtx, path: &str, device: Admission) -> Result<u64, Error> {

@@ -111,10 +111,14 @@ impl FakeHost {
         &self,
         mut handler: impl FnMut(C::Request) -> Result<C::Reply, Error> + 'static,
     ) {
-        self.0.borrow_mut().asks.insert(
-            key::<C>(),
-            answer::<C>(move |request| Some(handler(request))),
-        );
+        self.handle_or_hold::<C>(move |request| Some(handler(request)));
+    }
+
+    pub fn handle_or_hold<C: Method>(
+        &self,
+        handler: impl FnMut(C::Request) -> Option<Result<C::Reply, Error>> + 'static,
+    ) {
+        (self.0.borrow_mut().asks).insert(key::<C>(), answer::<C>(handler));
     }
 
     pub fn ends<C: Method>(
@@ -129,10 +133,7 @@ impl FakeHost {
 
     /// The host never answers an ask of `C`: it stays pending.
     pub fn never<C: Method>(&self) {
-        self.0
-            .borrow_mut()
-            .asks
-            .insert(key::<C>(), answer::<C>(|_| None));
+        self.handle_or_hold::<C>(|_| None);
     }
 
     // Answers now, with what answers `C` by then, every ask of `C` the host held out (`never`)

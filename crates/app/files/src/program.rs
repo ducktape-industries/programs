@@ -298,6 +298,9 @@ impl Program for Files {
             Query::PersonalUpdates { path, since, page } => Ok(Reply::PersonalUpdates(
                 crate::sealed::updates::since(ctx, &path, since, page)?,
             )),
+            Query::PersonalContents { path, since, page } => Ok(Reply::PersonalContents(
+                crate::sealed::updates::contents(ctx, &path, since, page)?,
+            )),
             Query::PersonalApplied { path, device } => Ok(Reply::PersonalApplied(
                 crate::sealed::updates::applied(ctx, &path, device)?,
             )),

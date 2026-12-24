@@ -18,6 +18,7 @@ use crate::resources::Line;
 
 pub(crate) const OPEN: &str = "open/";
 pub(crate) const NOTICED: &str = "noticed";
+pub(crate) const FOLLOWS_SHARED: &str = "noticed-shared";
 pub(crate) const RETIRED: [&str; 5] = ["group/", "in/", "pushed/", "arrived", "tidy/"];
 
 /// One row the user has, an item they opened or a notice pushed, with the Desk group it sits in.
@@ -119,8 +120,8 @@ pub(crate) fn hex(text: &str) -> String {
 }
 
 /// The rows, the names of the groups folded and the last of the person's notices Desk has read, as
-/// the store holds them, whether Desk has read up to the newest since it loaded, what the centre
-/// holds unread (`slot.unread`)
+/// the store holds them, whether Desk has read up to the newest since it loaded, whether it goes on
+/// from the point the account's devices share (`desk.rs`), what the centre holds unread (`slot.unread`)
 /// and the involved places lit (`involved.rs`) with the rows they dot, the item each program's notifier told an address belongs to
 /// (`slot.items_of`), the id each program renamed since runs under now, as the programs role's
 /// `Renames` say, and whether those were heard since Desk last asked for them.
@@ -131,6 +132,7 @@ pub(crate) struct Rows {
     pub(crate) unread: BTreeSet<String>,
     pub(crate) noticed: Option<u64>,
     pub(crate) caught_up: bool,
+    pub(crate) follows_shared: bool,
     pub(crate) listed_unread: Vec<SlotUnreadItem>,
     pub(crate) involved: Vec<Lit>,
     pub(crate) itemed: BTreeSet<String>,

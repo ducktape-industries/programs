@@ -68,6 +68,7 @@ struct State {
     seats: Vec<(ProgramId, MockHost)>,
     hooks: Vec<Hook>,
     keys: BTreeMap<AccountNumber, ed25519::PrivateKey>,
+    other_keys: Vec<(AccountNumber, ed25519::PrivateKey)>,
     names: BTreeMap<String, AccountNumber>,
     me: AccountNumber,
     validator: Vec<u8>,
@@ -144,6 +145,7 @@ impl Network {
             seats: Vec::new(),
             hooks: Vec::new(),
             keys: BTreeMap::new(),
+            other_keys: Vec::new(),
             names: BTreeMap::new(),
             me: 0,
             validator: key_from_seed(DEV_SEED).public_key().as_ref().to_vec(),
@@ -324,9 +326,10 @@ impl Network {
         }
     }
 
-    pub fn move_key(&self, who: AccountNumber) -> Vec<u8> {
-        let old = self.key_of(who);
-        let seed = digest(&[b"live-moved", &old])[..8].try_into().unwrap();
+    pub fn another_key(&self, who: AccountNumber) -> Vec<u8> {
+        let seed = digest(&[b"live-moved", &self.key_of(who)])[..8]
+            .try_into()
+            .unwrap();
         let key = key_from_seed(u64::from_le_bytes(seed));
         let public = key.public_key().as_ref().to_vec();
         let held = self.0.borrow().keys[&who].clone();
@@ -335,17 +338,42 @@ impl Network {
             label: None,
             consent: self.consent(&held, public.clone(), who),
         };
+        self.identity_runs(&public, &add);
+        self.0.borrow_mut().other_keys.push((who, key));
+        public
+    }
+
+    pub fn sign_with(&self, public: &[u8]) {
+        let mut state = self.0.borrow_mut();
+        let named = |(_, key): &(_, ed25519::PrivateKey)| key.public_key().as_ref() == public;
+        let Some(at) = state.other_keys.iter().position(named) else {
+            return;
+        };
+        let (who, key) = state.other_keys.remove(at);
+        if let Some(signed_until_now) = state.keys.insert(who, key) {
+            state.other_keys.push((who, signed_until_now));
+        }
+    }
+
+    pub fn move_key(&self, who: AccountNumber) -> Vec<u8> {
+        let old = self.key_of(who);
+        let public = self.another_key(who);
         let remove = identity::Op::RemoveKey {
             account: who,
             key: old.clone(),
         };
-        for (signer, op) in [(public.clone(), add), (old, remove)] {
-            let signed = Origin::Signed(signer);
-            let ran = self.run(signed, identity::PROGRAM.to_owned(), methods::encode(&op));
-            self.applied(ran).expect("identity moves the account's key");
-        }
-        self.0.borrow_mut().keys.insert(who, key);
+        self.identity_runs(&old, &remove);
+        self.sign_with(&public);
+        let is_old = |key: &ed25519::PrivateKey| key.public_key().as_ref() == old;
+        let others = &mut self.0.borrow_mut().other_keys;
+        others.retain(|(_, key)| !is_old(key));
         public
+    }
+
+    fn identity_runs(&self, signer: &[u8], op: &identity::Op) {
+        let signed = Origin::Signed(signer.to_vec());
+        let ran = self.run(signed, identity::PROGRAM.to_owned(), methods::encode(op));
+        self.applied(ran).expect("identity moves the account's key");
     }
 
     pub fn hold(&self, kind: &str, body: &[u8]) -> Result<abi::BlobId, Error> {

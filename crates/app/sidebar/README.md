@@ -178,7 +178,24 @@ each page Desk moves its point to the page's last notice, so a row the person re
 until a later notice. A notice the host or node did not answer keeps the point where it was for
 the next page, as the notifier keeps its place; one its program will not word is passed. With no
 point yet, Desk reads attribution's `Head` and starts after it, so a first launch takes in only
-what comes from then on. Desk also tells attribution, as the account, how far this device has
+what comes from then on.
+
+The point is one for all the account's devices. Each keeps its own (`noticed`), and a device
+that adds a row to Desk or takes one off shares its point with that write, in the shared field
+`desk/noticed`; a device behind that number goes on from it, so a row taken off on one device is not
+raised again by another that was closed and catches up. A page that moves no row shares nothing, and
+the notices behind it raise no row on another device either, since their rows are there. Desk reads
+notices only once its shared settings have settled (`Shared::settled`), so it never catches up on a
+Desk it has not read yet. Until a node answers, Desk shows the rows it kept and raises none, and goes
+on by itself at the block that ends the wait; settings a device cannot read for another reason (it
+waits for its key, or Files refused) have settled, and Desk takes notices in beside the rows it has.
+A device that joins an account that has a Desk drops the point it had, which was its own
+Desk's, and starts at the shared one, or at attribution's `Head` where no device has shared one. An
+earlier build shared none, so what came while the device it served was closed is only that device's
+to take in: a device goes on from its own point until it has caught up once (`noticed-shared`),
+whatever another device shared meanwhile, and shares its own where none is.
+
+Desk also tells attribution, as the account, how far this device has
 shown the account's notices: the sidebar's notifier keeps that number (`stream/<account>/shown`) as
 it hands each page of notices to the host, apart from its place in them (`stream/<account>`), since a
 device that never read starts at the newest with nothing shown. While that number is past what
@@ -226,12 +243,17 @@ and title, the title as its view, a notice or its program's notifier last gave i
 `desk/star/…`, `desk/place/…` and `desk/group/…` (the name of the Desk group the row sits in;
 absent, it sits in none), so a star on one device never undoes a move on another. A group is
 only the rows that name it: there is no list of groups, and one goes when its last row leaves it.
-The fields go together whenever a row leaves Desk. A row is in a group only where a tidy or the
-person's own hand put it: nothing opened or raised joins one. While a group is folded,
-`desk/folded/<hex group>` holds its name, so it is folded on every device; the write that takes the
-group's last row takes its fold too, and a group made later under that name starts unfolded. The
-rows this device kept under `open/<hex program>.<hex item>` before are offered once as first
-values, which never replace a row the account already holds. A row's dot is the centre's: it
+The fields go together whenever a row leaves Desk, and when a device joins the account they give
+way together, with the folds and with what Tidy keeps of those rows (`Field::joins_with`), so no
+star, group or fold stays without its row. A write carries only the fields that moved. A row is in a
+group only where a tidy or the person's own hand put it: nothing opened or raised joins one. While a
+group is folded, `desk/folded/<hex group>` holds its name, so it is folded on every device; the write
+that takes the group's last row takes its fold too, and a group made later under that name starts
+unfolded. A row new to this device is given its place as an added value (`Write::Add`), so a row
+another device placed, grouped or starred meanwhile keeps that. The rows this device kept under
+`open/<hex program>.<hex item>` before are offered at each opening (`Write::Offer`): the account's
+first device shares them, and a device that joins later shows the account's Desk as it stands,
+without what it had piled up itself. A row's dot is the centre's: it
 shows while `slot.unread` names the row's item.
 
 Tidy asks an agent to tidy Desk's unstarred rows. It asks through quickchat, which a network may
@@ -278,12 +300,15 @@ Undo, on any device, writes back the rows it changed and clears `desk/tidied`; i
 while every row stands as the tidy left it, so a row moved, regrouped, added or removed since takes
 it away. Pressing Tidy while it is tidying clears the record.
 
-The device store keeps three kinds of key:
+The device store keeps four kinds of key:
 
 - `open/<hex program>.<hex item>`: the rows kept here before Desk followed the account; read
-  only to offer them as first values, never written.
+  only to offer them to an account that keeps no Desk yet, never written.
 - `noticed`: Desk's point in the person's notices on this device, the number of the last one it
-  has read, so a relaunch reads on from there and raises no row twice.
+  has read or another device shared having read (`desk/noticed`, above), so a relaunch reads on
+  from there and raises no row twice.
+- `noticed-shared`: whether this device goes on from the point the account's devices share
+  (above): set as it joins an account that has a Desk, or once it has caught up from its own.
 - `shape/…`: the sidebar's own shape, which every sidebar built anew (an app launch, another
   network, another account seated) reads back once as it starts: `shape/mode` the way picked below
   the picker, `shape/held/<hex>` each Workspace folder or entry left unfolded and

@@ -1,30 +1,42 @@
 //! A program's view follows its settings folder while it is open. An answer Files pushes that
-//! moves what this device must do runs one pass under the device's store turn: it reloads what
+//! moves what this device must do runs a pass under the device's store turn: it reloads what
 //! another instance kept, keeps this view's edits, then holds the key and exchanges values.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::BorshDeserialize;
 use error::Error;
 use files_contract::delivery::{Admission, State};
-use files_contract::{BlobId, CHUNK_SIZE, Op, PageRequest, PersonalUpdate, WriteMode, ask};
+use files_contract::{BlobId, CHUNK_SIZE, Node, Op, PageRequest, PersonalContent, ask};
 use mls_view::mls_keys::Store as _;
 use rand_chacha::ChaCha20Rng;
 use rand_core::SeedableRng;
 use view::methods::{BlobBody, NewBlob, PutBlobs};
 use view::prelude::*;
-use view::{Standing, View};
+use view::{AskAgain, Standing, Task, View};
 
 use super::custody::{self, Custody, Device, PassedOver};
 use super::envelope::{self, Keys};
-use super::{Arrived, Batch, Declared, Field, Value, Values};
+use super::{Arrived, Batch, Declared, Field, Joining, Value, Values, Write};
 use crate::contents::{self, Contents};
 use crate::{FilesHost, PAGE, fault};
 
 const KEPT: &str = "files-settings/values";
+const JOINING: &str = "files-settings/joining";
 const UNREAD: &str = "files-settings/unread";
 const STARTED_AGAIN: &str = "files-settings/started-again";
 
-type Edits = Vec<(WriteMode, Vec<(String, Value)>)>;
+pub type Edits = Vec<(Write, Vec<(String, Value)>)>;
+
+async fn kept(host: &Host) -> Result<Values, Error> {
+    let values = view::store::get::<Values>(host, KEPT).await?;
+    let joining = view::store::get::<Joining>(host, JOINING).await?;
+    Ok(values.unwrap_or_default().with(joining.unwrap_or_default()))
+}
+
+fn keep(host: &Host, values: &Values) {
+    view::store::set(host, KEPT, Some(values));
+    view::store::set(host, JOINING, Some(values.joining()));
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seat {
@@ -51,9 +63,16 @@ enum Watched {
     Held(State, u64),
 }
 
+#[derive(Clone, Debug)]
+struct Place {
+    since: u64,
+    after: Vec<u8>,
+}
+
 struct Followed {
     seen: Option<State>,
     watched: Watched,
+    goes_on_from: Option<Place>,
     held: bool,
     lost: bool,
     started_again: bool,
@@ -69,6 +88,7 @@ pub enum Start {
 struct Turn {
     first: bool,
     start: Option<Start>,
+    from: Option<Place>,
 }
 
 pub enum Earlier {
@@ -82,6 +102,7 @@ impl Followed {
         Self {
             seen,
             watched,
+            goes_on_from: None,
             held: false,
             lost: false,
             started_again: false,
@@ -101,6 +122,7 @@ pub trait Sharing: View {
     fn shared_changed(&mut self, keys: Vec<String>, cx: &mut Context<Self>);
     fn shared_held(&mut self, _held: bool, _cx: &mut Context<Self>) {}
     fn shared_loaded(&mut self, _cx: &mut Context<Self>) {}
+    fn shared_settled(&mut self, _cx: &mut Context<Self>) {}
 }
 
 #[derive(Default)]
@@ -115,18 +137,33 @@ pub struct Shared {
     passing: bool,
     again: bool,
     exchanged: bool,
+    settled: bool,
     lost: bool,
     starting: Option<Start>,
     started_again: bool,
     seen: Option<State>,
+    goes_on_from: Option<Place>,
     watched: Option<Watched>,
     standing: Vec<Standing>,
     folder: Option<((u64, &'static str), Standing)>,
+    unanswered: Option<Task<()>>,
 }
 
 impl Shared {
     pub fn loaded(&self) -> bool {
         self.loaded
+    }
+
+    pub fn settled(&self) -> bool {
+        self.settled
+    }
+
+    pub fn has_joined(&self) -> bool {
+        self.values.has_joined()
+    }
+
+    pub fn found_at_joining(&self, field: &str) -> Option<bool> {
+        self.values.found_at_joining(field)
     }
 
     pub fn lost(&self) -> bool {
@@ -181,7 +218,7 @@ impl Shared {
         let edits = self
             .queued
             .iter()
-            .filter(|(mode, _)| *mode == WriteMode::Edit);
+            .filter(|(write, _)| *write != Write::Offer);
         let items = edits.flat_map(|(_, items)| items.iter()).rev();
         items
             .filter(|(at, _)| at == key)
@@ -189,12 +226,15 @@ impl Shared {
             .next()
     }
 
-    pub fn value<T: BorshDeserialize>(&self, key: &str) -> Option<T> {
-        let bytes = match self.queued(key) {
+    fn bytes(&self, key: &str) -> Value {
+        match self.queued(key) {
             Some(value) => value.clone(),
             None => self.values.value(&self.declared, key),
-        }?;
-        borsh::from_slice(&bytes).ok()
+        }
+    }
+
+    pub fn value<T: BorshDeserialize>(&self, key: &str) -> Option<T> {
+        borsh::from_slice(&self.bytes(key)?).ok()
     }
 
     pub fn keys(&self, prefix: &str) -> BTreeSet<String> {
@@ -202,7 +242,7 @@ impl Shared {
         let edits = self
             .queued
             .iter()
-            .filter(|(mode, _)| *mode == WriteMode::Edit);
+            .filter(|(write, _)| *write != Write::Offer);
         for (key, value) in edits.flat_map(|(_, items)| items.iter()) {
             if !key.starts_with(prefix) || self.declared.entry(key).is_none() {
                 continue;
@@ -213,6 +253,20 @@ impl Shared {
             };
         }
         keys
+    }
+
+    fn visible(&self) -> BTreeMap<String, Value> {
+        let keys = self.keys("").into_iter();
+        keys.map(|key| (key.clone(), self.bytes(&key))).collect()
+    }
+
+    fn let_go_of_edits_made_before_joining(&mut self, joined: &Values) {
+        let (had, declared) = (&self.values, &self.declared);
+        for (_, items) in &mut self.queued {
+            items.retain(|(key, _)| {
+                had.has_received(declared, key) || !joined.found_the_field_of(declared, key)
+            });
+        }
     }
 
     pub fn open<V: Sharing>(
@@ -235,12 +289,15 @@ impl Shared {
         shared.loaded = false;
         shared.passing = false;
         shared.exchanged = false;
+        shared.settled = false;
         shared.lost = false;
         shared.starting = None;
         shared.started_again = false;
         shared.seen = None;
+        shared.goes_on_from = None;
         shared.watched = None;
         shared.standing.clear();
+        shared.unanswered = None;
         let opening = shared.opening;
         let wanted = shared.seat.as_ref().map(|seat| (seat.account, program));
         let stands = (shared.folder.as_ref()).is_some_and(|(at, _)| Some(*at) == wanted);
@@ -259,21 +316,26 @@ impl Shared {
                 view.shared().folder = Some(((account, program), standing));
             }
         }
-        let values = view::store::get::<Values>(&cx.host(), KEPT);
-        let started_again = view::store::get::<bool>(&cx.host(), STARTED_AGAIN);
-        let kept = async move { Ok::<_, Error>((values.await?, started_again.await?)) };
-        cx.land(kept, move |view: &mut V, kept, cx| {
+        let host = cx.host();
+        let read = async move {
+            let values = kept(&host).await?;
+            let started_again = view::store::get::<bool>(&host, STARTED_AGAIN).await?;
+            Ok::<_, Error>((values, started_again))
+        };
+        cx.land(read, move |view: &mut V, kept, cx| {
             let shared = view.shared();
             if shared.opening != opening {
                 return;
             }
             let (values, started_again) = kept.unwrap_or_else(|error| {
                 cx.log_refused("reading shared settings", &error);
-                (None, None)
+                (Values::default(), None)
             });
             shared.loaded = true;
             shared.started_again = started_again.unwrap_or_default();
-            Self::show(view, values.unwrap_or_default(), cx);
+            let before = shared.visible();
+            shared.values = values;
+            Self::tell_changed(view, &before, cx);
             view.shared_loaded(cx);
             Self::kick(view, cx);
         })
@@ -283,33 +345,47 @@ impl Shared {
 
     pub fn edit<V: Sharing>(
         view: &mut V,
-        mode: WriteMode,
+        write: Write,
         items: Vec<(String, Value)>,
         cx: &mut Context<V>,
     ) -> Result<(), Error> {
+        Self::edits(view, vec![(write, items)], cx)
+    }
+
+    pub fn edits<V: Sharing>(view: &mut V, edits: Edits, cx: &mut Context<V>) -> Result<(), Error> {
         let shared = view.shared();
-        let keys: Vec<String> = items.iter().map(|(key, _)| key.clone()).collect();
-        shared
-            .values
-            .clone()
-            .keep(&shared.declared, mode, items.clone())?;
-        shared.queued.push((mode, items));
-        if mode == WriteMode::Edit {
-            view.shared_changed(keys, cx);
+        let mut tried = shared.values.clone();
+        for (write, items) in &edits {
+            tried.keep(&shared.declared, *write, items.clone())?;
+        }
+        let mut moved = Vec::new();
+        for (write, mut items) in edits {
+            if write == Write::Add {
+                items.retain(|(key, _)| shared.bytes(key).is_none());
+            }
+            if write != Write::Offer {
+                moved.extend(items.iter().map(|(key, _)| key.clone()));
+            }
+            shared.queued.push((write, items));
+        }
+        if !moved.is_empty() {
+            view.shared_changed(moved, cx);
         }
         Self::kick(view, cx);
         Ok(())
     }
 
-    fn show<V: Sharing>(view: &mut V, values: Values, cx: &mut Context<V>) {
-        let shared = view.shared();
-        let old = std::mem::replace(&mut shared.values, values);
-        let declared = &shared.declared;
-        let mut keys = old.keys(declared, "");
-        keys.extend(shared.values.keys(declared, ""));
+    fn tell_changed<V: Sharing>(
+        view: &mut V,
+        before: &BTreeMap<String, Value>,
+        cx: &mut Context<V>,
+    ) {
+        let now = view.shared().visible();
+        let keys: BTreeSet<&String> = before.keys().chain(now.keys()).collect();
         let changed: Vec<String> = keys
             .into_iter()
-            .filter(|key| old.value(declared, key) != shared.values.value(declared, key))
+            .filter(|key| before.get(*key) != now.get(*key))
+            .cloned()
             .collect();
         if !changed.is_empty() {
             view.shared_changed(changed, cx);
@@ -330,13 +406,14 @@ impl Shared {
         let opening = shared.opening;
         let first = !shared.exchanged;
         let start = shared.starting;
+        let from = shared.goes_on_from.clone();
         let work = pass(
             cx.host(),
             shared.program,
             shared.seat.clone(),
             shared.declared.clone(),
             shared.queued.clone(),
-            Turn { first, start },
+            Turn { first, start, from },
         );
         cx.land(work, move |view: &mut V, passed, cx| {
             Self::landed(view, opening, start, passed, cx);
@@ -359,12 +436,25 @@ impl Shared {
         if start.is_some() {
             shared.starting = None;
         }
+        let failed = match &passed {
+            Ok(passed) => passed.followed.as_ref().err(),
+            Err(error) => Some(error),
+        };
+        let has_no_answer = failed.is_some_and(view::host::unanswered);
+        match has_no_answer {
+            true => Self::ask_again(view, cx),
+            false => shared.unanswered = None,
+        }
+        let shared = view.shared();
         match passed {
             Ok(passed) => {
+                let before = shared.visible();
                 shared.queued.drain(..passed.taken);
-                match passed.followed {
+                shared.let_go_of_edits_made_before_joining(&passed.values);
+                shared.again |= passed.values.found_anything_at_joining();
+                shared.values = passed.values;
+                let settled = match passed.followed {
                     Ok(Some(followed)) => {
-                        shared.seen = followed.seen;
                         shared.exchanged |= followed.held;
                         shared.lost = followed.lost;
                         shared.started_again |= followed.started_again;
@@ -372,21 +462,57 @@ impl Shared {
                             let what = format!("sharing settings, {} passed over", passed.what);
                             cx.log_refused(&what, &passed.why);
                         }
-                        Self::stand(view, followed.watched, cx);
+                        shared.goes_on_from = followed.goes_on_from;
+                        let ended = shared.goes_on_from.is_none();
+                        if ended {
+                            shared.seen = followed.seen;
+                            Self::stand(view, followed.watched, cx);
+                        } else {
+                            shared.again = true;
+                        }
                         view.shared_held(followed.held, cx);
+                        ended
                     }
-                    Ok(None) => {}
-                    Err(error) => cx.log_refused("sharing settings", &error),
+                    Ok(None) => true,
+                    Err(error) => {
+                        shared.goes_on_from = None;
+                        cx.log_refused("sharing settings", &error);
+                        !has_no_answer
+                    }
+                };
+                Self::tell_changed(view, &before, cx);
+                if settled {
+                    view.shared().settled = true;
+                    view.shared_settled(cx);
                 }
-                Self::show(view, passed.values, cx);
             }
             Err(error) => cx.log_refused("keeping shared settings", &error),
         }
         cx.notify();
-        let shared = view.shared();
-        if shared.again || !shared.queued.is_empty() {
+        if view.shared().again {
             Self::kick(view, cx);
         }
+    }
+
+    fn ask_again<V: Sharing>(view: &mut V, cx: &mut Context<V>) {
+        if view.shared().unanswered.is_some() {
+            return;
+        }
+        let mut again = AskAgain::new(cx.host());
+        let asks = cx.spawn(async move |this, cx| {
+            while again.due().await {
+                let asked = this.update(cx, |view: &mut V, cx| {
+                    if !view.shared().passing {
+                        Self::kick(view, cx);
+                    }
+                });
+                if asked.is_err() {
+                    return;
+                }
+            }
+            let _ = this.update(cx, |view: &mut V, _| view.shared().unanswered = None);
+        });
+        view.shared().unanswered = Some(asks);
     }
 
     fn stand<V: Sharing>(view: &mut V, watched: Watched, cx: &mut Context<V>) {
@@ -481,21 +607,19 @@ async fn pass(
     turn: Turn,
 ) -> Result<Passed, Error> {
     let _turn = custody::turn(&host, program).await?;
-    let mut values = view::store::get::<Values>(&host, KEPT)
-        .await?
-        .unwrap_or_default();
+    let mut values = kept(&host).await?;
     let taken = queued.len();
-    for (mode, items) in queued {
-        values.keep(&declared, mode, items)?;
+    for (write, items) in queued {
+        values.keep(&declared, write, items)?;
     }
-    view::store::set(&host, KEPT, Some(&values));
+    keep(&host, &values);
     let followed = match seat {
         Some(seat) => follow(&host, program, seat, &declared, &mut values, turn)
             .await
             .map(Some),
         None => Ok(None),
     };
-    view::store::set(&host, KEPT, Some(&values));
+    keep(&host, &values);
     Ok(Passed {
         values,
         taken,
@@ -523,7 +647,7 @@ async fn follow(
         && let Custody::Lost(state) = custody
     {
         values.start_again();
-        view::store::set(host, KEPT, Some(&*values));
+        keep(host, values);
         match start {
             Start::Beside => custody::beside(host, &device, program, state).await?,
             Start::Over => custody::close(host, state).await?,
@@ -547,14 +671,13 @@ async fn follow(
                 open_user_files(host, &keys).await?;
             }
             let mut unread = Unread::load(host).await?;
-            if turn.first {
-                unread.again(host, &keys, declared, values).await?;
-            }
-            exchange(host, &device, &keys, declared, values, &mut unread).await?;
+            let goes_on_from =
+                exchange(host, &device, &keys, declared, values, &mut unread, turn).await?;
             passed.append(&mut unread.passed);
             Followed {
                 watched: Watched::Held(keys.state.clone(), values.through()),
                 seen: Some(keys.state),
+                goes_on_from,
                 held: true,
                 lost: false,
                 started_again: false,
@@ -608,10 +731,16 @@ impl Unread {
                 at: None,
             };
             let (_, entry) = host.query(asked).await?;
-            rows.push(PersonalUpdate {
+            let is_a_file = |node: &Node| matches!(node, Node::File { .. });
+            let bytes = match entry.as_ref().is_some_and(|entry| is_a_file(&entry.node)) {
+                true => chunk(host, &path, 0).await?,
+                false => Vec::new(),
+            };
+            rows.push(PersonalContent {
                 seq: values.through(),
                 path,
                 entry,
+                bytes,
             });
         }
         let arrived = open(host, keys, rows, self).await?;
@@ -648,6 +777,16 @@ async fn applied(host: &Host, path: &str, device: &Admission) -> Result<u64, Err
     host.query(asked).await
 }
 
+async fn chunk(host: &Host, path: &str, index: u64) -> Result<Vec<u8>, Error> {
+    let asked = ask::Read {
+        path: path.to_owned(),
+        at: None,
+        offset: index * CHUNK_SIZE,
+        len: CHUNK_SIZE,
+    };
+    Ok(host.query(asked).await?.bytes)
+}
+
 async fn exchange(
     host: &Host,
     device: &Device,
@@ -655,10 +794,15 @@ async fn exchange(
     declared: &Declared,
     values: &mut Values,
     unread: &mut Unread,
-) -> Result<(), Error> {
+    turn: Turn,
+) -> Result<Option<Place>, Error> {
     let path = keys.state.folder.clone();
     let epoch = keys.state.personal.epoch;
     let mut previous = applied(host, &path, &device.admission).await?;
+    values.start_joining(previous > 0);
+    if turn.first {
+        unread.again(host, keys, declared, values).await?;
+    }
     let mut acknowledged = None;
     if let Some(batch) = values.flight().cloned() {
         let same = batch.device == device.admission;
@@ -672,14 +816,19 @@ async fn exchange(
             values.release(&batch);
         }
     }
-    pull(host, keys, declared, values, unread, acknowledged).await?;
+    let from = turn.from;
+    let goes_on_from = pull(host, keys, declared, values, unread, acknowledged, from).await?;
+    let is_shown_first = goes_on_from.is_some() || values.found_anything_at_joining();
+    if is_shown_first {
+        return Ok(goes_on_from);
+    }
     let mut random = ChaCha20Rng::from_seed(host.random32().await?);
     loop {
         let staged = values.stage(device.admission.clone(), previous, PAGE as usize)?;
         let Some(batch) = staged else {
-            return Ok(());
+            return Ok(None);
         };
-        view::store::set(host, KEPT, Some(&*values));
+        keep(host, values);
         let (chunks, puts) = keys.seal(&batch, &mut random)?;
         let blobs = chunks
             .into_iter()
@@ -708,7 +857,11 @@ async fn exchange(
             return Err(fault("Files did not apply this batch"));
         }
         previous = landed;
-        pull(host, keys, declared, values, unread, Some(batch)).await?;
+        let landed = Some(batch);
+        let goes_on_from = pull(host, keys, declared, values, unread, landed, None).await?;
+        if goes_on_from.is_some() {
+            return Ok(goes_on_from);
+        }
     }
 }
 
@@ -719,41 +872,41 @@ async fn pull(
     values: &mut Values,
     unread: &mut Unread,
     completed: Option<Batch>,
-) -> Result<(), Error> {
-    let since = values.through();
-    let mut completed = completed;
-    let mut page = PageRequest::default();
-    loop {
-        let asked = ask::PersonalUpdates {
-            path: keys.state.folder.clone(),
-            since,
-            page: page.clone(),
-        };
-        let result = host.query(asked).await?;
-        let finished = result.next.is_none();
-        if result.items.is_empty() && completed.is_none() {
-            return Ok(());
-        }
-        let through = match result.items.last().map(|row| row.seq) {
-            Some(seq) if finished => seq,
-            Some(seq) => seq.saturating_sub(1),
-            None => since,
-        };
-        let arrived = open(host, keys, result.items, unread).await?;
-        unread.keep(host);
-        let ack = if finished { completed.take() } else { None };
-        values.arrive(declared, through, arrived, ack.as_ref());
-        let Some(after) = result.next else {
-            return Ok(());
-        };
-        page.after = Some(after);
+    from: Option<Place>,
+) -> Result<Option<Place>, Error> {
+    let (since, after) = match from {
+        Some(place) => (place.since, Some(place.after)),
+        None => (values.through(), None),
+    };
+    let asked = ask::PersonalContents {
+        path: keys.state.folder.clone(),
+        since,
+        page: PageRequest::resume(after, PAGE.into()),
+    };
+    let page = host.query(asked).await?;
+    let rows = page.items.iter().map(|row| row.read());
+    let rows: Option<Vec<PersonalContent>> = rows.collect();
+    let rows = rows.ok_or_else(|| fault("an update this build cannot read"))?;
+    let finished = page.next.is_none();
+    let through = match rows.last().map(|row| row.seq) {
+        Some(seq) if finished => seq,
+        Some(seq) => seq.saturating_sub(1),
+        None => since,
+    };
+    let arrived = open(host, keys, rows, unread).await?;
+    unread.keep(host);
+    let acknowledged = completed.as_ref().filter(|_| finished);
+    values.arrive(declared, through, arrived, acknowledged);
+    if finished {
+        values.join(declared);
     }
+    Ok(page.next.map(|after| Place { since, after }))
 }
 
 async fn open(
     host: &Host,
     keys: &Keys,
-    rows: Vec<PersonalUpdate>,
+    rows: Vec<PersonalContent>,
     unread: &mut Unread,
 ) -> Result<Arrived, Error> {
     let mut arrived = Arrived::new();
@@ -781,15 +934,9 @@ async fn open(
                 continue;
             }
         };
-        let mut chunks = Vec::new();
-        for index in 0..download.chunks() {
-            let asked = ask::Read {
-                path: row.path.clone(),
-                at: None,
-                offset: index * CHUNK_SIZE,
-                len: CHUNK_SIZE,
-            };
-            chunks.push(host.query(asked).await?.bytes);
+        let mut chunks = vec![row.bytes];
+        for index in 1..download.chunks() {
+            chunks.push(chunk(host, &row.path, index).await?);
         }
         match download.open(&chunks) {
             Ok(value) => {

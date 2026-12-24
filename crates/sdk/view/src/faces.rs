@@ -8,9 +8,9 @@ use identity_contract::{Account, AccountNumber, Being};
 use program::Principal;
 use program::abi::BlobId;
 
-use crate::feed::{Feed, Told};
+use crate::feed::AskAgain;
 use crate::host::unanswered;
-use crate::methods::{BlobGet, ChainHeads};
+use crate::methods::BlobGet;
 use crate::pictures::blob_get_id;
 use crate::{AppContext, Context, Entity, Image, Reread, SharedString, Task};
 
@@ -248,17 +248,9 @@ impl Portraits {
         }
         let host = cx.host();
         self.heads = Some(cx.spawn(async move |this, cx| {
-            let mut heads = Feed::<ChainHeads>::open((), &host);
-            let mut standing = None;
-            while let Some(told) = heads.next(&host).await {
-                let later = match told {
-                    Told::Connected => true,
-                    Told::Item(head) => {
-                        let stood = standing.replace(head.height);
-                        stood.is_some_and(|stood| head.height > stood)
-                    }
-                };
-                if later && this.update(cx, Self::ask_again).is_err() {
+            let mut again = AskAgain::new(host);
+            while again.due().await {
+                if this.update(cx, Self::ask_again).is_err() {
                     return;
                 }
             }

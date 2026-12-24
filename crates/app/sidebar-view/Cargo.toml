@@ -47,6 +47,11 @@ program = { path = "../../sdk/program" }
 identity = { path = "../../system/identity" }
 quickchat = { path = "../quickchat" }
 harness = { path = "../harness" }
+# Desk on two devices, over the rig's real files, ownership and identity
+files = { path = "../files" }
+access = { path = "../../system/access" }
+ownership = { path = "../../system/ownership" }
+rig = { path = "../../sdk/rig" }
 view = { path = "../../sdk/view", features = ["scenario"] }
 
 [package.metadata.ducktape]

@@ -13,7 +13,7 @@ use view::methods::{ChainStatus, HostLog, HostRandom, NodeStatus};
 use view::prelude::*;
 use view::testing::TestAppContext;
 
-use crate::settings::{self, Kind, Seat, Shared, Sharing};
+use crate::settings::{self, Kind, Seat, Shared, Sharing, Write};
 use crate::*;
 
 const NET: &str = "net";
@@ -82,6 +82,7 @@ fn network() -> Network {
 }
 
 struct Laptop {
+    net: Network,
     cx: TestAppContext,
     desk: Entity<Desk>,
     seat: Seat,
@@ -89,6 +90,11 @@ struct Laptop {
 
 impl Laptop {
     fn new(net: &Network) -> Self {
+        Self::signing_with(net, net.key_of(net.me()))
+    }
+
+    fn signing_with(net: &Network, signer: Vec<u8>) -> Self {
+        net.sign_with(&signer);
         let mut cx = TestAppContext::new();
         net.back(&cx.host());
         let me = net.me();
@@ -99,7 +105,7 @@ impl Laptop {
                 ..status.status()
             })
         });
-        let drawn = Cell::new(0u8);
+        let drawn = Cell::new(signer[0]);
         cx.host().handle::<HostRandom>(move |n| {
             drawn.set(drawn.get().wrapping_add(1));
             Ok(vec![drawn.get(); n as usize])
@@ -107,10 +113,26 @@ impl Laptop {
         let seat = Seat {
             chain: NET.into(),
             account: me,
-            signer: net.key_of(me),
+            signer,
         };
         let desk = cx.open::<Desk>();
-        Self { cx, desk, seat }
+        Self {
+            net: net.clone(),
+            cx,
+            desk,
+            seat,
+        }
+    }
+
+    fn reopened(self) -> Self {
+        let again = Self::signing_with(&self.net, self.seat.signer.clone());
+        again.cx.host().share_store(&self.cx.host());
+        again
+    }
+
+    fn turn(&mut self) {
+        self.net.sign_with(&self.seat.signer);
+        self.cx.run_until_parked();
     }
 
     fn run<T: 'static, F: Future<Output = Result<T, Error>> + 'static>(

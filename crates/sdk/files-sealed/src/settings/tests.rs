@@ -1,4 +1,3 @@
-use files::WriteMode;
 use files::delivery::{Admission, Personal, State};
 
 use super::envelope::Keys;
@@ -46,6 +45,7 @@ fn a_declaration_refuses_empty_overlapping_or_open_ended_families() {
         ])
         .is_err()
     );
+    assert!(Declared::new(vec![field("a", Kind::Flag).joins_with("b")]).is_err());
     let declared = declared();
     assert_eq!(declared.entry("desk/a"), Some(entry("desk/a", Kind::Flag)));
     assert_eq!(declared.entry("desk/a/b"), None);
@@ -57,12 +57,12 @@ fn an_edit_refuses_an_undeclared_field_or_a_value_of_another_kind() {
     let mut values = Values::default();
     let declared = declared();
     let theme = [("theme".to_owned(), flag(true))];
-    assert!(values.keep(&declared, WriteMode::Edit, theme).is_err());
+    assert!(values.keep(&declared, Write::Edit, theme).is_err());
     let text = [(
         "emoji/tone".to_owned(),
         Some(borsh::to_vec("light").unwrap()),
     )];
-    assert!(values.keep(&declared, WriteMode::Edit, text).is_err());
+    assert!(values.keep(&declared, Write::Edit, text).is_err());
     assert_eq!(values, Values::default());
 }
 
@@ -82,7 +82,7 @@ fn this_devices_first_values_never_replace_what_the_account_already_holds() {
         ("emoji/tone".to_owned(), number(1)),
         ("desk/a".to_owned(), flag(true)),
     ];
-    let changed = values.keep(&declared, WriteMode::Initial, first).unwrap();
+    let changed = values.keep(&declared, Write::Offer, first).unwrap();
     assert_eq!(changed, vec!["desk/a".to_owned()]);
     assert_eq!(values.value(&declared, "emoji/tone"), number(3));
     let batch = values.stage(device(b"phone"), 0, 10).unwrap().unwrap();
@@ -98,11 +98,41 @@ fn this_devices_first_values_never_replace_what_the_account_already_holds() {
 }
 
 #[test]
+fn fields_that_join_together_give_way_together_to_an_account_that_keeps_one_of_them() {
+    let declared = Declared::new(vec![
+        children("row/", Kind::Flag),
+        children("star/", Kind::Flag).joins_with("row/"),
+        field("emoji/tone", Kind::Number),
+    ])
+    .unwrap();
+    let mut values = Values::default();
+    let set = [
+        ("star/walk".to_owned(), flag(true)),
+        ("emoji/tone".to_owned(), number(1)),
+    ];
+    values.keep(&declared, Write::Edit, set).unwrap();
+    values.start_joining(false);
+    let held = Arrived::from([(
+        "id1".to_owned(),
+        Some((entry("row/plan", Kind::Flag), flag(true))),
+    )]);
+    values.arrive(&declared, 1, held, None);
+    values.join(&declared);
+    assert_eq!(values.found_at_joining("row/"), Some(true));
+    assert_eq!(values.found_at_joining("emoji/tone"), Some(false));
+    assert!(values.keys(&declared, "star/").is_empty());
+    assert_eq!(values.value(&declared, "emoji/tone"), number(1));
+    let first = [("star/walk".to_owned(), flag(true))];
+    let changed = values.keep(&declared, Write::Offer, first).unwrap();
+    assert_eq!(changed, Vec::<String>::new());
+}
+
+#[test]
 fn an_edit_stays_visible_while_its_batch_flies_and_lands_as_the_received_value() {
     let declared = declared();
     let mut values = Values::default();
     let edit = [("emoji/tone".to_owned(), number(5))];
-    values.keep(&declared, WriteMode::Edit, edit).unwrap();
+    values.keep(&declared, Write::Edit, edit).unwrap();
     let batch = values.stage(device(b"laptop"), 7, 10).unwrap().unwrap();
     assert_eq!((batch.sequence, batch.mode), (8, WriteMode::Edit));
     assert_eq!(
@@ -156,11 +186,7 @@ fn a_batch_another_registration_staged_returns_to_the_queue_when_released() {
     let declared = declared();
     let mut values = Values::default();
     values
-        .keep(
-            &declared,
-            WriteMode::Edit,
-            [("desk/a".to_owned(), flag(true))],
-        )
+        .keep(&declared, Write::Edit, [("desk/a".to_owned(), flag(true))])
         .unwrap();
     let batch = values.stage(device(b"old"), 0, 10).unwrap().unwrap();
     values.release(&batch);
@@ -178,7 +204,7 @@ fn a_batch_carries_at_most_its_limit_and_the_rest_waits_for_the_next() {
     let declared = declared();
     let mut values = Values::default();
     let edits = ["desk/a", "desk/b", "desk/c"].map(|key| (key.to_owned(), flag(true)));
-    values.keep(&declared, WriteMode::Edit, edits).unwrap();
+    values.keep(&declared, Write::Edit, edits).unwrap();
     let first = values.stage(device(b"laptop"), 0, 2).unwrap().unwrap();
     assert_eq!(first.values.len(), 2);
     let landed = first
@@ -201,6 +227,100 @@ fn a_batch_carries_at_most_its_limit_and_the_rest_waits_for_the_next() {
         ["desk/c"]
     );
     assert!(values.stage(device(b"laptop"), 1, 0).is_ok());
+}
+
+fn arrived(rows: &[(&str, Value)]) -> Arrived {
+    let rows = rows.iter().map(|(key, value)| {
+        let row = (entry(key, Kind::Flag), value.clone());
+        (format!("id of {key}"), Some(row))
+    });
+    rows.collect()
+}
+
+fn set(rows: &[(&str, Value)]) -> Vec<(String, Value)> {
+    let rows = rows.iter();
+    rows.map(|(key, value)| ((*key).to_owned(), value.clone()))
+        .collect()
+}
+
+fn staged(values: &mut Values) -> Option<(WriteMode, Vec<String>)> {
+    let batch = values.stage(device(b"phone"), 0, 10).unwrap()?;
+    let keys = batch.values.into_keys().map(|entry| entry.key);
+    Some((batch.mode, keys.collect()))
+}
+
+#[test]
+fn a_device_that_joins_lets_go_of_what_it_set_beside_a_field_the_account_keeps() {
+    let declared = declared();
+    let mut values = Values::default();
+    values.start_joining(false);
+    let own = set(&[("desk/a", flag(false)), ("desk/own", flag(true))]);
+    values.keep(&declared, Write::Edit, own).unwrap();
+    let tone = [("emoji/tone".to_owned(), number(1))];
+    values.keep(&declared, Write::Edit, tone).unwrap();
+    let account = arrived(&[("desk/a", flag(true)), ("desk/gone", None)]);
+    values.arrive(&declared, 3, account, None);
+    let seen = set(&[("desk/a", None)]);
+    values.keep(&declared, Write::Edit, seen).unwrap();
+    values.join(&declared);
+    assert!(values.keys(&declared, "desk/").is_empty());
+    assert_eq!(values.value(&declared, "emoji/tone"), number(1));
+    let shared = vec!["desk/a".to_owned(), "emoji/tone".to_owned()];
+    assert_eq!(staged(&mut values), Some((WriteMode::Edit, shared)));
+}
+
+#[test]
+fn a_device_an_earlier_build_kept_values_on_has_joined_if_it_ever_published() {
+    let declared = declared();
+    let kept = || {
+        let mut values = Values::default();
+        let own = set(&[("desk/a", flag(false)), ("desk/own", flag(true))]);
+        values.arrive(&declared, 3, arrived(&[("desk/a", flag(true))]), None);
+        values.keep(&declared, Write::Edit, own).unwrap();
+        values
+    };
+    let mut published = kept();
+    published.start_joining(true);
+    published.join(&declared);
+    let own = vec!["desk/a".to_owned(), "desk/own".to_owned()];
+    assert_eq!(published.found_at_joining("desk/"), Some(false));
+    assert_eq!(staged(&mut published), Some((WriteMode::Edit, own)));
+
+    let mut never = kept();
+    never.start_joining(false);
+    never.join(&declared);
+    assert_eq!(never.found_at_joining("desk/"), Some(true));
+    assert_eq!(never.value(&declared, "desk/a"), flag(true));
+    assert_eq!(staged(&mut never), None);
+}
+
+#[test]
+fn an_added_value_gives_way_to_the_accounts_and_an_edit_does_not() {
+    let declared = declared();
+    let mut values = Values::default();
+    values.start_joining(true);
+    let had = arrived(&[("desk/held", flag(true)), ("desk/gone", None)]);
+    values.arrive(&declared, 1, had, None);
+    let rows = [
+        "desk/held",
+        "desk/gone",
+        "desk/new",
+        "desk/late",
+        "desk/set",
+    ];
+    let added = rows.map(|key| (key.to_owned(), flag(false)));
+    values.keep(&declared, Write::Add, added).unwrap();
+    let edited = set(&[("desk/set", flag(false))]);
+    values.keep(&declared, Write::Edit, edited).unwrap();
+    let late = arrived(&[("desk/late", flag(true)), ("desk/set", flag(true))]);
+    values.arrive(&declared, 2, late, None);
+    assert_eq!(values.value(&declared, "desk/held"), flag(true));
+    assert_eq!(values.value(&declared, "desk/late"), flag(true));
+    let shared = ["desk/gone", "desk/new", "desk/set"].map(str::to_owned);
+    assert_eq!(
+        staged(&mut values),
+        Some((WriteMode::Edit, shared.to_vec()))
+    );
 }
 
 fn keys(epoch: u64, rotation_needed: bool) -> Keys {

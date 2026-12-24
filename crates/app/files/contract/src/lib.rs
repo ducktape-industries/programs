@@ -191,6 +191,14 @@ pub struct PersonalUpdate {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PersonalContent {
+    pub seq: u64,
+    pub path: String,
+    pub entry: Option<EntryInfo>,
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Layout {
     Company,
     Shared,
@@ -612,6 +620,13 @@ pub enum Query {
         program: String,
         page: PageRequest,
     },
+    #[ask(Reply::PersonalContents(PageRows<Open<PersonalContent>>))]
+    #[tool_query(description = "The rows of PersonalUpdates with what each file holds, so a device takes a folder in by the page rather than by the file: for this folder's account, the immediate children last changed after since, in snapshot and path order, each with its current entry or a deletion and the first bytes of its file, up to one chunk (1 MiB). A page ends at its limit, or before the row whose bytes would take it past one chunk in all. Read the rest of a longer file with Read. Finish the page stream before advancing past a snapshot.", example = examples::personal_contents)]
+    PersonalContents {
+        path: String,
+        since: u64,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -675,6 +690,7 @@ pub enum Reply {
     FolderStart(u64),
     FolderBeside(Option<String>),
     PersonalFolders(PageRows<Open<delivery::State>>),
+    PersonalContents(PageRows<Open<PersonalContent>>),
 }
 
 /// files as its callers speak to it.

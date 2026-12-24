@@ -260,7 +260,7 @@ says it is up to are one followed answer each, for the session.
 The recent reactions (`emoji`, a list of texts) and the skin tone (`tone`, a number) follow the
 reader across the account's approved devices: the view keeps them in its program's personal
 Files folder through files-sealed's `settings` (see its README), and offers the values this
-device kept before as first values, which never replace what the account already holds. A
+device kept before, which stand only where the account keeps none of its own. A
 changed list replaces the shown one without reacting or moving the open conversation.
 
 The view remembers an attachment’s file object id under its snapshot and full path in the

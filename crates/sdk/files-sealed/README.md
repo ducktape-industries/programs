@@ -27,13 +27,32 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   `ProgramPersonalOf { account, program }`; program `files` (`settings::FILES`, Files'
   `OWN_FOLDER`) is the account's own folder, which `SealPersonal`/`PersonalOf` also name. The
   program's view decides which fields it shares and their values.
-- **Declaring.** `Shared::new(program, fields)` takes `field` names and `children` prefixes
-  ending in `/`, each a `Kind` (flag, unsigned number, text, list of texts), none overlapping.
+- **Declaring.** `Shared::open` takes the program and its fields: `field` names and `children`
+  prefixes ending in `/`, each a `Kind` (flag, unsigned number, text, list of texts), none overlapping.
   A value of another kind under a declared name is never read as this one.
-- **Values.** `Values` holds what Files accepted, this device's first values (`Initial`: never
-  over a value the account already holds), edits not yet sent (`Edit`: the latest wins) and
-  the one batch in flight until Files acknowledges it. It is kept in the view's device store,
-  so an edit made offline is sent when the view next opens.
+- **Values.** `Values` holds what Files accepted, this device's first values, edits not yet sent
+  and the one batch in flight until Files acknowledges it. It is kept in the view's device store,
+  so an edit made offline is sent when the view next opens. A view writes in one of three ways
+  (`Write`). `Edit` is what the person set: the latest stands. `Add` is what the view makes up for
+  a thing new to this device, such as the place of a row just opened: it stands only where the
+  account has no value. `Offer` is what an earlier build kept on this device, offered at every
+  opening: it stands only where the account keeps nothing of the same field, or of one that joins
+  with it. A view writes only the values that moved, since one that writes a whole row back undoes
+  what another device has set in it meanwhile.
+- **Joining.** A device joins the account once it has read the folder to its end for the first
+  time. What the account keeps then stands, its removals too, and what this device had set in a field
+  the account keeps anything of, without having received it, is let go, so a second device shows what
+  the first arranged and not the two together. What it had set in a field the account keeps nothing
+  of is shared, which is how the first device's values get there. Fields that only mean something
+  together are declared so (`Field::joins_with`, naming the one that leads) and are decided as one: a
+  Desk row's star is let go with the rows, though the account keeps no star. Nothing is published
+  before a device has joined, and one that found the account keeping anything shows it before it
+  publishes.
+  A view that keeps something of its own beside the shared values, such as a place in another
+  record, asks `found_at_joining` in `shared_settled`, by the field that leads: whether the account
+  already kept that field, or one that joins with it, as this device joined. That it has joined is
+  kept beside its values; a device whose values an earlier build kept has joined if it ever published
+  a batch, and one that starts its settings again (below) joins the folder it starts.
 - **Custody** (`custody::hold`). With no folder, this device founds it. Without the current
   key, it asks Files with a one-use ML-KEM-768 receiving key and adopts the key a holder
   delivers. A device whose signing key changed finds its earlier registration among the folder's
@@ -75,16 +94,23 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   at the first pass of each opening. A value of a kind this build does not know is kept as it is.
 - **Following.** A view that implements `Sharing` calls `Shared::open` with its seat. Each
   answer Files pushes that moves what this device must do (the folder's state, a grant for
-  this device, a pending request, an update past the last one read) runs one pass: custody,
+  this device, a pending request, an update past the last one read) runs a pass: custody,
   then the exchange, which reads updates past its cursor and publishes staged batches with
-  `PublishPersonal`. Edits made during a pass wait for it. `shared_changed` names the keys
-  whose value moved, and `shared_loaded` says that the values this device kept for the seat
-  `Shared::open` was last given are read, whether or not any of them moved.
+  `PublishPersonal`. It reads by the page (Files' `PersonalContents`, the rows with what their
+  files hold), one page a pass: each is kept and shown as its pass ends, and the next pass goes on
+  from it, so a view closed midway goes on where it was. Edits made during a pass wait for it.
+  `shared_changed` names the keys whose value moved, and `shared_loaded` says that the values this device kept for the seat
+  `Shared::open` was last given are read, whether or not any of them moved. `shared_settled` says
+  a pass ended with nothing left to read, so what stands is as new as the account's
+  (`Shared::settled`, false again at each `Shared::open`); a node that did not answer settles nothing.
+  Such a pass is made again at the blocks a node then tells (`view::AskAgain`), until one is answered,
+  so a view that follows shared settings declares `Capability::Chain`.
 - **Trust.** The boundary is the account: Files checks that a registration of the account
   asks, not which view. Folders apart per program follow from `store.secret` being apart per
   program; they do not isolate views from each other.
 - **Not handled.** A key every holder lost is not recovered, and what only the folder held opens
-  again only on a device that still has it. A pass that fails leaves the values on this device and is tried at the next push.
+  again only on a device that still has it. A pass Files or this device refuses leaves the values on
+  this device and is tried again when the folder moves, at the next edit or at the next opening.
 
 ## Writing in a sealed folder
 

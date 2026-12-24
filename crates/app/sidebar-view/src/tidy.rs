@@ -7,13 +7,14 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet};
 
 use conversations_contract::{Block, MsgRow, Principal, Resource};
-use files_sealed::settings::{self, Field, Kind, Shared, Value, WriteMode};
+use files_sealed::settings::{self, Field, Kind, Shared, Value, Write};
 use quickchat_ask::{Asked, Question};
 use serde::{Deserialize, Serialize};
 use view::methods::HostRandom;
 use view::prelude::*;
 use view::{Running, Task};
 
+use crate::desk::ROW;
 use crate::model::{self, OPEN, OpenItem, Rows, Writes};
 use crate::{Sidebar, Target};
 use notifications_contract::Filed;
@@ -26,8 +27,8 @@ const ANSWER: &str = "desk-tidy";
 pub(crate) fn fields() -> [Field; 3] {
     [
         settings::field(TIDIER, Kind::Number),
-        settings::field(TIDYING, Kind::Text),
-        settings::field(TIDIED, Kind::Text),
+        settings::field(TIDYING, Kind::Text).joins_with(ROW),
+        settings::field(TIDIED, Kind::Text).joins_with(ROW),
     ]
 }
 
@@ -711,7 +712,7 @@ impl Sidebar {
     }
 
     fn edit_tidy(&mut self, items: Vec<(String, Value)>, cx: &mut Context<Self>) {
-        if let Err(refusal) = Shared::edit(self, WriteMode::Edit, items, cx) {
+        if let Err(refusal) = Shared::edit(self, Write::Edit, items, cx) {
             cx.log_refused("keeping Tidy", &refusal);
         }
     }

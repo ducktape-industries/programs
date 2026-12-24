@@ -55,8 +55,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   Workspace answers them after the rooms are listed. A closed folder
   counts the unread rooms inside. Which are closed (`closed/<folder>`) follows the reader across
   the account's approved devices in chat's personal Files folder, through files-sealed's
-  `settings`; what this device kept under `folded` before is offered once as first values. Where
-  a room sits is the workspace's alone, moved in the sidebar's Workspace, never here. The
+  `settings`; what this device kept under `folded` before is offered to an account that keeps
+  none. Where a room sits is the workspace's alone, moved in the sidebar's Workspace, never here. The
   new-channel form files a name typed with `/` once as the room is made (`FileByPath`), and the
   per-device `folders` and `reads/<signer>/order` keys this list once kept are removed as chat loads.
 - The room (`ui/room.rs`, `ui/phone/room.rs`): chat's header (name, Huddle, details), the frame

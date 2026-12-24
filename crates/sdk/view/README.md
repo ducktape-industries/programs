@@ -970,6 +970,12 @@ bytes differ. A program declares nothing for this, and moving a table changes no
   answers any more. A refusal that holds no node's word (`host::unheard`) takes none of it away. A
   read that fails over remembered answers lands no failure: it is made again of the node's. What a
   read asks of the host itself is not remembered.
+- What a view asks outside these, and no node answered (`host::unanswered`), it asks again when
+  `AskAgain::due` says so: at each block past the newest one told so far, and once the app is
+  connected again. An answer that did not move is not told twice, so a standing question says nothing
+  of a node that is back. `due` answers `false` once the host tells nothing more. Keep one `AskAgain`
+  until something is answered, then let it go: it wakes the view at every block, and it needs
+  `Capability::Chain`.
 - A question refused because no node is connected is asked again as the app says it is connected, by
   the slot itself, in a view that declares `Capability::Host`; in another, by its next read.
 - The clock moves no answer: a program that says what is due by now wrote nothing when it came due.

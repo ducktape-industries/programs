@@ -45,7 +45,7 @@ use view::prelude::*;
 use view::store::Store;
 use view::{Point, Task, TextField};
 
-use model::{Kept, KeptRow, NOTICED, OPEN, OpenItem, RETIRED, Rows, Writes};
+use model::{FOLLOWS_SHARED, Kept, KeptRow, NOTICED, OPEN, OpenItem, RETIRED, Rows, Writes};
 use resources::{Line, Picked};
 use shape::{Read, Shape};
 use workspace::{Held, Holder, Landing, Moved};
@@ -79,7 +79,7 @@ pub struct Sidebar {
     #[serde(skip)]
     shared: Shared,
     #[serde(skip)]
-    shared_seat: Option<Option<files_sealed::settings::Seat>>,
+    shared_seat: Option<files_sealed::settings::Seat>,
     #[serde(skip)]
     reads: u64,
     #[serde(skip)]
@@ -494,6 +494,7 @@ impl View for Sidebar {
     const DESCRIPTION: &'static str = "What you opened and what was pushed to you.";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
+        Capability::Chain,
         Capability::Link,
         Capability::Store,
         Capability::Program,
@@ -508,15 +509,14 @@ impl View for Sidebar {
         view::acts::Acts::start(cx, |view| &mut view.acts, Self::ran);
         cx.follow::<HostSession>((), |view, session, cx| {
             if let Ok(session) = session {
-                view.share(files_sealed::settings::Seat::of(&session), cx);
                 let moved = !view.chain.is_empty() && view.chain != session.chain_id;
-                view.chain = session.chain_id;
+                view.chain.clone_from(&session.chain_id);
                 if moved {
                     view.rows.heard_renames = false;
                     view.renames = Reread::default();
                     view.read_renames(cx);
                 }
-                view.seated(session.signer, session.account, cx);
+                view.seated(&session, cx);
                 view.follow_now(cx);
                 view.acts.moved();
                 view.offer(cx);
@@ -631,25 +631,25 @@ impl View for Sidebar {
             Err(refused) => cx.log_refused("what the slot's views make", &refused),
         })
         .detach();
-        self.share(None, cx);
         self.read_store(cx);
         self.follow_workspace(cx);
     }
 }
 
 impl Sidebar {
-    fn seated(&mut self, signer: String, account: Option<u64>, cx: &mut Context<Self>) {
-        let moved = self.signer.as_ref().is_some_and(|read| *read != signer);
-        self.signer = Some(signer);
-        if self.account != account {
-            self.account = account;
+    fn seated(&mut self, session: &view::methods::Session, cx: &mut Context<Self>) {
+        let moved = (self.signer.as_ref()).is_some_and(|read| *read != session.signer);
+        self.signer = Some(session.signer.clone());
+        self.loaded &= !moved;
+        self.share(files_sealed::settings::Seat::of(session), cx);
+        if self.account != session.account {
+            self.account = session.account;
             self.received = Reread::default();
             self.levels.remove(&Holder::Direct);
             self.follow_workspace(cx);
             self.follow_notices(cx);
         }
         if moved {
-            self.loaded = false;
             self.shaped(Shape::default(), cx);
             self.read_store(cx);
         }
@@ -666,6 +666,7 @@ impl Sidebar {
                 .map(|(key, row)| (key, row.into()))
                 .collect();
             let noticed = store.get::<u64>(NOTICED).await.ok().flatten();
+            let follows_shared = store.get::<bool>(FOLLOWS_SHARED).await.ok().flatten();
             for retired in RETIRED {
                 for key in store.list(retired).await.unwrap_or_default() {
                     store.remove(&key);
@@ -680,9 +681,11 @@ impl Sidebar {
                     Read::Nothing => view.shape().keep(&store),
                     Read::Refused => {}
                 }
+                view.open_shared(cx);
                 view.offer_kept_rows(kept, cx);
                 view.rows.noticed = noticed;
                 view.rows.caught_up = false;
+                view.rows.follows_shared = follows_shared.unwrap_or_default();
                 view.loaded = true;
                 view.settle_items(cx);
                 view.settle(cx);
@@ -759,6 +762,7 @@ impl Sidebar {
     fn follow_notices(&mut self, cx: &mut Context<Self>) {
         let reads_notices = self.loaded
             & self.rows.heard_renames
+            & self.shared.settled()
             & self.account.is_some()
             & (model::filer(&self.windows) == Some(self.windows.here));
         if !reads_notices {
@@ -800,8 +804,9 @@ impl Sidebar {
                 match head {
                     Ok(head) => {
                         let writes = view.rows.started(head);
-                        view.rows.caught_up = true;
                         view.write(writes, cx);
+                        view.rows.caught_up = true;
+                        view.follow_shared_point(cx);
                     }
                     Err(refused) => cx.log_refused("the newest notice", &refused),
                 }
@@ -866,8 +871,9 @@ impl Sidebar {
             let _ = this.update(cx, |view, cx| {
                 told.retain(|filed| !view.tidy_holds(filed));
                 let writes = view.rows.noticed(&view.windows, read, &told);
-                view.rows.caught_up |= last;
                 view.write(writes, cx);
+                view.rows.caught_up |= last;
+                view.follow_shared_point(cx);
             });
         });
         self.filing = Some(filing);
@@ -943,6 +949,7 @@ impl Sidebar {
         }
         if let Some(point) = writes.noticed {
             store.set(NOTICED, &point);
+            self.rows.noticed = Some(point);
         }
         self.share_writes(&writes, more, cx);
         self.rows.apply(&writes);

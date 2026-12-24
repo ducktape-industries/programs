@@ -295,7 +295,10 @@ device group and these grants go (`crates/system/identity/README.md`, Device gro
 `PublishPersonal` batches immediate children with a per-registration receipt (`PersonalApplied`).
 Initial writes skip any path ever touched, even if deleted. Replaying a received sequence does not
 apply it again. `PersonalUpdates` lists the latest touch of each child, including deletion, after a
-snapshot sequence. Finish the cursor pages before passing a sequence shared by multiple paths.
+snapshot sequence: the query to keep standing. `PersonalContents` answers the same rows with the
+first chunk of each file, a page ending before its bytes would pass one chunk in all, so a device
+takes a folder in with a query a page and not one a file. Finish the cursor pages before passing a
+sequence shared by multiple paths.
 The encrypted name and data hide which setting changed, not the account, the folder's program,
 opaque file ids, file sizes, repetition or commit order. Files cannot validate the meaning of a
 sealed payload.

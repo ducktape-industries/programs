@@ -1853,6 +1853,19 @@
       }
     ],
     [
+      "Open<PersonalContent>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<State>",
       {
         "sequence": {
@@ -2503,6 +2516,25 @@
       }
     ],
     [
+      "PageRows<Open<PersonalContent>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<PersonalContent>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<Open<State>>",
       {
         "struct": {
@@ -2623,6 +2655,33 @@
               ],
               [
                 "verifier",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PersonalContent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "path",
+                "String"
+              ],
+              [
+                "entry",
+                "Option<EntryInfo>"
+              ],
+              [
+                "bytes",
                 "Vec<u8>"
               ]
             ]
@@ -3097,6 +3156,11 @@
               45,
               "PersonalBefore",
               "Query__PersonalBefore"
+            ],
+            [
+              46,
+              "PersonalContents",
+              "Query__PersonalContents"
             ]
           ]
         }
@@ -3714,6 +3778,29 @@
       }
     ],
     [
+      "Query__PersonalContents",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__PersonalFolder",
       {
         "struct": {
@@ -4153,6 +4240,11 @@
               40,
               "PersonalFolders",
               "Reply__PersonalFolders"
+            ],
+            [
+              41,
+              "PersonalContents",
+              "Reply__PersonalContents"
             ]
           ]
         }
@@ -4517,6 +4609,18 @@
           "fields": {
             "unnamed_fields": [
               "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__PersonalContents",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<PersonalContent>>"
             ]
           }
         }
@@ -5391,6 +5495,19 @@
       {
         "sequence": {
           "elements": "Open<Holder>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<PersonalContent>>",
+      {
+        "sequence": {
+          "elements": "Open<PersonalContent>",
           "length_range": {
             "end": 4294967295,
             "start": 0

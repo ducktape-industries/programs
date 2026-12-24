@@ -4,7 +4,7 @@ use futures::StreamExt;
 use futures::stream::LocalBoxStream;
 
 use crate::host::{Error, Host};
-use crate::methods::{Method, Session};
+use crate::methods::{ChainHeads, Method, Session};
 
 pub(crate) enum Told<T> {
     Item(T),
@@ -51,5 +51,38 @@ where
             }
         }
         None
+    }
+}
+
+/// When what got no answer from a node may be asked again.
+pub struct AskAgain {
+    host: Host,
+    heads: Feed<ChainHeads>,
+    standing: Option<u64>,
+}
+
+impl AskAgain {
+    pub fn new(host: Host) -> Self {
+        Self {
+            heads: Feed::open((), &host),
+            standing: None,
+            host,
+        }
+    }
+
+    pub async fn due(&mut self) -> bool {
+        while let Some(told) = self.heads.next(&self.host).await {
+            let is_due = match told {
+                Told::Connected => true,
+                Told::Item(head) => {
+                    let stood = self.standing.replace(head.height);
+                    stood.is_some_and(|stood| head.height > stood)
+                }
+            };
+            if is_due {
+                return true;
+            }
+        }
+        false
     }
 }

@@ -454,6 +454,14 @@ pub fn personal_updates() -> Query {
     }
 }
 
+pub fn personal_contents() -> Query {
+    Query::PersonalContents {
+        path: PRIVATE.into(),
+        since: 0,
+        page: every(),
+    }
+}
+
 pub fn personal_applied() -> Query {
     Query::PersonalApplied {
         path: PRIVATE.into(),
