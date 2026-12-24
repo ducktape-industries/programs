@@ -30,6 +30,27 @@ pub fn route_of(route: &str) -> Option<u32> {
     landing_of(route).map(|(task, _)| task)
 }
 
+/// One visit to a task, as its place in the window's history names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Visit {
+    pub(crate) task: u32,
+    pub(crate) number: u64,
+}
+
+impl Visit {
+    pub(crate) fn place(self) -> Vec<u8> {
+        format!("{} {}", self.task, self.number).into_bytes()
+    }
+
+    pub(crate) fn at(place: &[u8]) -> Option<Self> {
+        let place = std::str::from_utf8(place).ok()?;
+        let named_before_numbers = (place, "0");
+        let (task, number) = place.split_once(' ').unwrap_or(named_before_numbers);
+        let (task, number) = (task.parse().ok()?, number.parse().ok()?);
+        Some(Self { task, number })
+    }
+}
+
 pub fn item_of(route: &str) -> String {
     route_of(route).map_or_else(String::new, |task| task.to_string())
 }

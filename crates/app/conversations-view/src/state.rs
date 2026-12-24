@@ -118,6 +118,8 @@ pub struct Conversation {
     pub(crate) routed_thread: Option<u64>,
     #[serde(skip)]
     pub(crate) route_landing: Option<crate::room::RouteLanding>,
+    #[serde(skip)]
+    pub(crate) stands: crate::stands::Stands,
     #[serde(default)]
     pub(crate) sight: crate::sight::Sight,
     #[serde(skip)]

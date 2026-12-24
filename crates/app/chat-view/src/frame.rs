@@ -135,6 +135,7 @@ impl Chat {
             hidden: false,
             full_width: self.draws_full_width(cx),
             story: false,
+            visit: self.visit.shown(),
         }
     }
 
@@ -312,7 +313,14 @@ impl Chat {
                 ThreadOpened::Below
             }
             false => {
-                self.open_thread_beside(place_of(&open.at), open.root, open.seq, cx);
+                let place = place_of(&open.at);
+                match open.landing {
+                    true => self.landing_led_to_a_thread(place, open.root, open.seq, cx),
+                    false => {
+                        self.reader_opened_a_page_of_the_room();
+                        self.open_thread_beside(place, open.root, open.seq, cx);
+                    }
+                }
                 ThreadOpened::Opened
             }
         };

@@ -121,8 +121,22 @@ pub(crate) fn splice(was: &[Line], now: &[Line]) -> (usize, usize, usize) {
 pub(crate) struct Listed {
     page: Option<PageId>,
     drawn: Option<Drawn>,
-    aim: Option<Line>,
+    aim: Option<Aim>,
     slides: Slides,
+}
+
+/// Where the list turns once it holds the line.
+#[derive(Clone, Copy)]
+enum Aim {
+    Into(Line),
+    AtTop(Top),
+}
+
+/// The line at the top of the page, and how far of it is above.
+#[derive(Clone, Copy)]
+pub(crate) struct Top {
+    line: Line,
+    above: Pixels,
 }
 
 /// The list to draw the page in, and the lines it holds.
@@ -130,6 +144,23 @@ pub(crate) struct Listed {
 pub(crate) struct Drawn {
     pub(crate) state: ListState,
     pub(crate) laid: Rc<Laid>,
+}
+
+impl Drawn {
+    fn turned_to(&self, aim: Aim) -> bool {
+        let (Aim::Into(line) | Aim::AtTop(Top { line, .. })) = aim;
+        let Some(item_ix) = position(&self.laid, line) else {
+            return false;
+        };
+        match aim {
+            Aim::Into(_) => self.state.scroll_to_reveal_item(item_ix),
+            Aim::AtTop(Top { above, .. }) => self.state.scroll_to(ListOffset {
+                item_ix,
+                offset_in_item: above,
+            }),
+        }
+        true
+    }
 }
 
 impl Listed {
@@ -155,13 +186,13 @@ impl Listed {
                 Drawn { state, laid }
             }
         };
-        let aimed = (self.aim.take()).and_then(|aim| position(&laid, aim));
-        if let Some(at) = aimed {
-            state.scroll_to_reveal_item(at);
-        }
         let to_be_heard = is_new.then(|| state.clone());
+        let drawn = Drawn { state, laid };
+        if let Some(aim) = self.aim.take() {
+            drawn.turned_to(aim);
+        }
         self.page = Some(page);
-        self.drawn = Some(Drawn { state, laid });
+        self.drawn = Some(drawn);
         to_be_heard
     }
 
@@ -171,11 +202,24 @@ impl Listed {
 
     /// Turns the list to `line`; a line the list doesn't hold yet waits until it is laid.
     pub(crate) fn aim(&mut self, line: Line) {
-        let held = self.drawn.as_ref();
-        match held.and_then(|held| Some((held, position(&held.laid, line)?))) {
-            Some((held, at)) => held.state.scroll_to_reveal_item(at),
-            None => self.aim = Some(line),
-        }
+        self.aims(Aim::Into(line));
+    }
+
+    fn aims(&mut self, aim: Aim) {
+        let turned = (self.drawn.as_ref()).is_some_and(|drawn| drawn.turned_to(aim));
+        self.aim = Some(aim).filter(|_| !turned);
+    }
+
+    pub(crate) fn top(&self) -> Option<Top> {
+        let drawn = self.drawn.as_ref()?;
+        let top = drawn.state.logical_scroll_top();
+        let line = *drawn.laid.lines.get(top.item_ix)?;
+        let above = top.offset_in_item;
+        Some(Top { line, above })
+    }
+
+    pub(crate) fn stand_at(&mut self, top: Top) {
+        self.aims(Aim::AtTop(top));
     }
 
     fn turns(&mut self, ticked: BlockId, line: Line, laid: &Laid) {

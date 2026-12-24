@@ -152,6 +152,14 @@ is a place this view named, to show again. `Back` needs a press or key (`needs_g
 `link.open` does. A host before this level answers both `unknown_request`: there a view steps
 back inside itself only.
 
+At wire level 101 the host tells a view whether the window holds a visit before the one the view
+stands in, `host.before`: an item at subscribe and one per change. The history is the host's, and
+which page lies under which is the view's, so each says its own half of what Back does: with a
+visit before, Back returns there; with none (the program opened from the phone's home, by its icon
+or by a notice), there is nowhere to return to and the view leaves each page for the one under it,
+down to its root. A host before this level answers `unknown_request`, and a view that asked `Back`
+with no visit before is returned to its root.
+
 At wire level 87 the host tells a view the reader's languages, `Event::Locale`: BCP 47 tags,
 most wanted first, ahead of the first tick and on every change, as it tells the UTC offset. The
 host owns the fact (the OS's languages, or the one its reader chose); a view reads it through

@@ -36,6 +36,7 @@ mod todos;
 mod tree;
 mod ui;
 mod unsent;
+mod visited;
 mod words;
 mod working;
 
@@ -95,6 +96,10 @@ pub struct Pages {
     pub(crate) kept: Option<pages_contract::PageId>,
     #[serde(skip)]
     pub(crate) visits: view::Visits,
+    #[serde(default)]
+    pub(crate) visit: view::VisitNumber,
+    #[serde(skip)]
+    pub(crate) visited: BTreeMap<u64, visited::Visited>,
     #[serde(skip)]
     pub(crate) chain: String,
     #[serde(skip)]
@@ -181,6 +186,8 @@ impl Default for Pages {
         Self {
             kept: None,
             visits: Default::default(),
+            visit: Default::default(),
+            visited: BTreeMap::new(),
             chain: String::new(),
             me: None,
             whose: Default::default(),

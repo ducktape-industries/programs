@@ -2647,6 +2647,8 @@ methods! {
     WatchSlotChoices, "slot.choices", (), Choices;
     /// `slot.choices_taken`: what the person's devices keep of them. The host takes each choice made after its own ([`Choice::is_later_than`]) of a thing it knows and in words it reads, and leaves the rest. `unknown_request` before.
     TakeChoices, "slot.choices_taken", Choices, ();
+    /// `host.before`: a subscription to whether the window holds a visit before the one this view stands in, in whichever view it was, an item at subscribe and one per change. True, `Back` returns there; false, there is nowhere to return to, and a page of the view is left for the page under it. `unknown_request` before.
+    HostBefore, "host.before", (), bool;
 }
 
 /// One thing of the asking view's program as `host.card` shows it: its link path, decoded, and how
@@ -2701,7 +2703,7 @@ pub enum Navigation {
     Visit(Vec<u8>),
     /// This place stands where the view's visit was: the place it showed is gone (a thread closed, an item removed) or the view stepped up from it. Where the view named this place earlier in its unbroken run of visits in the window, the host returns to that visit and drops every visit made after it; otherwise it rewrites the current visit. Back never returns to the place left.
     Replace(Vec<u8>),
-    /// The visit before this one in the window, in whichever view it was.
+    /// The visit before this one in the window, in whichever view it was. With none (`host.before`), the view's root.
     Back,
 }
 

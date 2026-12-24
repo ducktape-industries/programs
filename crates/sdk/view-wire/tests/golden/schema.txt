@@ -35,6 +35,7 @@ host.act_ran None ActRan -> ()
 host.act_runs None () -> ActRun
 host.acts None ActsOffered -> ()
 host.badge None i64 -> ()
+host.before None () -> bool
 host.card None CardAsk -> ()
 host.card_lower None Vec<String> -> ()
 host.cards None () -> Vec<Vec<String>>

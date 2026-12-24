@@ -111,6 +111,7 @@ impl Conversation {
         self.hosted.given(given.rows);
         self.framing = Some(framing);
         self.sighted(given.hidden, cx);
+        self.show_visit(given.visit, cx);
         self.tell_landing(cx);
         cx.notify();
     }

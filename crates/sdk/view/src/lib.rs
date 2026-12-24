@@ -145,7 +145,7 @@ mod cards;
 pub mod unsent;
 pub use cards::{Cards, ProgressAsk};
 mod visits;
-pub use visits::Visits;
+pub use visits::{VisitNumber, Visits};
 mod whose;
 pub use whose::Whose;
 pub use wire::methods;

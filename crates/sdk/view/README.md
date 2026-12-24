@@ -1316,7 +1316,7 @@ band over a check that goes on in forge-view's bar).
 
 Each of these that remembers what was drawn (`Arrivals`, `Opening`, `Moves`, `Once`, `Stood`) belongs
 to the one part of the screen that asks it. A part kept between two of its draws was on screen in
-every render between them, so what it asks has stood (`tests/parts.rs`); one state asked by two parts
+every render between them, so what it asks has stood (`src/tests/parts.rs`); one state asked by two parts
 kept apart would forget the other's rows.
 
 A ground that only clears is painted once for each shade it passes through (`design::a_step_a_shade`): an
@@ -1441,11 +1441,9 @@ history. A view keeps none of its own: no trail, no record of where the reader c
 part is `view::Visits`, one field of its state:
 
 - **Name the place.** Each time the reader settles somewhere, call
-  `visits.settle(lands, place, cx)`: `place` is bytes only this view reads (the empty place is
-  its root), `lands` how many of the pages it draws over its root a reader can land on. A page
-  that is part of the one under it (a chat's thread, of its room) is not counted: a link or a
-  return may show it, but Back from it is always the view's and leads to the page it is part
-  of. `Visits` sends `host.navigate` a `Visit` when the place moved. A view opening on its root
+  `visits.settle(depth, place, cx)`: `place` is bytes only this view reads (the empty place is
+  its root), `depth` how many pages it draws over its root.
+  `Visits` sends `host.navigate` a `Visit` when the place moved. A view opening on its root
   names nothing: the host reads a view that has named no place as on its root, so a link into a
   view just opened has no root under it. A view opening elsewhere (its state restored) says
   where it stands with a `Replace`.
@@ -1455,6 +1453,11 @@ part is `view::Visits`, one field of its state:
   place or only knows it better (the visit is rewritten, none is added). Mark it where the view
   moves, not where the route is delivered: a view that reads before it shows settles in
   between, and a mark set early is spent on the place it is leaving.
+- **One press on a link is one visit.** A view that must read to know which page a link leads to
+  names the place at once, marked `routed()`, and marks `replaces()` when the read shows a page
+  further on (a message that turns out to stand in a thread): the visit is rewritten and that
+  page is where the link landed. Named without the mark it is a second visit, and every link
+  followed from there adds two.
 - **Return.** `Visits::follow(cx, |view| &mut view.visits, |view, place, cx| ..)` in `attach`
   hands the view the place the window's Back leads to: show it and settle, marked `returned()`.
   A place the view can no longer show settles on what it shows instead.
@@ -1462,7 +1465,11 @@ part is `view::Visits`, one field of its state:
   draws the parent under the top). `visits.pops(depth)` says whose step it is: true, the page
   was opened over the one under it and the view pops it, marking `replaces()`; false, a link or
   a return landed here and the step is the window's, `visits.back(cx)`, which the host takes
-  only from a press or key.
+  only from a press or key. Where no visit is before the landed page (`host.before`: the program
+  opened from the phone's home or by a notice) the window has nowhere to return to, so `pops` is
+  true and the view leaves it for the page under it, down to its root. No page is an exception to
+  either: whether a landed page is part of the one under it (a thread of its room) changes
+  nothing, since Back leads to where the link was pressed.
 
 A step up names the place it lands on with the bytes the view named it by when the reader was
 there. The host finds that visit in the view's unbroken run of visits and drops every visit made
@@ -1472,7 +1479,19 @@ the view did not name there only rewrites the current visit.
 A route that is an act and not a place (joining a call) names nothing.
 
 On a host from before level 84 (`host.navigate`, `host.return`) nothing is named and `pops` is
-true for every page over the root: Back is the view's page stack alone.
+true for every page over the root: Back is the view's page stack alone. A host from before level
+101 does not say whether a visit is before, so a landed page is always the window's to leave there,
+and such a host returns a window's only visit to its view's root.
+
+The host reads equal bytes as one place, so a link that lands on something in the place already
+shown (a message of the open room or task, a block of the open page) needs the visits told apart in
+those bytes: `view::VisitNumber`, a second field of the view's state. `opens(here, landing)`, called as
+a place is opened, begins a visit where that moves the reader and none where it does not (the place
+shown opened again, or the link that led here followed again); `returned(visit)` takes the number
+back from the place the host returned; `reader_moved_on()` says the reader opened something there
+themselves. What stood at a visit is kept under its number and stood at again on a return: a view
+that frames a conversation hands it the number (`conversations_contract::frame::Given::visit`), as
+chat and tasks do, and pages keeps the line at the page's top (`crates/app/pages-view/src/visited.rs`).
 
 ## Its cards on the lock screen
 

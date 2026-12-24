@@ -782,22 +782,19 @@ impl Pages {
     }
 
     pub(crate) fn go(&mut self, target: Target, cx: &mut Context<Self>) {
-        let returned = false;
+        let returned = None;
         self.reach(Landing { target, returned }, cx);
     }
 
     pub(crate) fn reach(&mut self, landing: Landing, cx: &mut Context<Self>) {
-        let here = self
-            .doc
-            .as_ref()
-            .is_some_and(|doc| doc.page.id == landing.target.page());
-        match here {
+        let page = landing.target.page();
+        match self.shown_page() == Some(page) {
             true => {
                 self.opening = None;
-                self.landed(landing);
-                self.arrive(landing.target, cx);
+                self.begin_visit(page, Some(landing));
+                self.land_at(landing, cx);
             }
-            false => self.visit(landing.target.page(), Some(landing), cx),
+            false => self.visit(page, Some(landing), cx),
         }
     }
 
@@ -839,11 +836,11 @@ pub(crate) enum Target {
     Run(pages_contract::PageId, u64),
 }
 
-/// A page a link or a route asked for, or one the window's history returned the reader to.
+/// A page a link or a route asked for, or the visit the window's history returned the reader to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Landing {
     pub(crate) target: Target,
-    pub(crate) returned: bool,
+    pub(crate) returned: Option<u64>,
 }
 
 impl Target {
@@ -856,6 +853,11 @@ impl Target {
             | Target::Version(page, _)
             | Target::Run(page, _) => page,
         }
+    }
+
+    pub(crate) fn landing_within_its_page(self) -> Option<String> {
+        let is_the_page = matches!(self, Target::Page(_));
+        (!is_the_page).then(|| format!("{self:?}"))
     }
 }
 

@@ -782,10 +782,13 @@ conversations-view (`crates/app/conversations-view`) draws one conversation, ope
 and a view that owns a place embeds it there. What the two hand each other is `frame`, in borsh:
 `Given { entry }` is where the embedder puts the unread line; `THREAD_OPEN` asks the embedder to
 open a thread, on the reply `seq` names where one was pressed or linked
-(`ThreadOpen { at, root, seq }`), answered `ThreadOpened::Opened` when it did and
-`Below` when the view should open it under its message; `SHOWN` tells what is on screen
+(`ThreadOpen { at, root, seq, landing }`, `landing` where no press asked and the message the route
+named stands in that thread), answered `ThreadOpened::Opened` when it did and
+`Below` when the view should open it under its message; `Given { visit }` numbers the visit shown,
+and the view stands the reader again where they stood at it; `SHOWN` tells what is on screen
 (`Shown { at, read_to, threads }`) and is never answered; `LANDED` (`Landed { at, seq }`) tells the
-embedder once that the view took the landing its route named in a room or a thread, so the embedder
+embedder once that the view shows the landing its route named in a room or a thread, or could not read
+it, so the embedder
 drops it from the address, and a route to that room or thread alone then leaves the view where it
 stands; `Given { rows }` with `ROWS` lets the
 embedder supply rows of its own in plain pages (`RowsAsk`, answered `Rows`), newest first, each

@@ -62,6 +62,7 @@ pub struct Given {
     pub hidden: bool,
     pub full_width: bool,
     pub story: bool,
+    pub visit: u64,
 }
 
 impl BorshDeserialize for Given {
@@ -87,6 +88,7 @@ impl BorshDeserialize for Given {
         let hidden = bool::deserialize(&mut rest).unwrap_or_default();
         let full_width = bool::deserialize(&mut rest).unwrap_or_default();
         let story = bool::deserialize(&mut rest).unwrap_or_default();
+        let visit = u64::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -106,11 +108,12 @@ impl BorshDeserialize for Given {
             hidden,
             full_width,
             story,
+            visit,
         })
     }
 }
 
-/// The message a route landed the view on, told once the view took it.
+/// The message a route landed the view on, told once the view shows it or could not read it.
 #[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Landed {
     pub at: Address,
@@ -278,12 +281,13 @@ pub enum Posted {
     Refused(String),
 }
 
-/// The thread a press opens, and the reply it lands on, none where the press named no reply.
+/// The thread a press opens, or a route's message stands in (`landing`), and the reply it lands on.
 #[derive(BorshSerialize, Clone, Debug, PartialEq, Eq)]
 pub struct ThreadOpen {
     pub at: Address,
     pub root: u64,
     pub seq: Option<u64>,
+    pub landing: bool,
 }
 
 impl BorshDeserialize for ThreadOpen {
@@ -292,8 +296,15 @@ impl BorshDeserialize for ThreadOpen {
         let root = u64::deserialize_reader(reader)?;
         let mut rest = Vec::new();
         reader.read_to_end(&mut rest)?;
-        let seq = decode::<Option<u64>>(&rest).flatten();
-        Ok(ThreadOpen { at, root, seq })
+        let mut rest = rest.as_slice();
+        let seq = Option::<u64>::deserialize(&mut rest).ok().flatten();
+        let landing = bool::deserialize(&mut rest).unwrap_or_default();
+        Ok(ThreadOpen {
+            at,
+            root,
+            seq,
+            landing,
+        })
     }
 }
 
@@ -448,12 +459,19 @@ mod tests {
             hidden: true,
             full_width: true,
             story: true,
+            visit: 6,
         };
         let mut previous = encode(&now);
+        previous.truncate(previous.len() - 8);
+        let before_visit = Given {
+            visit: 0,
+            ..now.clone()
+        };
+        assert_eq!(decode::<Given>(&previous), Some(before_visit.clone()));
         previous.pop();
         let before_story = Given {
             story: false,
-            ..now.clone()
+            ..before_visit
         };
         assert_eq!(decode::<Given>(&previous), Some(before_story.clone()));
         previous.pop();
@@ -512,6 +530,7 @@ mod tests {
             hidden: true,
             full_width: true,
             story: true,
+            visit: 6,
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }
@@ -632,21 +651,29 @@ mod tests {
     }
 
     #[test]
-    fn a_thread_open_from_before_its_reply_names_none_and_a_reader_before_it_reads_the_root() {
+    fn a_thread_open_from_before_a_field_reads_it_at_its_default_and_a_reader_before_it_the_rest() {
         let at = Address::of(crate::Resource::new("chat", "room", "general"));
         let on_a_reply = ThreadOpen {
             at: at.clone(),
             root: 2,
             seq: Some(6),
+            landing: true,
         };
         let whole = encode(&on_a_reply);
-        let read_before = decode::<(Address, u64)>(&whole);
-        assert_eq!(read_before, Some((at.clone(), 2)));
+        let read_before = decode::<(Address, u64, Option<u64>)>(&whole);
+        assert_eq!(read_before, Some((at.clone(), 2, Some(6))));
         assert_eq!(decode::<ThreadOpen>(&whole), Some(on_a_reply.clone()));
+        let pressed_before = encode(&(at.clone(), 2u64, Some(6u64)));
+        let by_a_press = ThreadOpen {
+            landing: false,
+            ..on_a_reply
+        };
+        let read = decode::<ThreadOpen>(&pressed_before);
+        assert_eq!(read, Some(by_a_press.clone()));
         let asked_before = encode(&(at, 2u64));
         let on_no_reply = ThreadOpen {
             seq: None,
-            ..on_a_reply
+            ..by_a_press
         };
         assert_eq!(decode::<ThreadOpen>(&asked_before), Some(on_no_reply));
     }

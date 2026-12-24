@@ -10,6 +10,7 @@ use crate::edit::{Landing, Target};
 use crate::focus::Focus;
 use crate::open_page::Opening;
 use crate::store;
+use crate::visited::Visit;
 use crate::{Pages, words};
 
 impl Pages {
@@ -94,29 +95,21 @@ impl Pages {
 
     fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {
         if let Some(target) = target_of_route(route) {
-            let returned = false;
+            let returned = None;
             self.reach(Landing { target, returned }, cx);
         }
     }
 
     pub(crate) fn return_to(&mut self, place: Vec<u8>, cx: &mut Context<Self>) {
-        let page = String::from_utf8(place).ok();
-        match page.and_then(|page| page.parse().ok()) {
-            Some(page) => {
-                let (target, returned) = (Target::Page(page), true);
+        match Visit::at(&place) {
+            Some(Visit { page, number }) => {
+                let (target, returned) = (Target::Page(page), Some(number));
                 self.reach(Landing { target, returned }, cx);
             }
             None => {
                 self.visits.returned();
                 self.close(cx);
             }
-        }
-    }
-
-    pub(crate) fn landed(&mut self, landing: Landing) {
-        match landing.returned {
-            true => self.visits.returned(),
-            false => self.visits.routed(),
         }
     }
 
@@ -128,9 +121,11 @@ impl Pages {
     }
 
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
-        let place = (self.doc.as_ref()).map(|doc| doc.page.id.to_string().into_bytes());
-        let depth = usize::from(place.is_some());
-        self.visits.settle(depth, place.unwrap_or_default(), cx);
+        let number = self.visit.shown();
+        let visit = self.shown_page().map(|page| Visit { page, number });
+        let depth = usize::from(visit.is_some());
+        let place = visit.map(Visit::place).unwrap_or_default();
+        self.visits.settle(depth, place, cx);
         let open = self.doc.as_ref();
         let title = open.map(|doc| words::shown_title(&doc.title().unwrap_or_default()));
         cx.set_showing(open.map_or_else(String::new, |doc| doc.page.id.to_string()));
@@ -237,9 +232,7 @@ impl Pages {
     }
 
     pub(crate) fn show(&mut self, mut doc: Doc, landing: Option<Landing>, cx: &mut Context<Self>) {
-        if let Some(landing) = landing {
-            self.landed(landing);
-        }
+        self.begin_visit(doc.page.id, landing);
         self.leave_page(cx);
         self.put_by(cx);
         doc.by = doc.by.or(self.me);
@@ -249,7 +242,7 @@ impl Pages {
             self.open_history(cx);
         }
         if let Some(landing) = landing {
-            self.arrive(landing.target, cx);
+            self.land_at(landing, cx);
         }
     }
 
@@ -434,6 +427,7 @@ mod tests {
     mod sub_page;
     mod ticks;
     mod tree_steps;
+    mod visits;
 
     const FRAME: [u8; 32] = [9; 32];
     const UNTIL: u64 = 50;
@@ -979,8 +973,9 @@ mod tests {
         cx.host().requests::<view::methods::HostNavigate>()
     }
 
-    fn visit(page: PageId) -> view::methods::Navigation {
-        view::methods::Navigation::Visit(page.to_string().into_bytes())
+    fn visit(page: PageId, number: u64) -> view::methods::Navigation {
+        let visit = crate::visited::Visit { page, number };
+        view::methods::Navigation::Visit(visit.place())
     }
 
     fn replaced(place: &str) -> view::methods::Navigation {
@@ -1050,12 +1045,12 @@ mod tests {
         routes.send("1".to_owned());
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-        assert_eq!(steps(&cx).last(), Some(&visit(1)));
+        assert_eq!(steps(&cx).last(), Some(&visit(1, 1)));
         assert_eq!(cx.back_handler(), None, "Back from it is the host's");
         cx.update(&pages, |view, _, cx| view.follow(link_to(2), cx));
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(2)));
-        assert_eq!(steps(&cx).last(), Some(&visit(2)));
+        assert_eq!(steps(&cx).last(), Some(&visit(2, 2)));
         assert_eq!(cx.back_handler(), None, "and from a page its link opened");
         cx.simulate_click("pages-page-back");
         cx.run_until_parked();
@@ -1089,7 +1084,7 @@ mod tests {
         cx.run_until_parked();
         let gone = Some(words::GONE.to_owned());
         assert_eq!(shown(&mut cx, &pages), (gone, Some(1)));
-        assert_eq!(steps(&cx).last(), Some(&visit(1)));
+        assert_eq!(steps(&cx).last(), Some(&visit(1, 1)));
     }
 
     #[test]
@@ -1106,8 +1101,8 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(3)));
-        assert!(!steps(&cx).contains(&visit(2)));
-        assert_eq!(steps(&cx).last(), Some(&visit(3)));
+        assert!(!steps(&cx).contains(&visit(2, 2)));
+        assert_eq!(steps(&cx).last(), Some(&visit(3, 2)));
     }
 
     #[test]
@@ -1121,10 +1116,10 @@ mod tests {
         cx.run_until_parked();
         cx.update(&pages, |view, _, cx| view.follow(link_to(2), cx));
         cx.run_until_parked();
-        returns.send(b"1".to_vec());
+        returns.send(b"1 1".to_vec());
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-        assert_eq!(steps(&cx).last(), Some(&replaced("1")));
+        assert_eq!(steps(&cx).last(), Some(&replaced("1 1")));
         returns.send(Vec::new());
         cx.run_until_parked();
         let left = shown(&mut cx, &pages).1;
@@ -1142,7 +1137,7 @@ mod tests {
         cx.update(&pages, |view, _, cx| view.open(1, cx));
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-        assert_eq!(steps(&cx).last(), Some(&visit(1)));
+        assert_eq!(steps(&cx).last(), Some(&visit(1, 1)));
         cx.simulate_back();
         cx.run_until_parked();
         let left = shown(&mut cx, &pages).1;

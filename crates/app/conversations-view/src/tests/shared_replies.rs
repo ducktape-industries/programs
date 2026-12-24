@@ -16,7 +16,7 @@ fn shared_after(newest_root: u64) -> u64 {
     newest_root + 2
 }
 
-fn talk_with_roots(newest_root: u64) -> Talk {
+pub(super) fn talk_with_roots(newest_root: u64) -> Talk {
     let talk = Talk::new();
     let reply = |seq: u64| MsgRow {
         thread: Some(ROOT),
@@ -29,7 +29,7 @@ fn talk_with_roots(newest_root: u64) -> Talk {
     talk
 }
 
-fn a_page_showing_the_shared_reply(
+pub(super) fn a_page_showing_the_shared_reply(
     newest_root: u64,
     touch: bool,
     prepare: impl FnOnce(&mut TestAppContext),
@@ -163,6 +163,7 @@ fn an_embedder_is_asked_for_the_thread_on_the_reply_and_opens_it_beside_or_leave
                 at: Address::of(a_page()),
                 root: ROOT,
                 seq: Some(shared_after(3)),
+                landing: false,
             };
             assert_eq!(*asked.borrow(), [on_the_reply], "asked once");
             match opened {

@@ -147,7 +147,7 @@ impl Conversation {
         let open = pane.root().and_then(|root| room.threads.get(root));
         let open = open.map(|thread| (thread.root, thread.target));
         match open {
-            Some((root, target)) => self.load_thread(root, target, cx),
+            Some((root, target)) => self.load_thread(root, target, false, cx),
             None => {
                 let target = (room.threads.values())
                     .map(|thread| thread.target)
@@ -305,6 +305,7 @@ impl Conversation {
         }
         self.close_threads_but(root);
         self.read_thread(root, false, target, cx);
+        self.stand_again(cx);
     }
 
     pub(crate) fn routed_to(
@@ -315,11 +316,10 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         let names_a_message = seq > 0 && thread != Some(seq);
-        let told_here = (self.route_landing.as_ref()).is_some_and(|landing| {
-            landing.told && landing.place == place && landing.thread == thread
-        });
-        let drops_the_told_landing = told_here && !names_a_message;
-        if drops_the_told_landing {
+        let landed_here = (self.route_landing.as_ref())
+            .is_some_and(|landing| landing.place == place && landing.thread == thread);
+        let drops_the_landing = landed_here && !names_a_message;
+        if drops_the_landing {
             self.route_landing = None;
             return;
         }
@@ -330,26 +330,32 @@ impl Conversation {
         }
         self.routed = Some((place.clone(), seq));
         self.routed_thread = thread;
-        self.route_landing = None;
+        self.route_landing = names_a_message.then(|| RouteLanding {
+            place: place.clone(),
+            thread,
+            seq,
+            shown: thread.is_some(),
+            told: false,
+        });
         match thread {
-            Some(root) => self.open_routed_thread(place.clone(), root, seq, cx),
-            None => self.open_routed(place.clone(), seq, cx),
+            Some(root) => self.open_routed_thread(place, root, seq, cx),
+            None => self.open_routed(place, seq, cx),
         }
-        if names_a_message {
-            self.route_landing = Some(RouteLanding {
-                place,
-                thread,
-                seq,
-                told: false,
-            });
-            self.tell_landing(cx);
-        }
+        self.tell_landing(cx);
         cx.notify();
+    }
+
+    fn landing_shown(&mut self, seq: u64, cx: &mut Context<Self>) {
+        let landing = self.route_landing.as_mut();
+        if let Some(landing) = landing.filter(|landing| landing.seq == seq) {
+            landing.shown = true;
+        }
+        self.tell_landing(cx);
     }
 
     pub(crate) fn tell_landing(&mut self, cx: &mut Context<Self>) {
         let hears = self.reads.hears;
-        let untold = self.route_landing.as_mut().filter(|landing| !landing.told);
+        let untold = (self.route_landing.as_mut()).filter(|landing| landing.shown && !landing.told);
         let Some(landing) = untold.filter(|_| hears) else {
             return;
         };
@@ -367,7 +373,7 @@ impl Conversation {
         cx.host().notify::<view::methods::FrameTell>(tell);
     }
 
-    fn enter(&mut self, id: String, landing: Landing, cx: &mut Context<Self>) {
+    pub(crate) fn enter(&mut self, id: String, landing: Landing, cx: &mut Context<Self>) {
         let land = landing.seq();
         let routed = matches!(landing, Landing::Routed(_));
         let link = routed || matches!(landing, Landing::Link(_));
@@ -376,7 +382,8 @@ impl Conversation {
         let same = self.room.as_ref().is_some_and(|room| room.id == id);
         let drawn = self.timeline_drawn.borrow().list.is_some();
         let read = (self.room.as_ref()).is_some_and(|room| room.messages.ready().is_some());
-        let named_again = same && drawn && read && matches!(landing, Landing::Stood);
+        let returns = matches!(landing, Landing::Stood) && self.is_returning_to(&id, None);
+        let named_again = same && drawn && read && matches!(landing, Landing::Stood) && !returns;
         if named_again {
             self.jump_to_newest(cx);
             return;
@@ -410,6 +417,10 @@ impl Conversation {
             false => self.come_to(&id),
         };
         if matches!(landing, Landing::ThreadAlone) {
+            return;
+        }
+        if returns {
+            self.stand_again(cx);
             return;
         }
         if link && self.land_in_place(land, routed, cx) {
@@ -450,17 +461,18 @@ impl Conversation {
                 match reply {
                     Some((root, false)) => {
                         chat.open_at(id, root, cx);
-                        chat.load_thread(root, land, cx);
+                        chat.load_thread(root, land, routed, cx);
                         room_of(chat).focused = Some((Pane::Thread(root), land));
                         return;
                     }
-                    Some((root, true)) => chat.load_thread(root, land, cx),
+                    Some((root, true)) => chat.load_thread(root, land, routed, cx),
                     None => {
                         let its_own_thread = (result.as_ref().ok())
                             .filter(|_| routed)
                             .and_then(|rows| root_with_replies(rows, land));
-                        if let Some(root) = its_own_thread {
-                            chat.load_thread(root, 0, cx);
+                        match its_own_thread {
+                            Some(root) => chat.load_thread(root, 0, routed, cx),
+                            None => chat.landing_shown(land, cx),
                         }
                     }
                 }
@@ -846,7 +858,8 @@ impl Conversation {
                 let drawn = self.timeline_drawn.borrow().list.is_some();
                 if drawn {
                     let anchor = self.anchor(Pane::Timeline);
-                    self.standing.keep(cx, &route, anchor);
+                    self.standing.keep(cx, &route, anchor.clone());
+                    self.rested_at(pane, anchor);
                 }
             }
             Pane::Thread(root) => {
@@ -862,6 +875,12 @@ impl Conversation {
                 if left || thread.older_failed || thread.scroll != scroll {
                     thread.older_failed = false;
                     thread.scroll = scroll;
+                }
+                drop(thread);
+                let drawn = self.drawn(pane).borrow().list.is_some();
+                if drawn {
+                    let anchor = self.anchor(pane);
+                    self.rested_at(pane, anchor);
                 }
             }
         }
@@ -906,7 +925,7 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         let target = reply.unwrap_or_default();
-        self.unless_opened_beside(root, target, cx, move |chat, cx| {
+        self.unless_opened_beside(root, target, false, cx, move |chat, cx| {
             if reply.is_some() {
                 chat.open_at(chat.room_id(), root, cx);
             }
@@ -917,8 +936,8 @@ impl Conversation {
         });
     }
 
-    fn load_thread(&mut self, root: u64, target: u64, cx: &mut Context<Self>) {
-        self.unless_opened_beside(root, target, cx, move |chat, cx| {
+    fn load_thread(&mut self, root: u64, target: u64, routed: bool, cx: &mut Context<Self>) {
+        self.unless_opened_beside(root, target, routed, cx, move |chat, cx| {
             chat.read_thread(root, false, target, cx);
         });
     }
@@ -927,19 +946,26 @@ impl Conversation {
         &mut self,
         root: u64,
         target: u64,
+        landing: bool,
         cx: &mut Context<Self>,
         opens: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
         self.menu = None;
         self.copy = None;
+        let landed = landing.then_some(if target > 0 { target } else { root });
         let asks = self.reads.hears && self.alone() != Some(root);
         let Some(room) = self.room.as_mut().filter(|_| asks) else {
-            return opens(self, cx);
+            opens(self, cx);
+            if let Some(seq) = landed {
+                self.landing_shown(seq, cx);
+            }
+            return;
         };
         let open = conversations_contract::frame::ThreadOpen {
             at: crate::place::address(&room.id),
             root,
             seq: (target > 0).then_some(target),
+            landing,
         };
         let Ok(body) = borsh::to_vec(&open) else {
             return;
@@ -961,6 +987,9 @@ impl Conversation {
             if !opened {
                 opens(chat, cx);
                 cx.notify();
+            }
+            if let Some(seq) = landed {
+                chat.landing_shown(seq, cx);
             }
         });
         room.pressed_threads.insert(root, pressed);
@@ -1217,8 +1246,9 @@ impl Conversation {
             Some((root, target)) => (Pane::Thread(root), target),
             None => (Pane::Timeline, land),
         });
-        if let Some((root, target)) = thread {
-            self.load_thread(root, target, cx);
+        match thread {
+            Some((root, target)) => self.load_thread(root, target, routed, cx),
+            None => self.landing_shown(land, cx),
         }
         self.reveal_burst(Pane::Timeline, row);
         self.drawn(Pane::Timeline).borrow_mut().aim = Some(crate::Aim::Row(key));
@@ -1923,10 +1953,11 @@ struct BackAt {
     landed: bool,
 }
 
-enum Landing {
+pub(crate) enum Landing {
     Stood,
     Newest,
     ThreadAlone,
+    Around(u64),
     Link(u64),
     Routed(u64),
 }
@@ -1935,15 +1966,16 @@ impl Landing {
     fn seq(&self) -> u64 {
         match self {
             Landing::Stood | Landing::Newest | Landing::ThreadAlone => 0,
-            Landing::Link(seq) | Landing::Routed(seq) => *seq,
+            Landing::Around(seq) | Landing::Link(seq) | Landing::Routed(seq) => *seq,
         }
     }
 }
 
-/// A landing a route named, and whether this view told its embedder it took it.
+/// A landing a route named, whether this view shows it yet, and whether it told its embedder so.
 pub(crate) struct RouteLanding {
     place: String,
     thread: Option<u64>,
     seq: u64,
+    shown: bool,
     told: bool,
 }

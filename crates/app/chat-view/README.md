@@ -86,14 +86,24 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   until it is shown. A page the phone's stack still holds is open under the page over it, so its
   frame is told nothing and stays live. Another reader starts with neither.
 - Back (`history.rs`) is the window's, which the host keeps across every view: chat names its place
-  as it settles (the open room, where a route landed in it and the thread beside it; none is its
+  as it settles (the open room, the thread beside it and the visit's number; none is its
   root) and opens the place the host returns it to. On the phone a page chat pushed pops in chat and
-  replaces its visit, and the page a route or a return landed on is left by the window's Back
+  replaces its visit, and the page a route or a return landed on, a room or a thread, is left by the
+  window's Back while a visit is before it and for the page under it when none is
   (`view::Visits`); under a pointer the room has no Back of its own. A closed room or thread
-  replaces its visit, so Back never returns to it. A thread and the details are parts of their room
-  (`Page::is_part_of_room`), never where a link or a return lands, so Back from them is always
-  chat's and leads to the room. On the phone a route shows the room it names with neither over it;
-  under a pointer both stay, since they stand beside it.
+  replaces its visit, so Back never returns to it.
+- A link is one visit. Chat enters the room the route names and leaves the thread or the details over
+  it standing, for only the frame can tell where the message stands (`Room::landing_untaken`): it asks
+  for the thread the message is in (`THREAD_OPEN` with `landing`, `Chat::landing_led_to_a_thread`) or
+  tells chat it landed in the room (`LANDED`, `Chat::landing_taken`), and either rewrites that one
+  visit. A page the reader opens themselves before that (`Chat::reader_opened_a_page_of_the_room`), or a place they
+  go back to, ends the landing, and what comes of it later moves nothing. On the phone a route that
+  names the room alone shows it with neither over it; under a pointer both stay, since they stand
+  beside it.
+- Each visit has a number (`view::VisitNumber`), one more as a room is entered or a link moves the
+  reader within it, in the place chat names and in what it hands its frames (`Given::visit`). It keeps two visits to one room
+  or thread apart for the host, and tells conversations-view, which keeps where the reader stood at
+  each, which one they are back at. A place returned to lands nowhere again.
 - Details (`ui/side.rs`, `ui/phone/details.rs`, `ui/channel_meta.rs`), search (`search.rs`), the
   inbox (`inbox/`: an entity one reader's saved messages live in, another's once the reader changes,
   which reads names, faces, rooms and the chain's time from chat as it is drawn), huddles (`huddles.rs`) and widgets (`widget/`, `ui/widget.rs`) are chat's panes; a text widget reads its
@@ -112,14 +122,15 @@ opened or the list lands, and the frame asks for it when a person starts a `#`. 
 `full_width` too, as the reader set it. It answers each ask the
 frame sends:
 - `THREAD_OPEN`: `Below`, or `Opened` after opening the pane beside the room, its frame's address
-  naming the reply the ask names. `Below` on a reply lets the picked tag go, as a link to a message
+  naming the reply the ask names. With `landing` no press asked: the message a link named stands in
+  that thread, and chat opens it only while that link is the one it still lands on. `Below` on a reply lets the picked tag go, as a link to a message
   does: the thread opens under its root, which may not carry that tag.
-- `LANDED` (told, never answered): the frame took the landing its address named, so chat drops
-  it from that address, the room's (`Room::landing_untaken`) or the thread's beside it
+- `LANDED` (told, never answered): the frame shows the landing its address named, or could not read
+  it, so chat closes what stood over the room until then and drops the landing from that address, the room's (`Room::landing_untaken`) or the thread's beside it
   (`Room::thread_landing_untaken`), in `Chat::landing_taken`; any later seat of
   the frame opens where it stood, never at that landing again, and the same reply pressed again is
   a new address to land on. `Room::landing` stays
-  where the route put the reader, which the place chat names carries. An inline chat keeps its landing in
+  where the route put the reader, for the read line (`read.rs`). An inline chat keeps its landing in
   the address, where it names the one post it shows.
 - `NOTES`: the line under each of the reader's posts in a room linked to another network
   (`queries::deliveries`), for a conversations-view that asks no accessories.

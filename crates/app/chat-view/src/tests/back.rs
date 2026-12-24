@@ -1,6 +1,6 @@
-//! Back in an open room: chat names its place to the host, the page a route landed on is left by
-//! the window's Back, a room picked from the list pops in chat, a place returned to opens where the
-//! route had put the reader, and a page over the room covers it on the phone.
+//! Back in an open room: chat names its place to the host, a link is one visit wherever it leads and
+//! the window's to leave while a visit is before it, a picked room pops in chat, and a place
+//! returned to opens as it was left.
 use super::*;
 use view::methods::Navigation;
 
@@ -50,6 +50,10 @@ fn room_shown(view: &Entity<Chat>) -> Option<String> {
     view.read(|chat| chat.room.as_ref().map(|room| room.id.clone()))
 }
 
+fn thread_shown(view: &Entity<Chat>) -> Option<u64> {
+    view.read(|chat| chat.room.as_ref().and_then(|room| room.thread))
+}
+
 fn room_frame_link(cx: &TestAppContext) -> Option<String> {
     drawn_frame_link(cx, "chat-room-frame")
 }
@@ -72,17 +76,161 @@ fn top(view: &Entity<Chat>) -> Page {
     view.read(|chat| *chat.pages().top())
 }
 
+fn visits(cx: &TestAppContext) -> usize {
+    let steps = steps(cx);
+    (steps
+        .iter()
+        .filter(|step| matches!(step, Navigation::Visit(_))))
+    .count()
+}
+
+fn a_visit_is_before(cx: &mut TestAppContext, before: bool) {
+    cx.host().stream::<view::methods::HostBefore>().send(before);
+    cx.run_until_parked();
+}
+
+fn place(room: &str, thread: Option<u64>, visit: u64) -> Vec<u8> {
+    crate::history::place_of(room, thread, visit)
+}
+
 #[test]
-fn a_route_names_the_room_it_opens_and_where_it_lands_there() {
+fn a_route_names_the_room_it_opens_as_a_visit_of_its_own() {
     for touch in [false, true] {
         let (mut cx, view) = boot(touch);
         route(&mut cx, "general/250");
-        let general = crate::history::place_of("general", Some(250), None);
-        assert_eq!(last_step(&cx), Some(Navigation::Visit(general)));
+        let general = Navigation::Visit(place("general", None, 1));
+        assert_eq!(steps(&cx), std::slice::from_ref(&general));
         route(&mut cx, "design/260");
         assert_eq!(room_shown(&view).as_deref(), Some("design"));
-        let design = crate::history::place_of("design", Some(260), None);
-        assert_eq!(last_step(&cx), Some(Navigation::Visit(design)));
+        let design = Navigation::Visit(place("design", None, 2));
+        assert_eq!(steps(&cx), [general, design]);
+    }
+}
+
+#[test]
+fn a_link_into_a_thread_is_one_visit_named_the_room_and_then_the_thread() {
+    for touch in [false, true] {
+        for (seq, reply) in [(150, Some(150)), (10, None)] {
+            let (mut cx, view) = boot(touch);
+            route_untaken(&mut cx, &format!("general/{seq}"));
+            assert_eq!(steps(&cx), [Navigation::Visit(place("general", None, 1))]);
+            super::frame::landing_in_thread(&mut cx, 10, reply);
+            tell_landed(&mut cx, "general", seq);
+            assert_eq!(view.read(|chat| chat.thread_beside()), Some(10));
+            assert_eq!(visits(&cx), 1, "one link is one step");
+            let thread = Navigation::Replace(place("general", Some(10), 1));
+            assert_eq!(last_step(&cx), Some(thread));
+            if touch {
+                assert_eq!(top(&view), Page::Thread);
+                assert_eq!(cx.back_handler(), None, "Back there is the window's");
+                cx.simulate_click("chat-thread-page-back");
+                cx.run_until_parked();
+                assert_eq!(last_step(&cx), Some(Navigation::Back));
+                assert_eq!(top(&view), Page::Thread, "until the host says where");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_link_in_a_thread_keeps_it_shown_until_the_link_is_read_and_is_one_visit_more() {
+    for touch in [false, true] {
+        let (mut cx, view) = boot(touch);
+        route_untaken(&mut cx, "general/150");
+        super::frame::landing_in_thread(&mut cx, 10, Some(150));
+        route_untaken(&mut cx, "general/220");
+        let beside = |view: &Entity<Chat>| view.read(|chat| chat.thread_beside());
+        assert_eq!(beside(&view), Some(10), "the room never shows between");
+        super::frame::landing_in_thread(&mut cx, 210, Some(220));
+        assert_eq!(beside(&view), Some(210));
+        assert_eq!(visits(&cx), 2);
+        let second = Navigation::Replace(place("general", Some(210), 2));
+        assert_eq!(last_step(&cx), Some(second));
+        route_untaken(&mut cx, "general/260");
+        tell_landed(&mut cx, "general", 260);
+        assert_eq!(beside(&view), None, "that link led to the room itself");
+        assert_eq!(visits(&cx), 3);
+        let third = Navigation::Replace(place("general", None, 3));
+        assert_eq!(last_step(&cx), Some(third));
+        if touch {
+            assert_eq!(top(&view), Page::Room);
+            assert_eq!(cx.back_handler(), None, "Back there is the window's");
+        }
+    }
+}
+
+#[test]
+fn a_link_back_to_a_thread_seen_before_is_a_place_of_its_own() {
+    let (mut cx, _view) = boot(true);
+    for (seq, root) in [(150, 10), (220, 210), (150, 10)] {
+        route_untaken(&mut cx, &format!("general/{seq}"));
+        super::frame::landing_in_thread(&mut cx, root, Some(seq));
+    }
+    let named = |step: Navigation| match step {
+        Navigation::Visit(_) | Navigation::Back => None,
+        Navigation::Replace(place) => Some(place),
+    };
+    let threads: Vec<Vec<u8>> = steps(&cx).into_iter().filter_map(named).collect();
+    let seen = [(10, 1), (210, 2), (10, 3)];
+    assert_eq!(
+        threads,
+        seen.map(|(root, visit)| place("general", Some(root), visit)),
+        "the host tells the first visit from the third"
+    );
+}
+
+#[test]
+fn a_link_that_leads_where_the_reader_stands_is_no_visit_until_they_moved_on() {
+    let (mut cx, view) = boot(false);
+    let again = |cx: &mut TestAppContext| {
+        route_untaken(cx, "general/260");
+        tell_landed(cx, "general", 260);
+    };
+    let last_visit = |cx: &TestAppContext| {
+        let steps = steps(cx).into_iter().rev();
+        steps
+            .into_iter()
+            .find(|step| matches!(step, Navigation::Visit(_)))
+    };
+    again(&mut cx);
+    again(&mut cx);
+    route_untaken(&mut cx, "general");
+    let first = Navigation::Visit(place("general", None, 1));
+    assert!(steps(&cx).iter().all(|step| *step == first));
+    super::frame::thread_beside(&mut cx, 210);
+    again(&mut cx);
+    assert_eq!(view.read(|chat| chat.thread_beside()), None);
+    let second = Navigation::Visit(place("general", Some(210), 2));
+    assert_eq!(
+        last_visit(&cx),
+        Some(second),
+        "Back shows the thread it was pressed in"
+    );
+}
+
+#[test]
+fn a_landing_that_comes_after_the_reader_moved_on_opens_nothing_and_closes_nothing() {
+    for touch in [false, true] {
+        let (mut cx, view) = boot(touch);
+        route_untaken(&mut cx, "general/150");
+        returned(&mut cx, Vec::new());
+        super::frame::landing_in_thread(&mut cx, 10, Some(150));
+        assert_eq!(room_shown(&view), None, "the reader went back meanwhile");
+
+        route_untaken(&mut cx, "general/150");
+        super::frame::thread_beside(&mut cx, 210);
+        let shown = steps(&cx).len();
+        super::frame::landing_in_thread(&mut cx, 10, Some(150));
+        tell_landed(&mut cx, "general", 150);
+        assert_eq!(view.read(|chat| chat.thread_beside()), Some(210));
+        assert_eq!(steps(&cx).len(), shown, "the thread they opened stands");
+
+        route_untaken(&mut cx, "general");
+        route_untaken(&mut cx, "general/260");
+        cx.simulate_click("chat-room-details");
+        cx.run_until_parked();
+        tell_landed(&mut cx, "general", 260);
+        assert!(view.read(|chat| chat.details.is_some()));
     }
 }
 
@@ -109,23 +257,21 @@ fn under_a_pointer_an_open_room_has_no_back_of_its_own() {
 }
 
 #[test]
-fn a_place_returned_to_opens_where_the_route_had_put_the_reader() {
+fn a_place_returned_to_tells_its_frame_which_visit_it_is_and_lands_nowhere_again() {
     for touch in [false, true] {
         let (mut cx, view) = boot(touch);
         route(&mut cx, "general/250");
-        route(&mut cx, "design/260");
-        let general = crate::history::place_of("general", Some(250), None);
-        returned(&mut cx, general.clone());
+        route(&mut cx, "general/150");
+        assert_eq!(super::frame::given(&cx).visit, 2);
+        let first = place("general", None, 1);
+        returned(&mut cx, first.clone());
         assert_eq!(room_shown(&view).as_deref(), Some("general"));
-        let left = view.read(|chat| chat.frame_link("general", None, Some(250)));
-        assert_eq!(
-            room_frame_link(&cx),
-            left,
-            "Back lands where the route had put the reader"
-        );
+        assert_eq!(super::frame::given(&cx).visit, 1);
+        let room = view.read(|chat| chat.frame_link("general", None, None));
+        assert_eq!(room_frame_link(&cx), room, "the frame knows where it stood");
         assert_eq!(
             last_step(&cx),
-            Some(Navigation::Replace(general)),
+            Some(Navigation::Replace(first)),
             "the place shown stands in the visit returned to"
         );
         if touch {
@@ -135,26 +281,55 @@ fn a_place_returned_to_opens_where_the_route_had_put_the_reader() {
 }
 
 #[test]
-fn on_the_phone_a_thread_the_window_returned_to_is_left_for_its_room() {
-    for swiped in [false, true] {
-        let (mut cx, view) = boot(true);
-        route(&mut cx, "general/150");
-        super::frame::thread_beside(&mut cx, 10);
-        route(&mut cx, "design/260");
-        let room = crate::history::place_of("general", Some(150), None);
-        let thread = crate::history::place_of("general", Some(150), Some(10));
-        returned(&mut cx, thread.clone());
-        assert_eq!(top(&view), Page::Thread);
-        assert_eq!(last_step(&cx), Some(Navigation::Replace(thread)));
-        match swiped {
-            true => cx.simulate_back(),
-            false => cx.simulate_click("chat-thread-page-back"),
+fn a_place_named_before_visits_had_numbers_is_the_room_or_the_thread_it_named() {
+    let room_a_link_landed_in = (Some(250), None);
+    let thread = (None, Some(10));
+    let both = (Some(250), Some(10));
+    for touch in [false, true] {
+        for (landing, thread) in [room_a_link_landed_in, thread, both] {
+            let (mut cx, view) = boot(touch);
+            let before_numbers: (&str, Option<u64>, Option<u64>) = ("general", landing, thread);
+            returned(&mut cx, borsh::to_vec(&before_numbers).unwrap());
+            assert_eq!(room_shown(&view).as_deref(), Some("general"));
+            assert_eq!(thread_shown(&view), thread);
+            let first = Navigation::Replace(place("general", thread, 0));
+            assert_eq!(last_step(&cx), Some(first));
+            route(&mut cx, "general/150");
+            assert_eq!(super::frame::given(&cx).visit, 1);
         }
-        cx.run_until_parked();
-        assert_eq!(top(&view), Page::Room);
-        assert_eq!(room_shown(&view).as_deref(), Some("general"));
-        assert_eq!(last_step(&cx), Some(Navigation::Replace(room)));
-        assert_eq!(cx.back_handler(), None, "Back from the room is the host's");
+    }
+}
+
+#[test]
+fn on_the_phone_a_thread_is_the_window_s_to_leave_and_with_no_visit_before_left_for_its_room() {
+    for swiped in [false, true] {
+        for before in [true, false] {
+            let (mut cx, view) = boot(true);
+            a_visit_is_before(&mut cx, before);
+            route_untaken(&mut cx, "general/150");
+            super::frame::landing_in_thread(&mut cx, 10, Some(150));
+            assert_eq!(top(&view), Page::Thread);
+            assert_eq!(cx.back_handler().is_none(), before);
+            match swiped {
+                true if before => continue,
+                true => cx.simulate_back(),
+                false => cx.simulate_click("chat-thread-page-back"),
+            }
+            cx.run_until_parked();
+            if before {
+                assert_eq!(last_step(&cx), Some(Navigation::Back));
+                continue;
+            }
+            assert_eq!(top(&view), Page::Room);
+            assert_eq!(room_shown(&view).as_deref(), Some("general"));
+            let room = Navigation::Replace(place("general", None, 1));
+            assert_eq!(last_step(&cx), Some(room));
+            cx.simulate_back();
+            cx.run_until_parked();
+            assert_eq!(top(&view), Page::Rooms);
+            assert_eq!(last_step(&cx), Some(Navigation::Replace(Vec::new())));
+            assert_eq!(cx.back_handler(), None, "the list is chat's root");
+        }
     }
 }
 
@@ -198,7 +373,7 @@ fn on_the_phone_a_room_picked_from_the_list_pops_to_the_list_and_replaces_its_vi
         cx.notify();
     });
     cx.run_until_parked();
-    let general = crate::history::place_of("general", None, None);
+    let general = place("general", None, 1);
     assert_eq!(last_step(&cx), Some(Navigation::Visit(general)));
     cx.simulate_back();
     cx.run_until_parked();
@@ -215,11 +390,11 @@ fn a_thread_closed_beside_the_room_replaces_its_visit() {
     let (mut cx, view) = boot(false);
     route(&mut cx, "general/150");
     super::frame::thread_beside(&mut cx, 10);
-    let beside = crate::history::place_of("general", Some(150), Some(10));
+    let beside = place("general", Some(10), 1);
     assert_eq!(last_step(&cx), Some(Navigation::Visit(beside)));
     cx.update(&view, |chat, _, cx| chat.close_thread_beside(cx));
     cx.run_until_parked();
-    let alone = crate::history::place_of("general", Some(150), None);
+    let alone = place("general", None, 1);
     assert_eq!(last_step(&cx), Some(Navigation::Replace(alone)));
 }
 
@@ -378,7 +553,7 @@ fn a_landing_the_frame_took_leaves_the_rooms_address_so_no_new_frame_lands_there
         assert_eq!(
             place,
             Some(Some(150)),
-            "the place chat names still says where the route put the reader"
+            "the read line still stands by where the route put the reader"
         );
         let (_restored, view) = restored(&cx);
         let landing = view.read(|chat| chat.room.as_ref().map(|room| room.landing_untaken));

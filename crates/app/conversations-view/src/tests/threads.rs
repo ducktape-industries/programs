@@ -349,15 +349,19 @@ fn a_reply_count_arrives_when_it_changes_and_stands_still_when_first_read() {
 }
 
 pub(super) fn list_shows(cx: &mut TestAppContext, visible: std::ops::Range<usize>) {
+    list_of_shows(cx, "chat-timeline", visible);
+}
+
+pub(super) fn list_of_shows(cx: &mut TestAppContext, pane: &str, visible: std::ops::Range<usize>) {
     use view::wire::{Event, ListOffset, ListRequest, ListScroll, Node};
     let Node::List {
         request_handler,
         scroll_handler: Some(scroll_handler),
         item_count,
         ..
-    } = *list_in(cx.node("chat-timeline")).expect("the timeline's list")
+    } = *list_in(cx.node(pane)).expect("the pane's list")
     else {
-        panic!("the timeline is a list that hears where it stands");
+        panic!("{pane} is a list that hears where it stands");
     };
     let end = visible.end.min(item_count);
     let request = ListRequest {

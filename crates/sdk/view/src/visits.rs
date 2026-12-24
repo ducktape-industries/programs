@@ -1,13 +1,17 @@
-//! A view's part in its window's history, which the host keeps (`host.navigate`, `host.return`):
-//! the place it names as it settles, and whether Back on a page is the view's own pop to that
-//! page's parent or the window's Back.
-use crate::methods::{HostNavigate, HostReturn, Method, Navigation};
+//! A view's part in its window's history, which the host keeps: the place it names as it settles, and
+//! whether Back on a page is the view's own pop to that page's parent or the window's, which it is
+//! only while the window holds a visit before this one (`host.before`).
+use serde::{Deserialize, Serialize};
+
+use crate::methods::{HostBefore, HostNavigate, HostReturn, Method, Navigation};
 use crate::{Context, View};
 
 /// What a view keeps of its window's history: nothing of the visits themselves, which are the host's.
 #[derive(Default)]
 pub struct Visits {
     served: Option<bool>,
+    before: Option<bool>,
+    depth: usize,
     landed: usize,
     named: Option<Vec<u8>>,
     arriving: Option<Arriving>,
@@ -28,12 +32,23 @@ impl Visits {
     ) {
         let hosted = cx.host().hosted();
         cx.spawn(async move |this, cx| {
-            let kind = <HostNavigate as Method>::KIND;
-            let serves = hosted.await.is_some_and(|hosted| hosted.has(kind));
+            let hosted = hosted.await.unwrap_or_default();
+            let serves = hosted.has(<HostNavigate as Method>::KIND);
+            let says_before = hosted.has(<HostBefore as Method>::KIND);
             let _ = this.update(cx, |view, cx| {
                 of(view).answered(serves, cx);
                 if !serves {
                     return;
+                }
+                if says_before {
+                    cx.follow::<HostBefore>((), move |view, before, cx| match before {
+                        Ok(before) => {
+                            of(view).before = Some(before);
+                            cx.notify();
+                        }
+                        Err(refusal) => cx.log_refused("whether a visit is before", &refusal),
+                    })
+                    .detach();
                 }
                 cx.follow::<HostReturn>((), move |view, place, cx| match place {
                     Ok(place) => returned(view, place, cx),
@@ -66,21 +81,27 @@ impl Visits {
         self.arriving.get_or_insert(Arriving::Replacing);
     }
 
-    pub fn settle<V: 'static>(&mut self, lands: usize, place: Vec<u8>, cx: &mut Context<V>) {
+    pub fn settle<V: 'static>(&mut self, depth: usize, place: Vec<u8>, cx: &mut Context<V>) {
         let stood = self.named.replace(place.clone());
         let moved = stood.as_deref().unwrap_or_default() != place.as_slice();
+        let left = std::mem::replace(&mut self.depth, depth);
+        let landed_there = left > 0 && self.landed >= left;
         let step = match (self.arriving.take(), stood) {
             (Some(Arriving::Routed), _) => {
-                self.landed = lands;
+                self.landed = depth;
                 Some(Navigation::Visit(place))
             }
             (Some(Arriving::Returned), _) => {
-                self.landed = lands;
+                self.landed = depth;
                 Some(Navigation::Replace(place))
             }
-            (Some(Arriving::Replacing), _) | (None, None) => {
+            (Some(Arriving::Replacing), _) => {
+                if landed_there {
+                    self.landed = depth;
+                }
                 moved.then_some(Navigation::Replace(place))
             }
+            (None, None) => moved.then_some(Navigation::Replace(place)),
             (None, Some(_)) => moved.then_some(Navigation::Visit(place)),
         };
         match (step, self.served) {
@@ -91,9 +112,9 @@ impl Visits {
     }
 
     pub fn pops(&self, depth: usize) -> bool {
-        let floor = match self.served {
-            Some(true) => self.landed,
-            Some(false) | None => 0,
+        let floor = match (self.served, self.before) {
+            (Some(true), Some(true) | None) => self.landed,
+            (Some(true), Some(false)) | (Some(false) | None, _) => 0,
         };
         depth > floor
     }
@@ -103,14 +124,48 @@ impl Visits {
     }
 }
 
+/// Which visit a view shows: in the place it names, it tells two visits to one place apart.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VisitNumber {
+    shown: u64,
+    last: u64,
+    landing: Option<String>,
+}
+
+impl VisitNumber {
+    pub fn shown(&self) -> u64 {
+        self.shown
+    }
+
+    pub fn opens(&mut self, here: bool, landing: Option<&str>) {
+        let led_here = landing.is_none() || self.landing.as_deref() == landing;
+        let moves_nobody = here && led_here && self.shown > 0;
+        if moves_nobody {
+            return;
+        }
+        self.last += 1;
+        self.shown = self.last;
+        self.landing = landing.map(str::to_owned);
+    }
+
+    pub fn reader_moved_on(&mut self) {
+        self.landing = None;
+    }
+
+    pub fn returned(&mut self, visit: u64) {
+        self.shown = visit;
+        self.last = self.last.max(visit);
+        self.landing = None;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::prelude::*;
     use crate::testing::TestAppContext;
     use serde::{Deserialize, Serialize};
-
-    const PART: &str = "part:";
 
     #[derive(Default, Serialize, Deserialize)]
     struct Shelf {
@@ -161,10 +216,15 @@ mod tests {
             self.settle(cx);
         }
 
+        fn landing_led_to(&mut self, page: &str, cx: &mut Context<Self>) {
+            self.open.push(page.to_owned());
+            self.visits.replaces();
+            self.settle(cx);
+        }
+
         fn settle(&mut self, cx: &mut Context<Self>) {
             let place = self.open.join("/").into_bytes();
-            let lands = self.open.iter().filter(|page| !page.starts_with(PART));
-            self.visits.settle(lands.count(), place, cx);
+            self.visits.settle(self.open.len(), place, cx);
             cx.notify();
         }
     }
@@ -289,26 +349,73 @@ mod tests {
         assert_eq!(cx.back_handler(), None, "Back from there is the window's");
     }
 
+    fn a_visit_is_before(cx: &mut TestAppContext, before: bool) {
+        cx.host().stream::<HostBefore>().send(before);
+        cx.run_until_parked();
+    }
+
     #[test]
-    fn a_page_that_is_part_of_the_one_under_it_is_left_for_that_one_however_it_was_reached() {
+    fn a_landing_that_leads_on_to_a_page_over_it_is_still_one_visit_and_the_window_s_to_leave() {
+        let (mut cx, view) = opened();
+        route(&mut cx, "a");
+        cx.update(&view, |shelf, _, cx| shelf.landing_led_to("b", cx));
+        cx.run_until_parked();
+        let one_visit = [
+            Navigation::Visit(place("a")),
+            Navigation::Replace(place("a/b")),
+        ];
+        assert_eq!(steps(&cx), one_visit);
+        assert_eq!(cx.back_handler(), None, "Back there is the window's");
+        enter(&mut cx, &view, "c");
+        cx.simulate_back();
+        cx.run_until_parked();
+        view.read(|shelf| assert_eq!(shelf.open, ["a", "b"]));
+        assert_eq!(cx.back_handler(), None, "the landed page again");
+    }
+
+    #[test]
+    fn with_no_visit_before_a_landed_page_is_left_for_the_one_under_it_down_to_the_root() {
         for returned in [false, true] {
             let (mut cx, view) = opened();
+            a_visit_is_before(&mut cx, false);
             match returned {
-                true => cx.host().stream::<HostReturn>().send(place("a/part:b")),
-                false => cx.host().stream::<HostRoute>().send("a/part:b".to_owned()),
+                true => cx.host().stream::<HostReturn>().send(place("a/b")),
+                false => cx.host().stream::<HostRoute>().send("a/b".to_owned()),
             }
             cx.run_until_parked();
-            view.read(|shelf| assert_eq!(shelf.open, ["a", "part:b"]));
-            cx.simulate_back();
-            cx.run_until_parked();
-            view.read(|shelf| assert_eq!(shelf.open, ["a"]));
-            assert_eq!(steps(&cx).last(), Some(&Navigation::Replace(place("a"))));
-            assert_eq!(
-                cx.back_handler(),
-                None,
-                "the page it is part of is where the reader landed"
-            );
+            for under in ["a", ""] {
+                cx.simulate_back();
+                cx.run_until_parked();
+                assert_eq!(steps(&cx).last(), Some(&Navigation::Replace(place(under))));
+            }
+            view.read(|shelf| assert!(shelf.open.is_empty()));
+            assert_eq!(cx.back_handler(), None, "the root is the window's to leave");
         }
+    }
+
+    #[test]
+    fn a_landed_page_is_the_window_s_to_leave_as_soon_as_a_visit_is_before_it() {
+        let (mut cx, _view) = opened();
+        a_visit_is_before(&mut cx, false);
+        route(&mut cx, "a/b");
+        assert!(cx.back_handler().is_some());
+        a_visit_is_before(&mut cx, true);
+        assert_eq!(cx.back_handler(), None);
+    }
+
+    #[test]
+    fn a_host_that_does_not_say_whether_a_visit_is_before_is_asked_back_from_a_landed_page() {
+        let mut cx = TestAppContext::new();
+        cx.host().handle::<HostMethods>(|()| {
+            Ok(Hosted {
+                level: 100,
+                kinds: vec![<HostNavigate as Method>::KIND.to_owned()],
+            })
+        });
+        let _view = cx.open::<Shelf>();
+        cx.run_until_parked();
+        route(&mut cx, "a");
+        assert_eq!(cx.back_handler(), None);
     }
 
     #[test]
@@ -325,5 +432,39 @@ mod tests {
         route(&mut cx, "a");
         assert!(steps(&cx).is_empty());
         assert!(cx.back_handler().is_some(), "the view pops to its root");
+    }
+
+    #[test]
+    fn a_place_opened_is_a_visit_of_its_own_only_where_it_moves_the_reader() {
+        let mut visit = VisitNumber::default();
+        let mut opened = |here, landing| {
+            visit.opens(here, landing);
+            visit.shown()
+        };
+        assert_eq!(opened(false, None), 1);
+        assert_eq!(opened(true, None), 1, "the place shown, opened again");
+        assert_eq!(opened(true, Some("7")), 2, "a link to something in it");
+        assert_eq!(opened(true, Some("7")), 2, "the same link again");
+        assert_eq!(opened(true, None), 2);
+        assert_eq!(opened(true, Some("9")), 3);
+        assert_eq!(opened(false, Some("9")), 4, "the same words elsewhere");
+        visit.reader_moved_on();
+        visit.opens(true, Some("9"));
+        assert_eq!(visit.shown(), 5, "the same link from where the reader went");
+    }
+
+    #[test]
+    fn a_link_followed_again_after_back_is_a_visit_again_and_no_number_is_given_twice() {
+        let mut visit = VisitNumber::default();
+        visit.opens(false, None);
+        visit.opens(true, Some("7"));
+        visit.returned(1);
+        assert_eq!(visit.shown(), 1);
+        visit.opens(true, Some("7"));
+        assert_eq!(visit.shown(), 3);
+        let mut begun_anew = VisitNumber::default();
+        begun_anew.returned(5);
+        begun_anew.opens(true, Some("7"));
+        assert_eq!(begun_anew.shown(), 6);
     }
 }

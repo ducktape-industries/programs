@@ -35,7 +35,7 @@ use view::methods::{
     WatchItemAsks, refusal,
 };
 use view::prelude::*;
-use view::{Cards, Visits, Whose};
+use view::{Cards, VisitNumber, Visits, Whose};
 
 use crate::list::{Around, List, Picked};
 pub use crate::notifier::TaskTitles;
@@ -82,6 +82,7 @@ pub struct Tasks {
     accounts: Accounts,
     #[serde(skip)]
     pub(crate) visits: Visits,
+    pub(crate) visit: VisitNumber,
     #[serde(skip)]
     pub(crate) cards: Cards,
     #[serde(skip)]
@@ -194,8 +195,7 @@ impl View for Tasks {
             |view| &mut view.visits,
             |view, place, cx| {
                 view.visits.returned();
-                let place = String::from_utf8(place).unwrap_or_default();
-                view.open(words::route_of(&place), cx);
+                view.return_to(words::Visit::at(&place), cx);
             },
         );
         Cards::follow(cx, |view| &mut view.cards);
@@ -269,10 +269,27 @@ impl Tasks {
 
     fn routed(&mut self, route: &str, cx: &mut Context<Self>) {
         let landing = words::landing_of(route);
-        self.open(landing.map(|(task, _)| task), cx);
-        if let Some(seq) = landing.and_then(|(_, seq)| seq) {
+        let seq = landing.and_then(|(_, seq)| seq);
+        self.go(landing.map(|(task, _)| task), seq, cx);
+        if let Some(seq) = seq {
             self.open.landing = Some(seq);
         }
+    }
+
+    fn go(&mut self, task: Option<u32>, seq: Option<u64>, cx: &mut Context<Self>) {
+        if task.is_some() {
+            let landing = seq.map(|seq| seq.to_string());
+            (self.visit).opens(self.opened == task, landing.as_deref());
+        }
+        self.open(task, cx);
+    }
+
+    fn return_to(&mut self, visit: Option<words::Visit>, cx: &mut Context<Self>) {
+        if let Some(visit) = visit {
+            self.visit.returned(visit.number);
+        }
+        self.open(visit.map(|visit| visit.task), cx);
+        self.open.landing = None;
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
@@ -306,7 +323,7 @@ impl Tasks {
     fn pick(&mut self, picked: &Picked, cx: &mut Context<Self>) {
         match picked.in_a_new_window {
             true => self.open_in_a_new_window(picked.task, cx),
-            false => self.open(Some(picked.task), cx),
+            false => self.go(Some(picked.task), None, cx),
         }
     }
 
@@ -345,8 +362,11 @@ impl Tasks {
         };
         cx.set_title(title);
         let showing = self.opened.map(|id| id.to_string()).unwrap_or_default();
-        let depth = usize::from(self.opened.is_some());
-        self.visits.settle(depth, showing.clone().into_bytes(), cx);
+        let number = self.visit.shown();
+        let visit = self.opened.map(|task| words::Visit { task, number });
+        let depth = usize::from(visit.is_some());
+        let place = visit.map(words::Visit::place).unwrap_or_default();
+        self.visits.settle(depth, place, cx);
         cx.set_showing(showing);
     }
 

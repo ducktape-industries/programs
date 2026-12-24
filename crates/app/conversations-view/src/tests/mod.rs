@@ -50,6 +50,7 @@ mod seals;
 mod send;
 mod shared_replies;
 mod staged_pictures;
+mod stands;
 mod statuses;
 mod story;
 mod threads;

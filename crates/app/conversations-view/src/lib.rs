@@ -57,6 +57,7 @@ mod shown;
 mod sight;
 mod snippets;
 mod stamped;
+mod stands;
 mod state;
 mod statuses;
 mod story;

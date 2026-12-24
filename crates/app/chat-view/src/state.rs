@@ -121,6 +121,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) visits: view::Visits,
     #[serde(default)]
+    pub(crate) visit: view::VisitNumber,
+    #[serde(default)]
     pub(crate) framed: bool,
     #[serde(default)]
     pub(crate) inline: bool,
@@ -189,12 +191,6 @@ pub enum Page {
     Room,
     Thread,
     Details,
-}
-
-impl Page {
-    pub(crate) fn is_part_of_room(self) -> bool {
-        matches!(self, Page::Thread | Page::Details)
-    }
 }
 
 impl Chat {

@@ -325,6 +325,7 @@ fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
     let given = conversations_contract::frame::Given {
         rows: Some(view.rows_rev),
         latest: true,
+        visit: view.visit.shown(),
         ..conversations_contract::frame::Given::default()
     };
     let asked = cx

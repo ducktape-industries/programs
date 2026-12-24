@@ -1002,6 +1002,7 @@ fn a_thread_the_conversation_asks_to_open_opens_below_and_a_write_reads_the_rows
         at: conversations::Address::in_thread(::task::resource(1111), None),
         root: 9,
         seq: None,
+        landing: false,
     });
     cx.simulate_frame_ask("task-talk-frame", Some(5), THREAD_OPEN, body);
     cx.run_until_parked();
@@ -1142,7 +1143,7 @@ fn a_task_a_route_opened_is_named_to_the_host_and_left_by_the_window_s_back() {
     let mut cx = routed(false, "1111");
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
-    let named = view::methods::Navigation::Visit(b"1111".to_vec());
+    let named = view::methods::Navigation::Visit(b"1111 1".to_vec());
     assert_eq!(last_step(&cx), Some(named));
     assert_eq!(cx.back_handler(), None, "Back from it is the host's");
     cx.simulate_click("task-page-back");
@@ -1165,7 +1166,7 @@ fn a_task_picked_from_the_list_pops_to_the_list_and_replaces_its_visit() {
     cx.run_until_parked();
     cx.simulate_click("task-1111");
     cx.run_until_parked();
-    let named = view::methods::Navigation::Visit(b"1111".to_vec());
+    let named = view::methods::Navigation::Visit(b"1111 1".to_vec());
     assert_eq!(last_step(&cx), Some(named));
     cx.simulate_back();
     cx.run_until_parked();
@@ -1438,6 +1439,49 @@ fn a_route_to_a_message_names_it_to_the_conversation_until_the_frame_takes_it() 
     assert!(
         !talk_link(&cx).ends_with("/620"),
         "another task opens where it stands"
+    );
+}
+
+fn steps(cx: &TestAppContext) -> Vec<view::methods::Navigation> {
+    cx.host().requests::<view::methods::HostNavigate>()
+}
+
+#[test]
+fn a_link_from_a_task_is_one_visit_be_it_to_another_task_or_to_a_message_of_its_own() {
+    use view::methods::Navigation::Visit;
+    let mut cx = routed(false, "1188");
+    let follow = |cx: &mut TestAppContext, route: &str| {
+        cx.host().stream::<HostRoute>().send(route.into());
+        cx.run_until_parked();
+    };
+    follow(&mut cx, "task:1188/620");
+    follow(&mut cx, "task:1188/620");
+    follow(&mut cx, "1188");
+    let two = [b"1188 1", b"1188 2"].map(|place| Visit(place.to_vec()));
+    let mut named = steps(&cx);
+    named.dedup();
+    assert_eq!(named, two, "only the link into the task moved the reader");
+    assert_eq!(talk_given(&cx).visit, 2);
+    follow(&mut cx, "1111");
+    assert_eq!(steps(&cx).last(), Some(&Visit(b"1111 3".to_vec())));
+}
+
+#[test]
+fn a_task_returned_to_tells_its_conversation_which_visit_it_is_and_lands_nowhere_again() {
+    let mut cx = routed(false, "1188");
+    let plain = talk_link(&cx);
+    cx.host().stream::<HostRoute>().send("task:1188/620".into());
+    cx.run_until_parked();
+    let returns = cx.host().stream::<view::methods::HostReturn>();
+    returns.send(b"1188 1".to_vec());
+    cx.run_until_parked();
+    assert_eq!(talk_given(&cx).visit, 1);
+    assert_eq!(talk_link(&cx), plain);
+    returns.send(b"1188".to_vec());
+    cx.run_until_parked();
+    assert!(
+        cx.find("task-talk-frame").is_some(),
+        "a place named before visits were numbered"
     );
 }
 

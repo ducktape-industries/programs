@@ -265,6 +265,7 @@ fn a_hearing_embedder_is_asked_to_open_a_thread_and_one_it_opens_stays_shut_belo
             at: at(),
             root: 2,
             seq: None,
+            landing: false,
         };
         assert_eq!(*asked.borrow(), [by_its_root]);
         let shown = view.read(|chat| {
@@ -1068,6 +1069,73 @@ fn a_landing_its_route_named_is_told_once_and_a_route_dropping_it_leaves_the_vie
     framed(&mut cx, None, true);
     let landed = told.borrow().iter().filter_map(landed_told).count();
     assert_eq!(landed, 1, "a landing is told once");
+}
+
+#[test]
+fn a_link_to_a_message_in_a_thread_asks_for_it_as_a_landing_and_tells_the_landing_only_then() {
+    let (newest_root, root, reply) = (3, 2, 5);
+    for (named, seq) in [(reply, Some(reply)), (root, None)] {
+        for touch in [false, true] {
+            let mut order = None;
+            let talk = super::shared_replies::talk_with_roots(newest_root);
+            let (mut cx, view, _) = open_on(talk, |cx| {
+                let told = told(cx);
+                let asked = thread_opened_by(cx, ThreadOpened::Opened);
+                order = Some((told, asked));
+            });
+            cx.simulate_touch(touch);
+            let (told, asked) = order.expect("the frame's tell and ask are answered");
+            framed(&mut cx, None, true);
+            let room = Address::of(a_page());
+            let route = conversations::link::path(&room, Some(named)).join("/");
+            cx.host().stream::<HostRoute>().send(route);
+            cx.run_until_parked();
+            let landing = ThreadOpen {
+                at: room.clone(),
+                root,
+                seq,
+                landing: true,
+            };
+            assert_eq!(*asked.borrow(), [landing], "asked once, and by no press");
+            let landed: Vec<Landed> = told.borrow().iter().filter_map(landed_told).collect();
+            let of_the_room = Landed {
+                at: room,
+                seq: named,
+            };
+            assert_eq!(landed, [of_the_room]);
+            let open_here = view.read(|chat| {
+                let room = chat.room.as_ref().expect("the room is open");
+                room.threads.contains(root)
+            });
+            assert!(!open_here, "the embedder opened it");
+        }
+    }
+}
+
+#[test]
+fn a_landing_still_asking_for_its_thread_is_not_told_yet() {
+    let mut told_to = None;
+    let talk = super::shared_replies::talk_with_roots(3);
+    let (mut cx, _view, _) = open_on(talk, |cx| {
+        told_to = Some(told(cx));
+        cx.host().never::<FrameAsk>();
+    });
+    let told = told_to.expect("the frame's tell is answered");
+    framed(&mut cx, None, true);
+    let route = conversations::link::path(&Address::of(a_page()), Some(5)).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    let landed = |told: &Rc<RefCell<Vec<FrameAsking>>>| {
+        let told = told.borrow();
+        told.iter().filter_map(landed_told).count()
+    };
+    assert_eq!(landed(&told), 0, "the thread may still open over the room");
+    let opened = conversations::frame::encode(&ThreadOpened::Opened);
+    cx.host()
+        .handle::<FrameAsk>(move |_: FrameAsking| Ok(opened.clone()));
+    cx.host().answer_held::<FrameAsk>();
+    cx.run_until_parked();
+    assert_eq!(landed(&told), 1);
 }
 
 #[test]

@@ -41,10 +41,19 @@ pub(super) fn thread_beside(cx: &mut TestAppContext, root: u64) {
 }
 
 pub(super) fn thread_asked(cx: &mut TestAppContext, root: u64, seq: Option<u64>) {
+    ask_thread(cx, root, seq, false);
+}
+
+pub(super) fn landing_in_thread(cx: &mut TestAppContext, root: u64, seq: Option<u64>) {
+    ask_thread(cx, root, seq, true);
+}
+
+fn ask_thread(cx: &mut TestAppContext, root: u64, seq: Option<u64>, landing: bool) {
     let open = talk::encode(&ThreadOpen {
         at: at("general", None),
         root,
         seq,
+        landing,
     });
     cx.simulate_frame_ask(ROOM, Some(1000 + root), THREAD_OPEN, open);
     cx.run_until_parked();
@@ -131,6 +140,7 @@ fn a_thread_opens_beside_the_room_until_the_reader_sets_them_below() {
         at: at("general", None),
         root: 2,
         seq: None,
+        landing: false,
     });
     let opened = asked(&mut cx, 1, THREAD_OPEN, open.clone()).expect("answered");
     assert_eq!(

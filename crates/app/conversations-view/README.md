@@ -146,9 +146,16 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   opens to them and to the full log, and what it made on the way as cards. What led to a post is what
   its agent did since it was asked, or since its post before where nobody wrote in between. A harness
   that does not tell it (`GistsBetween`) leaves the marks a frame that says false has.
-- `THREAD_OPEN` (`ThreadOpen { at, root, seq }`): asked when a press or a link opens a thread and an
+- `Given { visit }`: the embedder's number of the visit it shows, 0 where it numbers none. The view
+  keeps where the reader stood at each (`stands.rs`): the row at the top of the room, or of the thread in a
+  frame of one thread, as the list comes to rest. Shown an earlier number again, it stands there
+  again and drops what it kept of the later ones, whatever links took the same room or thread
+  elsewhere since. The route and the number come apart, in either order.
+- `THREAD_OPEN` (`ThreadOpen { at, root, seq, landing }`): asked when a press or a link opens a thread and an
   embedder hears the frame. `root` is the message the thread stands under, and `seq` the reply it
-  lands on: the one pressed or linked, none where the thread was opened by its root.
+  lands on: the one pressed or linked, none where the thread was opened by its root. `landing` says
+  no press asked for it: the message the frame's own route named turned out to stand in that
+  thread, so the embedder that made that route a visit makes no second one.
   `ThreadOpened::Opened` means the embedder opened the thread itself, and the timeline here stays
   where it is; `Below`, a refusal or no answer opens it below its root here.
 - `SHOWN` (`Shown { at, read_to, threads }`): each visible message advances its own part. A loaded
@@ -157,7 +164,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   On hosts offering `host.read_parts`, each reply button follows the position and outstanding
   notifications of its thread. Neither mounting a button nor subscribing marks a message read.
 - `LANDED` (`Landed { at, seq }`): told once, while an embedder hears, after a route names a
-  message of a room or a reply of a thread, `at` then naming that thread, and the view lands there.
+  message of a room or a reply of a thread, `at` then naming that thread, and the view shows it or
+  could not read it. Where a room's message stands in a thread, `THREAD_OPEN` was answered before.
   A route that then names that room or thread alone, as the embedder's address does once it drops
   the landing, leaves the view where it stands.
 - `Given { rows }` and `ROWS` (`RowsAsk { since, after, limit }`, answered
