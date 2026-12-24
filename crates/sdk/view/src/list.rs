@@ -18,12 +18,37 @@ struct Inner {
     alignment: ListAlignment,
     overdraw: Pixels,
     requested: Range<usize>,
-    logical_scroll_top: ListOffset,
+    anchor: Option<ListOffset>,
+    asked_to_show: Option<wire::ListCommand>,
     tail_mode: bool,
     following_tail: bool,
     revision: u64,
     commands: Vec<wire::ListCommand>,
     every_row: bool,
+    drawn: Option<Drawn>,
+}
+
+/// Where the last frame drew a list, and whether the host said since how it stands there.
+struct Drawn {
+    path: Vec<wire::ElementIdWire>,
+    is_answered: bool,
+}
+
+/// The lists the last frame drew: the host drops the state of one the next frame leaves out.
+#[derive(Default)]
+pub(crate) struct Lists(RefCell<Vec<ListState>>);
+
+impl Lists {
+    pub(crate) fn drawn(&self, now: Vec<ListState>) {
+        let before = self.0.replace(now);
+        let now = self.0.borrow();
+        let left_out = |state: &&ListState| !now.iter().any(|held| held.is(state));
+        (before.iter().filter(left_out)).for_each(ListState::is_dropped_by_the_host);
+    }
+
+    pub(crate) fn frame_lost(&self) {
+        (self.0.take().iter()).for_each(ListState::is_dropped_by_the_host);
+    }
 }
 
 impl std::fmt::Debug for ListState {
@@ -45,19 +70,14 @@ impl ListState {
                 alignment,
                 overdraw,
                 requested: initial_range(item_count, alignment),
-                logical_scroll_top: ListOffset {
-                    item_ix: if alignment == ListAlignment::Bottom {
-                        item_count
-                    } else {
-                        0
-                    },
-                    offset_in_item: px(0.),
-                },
+                anchor: None,
+                asked_to_show: None,
                 tail_mode: false,
                 following_tail: false,
                 revision: 0,
                 commands: Vec::new(),
                 every_row: false,
+                drawn: None,
             }),
             scroll_handler: RefCell::new(None),
         }));
@@ -76,14 +96,8 @@ impl ListState {
         let mut inner = self.0.inner.borrow_mut();
         inner.item_count = count;
         inner.requested = initial_range(count, inner.alignment);
-        inner.logical_scroll_top = ListOffset {
-            item_ix: if inner.alignment == ListAlignment::Bottom {
-                count
-            } else {
-                0
-            },
-            offset_in_item: px(0.),
-        };
+        inner.anchor = None;
+        inner.asked_to_show = None;
         inner.push(wire::ListCommand::Reset { count });
     }
     pub fn remeasure(&self) {
@@ -145,6 +159,23 @@ impl ListState {
             }
         };
         inner.requested = bounded_range(edited, inner.item_count);
+        let index_after = |at: usize| match (old_range.contains(&at), old_range.end <= at) {
+            (true, _) => None,
+            (false, true) => Some(shifted(at)),
+            (false, false) => Some(at),
+        };
+        inner.anchor = inner
+            .anchor
+            .map(|anchor| match index_after(anchor.item_ix) {
+                Some(item_ix) => ListOffset { item_ix, ..anchor },
+                None => ListOffset {
+                    item_ix: old_range.start,
+                    offset_in_item: px(0.),
+                },
+            });
+        if let Some(wire::ListCommand::ScrollToRevealItem(at)) = &mut inner.asked_to_show {
+            *at = index_after(*at).unwrap_or(old_range.start);
+        }
         inner.push(wire::ListCommand::Splice {
             start: old_range.start,
             end: old_range.end,
@@ -158,7 +189,7 @@ impl ListState {
         *self.0.scroll_handler.borrow_mut() = Some(Box::new(handler));
     }
     pub fn logical_scroll_top(&self) -> ListOffset {
-        self.0.inner.borrow().logical_scroll_top
+        self.0.inner.borrow().top()
     }
     pub fn scroll_to(&self, scroll_top: ListOffset) {
         let mut inner = self.0.inner.borrow_mut();
@@ -170,16 +201,18 @@ impl ListState {
             .item_ix
             .min(inner.item_count.saturating_sub(INITIAL_ROWS));
         inner.hold(start..offset.item_ix.saturating_add(INITIAL_ROWS));
-        inner.logical_scroll_top = offset;
+        inner.following_tail &= offset.item_ix >= inner.item_count;
+        inner.anchor = Some(offset);
+        inner.asked_to_show = None;
         inner.push(wire::ListCommand::ScrollTo(to_wire_offset(offset)));
     }
     pub fn scroll_to_end(&self) {
         let mut inner = self.0.inner.borrow_mut();
-        inner.logical_scroll_top = ListOffset {
+        inner.anchor = Some(ListOffset {
             item_ix: inner.item_count,
             offset_in_item: px(0.),
-        };
-        inner.push(wire::ListCommand::ScrollToEnd);
+        });
+        inner.ask_to_show(wire::ListCommand::ScrollToEnd);
     }
     pub fn scroll_to_reveal_item(&self, ix: usize) {
         let mut inner = self.0.inner.borrow_mut();
@@ -188,7 +221,7 @@ impl ListState {
         let end = held.end.max(ix.saturating_add(1)).min(inner.item_count);
         let start = held.start.min(ix);
         inner.requested = start..end;
-        inner.push(wire::ListCommand::ScrollToRevealItem(ix));
+        inner.ask_to_show(wire::ListCommand::ScrollToRevealItem(ix));
     }
     pub fn set_follow_mode(&self, mode: FollowMode) {
         let tail = mode == FollowMode::Tail;
@@ -224,6 +257,29 @@ impl ListState {
     pub(crate) fn is(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
     }
+    fn is_dropped_by_the_host(&self) {
+        self.0.inner.borrow_mut().drawn = None;
+    }
+    fn commands_drawing_it_at(&self, path: &[wire::ElementIdWire]) -> Vec<wire::ListCommand> {
+        let mut inner = self.0.inner.borrow_mut();
+        let drawn = inner.drawn.take().filter(|drawn| drawn.path == path);
+        let is_made_anew_there = match &drawn {
+            None => true,
+            Some(drawn) if drawn.is_answered => false,
+            Some(_) => !inner.commands.is_empty(),
+        };
+        let knows_where_it_stands = self.0.scroll_handler.borrow().is_some();
+        if is_made_anew_there & knows_where_it_stands {
+            inner.say_all_of_how_it_stands();
+        }
+        inner.drawn = drawn.or_else(|| {
+            Some(Drawn {
+                path: path.to_vec(),
+                is_answered: false,
+            })
+        });
+        std::mem::take(&mut inner.commands)
+    }
     fn request(&self, request: &wire::ListRequest) -> bool {
         let mut inner = self.0.inner.borrow_mut();
         if inner.every_row {
@@ -233,20 +289,14 @@ impl ListState {
         inner.hold(request.start..request.end);
         inner.requested != held
     }
-    fn observe(&self, event: &wire::ListScroll, window: &mut Window, app: &mut App) {
-        {
-            let mut inner = self.0.inner.borrow_mut();
-            inner.logical_scroll_top = from_wire_offset(event.offset);
-            inner.following_tail = event.is_following_tail;
-            let margin = margin_rows(inner.overdraw);
-            let keep = event.visible_start.saturating_sub(margin)
-                ..event.visible_end.saturating_add(margin);
-            let held = inner.requested.clone();
-            let trimmed = held.start.max(keep.start)..held.end.min(keep.end);
-            if !trimmed.is_empty() && event.visible_start < event.visible_end {
-                inner.requested = trimmed;
-            }
-        }
+    fn observe(
+        &self,
+        path: &[wire::ElementIdWire],
+        event: &wire::ListScroll,
+        window: &mut Window,
+        app: &mut App,
+    ) {
+        self.0.inner.borrow_mut().stands_as_told(path, event);
         let mut handler = self.0.scroll_handler.borrow_mut().take();
         if let Some(callback) = handler.as_mut() {
             callback(
@@ -264,6 +314,65 @@ impl ListState {
     }
 }
 impl Inner {
+    fn top(&self) -> ListOffset {
+        self.anchor.unwrap_or_else(|| ListOffset {
+            item_ix: match self.alignment {
+                ListAlignment::Top => 0,
+                ListAlignment::Bottom => self.item_count,
+            },
+            offset_in_item: px(0.),
+        })
+    }
+    fn stands_as_told(&mut self, path: &[wire::ElementIdWire], event: &wire::ListScroll) {
+        self.following_tail = event.is_following_tail;
+        let is_from_before_the_last_edit = event.count != self.item_count;
+        if is_from_before_the_last_edit {
+            return;
+        }
+        let top = from_wire_offset(event.offset);
+        if top != self.top() {
+            let rests_at_its_end = match self.alignment {
+                ListAlignment::Top => false,
+                ListAlignment::Bottom => top.item_ix >= self.item_count,
+            };
+            self.anchor = (!rests_at_its_end).then_some(top);
+        }
+        if let Some(drawn) = self.drawn.as_mut().filter(|drawn| drawn.path == path) {
+            drawn.is_answered = true;
+            self.asked_to_show = None;
+        }
+        let margin = margin_rows(self.overdraw);
+        let keep =
+            event.visible_start.saturating_sub(margin)..event.visible_end.saturating_add(margin);
+        let held = self.requested.clone();
+        let trimmed = held.start.max(keep.start)..held.end.min(keep.end);
+        let shows_rows = event.visible_start < event.visible_end;
+        if shows_rows & !trimmed.is_empty() {
+            self.requested = trimmed;
+        }
+    }
+    fn say_all_of_how_it_stands(&mut self) {
+        self.commands.clear();
+        self.push(wire::ListCommand::Reset {
+            count: self.item_count,
+        });
+        self.push(wire::ListCommand::SetFollowMode {
+            tail: self.tail_mode,
+        });
+        if self.tail_mode & !self.following_tail {
+            self.push(wire::ListCommand::PauseFollowingTail);
+        }
+        if let Some(anchor) = self.anchor.filter(|_| !self.following_tail) {
+            self.push(wire::ListCommand::ScrollTo(to_wire_offset(anchor)));
+        }
+        if let Some(asked) = self.asked_to_show.clone() {
+            self.push(asked);
+        }
+    }
+    fn ask_to_show(&mut self, command: wire::ListCommand) {
+        self.asked_to_show = Some(command.clone());
+        self.push(command);
+    }
     fn lowered_rows(&self) -> Range<usize> {
         match self.every_row {
             true => 0..self.item_count,
@@ -374,6 +483,8 @@ impl Element for List {
             style,
             sizing_behavior,
         } = *self;
+        let path = lowering.current_path().to_vec();
+        let commands = state.commands_drawing_it_at(&path);
         lowering.draws_list(&state);
         let request_state = state.clone();
         let request_handler = lowering.route(
@@ -386,22 +497,22 @@ impl Element for List {
         );
         let scroll_handler = state.0.scroll_handler.borrow().is_some().then(|| {
             let scroll_state = state.clone();
+            let path = path.clone();
             lowering.route(
                 crate::slots::Kind::ListScroll,
                 move |event: &wire::ListScroll, window, app| {
-                    scroll_state.observe(event, window, app)
+                    scroll_state.observe(&path, event, window, app)
                 },
             )
         });
-        let (item_count, alignment, overdraw, following_tail, revision, commands, range) = {
-            let mut inner = state.0.inner.borrow_mut();
+        let (item_count, alignment, overdraw, following_tail, revision, range) = {
+            let inner = state.0.inner.borrow();
             (
                 inner.item_count,
                 inner.alignment,
                 inner.overdraw,
                 inner.tail_mode,
                 inner.revision,
-                std::mem::take(&mut inner.commands),
                 inner.lowered_rows(),
             )
         };
@@ -411,7 +522,6 @@ impl Element for List {
             let row = render_item(index, window, app);
             children.push(lowering.lower_row(index, row));
         }
-        let path = lowering.current_path().to_vec();
         let id = path
             .last()
             .cloned()
@@ -963,6 +1073,7 @@ mod tests {
     fn state_operations_cross_once_as_native_commands_and_patch_props() {
         let (mut cx, view) = opened();
         let state = view.read(|view| view.state.clone());
+        scrolled(&mut cx, 2_000, 1_990, 0.);
         state.splice(0..0, 20);
         state.remeasure_items(100..102);
         state.scroll_to_reveal_item(1_999);
@@ -1001,6 +1112,224 @@ mod tests {
             again.root.is_none() && again.patches.is_empty(),
             "commands the host obeyed by their revision are not sent again"
         );
+    }
+
+    fn list_in(node: &wire::Node) -> Option<&wire::Node> {
+        match node {
+            wire::Node::List { .. } => Some(node),
+            node => node.children().iter().find_map(list_in),
+        }
+    }
+
+    fn revision(cx: &TestAppContext) -> Option<u64> {
+        list_in(cx.root()).map(|list| match list {
+            wire::Node::List { revision, .. } => *revision,
+            other => panic!("expected list, got {other:?}"),
+        })
+    }
+
+    fn scrolled(cx: &mut TestAppContext, count: usize, item_ix: usize, offset_in_item: f32) {
+        let Some(wire::Node::List { scroll_handler, .. }) = list_in(cx.root()) else {
+            panic!("expected list")
+        };
+        let handler = scroll_handler.expect("settled scroll route");
+        cx.tick(vec![wire::Event::ListScroll {
+            handler,
+            event: wire::ListScroll {
+                visible_start: item_ix,
+                visible_end: item_ix + 5,
+                count,
+                is_scrolled: true,
+                is_following_tail: false,
+                offset: wire::ListOffset {
+                    item_ix,
+                    offset_in_item,
+                },
+            },
+        }]);
+    }
+
+    fn to(item_ix: usize, offset_in_item: f32) -> wire::ListCommand {
+        wire::ListCommand::ScrollTo(wire::ListOffset {
+            item_ix,
+            offset_in_item,
+        })
+    }
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Placed {
+        #[serde(skip)]
+        state: ListState,
+        #[serde(skip)]
+        under: Option<&'static str>,
+        beside: usize,
+    }
+    impl View for Placed {
+        const NAME: &'static str = "Placed";
+        fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
+            let state = ListState::new(500, ListAlignment::Top, px(40.));
+            state.set_scroll_handler(cx.listener(|_, _, _, _| {}));
+            Self {
+                state,
+                under: Some("wide"),
+                beside: 0,
+            }
+        }
+    }
+    impl Render for Placed {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let listed = self.under.map(|under| {
+                let state = self.state.clone();
+                crate::memo(under, (), move |_, _| {
+                    div().id(under).child(list("rows", state, |index, _, _| {
+                        div().child(index.to_string()).into_any_element()
+                    }))
+                })
+            });
+            div()
+                .id("page")
+                .child(self.beside.to_string())
+                .children(listed)
+        }
+    }
+
+    fn placed() -> (TestAppContext, Entity<Placed>, ListState) {
+        let mut cx = TestAppContext::new();
+        let view = cx.open::<Placed>();
+        cx.memo_checks(false);
+        let state = view.read(|view| view.state.clone());
+        (cx, view, state)
+    }
+
+    fn told(
+        (cx, view): (&mut TestAppContext, &Entity<Placed>),
+        moves: impl FnOnce(&mut Placed),
+    ) -> Vec<wire::ListCommand> {
+        let before = revision(cx);
+        cx.update(view, |view, _, cx| {
+            moves(view);
+            cx.notify();
+        });
+        cx.tick(vec![]);
+        if revision(cx) == before {
+            return Vec::new();
+        }
+        match list_in(cx.root()) {
+            Some(wire::Node::List { commands, .. }) => commands.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_list_the_host_makes_anew_is_told_where_its_reader_stands() {
+        use wire::ListCommand::{Reset, SetFollowMode, Splice};
+        let (mut cx, view, state) = placed();
+        let whole = |count, item_ix| {
+            [
+                Reset { count },
+                SetFollowMode { tail: false },
+                to(item_ix, 7.),
+            ]
+        };
+        scrolled(&mut cx, 500, 120, 7.);
+        let moved = told((&mut cx, &view), |view| view.under = Some("narrow"));
+        assert_eq!(moved, whole(500, 120), "under another path");
+        let unheard = told((&mut cx, &view), |view| view.state.splice(0..0, 20));
+        assert_eq!(unheard, whole(520, 140), "before the host laid it there");
+        scrolled(&mut cx, 520, 140, 7.);
+        let page = Splice {
+            start: 0,
+            end: 0,
+            count: 20,
+        };
+        let heard = told((&mut cx, &view), |view| view.state.splice(0..0, 20));
+        assert_eq!(heard, [page], "once it did, what was done to it alone");
+        scrolled(&mut cx, 540, 160, 7.);
+        assert!(told((&mut cx, &view), |view| view.under = None).is_empty());
+        state.splice(0..0, 10);
+        let back = told((&mut cx, &view), |view| view.under = Some("narrow"));
+        assert_eq!(back, whole(550, 170), "after a frame without it");
+    }
+
+    #[test]
+    fn what_a_list_was_asked_to_show_is_said_until_the_host_answers() {
+        use wire::ListCommand::{Reset, ScrollToRevealItem, SetFollowMode, Splice};
+        let (mut cx, view, _) = placed();
+        let whole = |count, item_ix, shown| {
+            [
+                Reset { count },
+                SetFollowMode { tail: false },
+                to(item_ix, 7.),
+                ScrollToRevealItem(shown),
+            ]
+        };
+        scrolled(&mut cx, 500, 120, 7.);
+        let asked = told((&mut cx, &view), |view| {
+            view.under = Some("narrow");
+            view.state.scroll_to_reveal_item(300);
+        });
+        assert_eq!(asked, whole(500, 120, 300));
+        let unheard = told((&mut cx, &view), |view| view.state.splice(0..0, 1));
+        assert_eq!(unheard, whole(501, 121, 301), "no scroll came since");
+        scrolled(&mut cx, 501, 296, 0.);
+        let heard = told((&mut cx, &view), |view| view.state.splice(0..0, 1));
+        let row = Splice {
+            start: 0,
+            end: 0,
+            count: 1,
+        };
+        assert_eq!(heard, [row]);
+        let moved = told((&mut cx, &view), |view| view.under = Some("wide"));
+        assert_eq!(moved.len(), 3, "it was shown once: {moved:?}");
+    }
+
+    #[test]
+    fn a_list_in_a_subtree_kept_is_the_one_the_host_holds() {
+        let (mut cx, view, _) = placed();
+        scrolled(&mut cx, 500, 120, 7.);
+        assert!(told((&mut cx, &view), |view| view.beside += 1).is_empty());
+        let after = told((&mut cx, &view), |view| view.state.splice(0..0, 20));
+        assert_eq!(after.len(), 1, "{after:?}");
+    }
+
+    #[test]
+    fn a_list_made_anew_follows_its_end_or_stands_off_it_as_it_did() {
+        use wire::ListCommand::{PauseFollowingTail, Reset, ScrollToEnd, SetFollowMode};
+        let (mut cx, view, state) = placed();
+        state.set_follow_mode(FollowMode::Tail);
+        let (reset, tail) = (Reset { count: 500 }, SetFollowMode { tail: true });
+        let follows = told((&mut cx, &view), |view| view.under = Some("narrow"));
+        assert_eq!(follows, [reset.clone(), tail.clone()]);
+        scrolled(&mut cx, 500, 120, 0.);
+        let reads = told((&mut cx, &view), |view| view.under = Some("wide"));
+        let stands_off = [reset.clone(), tail.clone(), PauseFollowingTail, to(120, 0.)];
+        assert_eq!(reads, stands_off);
+        let sent = told((&mut cx, &view), |view| {
+            view.state.scroll_to_end();
+            view.under = Some("narrow");
+        });
+        let shows_its_end = [reset, tail, PauseFollowingTail, to(500, 0.), ScrollToEnd];
+        assert_eq!(sent, shows_its_end);
+    }
+
+    #[test]
+    fn an_edit_moves_the_row_read_and_a_scroll_from_before_it_does_not() {
+        let (mut cx, _, state) = placed();
+        let top = || {
+            let top = state.logical_scroll_top();
+            (top.item_ix, f32::from(top.offset_in_item))
+        };
+        state.splice(0..0, 10);
+        assert_eq!(top(), (0, 0.), "a list never scrolled rests at its start");
+        scrolled(&mut cx, 510, 30, 7.);
+        state.splice(0..0, 25);
+        assert_eq!(top(), (55, 7.));
+        scrolled(&mut cx, 510, 31, 2.);
+        assert_eq!(top(), (55, 7.), "the host had not heard of the edit");
+        state.splice(60..70, 0);
+        assert_eq!(top(), (55, 7.));
+        state.splice(50..58, 2);
+        assert_eq!(top(), (50, 0.), "the edit took the row");
     }
 
     #[derive(Default, Serialize, Deserialize)]

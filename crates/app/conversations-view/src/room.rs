@@ -831,7 +831,7 @@ impl Conversation {
                 }
                 let drawn = self.timeline_drawn.clone();
                 let drawn = drawn.borrow();
-                let drawn_whole = event.count == drawn.keys.len();
+                let drawn_whole = drawn.holds_the_rows_of(event);
                 let stood = (drawn.keys.get(event.visible_range.start..))
                     .filter(|_| drawn_whole)
                     .and_then(|below| below.iter().find_map(|key| room.seq_of(key)));
@@ -855,8 +855,7 @@ impl Conversation {
                 if let Some(kept) = kept_below {
                     self.hold_to(kept, cx);
                 }
-                let drawn = self.timeline_drawn.borrow().list.is_some();
-                if drawn {
+                if self.timeline_drawn.borrow().holds_the_rows_of(event) {
                     let anchor = self.anchor(Pane::Timeline);
                     self.standing.keep(cx, &route, anchor.clone());
                     self.rested_at(pane, anchor);
@@ -877,8 +876,7 @@ impl Conversation {
                     thread.scroll = scroll;
                 }
                 drop(thread);
-                let drawn = self.drawn(pane).borrow().list.is_some();
-                if drawn {
+                if self.drawn(pane).borrow().holds_the_rows_of(event) {
                     let anchor = self.anchor(pane);
                     self.rested_at(pane, anchor);
                 }

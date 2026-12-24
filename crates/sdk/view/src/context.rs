@@ -57,6 +57,7 @@ pub(crate) struct AppState {
     pub alive: Cell<bool>,
     pub globals: RefCell<Rc<Globals>>,
     pub uniform_lists: crate::element::UniformLists,
+    pub lists: crate::list::Lists,
     // The subtrees kept from the last frame, and each entity's notifies.
     pub memos: RefCell<crate::memo::Cache>,
     // Whether the view is being drawn, and whether a debug build's checks run: a draw that does
@@ -134,6 +135,7 @@ impl App {
                 alive: Cell::new(true),
                 globals: RefCell::new(globals),
                 uniform_lists: Default::default(),
+                lists: Default::default(),
                 memos: RefCell::default(),
                 drawing,
                 said: RefCell::default(),

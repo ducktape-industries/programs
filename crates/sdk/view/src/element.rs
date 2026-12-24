@@ -177,6 +177,10 @@ impl<'a> Lowering<'a> {
         self.lowered
     }
 
+    pub(crate) fn lists(&self) -> Vec<crate::ListState> {
+        self.lists.iter().map(|(state, _)| state.clone()).collect()
+    }
+
     pub(crate) fn entity(
         &mut self,
         entity: u64,
@@ -301,6 +305,7 @@ impl<'a> Lowering<'a> {
                 self.row.take();
                 let dense = entry.dense.iter().cloned();
                 self.app.inner.dense.borrow_mut().extend(dense);
+                self.lists.extend(entry.lists.iter().cloned());
                 let shell = entry.shell.clone();
                 if let Some(open) = self.within.last_mut() {
                     open.push(key.clone());
@@ -331,6 +336,7 @@ impl<'a> Lowering<'a> {
         frame: u64,
     ) -> wire::Node {
         let dense_from = self.app.inner.dense.borrow().len();
+        let lists_from = self.lists.len();
         self.within.push(Vec::new());
         slots::begin_journal(self.slots());
         self.app.inner.measured.open();
@@ -359,6 +365,7 @@ impl<'a> Lowering<'a> {
             shell,
             journal,
             dense,
+            lists: self.lists[lists_from..].to_vec(),
             seen: frame,
             within,
             reads,

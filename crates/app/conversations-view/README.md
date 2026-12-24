@@ -326,7 +326,17 @@ elsewhere from one version to the next moves nothing here.
 In the open conversation, rows more than two screenfuls from where the reader stands go as they
 scroll, and a room followed at its tail holds a window off its head however much lands. A thread
 the reader opened keeps its root and the rows between it and the window; a comment list's replies
-keep no row. The network's custom emoji are one followed answer, for the session.
+keep no row.
+
+An older page lands above the row the reader is at, which stays at the top, so its first row, the
+one that asks for the next page, comes in out of sight and one page is read for each the reader
+scrolls to (`src/listing.rs`, `src/tests/older.rs`). So a list that opens away from its end always
+stands on a row, its first where no other is known, and a row opened at before the ones under it
+fill the screen is stood at again as they land, until the reader moves. A thread shown alone holds
+the first reply under its root as older ones land between the two, a program's run that goes on into
+the page above is still the row read, and a tag's posts, let go, give back the row read before them.
+
+The network's custom emoji are one followed answer, for the session.
 
 Who somebody is (their name, picture and whom an agent answers) is asked for the accounts drawn and
 no others (`view::accounts`), and a name stays empty until it is read. The menu after `@` offers

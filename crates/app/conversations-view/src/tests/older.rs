@@ -1,0 +1,838 @@
+//! A reader at the top of what is held: a page of older rows lands above them, the row they were
+//! reading stays where it is, and one page was read. The list is laid out here as the app's gpui
+//! list lays it: by the commands the view sends, each row as tall as `Reader::tall` says.
+use super::*;
+use conversations::frame::Given;
+use conversations::{Query, Reply};
+use view::wire::{ElementIdWire, Event, ListAlignment, ListCommand, ListOffset, ListRequest};
+use view::wire::{ListScroll, Node};
+
+const HEIGHT: f32 = 600.;
+const UNSENT: f32 = 44.;
+const SIZES: [f32; 2] = [44., 160.];
+const FRAMES: usize = 60;
+
+fn talk_of(roots: u64, replies_each: u64) -> Talk {
+    let talk = Talk::new();
+    let step = replies_each + 1;
+    let root = |at: u64| 1 + at * step;
+    *talk.rows.borrow_mut() = (0..roots).map(|at| row(root(at), 7, "a root")).collect();
+    *talk.replies.borrow_mut() = (0..roots)
+        .flat_map(|at| (1..=replies_each).map(move |of| (root(at), root(at) + of)))
+        .map(|(under, seq)| MsgRow {
+            thread: Some(under),
+            ..row(seq, 8, "a reply")
+        })
+        .collect();
+    talk
+}
+
+fn around(talk: &Talk, seq: u64, limit: u64) -> Vec<MsgRow> {
+    let mut rows = talk.roots();
+    rows.extend(talk.replies.borrow().iter().cloned());
+    rows.sort_by_key(|row| row.seq);
+    let half = (limit / 2) as usize;
+    let at = rows.partition_point(|row| row.seq < seq);
+    let from = at.saturating_sub(half);
+    let to = (at + limit as usize - half).min(rows.len());
+    rows[from..to].to_vec()
+}
+
+fn answers(talk: &Talk, query: Query) -> Reply {
+    match query {
+        Query::MessagesAroundAt { seq, page, .. } => {
+            Reply::Messages(around(talk, seq, page.limit()))
+        }
+        Query::Reread { read, held } => {
+            conversations::reread::against(answers(talk, read.into()), &held)
+        }
+        Query::TagSearch { .. } => Reply::TagHits(page(around(talk, 40, 3))),
+        query => talk.answer(query),
+    }
+}
+
+fn read_around(query: &Query) -> Option<u64> {
+    match query {
+        Query::MessagesAroundAt { seq, .. } => Some(*seq),
+        Query::Reread { read, .. } => read_around(&read.clone().into()),
+        _ => None,
+    }
+}
+
+fn room() -> Address {
+    Address::of(a_page())
+}
+
+fn answered_by(cx: &mut TestAppContext, talk: &Talk) {
+    configure(cx, talk);
+    let mut program = person(9, "ci");
+    program.control = identity::Control::System {
+        program: "ci".into(),
+    };
+    roster(cx, vec![person(7, "eddy"), person(8, "bo"), program]);
+    let answering = talk.clone();
+    cx.host()
+        .handle::<Ask<::conversations::Conversations>>(move |query| Ok(answers(&answering, query)));
+    let kept = Rc::new(RefCell::new(std::collections::BTreeMap::new()));
+    let keeping = kept.clone();
+    cx.host()
+        .handle::<view::methods::StoreSet>(move |(key, value)| {
+            keeping.borrow_mut().insert(key, value);
+            Ok(())
+        });
+    cx.host().handle::<view::methods::StoreGet>(move |key| {
+        Ok(kept.borrow().get(&key).cloned().flatten())
+    });
+    cx.host().handle::<view::methods::FrameAsk>(|_| {
+        Ok(borsh::to_vec(&conversations::frame::ThreadOpened::Below).expect("an answer encodes"))
+    });
+}
+
+fn opened_at(at: &Address, talk: &Talk) -> (TestAppContext, Entity<Conversation>) {
+    let mut cx = TestAppContext::new();
+    answered_by(&mut cx, talk);
+    let view = cx.open::<Conversation>();
+    cx.memo_checks(false);
+    cx.host().stream::<HostSession>().send(session());
+    cx.host().stream::<HostVisible>().send(true);
+    cx.simulate_resize(800., HEIGHT);
+    shows(&mut cx, 1);
+    routes(&mut cx, at, None);
+    (cx, view)
+}
+
+fn shows(cx: &mut TestAppContext, visit: u64) {
+    let given = conversations::frame::encode(&Given {
+        visit,
+        ..Given::default()
+    });
+    cx.host()
+        .stream::<view::methods::FramingGiven>()
+        .send(view::methods::Framing {
+            given,
+            hears: true,
+            ..Default::default()
+        });
+}
+
+fn routes(cx: &mut TestAppContext, at: &Address, seq: Option<u64>) {
+    let route = conversations::link::path(at, seq).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+}
+
+/// The app's end of one list, and the person at it.
+struct Reader {
+    pane: &'static str,
+    tall: f32,
+    path: Vec<ElementIdWire>,
+    top_aligned: bool,
+    follows: Option<bool>,
+    revision: u64,
+    measured: Vec<Option<f32>>,
+    anchor: Option<(usize, f32)>,
+    laid: (usize, f32),
+    reported: Option<ListScroll>,
+    sensed: Option<(String, f32)>,
+}
+
+impl Reader {
+    fn at(pane: &'static str, tall: f32) -> Self {
+        Self {
+            pane,
+            tall,
+            path: Vec::new(),
+            top_aligned: false,
+            follows: None,
+            revision: 0,
+            measured: Vec::new(),
+            anchor: None,
+            laid: (0, 0.),
+            reported: None,
+            sensed: None,
+        }
+    }
+
+    fn count(&self) -> usize {
+        self.measured.len()
+    }
+
+    fn top(&self) -> (usize, f32) {
+        self.anchor.unwrap_or(match self.top_aligned {
+            true => (0, 0.),
+            false => (self.count(), 0.),
+        })
+    }
+
+    fn is_following(&self) -> bool {
+        self.follows == Some(true)
+    }
+
+    fn scrolls(&mut self, command: &ListCommand) {
+        match *command {
+            ListCommand::ScrollTo(ListOffset {
+                item_ix,
+                offset_in_item,
+            }) => {
+                if item_ix < self.count() {
+                    self.follows = self.follows.map(|_| false);
+                }
+                self.anchor = Some((item_ix.min(self.count()), offset_in_item));
+            }
+            ListCommand::ScrollToEnd => self.anchor = Some((self.count(), 0.)),
+            ListCommand::ScrollToRevealItem(at) if at <= self.top().0 => {
+                self.anchor = Some((at, 0.));
+            }
+            ListCommand::SetFollowMode { tail } => {
+                self.follows = tail.then_some(true);
+                if tail {
+                    self.anchor = Some((self.count(), 0.));
+                }
+            }
+            ListCommand::PauseFollowingTail => self.follows = self.follows.map(|_| false),
+            ListCommand::ScrollToRevealItem(_)
+            | ListCommand::Reset { .. }
+            | ListCommand::Splice { .. }
+            | ListCommand::Remeasure { .. } => {}
+        }
+    }
+
+    fn splices(&mut self, start: usize, end: usize, count: usize) {
+        self.measured.splice(start..end, vec![None; count]);
+        if let Some((at, offset)) = &mut self.anchor {
+            if (start..end).contains(at) {
+                (*at, *offset) = (start, 0.);
+            } else if end <= *at {
+                *at = *at - (end - start) + count;
+            }
+        }
+    }
+
+    fn resets(&mut self, count: usize) {
+        self.anchor = None;
+        self.measured = vec![None; count];
+    }
+
+    fn takes(&mut self, cx: &TestAppContext) {
+        let Some(Node::List {
+            path,
+            item_count,
+            alignment,
+            following_tail,
+            revision,
+            commands,
+            ..
+        }) = cx.find(self.pane).and_then(list_in)
+        else {
+            self.path = Vec::new();
+            return;
+        };
+        if self.path != *path {
+            self.path = path.clone();
+            self.top_aligned = *alignment == ListAlignment::Top;
+            self.resets(*item_count);
+            self.follows = following_tail.then_some(true);
+            self.reported = None;
+            self.sensed = None;
+            for command in commands {
+                self.scrolls(command);
+            }
+            self.revision = *revision;
+        } else if self.revision != *revision {
+            for command in commands {
+                match *command {
+                    ListCommand::Reset { count } => self.resets(count),
+                    ListCommand::Splice { start, end, count } => self.splices(start, end, count),
+                    _ => self.scrolls(command),
+                }
+            }
+            self.revision = *revision;
+        }
+        if self.count() != *item_count {
+            self.resets(*item_count);
+        }
+    }
+
+    fn lays(&mut self, cx: &TestAppContext) -> Vec<Event> {
+        let Some(Node::List {
+            overdraw,
+            range_start,
+            children,
+            request_handler,
+            scroll_handler,
+            ..
+        }) = cx.find(self.pane).and_then(list_in)
+        else {
+            return Vec::new();
+        };
+        let count = self.count();
+        let sent = *range_start..*range_start + children.len();
+        let mut lacks: Option<std::ops::Range<usize>> = None;
+        let tall = self.tall;
+        let mut height = |measured: &mut Vec<Option<f32>>, at: usize| {
+            let height = match sent.contains(&at) {
+                true => tall,
+                false => {
+                    let asked = lacks.clone().unwrap_or(at..at + 1);
+                    lacks = Some(asked.start.min(at)..asked.end.max(at + 1));
+                    UNSENT
+                }
+            };
+            measured[at] = Some(height);
+            height
+        };
+        if self.is_following() {
+            self.anchor = Some((count, 0.));
+        }
+        let (mut first, mut offset) = self.top();
+        if first >= count {
+            self.follows = self.follows.map(|_| true);
+        }
+        let mut below = 0.;
+        let mut at = first;
+        while at < count && below - offset <= HEIGHT + overdraw {
+            below += height(&mut self.measured, at);
+            at += 1;
+        }
+        if below - offset < HEIGHT {
+            while below < HEIGHT && first > 0 {
+                first -= 1;
+                below += height(&mut self.measured, first);
+            }
+            offset = below - HEIGHT;
+            self.anchor = match self.top_aligned {
+                true => {
+                    offset = offset.max(0.);
+                    Some((first, offset))
+                }
+                false => None,
+            };
+        }
+        self.laid = (first, offset);
+        let mut above = offset;
+        let mut at = first;
+        while above < *overdraw && at > 0 {
+            at -= 1;
+            above += height(&mut self.measured, at);
+        }
+        let measured_before = |at: usize| -> f32 { self.measured[..at].iter().flatten().sum() };
+        let whole = measured_before(count);
+        let is_at_its_foot = measured_before(first) + offset + HEIGHT >= whole - 1.;
+        if is_at_its_foot {
+            self.follows = self.follows.map(|_| true);
+        }
+        let mut events = Vec::new();
+        if let Some(lacks) = lacks {
+            events.push(Event::ListRequest {
+                handler: *request_handler,
+                request: ListRequest {
+                    start: lacks.start,
+                    end: lacks.end,
+                },
+            });
+        }
+        let (item_ix, offset_in_item) = self.top();
+        let (mut at, mut y) = (first, -offset);
+        let mut sensed = None;
+        while at < count && y < HEIGHT {
+            if let Some(row) = at.checked_sub(*range_start).and_then(|at| children.get(at)) {
+                sensed = sensed.or_else(|| first_row_in(row).map(|(id, on)| (id, on, y)));
+            }
+            y += self.measured[at].unwrap_or(UNSENT);
+            at += 1;
+        }
+        let visible_end = at;
+        let stands = ListScroll {
+            visible_start: item_ix.min(count),
+            visible_end,
+            count,
+            is_scrolled: match self.top_aligned {
+                true => (item_ix, offset_in_item) != (0, 0.),
+                false => item_ix < count,
+            },
+            is_following_tail: self.is_following(),
+            offset: ListOffset {
+                item_ix,
+                offset_in_item,
+            },
+        };
+        if self.reported.as_ref() != Some(&stands) {
+            self.reported = Some(stands.clone());
+            events.push(Event::ListScroll {
+                handler: scroll_handler.expect("a list that hears where it stands"),
+                event: stands,
+            });
+        }
+        let now = sensed.as_ref().map(|(id, _, y)| (id.clone(), *y));
+        if let Some((_, handler, y)) = sensed.filter(|_| now != self.sensed) {
+            events.push(Event::Bounds {
+                handler,
+                x: 0.,
+                y,
+                width: 800.,
+                height: self.tall,
+            });
+        }
+        self.sensed = now;
+        events
+    }
+
+    fn waits(&mut self, cx: &mut TestAppContext) {
+        loop {
+            let report = cx.tick(Vec::new());
+            self.takes(cx);
+            let is_quiet = !report.busy & (report.requests == 0);
+            if is_quiet {
+                return;
+            }
+        }
+    }
+
+    fn settles(&mut self, cx: &mut TestAppContext, most: usize) -> usize {
+        for frame in 0..most {
+            self.waits(cx);
+            let events = self.lays(cx);
+            if events.is_empty() {
+                return frame;
+            }
+            cx.tick(events);
+            self.takes(cx);
+        }
+        most
+    }
+
+    fn wheel(&mut self, up: f32) {
+        let (at, offset) = self.laid;
+        let before: f32 = self.measured[..at].iter().flatten().sum();
+        let whole: f32 = self.measured.iter().flatten().sum();
+        let most = (whole - HEIGHT).max(0.);
+        let to = (before + offset - up).max(0.).min(most);
+        if up > 0. {
+            self.follows = self.follows.map(|_| false);
+        }
+        let rests_at_its_end = !self.top_aligned & (to == most);
+        if rests_at_its_end {
+            self.anchor = None;
+            return;
+        }
+        let mut start = 0.;
+        for (at, tall) in self.measured.iter().enumerate() {
+            let tall = tall.unwrap_or(0.);
+            if start + tall > to {
+                self.anchor = Some((at, to - start));
+                return;
+            }
+            start += tall;
+        }
+        self.anchor = Some((self.count(), 0.));
+    }
+}
+
+fn first_row_in(node: &Node) -> Option<(String, u32)> {
+    if let Node::Sensor {
+        id: ElementIdWire::Name(id),
+        on_bounds: Some(on_bounds),
+        ..
+    } = node
+        && id.starts_with("chat-first-row-")
+    {
+        return Some((id.to_string(), *on_bounds));
+    }
+    node.children().iter().find_map(first_row_in)
+}
+
+fn keys(view: &Entity<Conversation>, pane: Pane) -> Vec<String> {
+    view.read(|chat| chat.drawn(pane).borrow().keys.clone())
+}
+
+fn oldest(view: &Entity<Conversation>, pane: Pane) -> u64 {
+    view.read(|chat| {
+        let row = crate::listing::first_row(chat, pane);
+        row.trim_start_matches("chat-first-row-").parse().unwrap()
+    })
+}
+
+fn row_read(view: &Entity<Conversation>, pane: Pane, reader: &Reader) -> Option<String> {
+    let at = match (pane, reader.laid.0) {
+        (Pane::Thread(_), 0) => 1,
+        (_, at) => at,
+    };
+    keys(view, pane).get(at).cloned()
+}
+
+fn reads_up(
+    (cx, view, reader): (&mut TestAppContext, &Entity<Conversation>, &mut Reader),
+    pane: Pane,
+    pages: usize,
+    step: f32,
+) {
+    for page in 0..pages {
+        let held = oldest(view, pane);
+        if held <= 1 {
+            return;
+        }
+        for wheels in 0.. {
+            assert!(wheels < 2_000, "no page was asked for above {held}");
+            reader.wheel(step);
+            let events = reader.lays(cx);
+            let read = row_read(view, pane, reader);
+            cx.tick(events);
+            reader.takes(cx);
+            reader.waits(cx);
+            let landed = oldest(view, pane);
+            if landed == held {
+                continue;
+            }
+            assert!(reader.settles(cx, FRAMES) < FRAMES, "it never rests");
+            let top = keys(view, pane).get(reader.laid.0).cloned();
+            assert_eq!(top, read, "page {page} above {held}, {}", reader.tall);
+            assert_eq!(oldest(view, pane), landed, "one page above {held}");
+            break;
+        }
+    }
+}
+
+struct Reading {
+    cx: TestAppContext,
+    view: Entity<Conversation>,
+    reader: Reader,
+}
+
+impl Reading {
+    fn of(talk: Talk, tall: f32) -> Self {
+        let (cx, view) = opened_at(&room(), &talk);
+        let reader = Reader::at("chat-timeline", tall);
+        Self { cx, view, reader }
+    }
+
+    fn settled(mut self) -> Self {
+        assert!(self.reader.settles(&mut self.cx, FRAMES) < FRAMES);
+        self
+    }
+
+    fn is_landed(&self) -> bool {
+        self.view
+            .read(|chat| chat.room.as_ref().is_some_and(|room| room.landed))
+    }
+
+    fn far_up(talk: Talk, tall: f32, landed: bool) -> Self {
+        let mut reading = Self::of(talk, tall).settled();
+        let mut wheels = 0;
+        loop {
+            let lets_the_newest_go = reading.is_landed() || !landed;
+            let is_far_up = wheels >= 5 && lets_the_newest_go;
+            if is_far_up {
+                return reading;
+            }
+            assert!(wheels < 400, "it never let go of the newest rows");
+            reading.reader.wheel(250.);
+            reading.reader.settles(&mut reading.cx, FRAMES);
+            wheels += 1;
+        }
+    }
+
+    fn top(&self) -> (Option<String>, f32) {
+        let (at, offset) = self.reader.laid;
+        (keys(&self.view, Pane::Timeline).get(at).cloned(), offset)
+    }
+
+    fn row_holding(&self, read: &str) -> Option<String> {
+        self.view.read(|chat| {
+            let projected = chat.burst_projection(Pane::Timeline);
+            let whole = chat.messages(Pane::Timeline);
+            let at = whole.iter().position(|message| message.id == read)?;
+            let rows = projected.original_indices.iter().zip(&*projected.messages);
+            let mut above = rows.take_while(|(first, _)| **first <= at);
+            above.by_ref().last().map(|(_, row)| row.id.clone())
+        })
+    }
+
+    fn holds(&mut self, act: &str, stood: &(Option<String>, f32)) {
+        let frames = self.reader.settles(&mut self.cx, FRAMES);
+        let tall = self.reader.tall;
+        assert!(frames < FRAMES, "{act}, rows of {tall}: it never rests");
+        assert_eq!(&self.top(), stood, "{act}, rows of {tall}");
+    }
+}
+
+/// What happens to the pane while its reader sits still, far up in it.
+type Act<'a> = (&'a str, &'a dyn Fn(&mut TestAppContext));
+
+fn sits_through(replies_each: u64, rounds_back_to_the_row: &[&[Act<'_>]]) {
+    for (tall, landed) in [(44., true), (44., false), (160., true)] {
+        let mut reading = Reading::far_up(talk_of(300, replies_each), tall, landed);
+        let stood = reading.top();
+        for acts in rounds_back_to_the_row {
+            let mut last = "nothing";
+            for (act, does) in *acts {
+                does(&mut reading.cx);
+                reading.reader.settles(&mut reading.cx, FRAMES);
+                last = act;
+            }
+            reading.holds(last, &stood);
+        }
+    }
+}
+
+fn given(cx: &mut TestAppContext, given: Given, hears: bool) {
+    cx.host()
+        .stream::<view::methods::FramingGiven>()
+        .send(view::methods::Framing {
+            given: conversations::frame::encode(&given),
+            hears,
+            ..Default::default()
+        });
+}
+
+fn visit(visit: u64) -> Given {
+    Given {
+        visit,
+        ..Given::default()
+    }
+}
+
+fn holding(cx: &mut TestAppContext, account: Option<u64>) {
+    cx.host().stream::<HostSession>().send(Session {
+        account,
+        ..session()
+    });
+}
+
+#[test]
+fn a_page_above_a_reader_leaves_their_row_and_is_the_only_one_read() {
+    let row_by_row = 37.;
+    let some_rows_at_once = 130.;
+    for (replies_each, tall, touch, step) in [
+        (0, 44., false, row_by_row),
+        (1, 160., true, some_rows_at_once),
+        (4, 44., false, some_rows_at_once),
+    ] {
+        let mut reading = Reading::of(talk_of(100, replies_each), tall);
+        reading.cx.simulate_touch(touch);
+        let Reading {
+            cx, view, reader, ..
+        } = &mut reading.settled();
+        reads_up((cx, view, reader), Pane::Timeline, 3, step);
+    }
+}
+
+fn opened_where_it_stood(talk: &Talk, seq: u64, touch: bool) -> Reading {
+    let mut cx = TestAppContext::new();
+    answered_by(&mut cx, talk);
+    cx.host().handle::<view::methods::StoreGet>(move |key| {
+        let stood = view::scroll::Anchor {
+            id: format!("m{seq}"),
+            seq,
+            offset: 5.,
+        };
+        let is_asked = key.starts_with("scroll/");
+        Ok(is_asked.then(|| view::methods::encode(&stood)))
+    });
+    cx.simulate_touch(touch);
+    let view = cx.open::<Conversation>();
+    cx.memo_checks(false);
+    cx.host().stream::<HostVisible>().send(true);
+    cx.simulate_resize(800., HEIGHT);
+    shows(&mut cx, 1);
+    routes(&mut cx, &room(), None);
+    let reader = Reader::at("chat-timeline", 44.);
+    Reading { cx, view, reader }
+}
+
+#[test]
+fn an_account_known_after_its_rows_leaves_the_reader_at_the_row_they_left() {
+    for (touch, replies_each) in [(false, 0), (true, 0), (false, 4)] {
+        let mut reading = opened_where_it_stood(&talk_of(300, replies_each), 121, touch);
+        let stood = (Some("m121".to_owned()), 5.);
+        reading.holds("the rows alone", &stood);
+        holding(&mut reading.cx, Some(7));
+        reading.holds("the account after them", &stood);
+    }
+}
+
+#[test]
+fn a_reader_far_up_stays_as_the_field_goes_and_comes_back() {
+    let goes: Act<'_> = ("the account goes", &|cx| holding(cx, None));
+    let comes: Act<'_> = ("the account comes", &|cx| holding(cx, Some(7)));
+    sits_through(0, &[&[goes], &[comes], &[goes, comes]]);
+}
+
+#[test]
+fn a_tag_shown_and_let_go_gives_the_reader_their_row_back() {
+    let shown = Given {
+        tag: Some("bug".into()),
+        ..visit(1)
+    };
+    let shows_it: Act<'_> = ("a tag's posts", &|cx| given(cx, shown.clone(), true));
+    let lets_go: Act<'_> = ("the tag let go", &|cx| given(cx, visit(1), true));
+    sits_through(0, &[&[shows_it, lets_go]]);
+}
+
+#[test]
+fn a_reader_far_up_stays_as_the_pane_is_hidden_unheard_and_resized() {
+    let hidden = Given {
+        hidden: true,
+        ..visit(1)
+    };
+    let rounds: [&[Act<'_>]; 4] = [
+        &[
+            ("hidden", &|cx| given(cx, hidden.clone(), true)),
+            ("shown", &|cx| given(cx, visit(1), true)),
+        ],
+        &[("unheard", &|cx| given(cx, visit(1), false))],
+        &[
+            ("off the screen", &|cx| {
+                cx.host().stream::<HostVisible>().send(false)
+            }),
+            ("on it", &|cx| cx.host().stream::<HostVisible>().send(true)),
+        ],
+        &[
+            ("narrower", &|cx| cx.simulate_resize(500., 300.)),
+            ("as it was", &|cx| cx.simulate_resize(800., HEIGHT)),
+        ],
+    ];
+    sits_through(0, &rounds);
+}
+
+#[test]
+fn a_visit_gone_back_to_stands_at_its_row_and_reads_no_further() {
+    let back: Act<'_> = ("back", &|cx| {
+        shows(cx, 1);
+        routes(cx, &room(), None);
+    });
+    let another_place: Act<'_> = ("another place", &|cx| {
+        shows(cx, 2);
+        routes(cx, &at(), None);
+    });
+    let a_message_here: Act<'_> = ("a message here", &|cx| {
+        shows(cx, 2);
+        routes(cx, &room(), Some(21));
+    });
+    sits_through(0, &[&[another_place, back], &[a_message_here, back]]);
+    sits_through(4, &[&[a_message_here, back]]);
+}
+
+#[test]
+fn a_range_of_rows_is_read_whole_however_many_it_holds() {
+    let talk = talk_of(40, 0);
+    for last in 10..16 {
+        let asked = crate::queries::span(&room().place_key(), Vec::new(), (10, last));
+        let Reply::Messages(rows) = answers(&talk, asked.into()) else {
+            panic!("a range is read as rows")
+        };
+        let read: Vec<u64> = rows.iter().map(|row| row.seq).collect();
+        assert_eq!(read, (10..=last).collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn a_reader_who_moves_before_the_rows_under_theirs_land_stays_where_they_went() {
+    for moves in [false, true] {
+        let stood = 721;
+        let talk = talk_of(300, 4);
+        let mut reading = opened_where_it_stood(&talk, stood, false);
+        let is_slow = Rc::new(std::cell::Cell::new(true));
+        let slow = is_slow.clone();
+        let host = reading.cx.host();
+        host.handle_or_hold::<Ask<::conversations::Conversations>>(move |query| {
+            let is_newer = read_around(&query).is_some_and(|seq| seq > stood);
+            let is_held = is_newer && slow.get();
+            (!is_held).then(|| Ok(answers(&talk, query)))
+        });
+        assert!(reading.reader.settles(&mut reading.cx, FRAMES) < FRAMES);
+        if moves {
+            reading.reader.wheel(30.);
+            reading.reader.settles(&mut reading.cx, FRAMES);
+        }
+        let held = reading.reader.count();
+        let shown = (reading.reader.reported.as_ref()).map(|told| told.visible_end);
+        assert_eq!(shown, Some(held), "its last row is still on the screen");
+        let went = match moves {
+            true => reading.top(),
+            false => (Some(format!("m{stood}")), 5.),
+        };
+        is_slow.set(false);
+        host.answer_held::<Ask<::conversations::Conversations>>();
+        reading.holds("the rows under it land", &went);
+        assert!(reading.reader.count() > held, "none landed");
+    }
+}
+
+#[test]
+fn new_code_for_a_room_read_far_up_stands_where_the_old_did() {
+    for tall in SIZES {
+        let mut reading = Reading::far_up(talk_of(300, 0), tall, true);
+        let stood = reading.top();
+        let state = reading.cx.snapshot().expect("its state");
+        reading.view = (reading.cx.restore::<Conversation>(&state)).expect("new code takes it");
+        reading.reader = Reader::at("chat-timeline", tall);
+        reading.cx.host().stream::<HostVisible>().send(true);
+        shows(&mut reading.cx, 1);
+        reading.reader.settles(&mut reading.cx, FRAMES);
+        holding(&mut reading.cx, Some(7));
+        reading.holds("the account after the rows", &stood);
+    }
+}
+
+#[test]
+fn a_thread_shown_alone_reads_its_older_replies_a_page_at_a_time() {
+    let row_by_row = 37.;
+    let up_to_the_root = 2_000.;
+    for (tall, step) in [
+        (44., row_by_row),
+        (44., up_to_the_root),
+        (160., up_to_the_root),
+    ] {
+        let mut reading = Reading::of(talk_of(1, 200), tall).settled();
+        let alone = crate::place::in_thread(&room().place_key(), Some(1));
+        shows(&mut reading.cx, 2);
+        routes(&mut reading.cx, &alone, None);
+        reading.reader = Reader::at("chat-thread-messages", tall);
+        let Reading {
+            cx, view, reader, ..
+        } = &mut reading;
+        reader.settles(cx, FRAMES);
+        reads_up((cx, view, reader), Pane::Thread(1), 4, step);
+    }
+}
+
+fn told_by_a_program(roots: u64, run: u64) -> Talk {
+    let talk = talk_of(roots, 0);
+    let of_the_program = |row: &&mut MsgRow| !row.seq.is_multiple_of(run + 1);
+    for told in (talk.rows.borrow_mut().iter_mut()).filter(of_the_program) {
+        *told = row(told.seq, 9, "a check passed");
+    }
+    talk
+}
+
+#[test]
+fn a_run_that_goes_on_into_the_page_above_is_the_row_read_still() {
+    for tall in SIZES {
+        let talk = told_by_a_program(1_200, 23);
+        let mut reading = Reading::far_up(talk, tall, false);
+        let is_folded = reading
+            .view
+            .read(|chat| !chat.burst_projection(Pane::Timeline).groups.is_empty());
+        assert!(is_folded, "the program's posts are folded");
+        for _ in 0..4 {
+            let held = oldest(&reading.view, Pane::Timeline);
+            for wheels in 0.. {
+                assert!(wheels < 2_000, "no page was asked for above {held}");
+                reading.reader.wheel(37.);
+                let events = reading.reader.lays(&reading.cx);
+                let (read, _) = reading.top();
+                reading.cx.tick(events);
+                reading.reader.takes(&reading.cx);
+                let frames = reading.reader.settles(&mut reading.cx, FRAMES);
+                assert!(frames < FRAMES, "it never rests");
+                let (top, _) = reading.top();
+                assert_eq!(top, read.and_then(|read| reading.row_holding(&read)));
+                let settled = oldest(&reading.view, Pane::Timeline);
+                if settled < held {
+                    let within_a_run = held - settled < 72;
+                    assert!(within_a_run, "{held} to {settled}: past the run's start");
+                    break;
+                }
+            }
+        }
+    }
+}

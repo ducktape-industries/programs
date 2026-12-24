@@ -12,6 +12,7 @@ use view::motion::Motion;
 use view::prelude::*;
 
 use crate::message::{ChatMessage, unread_seq};
+use crate::state::ShortOfRows;
 use crate::threads_open::ListFit;
 use crate::{Aim, Arriving, Closing, Conversation, Drawn, Pane, Shape};
 use view::design::Ladder;
@@ -187,6 +188,8 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
         Shape::Tail | Shape::Tagged => None,
     };
     let whole = replies.is_some();
+    stand_on_the_first_reply_as_older_ones_land_under_the_root(chat, pane, messages, &keys);
+    stand_on_the_run_that_took_the_row_read(chat, pane, messages, (&keys, &original_indices));
     let state = list_state(chat, pane, (shape, whole), &keys, landing, cx);
     settle_arriving(chat, pane, (shape, whole), messages, &state);
     let unread = unread_seq(
@@ -269,6 +272,60 @@ fn thread_landing(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> 
     at.filter(|_| target > 0)
 }
 
+fn stand_on_the_first_reply_as_older_ones_land_under_the_root(
+    chat: &Conversation,
+    pane: Pane,
+    messages: &[ChatMessage],
+    keys: &[String],
+) {
+    if !chat.has_root_row(pane) {
+        return;
+    }
+    let drawn = chat.drawn(pane);
+    let drawn = drawn.borrow();
+    let (Some((_, state)), [root, first, ..]) = (&drawn.list, &drawn.keys[..]) else {
+        return;
+    };
+    let is_moved_down = keys.iter().skip(2).any(|key| key == first);
+    let is_a_reply = messages.iter().any(|message| &message.id == first);
+    let is_seen_below_the_root =
+        state.logical_scroll_top().item_ix == 0 && drawn.shown.contains(&1);
+    let is_read_there = is_seen_below_the_root && !state.is_following_tail();
+    let lands_between = keys.first() == Some(root) && is_moved_down && is_a_reply;
+    if lands_between & is_read_there {
+        state.scroll_to(ListOffset {
+            item_ix: 1,
+            offset_in_item: px(0.),
+        });
+    }
+}
+
+fn stand_on_the_run_that_took_the_row_read(
+    chat: &Conversation,
+    pane: Pane,
+    messages: &[ChatMessage],
+    (keys, original_indices): (&[String], &[usize]),
+) {
+    let drawn = chat.drawn(pane);
+    let stood = drawn.borrow().stood_at();
+    let Some(Aim::Anchor(read, offset)) = stood.filter(|_| !original_indices.is_empty()) else {
+        return;
+    };
+    if keys.contains(&read) {
+        return;
+    }
+    let whole = chat.messages(pane);
+    let Some(at) = whole.iter().position(|message| message.id == read) else {
+        return;
+    };
+    let row = original_indices.partition_point(|first| *first <= at);
+    let run = row.checked_sub(1).and_then(|row| messages.get(row));
+    if let Some(run) = run {
+        let stands = Aim::Anchor(run.id.clone(), offset);
+        drawn.borrow_mut().aim.get_or_insert(stands);
+    }
+}
+
 fn list_state(
     chat: &Conversation,
     pane: Pane,
@@ -292,21 +349,26 @@ fn list_state(
         }
         if drawn.keys != keys {
             drawn.keys = keys.to_vec();
+            let short = drawn.short_of_rows_below.take();
+            drawn.aim = drawn.aim.take().or(short.map(|short| short.stands));
         }
         state.set_follow_mode(shape.follow(whole));
         aim(&mut drawn, &state, keys, in_page);
         return state;
     }
+    drawn.gives_way_to(shape);
+    drawn.short_of_rows_below = None;
     let state = ListState::new(keys.len(), shape.alignment(), px(OVERDRAW));
     state.set_scroll_handler(cx.listener(move |chat, event, _window, cx| {
         chat.list_scrolled(pane, event, cx);
     }));
     state.set_follow_mode(shape.follow(whole));
-    if let Some(item_ix) = landing() {
+    let rests_at_its_first_row = shape == Shape::Landed && !keys.is_empty();
+    if let Some(item_ix) = landing().or(rests_at_its_first_row.then_some(0)) {
         state.scroll_to(at(item_ix));
     }
-    aim(&mut drawn, &state, keys, in_page);
     drawn.list = Some((shape, state.clone()));
+    aim(&mut drawn, &state, keys, in_page);
     drawn.keys = keys.to_vec();
     state
 }
@@ -352,10 +414,18 @@ fn aim(drawn: &mut Drawn, state: &ListState, keys: &[String], in_page: bool) {
             None => drawn.aim = Some(Aim::Row(key)),
         },
         Some(Aim::Anchor(key, offset)) => match at(&key) {
-            Some(item_ix) => state.scroll_to(ListOffset {
-                item_ix,
-                offset_in_item: px(offset),
-            }),
+            Some(item_ix) => {
+                state.scroll_to(ListOffset {
+                    item_ix,
+                    offset_in_item: px(offset),
+                });
+                let is_a_window = matches!(drawn.list, Some((Shape::Landed, _)));
+                let short = ShortOfRows {
+                    stands: Aim::Anchor(key, offset),
+                    rests_at: None,
+                };
+                drawn.short_of_rows_below = Some(short).filter(|_| is_a_window);
+            }
             None => drawn.aim = Some(Aim::Anchor(key, offset)),
         },
     }

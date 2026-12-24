@@ -246,11 +246,19 @@ pub struct Conversation {
 
 impl Conversation {}
 
+/// A row opened at with less than a screenful under it, and the top its list rests at meanwhile.
+pub(crate) struct ShortOfRows {
+    pub(crate) stands: Aim,
+    pub(crate) rests_at: Option<view::ListOffset>,
+}
+
 #[derive(Default)]
 pub struct Drawn {
     pub(crate) burst_disclosures: BTreeMap<String, bool>,
     pub(crate) list: Option<(Shape, view::ListState)>,
     pub(crate) aim: Option<Aim>,
+    pub(crate) stood_before_a_tag: Option<Aim>,
+    pub(crate) short_of_rows_below: Option<ShortOfRows>,
     pub(crate) keys: Vec<String>,
     pub(crate) shown: std::ops::Range<usize>,
     pub(crate) folded: Option<Folded>,
@@ -264,12 +272,60 @@ pub struct Drawn {
 }
 
 impl Drawn {
+    pub(crate) fn holds_the_rows_of(&self, event: &view::ListScrollEvent) -> bool {
+        self.list.is_some() && event.count == self.keys.len()
+    }
+
     /// The list came to rest on these rows: whether the post that rose there left it.
     pub(crate) fn rested(&mut self, event: &view::ListScrollEvent) -> bool {
-        let of_these_rows = event.count == self.keys.len();
+        let of_these_rows = self.holds_the_rows_of(event);
+        if of_these_rows {
+            let short = self.short_of_rows_below.take();
+            self.short_of_rows_below = short.and_then(|short| self.still_short(short, event));
+        }
         let shown = (self.keys.get(event.visible_range.clone())).unwrap_or_default();
         let left = |post: &mut Arriving| of_these_rows && !shown.contains(&post.id);
         self.arriving.take_if(left).is_some()
+    }
+
+    fn still_short(
+        &self,
+        short: ShortOfRows,
+        event: &view::ListScrollEvent,
+    ) -> Option<ShortOfRows> {
+        let (_, state) = self.list.as_ref()?;
+        let top = state.logical_scroll_top();
+        let has_rows_below = event.visible_range.end < event.count;
+        let is_moved_by_its_reader = short.rests_at.is_some_and(|rested| rested != top);
+        let is_done = has_rows_below || is_moved_by_its_reader;
+        (!is_done).then_some(ShortOfRows {
+            rests_at: Some(top),
+            ..short
+        })
+    }
+
+    pub(crate) fn gives_way_to(&mut self, shape: Shape) {
+        let was = self.list.as_ref().map(|(held, _)| *held);
+        match (was, shape) {
+            (Some(Shape::Tail | Shape::Landed), Shape::Tagged) => {
+                self.stood_before_a_tag = self.stood_at();
+            }
+            (Some(Shape::Tagged), Shape::Tail | Shape::Landed) => {
+                let stood = self.stood_before_a_tag.take();
+                self.aim = self.aim.take().or(stood);
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn stood_at(&self) -> Option<Aim> {
+        let (_, state) = self.list.as_ref()?;
+        if state.is_following_tail() {
+            return Some(Aim::End);
+        }
+        let top = state.logical_scroll_top();
+        let key = self.keys.get(top.item_ix)?;
+        Some(Aim::Anchor(key.clone(), f32::from(top.offset_in_item)))
     }
 
     /// A list that comes onto the screen shows every row in its place.

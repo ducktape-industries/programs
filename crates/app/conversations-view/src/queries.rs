@@ -199,8 +199,9 @@ pub(crate) fn around(channel_id: &str, seq: u64, viewer: Vec<Principal>, limit: 
 }
 
 pub(crate) fn span(channel_id: &str, viewer: Vec<Principal>, (first, last): (u64, u64)) -> Rows {
-    let width = usize::try_from(last - first + 1).unwrap_or(usize::MAX);
-    around(channel_id, first.midpoint(last), viewer, width)
+    let width = last.saturating_sub(first) + 1;
+    let limit = usize::try_from(width).unwrap_or(usize::MAX);
+    around(channel_id, first + width / 2, viewer, limit)
 }
 
 pub(crate) fn replies(
@@ -389,12 +390,12 @@ pub(crate) async fn beside(
     viewer: Vec<Principal>,
     screenful: usize,
 ) -> Result<Vec<MsgRow>, Error> {
-    let half = screenful as u64 / 2;
-    let centre = match side {
-        Side::Older => seq.saturating_sub(half + 1),
-        Side::Newer => seq.saturating_add(half + 1),
+    let screenful = screenful as u64;
+    let range = match side {
+        Side::Older => (seq.saturating_sub(screenful), seq.saturating_sub(1)),
+        Side::Newer => (seq + 1, seq + screenful),
     };
-    let rows = around(&channel_id, centre, viewer, screenful);
+    let rows = span(&channel_id, viewer, range);
     let rows = once(host, rows, RowsHeld::default()).await?.rows;
     let past = |row: &MsgRow| match side {
         Side::Older => row.seq < seq,
@@ -409,10 +410,7 @@ pub(crate) async fn newer(
     (newest_held, head): (u64, u64),
     viewer: Vec<Principal>,
 ) -> Result<Vec<MsgRow>, Error> {
-    let missing = head.saturating_sub(newest_held);
-    let centre = newest_held + 1 + missing / 2;
-    let width = usize::try_from(missing).unwrap_or(usize::MAX);
-    let rows = around(&channel_id, centre, viewer, width);
+    let rows = span(&channel_id, viewer, (newest_held + 1, head));
     let rows = once(host, rows, RowsHeld::default()).await?.rows;
     let past = |row: &MsgRow| row.seq > newest_held;
     Ok(rows.into_iter().filter(past).collect())

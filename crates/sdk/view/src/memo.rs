@@ -127,6 +127,7 @@ pub(crate) struct Entry {
     pub shell: wire::Node,
     pub journal: slots::Journal,
     pub dense: Vec<Vec<wire::ElementIdWire>>,
+    pub lists: Vec<(crate::ListState, Vec<wire::ElementIdWire>)>,
     pub seen: u64,
     // the memos lowered or kept inside it, which stand while it is kept
     pub within: Vec<Key>,

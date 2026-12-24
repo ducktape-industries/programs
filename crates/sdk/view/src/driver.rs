@@ -515,6 +515,7 @@ impl<V: View> Driver<V> {
             self.last_root = None;
             slots::clear_pictures(&self.app.inner.slots);
             self.app.inner.memos.borrow_mut().forget();
+            self.app.inner.lists.frame_lost();
             self.app.notify();
             self.busy = true;
         }
@@ -612,6 +613,8 @@ impl<V: View> Driver<V> {
                 back_of_a_child_at_the_root(&mut root, back);
             }
             spent.lowered += lowering.lowered();
+            let lists = lowering.lists();
+            app.inner.lists.drawn(lists);
             spent.lower += started.elapsed();
             root
         });
