@@ -431,7 +431,10 @@ refuses both `unknown_request`.
   `hold`), found the same way: give a long list beside the line an id, and the
   look for the line stops at it.
   A `ResizeHandle` is `Styled`: a view sizes the box its line sits in, where
-  the handle's own listeners (the wheel) hear, as it sizes a `Div`.
+  the handle's own listeners (the wheel) hear, as it sizes a `Div`. A finger
+  takes a handle by that box alone, from where it lands; a pointer also takes a
+  thin one from a little beside it. So one that a finger drags is as wide as
+  `Ladder::hit`, and a hairline between two panes is a pointer's.
 - `InteractiveElement`, `StatefulInteractiveElement`, `FocusHandle`,
   `ScrollHandle` (`src/interactivity.rs`): listeners and focus become wire
   routes; `track_scroll` lets a handle move its scroller, and a move asked

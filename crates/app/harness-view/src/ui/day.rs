@@ -2,7 +2,7 @@
 //! moved by then.
 use view::design::{Ladder, space};
 use view::prelude::*;
-use view::{CursorStyle, Div, KeyDownEvent, MouseButton, MouseDownEvent, relative};
+use view::{CursorStyle, Div, KeyDownEvent, MouseButton, MouseDownEvent, Rems, relative};
 use view::{resize_handle, sensor};
 
 use super::work::{called, heading, inset, line_pair};
@@ -14,6 +14,25 @@ const TRACK: f64 = 26.;
 const HAND_OVER: f64 = 5.;
 const HAND_WIDTH: f64 = 2.;
 const AHEAD: f32 = 0.28;
+
+/// The round end of the hand under the track, which a finger or a pointer takes hold of.
+struct Knob {
+    size: Rems,
+    arrows: Rems,
+}
+
+impl Knob {
+    fn of(ladder: &Ladder) -> Self {
+        let (size, arrows) = match ladder.touch {
+            true => (28., 16.),
+            false => (20., 12.),
+        };
+        Self {
+            size: design::rem(size),
+            arrows: design::rem(arrows),
+        }
+    }
+}
 
 fn hours(view: &Agents, day: &Day, theme: &Theme) -> Div {
     let at = day.share(view.hand_on(day));
@@ -44,25 +63,25 @@ fn hand(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
-    let knob = design::rem(match ladder.touch {
-        true => 18.,
-        false => 12.,
-    });
+    let Knob { size, arrows } = Knob::of(ladder);
     let wide = match ladder.touch {
         true => ladder.hit,
-        false => knob,
+        false => size,
     };
     let line = div()
         .flex_none()
         .w(design::rem(HAND_WIDTH))
-        .h(design::rem(TRACK + 2. * HAND_OVER))
+        .h(design::rem(HAND_OVER + TRACK) + space::XS)
         .bg(theme.foreground);
     let knob = div()
         .flex_none()
-        .size(knob)
-        .mt(-knob / 2.)
+        .size(size)
         .rounded_full()
-        .bg(theme.foreground);
+        .bg(theme.foreground)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(design::icon("chevrons-left-right", arrows).text_color(theme.background));
     let grip = div()
         .w(wide)
         .flex()
@@ -72,6 +91,7 @@ fn hand(
         .child(knob);
     let dragged =
         cx.listener(|view: &mut Agents, by: &(Pixels, Pixels), _, cx| view.hand_dragged(by.0, cx));
+    let let_go = cx.listener(|view: &mut Agents, _: &(), _, _| view.hand_let_go());
     let stepped = cx.listener(|view: &mut Agents, event: &KeyDownEvent, _, cx| {
         match event.keystroke.key.as_str() {
             "left" | "down" => view.hand_stepped(hour_before, cx),
@@ -83,6 +103,7 @@ fn hand(
     let at = view.hand_on(day);
     let grip = resize_handle("day-hand", grip)
         .on_drag(dragged)
+        .on_release(let_go)
         .cursor(CursorStyle::ResizeLeftRight)
         .role(Role::Splitter)
         .aria_label(format!("The day up to {}", design::clock(at)))
@@ -121,38 +142,52 @@ pub(super) fn track(
         .children(held)
         .child("Now");
     let pressed = cx.listener(|view: &mut Agents, event: &MouseDownEvent, _, cx| {
-        view.hand_pressed(event.position.x, cx)
+        view.hand_put(event.position.x, cx)
     });
+    let panned =
+        cx.listener(|view: &mut Agents, event: &ScrollEvent, _, cx| view.finger_panned(event, cx));
     let placed =
         cx.listener(|view: &mut Agents, bounds: &Bounds<Pixels>, _, _| view.track_at(*bounds));
-    let hours = hours(view, day, theme)
+    let hours = sensor("day-track-sensor", hours(view, day, theme)).w_full();
+    let knob = Knob::of(ladder).size;
+    let at_now = view.held_at().is_none();
+    let says = at_now.then_some("Drag back to see its work at an earlier time");
+    let beside_the_knob = div()
+        .mt(space::XS)
+        .h(knob)
+        .pr(knob / 2. + space::SM)
+        .flex()
+        .items_center()
+        .justify_end()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .children(says.map(|says| div().min_w_0().truncate().child(says)));
+    let track = div()
         .id("day-track")
         .role(Role::Group)
         .aria_label("The hours it worked")
         .cursor_pointer()
-        .on_mouse_down(MouseButton::Left, pressed);
-    let under_the_hand = design::rem(match ladder.touch {
-        true => 24.,
-        false => 18.,
-    });
-    let track = div()
+        .on_mouse_down(MouseButton::Left, pressed)
         .relative()
-        .mb(under_the_hand)
-        .child(sensor("day-track-sensor", hours).w_full().on_bounds(placed))
+        .child(hours.on_bounds(placed))
+        .child(beside_the_knob)
         .child(hand(view, day, cx, theme, ladder));
     let track = div()
         .flex()
         .flex_col()
         .gap(space::SM)
-        .pt(space::SM)
+        .py(space::SM)
         .child(ends)
         .child(track);
+    let track = inset(track, ladder)
+        .id("day-pan")
+        .when(ladder.touch, |day| day.on_scroll_wheel(panned));
     div()
         .id("day")
         .flex()
         .flex_col()
         .child(heading("day", "Last 24 hours", theme, ladder))
-        .child(inset(track, ladder))
+        .child(track)
         .into_any_element()
 }
 
@@ -221,8 +256,10 @@ pub(super) fn past(
             .flex()
             .child(button.kind(design::Kind::Quiet))
     });
+    let as_tall_as_its_pane = cx.measure(|pane| pane.height);
     div()
         .id("past")
+        .min_h(as_tall_as_its_pane)
         .flex()
         .flex_col()
         .border_t_1()

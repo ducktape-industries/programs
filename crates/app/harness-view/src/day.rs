@@ -2,6 +2,7 @@
 //! moved by the time the hand stands at, newest first.
 use std::collections::{BTreeMap, BTreeSet};
 
+use view::TouchPhase;
 use view::prelude::*;
 
 use crate::tokens::HOUR;
@@ -12,8 +13,13 @@ use crate::{Agents, Screen};
 pub(crate) struct State {
     hand: Option<Hand>,
     track: Option<Bounds<Pixels>>,
+    dragged: Option<Across>,
+    panned: Option<Across>,
     pub came: design::Arrivals<String>,
 }
+
+/// How far across the window what holds the hand is, while it holds it: past the track's ends too.
+type Across = Pixels;
 
 /// The time the reader holds the hand at on one agent's day. None stands at now.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,11 +86,6 @@ impl Day {
     fn time_at(&self, share: f64) -> u64 {
         let into = share.clamp(0., 1.) * self.long();
         self.within(self.begins() + into.round() as u64)
-    }
-
-    fn later(&self, time: u64, by: f64) -> u64 {
-        let by = (by * self.long()).round() as i64;
-        self.within(time.saturating_add_signed(by))
     }
 
     pub(crate) fn parts(&self) -> Vec<Part> {
@@ -176,19 +177,45 @@ impl Agents {
         }
     }
 
-    pub(crate) fn hand_dragged(&mut self, by: Pixels, cx: &mut Context<Self>) {
-        let Some(track) = self.day.track else {
-            return;
-        };
-        let by = f64::from(f32::from(by) / f32::from(track.size.width));
-        self.move_hand(|day, at| day.later(at, by), cx);
+    fn hand_stands(&self) -> Option<Across> {
+        let (track, day) = (self.day.track?, self.day()?);
+        Some(track.origin.x + track.size.width * day.share(self.hand_on(&day)))
     }
 
-    pub(crate) fn hand_pressed(&mut self, x: Pixels, cx: &mut Context<Self>) {
+    pub(crate) fn hand_dragged(&mut self, by: Pixels, cx: &mut Context<Self>) {
+        let Some(from) = self.day.dragged.or_else(|| self.hand_stands()) else {
+            return;
+        };
+        self.day.dragged = Some(from + by);
+        self.hand_put(from + by, cx);
+    }
+
+    pub(crate) fn hand_let_go(&mut self) {
+        self.day.dragged = None;
+    }
+
+    /// A finger that pans over the day, wherever on it: sideways it takes the hand along, and one
+    /// that goes up or down scrolls the page.
+    pub(crate) fn finger_panned(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        let by = event.delta.pixel_delta(px(1.));
+        let at = match event.touch_phase {
+            TouchPhase::Started => Some(event.position.x + by.x),
+            TouchPhase::Moved | TouchPhase::Ended => self.day.panned.map(|at| at + by.x),
+            TouchPhase::Cancelled => None,
+        };
+        let at = at.filter(|_| by.y == px(0.));
+        let goes_on = matches!(event.touch_phase, TouchPhase::Started | TouchPhase::Moved);
+        self.day.panned = at.filter(|_| goes_on);
+        if let Some(at) = at.filter(|_| by.x != px(0.)) {
+            self.hand_put(at, cx);
+        }
+    }
+
+    pub(crate) fn hand_put(&mut self, across: Across, cx: &mut Context<Self>) {
         let Some(track) = self.day.track else {
             return;
         };
-        let into = f32::from(x - track.origin.x) / f32::from(track.size.width);
+        let into = f32::from(across - track.origin.x) / f32::from(track.size.width);
         self.move_hand(|day, _| day.time_at(into.into()), cx);
     }
 
@@ -261,8 +288,7 @@ mod tests {
         assert_eq!(day.time_at(1.), now);
         assert_eq!(day.time_at(2.), now);
         assert!(day.time_at(0.999) < now);
-        assert_eq!(day.later(now, 0.1), now);
-        assert_eq!(day.later(now, -2.), 0);
+        assert_eq!(day.time_at(-1.), 0);
     }
 
     #[test]

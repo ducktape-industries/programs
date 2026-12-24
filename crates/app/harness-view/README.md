@@ -63,10 +63,15 @@ took, which opens to all of them. An ask begun before the frames read says how m
 no time, since neither is known.
 
 An agent's Work begins with its last 24 hours as one track, the hours it moved in filled in one tone
-(`src/day.rs`, `src/ui/day.rs`), and a hand that stands at now, where the track ends. Dragged back, or
-stepped with the arrows from one whole hour to the next, the hand puts the page at that time: in place of
-the shelves and the record stand the pieces of work that had moved by then, newest first. The hand holds a
-time and not a place on the track, so it says the time it was put at whatever the track is drawn at.
+(`src/day.rs`, `src/ui/day.rs`), and a hand that stands at now, where the track ends, with two arrows on
+its knob and words beside it that say it can be dragged back. Dragged back, or stepped with the arrow
+keys from one whole hour to the next, the hand puts the page at that time: in place of the shelves and
+the record stand the pieces of work that had moved by then, newest first. A press on the track puts it
+there, and a finger that goes sideways anywhere on the day takes it along. The hand holds a time and not
+a place on the track, so it says the time it was put at whatever the track is drawn at; only while it is
+dragged does the day keep where what drags it is, so a finger that went past an end comes back with it.
+What stands under the day while it is held back is as tall as its pane, however few the pieces are, so a
+page that was scrolled does not slide the track from under the finger.
 
 A face in the list of agents says what its agent is at: thinking, running something, waiting on
 a person, or just finished while the reader watched (`design::rimmed`). The face of one with no work

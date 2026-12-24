@@ -1,6 +1,7 @@
 //! The three looks: the work page's shelves and one piece of work, an agent's asks and answers, the
 //! log as it was, and what one look kept opened by another.
 use super::*;
+use view::{Point, ScrollDelta, ScrollSource, TouchPhase};
 
 type Dress = fn(&mut Agents);
 
@@ -680,6 +681,130 @@ fn an_agents_day_stands_as_its_reader_drags_the_hand_back_and_as_now_when_it_is_
     cx.simulate_drag("day-hand", 240., 0.);
     cx.run_until_parked();
     in_order(&cx, &["Now", "Working now"]);
+}
+
+fn point(x: f32, y: f32) -> Point<Pixels> {
+    Point { x: px(x), y: px(y) }
+}
+
+const SAYS_IT_DRAGS: &str = "Drag back to see its work at an earlier time";
+
+fn day_on(touch: bool) -> TestAppContext {
+    let mut cx = dressed(working(), by_work);
+    if touch {
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+    }
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_bounds("day-track-sensor", (16., 300.), (240., 26.));
+    cx.run_until_parked();
+    cx
+}
+
+/// What the page says the hand stands at, `across` the track of `day_on` as a share of it.
+fn stands_at(cx: &TestAppContext, across: f64) -> bool {
+    let begins = NOW / crate::tokens::HOUR * crate::tokens::HOUR - 23 * crate::tokens::HOUR;
+    let into = across * (NOW - begins) as f64;
+    let time = design::clock(begins + into.round() as u64);
+    cx.has_text(&format!("By {time}"))
+}
+
+#[test]
+fn a_day_says_it_can_be_dragged_back_until_it_is_and_a_press_on_it_puts_the_hand_there() {
+    for touch in [false, true] {
+        let mut cx = day_on(touch);
+        assert!(cx.has_text(SAYS_IT_DRAGS), "touch {touch}");
+        let pressed = view::MouseDownEvent {
+            position: point(136., 310.),
+            ..Default::default()
+        };
+        cx.simulate_mouse_down("day-track", pressed);
+        cx.run_until_parked();
+        assert!(stands_at(&cx, 0.5), "touch {touch}: {:?}", cx.texts());
+        assert!(!cx.has_text(SAYS_IT_DRAGS), "touch {touch}");
+        let pane = cx.style("past").min_size.height;
+        assert!(
+            pane.is_some(),
+            "a page that grew shorter would slide the track away"
+        );
+    }
+}
+
+fn pan(cx: &mut TestAppContext, touch_phase: TouchPhase, (x, y): (f32, f32)) {
+    let event = ScrollEvent {
+        position: point(196., 310.),
+        delta: ScrollDelta::Pixels(point(x, y)),
+        touch_phase,
+        source: ScrollSource::Touch,
+        ..Default::default()
+    };
+    cx.simulate_scroll_wheel("day-pan", event);
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_finger_that_goes_sideways_anywhere_on_a_day_takes_the_hand_along() {
+    let mut cx = day_on(true);
+    pan(&mut cx, TouchPhase::Started, (-10., 0.));
+    assert!(stands_at(&cx, 170. / 240.), "{:?}", cx.texts());
+    pan(&mut cx, TouchPhase::Moved, (-50., 0.));
+    assert!(stands_at(&cx, 0.5), "{:?}", cx.texts());
+    pan(&mut cx, TouchPhase::Moved, (-200., 0.));
+    pan(&mut cx, TouchPhase::Moved, (110., 0.));
+    assert!(
+        stands_at(&cx, 30. / 240.),
+        "past the end and back, it is under the finger: {:?}",
+        cx.texts()
+    );
+    pan(&mut cx, TouchPhase::Ended, (0., 0.));
+    pan(&mut cx, TouchPhase::Moved, (60., 0.));
+    assert!(
+        stands_at(&cx, 30. / 240.),
+        "the glide after it is no finger's: {:?}",
+        cx.texts()
+    );
+    pan(&mut cx, TouchPhase::Started, (-8., 0.));
+    pan(&mut cx, TouchPhase::Cancelled, (0., 0.));
+    pan(&mut cx, TouchPhase::Moved, (-60., 0.));
+    assert!(stands_at(&cx, 172. / 240.), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_finger_that_scrolls_the_page_over_a_day_leaves_the_hand() {
+    let mut cx = day_on(true);
+    pan(&mut cx, TouchPhase::Started, (0., -12.));
+    pan(&mut cx, TouchPhase::Moved, (0., -80.));
+    pan(&mut cx, TouchPhase::Moved, (-30., 0.));
+    pan(&mut cx, TouchPhase::Ended, (0., 0.));
+    assert!(cx.has_text(SAYS_IT_DRAGS), "{:?}", cx.texts());
+    let mut cx = day_on(false);
+    assert!(
+        cx.interactivity("day-pan").on_scroll_wheel.is_none(),
+        "a wheel over a day scrolls its page"
+    );
+    cx.simulate_drag("day-hand", 30., 0.);
+    cx.simulate_drag("day-hand", -90., 0.);
+    cx.run_until_parked();
+    assert!(
+        stands_at(&cx, 0.75),
+        "past now and back, it is under the pointer: {:?}",
+        cx.texts()
+    );
+    cx.simulate_release("day-hand");
+    cx.simulate_drag("day-hand", -60., 0.);
+    cx.run_until_parked();
+    assert!(stands_at(&cx, 0.5), "{:?}", cx.texts());
+    cx.simulate_drag("day-hand", 200., 0.);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_drag("day-hand", -60., 0.);
+    cx.run_until_parked();
+    assert!(
+        stands_at(&cx, 0.75),
+        "a page opened anew holds no drag from before: {:?}",
+        cx.texts()
+    );
 }
 
 #[test]

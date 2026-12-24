@@ -286,6 +286,11 @@ that reads it draws that pane at `ResizeHold::moved` of the drag so far and send
 `Event::Drag` while the handle is held, then one with the whole move as it is let go;
 a host before level 55 sends each move. `frame_sanitize` drops a hold no host can hold
 (a size that is not finite, or `min` above `max`).
+A finger that lands in the box its content is laid out in drags it as a pointer does, and
+`on_release` hears every end of a drag: let go, taken from the finger, or a pointer's
+button that came up where no one heard it. An app of December 2026 or before may hear no finger
+on a handle: a view that is to work in one hears the pan around the handle as well
+(`on_scroll_wheel`), as harness-view's day does.
 
 A `Node::Field` and a `Node::RichText` name a `language` when their whole text is
 code (wire level 44): the host colours it by that language, a fence's name or a

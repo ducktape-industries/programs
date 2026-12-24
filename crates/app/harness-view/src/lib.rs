@@ -910,6 +910,7 @@ impl Agents {
         self.sheet = None;
         self.conversations_policy.sheet = None;
         self.notice = None;
+        self.hand_let_go();
         self.read_screen(cx);
         cx.notify();
     }
