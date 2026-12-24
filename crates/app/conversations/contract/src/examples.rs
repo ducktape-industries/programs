@@ -117,6 +117,22 @@ pub(crate) fn new_reports() -> Query {
     Query::NewReports
 }
 
+pub(crate) fn speakers() -> Query {
+    Query::Speakers {
+        at: thread_of(room(), 12),
+        page: twenty(),
+    }
+}
+
+pub(crate) fn started() -> Query {
+    Query::Started {
+        at: Address::of(room()),
+        after: 12,
+        before: None,
+        limit: 5,
+    }
+}
+
 pub(crate) fn react() -> Op {
     Op::React {
         resource: folder(),

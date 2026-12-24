@@ -5,6 +5,7 @@ mod accounts;
 mod adapted;
 mod awaited;
 mod blob_put;
+mod buried;
 mod cached;
 mod chat_channels;
 mod chat_messages;

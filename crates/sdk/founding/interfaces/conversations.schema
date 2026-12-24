@@ -4006,6 +4006,19 @@
       }
     ],
     [
+      "Open<Speakers>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<(Address, Option<u64>)>",
       {
         "enum": {
@@ -5106,6 +5119,29 @@
       }
     ],
     [
+      "PageResponse<Speaker>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Speaker>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<u64>",
       {
         "struct": {
@@ -5854,6 +5890,16 @@
               95,
               "NewReports",
               "Query__NewReports"
+            ],
+            [
+              96,
+              "Speakers",
+              "Query__Speakers"
+            ],
+            [
+              97,
+              "Started",
+              "Query__Started"
             ]
           ]
         }
@@ -7278,6 +7324,25 @@
       }
     ],
     [
+      "Query__Speakers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__SpokenAt",
       {
         "struct": {
@@ -7286,6 +7351,33 @@
               [
                 "resources",
                 "Vec<Resource>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Started",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "after",
+                "u64"
+              ],
+              [
+                "before",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -8046,6 +8138,16 @@
               82,
               "NewReports",
               "Reply__NewReports"
+            ],
+            [
+              83,
+              "Speakers",
+              "Reply__Speakers"
+            ],
+            [
+              84,
+              "Started",
+              "Reply__Started"
             ]
           ]
         }
@@ -8805,12 +8907,36 @@
       }
     ],
     [
+      "Reply__Speakers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<Speakers>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__SpokenAt",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "Vec<(Resource, u64)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Started",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }
@@ -9426,6 +9552,44 @@
       }
     ],
     [
+      "Speaker",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Option<u64>"
+              ],
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Speakers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "opened",
+                "Option<u64>"
+              ],
+              [
+                "speakers",
+                "PageResponse<Speaker>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/conversations>>",
       {
         "struct": {
@@ -9789,6 +9953,10 @@
               ],
               [
                 "spoken-tip/",
+                "()"
+              ],
+              [
+                "started/",
                 "()"
               ],
               [
@@ -10625,6 +10793,19 @@
       {
         "sequence": {
           "elements": "Span",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Speaker>",
+      {
+        "sequence": {
+          "elements": "Speaker",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -589,7 +589,10 @@ pub(crate) fn manual(
          at once. wait_for is for an event no call of yours brings: beside a call still \
          running, a wait of some blocks only wakes you with nothing learned.\n\
          - Chat: post posts at a conversation's place (a chat channel, a page or a block of \
-         it); reply_to puts the post in a thread. {links}\n\
+         it); reply_to puts the post in a thread. A thread, or a block's comments, is buried \
+         once {newer} newer posts were started at the top level since a person last wrote \
+         there: harness refuses your post there, and what you would say goes at the top level \
+         (the channel, the page) with the thread's link, which counts as said in it. {links}\n\
          - Hearing: what reaches you from each chat room is what you chose there, in chat as \
          yourself: Listen (every top-level message), SetNotices with no notices (mentions, the \
          default), Mentions (mentions only) or Off (nothing). A message wakes one agent at \
@@ -614,6 +617,7 @@ pub(crate) fn manual(
         manager = agent.manager,
         conversation = conversation_words(title, bound, also),
         links = links(network),
+        newer = crate::buried::NEWER_POSTS,
         receipt = Body::RECEIPT,
     )
 }
@@ -1085,7 +1089,12 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
             ..Hearing::default()
         });
     }
-    take(ctx, &agent, &told, &actor, why)
+    take(ctx, &agent, &told, &actor, why, &[])
+}
+
+pub(crate) struct Taker {
+    pub(crate) account: AccountNumber,
+    pub(crate) heard_first_at: Vec<String>,
 }
 
 // a post conversations told harness of: each agent it passes the turn to takes it, and each other
@@ -1094,18 +1103,19 @@ pub(crate) fn posted(
     ctx: &ExecCtx,
     row: &conversations_contract::MsgRow,
     actor: &Principal,
-    takers: Vec<AccountNumber>,
+    takers: &[Taker],
 ) -> Result<Vec<Hearing>, Error> {
     let told = Told::Posted(row);
     let mut heard = Vec::new();
-    for &taker in &takers {
-        let Some(agent) = running(ctx, taker)? else {
+    for taker in takers {
+        let Some(agent) = running(ctx, taker.account)? else {
             continue;
         };
-        let why = crate::hearing::taken(row, taker);
-        heard.push(take(ctx, &agent, &told, actor, why)?);
+        let why = crate::hearing::taken(row, taker.account);
+        let first_at = &taker.heard_first_at;
+        heard.push(take(ctx, &agent, &told, actor, why, first_at)?);
     }
-    let mut asked = takers;
+    let mut asked: Vec<AccountNumber> = takers.iter().map(|taker| taker.account).collect();
     for (waiter, _) in crate::waits::waiting_in(ctx, &crate::rooms::room(row))? {
         let by_itself = *actor == Principal::Account(waiter);
         if by_itself || asked.contains(&waiter) {
@@ -1306,6 +1316,7 @@ fn take(
     told: &Told,
     actor: &Principal,
     why: Heard,
+    heard_first_at: &[String],
 ) -> Result<Hearing, Error> {
     if !answers(ctx, agent, actor)? {
         let woke = waited(ctx, agent, told, actor, why, None, None)?;
@@ -1321,10 +1332,10 @@ fn take(
         });
     }
     let row = told.row();
-    let places = match row {
-        Some(row) => places_of(&crate::rooms::room(row), row.thread)?,
-        None => Vec::new(),
-    };
+    let mut places = heard_first_at.to_vec();
+    if let Some(row) = row {
+        places.extend(places_of(&crate::rooms::room(row), row.thread)?);
+    }
     let at_its_place = bound_for(ctx, agent, &places)?;
     let Designation {
         place,

@@ -119,7 +119,11 @@ pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
     };
     let booking = kept(ctx, entry)?;
     unran(&booking)?;
-    let sent = match relayable(ctx, &booking.target, &booking.payload, false) {
+    let relays = relayable(ctx, &booking.target, &booking.payload, false);
+    let may_be_sent = relays.and_then(|()| {
+        crate::buried::refused(ctx, booking.agent, &booking.target, &booking.payload)
+    });
+    let sent = match may_be_sent {
         Ok(()) => {
             let (target, payload) = (booking.target.clone(), booking.payload.clone());
             let waiter = crate::let_go::Waiter::Run { entry };

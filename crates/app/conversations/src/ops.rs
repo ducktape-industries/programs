@@ -339,6 +339,7 @@ pub(crate) fn placed(
     }
     crate::state::note_part(ctx, &root_key, seq, thread.is_none() || in_timeline)?;
     crate::spoken::noted(ctx, &row, in_timeline)?;
+    crate::started::noted(ctx, &row);
     put_message(ctx, &row)?;
     if let Some(client) = ctx.client() {
         crate::state::CLIENTS.put(ctx, &(crate::state::seq_key(&root_key), seq), &client);
@@ -464,6 +465,7 @@ pub(crate) fn delete(
     let kept = (crate::state::seq_key(root_key), seq);
     crate::state::SEALED_BODIES.remove(ctx, &kept);
     crate::state::MLS_BODIES.remove(ctx, &kept);
+    crate::started::forgotten(ctx, &old);
     crate::attached::unfile(ctx, &old, &tombstone)?;
     put_message(ctx, &tombstone)?;
     if let Some(root) = old.thread {

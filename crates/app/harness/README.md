@@ -439,7 +439,8 @@ place that hears it at all and that the place's program counts as taking part in
 `Query::Members`; chat counts the seated members). An agent's post that tags no agent hands it back to the agent whose tag gave its author that
 turn there (kept for each part, and taken by the author's next post there), and no further:
 the agent it goes back to was handed nothing by a tag, so its own untagged answer hands nothing
-on. A program's post that tags no agent hands it to no one, in a direct room as anywhere. Whether
+on. A post that answers in several threads (one that links the buried ones, below) hands back every
+turn it ends, each in the conversation that waited on it. A program's post that tags no agent hands it to no one, in a direct room as anywhere. Whether
 an author or a tagged account is a person or an agent is identity's `Being`, so a linked network's
 account counts as that network's card says, and as neither before its card came. A person's untagged post goes to the one agent answering its place:
 at a room's top level the agent bound there first, else the listener that answered there last or
@@ -561,8 +562,10 @@ a resource it is bound to covers, and in each channel its agent's front matter l
 canonical conversation speaks everywhere else. Whichever conversation writes it, a post,
 thread reply, edit or delete into a place bound to another open conversation of the same
 agent (a thread's binding first, then its channel's, as inputs route) is refused naming that
-conversation, which posts there. An agent that keeps a single conversation is never refused
-so. A forge review of a change (`ReviewSubmit`, directly or booked) is the agent's act, not a
+conversation, which posts there. Two things are never refused so: a conversation's answer where
+it holds a record still open (below), and the post that carries a buried thread on (below), made
+where the conversation might post in that thread. An agent that keeps a single conversation is
+never refused either. A forge review of a change (`ReviewSubmit`, directly or booked) is the agent's act, not a
 place's: any of its conversations submits it, whichever is bound to the change's room.
 `Renew { thread }` closes a bound conversation, or the current conversation of an agent
 that keeps a single conversation (below), and opens its heir at the same place in one op (a current conversation's heir becomes current) (the agent, its manager, or whom its claimed conversations row's policy lists, as
@@ -1006,6 +1009,21 @@ whose `Armed` lists the waits it took over. `Wakes` lists a pending booked run u
 open conversation its report will reach, following closed predecessors through their heirs,
 not under the closed predecessors. With no heir the report is a notice on the closed one,
 never delivered to another.
+An agent's late word goes where people look (`buried.rs`). A thread, or a part of a resource such as a
+page's block, is buried once `NEWER_POSTS` (5) posts were started at the resource's top level since a
+person last wrote there, or since it opened where none did; automatic notices, replies and deleted
+posts start nothing (conversations `Started`, `Speakers`), and other agents' words do not keep it open.
+There harness refuses an agent's `Post`, `PostText` and `Notify` before anything is sent, a booked one
+as it runs, and says what to do instead: post at the top level with the thread's link. A post there
+that links a buried thread of the same resource carries that thread on. It answers what the agent owed
+in it and takes the turn a tag gave there. A post with no tag hands back each turn it took so, in
+every thread it links and at its own place, and each conversation that waited on one hears it once.
+One with a tag passes the turn on in all of them, as a tag does in one, and the agent it tags hears it
+in the conversation that hears the thread. The link is all that says so,
+to the reader and to harness alike; the thread's last answerer stays as it was, since a link may only
+cite. An edit, a reaction and harness's own `ended-unanswered` notice land in the thread as before,
+and a person writes anywhere. harness judges what it sends for an agent, not what a key of the
+agent's signs elsewhere (`connect`, or `ducktape` in a shell).
 A message that passes an agent its turn is owed an answer where it was said, and harness records
 it (`records/`): one record for the agent, held by the conversation that heard it. A notice, a
 sealed place or one that takes no posts holds none, since the agent could never answer there.
@@ -1013,9 +1031,11 @@ harness shows the record's id as the conversation hears the message (`heard owed
 `wait=W` when it ends a wait). Any post of the agent answers by where it is: in the message's
 thread (the one a top-level message opens included), or at the room's top level for a message said
 there, it closes every record of the agent at that place up to that post; a place with no threads
-is answered in place. `Answered { at, seq }`, sent as the agent, closes them the same way without
+is answered in place. A post at the top level that links a buried thread answers there too (above).
+`Answered { at, seq }`, sent as the agent, closes them the same way without
 a post. A `post` or `network_call` naming records in `owed` that its post would not answer is
-refused whole, nothing sent, telling the agent to answer in the thread. `Owed { agent, page }`
+refused whole, nothing sent, telling the agent to answer in the thread, or where the thread is buried
+at the top level with its link. `Owed { agent, page }`
 pages an agent's open records. `OpenWork` bound to a place moves the opener's records there to
 the work conversation, and a `Hand` sent with records named in `owed` moves them to the
 conversation it hands to; each answers them from then on. When a conversation's turn ends (nothing asking, no call open,

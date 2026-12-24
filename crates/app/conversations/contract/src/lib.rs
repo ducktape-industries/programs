@@ -28,6 +28,7 @@ mod reports;
 pub mod reread;
 mod restarts;
 mod saved;
+mod speakers;
 mod state;
 pub mod text;
 pub mod view;
@@ -52,7 +53,7 @@ pub use legacy::AccountKey;
 pub use live::typing_room;
 pub use message::{
     Block, Citation, CitationSource, EveryBlock, ListMarker, Mark, Notice, RoomMention, Span,
-    every_block, list_depths, list_item, parse_message,
+    duck_links, every_block, list_depths, list_item, parse_message,
 };
 pub use mls_groups::{
     AccountPool, Group, Leaf, PoolUpload, account_device, credential, generation_of, place_at,
@@ -71,6 +72,7 @@ pub use reread::{RowHeld, RowNow, Rows};
 pub use restarts::Restart;
 pub use saved::SavedMessage;
 use serde::{Deserialize, Serialize};
+pub use speakers::{Speaker, Speakers};
 pub use state::{Authored, MESSAGE_IDS, RootKey, Seq, newest_first};
 pub use store::{PageRequest, PageResponse};
 pub use text::{
@@ -804,6 +806,17 @@ pub enum Query {
     #[ask(Reply::NewReports(u64))]
     #[tool_query(description = "How many reports nobody has settled yet. Refused to anyone who does not operate the network.", example = examples::new_reports)]
     NewReports = 95,
+    #[ask(Reply::Speakers(Open<Speakers>))]
+    #[tool_query(description = "Who has spoken in one thread, or at a place or a part of it with no thread named, and how recently: opened, the seq of the message it opens with (null while nothing is said there), and speakers, each account with the seq of the newest message it wrote there, newest first, a page at a time. The message a thread opens with is opened alone, never its author's row. A deleted message and an automatic notice still stand as their author's newest. What a reader asks who needs the last word of someone, say of a person among agents, without reading the messages.", example = examples::speakers)]
+    Speakers { at: Address, page: PageRequest } = 96,
+    #[ask(Reply::Started(Vec<u64>))]
+    #[tool_query(description = "The seqs of the posts started at a place's top level, or at one part of it, later than the message numbered after and, where before is given, earlier than that one, newest first, at most limit of them: ask again with before the last of them for older ones. A post that starts there is one a reader meets going down the place: a reply, one shown in the timeline too, an automatic notice (an edit, an activity) and a deleted message are none. Seqs run through a whole resource, so a message of a thread or of a part is compared with the top level's by its number.", example = examples::started)]
+    Started {
+        at: Address,
+        after: u64,
+        before: Option<u64>,
+        limit: u64,
+    } = 97,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -898,6 +911,8 @@ pub enum Reply {
     Drawn(Option<Open<notifications_contract::Drawn>>) = 80,
     Reports(PageResponse<ReportRow>) = 81,
     NewReports(u64) = 82,
+    Speakers(Open<Speakers>) = 83,
+    Started(Vec<u64>) = 84,
 }
 
 #[derive(

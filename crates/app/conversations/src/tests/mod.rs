@@ -47,6 +47,7 @@ mod rooms;
 mod saved;
 mod sealed;
 mod search;
+mod started;
 mod switches;
 mod tags;
 mod thread_links;

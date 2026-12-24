@@ -62,7 +62,7 @@ pub(crate) fn schema() -> Value {
     json!({
         "type": "array",
         "items": { "type": "integer" },
-        "description": "the answers this call gives: each owed=<n> of a message you heard that gave you the turn. Answer each in its message's thread (reply_to its thread's root, the message itself when it was said at a top level that keeps threads). Harness sends the op, then closes each; where the op posts at a place that does not answer each of them, it is refused whole, before anything is sent"
+        "description": "the answers this call gives: each owed=<n> of a message you heard that gave you the turn. Answer each in its message's thread (reply_to its thread's root, the message itself when it was said at a top level that keeps threads). Where that thread is buried, answer at its place's top level with the thread's link in the text. Harness sends the op, then closes each; where the op posts at a place that does not answer each of them, it is refused whole, before anything is sent"
     })
 }
 
@@ -270,6 +270,24 @@ fn owed_at(
     Ok(owed)
 }
 
+pub(crate) fn owes_at(
+    ctx: &QueryCtx,
+    conversation: u64,
+    channel: &str,
+    thread: Option<u64>,
+) -> Result<bool, Error> {
+    for (_, id) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&conversation))? {
+        let record = RECORDS.get(ctx, &id)?;
+        let answered_there = record.is_some_and(|record| {
+            record.channel == channel && record.answered_at(&record.root_key, thread, u64::MAX)
+        });
+        if answered_there {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn handoffs_over(
     ctx: &ExecCtx,
     agent: AccountNumber,
@@ -301,23 +319,6 @@ pub(crate) fn marked(
     handoffs_over(ctx, agent, &root_key, vec![thread, its_own_discussion])
 }
 
-fn answer_at(ctx: &QueryCtx, writes: &[Write]) -> Result<Option<Address>, Error> {
-    for write in writes {
-        if !ctx.same_program(&write.target, ::conversations_contract::PROGRAM)? {
-            continue;
-        }
-        if let Ok(
-            ::conversations_contract::Op::Post { at, .. }
-            | ::conversations_contract::Op::PostText { at, .. }
-            | ::conversations_contract::Op::Notify { at, .. },
-        ) = abi::decode::<::conversations_contract::Op>(&write.payload)
-        {
-            return crate::place_names::address(ctx, at).map(Some);
-        }
-    }
-    Ok(None)
-}
-
 pub(crate) fn answering(
     ctx: &QueryCtx,
     agent: AccountNumber,
@@ -327,24 +328,37 @@ pub(crate) fn answering(
     let Some(owed) = owed else {
         return Ok(None);
     };
-    let Some(at) = answer_at(ctx, writes)? else {
+    let Some(said) = crate::buried::said_first(ctx, writes)? else {
         return Ok(Some(owed));
     };
-    let (root_key, thread) = (at.root_key(), at.thread());
+    let mut said_at = crate::buried::carried_on(ctx, agent, &said.at, &said.blocks, None)?;
+    said_at.push(said.at.clone());
     let mut misplaced = Vec::new();
+    let mut buried = Vec::new();
     for &id in &owed {
         let Some(record) = RECORDS.get(ctx, &id)? else {
             continue;
         };
-        let answers = record.agent == agent && record.answered_at(&root_key, thread, u64::MAX);
-        if !answers {
-            misplaced.push(id);
+        let answers_there =
+            |at: &Address| record.answered_at(&at.root_key(), at.thread(), u64::MAX);
+        let answers = record.agent == agent && said_at.iter().any(answers_there);
+        if answers {
+            continue;
+        }
+        misplaced.push(id);
+        let its_place = crate::rooms::address_of(&record.channel)?;
+        let its_thread = crate::rooms::thread_at(its_place, record.discussion);
+        if record.agent == agent && crate::buried::is_buried(ctx, agent, &its_thread, None)? {
+            let instead = crate::buried::instead(ctx, agent, &its_thread)?;
+            buried.push(format!(". For owed {id}: {instead}"));
         }
     }
     match misplaced.is_empty() {
         true => Ok(Some(owed)),
         false => Err(invalid(format!(
-            "nothing was sent: a post at {root_key} does not answer owed {misplaced:?}; answer each in its message's thread: reply_to its thread's root, the message itself when it was said at a top level that keeps threads"
+            "nothing was sent: a post at {} does not answer owed {misplaced:?}; answer each in its message's thread: reply_to its thread's root, the message itself when it was said at a top level that keeps threads{}",
+            said.at.root_key(),
+            buried.concat()
         ))),
     }
 }

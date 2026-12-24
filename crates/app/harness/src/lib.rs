@@ -6,6 +6,7 @@ mod agents;
 mod answering;
 mod askable;
 mod bookings;
+mod buried;
 mod calls;
 mod cards;
 mod carried;

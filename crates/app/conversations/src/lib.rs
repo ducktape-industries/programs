@@ -43,6 +43,7 @@ mod sealed;
 mod searched;
 mod seats;
 mod spoken;
+mod started;
 mod state;
 #[cfg(test)]
 mod tests;

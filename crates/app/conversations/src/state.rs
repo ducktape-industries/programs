@@ -114,6 +114,7 @@ const OWN: &[Table] = &[
     INVOLVED_BY_TIP.table(),
     SPOKEN.table(),
     SPOKEN_BY_TIP.table(),
+    crate::started::STARTED.table(),
     NOTICES.table(),
     WATCHERS.table(),
     LEASES.table(),

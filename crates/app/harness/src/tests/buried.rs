@@ -1,0 +1,559 @@
+//! A thread five newer posts were started since a person last wrote in it takes no post of an agent:
+//! its answer lands at the top level with the thread's link, which settles what it owed there and
+//! hands the turn back to where the thread is heard; a page's block goes by the same rule.
+use super::schedule::{answered, refused, schemed, succeeded, turn};
+use super::wait::{channel, opened_at};
+use super::*;
+use crate::buried::NEWER_POSTS;
+
+fn linked() -> World {
+    let roles = ::program::MockHost::roles_with(abi::role::CROSSPOND, "crosspond");
+    let mut world = world_founded(PROGRAM, roles);
+    world.chain.seat::<super::listen::Heard>("crosspond");
+    world
+}
+
+fn said(world: &World, key: &[u8], at: ::conversations::Address, id: &str, text: &str) {
+    let op = ::conversations::Op::Post {
+        at,
+        message_id: id.into(),
+        blocks: ::conversations::parse_message(text),
+        in_timeline: false,
+    };
+    let chain = &world.chain;
+    chain
+        .submit(signed(key), ::conversations::PROGRAM, &op)
+        .unwrap();
+}
+
+fn in_thread_of(world: &World, root: u64, key: &[u8], id: &str, text: &str) {
+    let at = ::conversations::Address::in_thread(chat::room("general"), Some(root));
+    said(world, key, at, id, text);
+}
+
+fn in_thread(world: &World, key: &[u8], id: &str, text: &str) {
+    in_thread_of(world, 1, key, id, text);
+}
+
+fn starts(world: &World, posts: u64) {
+    for n in 0..posts {
+        world.post_owing(BO, "general", &format!("s{n}"), "another matter");
+    }
+}
+
+fn noticed(world: &World, id: &str) {
+    let op = ::conversations::Op::Notify {
+        at: ::conversations::Address::of(chat::room("general")),
+        message_id: id.into(),
+        notice: ::conversations::Notice {
+            kind: "task".into(),
+            group: id.into(),
+            subject: "a task".into(),
+            link: None,
+            status: ::conversations::message::Status::Note,
+            detail: String::new(),
+            concerns: Vec::new(),
+        },
+        by: None,
+        text: None,
+    };
+    let chain = &world.chain;
+    chain
+        .submit(signed(BO), ::conversations::PROGRAM, &op)
+        .unwrap();
+}
+
+fn asked_in_the_thread(world: &World) -> u64 {
+    world.post_owing(ADA, "general", "m1", "the build is red");
+    in_thread(world, ADA, "m2", &format!("<@{}> fix it", world.agent));
+    let thread = world.threads()[0].id;
+    world.chain.at(2, 0);
+    learn(&world.chain, Some(WINDOW));
+    thread
+}
+
+fn another_agent(world: &World, name: &str) -> AccountNumber {
+    let create = identity::Op::CreateAgent { name: name.into() };
+    let made = number(identity_op(&world.chain, ADA, create).unwrap());
+    scripted(&world.chain, made, CONFIG);
+    keyed(&world.chain, made);
+    made
+}
+
+fn opened(world: &World, agent: AccountNumber, place: Place) -> u64 {
+    let open = Op::OpenThread { agent, place };
+    abi::decode(&world.chain.submit(signed(ADA), PROGRAM, &open).unwrap()).unwrap()
+}
+
+fn answer_in_the_thread() -> Value {
+    json!({ "at": room_at("general"), "reply_to": 1, "text": "it builds" })
+}
+
+fn answer_above(text: &str, owed: &[u64]) -> Value {
+    json!({ "at": room_at("general"), "text": text, "owed": owed })
+}
+
+fn link_in(refusal: &str) -> &str {
+    let from = refusal.find("duck://").expect("the refusal names a link");
+    refusal[from..].split_whitespace().next().unwrap()
+}
+
+fn link_to_the_thread(chain: &MockChain) -> String {
+    link_to_thread(chain, 1)
+}
+
+fn link_to_thread(chain: &MockChain, root: u64) -> String {
+    let label = String::from_utf8(chain.env(PROGRAM).chain_id.to_vec()).unwrap();
+    let here = ducklink::ChainId::of(&label, &[0x11; 32]).unwrap();
+    ducklink::mint(
+        &here.to_string(),
+        chat::PROGRAM,
+        &["general", &root.to_string()],
+    )
+    .unwrap()
+}
+
+fn heard(chain: &MockChain, thread: u64, words: &str) -> bool {
+    (frames(chain, thread).into_iter())
+        .chain(held(chain, thread))
+        .any(|body| body.text().contains(words))
+}
+
+#[test]
+fn a_thread_fewer_newer_posts_were_started_since_takes_the_answer() {
+    let world = linked();
+    let chain = &world.chain;
+    let thread = asked_in_the_thread(&world);
+    starts(&world, NEWER_POSTS - 1);
+    noticed(&world, "n1");
+    turn(&world, 3, &[("p1", "post", answer_in_the_thread())]);
+    succeeded(chain, thread, "p1");
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn a_buried_thread_sends_the_answer_to_the_top_level_with_the_link_that_settles_it() {
+    let world = linked();
+    let chain = &world.chain;
+    let thread = asked_in_the_thread(&world);
+    let owed = owed_lines(chain, world.agent);
+    assert_eq!(owed.len(), 1);
+    starts(&world, NEWER_POSTS);
+    turn(&world, 3, &[("p1", "post", answer_in_the_thread())]);
+    let told = refused(chain, thread, "p1");
+    assert!(told.contains("nothing was sent"), "{told}");
+    assert!(
+        told.contains("message 1 in chat channel general is buried"),
+        "{told}"
+    );
+    assert_eq!(owed_lines(chain, world.agent), owed);
+    let text = format!("it builds {}", link_in(&told));
+    turn(&world, 5, &[("p2", "post", answer_above(&text, &owed))]);
+    succeeded(chain, thread, "p2");
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn an_answer_above_a_buried_thread_without_its_link_is_refused_with_the_link() {
+    let world = linked();
+    let chain = &world.chain;
+    let thread = asked_in_the_thread(&world);
+    let owed = owed_lines(chain, world.agent);
+    starts(&world, NEWER_POSTS);
+    let unlinked = answer_above("it builds", &owed);
+    turn(&world, 3, &[("p1", "post", unlinked)]);
+    let told = refused(chain, thread, "p1");
+    assert!(told.contains("does not answer owed"), "{told}");
+    assert!(told.contains("is buried"), "{told}");
+    assert_eq!(owed_lines(chain, world.agent), owed);
+    let text = format!("it builds {}", link_in(&told));
+    turn(&world, 5, &[("p2", "post", answer_above(&text, &owed))]);
+    succeeded(chain, thread, "p2");
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn a_persons_word_opens_a_buried_thread_again() {
+    let world = linked();
+    let thread = asked_in_the_thread(&world);
+    starts(&world, NEWER_POSTS);
+    in_thread(&world, BO, "m9", "any news?");
+    turn(&world, 3, &[("p1", "post", answer_in_the_thread())]);
+    succeeded(&world.chain, thread, "p1");
+}
+
+#[test]
+fn another_agents_word_does_not() {
+    let world = linked();
+    let chief = another_agent(&world, "Chief");
+    let thread = asked_in_the_thread(&world);
+    starts(&world, NEWER_POSTS);
+    in_thread(&world, &key_of(chief), "m9", "I looked at it too");
+    turn(&world, 3, &[("p1", "post", answer_in_the_thread())]);
+    let told = refused(&world.chain, thread, "p1");
+    assert!(told.contains("is buried"), "{told}");
+}
+
+#[test]
+fn an_answer_above_reaches_the_conversation_that_asked_in_the_thread() {
+    let world = linked();
+    let chain = &world.chain;
+    let chief = another_agent(&world, "Chief");
+    world.post_owing(ADA, "general", "m1", "the build is red");
+    let asking = opened(
+        &world,
+        chief,
+        Place::Thread {
+            channel: "general".into(),
+            root: 1,
+        },
+    );
+    let ask = format!("<@{}> is it fixed?", world.agent);
+    in_thread(&world, &key_of(chief), "m2", &ask);
+    let thread = world.threads()[0].id;
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    starts(&world, NEWER_POSTS);
+    let text = format!("it builds {}", link_to_the_thread(chain));
+    turn(&world, 3, &[("p1", "post", answer_above(&text, &[]))]);
+    succeeded(chain, thread, "p1");
+    assert!(heard(chain, asking, "it builds"));
+}
+
+#[test]
+fn one_answer_above_several_buried_threads_reaches_each_conversation_that_asked() {
+    let world = linked();
+    let chain = &world.chain;
+    let chief = another_agent(&world, "Chief");
+    let grace = another_agent(&world, "Grace");
+    let mut asking = Vec::new();
+    for (root, asker) in [(1, chief), (2, grace), (3, chief)] {
+        world.post_owing(ADA, "general", &format!("m{root}"), "a matter");
+        let place = Place::Thread {
+            channel: "general".into(),
+            root,
+        };
+        asking.push(opened(&world, asker, place));
+    }
+    let ask = format!("<@{}> is it fixed?", world.agent);
+    for (root, asker) in [(1, chief), (2, grace), (3, chief)] {
+        in_thread_of(&world, root, &key_of(asker), &format!("q{root}"), &ask);
+    }
+    let thread = world.threads()[0].id;
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    let owed = owed_lines(chain, world.agent);
+    assert_eq!(owed.len(), 3);
+    starts(&world, NEWER_POSTS);
+    let links = [1, 2, 3].map(|root| link_to_thread(chain, root));
+    let text = format!("it builds {}", links.join(" "));
+    turn(&world, 3, &[("p1", "post", answer_above(&text, &owed))]);
+    succeeded(chain, thread, "p1");
+    assert!(owed_lines(chain, world.agent).is_empty());
+    for waiting in asking {
+        assert!(heard(chain, waiting, "it builds"), "conversation {waiting}");
+    }
+}
+
+fn task_covers_the_thread(world: &World) {
+    channel(world, "task");
+    world.post_owing(ADA, "general", "m1", "the build is red");
+    let covers = Op::Covers {
+        resource: chat::room("task"),
+        place: Place::Thread {
+            channel: "general".into(),
+            root: 1,
+        },
+        covered: true,
+    };
+    let its_own = Origin::Program(chat::PROGRAM.into());
+    world.chain.submit(its_own, PROGRAM, &covers).unwrap();
+}
+
+#[test]
+fn a_conversation_bound_elsewhere_may_reply_under_the_answer_that_reached_it() {
+    let world = linked();
+    let chain = &world.chain;
+    let chief = another_agent(&world, "Chief");
+    task_covers_the_thread(&world);
+    let asking = opened(
+        &world,
+        chief,
+        Place::Channel {
+            channel: "task".into(),
+        },
+    );
+    let ask = format!("<@{}> is it fixed?", world.agent);
+    in_thread(&world, &key_of(chief), "m2", &ask);
+    let thread = world.threads()[0].id;
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    starts(&world, NEWER_POSTS);
+    let text = format!("it builds {}", link_to_the_thread(chain));
+    turn(&world, 3, &[("p1", "post", answer_above(&text, &[]))]);
+    succeeded(chain, thread, "p1");
+    assert!(heard(chain, asking, "it builds"));
+    let its_seq = 2 + NEWER_POSTS + 1;
+    let under_it = json!({ "at": room_at("general"), "reply_to": its_seq, "text": "good" });
+    turn(&world, 5, &[("c1", "post", under_it)]);
+    succeeded(chain, asking, "c1");
+}
+
+#[test]
+fn a_conversation_bound_elsewhere_answers_above_the_thread_it_heard_and_nowhere_else() {
+    let world = linked();
+    let chain = &world.chain;
+    task_covers_the_thread(&world);
+    let work = opened_at(&world, "task");
+    in_thread(&world, ADA, "m2", &format!("<@{}> fix it", world.agent));
+    assert!(heard(chain, work, "fix it"));
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    let owed = owed_lines(chain, world.agent);
+    starts(&world, NEWER_POSTS);
+    turn(&world, 3, &[("p1", "post", answer_in_the_thread())]);
+    let told = refused(chain, work, "p1");
+    assert!(told.contains("is buried"), "{told}");
+    turn(&world, 5, &[("p2", "post", answer_above("it builds", &[]))]);
+    let elsewhere = refused(chain, work, "p2");
+    assert!(elsewhere.contains("is bound to"), "{elsewhere}");
+    let text = format!("it builds {}", link_in(&told));
+    turn(&world, 7, &[("p3", "post", answer_above(&text, &owed))]);
+    succeeded(chain, work, "p3");
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn a_booked_post_is_judged_as_it_runs() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "report at block 10", Some(WINDOW));
+    let post = json!({ "post": {
+        "at": {
+            "resource": { "program": chat::PROGRAM, "kind": "room", "id": "general" },
+            "anchor": [{ "kind": "message", "id": "1" }],
+        },
+        "message_id": "late",
+        "blocks": [{ "paragraph": [{ "text": "the report", "marks": [] }] }],
+        "in_timeline": false,
+    } });
+    let run = json!({ "height": 10, "program": ::conversations::PROGRAM, "op": post });
+    turn(&world, 3, &[("b1", "schedule_run", run)]);
+    let entry = answered(chain, thread, "b1")["entry"].as_u64().unwrap();
+    chain.at(5, 0);
+    let words = json!([{ "type": "text", "text": "Booked." }]);
+    model_says(chain, words, "end_turn");
+    starts(&world, NEWER_POSTS);
+    chain.at(11, 0);
+    let Reply::Booking(Some(booking)) = chain.query(PROGRAM, &Query::Booking { entry }).unwrap()
+    else {
+        panic!("harness answers a booking")
+    };
+    let ran = booking.ran.expect("the run ran");
+    assert!(ran.failed && ran.text.contains("is buried"), "{}", ran.text);
+}
+
+const SHEETS: &str = "sheets";
+
+#[derive(borsh::BorshSerialize, borsh::BorshDeserialize, Debug)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+enum SheetsOp {
+    Discuss = 0,
+}
+
+#[derive(borsh::BorshSerialize, borsh::BorshDeserialize, Debug)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+enum SheetsQuery {
+    Discussable { kind: String, id: String } = 0,
+}
+
+#[derive(borsh::BorshSerialize, borsh::BorshDeserialize, Debug)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+enum SheetsReply {
+    Discussable(Option<::conversations::Access>) = 0,
+}
+
+struct Sheets;
+
+impl ::program::Program for Sheets {
+    const NAME: &'static str = SHEETS;
+    type Op = SheetsOp;
+    type Query = SheetsQuery;
+    type Reply = SheetsReply;
+
+    fn execute(ctx: &::program::ExecCtx, op: SheetsOp) -> Result<(), Error> {
+        let SheetsOp::Discuss = op;
+        let hooks = ::conversations::Op::Register {
+            hooks: ::conversations::Hooks {
+                discussable: ::conversations::Tags { query: 0, reply: 0 },
+                may_post: None,
+                told: None,
+                link: None,
+                hand: None,
+                label: None,
+            },
+        };
+        let no_threads = ::conversations::Op::Switch {
+            switch: ::conversations::Switch::Threads,
+            on: false,
+        };
+        let tells_the_sheet = ::conversations::Op::Switch {
+            switch: ::conversations::Switch::NotifyParent,
+            on: true,
+        };
+        for op in [hooks, no_threads, tells_the_sheet] {
+            ctx.emit(::conversations::PROGRAM, &op, ::program::Reply::None);
+        }
+        Ok(())
+    }
+
+    fn query(_: &::program::QueryCtx, _: SheetsQuery) -> Result<SheetsReply, Error> {
+        Ok(SheetsReply::Discussable(Some(
+            ::conversations::Access::OPEN,
+        )))
+    }
+}
+
+fn sheet() -> ::conversations::Resource {
+    ::conversations::Resource::new(SHEETS, "sheet", "1")
+}
+
+fn block(id: &str) -> ::conversations::Address {
+    let part = ::conversations::Part::new("block", id);
+    ::conversations::Address::at(sheet(), vec![part])
+}
+
+fn on_block(world: &World, id: &str, message: &str, text: &str) {
+    said(world, BO, block(id), message, text);
+}
+
+fn starts_on_the_sheet(world: &World, posts: u64) {
+    for n in 0..posts {
+        let at = ::conversations::Address::of(sheet());
+        said(world, BO, at, &format!("s{n}"), "another matter");
+    }
+}
+
+fn with_a_sheet() -> World {
+    let mut world = linked();
+    world.chain.seat::<Sheets>(SHEETS);
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: SHEETS.into(),
+    };
+    let chain = &world.chain;
+    chain
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+        .unwrap();
+    chain
+        .submit(signed(ADA), SHEETS, &SheetsOp::Discuss)
+        .unwrap();
+    world
+}
+
+fn asked_on_a_block() -> (World, u64) {
+    let world = with_a_sheet();
+    let chain = &world.chain;
+    on_block(
+        &world,
+        "5",
+        "c1",
+        &format!("<@{}> is this right?", world.agent),
+    );
+    let thread = world.threads()[0].id;
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    (world, thread)
+}
+
+fn answer_on_the_sheet(anchor: Value, text: &str) -> Value {
+    let resource = json!({ "program": SHEETS, "kind": "sheet", "id": "1" });
+    json!({ "at": { "resource": resource, "anchor": anchor }, "text": text })
+}
+
+fn block_five() -> Value {
+    json!([{ "kind": "block", "id": "5" }])
+}
+
+#[test]
+fn a_blocks_comments_stay_open_through_the_notices_other_blocks_leave_on_the_page() {
+    let (world, thread) = asked_on_a_block();
+    starts_on_the_sheet(&world, NEWER_POSTS - 1);
+    for n in 0..NEWER_POSTS {
+        on_block(&world, "6", &format!("o{n}"), "elsewhere on the page");
+    }
+    let answer = answer_on_the_sheet(block_five(), "it is");
+    turn(&world, 3, &[("p1", "post", answer)]);
+    succeeded(&world.chain, thread, "p1");
+}
+
+#[test]
+fn a_buried_blocks_answer_lands_in_the_pages_own_conversation() {
+    let (world, thread) = asked_on_a_block();
+    let chain = &world.chain;
+    let owed = owed_lines(chain, world.agent);
+    assert_eq!(owed.len(), 1);
+    starts_on_the_sheet(&world, NEWER_POSTS);
+    let answer = answer_on_the_sheet(block_five(), "it is");
+    turn(&world, 3, &[("p1", "post", answer)]);
+    let told = refused(chain, thread, "p1");
+    assert!(told.contains("block 5"), "{told}");
+    assert_eq!(owed_lines(chain, world.agent), owed);
+    let text = format!("it is {}", link_in(&told));
+    let answer = answer_on_the_sheet(json!([]), &text);
+    turn(&world, 5, &[("p2", "post", answer)]);
+    succeeded(chain, thread, "p2");
+    assert!(owed_lines(chain, world.agent).is_empty());
+}
+
+#[test]
+fn an_answer_for_a_buried_block_reaches_who_asked_there_and_who_asked_on_the_page() {
+    let world = with_a_sheet();
+    let chain = &world.chain;
+    let chief = another_agent(&world, "Chief");
+    let grace = another_agent(&world, "Grace");
+    let ask = format!("<@{}> is this right?", world.agent);
+    said(&world, &key_of(grace), block("5"), "c1", &ask);
+    let thread = world.threads()[0].id;
+    starts_on_the_sheet(&world, NEWER_POSTS);
+    let page = ::conversations::Address::of(sheet());
+    said(&world, &key_of(chief), page, "c2", &ask);
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    turn(
+        &world,
+        3,
+        &[("p1", "post", answer_on_the_sheet(block_five(), "it is"))],
+    );
+    let told = refused(chain, thread, "p1");
+    let text = format!("it is {}", link_in(&told));
+    let answer = answer_on_the_sheet(json!([]), &text);
+    turn(&world, 5, &[("p2", "post", answer)]);
+    succeeded(chain, thread, "p2");
+    for asker in [chief, grace] {
+        let [conversation] = conversations_of(&world, asker)[..] else {
+            panic!("the answer opened one conversation of agent {asker}")
+        };
+        assert!(heard(chain, conversation, "it is"), "agent {asker}");
+    }
+}
+
+fn conversations_of(world: &World, agent: AccountNumber) -> Vec<u64> {
+    let asked = Query::Threads {
+        agent,
+        page: PageRequest::every(),
+    };
+    let Reply::Threads(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("harness answers an agent's conversations")
+    };
+    page.items.iter().map(|row| row.id).collect()
+}
+
+#[test]
+fn the_post_tool_says_the_rule_harness_holds() {
+    let rule = format!("once {NEWER_POSTS} newer posts were started");
+    let said = crate::tools::find("post").unwrap().description;
+    assert!(said.contains(&rule), "{said}");
+}

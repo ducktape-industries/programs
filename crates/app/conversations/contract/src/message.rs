@@ -242,6 +242,20 @@ pub fn every_block(blocks: &[Block]) -> EveryBlock<'_> {
     }
 }
 
+pub fn duck_links(blocks: &[Block]) -> impl Iterator<Item = &str> {
+    every_block(blocks)
+        .filter_map(|block| match block {
+            Block::Paragraph(spans) => Some(spans),
+            _ => None,
+        })
+        .flat_map(|spans| spans.iter().flat_map(|span| &span.marks))
+        .filter_map(|mark| match mark {
+            Mark::Link(url) => Some(url.as_str()),
+            _ => None,
+        })
+        .filter(|url| ducklink::Link::parse(url).is_ok())
+}
+
 #[derive(
     BorshSerialize,
     BorshDeserialize,

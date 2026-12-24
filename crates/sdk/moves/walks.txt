@@ -22,6 +22,7 @@ conversations: account seats
 conversations: links by thread
 conversations: place watches let go
 conversations: post watches let go
+conversations: who spoke and what started
 egress: nodes that said they serve let go
 egress: who serves a service let go
 egress: when a node last served let go

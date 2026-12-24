@@ -207,6 +207,7 @@ fn message(
     }
     crate::state::note_part(ctx, &root_key, seq, row.thread.is_none() || in_timeline)?;
     crate::spoken::noted(ctx, &row, in_timeline)?;
+    crate::started::noted(ctx, &row);
     put_message(ctx, &row)?;
     if let Some(client) = client {
         CLIENTS.put(ctx, &(crate::state::seq_key(&root_key), seq), &client);

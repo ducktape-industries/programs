@@ -1152,6 +1152,13 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         if let Err(error) = crate::conversations::in_place(ctx, &owner, &writes) {
             return Ok(Performed::Result((refusal(&error), true)));
         }
+        let mut said = writes.iter();
+        let buried = said.try_for_each(|write| {
+            crate::buried::refused(ctx, owner.agent, &write.target, &write.payload)
+        });
+        if let Err(error) = buried {
+            return Ok(Performed::Result((refusal(&error), true)));
+        }
         let answering = match crate::owed::answering(ctx, owner.agent, owed.take(), &writes) {
             Ok(answering) => answering,
             Err(error) => return Ok(Performed::Result((refusal(&error), true))),

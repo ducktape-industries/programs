@@ -325,6 +325,8 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::OldSeats { .. }
         | Reply::Refused(_)
         | Reply::ThreadLinks(_)
+        | Reply::Speakers(_)
+        | Reply::Started(_)
         | Reply::Reread { .. }
         | Reply::Words(_)
         | Reply::Drawn(_)

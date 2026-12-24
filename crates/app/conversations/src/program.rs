@@ -919,6 +919,29 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let links = crate::thread_links::in_thread(ctx, &root_key, root, &page)?;
             (Reply::ThreadLinks(links), vec![])
         }
+        Query::Speakers { at, page } => {
+            let (root_key, thread) = place(&at)?;
+            reader.room(ctx, &root_key)?;
+            let thread = crate::state::rooted(ctx, &root_key, thread)?;
+            let speakers = crate::spoken::speakers(ctx, (&root_key, thread), &page)?;
+            (Reply::Speakers(speakers.into()), vec![])
+        }
+        Query::Started {
+            at,
+            after,
+            before,
+            limit,
+        } => {
+            let (root_key, thread) = place(&at)?;
+            reader.room(ctx, &root_key)?;
+            if thread.is_some() {
+                return Err(invalid(
+                    "Started reads a place's top level or a part's; Speakers reads a thread",
+                ));
+            }
+            let started = crate::started::between(ctx, &root_key, (after, before), limit)?;
+            (Reply::Started(started), vec![])
+        }
         Query::DeviceGroup { program, account } => (
             Reply::DeviceGroup(crate::legacy::device_group(ctx, &program, account)?),
             vec![],

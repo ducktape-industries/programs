@@ -43,6 +43,10 @@ pub(crate) const MOVES: &[Move] = &[
         name: "post watches let go",
         page: |ctx, _| Ok(moves::clear(ctx, POST_WATCHERS.prefix(), 200)),
     },
+    Move {
+        name: "who spoke and what started",
+        page: |ctx, after| crate::started::fill(ctx, after, 100),
+    },
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

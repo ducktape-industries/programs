@@ -1,11 +1,12 @@
 //! Each author's newest message in a timeline and in a thread, one row an author: what is newest
-//! for a reader who blocks someone is found past one row for each account they block.
+//! for a reader who blocks someone is found past one row for each account they block, and who last
+//! spoke somewhere is read with none of its messages.
 use ::program::{Error, ExecCtx, QueryCtx};
 use store::PageRequest;
 
 use crate::blocked::Blocker;
-use crate::state::{SPOKEN, SPOKEN_BY_TIP, newest_first, stored};
-use crate::{AccountNumber, MsgRow};
+use crate::state::{ROOTS, SPOKEN, SPOKEN_BY_TIP, newest_first, stored};
+use crate::{AccountNumber, MsgRow, Speaker, Speakers};
 
 /// The newest message its reader is shown, and who said it.
 pub(crate) struct Newest {
@@ -31,6 +32,29 @@ pub(crate) fn noted(ctx: &ExecCtx, row: &MsgRow, in_timeline: bool) -> Result<()
         SPOKEN_BY_TIP.insert(ctx, &by_tip(row.seq));
     }
     Ok(())
+}
+
+pub(crate) fn speakers(
+    ctx: &QueryCtx,
+    (root_key, thread): (&str, Option<u64>),
+    page: &PageRequest,
+) -> Result<Speakers, Error> {
+    let opened = match thread {
+        Some(root) => Some(root),
+        None => {
+            let said = ROOTS.prefix_of(&root_key.to_owned());
+            let oldest = ROOTS.scan(ctx, said.reverse().limit(1))?;
+            oldest.first().map(|(_, tip)| newest_first(*tip))
+        }
+    };
+    let speakers = SPOKEN_BY_TIP.range_of(ctx, &(root_key.to_owned(), thread), page)?;
+    Ok(Speakers {
+        opened,
+        speakers: speakers.map(|(_, _, tip, account)| Speaker {
+            account,
+            seq: newest_first(tip),
+        }),
+    })
 }
 
 /// The message a thread opens with, for a reader shown no reply in it: it is said in the timeline

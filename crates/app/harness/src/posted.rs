@@ -7,11 +7,12 @@ use std::cell::RefCell;
 use ::program::{
     Ctx, Error, ExecCtx, Principal, QueryCtx, invalid, unauthorized, unexpected_reply,
 };
-use conversations_contract::{Hearer, Hears, MsgRow, Posted, Resource};
+use conversations_contract::{Address, Hearer, Hears, MsgRow, Posted, Resource};
 use identity_contract::{AccountNumber, Nature, Standing};
 use store::{Map, PageRequest, Set};
 use subscriptions_contract::Announcement;
 
+use crate::agents::Taker;
 use crate::state::{RETRIES, THREADS};
 use crate::turn::{Answering, Place as _, Said, Turn, Who};
 use crate::turns::say;
@@ -97,20 +98,29 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Vec<crate::agents::Hearing>, 
         Who::Agent(_) => author,
         _ => None,
     };
-    let handed_the_turn_by = match by_agent {
-        Some(agent) => {
-            let handed_by = took(ctx, &part, agent)?;
-            answered(ctx, agent, &row, threads)?;
-            handed_by
+    let mut carried = Vec::new();
+    let mut answers = Vec::new();
+    if let Some(agent) = by_agent {
+        carried = carried_on(ctx, agent, &row)?;
+        let here = crate::rooms::thread_at(crate::rooms::address(&row)?, part.1);
+        for at in carried.iter().chain([&here]) {
+            if let Some(hander) = took(ctx, &part_of(at), agent)? {
+                answers.push((hander, at.clone()));
+            }
         }
-        None => None,
-    };
+        answered(ctx, agent, &row, threads)?;
+        for thread in &carried {
+            let (root_key, root) = part_of(thread);
+            crate::owed::answered(ctx, agent, &root_key, root, row.seq)?;
+        }
+    }
     let mut tags = Vec::new();
     for account in posted.mentions {
         if !tags.contains(&account) {
             tags.push(account);
         }
     }
+    let handers: Vec<AccountNumber> = answers.iter().map(|(hander, _)| *hander).collect();
     let said = Said {
         author,
         by_person: by == Who::Person,
@@ -118,19 +128,69 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Vec<crate::agents::Hearing>, 
         in_room: row.thread.is_none() && threads,
         tags: &tags,
         calls_agents: ::conversations_contract::attributed::calls_agents(&row),
-        handed_the_turn_by,
+        handed_the_turn_by: &handers,
     };
     let turn = crate::turn::passed(&said, &place)?;
     if let (true, Turn::Tagged(agent)) = (said.by_person, &turn) {
         hold(ctx, &part, row.seq, *agent)?;
     }
     handed(ctx, &part, by_agent, &turn)?;
-    let mut hearings = crate::agents::posted(ctx, &row, &posted.author, turn.takers())?;
+    let takers = takers(ctx, turn, &carried, &answers)?;
+    let mut hearings = crate::agents::posted(ctx, &row, &posted.author, &takers)?;
     if let Some(tagger) = by_agent {
         let stopped = stopped(&place, &tags)?;
-        hearings.extend(not_taken(ctx, &row, &part, tagger, stopped)?);
+        let written_for = carried.first().map_or(part, part_of);
+        hearings.extend(not_taken(ctx, &row, &written_for, tagger, stopped)?);
     }
     Ok(hearings)
+}
+
+fn takers(
+    ctx: &QueryCtx,
+    turn: Turn,
+    carried: &[Address],
+    answers: &[(AccountNumber, Address)],
+) -> Result<Vec<Taker>, Error> {
+    let agents = match turn {
+        Turn::HandedBack(agents) => agents,
+        turn => {
+            let heard_first_at: Vec<String> = carried.iter().map(place_key).collect();
+            let takers = turn.takers().into_iter().map(|account| Taker {
+                account,
+                heard_first_at: heard_first_at.clone(),
+            });
+            return Ok(takers.collect());
+        }
+    };
+    let mut takers = Vec::new();
+    let mut told = Vec::new();
+    for (hander, at) in answers {
+        let (root_key, thread) = part_of(at);
+        let waiting = crate::wakes::hearing(ctx, *hander, &root_key, thread)?.map(|row| row.id);
+        let conversation = (*hander, waiting);
+        if !agents.contains(hander) || told.contains(&conversation) {
+            continue;
+        }
+        told.push(conversation);
+        takers.push(Taker {
+            account: *hander,
+            heard_first_at: vec![place_key(at)],
+        });
+    }
+    Ok(takers)
+}
+
+fn place_key(at: &Address) -> String {
+    crate::Place::of(at.clone(), at.thread()).key()
+}
+
+fn part_of(at: &Address) -> Part {
+    (at.root_key(), at.thread())
+}
+
+fn carried_on(ctx: &QueryCtx, agent: AccountNumber, row: &MsgRow) -> Result<Vec<Address>, Error> {
+    let at = crate::rooms::thread_at(crate::rooms::address(row)?, row.thread);
+    crate::buried::carried_on(ctx, agent, &at, &row.blocks, Some(row.seq))
 }
 
 fn stopped(place: &Gathered, tags: &[AccountNumber]) -> Result<Vec<Stopped>, Error> {
@@ -360,6 +420,10 @@ pub(crate) fn takes_turns(ctx: &QueryCtx, account: AccountNumber) -> Result<bool
         standing: Standing::Active,
     };
     Ok(nature(ctx, account)? == Some(active))
+}
+
+pub(crate) fn is_person(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
+    Ok(nature(ctx, account)? == Some(Nature::Person))
 }
 
 fn nature(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Nature>, Error> {

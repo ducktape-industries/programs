@@ -1,6 +1,6 @@
 //! The turn a new message passes, decided here alone: which agents, if any, take the next move.
-//! A tag hands it on; an agent's untagged word hands it back to the agent whose tag gave it that
-//! turn there, and no further; a person's untagged word goes to the one agent answering its place.
+//! A tag hands it on; an agent's untagged word hands it back to each agent whose tag gave it a turn
+//! the word answers, and no further; a person's untagged one goes to the agent answering its place.
 use ::conversations_contract::Hears;
 use ::program::Error;
 use identity_contract::{AccountNumber, Standing};
@@ -34,7 +34,7 @@ pub(crate) struct Said<'a> {
     pub(crate) tags: &'a [AccountNumber],
     /// Whether it calls the room's agents (`@agents`).
     pub(crate) calls_agents: bool,
-    pub(crate) handed_the_turn_by: Option<AccountNumber>,
+    pub(crate) handed_the_turn_by: &'a [AccountNumber],
 }
 
 /// Who answers at the message's own part, and at each part around it, nearest first.
@@ -69,6 +69,7 @@ pub(crate) enum Turn {
     Tagged(AccountNumber),
     /// The place's agents, for a person's top-level `@agents`.
     Agents(Vec<AccountNumber>),
+    HandedBack(Vec<AccountNumber>),
 }
 
 impl Turn {
@@ -76,7 +77,7 @@ impl Turn {
         match self {
             Turn::Nobody => Vec::new(),
             Turn::One(account) | Turn::Tagged(account) => vec![account],
-            Turn::Agents(agents) => agents,
+            Turn::Agents(agents) | Turn::HandedBack(agents) => agents,
         }
     }
 }
@@ -133,12 +134,15 @@ pub(crate) fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
 }
 
 fn handed_back(said: &Said, place: &impl Place) -> Result<Turn, Error> {
-    let Some(agent) = said.handed_the_turn_by else {
-        return Ok(Turn::Nobody);
-    };
-    Ok(match takes_untagged(place.who(agent)?) {
-        true => Turn::One(agent),
-        false => Turn::Nobody,
+    let mut agents = Vec::new();
+    for &agent in said.handed_the_turn_by {
+        if !agents.contains(&agent) && takes_untagged(place.who(agent)?) {
+            agents.push(agent);
+        }
+    }
+    Ok(match agents.is_empty() {
+        true => Turn::Nobody,
+        false => Turn::HandedBack(agents),
     })
 }
 

@@ -196,6 +196,8 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::MessagesAroundAt { at, .. }
         | Query::InTimelineAt { at, .. }
         | Query::ThreadLinks { at, .. }
+        | Query::Speakers { at, .. }
+        | Query::Started { at, .. }
         | Query::PlaceLabel { at } => names.address(at),
         Query::ThreadAttention { resource, .. }
         | Query::MessagesAround { resource, .. }
@@ -372,6 +374,8 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Nameable(_)
         | Reply::Unread(_)
         | Reply::ThreadLinks(_)
+        | Reply::Speakers(_)
+        | Reply::Started(_)
         | Reply::Reread { .. }
         | Reply::Words(_)
         | Reply::Drawn(_) => Ok(()),

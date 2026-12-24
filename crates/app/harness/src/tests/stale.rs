@@ -1,4 +1,4 @@
-//! Posts land despite input received after their model request.
+//! Posts land despite input received after their model request, unless it buried their thread.
 use proptest::prelude::*;
 use proptest::sample::subsequence;
 use proptest::test_runner::{Config, TestRng, TestRunner};
@@ -79,6 +79,7 @@ struct Rig {
     thread: u64,
     dm: String,
     sent: u64,
+    newer: u64,
     stale: bool,
 }
 
@@ -97,6 +98,7 @@ impl Rig {
             thread,
             dm,
             sent: 0,
+            newer: 0,
             stale: false,
         }
     }
@@ -127,9 +129,18 @@ impl Rig {
             .chain
             .submit(signed(key), ::conversations::PROGRAM, &op)
             .unwrap();
+        match spot {
+            Spot::Foot => self.newer += 1,
+            Spot::Thread => self.newer = 0,
+            Spot::Dm => {}
+        }
         let held_now = held(&self.world.chain, self.thread).len() > before;
         let after_read = arrival.phase != Phase::Learning;
         self.stale |= held_now && after_read && spot == post;
+    }
+
+    fn buried(&self, post: Spot) -> bool {
+        post == Spot::Thread && self.newer >= crate::buried::NEWER_POSTS
     }
 
     fn post(&self, spot: Spot, text: &str) -> Value {
@@ -211,6 +222,7 @@ fn a_post_with_nothing_heard_from_its_place_after_its_read_lands_as_it_does_toda
             !rig.stale,
             "nothing heard from the post's place came after its read"
         );
+        prop_assume!(!rig.buried(case.post));
         let expected = today
             .iter()
             .find(|(spot, _)| *spot == case.post)
@@ -236,11 +248,11 @@ fn a_post_with_nothing_heard_from_its_place_after_its_read_lands_as_it_does_toda
 }
 
 #[test]
-fn heard_messages_never_refuse_a_post() {
+fn heard_messages_refuse_a_post_only_by_burying_its_thread() {
     let checked = runner().run(&cases(), |case| {
         let (rig, (text, failed)) = posted(&case);
-        prop_assert!(!failed, "{}", text);
-        prop_assert!(rig.landed("toolu_p").is_some());
+        prop_assert_eq!(failed, rig.buried(case.post), "{}", text);
+        prop_assert_eq!(rig.landed("toolu_p").is_some(), !failed);
         Ok(())
     });
     if let Err(error) = checked {

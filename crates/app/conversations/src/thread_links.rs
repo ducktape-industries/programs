@@ -6,7 +6,6 @@ use ::program::{Error, ExecCtx, QueryCtx, invalid};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, PageRequest, PageResponse, Set};
 
-use crate::message::Mark;
 use crate::state::{MESSAGES, RootKey, newest_first};
 use crate::{Block, MsgRow};
 
@@ -25,19 +24,7 @@ pub enum LinksIndexing {
 }
 
 fn links(blocks: &[Block]) -> BTreeSet<String> {
-    let mut links = BTreeSet::new();
-    for block in crate::every_block(blocks) {
-        let Block::Paragraph(spans) = block else {
-            continue;
-        };
-        for mark in spans.iter().flat_map(|span| &span.marks) {
-            let Mark::Link(url) = mark else { continue };
-            if ducklink::Link::parse(url).is_ok() {
-                links.insert(url.clone());
-            }
-        }
-    }
-    links
+    crate::duck_links(blocks).map(str::to_owned).collect()
 }
 
 fn thread_of(row: &MsgRow) -> Thread {

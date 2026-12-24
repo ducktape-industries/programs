@@ -807,37 +807,86 @@ pub(crate) fn in_place(
     places.extend(also(ctx, row.id)?);
     let mut also: Option<Vec<String>> = None;
     for write in writes {
-        let Some((channel, thread, posting)) = written_in(ctx, row.agent, write)? else {
+        let Some(at) = written_in(ctx, row.agent, write)? else {
             continue;
         };
-        let (covered, within) = covers_post(ctx, row, &places, &channel, thread)?;
-        if posting && !covered {
-            held_elsewhere(ctx, row, &channel, thread)?;
-        }
-        let own_room = places.iter().any(|place| place.room() == channel);
-        if places.is_empty() || covered || within || own_room {
+        let Err(elsewhere) = written_at(ctx, row, &places, &mut also, &at) else {
+            continue;
+        };
+        let (channel, thread, posting) = &at;
+        let answers_what_it_heard =
+            *posting && crate::owed::owes_at(ctx, row.id, channel, *thread)?;
+        if answers_what_it_heard || carries_on_in_place(ctx, row, &places, &mut also, write)? {
             continue;
         }
-        let reads_a_whole_place = !posting && whole_of(&places, &channel)?;
-        if reads_a_whole_place {
-            continue;
-        }
-        if posting {
-            if also.is_none() {
-                also = Some(posts_also_in(ctx, row.agent)?);
-            }
-            if also.as_ref().is_some_and(|rooms| rooms.contains(&channel)) {
-                continue;
-            }
-        }
-        let own: Vec<&Place> = places.iter().collect();
-        return Err(wrong_state(format!(
-            "conversation {} is bound to {}: it posts, listens and waits there alone, not in chat channel {channel}, and besides posts only in the channels its agent's also_posts_in names; the agent's canonical conversation speaks wherever no other conversation is bound",
-            row.id,
-            crate::agents::listed(&own)
-        )));
+        return Err(elsewhere);
     }
     Ok(())
+}
+
+fn written_at(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+    places: &[Place],
+    also: &mut Option<Vec<String>>,
+    (channel, thread, posting): &(String, Option<u64>, bool),
+) -> Result<(), Error> {
+    let (covered, within) = covers_post(ctx, row, places, channel, *thread)?;
+    if *posting && !covered {
+        held_elsewhere(ctx, row, channel, *thread)?;
+    }
+    let own_room = places.iter().any(|place| place.room() == *channel);
+    if places.is_empty() || covered || within || own_room {
+        return Ok(());
+    }
+    let reads_a_whole_place = !posting && whole_of(places, channel)?;
+    if reads_a_whole_place {
+        return Ok(());
+    }
+    if *posting {
+        if also.is_none() {
+            *also = Some(posts_also_in(ctx, row.agent)?);
+        }
+        if also.as_ref().is_some_and(|rooms| rooms.contains(channel)) {
+            return Ok(());
+        }
+    }
+    let own: Vec<&Place> = places.iter().collect();
+    Err(wrong_state(format!(
+        "conversation {} is bound to {}: it posts, listens and waits there alone, not in chat channel {channel}, and besides posts only in the channels its agent's also_posts_in names; the agent's canonical conversation speaks wherever no other conversation is bound",
+        row.id,
+        crate::agents::listed(&own)
+    )))
+}
+
+fn carries_on_in_place(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+    places: &[Place],
+    also: &mut Option<Vec<String>>,
+    write: &crate::tools::Write,
+) -> Result<bool, Error> {
+    let to_harness = ctx.same_program(&write.target, &ctx.env().program)?;
+    let booked = match abi::decode::<crate::Op>(&write.payload) {
+        Ok(crate::Op::Book {
+            target, payload, ..
+        }) if to_harness => Some((target, payload)),
+        _ => None,
+    };
+    let (target, payload) = match &booked {
+        Some((target, payload)) => (target, payload),
+        None => (&write.target, &write.payload),
+    };
+    let Some(said) = crate::buried::saying(ctx, target, payload)? else {
+        return Ok(false);
+    };
+    for thread in crate::buried::carried_on(ctx, row.agent, &said.at, &said.blocks, None)? {
+        let at = (crate::rooms::of(&thread), thread.thread(), true);
+        if written_at(ctx, row, places, also, &at).is_ok() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn held_elsewhere(
