@@ -409,12 +409,20 @@ fn an_agent_at_work_says_since_when_and_its_steps_with_the_one_under_way_last() 
         });
         seen.says("Searching code, 2 times");
         seen.says("Thinking");
+        let read = agent.0.borrow().stretches.len();
+        seen.goes_on(|works| {
+            works.frame(41, 4, vec![does("d", "reading pages")]);
+            works.frame(41, 4, vec![back("d", Vec::new())]);
+        });
+        seen.says("Reading pages");
         seen.presses(&format!("{row}-steps"));
         let opened = seen.cx.host().requests::<LinkPane>();
         assert!(opened[0].ends_with("41"), "{opened:?}");
         let works = agent.0.borrow();
-        assert_eq!(works.stretches.len(), 1, "what it did is read once");
+        let whole = works.stretches.len();
+        assert_eq!(whole, read, "it is followed on from what was read");
         assert!(works.read_on_from.iter().all(|from| *from >= 6));
+        assert_eq!(works.read_on_from.last(), Some(&8));
     }
 }
 
