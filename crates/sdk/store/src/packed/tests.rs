@@ -141,7 +141,7 @@ fn a_walk_begun_over_the_rows_stored_alone_goes_on_over_the_table() {
 #[test]
 fn rows_that_come_in_order_fill_their_packs_whichever_way_the_order_runs() {
     let value = "x".repeat(30);
-    let row = PACKED.key(&(0u64, 0u64)).len() - "row/".len() + value.len() + 2;
+    let row = PACKED.key(&(0u64, 0u64)).len() - "row/".len() + abi::encode(&value).len() + 2;
     let full = FULL / row;
     let mut numbers = Numbers(5);
     for falls in [false, true] {
