@@ -2293,8 +2293,9 @@ methods! {
     /// It ends with a refusal
     /// (`not_granted`: the grant taken back; `publisher_gone`: the same
     /// account published the track again elsewhere; `duplicate_track`,
-    /// `malformed_request`, `bad_proof`, `live_unavailable`). A reconnect
-    /// publishes the track again on the new connection.
+    /// `malformed_request`, `bad_proof`;
+    /// [`refusal::LIVE_UNAVAILABLE`]). A reconnect publishes the track again
+    /// on the new connection.
     LivePublishTrack, "live.publish", LivePublish, Publishing;
     /// `live.send`: one object onto a track this view publishes. Answered
     /// only when it names no track the view publishes
@@ -2306,8 +2307,8 @@ methods! {
     /// `Waiting` while the room's program has not granted it, then
     /// [`LiveItem::Opened`] and what the track carries. Ends with a refusal
     /// (`track_ended`, `publisher_gone`, `unknown_track`; `not_granted`:
-    /// this account's grant taken back; `malformed_request`, `bad_proof`,
-    /// `live_unavailable`). A reconnect subscribes again from
+    /// this account's grant taken back; `malformed_request`, `bad_proof`;
+    /// [`refusal::LIVE_UNAVAILABLE`]). A reconnect subscribes again from
     /// [`LiveStart::Latest`], and the next item is a fresh
     /// [`LiveItem::Opened`].
     LiveSubscribeTrack, "live.subscribe", LiveSubscribe, LiveItem;
@@ -2319,7 +2320,8 @@ methods! {
     /// announces the tracks it adds (`up: true`) and drops (`up: false`),
     /// so the list holds what a fresh `live.tracks` would. It ends with a
     /// refusal (`not_granted`: the grant taken back; `malformed_request`,
-    /// `bad_proof`, `live_unavailable`).
+    /// `bad_proof`; [`refusal::LIVE_UNAVAILABLE`]). A reconnect says every
+    /// track that was up went down, then announces again what is up.
     LiveTracks, "live.tracks", String, Watching;
     /// `session.watch`: a subscription to a room's session (`abi::session`), the room's
     /// program being this view's own; items [`SessionItem`], a `Reset` first. While it
@@ -2615,9 +2617,13 @@ methods! {
     /// itself. It is judged as `op.submit` judges an op, now, while the person can see the view:
     /// one the person would confirm is refused `consent_refused`, since nobody is there to ask when
     /// it goes. A newer ask ends the one before it, refused or not, and `None` takes it back. It goes
-    /// out once, signed by the key seated as it was left, and is dropped when that key is seated no
-    /// more. A view that only moves between windows has not gone. Nobody hears its answer, and a crash sends nothing,
-    /// so a program still has to bear a person who never said goodbye. `unknown_request` before.
+    /// out signed by the key seated as it was left, and only while that key is. A view that only
+    /// moves between windows has not gone. Nobody hears its answer. An app that ended before it could
+    /// say it (a crash, a kill) says it as it next runs and reaches the network with that key, so it
+    /// may come late, or once more after it landed: leave an op that then says nothing of what the
+    /// person did since. A device that never runs again says nothing, so a program still has to bear
+    /// a person who never said goodbye. A host of an older app sends nothing after a crash.
+    /// `unknown_request` before.
     OpFarewell, "op.farewell", Option<Call>, ();
     /// `host.card`: puts how far along one of this view's own things is on the device's lock screen
     /// ([`CardAsk`]), and keeps it moving with the app closed until the thing is over, the person
@@ -3910,8 +3916,11 @@ pub mod refusal {
         /// The host closed the request with no answer; written on the view's
         /// side, by the SDK.
         REQUEST_CLOSED = "request_closed";
-        /// The connected node serves no live route, or the host could not open
-        /// its live session with it.
+        /// The host has no live session with the connected node. It says
+        /// nothing of the room, the grant or anyone in it: only the node's
+        /// own refusal does. A host asks again by itself, on the network's
+        /// next block or connection; one that does not ends the request with
+        /// this, and the view opens it again once the node is heard.
         LIVE_UNAVAILABLE = "live_unavailable";
         /// A `live.send` onto a track this view does not publish (never, or no
         /// longer: its publication was refused or ended).

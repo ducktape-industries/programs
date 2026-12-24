@@ -504,8 +504,10 @@ it once, whichever way the view goes. Replacing a view's code sends nothing: the
 the old one's place and takes its farewell over. It starts from the snapshot, holding none of the old
 one's calls or tracks, so it goes back into what the old one was in, ends that and takes the farewell
 back, or leaves it for when it goes itself. The host judges a farewell when it is left, as it judges
-`op.submit`, and refuses one the person would have to confirm. A crash or a kill sends nothing: the
-program still ends what nobody said goodbye to by its own rule. Before level 94 a host answers
+`op.submit`, and refuses one the person would have to confirm. An app that crashed or was killed says
+it as it next runs, late, so a farewell is an op that takes back only what this view did; a device that
+never runs again says nothing, and the program still ends what nobody said goodbye to by its own rule.
+Before level 94 a host answers
 `unknown_request`, and a view closed without a word stays in what it was in, as before.
 
 At wire level 96 a view can name places inside it that a phone offers in its dock: its manifest's

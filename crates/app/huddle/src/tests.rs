@@ -107,8 +107,14 @@ impl Line {
     /// or this panics.
     #[track_caller]
     fn send(&mut self, who: u64, op: Op) -> Result<(), Error> {
+        self.send_from(0, who, op)
+    }
+
+    #[track_caller]
+    fn send_from(&mut self, device: u64, who: u64, op: Op) -> Result<(), Error> {
         self.run_due();
-        let signed = self.env().signed(who.to_be_bytes(), Some(who));
+        let key = [who.to_be_bytes(), device.to_be_bytes()].concat();
+        let signed = self.env().signed(key, Some(who));
         let ctx = self.store.exec(signed);
         let sent = self.store.attempt(|| Huddle::execute(&ctx, op));
         self.book();
@@ -403,6 +409,42 @@ fn a_person_is_carried_in_a_call_by_the_nodes_they_named_since_they_entered_it()
     for who in [ADA, BO, CY] {
         assert_eq!(line.through(who), None);
     }
+}
+
+#[test]
+fn a_device_that_goes_takes_its_person_out_only_where_they_are_in_from_no_other() {
+    let mut line = Line::default();
+    let join = || Op::Join { call: CALL.into() };
+    let here = || Op::LeaveHere { call: CALL.into() };
+    line.start(ADA, &[BO]);
+    line.ok(BO, join());
+    line.send_from(1, BO, join()).unwrap();
+    line.ok(BO, here());
+    assert_eq!(line.call().joined, [ADA, BO], "on their other device still");
+    assert_eq!(line.row(CALL, Some(BO)), Some(seat()));
+    line.ok(BO, here());
+    assert_eq!(
+        line.call().joined,
+        [ADA, BO],
+        "said twice, it takes no more"
+    );
+    line.send_from(1, BO, here()).unwrap();
+    assert_eq!(line.call().joined, [ADA], "the last device out");
+    assert_eq!(line.row(CALL, Some(BO)), None);
+    assert_eq!(line.refused(BO, here()), code::WRONG_STATE, "out already");
+
+    line.ok(BO, join());
+    line.send_from(1, BO, join()).unwrap();
+    line.ok(BO, Op::Leave { call: CALL.into() });
+    assert_eq!(line.call().joined, [ADA], "a person leaves on every device");
+    line.send_from(1, BO, join()).unwrap();
+    line.send_from(1, BO, here()).unwrap();
+    assert_eq!(line.call().joined, [ADA], "and leaves none behind");
+    line.ok(ADA, here());
+    assert!(
+        line.call().ended.is_some(),
+        "the caller's Start was a device's"
+    );
 }
 
 #[test]

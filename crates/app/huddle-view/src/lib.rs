@@ -4,7 +4,7 @@ use identity_contract::Face;
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::accounts::Accounts;
-use view::methods::{Hosted, Method, VoiceLendRoom};
+use view::methods::{FramingGiven, Hosted, Method, VoiceLendRoom};
 use view::prelude::*;
 use view::wire::NodeKind;
 
@@ -282,7 +282,9 @@ impl View for Huddle {
             let hosted = hosted.ok().flatten();
             let hosts = |has: fn(&Hosted) -> bool| hosted.as_ref().is_some_and(has);
             view.screen_hosted = hosts(|hosted| hosted.draws(NodeKind::Screen));
-            view.agent_hosted = Some(hosts(|hosted| hosted.has(VoiceLendRoom::KIND)));
+            view.agent_hosted = Some(hosts(|hosted| {
+                hosted.has(VoiceLendRoom::KIND) && hosted.has(FramingGiven::KIND)
+            }));
             cx.notify();
         })
         .detach();
@@ -394,13 +396,14 @@ impl Huddle {
         cx.notify();
     }
 
-    /// The host has no camera or microphone: it does not answer its lists,
-    /// or a piece says so.
     pub(crate) fn no_support(&self) -> bool {
+        let captures_nothing = |state: &MediaState| {
+            state.status == MediaStatus::Unsupported && state.detail.is_empty()
+        };
         matches!(&self.cameras, Loadable::Failed(error) if unknown(error))
             || matches!(&self.audio, Loadable::Failed(error) if unknown(error))
-            || self.camera_state.status == MediaStatus::Unsupported
-            || self.mic_state.status == MediaStatus::Unsupported
+            || captures_nothing(&self.camera_state)
+            || captures_nothing(&self.mic_state)
     }
 
     /// The piece ids: a retry makes new ones.
@@ -965,9 +968,6 @@ impl Huddle {
         self.heard_own_track(&state.track, cx);
     }
 
-    /// The microphone piece told its state: a recording's start starts the
-    /// countdown; a live loop the host stopped (its sound fell to a
-    /// loudspeaker) turns its switch off, which lets the host's hold go.
     pub(crate) fn heard_mic(&mut self, state: &MediaState, cx: &mut Context<Self>) {
         match state.playback {
             Playback::Recording if self.recording_since.is_none() => {
@@ -980,6 +980,7 @@ impl Huddle {
             self.monitor = false;
         }
         self.mic_state = state.clone();
+        self.heard_own_voice(&state.track, cx);
         self.count_seconds(cx);
     }
 }

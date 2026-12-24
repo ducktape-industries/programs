@@ -886,6 +886,151 @@ fn a_call_ended_under_you_says_so() {
     assert!(line.cx.has_text("The call ended."));
 }
 
+fn in_adas_call(touch: bool) -> (Line, StreamSender<LiveTracks>, String) {
+    let mut line = line(touch);
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME],
+        },
+    );
+    line.cx.simulate_click(&format!("huddle-answer-{ADAS}"));
+    line.cx.run_until_parked();
+    let (tracks, key) = (line.tracks(), mic(&line));
+    (line, tracks, key)
+}
+
+fn gone(code: &str) -> MediaState {
+    MediaState {
+        status: MediaStatus::Gone,
+        track: TrackState::Ended { code: code.into() },
+        ..MediaState::default()
+    }
+}
+
+#[test]
+fn a_lost_way_to_the_node_is_no_ones_leaving() {
+    for touch in [false, true] {
+        let (mut line, tracks, key) = in_adas_call(touch);
+        line.tell(&key, up());
+        line.arrives(&tracks, ADA);
+        line.tell("huddle-voice-2", speaking(false));
+        line.cx.simulate_click("huddle-mic");
+        let sent = line.sent.borrow().len();
+
+        tracks.refuse("live_unavailable", "the node was not reached");
+        line.cx.run_until_parked();
+        line.tell(&key, gone("live_unavailable"));
+        assert!(line.cx.find("huddle-leave").is_some(), "still in the call");
+        assert!(line.cx.has_text("Reconnecting"), "{:?}", line.cx.texts());
+        assert!(
+            line.cx.find("huddle-solo").is_none(),
+            "no one is known to have left"
+        );
+        assert_eq!(line.sent.borrow().len(), sent, "no Leave is said");
+        assert!(!tracks.subscribed());
+
+        line.tell(&key, up());
+        assert_eq!(tracks.subscriptions(), 1, "the list is followed again");
+        line.arrives(&tracks, ADA);
+        line.tell("huddle-voice-2", speaking(false));
+        assert!(
+            line.cx.find("huddle-network").is_none(),
+            "{:?}",
+            line.cx.texts()
+        );
+        let (_, muted) = line.pieces().microphone.expect("your microphone's piece");
+        assert!(muted, "muted as you left it");
+    }
+}
+
+#[test]
+fn a_first_way_in_is_connecting_and_says_when_there_is_none_yet() {
+    let (mut line, _tracks, key) = in_adas_call(false);
+    line.tell(&key, waiting());
+    assert!(line.cx.has_text("Connecting"), "{:?}", line.cx.texts());
+    line.tell(&key, gone("live_unavailable"));
+    assert!(
+        line.cx.has_text(crate::words::NO_WAY_IN),
+        "{:?}",
+        line.cx.texts()
+    );
+    line.tell(&key, up());
+    assert!(line.cx.find("huddle-network").is_none());
+    line.tell(&key, waiting());
+    assert!(line.cx.has_text("Reconnecting"), "{:?}", line.cx.texts());
+}
+
+#[test]
+fn a_picture_that_cannot_be_sent_is_the_cameras_trouble_and_the_call_goes_on() {
+    let (mut line, _tracks, key) = in_adas_call(false);
+    line.tell(&key, up());
+    let unsent = MediaState {
+        status: MediaStatus::Unsupported,
+        detail: "no picture sent: the encoder broke".into(),
+        ..MediaState::default()
+    };
+    line.tell("huddle-camera-0", unsent);
+    assert!(
+        line.cx.find("huddle-leave").is_some(),
+        "{:?}",
+        line.cx.texts()
+    );
+    assert_eq!(
+        line.pieces().camera,
+        None,
+        "the camera is let go until Try again"
+    );
+    assert!(line.pieces().microphone.is_some());
+}
+
+#[test]
+fn a_voice_the_node_opened_is_through_before_it_says_a_word() {
+    let (mut line, tracks, key) = in_adas_call(false);
+    line.tell(&key, up());
+    line.arrives(&tracks, ADA);
+    let silent = MediaState {
+        status: MediaStatus::Starting,
+        ..up()
+    };
+    line.tell("huddle-voice-2", silent);
+    assert!(
+        line.cx.find("huddle-network").is_none(),
+        "{:?}",
+        line.cx.texts()
+    );
+}
+
+#[test]
+fn a_tile_says_what_of_a_person_does_not_reach_you_and_shows_their_face() {
+    let (mut line, tracks, key) = in_adas_call(false);
+    line.tell(&key, up());
+    line.arrives(&tracks, ADA);
+    line.tell("huddle-voice-2", speaking(false));
+    line.announce(&tracks, huddle::camera_track(ADA), ADA, true);
+    assert_eq!(line.pieces().pictures, ["cam/2"]);
+    assert!(
+        line.cx.has_text(crate::words::NO_PICTURE_YET),
+        "{:?}",
+        line.cx.texts()
+    );
+    line.tell("huddle-picture-2", up());
+    assert!(!line.cx.has_text(crate::words::NO_PICTURE_YET));
+    line.tell("huddle-picture-2", gone("publisher_gone"));
+    assert!(
+        line.cx.has_text(crate::words::PICTURE_LOST),
+        "{:?}",
+        line.cx.texts()
+    );
+    line.tell("huddle-voice-2", gone("publisher_gone"));
+    assert!(
+        line.cx.has_text(crate::words::VOICE_LOST),
+        "{:?}",
+        line.cx.texts()
+    );
+}
+
 /// A person's track says so in the network row until it comes through.
 #[test]
 fn a_track_not_through_yet_says_connecting() {
@@ -1243,7 +1388,7 @@ fn the_host_holds_your_leave_as_long_as_you_are_in_a_call() {
     assert_eq!(farewell(&line), None, "a ring is no call you are in");
     line.cx.simulate_click(&format!("huddle-answer-{ADAS}"));
     line.cx.run_until_parked();
-    assert_eq!(farewell(&line), Some(Op::Leave { call: ADAS.into() }));
+    assert_eq!(farewell(&line), Some(Op::LeaveHere { call: ADAS.into() }));
     line.cx.simulate_click("huddle-leave");
     line.cx.run_until_parked();
     assert_eq!(farewell(&line), None, "you left it yourself");
@@ -1267,8 +1412,10 @@ fn a_start_landing_after_you_left_says_leave() {
     let leave = Op::Leave {
         call: MINTED.into(),
     };
-    let held = farewell(&line);
-    assert_eq!(held.as_ref(), Some(&leave), "it is held before Start lands");
+    let here = Op::LeaveHere {
+        call: MINTED.into(),
+    };
+    assert_eq!(farewell(&line), Some(here), "it is held before Start lands");
     line.cx.update(&view, |view, _, cx| view.leave(cx));
     line.cx.run_until_parked();
     assert_eq!(farewell(&line), None, "taken back once the Leave landed");
@@ -1291,10 +1438,8 @@ fn a_start_landing_after_you_left_says_leave() {
     assert!(call.ended.is_some(), "no one is rung into it");
 }
 
-/// Why your join did not go through is the room's line until you are in;
-/// while a track of yours is not up, "Reconnecting" is the line instead.
 #[test]
-fn a_note_on_your_join_gives_way_to_reconnecting_and_goes_once_you_are_in() {
+fn a_note_on_your_join_is_said_until_you_are_in() {
     let mut line = line(false);
     line.block(
         ADA,
@@ -1310,8 +1455,7 @@ fn a_note_on_your_join_gives_way_to_reconnecting_and_goes_once_you_are_in() {
     assert!(line.cx.has_text(note), "{:?}", line.cx.texts());
     let key = mic(&line);
     line.tell(&key, waiting());
-    assert!(line.cx.has_text("Reconnecting"));
-    assert!(!line.cx.has_text(note), "reconnecting wins");
+    assert!(line.cx.has_text(note), "it is why the track waits");
     line.tell(&key, up());
     assert!(!line.cx.has_text(note), "you are in");
     assert!(line.cx.find("huddle-leave").is_some(), "still in the room");
@@ -2561,19 +2705,8 @@ fn an_invite_refused_once_you_are_in_another_call_says_nothing_there() {
     });
 }
 
-#[test]
-fn calling_an_agent_lends_the_room_and_opens_the_speech_view_at_the_place() {
-    let mut line = line(false);
-    let opened = Rc::new(RefCell::new(Vec::new()));
-    let log = opened.clone();
-    line.cx
-        .host()
-        .handle::<view::methods::LinkPane>(move |link| {
-            log.borrow_mut().push(link);
-            Ok(())
-        });
-    let lent = line.cx.host().stream::<view::methods::VoiceLendRoom>();
-    line.route.send("place/lobby/7".into());
+fn calls_an_agent(line: &mut Line, route: &str) {
+    line.route.send(route.into());
     line.cx.run_until_parked();
     line.cx.simulate_click("huddle-join");
     line.cx.run_until_parked();
@@ -2581,6 +2714,32 @@ fn calling_an_agent_lends_the_room_and_opens_the_speech_view_at_the_place() {
         .update(&line.view, |view, _, _| view.agent_hosted = Some(true));
     line.cx.simulate_click("huddle-call-agent");
     line.cx.run_until_parked();
+}
+
+fn speech_drawn_at(line: &TestAppContext) -> Option<String> {
+    match line.find("huddle-speech")? {
+        view::wire::Node::Embed {
+            link,
+            fits: true,
+            body: true,
+            ..
+        } => Some(link.clone()),
+        other => panic!("Speech's view is drawn fitted, as the call's own screen: {other:?}"),
+    }
+}
+
+fn no_agent_is_in_the_call(line: &mut Line, why: &str) {
+    let note = line.cx.update(&line.view, |view, _, _| view.note());
+    assert_eq!(note.as_deref(), Some(why));
+    assert_eq!(speech_drawn_at(&line.cx), None);
+    assert!(line.cx.has_text("Call an agent"));
+}
+
+#[test]
+fn calling_an_agent_lends_the_room_and_draws_speechs_view_in_the_call_until_it_is_dismissed() {
+    let mut line = line(false);
+    let lent = line.cx.host().stream::<view::methods::VoiceLendRoom>();
+    calls_an_agent(&mut line, "place/lobby/7");
     assert_eq!(
         line.cx.host().requests::<view::methods::VoiceLendRoom>(),
         [view::methods::VoiceLend {
@@ -2596,90 +2755,145 @@ fn calling_an_agent_lends_the_room_and_opens_the_speech_view_at_the_place() {
         VOICE_RUNS_AS,
         &["huddle", MINTED, "lobby", "7"],
     );
-    assert_eq!(opened.borrow().first().cloned(), speech_view);
-    assert!(line.cx.has_text("Pick an agent in Speech, then Talk"));
-    line.cx.simulate_click("huddle-show-speech");
-    line.cx.run_until_parked();
-    assert_eq!(
-        opened.borrow().len(),
-        2,
-        "Open Speech opens the same pane again"
+    assert_eq!(speech_drawn_at(&line.cx), speech_view);
+    assert!(
+        line.cx
+            .host()
+            .requests::<view::methods::LinkPane>()
+            .is_empty(),
+        "no other window opens"
     );
-    assert_eq!(opened.borrow().last().cloned(), speech_view);
+    assert!(line.cx.has_text("Cancel"));
     lent.send(view::methods::VoiceLent::Claimed);
     line.cx.run_until_parked();
-    assert!(
-        line.cx.has_text("Your agent \u{b7} 0:00"),
-        "{:?}",
-        line.cx.texts()
+    assert_eq!(
+        speech_drawn_at(&line.cx),
+        speech_view,
+        "the view that runs the voice stays as the agent speaks"
     );
-    assert!(!line.cx.has_text("Pick an agent in Speech, then Talk"));
     line.cx.simulate_click("huddle-dismiss-agent");
     line.cx.run_until_parked();
-    assert!(!line.cx.has_text("Your agent \u{b7} 0:00"));
+    assert_eq!(speech_drawn_at(&line.cx), None);
     assert!(line.cx.has_text("Call an agent"));
 }
 
-#[test]
-fn a_speech_pane_the_host_will_not_open_says_why_and_offers_calling_again() {
-    let mut line = line(false);
-    line.cx
-        .host()
-        .refuse::<view::methods::LinkPane>("refused", "no pane opens here");
-    let _lent = line.cx.host().stream::<view::methods::VoiceLendRoom>();
-    line.route.send("place/lobby/7".into());
+fn is_speech(node: &Node) -> bool {
+    matches!(node, Node::Embed { .. })
+}
+
+fn sized(line: &mut Line, (width, height): (f32, f32)) {
+    line.cx.simulate_resize(width, height);
     line.cx.run_until_parked();
-    line.cx.simulate_click("huddle-join");
-    line.cx.run_until_parked();
-    line.cx
-        .update(&line.view, |view, _, _| view.agent_hosted = Some(true));
-    line.cx.simulate_click("huddle-call-agent");
-    line.cx.run_until_parked();
-    let note = line.cx.update(&line.view, |view, _, _| view.note());
+}
+
+fn the_controls_keep_their_place(line: &Line) -> f32 {
+    for id in ["huddle-mic", "huddle-camera", "huddle-leave"] {
+        assert!(line.cx.find(id).is_some(), "{id}");
+    }
+    let agents = line.cx.style("huddle-agents").min_size.height;
     assert_eq!(
-        note.as_deref(),
-        Some("Couldn't call your agent: no pane opens here")
+        view::testing::drawn_px(agents),
+        Some(0.),
+        "the agents give way"
     );
-    assert!(!line.cx.has_text("Pick an agent in Speech, then Talk"));
-    assert!(line.cx.has_text("Call an agent"));
+    let stage = line.cx.style("huddle-stage").min_size.height;
+    view::testing::drawn_px(stage).expect("the stage never goes under its controls")
 }
 
 #[test]
-fn a_lend_the_host_refuses_while_speech_picks_says_why_and_offers_calling_again() {
+fn an_agent_in_the_small_room_leaves_the_calls_controls_their_place() {
     let mut line = line(false);
-    line.cx.host().handle::<view::methods::LinkPane>(|_| Ok(()));
     let lent = line.cx.host().stream::<view::methods::VoiceLendRoom>();
-    line.route.send("place/lobby/7".into());
+    calls_an_agent(&mut line, "place/lobby/7");
+    let drawn = path_to(&line.cx, is_speech).expect("Speech's view");
+    let most = |line: &Line| {
+        view::testing::drawn_px(line.cx.style("huddle-speech").max_size.height)
+            .expect("Speech's view stops somewhere")
+    };
+    for (width, height) in [(320., 200.), (240., 150.)] {
+        sized(&mut line, (width, height));
+        let controls = the_controls_keep_their_place(&line);
+        assert_eq!(most(&line), height - controls, "the agents to pick from");
+        assert_eq!(path_to(&line.cx, is_speech).as_ref(), Some(&drawn));
+    }
+    lent.send(view::methods::VoiceLent::Claimed);
     line.cx.run_until_parked();
-    line.cx.simulate_click("huddle-join");
+    the_controls_keep_their_place(&line);
+    assert_eq!(
+        Some(most(&line)),
+        view::testing::drawn_px(Some(view::design::size::ROW.into())),
+        "called, its one line"
+    );
+    sized(&mut line, (768., 500.));
+    assert!(
+        most(&line) > 200.,
+        "in the whole room its words are under it"
+    );
+    assert_eq!(path_to(&line.cx, is_speech), Some(drawn));
+}
+
+#[test]
+fn a_call_to_an_agent_that_fails_before_it_joins_says_speechs_reason_in_the_call() {
+    let mut line = line(false);
+    let _lent = line.cx.host().stream::<view::methods::VoiceLendRoom>();
+    calls_an_agent(&mut line, "place/lobby/7");
+    line.cx.simulate_frame_ask(
+        "huddle-speech",
+        None,
+        huddle_contract::VOICE_LEFT,
+        b"no node opens speech sessions yet".to_vec(),
+    );
     line.cx.run_until_parked();
+    no_agent_is_in_the_call(
+        &mut line,
+        "Couldn't call your agent: no node opens speech sessions yet",
+    );
+}
+
+#[test]
+fn an_agent_whose_call_ends_leaves_the_call_saying_why() {
+    let mut line = line(false);
+    let lent = line.cx.host().stream::<view::methods::VoiceLendRoom>();
+    calls_an_agent(&mut line, "place/lobby/7");
+    lent.send(view::methods::VoiceLent::Claimed);
+    line.cx.run_until_parked();
+    line.cx.simulate_frame_ask(
+        "huddle-speech",
+        None,
+        huddle_contract::VOICE_LEFT,
+        b"the budget is spent".to_vec(),
+    );
+    line.cx.run_until_parked();
+    no_agent_is_in_the_call(&mut line, "The agent left: the budget is spent");
+}
+
+#[test]
+fn a_speech_view_that_will_not_run_says_why_and_offers_calling_again() {
+    let mut line = line(false);
+    let _lent = line.cx.host().stream::<view::methods::VoiceLendRoom>();
+    calls_an_agent(&mut line, "place/lobby/7");
     line.cx
-        .update(&line.view, |view, _, _| view.agent_hosted = Some(true));
-    line.cx.simulate_click("huddle-call-agent");
+        .simulate_frame_stopped("huddle-speech", "its code did not load");
     line.cx.run_until_parked();
-    assert!(line.cx.has_text("Pick an agent in Speech, then Talk"));
+    no_agent_is_in_the_call(&mut line, "Couldn't call your agent: its code did not load");
+}
+
+#[test]
+fn a_lend_the_host_refuses_says_why_and_offers_calling_again() {
+    let mut line = line(false);
+    let lent = line.cx.host().stream::<view::methods::VoiceLendRoom>();
+    calls_an_agent(&mut line, "place/lobby/7");
     lent.refuse("refused", "room call-18f2c0a1-1 is lent already");
     line.cx.run_until_parked();
-    let note = line.cx.update(&line.view, |view, _, _| view.note());
-    assert_eq!(
-        note.as_deref(),
-        Some("Couldn't call your agent: room call-18f2c0a1-1 is lent already")
+    no_agent_is_in_the_call(
+        &mut line,
+        "Couldn't call your agent: room call-18f2c0a1-1 is lent already",
     );
-    assert!(!line.cx.has_text("Pick an agent in Speech, then Talk"));
-    assert!(line.cx.has_text("Call an agent"));
 }
 
 #[test]
 fn an_agent_called_into_a_channels_call_asks_in_its_start_posts_thread() {
     let mut line = line(false);
-    let opened = Rc::new(RefCell::new(Vec::new()));
-    let log = opened.clone();
-    line.cx
-        .host()
-        .handle::<view::methods::LinkPane>(move |link| {
-            log.borrow_mut().push(link);
-            Ok(())
-        });
     line.block(
         ADA,
         Op::StartIn {
@@ -2688,20 +2902,13 @@ fn an_agent_called_into_a_channels_call_asks_in_its_start_posts_thread() {
             invited: vec![],
         },
     );
-    line.route.send("place/lobby".into());
-    line.cx.run_until_parked();
-    line.cx.simulate_click("huddle-join");
-    line.cx.run_until_parked();
-    line.cx
-        .update(&line.view, |view, _, _| view.agent_hosted = Some(true));
-    line.cx.simulate_click("huddle-call-agent");
-    line.cx.run_until_parked();
+    calls_an_agent(&mut line, "place/lobby");
     let speech_view = ducklink::mint(
         "lab-0a1b2c3d",
         VOICE_RUNS_AS,
         &["huddle", ADAS, "lobby", "42"],
     );
-    assert_eq!(opened.borrow().first().cloned(), speech_view);
+    assert_eq!(speech_drawn_at(&line.cx), speech_view);
 }
 
 #[test]
@@ -2824,6 +3031,14 @@ fn an_agents_transcript_reads_from_the_latest_whole_group_past_what_a_later_voic
         "a newer group starts whole"
     );
     assert!(line.cx.has_text("bo: It shipped."), "{:?}", line.cx.texts());
+    sized(&mut line, (320., 200.));
+    the_controls_keep_their_place(&line);
+    assert!(
+        !line.cx.has_text("ada: Did it ship?"),
+        "the small room has one line for the agent"
+    );
+    sized(&mut line, (768., 500.));
+    assert!(line.cx.has_text("ada: Did it ship?"));
     line.announce(&tracks, huddle::words_track(ADA), ADA, false);
     assert!(!line.cx.has_text("ada: Did it ship?"));
 }

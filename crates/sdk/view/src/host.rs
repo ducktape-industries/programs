@@ -444,9 +444,9 @@ impl Host {
         let id = self.0.borrow_mut().ask(D::KIND, &payload);
         self.remember(id, &request);
     }
-    /// Leaves the host `op`, sent once as this view goes, in place of the one left before; `None`
-    /// takes it back (`op.farewell`). New code in this view's place takes it over. A host older than
-    /// it refuses it, and the view then goes without a word.
+    /// Leaves the host `op`, sent as this view goes, or by the app's next run where it crashed first,
+    /// in place of the one left before; `None` takes it back (`op.farewell`). New code in this view's
+    /// place takes it over. A host older than it refuses it, and the view then goes without a word.
     pub fn farewell<P: methods::Interface>(&self, op: Option<&P::Op>) {
         let left = op.map(|op| methods::Call {
             target: P::NAME.into(),

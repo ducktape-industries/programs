@@ -16,6 +16,8 @@ pub const MICROPHONES: &str = "mic/";
 
 const LENT: &str = "huddle";
 
+pub const VOICE_LEFT: &str = "huddle.voice.left";
+
 pub fn microphone_track(account: u64) -> String {
     format!("{MICROPHONES}{account}")
 }
@@ -70,8 +72,8 @@ pub fn sound_track(account: u64) -> String {
     format!("sound/{account}")
 }
 
-/// One call, as `call/<id>` keeps it: `joined` is who is in it, written by Start, Join, Leave
-/// and End alone. Times are the chain's, in seconds.
+/// One call, as `call/<id>` keeps it: `joined` is who is in it, which ops alone move, never the
+/// clock. Times are the chain's, in seconds.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Call {
     /// Who started it.
@@ -219,7 +221,7 @@ pub enum Op {
     Start { call: String, invited: Vec<u64> },
     #[tool_op(description = "Ask `accounts` into a call the sender is in, each rung from now: one asked before rings again, one who declined is asked again, one in the call already is left as they are.", example = examples::invite)]
     Invite { call: String, accounts: Vec<u64> },
-    #[tool_op(description = "The sender is in the call: one asked in, one who may post now at the place it is held, anyone where it is public, or its caller where it is held at no place. They stay in it until they Leave, the caller Ends it or takes them out (TakeOut), or, not asked in, they may no longer post at that place: a crash sends no Leave, so one whose app died stays until they join and leave again. Sent again by one in it already it changes nothing, and is refused only once the call has ended.", example = examples::join)]
+    #[tool_op(description = "The sender is in the call: one asked in, one who may post now at the place it is held, anyone where it is public, or its caller where it is held at no place. They stay in it until they Leave, their last device in it says LeaveHere, the caller Ends it or takes them out (TakeOut), or, not asked in, they may no longer post at that place. An app that died says LeaveHere as it next runs, so its person stays in until then. Sent again by one in it already it changes nothing, and is refused only once the call has ended.", example = examples::join)]
     Join { call: String },
     #[tool_op(description = "The sender is out of the call, their row taken back; the last one out ends it, and every row goes. A sender who was knocking, not in it, withdraws their knock; let in already, they decline.", example = examples::leave)]
     Leave { call: String },
@@ -258,6 +260,8 @@ pub enum Op {
     TakeOut { call: String, account: u64 },
     #[tool_op(description = "From the subscriptions role alone: an activity announced at the conversation of a room a call is held in, which huddle subscribes to while one is. Where conversations announces that who may post there may have changed (kind access), whoever is in a call held there without having been asked in, and may no longer post there, is taken out of it; any other activity changes nothing.", example = examples::announced)]
     Announced(subscriptions_contract::Announcement),
+    #[tool_op(description = "The device whose key signs this is out of the call: as Leave where no other device of the sender's joined it and has not left it so, and nothing for the others where one did. For a device that goes without its person saying they leave: a window closed, an app that quit or died.", example = examples::leave_here)]
+    LeaveHere { call: String },
 }
 
 /// A read. Each variant names the reply that answers it, so a view asks it

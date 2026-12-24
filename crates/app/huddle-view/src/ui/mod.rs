@@ -32,6 +32,9 @@ const COMPACT: (f32, f32) = (480., 320.);
 const THUMBNAIL_FACE: f32 = 24.;
 const COMPACT_FACE: f32 = 48.;
 
+pub(crate) const STRIP_ROOM: view::Rems =
+    view::Rems(design::size::CONTROL.0 + 2. * design::space::SM.0);
+
 /// The room's bar, under the stage.
 const BAR: view::Rems = design::rem(48.);
 
@@ -235,7 +238,7 @@ const PIN: &str = "pin";
 const PIN_OFF: &str = "pin-off";
 const BACK: &str = "picture-in-picture-2";
 
-fn f(length: view::Rems) -> f32 {
+pub(crate) fn f(length: view::Rems) -> f32 {
     length.to_pixels(px(design::ROOT as f32)).into()
 }
 
@@ -374,7 +377,6 @@ fn mic_piece(view: &Huddle, cx: &mut Context<Huddle>) -> view::Microphone {
         .track(&view.recorder)
         .on_state(cx.listener(|view: &mut Huddle, state: &MediaState, _, cx| {
             view.heard_mic(state, cx);
-            view.heard_own_track(&state.track, cx);
             cx.notify();
         }));
     let piece = match view.own_track(Device::Microphone) {
@@ -1026,7 +1028,7 @@ fn room(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div>
             }),
         )
         .children(people::voices(view, cx))
-        .children(people::agents(view, cx, theme))
+        .children(people::agents(view, compact, cx, theme))
         .child(stage(view, compact, network.clone(), cx, theme))
         .when(!compact, |room| {
             room.children(network.map(|line| call::network_row(view, line, cx, theme)))
@@ -1056,7 +1058,7 @@ fn stage(
         .min_h(px(0.))
         .flex()
         .map(|stage| match compact {
-            true => stage.bg(black()),
+            true => stage.min_h(STRIP_ROOM).bg(black()),
             false => stage.p(design::space::LG).bg(theme.surface),
         })
         .children(sharing::own_screen(view, cx));
@@ -1065,7 +1067,7 @@ fn stage(
         // controls in the keys' order
         let main = others.first().copied();
         let main_face = cx.measure(|size| people::face_in(size.width.into()));
-        let stage = match (sharing::shown(view), main) {
+        let stage = match (sharing::shown(view, cx), main) {
             (Some(shared), _) => stage.child(shared).child(call::thumbnail(
                 tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                 1. / 3.,
@@ -1099,7 +1101,7 @@ fn stage(
                 stage.child(no_keep_on_top_line(cx))
             });
     }
-    if let Some(shared) = sharing::shown(view) {
+    if let Some(shared) = sharing::shown(view, cx) {
         return stage
             .child(shared)
             .child(call::thumbnail(
@@ -1295,17 +1297,19 @@ fn tile(
                 .items_end()
                 .gap(design::space::SM)
                 .child(div().flex_1().flex().child(room_chip(view, speaking)))
-                .child(
-                    div()
-                        .id("huddle-solo")
-                        .min_w(px(0.))
-                        .px(design::space::SM)
-                        .py(design::space::XXS)
-                        .bg(glass())
-                        .text_color(white())
-                        .text_size(design::text::CAPTION)
-                        .child(words::solo(view.call.is_some())),
-                )
+                .when(!view.away(), |foot| {
+                    foot.child(
+                        div()
+                            .id("huddle-solo")
+                            .min_w(px(0.))
+                            .px(design::space::SM)
+                            .py(design::space::XXS)
+                            .bg(glass())
+                            .text_color(white())
+                            .text_size(design::text::CAPTION)
+                            .child(words::solo(view.call.is_some())),
+                    )
+                })
                 .child(div().flex_1()),
         )
 }

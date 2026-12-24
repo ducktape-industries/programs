@@ -132,14 +132,34 @@ Only ops write Call.joined: Start puts its
 caller in, Join puts the sender in (sent again, it changes nothing), Leave
 takes them out and the last Leave ends the call, and End ends it for
 everyone. Nothing reads the clock: a call is over once it has ended, and
-CallsOf, Mine, LetIn, PublicRooms, PublicRoom, InPlace, InChannels, LinkPreviews and
-LinkProgress count who joined. A window closed or an app quit sends Leave: huddle-view
-leaves it with the host (`op.farewell`) for as long as you are in a call, and
-code that replaces the view's takes it over, so a call outlives huddle's Set.
-Leave is the person's, not a device's: it takes them out on every device. A
-crash sends no Leave, so one whose app died stays in until they join and leave
-again or the caller ends the call; while such a call is held at a place, the
-next StartIn there waits for that.
+CallsOf, Mine, LetIn, PublicRooms, PublicRoom, InPlace, InChannels,
+LinkPreviews and LinkProgress count who joined. Leave is the person's, not a device's: it takes
+them out on every device. A device that goes
+without its person saying so, a window closed or an app quit or crashed, says
+LeaveHere, which is its own: `devices/<call>/<account>` holds the key of each
+device that joined, and the last of them out is the person's leaving. A device
+that never joined by its own key (an agent's, or one in the call before this
+program kept them) is not known there. huddle-view leaves LeaveHere with the
+host (`op.farewell`) for as long as you are in a call, and code that replaces
+the view's takes it over, so a call outlives huddle's Set. An app that died is
+heard as it next starts; until then its person stays in, unless they hang up on
+another device or the caller takes them out, and while such a call is held at a
+place, the next StartIn there waits for that.
+
+## A lost way is no one's leaving
+
+Only the node's word or a person's own act takes them out of a call. The
+room's track list ending `not_granted` is the call over. Any other end of it,
+and a track of yours that waits or ended, says that the way to the node broke:
+the view keeps you in, muted or not as you were, says Reconnecting and sends no
+Leave, and follows the list again once your microphone's track is heard of from
+the node. An app asks for that track again by itself. Until the track was up
+once, the line says Connecting, that the call can't be reached through your
+node yet, or why your Join was refused.
+
+A track of someone else's that is up and does not reach you is said by their
+name, and their face stands where the picture would. A voice the node opened to
+you is through before it says a word: a muted person sends nothing.
 
 ## Migrate
 

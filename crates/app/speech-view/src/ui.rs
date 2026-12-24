@@ -12,6 +12,8 @@ use crate::{Budget, Language, Voice, cents, clock, dollars};
 use huddle_contract::words::Line;
 
 const WORKING_LINES: view::Rems = view::design::rem(36.);
+const WORDS_IN_A_CALL: view::Rems = view::design::rem(160.);
+const WHO_JOINS: &str = "Who should join this call?";
 
 fn stage_words(call: Option<&Call>) -> (String, Tone) {
     let Some(call) = call else {
@@ -729,6 +731,83 @@ impl Voice {
     }
 }
 
+impl Voice {
+    fn in_call(
+        &self,
+        call: Option<&Call>,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        match call.filter(|call| call.ongoing()) {
+            Some(call) => self.called(call, ladder, theme, cx),
+            None => self.picking(ladder, theme, cx),
+        }
+    }
+
+    fn picking(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
+        let line = |said: String| {
+            div()
+                .px(design::space::BLOCK)
+                .py(design::space::XS)
+                .child(design::quiet(said, theme))
+        };
+        div()
+            .flex_initial()
+            .min_h(px(0.))
+            .flex()
+            .flex_col()
+            .child(line(WHO_JOINS.to_owned()))
+            .children(self.barred_words().map(line))
+            .child(
+                div()
+                    .id("voice-picking")
+                    .flex_initial()
+                    .min_h(px(0.))
+                    .overflow_y_scroll()
+                    .child(self.rooms_list(ladder, theme, cx)),
+            )
+    }
+
+    fn called(&self, call: &Call, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
+        let state = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .min_h(ladder.row)
+            .child(
+                div()
+                    .flex_none()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(self.name(call.with.agent)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(stage_status(Some(call), theme)),
+            );
+        let said = (call.timeline.as_ref()).is_some_and(|timeline| !timeline.moments.is_empty());
+        let words = said.then(|| {
+            div()
+                .flex_initial()
+                .h(WORDS_IN_A_CALL)
+                .min_h(px(0.))
+                .flex()
+                .flex_col()
+                .child(self.timeline(Some(call), ladder, theme, cx))
+        });
+        div()
+            .flex_initial()
+            .min_h(px(0.))
+            .flex()
+            .flex_col()
+            .child(state)
+            .children(words)
+    }
+}
+
 fn output_choice(
     outputs: &Outputs,
     ladder: &Ladder,
@@ -841,6 +920,17 @@ impl Render for Voice {
         let ladder = &design::ladder(touch);
         let shown = self.shown();
         let call = shown.as_deref();
+        if self.in_a_call() {
+            let voice = div()
+                .id("voice")
+                .w_full()
+                .flex()
+                .flex_col()
+                .bg(theme.background)
+                .text_color(theme.foreground)
+                .child(self.in_call(call, ladder, &theme, cx));
+            return fitted(voice, |size, style| style.max_h(size.height)).into_any_element();
+        }
         let with = match call {
             Some(call) => Some((call.with.huddle.is_some(), self.name(call.with.agent))),
             None => (self.picked()).then(|| (self.huddle.is_some(), self.agent_name())),
@@ -908,5 +998,6 @@ impl Render for Voice {
             .text_color(theme.foreground)
             .child(screen)
             .children(sheet)
+            .into_any_element()
     }
 }

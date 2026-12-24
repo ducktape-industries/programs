@@ -51,7 +51,6 @@ pub(super) fn mic_piece(view: &Huddle, cx: &mut Context<Huddle>) -> view::Microp
         .track(&view.recorder)
         .on_state(cx.listener(|view: &mut Huddle, state: &MediaState, _, cx| {
             view.heard_mic(state, cx);
-            view.heard_own_track(&state.track, cx);
             cx.notify();
         }))
         .when_some(view.own_track(Device::Microphone), |piece, track| {

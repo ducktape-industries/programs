@@ -11,7 +11,7 @@ use identity_contract::Sort;
 use serde::{Deserialize, Serialize};
 use speech_contract::Contract as SpeechProgram;
 use view::accounts::{Accounts, Names, Read};
-use view::methods::{HostRoute, HostSession, Session as HostSessionInfo};
+use view::methods::{FrameLayout, HostRoute, HostSession, Session as HostSessionInfo};
 use view::prelude::*;
 use view::{Ended, Paged};
 
@@ -107,6 +107,11 @@ pub struct Voice {
     budget: Option<Budget>,
     calls: u64,
     talking: Option<Entity<Call>>,
+    #[serde(skip)]
+    framed: bool,
+    /// The agent just picked in a call is called once it is known to be let in.
+    #[serde(skip)]
+    calls_the_picked: bool,
 }
 
 impl View for Voice {
@@ -138,6 +143,15 @@ impl View for Voice {
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => view.routed(&route, cx),
             Err(refusal) => cx.log_refused("the route", &refusal),
+        })
+        .detach();
+        cx.follow_framing(|view, framing, cx| match framing {
+            Ok(framing) => {
+                view.framed = framing.layout == FrameLayout::Fit;
+                view.list_rooms(cx);
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("the frame", &refusal),
         })
         .detach();
         self.follow_spent(cx);
@@ -287,6 +301,10 @@ impl Voice {
         cx.notify();
     }
 
+    pub(crate) fn in_a_call(&self) -> bool {
+        self.framed && self.huddle.is_some()
+    }
+
     pub fn other(&self) -> Option<u64> {
         if self.huddle.is_some() {
             return self.with;
@@ -325,7 +343,7 @@ impl Voice {
     }
 
     fn list_rooms(&mut self, cx: &mut Context<Self>) {
-        let me = self.account.filter(|_| !self.picked());
+        let me = self.account.filter(|_| !self.picked() || self.in_a_call());
         let Some(me) = me else {
             self.rooms = None;
             return;
@@ -380,6 +398,7 @@ impl Voice {
         if self.huddle.is_some() {
             self.with = self.account.and_then(|me| other_of(&room, me));
             self.barred = Reread::default();
+            self.calls_the_picked = self.in_a_call();
             self.list_rooms(cx);
             self.read_bar(cx);
             cx.notify();
@@ -395,12 +414,21 @@ impl Voice {
         let (Some(huddle), Some(agent)) = (self.huddle.clone(), self.with) else {
             return;
         };
-        cx.reread(
+        cx.reread_then(
             self,
             |view| &mut view.barred,
             move |_, reading| barred(reading.host(), huddle.channel, agent),
             Self::read_bar,
+            Self::call_the_picked,
         );
+    }
+
+    fn call_the_picked(&mut self, cx: &mut Context<Self>) {
+        let picked_to_call = std::mem::take(&mut self.calls_the_picked);
+        let let_in = matches!(self.barred.ready(), Some(None));
+        if picked_to_call && let_in {
+            self.start(cx);
+        }
     }
 
     pub fn barred_words(&self) -> Option<String> {
@@ -438,6 +466,7 @@ impl Voice {
             room,
             huddle: self.huddle.clone(),
             ring: self.answers.clone(),
+            framed: self.in_a_call(),
         };
         self.calls += 1;
         let (number, language) = (self.calls, self.language);

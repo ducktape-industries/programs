@@ -1123,6 +1123,11 @@
               16,
               "Announced",
               "Op__Announced"
+            ],
+            [
+              17,
+              "LeaveHere",
+              "Op__LeaveHere"
             ]
           ]
         }
@@ -1267,6 +1272,21 @@
     ],
     [
       "Op__Leave",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__LeaveHere",
       {
         "struct": {
           "fields": {
@@ -3053,6 +3073,10 @@
               [
                 "out/",
                 "()"
+              ],
+              [
+                "devices/",
+                "Vec<Vec<u8>>"
               ]
             ]
           }
@@ -3256,6 +3280,19 @@
       {
         "sequence": {
           "elements": "Vec<String>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
           "length_range": {
             "end": 4294967295,
             "start": 0

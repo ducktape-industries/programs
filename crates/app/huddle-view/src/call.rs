@@ -7,8 +7,8 @@ use huddle_contract::{Listed, Op, Place, Standing, Which};
 use identity_contract::{PageRequest, Sort};
 use view::live::{Received, subscribe};
 use view::methods::{
-    ChainStatus, ClipboardWrite, Interface, LinkPane, LiveAnnounce, LiveStart, LiveSubscribe,
-    LiveTrack, NodeStatus, VoiceLend, VoiceLendRoom, VoiceLent, Watching,
+    ChainStatus, ClipboardWrite, Interface, LiveAnnounce, LiveStart, LiveSubscribe, LiveTrack,
+    NodeStatus, VoiceLend, VoiceLendRoom, VoiceLent, Watching,
 };
 use view::prelude::*;
 use view::{Ended, Paged};
@@ -57,21 +57,22 @@ pub(crate) enum Start {
 }
 
 /// The voice you called into a call: the room lent to it, where it stands,
-/// and the link of the Speech pane it is picked in.
+/// and the link of Speech's view, drawn in the call: it picks the agent and
+/// runs the voice for as long as it is drawn.
 pub(crate) struct Lend {
     pub(crate) call: String,
     pub(crate) stage: LendStage,
-    speech: String,
+    pub(crate) speech: String,
     _lend: Task<()>,
 }
 
 /// Where the voice you called stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LendStage {
-    /// Lent: the Speech pane picks the agent, and its Talk takes the room.
-    InSpeech,
-    /// Speech's call took the room, its voice on your track from this tick.
-    Speaking { since: u64 },
+    /// Lent: Speech's view offers the agents, and the one picked takes the room.
+    Picking,
+    /// The agent's voice took the room, and speaks on your track.
+    Called,
 }
 
 /// The most people the desktop's stage shows; the rest are a "+N" chip.
@@ -104,14 +105,13 @@ pub(crate) struct Call {
     /// room lists tracks in no set order, so a camera heard before its
     /// microphone still shows once its person is in.
     pub(crate) cameras: BTreeSet<u64>,
-    pub(crate) screens: BTreeSet<u64>,
-    /// Everyone whose shared screen's sound is up.
-    pub(crate) sounds: BTreeSet<u64>,
+    pub(crate) screens: BTreeMap<u64, MediaState>,
+    pub(crate) sounds: BTreeMap<u64, MediaState>,
     waiting: Vec<u64>,
     answering: BTreeSet<u64>,
     _door: view::Standing,
-    /// The room's track list, followed while in the call.
-    _watch: Task<()>,
+    tracks: Option<Task<()>>,
+    through: bool,
     /// A Join went out for the `Waiting` heard; cleared when a track is up
     /// or the Join is refused, so each `Waiting` sends one.
     row_asked: bool,
@@ -121,7 +121,7 @@ pub(crate) struct Call {
     /// next holder once the one holding it stops.
     last_spoke: Option<u64>,
     pub(crate) place: Option<Place>,
-    pub(crate) voices: BTreeMap<u64, u64>,
+    pub(crate) voices: BTreeMap<u64, AgentVoice>,
     /// The transcript of each other person's voice, read off their words track.
     pub(crate) words: BTreeMap<u64, Words>,
 }
@@ -131,6 +131,12 @@ pub(crate) struct Words {
     pub(crate) fragments: Vec<Fragment>,
     group: Option<u64>,
     _heard: Task<()>,
+}
+
+/// The voice of the agent someone called into the call.
+pub(crate) struct AgentVoice {
+    pub(crate) since: u64,
+    pub(crate) heard: MediaState,
 }
 
 /// One other person in the call.
@@ -157,33 +163,61 @@ pub(crate) struct AtTheDoor {
 pub(crate) enum Piece {
     Voice,
     Picture,
+    /// Their shared screen.
+    Screen,
+    /// Their shared screen's sound.
+    Sound,
+    /// The voice of the agent they called.
+    Agent,
 }
 
 impl Call {
-    /// What is wrong with your speaker, as the host says it with every voice while it holds.
     fn speaker_problem(&self) -> Option<&str> {
-        let mut voices = self.people.values().map(|person| &person.voice);
-        voices.find_map(|voice| said(&voice.speaker_problem))
+        let people = self.people.values().map(|person| &person.voice);
+        let agents = self.voices.values().map(|voice| &voice.heard);
+        (people.chain(self.sounds.values()).chain(agents))
+            .find_map(|played| said(&played.speaker_problem))
+    }
+
+    fn piece(&mut self, who: u64, piece: Piece) -> Option<&mut MediaState> {
+        match piece {
+            Piece::Voice => Some(&mut self.people.get_mut(&who)?.voice),
+            Piece::Picture => Some(&mut self.people.get_mut(&who)?.picture),
+            Piece::Screen => self.screens.get_mut(&who),
+            Piece::Sound => self.sounds.get_mut(&who),
+            Piece::Agent => Some(&mut self.voices.get_mut(&who)?.heard),
+        }
+    }
+
+    fn forget_the_list(&mut self) {
+        self.tracks = None;
+        self.people.clear();
+        self.cameras.clear();
+        self.screens.clear();
+        self.sounds.clear();
+        self.voices.clear();
+        self.words.clear();
     }
 
     pub(crate) fn shown_screen(&self) -> Option<u64> {
         self.screens
-            .iter()
+            .keys()
             .copied()
             .find(|who| self.people.contains_key(who))
     }
 
-    fn new(id: String, watch: Task<()>, door: view::Standing) -> Self {
+    fn new(id: String, tracks: Task<()>, door: view::Standing) -> Self {
         Self {
             id,
             people: BTreeMap::new(),
             cameras: BTreeSet::new(),
-            screens: BTreeSet::new(),
-            sounds: BTreeSet::new(),
+            screens: BTreeMap::new(),
+            sounds: BTreeMap::new(),
             waiting: Vec::new(),
             answering: BTreeSet::new(),
             _door: door,
-            _watch: watch,
+            tracks: Some(tracks),
+            through: false,
             row_asked: false,
             speaker: None,
             last_spoke: None,
@@ -234,14 +268,10 @@ impl Call {
         self.speaker = next.or(self.speaker);
     }
 
-    /// Whether a person's voice, or a picture their camera sends, has not
-    /// come through yet.
     pub(crate) fn connecting(&self) -> bool {
-        self.people.iter().any(|(who, person)| {
-            let picture = self.cameras.contains(who).then_some(&person.picture);
-            (std::iter::once(&person.voice).chain(picture))
-                .any(|state| state.status == MediaStatus::Starting)
-        })
+        let unopened =
+            |person: &Person| matches!(person.voice.track, TrackState::None | TrackState::Waiting);
+        self.people.values().any(unopened)
     }
 }
 
@@ -491,9 +521,6 @@ impl Huddle {
         });
     }
 
-    /// Calls an agent into a call held at a place: the room lent to one
-    /// voice call of the speech view, which opens beside this one at the
-    /// call's place to pick the agent; its voice speaks on your track.
     pub(crate) fn call_agent(&mut self, cx: &mut Context<Self>) {
         if self.lend.is_some() {
             return;
@@ -567,26 +594,11 @@ impl Huddle {
             .follow::<VoiceLendRoom>(lend, move |view, item, cx| view.heard_lend(&call, item, cx));
         self.lend = Some(Lend {
             call: lent.call,
-            stage: LendStage::InSpeech,
+            stage: LendStage::Picking,
             speech: link,
             _lend: task,
         });
-        self.show_speech(cx);
         cx.notify();
-    }
-
-    pub(crate) fn show_speech(&mut self, cx: &mut Context<Self>) {
-        let Some(lend) = &self.lend else {
-            return;
-        };
-        let call = lend.call.clone();
-        let opened = cx.host().ask::<LinkPane>(lend.speech.clone());
-        cx.land(opened, move |view, opened, cx| {
-            if let Err(refusal) = opened {
-                view.lend_failed(&call, &design::sentence(&refusal), cx);
-            }
-        })
-        .detach();
     }
 
     fn heard_lend(&mut self, call: &str, item: Result<VoiceLent, Error>, cx: &mut Context<Self>) {
@@ -595,25 +607,32 @@ impl Huddle {
         };
         match item {
             Ok(VoiceLent::Claimed) => {
-                lend.stage = LendStage::Speaking { since: self.ticks };
+                lend.stage = LendStage::Called;
                 self.came_about(About::Agent);
             }
-            Ok(VoiceLent::Ended { reason }) => {
-                self.lend = None;
-                self.say(words::voice_ended(&reason), About::Agent);
-            }
-            Err(refusal) => return self.lend_failed(call, &design::sentence(&refusal), cx),
+            Ok(VoiceLent::Ended { reason }) => self.voice_left(&reason, cx),
+            Err(refusal) => self.voice_left(&design::sentence(&refusal), cx),
         }
         cx.notify();
     }
 
-    fn lend_failed(&mut self, call: &str, why: &str, cx: &mut Context<Self>) {
-        let lent_for_this_call = self.lend.as_ref().is_some_and(|lend| lend.call == call);
-        if !lent_for_this_call {
-            return;
+    pub(crate) fn voice_told(&mut self, told: &view::FrameAsked, cx: &mut Context<Self>) {
+        if told.kind == huddle_contract::VOICE_LEFT {
+            let why = String::from_utf8_lossy(&told.body).into_owned();
+            self.voice_left(&why, cx);
         }
-        self.lend = None;
-        self.agent_failed(why, cx);
+    }
+
+    pub(crate) fn voice_left(&mut self, why: &str, cx: &mut Context<Self>) {
+        let Some(lend) = self.lend.take() else {
+            return;
+        };
+        let said = match lend.stage {
+            LendStage::Picking => words::agent_failed(why),
+            LendStage::Called => words::voice_ended(why),
+        };
+        self.say(said, About::Agent);
+        cx.notify();
     }
 
     fn agent_failed(&mut self, why: &str, cx: &mut Context<Self>) {
@@ -1113,7 +1132,7 @@ impl Huddle {
 
     /// The host's to send once the view is gone: nothing of it runs as its pane closes.
     fn leaves_as_the_view_goes(&self, id: &str, cx: &mut Context<Self>) {
-        let leave = Op::Leave { call: id.into() };
+        let leave = Op::LeaveHere { call: id.into() };
         cx.host()
             .farewell::<huddle_contract::Contract>(Some(&leave));
     }
@@ -1161,17 +1180,13 @@ impl Huddle {
         if started_at.is_none() {
             self.read_place(id.clone(), cx);
         }
-        let watch = cx.follow::<LiveTracks>(id.clone(), |view, item, cx| match item {
-            Ok(Watching::Waiting) => view.join_row(cx),
-            Ok(Watching::Announce(announce)) => view.announced(announce, cx),
-            Err(refusal) => view.call_over(&refusal, cx),
-        });
+        let tracks = follow_tracks(id.clone(), cx);
         self.leaves_as_the_view_goes(&id, cx);
         let door = cx.watch(
             huddle_contract::ask::AtDoor { call: id.clone() },
             Self::knocked,
         );
-        let mut call = Call::new(id, watch, door);
+        let mut call = Call::new(id, tracks, door);
         call.place = started_at;
         self.call = Some(call);
         self.sharing = false;
@@ -1315,17 +1330,19 @@ impl Huddle {
             }
         } else if announce.name == huddle_contract::screen_track(who) {
             match announce.up {
-                true => call.screens.insert(who),
+                true => call.screens.insert(who, MediaState::default()),
                 false => call.screens.remove(&who),
             };
         } else if announce.name == huddle_contract::sound_track(who) {
             match announce.up {
-                true => call.sounds.insert(who),
+                true => call.sounds.insert(who, MediaState::default()),
                 false => call.sounds.remove(&who),
             };
         } else if announce.name == huddle_contract::voice_track(who) {
+            let since = self.ticks;
+            let heard = MediaState::default();
             match announce.up {
-                true => call.voices.insert(who, self.ticks),
+                true => call.voices.insert(who, AgentVoice { since, heard }),
                 false => call.voices.remove(&who),
             };
         } else if announce.name == huddle_contract::words_track(who) {
@@ -1357,8 +1374,6 @@ impl Huddle {
         cx.notify();
     }
 
-    /// One of your own publishing pieces told how its track stands:
-    /// `Waiting` asks for the row, `Up` clears the ask for the next one.
     pub(crate) fn heard_own_track(&mut self, track: &TrackState, cx: &mut Context<Self>) {
         match track {
             TrackState::Waiting => self.join_row(cx),
@@ -1368,13 +1383,23 @@ impl Huddle {
                 }
                 self.came_about(About::Joining);
             }
-            TrackState::None | TrackState::Ended { .. } => {}
+            TrackState::None | TrackState::Ended { .. } => return,
         }
+        if let Some(call) = self.call.as_mut().filter(|call| call.tracks.is_none()) {
+            call.tracks = Some(follow_tracks(call.id.clone(), cx));
+        }
+    }
+
+    pub(crate) fn heard_own_voice(&mut self, track: &TrackState, cx: &mut Context<Self>) {
+        if let (TrackState::Up { .. }, Some(call)) = (track, &mut self.call) {
+            call.through = true;
+        }
+        self.heard_own_track(track, cx);
     }
 
     /// A piece of `who`'s told its state: a voice's speaking hands the main
     /// tile on as the one holding it stops.
-    pub(crate) fn heard_person(
+    pub(crate) fn heard_piece(
         &mut self,
         who: u64,
         piece: Piece,
@@ -1382,14 +1407,10 @@ impl Huddle {
         cx: &mut Context<Self>,
     ) {
         let Some(call) = &mut self.call else { return };
-        let Some(person) = call.people.get_mut(&who) else {
+        let Some(held) = call.piece(who, piece) else {
             return;
         };
-        let was_speaking = person.voice.speaking;
-        match piece {
-            Piece::Voice => person.voice = state.clone(),
-            Piece::Picture => person.picture = state.clone(),
-        }
+        let was_speaking = std::mem::replace(held, state.clone()).speaking;
         if piece == Piece::Voice && !was_speaking && state.speaking {
             call.last_spoke = Some(who);
         }
@@ -1397,23 +1418,25 @@ impl Huddle {
         cx.notify();
     }
 
-    /// Whether the room says it is reconnecting: a track of yours not up.
-    fn reconnecting(&self) -> bool {
-        let down = |state: &MediaState| {
-            matches!(state.track, TrackState::Waiting | TrackState::Ended { .. })
-        };
-        let camera = self.camera_placed() && down(&self.camera_state);
-        self.call.is_some() && (down(&self.mic_state) || camera)
+    pub(crate) fn away(&self) -> bool {
+        let through = |call: &Call| call.through && self.out(call);
+        self.call.as_ref().is_some_and(through)
     }
 
-    /// What the room waits on: a track of yours, or someone's.
+    fn out(&self, call: &Call) -> bool {
+        call.tracks.is_none() || down(&self.mic_state)
+    }
+
     fn awaits(&self) -> Option<&'static str> {
-        let connecting = self.call.as_ref().is_some_and(Call::connecting);
-        match (self.reconnecting(), connecting) {
-            (true, _) => Some(words::RECONNECTING),
-            (false, true) => Some(words::CONNECTING),
-            (false, false) => None,
+        let call = self.call.as_ref()?;
+        if self.away() {
+            return Some(words::RECONNECTING);
         }
+        if matches!(self.mic_state.track, TrackState::Ended { .. }) {
+            return Some(words::NO_WAY_IN);
+        }
+        let camera = self.camera_placed() && down(&self.camera_state);
+        (self.out(call) || camera || call.connecting()).then_some(words::CONNECTING)
     }
 
     /// Whether the room's line waits on a track, and so spins.
@@ -1421,10 +1444,9 @@ impl Huddle {
         !self.noting() && self.awaits().is_some()
     }
 
-    /// Whether the room's line says the note: there is one, and nothing is
-    /// reconnecting, which wins while it holds.
     pub(crate) fn noting(&self) -> bool {
-        self.call_note.is_some() && !self.reconnecting()
+        let out = self.call.as_ref().is_some_and(|call| self.out(call));
+        (self.call_note.as_ref()).is_some_and(|note| !out || note.about == About::Joining)
     }
 
     /// What the room's line (the network row) says, if anything: a track
@@ -1456,21 +1478,19 @@ impl Huddle {
         self.call.as_ref().map_or(1, Call::count)
     }
 
-    /// The call's tracks were refused for good: the grant taken back (the
-    /// caller ended it, or it was over: nothing to leave), or no live
-    /// connection (left, so no one waits on you). Out of the room and back
-    /// on the desk, with why.
-    fn call_over(&mut self, refusal: &Error, cx: &mut Context<Self>) {
-        let note = match refusal.code.as_str() {
-            "not_granted" => {
-                self.call = None;
-                cx.host().farewell::<huddle_contract::Contract>(None);
-                words::CALL_ENDED.into()
-            }
-            _ => words::call_trouble(&refusal.message),
-        };
-        self.leave(cx);
-        self.say(note, About::Press);
+    fn list_ended(&mut self, refusal: &Error, cx: &mut Context<Self>) {
+        if refusal.code == "not_granted" {
+            self.call = None;
+            cx.host().farewell::<huddle_contract::Contract>(None);
+            self.leave(cx);
+            return self.say(words::CALL_ENDED.into(), About::Press);
+        }
+        cx.log_refused("the room's track list", refusal);
+        if let Some(call) = &mut self.call {
+            call.forget_the_list();
+        }
+        cx.host().notify::<HostTitle>(words::in_the_room(1));
+        cx.notify();
     }
 
     /// An op of the call refused: said.
@@ -1503,6 +1523,18 @@ impl Huddle {
             }
         });
     }
+}
+
+fn follow_tracks(id: String, cx: &mut Context<Huddle>) -> Task<()> {
+    cx.follow::<LiveTracks>(id, |view, item, cx| match item {
+        Ok(Watching::Waiting) => view.join_row(cx),
+        Ok(Watching::Announce(announce)) => view.announced(announce, cx),
+        Err(refusal) => view.list_ended(&refusal, cx),
+    })
+}
+
+fn down(piece: &MediaState) -> bool {
+    matches!(piece.track, TrackState::Waiting | TrackState::Ended { .. })
 }
 
 type AtDoor = (Option<huddle_contract::Call>, Option<Standing>);

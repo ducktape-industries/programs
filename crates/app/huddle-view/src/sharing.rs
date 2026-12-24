@@ -3,9 +3,9 @@
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use crate::Huddle;
+use crate::call::{Call, Piece};
 use crate::look::{black, glass, white};
-use crate::words;
+use crate::{Huddle, people, words};
 
 const SHARE: &str = "screen-share";
 
@@ -14,7 +14,8 @@ pub(crate) fn mark(view: &Huddle, side: Rems) -> Stateful<Div> {
 }
 
 pub(crate) fn yours_shown(view: &Huddle) -> bool {
-    view.sharing && view.screen_track().is_some() && shown(view).is_none()
+    let someones = view.call.as_ref().and_then(Call::shown_screen);
+    view.sharing && view.screen_track().is_some() && someones.is_none()
 }
 
 pub(crate) fn own_screen(view: &Huddle, cx: &mut Context<Huddle>) -> Option<view::Screen> {
@@ -47,7 +48,7 @@ pub(crate) fn yours() -> Stateful<Div> {
         .child(words::SHARING_YOURS)
 }
 
-pub(crate) fn shown(view: &Huddle) -> Option<Stateful<Div>> {
+pub(crate) fn shown(view: &Huddle, cx: &Context<Huddle>) -> Option<Stateful<Div>> {
     let call = view.call.as_ref()?;
     let who = call.shown_screen()?;
     let track = LiveTrack {
@@ -55,9 +56,15 @@ pub(crate) fn shown(view: &Huddle) -> Option<Stateful<Div>> {
         name: huddle_contract::screen_track(who),
     };
     let name = words::screen_of(&view.name(who));
+    let missing = call.screens.get(&who).and_then(people::unseen);
+    let said = match missing {
+        Some(missing) => format!("{name} {missing}"),
+        None => name.clone(),
+    };
     let picture = remote_video(SharedString::from(format!("huddle-screen-{who}")), track)
         .object_fit(ObjectFit::Contain)
-        .size_full();
+        .size_full()
+        .on_state(people::told(who, Piece::Screen, cx));
     let label = div()
         .absolute()
         .left(design::space::SM)
@@ -66,7 +73,7 @@ pub(crate) fn shown(view: &Huddle) -> Option<Stateful<Div>> {
         .bg(glass())
         .text_color(white())
         .text_size(design::text::CAPTION)
-        .child(name.clone());
+        .child(said);
     let shared = div()
         .id("huddle-shared-screen")
         .relative()

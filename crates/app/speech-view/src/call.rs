@@ -13,11 +13,11 @@ use view::Ended;
 use view::accounts::Names;
 use view::live::{DEFAULT_PRIORITY, Track};
 use view::methods::{
-    AudioDevice, AudioKind, HostRandom, Interface, LiveMode, LivePublish, LiveTrack,
-    MicrophoneDevices, OpAllow, Publishing, VoiceAccept, VoiceAcceptAnswer, VoiceConnect,
-    VoiceFarewell, VoiceFarewellEvent, VoiceItem, VoiceJoin, VoiceJoinRoom, VoiceMute, VoiceMuting,
-    VoiceOpen, VoiceOutput, VoiceOutputRoute, VoiceSeal, VoiceSealOffer, VoiceSealed, VoiceSend,
-    VoiceSendEvent,
+    AudioDevice, AudioKind, FrameAsking, FrameTell, HostRandom, Interface, LiveMode, LivePublish,
+    LiveTrack, MicrophoneDevices, OpAllow, Publishing, VoiceAccept, VoiceAcceptAnswer,
+    VoiceConnect, VoiceFarewell, VoiceFarewellEvent, VoiceItem, VoiceJoin, VoiceJoinRoom,
+    VoiceMute, VoiceMuting, VoiceOpen, VoiceOutput, VoiceOutputRoute, VoiceSeal, VoiceSealOffer,
+    VoiceSealed, VoiceSend, VoiceSendEvent,
 };
 use view::prelude::*;
 
@@ -49,6 +49,8 @@ pub struct With {
     pub room: String,
     pub huddle: Option<Lent>,
     pub ring: Option<String>,
+    /// Drawn inside the huddle, which is told why the call ended.
+    pub framed: bool,
 }
 
 /// A phone's loudspeaker and earpiece by their `microphone.devices` ids, and which the host plays on.
@@ -534,7 +536,7 @@ impl Call {
 
     fn words_heard(&mut self, item: Result<Publishing, Error>, cx: &mut Context<Self>) {
         match item {
-            Ok(Publishing::Waiting) => {}
+            Ok(Publishing::Waiting) => self.words_listening = 0,
             Ok(Publishing::Subscribers(listening)) => {
                 let someone_new_listens = listening > self.words_listening;
                 self.words_listening = listening;
@@ -929,7 +931,6 @@ impl Call {
         }
         self.talk.ended(&reason);
         self.reaching = None;
-        self.connection = None;
         self.words = None;
         self.follows = Follows::default();
         if let Some(session) = self.session.clone() {
@@ -940,8 +941,21 @@ impl Call {
             }
             self.close(session, cx);
         }
+        self.hang_up_saying(&reason, cx);
         self.stage = Stage::Ended(reason);
         cx.notify();
+    }
+
+    fn hang_up_saying(&mut self, reason: &str, cx: &mut Context<Self>) {
+        let connection = self.connection.take();
+        if !self.with.framed {
+            return;
+        }
+        let telling = cx.host().ask::<FrameTell>(FrameAsking {
+            kind: huddle_contract::VOICE_LEFT.to_owned(),
+            body: reason.as_bytes().to_vec(),
+        });
+        cx.land(telling, move |_, _, _| drop(connection)).detach();
     }
 
     fn close(&mut self, session: String, cx: &mut Context<Self>) {

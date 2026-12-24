@@ -208,6 +208,10 @@ pub(crate) fn take_out() -> Op {
     }
 }
 
+pub(crate) fn leave_here() -> Op {
+    Op::LeaveHere { call: call() }
+}
+
 pub(crate) fn announced() -> Op {
     Op::Announced(subscriptions_contract::Announcement {
         n: 7,

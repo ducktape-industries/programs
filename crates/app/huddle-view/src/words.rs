@@ -159,19 +159,13 @@ pub(crate) const CARD_LOWER: &str = "Take off the lock screen";
 /// one that sends yours away.
 pub(crate) const CALL_AGENT: &str = "Call an agent";
 pub(crate) const DISMISS_AGENT: &str = "Dismiss";
+pub(crate) const CALL_NO_AGENT: &str = "Cancel";
 
 /// An agent someone called, as its line says it: who called it, and how
 /// long it has spoken.
 pub(crate) fn voice_of(caller: &str, spoken: &str) -> String {
     format!("Agent called by {caller} \u{b7} {spoken}")
 }
-
-/// The agent you called, once it speaks, and before.
-pub(crate) fn your_voice(spoken: &str) -> String {
-    format!("Your agent \u{b7} {spoken}")
-}
-pub(crate) const VOICE_IN_SPEECH: &str = "Pick an agent in Speech, then Talk";
-pub(crate) const SHOW_SPEECH: &str = "Open Speech";
 
 pub(crate) fn agent_failed(why: &str) -> String {
     format!("Couldn't call your agent: {why}")
@@ -221,10 +215,14 @@ pub(crate) const BACK: &str = "Back";
 /// A link to a call there is none of.
 pub(crate) const NO_SUCH_CALL: &str = "There is no such call.";
 
-/// The network row: a track of yours is not through, or someone's has not
-/// come through yet.
 pub(crate) const RECONNECTING: &str = "Reconnecting";
 pub(crate) const CONNECTING: &str = "Connecting";
+pub(crate) const NO_WAY_IN: &str = "The call can't be reached through your node yet. Still trying";
+
+pub(crate) const VOICE_LOST: &str = "\u{b7} can't be heard";
+pub(crate) const NO_PICTURE_YET: &str = "\u{b7} no picture yet";
+pub(crate) const PICTURE_LOST: &str = "\u{b7} picture lost";
+pub(crate) const PICTURE_UNSUPPORTED: &str = "\u{b7} this app can't show the picture";
 
 /// A call refused by the program or the node, said in the room.
 pub(crate) fn call_trouble(why: &str) -> String {

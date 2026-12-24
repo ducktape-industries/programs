@@ -9,18 +9,45 @@ use view::{Div, Stateful};
 use huddle_contract::words::Fragment;
 
 use crate::Huddle;
-use crate::call::{LendStage, Piece};
+use crate::call::{Lend, LendStage, Piece};
 use crate::look::{SPEAKING, black, glass, white};
+use crate::ui::{STRIP_ROOM, f};
 use crate::words;
 
 /// The people glyph, by the Lucide name `design::icon` draws.
 pub(crate) const PEOPLE: &str = "users";
 
+pub(crate) fn told(
+    who: u64,
+    piece: Piece,
+    cx: &Context<Huddle>,
+) -> impl Fn(&MediaState, &mut Window, &mut App) + 'static + use<> {
+    cx.listener(move |view: &mut Huddle, state: &MediaState, _, cx| {
+        view.heard_piece(who, piece, state, cx)
+    })
+}
+
+fn unheard(voice: &MediaState) -> Option<&'static str> {
+    match voice.status {
+        MediaStatus::Gone | MediaStatus::Unsupported => Some(words::VOICE_LOST),
+        _ => None,
+    }
+}
+
+pub(crate) fn unseen(picture: &MediaState) -> Option<&'static str> {
+    match picture.status {
+        MediaStatus::Live => None,
+        MediaStatus::Gone => Some(words::PICTURE_LOST),
+        MediaStatus::Unsupported => Some(words::PICTURE_UNSUPPORTED),
+        _ => Some(words::NO_PICTURE_YET),
+    }
+}
+
 /// A voice for each other person in the call, whoever the stage shows, and
 /// the sound of each screen shared with its sound: zero-size, first in the
 /// room, so a layout change never moves one. Each plays on the speaker you
 /// picked.
-pub(crate) fn voices(view: &Huddle, cx: &mut Context<Huddle>) -> Option<Div> {
+pub(crate) fn voices(view: &Huddle, cx: &Context<Huddle>) -> Option<Div> {
     let call = view.call.as_ref()?;
     let output = view.speaker.clone();
     let voices = call.people.keys().map(|who| {
@@ -31,19 +58,16 @@ pub(crate) fn voices(view: &Huddle, cx: &mut Context<Huddle>) -> Option<Div> {
         };
         remote_audio(SharedString::from(format!("huddle-voice-{who}")), track)
             .when_some(output.clone(), |voice, output| voice.output(output))
-            .on_state(
-                cx.listener(move |view: &mut Huddle, state: &MediaState, _, cx| {
-                    view.heard_person(who, Piece::Voice, state, cx)
-                }),
-            )
+            .on_state(told(who, Piece::Voice, cx))
     });
-    let sounds = call.sounds.iter().map(|who| {
+    let sounds = call.sounds.keys().map(|who| {
         let track = LiveTrack {
             room: call.id.clone(),
             name: huddle_contract::sound_track(*who),
         };
         remote_audio(SharedString::from(format!("huddle-sound-{who}")), track)
             .when_some(output.clone(), |sound, output| sound.output(output))
+            .on_state(told(*who, Piece::Sound, cx))
     });
     let agents = call.voices.keys().map(|who| {
         let track = LiveTrack {
@@ -55,6 +79,7 @@ pub(crate) fn voices(view: &Huddle, cx: &mut Context<Huddle>) -> Option<Div> {
             track,
         )
         .when_some(output.clone(), |voice, output| voice.output(output))
+        .on_state(told(*who, Piece::Agent, cx))
     });
     Some(
         div()
@@ -69,51 +94,44 @@ pub(crate) fn voices(view: &Huddle, cx: &mut Context<Huddle>) -> Option<Div> {
 /// The agent glyph, by the Lucide name `design::icon` draws.
 const AGENT: &str = "bot";
 
-/// The voices called into a call held at a place, a line each: who called
-/// it and how long it has spoken, yours with Dismiss; with no voice in the
-/// call, Call an agent. Nothing in a call held at no place.
-pub(crate) fn agents(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Option<Div> {
+const SPEECH_MOST: view::Rems = design::rem(240.);
+
+pub(crate) fn agents(
+    view: &Huddle,
+    compact: bool,
+    cx: &mut Context<Huddle>,
+    theme: &Theme,
+) -> Option<Stateful<Div>> {
     let call = view.call.as_ref()?;
     call.place.as_ref()?;
-    let lines = call.voices.iter().map(|(who, since)| {
-        let said = words::voice_of(&view.name(*who), &spoken(view, *since));
+    let lines = call.voices.iter().map(|(who, voice)| {
+        let said = words::voice_of(&view.name(*who), &spoken(view, voice.since));
+        let said = match unheard(&voice.heard) {
+            Some(why) => format!("{said} {why}"),
+            None => said,
+        };
         let line = agent_line(format!("huddle-agent-{who}"), said, theme);
-        let heard = call.words.get(who);
+        let heard = call.words.get(who).filter(|_| !compact);
         let transcript = heard.map(|heard| transcript(view, *who, &heard.fragments, theme));
         div().flex().flex_col().child(line).children(transcript)
     });
     let mine = match &view.lend {
-        Some(lend) => {
-            let dismiss = agent_button("huddle-dismiss-agent", words::DISMISS_AGENT, theme)
-                .on_click(
-                    cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.dismiss_agent(cx)),
-                );
-            let line = match lend.stage {
-                LendStage::Speaking { since } => agent_line(
-                    "huddle-agent-mine".into(),
-                    words::your_voice(&spoken(view, since)),
-                    theme,
-                ),
-                LendStage::InSpeech => {
-                    let show = agent_button("huddle-show-speech", words::SHOW_SPEECH, theme)
-                        .on_click(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| {
-                            view.show_speech(cx)
-                        }));
-                    let said = words::VOICE_IN_SPEECH.to_owned();
-                    agent_line("huddle-agent-mine".into(), said, theme).child(show)
-                }
-            };
-            Some(line.child(dismiss))
-        }
+        Some(lend) => Some(your_agent(lend, compact, cx, theme).into_any_element()),
         None if call.voices.is_empty() & view.speech.runs() => Some(
-            agent_button("huddle-call-agent", words::CALL_AGENT, theme).on_click(
-                cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.call_agent(cx)),
-            ),
+            agent_button("huddle-call-agent", words::CALL_AGENT, theme)
+                .on_click(
+                    cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.call_agent(cx)),
+                )
+                .into_any_element(),
         ),
         None => None,
     };
     Some(
         div()
+            .id("huddle-agents")
+            .flex_initial()
+            .min_h(px(0.))
+            .overflow_y_scroll()
             .flex()
             .flex_col()
             .gap(design::space::XS)
@@ -121,6 +139,48 @@ pub(crate) fn agents(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> 
             .children(lines)
             .children(mine),
     )
+}
+
+fn your_agent(lend: &Lend, compact: bool, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
+    let let_go = match lend.stage {
+        LendStage::Picking => words::CALL_NO_AGENT,
+        LendStage::Called => words::DISMISS_AGENT,
+    };
+    let told =
+        cx.listener(|view: &mut Huddle, told: &view::FrameAsked, _, cx| view.voice_told(told, cx));
+    let stopped = cx.listener(|view: &mut Huddle, stopped: &view::FrameStopped, _, cx| {
+        view.voice_left(&stopped.fault, cx)
+    });
+    let most = match (lend.stage, compact) {
+        (LendStage::Called, true) => design::size::ROW,
+        (LendStage::Called, false) | (LendStage::Picking, _) => SPEECH_MOST,
+    };
+    let speech = view::embed("huddle-speech", lend.speech.clone())
+        .body()
+        .fits()
+        .shares_layer()
+        .on_ask(told)
+        .on_stopped(stopped)
+        .flex_1()
+        .min_w(px(0.));
+    let speech = view::fitted(speech, move |size, style| {
+        style.max_h(px(f(most)).min(size.height - px(f(STRIP_ROOM))))
+    });
+    let glyph = div()
+        .flex_none()
+        .h(px(32.))
+        .flex()
+        .items_center()
+        .child(design::icon(AGENT, design::rem(14.)));
+    let dismiss = agent_button("huddle-dismiss-agent", let_go, theme)
+        .on_click(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.dismiss_agent(cx)));
+    div()
+        .flex()
+        .items_start()
+        .gap(design::space::XS)
+        .child(glyph)
+        .child(speech)
+        .child(dismiss)
 }
 
 fn transcript(view: &Huddle, voice: u64, fragments: &[Fragment], theme: &Theme) -> Stateful<Div> {
@@ -199,8 +259,6 @@ pub(crate) fn face_in(width: f32) -> f32 {
     }
 }
 
-/// `who`'s tile: their picture covering it while their camera is up, else
-/// their `face`; a ring while they speak; their chip.
 pub(crate) fn tile(
     view: &Huddle,
     who: u64,
@@ -215,6 +273,11 @@ pub(crate) fn tile(
         .as_ref()
         .is_some_and(|call| call.cameras.contains(&who));
     let speaking = person.is_some_and(|person| person.voice.speaking);
+    let missing = person.and_then(|person| {
+        let picture = camera.then(|| unseen(&person.picture)).flatten();
+        unheard(&person.voice).or(picture)
+    });
+    let shown = camera && person.is_some_and(|person| unseen(&person.picture).is_none());
     let name = view.name(who);
     let wearer = view.accounts.faces().of(who);
     let picture = view.call.as_ref().filter(|_| camera).map(|call| LiveTrack {
@@ -227,30 +290,29 @@ pub(crate) fn tile(
         .overflow_hidden()
         .role(Role::Group)
         .aria_label(name.clone())
-        .bg(match camera {
+        .bg(match shown {
             true => black(),
             false => theme.surface_raised,
         })
-        .map(|tile| match picture {
-            Some(track) => tile.child(
+        .when_some(picture, |tile, track| {
+            tile.child(
                 remote_video(SharedString::from(format!("huddle-picture-{who}")), track)
                     .object_fit(ObjectFit::Cover)
                     .size_full()
-                    .on_state(
-                        cx.listener(move |view: &mut Huddle, state: &MediaState, _, cx| {
-                            view.heard_person(who, Piece::Picture, state, cx)
-                        }),
-                    ),
-            ),
-            None => tile.child(
+                    .on_state(told(who, Piece::Picture, cx)),
+            )
+        })
+        .when(!shown, |tile| {
+            tile.child(
                 div()
                     .absolute()
                     .inset_0()
                     .flex()
                     .items_center()
                     .justify_center()
+                    .bg(theme.surface_raised)
                     .child(design::face(wearer, px(face), theme)),
-            ),
+            )
         })
         .when(speaking, |tile| tile.child(ring(theme)))
         .child(
@@ -258,7 +320,9 @@ pub(crate) fn tile(
                 .absolute()
                 .left(design::space::SM)
                 .bottom(design::space::SM)
-                .child(chip(&name, speaking, ladder)),
+                .right(design::space::SM)
+                .flex()
+                .child(chip(&name, speaking, missing, ladder)),
         )
 }
 
@@ -271,10 +335,9 @@ pub(crate) fn ring(theme: &Theme) -> Div {
         .border_color(theme.success)
 }
 
-/// A person's chip on the glass: the speaking mark, their name.
-fn chip(name: &str, speaking: bool, ladder: &Ladder) -> Div {
+fn chip(name: &str, speaking: bool, missing: Option<&'static str>, ladder: &Ladder) -> Div {
     div()
-        .flex_none()
+        .min_w(px(0.))
         .h(px(22.))
         .px(design::space::XS)
         .flex()
@@ -294,6 +357,7 @@ fn chip(name: &str, speaking: bool, ladder: &Ladder) -> Div {
             )
         })
         .child(div().min_w(px(0.)).truncate().child(name.to_owned()))
+        .children(missing.map(|missing| div().min_w(px(0.)).truncate().child(missing)))
 }
 
 /// The chip for the `more` people the stage does not show.

@@ -9,16 +9,17 @@ use huddle_contract::words::Fragment;
 use speech::{Ring, RingAnswer, Session as Row, Standing};
 use view::WeakEntity;
 use view::methods::{
-    AudioDevice, AudioDevices, AudioKind, ChainHeads, ChainTx, Head, HostRandom, LiveSendObject,
-    Located, MicrophoneDevices, NamedChanges, OpAllow, OpFarewell, Outcome, Receipt, Session,
-    Submitted, Tx, VoiceAcceptAnswer, VoiceConnect, VoiceFarewellEvent, VoiceItem, VoiceJoinRoom,
+    AudioDevice, AudioDevices, AudioKind, ChainHeads, ChainTx, FrameAsking, FrameTell, Framing,
+    FramingGiven, Head, HostRandom, LivePublishTrack, LiveSendObject, Located, MicrophoneDevices,
+    NamedChanges, OpAllow, OpFarewell, Outcome, Publishing, Receipt, Session, Submitted, Tx,
+    VoiceAcceptAnswer, VoiceConnect, VoiceFarewellEvent, VoiceItem, VoiceJoinRoom,
     VoiceOutputRoute, VoiceSealOffer, VoiceSealed, VoiceSendEvent,
 };
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 
 use super::*;
-use crate::call::{CHANNEL, HUDDLE, NEVER_OPENED};
+use crate::call::{CHANNEL, HUDDLE, NEVER_OPENED, Stage};
 
 mod screens;
 
@@ -1560,6 +1561,226 @@ fn a_huddle_call_joins_the_lent_room_tells_who_speaks_and_asks_in_the_huddles_th
         words
             .iter()
             .all(|sent| sent.track.name == format!("words/{ME}"))
+    );
+}
+
+fn rigged_in_a_huddle() -> (TestAppContext, Entity<Voice>, Rc<RefCell<Vec<FrameAsking>>>) {
+    let (cx, voice) = rigged_view();
+    cx.host()
+        .handle::<Asked<chat::Chat>>(|query| Ok(huddle_room(query)));
+    cx.host().handle::<Asked<programs::Programs>>(|_| {
+        Ok(programs::Reply::Program {
+            height: 1,
+            entry: Some(programs::Entry {
+                code: abi::BlobId::Sha256([41; 32]),
+                program: RENAMED_HUDDLE.to_owned(),
+                params: Vec::new(),
+            }),
+        })
+    });
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let telling = told.clone();
+    cx.host().handle::<FrameTell>(move |asking| {
+        telling.borrow_mut().push(asking);
+        Ok(())
+    });
+    (cx, voice, told)
+}
+
+fn drawn_in_the_call(cx: &mut TestAppContext) {
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given: Vec::new(),
+        hears: true,
+        layout: FrameLayout::Fit,
+    });
+    cx.host()
+        .stream::<HostRoute>()
+        .send("huddle/call-1/team/40".into());
+    cx.run_until_parked();
+}
+
+#[test]
+fn drawn_in_a_huddle_one_press_on_an_agent_calls_it_into_the_call() {
+    let (mut cx, voice, told) = rigged_in_a_huddle();
+    drawn_in_the_call(&mut cx);
+    assert!(
+        cx.has_text("Who should join this call?"),
+        "{:?}",
+        cx.texts()
+    );
+    cx.simulate_click("room-dm-17-18");
+    cx.run_until_parked();
+    let joined = cx.host().requests::<VoiceJoinRoom>();
+    assert_eq!(joined.len(), 1, "no second press");
+    let call = cx.host().stream::<VoiceJoinRoom>();
+    call.send(VoiceItem::Offer {
+        sdp: "v=0 offer".into(),
+    });
+    cx.run_until_parked();
+    call.send(VoiceItem::Connected);
+    cx.run_until_parked();
+    let gone_into = the_call(&mut cx, &voice).upgrade().expect("it goes on");
+    assert_eq!(gone_into.read(|call| call.stage.clone()), Stage::Live);
+    assert!(shows(&cx, "chief"), "{:?}", cx.texts());
+    assert!(shows(&cx, "Live"), "{:?}", cx.texts());
+    assert!(told.borrow().is_empty());
+    call.send(VoiceItem::Closed {
+        reason: "the budget is spent".into(),
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        told.borrow().as_slice(),
+        [FrameAsking {
+            kind: huddle_contract::VOICE_LEFT.to_owned(),
+            body: b"the budget is spent".to_vec(),
+        }]
+    );
+}
+
+#[test]
+fn an_agent_picked_in_a_huddle_is_called_and_speaks_as_itself_before_its_name_is_read() {
+    const UNREAD: u64 = 22;
+    let (mut cx, voice, told) = rigged_in_a_huddle();
+    cx.host().handle::<Asked<harness::Harness>>(|query| {
+        Ok(harnessed(query, &[&[UNREAD]], working(None)))
+    });
+    cx.host().handle::<Asked<chat::Chat>>(|query| {
+        Ok(match query {
+            chat::Query::Names { .. } => direct_rooms(query, &["dm-18-22"]),
+            other => huddle_room(other),
+        })
+    });
+    cx.host()
+        .refuse::<Asked<identity::Identity>>("unavailable", "the node is catching up");
+    drawn_in_the_call(&mut cx);
+    cx.simulate_click("room-dm-18-22");
+    cx.run_until_parked();
+    let call = cx.host().stream::<VoiceJoinRoom>();
+    call.send(VoiceItem::Offer {
+        sdp: "v=0 offer".into(),
+    });
+    cx.run_until_parked();
+    call.send(VoiceItem::Connected);
+    call.send(VoiceItem::Event(
+        r#"{"type":"session.output_transcript.delta","start_ms":100,"end_ms":200,"delta":"On it."}"#
+            .into(),
+    ));
+    cx.run_until_parked();
+    assert!(told.borrow().is_empty(), "the call opens");
+    let spoken_in = the_call(&mut cx, &voice).upgrade().expect("it goes on");
+    let moments = spoken_in.read(|call| call.talk.timeline());
+    let speakers: Vec<Vec<u64>> = (moments.into_iter())
+        .filter_map(|moment| match moment {
+            talk::Moment::Said(line) => Some(line.who),
+            talk::Moment::Step(..) => None,
+        })
+        .collect();
+    assert_eq!(speakers, [[UNREAD]]);
+}
+
+#[test]
+fn drawn_in_a_huddle_an_agent_the_room_keeps_out_is_not_called_and_all_stay_there_to_pick() {
+    let (mut cx, _, _) = rigged_in_a_huddle();
+    let seated = Rc::new(Cell::new(false));
+    let seats = seated.clone();
+    cx.host().handle::<Asked<chat::Chat>>(move |query| {
+        Ok(match query {
+            chat::Query::Seated { .. } if !seats.get() => chat::Reply::Seated(Vec::new()),
+            other => huddle_room(other),
+        })
+    });
+    drawn_in_the_call(&mut cx);
+    cx.simulate_click("room-dm-17-18");
+    cx.run_until_parked();
+    assert!(shows(&cx, "chief can't answer here"), "{:?}", cx.texts());
+    assert!(cx.find("room-dm-17-18").is_some(), "{:?}", cx.texts());
+    seated.set(true);
+    cx.host().stand::<chat::Chat>().moved();
+    cx.run_until_parked();
+    let called = |cx: &TestAppContext| cx.host().requests::<VoiceJoinRoom>().len();
+    assert_eq!(called(&cx), 0, "a seat given since calls no one by itself");
+    cx.simulate_click("room-dm-17-18");
+    cx.run_until_parked();
+    assert_eq!(called(&cx), 1);
+}
+
+#[test]
+fn a_view_updated_during_a_call_in_a_huddle_tells_the_huddle_and_calls_no_one_again() {
+    let (mut cx, _, told) = rigged_in_a_huddle();
+    drawn_in_the_call(&mut cx);
+    cx.simulate_click("room-dm-17-18");
+    cx.run_until_parked();
+    let call = cx.host().stream::<VoiceJoinRoom>();
+    call.send(VoiceItem::Offer {
+        sdp: "v=0 offer".into(),
+    });
+    cx.run_until_parked();
+    call.send(VoiceItem::Connected);
+    cx.run_until_parked();
+    let bytes = cx.snapshot().unwrap();
+    cx.restore::<Voice>(&bytes).unwrap();
+    cx.run_until_parked();
+    let told = told.borrow();
+    let why = told.first().map(|told| String::from_utf8_lossy(&told.body));
+    assert_eq!(why.as_deref(), Some(CUT));
+    assert_eq!(cx.host().requests::<VoiceJoinRoom>().len(), 1);
+}
+
+#[test]
+fn drawn_in_a_huddle_it_stands_in_the_room_it_is_given_and_its_agents_scroll_there() {
+    let (mut cx, _, _) = rigged_in_a_huddle();
+    drawn_in_the_call(&mut cx);
+    cx.simulate_resize(240., 106.);
+    cx.run_until_parked();
+    let drawn = view::testing::drawn_px;
+    assert_eq!(drawn(cx.style("voice").max_size.height), Some(106.));
+    let picking = cx.style("voice-picking");
+    assert_eq!(drawn(picking.min_size.height), Some(0.));
+    assert!(picking.overflow.y.is_some(), "it scrolls");
+}
+
+#[test]
+fn drawn_in_a_huddle_a_call_that_never_opens_tells_the_huddle_why() {
+    let (mut cx, _, told) = rigged_in_a_huddle();
+    cx.host()
+        .refuse::<OpAllow>("consent_refused", "you said no");
+    drawn_in_the_call(&mut cx);
+    cx.simulate_click("room-dm-17-18");
+    cx.run_until_parked();
+    let told = told.borrow();
+    let why = told.first().map(|told| String::from_utf8_lossy(&told.body));
+    assert_eq!(why.as_deref(), Some("you said no"));
+}
+
+#[test]
+fn a_transcript_the_room_reads_again_after_its_way_was_lost_is_sent_whole() {
+    let (mut cx, _, _) = rigged_in_a_huddle();
+    drawn_in_the_call(&mut cx);
+    cx.simulate_click("room-dm-17-18");
+    cx.run_until_parked();
+    let call = cx.host().stream::<VoiceJoinRoom>();
+    call.send(VoiceItem::Offer {
+        sdp: "v=0 offer".into(),
+    });
+    call.send(VoiceItem::Connected);
+    cx.run_until_parked();
+    let words = cx.host().stream::<LivePublishTrack>();
+    words.send(Publishing::Subscribers(1));
+    cx.run_until_parked();
+    call.send(VoiceItem::Event(said(1100, "저요")));
+    cx.run_until_parked();
+    let sent = |cx: &TestAppContext| {
+        let sent = cx.host().requests::<LiveSendObject>();
+        sent.iter().filter(|sent| !sent.body.is_empty()).count()
+    };
+    assert_eq!(sent(&cx), 1);
+    words.send(Publishing::Waiting);
+    words.send(Publishing::Subscribers(1));
+    cx.run_until_parked();
+    assert_eq!(
+        sent(&cx),
+        2,
+        "the one listener starts over with what was said"
     );
 }
 

@@ -104,21 +104,30 @@ what is drawn: `src/ui.rs`.
   and closing its session. A window closed mid-call runs none of this: the view
   leaves the host speech `Close` before it asks `Open` (`op.farewell`, sent as
   the view goes) and takes it back once it closed the session itself, so only
-  the seconds since the last `Bill` go unrecorded. A crash sends nothing, and
-  the person's next `Open` closes the session it left.
+  the seconds since the last `Bill` go unrecorded. After a crash the app says it
+  as it next runs, and the person's next `Open` closes the session it left if
+  that comes first.
 
 ## In a huddle
 
 - **Where:** the route huddle's contract gives a lent room (`huddle_contract::Lent`:
-  `huddle/<call>/<channel>[/<thread>]`), which the huddle view opens when someone in a
-  call presses its voice button. Until Talk here
-  takes the lent room, the huddle's line says to pick the agent here, with Open
-  Speech to bring this pane back; a pane or lend the host refuses ends that
-  line, saying why. The agent is
-  picked from the same list of agents; the session's
+  `huddle/<call>/<channel>[/<thread>]`), which the huddle view draws inside the call
+  (`embed(..).body().fits()`) when someone in it presses Call an agent: nobody leaves
+  the call to call one. Fitted there, this view draws two things alone: the agents to
+  pick from, where one press picks and calls, and the call it is in (the agent, where
+  it stands, and the timeline). It never stands taller than the frame it is given: the
+  agents scroll there, and the timeline gives way to the line above it, down to none,
+  which is how a small huddle window shows it. It is one call long: when the call ends, is cut by
+  new code or never opens, it tells the huddle why (`host.frame_tell`,
+  `huddle_contract::VOICE_LEFT`, the reason as its body) before it lets the lent room go, and the huddle takes it off the
+  screen and says so. The huddle's Dismiss, or its person leaving, takes it off
+  mid-call: the session is then closed by the farewell, as when a window closes. The agent is
+  picked from the same list of agents, so it is known for one before its account is read:
+  its words are its own from the first. The session's
   room is the huddle's channel, `with` the agent. A members-only channel whose
   owner hasn't seated the agent (chat `Channel` and `Seated`, `admits`) offers
-  no Talk and says why.
+  no Talk and says why; inside the call it calls no one, and the agents stay there to
+  pick another.
 - **Audio:** `voice.join` in place of `voice.open`: the host hears the huddle
   room the huddle view lent to speech (`voice.lend`), mixing everyone's
   microphone with the reader's, and plays the voice on the reader's speaker
@@ -127,8 +136,8 @@ what is drawn: `src/ui.rs`.
 - **Who speaks:** each `VoiceItem::Room` names who is in the room and who
   speaks, and `at_ms`, how much input audio the call had sent then; the
   transcript names each input fragment by those cues. The huddle view offers
-  Call an agent only on a host at wire level 45 or later (`at_ms` and the
-  lend's `tracks`); an older host is told to update. A change
+  Call an agent only on a host at wire level 74 or later (a fitted frame; `at_ms` and
+  the lend's `tracks` are older); an older host is told to update. A change
   of speakers is told to the model as silent context
   (`session.thinking.append`, "Speaking now: ada (7)."), and at connect it is
   told it is in a group huddle and speaks only when called by name or plainly
@@ -137,7 +146,8 @@ what is drawn: `src/ui.rs`.
 - **Shared transcript:** once connected, the call publishes its fragments on
   the seat's `words/{me}` track (lent beside `voice/{me}`) in stream mode, one
   `huddle_contract::words::Fragment` an object, and the whole transcript in a new group whenever a listener
-  comes or the host cut a group, so everyone seated reads it from the start.
+  comes, the host cut a group, or the track opens again after its way to the node was
+  lost, so everyone seated reads it from the start.
 - **Thread:** the call header is a reply in the huddle's thread (the thread
   the huddle is in, or its start post's), and the asks follow it there; with
   no thread named it is a new post in the channel, as in a direct room.

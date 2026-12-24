@@ -34,6 +34,8 @@ pub const ASKS: Map<(String, u64), Ask> = Map::new("ask/");
 
 pub const OUT: Set<(String, u64)> = Set::new("out/");
 
+pub const DEVICES: Map<(String, u64), Vec<Vec<u8>>> = Map::new("devices/");
+
 pub fn spot(place: &Place) -> (String, Option<u64>) {
     (place.channel.clone(), place.thread)
 }
@@ -47,4 +49,5 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     HERE.table(),
     ASKS.table(),
     OUT.table(),
+    DEVICES.table(),
 ];

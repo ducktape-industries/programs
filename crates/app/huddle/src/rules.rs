@@ -11,7 +11,7 @@ use ::program::{
 use identity_contract::Moderation as _;
 
 use crate::heard::announce_progress;
-use crate::state::{ASKS, CALLS, HERE, KNOCKS, MINE, OUT, PLACES, PUBLIC, spot};
+use crate::state::{ASKS, CALLS, DEVICES, HERE, KNOCKS, MINE, OUT, PLACES, PUBLIC, spot};
 use crate::{
     Answer, Ask, Asking, Call, Invitee, KNOCK_MS, Knock, Knocker, LET_IN_MS, MAX_CALL_ID,
     MAX_PEOPLE, Op, Place, RING_MS, Standing, seat,
@@ -38,7 +38,7 @@ pub(crate) fn start(
     };
     let rung = ask_in(ctx, &id, &mut call, reached(ctx, me, invited)?, now)?;
     CALLS.put(ctx, &id, &call);
-    sit(ctx, &id, &call, me);
+    sit(ctx, &id, &call, me)?;
     for account in rung {
         expect(ctx, &id, &call, account);
         ask(ctx, &id, account, Asking::Ring)?;
@@ -142,7 +142,7 @@ pub(crate) fn join(
     if entering {
         announce_progress(ctx, &id, &call);
     }
-    sit(ctx, &id, &call, me);
+    sit(ctx, &id, &call, me)?;
     speak_through(ctx, &id, me, node, entering)?;
     ask_ends(ctx, &id, me);
     tell_door(ctx, &id, &call)?;
@@ -169,6 +169,18 @@ pub(crate) fn leave(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), 
         return Ok(());
     }
     go(ctx, &id, &mut call, &[me], now)
+}
+
+pub(crate) fn leave_here(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), Error> {
+    let device = ctx.env().signer()?;
+    let row = (id.clone(), me);
+    let mut devices = DEVICES.get(ctx, &row)?.unwrap_or_default();
+    devices.retain(|joined| *joined != device);
+    if devices.is_empty() {
+        return leave(ctx, me, id, now);
+    }
+    DEVICES.put(ctx, &row, &devices);
+    Ok(())
 }
 
 pub(crate) fn take_out(
@@ -560,9 +572,19 @@ fn expect(ctx: &ExecCtx, id: &str, call: &Call, account: u64) {
     MINE.insert(ctx, &(account, call.started, id.to_owned()));
 }
 
-fn sit(ctx: &ExecCtx, id: &str, call: &Call, account: u64) {
+fn sit(ctx: &ExecCtx, id: &str, call: &Call, account: u64) -> Result<(), Error> {
     grant(ctx, id, Some(account), seat());
     MINE.insert(ctx, &(account, call.started, id.to_owned()));
+    let Ok(device) = ctx.env().signer() else {
+        return Ok(());
+    };
+    let row = (id.to_owned(), account);
+    let mut devices = DEVICES.get(ctx, &row)?.unwrap_or_default();
+    if !devices.contains(&device) {
+        devices.push(device);
+        DEVICES.put(ctx, &row, &devices);
+    }
+    Ok(())
 }
 
 /// `me` speaks and hears in the call through `node`, beside the nodes they
@@ -598,6 +620,7 @@ fn stand(ctx: &ExecCtx, id: &str, call: &Call, account: u64) {
     revoke(ctx, id, Some(account));
     through_any(ctx, id, account);
     MINE.remove(ctx, &(account, call.started, id.to_owned()));
+    DEVICES.remove(ctx, &(id.to_owned(), account));
 }
 
 fn tell_door(ctx: &ExecCtx, id: &str, call: &Call) -> Result<(), Error> {

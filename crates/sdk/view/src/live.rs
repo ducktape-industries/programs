@@ -189,7 +189,8 @@ pub enum Received<M> {
 /// does not decode reaches `each` as `Err` (`unexpected_reply`) and the
 /// subscription goes on; a refusal the host sends last (`publisher_gone`,
 /// `track_ended`, `unknown_track`, `not_granted`, `malformed_request`,
-/// `bad_proof`, `live_unavailable`) ends it.
+/// `bad_proof`) ends it, and from a host that does not ask again by itself
+/// so does a path to the node that broke (`live_unavailable`).
 pub fn subscribe<V: 'static, M: BorshDeserialize + 'static>(
     cx: &mut Context<V>,
     request: LiveSubscribe,

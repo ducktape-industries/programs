@@ -137,6 +137,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Leave a call".to_owned(),
             vec![field("call", Value::text(call))],
         ),
+        Op::LeaveHere { call } => (
+            "Leave a call on this device".to_owned(),
+            vec![field("call", Value::text(call))],
+        ),
         Op::Decline { call } => (
             "Decline a call".to_owned(),
             vec![field("call", Value::text(call))],

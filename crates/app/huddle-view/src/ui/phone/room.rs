@@ -68,7 +68,7 @@ pub(super) fn screen(
     .trailing(link_or_start(view, cx, ladder, theme))
     .trailing(invite(cx, ladder, theme))
     .children(people::voices(view, cx))
-    .children(people::agents(view, cx, theme))
+    .children(people::agents(view, false, cx, theme))
     .children(knocks(view, cx, ladder, theme))
     .child(stage(view, cx, ladder, theme))
     .child(bar(view, cx, ladder, theme))
@@ -238,7 +238,7 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         .children(sharing::own_screen(view, cx))
         .children(mic_trouble)
         .children(network(view, cx, ladder, theme));
-    if let Some(shared) = sharing::shown(view) {
+    if let Some(shared) = sharing::shown(view, cx) {
         return stage
             .child(shared.flex_1().min_h_0())
             .child(thumbnail(tile(view, false, cx, ladder, theme)));
@@ -389,7 +389,7 @@ fn tile(
         .when(speaking, |tile| tile.child(people::ring(theme)))
         .when(alone, |tile| {
             tile.child(parts::chip(view, speaking, ladder, theme))
-                .child(solo(view, ladder))
+                .when(!view.away(), |tile| tile.child(solo(view, ladder)))
         })
 }
 
