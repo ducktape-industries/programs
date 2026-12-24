@@ -534,32 +534,32 @@ pub fn settle(
             "commit {index} is already settled or voided"
         )));
     }
-    let log = log_of(ctx, &settled.commit)?;
-    let Some(tick) = log.ticks.get(position as usize) else {
+    let Log { ticks, present, .. } = log_of(ctx, &settled.commit)?;
+    let before = position.checked_sub(1).map(|before| before as usize);
+    let prev_root = before
+        .and_then(|before| ticks.get(before))
+        .map_or(settled.commit.prev_root, |tick| tick.root);
+    let Some(Tick { tick, inputs, root }) = ticks.into_iter().nth(position as usize) else {
         return Err(invalid(format!(
             "commit {index}'s log holds no tick at {position}"
         )));
-    };
-    let prev_root = match position {
-        0 => settled.commit.prev_root,
-        _ => log.ticks[position as usize - 1].root,
     };
     let replayed = ctx.replay(Replay {
         program: session.program.clone(),
         code: settled.commit.code,
         state,
         prev_root,
-        tick: tick.tick,
-        inputs: tick.inputs.clone(),
+        tick,
+        inputs,
     })?;
-    if replayed == tick.root {
+    if replayed == root {
         return Err(invalid(
             "the kernel runs this tick to the root its node signed",
         ));
     }
     let forged = Standing::Forged { position, replayed };
     BARRED.insert(ctx, &settled.by);
-    void(ctx, &key, row, index, settled, &log, forged)
+    void(ctx, &key, row, index, settled, present, forged)
 }
 
 pub fn unsigned(
@@ -610,7 +610,7 @@ pub fn unsigned(
     let writer = wrote(ctx, &key, index, &settled)?;
     BARRED.insert(ctx, &writer);
     if !voided {
-        return void(ctx, &key, row, index, settled, &log, unsigned);
+        return void(ctx, &key, row, index, settled, log.present, unsigned);
     }
     let found = Committed {
         standing: unsigned,
@@ -630,7 +630,7 @@ fn void(
     mut row: Row,
     index: u64,
     mut settled: Committed,
-    log: &Log,
+    present: Vec<u64>,
     standing: Standing,
 ) -> Result<(), Error> {
     settled.standing = standing;
@@ -655,7 +655,7 @@ fn void(
     row.tip = Tip {
         next: settled.commit.from,
         root: settled.commit.prev_root,
-        present: sorted(log.present.clone()),
+        present: sorted(present),
     };
     row.leader = None;
     COMMITS.put(ctx, &(key.clone(), index), &settled);
