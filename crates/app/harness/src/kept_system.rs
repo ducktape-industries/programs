@@ -2,8 +2,8 @@
 //! it is built from rewrites none of its cached context, and reaches it as a post of the changes.
 use ::program::{Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use store::Map;
 
+use crate::payloads::Payloads;
 use crate::{Body, HarnessNotice, PromptHunk, ThreadRow};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -13,7 +13,8 @@ pub struct KeptSystem {
     pub told: Option<Vec<String>>,
 }
 
-pub(crate) const KEPT: Map<u64, KeptSystem> = Map::new("kept-system/");
+pub(crate) const KEPT: Payloads<u64, KeptSystem> =
+    Payloads::new("kept-system-blob/", "kept-system/");
 
 pub(crate) struct Planned {
     pub sent: Vec<String>,
@@ -72,7 +73,7 @@ pub(crate) fn delivered(
         crate::turns::append(ctx, thread, Body::Harness { notice })?;
     }
     if planned.to_store {
-        KEPT.put(ctx, &thread.id, &planned.kept);
+        KEPT.put(ctx, &thread.id, &planned.kept)?;
     }
     Ok(())
 }

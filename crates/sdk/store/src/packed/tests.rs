@@ -1,0 +1,194 @@
+//! A packed table over the mock host, beside the same table kept a row at a time.
+use std::collections::BTreeMap;
+
+use program::{ExecCtx, MockHost, Range};
+
+use super::FULL;
+use crate::{Map, PageRequest, Set};
+
+type Key = (u64, u64);
+
+const PACKED: Map<Key, String> = Map::packed("row/", "packs/");
+const ALONE: Map<Key, String> = Map::new("row/");
+const NAMED: Set<String> = Set::packed("name/", "names/");
+
+fn exec() -> ExecCtx {
+    MockHost::default().exec(MockHost::env("test"))
+}
+
+struct Numbers(u64);
+
+impl Numbers {
+    fn below(&mut self, end: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % end
+    }
+}
+
+fn agrees(ctx: &ExecCtx, kept: &BTreeMap<Key, String>, numbers: &mut Numbers) {
+    let all: Vec<_> = kept.clone().into_iter().collect();
+    assert_eq!(PACKED.all(ctx).unwrap(), all);
+    let falling = PACKED.scan(ctx, Range::prefix("row/").reverse()).unwrap();
+    assert!(falling.iter().eq(all.iter().rev()));
+    for _ in 0..40 {
+        let (low, high) = ((numbers.below(8), numbers.below(400)), numbers.below(8));
+        assert_eq!(PACKED.get(ctx, &low).unwrap().as_ref(), kept.get(&low));
+        let limit = 1 + numbers.below(30);
+        let range = Range::new(PACKED.key(&low), Some(PACKED.key(&high))).limit(limit);
+        let within = |key: &Key| *key >= low && key.0 < high;
+        let rising = all.iter().filter(|(key, _)| within(key));
+        let read = PACKED.scan(ctx, range.clone()).unwrap();
+        assert!(read.iter().eq(rising.clone().take(limit as usize)));
+        let read = PACKED.scan(ctx, range.reverse()).unwrap();
+        assert!(read.iter().eq(rising.rev().take(limit as usize)));
+    }
+    let mut page = PageRequest::first(7);
+    let mut paged = Vec::new();
+    loop {
+        let read = PACKED.range(ctx, &page).unwrap();
+        paged.extend(read.items);
+        match read.next {
+            Some(next) => page = PageRequest::resume(Some(next), 7),
+            None => break,
+        }
+    }
+    assert_eq!(paged, all);
+}
+
+#[test]
+fn a_packed_table_reads_as_one_kept_a_row_at_a_time_whatever_is_written_and_removed() {
+    let ctx = exec();
+    let mut numbers = Numbers(9);
+    let mut kept = BTreeMap::new();
+    for round in 0..12 {
+        for _ in 0..150 {
+            let key = (numbers.below(8), numbers.below(400));
+            let removes = numbers.below(3) == 0;
+            match removes {
+                true => {
+                    PACKED.remove(&ctx, &key);
+                    kept.remove(&key);
+                }
+                false => {
+                    let value = "v".repeat(numbers.below(90) as usize);
+                    PACKED.put(&ctx, &key, &value);
+                    kept.insert(key, value);
+                }
+            }
+        }
+        let many: BTreeMap<Key, String> = (0..60)
+            .map(|_| {
+                (
+                    (numbers.below(8), numbers.below(400)),
+                    format!("many {round}"),
+                )
+            })
+            .collect();
+        PACKED.put_all(&ctx, &many);
+        kept.extend(many);
+        agrees(&ctx, &kept, &mut numbers);
+    }
+    for key in kept.keys() {
+        PACKED.remove(&ctx, key);
+    }
+    assert!(ctx.scan(Range::prefix("packs/")).is_empty());
+}
+
+#[test]
+fn rows_an_older_build_stored_alone_read_in_place_until_they_are_brought_in() {
+    let ctx = exec();
+    let mut numbers = Numbers(3);
+    let mut kept = BTreeMap::new();
+    for _ in 0..500 {
+        let key = (numbers.below(8), numbers.below(400));
+        ALONE.put(&ctx, &key, &"older".into());
+        kept.insert(key, "older".to_owned());
+    }
+    agrees(&ctx, &kept, &mut numbers);
+    let mut after = None;
+    loop {
+        let key = (numbers.below(8), numbers.below(400));
+        PACKED.put(&ctx, &key, &"newer".into());
+        kept.insert(key, "newer".into());
+        let key = (numbers.below(8), numbers.below(400));
+        PACKED.remove(&ctx, &key);
+        kept.remove(&key);
+        agrees(&ctx, &kept, &mut numbers);
+        after = PACKED.bring(&ctx, after, 60).unwrap();
+        agrees(&ctx, &kept, &mut numbers);
+        if after.is_none() {
+            break;
+        }
+    }
+    assert!(ALONE.all(&ctx).unwrap().is_empty());
+}
+
+#[test]
+fn a_walk_begun_over_the_rows_stored_alone_goes_on_over_the_table() {
+    let ctx = exec();
+    for n in 0..9 {
+        ALONE.put(&ctx, &(1, n), &String::new());
+    }
+    let begun = ALONE.batch(&ctx, None, 4).unwrap();
+    PACKED.bring(&ctx, None, 7).unwrap();
+    let rest = PACKED.batch(&ctx, begun.next.as_deref(), 10).unwrap();
+    let rest: Vec<u64> = rest.rows.into_iter().map(|((_, n), _)| n).collect();
+    assert_eq!(rest, [4, 5, 6, 7, 8]);
+}
+
+#[test]
+fn rows_that_come_in_order_fill_their_packs_whichever_way_the_order_runs() {
+    let value = "x".repeat(30);
+    let row = PACKED.key(&(0u64, 0u64)).len() - "row/".len() + value.len() + 2;
+    let full = FULL / row;
+    let mut numbers = Numbers(5);
+    for falls in [false, true] {
+        let ctx = exec();
+        let mut kept = BTreeMap::new();
+        let rows = 4000;
+        for n in 0..rows {
+            let at = if falls { rows - n } else { n };
+            PACKED.put(&ctx, &(n % 4, at), &value);
+            kept.insert((n % 4, at), value.clone());
+        }
+        agrees(&ctx, &kept, &mut numbers);
+        let packs = ctx.scan(Range::prefix("packs/")).len();
+        let fewest = rows as usize / full;
+        assert!(
+            packs <= fewest + 8,
+            "{packs} packs where {fewest} hold the rows"
+        );
+    }
+}
+
+#[test]
+fn a_row_larger_than_a_pack_stands_in_one_of_its_own() {
+    let ctx = exec();
+    let large = "y".repeat(3 * FULL);
+    PACKED.put(&ctx, &(1, 1), &"small".into());
+    PACKED.put(&ctx, &(1, 2), &large);
+    PACKED.put(&ctx, &(1, 3), &"small".into());
+    assert_eq!(PACKED.get(&ctx, &(1, 2)).unwrap(), Some(large));
+    assert_eq!(PACKED.all(&ctx).unwrap().len(), 3);
+}
+
+#[test]
+fn a_set_packs_its_keys_and_many_put_at_once_write_each_pack_once() {
+    let ctx = exec();
+    let names: Vec<String> = (0..300).map(|n| format!("name {n:04}")).collect();
+    NAMED.insert_all(&ctx, &names);
+    assert_eq!(NAMED.all(&ctx).unwrap(), names);
+    assert!(NAMED.has(&ctx, &names[7]));
+    assert!(!NAMED.has(&ctx, &"name".into()));
+}
+
+#[test]
+fn a_pack_that_does_not_read_is_refused_as_corrupt() {
+    let ctx = exec();
+    PACKED.put(&ctx, &(1, 1), &"one".into());
+    ctx.set(b"packs/".to_vec(), b"no pack".to_vec());
+    let refusal = PACKED.get(&ctx, &(1, 1)).unwrap_err();
+    assert_eq!(refusal.code, program::code::CORRUPT);
+}

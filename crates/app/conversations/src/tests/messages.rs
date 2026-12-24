@@ -625,18 +625,21 @@ fn a_message_writes_its_point_keys_and_postings_and_an_edit_only_their_delta() {
     let row = MESSAGES.key(&(room.clone(), 1u64));
     let message = MESSAGE_IDS.key(&"m1".to_owned());
     let time = u64::MAX - chat.height * 1000;
-    let postings = |words: &[&str]| -> std::collections::BTreeSet<Vec<u8>> {
-        words
-            .iter()
-            .flat_map(|word| {
-                let word = word.to_string();
-                [
-                    WORDS.key(&(word.clone(), time, u64::MAX - 1, room.clone())),
-                    ROOM_WORDS.key(&(room.clone(), word, time, u64::MAX - 1)),
-                ]
+    let postings = |chat: &Talk| {
+        let ctx = chat.reads();
+        let everywhere = WORDS.all(&ctx).unwrap().into_iter();
+        let everywhere: Vec<String> = everywhere
+            .map(|(word, at, seq, of)| {
+                assert_eq!((at, seq, &of), (time, u64::MAX - 1, &room));
+                word
             })
-            .collect()
+            .collect();
+        let here = ROOM_WORDS.all(&ctx).unwrap().into_iter();
+        let here: Vec<String> = here.map(|(_, word, ..)| word).collect();
+        assert_eq!(here, everywhere);
+        everywhere
     };
+    let packs = ["words/", "room-words/"].map(|first| first.as_bytes().to_vec());
     let mut expected = std::collections::BTreeSet::from([
         row.clone(),
         message.clone(),
@@ -649,12 +652,14 @@ fn a_message_writes_its_point_keys_and_postings_and_an_edit_only_their_delta() {
         TAKING_PART.key(&(room.clone(), Some(1u64), crate::Principal::Account(2))),
         crate::writers::WROTE.key(&(room.clone(), crate::Principal::Account(2), 1u64)),
     ]);
-    expected.extend(postings(&[
-        "one", "two", "three", "ship", "launch", "#ship", "#launch",
-    ]));
+    expected.extend(packs.clone());
     assert_eq!(
         posted, expected,
-        "a root post writes its point keys and postings"
+        "a root post writes its point keys and the packs its postings are in, each once"
+    );
+    assert_eq!(
+        postings(&chat),
+        ["#launch", "#ship", "launch", "one", "ship", "three", "two"]
     );
     let stored = chat.store.borrow().state[&row].clone();
     let bodies = stored
@@ -664,24 +669,16 @@ fn a_message_writes_its_point_keys_and_postings_and_an_edit_only_their_delta() {
     assert_eq!(bodies, 1, "the row keeps its body once");
 
     let edited = written(&mut chat, edit(1, "one four #ship #other"));
-    let removed = postings(&["two", "three", "launch", "#launch"]);
-    let added = postings(&["four", "other", "#other"]);
     let asked = crate::refused::ASKED.key(&0u64);
     let mut expected = std::collections::BTreeSet::from([row, message, asked]);
-    expected.extend(removed.iter().cloned());
-    expected.extend(added.iter().cloned());
+    expected.extend(packs);
     assert_eq!(
         edited, expected,
-        "an edit writes its row, its message-id key, its posting delta and what it asked"
+        "an edit writes its row, its message-id key, the packs its posting delta is in and what it asked"
     );
-    let held = chat.store.borrow();
-    assert!(
-        removed.iter().all(|key| !held.state.contains_key(key)),
-        "old postings are removed"
-    );
-    assert!(
-        added.iter().all(|key| held.state.contains_key(key)),
-        "new postings are inserted"
+    assert_eq!(
+        postings(&chat),
+        ["#other", "#ship", "four", "one", "other", "ship"]
     );
 }
 

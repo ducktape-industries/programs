@@ -1,16 +1,21 @@
-//! Transcript payloads are held blobs; committed rows contain only their content identities.
+//! Payloads of a transcript and the prompts kept with it: a small one is its row, a large one a held
+//! blob its row names, so the commitment never copies a large text to keep a row current.
 use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, Range, corrupt};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{KeyCodec, Map, PageRequest, PageResponse};
 
-type PayloadRow<V> = ((u64, u64), V);
+const SMALL: usize = 1024;
 
-pub(crate) struct Payloads<V> {
-    rows: Map<(u64, u64), BlobId>,
-    inline: Map<(u64, u64), V>,
+pub(crate) struct Payloads<K, V> {
+    rows: Map<K, BlobId>,
+    inline: Map<K, V>,
 }
 
-impl<V: BorshSerialize + BorshDeserialize> Payloads<V> {
+impl<K, V> Payloads<K, V>
+where
+    K: KeyCodec + Ord,
+    V: BorshSerialize + BorshDeserialize,
+{
     pub(crate) const fn new(prefix: &'static str, inline: &'static str) -> Self {
         Self {
             rows: Map::new(prefix),
@@ -29,21 +34,22 @@ impl<V: BorshSerialize + BorshDeserialize> Payloads<V> {
         self.inline.table()
     }
 
-    pub(crate) fn key<K: KeyCodec>(&self, key: &K) -> Vec<u8> {
-        self.rows.key(key)
-    }
-    pub(crate) fn prefix_of<K: KeyCodec>(&self, key: &K) -> Range {
-        self.rows.prefix_of(key)
+    pub(crate) fn key<H: KeyCodec>(&self, head: &H) -> Vec<u8> {
+        self.rows.key(head)
     }
 
-    pub(crate) fn get(&self, ctx: &QueryCtx, key: &(u64, u64)) -> Result<Option<V>, Error> {
+    pub(crate) fn prefix_of<H: KeyCodec>(&self, head: &H) -> Range {
+        self.rows.prefix_of(head)
+    }
+
+    pub(crate) fn get(&self, ctx: &QueryCtx, key: &K) -> Result<Option<V>, Error> {
         match self.rows.get(ctx, key)? {
             Some(id) => self.read(ctx, key, id).map(Some),
             None => self.inline.get(ctx, key),
         }
     }
 
-    fn read(&self, ctx: &QueryCtx, key: &(u64, u64), id: BlobId) -> Result<V, Error> {
+    fn read(&self, ctx: &QueryCtx, key: &K, id: BlobId) -> Result<V, Error> {
         let bytes = self.rows.key(key);
         let blob = ctx
             .blob_get(id)
@@ -51,26 +57,33 @@ impl<V: BorshSerialize + BorshDeserialize> Payloads<V> {
         abi::decode(&blob.body).map_err(|error| corrupt("transcript", &bytes, error.to_string()))
     }
 
-    pub(crate) fn put(&self, ctx: &ExecCtx, key: &(u64, u64), value: &V) -> Result<(), Error> {
+    pub(crate) fn put(&self, ctx: &ExecCtx, key: &K, value: &V) -> Result<(), Error> {
+        let bytes = abi::encode(value);
+        if bytes.len() <= SMALL {
+            self.let_blob_go(ctx, key);
+            self.inline.put(ctx, key, value);
+            return Ok(());
+        }
         let line = self.rows.key(key);
-        let id = ctx.blob_put_on(
-            HashKind::Sha256,
-            "transcript",
-            abi::encode(value),
-            line.as_slice(),
-        )?;
+        let id = ctx.blob_put_on(HashKind::Sha256, "transcript", bytes, line)?;
         self.rows.put(ctx, key, &id);
         self.inline.remove(ctx, key);
         Ok(())
     }
 
-    pub(crate) fn remove(&self, ctx: &ExecCtx, key: &(u64, u64)) {
-        self.rows.remove(ctx, key);
+    pub(crate) fn remove(&self, ctx: &ExecCtx, key: &K) {
+        self.let_blob_go(ctx, key);
         self.inline.remove(ctx, key);
-        ctx.blob_release_lines(self.rows.key(key));
     }
 
-    pub(crate) fn scan(&self, ctx: &QueryCtx, scan: Range) -> Result<Vec<PayloadRow<V>>, Error> {
+    fn let_blob_go(&self, ctx: &ExecCtx, key: &K) {
+        if self.rows.has(ctx, key) {
+            self.rows.remove(ctx, key);
+            ctx.blob_release_lines(self.rows.key(key));
+        }
+    }
+
+    pub(crate) fn scan(&self, ctx: &QueryCtx, scan: Range) -> Result<Vec<(K, V)>, Error> {
         let prefix = self.rows.prefix().as_bytes();
         let old = self.inline.prefix().as_bytes();
         let remap = |bytes: &[u8]| match bytes.strip_prefix(prefix) {
@@ -88,7 +101,8 @@ impl<V: BorshSerialize + BorshDeserialize> Payloads<V> {
             values.insert(key, value);
         }
         for (key, id) in self.rows.scan(ctx, scan.clone())? {
-            values.insert(key, self.read(ctx, &key, id)?);
+            let value = self.read(ctx, &key, id)?;
+            values.insert(key, value);
         }
         let mut rows: Vec<_> = values.into_iter().collect();
         if scan.order == ::program::Order::Descending {
@@ -100,19 +114,29 @@ impl<V: BorshSerialize + BorshDeserialize> Payloads<V> {
         Ok(rows)
     }
 
-    pub(crate) fn range_of<K: KeyCodec>(
+    pub(crate) fn range_of<H: KeyCodec>(
         &self,
         ctx: &QueryCtx,
-        head: &K,
+        head: &H,
         page: &PageRequest,
-    ) -> Result<PageResponse<PayloadRow<V>>, Error> {
-        let listing = page.listing(ctx, self.key(head))?;
-        let rows = self
-            .scan(ctx, listing.scan_ahead(&self.key(head)))?
-            .into_iter()
-            .map(|(key, value)| (self.key(&key), (key, value)));
-        Ok(listing.reply(rows))
+    ) -> Result<PageResponse<(K, V)>, Error> {
+        let key = |key: &K| self.key(key);
+        listed(ctx, self.key(head), page, key, |range| {
+            self.scan(ctx, range)
+        })
     }
+}
+
+pub(crate) fn listed<K, V>(
+    ctx: &QueryCtx,
+    head: Vec<u8>,
+    page: &PageRequest,
+    key: impl Fn(&K) -> Vec<u8>,
+    scan: impl FnOnce(Range) -> Result<Vec<(K, V)>, Error>,
+) -> Result<PageResponse<(K, V)>, Error> {
+    let listing = page.listing(ctx, head.clone())?;
+    let rows = scan(listing.scan_ahead(&head))?;
+    Ok(listing.reply(rows.into_iter().map(|row| (key(&row.0), row))))
 }
 
 pub(crate) fn store_transcripts_page(
@@ -143,14 +167,17 @@ pub(crate) fn store_transcripts_page(
             }
         }
         for entry in ctx.scan(scan) {
+            remaining -= 1;
+            last = Some(entry.key.clone());
+            if entry.value.len() <= SMALL {
+                continue;
+            }
             let suffix = &entry.key[inline.len()..];
             let line = [stored.as_bytes(), suffix].concat();
             let id =
                 ctx.blob_put_on(HashKind::Sha256, "transcript", entry.value, line.as_slice())?;
             ctx.put(line.as_slice(), &id);
             ctx.delete(entry.key.as_slice());
-            last = Some(entry.key);
-            remaining -= 1;
         }
         if remaining == 0 {
             break;

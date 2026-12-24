@@ -8315,6 +8315,276 @@
       }
     ],
     [
+      "Packed<(u64, u64)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[(u64, u64); 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<(u64, u64, u64, u64)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[(u64, u64, u64, u64); 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<Answerer>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[Answerer; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<CallRow>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[CallRow; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<CarriedOp>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[CarriedOp; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<Lane>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[Lane; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<PostTurn>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[PostTurn; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<Thinking>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[Thinking; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<UsageRecord>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[UsageRecord; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Packed<u64>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[u64; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRequest",
       {
         "struct": {
@@ -14538,6 +14808,25 @@
       }
     ],
     [
+      "Run",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "last",
+                "u64"
+              ],
+              [
+                "frames",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "RunRefused",
       {
         "struct": {
@@ -15698,6 +15987,10 @@
                 "CarriedOp"
               ],
               [
+                "carried-ops/",
+                "Packed<CarriedOp>"
+              ],
+              [
                 "carried-count/",
                 "u64"
               ],
@@ -15714,8 +16007,16 @@
                 "PostTurn"
               ],
               [
+                "post-turns/",
+                "Packed<PostTurn>"
+              ],
+              [
                 "post-thinking/",
                 "Thinking"
+              ],
+              [
+                "posts-thinking/",
+                "Packed<Thinking>"
               ],
               [
                 "asked-thinking/",
@@ -15858,6 +16159,10 @@
                 "Frame"
               ],
               [
+                "frame-run/",
+                "Run"
+              ],
+              [
                 "held-blob/",
                 "BlobId"
               ],
@@ -15898,6 +16203,10 @@
                 "Lane"
               ],
               [
+                "lanes/",
+                "Packed<Lane>"
+              ],
+              [
                 "asked-lane/",
                 "Lane"
               ],
@@ -15906,12 +16215,20 @@
                 "(u64, u64)"
               ],
               [
+                "call-positions/",
+                "Packed<(u64, u64)>"
+              ],
+              [
                 "post-place/",
                 "Option<Place>"
               ],
               [
                 "call/",
                 "CallRow"
+              ],
+              [
+                "calls/",
+                "Packed<CallRow>"
               ],
               [
                 "partial/",
@@ -16138,6 +16455,10 @@
                 "Answerer"
               ],
               [
+                "answerers/",
+                "Packed<Answerer>"
+              ],
+              [
                 "rules-told/",
                 "Told"
               ],
@@ -16218,6 +16539,10 @@
                 "IdleCheck"
               ],
               [
+                "kept-system-blob/",
+                "BlobId"
+              ],
+              [
                 "kept-system/",
                 "KeptSystem"
               ],
@@ -16244,6 +16569,10 @@
               [
                 "usage/",
                 "UsageRecord"
+              ],
+              [
+                "usages/",
+                "Packed<UsageRecord>"
               ],
               [
                 "usage-complete",
@@ -16282,6 +16611,10 @@
                 "(u64, u64, u64, u64)"
               ],
               [
+                "usage-frames/",
+                "Packed<(u64, u64, u64, u64)>"
+              ],
+              [
                 "usage-events",
                 "u64"
               ],
@@ -16294,12 +16627,24 @@
                 "(u64, u64, u64, u64)"
               ],
               [
+                "usage-requests/",
+                "Packed<(u64, u64, u64, u64)>"
+              ],
+              [
                 "usage-egress-count/",
                 "u64"
               ],
               [
+                "usage-request-counts/",
+                "Packed<u64>"
+              ],
+              [
                 "usage-tool/",
                 "(u64, u64, u64, u64)"
+              ],
+              [
+                "usage-tools/",
+                "Packed<(u64, u64, u64, u64)>"
               ],
               [
                 "meter/",
@@ -20614,6 +20959,136 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "[(u64, u64); 0]",
+      {
+        "sequence": {
+          "elements": "(u64, u64)",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[(u64, u64, u64, u64); 0]",
+      {
+        "sequence": {
+          "elements": "(u64, u64, u64, u64)",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[Answerer; 0]",
+      {
+        "sequence": {
+          "elements": "Answerer",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[CallRow; 0]",
+      {
+        "sequence": {
+          "elements": "CallRow",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[CarriedOp; 0]",
+      {
+        "sequence": {
+          "elements": "CarriedOp",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[Lane; 0]",
+      {
+        "sequence": {
+          "elements": "Lane",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[PostTurn; 0]",
+      {
+        "sequence": {
+          "elements": "PostTurn",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[Thinking; 0]",
+      {
+        "sequence": {
+          "elements": "Thinking",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[UsageRecord; 0]",
+      {
+        "sequence": {
+          "elements": "UsageRecord",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u64; 0]",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
         }
       }
     ],

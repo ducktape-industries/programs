@@ -1,6 +1,6 @@
 //! The words of an index that begin alike, a few at a time: what a search of a half typed word
 //! walks, however many words begin so.
-use program::{Error, QueryCtx, Range, corrupt};
+use program::{Entry, Error, Range, corrupt};
 
 use crate::{KeyCodec, LISTED};
 
@@ -11,13 +11,18 @@ pub struct Starting {
     pub next: Option<String>,
 }
 
-pub fn starting(ctx: &QueryCtx, within: &[u8], start: &str, from: &str) -> Result<Starting, Error> {
+pub fn starting(
+    rows: impl Fn(Range) -> Result<Vec<Entry>, Error>,
+    within: &[u8],
+    start: &str,
+    from: &str,
+) -> Result<Starting, Error> {
     let end = abi::prefix_end(&[within, start.as_bytes()].concat());
     let mut at = Some([within, from.max(start).as_bytes()].concat());
     let mut found = Starting::default();
     while let Some(from) = at {
         let range = Range::new(from, end.clone()).limit(1);
-        let Some(entry) = ctx.scan(range).into_iter().next() else {
+        let Some(entry) = rows(range)?.into_iter().next() else {
             break;
         };
         let mut rest = entry.key.get(within.len()..).unwrap_or_default();
@@ -54,11 +59,12 @@ mod tests {
         }
         WORDS.insert(&ctx, &("g".into(), 1));
         host.borrow_mut().work = Default::default();
-        let first = starting(&ctx, b"word/", "f", "").unwrap();
+        let rows = |range| WORDS.entries(&ctx, range);
+        let first = starting(rows, b"word/", "f", "").unwrap();
         assert_eq!(host.borrow().work.scanned, LISTED + 1);
         assert_eq!(first.words.len() as u64, LISTED);
         assert_eq!(first.next.as_deref(), Some("f20"));
-        let rest = starting(&ctx, b"word/", "f", "f20").unwrap();
+        let rest = starting(rows, b"word/", "f", "f20").unwrap();
         assert_eq!(rest.words, ["f20", "f21", "f22", "f23", "f24"]);
         assert_eq!(rest.next, None);
     }

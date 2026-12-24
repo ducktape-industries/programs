@@ -455,7 +455,8 @@ those letters as LineBreak-17.0.0.txt and Scripts-17.0.0.txt give them, and its
 messages whose `#tags` hold a tag the same way.
 
 Both read conversations' word index (`word/`: each word of a message's text, and each of its tags as
-`#<label>`, keyed newest first; `room-word/`: the same, room by room), kept as a message is posted,
+`#<label>`, keyed newest first; `room-word/`: the same, room by room; both packed, many places to a stored row
+under `words/` and `room-words/`), kept as a message is posted,
 edited or deleted, so a search reads the places its words are at and the messages there, never
 conversations' other messages, and a search in one room never reads another room's. A search reads no
 sealed room and no room its reader may not read. Several words are

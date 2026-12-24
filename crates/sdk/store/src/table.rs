@@ -4,18 +4,20 @@
 use std::marker::PhantomData;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::{Error, Range};
-use program::{ExecCtx, QueryCtx, corrupt};
+use program::{Entry, Error, ExecCtx, QueryCtx, Range, corrupt};
 
 use crate::key::KeyCodec;
+use crate::packed::{Packed, Packs};
 use crate::page::{Listing, PageRequest, PageResponse};
 
 /// A table of `V` rows keyed by `K`, every key under one `prefix` of this
 /// program's state. Declare it once as a `const`; each method takes the
 /// context. Two tables' prefixes must not be prefixes of each other
-/// (`"m/"` beside `"m/x/"` would read each other's rows).
+/// (`"m/"` beside `"m/x/"` would read each other's rows). A `packed` one keeps
+/// its rows many to a stored row, as the README says.
 pub struct Map<K, V> {
     prefix: &'static str,
+    packs: Option<Packs>,
     _types: PhantomData<fn() -> (K, V)>,
 }
 
@@ -63,6 +65,19 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
     pub const fn new(prefix: &'static str) -> Self {
         Map {
             prefix,
+            packs: None,
+            _types: PhantomData,
+        }
+    }
+
+    pub const fn packed(prefix: &'static str, packs: &'static str) -> Self {
+        assert!(V::KIND.is_none(), "an owned row is stored by itself");
+        Map {
+            prefix,
+            packs: Some(Packs {
+                rows: prefix,
+                packs,
+            }),
             _types: PhantomData,
         }
     }
@@ -80,6 +95,16 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
             program::schema::longer_table::<V::Value>(self.prefix)
         } else {
             program::schema::table::<V::Value>(self.prefix)
+        }
+    }
+
+    pub const fn packs_table(&self) -> program::schema::Table
+    where
+        V::Value: BorshSchema,
+    {
+        match self.packs {
+            Some(Packs { packs, .. }) => program::schema::table::<Packed<V::Value>>(packs),
+            None => panic!("a table that is not packed has no packs"),
         }
     }
 
@@ -107,33 +132,78 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
         Range::new(self.prefix.as_bytes().to_vec(), Some(hi))
     }
 
+    fn stored(&self, ctx: &QueryCtx, key: &[u8]) -> Result<Option<Vec<u8>>, Error> {
+        match self.packs {
+            Some(packs) => packs.get(ctx, key),
+            None => Ok(ctx.get(key)),
+        }
+    }
+
     /// The row at `key`; a row that does not decode is `code::CORRUPT`.
     pub fn get(&self, ctx: &QueryCtx, key: &K) -> Result<Option<V::Value>, Error> {
         let bytes = self.key(key);
-        ctx.get(&bytes)
+        self.stored(ctx, &bytes)?
             .map(|value| decode_value::<V>(self.prefix, &bytes, &value))
             .transpose()
     }
 
     /// Whether a row is at `key`, without decoding it.
     pub fn has(&self, ctx: &QueryCtx, key: &K) -> bool {
-        ctx.get(self.key(key)).is_some()
+        readable(self.stored(ctx, &self.key(key))).is_some()
     }
 
     /// Writes the row at `key`, replacing any.
     pub fn put(&self, ctx: &ExecCtx, key: &K, value: &V::Value) {
-        ctx.set_with(self.key(key), abi::encode(value), V::KIND);
+        self.put_all(ctx, [(key, value)]);
+    }
+
+    pub fn put_all<'r>(&self, ctx: &ExecCtx, rows: impl IntoIterator<Item = (&'r K, &'r V::Value)>)
+    where
+        K: 'r,
+        V::Value: 'r,
+    {
+        let rows = rows.into_iter().map(|(key, value)| Entry {
+            key: self.key(key),
+            value: abi::encode(value),
+        });
+        match self.packs {
+            Some(packs) => readable(packs.put(ctx, rows)),
+            None => rows.for_each(|row| ctx.set_with(row.key, row.value, V::KIND)),
+        }
     }
 
     /// Removes the row at `key` (a missing row is no error).
     pub fn remove(&self, ctx: &ExecCtx, key: &K) {
-        ctx.delete(self.key(key));
+        let key = self.key(key);
+        match self.packs {
+            Some(packs) => readable(packs.remove(ctx, key)),
+            None => ctx.delete(key),
+        }
+    }
+
+    pub fn bring(
+        &self,
+        ctx: &ExecCtx,
+        after: Option<Vec<u8>>,
+        limit: u64,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        match self.packs {
+            Some(packs) => packs.bring(ctx, after, limit),
+            None => Ok(None),
+        }
+    }
+
+    pub fn entries(&self, ctx: &QueryCtx, scan: Range) -> Result<Vec<Entry>, Error> {
+        match self.packs {
+            Some(packs) => packs.scan(ctx, scan),
+            None => Ok(ctx.scan(scan)),
+        }
     }
 
     /// The rows a scan admits, keys decoded back. The scan comes from
     /// `prefix_of`, `below`, or `PageRequest::scan` over `self.prefix()`.
     pub fn scan(&self, ctx: &QueryCtx, scan: Range) -> Result<Vec<(K, V::Value)>, Error> {
-        ctx.scan(scan)
+        self.entries(ctx, scan)?
             .into_iter()
             .map(|entry| {
                 let key = decode_key(self.prefix, &entry.key)?;
@@ -146,10 +216,14 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
     pub fn rows_of(
         &self,
         ctx: &QueryCtx,
-        program: &str,
+        placed: &str,
         scan: Range,
     ) -> Result<Vec<(K, V::Value)>, Error> {
-        placed_rows(ctx, program, scan)?
+        if self.packs.is_some() {
+            let packed = format!("{}: a packed table is read by its own program", self.prefix);
+            return Err(Error::new(program::code::UNSUPPORTED, packed));
+        }
+        placed_rows(ctx, placed, scan)?
             .into_iter()
             .map(|row| {
                 let key = decode_key(self.prefix, &row.key)?;
@@ -205,8 +279,8 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
         head: &H,
         listing: &Listing,
     ) -> Result<PageResponse<(K, V::Value)>, Error> {
-        let rows = ctx
-            .scan(listing.scan_ahead(&self.key(head)))
+        let rows = self
+            .entries(ctx, listing.scan_ahead(&self.key(head)))?
             .into_iter()
             .map(|entry| {
                 let key = decode_key(self.prefix, &entry.key)?;
@@ -266,8 +340,18 @@ impl<K: KeyCodec> Set<K> {
         }
     }
 
+    pub const fn packed(prefix: &'static str, packs: &'static str) -> Self {
+        Set {
+            map: Map::packed(prefix, packs),
+        }
+    }
+
     pub const fn table(&self) -> program::schema::Table {
         self.map.table()
+    }
+
+    pub const fn packs_table(&self) -> program::schema::Table {
+        self.map.packs_table()
     }
 
     pub fn key<H: KeyCodec>(&self, head: &H) -> Vec<u8> {
@@ -286,8 +370,28 @@ impl<K: KeyCodec> Set<K> {
         self.map.put(ctx, key, &());
     }
 
+    pub fn insert_all<'k>(&self, ctx: &ExecCtx, keys: impl IntoIterator<Item = &'k K>)
+    where
+        K: 'k,
+    {
+        (self.map).put_all(ctx, keys.into_iter().map(|key| (key, &())));
+    }
+
     pub fn remove(&self, ctx: &ExecCtx, key: &K) {
         self.map.remove(ctx, key);
+    }
+
+    pub fn bring(
+        &self,
+        ctx: &ExecCtx,
+        after: Option<Vec<u8>>,
+        limit: u64,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        self.map.bring(ctx, after, limit)
+    }
+
+    pub fn entries(&self, ctx: &QueryCtx, scan: Range) -> Result<Vec<Entry>, Error> {
+        self.map.entries(ctx, scan)
     }
 
     pub fn scan(&self, ctx: &QueryCtx, scan: Range) -> Result<Vec<K>, Error> {
@@ -438,6 +542,13 @@ impl<T: Row> Item<T> {
     /// The one key this item is, as a block's writes list it.
     pub fn key(&self) -> Vec<u8> {
         self.key.as_bytes().to_vec()
+    }
+}
+
+fn readable<T>(read: Result<T, Error>) -> T {
+    match read {
+        Ok(read) => read,
+        Err(fault) => panic!("{fault}"),
     }
 }
 

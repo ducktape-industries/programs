@@ -79,6 +79,7 @@ mod tallies;
 mod tests;
 mod threads;
 mod tools;
+mod transcript;
 mod turn;
 mod turns;
 mod unbooked;

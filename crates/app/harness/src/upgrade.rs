@@ -3,7 +3,8 @@
 use ::program::{Error, ExecCtx};
 use moves::Move;
 
-use crate::Op;
+use crate::state::{ANSWERED, CALL_POSITIONS, CALLS, CARRIED, LANES, POST_THINKING, POST_TURNS};
+use crate::{Op, usage};
 
 pub(crate) const ASKS: &[&str] = &[notifications_contract::ROLE, ::subscriptions_contract::ROLE];
 
@@ -58,19 +59,19 @@ pub(crate) const MOVES: &[Move] = &[
     },
     Move {
         name: "usage windows by provider let go",
-        page: |ctx, _| Ok(crate::usage::windows_let_go(ctx, 64)),
+        page: |ctx, _| Ok(usage::windows_let_go(ctx, 64)),
     },
     Move {
         name: "usage",
-        page: |ctx, _| Ok(moves::more(crate::usage::index_page(ctx, 64)?)),
+        page: |ctx, _| Ok(moves::more(usage::index_page(ctx, 64)?)),
     },
     Move {
         name: "usage by hour",
-        page: |ctx, _| Ok(moves::more(crate::usage::hours::fill_page(ctx, 64)?)),
+        page: |ctx, _| Ok(moves::more(usage::hours::fill_page(ctx, 64)?)),
     },
     Move {
         name: "usage stats",
-        page: |ctx, _| Ok(moves::more(crate::usage::stats::fill_page(ctx, 64)?)),
+        page: |ctx, _| Ok(moves::more(usage::stats::fill_page(ctx, 64)?)),
     },
     Move {
         name: "promises retired",
@@ -99,6 +100,58 @@ pub(crate) const MOVES: &[Move] = &[
     Move {
         name: "when each agent last moved",
         page: |ctx, after| crate::sessions::moved_page(ctx, after, 64),
+    },
+    Move {
+        name: "frames in runs",
+        page: |ctx, after| crate::transcript::gather_page(ctx, after, 96),
+    },
+    Move {
+        name: "calls in packs",
+        page: |ctx, after| CALLS.bring(ctx, after, 500),
+    },
+    Move {
+        name: "places of calls in packs",
+        page: |ctx, after| CALL_POSITIONS.bring(ctx, after, 500),
+    },
+    Move {
+        name: "turns of posts in packs",
+        page: |ctx, after| POST_TURNS.bring(ctx, after, 500),
+    },
+    Move {
+        name: "thinking of posts in packs",
+        page: |ctx, after| POST_THINKING.bring(ctx, after, 500),
+    },
+    Move {
+        name: "lanes in packs",
+        page: |ctx, after| LANES.bring(ctx, after, 500),
+    },
+    Move {
+        name: "answerers in packs",
+        page: |ctx, after| ANSWERED.bring(ctx, after, 500),
+    },
+    Move {
+        name: "carried ops in packs",
+        page: |ctx, after| CARRIED.bring(ctx, after, 500),
+    },
+    Move {
+        name: "usage in packs",
+        page: |ctx, after| usage::RECORDS.bring(ctx, after, 500),
+    },
+    Move {
+        name: "usage by frame in packs",
+        page: |ctx, after| usage::FRAME_KEYS.bring(ctx, after, 500),
+    },
+    Move {
+        name: "usage by tool in packs",
+        page: |ctx, after| usage::tools::KEYS.bring(ctx, after, 500),
+    },
+    Move {
+        name: "usage by request in packs",
+        page: |ctx, after| usage::egress::REQUESTS.bring(ctx, after, 500),
+    },
+    Move {
+        name: "counts of requests in packs",
+        page: |ctx, after| usage::egress::COUNTS.bring(ctx, after, 500),
     },
 ];
 

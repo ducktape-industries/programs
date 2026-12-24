@@ -9908,6 +9908,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "lz4_flex",
  "program",
  "serde",
  "serde_json",

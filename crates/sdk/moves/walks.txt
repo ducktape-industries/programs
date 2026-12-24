@@ -6,6 +6,7 @@ access: walk of that index let go
 activity: index of programs named let go
 activity: walk of that index let go
 activity: frames by day
+activity: frames in packs
 approvals: answers by account
 attribution: relations by account
 attribution: notices
@@ -30,6 +31,8 @@ conversations: newest post of each writer let go
 conversations: place watches let go
 conversations: post watches let go
 conversations: who spoke and what started
+conversations: words in packs
+conversations: words of a room in packs
 crosspond: open links by network
 egress: nodes that said they serve let go
 egress: who serves a service let go
@@ -65,6 +68,19 @@ harness: notice queue retired
 harness: waits that no longer read
 harness: resumed lines withdrawn
 harness: when each agent last moved
+harness: frames in runs
+harness: calls in packs
+harness: places of calls in packs
+harness: turns of posts in packs
+harness: thinking of posts in packs
+harness: lanes in packs
+harness: answerers in packs
+harness: carried ops in packs
+harness: usage in packs
+harness: usage by frame in packs
+harness: usage by tool in packs
+harness: usage by request in packs
+harness: counts of requests in packs
 hierarchy: folders and entries in one order
 identity: accounts by name, runner and sort
 identity: pictures held

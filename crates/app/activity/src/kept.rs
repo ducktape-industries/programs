@@ -5,6 +5,7 @@ use ::program::schema::Table;
 
 pub(crate) const TABLES: &[Table] = &[
     ACTED.table(),
+    ACTED.packs_table(),
     USED.table(),
     DAYS.table(),
     COUNTED_FROM.table(),

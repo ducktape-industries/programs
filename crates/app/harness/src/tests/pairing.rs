@@ -1,7 +1,9 @@
 use super::network::{pods_get, served};
 use super::*;
+use crate::Frame;
 use crate::pairing::KEPT_NO_RESULT;
-use crate::state::{FRAMES, PAIRED_WITH_SETTLED_RECEIPTS};
+use crate::state::PAIRED_WITH_SETTLED_RECEIPTS;
+use store::Map;
 
 fn receipts(chain: &MockChain, thread: u64) -> Vec<u64> {
     let asked = Query::Frames {
@@ -21,10 +23,12 @@ fn receipts(chain: &MockChain, thread: u64) -> Vec<u64> {
 fn as_code_before_receipts_left_it(chain: &MockChain, thread: u64) {
     let receipts = receipts(chain, thread);
     assert_eq!(receipts.len(), 2, "both calls were acknowledged");
+    let small: Map<(u64, u64), Frame> = Map::new("frame/");
     let host = chain.host(PROGRAM);
     let mut host = host.borrow_mut();
     for seq in receipts {
-        host.state.remove(&FRAMES.key(&(thread, seq)));
+        let kept = host.state.remove(&small.key(&(thread, seq)));
+        assert!(kept.is_some(), "a receipt is a row of its own");
     }
     host.state
         .remove(&PAIRED_WITH_SETTLED_RECEIPTS.key(&thread));

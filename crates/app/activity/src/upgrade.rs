@@ -4,7 +4,7 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::rules::count_days_page;
+use crate::rules::{ACTED, count_days_page};
 
 pub(crate) const MOVES: &[Move] = &[
     Move {
@@ -18,6 +18,10 @@ pub(crate) const MOVES: &[Move] = &[
     Move {
         name: "frames by day",
         page: |ctx, _| Ok(moves::more(!count_days_page(ctx, 500)?)),
+    },
+    Move {
+        name: "frames in packs",
+        page: |ctx, after| ACTED.bring(ctx, after, 500),
     },
 ];
 

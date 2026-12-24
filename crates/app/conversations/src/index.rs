@@ -3,11 +3,11 @@
 //! words and no others.
 pub(crate) use conversations_contract::{Place, SearchAt};
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt};
 
-use store::{KeyCodec, starting};
+use store::{KeyCodec, LISTED, starting};
 use words::{Lists, fold, pieces, starts_before};
 
 use crate::reader::Reader;
@@ -33,19 +33,9 @@ pub(crate) fn entries(at: &Place, blocks: &[Block]) -> BTreeSet<Entry> {
         .collect()
 }
 
-fn mark(ctx: &ExecCtx, entry: &Entry, kept: bool) {
+fn in_room(entry: &Entry) -> (String, String, u64, u64) {
     let (word, time, seq, root_key) = entry.clone();
-    let in_room = (root_key, word, time, seq);
-    match kept {
-        true => {
-            WORDS.insert(ctx, entry);
-            ROOM_WORDS.insert(ctx, &in_room);
-        }
-        false => {
-            WORDS.remove(ctx, entry);
-            ROOM_WORDS.remove(ctx, &in_room);
-        }
-    }
+    (root_key, word, time, seq)
 }
 
 pub(crate) fn rewrite(
@@ -62,11 +52,13 @@ pub(crate) fn rewrite(
         .unwrap_or_default();
     let is = entries(&at, &row.blocks);
     for gone in was.difference(&is) {
-        mark(ctx, gone, false);
+        WORDS.remove(ctx, gone);
+        ROOM_WORDS.remove(ctx, &in_room(gone));
     }
-    for came in is.difference(&was) {
-        mark(ctx, came, true);
-    }
+    let came: Vec<&Entry> = is.difference(&was).collect();
+    let here: Vec<_> = came.iter().copied().map(in_room).collect();
+    WORDS.insert_all(ctx, came);
+    ROOM_WORDS.insert_all(ctx, &here);
     Ok(())
 }
 
@@ -78,6 +70,13 @@ impl Scope {
     fn of(root_key: Option<&str>) -> Scope {
         let room = root_key.map(|id| (id.to_owned(), id.to_owned().key_bytes()));
         Scope { room }
+    }
+
+    fn rows(&self, ctx: &QueryCtx, range: Range) -> Result<Vec<::program::Entry>, Error> {
+        match &self.room {
+            None => WORDS.entries(ctx, range),
+            Some(_) => ROOM_WORDS.entries(ctx, range),
+        }
     }
 
     fn table(&self) -> Vec<u8> {
@@ -137,7 +136,12 @@ pub(crate) fn joined(
     let (lists, next) = match lists {
         Lists::Words(words) => (words.into_iter().map(|word| vec![word]).collect(), None),
         Lists::Starting(start) => {
-            let found = starting(ctx, &scope.table(), &start, &word)?;
+            let found = starting(
+                |range| scope.rows(ctx, range),
+                &scope.table(),
+                &start,
+                &word,
+            )?;
             (vec![found.words], found.next)
         }
     };
@@ -151,12 +155,12 @@ pub(crate) fn joined(
     };
     let mut streams: Vec<Stream> = (lists.into_iter())
         .map(|words: Vec<String>| Stream::of(ctx, &scope, words, &from))
-        .collect();
+        .collect::<Result<_, Error>>()?;
     let mut readable: BTreeMap<String, bool> = BTreeMap::new();
     let mut rows = Vec::new();
     loop {
         for stream in &mut streams {
-            stream.seek(ctx, &scope, &from);
+            stream.seek(ctx, &scope, &from)?;
         }
         let fronts: Option<Vec<&[u8]>> = streams.iter().map(Stream::front).collect();
         let furthest = fronts.as_ref().and_then(|fronts| fronts.iter().max());
@@ -202,41 +206,59 @@ pub(crate) fn joined(
     }
 }
 
+/// The places some words are at, nearest first, each word's next few read at once.
 struct Stream {
     heads: BinaryHeap<Reverse<(Vec<u8>, String)>>,
+    ahead: BTreeMap<String, VecDeque<Vec<u8>>>,
 }
 
 impl Stream {
-    fn of(ctx: &QueryCtx, scope: &Scope, words: Vec<String>, from: &[u8]) -> Stream {
-        let mut heads = BinaryHeap::new();
+    fn of(ctx: &QueryCtx, scope: &Scope, words: Vec<String>, from: &[u8]) -> Result<Stream, Error> {
+        let mut stream = Stream {
+            heads: BinaryHeap::new(),
+            ahead: BTreeMap::new(),
+        };
         for word in words {
-            if let Some(at) = first(ctx, scope, &word, from) {
-                heads.push(Reverse((at, word)));
-            }
+            stream.place(ctx, scope, word, from)?;
         }
-        Stream { heads }
+        Ok(stream)
     }
 
     fn front(&self) -> Option<&[u8]> {
         self.heads.peek().map(|Reverse((at, _))| at.as_slice())
     }
 
-    fn seek(&mut self, ctx: &QueryCtx, scope: &Scope, to: &[u8]) {
+    fn seek(&mut self, ctx: &QueryCtx, scope: &Scope, to: &[u8]) -> Result<(), Error> {
         while self.front().is_some_and(|at| at < to) {
             let Some(Reverse((_, word))) = self.heads.pop() else {
-                return;
+                break;
             };
-            if let Some(at) = first(ctx, scope, &word, to) {
-                self.heads.push(Reverse((at, word)));
-            }
+            self.place(ctx, scope, word, to)?;
         }
+        Ok(())
     }
-}
 
-fn first(ctx: &QueryCtx, scope: &Scope, word: &str, from: &[u8]) -> Option<Vec<u8>> {
-    let head = scope.head(word);
-    let start = [head.clone(), scope.inward(from)].concat();
-    let range = Range::new(start, abi::prefix_end(&head)).limit(1);
-    let found = ctx.scan(range).into_iter().next()?;
-    found.key.get(head.len()..).map(|at| scope.outward(at))
+    fn place(
+        &mut self,
+        ctx: &QueryCtx,
+        scope: &Scope,
+        word: String,
+        from: &[u8],
+    ) -> Result<(), Error> {
+        let ahead = self.ahead.entry(word.clone()).or_default();
+        while ahead.front().is_some_and(|at| at.as_slice() < from) {
+            ahead.pop_front();
+        }
+        if ahead.is_empty() {
+            let head = scope.head(&word);
+            let start = [head.clone(), scope.inward(from)].concat();
+            let range = Range::new(start, abi::prefix_end(&head)).limit(LISTED);
+            let found = scope.rows(ctx, range)?.into_iter();
+            ahead.extend(found.filter_map(|row| Some(scope.outward(row.key.get(head.len()..)?))));
+        }
+        if let Some(at) = ahead.front() {
+            self.heads.push(Reverse((at.clone(), word)));
+        }
+        Ok(())
+    }
 }

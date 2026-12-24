@@ -14,14 +14,15 @@ use crate::pictures::{Hidden, Picture, PicturePart, PictureWords};
 use crate::threads::Threads;
 
 use crate::{
-    Body, Booking, CallRow, Extension, FinalError, Frame, Gateway, Partial, Place, ProviderModel,
-    Sealed, SealedAnswer, Tally, WaitRow, Window,
+    Body, Booking, CallRow, Extension, FinalError, Gateway, Partial, Place, ProviderModel, Sealed,
+    SealedAnswer, Tally, WaitRow, Window,
 };
 
 pub(crate) const POST_ORIGINS: Map<String, (u64, String)> = Map::new("post-origin/");
 pub(crate) const POST_TURNS: Map<(u64, String), crate::post_facts::PostTurn> =
-    Map::new("post-turn/");
-pub(crate) const POST_THINKING: Map<(u64, String), crate::Thinking> = Map::new("post-thinking/");
+    Map::packed("post-turn/", "post-turns/");
+pub(crate) const POST_THINKING: Map<(u64, String), crate::Thinking> =
+    Map::packed("post-thinking/", "posts-thinking/");
 pub(crate) const ASKED_THINKING: Map<u64, crate::Thinking> = Map::new("asked-thinking/");
 
 pub(crate) const ACTIVITY_POSTS: Map<(u64, String), String> = Map::new("activity-post/");
@@ -54,9 +55,9 @@ pub const HEIRS: Map<u64, u64> = Map::new("heir/");
 pub const WORK: Map<u64, u64> = Map::new("work/");
 pub const VACATED: Map<(AccountNumber, String), u64> = Map::new("vacated/");
 pub const ALSO: Map<(u64, String), Place> = Map::new("also/");
-pub const FRAMES: crate::payloads::Payloads<Frame> =
-    crate::payloads::Payloads::new("frame-blob/", "frame/");
-pub const HELD: crate::payloads::Payloads<Body> =
+pub(crate) const FRAMES: crate::transcript::Transcript =
+    crate::transcript::Transcript::new("frame-blob/", "frame/", "frame-run/");
+pub(crate) const HELD: crate::payloads::Payloads<(u64, u64), Body> =
     crate::payloads::Payloads::new("held-blob/", "held/");
 pub(crate) const HELD_CONTINUATIONS: Set<(u64, u64)> = Set::new("held-continuation/");
 pub(crate) const HELD_ACTIVITY: Map<(u64, u64), String> = Map::new("held-activity/");
@@ -66,18 +67,19 @@ pub(crate) const HELD_ROOMS: Set<(u64, String)> = Set::new("held-room/");
 pub const SEALED: Map<(u64, u64), Sealed> = Map::new("sealed/");
 pub const SEALED_PARTS: Map<(u64, u64), Vec<BlobId>> = Map::new("sealed-parts/");
 pub const RELINED: Item<u64> = Item::new("relined/next");
-pub const LANES: Map<(u64, u64), Lane> = Map::new("lane/");
+pub const LANES: Map<(u64, u64), Lane> = Map::packed("lane/", "lanes/");
 pub const ASKED: Map<u64, Lane> = Map::new("asked-lane/");
-pub(crate) const CALL_POSITIONS: Map<(u64, String), (u64, u64)> = Map::new("call-position/");
+pub(crate) const CALL_POSITIONS: Map<(u64, String), (u64, u64)> =
+    Map::packed("call-position/", "call-positions/");
 pub(crate) const POST_PLACES: Map<(u64, String), Option<Place>> = Map::new("post-place/");
 pub(crate) const REPLIES: Map<u64, u64> = Map::new("reply-number/");
-pub const CALLS: Map<(u64, String), CallRow> = Map::new("call/");
+pub const CALLS: Map<(u64, String), CallRow> = Map::packed("call/", "calls/");
 pub const WITHHELD: Set<(u64, u64)> = Set::new("withheld/");
 pub const PARTIALS: Map<u64, Partial> = Map::new("partial/");
 pub const PASSES: Map<u64, u64> = Map::new("last-pass/");
 pub(crate) const COMPACTION_NOTED: Set<u64> = Set::new("compaction-noted/");
 pub const PIECES: Map<(u64, u64, u64), String> = Map::new("piece/");
-pub const LIVE: crate::payloads::Payloads<Live> =
+pub(crate) const LIVE: crate::payloads::Payloads<(u64, u64), Live> =
     crate::payloads::Payloads::new("live-blob/", "live/");
 pub const SHOWN: Map<(u64, String), String> = Map::new("shown/");
 // the pictures each frame came with (`pictures.rs`), where files holds each; a held input's
@@ -140,7 +142,7 @@ pub const PICKS: Map<u64, Pick> = Map::new("picked/");
 // the services a thread's failed calls passed over, until it is answered (`routes::pass_over`)
 // the service and account that last answered each thread: its next call there names it first
 pub const PREFERRED: Map<u64, (String, String)> = Map::new("preferred-account/");
-pub const ANSWERED: Map<(u64, u64), crate::Answerer> = Map::new("answered/");
+pub const ANSWERED: Map<(u64, u64), crate::Answerer> = Map::packed("answered/", "answerers/");
 // the rooms harness seeded from an agent's `listen` (`listening::seed`): chat's choice stands after
 pub const SEEDED: Set<(AccountNumber, String)> = Set::new("seeded/");
 // message waits that watch their room (`Op::Watch`); one armed before that listened instead
@@ -284,7 +286,8 @@ pub(crate) fn newest_first(id: u64) -> u64 {
 
 pub(crate) const INHERITED_THROUGH: Map<u64, u64> = Map::new("inherited-through/");
 
-pub(crate) const CARRIED: Map<(u64, String, u64), crate::CarriedOp> = Map::new("carried/");
+pub(crate) const CARRIED: Map<(u64, String, u64), crate::CarriedOp> =
+    Map::packed("carried/", "carried-ops/");
 pub(crate) const CARRIED_COUNT: Map<(u64, String), u64> = Map::new("carried-count/");
 pub(crate) const CARRIED_ASKS: Map<(u64, String, String), u64> = Map::new("carried-asks/");
 
@@ -292,11 +295,14 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     moves::TABLES[0],
     moves::TABLES[1],
     CARRIED.table(),
+    CARRIED.packs_table(),
     CARRIED_COUNT.table(),
     CARRIED_ASKS.table(),
     POST_ORIGINS.table(),
     POST_TURNS.table(),
+    POST_TURNS.packs_table(),
     POST_THINKING.table(),
+    POST_THINKING.packs_table(),
     ASKED_THINKING.table(),
     ACTIVITY_POSTS.table(),
     ACTIVITY_INPUTS.table(),
@@ -330,8 +336,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::covers::COVERS.table(),
     crate::covers::COVERED.table(),
     crate::covers::ONCE.table(),
-    FRAMES.blob_ids_table(),
-    FRAMES.inline_table(),
+    FRAMES.tables()[0],
+    FRAMES.tables()[1],
+    FRAMES.tables()[2],
     HELD.blob_ids_table(),
     HELD.inline_table(),
     HELD_ACTIVITY.table(),
@@ -342,10 +349,13 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SEALED_PARTS.table(),
     RELINED.table(),
     LANES.table(),
+    LANES.packs_table(),
     ASKED.table(),
     CALL_POSITIONS.table(),
+    CALL_POSITIONS.packs_table(),
     POST_PLACES.table(),
     CALLS.table(),
+    CALLS.packs_table(),
     PARTIALS.table(),
     PASSES.table(),
     PIECES.table(),
@@ -402,6 +412,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::retired::PASSED.table(),
     PREFERRED.table(),
     ANSWERED.table(),
+    ANSWERED.packs_table(),
     RULES_TOLD.table(),
     SEALED_FOR.table(),
     FINAL_ERRORS.table(),
@@ -422,13 +433,15 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::gather::PARENTS_TABLE,
     crate::model_change::CHANGES.table(),
     crate::idle_compaction::CHECKS.table(),
-    crate::kept_system::KEPT.table(),
+    crate::kept_system::KEPT.blob_ids_table(),
+    crate::kept_system::KEPT.inline_table(),
     crate::promises::PROMISES.table(),
     crate::promises::ENTRIES.table(),
     crate::promises::COUNT.table(),
     crate::summaries::STREAMS_TABLE,
     crate::optional_compaction::OPTIONAL.table(),
     crate::usage::RECORDS.table(),
+    crate::usage::RECORDS.packs_table(),
     crate::usage::COMPLETE.table(),
     crate::usage::ENDS.table(),
     crate::usage::STARTS.table(),
@@ -438,11 +451,15 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::usage::EXECUTIONS.table(),
     crate::usage::PURPOSE.table(),
     crate::usage::FRAME_KEYS.table(),
+    crate::usage::FRAME_KEYS.packs_table(),
     crate::usage::EVENTS.table(),
     crate::usage::SUMMARIES.table(),
     crate::usage::egress::REQUESTS.table(),
+    crate::usage::egress::REQUESTS.packs_table(),
     crate::usage::egress::COUNTS.table(),
+    crate::usage::egress::COUNTS.packs_table(),
     crate::usage::tools::KEYS.table(),
+    crate::usage::tools::KEYS.packs_table(),
     crate::meter::HOURS.table(),
     crate::usage::hours::BY_MODEL.table(),
     crate::usage::hours::BY_THREAD.table(),

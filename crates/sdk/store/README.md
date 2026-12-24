@@ -22,3 +22,25 @@ none for a path that names nothing of the kind. It announces at the thing's addr
 answer, and a `ProgressAsk` lets a reader that knows no program's queries carry the question. `within` fits a
 `Progress` in a room of bytes: its line gives way first, then its title, then its stages. A read takes `&QueryCtx` (an
 `&ExecCtx` serves it), a write `&ExecCtx`. A view links it and calls none of it
+
+## Packed tables
+
+A stored row costs a node far more than its bytes: its key and its place in the commitment are kept
+beside it, in the state and in the log, some 200 bytes a row. A program that writes a short row for
+every frame, call, word or request fills disks with that and little else. `Map::packed(prefix,
+packs)` and `Set::packed(prefix, packs)` declare the same table with its rows kept many to a stored
+row. `prefix` is what its keys and cursors begin with, as in any table, and `packs` the prefix the
+packs stand under.
+
+- Every read and write is the plain table's own, and so are its keys and cursors. `put_all` and
+  `insert_all` write many rows and each pack once.
+- A pack holds the rows from its key up to the next pack's, compressed. It is cut in two past 2 KiB
+  of plain rows, so a write rewrites little, and rows that come in order, rising or falling, leave
+  full packs behind.
+- Pack a table of small rows, many of them, seldom rewritten: each write rewrites its pack. A row
+  other programs read by `rows_of`, or one someone owns, is stored by itself.
+- A table that was plain is packed in place: declare it `packed` under its old prefix, list
+  `packs_table()` beside `table()`, and walk `bring` in the program's `MOVES`. A row no pack has
+  taken yet reads where it lies.
+- A write to a pack that does not read stops the run, as there is no refusal to answer with. A read
+  of one is refused as corrupt.

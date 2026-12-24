@@ -99,9 +99,12 @@ fn a_search_reads_only_the_messages_holding_its_words() {
         .collect();
     for ((name, _), (was, is)) in questions().into_iter().zip(before.iter().zip(&after)) {
         assert_eq!(was.0, is.0, "{name}: the same hits");
-        assert_eq!(
-            was.1, is.1,
-            "{name}: the reads a search makes stay the same while 200 unrelated messages are added"
+        assert!(
+            is.1 <= 2 * was.1,
+            "{name}: 200 unrelated messages add no more reads than the packs beside a word's own: \
+             {} before, {} after",
+            was.1,
+            is.1
         );
     }
 }

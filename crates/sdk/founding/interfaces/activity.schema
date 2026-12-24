@@ -321,6 +321,33 @@
       }
     ],
     [
+      "Packed<Frame>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[Frame; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRequest",
       {
         "struct": {
@@ -682,6 +709,10 @@
                 "Frame"
               ],
               [
+                "acted/",
+                "Packed<Frame>"
+              ],
+              [
                 "u/",
                 "u64"
               ],
@@ -799,6 +830,19 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "[Frame; 0]",
+      {
+        "sequence": {
+          "elements": "Frame",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
         }
       }
     ],

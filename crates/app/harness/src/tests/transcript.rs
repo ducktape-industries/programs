@@ -1,0 +1,178 @@
+//! A conversation's frames read the same whether each is kept by itself or in a run with others.
+use super::*;
+use crate::state::{FRAMES, THREADS};
+use crate::transcript::gather_page;
+use crate::{Body, Frame};
+use ::program::{ExecCtx, MockHost, Range};
+use std::collections::BTreeMap;
+use store::Map;
+
+type Kept = BTreeMap<(u64, u64), Frame>;
+
+fn frame(seq: u64, letters: usize) -> Frame {
+    Frame {
+        seq,
+        height: seq,
+        time: 1000 * seq,
+        body: Body::Notice {
+            text: format!("frame {seq} ").repeat(letters),
+        },
+    }
+}
+
+fn of_every_size(seq: u64) -> Frame {
+    frame(
+        seq,
+        match (seq, seq % 11) {
+            (77, _) => 12_000,
+            (_, 0) => 4000,
+            (_, 4) => 900,
+            _ => 3,
+        },
+    )
+}
+
+fn reads_as(ctx: &ExecCtx, kept: &Kept) {
+    let all: Vec<_> = kept.clone().into_iter().collect();
+    let every = Range::prefix(FRAMES.key(&()));
+    assert_eq!(FRAMES.scan(ctx, every.clone()).unwrap(), all);
+    for (at, frame) in kept {
+        assert_eq!(FRAMES.get(ctx, at).unwrap().as_ref(), Some(frame));
+    }
+    assert_eq!(FRAMES.get(ctx, &(7, 100_000)).unwrap(), None);
+    assert_eq!(FRAMES.get(ctx, &(6, 40)).unwrap(), None);
+    for (from, to, limit) in [
+        ((7, 0), (7, 9999), 1),
+        ((7, 5), (7, 70), 20),
+        ((7, 31), (7, 34), 9),
+        ((7, 64), (9, 40), 100),
+        ((8, 1), (8, 2), 5),
+        ((7, 90), (9, 9999), 0),
+    ] {
+        let range = Range::new(FRAMES.key(&from), Some(FRAMES.key(&to))).limit(limit);
+        let within = all.iter().filter(|(at, _)| *at >= from && *at < to);
+        let rising = FRAMES.scan(ctx, range.clone()).unwrap();
+        assert!(rising.iter().eq(within.clone().take(limit as usize)));
+        let falling = FRAMES.scan(ctx, range.reverse()).unwrap();
+        assert!(falling.iter().eq(within.rev().take(limit as usize)));
+    }
+    let mut paged = Vec::new();
+    let mut page = PageRequest::first(9);
+    loop {
+        let read = FRAMES.range_of(ctx, &(), &page).unwrap();
+        paged.extend(read.items);
+        match read.next {
+            Some(next) => page = PageRequest::resume(Some(next), 9),
+            None => break,
+        }
+    }
+    assert_eq!(paged, all);
+}
+
+fn rows(host: &MockHost, prefix: &str) -> usize {
+    let state = &host.borrow().state;
+    (state.keys())
+        .filter(|key| key.starts_with(prefix.as_bytes()))
+        .count()
+}
+
+#[test]
+fn frames_are_gathered_into_runs_as_they_come_and_read_as_they_were_written() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(PROGRAM));
+    let mut kept = Kept::new();
+    for seq in 1..=200 {
+        for thread in [7, 9] {
+            FRAMES.append(&ctx, thread, &of_every_size(seq)).unwrap();
+            kept.insert((thread, seq), of_every_size(seq));
+        }
+    }
+    reads_as(&ctx, &kept);
+    let alone = rows(&host, "frame/") + rows(&host, "frame-blob/");
+    assert_eq!(alone, 2 * (200 - 160), "the newest stay by themselves");
+    assert!(rows(&host, "frame-run/") < 2 * 160 / 4);
+    let held = rows(&host, "frame-run/") + rows(&host, "frame-blob/");
+    assert!(
+        host.borrow().blobs.len() <= held,
+        "a gathered frame's own blob goes"
+    );
+}
+
+#[test]
+fn a_frame_written_again_after_it_was_gathered_reads_as_it_is_now() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(PROGRAM));
+    let mut kept = Kept::new();
+    for seq in 1..=100 {
+        FRAMES.append(&ctx, 7, &of_every_size(seq)).unwrap();
+        kept.insert((7, seq), of_every_size(seq));
+    }
+    for (seq, letters) in [(12, 1), (40, 2000)] {
+        FRAMES.put(&ctx, &(7, seq), &frame(seq, letters)).unwrap();
+        kept.insert((7, seq), frame(seq, letters));
+    }
+    reads_as(&ctx, &kept);
+    for seq in 101..=200 {
+        FRAMES.append(&ctx, 7, &of_every_size(seq)).unwrap();
+        kept.insert((7, seq), of_every_size(seq));
+    }
+    reads_as(&ctx, &kept);
+}
+
+#[test]
+fn a_copied_conversation_is_gathered_at_once_from_whichever_frame_it_begins() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(PROGRAM));
+    let mut kept = Kept::new();
+    for seq in 45..=300 {
+        FRAMES.put(&ctx, &(7, seq), &of_every_size(seq)).unwrap();
+        kept.insert((7, seq), of_every_size(seq));
+    }
+    FRAMES.settle(&ctx, 7, 300).unwrap();
+    let alone = rows(&host, "frame/") + rows(&host, "frame-blob/");
+    assert_eq!(alone, 256 - 7 * 32, "the newest stay by themselves");
+    reads_as(&ctx, &kept);
+}
+
+#[test]
+fn a_walk_gathers_what_an_earlier_build_kept_a_frame_at_a_time() {
+    let world = world();
+    let first = world.opened("m1", "hello", Some(WINDOW));
+    let chain = &world.chain;
+    let host = chain.host(PROGRAM);
+    let ctx = host.exec(chain.env(PROGRAM));
+    let inline: Map<(u64, u64), Frame> = Map::new("frame/");
+    let mut kept = Kept::new();
+    for (thread, frames) in [(first, 40), (first + 1, 150), (first + 2, 300)] {
+        for seq in 1..=frames {
+            let frame = of_every_size(seq);
+            match seq % 2 {
+                0 => inline.put(&ctx, &(thread, seq), &frame),
+                _ => FRAMES.put(&ctx, &(thread, seq), &frame).unwrap(),
+            }
+        }
+        let mut row = THREADS.get(&ctx, &first).unwrap().unwrap();
+        row.id = thread;
+        row.frames = frames;
+        THREADS.put(&ctx, &thread, &row);
+    }
+    kept.extend(FRAMES.scan(&ctx, FRAMES.prefix_of(&())).unwrap());
+    assert_eq!(kept.len(), 490);
+    let mut after = None;
+    let mut pages = 0;
+    loop {
+        let runs = rows(host, "frame-run/");
+        after = gather_page(&ctx, after, 64).unwrap();
+        assert!(rows(host, "frame-run/") - runs <= 64);
+        let read = FRAMES.scan(&ctx, FRAMES.prefix_of(&())).unwrap();
+        assert!(read.into_iter().eq(kept.clone()));
+        pages += 1;
+        if after.is_none() {
+            break;
+        }
+    }
+    assert!(pages > 5);
+    let alone = rows(host, "frame/") + rows(host, "frame-blob/");
+    assert!(alone < 3 * 64);
+    assert_eq!(gather_page(&ctx, None, 64).unwrap(), None);
+}

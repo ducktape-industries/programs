@@ -4988,6 +4988,33 @@
       }
     ],
     [
+      "Packed<()>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "landed",
+                "u32"
+              ],
+              [
+                "size",
+                "u32"
+              ],
+              [
+                "rows",
+                "Vec<u8>"
+              ],
+              [
+                "each",
+                "[(); 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRequest",
       {
         "struct": {
@@ -10767,8 +10794,16 @@
                 "()"
               ],
               [
+                "words/",
+                "Packed<()>"
+              ],
+              [
                 "room-word/",
                 "()"
+              ],
+              [
+                "room-words/",
+                "Packed<()>"
               ],
               [
                 "saved/",
@@ -11722,6 +11757,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "[(); 0]",
+      {
+        "sequence": {
+          "elements": "()",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
         }
       }
     ],

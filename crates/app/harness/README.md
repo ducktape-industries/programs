@@ -166,17 +166,22 @@ forge's contract ids. When that id does not read, the manual says so and that a 
 without its salt opens nothing; no network's prompts need to name it.
 
 Transcript frames, held inputs and pending tool outcomes keep their complete serialized
-payloads in blobs held by harness. Their state rows contain content identities; ordinary
-commitment maintenance never copies the transcript text. Transcript holds are independent
+payloads (`src/payloads.rs`): one over 1 KiB in a blob harness holds, whose id is its row, so
+ordinary commitment maintenance never copies a long text, and a smaller one in its row, which
+costs no more than what a hold writes: its row and three of the kernel's. A conversation's newest 32 to 63 frames are kept so,
+each by itself. Every 32 frames the 32 before those are gathered into runs (`src/transcript.rs`):
+a run is one blob of whole frames, 64 KiB of them or one longer frame, under one row, since most
+frames are a few hundred bytes and a chain holds millions. A frame written again after it was
+gathered is kept by itself and read in place of the run's. Transcript holds are independent
 of model-request holds, so closing or compacting a conversation does not release its history.
 Frames, FramesFrom, thread_search, thread_read and model replay resolve the same complete
 contents. Missing payload blobs are reported as corrupt state, never treated as empty text.
 
-`StoreTranscripts { after, limit }` moves inline payload rows to held blobs, at most `limit`
-rows per call. Anyone may call it. It returns the last converted raw key when the page is
+`StoreTranscripts { after, limit }` moves inline payload rows over 1 KiB to held blobs, reading at
+most `limit` rows per call. Anyone may call it. It returns the last raw key read when the page is
 full, or null when the pass is complete. Pass that key as `after` to continue. Readers
 remain available during conversion; each blob is held before its inline row is removed.
-Repeating a page preserves the contents and holds. New writes already use blob-backed rows.
+Repeating a page preserves the contents and holds. New writes never need it.
 
 Light inputs are retired: an input either wakes the agent or is not delivered. `Body::Light` is
 `#[deprecated]`: harness writes no light frame, and one a network stored before still reads as it
@@ -1356,7 +1361,8 @@ work remains countable. Old request clocks, egress, cleared final errors and unr
 usage cannot be reconstructed. The UI makes these gaps explicit and refreshes on command;
 it never presents lifetime or loaded-conversation tallies as an interval total.
 
-The records are kept under `usage/` by agent number. An earlier build kept each provider's usage
+The records are kept under `usage/` by agent number, packed (`store::Map::packed`) as the other
+tables that keep a small row of each frame, call, post or request are. An earlier build kept each provider's usage
 window under the same prefix, by the provider's name, and no code reads those rows. An upgrade's
 walk lets them go before it fills the sums below, since a row keyed by a name refuses every read of
 the records whole.

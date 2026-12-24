@@ -9,7 +9,7 @@ use store::{Item, Map, PageRequest, PageResponse, Renamed};
 
 use crate::{Day, Frame, Used};
 
-pub(crate) const ACTED: Map<(AccountNumber, u64, u32), Frame> = Map::new("a/");
+pub(crate) const ACTED: Map<(AccountNumber, u64, u32), Frame> = Map::packed("a/", "acted/");
 pub(crate) const USED: Map<(AccountNumber, ProgramId), u64> = Map::new("u/");
 pub(crate) const NAMES: Renamed = Renamed::new("program-name/");
 pub(crate) const DAYS: Map<(AccountNumber, u64), Day> = Map::new("d/");

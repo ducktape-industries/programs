@@ -20,7 +20,7 @@ fn result(seq: u64, text: String) -> Frame {
 }
 
 #[test]
-fn complete_frames_live_in_held_blobs_not_committed_values() {
+fn a_large_frame_lives_in_a_held_blob_and_a_small_one_in_its_row() {
     let host = MockHost::default();
     let ctx = host.exec(MockHost::env(PROGRAM));
     let frame = result(1, "évidence".repeat(131072));
@@ -32,6 +32,15 @@ fn complete_frames_live_in_held_blobs_not_committed_values() {
     assert_eq!(FRAMES.get(&ctx, &(7, 1)).unwrap(), Some(frame));
     ctx.blob_release_lines([7u64.to_be_bytes().as_slice(), b"/"].concat());
     assert!(FRAMES.get(&ctx, &(7, 1)).unwrap().is_some());
+    FRAMES
+        .put(&ctx, &(7, 1), &result(1, "small".into()))
+        .unwrap();
+    assert!(
+        host.borrow().blobs.is_empty(),
+        "nothing holds the text let go"
+    );
+    let small = FRAMES.get(&ctx, &(7, 1)).unwrap();
+    assert_eq!(small, Some(result(1, "small".into())));
 }
 
 #[test]
@@ -40,10 +49,14 @@ fn physical_conversion_is_bounded_resumable_and_idempotent() {
     let ctx = host.exec(MockHost::env(PROGRAM));
     let old: Map<(u64, u64), Frame> = Map::new("frame/");
     for seq in 1..=3 {
-        old.put(&ctx, &(7, seq), &result(seq, format!("full {seq}")));
+        old.put(
+            &ctx,
+            &(7, seq),
+            &result(seq, format!("full {seq}").repeat(512)),
+        );
     }
     FRAMES
-        .put(&ctx, &(7, 2), &result(2, "new full 2".into()))
+        .put(&ctx, &(7, 2), &result(2, "new full 2".repeat(512)))
         .unwrap();
     let before = FRAMES.scan(&ctx, FRAMES.prefix_of(&7u64)).unwrap();
     crate::payloads::store_transcripts(&ctx, None, 1).unwrap();
@@ -59,7 +72,7 @@ fn physical_conversion_is_bounded_resumable_and_idempotent() {
 fn conversion_cursor_resumes_across_pending_payload_tables() {
     let host = MockHost::default();
     let ctx = host.exec(MockHost::env(PROGRAM));
-    let body = result(1, "complete pending result".into()).body;
+    let body = result(1, "complete pending result".repeat(512)).body;
     let held: Map<(u64, u64), Body> = Map::new("held/");
     let live: Map<(u64, u64), Live> = Map::new("live/");
     held.put(&ctx, &(7, 0), &body);
@@ -94,7 +107,7 @@ fn mixed_storage_keeps_descending_limits_and_reports_missing_blobs() {
     let old: Map<(u64, u64), Frame> = Map::new("frame/");
     old.put(&ctx, &(7, 1), &result(1, "first".into()));
     FRAMES
-        .put(&ctx, &(7, 2), &result(2, "second".into()))
+        .put(&ctx, &(7, 2), &result(2, "second".repeat(512)))
         .unwrap();
     old.put(&ctx, &(7, 3), &result(3, "third".into()));
     let rows = FRAMES

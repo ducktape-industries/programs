@@ -324,7 +324,7 @@ impl Asked {
         Ok(match self.wanted.lists() {
             Lists::Words(words) => (words.iter().map(|word| vec![head(word)]).collect(), None),
             Lists::Starting(start) => {
-                let found = starting(ctx, within, &start, word)?;
+                let found = starting(|range| Ok(ctx.scan(range)), within, &start, word)?;
                 (vec![heads(&found.words)], found.next)
             }
         })

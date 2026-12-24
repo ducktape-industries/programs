@@ -6,8 +6,10 @@ use program::{Error, ExecCtx, QueryCtx};
 
 use store::Map;
 
-pub(crate) const REQUESTS: Map<(u64, String, u64), super::UsageKey> = Map::new("usage-egress/");
-pub(crate) const COUNTS: Map<(u64, String), u64> = Map::new("usage-egress-count/");
+pub(crate) const REQUESTS: Map<(u64, String, u64), super::UsageKey> =
+    Map::packed("usage-egress/", "usage-requests/");
+pub(crate) const COUNTS: Map<(u64, String), u64> =
+    Map::packed("usage-egress-count/", "usage-request-counts/");
 
 pub(crate) fn keep(
     ctx: &ExecCtx,

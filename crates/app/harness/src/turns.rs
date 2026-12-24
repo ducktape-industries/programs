@@ -80,7 +80,7 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
     }
     crate::usage::recorded(ctx, thread, &frame)?;
     crate::extensions::recorded(ctx, thread, &frame)?;
-    FRAMES.put(ctx, &(thread.id, seq), &frame)?;
+    FRAMES.append(ctx, thread.id, &frame)?;
     Ok(())
 }
 

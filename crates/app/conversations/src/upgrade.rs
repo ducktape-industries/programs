@@ -4,7 +4,7 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::state::{PLACE_WATCHERS, POST_WATCHERS};
+use crate::state::{PLACE_WATCHERS, POST_WATCHERS, ROOM_WORDS, WORDS};
 
 pub(crate) const MOVES: &[Move] = &[
     Move {
@@ -54,6 +54,14 @@ pub(crate) const MOVES: &[Move] = &[
     Move {
         name: "who spoke and what started",
         page: |ctx, after| crate::started::fill(ctx, after, 100),
+    },
+    Move {
+        name: "words in packs",
+        page: |ctx, after| WORDS.bring(ctx, after, 500),
+    },
+    Move {
+        name: "words of a room in packs",
+        page: |ctx, after| ROOM_WORDS.bring(ctx, after, 500),
     },
 ];
 

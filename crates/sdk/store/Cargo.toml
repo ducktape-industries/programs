@@ -15,6 +15,7 @@ json = ["dep:serde_json"]
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
+lz4_flex = { workspace = true }
 program = { path = "../program", features = ["serde"] }
 serde = { workspace = true }
 serde_json = { workspace = true, optional = true }
