@@ -403,7 +403,7 @@ A file attached again is a new file of the new message's own, put with the chunk
 network keeps a blob once however many lines hold it, so the bytes are neither sent nor kept twice, each
 message holds and removes only its own file, and the bytes stay until the last line on them goes.
 
-A file put for one message says so in its own meta (`source.message`, `PUT_FOR`: the message's id),
+A file put for one message says so in its own meta (`source.message`, files' `PUT_FOR`: the message's id),
 and it leaves files with that message: a delete or an edit, whoever sends it, removes at files' head
 each file the message names no more, where the file there is still the one the message attached and
 its meta names that message. A file put for anything else, saved over since or gone already is left
@@ -557,7 +557,8 @@ that exact place. Each `Holder` carries `Holding::Lease` and its starting height
 conversations announces at the subscriptions role, at a place's own duck:// path (the resource's
 `<owner>/<name>/<kind>/<id>`, then its thread's root seq where it has one); a post in a place
 sealed to a group (`is_sealed`, never the group its access names, which only says it may be), and
-its holds, are never announced. `cleared` says the last hold or draft in the place ended,
+its holds, are never announced. What it announces of a place that only its peers read (`Readers::Peers`, a
+direct room) goes to them alone (`AnnounceTo`), so no one else is told who wrote there. `cleared` says the last hold or draft in the place ended,
 with `borsh(PlaceEvent::Cleared)` as its event, after which a subscriber rereads Busy. Neither
 activity settles: a wait on a place ends when the one awaited posts there, not when a hold does.
 `LinkEnds { paths, page }` says so of each path (the link_ends contract, `store::ends`): `AnAct` for a place and

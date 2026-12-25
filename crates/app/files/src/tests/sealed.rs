@@ -292,6 +292,20 @@ fn a_folder_seals_on_a_readers_device_and_takes_writes_once_a_commit_adds_every_
 }
 
 #[test]
+fn a_write_in_a_sealed_folder_is_announced_to_those_who_read_it() {
+    let (mut folder, ada, _, _) = joined();
+    folder.host.take_emissions();
+    let sealed = folder.sealed_put(1, ID, Some("00"));
+    let env = watchers::announcing_as(folder.env(PROGRAM, 1, &ada.key));
+    let ctx = folder.host.exec(env);
+    let written = || Files::execute(&ctx, write(1, vec![sealed]));
+    folder.host.attempt(written).unwrap();
+    let told = watchers::announced_to(&folder.host).into_iter();
+    let readers: Vec<_> = told.map(|(_, readers)| readers).collect();
+    assert_eq!(readers, [Some(vec![1, 2])]);
+}
+
+#[test]
 fn a_sealed_write_holds_name_ids_below_the_folder_at_its_epoch_with_a_wrap() {
     let (mut folder, ada, bo, _) = joined();
     let key = bo.key.clone();

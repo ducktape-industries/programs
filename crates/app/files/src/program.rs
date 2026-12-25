@@ -5,7 +5,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::role::halo::Capability;
 
-use crate::commit::commit;
+use crate::commit::{ReadBy, commit};
 use crate::queries;
 use crate::{GuardKey, Op, Query, Reply, guard_key};
 
@@ -80,7 +80,7 @@ impl Program for Files {
                 changes,
             } => {
                 crate::sealed::plain(ctx, &changes)?;
-                commit(ctx, writer, base, message, changes, None)
+                commit(ctx, writer, base, message, changes, ReadBy::Anyone)
             }
             Op::Watch { .. } => Ok(()),
             Op::SetFileLimit { bytes } => crate::file_limit::set(ctx, bytes),

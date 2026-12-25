@@ -259,7 +259,7 @@ pub(crate) fn create(
             "this account already has a personal folder for this program",
         ));
     }
-    super::make(ctx, &path)?;
+    super::make(ctx, &path, vec![account])?;
     let segments = super::empty_guarded(ctx, &path)?;
     let path = join(&segments);
     if crate::gate::resource(ctx, &path)?.owner != Some(Party::Account(account)) {

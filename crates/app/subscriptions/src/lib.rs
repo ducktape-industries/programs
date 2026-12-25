@@ -21,6 +21,13 @@ pub struct Seeded {
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let text = |words: &str| Value::Text(words.to_owned());
+    let said = |announced: &Announced| {
+        vec![
+            field("addresses", text(&announced.addresses.join(", "))),
+            field("kind", text(&announced.kind)),
+            field("text", text(&announced.text)),
+        ]
+    };
     match op {
         Op::Subscribe { address, .. } => describe::Description {
             title: "Subscribe".into(),
@@ -32,11 +39,16 @@ pub fn describe(op: &Op) -> describe::Description {
         },
         Op::Announce(announced) => describe::Description {
             title: "Announce".into(),
-            fields: vec![
-                field("addresses", text(&announced.addresses.join(", "))),
-                field("kind", text(&announced.kind)),
-                field("text", text(&announced.text)),
-            ],
+            fields: said(announced),
         },
+        Op::AnnounceTo { announced, readers } => {
+            let readers: Vec<String> = readers.iter().map(u64::to_string).collect();
+            let mut fields = said(announced);
+            fields.push(field("readers", text(&readers.join(", "))));
+            describe::Description {
+                title: "Announce to some".into(),
+                fields,
+            }
+        }
     }
 }

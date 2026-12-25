@@ -36,7 +36,8 @@ impl Program for Subscriptions {
         match op {
             Op::Subscribe { address, deliver } => subscribe(ctx, &address, deliver),
             Op::Unsubscribe { address } => unsubscribe(ctx, &address),
-            Op::Announce(announced) => announce(ctx, announced),
+            Op::Announce(announced) => announce(ctx, announced, None),
+            Op::AnnounceTo { announced, readers } => announce(ctx, announced, Some(readers)),
         }
     }
 

@@ -1,12 +1,11 @@
-//! What conversations announces at the subscriptions role, at a place's own duck:// path: each post
-//! (a reply's under its thread's root), never its words, each place its holds leave clear, neither
-//! where a group seals it, and that a resource changed who may post there; and what ends a wait on a
-//! place. An old watch is only dropped.
+//! What conversations announces at the subscriptions role, at a place's own path and to its peers where
+//! they alone read it: each post, never its words, each place its holds leave clear, neither where a
+//! group seals it, and a change of who may post there; and what ends a wait there. Old watches drop.
 use store::Map;
 use store::ends::WaitEnd;
 
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, invalid};
-use subscriptions_contract::Announced;
+use subscriptions_contract::{Announced, Op};
 
 use crate::{Address, Posting};
 
@@ -44,6 +43,7 @@ pub(crate) fn announce_sealed_or_not(ctx: &ExecCtx, said: Said) -> Result<(), Er
     let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
         return Ok(());
     };
+    let peers = crate::opened::peers(ctx, crate::address::resource_key(&said.root_key))?;
     let mut root_key = said.root_key;
     crate::names::Names::current(ctx).key(&mut root_key)?;
     let Some(at) = Address::of_root_key(&root_key) else {
@@ -65,7 +65,10 @@ pub(crate) fn announce_sealed_or_not(ctx: &ExecCtx, said: Said) -> Result<(), Er
         related: Vec::new(),
         event: said.event,
     };
-    let announce = subscriptions_contract::Op::Announce(announced);
+    let announce = match peers {
+        Some(readers) => Op::AnnounceTo { announced, readers },
+        None => Op::Announce(announced),
+    };
     ctx.emit(subscriptions, &announce, Reply::Wanted);
     Ok(())
 }

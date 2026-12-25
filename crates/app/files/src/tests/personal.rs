@@ -189,6 +189,22 @@ fn rotate(proof: u8) -> Op {
 }
 
 #[test]
+fn a_personal_folder_is_announced_to_its_account_alone_and_what_is_written_in_it_to_no_one() {
+    let devices = Devices::new();
+    devices.run(LAPTOP, close(1)).unwrap();
+    devices.host.take_emissions();
+    let announced = |op: Op| {
+        let env = MockHost::env(PROGRAM).signed(LAPTOP.to_vec(), Some(1));
+        let ctx = devices.host.exec(watchers::announcing_as(env));
+        devices.host.attempt(|| Files::execute(&ctx, op)).unwrap();
+        let told = watchers::announced_to(&devices.host).into_iter();
+        told.map(|(_, readers)| readers).collect::<Vec<_>>()
+    };
+    assert_eq!(announced(founding(1)), [Some(vec![1])]);
+    assert!(announced(devices.write(0)).is_empty());
+}
+
+#[test]
 fn a_departure_without_a_device_entry_closes_writes_deletes_and_pending_grants() {
     let devices = Devices::new();
     devices.run(LAPTOP, devices.write(0)).unwrap();

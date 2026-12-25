@@ -31,6 +31,26 @@ pub(crate) fn announce() -> Op {
     })
 }
 
+pub(crate) fn announce_to() -> Op {
+    Op::AnnounceTo {
+        announced: Announced {
+            addresses: vec![
+                "@ducktape-industries/conversations/%40ducktape-industries/chat/room/dm-18-21"
+                    .into(),
+            ],
+            kind: "posted".into(),
+            by: Some(18),
+            text: "message 12 posted".into(),
+            settles: false,
+            asks: false,
+            closed: false,
+            related: Vec::new(),
+            event: Vec::new(),
+        },
+        readers: vec![18, 21],
+    }
+}
+
 fn page() -> PageRequest {
     PageRequest {
         after: None,

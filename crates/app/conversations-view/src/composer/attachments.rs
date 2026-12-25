@@ -339,10 +339,7 @@ pub fn meta(
             chat_contract::PROGRAM.to_owned(),
         ),
         ("source.channel".to_owned(), folder(channel)),
-        (
-            conversations_contract::PUT_FOR.to_owned(),
-            message.to_owned(),
-        ),
+        (files_contract::PUT_FOR.to_owned(), message.to_owned()),
         ("name".to_owned(), file.original.clone()),
         ("content-type".to_owned(), file.content_type.clone()),
     ]);

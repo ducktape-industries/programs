@@ -130,7 +130,7 @@ fn at_the_head(ctx: &QueryCtx, path: String) -> Result<files::Reply, ::program::
                 size: 2,
                 exec: false,
             },
-            meta: BTreeMap::from([(crate::PUT_FOR.to_owned(), put_for)]),
+            meta: BTreeMap::from([(files_contract::PUT_FOR.to_owned(), put_for)]),
         }
     });
     Ok(files::Reply::Stat {

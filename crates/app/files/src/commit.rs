@@ -20,7 +20,15 @@ use crate::state::{
 };
 use crate::tree::TreeEdit;
 use crate::workspace::Told;
-use crate::{Change, Content, DiffEntry, DiffKind, Node, SnapshotRow};
+use crate::{Change, Content, DiffEntry, DiffKind, Node, PUT_FOR, SnapshotRow};
+
+/// Who reads what a commit writes.
+pub(crate) enum ReadBy<'a> {
+    Anyone,
+    /// The account whose personal folder this is: its updates are indexed and never announced.
+    PersonalFolder(&'a str),
+    Only(Vec<AccountNumber>),
+}
 
 enum Step {
     Put {
@@ -52,6 +60,17 @@ impl Step {
             Step::Rename { from, to } => vec![from, to],
         }
     }
+
+    fn leaves_to_open(&self) -> Option<&[String]> {
+        match self {
+            Step::Put { meta, .. } if meta.contains_key(PUT_FOR) => None,
+            Step::Remove(_) => None,
+            Step::Put { segments, .. }
+            | Step::Mkdir(segments)
+            | Step::Symlink { segments, .. }
+            | Step::Rename { to: segments, .. } => Some(segments),
+        }
+    }
 }
 
 pub(crate) fn needs(changes: &[Change]) -> Vec<Need> {
@@ -74,7 +93,7 @@ pub(crate) fn commit(
     base: Option<BlobId>,
     message: String,
     changes: Vec<Change>,
-    personal: Option<&str>,
+    read_by: ReadBy,
 ) -> Result<(), Error> {
     if changes.is_empty() {
         return Err(invalid("a commit carries at least one change"));
@@ -113,6 +132,7 @@ pub(crate) fn commit(
         })
         .collect();
     let mut named = BTreeSet::new();
+    let mut left_to_open = BTreeSet::new();
     let mut entries = Vec::new();
     let mut let_go = LetGo::a_page();
     for step in steps {
@@ -123,6 +143,7 @@ pub(crate) fn commit(
         }
         unchanged_since_base(ctx, &folders, base, head.as_ref(), &step.paths())?;
         named.extend(step.paths().into_iter().map(<[String]>::to_vec));
+        left_to_open.extend(step.leaves_to_open().map(<[String]>::to_vec));
         guard(ctx, by, alone, &roots, &step)?;
         apply(ctx, by, &roots, &mut edit, &mut let_go, &mut entries, step)?;
     }
@@ -141,9 +162,13 @@ pub(crate) fn commit(
         message,
     };
     let id = put_snapshot(ctx, &snapshot)?;
+    let personal = match &read_by {
+        ReadBy::PersonalFolder(folder) => Some(*folder),
+        ReadBy::Anyone | ReadBy::Only(_) => None,
+    };
     let row = record(ctx, id, snapshot, &named, entries, personal)?;
     let_go.end(ctx)?;
-    crate::watchers::announce(ctx, &row, &named, personal)?;
+    crate::watchers::announce(ctx, &row, &named, &left_to_open, read_by)?;
     crate::workspace::tell(ctx, &told);
     ctx.set_return_data(abi::encode(&id));
     Ok(())

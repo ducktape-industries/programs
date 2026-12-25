@@ -16,6 +16,9 @@ const WAKE: &str = "wake";
 const GONE: &str = "gone";
 const CHANGE: &str = "forge/programs/change/7";
 const CHECK: &str = "forge/programs/commit/abc/check/lint";
+const ADA: AccountNumber = 11;
+const BO: AccountNumber = 12;
+const CY: AccountNumber = 13;
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Stand {
@@ -110,6 +113,10 @@ fn world() -> World {
         chain.register(program, number);
     }
     chain.hold(KEY, 1);
+    for account in [ADA, BO, CY] {
+        chain.hold(vec![account as u8], account);
+    }
+    identity_contract::mock::answer_identity(&chain);
     chain.at(2, 2_000);
     World { chain }
 }
@@ -144,6 +151,41 @@ impl World {
 
     fn announce(&self, address: &str, related: &[&str]) -> Result<Vec<u8>, Error> {
         self.send(FORGE, Op::Announce(announced(address, related)))
+    }
+
+    fn did(&self, by: AccountNumber, text: &str, readers: Option<&[AccountNumber]>) {
+        let announced = Announced {
+            by: Some(by),
+            text: text.into(),
+            ..announced(CHANGE, &[])
+        };
+        let op = match readers {
+            Some(readers) => Op::AnnounceTo {
+                announced,
+                readers: readers.to_vec(),
+            },
+            None => Op::Announce(announced),
+        };
+        self.send(FORGE, op).unwrap();
+    }
+
+    fn newest_page(
+        &self,
+        reader: Option<AccountNumber>,
+        page: PageRequest,
+    ) -> (Vec<(AccountNumber, String)>, Option<Vec<u8>>) {
+        let key = reader.map_or_else(Vec::new, |reader| vec![reader as u8]);
+        let asked = Query::Newest { page };
+        let answer = self.chain.query_as(Origin::Signed(key), PROGRAM, &asked);
+        let Reply::Newest(page) = answer.unwrap() else {
+            panic!("Newest answers Newest");
+        };
+        let rows = page.items.iter().map(|row| row.read().unwrap());
+        (rows.map(|row| (row.by, row.text)).collect(), page.next)
+    }
+
+    fn newest(&self, reader: Option<AccountNumber>) -> Vec<(AccountNumber, String)> {
+        self.newest_page(reader, PageRequest::default()).0
     }
 
     fn heard(&self, program: &str) -> Vec<Announcement> {
@@ -366,6 +408,90 @@ fn the_newest_activity_of_each_account_stands_in_place_of_its_last_heard_or_not(
     );
     assert_eq!(newest(1), (vec![said(1, "merged")], true));
     assert_eq!(world.heard(TASK).len(), 1);
+}
+
+fn said<const N: usize>(rows: [(AccountNumber, &str); N]) -> Vec<(AccountNumber, String)> {
+    rows.map(|(by, text)| (by, text.to_owned())).to_vec()
+}
+
+#[test]
+fn what_only_some_may_read_is_the_newest_to_them_alone_and_the_last_open_one_stands_for_the_rest() {
+    let world = world();
+    world.did(ADA, "reviewed", None);
+    world.did(BO, "opened", None);
+    world.did(ADA, "wrote to bo", Some(&[ADA, BO]));
+    world.did(CY, "wrote to bo", Some(&[CY, BO]));
+    let to_bo = [(CY, "wrote to bo"), (ADA, "wrote to bo"), (BO, "opened")];
+    assert_eq!(world.newest(Some(BO)), said(to_bo));
+    let to_ada = [(ADA, "wrote to bo"), (BO, "opened")];
+    assert_eq!(world.newest(Some(ADA)), said(to_ada));
+    let to_cy = [(CY, "wrote to bo"), (BO, "opened"), (ADA, "reviewed")];
+    assert_eq!(world.newest(Some(CY)), said(to_cy));
+    let to_a_stranger = [(BO, "opened"), (ADA, "reviewed")];
+    assert_eq!(world.newest(None), said(to_a_stranger));
+
+    world.did(ADA, "merged", None);
+    let after_an_open_one = [(ADA, "merged"), (CY, "wrote to bo"), (BO, "opened")];
+    assert_eq!(world.newest(Some(BO)), said(after_an_open_one));
+    assert_eq!(world.newest(None), said([(ADA, "merged"), (BO, "opened")]));
+}
+
+#[test]
+fn pages_of_the_newest_hold_what_one_page_does_and_show_no_gap_where_something_is_unsaid() {
+    let world = world();
+    for by in 21..=26 {
+        world.did(by, "opened", None);
+    }
+    for by in [21, 24, 26] {
+        world.did(by, "wrote to bo", Some(&[by, BO]));
+    }
+    for reader in [None, Some(BO)] {
+        let mut walked = Vec::new();
+        let mut page = PageRequest::first(2);
+        loop {
+            let (rows, next) = world.newest_page(reader, page);
+            assert_eq!(rows.len(), 2, "{reader:?} is told of no row left out");
+            walked.extend(rows);
+            match next {
+                Some(next) => page = PageRequest::resume(Some(next), 2),
+                None => break,
+            }
+        }
+        assert_eq!(walked, world.newest(reader));
+        assert_eq!(walked.len(), 6);
+    }
+}
+
+#[test]
+fn an_activity_with_no_readers_is_handed_on_and_is_no_ones_newest() {
+    let world = world();
+    world.subscribe(TASK, CHANGE);
+    world.did(ADA, "opened", None);
+    world.did(ADA, "put a file for a message", Some(&[]));
+    for reader in [None, Some(ADA)] {
+        assert_eq!(world.newest(reader), said([(ADA, "opened")]));
+    }
+    assert_eq!(world.heard(TASK).len(), 2);
+}
+
+#[test]
+fn a_refusal_of_what_only_some_may_read_says_nothing_of_what_it_was() {
+    let world = world();
+    world.subscribe(TASK, CHANGE);
+    world.refuses(TASK);
+    world.did(ADA, "wrote to bo", Some(&[ADA, BO]));
+    world.did(ADA, "merged", None);
+    let undelivered = world.undelivered(TASK);
+    let kept: Vec<_> = (undelivered.iter())
+        .map(|refused| {
+            let activity = &refused.activity;
+            let is_said = !activity.event.is_empty();
+            let at = activity.addresses.len();
+            (activity.by, activity.text.as_str(), at, is_said)
+        })
+        .collect();
+    assert_eq!(kept, [(None, "", 0, false), (Some(ADA), "merged", 1, true)]);
+    assert!(undelivered[0].refusal.contains("not now"));
 }
 
 #[test]

@@ -32,6 +32,8 @@ pub const CHUNK_SIZE: u64 = blob::parts::SIZE;
 
 pub const FILE: &str = "file";
 
+pub const PUT_FOR: &str = "source.message";
+
 pub fn chunk_len(size: u64, index: u64) -> u64 {
     let start = index.saturating_mul(CHUNK_SIZE);
     size.saturating_sub(start).min(CHUNK_SIZE)

@@ -3,7 +3,7 @@
 //! A file put for the message itself leaves files once an edit or a delete names it no more.
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, corrupt, unexpected_reply};
 use abi::open::Open;
-pub(crate) use conversations_contract::PUT_FOR;
+use files_contract::PUT_FOR;
 use std::collections::BTreeSet;
 use store::{PageRequest, PageResponse, Set};
 

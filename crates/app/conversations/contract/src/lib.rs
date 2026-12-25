@@ -46,7 +46,7 @@ pub use access::{
     Switch, Tags, Told, Writing, Written,
 };
 pub use address::{Address, Part, Resource};
-pub use attached::{AttachedIn, PUT_FOR};
+pub use attached::AttachedIn;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crosspond_contract::LinkId;
 pub use drafts::{DraftWrite, KeptDraft};

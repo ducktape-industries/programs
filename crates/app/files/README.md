@@ -25,11 +25,17 @@ account its guard's record names, else to the only such account with its name. `
 and `Symlink` write their path, `Remove` deletes it, and `Move` writes both ends and moves the
 lists at and below the old path to the new one (`access_contract::Op::Move`). All but `Remove`
 make the folders above their path that are not there, as the account that commits. Each commit
-is announced at the subscriptions role once, at the own duck:// path of every path it names
-(kind `changed`, settling, by its author, event `borsh(SnapshotRow)`), outside a
-sealed personal folder; a subscriber's refusal never fails the commit. `LinkEnds { paths, page }`
-says the same of a wait (the link_ends contract, `store::ends`): `Comes` at every path but one in such a
-folder. `Watch` with a
+is announced at the subscriptions role once, at the own duck:// path of every path it names,
+those that are there to open after it first (kind `changed`, settling, by its author, event
+`borsh(SnapshotRow)`); a subscriber's refusal never fails the commit. What only some may read is
+announced to them (`AnnounceTo`): a write in a folder sealed to a group, to those who read the
+folder, and the making of a personal one, to its account. An update inside a personal folder is
+announced to no one. A commit that leaves nothing of its own to open is told to its subscribers and
+is no one's newest act there (`AnnounceTo` with no readers): one that only removes, or one of files
+put for a message (`PUT_FOR`, `source.message` in a file's meta: the message's id), since the
+message says what was done, to those who read it. `LinkEnds { paths, page }`
+says what ends a wait on a path (the link_ends contract, `store::ends`): `Comes` at every one but
+one in a sealed personal folder. `Watch` with a
 non-empty `deliver` is refused, and an empty one only drops a watch kept from before; an upgrade
 drops every one left. A
 write is allowed by the ownership policy of the nearest guard at or above the path (a

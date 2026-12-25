@@ -1,10 +1,14 @@
 //! What files announces at the subscriptions role: each commit once, at the duck:// paths of
-//! the paths it names, outside a sealed personal folder, which is what ends a wait there; a watch
-//! kept from before is only dropped.
+//! the paths it names, those it leaves to open first, to those who read them and none in a sealed
+//! personal folder, which is what ends a wait there; a watch kept from before is only dropped.
+use std::collections::BTreeSet;
+
 use ::program::{Error, ExecCtx, Principal, QueryCtx, Reply, invalid};
 use store::ends::WaitEnd;
+use subscriptions_contract::Op;
 
 use crate::SnapshotRow;
+use crate::commit::ReadBy;
 use crate::paths::change_path;
 use crate::state::WATCHERS;
 
@@ -22,15 +26,19 @@ pub(crate) fn watch(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
 pub(crate) fn announce(
     ctx: &ExecCtx,
     row: &SnapshotRow,
-    named: &std::collections::BTreeSet<Vec<String>>,
-    personal: Option<&str>,
+    named: &BTreeSet<Vec<String>>,
+    left_to_open: &BTreeSet<Vec<String>>,
+    read_by: ReadBy,
 ) -> Result<(), Error> {
     let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
         return Ok(());
     };
-    if personal.is_some() {
-        return Ok(());
-    }
+    let readers = match read_by {
+        ReadBy::PersonalFolder(_) => return Ok(()),
+        ReadBy::Anyone | ReadBy::Only(_) if left_to_open.is_empty() => Some(Vec::new()),
+        ReadBy::Only(readers) => Some(readers),
+        ReadBy::Anyone => None,
+    };
     let by = match &row.author {
         Principal::Account(account) => Some(*account),
         _ => None,
@@ -39,7 +47,12 @@ pub(crate) fn announce(
         let tail: Vec<&str> = segments.iter().map(String::as_str).collect();
         ducklink::path(&ctx.env().program, &tail)
     };
-    let addresses: Vec<String> = named.iter().filter_map(path).collect();
+    let the_rest = named.difference(left_to_open);
+    let addresses: Vec<String> = left_to_open
+        .iter()
+        .chain(the_rest)
+        .filter_map(path)
+        .collect();
     if addresses.is_empty() {
         return Ok(());
     }
@@ -54,7 +67,10 @@ pub(crate) fn announce(
         related: Vec::new(),
         event: abi::encode(row),
     };
-    let announce = subscriptions_contract::Op::Announce(announced);
+    let announce = match readers {
+        Some(readers) => Op::AnnounceTo { announced, readers },
+        None => Op::Announce(announced),
+    };
     ctx.emit(subscriptions, &announce, Reply::Wanted);
     Ok(())
 }

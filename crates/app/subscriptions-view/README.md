@@ -9,7 +9,8 @@ reads it, and is answered as it last heard until the network answers (view's REA
 harness's fact, read, ordered and named by `working-view`'s `AtWork`; the last thing an account did is subscriptions'
 (`Newest`), worded by `newest-view` as the Desk words it. A person has no fact of being at work, only a last act, so a
 person is always in the list, and no account is said to be busy because it acted lately. The reader's own line is here,
-though the Desk leaves it out: it is what everyone else sees of them.
+though the Desk leaves it out: it is their last act that they may read, which everyone else sees of them too unless
+only some may read it (a post in a direct room). Then the others see the last one that anyone may read.
 
 - **An agent at work** is one row (`src/ui/stage.rs`): its face in a rim that goes round, its name, the title of the
   thing picked, and a card for each thing it is at, with the icon of the tool in its hand and what that tool does under

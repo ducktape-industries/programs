@@ -44,6 +44,25 @@ fn each_post_is_announced_at_its_place_by_its_author_without_its_words() {
 }
 
 #[test]
+fn a_post_only_its_peers_read_is_announced_to_them_and_one_anyone_reads_to_anyone() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    chat.set_room("direct", peers(&[1, 2]), ADA);
+    chat.seat("direct", &ADA, true);
+    chat.announcing = true;
+    let post = |id: &str, room_id: &str| Op::Post {
+        at: Address::of(room(room_id)),
+        message_id: id.into(),
+        blocks: parse_message("hello"),
+        in_timeline: false,
+    };
+    chat.ok(&ADA, post("open", GENERAL));
+    chat.ok(&ADA, post("direct", "direct"));
+    let posted = announced_to(&chat.store, crate::POSTED_KIND).into_iter();
+    let readers: Vec<Option<Vec<u64>>> = posted.map(|(_, readers)| readers).collect();
+    assert_eq!(readers, [None, Some(vec![1, 2])]);
+}
+
+#[test]
 fn watch_posts_with_a_deliver_is_refused_and_an_empty_one_drops_a_watch_kept_from_before() {
     let mut chat = Talk::with_room(Posting::Anyone);
     chat.refused(&ADA, watch(Vec::new()));

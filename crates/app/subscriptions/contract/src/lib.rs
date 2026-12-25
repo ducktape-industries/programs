@@ -126,7 +126,7 @@ pub fn under(address: &str, program: &str) -> Option<String> {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How one program hears what happens to another program's resources. A program subscribes to a duck:// address, and every activity the program that owns that address announces there, below it, or naming it as related is handed to the subscriber. Use it to see what each account did last, who listens to an address and which activities a subscriber refused. The subscriptions role: an address is a duck:// path without the network (@ducktape-industries/forge/programs/change/12); a program subscribes to one and is handed, through the head it named, each activity announced at it or below it, or naming it as related, in a frame of its own per subscribing program in the announcer's block, whose refusal undoes only that frame, so a subscriber's refusal never fails the program that announced; a refusal is kept as undelivered and is not tried again, and a program that no longer runs loses its subscription at the first activity it would have been handed. All of it spends the fuel of the announcer's op, so a program whose op must stand whatever its subscribers spend announces from a run of its own (scheduler_contract::run_apart). Only an address's own program announces at it. Of each account it keeps the newest activity that account caused, heard by a subscriber or not: Newest lists them, so a reader sees what the network's people and agents are doing, and the Now screen, which shows a person who works at this moment and the last act of everyone else, comes with it."
+    "How one program hears what happens to another program's resources. A program subscribes to a duck:// address, and every activity the program that owns that address announces there, below it, or naming it as related is handed to the subscriber. Use it to see what each account did last, who listens to an address and which activities a subscriber refused. The subscriptions role: an address is a duck:// path without the network (@ducktape-industries/forge/programs/change/12); a program subscribes to one and is handed, through the head it named, each activity announced at it or below it, or naming it as related, in a frame of its own per subscribing program in the announcer's block, whose refusal undoes only that frame, so a subscriber's refusal never fails the program that announced; a refusal is kept as undelivered and is not tried again, and a program that no longer runs loses its subscription at the first activity it would have been handed. All of it spends the fuel of the announcer's op, so a program whose op must stand whatever its subscribers spend announces from a run of its own (scheduler_contract::run_apart). Only an address's own program announces at it. Of each account it keeps the newest activity that account caused, heard by a subscriber or not, and where only some may read one, the newest that anyone may beside it: Newest lists for each reader the newest they may read, so a reader sees what the network's people and agents are doing, and the Now screen, which shows a person who works at this moment and the last act of everyone else, comes with it."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -135,8 +135,13 @@ pub enum Op {
     Subscribe { address: String, deliver: Vec<u8> } = 0,
     #[tool_op(ends = at_once, description = "From a program: stop being handed what is announced at address. An activity already announced is still handed.", example = examples::unsubscribe)]
     Unsubscribe { address: String } = 1,
-    #[tool_op(ends = at_once, description = "From a program, about its own addresses only (every one of addresses, the event's direct addresses, and every related one must name the sending program): what happened there, as kind (the announcer's own word), by (the account that caused it), text, settles (something one could wait on ended), asks (the owner should look), closed (the resource at addresses is over once this applied, so nothing more one could wait on happens there until an activity there says otherwise) and event (the announcer's own bytes, which its contract documents). Each program subscribed to one of addresses, to an address above one or to a related one is handed it once, however many of them it subscribed to, in a frame of its own in this block. Returns the activity's number, or nothing when no one subscribes.", returns = Option<u64>, example = examples::announce)]
+    #[tool_op(ends = at_once, description = "From a program, about its own addresses only (every one of addresses, the event's direct addresses, and every related one must name the sending program): what happened there, as kind (the announcer's own word), by (the account that caused it), text, settles (something one could wait on ended), asks (the owner should look), closed (the resource at addresses is over once this applied, so nothing more one could wait on happens there until an activity there says otherwise) and event (the announcer's own bytes, which its contract documents). Each program subscribed to one of addresses, to an address above one or to a related one is handed it once, however many of them it subscribed to, in a frame of its own in this block. Newest tells it to everyone: what only some may read is announced with AnnounceTo. Returns the activity's number, or nothing when no one subscribes.", returns = Option<u64>, example = examples::announce)]
     Announce(Announced) = 2,
+    #[tool_op(ends = at_once, description = "Announce, of what readers alone may read, such as a post in a direct room. Its subscribers are handed it as any other. Newest tells it to those readers alone, and to everyone else the newest that anyone may read of the same account. A subscriber's refusal of it is kept without where it was, who caused it and what it said. No readers make it no one's newest: another activity says what was done, or nothing is left there to read.", returns = Option<u64>, example = examples::announce_to)]
+    AnnounceTo {
+        announced: Announced,
+        readers: Vec<AccountNumber>,
+    } = 3,
 }
 
 #[derive(
@@ -158,13 +163,13 @@ pub enum Query {
     #[tool_query(description = "The programs subscribed to exactly this address, a page at a time. Those subscribed above it hear it too.", example = examples::subscribers)]
     Subscribers { address: String, page: PageRequest } = 0,
     #[ask(Reply::Undelivered(PageResponse<Undelivered>))]
-    #[tool_query(description = "The activities a subscriber refused, oldest first, each with its refusal.", example = examples::undelivered)]
+    #[tool_query(description = "The activities a subscriber refused, oldest first, each with its refusal. One that only some may read (AnnounceTo) says its number, its kind, its block and the refusal, and nothing of where it was or who caused it.", example = examples::undelivered)]
     Undelivered {
         subscriber: ProgramId,
         page: PageRequest,
     } = 1,
     #[ask(Reply::Newest(PageResponse<Open<Newest>>))]
-    #[tool_query(description = "The newest activity each account caused, one an account, newest first: who (by), the activity's number (n), its block, the first of its addresses, the announcer's word for it (kind), its text, its own event, for a reader that knows the program, and its block's time in milliseconds (null for one kept before subscriptions recorded it). An activity no account caused is in none. A program announces what it announces to anyone, so a reader shows only what the address's program lets them read (its LinkPreviews).", example = examples::newest)]
+    #[tool_query(description = "The newest activity each account caused that the reader may read, one an account, newest first: who (by), the activity's number (n), its block, the first of its addresses, the announcer's word for it (kind), its text, its own event, for a reader that knows the program, and its block's time in milliseconds (null for one kept before subscriptions recorded it). An activity no account caused is in none, and one that only some may read (AnnounceTo) is in their answers alone. A place may be closed or gone since, so a reader shows only what the address's program lets them read now (its LinkPreviews).", example = examples::newest)]
     Newest { page: PageRequest } = 2,
 }
 
@@ -181,7 +186,7 @@ pub enum Reply {
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Subscribe", "Unsubscribe", "Announce"]
+        ["Subscribe", "Unsubscribe", "Announce", "AnnounceTo"]
     );
 }
 

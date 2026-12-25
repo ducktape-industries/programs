@@ -124,6 +124,15 @@ struct Talk {
 const SUBSCRIPTIONS: &str = "subscriptions";
 
 fn announced(store: &MockHost, kind: &str) -> Vec<subscriptions_contract::Announced> {
+    let said = announced_to(store, kind).into_iter();
+    said.map(|(announced, _)| announced).collect()
+}
+
+fn announced_to(
+    store: &MockHost,
+    kind: &str,
+) -> Vec<(subscriptions_contract::Announced, Option<Vec<u64>>)> {
+    use subscriptions_contract::Op as Subscribing;
     let mut said = Vec::new();
     for emitted in store.take_emissions() {
         if emitted.target != SUBSCRIPTIONS {
@@ -133,11 +142,12 @@ fn announced(store: &MockHost, kind: &str) -> Vec<subscriptions_contract::Announ
             emitted.reply,
             "the role's answer comes back to conversations"
         );
-        let op: subscriptions_contract::Op =
-            borsh::from_slice(&emitted.payload).expect("an op of the role");
-        if let subscriptions_contract::Op::Announce(announced) = op {
-            said.extend((announced.kind == kind).then_some(announced));
-        }
+        let (announced, readers) = match borsh::from_slice(&emitted.payload) {
+            Ok(Subscribing::Announce(announced)) => (announced, None),
+            Ok(Subscribing::AnnounceTo { announced, readers }) => (announced, Some(readers)),
+            other => panic!("conversations only announces: {other:?}"),
+        };
+        said.extend((announced.kind == kind).then_some((announced, readers)));
     }
     said
 }

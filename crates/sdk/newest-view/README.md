@@ -7,7 +7,8 @@ every view that shows it. The sidebar's Now shows three of them above Desk, and 
 - `page`: one page of `Newest` after a cursor, of as many rows as the view says or a whole page, as subscriptions
   keeps it, newest first, each with its time. A view that shows a few asks for a few: each activity moves the page. An
   activity subscriptions kept before it recorded one is timed from its height by the chain's own pace
-  (`BlockClock::came`), so no line stands without its time.
+  (`BlockClock::came`), so no line stands without its time. subscriptions answers each reader the newest act they
+  may read of each account, so an account whose last act was in a direct room keeps its line for everyone else.
 - `worded`: those activities as `Did`s, in their order, as many asked about at once as the view says, a message's
   words from as many of its lines as the view says. An
   activity is no line where its account is a program's own (`Kind::System`: what a program did by itself),

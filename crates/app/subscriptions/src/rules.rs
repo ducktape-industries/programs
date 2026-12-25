@@ -1,6 +1,6 @@
-//! What each op checks and writes: an announcement numbered and handed once to each program
-//! subscribed at or above one of its addresses or to a related one, a refusal kept as undelivered
-//! or, of a program that no longer runs, its subscriptions dropped, and each account's newest.
+//! What each op checks and writes: an announcement numbered and handed once to each program that
+//! subscribed to what it names, a refusal kept as undelivered or, of a program that no longer runs,
+//! its subscriptions dropped, and each account's newest, told to those who may read it.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::abi::open::{Later, Open};
@@ -9,10 +9,14 @@ use ::program::{
     unauthorized,
 };
 
-use crate::state::{HANDING, LAST, NAMES, NEWEST, NEWEST_OF, SUBSCRIBED, UNDELIVERED};
+use identity_contract::ReadingAccount as _;
+
+use crate::state::{
+    HANDING, HANDING_TO_SOME, LAST, NAMES, NEWEST, NEWEST_OF, NEWEST_TO, SUBSCRIBED, UNDELIVERED,
+};
 use crate::{
-    Announced, Announcement, Newest, PageRequest, PageResponse, Seeded, Undelivered, canonical,
-    lineage, program_of, under,
+    AccountNumber, Announced, Announcement, Newest, PageRequest, PageResponse, Seeded, Undelivered,
+    canonical, lineage, program_of, under,
 };
 
 fn not_a_path(address: &str) -> Error {
@@ -123,15 +127,15 @@ fn newest_first(n: u64) -> u64 {
     u64::MAX - n
 }
 
-fn keep_newest(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
+fn keep_newest(
+    ctx: &ExecCtx,
+    activity: &Announcement,
+    readers: Option<&[AccountNumber]>,
+) -> Result<(), Error> {
     let caused = activity.by.zip(activity.addresses.first());
     let Some((by, address)) = caused else {
         return Ok(());
     };
-    if let Some(last) = NEWEST_OF.get(ctx, &by)? {
-        NEWEST.remove(ctx, &newest_first(last));
-    }
-    NEWEST_OF.put(ctx, &by, &activity.n);
     let newest = Newest {
         by,
         n: activity.n,
@@ -142,12 +146,26 @@ fn keep_newest(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
         event: activity.event.clone(),
         time: Later(Some(ctx.env().time)),
     };
-    NEWEST.put(ctx, &newest_first(activity.n), &newest);
     LAST.put(ctx, &activity.n);
+    let Some(readers) = readers else {
+        if let Some(last) = NEWEST_OF.get(ctx, &by)? {
+            NEWEST.remove(ctx, &newest_first(last));
+        }
+        NEWEST_OF.put(ctx, &by, &activity.n);
+        NEWEST.put(ctx, &newest_first(activity.n), &newest);
+        return Ok(());
+    };
+    for reader in readers {
+        NEWEST_TO.put(ctx, &(*reader, by), &newest);
+    }
     Ok(())
 }
 
-pub(crate) fn announce(ctx: &ExecCtx, announced: Announced) -> Result<(), Error> {
+pub(crate) fn announce(
+    ctx: &ExecCtx,
+    announced: Announced,
+    readers: Option<Vec<AccountNumber>>,
+) -> Result<(), Error> {
     if announced.addresses.is_empty() {
         return Err(invalid(
             "an announcement names at least one address of the announcer's own",
@@ -170,7 +188,7 @@ pub(crate) fn announce(ctx: &ExecCtx, announced: Announced) -> Result<(), Error>
         related,
         event: announced.event,
     };
-    keep_newest(ctx, &activity)?;
+    keep_newest(ctx, &activity, readers.as_deref())?;
     let hearing = hearing(ctx, &activity)?;
     if hearing.is_empty() {
         ctx.set_return_data(abi::encode(&None::<u64>));
@@ -182,9 +200,23 @@ pub(crate) fn announce(ctx: &ExecCtx, announced: Announced) -> Result<(), Error>
         let runs_as = NAMES.now(ctx, &subscriber)?;
         let handed = ctx.emit_raw(runs_as, payload, Wanted::Wanted);
         HANDING.put(ctx, &handed.seq, &(subscriber, activity.clone()));
+        if readers.is_some() {
+            HANDING_TO_SOME.insert(ctx, &handed.seq);
+        }
     }
     ctx.set_return_data(abi::encode(&Some(n)));
     Ok(())
+}
+
+fn without_what_it_was(activity: Announcement) -> Announcement {
+    Announcement {
+        addresses: Vec::new(),
+        by: None,
+        text: String::new(),
+        related: Vec::new(),
+        event: Vec::new(),
+        ..activity
+    }
 }
 
 pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
@@ -192,6 +224,10 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
         return Ok(());
     };
     HANDING.remove(ctx, &id.seq);
+    let only_some_may_read_it = HANDING_TO_SOME.has(ctx, &id.seq);
+    if only_some_may_read_it {
+        HANDING_TO_SOME.remove(ctx, &id.seq);
+    }
     let Outcome::Rejected(refused) = outcome else {
         return Ok(());
     };
@@ -203,7 +239,10 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
     }
     let key = (subscriber, activity.n);
     let undelivered = Undelivered {
-        activity,
+        activity: match only_some_may_read_it {
+            true => without_what_it_was(activity),
+            false => activity,
+        },
         refusal: refused.message.clone(),
     };
     UNDELIVERED.put(ctx, &key, &undelivered);
@@ -240,8 +279,41 @@ pub(crate) fn newest(
     ctx: &QueryCtx,
     page: &PageRequest,
 ) -> Result<PageResponse<Open<Newest>>, Error> {
-    NEWEST.range(ctx, page)?.try_map(|(_, newest)| {
-        let address = now(ctx, &newest.address)?;
-        Ok(Open::of(&Newest { address, ..newest }))
-    })
+    let told = match ctx.reading()?.account() {
+        Some(reader) => told_alone(ctx, reader)?,
+        None => BTreeMap::new(),
+    };
+    let every = NEWEST.key(&());
+    let listing = page.listing(ctx, every.clone())?;
+    let passed_over = told.len() as u64;
+    let ahead = listing
+        .limit()
+        .saturating_add(passed_over)
+        .saturating_add(1);
+    let anyones = NEWEST.scan(ctx, listing.scan(&every).limit(ahead))?;
+    let anyones = anyones.into_iter().map(|(_, newest)| newest);
+    let anyones = anyones.filter(|newest| !told.contains_key(&newest.by));
+    let mut rows: Vec<Newest> = anyones.chain(told.values().cloned()).collect();
+    rows.sort_by_key(|newest| newest_first(newest.n));
+    let placed = |newest: Newest| (NEWEST.key(&newest_first(newest.n)), newest);
+    listing
+        .reply(rows.into_iter().map(placed))
+        .try_map(|newest| {
+            let address = now(ctx, &newest.address)?;
+            Ok(Open::of(&Newest { address, ..newest }))
+        })
+}
+
+fn told_alone(
+    ctx: &QueryCtx,
+    reader: AccountNumber,
+) -> Result<BTreeMap<AccountNumber, Newest>, Error> {
+    let mut told = BTreeMap::new();
+    for ((_, by), newest) in NEWEST_TO.scan(ctx, NEWEST_TO.prefix_of(&reader))? {
+        let anyones = NEWEST_OF.get(ctx, &by)?;
+        if anyones.is_none_or(|anyones| anyones < newest.n) {
+            told.insert(by, newest);
+        }
+    }
+    Ok(told)
 }

@@ -12,6 +12,7 @@ use ::program::{
 use ownership_contract::{GroupId, PolicyId, Writers};
 use store::PageRequest;
 
+use crate::commit::ReadBy;
 use crate::objects::{At, Folders};
 use crate::paths::{change_path, join};
 use crate::state::{BESIDE, CHAIN, GUARDED, HEAD, PERSONAL, SEALED};
@@ -324,10 +325,11 @@ fn names(folder: &str, sealed: &[u8], key: &[u8]) -> Result<(), Error> {
     }
 }
 
-fn make(ctx: &ExecCtx, path: &str) -> Result<(), Error> {
+fn make(ctx: &ExecCtx, path: &str, readers: Vec<AccountNumber>) -> Result<(), Error> {
     let changes = vec![Change::Mkdir { path: path.into() }];
     plain(ctx, &changes)?;
-    crate::commit::commit(ctx, ctx.sender()?, None, String::new(), changes, None)?;
+    let read_by = ReadBy::Only(readers);
+    crate::commit::commit(ctx, ctx.sender()?, None, String::new(), changes, read_by)?;
     crate::guards::guard(ctx, path.into())
 }
 
@@ -357,7 +359,8 @@ pub(crate) fn seal_beside(
     }
     crate::guards::touch(ctx, &change_path(&folder)?)?;
     let to = folder_of(&to)?;
-    make(ctx, &to)?;
+    let readers = readers(ctx, &sealed)?.into_iter().collect();
+    make(ctx, &to, readers)?;
     let SealedFolder {
         read,
         recover,
@@ -392,7 +395,7 @@ pub(crate) fn close(
     let gone = vec![Change::Remove {
         path: folder.clone(),
     }];
-    crate::commit::commit(ctx, writer, head, String::new(), gone, None)?;
+    crate::commit::commit(ctx, writer, head, String::new(), gone, ReadBy::Anyone)?;
     match sealed {
         Seal::Mls(_) => {
             mls_groups::end(ctx, &folder)?;
@@ -474,17 +477,17 @@ pub(crate) fn sealed_commit(
             inside(&segments, path)?;
         }
     }
-    let indexed = match protection {
+    let read_by = match protection {
         Seal::Mls(sealed) => {
             mls_writer(ctx, &folder, &sealed, epoch)?;
-            None
+            ReadBy::Only(readers(ctx, &sealed)?.into_iter().collect())
         }
         Seal::Personal(sealed) => {
             personal::writer(ctx, &folder, &sealed, epoch)?;
-            Some(folder.as_str())
+            ReadBy::PersonalFolder(folder.as_str())
         }
     };
-    crate::commit::commit(ctx, writer, base, message, changes, indexed)
+    crate::commit::commit(ctx, writer, base, message, changes, read_by)
 }
 
 fn mls_writer(ctx: &ExecCtx, folder: &str, sealed: &SealedFolder, epoch: u64) -> Result<(), Error> {
