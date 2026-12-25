@@ -960,7 +960,10 @@ fn a_variant_the_program_lacks_or_a_mixed_ask_is_refused_with_what_there_is() {
         "{variant}"
     );
     let side = refusal(chain, thread, "r_side");
-    assert!(side.contains("has no query create_channel"), "{side}");
+    assert!(
+        side.contains("create_channel is an op, not a query"),
+        "{side}"
+    );
     for call in ["r_both", "r_alone"] {
         let text = refusal(chain, thread, call);
         assert!(text.starts_with(code::INVALID_INPUT), "{text}");
