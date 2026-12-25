@@ -52,7 +52,7 @@ nothing typed waits for a press elsewhere.
 A new file or folder with a list of its own is one `op.bulk`: the commit, then the list on the
 access role where a program fills it, the guard and its policy (`policies::with_its_list`). They
 land together or not at all. A network that runs no bulk yet (`view::bulk`) makes neither, and the
-form says so. Who may write it is typed by name or number, with commas between. Each is found before
+form says so. Who can edit it is typed by name or number, with commas between. Each is found before
 the commit leaves (`Form::find_writers`), and a name nobody or several go by stops it in the form.
 
 ## Parts, and what each may touch

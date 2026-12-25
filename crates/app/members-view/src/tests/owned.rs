@@ -149,6 +149,24 @@ fn what_follows_an_editors_name_stands_inside_its_link() {
 }
 
 #[test]
+fn on_a_phone_the_editors_are_one_sentence_and_each_name_in_it_opens_its_page() {
+    let (mut cx, _) = ready();
+    super::phone::on_a_phone(&mut cx);
+    cx.host()
+        .stream::<view::methods::HostRoute>()
+        .send("policy/32".into());
+    cx.run_until_parked();
+    let named = "members-policy/editors/named";
+    assert_eq!(words(cx.node(named)), "eddy, scout and deployers (group)");
+    for (at, page) in [(0, "7"), (1, "9"), (2, "group/4")] {
+        cx.simulate_rich_click(named, at);
+        let opened = cx.host().visited(view::methods::LinkPlace::Here);
+        let link = format!("duck://testnet-0a1b2c3d/identity/{page}");
+        assert_eq!(opened.last(), Some(&link));
+    }
+}
+
+#[test]
 fn a_message_kept_from_the_reader_says_so_and_the_others_stand() {
     let (mut cx, _) = ready();
     cx.host()

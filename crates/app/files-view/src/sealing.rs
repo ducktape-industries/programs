@@ -946,17 +946,10 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
     let form = &*shown.get();
     let title = words::sealing_title(&form.path);
     let dismiss = cx.listener(|view: &mut Files, _: &(), _, cx| view.close_seal(cx));
-    let body = div()
-        .id("files/seal/body")
-        .size_full()
-        .overflow_y_scroll()
-        .flex()
-        .flex_col()
-        .gap(space::LG)
-        .child(
-            design::sheet_title("files/seal/head", title.clone(), ladder, theme)
-                .child(design::quiet(words::SEALED_FOR_GOOD, theme)),
-        );
+    let body = div().flex().flex_col().gap(space::LG).child(
+        design::sheet_title("files/seal/head", title.clone(), ladder, theme)
+            .child(design::quiet(words::SEALED_FOR_GOOD, theme)),
+    );
     let picks: Vec<AnyElement> = match &form.holdings {
         Loadable::Ready(holdings) | Loadable::Reloading(holdings, _) => ROLES
             .iter()

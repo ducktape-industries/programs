@@ -108,7 +108,7 @@ fn choice(
                 .text_color(theme.foreground)
                 .child(words),
         );
-    design::pressed(row, ladder)
+    design::pressed_row(row, ladder)
 }
 
 impl Sidebar {

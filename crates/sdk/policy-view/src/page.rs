@@ -332,6 +332,14 @@ fn facts(
     let name = caption(format!("{} · #{}", policy.name, policy.id), ladder, theme);
     let editors = match editors(policy) {
         None => caption(ANYONE.to_owned(), ladder, theme).into_any_element(),
+        Some(parties) if ladder.touch => in_words(
+            format!("{id}/editors/named"),
+            &parties,
+            (read, chain),
+            theme,
+        )
+        .text_type(ladder.caption)
+        .into_any_element(),
         Some(parties) => {
             let after = after_each(parties.len());
             let parties = parties.iter().zip(after).map(|(party, after)| {
@@ -425,6 +433,7 @@ fn mention(
     match party_link(chain, party) {
         Some(href) => design::link(id, words.clone(), href, ladder, theme)
             .aria_label(words)
+            .justify_end()
             .children(after)
             .into_any_element(),
         None => caption(words, ladder, theme)
@@ -432,6 +441,32 @@ fn mention(
             .children(after)
             .into_any_element(),
     }
+}
+
+fn in_words(
+    id: String,
+    parties: &[Party],
+    (read, chain): (&Read, &str),
+    theme: &Theme,
+) -> InteractiveText {
+    let mut words = String::new();
+    let mut names = Vec::new();
+    let mut links = Vec::new();
+    for (party, after) in parties.iter().zip(after_each(parties.len())) {
+        if !words.is_empty() {
+            words.push(' ');
+        }
+        let from = words.len();
+        words.push_str(&crate::party(party, &read.names));
+        if let Some(link) = party_link(chain, party) {
+            names.push(from..words.len());
+            links.push(link);
+        }
+        words.push_str(after.unwrap_or_default());
+    }
+    InteractiveText::new(id, StyledText::new(words))
+        .on_click(names, move |at, _, cx| cx.host().open_link(&links[at]))
+        .text_color(theme.muted)
 }
 
 fn state(policy: &Policy, id: &str, chain: &str, ladder: &Ladder, theme: &Theme) -> AnyElement {

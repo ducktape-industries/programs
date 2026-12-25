@@ -42,9 +42,9 @@ fn begin(cx: &mut TestAppContext, write: &str) {
     cx.run_until_parked();
 }
 
-fn commits(cx: &TestAppContext) -> bool {
+fn submit_says(cx: &TestAppContext) -> Option<String> {
     let submit = cx.interactivity("files/write/submit");
-    submit.aria.label.as_deref() == Some(words::COMMITTING)
+    submit.aria.label.as_ref().map(ToString::to_string)
 }
 
 fn commit_form(cx: &mut TestAppContext) {
@@ -460,7 +460,7 @@ fn a_new_folder_is_committed_and_listed() {
     cx.simulate_input("files/write/name", "drafts");
     commit_form(&mut cx);
     assert!(cx.has_text("drafts"), "{:?}", cx.texts());
-    assert!(cx.has_text("Committed: Make drafts"));
+    assert!(cx.has_text("Done: Make drafts"));
     assert!(cx.find("files/write").is_none(), "the form closes");
 }
 
@@ -561,7 +561,7 @@ fn a_new_text_file_is_committed_with_the_typed_message() {
     cx.simulate_input("files/write/text", "buy milk");
     cx.simulate_input("files/write/message", "Add a todo");
     commit_form(&mut cx);
-    assert!(cx.has_text("Committed: Add a todo"));
+    assert!(cx.has_text("Done: Add a todo"));
     cx.simulate_click("files/entry/todo.txt");
     cx.run_until_parked();
     assert!(cx.has_text("buy milk"), "{:?}", cx.texts());
@@ -581,6 +581,35 @@ fn an_edit_writes_the_new_text_over_the_old() {
     commit_form(&mut cx);
     assert!(cx.has_text("rewritten"), "{:?}", cx.texts());
     assert!(!cx.has_text(NOTES));
+}
+
+#[test]
+fn a_forms_button_says_what_the_form_does() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    net.device(&[("dot.png", b"dot")]);
+    let mut says = |on: fn(&mut TestAppContext), writes: &[(&str, &str)]| {
+        on(&mut cx);
+        for (write, verb) in writes {
+            begin(&mut cx, write);
+            assert_eq!(submit_says(&cx).as_deref(), Some(*verb), "{write}");
+            cx.simulate_click("files/write/cancel");
+            cx.run_until_parked();
+        }
+    };
+    says(
+        open_home,
+        &[
+            ("new-folder", "Create"),
+            ("new-file", "Create"),
+            ("upload", "Upload"),
+        ],
+    );
+    says(
+        open_notes,
+        &[("edit", "Save"), ("rename", "Save"), ("remove", "Delete")],
+    );
 }
 
 #[test]
@@ -608,7 +637,7 @@ fn a_removed_file_leaves_its_folder_on_screen() {
     commit_form(&mut cx);
     assert!(cx.has_text("docs"), "{:?}", cx.texts());
     assert!(!cx.has_text("notes.txt"));
-    assert!(cx.has_text("Committed: Remove notes.txt"));
+    assert!(cx.has_text("Done: Remove notes.txt"));
 }
 
 #[test]
@@ -775,7 +804,7 @@ fn a_commit_in_doubt_is_waited_out_before_its_form_says_how_it_ended() {
     begin(&mut cx, "new-folder");
     cx.simulate_input("files/write/name", "drafts");
     commit_form(&mut cx);
-    assert!(commits(&cx), "{:?}", cx.texts());
+    assert_eq!(submit_says(&cx).as_deref(), Some("Creating"));
     assert!(cx.find("files/write/refused").is_none());
     heads.send(Head {
         height: UNTIL + 1,
@@ -783,7 +812,7 @@ fn a_commit_in_doubt_is_waited_out_before_its_form_says_how_it_ended() {
     });
     cx.run_until_parked();
     assert!(cx.find("files/write/refused").is_some(), "{:?}", cx.texts());
-    assert!(!commits(&cx), "{:?}", cx.texts());
+    assert_eq!(submit_says(&cx).as_deref(), Some("Create"));
 }
 
 #[test]
@@ -1899,7 +1928,7 @@ fn a_reader_is_told_what_opened_and_once_that_a_write_landed() {
     assert_eq!(heard(&cx, "files-opened-told"), [opened]);
     begin(&mut cx, "remove");
     commit_form(&mut cx);
-    assert_eq!(cx.answers(), [(1, "Committed: Remove notes.txt")]);
+    assert_eq!(cx.answers(), [(1, "Done: Remove notes.txt")]);
     let told = heard(&cx, "files-note-told");
     assert!(told.is_empty(), "the line itself says it: {told:?}");
 }
@@ -2546,16 +2575,4 @@ fn a_markdown_files_fences_draw_as_their_pictures() {
     cx.simulate_click("files/entry/plan.md");
     cx.run_until_parked();
     shows_the_plans_pictures(&mut cx);
-}
-
-#[test]
-fn a_forms_buttons_are_scrolled_to_where_large_letters_make_it_taller_than_the_window() {
-    let net = seeded();
-    let mut cx = desktop(&net);
-    open_home(&mut cx);
-    begin(&mut cx, "new-file");
-    let within = format!("{:?}", cx.node("files/write/body"));
-    assert!(within.contains("files/write/submit"), "{within}");
-    let scrolls = cx.style("files/write/body").overflow.y;
-    assert_eq!(scrolls, Some(view::wire::gpui::Overflow::Scroll));
 }

@@ -195,11 +195,7 @@ fn a_picked_file_is_uploaded_from_its_sheet() {
     tap(&mut cx, "files/begin/upload");
     assert!(cx.has_text("photo.png"), "{:?}", cx.texts());
     tap(&mut cx, "files/write/submit");
-    assert!(
-        cx.has_text("Committed: Upload photo.png"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("Done: Upload photo.png"), "{:?}", cx.texts());
     tap(&mut cx, "files/entry/photo.png");
     assert!(cx.find("files-picture").is_some(), "{:?}", cx.texts());
 }
@@ -215,7 +211,7 @@ fn a_new_text_file_is_committed_from_its_sheet() {
     cx.simulate_input("files/write/text", "hi from a phone");
     tap(&mut cx, "files/write/submit");
     assert!(cx.has_text("hello.md"), "{:?}", cx.texts());
-    assert!(cx.has_text("Committed: Write hello.md"));
+    assert!(cx.has_text("Done: Write hello.md"));
     assert!(cx.find("files/write").is_none());
 }
 

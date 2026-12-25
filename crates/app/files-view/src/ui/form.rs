@@ -1,8 +1,5 @@
-//! A write's form, as a sheet over the page: its title, the fields its
-//! write reads (a name or a new path, the text, the message), an upload's
-//! files, what a removal takes away, why the last commit did not land,
-//! then Cancel and Commit. Reads the open form; writes its fields, the
-//! commit (`submit`) and Cancel (`close_sheet`).
+//! A write's form, as a sheet over the page: its fields, an upload's files or what a removal takes
+//! away, why the last try did not land, then Cancel and a button that says what the write does.
 use view::accesskit::Invalid;
 use view::design::space;
 
@@ -53,21 +50,13 @@ pub(super) fn sheet(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
     Some(
         design::sheet("files/write", title.clone(), &k.ladder, &k.theme)
             .on_dismiss(dismiss)
-            .child(
-                div()
-                    .id("files/write/body")
-                    .size_full()
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .child(design::sheet_title(
-                        "files/write/head",
-                        title,
-                        &k.ladder,
-                        &k.theme,
-                    ))
-                    .child(body),
-            )
+            .child(design::sheet_title(
+                "files/write/head",
+                title,
+                &k.ladder,
+                &k.theme,
+            ))
+            .child(body)
             .into_any_element(),
     )
 }

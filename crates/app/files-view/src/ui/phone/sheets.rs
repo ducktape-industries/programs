@@ -1,10 +1,5 @@
-//! The sheets over a screen: the page's Save and writes as a list (Expo `Sheet`
-//! with `SheetRow`s), and one write's form (Expo `Sheet` holding a form:
-//! its title, its fields, Cancel and Commit). New design in the kit's
-//! look; nearest Expo screen
-//! `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`. Reads the page's
-//! writes and the open form; writes the form's fields, `begin`, `submit`
-//! and `close_sheet`.
+//! The sheets over a phone's screen: the page's writes as a list, and one write's form with its
+//! fields, Cancel and a button that says what the write does.
 use view::Div;
 use view::design::space;
 
@@ -96,21 +91,13 @@ pub(super) fn form(form: &Form, cx: Cx, k: &Kit) -> AnyElement {
     design::sheet("files/write", title.clone(), &k.ladder, &k.theme)
         .detents(FORM_DETENTS)
         .on_dismiss(dismiss)
-        .child(
-            div()
-                .id("files/write/body")
-                .size_full()
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .child(design::sheet_title(
-                    "files/write/head",
-                    title,
-                    &k.ladder,
-                    &k.theme,
-                ))
-                .child(body),
-        )
+        .child(design::sheet_title(
+            "files/write/head",
+            title,
+            &k.ladder,
+            &k.theme,
+        ))
+        .child(body)
         .into_any_element()
 }
 

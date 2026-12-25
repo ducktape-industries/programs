@@ -52,10 +52,10 @@ pub fn plays(name: &str, paused: bool) -> String {
     format!("{verb} {name}")
 }
 
-pub const SHARED_CAPTION: &str = "Any account writes here";
+pub const SHARED_CAPTION: &str = "Anyone can edit here";
 pub const EVERYTHING_CAPTION: &str = "The whole tree";
 pub const NO_NAME: &str = "No home: your account has no name in identity";
-pub const LIST_SIGNED_OUT: &str = "Sign in to say who may write it";
+pub const LIST_SIGNED_OUT: &str = "Sign in to say who can edit it";
 pub const SIGNED_OUT: &str = "Sign in to have a home";
 pub const FINDING_HOME: &str = "Finding your home";
 
@@ -97,7 +97,7 @@ pub const PICKED_TWICE: &str = "Picked twice: only the first goes";
 pub const PICKED_AMONG_OTHERS: &str =
     "This folder changed after you picked, so nothing was uploaded.";
 pub const PRESS_TO_UPLOAD: &str =
-    "The list says what each file does now: press Commit again to send them.";
+    "The list says what each file does now: press Upload again to send them.";
 /// Something moved between a form's look at it and its commit.
 pub const MOVED_AS_SENT: &str =
     "Something here changed at the same moment, so nothing was written.";
@@ -107,19 +107,18 @@ pub const PRESS_TO_DELETE: &str = "Press once more to delete it as it is now.";
 /// picker was open.
 pub const FOLDER_LEFT: &str = "The folder closed while you picked: upload again from it.";
 /// A form closed while its files went to the network, before its commit.
-pub const STOPPED: &str = "Stopped before the commit: nothing was committed.";
+pub const STOPPED: &str = "Stopped before it was sent: nothing here changed.";
 /// The file an edit was written over is gone.
 pub const REMOVED_SINCE: &str =
-    "Someone removed this file while you were writing. Commit puts it back with your text.";
+    "Someone removed this file while you were writing. Save puts it back with your text.";
 pub const ONE_NAME: &str = "A name has no /: rename it afterwards to move it.";
 pub const SAME_PATH: &str = "It is at that path already.";
 
 pub const NAME: &str = "Name";
-pub const WHO_WRITES: &str = "Who may write it";
+pub const WHO_WRITES: &str = "Who can edit it";
 pub const LISTED: &str = "Names or account numbers, with commas between";
-pub const LIST_SOMEONE: &str = "Type who may write it: names or account numbers.";
-pub const AS_ITS_FOLDER_NOTE: &str =
-    "No list of its own: the nearest list above it decides, and with none, anyone writes it.";
+pub const LIST_SOMEONE: &str = "Type who can edit it: names or account numbers.";
+pub const AS_ITS_FOLDER_NOTE: &str = "Whoever can edit its folder can edit it.";
 
 pub fn nobody_named(name: &str) -> String {
     format!("No account goes by {name}.")
@@ -131,10 +130,8 @@ pub fn several_named(name: &str) -> String {
 
 pub const NEW_PATH: &str = "New path";
 pub const TEXT: &str = "Text";
-pub const MESSAGE: &str = "Message";
+pub const MESSAGE: &str = "Message in History";
 pub const CANCEL: &str = "Cancel";
-pub const COMMIT: &str = "Commit";
-pub const COMMITTING: &str = "Committing";
 pub const ACTIONS: &str = "Actions";
 pub const OPEN: &str = "Open";
 pub const COPY_LINK: &str = "Copy link";
@@ -313,8 +310,10 @@ pub fn form_title(write: &Write) -> String {
 
 pub fn turns(write: &Write) -> [&'static str; 2] {
     match write {
+        Write::NewFolder { .. } | Write::NewFile { .. } => ["Create", "Creating"],
+        Write::Upload { .. } => ["Upload", "Uploading"],
+        Write::Edit { .. } | Write::Rename { .. } => ["Save", "Saving"],
         Write::Remove { .. } => [DELETE, DELETING],
-        _ => [COMMIT, COMMITTING],
     }
 }
 
@@ -414,7 +413,7 @@ pub fn message_or_none(message: &str) -> &str {
 /// The line over the page.
 pub fn note(note: &Note) -> String {
     match note {
-        Note::Committed(message) => format!("Committed: {message}"),
+        Note::Committed(message) => format!("Done: {message}"),
         Note::GoneAlready(path) => format!("{} was deleted already", name_of(path)),
         Note::Saved(name) => format!("Saved {name}"),
         Note::LinkCopied => LINK_COPIED.to_owned(),
