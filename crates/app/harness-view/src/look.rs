@@ -17,6 +17,14 @@ pub enum Look {
 }
 
 impl Look {
+    /// The page the view opens on, which the empty place of its window's history names.
+    pub(crate) fn root(self) -> Screen {
+        match self {
+            Look::Log | Look::Activity => Screen::List,
+            Look::Work => Screen::Work,
+        }
+    }
+
     pub(crate) fn home(self) -> Screen {
         match self {
             Look::Log | Look::Activity => Screen::Stats,
@@ -54,10 +62,12 @@ impl Agents {
     pub fn wear(&mut self, look: Look) {
         self.look = look;
         self.on_page = OnPage::of(look);
-        self.screen = match (look, self.screen) {
-            (Look::Work, Screen::List) => Screen::Work,
-            (Look::Log | Look::Activity, Screen::Work) => Screen::List,
-            (_, screen) => screen,
+        self.screen = match self.screen {
+            Screen::List | Screen::Work => look.root(),
+            screen => screen,
         };
+        if self.screen.is_a_tab() {
+            self.home = self.screen;
+        }
     }
 }

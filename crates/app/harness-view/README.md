@@ -192,8 +192,18 @@ answers it. One that is not set up wears its plain face.
 In the looks that open with Stats, wide windows put the list on the left and narrow ones stack the two
 panes with Stats first. The list is 288 wide there, so a row keeps the name on a line of its own, over
 the state and what the agent does, and puts the small line of its week under when it last moved. Choosing
-an agent opens its details. Back or pressing the selected row in the docked list returns home. On phones
-each is a tab. Explicit links and restored details keep their destination.
+an agent opens its details. Pressing the selected row in the docked list returns home. On phones each is
+a tab. Back from an agent or a form returns to the tab it was opened from (`Agents::home`). Explicit
+links and restored details keep their destination.
+
+Each page names a place for its window's history (`Agents::place`), which `return_to` opens again. The
+empty place is the tab a look opens on (`Look::root`) and no other page: the host takes it for the root of
+the view, so Back leaves from there and leads there from anywhere else. A tab turned, of these or of an
+agent's page, renames the visit it is turned in, and a form that was sent gives its place to the agent it
+made, so Back steps through neither. A form's place says whose it is and whether it edits or begins
+(`Draft::place`). Back opens it again as it was left only while the draft held is that form. Otherwise an
+edit's place leads to its agent, a new agent's to a form that begins, and that of an account still to be
+set up opens as its link does.
 
 ## Stats
 

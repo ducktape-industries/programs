@@ -12,7 +12,7 @@ use crate::waits::held_by;
 use crate::walked::List;
 use crate::words::{Called, place_label};
 use crate::work::{self, About, Lead, Shelf, Shelved, Stands};
-use crate::{Agents, Look, Screen};
+use crate::{Agents, Screen};
 
 pub(crate) fn page(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     const ID: &str = "work";
@@ -322,7 +322,7 @@ pub(crate) fn tabs(
         .orientation(Orientation::Horizontal)
         .active(at.unwrap_or(0), TABS.len())
         .on_move(cx.processor(|view: &mut Agents, index: usize, _, cx| {
-            view.go(TABS[index].0, cx);
+            view.turn_to(TABS[index].0, cx);
         }));
     let items = bar.items();
     let tabs: Vec<_> = TABS
@@ -386,10 +386,9 @@ impl Agents {
     }
 
     pub(crate) fn open_work(&mut self, subject: Option<String>, cx: &mut Context<Self>) {
-        let screen = match (self.look, &subject) {
-            (_, Some(_)) => Screen::Subject,
-            (Look::Work, None) => Screen::Work,
-            (Look::Log | Look::Activity, None) => Screen::List,
+        let screen = match &subject {
+            Some(_) => Screen::Subject,
+            None => self.look.root(),
         };
         if self.subject != subject {
             self.opened_from = None;

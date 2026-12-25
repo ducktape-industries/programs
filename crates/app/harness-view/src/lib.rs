@@ -56,7 +56,7 @@ use view::faces::Faces;
 use view::methods::ClipboardWrite;
 use view::prelude::*;
 
-use create::Draft;
+use create::{Draft, EDIT_PLACE, NEW_PLACE};
 use detail::Detailed;
 use fence_view::Fences;
 use harness_contract::Asking;
@@ -74,6 +74,9 @@ use words::Called;
 #[derive(Default, Serialize, Deserialize)]
 pub struct Agents {
     screen: Screen,
+    /// The tab the pages over it were opened from, where Back from them leads.
+    #[serde(default)]
+    home: Screen,
     #[serde(skip)]
     look: Look,
     #[serde(default)]
@@ -186,6 +189,8 @@ pub struct Agents {
     pub(crate) visits: view::Visits,
 }
 
+const AGENTS_PLACE: &str = "agents";
+const TEAM_PLACE: &str = "team";
 const THREAD_PLACE: &str = "thread/";
 const STEPS_PLACE: &str = "steps/";
 
@@ -239,6 +244,10 @@ impl Screen {
             Screen::Thread(thread) | Screen::Usage(thread) => Some(thread),
             _ => None,
         }
+    }
+
+    pub(crate) fn is_a_tab(self) -> bool {
+        matches!(self, Screen::List | Screen::Stats | Screen::Work)
     }
 
     fn is_beside_the_agents(self) -> bool {
@@ -613,10 +622,18 @@ impl Agents {
     }
 
     fn active_screen(&self) -> Screen {
-        match self.screen {
+        self.drawn_for(self.screen)
+    }
+
+    fn drawn_for(&self, screen: Screen) -> Screen {
+        match screen {
             Screen::List if self.desktop => self.look.home(),
             screen => screen,
         }
+    }
+
+    fn shows_the_root(&self) -> bool {
+        self.active_screen() == self.drawn_for(self.look.root())
     }
 
     /// The reader asked for what was refused, or something was written that it rests on.
@@ -727,6 +744,9 @@ impl Agents {
         self.routing = None;
         self.payload = None;
         self.keys.end();
+        if screen.is_a_tab() {
+            self.home = screen;
+        }
         self.screen = screen;
         self.arming = None;
         self.menu = None;
@@ -737,24 +757,31 @@ impl Agents {
         cx.notify();
     }
 
+    /// The tab Back leads to. A window has none for the list, which stands beside the root.
+    fn tab_behind(&self) -> Screen {
+        match self.home {
+            Screen::List if self.desktop => self.look.root(),
+            home => home,
+        }
+    }
+
     pub(crate) fn parent(&self) -> Screen {
         match self.screen {
             Screen::List | Screen::Agent(_) | Screen::Stats | Screen::Team | Screen::Work => {
-                Screen::List
+                self.tab_behind()
             }
-            Screen::Subject => match (self.opened_from, self.look) {
-                (Some(agent), _) => Screen::Agent(agent),
-                (None, Look::Work) => Screen::Work,
-                (None, Look::Log | Look::Activity) => Screen::List,
-            },
+            Screen::Subject => {
+                let agent = self.opened_from.map(Screen::Agent);
+                agent.unwrap_or(self.look.root())
+            }
             Screen::Create => match (self.draft.again, self.draft.created) {
                 (true, Some(agent)) => Screen::Agent(agent),
-                _ => Screen::List,
+                _ => self.tab_behind(),
             },
             Screen::Thread(_) => {
                 let record = self.record();
                 let agent = record.lead().map(|(_, bearing)| bearing.row.agent);
-                agent.map_or(Screen::List, Screen::Agent)
+                agent.map_or(self.tab_behind(), Screen::Agent)
             }
             Screen::Part(agent, _) => Screen::Agent(agent),
             Screen::Usage(_) if self.subject.is_some() => Screen::Subject,
@@ -789,6 +816,11 @@ impl Agents {
         }
     }
 
+    pub(crate) fn turn_to(&mut self, tab: Screen, cx: &mut Context<Self>) {
+        self.visits.replaces();
+        self.go(tab, cx);
+    }
+
     pub(crate) fn enter(&mut self, screen: Screen, cx: &mut Context<Self>) {
         self.go(screen, cx);
         self.keys.owe(walked::Turned::Into);
@@ -804,6 +836,7 @@ impl Agents {
             _ if self.reads_a_stretch() => "Progress".to_owned(),
             Screen::Agent(agent) => self.agent_name(agent),
             Screen::Work => "Work".to_owned(),
+            Screen::Stats => "Stats".to_owned(),
             Screen::Subject | Screen::Thread(_) => "Conversation".to_owned(),
             _ => Self::NAME.to_owned(),
         }
@@ -836,6 +869,10 @@ impl Agents {
 
     fn place(&self) -> String {
         let page = match (self.screen, &self.subject) {
+            _ if self.shows_the_root() => String::new(),
+            (Screen::List, _) => AGENTS_PLACE.to_owned(),
+            (Screen::Create, _) => self.draft.place(),
+            (Screen::Team, _) => TEAM_PLACE.to_owned(),
             (Screen::Usage(_), Some(subject)) => work::route(subject),
             (Screen::Thread(thread) | Screen::Usage(thread), _) => {
                 format!("{THREAD_PLACE}{thread}")
@@ -852,11 +889,16 @@ impl Agents {
         self.visits.returned();
         let place = String::from_utf8(place).unwrap_or_default();
         let place = place.strip_prefix(STEPS_PLACE).unwrap_or(&place);
-        let thread = place.strip_prefix(THREAD_PLACE);
-        match (thread.and_then(|id| id.parse().ok()), place) {
-            (Some(thread), _) => self.go(Screen::Thread(thread), cx),
-            (None, "") => self.go(Screen::List, cx),
-            (None, route) => self.open_route(route, cx),
+        let numbered = |of: &str| place.strip_prefix(of)?.parse().ok();
+        match (numbered(THREAD_PLACE), numbered(EDIT_PLACE), place) {
+            (Some(thread), ..) => self.go(Screen::Thread(thread), cx),
+            (.., "") => self.go(self.look.root(), cx),
+            (.., AGENTS_PLACE) => self.go(Screen::List, cx),
+            (.., TEAM_PLACE) => self.go(Screen::Team, cx),
+            (.., form) if self.draft.stands_at(form) => self.go(Screen::Create, cx),
+            (_, Some(agent), _) => self.go(Screen::Agent(agent), cx),
+            (.., NEW_PLACE) => self.start_create(cx),
+            (.., route) => self.open_route(route, cx),
         }
         self.keys.owe(walked::Turned::Back);
     }
@@ -914,6 +956,7 @@ impl Agents {
     }
 
     fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {
+        self.home = Screen::default();
         if let Some(agent) = links::create_target(route) {
             return self.continue_create(agent, cx);
         }

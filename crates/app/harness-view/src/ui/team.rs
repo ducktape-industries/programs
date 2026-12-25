@@ -100,7 +100,7 @@ pub(super) fn render(
         .child(
             div()
                 .flex()
-                .child(back("team-back", "Agents".to_owned(), cx, theme, ladder)),
+                .child(back("team-back", view.parent_name(), cx, theme, ladder)),
         )
         .child(design::heading("team-title", TITLE, 1, theme))
         .child(body(view, cx, theme, ladder).max_w(px(560.)))

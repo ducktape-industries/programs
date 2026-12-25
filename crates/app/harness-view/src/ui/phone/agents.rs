@@ -101,7 +101,7 @@ fn tabs(
         .orientation(Orientation::Horizontal)
         .active(at, shown.len())
         .on_move(cx.processor(move |view: &mut Agents, index: usize, _, cx| {
-            view.go(shown[index].0, cx);
+            view.turn_to(shown[index].0, cx);
         }));
     let items = bar.items();
     let tabs: Vec<_> = shown

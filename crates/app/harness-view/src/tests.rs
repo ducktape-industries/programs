@@ -2094,6 +2094,11 @@ fn the_create_flow_sends_its_ops_in_order() {
             provider: ANTHROPIC.into()
         }]
     );
+    let steps = cx.host().requests::<view::methods::HostNavigate>();
+    let Some(view::methods::Navigation::Replace(place)) = steps.last() else {
+        panic!("Back leads past the form that was sent: {steps:?}");
+    };
+    assert!(place.starts_with(ROVER.to_string().as_bytes()));
 }
 
 #[test]
@@ -2359,6 +2364,49 @@ fn scout_told(system: &str) -> Net {
         config.system = system.into();
     }
     net
+}
+
+#[test]
+fn back_leads_to_a_form_only_while_it_is_the_one_that_was_left() {
+    use view::methods::{HostNavigate, HostReturn, Navigation};
+    let limit = || Some(starting_team::ONBOARDING.max_tokens.to_string());
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    let returns = cx.host().stream::<HostReturn>();
+    let back_to = |cx: &mut TestAppContext, place: &str| {
+        returns.send(place.into());
+        cx.run_until_parked();
+    };
+    let leaves = |cx: &mut TestAppContext| {
+        cx.host().stream::<HostRoute>().send("stats".to_owned());
+        cx.run_until_parked();
+        assert!(cx.find("create-system").is_none(), "{:?}", cx.texts());
+    };
+    let named = |cx: &TestAppContext| cx.host().requests::<HostNavigate>().pop();
+    back_to(&mut cx, "create");
+    assert_eq!(
+        cx.field_text("create-max-tokens"),
+        limit(),
+        "none was begun"
+    );
+    leaves(&mut cx);
+    editing_scout(&mut cx);
+    assert_eq!(named(&cx), Some(Navigation::Visit("edit/12".into())));
+    cx.simulate_input("create-system", "You are Scout, on call.");
+    leaves(&mut cx);
+    back_to(&mut cx, "edit/12");
+    let system = cx.field_text("create-system");
+    assert_eq!(system.as_deref(), Some("You are Scout, on call."));
+    leaves(&mut cx);
+    cx.simulate_click("agents-create");
+    cx.run_until_parked();
+    assert_eq!(named(&cx), Some(Navigation::Visit("create".into())));
+    cx.simulate_input("create-name", "Rover");
+    leaves(&mut cx);
+    back_to(&mut cx, "edit/12");
+    assert!(cx.find("create-system").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("agent-name").is_some(), "{:?}", cx.texts());
+    back_to(&mut cx, "create");
+    assert_eq!(cx.field_text("create-name").as_deref(), Some("Rover"));
 }
 
 #[test]

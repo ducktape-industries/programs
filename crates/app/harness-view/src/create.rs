@@ -20,6 +20,9 @@ use crate::sends::{self, Sent};
 use crate::words::runs_here;
 use crate::{Agents, Screen};
 
+pub(crate) const NEW_PLACE: &str = "create";
+pub(crate) const EDIT_PLACE: &str = "edit/";
+
 const GROUP: &str = "group#";
 const VOTE: &str = "#vote";
 
@@ -50,6 +53,9 @@ pub(crate) struct Draft {
     pub was: Option<Lists>,
     pub created: Option<u64>,
     pub again: bool,
+    /// whether a form was opened in it since the last one was sent
+    #[serde(default)]
+    pub is_open: bool,
     pub script_path: Option<String>,
     pub problem: Option<String>,
     #[serde(skip)]
@@ -159,6 +165,19 @@ pub(crate) fn proposed_path(name: &str) -> String {
 }
 
 impl Draft {
+    /// The form's place in the window's history: whose it is, and whether it edits or begins.
+    pub fn place(&self) -> String {
+        match (self.again, self.created) {
+            (_, None) => NEW_PLACE.to_owned(),
+            (false, Some(agent)) => format!("{NEW_PLACE}/{agent}"),
+            (true, Some(agent)) => format!("{EDIT_PLACE}{agent}"),
+        }
+    }
+
+    pub fn stands_at(&self, place: &str) -> bool {
+        self.is_open && self.place() == place
+    }
+
     /// What the form's one press does next.
     pub fn verb(&self) -> &'static str {
         match (self.again, self.created) {
@@ -300,6 +319,7 @@ impl Draft {
     fn begun() -> Draft {
         Draft {
             max_tokens: TextField::new(ONBOARDING.max_tokens.to_string()),
+            is_open: true,
             ..Draft::default()
         }
     }
@@ -343,6 +363,7 @@ impl Draft {
             was: Some(was),
             created: Some(setup.agent),
             again: true,
+            is_open: true,
             script_path: Some(setup.path.clone()),
             ..Draft::default()
         }
@@ -766,6 +787,7 @@ impl Agents {
                     false => self.end_prompt_sent(prompt),
                 }
                 if let Some(agent) = agent.filter(|_| is_in_sight) {
+                    self.visits.replaces();
                     self.go(Screen::Agent(agent), cx);
                 }
             }

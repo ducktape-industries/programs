@@ -5,7 +5,11 @@
 use super::*;
 
 fn phone(net: Net, me: u64) -> (TestAppContext, Shared) {
-    let (mut cx, shared) = seated(net, me);
+    phone_wearing(net, me, |_| {})
+}
+
+fn phone_wearing(net: Net, me: u64, dress: fn(&mut Agents)) -> (TestAppContext, Shared) {
+    let (mut cx, shared) = seated_wearing(net, me, dress);
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
@@ -57,11 +61,14 @@ fn an_empty_network_says_so_and_offers_create() {
         threads: Vec::new(),
         ..Net::default()
     };
-    let (mut cx, _) = phone(net, EDDY);
+    let (mut cx, _) = phone_wearing(net, EDDY, work::by_work);
     assert!(cx.has_text("No agents yet"), "{:?}", cx.texts());
     tap(&mut cx, &["agents-empty-create"]);
     assert!(cx.find("create-page-back").is_some(), "{:?}", cx.texts());
     assert!(cx.find("create-name").is_some());
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("agents-work-page").is_some(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -535,4 +542,32 @@ fn an_agent_a_link_landed_on_names_the_agents_and_shows_them_in_a_visit_of_its_o
         cx.find("agent-page-list").is_none(),
         "Back leads there from an agent opened there"
     );
+}
+
+#[test]
+fn the_tab_a_look_opens_on_is_its_root_and_each_page_past_it_a_place_of_its_own() {
+    use view::methods::{HostNavigate, HostReturn, Navigation};
+    let (mut cx, _) = phone_wearing(Net::default(), EDDY, work::by_work);
+    let steps = |cx: &TestAppContext| cx.host().requests::<HostNavigate>();
+    assert!(cx.find("agents-work-page").is_some(), "{:?}", cx.texts());
+    assert_eq!(steps(&cx), [], "it opens on its root");
+    tap(&mut cx, &["agents-tab-stats", "agents-tab-agents"]);
+    assert_eq!(
+        steps(&cx),
+        ["stats", "agents"].map(|tab| Navigation::Replace(tab.into())),
+        "a tab turned is no step of its own"
+    );
+    tap(&mut cx, &["agents-create"]);
+    assert_eq!(steps(&cx).last(), Some(&Navigation::Visit("create".into())));
+    let returns = cx.host().stream::<HostReturn>();
+    for (place, shows) in [
+        ("agents", "agent-12"),
+        ("create", "create-next"),
+        ("", "agents-work-page"),
+    ] {
+        returns.send(place.into());
+        cx.run_until_parked();
+        assert!(cx.find(shows).is_some(), "{place}: {:?}", cx.texts());
+        assert_eq!(steps(&cx).last(), Some(&Navigation::Replace(place.into())));
+    }
 }

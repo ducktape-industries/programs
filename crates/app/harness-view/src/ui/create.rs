@@ -23,7 +23,7 @@ pub(super) fn render(
     let (back_to, title, intro) = match draft.again {
         true => (name.clone(), format!("Edit {name}"), EDIT_INTRO),
         false => (
-            "Agents".to_owned(),
+            view.parent_name(),
             "Create an agent".to_owned(),
             CREATE_INTRO,
         ),

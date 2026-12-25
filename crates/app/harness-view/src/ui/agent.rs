@@ -48,7 +48,7 @@ fn page(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Mem
     let (theme, ladder) = (*theme, *ladder);
     cx.part(PAGE, move |view, _, cx| {
         let shown = match agent_to_come(view, cx, &theme, &ladder) {
-            Some(to_come) => under_back(to_come, cx, &theme, &ladder),
+            Some(to_come) => under_back(view, to_come, cx, &theme, &ladder),
             None => detail(view, agent, cx, &theme, &ladder),
         };
         div().id(PAGE).flex().flex_col().child(shown)
@@ -56,6 +56,7 @@ fn page(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Mem
 }
 
 fn under_back(
+    view: &Agents,
     shown: impl IntoElement,
     cx: &mut Context<Agents>,
     theme: &Theme,
@@ -65,13 +66,18 @@ fn under_back(
         .flex()
         .flex_col()
         .gap(space::BLOCK)
-        .child(div().id(HEAD).child(to_the_list(cx, theme, ladder)))
+        .child(div().id(HEAD).child(to_its_tab(view, cx, theme, ladder)))
         .child(shown)
         .into_any_element()
 }
 
-fn to_the_list(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> view::Div {
-    let back = back("agent-back", "Agents".into(), cx, theme, ladder);
+fn to_its_tab(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> view::Div {
+    let back = back("agent-back", view.parent_name(), cx, theme, ladder);
     div().flex().child(back)
 }
 
@@ -87,7 +93,7 @@ fn detail(
         return div().into_any_element();
     };
     let Some(setup) = detail.setup.as_ref() else {
-        return under_back(agent_gone(agent, theme, ladder), cx, theme, ladder);
+        return under_back(view, agent_gone(agent, theme, ladder), cx, theme, ladder);
     };
     let name = view.agent_name(agent);
     let reached = setup.configured.reached();
@@ -155,7 +161,7 @@ fn head(agent: u64, is_a_line: bool, cx: &Context<Agents>, theme: &Theme, ladder
         let Some((detail, setup)) = set_up else {
             return head;
         };
-        let back = to_the_list(cx, &theme, &ladder);
+        let back = to_its_tab(view, cx, &theme, &ladder);
         let acts = actions(view, setup, detail, card, cx, &theme, &ladder);
         match is_a_line {
             true => {

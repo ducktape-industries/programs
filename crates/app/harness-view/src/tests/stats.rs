@@ -96,6 +96,28 @@ fn an_agents_figures_open_its_metrics_on_the_same_range() {
 }
 
 #[test]
+fn back_from_an_agent_opened_in_stats_leads_to_stats() {
+    for (touch, stats) in [(false, "home-tab-stats"), (true, "agents-tab-stats")] {
+        let (mut cx, _) = seated_wearing(Net::default(), EDDY, by_work);
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        press(&mut cx, stats);
+        press(&mut cx, "stats-figures");
+        assert!(cx.find("stats").is_none(), "{:?}", cx.texts());
+        match touch {
+            true => cx.simulate_back(),
+            false => {
+                let back = format!("{:?}", cx.node("agent-back"));
+                assert!(back.contains("Stats"), "{back}");
+                cx.simulate_click("agent-back");
+            }
+        }
+        cx.run_until_parked();
+        assert!(cx.find("stats").is_some(), "{touch}: {:?}", cx.texts());
+    }
+}
+
+#[test]
 fn the_one_unfolded_stays_as_another_comes_to_use_more() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
     assert!(cx.has_text("#general"), "{:?}", cx.texts());

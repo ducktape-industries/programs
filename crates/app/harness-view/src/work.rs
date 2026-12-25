@@ -1655,7 +1655,7 @@ impl Agents {
     }
 
     pub(crate) fn settle_work(&mut self, cx: &mut Context<Self>) {
-        if matches!(self.screen, Screen::List | Screen::Work | Screen::Stats) {
+        if self.screen.is_a_tab() {
             tell(&self.day, cx, |day, _| day.forget());
         }
         let page = self.work_page();
