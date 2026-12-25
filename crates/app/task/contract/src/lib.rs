@@ -459,7 +459,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Candidates(PageResponse<Open<Candidate>>))]
-    #[tool_query(description = "The tasks as a ranker takes them, a page at a time by number, those whose status skip names left out: key is the number, name the title with the status, and text the NOW. A page may hold few tasks or none and still have next.", example = crate::examples::candidates)]
+    #[tool_query(description = "Every task as one of many to choose from, for a reader that picks among them all, such as a ranking model: key is the number, name the title with the status, and text the NOW, a page at a time by number, those whose status skip names left out. A page may hold few tasks or none and still have next. To find a task by its words, ask search.", example = crate::examples::candidates)]
     Candidates {
         skip: Option<Vec<Status>>,
         page: PageRequest,
@@ -508,7 +508,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
-    #[tool_query(description = "The tasks whose number, title and NOW hold every word of a text, finished ones too, a page at a time: the last word may be only begun, and a number finds its task (2089, #2089, task 2089 or T-2089). Newest first among the tasks one word finds; a page may hold few or none and still have next.", example = crate::examples::search)]
+    #[tool_query(description = "The tasks whose number, title and NOW hold every word of a text, finished ones too, a page at a time. Ask it before opening a task, to see whether one covers the work already. Give the one or two words its title would hold, in the language titles are written in here, and ask again with other words when none fits: every word must be there, so a whole sentence finds nothing. The last word may be only begun, and a number finds its task (2089, #2089, task 2089 or T-2089). Newest first among the tasks one word finds; a page may hold few or none and still have next.", example = crate::examples::search)]
     Search { text: String, page: PageRequest },
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
     #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: <n> Comes while the task is open and Came once it is done or cancelled. Null for a path where nothing ends a wait. An omitted limit answers one path. A task kept in a Personal Workspace is announced nowhere and answers null.", example = crate::examples::link_ends)]
