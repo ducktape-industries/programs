@@ -113,7 +113,9 @@ pub(crate) fn heading(id: impl Into<ElementId>, level: usize) -> Stateful<Div> {
 fn find_field(view: &List, look: &Look, cx: &mut Context<List>) -> Option<Div> {
     let finding = view.finding.as_ref()?;
     let typed = cx.listener(List::find_typed);
-    let input = Input::new(find::FIELD, &finding.typed, "Number, title or NOW").on_change(typed);
+    let input = Input::new(find::FIELD, &finding.typed, "Search tasks")
+        .placeholder("Number, title or words")
+        .on_change(typed);
     let field = design::field(input, &look.ladder, &look.theme).lead("search");
     Some(
         div()
@@ -190,7 +192,11 @@ fn line(view: &List, at: usize, painting: &Painting, cx: &mut Context<List>) -> 
     };
     let drawn = match line {
         Line::Asks => yours(view, painting.room, look, cx).map(Stateful::into_any_element),
-        Line::Head(section) => head(view, *section, look, cx).map(Stateful::into_any_element),
+        Line::Head(section) => head(view, *section, look, cx).map(|head| {
+            let is_the_first = at == 0;
+            head.when(is_the_first, Styled::border_t_0)
+                .into_any_element()
+        }),
         Line::Day => Some(day::columns(view, look, cx).into_any_element()),
         Line::State(section) => state(view, *section, look, cx),
         Line::Task {

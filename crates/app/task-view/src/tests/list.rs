@@ -1,6 +1,7 @@
 //! The list: what is under way and who is at it, what waits and what is not started, what was finished
 //! in the last day, the older ones folded at its end, its search, and a row opening its task.
 use view::methods::BlobGet;
+use view::{StyleRefinement, Styled};
 
 use super::*;
 
@@ -57,6 +58,16 @@ fn the_list_says_how_many_stand_at_each_status_and_folds_the_older_ones_at_its_e
 }
 
 #[test]
+fn a_rule_stands_between_two_sections_and_none_under_the_pages_head() {
+    let cx = opened_with(false, false);
+    let rule = |section: &str| cx.style(section).border_widths.top;
+    let none = StyleRefinement::default().border_t_0().border_widths.top;
+    let drawn = StyleRefinement::default().border_t_1().border_widths.top;
+    assert_eq!(rule("section-Active"), none);
+    assert_eq!(rule("section-Todo"), drawn);
+}
+
+#[test]
 fn a_line_at_the_lists_end_opens_onto_every_older_task_and_stays_open() {
     let mut cx = opened_with(false, false);
     press(&mut cx, "section-Done");
@@ -104,6 +115,10 @@ fn a_hand_on_an_hour_tells_what_was_finished_in_it_and_asks_nothing() {
 fn a_task_is_found_by_its_number_and_the_list_comes_back_as_the_search_closes() {
     let mut cx = opened_with(false, false);
     press(&mut cx, "tasks-find");
+    let Some(Node::Field { placeholder, .. }) = cx.find("tasks-find-field") else {
+        panic!("a field to type in");
+    };
+    assert_eq!(placeholder, "Number, title or words");
     has(&cx, &["Op cards"]);
     cx.simulate_input("tasks-find-field", "1105");
     cx.run_until_parked();

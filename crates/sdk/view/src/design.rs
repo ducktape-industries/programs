@@ -1121,7 +1121,9 @@ impl<C: FieldControl> IntoElement for Field<C> {
             false => control.text_type(words),
         };
         let control = match &self.lead {
-            Some(_) => control.pl(space::LG - of_px(thicker) + ladder.icon_row + space::SM),
+            Some(_) => control
+                .pl(space::LG - of_px(thicker) + ladder.icon_row + space::SM)
+                .bg(Hsla::transparent_black()),
             None => control,
         };
         let line = |words: SharedString, tone: Hsla| {
@@ -1150,6 +1152,7 @@ impl<C: FieldControl> IntoElement for Field<C> {
         let boxed = match self.lead {
             Some(name) => div()
                 .relative()
+                .bg(theme.background)
                 .child(control)
                 .child(
                     div()
@@ -4594,6 +4597,23 @@ mod tests {
         let mono = control(key().mono());
         assert_eq!(mono.text.font_family, Some(fonts::FAMILY_MONO.into()));
         assert_eq!(mono.text.font_size, Some(TOUCH.secondary.size.into()));
+    }
+
+    #[test]
+    fn a_field_with_a_glyph_has_no_ground_of_its_own_to_hide_it() {
+        let theme = Theme::light();
+        let text = crate::TextField::new("");
+        let key = || field(crate::Input::new("key", &text, "Key"), &POINTER, &theme);
+        let ground = |node: &wire::Node, styles: &wire::Styles| look(node, styles).background;
+        let (plain, styles) = lower_styled(key());
+        let control = field_node(&plain).expect("a field");
+        assert_eq!(ground(control, &styles), Some(theme.background.into()));
+        let (led, styles) = lower_styled(key().lead("search"));
+        let control = field_node(&led).expect("a field");
+        let clear = Hsla::transparent_black();
+        assert_eq!(ground(control, &styles), Some(clear.into()));
+        let boxed = &led.children()[0];
+        assert_eq!(ground(boxed, &styles), Some(theme.background.into()));
     }
 
     #[test]
