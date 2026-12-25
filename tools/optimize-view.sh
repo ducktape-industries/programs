@@ -1,6 +1,9 @@
 #!/bin/sh
-# Keep the manifest section and real imports/exports; optimize code only.
+# Keep the manifest section and real imports/exports; optimize code only. make runs one of these a view,
+# as many at once as its -j, so each keeps to one core: left alone wasm-opt takes a thread a core of the
+# machine, which makes the same bytes no sooner and starves whatever else runs there.
 set -eu
+export BINARYEN_CORES=1
 optimizer=${WASM_OPT:-wasm-opt}
 here=$(dirname "$0")
 . "$here/wasm-features.sh"
