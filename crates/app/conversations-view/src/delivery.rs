@@ -10,7 +10,7 @@ use crate::composer::{Attaching, Draft, Send, Target, Waiting, pending_row};
 use crate::seals::Seal;
 use conversations_contract::{MsgRow, Op};
 use serde::{Deserialize, Serialize};
-use view::methods::{self, Call, ChainTx, Held, HeldEnd, Submitted, TxAsk, TxRef, refusal};
+use view::methods::{self, ChainTx, Held, HeldEnd, Submitted, TxAsk, TxRef, refusal};
 use view::prelude::*;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -544,10 +544,7 @@ impl Conversation {
             )
             .detach();
         } else {
-            post.call = Some(Call {
-                target: conversations_contract::PROGRAM.into(),
-                body: methods::encode(&op),
-            });
+            post.call = Some(crate::compose::handed(&op));
             post.stage = Stage::Direct(None);
             let sent = (cx.host().unfelt()).ask::<Submit<conversations_contract::Contract>>(op);
             cx.land(sent, move |chat, answer, cx| {

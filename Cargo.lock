@@ -2280,6 +2280,7 @@ dependencies = [
  "awaits",
  "borsh",
  "borsh-json",
+ "both-edits",
  "canvas-files",
  "chat",
  "chat-contract",

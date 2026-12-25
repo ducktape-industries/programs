@@ -1,6 +1,7 @@
 //! One message edited from two places at once, in the box a person edits it in: an edit goes once, over
 //! what it was written over, and what is written as a conversation closes can still be taken away.
 use super::kept_drafts::{another_pane, hears_the_change};
+use super::seals::left_and_reopened;
 use super::*;
 use conversations::{Op, Posting};
 use conversations_contract::message::Attachment;
@@ -118,6 +119,14 @@ fn refuses(cx: &TestAppContext) {
         .handle::<Submit<::conversations::Conversations>>(|_| {
             Err(Error::new("refused", "Not permitted"))
         });
+}
+
+fn hears_nothing_is_held(cx: &mut TestAppContext) {
+    cx.host().stream::<OpHeld>().send(Held::Now {
+        holding: Vec::new(),
+        ended: Vec::new(),
+    });
+    cx.run_until_parked();
 }
 
 fn restores(cx: &mut TestAppContext) {
@@ -270,6 +279,51 @@ fn an_edit_cut_off_as_the_app_closed_goes_over_what_it_was_written_over() {
         saves(&mut next, false);
         assert_eq!(edits(&talk), [edit_over(&mine, BEGAN)]);
     }
+}
+
+#[test]
+fn an_edit_that_landed_as_the_app_closed_is_not_offered_again() {
+    let mine = BEGAN.replace("milk", "oat milk");
+    let beside_theirs = mine.replace("salt", "pepper");
+    let over_theirs = BEGAN.replace("milk", "soy oat milk");
+    for stands in [&mine, &beside_theirs, &over_theirs] {
+        for is_told_first in [false, true] {
+            let (mut one, _view, talk) = editing(false, BEGAN);
+            let (mut next, _view, talk) = another_pane(&one, talk, 1);
+            if is_told_first {
+                hears_nothing_is_held(&mut next);
+            }
+            one.host().never::<Submit<::conversations::Conversations>>();
+            writes(&mut one, &mine);
+            saves(&mut one, false);
+            theirs(&talk, stands);
+            moved(&mut next);
+            left_and_reopened(&mut next);
+            if !is_told_first {
+                hears_nothing_is_held(&mut next);
+            }
+            begins(&mut next, false);
+            assert_eq!(field(&next).as_ref(), Some(stands));
+            assert!(next.find(&format!("{}/restore", edit())).is_none());
+        }
+    }
+}
+
+#[test]
+fn an_edit_offered_over_a_message_not_read_yet_goes_as_the_message_shows_it() {
+    let (mut one, _view, talk) = editing(false, BEGAN);
+    one.host().never::<Submit<::conversations::Conversations>>();
+    let mine = BEGAN.replace("milk", "oat milk");
+    writes(&mut one, &mine);
+    saves(&mut one, false);
+    let (mut next, _view, talk) = another_pane(&one, talk, 1);
+    hears_nothing_is_held(&mut next);
+    begins(&mut next, false);
+    let restore = format!("{}/restore", edit());
+    assert!(next.find(&restore).is_some());
+    theirs(&talk, &mine);
+    moved(&mut next);
+    assert!(next.find(&restore).is_none());
 }
 
 #[test]

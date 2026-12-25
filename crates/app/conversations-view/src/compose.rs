@@ -328,10 +328,11 @@ impl Conversation {
     }
 }
 
-pub(crate) fn handed(op: &conversations_contract::Op) -> Option<view::methods::Call> {
-    let handed =
-        <Submit<::conversations_contract::Contract> as view::methods::Method>::encode_request(op);
-    view::methods::decode(&handed).ok()
+pub(crate) fn handed(op: &conversations_contract::Op) -> view::methods::Call {
+    view::methods::Call {
+        target: conversations_contract::PROGRAM.into(),
+        body: view::methods::encode(op),
+    }
 }
 
 pub(crate) async fn submit(host: &Host, op: conversations_contract::Op) -> Sent {

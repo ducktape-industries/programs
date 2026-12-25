@@ -52,8 +52,11 @@ the row shows what then stands. A box left as it opened closes and sends nothing
 
 What an edit was written over goes with its words (`Send::over`): in flight, handed to the host,
 refused or cut off as the view closed, they come back with it, and restored in a box opened later they
-go over that and not over what the message says by then. Every box is seeded with the message again as
-it opens. An open box is never replaced by what another pane did to its record.
+go over that and not over what the message says by then. An edit the host took is known by its op
+(`compose::handed`) for as long as the app runs. Once it closed only the message says what became of
+one: where writing it once more would leave the message as it stands (`crates/lib/both-edits`), it is
+there and is not offered again. Every box is seeded with the message again as it opens. An open box
+is never replaced by what another pane did to its record.
 
 ## A room that cannot be read
 

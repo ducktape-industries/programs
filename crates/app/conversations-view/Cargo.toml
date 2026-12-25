@@ -31,6 +31,8 @@ file-reads = { path = "../../lib/file-reads" }
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # a canvas link's card: where the canvas view keeps each frame's picture and their index
 canvas-files = { path = "../../lib/canvas-files" }
+# whether an edit no one answered for is in the message as it stands
+both-edits = { path = "../../lib/both-edits" }
 unicode-normalization.workspace = true
 # the hash its card shows of the bytes the network holds of a sealed message
 sha2.workspace = true

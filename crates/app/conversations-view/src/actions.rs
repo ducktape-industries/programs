@@ -256,7 +256,7 @@ impl Conversation {
         }
     }
 
-    fn edit_body(&self, pane: Pane, seq: u64) -> Option<String> {
+    pub(crate) fn edit_body(&self, pane: Pane, seq: u64) -> Option<String> {
         let row = self.shown(pane).row(seq)?.clone();
         let message = chat_message(row, self.names(), &links::Rooms::default(), &self.stored);
         self.editable(pane, seq).then_some(message.edit_body)

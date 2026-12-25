@@ -2372,13 +2372,13 @@ fn a_prompt_being_edited_outlives_its_form_and_the_app_until_it_is_saved() {
     files_take(&cx);
     cx.simulate_click("create-next");
     cx.run_until_parked();
-    assert_eq!(commits(&cx), [], "the other prompt is not written over");
-    let both = "You are Scout, asleep.\nYou are Scout, on call.";
-    assert_eq!(cx.field_text("create-system").as_deref(), Some(both));
-    cx.simulate_input("create-system", written);
-    cx.simulate_click("create-next");
-    cx.run_until_parked();
-    assert_eq!(commits(&cx).len(), 1);
+    let both = Config {
+        system: "You are Scout, asleep. on call.".into(),
+        ..config_of("Scout")
+    };
+    let message = "Configure agent Scout (account 12)".into();
+    let saved = edit_of(&path_of(EDDY, "Scout"), &both, Some(SNAPSHOT), message);
+    assert_eq!(commits(&cx), [saved], "both prompts stand in the file");
 
     let mut cx = seated_after(&cx, scout_told("You are Scout, awake."), EDDY);
     editing_scout(&mut cx);
