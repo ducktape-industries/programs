@@ -561,7 +561,6 @@ fn refused(
         .flex_1()
         .min_w_0()
         .line_clamp(2)
-        .text_ellipsis()
         .text_type(ladder.caption)
         .text_color(theme.danger)
         .child(refusal.why.clone());

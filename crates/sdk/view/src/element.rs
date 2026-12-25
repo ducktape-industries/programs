@@ -387,7 +387,7 @@ impl<'a> Lowering<'a> {
     }
 
     pub(crate) fn style(&self, style: &StyleRefinement) -> wire::StyleId {
-        self.app.inner.styles.borrow_mut().intern(style)
+        self.app.inner.style(style)
     }
 
     pub(crate) fn no_style(&self) -> wire::StyleId {

@@ -21,10 +21,11 @@ the work itself (harness-view, and conversations-view in a frame given `story`) 
   began, by conversation where they were there from the first read, and one that joins stands last, so nothing
   a reader looks at changes its place. What a `Work` is on (`On`) is the thing's own name where its conversation
   is bound to a thing (`Thing`, conversations' `PlaceLabel`). A room says only where, so work bound to a room, to a
-  thread or to nothing is called by the words that gave it (`Words`): the post that opened its thread, else the
-  message that asked for it, else that post where the agent opened the thread itself, with who said them, unless
-  it was the agent, and in which room. Its topic is an agent's note to itself and stands only where no such words can be read, as
-  in a sealed room (`Topic`), and the room's name where there is none of these. Its link opens
+  thread or to nothing is called by what gave it: the post that opened its thread, else the
+  message that asked for it, else that post where the agent opened the thread itself. One said on a thing, as a
+  review on a change is, calls the work as that thing; one said in a room calls it by its words (`Words`), with who
+  said them, unless it was the agent, and in which room. Its topic is an agent's note to itself and stands only where
+  none of these can be read, as in a sealed room (`Topic`), and the room's name where there is no topic. Its link opens
   what it is called by, else the agent's conversation. `doing` is what each is at, from `Turns`, with the icon its
   tool says for itself (`Doing::icon`). A view keeps an
   `AtWork`, says where it is (`SaysWork`) and calls `follow_work` with its chain: only work that begins, ends,

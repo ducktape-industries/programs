@@ -184,3 +184,38 @@ fn a_tooltip_names_its_styles_in_the_table_of_the_frame_it_crosses_in() {
     assert_eq!(width(&cx, &tip(&cx)), Some(px(9.).into()));
     assert_eq!(width(&cx, cx.root()), Some(px(7.).into()));
 }
+
+#[derive(Default, Serialize, Deserialize)]
+struct Clamped;
+impl View for Clamped {
+    const NAME: &'static str = "Clamped";
+}
+impl Render for Clamped {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let clamped = |id: &'static str| div().id(id).line_clamp(2).child("a long title");
+        let fitted = fitted(clamped("fitted"), |size, style| style.w(size.width * 0.5));
+        div()
+            .id("texts")
+            .child(clamped("clamped"))
+            .child(fitted)
+            .child(clamped("names its own end").text_ellipsis_middle())
+            .child(div().id("whole").child("a long title"))
+    }
+}
+
+#[test]
+fn a_clamped_text_ends_in_an_ellipsis_unless_it_names_another_end() {
+    use gpui::TextOverflow::{Truncate, TruncateMiddle};
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(400., 300.);
+    cx.open::<Clamped>();
+    for width in [400., 300.] {
+        cx.simulate_resize(width, 300.);
+        let ends = |key: &str| cx.style(key).text.text_overflow.clone();
+        assert_eq!(cx.style("fitted").size.width, Some(px(width / 2.).into()));
+        assert_eq!(ends("clamped"), Some(Truncate("…".into())));
+        assert_eq!(ends("fitted"), Some(Truncate("…".into())));
+        assert_eq!(ends("names its own end"), Some(TruncateMiddle("…".into())));
+        assert_eq!(ends("whole"), None);
+    }
+}

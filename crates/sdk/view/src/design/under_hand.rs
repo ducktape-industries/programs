@@ -1,6 +1,6 @@
 //! A row of places a hand goes over: a pointer above it, a finger slid along it, a press and the
 //! arrows reach one listener, each by the place it is at. The view says what stands in each place.
-use super::{Ladder, Orientation, composite, focus_shown};
+use super::{Ladder, Orientation, Spread, Whole, composite, focus_shown};
 use crate::prelude::*;
 use crate::{Div, Rems, TouchPhase};
 use std::cell::Cell;
@@ -24,6 +24,7 @@ struct Held {
     row: Option<Bounds<Pixels>>,
     at: Option<Pixels>,
     said: Option<usize>,
+    pressed: Option<f32>,
 }
 
 impl Held {
@@ -48,10 +49,26 @@ impl HandOver {
         });
     }
 
+    pub fn spread(&self, count: usize, at: usize, whole: Whole, room: Rems) -> Spread {
+        Spread::held(count, at, whole, room, self.0.get().pressed)
+    }
+
+    fn opens_the_next_picked_at(&self, at: Option<f32>) {
+        self.0.set(Held {
+            pressed: at,
+            ..self.0.get()
+        });
+    }
+
     fn goes_to(&self, at: Option<Pixels>, count: usize) -> Option<Hand> {
         let held = Held { at, ..self.0.get() };
         let over = held.place(count);
-        self.0.set(Held { said: over, ..held });
+        let pressed = held.pressed.filter(|_| over.is_none());
+        self.0.set(Held {
+            said: over,
+            pressed,
+            ..held
+        });
         (over != held.said).then_some(Hand::Over(over))
     }
 
@@ -107,7 +124,7 @@ struct Place {
     stands: AnyElement,
 }
 
-/// The row being built: its places share its width, or each is as wide as it says while they fit.
+/// The row being built: its places share its width evenly, or stand as a `Spread` says.
 pub struct UnderHand {
     id: SharedString,
     label: SharedString,
@@ -117,7 +134,7 @@ pub struct UnderHand {
     on_hand: OnHand,
     at: Option<usize>,
     gap: Rems,
-    wide: Option<Rems>,
+    spread: Option<Spread>,
     places: Vec<Place>,
 }
 
@@ -138,7 +155,7 @@ pub fn under_hand(
         on_hand: Rc::new(on_hand),
         at: None,
         gap: Rems(0.),
-        wide: None,
+        spread: None,
         places: Vec::new(),
     }
 }
@@ -154,8 +171,9 @@ impl UnderHand {
         self
     }
 
-    pub fn wide(mut self, wide: Rems) -> Self {
-        self.wide = Some(wide);
+    pub fn spread(mut self, spread: Spread) -> Self {
+        self.gap = spread.apart();
+        self.spread = Some(spread);
         self
     }
 
@@ -187,16 +205,25 @@ impl IntoElement for UnderHand {
             on_hand,
             at,
             gap,
-            wide,
+            spread,
             places,
         } = self;
         let (count, half) = (places.len(), gap / 2.);
         let (stepped, pressed) = (on_hand.clone(), on_hand.clone());
+        let (steps, presses) = (over.clone(), over.clone());
+        let stood = spread.clone();
         let row = composite(id.clone(), Role::ListBox, label)
             .orientation(Orientation::Horizontal)
             .active(at.unwrap_or(count.saturating_sub(1)), count)
-            .on_move(move |place, window, cx| stepped(&Hand::Settled(place), window, cx))
-            .on_press(move |press, window, cx| pressed(&Hand::Pressed(press.index), window, cx));
+            .on_move(move |place, window, cx| {
+                steps.opens_the_next_picked_at(None);
+                stepped(&Hand::Settled(place), window, cx);
+            })
+            .on_press(move |press, window, cx| {
+                let stood = stood.as_ref().map(|spread| spread.stands_at(press.index));
+                presses.opens_the_next_picked_at(stood);
+                pressed(&Hand::Pressed(press.index), window, cx);
+            });
         let items = row.items();
         let places = places.into_iter().enumerate().map(|(index, place)| {
             let stands = div()
@@ -207,8 +234,8 @@ impl IntoElement for UnderHand {
                 .px(half)
                 .cursor_pointer()
                 .child(place.stands);
-            let stands = match wide {
-                Some(wide) => stands.w(wide + gap),
+            let stands = match &spread {
+                Some(spread) => stands.flex_none().w(spread.wide(index) + gap),
                 None => stands.flex_1(),
             };
             items.item(index, stands, Role::ListBoxOption)
@@ -246,8 +273,8 @@ impl IntoElement for UnderHand {
                 }
             },
         );
-        let lies = match wide {
-            Some(_) => lies.min_w_0(),
+        let lies = match &spread {
+            Some(spread) => lies.flex_none().w(spread.across() + gap),
             None => lies.w_full(),
         };
         div().flex().mx(-half).child(lies)
@@ -260,7 +287,7 @@ mod tests {
     use serde::{Deserialize, Serialize};
 
     use super::*;
-    use crate::design::{ladder, space};
+    use crate::design::{ladder, rem, space};
     use crate::testing::TestAppContext;
     use crate::{ScrollDelta, ScrollSource};
 
@@ -310,7 +337,7 @@ mod tests {
         cx.simulate_mouse_move("hours", event);
     }
 
-    fn slides(cx: &mut TestAppContext, touch_phase: TouchPhase, x: f32, y: f32) {
+    fn slides(cx: &mut TestAppContext, row: &str, touch_phase: TouchPhase, x: f32, y: f32) {
         let event = ScrollEvent {
             position: point(px(196.), px(20.)),
             delta: ScrollDelta::Pixels(point(px(x), px(y))),
@@ -318,7 +345,7 @@ mod tests {
             source: ScrollSource::Touch,
             ..Default::default()
         };
-        cx.simulate_scroll_wheel("hours", event);
+        cx.simulate_scroll_wheel(row, event);
     }
 
     #[test]
@@ -359,12 +386,12 @@ mod tests {
     #[test]
     fn a_finger_slid_along_it_settles_where_it_is_lifted() {
         let (mut cx, hours) = hours(true);
-        slides(&mut cx, TouchPhase::Started, -10., 0.);
-        slides(&mut cx, TouchPhase::Moved, 100., 0.);
-        slides(&mut cx, TouchPhase::Moved, 900., 0.);
-        slides(&mut cx, TouchPhase::Moved, -900., 0.);
-        slides(&mut cx, TouchPhase::Ended, 0., 0.);
-        slides(&mut cx, TouchPhase::Moved, -100., 0.);
+        slides(&mut cx, "hours", TouchPhase::Started, -10., 0.);
+        slides(&mut cx, "hours", TouchPhase::Moved, 100., 0.);
+        slides(&mut cx, "hours", TouchPhase::Moved, 900., 0.);
+        slides(&mut cx, "hours", TouchPhase::Moved, -900., 0.);
+        slides(&mut cx, "hours", TouchPhase::Ended, 0., 0.);
+        slides(&mut cx, "hours", TouchPhase::Moved, -100., 0.);
         let said = [
             Hand::Over(Some(1)),
             Hand::Over(Some(2)),
@@ -379,12 +406,12 @@ mod tests {
     #[test]
     fn a_finger_that_scrolls_the_page_or_is_called_off_settles_nowhere() {
         let (mut cx, hours) = hours(true);
-        slides(&mut cx, TouchPhase::Started, 0., -10.);
-        slides(&mut cx, TouchPhase::Moved, -50., 0.);
-        slides(&mut cx, TouchPhase::Ended, 0., 0.);
+        slides(&mut cx, "hours", TouchPhase::Started, 0., -10.);
+        slides(&mut cx, "hours", TouchPhase::Moved, -50., 0.);
+        slides(&mut cx, "hours", TouchPhase::Ended, 0., 0.);
         assert_eq!(heard(&mut cx, &hours), []);
-        slides(&mut cx, TouchPhase::Started, -10., 0.);
-        slides(&mut cx, TouchPhase::Cancelled, 0., 0.);
+        slides(&mut cx, "hours", TouchPhase::Started, -10., 0.);
+        slides(&mut cx, "hours", TouchPhase::Cancelled, 0., 0.);
         let said = [Some(1), None].map(Hand::Over);
         assert_eq!(heard(&mut cx, &hours), said);
     }
@@ -399,6 +426,113 @@ mod tests {
             let said = [Hand::Pressed(1), Hand::Settled(2)];
             assert_eq!(heard(&mut cx, &hours), said, "touch {touch}");
         }
+    }
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Cards {
+        #[serde(skip)]
+        at: usize,
+        #[serde(skip)]
+        over: HandOver,
+    }
+
+    const MANY: usize = 49;
+    const ROOM: Rems = rem(310.);
+
+    impl Cards {
+        fn spread(&self) -> Spread {
+            let card = Whole {
+                wide: rem(26.),
+                apart: rem(4.),
+            };
+            self.over.spread(MANY, self.at, card, ROOM)
+        }
+    }
+
+    impl View for Cards {
+        const NAME: &'static str = "Cards";
+    }
+
+    impl Render for Cards {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = Theme::light();
+            let ladder = ladder(window.touch());
+            let on_hand = cx.listener(|cards: &mut Self, hand: &Hand, _, cx| {
+                let place = match *hand {
+                    Hand::Over(place) => place,
+                    Hand::Settled(place) | Hand::Pressed(place) => Some(place),
+                };
+                cards.at = place.unwrap_or(cards.at);
+                cx.notify();
+            });
+            let row = under_hand("cards", "Cards", &self.over, &ladder, &theme, on_hand);
+            (0..MANY).fold(row.spread(self.spread()), |row, card| {
+                row.place(format!("card-{card}"), format!("Card {card}"), div())
+            })
+        }
+    }
+
+    fn cards(touch: bool) -> (TestAppContext, Entity<Cards>) {
+        let mut cx = TestAppContext::new();
+        let cards = cx.open::<Cards>();
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        cx.simulate_bounds("cards-places", (0., 0.), (311., 32.));
+        (cx, cards)
+    }
+
+    fn drawn_from_and_to(cx: &TestAppContext, card: usize) -> (f32, f32) {
+        let wide = |card: usize| {
+            let style = cx.style(&format!("card-{card}"));
+            let Some(gpui::Length::Definite(wide)) = style.size.width else {
+                panic!("card {card} says how wide it is")
+            };
+            f32::from(wide.to_pixels(px(0.).into(), px(super::super::ROOT as f32)))
+        };
+        let before: f32 = (0..card).map(wide).sum();
+        (before, before + wide(card))
+    }
+
+    #[test]
+    fn many_cards_stay_in_their_room_and_the_one_a_hand_is_at_is_under_it() {
+        let (mut cx, cards) = cards(true);
+        slides(&mut cx, "cards", TouchPhase::Started, -100., 0.);
+        for x in [96., 150., 224., 310.] {
+            let by = x - cx.update(&cards, |cards, _, _| {
+                f32::from(cards.over.0.get().at.unwrap())
+            });
+            slides(&mut cx, "cards", TouchPhase::Moved, by, 0.);
+            let at = cx.update(&cards, |cards, _, _| cards.at);
+            assert_eq!(at, ((x / 311. * MANY as f32) as usize).min(MANY - 1));
+            let (from, to) = drawn_from_and_to(&cx, at);
+            assert!((from..=to).contains(&x), "{x} is over {from} to {to}");
+            assert!(
+                (to - from - 27.).abs() < 1e-2,
+                "whole, with what is between"
+            );
+            assert!(drawn_from_and_to(&cx, MANY - 1).1 <= 311. + 1e-2);
+        }
+    }
+
+    #[test]
+    fn a_card_pressed_among_many_opens_under_the_finger_until_the_arrows_go_on() {
+        let (mut cx, cards) = cards(true);
+        for card in [9, 30, 47, 46, 2] {
+            let (from, to) = drawn_from_and_to(&cx, card);
+            let finger = (from + to) / 2.;
+            cx.simulate_click(&format!("card-{card}"));
+            cx.run_until_parked();
+            assert_eq!(cx.update(&cards, |cards, _, _| cards.at), card);
+            let (from, to) = drawn_from_and_to(&cx, card);
+            assert!((from..=to).contains(&finger), "{card} left the finger");
+        }
+        cx.simulate_click("card-9");
+        cx.run_until_parked();
+        cx.simulate_focus("cards");
+        cx.simulate_key_down("cards", "right");
+        cx.run_until_parked();
+        let pressed = cx.update(&cards, |cards, _, _| cards.over.0.get().pressed);
+        assert_eq!(pressed, None);
     }
 
     #[test]

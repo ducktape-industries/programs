@@ -5,7 +5,7 @@
 use crate::drawing::Drawing;
 use crate::{FocusHandle, Host, Task, Window, executor, slots};
 use ::design::wanted::Wanted;
-use gpui::{EventEmitter, Subscription};
+use gpui::{EventEmitter, StyleRefinement, Styled as _, Subscription};
 use serde::de::Error as _;
 use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -88,6 +88,15 @@ pub(crate) struct AppState {
     pub by_hand: Cell<bool>,
 }
 impl AppState {
+    pub fn style(&self, style: &StyleRefinement) -> crate::wire::StyleId {
+        let text = &style.text;
+        let is_clamped_and_names_no_end = text.line_clamp.is_some() & text.text_overflow.is_none();
+        let mut styles = self.styles.borrow_mut();
+        match is_clamped_and_names_no_end {
+            true => styles.intern(&style.clone().text_ellipsis()),
+            false => styles.intern(style),
+        }
+    }
     fn reads(&self, entity: u64, of: &'static str) {
         if self.drawing.is_on() {
             let version = self.memos.borrow().notifies(entity);

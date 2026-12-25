@@ -264,6 +264,48 @@ fn work_that_no_thing_names_is_called_by_the_words_that_gave_it() {
 }
 
 #[test]
+fn work_asked_for_on_a_thing_is_called_as_that_thing_and_never_by_what_was_said_there() {
+    let net = Net::default();
+    let asked_on = |task: &str| {
+        let at = at_a_task(task).address();
+        let asked = asked_in("ops", CHIIKAWA, 40, None).map(|asked| AskedIn { at, ..asked });
+        WorkNow {
+            asked,
+            ..work_on(6, GRACE, None, Some("a note to itself"))
+        }
+    };
+    let in_a_room = Place::Channel {
+        channel: "ops".into(),
+    };
+    *net.works.borrow_mut() = vec![
+        WorkNow {
+            conversation: 3,
+            ..asked_on("13")
+        },
+        WorkNow {
+            conversation: 2,
+            place: Some(in_a_room),
+            ..asked_on("12")
+        },
+        WorkNow {
+            conversation: 1,
+            ..asked_on("12")
+        },
+    ];
+    let mut cx = a_node(&net);
+    cx.open::<Reader>();
+    cx.run_until_parked();
+    assert_eq!(
+        cx.texts(),
+        [
+            "66: Ship the film | thinking | task/12",
+            "66: Ship the film | thinking | task/12",
+            "66: (a note to itself) | thinking | harness/66/~3",
+        ]
+    );
+}
+
+#[test]
 fn work_that_joins_stands_last_whatever_its_number_and_nothing_changes_places() {
     let net = Net::default();
     let on_nothing = |conversation, agent| work_on(conversation, agent, None, None);

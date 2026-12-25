@@ -187,10 +187,13 @@ async fn named(host: &Host, chain: &str, row: &WorkNow) -> Work {
     }
 }
 
+fn is_in_chat(place: &Place) -> bool {
+    matches!(place, Place::Channel { .. } | Place::Thread { .. })
+}
+
 async fn work_on(host: &Host, chain: &str, row: &WorkNow) -> Option<Named> {
-    let in_chat = |place: &Place| matches!(place, Place::Channel { .. } | Place::Thread { .. });
     let (room, thing) = match &row.place {
-        Some(place) if in_chat(place) => (Some(place), None),
+        Some(place) if is_in_chat(place) => (Some(place), None),
         place => (None, place.as_ref()),
     };
     if let Some(thing) = thing
@@ -198,7 +201,7 @@ async fn work_on(host: &Host, chain: &str, row: &WorkNow) -> Option<Named> {
     {
         return Some(named);
     }
-    if let Some(named) = the_words_that_gave_it(host, chain, row).await {
+    if let Some(named) = what_gave_it(host, chain, row).await {
         return Some(named);
     }
     let topic = row.topic.clone().filter(|topic| !topic.trim().is_empty());
@@ -224,8 +227,15 @@ struct Said {
     by: Option<u64>,
 }
 
-async fn the_words_that_gave_it(host: &Host, chain: &str, row: &WorkNow) -> Option<Named> {
+async fn what_gave_it(host: &Host, chain: &str, row: &WorkNow) -> Option<Named> {
     for Said { at, seq, by } in asks(host, row).await {
+        let place = Place::of(at.clone(), None);
+        if !is_in_chat(&place) {
+            match called(host, chain, &place).await {
+                Some(named) => return Some(named),
+                None => continue,
+            }
+        }
         let path = conversations_contract::link::path(&at, Some(seq));
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
         let link = ducklink::mint(chain, conversations_contract::PROGRAM, &path)?;

@@ -7,7 +7,7 @@ extern crate self as view;
 pub use gpui::{
     Anchor, AnchoredPositionMode, Bounds, ClickEvent, CursorStyle, Edges, ElementId, EventEmitter,
     FileDropEvent, FollowMode, FontStyle, FontWeight, Global, HighlightStyle, HoverListenerMode,
-    Hsla, Image, ImageFormat, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment,
+    Hsla, Image, ImageFormat, KeyDownEvent, KeyUpEvent, Keystroke, Length, ListAlignment,
     ListHorizontalSizingBehavior, ListOffset, ListScrollEvent, ListSizingBehavior, Modifiers,
     ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
     MousePressureEvent, MouseUpEvent, ObjectFit, PinchEvent, Pixels, Point, Rems, Resource, Role,

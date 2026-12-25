@@ -17,7 +17,13 @@ acted lately. The reader's own line is here, though the Desk leaves it out: it i
 - **The hand** (`src/hands.rs`). The oldest thing is picked until the reader picks another or it ends; nothing else
   changes the pick. A pointer over the cards, a finger along them or the arrows pick, and a press on the picked card, on
   the title or on a line opens the thing. The title keeps the room of the longest that agent has, so nothing moves under
-  a hand. A press on `3 things at once` lays the cards out, each at the head of a line of its own.
+  a hand. A press on `3 things at once` lays the cards out in lines, and those at one thing share its line: how many,
+  its title once, and a card for each under it, as many rows of them as they need. A thing worked on alone has its card
+  at the head of its line and what that card does beside it.
+- **However many** (`design::Spread`). Every card of an agent stands in the room its row has, a phone's width beside the
+  face or half a window, so the cards are always as many as the count says. They stand whole while they fit, then
+  closer, and more than that are held as a hand of cards is: the picked one whole under the hand, the few beside it
+  open, the rest thin edges. A card holds its icon only where it is drawn wide enough for one (`src/ui/stage.rs`).
 - **Nobody at work** (`src/ui/asleep.rs`): `Everyone is asleep`, the sleeping faces of the agents who acted last, as
   many as half a window or a phone's width holds, and the last words of the one picked. The rest, and people, stay in the
   list. A harness that does not say who works leaves the list alone and calls nobody asleep.
@@ -35,6 +41,8 @@ acted lately. The reader's own line is here, though the Desk leaves it out: it i
   A page the reader may see nothing of is passed over, so the end of the list is never an empty page. While a page
   moves, an account may stand on two; the screen draws the newer.
 - **Width** (`src/ui/measures.rs`). Under a finger, or in a pane under 560, the cards stand under the title, not beside
-  it, and there is more air between two agents. The window's bar says `Now`, so only a phone's page has a title.
+  it, and there is more air between two agents. The room the cards have is measured there too, so a pane that is dragged
+  draws again only while they do not all fit. The rows reach under the scroll bar, so both sides are as wide. The
+  window's bar says `Now`, so only a phone's page has a title.
 - Nobody did anything yet: the duck by its fire. A refused read says why, with Try again: in the rows' place
   where nothing was read, and under them where the next page was refused.

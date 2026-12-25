@@ -11,7 +11,7 @@ use view::accounts::Principal;
 use view::design::{Ladder, Moved, Nav, space};
 use view::motion::{Motion, Moves};
 use view::prelude::*;
-use view::{Bounds, Div, FontWeight, Paged, Pixels, Stateful, sensor};
+use view::{Bounds, Div, FontWeight, Paged, Pixels, Rems, Stateful, sensor};
 
 use crate::{Line, Now};
 use measures::Measures;
@@ -21,6 +21,7 @@ struct Look {
     theme: Theme,
     ladder: Ladder,
     measures: Measures,
+    cards_room: Rems,
 }
 
 #[derive(Clone)]
@@ -51,10 +52,14 @@ impl Render for Now {
         let is_narrow = cx.measure(move |size| measures::is_narrow(size.width, rem));
         let measures = Measures::of(ladder.touch, is_narrow);
         let sleepers = cx.measure(move |size| measures.sleepers(size.width, rem));
+        let busy = self.at_work.busy().into_iter().flatten();
+        let most = busy.map(|busy| busy.works.len()).max().unwrap_or(0);
+        let cards_room = cx.measure(move |size| measures.cards_room(size.width, rem, most));
         let look = Look {
             theme,
             ladder,
             measures,
+            cards_room,
         };
         let body = self.body(sleepers, &look, cx);
         let screen = div()
@@ -150,8 +155,19 @@ impl Now {
                 self.at_rest_row(line, came, is_told, look, cx)
             })
             .collect();
-        div()
+        let lines = div()
             .id("now-lines")
+            .flex_none()
+            .flex()
+            .flex_col()
+            .mr(-design::size::SCROLLBAR)
+            .children(everyone_asleep)
+            .children(at_work)
+            .children(rule)
+            .children(at_rest)
+            .children(rest_of(lines, ladder, theme, cx));
+        div()
+            .id("now-scrolls")
             .flex_1()
             .min_h_0()
             .flex()
@@ -159,11 +175,7 @@ impl Now {
             .pt(design::rem(look.measures.first_above))
             .pb(space::XS)
             .overflow_y_scroll()
-            .children(everyone_asleep)
-            .children(at_work)
-            .children(rule)
-            .children(at_rest)
-            .children(rest_of(lines, ladder, theme, cx))
+            .child(lines)
             .into_any_element()
     }
 
@@ -192,6 +204,7 @@ impl Now {
             theme,
             ladder,
             measures,
+            ..
         } = look;
         let did = &line.did;
         let who = Principal::Account(did.who);

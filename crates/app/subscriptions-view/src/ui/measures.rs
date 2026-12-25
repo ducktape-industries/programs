@@ -1,17 +1,18 @@
 //! The sizes Now is drawn at: in a window, and under a finger or in a pane too narrow for an agent's
 //! hands to stand beside its words.
 use view::Rems;
-use view::design::{Type, rem};
+use view::design::{Type, Whole, rem};
 
 const NARROW_BELOW: Rems = rem(560.);
 
 pub(super) const CARD_TALL: f64 = 32.;
 pub(super) const CARD_LAID: f64 = 22.;
-pub(super) const CARDS_APART: f64 = 4.;
+const CARDS_APART: f64 = 4.;
+pub(super) const LAID_APART: f64 = 4.;
 pub(super) const CARD_RISES: f64 = 6.;
 pub(super) const UNDER_THE_CARDS: f64 = 22.;
 pub(super) const SLEEPER: f64 = 52.;
-const A_HAND_AT_LEAST: f64 = 166.;
+const A_HAND_AT_LEAST: Rems = rem(166.);
 
 #[derive(Clone, Copy)]
 pub(super) struct Measures {
@@ -25,7 +26,7 @@ pub(super) struct Measures {
     pub(super) name: Type,
     pub(super) small: Type,
     pub(super) title: Type,
-    pub(super) card: f64,
+    card: f64,
     pub(super) laid: Type,
     pub(super) rest_above: f64,
     pub(super) rest_face: f64,
@@ -38,6 +39,14 @@ pub(super) struct Measures {
 
 pub(super) fn is_narrow(width: view::Pixels, rem_size: view::Pixels) -> bool {
     width / rem_size < NARROW_BELOW.0
+}
+
+fn across(width: view::Pixels, rem_size: view::Pixels) -> f64 {
+    f64::from(width / rem_size / rem(1.).0)
+}
+
+pub(super) fn cards_and_their_words_across(cards: Rems) -> Rems {
+    Rems(cards.0.max(A_HAND_AT_LEAST.0))
 }
 
 impl Measures {
@@ -96,25 +105,30 @@ impl Measures {
         }
     }
 
-    fn strip(&self, cards: usize) -> f64 {
-        cards as f64 * (self.card + CARDS_APART) - CARDS_APART
+    pub(super) fn card(&self) -> Whole {
+        Whole {
+            wide: rem(self.card),
+            apart: rem(CARDS_APART),
+        }
     }
 
-    pub(super) fn hands(&self, cards: usize) -> f64 {
-        self.strip(cards).max(A_HAND_AT_LEAST)
-    }
-
-    pub(super) fn middle_of(&self, place: usize, cards: usize) -> f64 {
-        let before_the_strip = match self.is_narrow {
-            true => 0.,
-            false => self.hands(cards) - self.strip(cards),
+    pub(super) fn cards_room(
+        &self,
+        width: view::Pixels,
+        rem_size: view::Pixels,
+        most: usize,
+    ) -> Rems {
+        let across = across(width, rem_size) - 2. * self.side;
+        let room = match self.is_narrow {
+            true => across - self.face - self.beside,
+            false => across / 2.,
         };
-        let into = place as f64 * (self.card + CARDS_APART) + self.card / 2.;
-        (before_the_strip + into) / self.hands(cards)
+        let all_whole = most as f64 * (self.card + CARDS_APART) - CARDS_APART;
+        rem(room.min(all_whole).max(0.))
     }
 
     pub(super) fn sleepers(&self, width: view::Pixels, rem_size: view::Pixels) -> usize {
-        let across = f64::from(width / rem_size / rem(1.).0);
+        let across = across(width, rem_size);
         let room = match self.is_narrow {
             true => across - 2. * self.side,
             false => across / 2. - self.side,
@@ -137,12 +151,17 @@ mod tests {
     }
 
     #[test]
-    fn a_few_cards_stand_at_the_end_of_the_hands_side_and_many_fill_it() {
+    fn the_cards_have_a_phones_width_beside_the_face_and_half_a_window() {
+        let root = px(13.);
+        let phone = Measures::of(true, true);
         let window = Measures::of(false, false);
-        assert_eq!(window.hands(2), 166.);
-        assert_eq!(window.middle_of(1, 2), 154. / 166.);
-        assert_eq!(window.hands(11), 304.);
-        assert_eq!(window.middle_of(0, 11), 12. / 304.);
-        assert_eq!(Measures::of(true, true).middle_of(0, 2), 13. / 166.);
+        let near = |room: Rems, px: f64| (room.0 - rem(px).0).abs() < 1e-4;
+        assert!(near(phone.cards_room(px(402.), root, 49), 310.));
+        assert!(near(window.cards_room(px(862.), root, 49), 407.));
+        assert!(near(window.cards_room(px(862.), root, 5), 136.));
+        assert_eq!(
+            cards_and_their_words_across(window.cards_room(px(862.), root, 5)),
+            rem(166.)
+        );
     }
 }

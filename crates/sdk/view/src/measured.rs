@@ -297,7 +297,7 @@ impl<E: Element + Styled> Element for Fitted<E> {
         );
         lowering.follow(
             Part::Style(style),
-            Box::new(move |size, app| Part::Style(app.styles.borrow_mut().intern(&fit(size)))),
+            Box::new(move |size, app| Part::Style(app.style(&fit(size)))),
         );
         node
     }

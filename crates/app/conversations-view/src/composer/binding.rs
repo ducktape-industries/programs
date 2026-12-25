@@ -1017,17 +1017,12 @@ pub(crate) fn quote_preview<V: 'static>(
             .gap(design::space::SM)
             .p(design::space::MD)
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .line_clamp(3)
-                    .text_ellipsis()
-                    .child(
-                        draft
-                            .quote_preview
-                            .clone()
-                            .unwrap_or_else(|| "Quoted message · unavailable".into()),
-                    ),
+                div().flex_1().min_w_0().line_clamp(3).child(
+                    draft
+                        .quote_preview
+                        .clone()
+                        .unwrap_or_else(|| "Quoted message · unavailable".into()),
+                ),
             )
             .children(click.map(|click| {
                 design::icon_button(

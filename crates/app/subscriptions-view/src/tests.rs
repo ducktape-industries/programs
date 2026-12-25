@@ -111,6 +111,16 @@ fn ada_at_three_things() -> Net {
     net
 }
 
+const FIRST_OF_MANY: u64 = 100;
+
+fn ada_at_many_things(count: u64) -> Net {
+    let net = Net::of(a_busy_network());
+    for conversation in FIRST_OF_MANY..FIRST_OF_MANY + count {
+        net.begins(work(conversation, ADA, &format!("Thing {conversation}")));
+    }
+    net
+}
+
 fn at_rest_under(hal: Kept) -> Net {
     let net = Net::of(hal);
     net.begins(work(9, HAL, "Keeps the lights on"));
@@ -202,7 +212,7 @@ fn label(cx: &TestAppContext, key: &str) -> String {
         .unwrap_or_default()
 }
 
-fn picked(cx: &TestAppContext, agent: u64) -> String {
+fn title_of_the_picked(cx: &TestAppContext, agent: u64) -> String {
     label(cx, &format!("now-title-{agent}"))
 }
 
@@ -216,6 +226,13 @@ fn comes_in(cx: &TestAppContext, account: u64) -> bool {
     let motion = motion.expect("a row slides");
     assert!(motion.moves.is_some());
     motion.enter.is_some()
+}
+
+fn drawn_wide(cx: &TestAppContext, key: &str) -> f32 {
+    let Some(view::Length::Definite(wide)) = cx.style(key).size.width else {
+        panic!("{key} says how wide it is")
+    };
+    f32::from(wide.to_pixels(px(0.).into(), cx.rem_size()))
 }
 
 fn holds(cx: &TestAppContext, inside: &str, key: &str) -> bool {
@@ -257,7 +274,7 @@ fn who_works_stands_above_the_rule_with_what_they_are_at_and_everyone_else_under
         [vec![ADA, HAL], vec![READER, BEN, CLO]],
         "nothing a program did by itself, nor what its program names to no one ({DOV})"
     );
-    assert_eq!(picked(&cx, ADA), "Ship the film");
+    assert_eq!(title_of_the_picked(&cx, ADA), "Ship the film");
     assert_eq!(
         texts_in(&cx, &format!("now-count-{ADA}")),
         ["3 things at once"]
@@ -266,7 +283,7 @@ fn who_works_stands_above_the_rule_with_what_they_are_at_and_everyone_else_under
         texts_in(&cx, &format!("now-doing-{ADA}")),
         ["running a build"]
     );
-    assert_eq!(picked(&cx, HAL), "“said 36”");
+    assert_eq!(title_of_the_picked(&cx, HAL), "“said 36”");
     assert!(says(&cx, HAL).contains(&"account 7 asked in tf-alive".to_owned()));
     assert!(cx.find(&format!("now-count-{HAL}")).is_none());
     assert_eq!(texts_in(&cx, &format!("now-doing-{HAL}")), ["thinking"]);
@@ -287,7 +304,7 @@ fn a_hand_picks_a_thing_and_a_press_on_the_picked_one_or_its_title_opens_it() {
     let mut cx = opened(&net);
     cx.simulate_click("now-hand-11");
     cx.run_until_parked();
-    assert_eq!(picked(&cx, ADA), "A calmer sidebar");
+    assert_eq!(title_of_the_picked(&cx, ADA), "A calmer sidebar");
     assert!(cx.host().visited(LinkPlace::Here).is_empty());
 
     let strip = format!("now-strip-{ADA}");
@@ -302,7 +319,11 @@ fn a_hand_picks_a_thing_and_a_press_on_the_picked_one_or_its_title_opens_it() {
     cx.simulate_mouse_move(&strip, over(70.));
     cx.simulate_mouse_exit(&strip, MouseExitEvent::default());
     cx.run_until_parked();
-    assert_eq!(picked(&cx, ADA), "Faster lists", "and it stays picked");
+    assert_eq!(
+        title_of_the_picked(&cx, ADA),
+        "Faster lists",
+        "and it stays picked"
+    );
 
     cx.simulate_click("now-hand-10");
     cx.simulate_click("now-hand-10");
@@ -330,10 +351,10 @@ fn the_pick_stays_with_its_thing_and_goes_to_the_oldest_once_that_ends() {
     net.ends(10);
     net.begins(work(3, ADA, "Joined last"));
     work_moves(&mut cx);
-    assert_eq!(picked(&cx, ADA), "A calmer sidebar");
+    assert_eq!(title_of_the_picked(&cx, ADA), "A calmer sidebar");
     net.ends(11);
     work_moves(&mut cx);
-    assert_eq!(picked(&cx, ADA), "Faster lists");
+    assert_eq!(title_of_the_picked(&cx, ADA), "Faster lists");
 }
 
 #[test]
@@ -363,6 +384,64 @@ fn a_press_on_the_count_lays_the_cards_out_and_another_gathers_them() {
     cx.simulate_click(&count);
     assert!(cx.find("now-line-10").is_none());
     assert!(cx.find(&format!("now-strip-{ADA}")).is_some());
+}
+
+#[test]
+fn however_many_things_an_agent_is_at_every_card_stays_in_the_room_and_the_picked_one_is_whole() {
+    let a_phone = (true, 402., 310., 26.);
+    let a_window = (false, 862., 407., 24.);
+    for (count, (touch, width, room, card)) in [
+        (5, a_phone),
+        (11, a_phone),
+        (49, a_phone),
+        (49, a_window),
+        (300, a_phone),
+    ] {
+        let mut cx = opened(&ada_at_many_things(count));
+        cx.simulate_touch(touch);
+        cx.simulate_resize(width, 874.);
+        cx.run_until_parked();
+        for picked in [1, count / 2, count - 1] {
+            let hand = |place: u64| format!("now-hand-{}", FIRST_OF_MANY + place);
+            cx.simulate_click(&hand(picked));
+            cx.run_until_parked();
+            let case = format!("{picked} of {count} in {width}");
+            let thing = format!("Thing {}", FIRST_OF_MANY + picked);
+            assert_eq!(title_of_the_picked(&cx, ADA), thing, "{case}");
+            let apart = drawn_wide(&cx, &hand(picked)) - card;
+            assert!((0. ..=4.01).contains(&apart), "{case}: {apart}");
+            let across: f32 = (0..count).map(|place| drawn_wide(&cx, &hand(place))).sum();
+            assert!(across - apart <= room + 0.1, "{case}: {across}");
+            let has_icon =
+                |place: u64| holds(&cx, &format!("now-card-{}", FIRST_OF_MANY + place), "tool");
+            assert!(has_icon(picked) & has_icon(picked - 1), "{case}");
+            let is_whole = drawn_wide(&cx, &hand(0)) >= 16. + apart;
+            assert_eq!(has_icon(0), is_whole, "{case}");
+        }
+    }
+}
+
+#[test]
+fn works_at_one_thing_share_its_line_and_one_alone_has_its_own() {
+    let net = ada_at_three_things();
+    net.begins(on_the_film(13, ADA));
+    let mut cx = opened(&net);
+    cx.simulate_click(&format!("now-count-{ADA}"));
+    assert_eq!(texts_in(&cx, "now-line-10"), ["2", "Ship the film"]);
+    assert_eq!(label(&cx, "now-line-10"), "Ship the film: 2 at once");
+    for card in ["now-card-10", "now-card-13"] {
+        assert!(holds(&cx, "now-line-10", card), "{card}");
+    }
+    assert!(cx.find("now-line-13").is_none());
+    assert_eq!(label(&cx, "now-line-11"), "A calmer sidebar: thinking");
+    cx.simulate_click("now-line-10");
+    cx.run_until_parked();
+    assert_eq!(cx.host().visited(LinkPlace::Here), [THE_FILM]);
+    cx.simulate_click(&format!("now-count-{ADA}"));
+    net.ends(10);
+    work_moves(&mut cx);
+    cx.simulate_click(&format!("now-count-{ADA}"));
+    assert_eq!(label(&cx, "now-line-13"), "Ship the film: thinking");
 }
 
 #[test]
@@ -597,7 +676,7 @@ fn a_phone_says_now_over_its_page_and_a_window_whose_bar_says_it_does_not() {
     assert_eq!(rows(&cx), [vec![ADA], vec![READER, BEN, CLO]]);
     cx.simulate_click("now-hand-12");
     cx.run_until_parked();
-    assert_eq!(picked(&cx, ADA), "Faster lists");
+    assert_eq!(title_of_the_picked(&cx, ADA), "Faster lists");
 }
 
 #[test]

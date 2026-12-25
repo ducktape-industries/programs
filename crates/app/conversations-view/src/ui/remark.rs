@@ -32,7 +32,6 @@ pub(crate) fn view(
         .pl(design::space::SM)
         .text_color(theme.muted)
         .line_clamp(2)
-        .text_ellipsis()
         .child(place)
         .on_click(open)
         .consumes_click();

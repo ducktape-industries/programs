@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use view::accounts::Principal;
-use view::design::{Hand, Moved, rem, space};
+use view::design::{Hand, Moved, Spread, Whole, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
@@ -26,6 +26,7 @@ impl Now {
             theme,
             ladder,
             measures,
+            ..
         } = look;
         let place = self.asleep.place(asleep.iter().map(|line| line.did.who));
         let held: Vec<(u64, String)> = (asleep.iter())
@@ -36,9 +37,12 @@ impl Now {
         });
         let label = "Agents asleep";
         let over = &self.asleep.over;
+        let whole = Whole {
+            wide: rem(SLEEPER),
+            apart: rem(measures.sleepers_apart),
+        };
         let mut strip = design::under_hand("now-asleep", label, over, ladder, theme, on_hand)
-            .gap(rem(measures.sleepers_apart))
-            .wide(rem(SLEEPER))
+            .spread(Spread::whole(asleep.len(), whole))
             .at(Some(place));
         for (at, line) in asleep.iter().enumerate() {
             let agent = line.did.who;
