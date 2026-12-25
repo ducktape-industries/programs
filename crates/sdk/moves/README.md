@@ -84,6 +84,13 @@ Adding a walk:
    owner sends removes such rows. To another program they go by ownership's `Offer` and `Take`, the
    way chat's history went to conversations.
 
+7. Send nothing that may be refused. What a page sends with `Reply::None` is part of the page: a refusal
+   undoes it, and the walk stops at that row on every network that has one, with a refused run in the
+   scheduler as its only trace. An op sent as an account (`emit_as`) is refused where that account is
+   suspended or revoked, so ask first whether it still acts, as harness' walk over old waits does.
+   `walked` runs the pages alone and delivers none of what they send, so a page that sends is also
+   tested on a chain.
+
 A program tests its walks with `walked`, which runs every page over the rows a test keeps as an
 earlier build left them. It fails on a refusal, and on a page that makes, changes or removes a row
 someone owns.

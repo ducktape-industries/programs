@@ -235,12 +235,7 @@ fn a_refused_op_starts_nothing_and_a_failed_end_says_why() {
     assert!(end.contains("Raft sank"), "{end}");
 }
 
-#[test]
-fn the_op_of_a_command_answers_the_command_and_its_end_comes_to_the_conversation() {
-    let world = yard();
-    let chain = &world.chain;
-    let thread = world.opened("m1", "build", Some(WINDOW));
-    rests(&world, 3);
+fn commanded(world: &World, thread: u64, ship: &str) -> String {
     let op = Op::Carried {
         thread,
         call: "b1".into(),
@@ -248,15 +243,72 @@ fn the_op_of_a_command_answers_the_command_and_its_end_comes_to_the_conversation
             call: 9,
             agent: world.agent,
             program: YARD.into(),
-            request: ::workspace::CarriedRequest::Op(r#"{"lay":{"ship":"Ark"}}"#.into()),
-            ask: "00".into(),
+            request: ::workspace::CarriedRequest::Op(lay(ship)["op"].to_string()),
+            ask: ship.into(),
         },
     };
     let from = Origin::Program(::workspace::PROGRAM.into());
-    let said = chain.submit(from, PROGRAM, &op).unwrap();
+    let said = world.chain.submit(from, PROGRAM, &op).unwrap();
     let ::workspace::CarriedAnswer::Answered(said) = abi::decode(&said).unwrap() else {
         panic!("the op of the command is refused")
     };
+    said
+}
+
+#[test]
+fn an_end_that_comes_while_its_command_runs_asks_the_model_nothing_until_the_command_is_over() {
+    let world = yard();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build", Some(WINDOW));
+    rests(&world, 3);
+    let host = chain.host(PROGRAM);
+    let ctx = host.exec(chain.env(PROGRAM));
+    let command = crate::state::Watching {
+        thread,
+        agent: world.agent,
+        call: "b1".into(),
+        tool: "bash".into(),
+        about: "a command".into(),
+        request: crate::state::Streamed::Routed {
+            want: ::workspace::Want::default(),
+            call: ::workspace::ToolCall {
+                tool: ::workspace::Tool::Bash {
+                    command: "ducktape call".into(),
+                    background: false,
+                },
+                every: None,
+            },
+        },
+    };
+    crate::state::WATCHES.put(&ctx, &4, &command);
+    crate::resume::listening(&ctx, thread, 4, 3);
+    commanded(&world, thread, "Ark");
+    commanded(&world, thread, "Elk");
+
+    launch(&world, "Ark");
+    chain.at(4, 0);
+    chain.at(5, 0);
+    assert_eq!(ends(chain, thread).len(), 1);
+    assert!(called(chain).is_empty(), "its command still runs");
+
+    let host = chain.host(PROGRAM);
+    let ctx = host.exec(chain.env(PROGRAM));
+    crate::state::WATCHES.remove(&ctx, &4);
+    crate::resume::unlistened(&ctx, thread, 4);
+    launch(&world, "Elk");
+    chain.at(6, 0);
+    chain.at(7, 0);
+    assert_eq!(ends(chain, thread).len(), 2);
+    assert_eq!(called(chain).len(), 1, "one ask reads both ends");
+}
+
+#[test]
+fn the_op_of_a_command_answers_the_command_and_its_end_comes_to_the_conversation() {
+    let world = yard();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build", Some(WINDOW));
+    rests(&world, 3);
+    let said = commanded(&world, thread, "Ark");
     assert!(!said.contains("goes on"), "a script reads it: {said}");
     assert_eq!(under_way(chain, thread).len(), 1);
     assert!(called(chain).is_empty(), "the command hears the answer");

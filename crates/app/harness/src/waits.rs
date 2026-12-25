@@ -72,6 +72,7 @@ fn over_in(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
         };
         if let WaitFor::Message { channel, .. } = &row.event
             && WATCHED.has(ctx, &wait)
+            && acts(ctx, row.agent)?
         {
             crate::listening::watch(ctx, row.agent, channel, false)?;
         }
@@ -84,9 +85,15 @@ fn over_in(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
     let notice = HarnessNotice::WaitsGone { left };
     say(ctx, &mut row, Body::Harness { notice })?;
     THREADS.put(ctx, &thread, &row);
-    let resume = Op::Resume { thread };
-    ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
+    if acts(ctx, row.agent)? {
+        let resume = Op::Resume { thread };
+        ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
+    }
     Ok(())
+}
+
+fn acts(ctx: &QueryCtx, agent: AccountNumber) -> Result<bool, Error> {
+    Ok(crate::agents::running(ctx, agent)?.is_some())
 }
 
 fn stands(ctx: &QueryCtx, event: &WaitFor) -> String {

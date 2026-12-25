@@ -1,7 +1,7 @@
 //! Tool calls that wake their conversation later: a tool file whose last step streams
 //! (`Run::Streamed`) is answered at once, harness's own scheduled run (`Op::Watch`) sends the
 //! stream's request, each event is `Op::Heard`, and the conversation hears each note and the end.
-use ::program::{Cause, Ctx, Error, ExecCtx, code, not_found, unauthorized};
+use ::program::{Cause, Ctx, Error, ExecCtx, QueryCtx, code, not_found, unauthorized};
 use egress_contract::{self as egress, http};
 use model_contract::Event;
 use serde_json::{Value, json};
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::bookings::tell;
 use crate::calls::refusal;
 use crate::public_activity::Does;
-use crate::state::{ACTIVITY_STREAMS, Streamed, WATCH_COUNT, WATCHES, Watching};
+use crate::state::{ACTIVITY_STREAMS, STREAMING, Streamed, WATCH_COUNT, WATCHES, Watching};
 use crate::turns::bound;
 use crate::{CallSaid, HarnessNotice, OwnRun, ThreadRow, heard_as, tools};
 
@@ -43,6 +43,18 @@ pub(crate) async fn open(
         "about": about,
         "wakes": "this conversation gets a message for each note the stream sends, then one when it ends",
     }))
+}
+
+pub(crate) fn streams(ctx: &QueryCtx, thread: u64, call: &str) -> Result<bool, Error> {
+    for ((_, watch), _) in STREAMING.scan(ctx, STREAMING.prefix_of(&thread))? {
+        if WATCHES
+            .get(ctx, &watch)?
+            .is_some_and(|row| row.call == call)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn streamed_op(ctx: &ExecCtx, row: &Watching, watch: u64) -> Result<(String, Vec<u8>), Error> {

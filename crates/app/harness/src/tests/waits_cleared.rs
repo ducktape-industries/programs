@@ -1,7 +1,8 @@
 //! The waits agents kept before each call brought its own end: an upgrade says once to each open
-//! conversation how what it waited for stands, tells a closed one nothing, and leaves no row of any.
+//! conversation how what it waited for stands, tells a closed one nothing, and leaves no row of any,
+//! whoever the agent was.
 use super::*;
-use crate::state::{ARMED, MESSAGE_WAITS, MESSAGE_WAITS_AT, WAIT_COUNT, WAITING, WAITS};
+use crate::state::{ARMED, MESSAGE_WAITS, MESSAGE_WAITS_AT, WAIT_COUNT, WAITING, WAITS, WATCHED};
 use crate::waits::{WaitRow, cleared_page};
 use crate::{Until, WaitFor};
 
@@ -24,6 +25,13 @@ fn told(chain: &MockChain, thread: u64) -> Vec<String> {
         .map(|body| body.text())
         .filter(|text| text.starts_with("harness waits-gone"))
         .collect()
+}
+
+fn left(ctx: &::program::ExecCtx) -> usize {
+    let of_a_wait =
+        |key: &[u8]| ROWS.iter().any(|row| key.starts_with(row)) || key == b"wait-count";
+    let rows = ctx.scan(::program::Range::prefix(Vec::new()));
+    rows.iter().filter(|row| of_a_wait(&row.key)).count()
 }
 
 #[test]
@@ -81,9 +89,50 @@ fn each_open_conversation_hears_once_how_its_waits_stand_and_every_row_goes() {
         "{said}"
     );
     assert!(told(chain, closed).is_empty());
-    let left = ctx.scan(::program::Range::prefix(Vec::new()));
-    let of_a_wait =
-        |key: &[u8]| ROWS.iter().any(|row| key.starts_with(row)) || key == b"wait-count";
-    let left: Vec<_> = left.into_iter().filter(|row| of_a_wait(&row.key)).collect();
-    assert!(left.is_empty(), "{} rows are left", left.len());
+    assert_eq!(left(&ctx), 0, "no row of a wait is left");
+}
+
+#[test]
+fn the_wait_of_an_agent_that_acts_no_more_does_not_stop_the_walk() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    let words = json!([{ "type": "text", "text": "Hi." }]);
+    model_says(chain, words, "end_turn");
+    let host = chain.host(PROGRAM);
+    let ctx = host.exec(chain.env(PROGRAM));
+    let row = WaitRow {
+        id: 1,
+        agent: world.agent,
+        thread,
+        made: 2,
+        event: WaitFor::Message {
+            channel: "general".into(),
+            from: None,
+            mentions_me: false,
+        },
+        ended: None,
+    };
+    WAITS.put(&ctx, &1, &row);
+    WATCHED.insert(&ctx, &1);
+    ARMED.insert(&ctx, &(thread, 1));
+    store::REACHED.remove(&ctx, &"waits cleared".to_owned());
+    let revoke = identity::Op::Revoke {
+        account: world.agent,
+    };
+    identity_op(chain, ADA, revoke).unwrap();
+
+    chain.submit(signed(BO), PROGRAM, &Op::CarryOn).unwrap();
+    for height in 4..12 {
+        chain.at(height, 0);
+    }
+    let host = chain.host(PROGRAM);
+    assert_eq!(
+        left(&host.exec(chain.env(PROGRAM))),
+        0,
+        "the walk passed it"
+    );
+    assert_eq!(told(chain, thread).len(), 1);
+    assert!(called(chain).is_empty(), "nobody asks for a revoked agent");
 }

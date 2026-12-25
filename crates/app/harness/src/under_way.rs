@@ -8,7 +8,7 @@ use identity_contract::AccountNumber;
 use serde_json::Value;
 use store::{Counted, Map, PageRequest, PageResponse, Set};
 
-use crate::bookings::{Reach, reach, tell};
+use crate::bookings::{Reach, note, reach, tell};
 use crate::calls::refusal;
 use crate::let_go::OWN;
 use crate::state::{BOOKINGS, CALLS};
@@ -235,8 +235,17 @@ async fn ended(
         since: ctx.env().height,
     });
     let conversation = of.conversation;
+    let its_command_runs = match &of.waiter {
+        Waiter::Call { thread, call, at } if *at != OWN => {
+            crate::watches::streams(ctx, *thread, call)?
+        }
+        Waiter::Call { .. } | Waiter::Run { .. } => false,
+    };
     let notice = HarnessNotice::WorkEnded { of, outcome };
-    tell(ctx, agent, conversation, notice).await
+    match its_command_runs {
+        true => note(ctx, agent, conversation, notice).map(drop),
+        false => tell(ctx, agent, conversation, notice).await,
+    }
 }
 
 async fn answer_came(

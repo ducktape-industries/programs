@@ -1037,16 +1037,19 @@ unheard and how to read its result.
 
 **Every op an agent sends reports back by itself.** A program answers a call once, and says at that
 answer whether the work goes on (awaits' `Later`); it says how the work ended with one `End`. Before
-harness sends an agent's op, from a tool call, a command under one or a booked run, it asks awaits to
-bring that call's end (`Hold`) to `Op::Brought`, whose `Waiter` names what sent it (`src/under_way.rs`).
-Harness reads neither the program nor the op, so work of a program written tomorrow reports back with
-no change here. A first answer that is the end is the call's result, and nothing follows it. One after
-which the work goes on is answered with `under_way`, which says so, and is kept as a row of the
-conversation (`under-way/`, `under-way-in/`; `Query::UnderWay`, `UnderWayOf` an agent, and `Wakes` lists it) until its end
-comes as one `WorkEnded` notice: the work's own `duck://` address, whether it is done, failed or
-withdrawn, and the program's one sentence. The op of a command is answered to the command alone, whose
-script reads that answer, so its end is all the conversation hears of it. Harness polls and rereads
-nothing: which calls are open is awaits' to know, and what the work is, its program's.
+harness sends an agent's op, from a tool call, a command under one or a booked run, it asks awaits
+to bring that call's end (`Hold`) to `Op::Brought`, whose `Waiter` names what sent it
+(`src/under_way.rs`). Harness reads neither the program nor the op, so work of a program written
+tomorrow reports back with no change here. A first answer that is the end is the call's result, and
+nothing follows it. One after which the work goes on is answered with `under_way`, which says so,
+and is kept as a row of the conversation (`under-way/`, `under-way-in/`; `Query::UnderWay`,
+`UnderWayOf` an agent, and `Wakes` lists it) until its end comes as one `WorkEnded` notice: the
+work's own `duck://` address, whether it is done, failed or withdrawn, and the program's one
+sentence. The op of a command is answered to the command alone, whose script reads that answer, so
+its end is all the conversation hears of it. An end that comes while that command still runs is kept
+in the conversation and asks the model nothing (`watches::streams`): the command's own end does, and
+the two are read together. Harness polls and rereads nothing: which calls are open is awaits' to
+know, and what the work is, its program's.
 
 Harness's own code changes under calls still out. A call whose run went with the old code
 (`resume.rs`) is asked of awaits once: one awaits still holds is answered in place when its answer
@@ -1061,11 +1064,12 @@ will reach, following closed predecessors through their heirs, not under them.
 
 An agent waits for nothing by asking harness: there is no op, tool or row for it. What someone else
 started is waited for by the program that keeps the agent's work (task `Await`), and work due at a
-block is an op booked for it (`Book`). Until this, agents armed waits, each kept here and most backed
-by an alarm in wake. The upgrade walk `waits cleared` (`src/waits.rs`) tells each open conversation that
-had some once, in one `WaitsGone` notice, how each thing it waited for stands now or that it is no
-longer watched, and removes every row of them. wake went with them: what a network that still runs it
-tells of an alarm wakes no conversation.
+block is an op booked for it (`Book`). Until this, agents armed waits, each kept here and most
+backed by an alarm in wake. The upgrade walk `waits cleared` (`src/waits.rs`) tells each open
+conversation that had some once, in one `WaitsGone` notice, how each thing it waited for stands now
+or that it is no longer watched, and removes every row of them. For an agent that is suspended or
+revoked it sends nothing as that agent, since such an op is refused and a refusal ends the walk.
+wake went with them: what a network that still runs it tells of an alarm wakes no conversation.
 
 An agent's late word goes where people look (`buried.rs`). A thread, or a part of a resource such as a
 page's block, is buried once `NEWER_POSTS` (5) posts were started at the resource's top level since a
