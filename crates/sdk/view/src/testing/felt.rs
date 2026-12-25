@@ -150,7 +150,7 @@ fn is_read(node: &Node) -> bool {
     node.interactivity().is_some_and(|read| {
         let answers = read.on_click.is_some() || read.on_aux_click.is_some();
         let is_a_group = read.role == Some(Role::Group) && answers;
-        is_a_group || crate::interactivity::is_read(read.role, &read.aria)
+        is_a_group || crate::interactivity::is_read(read.role)
     })
 }
 

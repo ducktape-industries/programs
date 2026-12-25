@@ -2874,7 +2874,7 @@ impl Composite {
     }
 }
 
-pub(crate) const PLACED: [Role; 6] = [
+const PLACED: [Role; 6] = [
     Role::ListBoxOption,
     Role::MenuItem,
     Role::MenuItemCheckBox,

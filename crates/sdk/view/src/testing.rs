@@ -262,7 +262,11 @@ pub(crate) fn pieces(root: &Node) -> Vec<(Vec<crate::wire::ElementIdWire>, &Node
 
 pub(crate) fn button<'a>(root: &'a Node, name: &str) -> Option<Vec<&'a Node>> {
     chain(root, &mut |chain| match chain.last().unwrap() {
-        node @ Node::Container(crate::wire::ContainerNode {
+        node @ (Node::Container(crate::wire::ContainerNode {
+            interactivity: Some(interactivity),
+            ..
+        })
+        | Node::ResizeHandle {
             interactivity: Some(interactivity),
             ..
         }) if interactivity.on_click.is_some() => {

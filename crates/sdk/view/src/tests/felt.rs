@@ -144,7 +144,7 @@ impl Render for Pane {
             .child(link)
             .child(tabs)
             .child(says("slid", Role::Button).pans(crate::wire::Pans::Right))
-            .child(says("message", Role::ListItem).aria_position_in_set(1))
+            .child(says("message", Role::Article))
     }
 }
 

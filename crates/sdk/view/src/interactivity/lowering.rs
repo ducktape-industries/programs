@@ -207,16 +207,11 @@ impl Interactions {
 /// closing the sheet it stands in. What a finger slides (`design::slide_to`) takes no press of one,
 /// and is never asked.
 fn answers_a_press(role: Option<Role>, aria: &wire::Aria) -> bool {
-    aria.disabled != Some(true) && !is_read(role, aria)
+    aria.disabled != Some(true) && !is_read(role)
 }
 
-/// Whether the node is what one reads rather than presses: a page's paper, a figure such as a chart,
-/// whose press points at what it draws, or a message, which is numbered among its set. One of several
-/// to pick is numbered too (`design::Items::item`), and is pressed.
-pub(crate) fn is_read(role: Option<Role>, aria: &wire::Aria) -> bool {
-    let is_picked = role.is_some_and(|role| crate::design::PLACED.contains(&role));
-    let is_numbered = aria.position_in_set.is_some() && !is_picked;
-    matches!(role, Some(Role::Document | Role::Figure)) || is_numbered
+pub(crate) fn is_read(role: Option<Role>) -> bool {
+    matches!(role, Some(Role::Document | Role::Figure | Role::Article))
 }
 
 /// Whether what the node says it is makes it one of the rows of a list to pick from.
