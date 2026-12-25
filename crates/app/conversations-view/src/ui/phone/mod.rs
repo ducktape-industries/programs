@@ -61,7 +61,7 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
         .aria_label(words::CHAT)
         .child(screen(chat, cx, &theme, ladder))
         .children(sheet)
-        .children(lifted::frame_heard(chat, cx))
+        .children(lifted::frame_heard(chat, cx, &theme, ladder))
         .children(crate::ui::voice::pieces(chat, cx))
         .into_any_element();
     let screen = lifted::over(chat, screen, cx, &theme, ladder);

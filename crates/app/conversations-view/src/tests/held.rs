@@ -135,7 +135,7 @@ fn a_room_followed_at_its_tail_holds_a_window_however_much_lands() {
     });
 }
 
-fn cut_short(rows: impl Iterator<Item = MsgRow>) -> crate::queries::Page<MsgRow> {
+pub(super) fn cut_short(rows: impl Iterator<Item = MsgRow>) -> crate::queries::Page<MsgRow> {
     crate::queries::Page {
         root: None,
         rows: rows.collect(),

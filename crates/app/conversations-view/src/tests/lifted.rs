@@ -45,7 +45,11 @@ pub(super) fn laid(cx: &mut TestAppContext) {
 
 fn laid_as_tall(cx: &mut TestAppContext, top: f32, tall: f32) {
     cx.simulate_bounds("lifted-from", (0., top), (390., tall));
-    cx.simulate_bounds("chat-lifted-tall", (0., top), (390., tall));
+    laid_with_its_row_out_of_sight(cx, tall);
+}
+
+fn laid_with_its_row_out_of_sight(cx: &mut TestAppContext, tall: f32) {
+    cx.simulate_bounds("chat-lifted-tall", (0., 100.), (390., tall));
     cx.simulate_bounds("chat-lifted-frame", (0., 100.), (390., ROOM));
     cx.simulate_bounds("chat-lifted-corner", (0., 0.), (1., 1.));
     cx.run_until_parked();
@@ -95,6 +99,48 @@ fn a_held_message_opens_where_it_stands_with_the_rest_under_more() {
     cx.simulate_click("chat-actions-more");
     cx.run_until_parked();
     assert!(cx.find("chat-actions-who-can-edit").is_none());
+}
+
+#[test]
+fn a_held_message_opens_though_the_list_moved_its_row_out_of_sight() {
+    let (mut cx, _view, _) = opened();
+    held_at(&mut cx, "m3", 420.);
+    let row = cx.node("chat-message-m3-row");
+    assert!(!menus::holds(row, "chat-lifted-tall"), "the list lays none");
+    laid_with_its_row_out_of_sight(&mut cx, 60.);
+    let (above, finger) = (48., 420.);
+    let card = cx.style("chat-lifted-card");
+    assert_eq!(card.inset.top, Some(px(finger - 60. - above).into()));
+}
+
+#[test]
+fn a_message_held_again_while_it_is_open_opens_again() {
+    let (mut cx, _view, _) = opened();
+    for time in ["first", "second"] {
+        held(&mut cx, "m3");
+        assert!(!is_open(&cx), "{time}: nothing is laid yet");
+        laid(&mut cx);
+        assert!(is_open(&cx), "{time}");
+    }
+}
+
+#[test]
+fn a_held_message_its_room_lets_go_of_is_put_back() {
+    let (mut cx, view, _) = opened();
+    held(&mut cx, "m3");
+    laid(&mut cx);
+    cx.update(&view, |chat, _, cx| {
+        let page = crate::room::screenful(cx);
+        let room = chat.room.as_mut().expect("the room is open");
+        let newer = held::cut_short((9..=12).map(|seq| row(seq, 7, "a row")));
+        let tail = crate::questions::Tail { from: 0, newest: 0 };
+        room.tail_landed(tail, newer, page, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-message-m3-row").is_none());
+    assert!(!is_open(&cx));
+    view.read(|chat| assert!(chat.menu.is_none(), "so Back is the room's"));
 }
 
 #[test]

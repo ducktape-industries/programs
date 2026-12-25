@@ -84,9 +84,7 @@ pub(super) fn row(
         .flex()
         .pb(design::space::HAIR)
         .when(chat.is_lifted((pane, seq)), |row| row.opacity(0.))
-        .children(super::lifted::row_heard(
-            chat, message, pane, cx, theme, ladder,
-        ))
+        .children(super::lifted::row_heard(chat, message, pane, cx))
         .when(pointed == crate::state::Pointed::Tapped, |row| {
             row.bg(crate::threads_open::shade(chat.on_thread_shade(pane), theme).hover)
         })

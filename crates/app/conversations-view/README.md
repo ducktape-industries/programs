@@ -686,7 +686,9 @@ lines. The whole card takes at most three quarters with More unfolded, which the
 stays in reach around it on any phone at any text size; only a keyboard over a small one leaves less.
 What the list says of the agent that wrote it (whom it answers to, and debug mode's line) is not
 repeated there. A message shown whole takes its row's place and goes back to it; a longer one keeps its
-row, dimmed, since the row holds words the card does not.
+row, dimmed, since the row holds words the card does not. The card opens though the list has moved the
+row out of sight meanwhile, as a new message may: it is measured over the room, never in the list, and
+then stands by the finger alone. One the room lets go of altogether is put back.
 
 A press on the room or on the message puts it back, and so do Back and a drag as long as a control is
 wide, any way, begun anywhere but on the rows under More. The shade over the room hears the drag, so a

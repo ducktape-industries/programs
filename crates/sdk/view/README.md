@@ -410,7 +410,10 @@ the present shape, so a view runs on an app from before the change with nothing 
   once for every frame in which the child's bounds differ from the last
   told, so a sensor inside something that scrolls, or in a pane being
   dragged, hears once a frame while it moves; a listener that stores the
-  bounds and does not notify costs an unchanged tick each time.
+  bounds and does not notify costs an unchanged tick each time. One out of
+  view tells nothing, nor does one that still stands where it was last told,
+  so what a view waits for before it draws is outside anything that scrolls,
+  and under an id of its own each time the view starts waiting.
 - An id is unique among the ids under its nearest identified ancestor, as
   gpui's are (`view_wire::identity`). A `list`, a `uniform_list` and each of
   their rows are scopes of their own: a list is filed under the id its

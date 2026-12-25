@@ -152,7 +152,7 @@ impl Conversation {
             .is_some_and(|menu| menu.pane == pane && menu.seq == seq && menu.mode == mode);
         self.settle_menu_picture(pane, seq, reopened);
         self.menu = Some(Menu::new(pane, seq, rev, mode, from));
-        self.lift = Default::default();
+        self.lift = self.lift.opened_anew();
         self.menu_cursor = 0;
         self.menu_at_pointer = false;
         true

@@ -29,8 +29,10 @@ const NO_SHADE: f32 = 0.004;
 const OPENS: Timing = design::along(320, 0, [0.2, 0.9, 0.2, 1.0]);
 
 /// What the card is placed by, as last laid in the view's pixels, and how far a finger has dragged.
+/// Each opening is numbered and hears its own sensors: the host tells one that stands nothing twice.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Lift {
+    opening: u32,
     row: Option<Bounds<Pixels>>,
     message: Option<Pixels>,
     frame: Option<Bounds<Pixels>>,
@@ -41,16 +43,23 @@ pub(crate) struct Lift {
 
 #[derive(Clone, Copy)]
 struct Laid {
-    row: Bounds<Pixels>,
+    row: Option<Bounds<Pixels>>,
     message: Pixels,
     frame: Bounds<Pixels>,
     layer: Point<Pixels>,
 }
 
 impl Lift {
+    pub(crate) fn opened_anew(self) -> Self {
+        Self {
+            opening: self.opening.wrapping_add(1),
+            ..Default::default()
+        }
+    }
+
     fn laid(&self) -> Option<Laid> {
         Some(Laid {
-            row: self.row?,
+            row: self.row,
             message: self.message?,
             frame: self.frame?,
             layer: self.layer?,
@@ -66,10 +75,11 @@ struct Around {
     more: f32,
 }
 
-/// The pressed message: where its row begins, how tall the card draws it, where the finger was.
+/// The pressed message: where its row begins while the list shows it, how tall the card draws it,
+/// where the finger was.
 #[derive(Clone, Copy)]
 struct Pressed {
-    row: f32,
+    row: Option<f32>,
     tall: f32,
     finger: Option<f32>,
 }
@@ -103,16 +113,19 @@ fn stand(pressed: Pressed, room: (f32, f32), around: Around, least: Least) -> St
     let more = around.more.min((left - shown).max(least.more));
     let first = start + around.above;
     let last = end - more - around.below - shown;
-    let by_the_finger = match pressed.finger {
-        Some(finger) => pressed.row.max(finger - shown),
-        None => pressed.row,
+    let by_the_finger = pressed.finger.map(|finger| finger - shown);
+    let begins = match (pressed.row, by_the_finger) {
+        (Some(row), Some(by_the_finger)) => row.max(by_the_finger),
+        (row, by_the_finger) => row.or(by_the_finger).unwrap_or(first),
     };
-    let top = by_the_finger.min(last).max(first);
+    let top = begins.min(last).max(first);
     Stand {
         top,
         shown,
         more,
-        home: (pressed.tall <= most).then_some(pressed.row - top),
+        home: (pressed.row)
+            .filter(|_| pressed.tall <= most)
+            .map(|row| row - top),
     }
 }
 
@@ -144,6 +157,17 @@ impl Conversation {
         match self.menu.as_ref()?.spot() {
             Spot::Window((_, down)) => Some(down),
             Spot::Keys => None,
+        }
+    }
+
+    /// A held message its pane no longer holds is put back, since nothing of it is drawn.
+    pub(crate) fn settle_lifted(&mut self, touch: bool, cx: &mut Context<Self>) {
+        let is_gone = |(pane, seq): (Pane, u64)| {
+            let messages = self.messages(pane);
+            !messages.iter().any(|message| message.seq == seq)
+        };
+        if touch && self.lifts().is_some_and(is_gone) {
+            self.puts_back(cx);
         }
     }
 
@@ -199,14 +223,16 @@ fn drawn(
         .child(tall)
 }
 
+fn hears(chat: &Conversation) -> Stateful<Div> {
+    div().id(format!("chat-lift-{}", chat.lift.opening))
+}
+
 pub(super) fn row_heard(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
     cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<Div> {
+) -> Option<Stateful<Div>> {
     if chat.lifts() != Some((pane, message.seq)) {
         return None;
     }
@@ -218,29 +244,32 @@ pub(super) fn row_heard(
         .absolute()
         .inset_0()
         .on_bounds(heard);
-    let unseen = (chat.lift.message.is_none()).then(|| {
-        let message = drawn(chat, message, pane, cx, theme, ladder).w_full();
-        message.id("lifted-unseen").opacity(0.)
-    });
-    let heard = div().absolute().inset_0().child(from).children(unseen);
-    Some(heard)
+    Some(hears(chat).absolute().inset_0().child(from))
 }
 
 pub(super) fn frame_heard(
     chat: &Conversation,
     cx: &mut Context<Conversation>,
-) -> Option<AnyElement> {
-    chat.lifts_any().then(|| {
-        let heard = cx.listener(|chat, bounds: &Bounds<Pixels>, _, cx| {
-            chat.lift.frame = Some(*bounds);
-            cx.notify();
-        });
-        sensor("chat-lifted-frame", div().size_full())
-            .absolute()
-            .inset_0()
-            .on_bounds(heard)
-            .into_any_element()
-    })
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Stateful<Div>> {
+    let (pane, seq) = chat.lifts()?;
+    let messages = chat.messages(pane);
+    let message = messages.iter().find(|message| message.seq == seq)?;
+    let heard = cx.listener(|chat, bounds: &Bounds<Pixels>, _, cx| {
+        chat.lift.frame = Some(*bounds);
+        cx.notify();
+    });
+    let frame = sensor("chat-lifted-frame", div().size_full())
+        .absolute()
+        .inset_0()
+        .on_bounds(heard);
+    let unseen = (chat.lift.message.is_none()).then(|| {
+        let message = drawn(chat, message, pane, cx, theme, ladder).w_full();
+        message.id("lifted-unseen").opacity(0.)
+    });
+    let heard = hears(chat).absolute().inset_0().overflow_hidden();
+    Some(heard.child(frame).children(unseen))
 }
 
 pub(super) fn over(
@@ -296,11 +325,11 @@ fn layer(
             .size(px(0.))
             .child(shade)
             .child(
-                sensor("chat-lifted-corner", div().size(HAIRLINE))
+                hears(chat)
                     .absolute()
                     .top_0()
                     .left_0()
-                    .on_bounds(heard),
+                    .child(sensor("chat-lifted-corner", div().size(HAIRLINE)).on_bounds(heard)),
             )
             .children(card),
     )
@@ -338,7 +367,7 @@ fn card(
         },
     };
     let pressed = Pressed {
-        row: laid.row.top().into(),
+        row: laid.row.map(|row| row.top().into()),
         tall: laid.message.into(),
         finger: chat.finger(),
     };
@@ -347,7 +376,8 @@ fn card(
         more: pixels(LEAST_MORE),
     };
     let stands = stand(pressed, chat.room_around(laid), around, least);
-    let (inset, wide) = (px(pixels(INSET)), laid.row.size.width);
+    let across = laid.row.unwrap_or(laid.frame);
+    let (inset, wide) = (px(pixels(INSET)), across.size.width);
     let ground = div()
         .id("ground")
         .absolute()
@@ -407,7 +437,7 @@ fn card(
     div()
         .id("chat-lifted-card")
         .absolute()
-        .left(laid.row.left() - laid.layer.x + inset)
+        .left(across.left() - laid.layer.x + inset)
         .top(px(stands.top - around.above) - laid.layer.y)
         .w(wide - inset * 2.)
         .text_type(ladder.body)
@@ -546,7 +576,7 @@ mod tests {
 
     fn pressed(row: f32, tall: f32, finger: f32) -> Pressed {
         Pressed {
-            row,
+            row: Some(row),
             tall,
             finger: Some(finger),
         }
@@ -601,6 +631,22 @@ mod tests {
         }
         let its_own_start = stand(pressed(300., 1200., 330.), ROOM, AROUND, LEAST);
         assert_eq!(its_own_start.top, 300.);
+    }
+
+    #[test]
+    fn one_whose_row_the_list_no_longer_shows_stands_by_the_finger() {
+        let gone = Pressed {
+            row: None,
+            ..pressed(0., 60., 420.)
+        };
+        let stands = stand(gone, ROOM, AROUND, LEAST);
+        assert_eq!((stands.top, stands.home), (360., None));
+        let by_the_keys = Pressed {
+            finger: None,
+            ..gone
+        };
+        let stands = stand(by_the_keys, ROOM, AROUND, LEAST);
+        assert_eq!((stands.top, stands.home), (148., None));
     }
 
     #[test]
