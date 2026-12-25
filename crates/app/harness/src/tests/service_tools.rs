@@ -187,7 +187,11 @@ fn a_streamed_step_answers_at_once_and_wakes_its_conversation_with_the_streams_e
     );
     let streams = json_result(chain, thread, "b1");
     assert_eq!(streams["streaming"], json!(true), "{streams}");
-    assert!(asked(chain).is_empty(), "the stream opens a block later");
+    assert_eq!(
+        asked(chain).len(),
+        1,
+        "the stream opens in the call's block"
+    );
     chain.at(5, 1000);
     chain.at(6, 2000);
     chain.at(7, 3000);
@@ -342,7 +346,8 @@ fn a_service_step_that_streams_before_the_end_or_names_no_target_or_service_is_l
 
 #[test]
 fn a_stream_whose_own_run_is_refused_wakes_its_conversation_with_why() {
-    let world = local(world());
+    let mut world = local(world());
+    super::own_runs::runs_come_a_block_later(&mut world);
     let chain = &world.chain;
     let thread = world.opened("m1", "build it", Some(WINDOW));
     turn(

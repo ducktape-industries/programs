@@ -479,7 +479,8 @@ fn a_booked_run_that_waits_on_its_request_is_let_go_and_says_so() {
 
 #[test]
 fn a_stream_opened_by_the_code_that_paced_them_sends_the_body_it_kept() {
-    let world = tooled();
+    let mut world = tooled();
+    super::own_runs::runs_come_a_block_later(&mut world);
     let chain = &world.chain;
     let thread = world.opened("m1", "build it", Some(WINDOW));
     let input = json!({ "command": ["cargo", "test"] });
@@ -970,7 +971,6 @@ fn a_closed_idle_conversation_s_call_an_update_cut_off_is_settled_after_the_whol
         json!([tool_use("r1", "files_read", input)]),
         "tool_use",
     );
-    chain.at(4, 0);
     assert!(called(chain).is_empty(), "the receipt asks nothing");
     assert_eq!(thread_row(chain, stuck).asking, Asking::Idle);
     assert_eq!(state(chain, stuck, "r1"), CallState::Relaying);

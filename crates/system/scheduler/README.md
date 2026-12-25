@@ -1,8 +1,9 @@
 # scheduler
 
 scheduler keeps the runs programs schedule for later heights (`Schedule { height,
-target, payload }`) or for a moment of the block clock (`ScheduleAt { time, target,
-payload }`, ms since the epoch, run in the first block at or past it), each answered with
+target, payload }`), for a moment of the block clock (`ScheduleAt { time, target,
+payload }`, ms since the epoch, run in the first block at or past it) or for the end of the
+block they ask in (`ScheduleTold` with `When::ThisBlock`, below), each answered with
 the entry id; only the program that scheduled an entry cancels it, and only before it
 runs. A length a person feels, such as how long a ring lasts, is a moment: how many
 blocks it takes is each network's own. The kernel asks what is due (`Due`) at the end of each
@@ -23,6 +24,11 @@ too old to run now, end as refused, told to whoever asked to hear.
 
 With `ScheduleTold { when, target, payload, told }` the program that scheduled a run hears at once
 that it was refused: `told`, the start of an op of its own, followed by `RunRefused { entry, refusal }`.
+`when` is a height, a time, or `ThisBlock`: the run comes as the block ends, after what was booked
+before it, in a run and with fuel of its own, so a program that hands its work on this way waits no block
+for it. The kernel runs what is due one entry at a time while the block has room, so what a run books for
+`ThisBlock` comes in the same block too, and what no longer fits comes at the end of the next; one
+booked by a run whose time came, which the kernel runs last, comes at the end of the next as well.
 What is refused is the run up to its first wait: a run that pauses on another program's answer
 counts as applied, and what follows the pause is not told. A program that keeps a state until its
 own run ends books that run this way, or the state has no exit when the run is refused whole.

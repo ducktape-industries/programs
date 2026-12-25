@@ -25,7 +25,16 @@ enum Mark {
     CancelNext,
     At { time: u64, key: String },
     Told { when: When, key: String },
+    Here(String),
+    HereAt { when: When, key: String },
     Heard { key: String, refused: RunRefused },
+}
+
+fn heard_as(key: &str) -> Vec<u8> {
+    RunRefused::told_as(|refused| Mark::Heard {
+        key: key.into(),
+        refused,
+    })
 }
 
 struct Marker;
@@ -64,14 +73,23 @@ impl Awaiting for Marker {
                 Ok(())
             }
             Mark::Told { when, key } => {
-                let heard = key.clone();
-                let told = RunRefused::told_as(|refused| Mark::Heard {
-                    key: heard,
-                    refused,
-                });
+                let told = heard_as(&key);
                 let op = Mark::Refuse(format!("{key} ran"));
                 let id = ctx.schedule_told(when, "mark", &op, told).await?;
                 ctx.set_return_data(abi::encode(&id));
+                Ok(())
+            }
+            Mark::Here(key) => {
+                let told = heard_as(&key);
+                let op = Mark::Count(key);
+                ctx.schedule_told(When::ThisBlock, "mark", &op, told)
+                    .await?;
+                Ok(())
+            }
+            Mark::HereAt { when, key } => {
+                let told = heard_as(&key);
+                ctx.schedule_told(when, "mark", &Mark::Here(key), told)
+                    .await?;
                 Ok(())
             }
             Mark::Heard { key, refused } => {

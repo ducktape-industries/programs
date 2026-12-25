@@ -115,15 +115,9 @@ impl Awaiting for ComputeHalo {
                     return Ok(());
                 };
                 let offer = offer(&ctx, &node)?;
-                let adopted =
-                    (assigned.left.into_iter()).map(|row| ran::adopt(&ctx, row, offer.clone()));
-                let mut ended = program::all(adopted).await;
-                let refused =
-                    (assigned.refused.into_iter()).map(|(row, why)| ran::refused(&ctx, row, why));
-                ended.extend(program::all(refused).await);
-                let runs = (assigned.due.into_iter()).map(|row| ran::run(&ctx, row, offer.clone()));
-                ended.extend(program::all(runs).await);
-                first_refusal(ended)
+                let taken_up = (assigned.each())
+                    .map(|(row, come)| ran::taken_up(&ctx, row, come, offer.clone()));
+                first_refusal(program::all(taken_up).await)
             }
         }
     }

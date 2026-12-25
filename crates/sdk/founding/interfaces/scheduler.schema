@@ -853,6 +853,11 @@
               1,
               "Time",
               "When__Time"
+            ],
+            [
+              2,
+              "ThisBlock",
+              "When__ThisBlock"
             ]
           ]
         }
@@ -867,6 +872,14 @@
               "u64"
             ]
           }
+        }
+      }
+    ],
+    [
+      "When__ThisBlock",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

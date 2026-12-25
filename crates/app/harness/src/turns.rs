@@ -1447,7 +1447,9 @@ fn plan(
     let must_fit = crowded(thread.context, window, turn.max_tokens, None);
     let reached_compact_at = crowded(thread.context, window, turn.max_tokens, threshold);
     let passed_over = crate::optional_compaction::passed_over(ctx, thread.id)?;
-    let by_size = must_fit || (reached_compact_at && !passed_over);
+    let may_wait_a_turn = reached_compact_at && !must_fit && !passed_over;
+    let a_person_waits = may_wait_a_turn && !crate::owed::to_people(ctx, thread.id)?.is_empty();
+    let by_size = must_fit || (may_wait_a_turn && !a_person_waits);
     let refused_twice = crate::refusals::compacts(ctx, thread.id)?;
     let must_compact = compact_source || compacting_idle || refused_twice;
     let compact = must_compact || (!changing && by_size);
@@ -1817,6 +1819,12 @@ pub(crate) fn goes_on_from(
     Ok(())
 }
 
+pub(crate) fn delivered(id: u64) -> model_contract::Delivery {
+    model_contract::Delivery::Batches {
+        deliver: crate::streamed_batch_as(id),
+    }
+}
+
 async fn ask(
     ctx: &Ctx,
     id: u64,
@@ -1826,10 +1834,7 @@ async fn ask(
 ) -> Result<Calls, Error> {
     crate::usage::model_started(ctx, id, "")?;
     let head = wire::turn_head(asked.wire);
-    let delivery = model_contract::Delivery::Batches {
-        deliver: crate::streamed_batch_as(id),
-    };
-    let answer = call_model(ctx, &asked, head, parts, delivery, Some("")).await;
+    let answer = call_model(ctx, &asked, head, parts, delivered(id), Some("")).await;
     answered_turn(ctx, id, upto, asked.config, asked.wire, answer).await
 }
 
@@ -2009,7 +2014,7 @@ fn turned(
         Ending::Failed(failure) => match dispatched(ctx, id, partial)? {
             Some(reply) => {
                 let calls = record(ctx, &mut thread, upto, config, reply)?;
-                let text = failure.text;
+                let text = crate::room_for_a_person::why_it_ended(ctx, id, failure)?;
                 append(ctx, &mut thread, Body::Notice { text })?;
                 calls
             }

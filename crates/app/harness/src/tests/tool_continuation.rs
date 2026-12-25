@@ -143,13 +143,13 @@ fn sync_asks_at_once_for_a_message_that_gives_the_turn_and_still_waits_for_its_c
     assert!(asked.contains("answer me first"), "{asked}");
     assert_eq!(in_place(chain, "slow")["content"], json!(Body::RECEIPT));
     assert_eq!(in_place(chain, "fast")["content"], json!(Body::RECEIPT));
-    assert_eq!(thread_row(chain, thread).open_calls, 2);
+    assert_eq!(thread_row(chain, thread).open_calls, 1);
     model_says(
         chain,
         json!([{ "type": "text", "text": "On it." }]),
         "end_turn",
     );
-    assert_waiting(chain, thread, 2);
+    assert_waiting(chain, thread, 1);
     let_call_run(chain, "fast");
     let_call_run(chain, "slow");
     assert_waiting(chain, thread, 1);
@@ -195,7 +195,8 @@ fn sync_answers_a_native_write_in_place_with_no_receipt() {
 
 #[test]
 fn an_unrelated_default_agent_progresses_while_sync_waits() {
-    let world = world();
+    let mut world = world();
+    super::own_runs::runs_come_a_block_later(&mut world);
     let chain = &world.chain;
     configure(chain, ToolContinuation::Sync);
     let thread = world.opened("m1", "list", Some(WINDOW));
@@ -345,12 +346,12 @@ fn a_whole_stream_a_switch_cut_off_records_its_calls_and_waits_for_their_results
         .unwrap();
     }
     assert_eq!(calls(chain, thread)[0].state, CallState::Relaying);
-    super::stranded::updated(chain, 4);
+    super::stranded::updated(chain, 3);
     chain.cancel_parked(PROGRAM);
     chain
         .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
         .unwrap();
-    let switched = 4;
+    let switched = 3;
     chain.at(switched + 2, 0);
     assert_waiting(chain, thread, 1);
     assert_eq!(calls(chain, thread).len(), 1);
@@ -472,8 +473,9 @@ fn a_turn_that_posts_asks_nothing_until_the_next_input() {
             ]),
             "tool_use",
         );
-        chain.at(4, 0);
         assert_waiting(chain, thread, 2);
+        chain.at(4, 0);
+        assert_waiting(chain, thread, 0);
         let_call_run(chain, "t");
         let_call_run(chain, "p");
         chain.at(6, 0);
@@ -530,8 +532,8 @@ fn a_nil_tool_beside_a_result_tool_asks_the_model_when_the_result_arrives() {
         ]),
         "tool_use",
     );
-    chain.at(4, 0);
     assert_waiting(chain, thread, 2);
+    chain.at(4, 0);
     let_call_run(chain, "a");
     chain.at(7, 0);
     assert_eq!(in_place(chain, "a")["is_error"], json!(false));
@@ -600,8 +602,6 @@ fn a_detached_call_holds_no_sync_turn_and_asks_nothing_until_its_result() {
     assert_waiting(chain, thread, 1);
     let input: Value = serde_json::from_str(&calls(chain, thread)[0].input).unwrap();
     assert_eq!(input, json!({"path":"/shared"}));
-    chain.at(4, 0);
-    assert_waiting(chain, thread, 1);
     let_call_run(chain, "d");
     chain.at(7, 0);
     let (text, failed) = result_of(chain, thread, "d");
@@ -702,8 +702,6 @@ fn an_async_call_asks_the_model_nothing_until_its_result_arrives() {
         json!([tool_use("a", "files_list", json!({"path":"/shared"}))]),
         "tool_use",
     );
-    assert_waiting(chain, thread, 1);
-    chain.at(4, 0);
     assert_waiting(chain, thread, 1);
     let_call_run(chain, "a");
     chain.at(7, 0);

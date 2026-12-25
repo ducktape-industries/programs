@@ -1,4 +1,4 @@
-//! The rules: a program schedules only as itself and only for a later block, only the program
+//! The rules: a program schedules only as itself, for a later block or this one's end, only the program
 //! that scheduled an entry cancels it and only before it runs, only the kernel says it ran, an entry
 //! whose block was missed is due until it does, and a waiting one's programs are read as they run now.
 use abi::kernel::scheduler as kernel;
@@ -115,6 +115,15 @@ pub(crate) fn schedule(
             "a run is scheduled for a height after {now}, not {height}"
         )));
     }
+    due_at(ctx, height, target, payload)
+}
+
+fn due_at(
+    ctx: &ExecCtx,
+    height: u64,
+    target: ProgramId,
+    payload: Vec<u8>,
+) -> Result<EntryId, Error> {
     let id = kept_new(ctx, height, target, payload)?;
     DUE.insert(ctx, &(height, id));
     Ok(id)
@@ -143,6 +152,7 @@ pub(crate) fn schedule_told(
     let id = match when {
         When::Height(height) => schedule(ctx, height, target, payload)?,
         When::Time(time) => schedule_at(ctx, time, target, payload)?,
+        When::ThisBlock => due_at(ctx, ctx.env().height, target, payload)?,
     };
     TOLD.put(ctx, &id, &told);
     Ok(())
@@ -190,12 +200,12 @@ fn when(ctx: &QueryCtx, entry: &Entry) -> Result<When, Error> {
 }
 
 fn undue(ctx: &ExecCtx, entry: &Entry) -> Result<(), Error> {
-    match when(ctx, entry)? {
-        When::Time(time) => {
+    match TIMES.get(ctx, &entry.id)? {
+        Some(time) => {
             TIMES.remove(ctx, &entry.id);
             TIMED.remove(ctx, &(time, entry.id));
         }
-        When::Height(height) => DUE.remove(ctx, &(height, entry.id)),
+        None => DUE.remove(ctx, &(entry.height, entry.id)),
     }
     Ok(())
 }

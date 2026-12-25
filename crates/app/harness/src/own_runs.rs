@@ -16,6 +16,14 @@ pub(crate) async fn book(ctx: &Ctx, when: When, run: OwnRun) -> Result<EntryId, 
     ctx.schedule_told(when, own, &op, told).await
 }
 
+pub(crate) async fn book_here(ctx: &Ctx, run: OwnRun) -> Result<EntryId, Error> {
+    let as_this_block_ends = book(ctx, When::ThisBlock, run.clone()).await;
+    match as_this_block_ends {
+        Ok(entry) => Ok(entry),
+        Err(_the_scheduler_is_older) => book_next(ctx, run).await,
+    }
+}
+
 pub(crate) async fn book_next(ctx: &Ctx, run: OwnRun) -> Result<EntryId, Error> {
     let next = ctx.env().height.saturating_add(1);
     book(ctx, When::Height(next), run).await

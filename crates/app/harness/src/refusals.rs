@@ -1,9 +1,12 @@
 //! A turn the model refused (stop reason `refusal`) is not kept and is asked once more. Refused again, its conversation
 //! compacts and the same input is asked once from there; refused there too, or with nothing to compact, the input is given up.
-//! The place the conversation lives in hears in plain words that it was shortened, or that no answer is coming.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx};
+//! Whoever waits for the answer, else the place the conversation lives in, hears that it was shortened, or that none is coming.
+use std::collections::BTreeMap;
+
+use ::program::{AccountNumber, Ctx, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations_contract::message::Status;
+use conversations_contract::{Address, Notice, Op};
 use store::{Map, Set};
 
 use crate::state::ACTIVITY_ORIGINS;
@@ -27,7 +30,7 @@ pub(crate) const SHORTENED: &str = "the model would not answer here, so this con
 pub(crate) const NOT_ANSWERED: &str = "the model would not answer the last message, so no answer to it is coming; the next message is answered as usual";
 
 pub(crate) struct Told {
-    place: Place,
+    lives_in: Option<Place>,
     status: Status,
     detail: &'static str,
 }
@@ -60,7 +63,7 @@ pub(crate) fn refused(
         give_up(ctx, thread, text)?;
         return Ok(None);
     }
-    let place = lives_in(ctx, thread)?;
+    let lives_in = lives_in(ctx, thread)?;
     let compacts = !had_its_fresh_start && crate::turns::has_a_settled_prefix(ctx, thread)?;
     let (status, detail) = match compacts {
         true => {
@@ -69,7 +72,7 @@ pub(crate) fn refused(
                 "{refusal}, again after harness asked it once more: harness compacts the conversation and asks its input once from there"
             );
             asks_again(ctx, thread, text)?;
-            (Status::Note, SHORTENED)
+            (Status::Running, SHORTENED)
         }
         false => {
             append(ctx, thread, Body::Notice { text: refusal })?;
@@ -77,8 +80,8 @@ pub(crate) fn refused(
             (Status::Failed, NOT_ANSWERED)
         }
     };
-    Ok(place.map(|place| Told {
-        place,
+    Ok(Some(Told {
+        lives_in,
         status,
         detail,
     }))
@@ -118,40 +121,77 @@ pub(crate) fn refused_after_calls(
 }
 
 pub(crate) async fn tell(ctx: &Ctx, id: u64, told: Option<Told>) {
-    let Some(Told {
-        place,
-        status,
-        detail,
-    }) = told
-    else {
+    let Some(told) = told else {
         return;
     };
     let Ok(row) = crate::agents::thread(ctx, id) else {
         return;
     };
+    let waiting = waiting_for_the_answer(ctx, id).unwrap_or_default();
+    if waiting.is_empty() {
+        return tell_where_it_lives(ctx, &row, told).await;
+    }
     let height = ctx.env().height;
-    let thread = place.root();
-    let agent = row.agent.to_string();
-    let mut tail = vec![agent.as_str()];
-    tail.extend(row.place.split('/').filter(|part| !part.is_empty()));
-    let op = conversations_contract::Op::Notify {
-        at: place.thread_address(thread),
-        message_id: format!("harness-refused-{}-{height}", row.id),
-        notice: conversations_contract::Notice {
-            kind: "turn".into(),
-            group: format!("refused {}", row.id),
-            subject: format!("conversation {}", row.id),
-            link: ducklink::path(&ctx.env().program, &tail),
-            status,
-            detail: detail.to_owned(),
-            concerns: Vec::new(),
-        },
+    for (n, (at, concerns)) in waiting.into_values().enumerate() {
+        let op = Op::Notify {
+            at,
+            message_id: format!("harness-refused-{id}-{height}-{n}"),
+            notice: notice(ctx, &row, &told, concerns),
+            by: None,
+            text: None,
+        };
+        let payload = abi::encode(&op);
+        let _ = ctx
+            .carry_raw_as(row.agent, conversations_contract::PROGRAM, payload)
+            .await;
+    }
+}
+
+type Waiting = BTreeMap<(String, Option<u64>), (Address, Vec<AccountNumber>)>;
+
+fn waiting_for_the_answer(ctx: &Ctx, thread: u64) -> Result<Waiting, Error> {
+    let mut waiting = Waiting::new();
+    for (person, record) in crate::owed::to_people(ctx, thread)? {
+        let at = crate::rooms::address_of(&record.channel)?;
+        let at = crate::rooms::thread_at(at, record.discussion);
+        let place = (record.channel, record.discussion);
+        let (_, people) = waiting.entry(place).or_insert((at, Vec::new()));
+        if !people.contains(&person) {
+            people.push(person);
+        }
+    }
+    Ok(waiting)
+}
+
+async fn tell_where_it_lives(ctx: &Ctx, row: &ThreadRow, told: Told) {
+    let Some(place) = &told.lives_in else {
+        return;
+    };
+    let op = Op::Notify {
+        at: place.thread_address(place.root()),
+        message_id: format!("harness-refused-{}-{}", row.id, ctx.env().height),
+        notice: notice(ctx, row, &told, Vec::new()),
         by: None,
         text: None,
     };
     let _ = ctx
         .call_raw(conversations_contract::PROGRAM, abi::encode(&op))
         .await;
+}
+
+fn notice(ctx: &Ctx, row: &ThreadRow, told: &Told, concerns: Vec<AccountNumber>) -> Notice {
+    let agent = row.agent.to_string();
+    let mut tail = vec![agent.as_str()];
+    tail.extend(row.place.split('/').filter(|part| !part.is_empty()));
+    Notice {
+        kind: "turn".into(),
+        group: format!("refused {}", row.id),
+        subject: format!("conversation {}", row.id),
+        link: ducklink::path(&ctx.env().program, &tail),
+        status: told.status,
+        detail: told.detail.to_owned(),
+        concerns,
+    }
 }
 
 pub(crate) fn described(

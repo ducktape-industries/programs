@@ -56,6 +56,48 @@ fn entries_due_at_one_height_run_in_the_order_they_were_made() {
     assert_eq!(order, [Some(0), Some(1), Some(2)]);
 }
 
+fn marked(chain: &MockChain, op: &Mark) {
+    let signed = Origin::Signed(KEY.to_vec());
+    chain.submit(signed, "mark", op).unwrap();
+}
+
+#[test]
+fn a_run_booked_for_this_block_runs_as_it_ends_after_what_was_due_a_runs_own_included() {
+    let chain = chain(true);
+    let by_a_run = Mark::HereAt {
+        when: When::Height(3),
+        key: "by a run".into(),
+    };
+    marked(&chain, &by_a_run);
+    let due = Plan::Schedule {
+        height: 3,
+        op: Mark::Count("due".into()),
+    };
+    plan(&chain, "planner", vec![due]);
+    chain.at(3, 0);
+    marked(&chain, &Mark::Here("by a frame".into()));
+    assert_eq!(kept::<u64>(&chain, "by a frame"), None, "the block goes on");
+    chain.at(4, 0);
+    let order = ["due", "by a frame", "by a run"].map(|key| kept::<u64>(&chain, key));
+    assert_eq!(order, [Some(0), Some(1), Some(2)]);
+}
+
+#[test]
+fn a_run_whose_time_came_books_for_this_block_and_it_runs_as_the_next_ends() {
+    let chain = chain(true);
+    chain.at(1, 1_000);
+    let timed = Mark::HereAt {
+        when: When::Time(5_000),
+        key: "ran".into(),
+    };
+    marked(&chain, &timed);
+    chain.at(2, 5_000);
+    chain.at(3, 5_000);
+    assert_eq!(kept::<u64>(&chain, "ran"), None);
+    chain.at(4, 5_000);
+    assert_eq!(kept::<u64>(&chain, "ran"), Some(0));
+}
+
 #[test]
 fn a_refused_run_undoes_only_its_own_writes_and_its_receipt_records_the_refusal() {
     let chain = chain(true);
@@ -237,7 +279,8 @@ fn a_program_that_asked_to_hear_is_told_why_its_run_was_refused_by_height_or_by_
     let chain = chain(true);
     chain.at(1, 1_000);
     for (when, key) in [
-        (When::Height(2), "by height"),
+        (When::ThisBlock, "by this block"),
+        (When::Height(4), "by height"),
         (When::Time(5_000), "by time"),
     ] {
         let told = Mark::Told {

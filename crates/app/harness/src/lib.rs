@@ -70,6 +70,7 @@ mod respelled;
 mod resume;
 mod resumed_lines;
 mod retired;
+mod room_for_a_person;
 mod room_rules;
 mod rooms;
 mod routes;

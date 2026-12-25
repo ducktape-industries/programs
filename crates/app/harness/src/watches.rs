@@ -23,7 +23,7 @@ pub(crate) async fn open(
     does: &Does,
 ) -> Result<Value, Error> {
     let watch = WATCH_COUNT.get(ctx)?.unwrap_or(0) + 1;
-    crate::own_runs::book_next(ctx, OwnRun::Watch { watch }).await?;
+    crate::own_runs::book_here(ctx, OwnRun::Watch { watch }).await?;
     WATCH_COUNT.put(ctx, &watch);
     let row = Watching {
         thread: thread.id,

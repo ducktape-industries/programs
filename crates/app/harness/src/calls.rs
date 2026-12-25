@@ -762,7 +762,7 @@ async fn book_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled
             call: call.to_owned(),
             made: row.made,
         };
-        if crate::own_runs::book_next(ctx, run).await.is_ok() {
+        if crate::own_runs::book_here(ctx, run).await.is_ok() {
             return Ok(Settled::default());
         }
     }

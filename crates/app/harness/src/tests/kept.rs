@@ -125,7 +125,7 @@ fn an_open_conversation_keeps_the_model_it_started_with_and_a_new_one_takes_the_
     model_says_after(chain, said, "end_turn", 1000);
     assert_eq!(thread_row(chain, open).context, Context::Measured(1008));
     switched(chain, NEXT, PROVIDER);
-    world.mention("m2", "and now?");
+    world.agent_mention("m2", "and now?");
     assert_eq!(
         asked(chain),
         kept(),

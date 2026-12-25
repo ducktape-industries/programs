@@ -191,6 +191,24 @@ fn owed_lines(chain: &MockChain, agent: AccountNumber) -> Vec<u64> {
     page.items.into_iter().map(|owed| owed.id).collect()
 }
 
+fn agent_says(chain: &MockChain, id: &str, text: &str) {
+    let create = identity::Op::CreateAgent {
+        name: format!("Relay {id}"),
+    };
+    let relay = number(identity_op(chain, ADA, create).unwrap());
+    keyed(chain, relay);
+    let post = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room("general"), None),
+        message_id: id.into(),
+        blocks: ::conversations::parse_message(text),
+        in_timeline: false,
+    };
+    let key = key_of(relay);
+    chain
+        .submit(signed(&key), ::conversations::PROGRAM, &post)
+        .unwrap();
+}
+
 fn answered_by(chain: &MockChain, agent: AccountNumber) {
     let asked = Query::Owed {
         agent,
@@ -580,6 +598,12 @@ impl World {
         self.chain
             .submit(signed(key), ::conversations::PROGRAM, &op)
             .unwrap();
+    }
+
+    fn agent_mention(&self, id: &str, text: &str) -> u64 {
+        agent_says(&self.chain, id, &format!("<@{}> {text}", self.agent));
+        self.answered();
+        self.threads()[0].id
     }
 
     fn mention(&self, id: &str, text: &str) -> u64 {
@@ -1581,7 +1605,7 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
     assert_eq!(
         placed_state(chain, "toolu_l"),
         Some(CallState::Relaying),
-        "files_list runs from its booked run in a later block"
+        "files_list runs from its booked run as its block ends"
     );
     assert!(
         chain.preparations().is_empty(),

@@ -6,6 +6,7 @@ use compute::{
     Body, Call, End, Event, KeptFile, KeptFiles, Note, Offer, Op, Outcome, Output, Refused, Run,
     Told, stream,
 };
+use halo_queue::Come;
 use program::{Ctx, Error};
 
 use crate::{RESTARTED, cut, inputs, land, process, requeue, steps, submit, taken};
@@ -122,7 +123,20 @@ pub fn left(held: Result<Option<Started>, Error>, ran_here: bool) -> Left {
     }
 }
 
-pub(crate) async fn adopt(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
+pub(crate) async fn taken_up(
+    ctx: &Ctx,
+    row: Call,
+    come: Come,
+    offer: Option<Offer>,
+) -> Result<(), Error> {
+    match come {
+        Come::Due => run(ctx, row, offer).await,
+        Come::Left => adopt(ctx, row, offer).await,
+        Come::Refused(why) => refused(ctx, row, why).await,
+    }
+}
+
+async fn adopt(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
     let at = halo_queue::placed_stream_at(ctx, row.id)?;
     let held = process(ctx, &ProcessAsk::Held { name: named(&row) }).await;
     match left(held, at.moved > row.assigned) {
@@ -132,7 +146,7 @@ pub(crate) async fn adopt(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<
     }
 }
 
-pub(crate) async fn refused(ctx: &Ctx, row: Call, why: String) -> Result<(), Error> {
+async fn refused(ctx: &Ctx, row: Call, why: String) -> Result<(), Error> {
     let at = halo_queue::placed_stream_at(ctx, row.id)?;
     let held = process(ctx, &ProcessAsk::Held { name: named(&row) }).await;
     match left(held, at.moved > row.assigned) {
@@ -152,7 +166,7 @@ async fn resumed(ctx: &Ctx, row: Call, command: u64, seq: u64) -> Result<(), Err
     }
 }
 
-pub(crate) async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
+async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
     let said = Said::of(&row, 0);
     if !said.heard(ctx)? {
         return Ok(());

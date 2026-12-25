@@ -1,5 +1,5 @@
 //! The `scheduler` program, bound to the scheduler role (`scheduler_contract`): a program
-//! schedules a run of a target for a later height or block time, may cancel it before it runs, and the kernel
+//! schedules a run of a target for this block's end, a later height or a block time, may cancel it before it runs, and the kernel
 //! runs each entry at the end of its block and hands back the run's receipt, kept when it refuses.
 mod kept;
 mod program;
@@ -71,6 +71,7 @@ pub fn describe(op: &Op) -> describe::Description {
             let due = match when {
                 When::Height(height) => field("height", text(*height)),
                 When::Time(time) => field("time", Value::Time(*time)),
+                When::ThisBlock => field("height", Value::Text("this block's".into())),
             };
             (
                 format!("Schedule {target}, and hear if it is refused"),

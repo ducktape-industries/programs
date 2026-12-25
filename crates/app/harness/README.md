@@ -418,20 +418,22 @@ last turn stands, one that ended on its own post included (`last_stop` on its ro
 gave its input up).
 A turn the model refuses (stop reason `refusal`) is not kept: what it said leaves the
 conversation, as the provider asks, and harness asks the model once more at once, with a notice
-in the conversation. Each notice carries what the provider said of the refusal: the stop
+in the conversation. Each notice there carries what the provider said of the refusal: the stop
 reason, its `stop_details` as the provider sent them (the model wire's `Reply` carries them), and
 any text the model said. After a second refusal in a row harness compacts the conversation
 (`src/refusals.rs`, `fresh-start/`) and asks the same input once from the summary, or from the note
-that stands for a summary the model refused too; the place the conversation lives in (its bound
-place, else the public room its turn's input came from) hears one plain notice that it is being shortened and
-the message asked once more, which promises no answer.
-Refused from there as well, or with nothing settled to compact, the input itself is what the model
-refuses: it is given up as a final error, `FinalErrors` holds it, an agent manager gets the report,
-and that place hears a failed notice, since no answer is coming there; the conversation answers its next
-input. Neither notice carries the provider's words, which the transcript keeps. During a model change the
-second refusal fails the change. A refusal after the
-turn's tool calls started keeps the turn's whole blocks for their results, with the same notice
-in the conversation, and goes on from them.
+that stands for a summary the model refused too. Refused from there as well, or with nothing settled
+to compact, the input itself is what the model refuses: it is given up as a final error, `FinalErrors`
+holds it, an agent manager gets the report, and the conversation answers its next input. During a
+model change the second refusal fails the change. One plain notice says which it is: the conversation
+is being shortened and the message asked once more, which promises no answer (status `Running`), or no
+answer is coming (`Failed`). Each person the conversation owes an answer reads it in the thread where
+they asked, posted by the agent and concerning them: the first leaves their answer owed, the second
+ends it. Where nobody waits, the place the conversation lives in (its bound place, else the public room
+its turn's input came from) hears it from harness. The notice carries none of the provider's words,
+which the transcript keeps, since another agent that read them would be refused as well. A refusal
+after the turn's tool calls started keeps the turn's whole blocks for their results, with the same
+notice in the conversation, and goes on from them.
 A place hears harness only where a person there has something to learn: a refusal notice (the
 conversation is being shortened, or no answer is coming)
 and an ended-unanswered notice (no answer is coming), and a `delivery` notice to an author the
@@ -873,9 +875,9 @@ refusal such as a 429) is read whole. Only the program bound to the egress role 
 `Streamed`, and only for a thread waiting on its model. While no key serves any
 service the call may go to, a thread tells itself so and does not ask the model. Each
 tool call other than native `files_write` and the reads books harness's own `RunCall`
-with the scheduler for the block after the one it starts in (a call of a reply read
-whole starts when the reply is recorded); no egress request and no member node is
-involved, so egress carries only real external I/O (model calls and HTTP services). The
+with the scheduler for the end of the block it starts in (`When::ThisBlock`, or the next block beside a
+scheduler that does not know it; a call of a reply read whole starts when the reply is recorded); no
+egress request and no member node is involved, so egress carries only real external I/O (model calls and HTTP services). The
 run performs the call only while the call is still the one booked (in flight or voided,
 with the same `made` height), so a run a recovery's rerun left behind does nothing; a
 booking the scheduler refuses runs the call in the block that started it. An agent cancels a
@@ -951,7 +953,7 @@ ends comes by itself. `calls.rs` marks an answer that only says so (`STARTED`)
 until it enters the transcript, where `turns.rs`'s `append`, the one place that makes the model
 due, reads the mark. A stream counts as listened to from the block it is registered in, so a
 conversation resting on one is never told that nothing is left to wake it; one that cannot be sent
-in the next block, when harness asks for it, ends there as `not-started`. A tool's schema offers
+as that block ends, when harness asks for it, ends there as `not-started`. A tool's schema offers
 `detach: true`. On a result call it acknowledges the call at once and leaves it out of the `sync`
 wait; under `async` no call waits for another, so it changes nothing there. On a call that only
 starts something it asks the model again as soon as that has started, for an agent that goes on
@@ -966,8 +968,13 @@ as settled) and the model is asked again only when a result, a failure or a mess
 the post tool's description and its answer say. A result, a notice or a harness line arriving
 during tool work never bypasses that wait; only a message the agent owes an answer does. Recovery records real terminal outcomes before releasing it; a
 pending call is not silently marked completed. Input that arrives while the loop runs is
-held and follows the results; behind a turn the model paused (`pause_turn`, mid server
-tool), it waits until the continuation is answered, as the continuation goes on from the
+held and follows the results. A person's message among it does not wait for the whole reply: at the
+reply's next whole tool call harness withdraws the model call (`src/room_for_a_person.rs`), the turn
+keeps its whole blocks, whose calls run, a notice tells the model that the rest was not done, and it
+is asked with the message at once. A block begun since that call is left out, so a call half written
+then never runs. What the provider goes on writing is heard by no one, and the turn's usage counts
+the tokens reported until then. Behind a turn the model paused (`pause_turn`, mid server
+tool), input waits until the continuation is answered, as the continuation goes on from the
 paused turn's last block. A paused turn whose continuation is given up keeps no server
 tool's use that no result answers (a turn left with nothing else is a notice), so the
 input behind it is sent with nothing dangling ahead of it. A thread follows the model's
@@ -998,7 +1005,9 @@ whose stream failed or can't be read, unless a turn can go on without it: where 
 `compact_at` and the next answer still fits, a notice says why, that one turn is asked uncompacted, and the
 summary is asked again before the turn after it. One the provider turned down for good, with no such turn, leaves
 the conversation idle with a final error, and the next input compacts again; it is not treated
-as a context overflow. The text of either names what the provider said of a refusal
+as a context overflow. Nor does a person wait behind a summary the next answer does
+not need: while the conversation owes a person an answer, one due by `compact_at` alone is passed
+over, and it is made at the first step that owes no person one, or as the conversation rests, below. The text of either names what the provider said of a refusal
 (its `stop_details`, as for a refused turn) and the provider's request id
 (`request-id`, `x-request-id`) when the answer carries one. A summary refused with HTTP 429/5xx or a
 retryable egress failure keeps the model-call retry path. Only an actual overflow
@@ -1103,7 +1112,8 @@ sealed place or one that takes no posts holds none, since the agent could never 
 harness shows the record's id as the conversation hears the message (`heard owed=N …`). Any post of the agent answers by where it is: in the message's
 thread (the one a top-level message opens included), or at the room's top level for a message said
 there, it closes every record of the agent at that place up to that post; a place with no threads
-is answered in place. A post at the top level that links a buried thread answers there too (above).
+is answered in place. A notice whose status is `Running` says that the work goes on, so it answers
+nothing: the records stay open, and the turn an agent handed it stays handed. A post at the top level that links a buried thread answers there too (above).
 `Answered { at, seq }`, sent as the agent, closes them the same way without
 a post. A `post` or `network_call` naming records in `owed` that its post would not answer is
 refused whole, nothing sent, telling the agent to answer in the thread, or where the thread is buried
@@ -1398,7 +1408,8 @@ beside it.
   reasoning effort. The Anthropic wire sends `off` as thinking disabled and a level as adaptive
   thinking at that effort.
 - `compact_at` (tokens, at least 1; default none): once a conversation's measured context
-  reaches it, harness summarizes the conversation before its next turn. With none, a
+  reaches it, harness summarizes the conversation before its next turn, or, where a person waits
+  for an answer that still fits the window, once they have it. With none, a
   conversation summarizes only when the next answer would not fit.
 - `server_tools` (a list of `web_search` and `web_fetch`; default empty): the tools the provider
   runs itself that the model is offered. A name given twice counts once.

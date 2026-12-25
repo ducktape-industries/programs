@@ -664,7 +664,7 @@ impl MockChain {
             let due = asks::Read::Scheduler(scheduler::Read::Due {
                 height,
                 after,
-                limit: None,
+                limit: Some(1),
             });
             let Ok(scheduler::Reply::Due { entries, next }) = self.read_kernel(&scheduler, due)
             else {

@@ -229,7 +229,7 @@ fn a_tool_whose_file_no_storage_answers_ends_with_the_reason_and_changes_nothing
     chain.drop_blob(&chunk(b"one\n"));
     let thread = world.opened("m1", "edit the board", Some(WINDOW));
     let edit = json!({ "path": BOARD, "edits": [{ "append": "two\n" }] });
-    blob_put::ran(chain, 3, &[("c1", "files_edit", edit)]);
+    blob_put::made(chain, 3, &[("c1", "files_edit", edit)]);
     assert!(files_are_asked(chain));
     files_answer(chain);
     let (why, failed) = result_of(chain, thread, "c1");

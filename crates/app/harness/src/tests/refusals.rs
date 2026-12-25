@@ -1,5 +1,6 @@
 //! A turn the model refuses is asked once more, told to its conversation alone. Refused again, its
 //! conversation compacts and the input is asked once from there; refused there too, it is given up.
+//! Whoever waits for the answer reads both where they asked, else the room the conversation lives in.
 use super::compaction_progress::{asks_its_summary_again, cut_with_no_event, errors};
 use super::*;
 use crate::refusals::{NOT_ANSWERED, SHORTENED};
@@ -29,15 +30,32 @@ fn says_what_the_provider_said(detail: &str) {
     assert!(detail.contains("it said: Here is how to brea"), "{detail}");
 }
 
-fn room_notice(chain: &MockChain, thread: u64, height: u64) -> Option<::conversations::Notice> {
-    let message_id = format!("harness-refused-{thread}-{height}");
+fn line(chain: &MockChain, message_id: String) -> Option<::conversations::MsgRow> {
     let asked = ::conversations::Query::MessageById { message_id };
     let ::conversations::Reply::Message(line) =
         chain.query(::conversations::PROGRAM, &asked).unwrap()
     else {
         panic!("MessageById answers a message")
     };
-    line.and_then(|line| line.notice().cloned())
+    line
+}
+
+fn room_notice(chain: &MockChain, thread: u64, height: u64) -> Option<::conversations::Notice> {
+    let line = line(chain, format!("harness-refused-{thread}-{height}"))?;
+    line.notice().cloned()
+}
+
+fn told_where_asked(world: &World, thread: u64, height: u64) -> (Status, String) {
+    let chain = &world.chain;
+    let told = line(chain, format!("harness-refused-{thread}-{height}-0"));
+    let told = told.expect("who waits is told where they asked");
+    let asked = line(chain, "m2".into()).unwrap();
+    assert_eq!(told.thread, Some(asked.seq), "in the thread of the message");
+    assert_eq!(told.author, Principal::Account(world.agent));
+    assert_eq!(room_notice(chain, thread, height), None, "it is told once");
+    let notice = told.notice().unwrap().clone();
+    assert_eq!(notice.concerns, [world.ada]);
+    (notice.status, notice.detail)
 }
 
 fn final_error(world: &World, thread: u64) -> String {
@@ -132,7 +150,7 @@ fn a_second_refusal_with_nothing_to_compact_gives_the_input_up_and_the_room_hear
     assert!(sent.contains("next"), "{sent}");
 }
 
-fn refused_twice(world: &World) -> u64 {
+fn noted(world: &World) -> u64 {
     let chain = &world.chain;
     let thread = world.opened("m1", "remember the plan", Some(WINDOW));
     chain.at(3, 0);
@@ -141,11 +159,28 @@ fn refused_twice(world: &World) -> u64 {
         json!([{ "type": "text", "text": "Noted." }]),
         "end_turn",
     );
-    world.mention("m2", "and now?");
+    thread
+}
+
+fn refused_in_a_row(chain: &MockChain) {
     chain.at(4, 0);
     refused(chain);
     chain.at(5, 0);
     refused(chain);
+}
+
+fn refused_twice(world: &World) -> u64 {
+    let thread = noted(world);
+    world.mention("m2", "and now?");
+    refused_in_a_row(&world.chain);
+    thread
+}
+
+fn refused_twice_with_a_person_waiting(world: &World) -> u64 {
+    let thread = noted(world);
+    let asked = format!("<@{}> and now?", world.agent);
+    world.post_owing(ADA, "general", "m2", &asked);
+    refused_in_a_row(&world.chain);
     thread
 }
 
@@ -182,7 +217,7 @@ fn a_second_refusal_compacts_the_conversation_and_asks_the_same_input_from_the_s
     let notice = room_notice(chain, thread, 5).expect("the room hears it is shortened");
     assert_eq!(
         (notice.status, notice.detail.as_str()),
-        (Status::Note, SHORTENED)
+        (Status::Running, SHORTENED)
     );
     asks_a_summary(chain);
     assert!(errors(&world).is_empty(), "nobody has anything to press");
@@ -307,4 +342,32 @@ fn a_conversation_closed_while_its_fresh_start_compacts_asks_nothing_and_lists_n
     assert!(called(chain).is_empty());
     assert!(errors(&world).is_empty());
     assert!(!has_a_fresh_start(chain, thread));
+}
+
+#[test]
+fn who_waits_reads_where_they_asked_that_the_conversation_is_shortened_and_is_still_owed() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = refused_twice_with_a_person_waiting(&world);
+    assert_eq!(line(chain, format!("harness-refused-{thread}-4-0")), None);
+    let told = told_where_asked(&world, thread, 5);
+    assert_eq!(told, (Status::Running, SHORTENED.to_owned()));
+    assert_eq!(owed_lines(chain, world.agent).len(), 1);
+    chain.at(6, 0);
+    summarized(chain, "Ada set out the plan.");
+    assert!(asks_a_turn(chain).contains("and now?"));
+}
+
+#[test]
+fn who_waits_reads_where_they_asked_that_no_answer_is_coming_and_is_owed_none() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = refused_twice_with_a_person_waiting(&world);
+    chain.at(6, 0);
+    summarized(chain, "Ada set out the plan.");
+    chain.at(7, 0);
+    refused(chain);
+    let told = told_where_asked(&world, thread, 7);
+    assert_eq!(told, (Status::Failed, NOT_ANSWERED.to_owned()));
+    assert!(owed_lines(chain, world.agent).is_empty());
 }

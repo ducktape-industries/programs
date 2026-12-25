@@ -447,7 +447,23 @@ pub struct Assigned {
     pub refused: Vec<(Call, String)>,
 }
 
+/// How a node comes to a call it is handed: new, left running by an earlier load, or refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Come {
+    Due,
+    Left,
+    Refused(String),
+}
+
 impl Assigned {
+    pub fn each(self) -> impl Iterator<Item = (Call, Come)> {
+        let left = self.left.into_iter().map(|call| (call, Come::Left));
+        let refused = self.refused.into_iter();
+        let refused = refused.map(|(call, why)| (call, Come::Refused(why)));
+        let due = self.due.into_iter().map(|call| (call, Come::Due));
+        left.chain(refused).chain(due)
+    }
+
     pub fn lost(&mut self, restarted: &str) -> Vec<(Call, String)> {
         let left = std::mem::take(&mut self.left).into_iter();
         let left = left.map(|call| (call, restarted.to_owned()));

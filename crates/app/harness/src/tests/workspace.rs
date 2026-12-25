@@ -736,7 +736,7 @@ fn a_commit_whose_source_a_storage_has_reads_it_first() {
         "message": "notes",
         "files": [{ "path": "notes.md", "source": at }],
     });
-    turn(chain, 3, &[("c1", "forge_commit", commit)]);
+    blob_put::made(chain, 3, &[("c1", "forge_commit", commit)]);
     assert!(copies::files_are_asked(chain));
     copies::files_answer(chain);
     let (text, failed) = result_of(chain, thread, "c1");

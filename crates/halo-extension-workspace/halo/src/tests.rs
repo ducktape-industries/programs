@@ -554,6 +554,7 @@ fn a_command_is_stopped_as_the_chain_puts_a_row_to_stop_it_and_at_a_load_while_t
 
 const NODE: [u8; 32] = [7; 32];
 const AGENT: u64 = 21;
+const HELD: u64 = 8;
 
 const CALLS: Map<u64, (Call, u64)> = Map::new("queue/call/");
 const ASSIGNED: Set<(Vec<u8>, u64)> = Set::new("queue/assigned/");
@@ -581,9 +582,20 @@ struct Computer {
     asked: Vec<ProcessAsk>,
     read: Vec<QueryAsk>,
     said: Vec<Op>,
+    runs_on: Option<u64>,
 }
 
 impl Computer {
+    fn waits_for(&self, asked: &Called) -> bool {
+        let command = (asked.target == halo::PROCESS)
+            .then(|| abi::decode(&asked.payload).unwrap())
+            .and_then(|ask: ProcessAsk| match ask {
+                ProcessAsk::NextWithin { id, .. } => Some(id),
+                _ => None,
+            });
+        command.is_some_and(|command| self.runs_on == Some(command))
+    }
+
     fn waited(&mut self) -> Waited {
         match self.asks.pop() {
             Some((ask, body)) => Waited::Asked {
@@ -609,7 +621,7 @@ impl Computer {
                 })
             }
             ProcessAsk::Held { .. } => abi::encode(&Some(Started {
-                id: 9,
+                id: HELD,
                 pid: 77,
                 log: None,
             })),
@@ -658,11 +670,16 @@ impl Computer {
     }
 
     fn loads_holding(&mut self, id: u64) {
+        self.loads(&[id]);
+    }
+
+    fn loads(&mut self, ids: &[u64]) {
+        let entry = |id: &u64| (ASSIGNED.key(&(NODE.to_vec(), *id)), Vec::new());
         self.hears(&Event::Seeded {
             id: halo_queue::FOLLOWED,
             since: 11,
             height: 12,
-            entries: vec![(ASSIGNED.key(&(NODE.to_vec(), id)), Vec::new())],
+            entries: ids.iter().map(entry).collect(),
             after: halo::Seeding::Load,
         });
     }
@@ -687,16 +704,18 @@ impl Computer {
             .insert(contract::PROGRAM.into(), rows);
         let env = || MockHost::env(contract::PROGRAM);
         let mut step = start::<WorkspaceHalo>(host.exec(env()), &abi::encode(event));
+        let mut calls = Vec::new();
         loop {
             let parked = match step {
                 Step::Done(done) => return done.unwrap(),
                 Step::Parked(parked) => parked,
             };
-            let calls = host.take_calls();
-            let [asked] = calls.as_slice() else {
-                panic!("{calls:?}");
+            calls.extend(host.take_calls());
+            let Some(next) = calls.iter().position(|asked| !self.waits_for(asked)) else {
+                return;
             };
-            let answer = self.answered(asked);
+            let asked = calls.remove(next);
+            let answer = self.answered(&asked);
             step = resume(parked, env(), asked.ticket, Ok(answer));
         }
     }
@@ -804,6 +823,27 @@ fn a_commands_query_goes_by_act_where_its_calls_maker_gave_no_reads() {
 }
 
 #[test]
+fn a_call_handed_as_a_load_takes_up_a_running_command_is_answered_without_waiting_for_it() {
+    let bash = |command: &str| Tool::Bash {
+        command: command.into(),
+        background: false,
+    };
+    let mut computer = Computer {
+        calls: vec![
+            call(4, 9, bash("make"), Delivery::Whole),
+            call(5, 12, bash("ls"), Delivery::Whole),
+        ],
+        runs_on: Some(HELD),
+        ..Computer::default()
+    };
+    computer.loads(&[4, 5]);
+    let held = |asked: &&ProcessAsk| matches!(asked, ProcessAsk::Held { .. });
+    assert_eq!(computer.asked.iter().filter(held).count(), 1);
+    let said = &computer.said[..];
+    assert!(matches!(said, [Op::Answer { id: 5, .. }]), "{said:?}");
+}
+
+#[test]
 fn stop_ends_the_command_of_the_call_it_names() {
     let running = Tool::Bash {
         command: "make".into(),
@@ -819,7 +859,7 @@ fn stop_ends_the_command_of_the_call_it_names() {
     computer.is_handed(5);
     let [
         ProcessAsk::Held { name },
-        ProcessAsk::StopWithin { id: 9, .. },
+        ProcessAsk::StopWithin { id: HELD, .. },
     ] = &computer.asked[..]
     else {
         panic!("{:?}", computer.asked);

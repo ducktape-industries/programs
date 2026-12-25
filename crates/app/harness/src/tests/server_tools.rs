@@ -389,7 +389,7 @@ fn a_server_tools_use_no_turn_answers_does_not_hold_later_inputs_out_of_a_summar
     let done = json!({ "type": "text", "text": "Done." });
     model_says_after(chain, json!([done]), "end_turn", 2000);
     chain.at(6, 0);
-    world.mention("m3", "once more");
+    world.agent_mention("m3", "once more");
     chain.at(7, 0);
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request);
@@ -481,7 +481,6 @@ fn deferred_world() -> (World, u64) {
     let thread = world.opened("m1", "look it up", Some(WINDOW));
     world.chain.at(3, 0);
     said_on_one_account(&world.chain, deferred_behind_two_calls(), "tool_use", 10);
-    world.chain.at(4, 0);
     (world, thread)
 }
 
@@ -708,7 +707,6 @@ fn a_search_answered_in_its_own_turn_goes_back_unchanged_beside_the_call_it_ran_
     )];
     said.extend(pair.clone());
     said_on_one_account(chain, json!(said), "tool_use", 10);
-    chain.at(4, 0);
     assert!(called(chain).is_empty(), "the receipt asks nothing");
     chain.at(5, 0);
     let_call_run(chain, "toolu_a");

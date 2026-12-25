@@ -15,7 +15,7 @@ fn summarizes_next(world: &World) -> bool {
     let said = json!([{ "type": "text", "text": "Noted." }]);
     model_says_after(chain, said, "end_turn", 1000);
     assert_eq!(thread_row(chain, thread).context, Context::Measured(1008));
-    world.mention("m2", "and now?");
+    world.agent_mention("m2", "and now?");
     let (request, _) = open_request(chain);
     provider_body(chain, &request)["compaction"] == json!({ "type": "summarize" })
 }
@@ -25,6 +25,39 @@ fn a_thread_compacts_once_its_context_reaches_the_agents_compact_at() {
     let world = world();
     configured(&world.chain, Some(1000));
     assert!(summarizes_next(&world));
+}
+
+#[test]
+fn a_person_is_answered_before_a_summary_the_next_answer_does_not_need() {
+    let world = world();
+    let chain = &world.chain;
+    configured(chain, Some(1000));
+    let thread = world.opened("m1", "remember the plan", Some(WINDOW));
+    chain.at(3, 0);
+    let said = json!([{ "type": "text", "text": "Noted." }]);
+    model_says_after(chain, said, "end_turn", 1000);
+    world.mention("m2", "and now?");
+    let (_, asked) = next_turn(chain);
+    assert!(asked.contains("and now?"), "{asked}");
+    answered_after(chain, 1000);
+    assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
+    world.agent_mention("m3", "carry on");
+    let (_, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY, "no person waits for it");
+}
+
+#[test]
+fn a_summary_the_next_answer_needs_comes_before_a_persons_answer() {
+    let world = world();
+    let chain = &world.chain;
+    configured(chain, Some(1000));
+    world.opened("m1", "remember the plan", Some(WINDOW));
+    chain.at(3, 0);
+    let said = json!([{ "type": "text", "text": "Noted." }]);
+    model_says_after(chain, said, "end_turn", WINDOW);
+    world.mention("m2", "and now?");
+    let (_, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
 }
 
 #[test]
@@ -50,7 +83,7 @@ fn a_thread_due_to_compact_summarizes_through_the_reads_its_tools_answered() {
     chain.at(5, 0);
     let said = json!([{ "type": "text", "text": "Found it." }]);
     model_says_after(chain, said, "end_turn", 1000);
-    world.mention("m2", "and now?");
+    world.agent_mention("m2", "and now?");
     let read = frames(chain, thread)
         .iter()
         .position(|body| matches!(body, Body::Read { .. }))
@@ -73,7 +106,7 @@ fn a_thread_due_to_compact_with_nothing_settled_to_summarize_says_so_once_and_co
     chain.at(3, 0);
     let said = json!([{ "type": "text", "text": "Noted." }]);
     model_says_after(chain, said, "end_turn", 1000);
-    world.mention("m2", "and now?");
+    world.agent_mention("m2", "and now?");
     chain.at(4, 0);
     summarized(chain, "Ada set out the plan.");
     let deferred = || {
@@ -92,7 +125,7 @@ fn a_thread_due_to_compact_with_nothing_settled_to_summarize_says_so_once_and_co
     chain.at(5, 0);
     let said = json!([{ "type": "text", "text": "Still on it." }]);
     model_says_after(chain, said, "end_turn", 1000);
-    world.mention("m3", "once more");
+    world.agent_mention("m3", "once more");
     assert!(matches!(
         thread_row(chain, thread).asking,
         Asking::Compacting { .. }
@@ -124,7 +157,7 @@ fn a_thread_an_open_call_keeps_from_compacting_says_so_only_once() {
     chain.at(5, 0);
     let said = json!([{ "type": "text", "text": "Waiting for the read." }]);
     model_says_after(chain, said, "end_turn", 1000);
-    world.mention("m3", "anything yet?");
+    world.agent_mention("m3", "anything yet?");
     chain.at(6, 0);
     summarized(chain, "Ada asked for the needle.");
     assert_eq!(
@@ -135,7 +168,7 @@ fn a_thread_an_open_call_keeps_from_compacting_says_so_only_once() {
     chain.at(7, 0);
     let said = json!([{ "type": "text", "text": "Still waiting." }]);
     model_says_after(chain, said, "end_turn", 1000);
-    world.mention("m4", "anything?");
+    world.agent_mention("m4", "anything?");
     let asking = thread_row(chain, thread).asking;
     assert!(
         matches!(asking, Asking::Asked { .. }),
@@ -155,7 +188,7 @@ fn due_to_compact_after(world: &World, input_tokens: u64) -> u64 {
     chain.at(3, 0);
     let said = json!([{ "type": "text", "text": "Noted." }]);
     model_says_after(chain, said, "end_turn", input_tokens);
-    world.mention("m2", "and now?");
+    world.agent_mention("m2", "and now?");
     thread
 }
 
@@ -272,11 +305,11 @@ fn a_second_refusal_keeps_the_summary_before_the_first_and_names_all_that_was_le
     chain.at(request.made + 1, 0);
     summarized(chain, "Ada set out the plan.");
     answered_after(chain, 1000);
-    world.mention("m3", "once more");
+    world.agent_mention("m3", "once more");
     let (first, _) = covering(chain, thread);
     refused(chain, "req_first");
     answered_after(chain, 1000);
-    world.mention("m4", "and again");
+    world.agent_mention("m4", "and again");
     let (_, last) = covering(chain, thread);
     refused(chain, "req_second");
     let note = note(chain, thread);
@@ -306,7 +339,7 @@ fn a_summary_no_answer_came_for_passes_one_turn_and_is_asked_again_before_the_ne
         let (_, asked) = next_turn(chain);
         assert!(asked.contains("remember the plan"), "nothing was left out");
         answered_after(chain, 2000);
-        world.mention("m3", "once more");
+        world.agent_mention("m3", "once more");
         let (request, _) = open_request(chain);
         chain.at(request.made + 1, 0);
         summarized(chain, "Ada set out the plan.");

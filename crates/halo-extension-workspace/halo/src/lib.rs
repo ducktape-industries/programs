@@ -12,7 +12,7 @@ mod search;
 
 use abi::role::halo::{Capability, Event, FollowAsk, Heads, Placement, ProcessAsk, Started};
 use contract::{Answer, Calling, End, Op, Tool, Want};
-use halo_queue::Queued;
+use halo_queue::{Come, Queued};
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
 use answer::{Answering, Refused, Whole};
@@ -200,6 +200,14 @@ async fn still_taken(ctx: &Ctx, row: &halo_queue::Call) -> Result<(), Refused> {
     untaken(&terms, &placement.grants, &want, row).map_or(Ok(()), Err)
 }
 
+async fn taken_up(ctx: &Ctx, row: halo_queue::Call, come: Come) -> Result<(), Error> {
+    match come {
+        Come::Due => handled(ctx, row).await,
+        Come::Left => resumed(ctx, row, None).await,
+        Come::Refused(why) => resumed(ctx, row, Some(why)).await,
+    }
+}
+
 async fn handled(ctx: &Ctx, row: halo_queue::Call) -> Result<(), Error> {
     let withdrawn = halo_queue::placed_call(ctx, row.id)?.is_none();
     if withdrawn {
@@ -355,17 +363,8 @@ impl Awaiting for WorkspaceHalo {
         let Some(assigned) = assigned else {
             return Ok(());
         };
-        let refused = (assigned.refused.into_iter()).map(|(row, why)| (row, Some(why)));
-        let begun = assigned
-            .left
-            .into_iter()
-            .map(|row| (row, None))
-            .chain(refused);
-        let begun = begun.map(|(row, why)| resumed(&ctx, row, why));
-        let mut ran = program::all(begun).await;
-        let due = assigned.due.into_iter().map(|row| handled(&ctx, row));
-        ran.extend(program::all(due).await);
-        first_refusal(ran)
+        let taken_up = assigned.each().map(|(row, come)| taken_up(&ctx, row, come));
+        first_refusal(program::all(taken_up).await)
     }
 }
 

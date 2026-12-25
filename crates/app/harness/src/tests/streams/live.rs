@@ -231,6 +231,91 @@ fn a_call_still_running_when_the_turn_ends_is_receipted_and_asks_nothing_until_a
     assert_eq!(path(&head), model_wire::TURN);
 }
 
+fn two_calls() -> Vec<Vec<u8>> {
+    let call = |index: u64, id: &str| {
+        [
+            calls(index, id, "chat_channels"),
+            input(index, "{}"),
+            stops(index),
+        ]
+    };
+    let mut events = vec![began()];
+    events.extend(call(0, "toolu_a"));
+    events.extend(call(1, "toolu_b"));
+    events.extend(ended("tool_use"));
+    events
+}
+
+const FIRST_CALL_WHOLE: usize = 4;
+
+#[test]
+fn a_reply_ends_at_its_next_whole_call_once_a_persons_message_waits_behind_it() {
+    let world = world();
+    let chain = &world.chain;
+    let (thread, request) = asked(&world);
+    let events = two_calls();
+    through(chain, &request, &events, FIRST_CALL_WHOLE - 1);
+    let stop = format!("<@{}> stop there", world.agent);
+    world.post_owing(ADA, "general", "m2", &stop);
+    assert!(turns(chain, thread).is_empty(), "the call is still written");
+    stream(chain, &request, &events, &[FIRST_CALL_WHOLE as u64 - 1]);
+    let bodies = frames(chain, thread);
+    let [
+        ..,
+        Body::Turn { said, .. },
+        Body::Receipt { call, .. },
+        Body::Notice { text },
+        Body::Heard { .. },
+    ] = &bodies[..]
+    else {
+        panic!("the turn as far as it went, why, then the message: {bodies:?}");
+    };
+    assert!(matches!(&said[..], [Said::ToolUse { id, .. }] if id == "toolu_a"));
+    assert_eq!(call, "toolu_a");
+    assert!(text.starts_with("a person's message came"), "{text}");
+    let (again, _) = open_request(chain);
+    assert_ne!(again.id, request.id, "the model is asked again at once");
+    let sent = serde_json::to_string(&sent_messages(chain)).unwrap();
+    assert!(sent.contains("stop there"), "{sent}");
+    ran(chain, "toolu_a");
+    assert!(matches!(
+        call_state(chain, thread, "toolu_a"),
+        Some(CallState::Done { failed: false, .. })
+    ));
+}
+
+#[test]
+fn a_reply_goes_on_past_a_whole_call_while_only_an_agents_message_waits_behind_it() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    let (request, _) = open_request(chain);
+    agent_says(chain, "m2", &format!("<@{}> and this", world.agent));
+    let events = two_calls();
+    through(chain, &request, &events, FIRST_CALL_WHOLE);
+    assert!(
+        turns(chain, thread).is_empty(),
+        "the reply is still written"
+    );
+    let (still, _) = open_request(chain);
+    assert_eq!(still.id, request.id);
+}
+
+#[test]
+fn a_retry_past_a_whole_call_says_harness_withdrew_the_call_and_names_no_persons_message() {
+    let world = world();
+    let chain = &world.chain;
+    let (thread, request) = asked(&world);
+    through(chain, &request, &two_calls(), FIRST_CALL_WHOLE);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    let told = notices(chain, thread).concat();
+    assert!(told.contains("harness withdrew the model call"), "{told}");
+    assert!(!told.contains("a person's message came"), "{told}");
+}
+
 #[test]
 fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_its_text() {
     let world = world();

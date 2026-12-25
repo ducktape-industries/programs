@@ -162,6 +162,25 @@ pub(crate) fn owed_by(
     })
 }
 
+pub(crate) fn to_people(
+    ctx: &QueryCtx,
+    thread: u64,
+) -> Result<Vec<(AccountNumber, Record)>, Error> {
+    let mut waiting = Vec::new();
+    for (_, id) in RECORDS_BY.scan(ctx, RECORDS_BY.prefix_of(&thread))? {
+        let Some(record) = RECORDS.get(ctx, &id)? else {
+            continue;
+        };
+        let Some(author) = record.envelope.author.account() else {
+            continue;
+        };
+        if crate::posted::is_person(ctx, author)? {
+            waiting.push((author, record));
+        }
+    }
+    Ok(waiting)
+}
+
 pub(crate) fn hold(
     ctx: &ExecCtx,
     id: u64,

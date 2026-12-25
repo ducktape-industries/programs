@@ -37,7 +37,7 @@ fn the_turn_after_a_summary_names_who_answered_it_in_its_lane() {
     );
     answer(chain, &request, Answer::Output(said));
     chain.at(4, 0);
-    world.mention("m2", "continue");
+    world.agent_mention("m2", "continue");
     chain.answer_reads().unwrap();
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::SUMMARY);

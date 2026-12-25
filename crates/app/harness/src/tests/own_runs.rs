@@ -1,6 +1,8 @@
 //! Harness's own runs, refused whole as the kernel refuses one that ran out of fuel: whatever waited
 //! on the run ends, and says why.
 use super::final_errors::final_errors;
+use ::program::{ExecCtx, MessageId, Outcome, Program, QueryCtx};
+
 use super::*;
 
 pub(super) const WHY: &str = "the run ran out of fuel";
@@ -35,6 +37,83 @@ pub(super) fn runs_are_refused(chain: &MockChain) {
         }
     }
     assert!(refused > 0, "a run was booked");
+}
+
+struct OlderScheduler;
+
+impl Program for OlderScheduler {
+    const NAME: &'static str = scheduler::PROGRAM;
+    type Op = scheduler::Op;
+    type Query = scheduler::Query;
+    type Reply = scheduler::Reply;
+    const TABLES: &'static [::program::schema::Table] = scheduler::Scheduler::TABLES;
+
+    fn execute(ctx: &ExecCtx, op: scheduler::Op) -> Result<(), Error> {
+        let here = matches!(
+            op,
+            scheduler::Op::ScheduleTold {
+                when: scheduler_contract::When::ThisBlock,
+                ..
+            }
+        );
+        match here {
+            true => Err(::program::invalid("a scheduler from before ThisBlock")),
+            false => scheduler::Scheduler::execute(ctx, op),
+        }
+    }
+
+    fn reply(ctx: &ExecCtx, id: &MessageId, told: &Outcome) -> Result<(), Error> {
+        scheduler::Scheduler::reply(ctx, id, told)
+    }
+
+    fn kernel(ctx: &ExecCtx, ask: abi::kernel::Ask) -> Result<(), Error> {
+        scheduler::Scheduler::kernel(ctx, ask)
+    }
+
+    fn kernel_read(ctx: &QueryCtx, read: abi::kernel::Read) -> Result<Vec<u8>, Error> {
+        scheduler::Scheduler::kernel_read(ctx, read)
+    }
+
+    fn query(ctx: &QueryCtx, query: scheduler::Query) -> Result<scheduler::Reply, Error> {
+        scheduler::Scheduler::query(ctx, query)
+    }
+}
+
+pub(super) fn runs_come_a_block_later(world: &mut World) {
+    let booked = world.chain.host(scheduler::PROGRAM).borrow().state.clone();
+    let older = world.chain.seat::<OlderScheduler>(scheduler::PROGRAM);
+    older.borrow_mut().state = booked;
+}
+
+fn posting(world: &World) -> u64 {
+    let chain = &world.chain;
+    let thread = world.opened("m1", "say hello", Some(WINDOW));
+    chain.at(3, 0);
+    let post = json!({ "at": room_at("general"), "text": "hello" });
+    let post = tool_use("toolu_a", "post", post);
+    model_says(chain, json!([post]), "tool_use");
+    chain.at(4, 0);
+    thread
+}
+
+#[test]
+fn a_call_runs_as_the_block_that_wrote_it_ends() {
+    let world = world();
+    let thread = posting(&world);
+    let (text, failed) = result_of(&world.chain, thread, "toolu_a");
+    assert!(!failed, "{text}");
+}
+
+#[test]
+fn beside_a_scheduler_that_books_only_later_blocks_a_call_runs_a_block_later() {
+    let mut world = world();
+    runs_come_a_block_later(&mut world);
+    let thread = posting(&world);
+    let chain = &world.chain;
+    assert_eq!(placed_state(chain, "toolu_a"), Some(CallState::Relaying));
+    chain.at(5, 0);
+    let (text, failed) = result_of(chain, thread, "toolu_a");
+    assert!(!failed, "{text}");
 }
 
 #[test]

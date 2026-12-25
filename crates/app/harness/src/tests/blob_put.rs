@@ -18,7 +18,7 @@ pub(super) fn pods() -> World {
     world
 }
 
-pub(super) fn ran(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
+pub(super) fn made(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
     chain.at(height, 0);
     let uses: Vec<Value> = calls
         .iter()
@@ -26,6 +26,10 @@ pub(super) fn ran(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)])
         .collect();
     model_says(chain, Value::Array(uses), "tool_use");
     chain.at(height + 1, 0);
+}
+
+pub(super) fn ran(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
+    made(chain, height, calls);
     for (id, _, _) in calls {
         let_call_run(chain, id);
     }

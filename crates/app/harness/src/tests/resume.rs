@@ -222,12 +222,12 @@ fn a_swap_mid_reply_records_what_streamed_whole_and_places_its_call_once() {
     }
     let [call]: [CallRow; 1] = calls(chain, thread).try_into().unwrap();
     assert_eq!(call.state, CallState::Relaying);
-    updated(chain, 4);
+    updated(chain, 3);
     chain.cancel_parked(PROGRAM);
     chain
         .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
         .unwrap();
-    let switched = 4;
+    let switched = 3;
     chain.at(switched + 2, 0);
     assert_eq!(turns(chain, thread), 1, "what streamed whole is the turn");
     assert_eq!(calls(chain, thread).len(), 1, "its call is placed once");

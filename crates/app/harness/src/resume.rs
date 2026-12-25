@@ -115,7 +115,7 @@ impl Failure {
         }
     }
 
-    fn withdrawn(&self) -> bool {
+    pub(crate) fn withdrawn(&self) -> bool {
         let cause = self.cause.as_ref();
         cause.is_some_and(|error| error.code == model_contract::WITHDRAWN)
     }
@@ -497,17 +497,24 @@ async fn woken_early(ctx: &Ctx, id: u64) -> Result<(), Error> {
 pub(crate) async fn withdraw(ctx: &Ctx, id: u64) -> Result<bool, Error> {
     let mut withdrew = false;
     for delivery in deliveries(id).into_iter().chain([metadata_as(id)]) {
-        let op = model_contract::Op::Withdraw { delivery };
-        match ctx
-            .call_raw(model_contract::PROGRAM, abi::encode(&op))
-            .await
-        {
-            Ok(_) => withdrew = true,
-            Err(error) if error.code == code::NOT_FOUND => {}
-            Err(error) => return Err(error),
-        }
+        withdrew |= withdrawn(ctx, delivery).await?;
     }
     Ok(withdrew)
+}
+
+pub(crate) async fn withdrawn(
+    ctx: &Ctx,
+    delivery: model_contract::Delivery,
+) -> Result<bool, Error> {
+    let op = model_contract::Op::Withdraw { delivery };
+    let answer = ctx
+        .call_raw(model_contract::PROGRAM, abi::encode(&op))
+        .await;
+    match answer {
+        Ok(_) => Ok(true),
+        Err(error) if error.code == code::NOT_FOUND => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 pub(crate) async fn rejoin(ctx: &Ctx, id: u64, config: BlobId) -> Option<Result<Vec<u8>, Error>> {

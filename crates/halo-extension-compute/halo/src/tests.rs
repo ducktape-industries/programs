@@ -348,6 +348,8 @@ struct Node {
     landed: usize,
     said: Vec<Op>,
     taken: Vec<BlobId>,
+    handed: Option<Call>,
+    runs_on: bool,
 }
 
 impl Node {
@@ -362,7 +364,16 @@ impl Node {
             landed: 0,
             said: Vec::new(),
             taken: Vec::new(),
+            handed: None,
+            runs_on: false,
         }
+    }
+
+    fn waits_for(&self, asked: &Called) -> bool {
+        let waited = |ask: ProcessAsk| matches!(ask, ProcessAsk::NextFiles { .. });
+        self.runs_on
+            && asked.target == halo::PROCESS
+            && waited(abi::decode(&asked.payload).unwrap())
     }
 
     fn processed(&mut self, ask: ProcessAsk) -> Vec<u8> {
@@ -427,8 +438,10 @@ impl Node {
         self.hears(&halo::Event::Seeded {
             id: halo_queue::FOLLOWED,
             since: 10,
-            height: 10,
-            entries: vec![(ASSIGNED.key(&(NODE.to_vec(), 4u64)), Vec::new())],
+            height: 11,
+            entries: (std::iter::once(4).chain(self.handed.iter().map(|call| call.id)))
+                .map(|id: u64| (ASSIGNED.key(&(NODE.to_vec(), id)), Vec::new()))
+                .collect(),
             after: halo::Seeding::Load,
         })
     }
@@ -446,9 +459,17 @@ impl Node {
     fn hears(&mut self, event: &halo::Event) -> Result<(), Error> {
         let host = MockHost::default();
         let held = self.held.clone();
+        let handed = self.handed.clone();
         let rows = Box::new(move |_, asked: &[u8]| {
             let asked: abi::Scan = abi::decode(asked).unwrap();
+            let new = handed
+                .as_ref()
+                .filter(|call| asked.lo == CALLS.key(&call.id));
             let row = match (held.get(), asked.lo) {
+                (_, key) if new.is_some() => new.map(|call| halo::Row {
+                    key,
+                    value: abi::encode(&(call, 1u64)),
+                }),
                 (true, key) if key == CALLS.key(&4u64) => Some(halo::Row {
                     key,
                     value: abi::encode(&(call(), 1u64)),
@@ -467,16 +488,18 @@ impl Node {
             .insert(compute::PROGRAM.into(), rows);
         let env = || MockHost::env(compute::PROGRAM);
         let mut step = start::<ComputeHalo>(host.exec(env()), &abi::encode(event));
+        let mut calls = Vec::new();
         loop {
             let parked = match step {
                 Step::Done(done) => return done,
                 Step::Parked(parked) => parked,
             };
-            let calls = host.take_calls();
-            let [asked] = calls.as_slice() else {
-                panic!("{calls:?}");
+            calls.extend(host.take_calls());
+            let Some(next) = calls.iter().position(|asked| !self.waits_for(asked)) else {
+                return Ok(());
             };
-            let answer = self.answered(asked);
+            let asked = calls.remove(next);
+            let answer = self.answered(&asked);
             step = resume(parked, env(), asked.ticket, answer);
         }
     }
@@ -513,6 +536,23 @@ fn a_run_cancelled_while_its_node_waits_on_it_is_stopped_and_says_and_keeps_noth
     assert_eq!(node.said.len(), 1, "what it said before the end");
     assert_eq!(node.landed, 0);
     assert_eq!(node.taken, [BlobId::Sha256([5; 32])]);
+}
+
+#[test]
+fn a_run_handed_as_a_load_takes_up_a_running_one_is_answered_without_waiting_for_it() {
+    let mut node = Node::running(Vec::new());
+    node.runs_on = true;
+    node.handed = Some(Call {
+        id: 5,
+        assigned: 11,
+        ..call()
+    });
+    node.adopts().unwrap();
+    let [Op::Events(said), Op::End { id: 5, .. }] = &node.said[..] else {
+        panic!("{:?}", node.said);
+    };
+    let said = String::from_utf8(said[0].data.clone()).unwrap();
+    assert!(said.starts_with("event: refused"), "{said}");
 }
 
 #[test]

@@ -102,7 +102,7 @@ fn an_agent_manager_hears_what_was_left_out_of_a_conversation_unsummarized() {
     let said = json!([{ "type": "text", "text": "Noted." }]);
     model_says_after(chain, said, "end_turn", 1000);
     let row = managed_by_an_agent(&world, thread);
-    world.mention("m2", "and now?");
+    world.agent_mention("m2", "and now?");
     chain.at(4, 0);
     reject(chain);
     chain.at(5, 0);

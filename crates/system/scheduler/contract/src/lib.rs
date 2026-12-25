@@ -1,4 +1,4 @@
-//! The scheduler program's interface: a run booked for a later height or block time, its entry and receipt.
+//! The scheduler program's interface: a run booked for this block's end, a later height or a block time, its entry and receipt.
 pub mod tools;
 
 use abi::ProgramId;
@@ -70,6 +70,8 @@ pub enum Op {
 pub enum When {
     Height(u64),
     Time(u64),
+    /// As the asking block ends, or the next one where this one has no room left for it.
+    ThisBlock,
 }
 
 /// Why a run booked with `ScheduleTold` was refused: the last field of the op its `told` begins.
@@ -92,7 +94,7 @@ impl RunRefused {
     }
 }
 
-/// Booking an op for a later height or block time through the scheduler role, from an awaiting program.
+/// Booking an op for later through the scheduler role, from an awaiting program.
 pub trait Schedule {
     fn schedule<O: BorshSerialize>(
         &self,

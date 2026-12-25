@@ -65,7 +65,7 @@ fn complete_turn(chain: &MockChain) {
 }
 
 fn summary(world: &World, id: &str) -> Called {
-    world.mention(id, "continue");
+    world.agent_mention(id, "continue");
     let (request, head) = open_request(&world.chain);
     assert_eq!(path(&head), model_wire::SUMMARY);
     request
@@ -203,7 +203,7 @@ fn claude_summaries_apply_the_instruction_as_its_file_holds_it_trimmed() {
     );
     answer(chain, &request, Answer::Output(said));
     chain.at(4, 0);
-    world.mention("m2", "continue");
+    world.agent_mention("m2", "continue");
     chain.answer_reads().unwrap();
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::SUMMARY);
@@ -307,6 +307,8 @@ fn interleaved_summaries(instruction: Option<&str>) {
     chain
         .submit(signed(ADA), ::conversations::PROGRAM, &post)
         .unwrap();
+    keyed(chain, second);
+    answered_by(chain, second);
     let Reply::Thread(Some(second_row)) = chain
         .query(
             PROGRAM,
@@ -324,18 +326,10 @@ fn interleaved_summaries(instruction: Option<&str>) {
     finish_for(chain, first_thread);
     finish_for(chain, second_thread);
     chain.at(4, 0);
-    world.mention("m2", "summarize scout");
+    world.agent_mention("m2", "summarize scout");
     let first = summary_for(chain, first_thread);
     let first_body = body(chain, &first);
-    let post = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room("general"), None),
-        message_id: "s2".into(),
-        blocks: ::conversations::parse_message(&format!("<@{second}> summarize second")),
-        in_timeline: false,
-    };
-    chain
-        .submit(signed(ADA), ::conversations::PROGRAM, &post)
-        .unwrap();
+    agent_says(chain, "s2", &format!("<@{second}> summarize second"));
     let second_request = summary_for(chain, second_thread);
     assert_eq!(body(chain, &first), first_body);
     for request in [&first, &second_request] {

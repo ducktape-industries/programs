@@ -583,7 +583,7 @@ pub(crate) fn manual(
          `bound` lists them), which hears it naming this one and wakes.\n\
          - Writes: everything written here is written as account {number}, sent by harness, \
          and the network allows only what it allows that account or harness.\n\
-         - Tools: each tool call runs in a later block. A result in before your next model \
+         - Tools: each tool call runs by itself as its block ends. A result in before your next model \
          call answers its call in place; a call still running is answered \"{receipt}\", and \
          its result arrives later as an input of its own that wakes this conversation: never \
          call again to fetch it. A call has no deadline, so end one whose machine sleeps or is \

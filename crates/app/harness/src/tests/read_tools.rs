@@ -322,8 +322,8 @@ fn a_window_too_small_leaves_out_the_read_whose_blob_is_largest_though_its_frame
     let grep = tool_use("toolu_g", "files_grep", grep);
     let list = tool_use("toolu_l", "files_list", json!({ "path": "/shared/stack" }));
     model_says(chain, json!([grep, list]), "tool_use");
-    chain.at(4, 0);
     let_call_run(chain, "toolu_g");
+    chain.at(4, 0);
     let_call_run(chain, "toolu_l");
     let (blob, len, _) = read_of(chain, thread);
     let (listed, failed) = result_of(chain, thread, "toolu_l");

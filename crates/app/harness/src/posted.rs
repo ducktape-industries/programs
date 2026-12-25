@@ -133,9 +133,10 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         Who::Agent(_) => author,
         _ => None,
     };
+    let answering = by_agent.filter(|_| !says_the_work_goes_on(&row));
     let mut carried = Vec::new();
     let mut answers = Vec::new();
-    if let Some(agent) = by_agent {
+    if let Some(agent) = answering {
         carried = carried_on(ctx, agent, &row)?;
         let here = crate::rooms::thread_at(crate::rooms::address(&row)?, part.1);
         for at in carried.iter().chain([&here]) {
@@ -188,6 +189,11 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Option<Passed>, Error> {
         takers,
         not_taken,
     }))
+}
+
+fn says_the_work_goes_on(row: &MsgRow) -> bool {
+    let running = conversations_contract::message::Status::Running;
+    row.notice().is_some_and(|notice| notice.status == running)
 }
 
 fn takers(

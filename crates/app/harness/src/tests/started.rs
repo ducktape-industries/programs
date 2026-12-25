@@ -186,10 +186,7 @@ fn a_stream_that_could_not_be_sent_wakes_the_turn_that_rests_on_it() {
     let chain = &world.chain;
     let thread = world.opened("m1", "build it", Some(WINDOW));
     turn(chain, 3, &[("b1", "bash", bash())]);
-    assert_rests(chain, thread);
-    let height = chain.env(harness()).height;
-    chain.at(height + 1, 0);
-    chain.at(height + 2, 0);
+    assert!(!result_of(chain, thread, "b1").1);
     let messages = sent(chain);
     assert!(messages.contains("not-started"), "{messages}");
 }

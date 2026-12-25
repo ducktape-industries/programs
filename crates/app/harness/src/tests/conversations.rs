@@ -490,7 +490,6 @@ fn a_fork_leaves_out_a_turn_whose_calls_have_not_all_come_back() {
     assert!(matches!(&copied[..], [Body::Heard { .. }]), "{copied:?}");
     assert_eq!(thread_row(chain, fork).seen, 1);
     assert!(!thread_row(chain, first).closed, "its call is still out");
-    chain.at(4, 0);
     assert_eq!(thread_row(chain, fork).asking, Asking::Idle);
     assert_eq!(thread_row(chain, first).asking, Asking::Idle);
     assert!(called(chain).is_empty());

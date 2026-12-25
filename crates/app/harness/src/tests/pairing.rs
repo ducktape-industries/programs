@@ -42,7 +42,6 @@ fn two_calls(chain: &MockChain) {
         tool_use("toolu_b", "network_call", pods_get("/v1/pods")),
     ]);
     model_says(chain, calls, "tool_use");
-    chain.at(4, 0);
 }
 
 fn blocks(message: &Value) -> Vec<Value> {
