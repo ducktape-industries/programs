@@ -1,12 +1,13 @@
 //! Settings shared across an account's devices go on where one part of them cannot: a folder whose
 //! key no device holds is started again with what this device had, an item that does not open is
-//! passed over and read once it does, and so is a request nobody here can answer.
+//! passed over and read once it does, and so is a request nobody here can answer. A Files that runs
+//! here and does not know what a pass asks leaves them on the device, until a newer one runs.
 use std::collections::BTreeMap;
 
 use abi::open::Open;
 use files::delivery::{Admission, Recipient, Request};
 use files::{Query, Reply};
-use view::methods::{ChainHeads, Head, Query as Ask, refusal};
+use view::methods::{ChainHeads, Head, Query as Ask, StoreGet, refusal};
 
 use super::*;
 
@@ -277,6 +278,7 @@ fn a_device_closed_over_and_over_while_it_receives_goes_on_from_the_page_it_kept
 struct Node {
     is_away: Rc<Cell<bool>>,
     refuses: Rc<Cell<bool>>,
+    files_is_old: Rc<Cell<bool>>,
     leaves_after_a_page: Rc<Cell<bool>>,
 }
 
@@ -285,10 +287,12 @@ impl Node {
         let node = Self {
             is_away: Rc::default(),
             refuses: Rc::default(),
+            files_is_old: Rc::default(),
             leaves_after_a_page: Rc::default(),
         };
         let (away, leaves) = (node.is_away.clone(), node.leaves_after_a_page.clone());
         let (chain, refuses) = (net.clone(), node.refuses.clone());
+        let files_is_old = node.files_is_old.clone();
         (device.cx.host()).handle::<Ask<files::Files>>(move |query| {
             if away.get() {
                 return Err(Error::new(refusal::NODE_FAILED, "the node is out of reach"));
@@ -302,15 +306,73 @@ impl Node {
             if is_refused {
                 return Err(Error::new("unauthorized", "not this device's to read"));
             }
+            let is_newer = matches!(
+                query,
+                Query::Homes { .. } | Query::FolderHolders { .. } | Query::PersonalContents { .. }
+            );
+            if is_newer && files_is_old.get() {
+                let unknown = "files: Query did not decode: unexpected variant";
+                return Err(Error::new(error::code::INVALID_INPUT, unknown));
+            }
             chain.query(files::PROGRAM, &query)
         });
+        let files_is_old = node.files_is_old.clone();
+        (device.cx.host()).handle::<Ask<programs_contract::Contract>>(move |query| {
+            let programs_contract::Query::Program(program) = query else {
+                panic!("settings ask programs {query:?}");
+            };
+            let entry = programs_contract::Entry {
+                program,
+                code: files::BlobId::Sha256([u8::from(files_is_old.get()); 32]),
+                params: Vec::new(),
+            };
+            let entry = Some(entry);
+            Ok(programs_contract::Reply::Program { height: 1, entry })
+        });
         node
+    }
+
+    fn runs_a_newer_files(&self, device: &mut Laptop) {
+        self.files_is_old.set(false);
+        let told = device.cx.host().stand::<programs_contract::Contract>();
+        assert!(!told.moved().is_empty(), "the device asks which Files runs");
+        device.turn();
     }
 }
 
 impl Laptop {
     fn abreast(&mut self) -> Abreast {
         (self.cx).update(&self.desk, |view, _, _| view.shared.abreast())
+    }
+
+    fn refusal(&mut self) -> Option<Refusal> {
+        (self.cx).update(&self.desk, |view, _, _| view.shared.refusal().cloned())
+    }
+
+    fn is_beside(&mut self, others: &[&[u8]]) {
+        use identity_contract::{Contract, Device, DeviceKind, PageResponse, Reply};
+        let account = self.seat.account;
+        let device = |key: &[u8]| Device {
+            account,
+            key: key.to_vec(),
+            kind: DeviceKind::Person,
+            entries: Vec::new(),
+        };
+        let own = std::iter::once(self.seat.signer.as_slice());
+        let items: Vec<Device> = own.chain(others.iter().copied()).map(device).collect();
+        let chain = self.net.clone();
+        (self.cx.host()).handle::<Ask<Contract>>(move |query| {
+            if !matches!(query, identity_contract::Query::Devices { .. }) {
+                return chain.query(identity_contract::PROGRAM, &query);
+            }
+            Ok(Reply::Devices(PageResponse {
+                height: 1,
+                items: items.clone(),
+                next: None,
+            }))
+        });
+        self.cx.host().stand::<Contract>().moved();
+        self.turn();
     }
 
     fn hears_blocks(&mut self, heights: std::ops::Range<u64>) {
@@ -374,7 +436,11 @@ fn a_device_says_how_far_behind_the_others_it_is_and_nothing_once_it_is_not() {
     desktop.sets(&[("desk/walk", "the river")]);
     settle(&net, &mut [&mut desktop, &mut phone]);
     assert_eq!(phone.abreast(), Abreast::Refused);
-    assert!(phone.logged("not this device's to read"));
+    let refusal = Refusal {
+        why: Error::new("unauthorized", "not this device's to read"),
+        is_kept: true,
+    };
+    assert_eq!(phone.refusal(), Some(refusal));
     let tries_again = |phone: &mut Laptop| {
         phone.cx.update(&phone.desk, |view, _, cx| {
             Shared::try_again(view, cx);
@@ -386,7 +452,63 @@ fn a_device_says_how_far_behind_the_others_it_is_and_nothing_once_it_is_not() {
     node.refuses.set(false);
     tries_again(&mut phone);
     assert_eq!(phone.abreast(), Abreast::InStep);
+    assert_eq!(phone.refusal(), None);
     assert_eq!(phone.reads("desk/walk"), some("the river"));
+}
+
+#[test]
+fn settings_beside_a_files_too_old_to_share_them_stay_on_the_device_until_a_newer_one_runs() {
+    let rows = [("desk/plan", "Mondays"), ("desk/walk", "the river")];
+    for has_a_folder in [false, true] {
+        let net = network();
+        let mut laptop = match has_a_folder {
+            true => a_desktop_with(&net, &rows[..1]).reopened(),
+            false => Laptop::new(&net),
+        };
+        let node = Node::of(&net, &laptop);
+        node.files_is_old.set(true);
+        laptop.is_beside(&[]);
+        laptop.follows();
+        laptop.sets(&rows);
+        assert_eq!(laptop.abreast(), Abreast::InStep, "it is alone");
+
+        let mut laptop = laptop.reopened();
+        let node = Node::of(&net, &laptop);
+        node.files_is_old.set(true);
+        laptop.is_beside(&[]);
+        laptop.follows();
+        assert_eq!(laptop.shows(), desk(&rows), "kept on the device");
+        assert_eq!(laptop.abreast(), Abreast::InStep);
+        laptop.is_beside(&[b"a phone"]);
+        assert_eq!(laptop.abreast(), Abreast::OnItsOwn);
+        assert_eq!(laptop.refusal(), None);
+
+        node.runs_a_newer_files(&mut laptop);
+        assert_eq!(laptop.abreast(), Abreast::InStep);
+        let mut phone = a_phone_beside(&net);
+        phone.follows();
+        settle(&net, &mut [&mut laptop, &mut phone]);
+        assert_eq!(phone.shows(), desk(&rows));
+    }
+}
+
+#[test]
+fn what_this_device_refuses_is_no_word_of_files_and_is_not_said_to_be_kept() {
+    let net = network();
+    let mut laptop = Laptop::new(&net);
+    let keeps_nothing = || Error::new(error::code::UNSUPPORTED, "this device keeps nothing");
+    laptop
+        .cx
+        .host()
+        .handle::<StoreGet>(move |_| Err(keeps_nothing()));
+    laptop.follows();
+    laptop.sets(&[("desk/plan", "Mondays")]);
+    assert_eq!(laptop.abreast(), Abreast::Refused);
+    let refusal = Refusal {
+        why: keeps_nothing(),
+        is_kept: false,
+    };
+    assert_eq!(laptop.refusal(), Some(refusal));
 }
 
 #[test]

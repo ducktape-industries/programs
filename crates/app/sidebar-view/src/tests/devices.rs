@@ -1,6 +1,6 @@
 //! Desk on a person's two devices, over the rig's real files, ownership and identity: what a second
-//! device shows once it joins, that a row taken off on one stays off the other, and that what the
-//! person chose about the app on one is every device's.
+//! device shows once it joins, that a row taken off on one stays off the other, that what the person
+//! chose about the app on one is every device's, and what Desk says while it cannot be.
 use std::cell::{Cell, RefCell};
 
 use attribution::{Attribution, Kind, Notice, PageResponse, Strength};
@@ -279,6 +279,47 @@ fn refuses_pages(net: &Network, device: &Device) -> Rc<Cell<bool>> {
     refuses
 }
 
+fn runs_an_old_files(net: &Network, device: &Device) -> Rc<Cell<bool>> {
+    let is_old = Rc::new(Cell::new(true));
+    let (chain, files_is_old) = (net.clone(), is_old.clone());
+    (device.cx.host()).handle::<Asked<files::Files>>(move |query| {
+        use files::Query::{FolderHolders, Homes, PersonalContents};
+        let is_newer = matches!(
+            query,
+            Homes { .. } | FolderHolders { .. } | PersonalContents { .. }
+        );
+        if is_newer & files_is_old.get() {
+            let unknown = "files: Query did not decode: unexpected variant";
+            return Err(view::host::Error::new("invalid_input", unknown));
+        }
+        chain.query(files::PROGRAM, &query)
+    });
+    is_old
+}
+
+fn is_beside_a_phone(net: &Network, device: &mut Device) {
+    let (chain, own) = (net.clone(), device.signer.clone());
+    (device.cx.host()).handle::<Asked<identity::Identity>>(move |query| {
+        let identity::Query::Devices { account, .. } = query else {
+            return chain.query(identity::PROGRAM, &query);
+        };
+        let keys = [own.clone(), b"a phone".to_vec()];
+        let items = keys.map(|key| identity::Device {
+            account,
+            key,
+            kind: identity::DeviceKind::Person,
+            entries: Vec::new(),
+        });
+        Ok(identity::Reply::Devices(PageResponse {
+            height: 1,
+            items: items.to_vec(),
+            next: None,
+        }))
+    });
+    device.cx.host().stand::<identity::Identity>().moved();
+    device.turn();
+}
+
 fn tells(notices: &Notices, seq: u64, devices: &mut [&mut Device]) {
     let told = notice(seq, Strength::Alert, Kind::Added);
     notices.borrow_mut().push(told);
@@ -356,14 +397,14 @@ fn an_app_put_on_desk_is_on_every_device_as_is_one_an_earlier_sidebar_kept_with_
 }
 
 #[test]
-fn a_desk_behind_the_persons_other_devices_says_so_until_it_is_not() {
+fn a_desk_that_did_not_sync_says_why_until_it_does() {
     let (net, notices) = (network(), Notices::default());
     let key = net.key_of(net.me());
     let mut desktop = Device::opens(&net, key, Some(&notices), &TestAppContext::new());
     settle(&net, &mut [&mut desktop]);
     desktop.opened("plan");
     settle(&net, &mut [&mut desktop]);
-    let notes = ["desk-elsewhere", "desk-coming", "desk-behind"];
+    let notes = ["desk-elsewhere", "desk-coming", "desk-refused"];
     let says = |device: &Device| notes.map(|note| device.cx.find(note).is_some());
     assert_eq!(says(&desktop), [false; 3]);
 
@@ -383,14 +424,40 @@ fn a_desk_behind_the_persons_other_devices_says_so_until_it_is_not() {
     settle(&net, &mut [&mut desktop, &mut phone]);
     assert_eq!(says(&desktop), [false, false, true]);
     assert_eq!(desktop.desk(), ["plan"]);
-    let texts = desktop.cx.texts();
-    assert!(!texts.iter().any(|text| text.contains("not this device's")));
+    let says_all = desktop.cx.texts().join(" ");
+    assert!(says_all.contains("The reason: not this device's to read"));
+    assert!(!says_all.contains("other devices"), "{says_all}");
     refuses.set(false);
     desktop.net.sign_with(&desktop.signer);
-    desktop.cx.simulate_click("desk-behind-again");
+    desktop.cx.simulate_click("desk-refused-again");
     settle(&net, &mut [&mut desktop, &mut phone]);
     assert_eq!(says(&desktop), [false; 3]);
     assert_eq!(desktop.desk(), ["plan", "walk"]);
+}
+
+#[test]
+fn a_desk_no_files_here_can_share_speaks_of_other_devices_only_where_there_are_some() {
+    for is_touch in [false, true] {
+        let (net, notices) = (network(), Notices::default());
+        let key = net.key_of(net.me());
+        let mut desktop = Device::opens(&net, key, Some(&notices), &TestAppContext::new());
+        let files_is_old = runs_an_old_files(&net, &desktop);
+        desktop.cx.simulate_touch(is_touch);
+        desktop.opened("plan");
+        settle(&net, &mut [&mut desktop]);
+        assert_eq!(desktop.desk(), ["plan"]);
+        let notes = ["desk-refused", "desk-refused-again", "desk-stays-here"];
+        let says = |device: &Device| notes.map(|note| device.cx.find(note).is_some());
+        assert_eq!(says(&desktop), [false; 3], "{:?}", desktop.cx.texts());
+
+        is_beside_a_phone(&net, &mut desktop);
+        assert_eq!(says(&desktop), [false, false, true]);
+        files_is_old.set(false);
+        now_running(&mut desktop.cx, &[files::PROGRAM]);
+        settle(&net, &mut [&mut desktop]);
+        assert_eq!(says(&desktop), [false; 3]);
+        assert_eq!(desktop.desk(), ["plan"]);
+    }
 }
 
 #[test]

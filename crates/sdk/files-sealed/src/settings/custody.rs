@@ -4,7 +4,7 @@
 //! to hand over, or start another in its place. Each step answers what it did.
 use std::collections::BTreeMap;
 
-use error::Error;
+use error::{Error, code};
 use files_contract::delivery::{Admission, FolderKey, Grant, Kem, State};
 use files_contract::{Op, ask};
 use mls_view::mls_keys::Store as _;
@@ -44,6 +44,23 @@ impl Device {
             },
         })
     }
+}
+
+/// The code of a pass that failed because this network runs no Files, or one that does not know what
+/// the pass asks.
+pub(super) const CANNOT_SHARE: &str = "files_cannot_share";
+
+/// What Files answers a pass. Everything asked here is well formed, so a question Files refuses as
+/// invalid is one the Files that runs does not know.
+pub(super) async fn files<A>(host: &Host, asked: A) -> Result<A::Reply, Error>
+where
+    A: program::Ask + 'static,
+{
+    let answered = host.query(asked).await;
+    answered.map_err(|refused| match refused.code.as_str() {
+        code::INVALID_INPUT | code::UNKNOWN_PROGRAM => Error::new(CANNOT_SHARE, refused.message),
+        _ => refused,
+    })
 }
 
 const RECEIVES: Kem = Kem::MlKem768;
@@ -152,7 +169,7 @@ async fn kept_or_asked(host: &Host, device: &Device, state: &State) -> Result<An
             path: state.folder.clone(),
             page: page.clone(),
         };
-        let holders = host.query(asked).await?;
+        let holders = files(host, asked).await?;
         for holder in holders.items {
             let Some(holder) = holder.read() else {
                 asked_of = true;
@@ -182,7 +199,7 @@ async fn random(host: &Host) -> Result<ChaCha20Rng, Error> {
 
 async fn free(host: &Host, device: &Device, program: &str) -> Result<String, Error> {
     let accounts = vec![device.account];
-    let homes = host.query(ask::Homes { accounts }).await?;
+    let homes = files(host, ask::Homes { accounts }).await?;
     let Some(home) = homes.into_iter().next().flatten() else {
         return Err(fault("this account has no home to found its folder in"));
     };
@@ -242,13 +259,15 @@ async fn adopt_delivered(
     receiving: &ReceivingKey,
 ) -> Result<Option<Secret>, Error> {
     let epoch = state.personal.epoch;
-    let granted = host
-        .query(ask::FolderGrant {
+    let granted = files(
+        host,
+        ask::FolderGrant {
             path: state.folder.clone(),
             epoch,
             signer: device.admission.signer.clone(),
-        })
-        .await?;
+        },
+    )
+    .await?;
     let Some(grant) = granted else {
         return Ok(None);
     };
@@ -290,13 +309,15 @@ async fn request(host: &Host, device: &Device, state: &State) -> Result<Answer, 
     if !matches!(standing, Answer::Pending) {
         return Ok(standing);
     }
-    let pending = host
-        .query(ask::FolderRequest {
+    let pending = files(
+        host,
+        ask::FolderRequest {
             path: path.clone(),
             epoch,
             signer,
-        })
-        .await?;
+        },
+    )
+    .await?;
     let waiting = pending
         .is_some_and(|asked| asked.device == device.admission && asked.recipient == recipient);
     if !waiting {
@@ -326,7 +347,7 @@ async fn hand_over(
             epoch,
             page: page.clone(),
         };
-        let pending = host.query(asked).await?;
+        let pending = files(host, asked).await?;
         let mut random = random(host).await?;
         let mut answers = Vec::new();
         for request in pending.items {
@@ -383,7 +404,7 @@ async fn preceding(
             from,
             limit: limit as u32,
         };
-        let links = host.query(asked).await?;
+        let links = files(host, asked).await?;
         if links.len() != limit as usize {
             return Err(fault("missing preceding folder key"));
         }
@@ -409,7 +430,7 @@ pub async fn folder(host: &Host, device: &Device, program: &str) -> Result<Optio
         account: device.account,
         program: program.to_owned(),
     };
-    host.query(asked).await
+    files(host, asked).await
 }
 
 pub async fn close(host: &Host, state: State) -> Result<(), Error> {

@@ -278,12 +278,15 @@ another device placed, grouped or starred meanwhile keeps that. The rows this de
 first device shares them, and a device that joins later shows the account's Desk as it stands,
 without what it had piled up itself.
 
-A Desk that is not in step with the person's other devices says so above its rows (`notes.rs`), and
-one that is says nothing: it asks for another device to be opened once while it waits for the key, it
-says the Desk is coming while it is read for the first time, and where the last pass was refused it
-says it may be behind, with a press to try again (files-sealed's `Shared::abreast`). A phone that
-waits for its Desk draws no empty Desk under that line. A Desk that started again says so in the same
-place, until the person puts it away. Neither is said before the seated reader's own Desk is read, so
+What keeps Desk from being the same on the person's devices is said above its rows (`notes.rs`), and
+a Desk in step says nothing (files-sealed's `Shared::abreast`). It asks for another device to be
+opened once while it waits for the key, and says the Desk is coming while it is read for the first
+time. Where the last pass was refused it says that the Desk didn't sync, that what the person changes
+is kept on this device, and the reason in the words of what refused it, with a press to try again.
+Where Files on this network is missing or too old to share a Desk, it says so with where to get a newer
+one, and only to a person with another device: with one device nothing is amiss. A note names other
+devices only where the account has some. A phone that waits for its Desk draws no empty Desk under
+that line. A Desk that started again says so in the same place, until the person puts it away. Neither is said before the seated reader's own Desk is read, so
 nothing said of one reader's devices is shown to the next.
 
 A row's dot is the centre's: it shows while `slot.unread` names the row's item.

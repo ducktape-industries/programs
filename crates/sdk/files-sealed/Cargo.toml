@@ -15,8 +15,10 @@ view = ["dep:view", "mls-view/view"]
 [dependencies]
 view = { path = "../view", optional = true }
 error = { path = "../error" }
+program = { path = "../program" }
 files-contract = { path = "../../app/files/contract" }
 identity-contract = { path = "../../system/identity/contract" }
+programs-contract = { path = "../../system/programs/contract" }
 mls-view = { path = "../mls-view" }
 mls-member = { path = "../../lib/mls-member" }
 mls-groups = { path = "../../lib/mls-groups" }

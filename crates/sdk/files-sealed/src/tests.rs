@@ -13,7 +13,7 @@ use view::methods::{ChainStatus, HostLog, HostRandom, NodeStatus};
 use view::prelude::*;
 use view::testing::TestAppContext;
 
-use crate::settings::{self, Abreast, Kind, Seat, Shared, Sharing, Write};
+use crate::settings::{self, Abreast, Kind, Refusal, Seat, Shared, Sharing, Write};
 use crate::*;
 
 const NET: &str = "net";

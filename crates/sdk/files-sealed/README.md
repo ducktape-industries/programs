@@ -115,18 +115,30 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   view draws of its own says `cx.notify()` itself.
 - **Saying so.** `Shared::abreast` says how far this device is with the account's others, for a view
   to show: `InStep`, which is also what a device that heard nothing yet says; `Receiving` while the
-  first reading of the folder is midway, or a refused pass is made again; `WaitsForAKey` until another
-  device opens and hands the key on; and `Refused`, where Files or this device refused the last pass
-  and nothing has started another. The reason goes to the log, not to the person: they can press for
-  another pass (`Shared::try_again`). A pass no node answered is not one of these, since the app says
-  itself that the network is away, and neither is one whose folder's key moved while it read, which
-  goes on by itself (`stale`).
+  first reading of the folder is midway; `WaitsForAKey` until another device opens and hands the key
+  on; `Refused`, where Files or this device refused the last pass and nothing has started another, and
+  `TriesAgain` while one is under way; and `OnItsOwn`, as below. `Shared::refusal` holds what refused
+  the pass, in its own words, and whether what the person changed is kept on this device all the same:
+  a view says both, beside a press for another pass (`Shared::try_again`). None of these says that the
+  account has another device, save `WaitsForAKey`, which a registration of another key stands behind,
+  and `OnItsOwn`, so a view names other devices in those two alone. A pass no node answered is not one
+  of these, since the app says itself that the network is away, and neither is one whose folder's key
+  moved while it read, which goes on by itself (`stale`).
+- **A Files that cannot share.** A view is updated apart from Files, so it may run beside one that is
+  older than what a pass asks, or beside none. A pass asks only what the contract it was built with
+  takes, so a question Files refuses as `invalid_input` is one that Files does not know. Every
+  question goes through `custody::files`, which gives that a code of its own, so no refusal of
+  Identity's or of this device's is taken for it. It is no refusal of what the person did, and trying
+  again changes nothing: the values stay on this device, and `abreast` says `InStep` for an account
+  with this one device and `OnItsOwn` once Identity lists another (`Devices`). It ends when the code
+  Files runs is another (Programs' `Program`): a pass then shares what was kept.
 - **Trust.** The boundary is the account: Files checks that a registration of the account
   asks, not which view. Folders apart per program follow from `store.secret` being apart per
   program; they do not isolate views from each other.
 - **Not handled.** A key every holder lost is not recovered, and what only the folder held opens
-  again only on a device that still has it. A pass Files or this device refuses leaves the values on
-  this device and is tried again when the folder moves, at the next edit or at the next opening.
+  again only on a device that still has it. A pass Files refuses leaves the values on
+  this device and is tried again when the folder moves, at the next edit or at the next opening. An op
+  an older Files does not know, where it knew every question before it, is said as `Refused`.
 
 ## Writing in a sealed folder
 

@@ -15,7 +15,7 @@ use view::methods::{BlobBody, NewBlob, PutBlobs};
 use view::prelude::*;
 use view::{AskAgain, Standing, Task, View};
 
-use super::custody::{self, Custody, Device, PassedOver};
+use super::custody::{self, Custody, Device, PassedOver, files};
 use super::envelope::{self, Keys};
 use super::{Arrived, Batch, Declared, Field, Joining, Value, Values, Write};
 use crate::contents::{self, Contents};
@@ -62,6 +62,7 @@ enum Watched {
     Folder,
     Asked(State),
     Held(State, u64),
+    WhichFilesRuns,
 }
 
 #[derive(Clone, Debug)]
@@ -93,12 +94,39 @@ pub enum Abreast {
     Receiving,
     WaitsForAKey,
     Refused,
+    TriesAgain,
+    OnItsOwn,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub why: Error,
+    pub is_kept: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Failed {
+    Refused(Refusal),
+    FilesCannotShare,
+}
+
+impl Failed {
+    fn of(why: &Error, is_kept: bool) -> Self {
+        match why.code == custody::CANNOT_SHARE {
+            true => Self::FilesCannotShare,
+            false => Self::Refused(Refusal {
+                why: why.clone(),
+                is_kept,
+            }),
+        }
+    }
 }
 
 /// All a view asks of its settings beside their values.
 #[derive(PartialEq)]
 struct Tells {
     abreast: Abreast,
+    refusal: Option<Refusal>,
     keys: Option<*const Keys>,
     has_joined: bool,
     settled: bool,
@@ -163,7 +191,8 @@ pub struct Shared {
     exchanged: bool,
     settled: bool,
     lost: bool,
-    refused: bool,
+    failed: Option<Failed>,
+    has_others: bool,
     starting: Option<Start>,
     started_again: bool,
     seen: Option<State>,
@@ -202,11 +231,12 @@ impl Shared {
     }
 
     pub fn abreast(&self) -> Abreast {
-        if self.refused {
-            return match self.passing {
-                true => Abreast::Receiving,
-                false => Abreast::Refused,
-            };
+        match (&self.failed, self.passing, self.has_others) {
+            (Some(Failed::Refused(_)), true, _) => return Abreast::TriesAgain,
+            (Some(Failed::Refused(_)), false, _) => return Abreast::Refused,
+            (Some(Failed::FilesCannotShare), _, true) => return Abreast::OnItsOwn,
+            (Some(Failed::FilesCannotShare), _, false) => return Abreast::InStep,
+            (None, _, _) => {}
         }
         let waits_for_a_key = !self.lost && matches!(self.watched, Some(Watched::Asked(_)));
         if waits_for_a_key {
@@ -218,9 +248,17 @@ impl Shared {
         }
     }
 
+    pub fn refusal(&self) -> Option<&Refusal> {
+        match &self.failed {
+            Some(Failed::Refused(refusal)) => Some(refusal),
+            _ => None,
+        }
+    }
+
     fn tells(&self) -> Tells {
         Tells {
             abreast: self.abreast(),
+            refusal: self.refusal().cloned(),
             keys: self.row_keys().map(|keys| Rc::as_ptr(&keys)),
             has_joined: self.has_joined(),
             settled: self.settled,
@@ -364,7 +402,8 @@ impl Shared {
         shared.exchanged = false;
         shared.settled = false;
         shared.lost = false;
-        shared.refused = false;
+        shared.failed = None;
+        shared.has_others = false;
         shared.starting = None;
         shared.started_again = false;
         shared.seen = None;
@@ -524,15 +563,19 @@ impl Shared {
             shared.starting = None;
         }
         let failed = match &passed {
-            Ok(passed) => passed.followed.as_ref().err(),
-            Err(error) => Some(error),
+            Ok(passed) => passed.followed.as_ref().err().map(|why| (why, true)),
+            Err(why) => Some((why, false)),
         };
-        let has_no_answer = failed.is_some_and(view::host::unanswered);
+        let has_no_answer = failed.is_some_and(|(why, _)| view::host::unanswered(why));
         match has_no_answer {
             true => Self::ask_again(view, cx),
             false => {
                 shared.unanswered = None;
-                shared.refused = failed.is_some() && !shared.again;
+                let failed = failed.map(|(why, is_kept)| Failed::of(why, is_kept));
+                let is_made_again = failed.is_some() && shared.again;
+                if !is_made_again {
+                    shared.failed = failed;
+                }
             }
         }
         let shared = view.shared();
@@ -582,6 +625,9 @@ impl Shared {
                 }
             }
             Err(error) => cx.log_refused("keeping shared settings", &error),
+        }
+        if view.shared().failed == Some(Failed::FilesCannotShare) {
+            Self::stand(view, Watched::WhichFilesRuns, cx);
         }
         if has_changed | (view.shared().tells() != told) {
             cx.notify();
@@ -654,6 +700,36 @@ impl Shared {
                 standing.push(cx.watch(updates, |view: &mut V, answer, cx| {
                     if answer.is_ok_and(|page| !page.items.is_empty()) {
                         Self::kick(view, cx);
+                    }
+                }));
+            }
+            Watched::WhichFilesRuns => {
+                let live = programs_contract::ask::Program(files_contract::PROGRAM.to_owned());
+                let mut tried = None;
+                standing.push(cx.watch(live, move |view: &mut V, answer, cx| {
+                    let Ok((_, entry)) = answer else {
+                        return;
+                    };
+                    let runs = Some(entry.map(|entry| entry.code));
+                    if tried != runs {
+                        tried = runs;
+                        Self::kick(view, cx);
+                    }
+                }));
+                let devices = identity_contract::ask::Devices {
+                    account: seat.account,
+                    page: PageRequest::default(),
+                };
+                let own = seat.signer;
+                standing.push(cx.watch(devices, move |view: &mut V, answer, cx| {
+                    let Ok(devices) = answer else {
+                        return;
+                    };
+                    let shared = view.shared();
+                    let told = shared.tells();
+                    shared.has_others = devices.items.iter().any(|device| device.key != own);
+                    if shared.tells() != told {
+                        cx.notify();
                     }
                 }));
             }
@@ -828,7 +904,7 @@ impl Unread {
                 path: path.clone(),
                 at: None,
             };
-            let (_, entry) = host.query(asked).await?;
+            let (_, entry) = files(host, asked).await?;
             let is_a_file = |node: &Node| matches!(node, Node::File { .. });
             let bytes = match entry.as_ref().is_some_and(|entry| is_a_file(&entry.node)) {
                 true => chunk(host, &path, 0).await?,
@@ -872,7 +948,7 @@ async fn applied(host: &Host, path: &str, device: &Admission) -> Result<u64, Err
         path: path.to_owned(),
         device: device.clone(),
     };
-    host.query(asked).await
+    files(host, asked).await
 }
 
 async fn chunk(host: &Host, path: &str, index: u64) -> Result<Vec<u8>, Error> {
@@ -882,7 +958,7 @@ async fn chunk(host: &Host, path: &str, index: u64) -> Result<Vec<u8>, Error> {
         offset: index * CHUNK_SIZE,
         len: CHUNK_SIZE,
     };
-    Ok(host.query(asked).await?.bytes)
+    Ok(files(host, asked).await?.bytes)
 }
 
 async fn exchange(
@@ -981,7 +1057,7 @@ async fn pull(
         since,
         page: PageRequest::resume(after, PAGE.into()),
     };
-    let page = host.query(asked).await?;
+    let page = files(host, asked).await?;
     let rows = page.items.iter().map(|row| row.read());
     let rows: Option<Vec<PersonalContent>> = rows.collect();
     let rows = rows.ok_or_else(|| fault("an update this build cannot read"))?;

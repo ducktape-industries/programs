@@ -1,6 +1,9 @@
 //! What Desk says of itself above its rows: that it started again, until the person puts that away,
-//! and how it is behind their other devices, while it is.
-use files_sealed::settings::{Abreast, Shared};
+//! and what keeps it from being the same on their devices, while something does. A note names other
+//! devices only where the account has some.
+use std::borrow::Cow;
+
+use files_sealed::settings::{Abreast, Refusal, Shared};
 use view::design::{self, Ladder, space};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -11,7 +14,9 @@ use crate::render::{pressable, widely};
 const STARTED_AGAIN: Note = Note {
     id: "desk-started-again",
     says: "Your Desk started again",
-    more: Some("No device of yours could open the old one, so what only it held is gone."),
+    more: Some(Cow::Borrowed(
+        "No device of yours could open the old one, so what only it held is gone.",
+    )),
     act: Some(Act {
         id: "desk-started-again-heard",
         says: "Dismiss",
@@ -25,32 +30,41 @@ const COMING: Note = Note {
     more: None,
     act: None,
 };
-const CATCHING_UP: Note = Note {
-    says: "Catching up with your other devices…",
-    ..COMING
+const SYNCING: Note = Note {
+    id: "desk-coming",
+    says: "Syncing your Desk…",
+    more: None,
+    act: None,
 };
 const ELSEWHERE: Note = Note {
     id: "desk-elsewhere",
     says: "Your Desk is on your other devices",
-    more: Some("Open Ducktape on one of them once, and it comes here in place of this one."),
+    more: Some(Cow::Borrowed(
+        "Open Ducktape on one of them once, and it comes here in place of this one.",
+    )),
     act: None,
 };
-const BEHIND: &str = "This Desk may be behind your other devices";
 const WAITS_FOR_THEM: Note = Note {
-    says: BEHIND,
-    more: Some("Open Ducktape on one of them once, and this one catches up."),
-    ..ELSEWHERE
+    id: "desk-elsewhere",
+    says: "This Desk may be behind your other devices",
+    more: Some(Cow::Borrowed(
+        "Open Ducktape on one of them once, and this one catches up.",
+    )),
+    act: None,
 };
-const REFUSED: Note = Note {
-    id: "desk-behind",
-    says: BEHIND,
-    more: Some("Its last update didn't go through. What you change here is kept until one does."),
-    act: Some(Act {
-        id: "desk-behind-again",
-        says: "Try again",
-        does: "Try again to catch up with your other devices",
-        run: Shared::try_again,
-    }),
+const STAYS_HERE: Note = Note {
+    id: "desk-stays-here",
+    says: "Your Desk stays on this device",
+    more: Some(Cow::Borrowed(
+        "Files on this network is missing or too old to share it with your other devices. Get the newest one in Apps.",
+    )),
+    act: None,
+};
+const TRY_AGAIN: Act = Act {
+    id: "desk-refused-again",
+    says: "Try again",
+    does: "Try to sync your Desk again",
+    run: Shared::try_again,
 };
 
 struct Act {
@@ -63,11 +77,25 @@ struct Act {
 pub(crate) struct Note {
     id: &'static str,
     says: &'static str,
-    more: Option<&'static str>,
+    more: Option<Cow<'static, str>>,
     act: Option<Act>,
 }
 
 impl Note {
+    fn refused(refusal: &Refusal) -> Self {
+        let why = design::sentence(&refusal.why);
+        let more = match refusal.is_kept {
+            true => format!("What you change is kept on this device. The reason: {why}"),
+            false => format!("The reason: {why}"),
+        };
+        Self {
+            id: "desk-refused",
+            says: "Your Desk didn't sync",
+            more: Some(Cow::Owned(more)),
+            act: Some(TRY_AGAIN),
+        }
+    }
+
     fn block(&self) -> Stateful<Div> {
         div()
             .id(self.id)
@@ -79,7 +107,7 @@ impl Note {
     }
 
     pub(crate) fn words(&self) -> String {
-        match self.more {
+        match &self.more {
             Some(more) => format!("{}. {more}", self.says),
             None => self.says.to_owned(),
         }
@@ -92,18 +120,20 @@ impl Note {
 
 impl Sidebar {
     pub(crate) fn waits_for_its_desk(&self) -> bool {
-        !self.shared.has_joined() && self.shared.abreast() != Abreast::InStep
+        let has_what_it_can = matches!(self.shared.abreast(), Abreast::InStep | Abreast::OnItsOwn);
+        !(self.shared.has_joined() | has_what_it_can)
     }
 
     pub(crate) fn notes(&self) -> impl Iterator<Item = Note> + use<> {
         let started_again = self.shared.started_again().then_some(STARTED_AGAIN);
         let behind = match (self.shared.abreast(), self.shared.has_joined()) {
             (Abreast::InStep, _) => None,
-            (Abreast::Receiving, false) => Some(COMING),
-            (Abreast::Receiving, true) => Some(CATCHING_UP),
+            (Abreast::OnItsOwn, _) => Some(STAYS_HERE),
+            (Abreast::Receiving, _) => Some(COMING),
+            (Abreast::TriesAgain, _) => Some(SYNCING),
             (Abreast::WaitsForAKey, false) => Some(ELSEWHERE),
             (Abreast::WaitsForAKey, true) => Some(WAITS_FOR_THEM),
-            (Abreast::Refused, _) => Some(REFUSED),
+            (Abreast::Refused, _) => self.shared.refusal().map(Note::refused),
         };
         let is_this_readers = self.desk_ready();
         (started_again.into_iter().chain(behind)).filter(move |_| is_this_readers)
@@ -125,7 +155,7 @@ impl Sidebar {
             .text_size(design::text::CAPTION)
             .text_color(theme.sidebar_muted)
             .child(div().text_color(theme.sidebar_foreground).child(note.says))
-            .children(note.more);
+            .children(note.more.clone().map(Cow::into_owned));
         let block = design::wraps(note.block(), ladder)
             .when(ladder.narrow, |block| block.justify_end())
             .items_start()
@@ -164,8 +194,8 @@ impl Sidebar {
             .text_type(ladder.secondary)
             .child(note.says)
             .children(
-                note.more
-                    .map(|more| div().text_color(theme.muted).child(more)),
+                (note.more.clone())
+                    .map(|more| div().text_color(theme.muted).child(more.into_owned())),
             );
         let block = note
             .block()
