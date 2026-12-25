@@ -1,9 +1,12 @@
-//! The words a draft's row says, and how those of two devices that wrote apart become one.
-use std::collections::BTreeMap;
+//! The words a draft's row says, whose write each is, and how those of two devices that wrote apart
+//! become one.
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use view::wire::{TextRange, TextToken};
+use sha2::{Digest, Sha256};
+use view::wire::TextToken;
 
+use super::merged::{Passage, merged};
 use crate::composer::Attaching;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +28,9 @@ pub(super) struct Said {
     writes: BTreeMap<String, u64>,
 }
 
+#[derive(Default)]
+pub(super) struct Stood(BTreeSet<u32>);
+
 impl Said {
     pub(super) fn writes_of(&self, device: &str) -> u64 {
         self.writes.get(device).copied().unwrap_or_default()
@@ -32,8 +38,19 @@ impl Said {
 
     pub(super) fn goes_on(&self, device: &str, words: Words) -> Self {
         let mut writes = self.writes.clone();
-        *writes.entry(device.to_owned()).or_default() += 1;
+        let of_these_words = 1 + u64::from(words.mark());
+        *writes.entry(device.to_owned()).or_default() += of_these_words;
         Self { words, writes }
+    }
+}
+
+impl Stood {
+    pub(super) fn takes(&mut self, words: &Words) {
+        self.0.insert(words.mark());
+    }
+
+    pub(super) fn holds(&self, words: &Words) -> bool {
+        self.0.contains(&words.mark())
     }
 }
 
@@ -56,53 +73,73 @@ impl Words {
         self
     }
 
-    pub(super) fn joined_with(self, here: Self) -> Self {
-        if here.is_empty() {
-            return self;
+    fn mark(&self) -> u32 {
+        let said = serde_json::to_vec(self).unwrap_or_default();
+        let digest: [u8; 32] = Sha256::digest(said).into();
+        let [a, b, c, d, ..] = digest;
+        u32::from_be_bytes([a, b, c, d])
+    }
+
+    fn passage(&self) -> Passage {
+        Passage {
+            text: self.text.clone(),
+            tokens: self.tokens.clone(),
         }
-        let is_one_message = self.message_id == here.message_id;
-        let message_id = self.message_id.filter(|_| is_one_message);
+    }
+
+    pub(super) fn merged(base: &Self, account: Self, here: Self) -> Self {
+        let is_one_message = account.message_id == here.message_id;
+        let message_id = account.message_id.clone().filter(|_| is_one_message);
         let mut filed = Vec::new();
         if is_one_message {
-            filed = self.filed;
-            filed.extend(here.filed);
+            filed = [account.filed.clone(), here.filed.clone()].concat();
             filed.sort();
             filed.dedup();
         }
-        let (text, tokens) = if self.text.contains(&here.text) {
-            (self.text, self.tokens)
-        } else if here.text.contains(&self.text) {
-            (here.text, here.tokens)
-        } else {
-            let before = format!("{}\n\n", self.text);
-            let by = before.len() as u32;
-            let mut tokens = self.tokens;
-            tokens.extend(here.tokens.into_iter().map(|token| TextToken {
-                range: TextRange {
-                    start: token.range.start + by,
-                    end: token.range.end + by,
-                },
-                ..token
-            }));
-            (before + &here.text, tokens)
-        };
-        let mut files = self.files;
-        for file in here.files {
-            if !files.iter().any(|kept| kept.upload == file.upload) {
-                files.push(file);
-            }
-        }
-        Self {
-            text,
-            tokens,
-            quote: self.quote.or(here.quote),
-            to_channel: self.to_channel | here.to_channel,
+        let of_the_message = |words: Self| Self {
             message_id,
             filed,
-            files,
+            ..words
+        };
+        if account.is_empty() {
+            return of_the_message(here).alone();
         }
-        .alone()
+        if here.is_empty() {
+            return of_the_message(account).alone();
+        }
+        let whole = merged(&base.passage(), &account.passage(), &here.passage());
+        let quote = match (account.quote == base.quote, here.quote == base.quote) {
+            (_, true) => account.quote,
+            (true, false) => here.quote,
+            (false, false) => account.quote.or(here.quote),
+        };
+        let to_channel = match here.to_channel == base.to_channel {
+            true => account.to_channel,
+            false => here.to_channel,
+        };
+        let files = files_of(&base.files, account.files, here.files);
+        let words = Self {
+            text: whole.text,
+            tokens: whole.tokens,
+            quote,
+            to_channel,
+            files,
+            ..Self::default()
+        };
+        of_the_message(words).alone()
     }
+}
+
+fn files_of(base: &[Attaching], account: Vec<Attaching>, here: Vec<Attaching>) -> Vec<Attaching> {
+    let is_in = |files: &[Attaching], file: &Attaching| {
+        let mut files = files.iter();
+        files.any(|kept| kept.upload == file.upload)
+    };
+    let is_kept = |file: &Attaching, other: &[Attaching]| is_in(other, file) | !is_in(base, file);
+    let added = here.iter().filter(|file| !is_in(&account, file));
+    let added: Vec<Attaching> = added.filter(|file| !is_in(base, file)).cloned().collect();
+    let stay = account.into_iter().filter(|file| is_kept(file, &here));
+    stay.chain(added).collect()
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 //! What is begun here and not sent, for every device of its writer: a row a composer that
 //! conversations keeps, sealed by the key those devices share. It goes up as the words rest or are
 //! left, and what another device kept is taken in before anything is written over it.
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -15,8 +16,9 @@ use view::{Standing, store};
 use crate::Conversation;
 use crate::composer::{Attaching, Draft, Target};
 
+mod merged;
 mod said;
-use said::{Said, Words};
+use said::{Said, Stood, Words};
 
 const KNOWN: &str = "account-drafts/";
 
@@ -42,6 +44,7 @@ struct Followed {
     telling: Option<Task<()>>,
     refused: Option<Words>,
     at_the_last_block: Option<Words>,
+    heard: Option<Words>,
 }
 
 #[derive(Clone, Default)]
@@ -53,6 +56,7 @@ struct Newest {
 #[derive(Default)]
 struct Known {
     taken: Newest,
+    stood: Stood,
     told: Option<Told>,
     is_kept: bool,
 }
@@ -67,6 +71,7 @@ struct Told {
 enum Fate {
     Unheard,
     Out { until: u64 },
+    Overtaken,
     Refused,
 }
 
@@ -77,10 +82,6 @@ struct Kept {
 }
 
 impl Newest {
-    fn at(&self) -> Option<u64> {
-        self.row.as_ref().map(|(_, row)| row.at)
-    }
-
     fn of(keys: &Keys, row: Option<(Name, KeptDraft)>) -> Option<Self> {
         let said = match &row {
             Some((name, kept)) => opened(keys, *name, &kept.sealed)?,
@@ -105,9 +106,16 @@ impl Known {
         };
         Self {
             taken,
+            stood: Stood::default(),
             told,
             is_kept: true,
         }
+    }
+
+    fn read_after(self, before: Option<Self>) -> Self {
+        let of_this_row = before.filter(|before| before.taken.row == self.taken.row);
+        let stood = of_this_row.map(|before| before.stood).unwrap_or_default();
+        Self { stood, ..self }
     }
 
     fn kept(&self) -> Option<Kept> {
@@ -119,27 +127,30 @@ impl Known {
         })
     }
 
-    fn last_here(&self, newest: &Newest, device: &str) -> &Words {
-        let is_in = |told: &&Told| {
-            let grew_from_it = newest.said.writes_of(device) >= told.said.writes_of(device);
-            let says_the_same = newest.said.words == told.said.words;
-            says_the_same | (grew_from_it & (told.fate != Fate::Refused))
-        };
-        match self.told.as_ref().filter(is_in) {
-            Some(told) => &told.said.words,
-            None => &self.taken.said.words,
+    fn is_told_in(&self, newest: &Newest, device: &str) -> bool {
+        self.told.as_ref().is_some_and(|told| {
+            let is_it = newest.said.writes_of(device) == told.said.writes_of(device);
+            is_it | (newest.said.words == told.said.words)
+        })
+    }
+
+    fn to_tell(&self, device: &str, here: &Words) -> Said {
+        let told = self.told.as_ref();
+        match told.filter(|told| told.fate == Fate::Unheard) {
+            Some(told) => told.said.clone(),
+            None => self.taken.said.goes_on(device, here.clone()),
         }
     }
 
     fn waits(&self) -> bool {
         let told = self.told.as_ref();
-        told.is_some_and(|told| matches!(told.fate, Fate::Out { .. }))
+        told.is_some_and(|told| matches!(told.fate, Fate::Out { .. } | Fate::Overtaken))
     }
 
     fn passed(&mut self, height: u64) {
         let is_over = |told: &&mut Told| matches!(told.fate, Fate::Out { until } if until < height);
         if let Some(told) = self.told.as_mut().filter(is_over) {
-            told.fate = Fate::Refused;
+            told.fate = Fate::Unheard;
         }
     }
 }
@@ -163,28 +174,60 @@ impl Followed {
         self.newest = Newest::of(keys, newest);
     }
 
+    fn stands_to_what_is_known(&self) -> Option<Ordering> {
+        let known = self.known.as_ref().filter(|_| self.reading.is_none())?;
+        let taken = known.taken.row.as_ref();
+        let taken = taken.filter(|(name, _)| self.names.contains(name));
+        let newest = self.newest.as_ref()?.row.as_ref();
+        Some(
+            newest
+                .map(|(_, row)| row.at)
+                .cmp(&taken.map(|(_, row)| row.at)),
+        )
+    }
+
     fn moved(&self) -> bool {
-        let (Some(newest), Some(known)) = (&self.newest, &self.known) else {
-            return false;
+        self.stands_to_what_is_known() == Some(Ordering::Greater)
+    }
+
+    fn stands_here(&mut self, here: &Words) {
+        if let Some(known) = &mut self.known {
+            known.stood.takes(here);
+        }
+        self.heard.take_if(|heard| heard != here);
+    }
+
+    fn is_heard(&self, here: &Words) -> bool {
+        self.heard.as_ref() == Some(here)
+    }
+
+    fn grown_from(&self, device: &str) -> Option<Words> {
+        let (newest, known) = (self.newest.as_ref()?, self.known.as_ref()?);
+        let told = known.told.as_ref();
+        let own = told.filter(|_| known.is_told_in(newest, device));
+        let has_stood = known.stood.holds(&newest.said.words);
+        let grown_from = match own {
+            Some(told) => &told.said,
+            None if has_stood => &newest.said,
+            None => &known.taken.said,
         };
-        newest.at() != known.taken.at()
+        Some(grown_from.words.clone())
     }
 
     fn owes(&self, here: &Words) -> bool {
-        let Some(known) = self.known.as_ref().filter(|_| self.newest.is_some()) else {
+        let is_of_what_stands = self.stands_to_what_is_known() == Some(Ordering::Equal);
+        let Some(known) = self.known.as_ref().filter(|_| is_of_what_stands) else {
             return false;
         };
         let is_free = self.telling.is_none() & !known.waits() & known.is_kept;
         let is_new = *here != known.taken.said.words;
-        is_free & !self.moved() & is_new & (self.refused.as_ref() != Some(here))
+        is_free & is_new & (self.refused.as_ref() != Some(here))
     }
 
-    fn is_at_rest(&self, here: &Words) -> bool {
-        self.telling.is_none() & !self.moved() & !self.owes(here)
-            && self
-                .known
-                .as_ref()
-                .is_none_or(|known| known.is_kept & !known.waits())
+    fn is_at_rest(&self) -> bool {
+        let known = self.known.as_ref();
+        let is_known = known.is_none_or(|known| known.is_kept & !known.waits());
+        self.telling.is_none() & !self.moved() & is_known
     }
 }
 
@@ -283,7 +326,49 @@ impl Conversation {
             let is_read = self.records.has_read(Target::channel_in(key));
             return is_read.then(Words::default);
         };
-        (self.records.has_read(&draft.place_under(key))).then(|| draft.to_share())?
+        let is_moving = (draft.record.as_deref()).is_some_and(|label| self.records.reads(label));
+        let is_read = self.records.has_read(&draft.place_under(key)) & !is_moving;
+        is_read.then(|| draft.to_share())?
+    }
+
+    fn notes_what_stands(&mut self, key: &str) {
+        let here = self.words_in(key);
+        let draft = self.account_drafts.followed.get_mut(key);
+        if let (Some(here), Some(draft)) = (here, draft) {
+            draft.stands_here(&here);
+        }
+    }
+
+    fn is_heard(&self, key: &str) -> bool {
+        let draft = self.account_drafts.followed.get(key);
+        let here = self.words_in(key);
+        draft
+            .zip(here)
+            .is_some_and(|(draft, here)| draft.is_heard(&here))
+    }
+
+    pub(crate) fn hears_words(&mut self, key: &str, cx: &mut Context<Self>) {
+        let here = self.drafts.get(key).and_then(|draft| draft.to_share());
+        let Some(draft) = self.account_drafts.followed.get_mut(key) else {
+            return;
+        };
+        draft.heard = here;
+        self.read_known(key, cx);
+    }
+
+    pub(crate) fn hears_what_is_known(&mut self, label: &str, cx: &mut Context<Self>) {
+        let mut followed = self.account_drafts.followed.keys();
+        let key = followed.find(|key| kept_under(key) == label).cloned();
+        if let Some(key) = key.filter(|key| self.is_heard(key)) {
+            self.read_known(&key, cx);
+        }
+    }
+
+    pub(crate) fn row_taken(&self, key: &str) -> Option<String> {
+        let known = self.account_drafts.followed.get(key)?.known.as_ref()?;
+        let (name, row) = known.taken.row.as_ref()?;
+        let is_as_taken = self.words_in(key)? == known.taken.said.words;
+        is_as_taken.then(|| format!("row-{}-{}", row.at, abi::hex(name)))
     }
 
     pub(crate) fn settle_account_drafts(&mut self, cx: &mut Context<Self>) {
@@ -299,8 +384,10 @@ impl Conversation {
         }
         let mut has_taken_in = false;
         for key in &followed {
+            self.notes_what_stands(key);
             let is_left = !self.reads.visible | !drawn.contains(key);
-            has_taken_in |= self.take_in_kept(key, is_left, cx);
+            let is_anothers = is_left & self.is_heard(key);
+            has_taken_in |= !is_anothers && self.take_in_kept(key, is_left, cx);
         }
         if has_taken_in {
             return self.settle_kept_drafts(cx);
@@ -315,8 +402,9 @@ impl Conversation {
             let Some(draft) = self.account_drafts.followed.get(&key) else {
                 continue;
             };
-            let goes_up = draft.owes(&words) & (is_left | words.is_empty());
-            let is_done = !drawn.contains(&key) & draft.is_at_rest(&words);
+            let is_due = draft.owes(&words) & !draft.is_heard(&words);
+            let goes_up = is_due & (is_left | words.is_empty());
+            let is_done = !drawn.contains(&key) & !is_due & draft.is_at_rest();
             if goes_up {
                 due.push((key, words));
             } else if is_done {
@@ -330,10 +418,13 @@ impl Conversation {
         let Some(keys) = self.shared.row_keys() else {
             return;
         };
+        let drawn = self.composers_drawn();
         let followed: Vec<String> = self.account_drafts.followed.keys().cloned().collect();
         let mut rested = Vec::new();
         for key in followed {
             let words = self.words_in(&key);
+            let is_left = !self.reads.visible | !drawn.contains(&key);
+            let is_anothers = is_left & self.is_heard(&key);
             let Some(draft) = self.account_drafts.followed.get_mut(&key) else {
                 continue;
             };
@@ -342,7 +433,7 @@ impl Conversation {
             }
             let stood = words.is_some() & (draft.at_the_last_block == words);
             draft.at_the_last_block = words;
-            if stood {
+            if stood & !is_anothers {
                 rested.push(key);
             }
         }
@@ -405,7 +496,13 @@ impl Conversation {
             draft.by = Some(keys.clone());
             self.name_draft(key, account, keys, cx);
         }
-        self.read_known(key, cx);
+        let Some(draft) = self.account_drafts.followed.get(key) else {
+            return;
+        };
+        let is_known = draft.known.is_some() | draft.reading.is_some();
+        if !is_known {
+            self.read_known(key, cx);
+        }
     }
 
     fn name_draft(&mut self, key: &str, account: u64, keys: &Keys, cx: &mut Context<Self>) {
@@ -435,10 +532,6 @@ impl Conversation {
         let Some(draft) = self.account_drafts.followed.get_mut(key) else {
             return;
         };
-        let is_known = draft.known.is_some() | draft.reading.is_some();
-        if is_known {
-            return;
-        }
         let kept = store::get::<Kept>(&cx.host(), &kept_under(key));
         let of = key.to_owned();
         draft.reading = Some(cx.land(kept, move |chat: &mut Self, kept, cx| {
@@ -449,11 +542,14 @@ impl Conversation {
             draft.reading = None;
             match (kept, keys) {
                 (Ok(kept), Some(keys)) => {
-                    let known = kept.map(|kept| Known::of(&keys, kept));
-                    draft.known = Some(known.unwrap_or_else(|| Known {
-                        is_kept: true,
-                        ..Known::default()
-                    }));
+                    let before = draft.known.take();
+                    draft.known = Some(match kept {
+                        Some(kept) => Known::of(&keys, kept).read_after(before),
+                        None => before.unwrap_or_else(|| Known {
+                            is_kept: true,
+                            ..Known::default()
+                        }),
+                    });
                     chat.settle_account_drafts(cx);
                 }
                 (Ok(_), None) => {}
@@ -492,27 +588,27 @@ impl Conversation {
             return false;
         };
         let is_news = draft.moved() & draft.telling.is_none();
-        let (Some(newest), Some(known)) = (&draft.newest, &mut draft.known) else {
-            return false;
-        };
         if !is_news {
             return false;
         }
-        let account = &newest.said.words;
-        let last = known.last_here(newest, &device);
-        let moved_here = here != *last;
-        let moved_there = (account != last) & (here != *account);
+        let (Some(newest), Some(base)) = (draft.newest.clone(), draft.grown_from(&device)) else {
+            return false;
+        };
+        let account = newest.said.words.clone();
+        let moved_here = here != base;
+        let moved_there = (account != base) & (here != account);
         let stands = match (moved_here, moved_there) {
-            (false, _) => account.clone(),
+            (false, _) => account,
             (true, false) => here.clone(),
-            (true, true) if is_at_rest => account.clone().joined_with(here.clone()),
+            (true, true) if is_at_rest => Words::merged(&base, account, here.clone()),
             (true, true) => return false,
         };
-        *known = Known {
-            taken: newest.clone(),
+        draft.known = Some(Known {
+            taken: newest,
+            stood: Stood::default(),
             told: None,
             is_kept: false,
-        };
+        });
         draft.refused = None;
         let moves_here = stands != here;
         if moves_here {
@@ -554,7 +650,8 @@ impl Conversation {
             let Some(known) = draft.and_then(|draft| draft.known.as_ref()) else {
                 continue;
             };
-            said.push((key, known.taken.said.goes_on(&device, words)));
+            let telling = known.to_tell(&device, &words);
+            said.push((key, telling));
         }
         let contents = said.iter().map(|(key, said)| {
             let said = serde_json::to_vec(said).unwrap_or_default();
@@ -591,7 +688,7 @@ impl Conversation {
             over: Some(*at),
             sealed: None,
         }));
-        let words = said.words.clone();
+        let asked = said.clone();
         known.told = Some(Told {
             row: (row.id, row.sealed),
             said,
@@ -610,17 +707,19 @@ impl Conversation {
                     (Fate::Out { until }, None)
                 }
                 Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
-                    (Fate::Refused, Some(refusal))
+                    match refusal.code == program::code::STALE {
+                        true => (Fate::Overtaken, None),
+                        false => (Fate::Refused, Some(refusal)),
+                    }
                 }
             };
-            if let Some(told) = draft.known.as_mut().and_then(|known| known.told.as_mut()) {
+            let told = draft.known.as_mut().and_then(|known| known.told.as_mut());
+            if let Some(told) = told.filter(|told| told.said == asked) {
                 told.fate = fate;
             }
             if let Some(refusal) = refusal {
-                draft.refused = Some(words);
-                if refusal.code != program::code::STALE {
-                    cx.log_refused("telling the account of a draft", &refusal);
-                }
+                draft.refused = Some(asked.words);
+                cx.log_refused("telling the account of a draft", &refusal);
             }
             chat.settle_account_drafts(cx);
         });

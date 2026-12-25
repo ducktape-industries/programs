@@ -1,26 +1,44 @@
 //! What a person has begun to write on one device is there on the other, over one chain that runs
-//! conversations and files as they ship; and words written on both are both still there.
-use super::kept_drafts::{said, sent, typed};
+//! conversations and files as they ship. Words written on both are both still there, and none stands
+//! twice, whichever panes and devices hold the composer.
+use super::kept_drafts::{record, said, sent, typed};
 use super::*;
 use crate::account_reads::tests::{ADA, LAPTOP, PHONE, World, signed};
 use conversations::{Op, Query};
 use files_sealed::settings::Shared;
 use std::cell::Cell;
-use view::methods::{ChainHeads, Head, HostRandom, Submitted};
+use view::methods::{ChainHeads, Head, HostRandom, StoreChanges, StoreSet, Submitted};
 
 const SAID: &str = "a question";
+
+const LIST: [&str; 4] = [
+    "1. call the shop - before noon?\n2. book a table\n3. \n\n",
+    "1. call the shop - before noon?\n2. book a table\n3. \n",
+    "1. call the shop - at nine\n2. book a table\n3. ",
+    "1. call the shop - at nine\n2. book a table\n3. buy bread",
+];
+
+#[derive(Clone, Copy)]
+enum Link {
+    Up,
+    Unanswered,
+    BehindOnRows,
+    Down,
+}
 
 struct Device {
     cx: TestAppContext,
     view: Entity<Conversation>,
     talk: Talk,
-    is_answered: Rc<Cell<bool>>,
+    link: Rc<Cell<Link>>,
     height: u64,
+    kept: usize,
 }
 
 struct Opening<'a> {
     store: Option<&'a TestAppContext>,
     keeps_drafts: bool,
+    knows_no_seal: bool,
 }
 
 impl Device {
@@ -28,6 +46,7 @@ impl Device {
         let first = Opening {
             store: None,
             keeps_drafts: true,
+            knows_no_seal: false,
         };
         Self::opens_as(world, key, first)
     }
@@ -36,6 +55,7 @@ impl Device {
         let next = Opening {
             store: Some(store),
             keeps_drafts: true,
+            knows_no_seal: false,
         };
         Self::opens_as(world, key, next)
     }
@@ -44,9 +64,11 @@ impl Device {
         let Opening {
             store,
             keeps_drafts,
+            knows_no_seal,
         } = opening;
         let talk = Talk::new();
-        let is_answered = Rc::new(Cell::new(true));
+        talk.seal_unread.set(knows_no_seal);
+        let link = Rc::new(Cell::new(Link::Up));
         let mut cx = TestAppContext::new();
         configure(&mut cx, &talk);
         let host = cx.host();
@@ -61,16 +83,24 @@ impl Device {
             query => in_the_roster(&[person(ADA, "ada")], query),
         });
         host.mints(run);
-        let (answering, chain) = (talk.clone(), world.chain.clone());
-        host.handle::<Ask<conversations::Conversations>>(move |query| match query {
-            Query::KeptDrafts { .. } if !keeps_drafts => Err(view::host::Error::new(
+        let (answering, chain, rows) = (talk.clone(), world.chain.clone(), link.clone());
+        host.handle_or_hold::<Ask<conversations::Conversations>>(move |query| match query {
+            Query::KeptDrafts { .. } if !keeps_drafts => Some(Err(view::host::Error::new(
                 program::code::INVALID_INPUT,
                 "no such query",
+            ))),
+            Query::KeptDrafts { .. } => match rows.get() {
+                Link::BehindOnRows | Link::Down => None,
+                Link::Up | Link::Unanswered => {
+                    Some(chain.query_as(signed(key), conversations::PROGRAM, &query))
+                }
+            },
+            Query::Sealing { .. } if answering.seal_unread.get() => Some(Err(
+                view::host::Error::new("unavailable", "no node answered"),
             )),
-            Query::KeptDrafts { .. } => chain.query_as(signed(key), conversations::PROGRAM, &query),
-            query => Ok(answering.answer(query)),
+            query => Some(Ok(answering.answer(query))),
         });
-        let (posting, chain, answers) = (talk.clone(), world.chain.clone(), is_answered.clone());
+        let (posting, chain, answers) = (talk.clone(), world.chain.clone(), link.clone());
         host.handle_or_hold::<Submit<conversations::Conversations>>(move |op| {
             if !matches!(op, Op::KeepDrafts { .. }) {
                 posting.posted.borrow_mut().push(op);
@@ -85,7 +115,14 @@ impl Device {
                     refusal,
                 },
             };
-            answers.get().then_some(Ok(told))
+            match answers.get() {
+                Link::Up | Link::BehindOnRows => Some(Ok(told)),
+                Link::Unanswered => None,
+                Link::Down => Some(Ok(Submitted::InDoubt {
+                    frame: [0; 32],
+                    until: 0,
+                })),
+            }
         });
         let view = cx.open::<Conversation>();
         cx.run_until_parked();
@@ -101,9 +138,32 @@ impl Device {
             cx,
             view,
             talk,
-            is_answered,
+            link,
             height: 0,
+            kept: 0,
         }
+    }
+
+    fn beside(world: &World, key: &'static [u8], pane: &mut Device) -> Self {
+        let mut other = Self::opens_over(world, key, &pane.cx);
+        for _ in 0..3 {
+            other.hears();
+        }
+        assert!(other.holds_the_accounts_key());
+        other.kept = other.cx.host().requests::<StoreSet>().len();
+        pane.kept = pane.cx.host().requests::<StoreSet>().len();
+        other
+    }
+
+    fn is_heard_by(&mut self, other: &mut Device) -> bool {
+        let sets = self.cx.host().requests::<StoreSet>();
+        let labels: Vec<String> = sets.into_iter().skip(self.kept).map(|(at, _)| at).collect();
+        self.kept += labels.len();
+        for label in &labels {
+            other.cx.host().stream::<StoreChanges>().send(label.clone());
+        }
+        other.cx.run_until_parked();
+        !labels.is_empty()
     }
 
     fn hears(&mut self) {
@@ -136,11 +196,38 @@ impl Device {
         self.cx.run_until_parked();
     }
 
+    fn is_in_view_again(&mut self) {
+        self.cx.host().stream::<HostVisible>().send(true);
+        self.cx.run_until_parked();
+    }
+
     fn told(&self) -> Vec<Op> {
         let ops = (self.cx.host()).requests::<Submit<conversations::Conversations>>();
         let is_a_draft = |op: &Op| matches!(op, Op::KeepDrafts { .. });
         ops.into_iter().filter(is_a_draft).collect()
     }
+}
+
+fn hear_each_other(one: &mut Device, other: &mut Device) {
+    while one.is_heard_by(other) | other.is_heard_by(one) {}
+}
+
+fn blocks_beside(count: usize, one: &mut Device, other: &mut Device) {
+    for _ in 0..count {
+        for is_the_one in [true, false] {
+            let pane = match is_the_one {
+                true => &mut *one,
+                false => &mut *other,
+            };
+            pane.sees_a_block();
+            hear_each_other(one, other);
+        }
+    }
+}
+
+fn typed_beside(one: &mut Device, other: &mut Device, words: &str) {
+    typed(&mut one.cx, words);
+    hear_each_other(one, other);
 }
 
 fn blocks(count: usize, devices: &mut [&mut Device]) {
@@ -306,11 +393,11 @@ fn words_refused_over_a_row_that_moved_go_up_over_the_one_that_stands() {
         phone.hears();
     }
     typed(&mut laptop.cx, "gone on with");
-    laptop.is_answered.set(false);
+    laptop.link.set(Link::Unanswered);
     laptop.is_put_away();
     assert_eq!(laptop.told().len(), 2, "over a row that no longer stands");
     laptop.hears();
-    laptop.is_answered.set(true);
+    laptop.link.set(Link::Up);
     let host = laptop.cx.host();
     host.answer_held::<Submit<conversations::Conversations>>();
     laptop.hears();
@@ -338,7 +425,7 @@ fn a_device_stopped_before_it_heard_its_words_landed_knows_the_others_grew_from_
     let world = World::new();
     let [mut laptop, mut phone] = two_devices(&world);
     typed(&mut phone.cx, "abc");
-    phone.is_answered.set(false);
+    phone.link.set(Link::Unanswered);
     phone.is_put_away();
     laptop.hears();
     typed(&mut laptop.cx, "a longer c");
@@ -366,10 +453,296 @@ fn beside_a_conversations_that_keeps_no_drafts_words_stay_on_their_device() {
     let before = Opening {
         store: Some(&laptop.cx),
         keeps_drafts: false,
+        knows_no_seal: false,
     };
     let mut next = Device::opens_as(&world, LAPTOP, before);
     typed(&mut next.cx, SAID);
     blocks(3, &mut [&mut next]);
     assert!(next.told().is_empty());
     assert_eq!(said(&next.cx), SAID);
+}
+
+#[test]
+fn a_list_typed_beside_a_hidden_pane_of_its_place_stands_once() {
+    let world = World::new();
+    let [mut laptop, mut phone] = two_devices(&world);
+    let mut hidden = Device::beside(&world, LAPTOP, &mut laptop);
+    hidden.is_put_away();
+    hidden.link.set(Link::Unanswered);
+    for words in LIST {
+        typed_beside(&mut laptop, &mut hidden, words);
+        assert_eq!(said(&hidden.cx), words);
+    }
+    blocks(3, &mut [&mut laptop]);
+    assert_eq!(said(&laptop.cx), LIST[3], "beside what a hidden pane told");
+    hidden.link.set(Link::Up);
+    let host = hidden.cx.host();
+    host.answer_held::<Submit<conversations::Conversations>>();
+    blocks_beside(3, &mut laptop, &mut hidden);
+    let told = hidden.told();
+    assert!(told.is_empty(), "the pane typed in tells its words");
+    phone.hears();
+    for device in [&laptop, &hidden, &phone] {
+        assert_eq!(said(&device.cx), LIST[3]);
+    }
+}
+
+#[test]
+fn a_line_typed_as_the_phones_row_lands_beside_a_hidden_pane_is_there() {
+    let world = World::new();
+    let [mut laptop, mut phone] = two_devices(&world);
+    let mut hidden = Device::beside(&world, LAPTOP, &mut laptop);
+    hidden.is_put_away();
+    let begun = "1. call the shop\n2. book a table";
+    typed_beside(&mut laptop, &mut hidden, begun);
+    blocks_beside(3, &mut laptop, &mut hidden);
+    phone.hears();
+    typed(&mut phone.cx, "1. call the shop at nine\n2. book a table");
+    phone.is_put_away();
+    let typed_on = "1. call the shop\n2. book a table\n3. buy bread";
+    typed(&mut laptop.cx, typed_on);
+    hidden.hears();
+    assert_eq!(said(&hidden.cx), begun, "the pane typed in takes it in");
+    hear_each_other(&mut laptop, &mut hidden);
+    blocks_beside(4, &mut laptop, &mut hidden);
+    phone.hears();
+    let both = "1. call the shop at nine\n2. book a table\n3. buy bread";
+    for device in [&laptop, &hidden, &phone] {
+        assert_eq!(said(&device.cx), both);
+    }
+}
+
+#[test]
+fn a_list_typed_beside_a_pane_in_view_stands_once() {
+    let world = World::new();
+    let [mut laptop, mut phone] = two_devices(&world);
+    let mut other = Device::beside(&world, LAPTOP, &mut laptop);
+    for words in LIST {
+        typed_beside(&mut laptop, &mut other, words);
+        blocks_beside(3, &mut other, &mut laptop);
+    }
+    phone.hears();
+    for device in [&laptop, &other, &phone] {
+        assert_eq!(said(&device.cx), LIST[3]);
+    }
+}
+
+#[test]
+fn a_list_typed_beside_a_pane_that_tells_an_older_one_stands_once() {
+    let world = World::new();
+    let [mut laptop, mut phone] = two_devices(&world);
+    let mut other = Device::beside(&world, LAPTOP, &mut laptop);
+    typed_beside(&mut laptop, &mut other, LIST[0]);
+    other.sees_a_block();
+    typed(&mut laptop.cx, LIST[2]);
+    other.sees_a_block();
+    assert_eq!(other.told().len(), 1, "words it heard, older by then");
+    laptop.hears();
+    blocks_beside(5, &mut laptop, &mut other);
+    phone.hears();
+    for device in [&laptop, &other, &phone] {
+        assert_eq!(said(&device.cx), LIST[2]);
+    }
+}
+
+#[test]
+fn a_list_typed_where_the_seal_is_not_known_stands_once_in_each_pane() {
+    let world = World::new();
+    let [laptop, _phone] = two_devices(&world);
+    let opens = |store: &TestAppContext| {
+        let unknown = Opening {
+            store: Some(store),
+            keeps_drafts: true,
+            knows_no_seal: true,
+        };
+        let mut pane = Device::opens_as(&world, LAPTOP, unknown);
+        (0..3).for_each(|_| pane.hears());
+        pane.kept = pane.cx.host().requests::<StoreSet>().len();
+        pane
+    };
+    let mut one = opens(&laptop.cx);
+    let mut hidden = opens(&laptop.cx);
+    hidden.is_put_away();
+    for words in LIST {
+        typed_beside(&mut one, &mut hidden, words);
+        assert_eq!(said(&hidden.cx), words);
+        blocks_beside(1, &mut one, &mut hidden);
+    }
+    let told = hidden.told();
+    assert!(told.is_empty(), "the pane typed in tells its words");
+    assert!(record(&one.view).starts_with("sealed-drafts/"));
+    blocks_beside(3, &mut one, &mut hidden);
+    assert_eq!([said(&one.cx), said(&hidden.cx)], [LIST[3], LIST[3]]);
+}
+
+#[test]
+fn a_line_changed_on_the_phone_and_one_typed_on_the_laptop_are_one_list() {
+    let world = World::new();
+    let [mut laptop, mut phone] = two_devices(&world);
+    typed(&mut laptop.cx, "1. call the shop\n2. book a table\n3. ");
+    blocks(2, &mut [&mut laptop, &mut phone]);
+    let changed = "1. call the shop at nine\n2. book a table\n3. ";
+    let typed_on = "1. call the shop\n2. book a table\n3. buy bread";
+    typed(&mut phone.cx, changed);
+    typed(&mut laptop.cx, typed_on);
+    blocks(6, &mut [&mut laptop, &mut phone]);
+    let both = "1. call the shop at nine\n2. book a table\n3. buy bread";
+    assert_eq!([said(&laptop.cx), said(&phone.cx)], [both, both]);
+}
+
+#[test]
+fn a_list_changed_on_the_phone_while_the_laptop_was_cut_off_is_one_list() {
+    let world = World::new();
+    let [mut laptop, mut phone] = two_devices(&world);
+    typed(&mut laptop.cx, "1. call the shop\n2. book a table");
+    laptop.link.set(Link::Down);
+    laptop.is_put_away();
+    assert_eq!(
+        laptop.told().len(),
+        1,
+        "landed, and the laptop did not hear so"
+    );
+    phone.hears();
+    typed(&mut phone.cx, "1. call the shop at nine\n2. book a table");
+    phone.is_put_away();
+    typed(
+        &mut laptop.cx,
+        "1. call the shop\n2. book a table\n3. buy bread",
+    );
+    blocks(3, &mut [&mut laptop]);
+    laptop.link.set(Link::Up);
+    laptop.hears();
+    let both = "1. call the shop at nine\n2. book a table\n3. buy bread";
+    assert_eq!(said(&laptop.cx), both);
+    phone.hears();
+    assert_eq!(said(&phone.cx), both);
+}
+
+#[test]
+fn a_list_changed_on_the_phone_while_the_laptop_was_stopped_is_one_list() {
+    let world = World::new();
+    let [mut laptop, mut phone] = two_devices(&world);
+    typed(&mut laptop.cx, "1. call the shop\n2. book a table");
+    laptop.link.set(Link::Unanswered);
+    laptop.is_put_away();
+    typed(
+        &mut laptop.cx,
+        "1. call the shop\n2. book a table\n3. buy bread",
+    );
+    phone.hears();
+    typed(&mut phone.cx, "1. call the shop at nine\n2. book a table");
+    phone.is_put_away();
+    let mut next = Device::opens_over(&world, LAPTOP, &laptop.cx);
+    blocks(6, &mut [&mut next, &mut phone]);
+    let both = "1. call the shop at nine\n2. book a table\n3. buy bread";
+    assert_eq!([said(&next.cx), said(&phone.cx)], [both, both]);
+}
+
+fn sealed_in(op: &Op) -> Option<Vec<u8>> {
+    match op {
+        Op::KeepDrafts { drafts } => drafts[0].sealed.clone(),
+        op => panic!("a draft: {op:?}"),
+    }
+}
+
+#[test]
+fn words_told_before_a_restart_are_told_again_before_those_typed_since() {
+    let world = World::new();
+    let [mut laptop, _phone] = two_devices(&world);
+    typed(&mut laptop.cx, SAID);
+    let host = laptop.cx.host();
+    host.never::<Submit<conversations::Conversations>>();
+    laptop.is_put_away();
+    typed(&mut laptop.cx, "a longer question");
+    let mut next = Device::opens_over(&world, LAPTOP, &laptop.cx);
+    next.link.set(Link::Unanswered);
+    blocks(3, &mut [&mut next]);
+    let told = next.told();
+    assert_eq!(told.len(), 1);
+    assert_eq!(sealed_in(&told[0]), sealed_in(&laptop.told()[0]));
+    next.link.set(Link::Up);
+    let host = next.cx.host();
+    host.answer_held::<Submit<conversations::Conversations>>();
+    blocks(3, &mut [&mut next]);
+    assert_eq!(next.told().len(), 2, "the words told, then those since");
+    assert_eq!(said(&next.cx), "a longer question");
+}
+
+#[test]
+fn a_write_another_overtook_waits_for_the_row_that_stands() {
+    let world = World::new();
+    let [mut laptop, mut phone] = two_devices(&world);
+    laptop.link.set(Link::BehindOnRows);
+    typed(&mut phone.cx, "from the phone");
+    phone.is_put_away();
+    for words in ["from the laptop", "from the laptop, longer"] {
+        typed(&mut laptop.cx, words);
+        blocks(3, &mut [&mut laptop]);
+        assert_eq!(laptop.told().len(), 1, "over a row it has not seen");
+    }
+    laptop.link.set(Link::Up);
+    blocks(5, &mut [&mut laptop, &mut phone]);
+    let both = "from the phone\n\nfrom the laptop, longer";
+    assert_eq!([said(&laptop.cx), said(&phone.cx)], [both, both]);
+}
+
+#[test]
+fn a_draft_taken_in_by_two_panes_and_sent_from_one_comes_back_in_none() {
+    let world = World::new();
+    let [mut laptop, mut phone] = two_devices(&world);
+    let mut other = Device::beside(&world, LAPTOP, &mut laptop);
+    typed(&mut phone.cx, SAID);
+    phone.is_put_away();
+    laptop.hears();
+    other.hears();
+    assert_eq!([said(&laptop.cx), said(&other.cx)], [SAID, SAID]);
+    assert_eq!(record(&laptop.view), record(&other.view));
+    hear_each_other(&mut laptop, &mut other);
+    sent(&mut laptop.cx);
+    hear_each_other(&mut laptop, &mut other);
+    blocks_beside(3, &mut laptop, &mut other);
+    phone.hears();
+    let next = Device::opens_over(&world, LAPTOP, &laptop.cx);
+    for device in [&laptop, &other, &phone, &next] {
+        assert_eq!(said(&device.cx), "");
+    }
+}
+
+#[test]
+fn a_draft_sent_on_the_phone_goes_from_a_pane_that_only_heard_it() {
+    let world = World::new();
+    let [mut laptop, mut phone] = two_devices(&world);
+    let mut hidden = Device::beside(&world, LAPTOP, &mut laptop);
+    hidden.is_put_away();
+    typed_beside(&mut laptop, &mut hidden, SAID);
+    blocks_beside(3, &mut laptop, &mut hidden);
+    drop(laptop);
+    phone.hears();
+    assert_eq!([said(&hidden.cx), said(&phone.cx)], [SAID, SAID]);
+    sent(&mut phone.cx);
+    hidden.hears();
+    hidden.is_in_view_again();
+    blocks(3, &mut [&mut hidden, &mut phone]);
+    assert_eq!([said(&hidden.cx), said(&phone.cx)], ["", ""]);
+    assert!(hidden.told().is_empty(), "what was sent is not told again");
+}
+
+#[test]
+fn a_draft_sent_after_another_pane_sent_its_own_is_offered_by_neither_device() {
+    let world = World::new();
+    let [mut laptop, mut phone] = two_devices(&world);
+    let mut other = Device::beside(&world, LAPTOP, &mut laptop);
+    typed_beside(&mut other, &mut laptop, LIST[3]);
+    assert_eq!(said(&laptop.cx), LIST[3]);
+    sent(&mut other.cx);
+    hear_each_other(&mut laptop, &mut other);
+    assert_eq!(said(&laptop.cx), "");
+    drop(other);
+    typed(&mut laptop.cx, SAID);
+    blocks(3, &mut [&mut laptop, &mut phone]);
+    assert_eq!(said(&phone.cx), SAID);
+    sent(&mut laptop.cx);
+    laptop.is_put_away();
+    blocks(3, &mut [&mut laptop, &mut phone]);
+    assert_eq!([said(&laptop.cx), said(&phone.cx)], ["", ""]);
 }

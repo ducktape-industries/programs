@@ -807,21 +807,22 @@ is known open and given back otherwise, since a put blob is already readable.
 
 **An unsent draft outlives its pane and the app.** A snapshot lasts no longer than the app runs, so
 every draft with something unsent (`compose::says_nothing` says which) also has a record in the
-device's store, under its place and an id of its own (`src/kept_drafts.rs`). The record is written
-as its words change and goes once nothing in it is unsent. When a place opens, each of its records
-whose composer holds nothing is taken up; one whose composer is in use stays for the next time, so
-two panes that write in one place lose neither's words. A draft that several panes show is one
-record: what one of them changes, sends or clears, the others show too (`store.changes`), one whose
-composer holds nothing takes up what another begins, except a pane that is sending it, was typed in
-since, or holds the only copy of a recording: a voice being said is in no record, nor is the sound
-of one whose upload broke (`Draft::is_busy`). A post taken up from a record goes on as one a former
-view left: it is looked for in the place, dropped where the place has it, and otherwise offered
-again under the same message id. A record counts as written once its write is asked for, as the app
-makes a write it was asked for even where the pane is gone, and until the store refuses it; so newer
-words replace a write still out, and typing redraws nothing. A sealed record counts only once the
-store has it, since its words are sealed before the write is asked for, and newer ones wait for
-that. A refused read is asked again when the place next opens, and a refused write then or with the
-next words.
+device's store, under its place and an id of its own (`src/kept_drafts.rs`), or that of the
+account's row its words were taken in from, so panes that take in one row keep one record. The
+record is written as its words change and goes once nothing in it is unsent. When a place opens,
+each of its records whose composer holds nothing is taken up; one whose composer is in use stays for
+the next time, so two panes that write in one place lose neither's words. A draft that several panes
+show is one record: what one of them changes, sends or clears, the others show too
+(`store.changes`), one whose composer holds nothing takes up what another begins, except a pane that
+is sending it, was typed in since, or holds the only copy of a recording: a voice being said is in
+no record, nor is the sound of one whose upload broke (`Draft::is_busy`). A post taken up from a
+record goes on as one a former view left: it is looked for in the place, dropped where the place has
+it, and otherwise offered again under the same message id. A record counts as written once its write
+is asked for, as the app makes a write it was asked for even where the pane is gone, and until the
+store refuses it; so newer words replace a write still out, and typing redraws nothing. A sealed
+record counts only once the store has it, since its words are sealed before the write is asked for,
+and newer ones wait for that. A refused read is asked again when the place next opens, and a refused
+write then or with the next words.
 
 A draft is its writer's. The app starts the view anew as another key is seated, over that account's
 own store. Where the same key comes to another account while the view runs, the view drops the
@@ -847,18 +848,31 @@ row is followed.
   screen left open has them on the phone; as the pane leaves the screen, or the place gives way to
   another, at once, so one who types and puts the phone away does too; and as nothing is left, so a
   draft that was sent or cleared is offered nowhere. Never a letter at a time, and never on a clock.
-- *What comes down* stands where nothing moved here since this device last took in or told the draft.
-  Where words moved on both, one that holds the other stands, and otherwise both do, the account's
-  first, with the files of both: joined once the ones here rest, so nobody's typing is interrupted.
-  A message id only one side still names is let go, since a post may have gone out under it.
-- *What says whether words moved* is kept in the device's store as the row's own sealed bytes
-  (`account-drafts/`): the row last taken in and the one last told. Each row counts the writes of each
-  device it grew from, so a device that stopped before it heard its words landed knows whether the
-  account's grew from them. It is kept after the words' own record, so a device that stops between the
-  two never takes its older words for newer ones.
+  A draft whose words a pane only heard from its record is the other pane's, the one they were typed
+  in: a pane out of view tells none of them and takes nothing in under them, and one in view tells
+  them only once they rest. They are its own as soon as they move in it.
+- *What comes down* stands where nothing moved here since the words both grew from. Where words moved
+  on both, the two are merged over those (`src/account_drafts/merged.rs`), once the ones here rest, so
+  nobody's typing is interrupted: a change of either, cut by words, is there once and in its place.
+  Where both wrote in one spot, one that holds the other stands, and otherwise both do, a blank line
+  between, the account's first. A file or a quote either put in or took away goes the same way. Where
+  one holds nothing any more, the other stands whole. A message id only one side still names is let
+  go, since a post may have gone out under it.
+- *What says which words both grew from* is kept in the device's store as the row's own sealed bytes
+  (`account-drafts/`): the row last taken in and the one last told. A row numbers the writes of each
+  device it grew from, each number growing by a digest of the words it said, so a device knows a row
+  that grew from what it told, and two panes that wrote over one row never take the other's write for
+  their own. A row that says what has stood in this composer since the row last taken in, as another
+  pane of the device may tell it late, is this composer's own past, and the words here stand; what
+  stood before that row counts no more, whichever pane took it in. What is known is kept after the
+  words' own record, so a device that stops between the two never takes its older words for newer
+  ones; a pane whose words were put there by another reads it again, since that one may have taken a
+  row in or told one.
 - *Who goes first.* A write names the row it replaces and is refused where another stands, and the
-  refused one takes that in first. A write that never came to stand by the last block that may carry
-  it is told again.
+  refused one waits for that row and takes it in first. A write whose end is not known, as the app
+  stopped, the link broke, or it never came to stand by the last block that may carry it, is told
+  again as it was before anything newer is: the words the account may have by then are never
+  forgotten for newer ones.
 
 Beside a conversations that keeps no drafts, or while the device holds no key, a draft stays on its
 device as before.

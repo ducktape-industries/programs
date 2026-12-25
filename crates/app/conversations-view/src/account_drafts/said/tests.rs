@@ -1,6 +1,7 @@
-//! Words of two devices that wrote apart, joined: each part of either is still there, and a message
-//! only one of them still names is not gone on with.
+//! Words of two devices that wrote apart, joined: what either wrote is still there, what either took
+//! away stays away, and a message only one of them still names is not gone on with.
 use conversations_contract::message::Attachment;
+use view::wire::TextRange;
 
 use super::*;
 use crate::composer::Upload;
@@ -55,18 +56,23 @@ fn pictured(text: &str, message: &str, names: &[&str]) -> Words {
     }
 }
 
+fn joined(account: Words, here: Words) -> Words {
+    Words::merged(&Words::default(), account, here)
+}
+
 #[test]
 fn words_that_hold_the_others_stand_for_both() {
     let (short, long) = (words("a question"), words("a question, asked whole"));
-    assert_eq!(short.clone().joined_with(long.clone()), long);
-    assert_eq!(long.clone().joined_with(short), long);
-    assert_eq!(long.clone().joined_with(Words::default()), long);
-    assert_eq!(Words::default().joined_with(long.clone()), long);
+    let none = Words::default();
+    assert_eq!(joined(short.clone(), long.clone()), long);
+    assert_eq!(joined(long.clone(), short), long);
+    assert_eq!(joined(long.clone(), none.clone()), long);
+    assert_eq!(joined(none, long.clone()), long);
 }
 
 #[test]
 fn words_written_apart_are_both_kept_and_a_name_in_the_later_ones_stays_one() {
-    let joined = mentions("@ada", "<@1>").joined_with(mentions("@bo", "<@2>"));
+    let joined = joined(mentions("@ada", "<@1>"), mentions("@bo", "<@2>"));
     assert_eq!(joined.text, "@ada\n\n@bo");
     let named = joined.tokens.iter().map(|token| {
         let named = &joined.text[token.range.range()];
@@ -80,8 +86,8 @@ fn words_written_apart_are_both_kept_and_a_name_in_the_later_ones_stays_one() {
 fn pictures_of_one_message_stay_under_it_and_those_of_two_are_filed_anew() {
     let one = pictured("a", "m1", &["1.png"]);
     let more = pictured("a", "m1", &["1.png", "2.png"]);
-    assert_eq!(one.clone().joined_with(more.clone()), more);
-    let joined = one.joined_with(pictured("a", "m2", &["3.png"]));
+    assert_eq!(joined(one.clone(), more.clone()), more);
+    let joined = joined(one, pictured("a", "m2", &["3.png"]));
     assert_eq!(joined.files, [file("1.png"), file("3.png")]);
     assert_eq!((joined.message_id, joined.filed), (None, Vec::new()));
 }
@@ -89,7 +95,45 @@ fn pictures_of_one_message_stay_under_it_and_those_of_two_are_filed_anew() {
 #[test]
 fn a_message_the_account_no_longer_names_may_have_been_sent_so_it_is_not_gone_on_with() {
     let here = pictured("said since", "m1", &["1.png"]);
-    let stands = Words::default().joined_with(here.clone());
+    let stands = joined(Words::default(), here.clone());
     assert_eq!(stands.message_id, None);
     assert_eq!((stands.text, stands.files), (here.text, here.files));
+}
+
+#[test]
+fn a_picture_taken_off_and_a_quote_let_go_on_one_device_stay_so_beside_words_typed_on_the_other() {
+    let base = Words {
+        quote: Some("7".into()),
+        ..pictured("a", "m1", &["1.png", "2.png"])
+    };
+    let account = pictured("a", "m1", &["2.png", "3.png"]);
+    let here = Words {
+        text: "a line".into(),
+        to_channel: true,
+        ..base.clone()
+    };
+    let one = Words::merged(&base, account, here);
+    assert_eq!(one.text, "a line");
+    assert_eq!(one.files, [file("2.png"), file("3.png")]);
+    assert_eq!((one.quote, one.to_channel), (None, true));
+}
+
+#[test]
+fn a_draft_sent_here_leaves_the_words_gone_on_with_elsewhere_under_no_message_of_its_own() {
+    let base = pictured("a", "m1", &["1.png"]);
+    let account = pictured("a line", "m1", &["1.png"]);
+    let stands = Words::merged(&base, account.clone(), Words::default());
+    assert_eq!((stands.text, stands.files), (account.text, account.files));
+    assert_eq!(stands.message_id, None);
+}
+
+#[test]
+fn two_writes_over_one_row_are_told_apart_by_their_words() {
+    let taken = Said::default().goes_on("mac", words("a"));
+    let [one, same, other] = ["ab", "ab", "abc"].map(|text| taken.goes_on("mac", words(text)));
+    assert_eq!(one, same);
+    assert_ne!(one.writes_of("mac"), other.writes_of("mac"));
+    let after = other.goes_on("phone", words("b"));
+    assert_eq!(after.writes_of("mac"), other.writes_of("mac"));
+    assert!(one.writes_of("mac") > taken.writes_of("mac"));
 }

@@ -64,6 +64,10 @@ impl Records {
     pub(crate) fn has_read(&self, place: &str) -> bool {
         self.read.contains(place)
     }
+
+    pub(crate) fn reads(&self, label: &str) -> bool {
+        self.reading.contains_key(label)
+    }
 }
 
 fn under(kind: &str, place: &str) -> String {
@@ -174,6 +178,7 @@ impl Conversation {
         }
         cx.follow::<StoreChanges>((), |chat, label, cx| {
             let label = label.unwrap_or_default();
+            chat.hears_what_is_known(&label, cx);
             match chat.records.by_label.contains_key(&label) {
                 true => chat.read_record(label, cx),
                 false => chat.read_new_record(label, cx),
@@ -203,7 +208,10 @@ impl Conversation {
             .map(|(key, _)| key.clone())
             .collect();
         for key in unnamed {
-            self.name_record(key, cx);
+            match self.row_taken(&key) {
+                Some(id) => self.names_record(&key, &id),
+                None => self.name_record(key, cx),
+            }
         }
         let mut labels = self.carried();
         let records = &mut self.records.by_label;
@@ -258,13 +266,17 @@ impl Conversation {
                 Err(refusal) => return cx.log_refused("a name for a draft's record", &refusal),
             };
             chat.records.naming.remove(&key);
-            if let Some(mut draft) = chat.drafts.get_mut(&key) {
-                let label = labelled(&draft, &key, &id);
-                draft.record.get_or_insert(label);
-            }
+            chat.names_record(&key, &id);
             chat.settle_kept_drafts(cx);
         })
         .detach();
+    }
+
+    fn names_record(&mut self, key: &str, id: &str) {
+        if let Some(mut draft) = self.drafts.get_mut(key) {
+            let label = labelled(&draft, key, id);
+            draft.record.get_or_insert(label);
+        }
     }
 
     fn keep_record(&mut self, label: String, cx: &mut Context<Self>) {
@@ -398,6 +410,11 @@ impl Conversation {
                 return;
             };
             if chat.take_up(&place, &label, words, cx) {
+                let heard = chat.carriers(&label).map(|(key, _)| key.clone());
+                let heard: Vec<String> = heard.collect();
+                for key in heard {
+                    chat.hears_words(&key, cx);
+                }
                 chat.settle_kept_drafts(cx);
             }
         });
@@ -491,6 +508,7 @@ impl Conversation {
             };
             drop(draft);
             self.becomes(&key, now, cx);
+            self.hears_words(&key, cx);
         }
         let is_carried = self.carriers(label).next().is_some();
         self.records.by_label.remove(label);
