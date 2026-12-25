@@ -145,6 +145,25 @@ parsed in conversations from `text` by `parse_message`, the composer's own markd
 paragraph, `<@N>` a mention). A writer with text in hand, an agent or a script, sends it as it is;
 the posted message is the one `Post` with `parse_message(text)` makes.
 
+## Editing
+
+A message may be edited from two devices at once, or by its author and an account they list. The chain
+puts the two in order, and `EditOver` puts them together: it carries what the author wrote (`blocks`)
+and the message as they read it (`over`), and conversations alone also holds what stands, so it joins
+the three in the op (`src/joined.rs`, over `crates/lib/both-edits`) and refuses nobody for coming
+second. What only one of them changed is as they left it; where both changed the same words both
+stand, the earlier edit's first; a text one of them cleared keeps what the other put in. The texts are
+compared as a person types them (`typed_text`, which `parse_message` reads back). A file either took
+off is off and one either added is there. Every edit of a message is therefore somewhere in it, and
+every reader sees the same one. One that says what the message already says applies and writes nothing,
+so an edit sent twice is one edit. `base_rev` records the revision the edit went over.
+
+`Edit` writes over whatever stands and only records its `base_rev`. Older apps send it, and so does a
+linked network relaying its author's edit: that network has already put its author's edits in order,
+and the copy here may stand revisions behind it.
+
+A node shows either as soon as it predicts it, before its block, as it shows a post (`FLUSHES`).
+
 ## Typed names
 
 As a message is posted or edited, a typed `@name` becomes the mention the composer's pick makes:
@@ -203,7 +222,7 @@ A part has no access, followers, listeners or watchers of its own; its resource'
 root key is the resource's key, `\0`, then the part (`Address::root_key`), and a message row's
 `root_key` names the part it sits at. A resource numbers its messages with one seq across all its
 parts, so every op and query that names a message by resource and seq (`React`, `Edit`,
-`Delete`, `Save`, `Reactors` and the rest) reaches a message at any part, and a
+`EditOver`, `Delete`, `Save`, `Reactors` and the rest) reaches a message at any part, and a
 resource's head and unread counts cover every part. A thread is its root's, so `Thread`, `Busy`
 and `Holders` take the resource and the root's seq wherever the root sits, and a hold on a part's
 timeline is the resource's. Rows are kept by place, and `SEQ_PLACES` names the part a part row's
@@ -701,8 +720,8 @@ did the same by hand and is refused now, kept as a variant so its tag stays take
 A module's status line (a pod ended, a check failed, a change merged) is a notice: `Notify {
 at, message_id, notice, by, text }` posts a message whose one block is `Block::Notice(Notice
 { kind, group, subject, link, status, detail, concerns })`, where the room lets the sender post, as
-`Post` does. Only `Notify` writes one: `Post`, `PostText` and
-`Edit` refuse a `Notice` block, and a notice is never edited. A later state of the same thing
+`Post` does. Only `Notify` writes one: `Post`, `PostText`,
+`Edit` and `EditOver` refuse a `Notice` block, and a notice is never edited. A later state of the same thing
 (a run's start, then its end) is the next notice under the same `group`.
 
 `Notify`'s `by` and `text` say who acted and what a person wrote under the line.
@@ -792,7 +811,7 @@ A direct room between two people, or a members-only room of people, can be seale
 
 **Commits.** `Commit { resource, commit, welcome }` takes a PublicMessage commit at the current epoch from the signing device's own leaf, under its current MLS key, with adds (KeyPackages published here, used up; a device whose old leaf the same commit removes may be added again) and removes by value. After it every leaf is a reader's live device and every joinable device of an account seated since the last commit is a leaf; a commit that adds carries its Welcome. A room goes Behind when its readers move, when a key or a device entry of an account holding a leaf stops acting for it (the group keeps identity's `Departed` count of each such account at its commit and reads them again, in one `Departures` read, at each post and `Group` answer), when identity keeps another account key than an account leaf's, or when a device whose Welcome doesn't open sends `Rejoin { resource }` for a leaf of its own (which the next commit must remove, and may add again; a leaf an account holds takes none); a commit clears that. `Group { resource }` answers the group (epoch, leaves with the epoch each was added at, Behind, seated), `Commits { resource, from, limit }` its commits, `Welcome { resource, epoch }` a commit's Welcome.
 
-**What a sealed room takes.** Its own posts (`PostMls`), `SealGroup`, `Commit` and `Rejoin`, and the ops that carry no text: reactions, `Delete`, `Take`/`Release`/`Break`, `Listen`, `SetNotices`, `Watch` and `ChooseForMany`. `React` there takes only a fully-qualified emoji from Unicode's `emoji-test.txt` (`src/emoji.rs`). Every op of conversations that carries text (`Post`, `PostText`, `Edit`, `Notify`, and `Relay`, by which chat lands a linked network's write) is refused `wrong_state`. Only the messages are sealed: a room's seats, name, description, rules, post policy and link are chat's and public, and chat changes any of them there, save that the room stays members-only. `sealed::in_conversation` classes every op in one exhaustive match, so an op added later has to be classed on purpose.
+**What a sealed room takes.** Its own posts (`PostMls`), `SealGroup`, `Commit` and `Rejoin`, and the ops that carry no text: reactions, `Delete`, `Take`/`Release`/`Break`, `Listen`, `SetNotices`, `Watch` and `ChooseForMany`. `React` there takes only a fully-qualified emoji from Unicode's `emoji-test.txt` (`src/emoji.rs`). Every op of conversations that carries text (`Post`, `PostText`, `Edit`, `EditOver`, `Notify`, and `Relay`, by which chat lands a linked network's write) is refused `wrong_state`. Only the messages are sealed: a room's seats, name, description, rules, post policy and link are chat's and public, and chat changes any of them there, save that the room stays members-only. `sealed::in_conversation` classes every op in one exhaustive match, so an op added later has to be classed on purpose.
 
 **Posting.** `PostMls { at, message_id, message, in_timeline }` posts a PrivateMessage at the group's current epoch, from a device holding a leaf of the group. It's refused "commit first" while the room is Behind, so nothing is sealed to a group that still holds a gone device.
 

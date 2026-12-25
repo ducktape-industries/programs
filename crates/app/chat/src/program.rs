@@ -103,6 +103,12 @@ impl Program for Chat {
                 value,
             } => set_meta(ctx, &channel_id, key, value),
             Op::RemoveChannelMeta { channel_id, key } => remove_meta(ctx, &channel_id, &key),
+            Op::SetChannelMetaOver {
+                channel_id,
+                key,
+                value,
+                over,
+            } => crate::ops::set_meta_over(ctx, &channel_id, key, value, over),
             Op::AdoptOwners { kind, after, limit } => {
                 crate::adopt::adopt_owners(ctx, &kind, after, limit)
             }

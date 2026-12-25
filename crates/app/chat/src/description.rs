@@ -109,7 +109,26 @@ pub fn describe(op: &Op) -> Description {
                 field("value", Value::text(value)),
             ],
         ),
-        Op::RemoveChannelMeta { channel_id, key } => (
+        Op::SetChannelMetaOver {
+            channel_id,
+            key,
+            value: Some(value),
+            ..
+        } => (
+            "Set channel meta",
+            channel_id,
+            vec![
+                field("key", Value::text(key)),
+                field("value", Value::text(value)),
+            ],
+        ),
+        Op::RemoveChannelMeta { channel_id, key }
+        | Op::SetChannelMetaOver {
+            channel_id,
+            key,
+            value: None,
+            ..
+        } => (
             "Remove channel meta",
             channel_id,
             vec![field("key", Value::text(key))],

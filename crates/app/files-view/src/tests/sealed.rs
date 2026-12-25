@@ -779,6 +779,48 @@ fn written_elsewhere(net: &Network, change: Change) {
     net.submit(net.me(), files::PROGRAM, &op).unwrap();
 }
 
+/// The one file of the sealed folder as it lies there, to put again once it was written over.
+fn lying(net: &Network) -> Change {
+    let entry = listed(net, FOLDER).remove(0);
+    let files::Node::File { file, size, exec } = entry.node else {
+        panic!("a file: {entry:?}");
+    };
+    let asked = files::Query::Spans {
+        file,
+        offset: 0,
+        len: size,
+    };
+    let spans = match net.query(files::PROGRAM, &asked) {
+        Ok(files::Reply::Spans(Some(held))) => held.spans,
+        other => panic!("files answers its spans: {other:?}"),
+    };
+    let chunks = spans.into_iter().map(|span| span.blob).collect();
+    Change::Put {
+        path: entry.path,
+        exec,
+        meta: entry.meta,
+        content: files::Content::Chunks { size, chunks },
+    }
+}
+
+#[test]
+fn two_edits_of_a_sealed_file_are_put_into_one_on_the_device_that_opens_it() {
+    let net = seeded();
+    let mut cx = sealed_finance(&net);
+    written_in(&mut cx, "plan.txt", "rent\nfood");
+    let theirs = lying(&net);
+    press(&mut cx, "files/entry/plan.txt");
+    press(&mut cx, "files/begin/edit");
+    cx.simulate_input("files/write/text", "rent 40\nfood");
+    press(&mut cx, "files/write/submit");
+    press(&mut cx, "files/begin/edit");
+    written_elsewhere(&net, theirs);
+    cx.simulate_input("files/write/text", "rent 40\nfood 20");
+    press(&mut cx, "files/write/submit");
+    assert!(cx.find("files/write").is_none(), "{:?}", cx.texts());
+    assert!(cx.has_text("rent\nfood 20"), "{:?}", cx.texts());
+}
+
 #[test]
 fn a_save_in_a_sealed_folder_writes_over_nobody_and_brings_no_file_back() {
     let theirs = |net: &Network| {
@@ -796,7 +838,11 @@ fn a_save_in_a_sealed_folder_writes_over_nobody_and_brings_no_file_back() {
     let removed = |net: &Network| Change::Remove {
         path: listed(net, FOLDER).remove(0).path,
     };
-    for change in [theirs as fn(&Network) -> Change, removed] {
+    let unopened = "changed since the base snapshot";
+    for (change, said) in [
+        (theirs as fn(&Network) -> Change, unopened),
+        (removed, words::REMOVED_SINCE),
+    ] {
         let net = seeded();
         let mut cx = sealed_finance(&net);
         written_in(&mut cx, "plan.txt", "first");
@@ -807,11 +853,7 @@ fn a_save_in_a_sealed_folder_writes_over_nobody_and_brings_no_file_back() {
         press(&mut cx, "files/begin/edit");
         cx.simulate_input("files/write/text", "mine");
         press(&mut cx, "files/write/submit");
-        assert!(
-            shows(&cx, "changed since the base snapshot"),
-            "{:?}",
-            cx.texts()
-        );
+        assert!(shows(&cx, said), "{:?}", cx.texts());
         assert_eq!(head(&net), elsewhere, "nothing was written");
     }
 }

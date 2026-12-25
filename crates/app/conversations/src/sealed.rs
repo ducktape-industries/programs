@@ -65,7 +65,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
             (&at.resource, Takes::Never)
         }
         Op::Relay { resource, .. } => (resource, Takes::Never),
-        Op::Edit { resource, .. } => (resource, Takes::Never),
+        Op::Edit { resource, .. } | Op::EditOver { resource, .. } => (resource, Takes::Never),
         Op::WatchPlaces { .. }
         | Op::WatchPosts { .. }
         | Op::PublishKeyPackages { .. }

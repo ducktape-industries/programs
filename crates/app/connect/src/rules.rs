@@ -403,7 +403,11 @@ fn waiting(ctx: &QueryCtx, id: u64) -> Result<RequestRow, Error> {
 }
 
 fn answered(ctx: &ExecCtx, id: u64) -> Result<RequestRow, Error> {
-    let row = waiting(ctx, id)?;
+    let row = REQUESTS.get(ctx, &id)?.ok_or_else(|| {
+        not_found(format!(
+            "connection request {id} is over: it was declined, or its product is connected, as Connected lists"
+        ))
+    })?;
     let sender = ctx.sender_account()?;
     match sender == row.user {
         true => Ok(row),
@@ -412,6 +416,12 @@ fn answered(ctx: &ExecCtx, id: u64) -> Result<RequestRow, Error> {
             row.user
         ))),
     }
+}
+
+fn traded(id: u64) -> Error {
+    wrong_state(format!(
+        "connection request {id} is over: its product is connected already"
+    ))
 }
 
 fn settle(ctx: &ExecCtx, id: u64, by: AccountNumber, approved: bool) -> Result<(), Error> {
@@ -427,12 +437,28 @@ fn settle(ctx: &ExecCtx, id: u64, by: AccountNumber, approved: bool) -> Result<(
 
 pub(crate) fn decline(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let row = answered(ctx, id)?;
-    untraded(ctx, id, &row);
-    settle(ctx, id, row.user, false)
+    match row.state {
+        RequestState::Pending => {
+            untraded(ctx, id, &row);
+            settle(ctx, id, row.user, false)
+        }
+        RequestState::Approved { account, .. } => Err(wrong_state(format!(
+            "connection request {id} was approved and connects agent account {account}: Disconnect ends that"
+        ))),
+        RequestState::Closed => Err(traded(id)),
+    }
 }
 
 pub(crate) async fn approve(ctx: Ctx, id: u64) -> Result<(), Error> {
     let mut row = answered(&ctx, id)?;
+    match row.state {
+        RequestState::Pending => {}
+        RequestState::Approved { account, .. } => {
+            ctx.set_return_data(abi::encode(&account));
+            return Ok(());
+        }
+        RequestState::Closed => return Err(traded(id)),
+    }
     let account = match &row.agent {
         Agent::New { name, bio } => match held(&ctx, row.user, name)?.as_slice() {
             [] => made(&ctx, name, bio.clone(), row.user).await?,

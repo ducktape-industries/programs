@@ -11,6 +11,8 @@ use crate::{Conversation, Pane, Room};
 use view::design::Ladder;
 use view::methods::{HostShow, Place};
 
+const WRITTEN_AT_MOST: view::Rems = design::rem(160.);
+
 pub fn render(
     chat: &Conversation,
     room: &Room,
@@ -215,15 +217,16 @@ fn compose(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    if let Some(gate) = chat.write_gate() {
-        let failure = chat.key_failure().to_owned();
-        let notice = write_gate(gate, &failure, Pane::Timeline, cx, theme, ladder);
-        return chat.with_close(notice, cx, ladder);
-    }
     let target = Target::Post {
         channel: room.id.clone(),
         thread: None,
     };
+    if let Some(gate) = chat.write_gate() {
+        let failure = chat.key_failure().to_owned();
+        let notice = write_gate(gate, &failure, Pane::Timeline, cx, theme, ladder);
+        let notice = over_what_is_written(chat, &target, notice, cx, theme, ladder);
+        return chat.with_close(notice, cx, ladder);
+    }
     let editable = chat.session.connected;
     let field = div()
         .shadow_md()
@@ -303,6 +306,53 @@ pub fn write_gate(
         notice = notice.child(button(unlock_id, words::UNLOCK, ladder, theme, unlock));
     }
     notice.into_any_element()
+}
+
+pub(super) fn over_what_is_written(
+    chat: &Conversation,
+    target: &Target,
+    notice: AnyElement,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let key = target.key();
+    let is_closed = chat.write_gate() == Some(Gate::Closed);
+    let draft = chat.drafts.get(&key).filter(|_| is_closed);
+    let written = draft.map(|draft| draft.field.text());
+    let Some(written) = written.filter(|written| !written.trim().is_empty()) else {
+        return notice;
+    };
+    let copied = written.clone();
+    let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+        chat.copy_text(copied.clone(), words::WHAT_YOU_WROTE, cx);
+    });
+    let copy_id = format!("{key}/copy-written");
+    let written = div()
+        .id(ElementId::Name(format!("{key}/written").into()))
+        .mx(design::space::MD)
+        .mb(design::space::SM)
+        .p(design::space::MD)
+        .border_1()
+        .border_color(theme.border)
+        .flex()
+        .items_end()
+        .gap(design::space::SM)
+        .child(
+            div()
+                .id(ElementId::Name(format!("{key}/written-words").into()))
+                .flex_1()
+                .min_w_0()
+                .max_h(WRITTEN_AT_MOST)
+                .overflow_y_scroll()
+                .child(written),
+        )
+        .child(button(copy_id, words::COPY, ladder, theme, copy));
+    div()
+        .flex_none()
+        .child(notice)
+        .child(written)
+        .into_any_element()
 }
 
 /// The composer of `target`, kept until the conversation or its draft moves: a key press draws it

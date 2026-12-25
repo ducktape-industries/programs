@@ -100,7 +100,7 @@ pub(super) fn quick(
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Rows {
-    let (seq, rev) = (message.seq, message.rev);
+    let seq = message.seq;
     let cells: Vec<AnyElement> = chat
         .frequent_reactions()
         .into_iter()
@@ -128,7 +128,7 @@ pub(super) fn quick(
         .collect();
     let all = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
-        chat.show_menu(pane, seq, rev, Mode::Reactions, chat.layout.pressed(), cx);
+        chat.show_menu(pane, seq, Mode::Reactions, chat.layout.pressed(), cx);
     });
     let all = div()
         .id("chat-actions-all-reactions")
@@ -224,7 +224,7 @@ pub(super) fn cells(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Rows {
-    let (seq, rev) = (message.seq, message.rev);
+    let seq = message.seq;
     let in_thread = matches!(pane, Pane::Thread(_)) || message.thread.is_some();
     let offered = chat.offered(pane, seq);
     let mut cells = Cells {
@@ -297,7 +297,7 @@ pub(super) fn cells(
             "pencil",
             words::EDIT,
             words::EDIT_MESSAGE,
-            reopen(pane, seq, rev, Mode::Editing, cx),
+            reopen(pane, seq, Mode::Editing, cx),
         );
     }
     let more = cx.listener(|chat, _: &ClickEvent, _window, cx| {
@@ -374,7 +374,7 @@ pub(super) fn more(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    let (seq, rev) = (message.seq, message.rev);
+    let seq = message.seq;
     let mut rows = Vec::new();
     let mut row = |id: String, icon: &str, label: &str, hint: Option<String>, click: Press| {
         let row = design::sheet_row(id.clone(), label.to_owned(), ladder, theme, click)
@@ -460,7 +460,7 @@ pub(super) fn more(
     }
     if chat.is_sealed(pane, seq) {
         let proof = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-            chat.show_menu(pane, seq, rev, Mode::Proof, chat.layout.pressed(), cx);
+            chat.show_menu(pane, seq, Mode::Proof, chat.layout.pressed(), cx);
             cx.notify();
         });
         row(
@@ -503,7 +503,7 @@ pub(super) fn more(
             "trash",
             words::DELETE_MESSAGE,
             None,
-            reopen(pane, seq, rev, Mode::Delete, cx),
+            reopen(pane, seq, Mode::Delete, cx),
         );
     }
     if chat.reported(pane, seq).is_some() {
@@ -533,10 +533,10 @@ pub(super) fn more(
     rows
 }
 
-fn reopen(pane: Pane, seq: u64, rev: u32, mode: Mode, cx: &mut Context<Conversation>) -> Press {
+fn reopen(pane: Pane, seq: u64, mode: Mode, cx: &mut Context<Conversation>) -> Press {
     Box::new(cx.listener(move |chat, _: &ClickEvent, window, cx| {
         cx.notify();
-        open(chat, pane, seq, rev, mode, window, cx)
+        open(chat, pane, seq, mode, window, cx)
     }))
 }
 
@@ -544,12 +544,11 @@ pub(super) fn open(
     chat: &mut Conversation,
     pane: Pane,
     seq: u64,
-    rev: u32,
     mode: Mode,
     window: &mut Window,
     cx: &mut Context<Conversation>,
 ) {
-    if !chat.show_menu(pane, seq, rev, mode, chat.layout.pressed(), cx) {
+    if !chat.show_menu(pane, seq, mode, chat.layout.pressed(), cx) {
         return;
     }
     match chat.editing() {

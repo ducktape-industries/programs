@@ -1341,11 +1341,9 @@ fn editing_a_change_keeps_the_paragraphs_of_its_body() {
     );
     cx.simulate_click("forge-change-submit");
     cx.run_until_parked();
-    assert!(
-        cx.host().requests::<SubmitForge>().iter().any(
-            |op| matches!(op, Op::ChangeEdit { n: 1, body: Some(saved), .. } if saved == body)
-        ),
-    );
+    assert!(cx.host().requests::<SubmitForge>().iter().any(
+        |op| matches!(op, Op::ChangeAmend { n: 1, body: Some(saved), .. } if saved.text == body)
+    ),);
 }
 
 #[test]
@@ -1648,13 +1646,12 @@ fn a_form_an_older_view_left_outlives_the_pane_it_was_opened_in_once() {
 }
 
 #[test]
-fn an_edit_taken_up_after_its_change_moved_says_so_before_it_is_saved() {
+fn an_edit_taken_up_after_its_change_moved_sends_only_what_it_changed() {
     let (mut cx, view) = change_screen("default", ChangeTab::Conversation);
     cx.update(&view, |forge, window, cx| forge.start_edit(window, cx));
     cx.run_until_parked();
     cx.simulate_input("forge-change-title", "Clean up");
     cx.run_until_parked();
-    assert!(!says(&cx, crate::words::CHANGE_MOVED), "{:?}", cx.texts());
 
     let (mut cx, _) = booted_beside("default", 2, &cx);
     cx.host().handle::<Ask>(|query| {
@@ -1668,13 +1665,21 @@ fn an_edit_taken_up_after_its_change_moved_says_so_before_it_is_saved() {
         "forge-repo-project-open",
         "forge-tab-changes",
         "forge-change-1",
+        "forge-change-submit",
     ] {
         cx.simulate_click(id);
         cx.run_until_parked();
     }
-    let title = cx.field_text("forge-change-title");
-    assert_eq!(title.as_deref(), Some("Clean up"));
-    assert!(says(&cx, crate::words::CHANGE_MOVED), "{:?}", cx.texts());
+    let sent = cx.host().requests::<SubmitForge>();
+    let amended = Op::ChangeAmend {
+        repo: "project".into(),
+        n: 1,
+        title: Some("Clean up".into()),
+        body: None,
+        add: Vec::new(),
+        remove: Vec::new(),
+    };
+    assert_eq!(sent, [amended], "the author's text stands");
 }
 
 #[test]

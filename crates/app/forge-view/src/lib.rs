@@ -26,6 +26,7 @@ mod policies;
 pub use notifier::ForgeItems;
 view::export_notifier!(ForgeItems);
 
+mod amend;
 mod api;
 mod blob;
 mod ci;

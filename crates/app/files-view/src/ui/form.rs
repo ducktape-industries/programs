@@ -117,6 +117,7 @@ fn text(form: &Form, k: &Kit) -> Option<Div> {
         return None;
     }
     let area = Textarea::new("files/write/text", &form.text, words::TEXT)
+        .disabled(form.sending)
         .w_full()
         .h(TEXT_H)
         .p(space::SM)

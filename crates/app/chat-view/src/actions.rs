@@ -22,7 +22,35 @@ impl Chat {
             return;
         }
         let done = words::renamed(&name);
-        self.submit(Op::RenameChannel { channel_id, name }, done, cx);
+        let (room, typed) = (channel_id.clone(), name.clone());
+        let back = move |chat: &mut Chat, _: &mut Context<Chat>| {
+            let details = chat.details_of(&room);
+            let untouched = details.filter(|details| details.is_name_untouched());
+            if let Some(details) = untouched {
+                details.name_draft.reset(typed);
+            }
+        };
+        self.submit_or(Op::RenameChannel { channel_id, name }, done, back, cx);
+    }
+
+    pub(crate) fn follow_room_name(&mut self, cx: &mut Context<Self>) {
+        let Some(name) = self.room_info().map(|info| info.channel.name.clone()) else {
+            return;
+        };
+        let Some(details) = (self.details.as_mut()).filter(|details| details.name_was != name)
+        else {
+            return;
+        };
+        if details.is_name_untouched() {
+            details.name_draft.reset(name.clone());
+        }
+        details.name_was = name;
+        cx.notify();
+    }
+
+    pub(crate) fn details_of(&mut self, room: &str) -> Option<&mut crate::Details> {
+        let is_open = self.room_id() == room;
+        self.details.as_mut().filter(|_| is_open)
     }
 
     pub(crate) fn set_archived(&mut self, archived: bool, cx: &mut Context<Self>) {
@@ -165,10 +193,27 @@ impl Chat {
             self.notice = "A member is an account number".into();
             return cx.notify();
         };
-        if let Some(details) = &mut self.details {
-            details.member_draft.reset("");
-        }
-        self.set_member(principal, true, cx);
+        let channel_id = self.room_id();
+        let Some(details) = &mut self.details else {
+            return;
+        };
+        let typed = details.member_draft.text();
+        details.member_draft.reset("");
+        let room = channel_id.clone();
+        let back = move |chat: &mut Chat, _: &mut Context<Chat>| {
+            let details = chat.details_of(&room);
+            let empty = details.filter(|details| details.member_draft.text().is_empty());
+            if let Some(details) = empty {
+                details.member_draft.reset(typed);
+            }
+        };
+        let done = words::is_member(&self.names().spoken(&principal), true);
+        let op = Op::SetMembership {
+            channel_id,
+            principal,
+            member: true,
+        };
+        self.submit_or(op, done, back, cx);
     }
 
     /// The phone's Add sheet, from Add or the field's return: an account
@@ -178,16 +223,16 @@ impl Chat {
         if self.typed_member().is_none() {
             return;
         }
-        self.close_details_sheet();
         self.add_member(cx);
+        self.close_details_sheet();
     }
 
     /// The phone's Rename sheet, from Rename or the field's return: it
     /// closes, and the name goes as [`Chat::rename`] sends it (Expo
     /// `details.tsx`, `rename`).
     pub(crate) fn rename_from_sheet(&mut self, cx: &mut Context<Self>) {
-        self.close_details_sheet();
         self.rename(cx);
+        self.close_details_sheet();
     }
 
     pub(crate) fn set_member(
@@ -223,8 +268,10 @@ impl Chat {
                 let name = info
                     .map(|info| info.channel.name.clone())
                     .unwrap_or_default();
+                self.unsaved.begin();
                 self.details = Some(crate::Details {
-                    name_draft: view::TextField::new(name),
+                    name_draft: view::TextField::new(name.clone()),
+                    name_was: name,
                     rules_draft: self.text_to_write(Text::Instructions),
                     description_draft: self.text_to_write(Text::Description),
                     ..Default::default()
@@ -259,6 +306,16 @@ impl Chat {
         done: impl Into<SharedString>,
         cx: &mut Context<Self>,
     ) {
+        self.submit_or(op, done, |_, _| {}, cx);
+    }
+
+    pub(crate) fn submit_or<O: Write>(
+        &mut self,
+        op: O,
+        done: impl Into<SharedString>,
+        undo: impl FnOnce(&mut Chat, &mut Context<Chat>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let done = done.into();
         self.notice.clear();
         let submit = cx.host().ask::<Submit<O::To>>(op);
@@ -266,7 +323,10 @@ impl Chat {
             cx.notify();
             match design::failure(&result) {
                 None => chat.telling.results.say(done),
-                Some(said) => chat.notice = said,
+                Some(said) => {
+                    chat.notice = said;
+                    undo(chat, cx);
+                }
             }
         })
         .detach();

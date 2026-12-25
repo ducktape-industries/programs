@@ -49,6 +49,7 @@ mod rules;
 mod seals;
 mod search;
 mod seen;
+mod two_writers;
 mod widgets;
 
 // The rows a pane `height` tall shows, counted from the row height as `Chat::screenful` does.

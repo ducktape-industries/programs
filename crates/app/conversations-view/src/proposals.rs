@@ -452,6 +452,7 @@ impl Conversation {
             body: said.clone(),
             quote: None,
             to_channel: false,
+            over: None,
         };
         let host = cx.host();
         let post = async move {

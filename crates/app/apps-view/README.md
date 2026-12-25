@@ -190,15 +190,17 @@ takes: programs calls no app that fills a role in a namespace (crates/sdk/foundi
 ### Sending the set
 
 What was judged is what lands, so every change of the set is scheduled for one block (programs
-`ScheduleOver`, expecting the code it replaces), in one frame. programs says which code that is, by who sends the
-change: a holder's change follows whatever is scheduled for the name, while a vote first removes
-what accounts scheduled for it, so a vote is judged against, and expects, the code without those.
-The block is `programs_contract::NOTICE` blocks out, and
-as many again for each approval it takes, and never before a block the pack's code is already
-scheduled for. Each change keeps the app's live params. A role the pack's app fills and nothing
-fills here is published with the roles the app fills already. A role a program of the network's own
-fills stays with it, and an app the pack offers for that role is not brought by the apps that need it
-(schedule-view `takes` and `lacks`).
+`ScheduleOver`, expecting the code it replaces), in one frame. programs says which code that is, by
+who sends the change: a holder's change follows whatever is scheduled for the name, while a vote
+first removes what accounts scheduled for it, so a vote is judged against, and expects, the code
+without those. The block is `programs_contract::NOTICE` blocks out, and as many again for each
+approval it takes, and never before a block the pack's code is already scheduled for. A vote's is
+the next multiple of `NOTICE` from there: a motion is its op's bytes, block and all, so two
+validators who press moments apart, neither yet seeing the other's vote, must come to one block for
+their votes to count together. Each change keeps the app's live params. A role the pack's app fills
+and nothing fills here is published with the roles the app fills already. A role a program of the
+network's own fills stays with it, and an app the pack offers for that role is not brought by the
+apps that need it (schedule-view `takes` and `lacks`).
 
 Who sends each change is schedule-view's to say. Where any of a set needs the validators' vote, all
 of it goes by the vote. A set of several apps goes as one `$bulk`, by one approval, and ends with
@@ -206,9 +208,10 @@ updates `Whole` (crates/app/updates): core keeps the frame only where programs t
 it, or none yet because votes are still being counted. So a set is scheduled whole or not at all, and
 a refusal leaves what runs and what is scheduled as they were. The pane then lists each app whose
 change was not taken with the reason programs gave for it, read from that change's own step in the
-refused frame's receipt (`vote_view::Undone`). `Whole` names changes of code, so the old page's
-removal is no part of it: one programs refuses leaves the updates scheduled and the old page waiting
-as before.
+refused frame's receipt (`vote_view::Undone`). Where one of the set was scheduled for another block a
+moment before, no change was refused, and `Whole` itself says who scheduled it and for which block.
+It names changes of code, so the old page's removal is no part of it: one programs refuses leaves the
+updates scheduled and the old page waiting as before.
 
 Votes are counted for each change alone, so one frame can pass some of a set and only count the
 rest, which `Whole` refuses. The page therefore votes for a set only where every change of it holds

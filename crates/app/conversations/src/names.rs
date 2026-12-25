@@ -114,6 +114,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::PostMls { at, .. }
         | Op::PostAccountMls { at, .. } => names.address(at),
         Op::Edit { resource, .. }
+        | Op::EditOver { resource, .. }
         | Op::Delete { resource, .. }
         | Op::Report { resource, .. }
         | Op::React { resource, .. }

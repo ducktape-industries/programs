@@ -79,7 +79,7 @@ pub enum Op {
         post_policy: PostPolicy,
         meta: BTreeMap<String, String>,
     } = 10,
-    #[tool_op(ends = at_once, description = "Set one meta key of a channel, such as rules: how to talk there, as the text or a files path holding it. Whoever may rename it.", example = examples::set_meta)]
+    #[tool_op(ends = at_once, description = "Set one meta key of a channel, such as rules: how to talk there, as the text or a files path holding it. It writes over whatever stands: for a text someone writes at length, SetChannelMetaOver keeps what two wrote at once. Whoever may rename it.", example = examples::set_meta)]
     SetChannelMeta {
         channel_id: String,
         key: String,
@@ -188,6 +188,13 @@ pub enum Op {
         description = "From the subscriptions role only: an activity announced at an address chat subscribed to, which is identity's own while a room is named by SetNewcomersRoom. identity's user-created seats the account it carries in that room, as if it had joined by itself. Any other activity changes nothing."
     )]
     Announced(subscriptions_contract::Announcement) = 87,
+    #[tool_op(ends = at_once, description = "Write a text a channel's meta keeps, such as its rules or its description, over the one you read there: over is that text as Channel answered it, null for none, and value null takes away what you read. Where someone changed it since, what you changed goes into what it says now, so nobody's words are lost: where both changed the same words both stand, the earlier ones first. Read the channel again to see how it stands. What it says already writes nothing. Whoever may rename the channel.", example = examples::set_meta_over)]
+    SetChannelMetaOver {
+        channel_id: String,
+        key: String,
+        value: Option<String>,
+        over: Option<String>,
+    } = 88,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -734,6 +741,7 @@ fn op_variants_only_append() {
             "CarryOn",
             "SetNewcomersRoom",
             "Announced",
+            "SetChannelMetaOver",
         ]
     );
 }

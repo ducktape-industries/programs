@@ -40,6 +40,8 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# a fake forge puts two edits of a body into one as forge does
+both-edits = { path = "../../lib/both-edits" }
 access = { path = "../../system/access" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations", features = ["document"] }

@@ -9,14 +9,10 @@ use crate::attach::{FileKey, key_of};
 use crate::message::ChatMessage;
 use crate::{Conversation, Mode, Pane, words};
 
-pub(crate) type Holder = (Pane, u64, u32);
+pub(crate) type Holder = (Pane, u64);
 
 pub(crate) fn holder(pane: Pane, message: &ChatMessage) -> Option<Holder> {
-    (!message.pending && !message.deleted && message.seq > 0).then_some((
-        pane,
-        message.seq,
-        message.rev,
-    ))
+    (!message.pending && !message.deleted && message.seq > 0).then_some((pane, message.seq))
 }
 
 impl Conversation {
@@ -98,7 +94,7 @@ impl Conversation {
     pub(crate) fn press_picture(
         &mut self,
         picture: FileKey,
-        (pane, seq, rev): Holder,
+        (pane, seq): Holder,
         at: Option<(f32, f32)>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -116,22 +112,14 @@ impl Conversation {
         match at {
             Some(at) => {
                 self.layout.press = at;
-                self.open_menu(
-                    pane,
-                    seq,
-                    rev,
-                    Mode::More,
-                    self.layout.pressed(),
-                    window,
-                    cx,
-                );
+                self.open_menu(pane, seq, Mode::More, self.layout.pressed(), window, cx);
                 self.menu_at_pointer = self
                     .menu
                     .as_ref()
                     .is_some_and(|menu| menu.seq == seq && menu.mode == Mode::More);
             }
             None => {
-                self.show_menu(pane, seq, rev, Mode::Lifted, self.layout.pressed(), cx);
+                self.show_menu(pane, seq, Mode::Lifted, self.layout.pressed(), cx);
             }
         }
     }

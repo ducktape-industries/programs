@@ -1,9 +1,12 @@
 //! Two people on one board, or one person on two devices, from the key or the press: what each sends
 //! carries only what they changed, and the one refused keeps their words with the reason beside them.
-use super::kept::{Held, Next, framed, go, handled, next, receipt, refuse, says, seat, sent};
+use super::kept::{
+    Held, Next, framed, go, handled, next, receipt, refuse, request, says, seat, sent,
+};
 use super::*;
 use sketch::Op;
 
+const OURS: u64 = 1;
 const THEIRS: u64 = 2;
 
 fn opened(held: &Held) -> (TestAppContext, Entity<Sketches>) {
@@ -67,6 +70,17 @@ fn type_on_the_shape(cx: &mut TestAppContext, words: &str) {
     key(cx, "ctrl-a");
     key(cx, "enter");
     cx.simulate_input("label", words);
+    cx.run_until_parked();
+}
+
+/// The last edit sent lands as change `n`, with `words` in object 1.
+fn lands(cx: &mut TestAppContext, held: &Held, n: u64, words: &str) {
+    let key = request(sent(cx).last().expect("an edit went"));
+    let mut ours = commit(OURS, &key, n);
+    ours.objects = held.borrow().packets.last().unwrap().objects.clone();
+    say(&mut ours, n, words);
+    held.borrow_mut().packets.push(ours);
+    cx.host().stand::<sketch::Sketch>().moved();
     cx.run_until_parked();
 }
 
@@ -136,28 +150,20 @@ fn a_move_a_color_and_a_name_say_only_what_was_changed() {
 }
 
 #[test]
-fn words_someone_else_wrote_over_first_stay_with_who_did_and_one_press_opens_them_again() {
+fn words_someone_else_wrote_in_first_go_over_what_was_read_and_nobody_is_asked() {
     let held = drawn();
-    let (mut cx, _) = opened(&held);
+    let (mut cx, editor) = opened(&held);
     type_on_the_shape(&mut cx, "Friday");
     they(&mut cx, &held, Value::Text("Tuesday".into()));
     assert_eq!(cx.field_text("label").as_deref(), Some("Friday"));
     press_the_paper(&mut cx);
     assert_eq!(actions(&cx), [words(1, "Friday")], "over what was read");
-    let why = "Grace changed the text of object 1 at change 2";
-    refuse(&mut cx, "stale", why);
-    assert!(says(&cx, why), "{:?}", cx.texts());
-    assert!(says(&cx, "Friday"), "{:?}", cx.texts());
-    cx.host().never::<Submit<sketch::Sketch>>();
-    cx.simulate_click("reedit");
-    cx.run_until_parked();
-    assert_eq!(cx.field_text("label").as_deref(), Some("Friday"));
-    press_the_paper(&mut cx);
-    assert_eq!(
-        actions(&cx).last(),
-        Some(&words(2, "Friday")),
-        "over theirs, which the board now shows"
-    );
+    lands(&mut cx, &held, 3, "Tuesday Friday");
+    cx.update(&editor, |v, _, _| {
+        assert!(v.editor.paper.pending.is_empty());
+        assert!(v.editor.rejected.is_empty());
+        assert_eq!(v.editor.paper.scene.objects[&1].text(), "Tuesday Friday");
+    });
 }
 
 /// "Friday" of one's own is still being saved, and the other person's "Tuesday" lands under it unseen.
@@ -172,25 +178,32 @@ fn drawn_over_theirs(held: &Held) -> TestAppContext {
 
 #[test]
 fn words_typed_over_ones_own_still_being_saved_never_cover_words_the_paper_did_not_show() {
-    let why = "Grace changed the text of object 1 at change 2";
-    for refused_while_typing in [false, true] {
-        let held = drawn();
-        let mut cx = drawn_over_theirs(&held);
-        key(&mut cx, "ctrl-a");
-        key(&mut cx, "enter");
-        assert_eq!(cx.field_text("label").as_deref(), Some("Friday"));
-        if refused_while_typing {
-            refuse(&mut cx, "stale", why);
+    for landed_while_typing in [false, true] {
+        for someone_wrote in [false, true] {
+            let held = drawn();
+            let (mut cx, _) = opened(&held);
+            type_on_the_shape(&mut cx, "Friday");
+            press_the_paper(&mut cx);
+            let (landed, seen) = if someone_wrote {
+                they(&mut cx, &held, Value::Text("Tuesday".into()));
+                ((3, "Tuesday Friday"), 1)
+            } else {
+                ((2, "Friday"), 2)
+            };
+            key(&mut cx, "ctrl-a");
+            key(&mut cx, "enter");
+            assert_eq!(cx.field_text("label").as_deref(), Some("Friday"));
+            if landed_while_typing {
+                lands(&mut cx, &held, landed.0, landed.1);
+            }
+            cx.simulate_input("label", "Saturday");
+            press_the_paper(&mut cx);
+            if !landed_while_typing {
+                lands(&mut cx, &held, landed.0, landed.1);
+            }
+            let sent = [words(1, "Friday"), words(seen, "Saturday")];
+            assert_eq!(actions(&cx), sent, "{landed:?} {landed_while_typing}");
         }
-        cx.simulate_input("label", "Saturday");
-        press_the_paper(&mut cx);
-        if !refused_while_typing {
-            refuse(&mut cx, "stale", why);
-        }
-        let sent = [words(1, "Friday"), words(1, "Saturday")];
-        assert_eq!(actions(&cx), sent, "neither says it saw change 2");
-        assert!(says(&cx, why), "{:?}", cx.texts());
-        assert!(says(&cx, "Saturday"), "{:?}", cx.texts());
     }
 }
 
@@ -200,11 +213,7 @@ fn a_deletion_pressed_over_ones_own_words_still_being_saved_says_what_it_did_not
     let mut cx = drawn_over_theirs(&held);
     key(&mut cx, "ctrl-a");
     key(&mut cx, "delete");
-    refuse(
-        &mut cx,
-        "stale",
-        "Grace changed the text of object 1 at change 2",
-    );
+    refuse(&mut cx, "request_closed", writes::NEVER_LANDED);
     let Some(Op::Edit { edit, .. }) = sent(&cx).pop() else {
         panic!("{:?}", sent(&cx));
     };
@@ -248,28 +257,20 @@ fn words_typed_over_ones_own_that_stood_already_were_seen_where_those_stand() {
 }
 
 #[test]
-fn words_brought_back_say_what_stands_under_them_before_and_while_and_after_the_view_went_away() {
+fn words_brought_back_still_go_over_what_they_were_typed_over_after_the_view_went_away() {
     for by in [Next::Redeployed, Next::Launched] {
         let held = drawn();
         let mut cx = drawn_over_theirs(&held);
         refuse(&mut cx, "request_closed", writes::NEVER_LANDED);
-        let under = "On the board now: “Tuesday”";
         assert!(says(&cx, writes::NEVER_LANDED), "{:?}", cx.texts());
-        assert!(says(&cx, under), "{:?}", cx.texts());
+        assert!(says(&cx, "Friday"), "{:?}", cx.texts());
         cx.simulate_click("reedit");
         cx.run_until_parked();
-        assert!(says(&cx, under), "{:?}", cx.texts());
         let (mut cx, _) = next(cx, &held, by);
         assert_eq!(cx.field_text("label").as_deref(), Some("Friday"));
-        assert!(says(&cx, under), "{by:?}: {:?}", cx.texts());
         they_too(&mut cx, &held, "Wednesday");
-        assert!(
-            says(&cx, "On the board now: “Wednesday”"),
-            "{:?}",
-            cx.texts()
-        );
         press_the_paper(&mut cx);
-        assert_eq!(actions(&cx).pop(), Some(words(2, "Friday")), "not 3");
+        assert_eq!(actions(&cx).pop(), Some(words(1, "Friday")), "{by:?}");
     }
 }
 
@@ -378,7 +379,7 @@ fn refusals_with_no_words_in_them_are_said_once_and_never_over_words() {
     let (mut cx, editor) = opened(&held);
     type_on_the_shape(&mut cx, "Friday");
     press_the_paper(&mut cx);
-    refuse(&mut cx, "stale", "Grace changed the text of object 1");
+    refuse(&mut cx, "request_closed", writes::NEVER_LANDED);
     for _ in 0..3 {
         cx.host().never::<Submit<sketch::Sketch>>();
         key(&mut cx, "ctrl-a");

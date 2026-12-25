@@ -109,7 +109,7 @@ type Made = Vec<(&'static str, u64)>;
 async fn set_up(host: &Host, asked: Asked) -> Result<Made, String> {
     const DOUBTED: &str = " Look for chief among the agents before you try again.";
     let steps = bundle(host, asked).await?;
-    let outputs = sends::steps(host, steps, DOUBTED).await?;
+    let outputs = sends::output(sends::steps(host, steps).await, DOUBTED)?;
     let outputs: Vec<Vec<u8>> = decode(&outputs)?;
     starting_team::made(&outputs)
 }

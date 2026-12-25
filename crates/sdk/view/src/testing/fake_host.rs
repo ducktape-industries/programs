@@ -259,6 +259,12 @@ impl FakeHost {
         }
     }
 
+    /// The feed of `C`'s next subscriptions, in place of what `ends` or `refuse` answers them.
+    pub fn feeds<C: Method>(&self) -> StreamSender<C> {
+        self.0.borrow_mut().refusals.remove(&key::<C>());
+        self.stream()
+    }
+
     pub fn stand<P: methods::Interface>(&self) -> Standings<P> {
         Standings {
             host: self.clone(),

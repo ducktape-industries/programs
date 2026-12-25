@@ -80,7 +80,7 @@ pub(crate) fn pressed(
         return Some(drawn.into_any_element());
     }
     let control = Control::Accessory(slot);
-    let press = crate::ui::message::acts(pane, message.seq, message.rev, control, cx);
+    let press = crate::ui::message::acts(pane, message.seq, control, cx);
     let button = drawn
         .role(view::Role::Button)
         .focusable()

@@ -416,20 +416,20 @@ fn act(
     window: &mut Window,
     cx: &mut Context<Conversation>,
 ) {
-    let (pane, seq, rev, from) = (menu.pane, menu.seq, menu.rev, menu.spot());
+    let (pane, seq, from) = (menu.pane, menu.seq, menu.spot());
     match action {
         Action::CopyQuote => chat.copy_quote(seq, cx),
         Action::Quote => chat.quote_message(pane, seq, window, cx),
         Action::Reply => chat.reply_in_thread(chat.in_thread(pane, seq), cx),
-        Action::React => chat.open_menu(pane, seq, rev, Mode::Reactions, from, window, cx),
-        Action::Proof => chat.open_menu(pane, seq, rev, Mode::Proof, from, window, cx),
+        Action::React => chat.open_menu(pane, seq, Mode::Reactions, from, window, cx),
+        Action::Proof => chat.open_menu(pane, seq, Mode::Proof, from, window, cx),
         Action::WhoCanEdit => chat.who_can_edit(pane, seq, cx),
         Action::Save => {
             chat.close_menu();
             chat.toggle_saved(seq, cx);
         }
-        Action::Edit => chat.open_menu(pane, seq, rev, Mode::Editing, from, window, cx),
-        Action::Delete => chat.open_menu(pane, seq, rev, Mode::Delete, from, window, cx),
+        Action::Edit => chat.open_menu(pane, seq, Mode::Editing, from, window, cx),
+        Action::Delete => chat.open_menu(pane, seq, Mode::Delete, from, window, cx),
         Action::Report => chat.report(pane, seq, window, cx),
         Action::Block => chat.block(pane, seq, window, cx),
         Action::CopyText => {
@@ -659,7 +659,6 @@ mod tests {
         let at = |mode| Menu {
             pane: Pane::Timeline,
             seq: 1,
-            rev: 2,
             mode,
             at: (617., 449.),
             keyed: false,

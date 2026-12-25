@@ -95,20 +95,31 @@ fn a_move_and_a_resize_made_at_once_both_stand_in_either_order() {
 }
 
 #[test]
-fn words_written_over_what_someone_changed_are_refused_saying_who_and_when() {
+fn words_two_people_write_at_once_both_stand_in_the_order_the_board_took_them() {
     let h = start();
-    takes(&h, GRACE, "first", text(1, 1, "launch on Monday"));
-    refuses(
+    takes(&h, GRACE, "plan", text(1, 1, "launch on Monday"));
+    takes(&h, GRACE, "color", put(1, Value::Color(Color::Red)));
+    takes(&h, GRACE, "hour", text(1, 2, "launch on Monday at nine"));
+    takes(&h, ADA, "how", text(1, 2, "launch early on Monday"));
+    assert_eq!(get(&h, 1).text(), "launch early on Monday at nine");
+    takes(
+        &h,
+        GRACE,
+        "day",
+        text(1, 5, "launch early on Tuesday at nine"),
+    );
+    takes(
         &h,
         ADA,
-        edit("second", vec![text(1, 1, "launch on Friday")]),
-        program::code::STALE,
-        "Grace changed the text of object 1 at change 2",
+        "her day",
+        text(1, 5, "launch early on Friday at nine"),
     );
-    assert_eq!(get(&h, 1).text(), "launch on Monday");
-    let same = takes(&h, ADA, "same words", text(1, 1, "launch on Monday"));
+    let both = "launch early on Tuesday Friday at nine";
+    assert_eq!(get(&h, 1).text(), both);
+    let same = takes(&h, GRACE, "same words", text(1, 5, both));
     assert_eq!(same.change, 0);
-    assert_eq!(board(&h).change, 2);
+    send(&h, ADA, reverse("undo", Reversal::Latest(7))).unwrap();
+    assert_eq!(get(&h, 1).text(), "launch early on Tuesday at nine");
     refuses(
         &h,
         ADA,
@@ -116,6 +127,30 @@ fn words_written_over_what_someone_changed_are_refused_saying_who_and_when() {
         program::code::INVALID_INPUT,
         "a text goes by set, with the change it was read at, so nobody's words are written over unseen",
     );
+}
+
+#[test]
+fn words_taken_out_leave_what_someone_put_in_since_and_a_field_beside_them_is_still_guarded() {
+    let h = start();
+    let both = vec![text(1, 1, "launch"), text(2, 1, "rest")];
+    send(&h, GRACE, edit("first", both)).unwrap();
+    let more = vec![
+        text(1, 2, "launch on Monday"),
+        text(2, 2, "rest\non Sunday"),
+    ];
+    send(&h, GRACE, edit("more", more)).unwrap();
+    takes(&h, ADA, "clear", text(2, 2, ""));
+    assert_eq!(get(&h, 2).text(), "on Sunday");
+    takes(&h, GRACE, "move", to(1, 300, 7));
+    let values = vec![Value::Text("launch late".into()), area(9)];
+    let set = Action::Set {
+        object: 1,
+        since: 3,
+        values,
+    };
+    let refusal = send(&h, ADA, edit("late", vec![set])).unwrap_err();
+    assert_eq!(refusal.code, program::code::STALE);
+    assert_eq!(get(&h, 1).text(), "launch on Monday");
 }
 
 #[test]

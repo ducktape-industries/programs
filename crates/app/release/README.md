@@ -28,6 +28,10 @@ What a follower made of a release comes back as the answer to its packet (`Taken
 alone), and `Answers { channel }` keeps each follower's last answer of each subject: taken in
 hand, already running, taken from another channel, not run there, or why it was refused.
 
+The same release published again, by whoever, is published once: `Publish` answers the number it has.
+One that carries the newest release's code with another note, params, source or tag is refused, naming who
+published that code and when, since nothing tells a follower of a note alone.
+
 A link that speaks only a version of the protocol from before a kind of release existed is passed
 over for a release of that kind, with that as its answer in `Answers`, and told it when it follows
 again speaking a newer one.
@@ -46,6 +50,11 @@ carrying `crosspond/release`, to a network heard to speak the protocol. When the
 `Follows` says `LinkClosed`, a fetch over it ends `Failed`, a subject takes its releases from the
 next channel that sends one, even the release it had from the closed one, and `Unfollow` removes the
 row without asking anyone.
+
+Two people may follow, stop following and answer at once, and a press may arrive twice. `Follow` of a
+channel followed already asks again and rings its newest account, and never turns off what was turned
+on: `Settings` alone does. `Unfollow` of a channel no longer followed, `Go` of an arrival that has its
+go and is under way or landed, and `Withdraw` of one withdrawn are done already and write nothing.
 
 `auto` says who installs. A follow starts with it off: whoever could publish there could otherwise
 put code on every network that follows it with nobody here looking.
@@ -154,7 +163,8 @@ stateDiagram-v2
   or spends all there is, undoes neither the bytes nor the op that brought them, and the scheduler
   tells release (`JudgeRefused`), which ends the arrival `SetRefused` with that reason. Every judging
   goes this way: a go over held bytes, each of a page of them (`GoLatest`), and one held for its
-  callee. One a newer release replaced before its judging ends `Superseded` there.
+  callee. One a newer release replaced before its judging ends `Superseded` there. A go said to one
+  that is `Held` is kept, and its judging reads it.
 - release Sets a program release whose publisher kept params over the code that will run there with
   its params kept byte for byte (`ScheduleOverIn`, `NOTICE` blocks ahead, expecting that code), and a
   view release as `SetView`, each only where it may Set that name itself: the release came by an `auto`
@@ -220,7 +230,8 @@ stateDiagram-v2
 
 `Go` and `GoLatest` answer as the Sets are scheduled, and end once every release they moved landed,
 was refused, or was taken back or replaced. One a person must still Set (`ReadyToSet`, `Review`) is
-not over: the Set that lands it ends it. `Follow` ends as the other network answers that it is
+not over: the Set that lands it ends it. Said again for one under way, they end as it does; a `Go` for
+one that landed is over at once. `Follow` ends as the other network answers that it is
 followed, or refuses, or as the follow is taken back.
 
 ## Who may call each op

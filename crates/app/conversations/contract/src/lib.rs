@@ -59,7 +59,7 @@ pub use linking::{Between, Linking};
 pub use live::{typing_part, typing_room};
 pub use message::{
     Block, Citation, CitationSource, EveryBlock, ListMarker, Mark, Notice, RoomMention, Span,
-    duck_links, every_block, list_depths, list_item, parse_message,
+    duck_links, every_block, list_depths, list_item, parse_message, typed_text,
 };
 pub use mls_groups::{
     AccountPool, Group, Leaf, PoolUpload, account_device, credential, generation_of, place_at,
@@ -137,7 +137,7 @@ pub enum Op {
         by: Option<Principal>,
         text: Option<String>,
     } = 2,
-    #[tool_op(ends = at_once, description = "Replace a message's blocks. Its author, or whom the author lists. base_rev is the rev you edited from, recorded and never judged.", example = examples::edit)]
+    #[tool_op(ends = at_once, description = "Replace a message's blocks. Its author, or whom the author lists. base_rev is the rev you edited from, recorded and never judged, so this writes over an edit made since you read the message: EditOver keeps both.", example = examples::edit)]
     Edit {
         resource: Resource,
         seq: u64,
@@ -358,6 +358,13 @@ pub enum Op {
     } = 64,
     #[tool_op(ends = at_once, description = "Have the voices of a message you may read written down: one posted before this network wrote voices down, or one whose words could not be written. Every other voice is written down as its message is posted, with nothing asked. Voices answers what became of it.", example = examples::write_down)]
     WriteDown { resource: Resource, seq: u64 } = 65,
+    #[tool_op(ends = at_once, description = "Replace a message's blocks with what you wrote over the message as you read it, whose blocks are over. Where it was edited since, what you changed goes into what it says now, so nobody's words are lost: where both changed the same words both stand, the earlier edit's first, and a file either took off is off. Read the message again to see how it stands. What it says already writes nothing. Its author, or whom the author lists.", example = examples::edit_over)]
+    EditOver {
+        resource: Resource,
+        seq: u64,
+        blocks: Vec<Block>,
+        over: Vec<Block>,
+    } = 66,
 }
 
 #[derive(
@@ -1451,6 +1458,7 @@ fn op_variants_only_append() {
             "RegisterLinking",
             "Transcribed",
             "WriteDown",
+            "EditOver",
         ]
     );
 }

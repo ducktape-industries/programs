@@ -432,7 +432,8 @@ impl Conversation {
         let Some(said) = drafts_in(&words).filter(|_| !is_known) else {
             return false;
         };
-        let is_free = |key: &String| self.drafts.get(key).is_none_or(|draft| spent(key, &draft));
+        let is_spent = |key: &String| self.drafts.get(key).is_none_or(|draft| spent(key, &draft));
+        let is_free = |key: &String| is_spent(key) & !self.is_editing(key);
         if !said.keys().all(is_free) {
             return false;
         }
@@ -496,6 +497,10 @@ impl Conversation {
         };
         let keys: Vec<String> = self.carriers(label).map(|(key, _)| key.clone()).collect();
         for key in keys {
+            if self.is_editing(&key) {
+                self.drafts.entry(&key, cx).record = None;
+                continue;
+            }
             let said = said.remove(&key).filter(|draft| !draft.is_sending());
             let Some(draft) = self.drafts.get(&key) else {
                 continue;

@@ -8,12 +8,13 @@ use serde::{Deserialize, Serialize};
 use view::methods::{BlobBody, BulkStep, NewBlob, PutBlobs, bulk_fill, decode, encode};
 use view::prelude::*;
 
-use harness_contract::{AgentSetup, BlobId, Config, Configured, Pin, Thinking};
+use both_edits::both;
+use harness_contract::{AgentSetup, BlobId, Config, Pin, Thinking, config};
 use identity_contract::{Contract as Identity, Ownership, Party, Script};
 use ownership_contract::{Party as Changer, Writers};
 use policy_view::link::{self, Act, Change};
 
-use crate::read::{self, Changing, Detail};
+use crate::read::{self, Changing, Detail, StandingFile};
 use crate::sends::{self, Sent};
 use crate::words::runs_here;
 use crate::{Agents, Screen};
@@ -36,6 +37,9 @@ pub(crate) struct Draft {
     // an edit's prompt as it opened: the body is written only once the field moves from it
     #[serde(default)]
     pub prompt: String,
+    /// what the words in the field were written over, where that is not the prompt as it opened
+    #[serde(default)]
+    pub began: Option<String>,
     pub answers: Answers,
     pub listed: TextField,
     /// who may change the configuration file, as an edit picks it; none keeps its list
@@ -45,7 +49,6 @@ pub(crate) struct Draft {
     pub was: Option<Lists>,
     pub created: Option<u64>,
     pub again: bool,
-    pub base: Option<[u8; 32]>,
     pub script_path: Option<String>,
     pub problem: Option<String>,
     #[serde(skip)]
@@ -84,7 +87,7 @@ pub(crate) struct Form {
 
 pub(crate) enum Writes {
     Whole { config: Config, provider: String },
-    Edit { body: Option<String> },
+    Edit { began: String, body: Option<String> },
 }
 
 struct Plan {
@@ -124,9 +127,14 @@ impl Answering {
 struct Made {
     name: String,
     account: Option<u64>,
-    base: Option<[u8; 32]>,
     from: String,
     me: u64,
+}
+
+/// What a save sends as one, and the file that stood where it writes.
+struct Bundle {
+    steps: Vec<BulkStep>,
+    over: Option<StandingFile>,
 }
 
 pub(crate) const CREATE_INTRO: &str = "A new agent account, managed by you.";
@@ -185,9 +193,11 @@ impl Draft {
         let path = self.path();
         let system = self.system.text().trim().to_owned();
         let writes = match self.again {
-            true => Writes::Edit {
-                body: (system != self.prompt).then_some(system),
-            },
+            true => {
+                let began = self.began.as_ref().unwrap_or(&self.prompt).clone();
+                let body = (system != began).then_some(system);
+                Writes::Edit { began, body }
+            }
             false => {
                 let config = self.config(system)?;
                 let Some(provider) = self.provider.clone() else {
@@ -324,7 +334,6 @@ impl Draft {
             was: Some(was),
             created: Some(setup.agent),
             again: true,
-            base: base_of(&setup.configured),
             script_path: Some(setup.path.clone()),
             ..Draft::default()
         }
@@ -411,41 +420,14 @@ fn parties_as_field_text(parties: &[Party]) -> String {
     words.join(", ")
 }
 
-pub(crate) fn base_of(configured: &Configured) -> Option<[u8; 32]> {
-    let snapshot = match configured {
-        Configured::Unreadable { .. } | Configured::External => None,
-        Configured::Malformed { snapshot, .. }
-        | Configured::Provided { snapshot, .. }
-        | Configured::Unprovided { snapshot, .. } => Some(*snapshot),
-    };
-    match snapshot {
-        Some(BlobId::Sha256(digest)) => Some(digest),
-        Some(BlobId::Sha1(_)) | None => None,
-    }
-}
-
-async fn holds(host: &Host, path: &str, bytes: &[u8]) -> Result<bool, String> {
-    let asked = files_contract::ask::Read {
-        path: path.to_owned(),
-        at: None,
-        offset: 0,
-        len: files_contract::CHUNK_SIZE,
-    };
-    match host.query(asked).await {
-        Ok(held) => Ok(held.bytes == bytes),
-        Err(refusal) if refusal.code == files_contract::code::NOT_FOUND => Ok(false),
-        Err(refusal) => Err(design::sentence(&refusal)),
-    }
-}
-
 pub(crate) async fn write_file(
     host: &Host,
     path: String,
-    base: Option<[u8; 32]>,
-    bytes: Vec<u8>,
+    base: Option<BlobId>,
+    file: StandingFile,
     message: String,
 ) -> Result<(), String> {
-    let op = commit_of(host, path, base, bytes, message).await?;
+    let op = commit_of(host, path, base, file, message).await?;
     sends::op::<files_contract::Contract>(host, op)
         .await
         .map(|_| ())
@@ -454,12 +436,13 @@ pub(crate) async fn write_file(
 async fn commit_of(
     host: &Host,
     path: String,
-    base: Option<[u8; 32]>,
-    bytes: Vec<u8>,
+    base: Option<BlobId>,
+    file: StandingFile,
     message: String,
 ) -> Result<files_contract::Op, String> {
-    let size = bytes.len() as u64;
-    let blobs: Vec<NewBlob> = bytes
+    let size = file.bytes.len() as u64;
+    let blobs: Vec<NewBlob> = file
+        .bytes
         .chunks(files_contract::CHUNK_SIZE as usize)
         .map(|chunk| NewBlob {
             kind: files_contract::CHUNK.into(),
@@ -475,30 +458,31 @@ async fn commit_of(
     };
     let chunks = digests.into_iter().map(BlobId::Sha256).collect();
     Ok(files_contract::Op::Commit {
-        base: base.map(BlobId::Sha256),
+        base,
         message,
         changes: vec![files_contract::Change::Put {
             path,
-            exec: false,
-            meta: BTreeMap::new(),
+            exec: file.exec,
+            meta: file.meta,
             content: files_contract::Content::Chunks { size, chunks },
         }],
     })
 }
 
-async fn bundle(host: &Host, made: &Made, form: Form, plan: Plan) -> Result<Vec<BulkStep>, String> {
+async fn bundle(host: &Host, made: &Made, form: &Form, plan: &Plan) -> Result<Bundle, String> {
     let said = |refusal: Error| design::sentence(&refusal);
-    let mut steps = Vec::new();
+    let (mut steps, mut over) = (Vec::new(), None);
     if made.account.is_none() {
         let create = identity_contract::Op::CreateAgent {
             name: made.name.clone(),
         };
         steps.push(link::step::<Identity>(&create));
     }
-    if let Some(commit) = configuration(host, made, &form).await? {
+    if let Some((commit, stood)) = configuration(host, made, form).await? {
         steps.push(link::step::<files_contract::Contract>(&commit));
+        over = stood;
     }
-    if let Some(keep) = plan.keep {
+    if let Some(keep) = &plan.keep {
         let path = form.path.clone();
         let listed = keep.access_step(host, files_contract::PROGRAM, &path).await;
         steps.extend(listed.map_err(said)?);
@@ -517,7 +501,7 @@ async fn bundle(host: &Host, made: &Made, form: Form, plan: Plan) -> Result<Vec<
         };
         let owner = ownership_contract::Party::Account(made.me);
         let first = steps.len() as u32;
-        let linked = keep.steps(host, item, owner, first).await;
+        let linked = keep.clone().steps(host, item, owner, first).await;
         steps.extend(linked.map_err(said)?);
     }
     if plan.script {
@@ -535,46 +519,79 @@ async fn bundle(host: &Host, made: &Made, form: Form, plan: Plan) -> Result<Vec<
     for answering in &plan.answers {
         steps.push(for_agent(made.account, |account| answering.op(account))?);
     }
-    Ok(steps)
+    Ok(Bundle { steps, over })
 }
 
+/// The commit of the configuration file, and what it goes over. A file the form was not opened from
+/// is never written over: one that stands at the path is refused, whoever put it there.
 async fn configuration(
     host: &Host,
     made: &Made,
     form: &Form,
-) -> Result<Option<files_contract::Op>, String> {
-    let bytes = match &form.writes {
+) -> Result<Option<(files_contract::Op, Option<StandingFile>)>, String> {
+    let edits = matches!(form.writes, Writes::Edit { .. });
+    let is_opened_from = edits & (made.from == form.path);
+    if let (Writes::Edit { body: None, .. }, true) = (&form.writes, is_opened_from) {
+        return Ok(None);
+    }
+    let stands = read::standing(host, &form.path).await?;
+    let file = match &form.writes {
         Writes::Whole { config, provider } => {
             let pin = Pin {
                 provider: Some(provider.clone()),
                 ..Pin::default()
             };
-            let whole = config.write(&pin).into_bytes();
-            if holds(host, &form.path, &whole).await? {
-                return Ok(None);
+            StandingFile {
+                bytes: config.write(&pin).into_bytes(),
+                exec: false,
+                meta: BTreeMap::new(),
             }
-            whole
         }
-        Writes::Edit { body } => {
-            let file = read::file(host, &made.from, made.base.map(BlobId::Sha256)).await?;
+        Writes::Edit { began, body } => {
+            let opened = match is_opened_from {
+                true => stands.file.clone(),
+                false => read::standing(host, &made.from).await?.file,
+            };
+            let Some(file) = opened else {
+                return Err(format!("No file is at {}.", made.from));
+            };
             match body {
-                Some(system) => harness_contract::config::with_body(&file, system)
-                    .map_err(|malformed| {
-                        format!(
-                            "The file keeps no front matter to write the prompt under: {malformed}."
-                        )
-                    })?
-                    .into_bytes(),
+                Some(system) => StandingFile {
+                    bytes: with_both(&file.bytes, began, system)?,
+                    ..file
+                },
                 None => file,
             }
         }
     };
+    match stands.file.as_ref().filter(|_| !is_opened_from) {
+        Some(there) if there.bytes == file.bytes => return Ok(None),
+        Some(_) => {
+            let path = &form.path;
+            return Err(format!(
+                "Another file is at {path} already. Pick another path."
+            ));
+        }
+        None => {}
+    }
     let message = match made.account {
         Some(account) => format!("Configure agent {} (account {account})", made.name),
         None => format!("Configure agent {}", made.name),
     };
-    let commit = commit_of(host, form.path.clone(), made.base, bytes, message).await?;
-    Ok(Some(commit))
+    let commit = commit_of(host, form.path.clone(), stands.snapshot, file, message).await?;
+    Ok(Some((commit, stands.file)))
+}
+
+/// The configuration file with the prompt a person wrote, and in it what someone else changed of it
+/// since theirs began.
+fn with_both(file: &[u8], began: &str, system: &str) -> Result<Vec<u8>, String> {
+    let malformed =
+        |why| format!("The file keeps no front matter to write the prompt under: {why}.");
+    let text = std::str::from_utf8(file).map_err(|_| malformed(config::Malformed::NotText))?;
+    let [.., stands] = config::front_matter_parts(text).map_err(malformed)?;
+    let both = both(began, stands.trim(), system);
+    let written = config::with_body(file, &both).map_err(malformed)?;
+    Ok(written.into_bytes())
 }
 
 fn for_agent(
@@ -590,17 +607,32 @@ fn for_agent(
     Ok(link::step::<Identity>(&op(account)))
 }
 
-/// The agent the form is about, once all it asks for ran.
+/// The agent the form is about, once all it asks for ran. Where the file it writes over changed while
+/// it was on its way, it is put together again over what stands and goes again.
 async fn send(host: &Host, made: Made, form: Form, plan: Plan) -> Result<Option<u64>, String> {
-    let steps = bundle(host, &made, form, plan).await?;
-    if steps.is_empty() {
-        return Ok(made.account);
-    }
     let doubted = match made.account {
         None => " Look for the account before you create another.",
         Some(_) => "",
     };
-    let outputs = sends::steps(host, steps, doubted).await?;
+    let goes_on = host.past(view::host::is_stale);
+    let mut bundled = bundle(host, &made, &form, &plan).await?;
+    let outputs = loop {
+        if bundled.steps.is_empty() {
+            return Ok(made.account);
+        }
+        let ended = sends::steps(&goes_on, bundled.steps).await;
+        if !ended.is_stale() {
+            break sends::output(ended, doubted)?;
+        }
+        match bundle(host, &made, &form, &plan).await {
+            Ok(again) if again.over != bundled.over => bundled = again,
+            again => {
+                host.failed();
+                again?;
+                break sends::output(ended, doubted)?;
+            }
+        }
+    };
     match made.account {
         Some(agent) => Ok(Some(agent)),
         None => account_made(&outputs).map(Some),
@@ -681,7 +713,6 @@ impl Agents {
         let made = Made {
             name: self.draft.name.text().trim().to_owned(),
             account: self.draft.created,
-            base: self.draft.base,
             from: (self.draft.script_path.clone()).unwrap_or_else(|| form.path.clone()),
             me,
         };

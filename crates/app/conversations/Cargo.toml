@@ -29,6 +29,8 @@ files-contract = { path = "../files/contract" }
 # the transcripts role's interface: what a voice says, asked as its message is posted
 transcripts-contract = { package = "halo-extension-transcripts-contract", path = "../../halo-extension-transcripts/contract" }
 describe = { path = "../../sdk/describe" }
+# one message out of two edits of it
+both-edits = { path = "../../lib/both-edits" }
 mls-check = { path = "../../lib/mls-check" }
 mls-groups = { path = "../../lib/mls-groups" }
 borsh = { workspace = true }

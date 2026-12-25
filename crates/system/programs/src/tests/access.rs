@@ -10,6 +10,8 @@ use super::*;
 use crate::rules::{BY, OWNERS};
 use crate::{Holder, NOTICE, Pending};
 
+mod two_writers;
+
 const CAROL: AccountNumber = 7;
 const DAN: AccountNumber = 8;
 const EVE: AccountNumber = 9;
@@ -252,7 +254,8 @@ fn an_account_changes_a_name_it_holds_but_never_a_role_or_a_hook() {
     )
     .unwrap();
     let through_harness = by(CAROL).from_program("harness", Some(CAROL));
-    run(&store, through_harness, at(EARLIEST + 2, set("chat", code))).unwrap();
+    let again = at(EARLIEST + 2, set_with("chat", code, 1));
+    run(&store, through_harness, again).unwrap();
     assert_eq!(
         waiting(&store),
         [
@@ -304,7 +307,8 @@ fn the_holder_of_a_roles_program_sets_its_code_and_only_the_vote_moves_it() {
         "a stranger"
     );
     run(&store, by(CAROL), at(EARLIEST, set(&egress, code))).unwrap();
-    run(&store, by(DAN), at(EARLIEST + 1, set(&egress, code))).unwrap();
+    let again = at(EARLIEST + 1, set_with(&egress, code, 1));
+    run(&store, by(DAN), again).unwrap();
     run(&store, by(DAN), cancel_at(EARLIEST + 1, &egress)).unwrap();
     assert_eq!(waiting(&store), [(EARLIEST, egress.clone(), Some(CAROL))]);
     fold_to(&store, EARLIEST);
@@ -454,7 +458,8 @@ fn every_account_a_holder_lists_changes_the_name_and_hands_it_on() {
     run(&store, vote(), own("files", both.clone())).unwrap();
     assert_eq!(owner(&store, "files"), Some(both));
     run(&store, by(DAN), at(EARLIEST, set("files", code))).unwrap();
-    run(&store, by(CAROL), at(EARLIEST + 1, set("files", code))).unwrap();
+    let again = at(EARLIEST + 1, set_with("files", code, 1));
+    run(&store, by(CAROL), again).unwrap();
     let stranger = refusal(&store, by(EVE), at(EARLIEST + 2, set("files", code)));
     assert_eq!(stranger.code, code::UNAUTHORIZED);
     let says = &stranger.message;
@@ -485,15 +490,17 @@ fn every_account_a_holder_lists_changes_the_name_and_hands_it_on() {
         code::UNAUTHORIZED,
         "an account the new list leaves out"
     );
-    run(&store, by(EVE), at(EARLIEST + 3, set("files", code))).unwrap();
+    let by_the_new_holder = at(EARLIEST + 3, set_with("files", code, 2));
+    run(&store, by(EVE), by_the_new_holder).unwrap();
 }
 
 #[test]
 fn a_change_the_vote_left_waiting_holds_the_name_against_accounts() {
     let (store, code) = seated();
     run(&store, vote(), at(5_000, set("chat", code))).unwrap();
+    let another = set("chat", BlobId::Sha256([3; 32]));
     assert_eq!(
-        refused(&store, by(CAROL), at(EARLIEST, set("chat", code))),
+        refused(&store, by(CAROL), at(EARLIEST, another)),
         code::WRONG_STATE
     );
     run(&store, vote(), cancel_at(5_000, "chat")).unwrap();
@@ -629,16 +636,17 @@ fn the_votes_cancel_of_a_change_already_gone_is_done() {
     run(&store, vote(), cancel_at(EARLIEST, "chat")).unwrap();
     assert_eq!(
         refused(&store, by(DAN), cancel_at(EARLIEST, "chat")),
-        code::NOT_FOUND,
-        "an account's is refused"
+        code::UNAUTHORIZED,
+        "a stranger's is refused"
     );
 }
 
 #[test]
 fn only_a_names_holder_cancels_an_accounts_change_and_only_the_vote_the_votes() {
     let (store, code) = seated();
-    for height in EARLIEST..EARLIEST + 3 {
-        run(&store, by(CAROL), at(height, set("chat", code))).unwrap();
+    for (height, params) in (EARLIEST..EARLIEST + 3).zip(1..) {
+        let change = set_with("chat", code, params);
+        run(&store, by(CAROL), at(height, change)).unwrap();
     }
     assert_eq!(
         refused(&store, by(DAN), cancel_at(EARLIEST, "chat")),

@@ -93,7 +93,7 @@ impl Conversation {
     pub(crate) fn spoken(
         &self,
         file: &Attachment,
-        (pane, seq, _): Holder,
+        (pane, seq): Holder,
         cx: &App,
     ) -> Option<Stands> {
         let spoken = &self.room.as_ref()?.spoken;
@@ -193,7 +193,7 @@ pub(crate) fn under(
     ladder: &Ladder,
 ) -> Option<Stateful<Div>> {
     let holder = holder?;
-    let (_, seq, _) = holder;
+    let (_, seq) = holder;
     let Stands {
         said,
         arrives,

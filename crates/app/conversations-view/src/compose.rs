@@ -2,13 +2,10 @@
 //! sends it makes, and which drafts are kept.
 use crate::attach::picking::Picking;
 use crate::composer::{Draft, Event, MentionChoice, Outcome, Send, Target};
-use crate::seals::Seal;
 use crate::{Conversation, Mode};
 use conversations_contract::MsgRow;
 use futures::StreamExt;
 use view::Host;
-use view::host::did_not_go;
-use view::methods::Submitted;
 use view::prelude::*;
 
 /// Whether the room's composer takes the keyboard for an embedder that framed it to be written in.
@@ -151,6 +148,10 @@ impl Conversation {
                     self.send_what_is_said(target, send, cx);
                 }
             }
+            "leave" => {
+                self.close_menu();
+                cx.notify();
+            }
             "paste" => self.paste(target, cx),
             tag => {
                 let (act, id) = tag.split_once(':').unwrap_or_default();
@@ -238,7 +239,6 @@ impl Conversation {
         Some(Target::Edit {
             channel: self.room_id(),
             seq: menu.seq,
-            base_rev: menu.rev,
         })
     }
 
@@ -251,68 +251,7 @@ impl Conversation {
             }
             return;
         }
-        let key = target.key();
-        let unwritten = match self.seal_wanted(target.channel(), cx) {
-            Seal::Open => None,
-            Seal::Sealed => Some(crate::words::SEALED_NO_EDIT),
-            Seal::Unknown => Some(crate::words::SEAL_UNREAD),
-        };
-        let Some(mut draft) = self.drafts.get_mut(&key) else {
-            return;
-        };
-        let draft = &mut *draft;
-        let (files, message) = draft.take_files(&target);
-        draft.in_flight.push(send.clone());
-        let host = cx.host().unfelt();
-        let edit = crate::composer::op(String::new(), &send, &files, &target);
-        if let Some(call) = edit
-            .as_ref()
-            .ok()
-            .filter(|_| unwritten.is_none())
-            .and_then(handed)
-        {
-            draft.sent_call(call, &send);
-        }
-        cx.spawn(async move |this, cx| {
-            let (sent, did_not_go) = match (unwritten, edit) {
-                (Some(why), _) => (Sent::Refused(why.to_owned()), true),
-                (None, Ok(op)) => {
-                    let answer = host.ask::<Submit<conversations_contract::Contract>>(op).await;
-                    let did_not_go = Submitted::refused(&answer).is_some_and(did_not_go);
-                    (Sent::of(design::failure(&answer)), did_not_go)
-                }
-                (None, Err(error)) => (Sent::Refused(design::sentence(&error)), true),
-            };
-            let _ = this.update(cx, |chat, cx| {
-                cx.notify();
-                let mut draft = chat.drafts.entry(&key, cx);
-                draft.complete_send(&send);
-                match sent {
-                    Sent::Landed => {
-                        let edited = draft.edited.clone();
-                        draft.sent_files(&files);
-                        draft.hush();
-                        drop(draft);
-                        let editing = chat.menu.as_ref().filter(|m| m.mode == Mode::Editing);
-                        let closes = matches!(target, Target::Edit { seq, .. } if editing.is_some_and(|m| m.seq == seq));
-                        if closes {
-                            chat.menu = None;
-                        }
-                        chat.read_refused(edited, cx);
-                    }
-
-                    Sent::Refused(said) => {
-                        if did_not_go {
-                            cx.haptic(Haptic::Failed);
-                        }
-                        draft.note = said;
-                        draft.failed(send);
-                        draft.unsent_files(&files, message);
-                    }
-                }
-            });
-        })
-        .detach();
+        self.save_edit(target, send, cx);
     }
 
     pub(crate) fn hold(&mut self, target: &Target, row: MsgRow, cx: &mut Context<Self>) {
@@ -389,9 +328,7 @@ impl Conversation {
     }
 }
 
-impl Conversation {}
-
-fn handed(op: &conversations_contract::Op) -> Option<view::methods::Call> {
+pub(crate) fn handed(op: &conversations_contract::Op) -> Option<view::methods::Call> {
     let handed =
         <Submit<::conversations_contract::Contract> as view::methods::Method>::encode_request(op);
     view::methods::decode(&handed).ok()

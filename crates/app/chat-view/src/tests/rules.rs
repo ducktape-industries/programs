@@ -113,11 +113,13 @@ fn details_set_the_rules_and_clear_them() {
     cx.simulate_input("chat-details-rules", " Be brief. ");
     cx.simulate_click("chat-details-set-rules");
     cx.run_until_parked();
-    assert!(matches!(
-        last_submitted(&cx),
-        Some(Op::SetChannelMeta { channel_id, key, value })
-            if channel_id == "general" && key == "rules" && value == "Be brief."
-    ));
+    let set = Op::SetChannelMetaOver {
+        channel_id: "general".into(),
+        key: "rules".into(),
+        value: Some("Be brief.".into()),
+        over: None,
+    };
+    assert_eq!(last_submitted(&cx), Some(set));
     assert!(cx.has_text("Be brief."), "{:?}", cx.texts());
     assert!(cx.find("chat-details-clear-rules").is_some());
     assert!(cx.find("chat-room-rules").is_some());
@@ -125,11 +127,13 @@ fn details_set_the_rules_and_clear_them() {
     answer(&cx, general_with(None));
     cx.simulate_click("chat-details-clear-rules");
     cx.run_until_parked();
-    assert!(matches!(
-        last_submitted(&cx),
-        Some(Op::RemoveChannelMeta { channel_id, key })
-            if channel_id == "general" && key == "rules"
-    ));
+    let cleared = Op::SetChannelMetaOver {
+        channel_id: "general".into(),
+        key: "rules".into(),
+        value: None,
+        over: Some("Be brief.".into()),
+    };
+    assert_eq!(last_submitted(&cx), Some(cleared));
     assert!(cx.find("chat-details-clear-rules").is_none());
     assert!(cx.find("chat-room-rules").is_none());
 }
@@ -188,6 +192,6 @@ fn phone_instructions_show_file_content_but_edit_the_canonical_path() {
     cx.simulate_click("chat-details-set-rules");
     cx.run_until_parked();
     assert!(
-        matches!(last_submitted(&cx), Some(Op::SetChannelMeta { key, value, .. }) if (key.as_str(), value.as_str()) == ("rules", "Use evidence"))
+        matches!(last_submitted(&cx), Some(Op::SetChannelMetaOver { key, value: Some(value), over: Some(over), .. }) if (key.as_str(), value.as_str(), over.as_str()) == ("rules", "Use evidence", FILE))
     );
 }

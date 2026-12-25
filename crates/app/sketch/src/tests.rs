@@ -132,10 +132,7 @@ fn moving_and_naming_commute_but_two_names_do_not() {
     let refused = send(
         &h,
         1,
-        edit(
-            "late",
-            vec![shape("extra", 80), set(1, 1, Value::Text("wrong".into()))],
-        ),
+        edit("late", vec![shape("extra", 80), set(1, 1, area(30))]),
     )
     .unwrap_err();
     assert_eq!(refused.code, program::code::STALE);

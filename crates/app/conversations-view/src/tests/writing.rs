@@ -41,6 +41,7 @@ pub(super) fn post_at(
         body: body.into(),
         quote: None,
         to_channel: false,
+        over: None,
     };
     cx.update(view, |chat, _, cx| {
         let target = Target::Post {
@@ -212,8 +213,9 @@ fn an_unconfirmed_post_settles_only_on_its_own_row(at: &Address) {
 
 #[test]
 fn a_restored_held_call_uses_the_original_ordered_blocks_and_only_its_own_outcome() {
+    use crate::composer::Upload;
     use crate::delivery::{Control, Stage};
-    use view::methods::{Held, HeldEnd, Submitted};
+    use view::methods::{Held, HeldEnd, Picked, Submitted};
     let (mut cx, view, talk) = opened();
     let target = Target::Post {
         channel: place(),
@@ -229,7 +231,16 @@ fn a_restored_held_call_uses_the_original_ordered_blocks_and_only_its_own_outcom
             size: 5,
             content_type: "application/pdf".into(),
         };
-        draft.unsent_files(&[file], Some("m".into()));
+        draft.attach(
+            Picked {
+                file: 4,
+                name: file.name.clone(),
+                size: file.size,
+            },
+            None,
+        );
+        draft.attachments[0].upload = Upload::Landed(file);
+        draft.message_id = Some("m".into());
         drop(draft);
         chat.post_now(
             target.clone(),
@@ -237,6 +248,7 @@ fn a_restored_held_call_uses_the_original_ordered_blocks_and_only_its_own_outcom
                 body: "hello <@8>".into(),
                 quote: Some("quoted".into()),
                 to_channel: true,
+                over: None,
             },
             cx,
         );
@@ -328,6 +340,7 @@ fn failed_upload_waits_for_the_person_and_does_not_sweep_in_the_new_draft() {
                 body: "first".into(),
                 quote: None,
                 to_channel: false,
+                over: None,
             },
             cx,
         );
@@ -468,6 +481,7 @@ fn an_id_refusal_belongs_to_the_files_that_asked_not_an_earlier_commit() {
                 body: "earlier".into(),
                 quote: None,
                 to_channel: false,
+                over: None,
             },
             cx,
         );
@@ -539,6 +553,7 @@ fn replacement_needs_its_own_file_object_even_when_the_path_exists() {
                 body: "earlier".into(),
                 quote: None,
                 to_channel: false,
+                over: None,
             },
             cx,
         );
@@ -619,7 +634,6 @@ fn a_deleted_messages_files_are_left_to_conversations_and_one_still_there_is_nam
         chat.open_menu(
             crate::Pane::Timeline,
             1,
-            0,
             crate::Mode::Delete,
             crate::Spot::Keys,
             window,

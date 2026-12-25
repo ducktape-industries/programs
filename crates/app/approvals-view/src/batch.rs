@@ -5,14 +5,15 @@ use view::prelude::*;
 
 use crate::alike::{self, Group};
 use crate::read::Asked;
-use crate::send::{Stands, Stop, Verb};
+use crate::send::{Over, Stands, Stop, Verb};
 use crate::words;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Stood {
     Next,
     Sending,
     Landed,
+    Over(Over),
     Stopped,
 }
 
@@ -27,7 +28,7 @@ impl Each {
     pub(crate) fn stands(&self) -> Option<Stands> {
         let last = self.stop.as_ref().map(|stop| stop.stands);
         match self.stood {
-            Stood::Landed => None,
+            Stood::Landed | Stood::Over(_) => None,
             Stood::Next | Stood::Sending | Stood::Stopped => Some(last.unwrap_or(Stands::Refused)),
         }
     }
@@ -85,6 +86,11 @@ impl Batch {
         self.each.iter().filter(landed).count()
     }
 
+    fn over(&self) -> usize {
+        let over = |each: &&Each| matches!(each.stood, Stood::Over(_));
+        self.each.iter().filter(over).count()
+    }
+
     fn stopped(&self, stands: Stands) -> usize {
         let ours = |each: &&Each| each.stands() == Some(stands);
         self.each.iter().filter(ours).count()
@@ -107,6 +113,7 @@ impl Batch {
             false => words::tally(&[
                 (self.landed(Verb::Approve), words::APPROVED),
                 (self.landed(Verb::Decline), words::DECLINED),
+                (self.over(), words::OVER_ALREADY),
                 (self.stopped(Stands::Refused), words::REFUSED),
                 (self.stopped(Stands::NeedsPress), words::NEED_PRESS),
                 (self.stopped(Stands::Unrecorded), words::UNRECORDED),

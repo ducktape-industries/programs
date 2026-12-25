@@ -1,5 +1,6 @@
 //! State stored by the root view and its panes.
 use crate::ChannelInfo;
+use crate::channel_meta::MetaText;
 use conversations_contract::MsgRow;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -243,24 +244,20 @@ impl Chat {
         self.create.get_or_insert_default();
     }
 
-    /// `sheet` over the channel's details, its field fresh: the member's
-    /// number empty, the name the channel's own.
     pub(crate) fn open_details_sheet(&mut self, sheet: DetailsSheet) {
-        let name = self
-            .room_info()
-            .map(|info| info.channel.name.clone())
-            .unwrap_or_default();
         if let Some(details) = &mut self.details {
-            details.member_draft.reset("");
-            details.name_draft.reset(name);
             details.sheet = Some(sheet);
         }
     }
 
-    /// The sheet over the channel's details closed; the page stays.
     pub(crate) fn close_details_sheet(&mut self) {
-        if let Some(details) = &mut self.details {
-            details.sheet = None;
+        let Some(details) = &mut self.details else {
+            return;
+        };
+        match details.sheet.take() {
+            Some(DetailsSheet::Add) => details.member_draft.reset(""),
+            Some(DetailsSheet::Rename) => details.name_draft.reset(details.name_was.clone()),
+            Some(DetailsSheet::Remove(_) | DetailsSheet::Notices(_)) | None => {}
         }
     }
 
@@ -283,10 +280,9 @@ impl Chat {
         if self.room_policy.close_sheet(cx) {
             return;
         }
-        if let Some(details) = &mut self.details
-            && details.sheet.take().is_some()
-        {
-            return;
+        let sheet = self.details.as_ref().and_then(|details| details.sheet);
+        if sheet.is_some() {
+            return self.close_details_sheet();
         }
         match self.pages().top() {
             Page::Details => self.details = None,
@@ -392,11 +388,15 @@ pub struct Browse {
 pub struct Details {
     pub(crate) name_draft: TextField,
     #[serde(default)]
+    pub(crate) name_was: String,
+    #[serde(default)]
     pub(crate) rules_draft: TextField,
     #[serde(default)]
     pub(crate) description_draft: TextField,
     #[serde(skip)]
     pub(crate) metadata_pending: bool,
+    #[serde(default)]
+    pub(crate) seen: BTreeMap<String, MetaText>,
     pub(crate) member_draft: TextField,
     /// the notices choice the arrows are on, until one is chosen
     #[serde(default)]
@@ -409,6 +409,12 @@ pub struct Details {
     pub(crate) sit_here: Reread<BTreeMap<u64, bool>>,
     #[serde(skip)]
     pub(crate) sealable: Reread<bool>,
+}
+
+impl Details {
+    pub(crate) fn is_name_untouched(&self) -> bool {
+        self.name_draft.text().trim() == self.name_was
+    }
 }
 
 /// A sheet over the details page (the Expo details screen's): add a

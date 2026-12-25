@@ -565,6 +565,15 @@ pub fn applied(output: Vec<u8>) -> crate::methods::Submitted {
         output,
     }
 }
+/// An op's answer where its program refused it, as a host says it. [`FakeHost::refuse`] is a host that
+/// never sent it.
+pub fn refused(code: &str, message: &str) -> crate::methods::Submitted {
+    crate::methods::Submitted::Refused {
+        frame: [0; 32],
+        until: 0,
+        refusal: crate::host::Error::new(code, message),
+    }
+}
 pub use fake_host::WeakHost;
 pub use fake_host::{FakeHost, Standings, StreamSender};
 pub(crate) use felt::assert_rows_tick;

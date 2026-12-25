@@ -266,7 +266,7 @@ pub(super) fn grid(
             chat.toggle_burst(pane, &message.id, cx);
             return;
         }
-        let (id, seq, rev) = (message.id.clone(), message.seq, message.rev);
+        let (id, seq) = (message.id.clone(), message.seq);
         let (extend, from) = match &press.click {
             ClickEvent::Keyboard(_) => (false, Spot::Keys),
             click => {
@@ -286,7 +286,7 @@ pub(super) fn grid(
         cx.notify();
         match control {
             None => chat.press_message(pane, seq, extend, from),
-            Some(Some(control)) => chat.act((pane, seq, rev), control, from, window, cx),
+            Some(Some(control)) => chat.act((pane, seq), control, from, window, cx),
             Some(None) => {}
         }
     }));
@@ -295,7 +295,7 @@ pub(super) fn grid(
     let asked = messages
         .get(at)
         .filter(|message| !message.pending && !message.deleted)
-        .map(|message| (message.seq, message.rev));
+        .map(|message| message.seq);
     let active = messages.get(at).map(|message| message.seq);
     let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
         if window.key_from_inside() {
@@ -318,15 +318,14 @@ pub(super) fn grid(
             return;
         }
         let own = chat.own_message_under_keys(pane, active);
-        let shortcut =
-            own.and_then(|own| Some((own.seq, own.rev, own.mode_for(&event.keystroke)?)));
+        let shortcut = own.and_then(|own| Some((own.seq, own.mode_for(&event.keystroke)?)));
         let menu = asked
             .filter(|_| design::asks_for_menu(&event.keystroke))
-            .map(|(seq, rev)| (seq, rev, Mode::More));
-        let Some((seq, rev, mode)) = shortcut.or(menu) else {
+            .map(|seq| (seq, Mode::More));
+        let Some((seq, mode)) = shortcut.or(menu) else {
             return;
         };
-        chat.open_menu(pane, seq, rev, mode, Spot::Keys, window, cx);
+        chat.open_menu(pane, seq, mode, Spot::Keys, window, cx);
         cx.notify();
     });
     let shortcuts = chat.editing().is_none();

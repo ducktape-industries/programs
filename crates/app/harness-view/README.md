@@ -219,8 +219,12 @@ why; a look without Work lists each.
 
 What a person writes in the prompt of a new agent, or of one they edit, is kept in the device's
 store until it is sent or the form is cancelled (`src/prompts.rs`, over the view crate's `Records`),
-one a form: Back, another pane and the next run of the app find it there. Where the agent's prompt
-was changed since they began, the form says so and theirs still stands in it. The rest of the form,
+one a form: Back, another pane and the next run of the app find it there. Saving an
+edit reads the file as it stands and writes the prompt over that, so its front matter and the lines
+of the prompt someone else changed since stay as they left them (`both-edits`). What both
+changed stands as each wrote it, and nobody is asked to choose. A file that changes while a save is on its way is read again and the
+save goes round over it. A save that leaves the prompt as it was writes no file, and none goes over a
+file its form was not opened from: another one at the path is said, and stays. The rest of the form,
 its name and choices, starts from what stands.
 
 An edit of the people an agent answers sends identity one `AnswerParty` for each who came or went, or
@@ -398,8 +402,8 @@ or to the list once they took one back.
 A save of a setup writes what was changed in the form and nothing else. It reads the file as it
 stands then, lays each changed field on it, and each tool or room put to a list or taken off it, and
 commits over the snapshot it read, so what another writer put in the file while the form was open
-stays (`setup::Change`). A model and the provider that answers it are one choice. A save or a rename
-with nothing changed sends nothing.
+stays, and so do the file's mode and meta (`setup::Change`). A model and the provider that answers it
+are one choice. A save or a rename with nothing changed sends nothing.
 
 ## Model accounts
 

@@ -38,7 +38,7 @@ pub(crate) fn line(
         Principal::Account(adder) if by != joiner => Some(format!("added by <@{adder}>")),
         _ => None,
     };
-    crate::discussed::send(
+    crate::discussed::send_answered(
         ctx,
         &conversations_contract::Op::Relay {
             resource: crate::discussed::resource(&room.id),
@@ -50,6 +50,7 @@ pub(crate) fn line(
                 text,
             },
         },
+        ::program::Reply::Wanted,
     );
     Ok(())
 }

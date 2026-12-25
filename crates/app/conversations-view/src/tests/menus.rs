@@ -74,7 +74,7 @@ fn what_deletes_a_message_is_named_by_what_it_does_to_everyone() {
         cx.run_until_parked();
         cx.update(&view, |chat, window, cx| {
             let from = crate::Spot::Keys;
-            chat.open_menu(Pane::Timeline, 1, 0, crate::Mode::Delete, from, window, cx);
+            chat.open_menu(Pane::Timeline, 1, crate::Mode::Delete, from, window, cx);
             cx.notify();
         });
         cx.run_until_parked();

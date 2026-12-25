@@ -42,8 +42,8 @@ pub const INITIAL_REF_TARGETS: Map<(String, Vec<u8>), Option<Vec<u8>>> =
 pub const REVIEWS: Map<(String, u64, u64), Shrunk<Owned<Review>>> = Map::new("v/");
 // Each change's authorship, of the kind `forge.change`: its author's from `ChangeOpen` on. The
 // change's record (`CHANGES`) is shared, since reviews, closes and merges by others write it; the
-// ops that reshape what the author set (`ChangeEdit`, `ChangeRepoint`, `Rebase`) write this row
-// too, so the change's policy decides them. A change opened before this row existed has none
+// ops that reshape what the author set (`ChangeEdit`, `ChangeAmend`, `ChangeRepoint`, `Rebase`)
+// write this row too, so the change's policy decides them. A change opened before this row existed has none
 // until a migration writes it.
 pub const AUTHORSHIP: Map<(String, u64), Owned<Authorship>> = Map::new("o/");
 // Each repository's custody, of the kind `forge.repo`: its creator's from `Create` on. The

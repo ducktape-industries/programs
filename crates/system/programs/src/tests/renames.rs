@@ -512,7 +512,7 @@ fn each_name_an_app_ran_by_answers_them_all_and_no_other_apps() {
 fn the_changes_that_wait_for_one_name_are_answered_soonest_first() {
     let (store, code) = founded();
     schedule(&store, 5, Change::Set(entry("o/one", code))).unwrap();
-    schedule(&store, 300, Change::Set(entry("o/one", code))).unwrap();
+    schedule(&store, 300, set_with("o/one", code, 1)).unwrap();
     schedule(&store, 6, Change::Set(entry("o/other", code))).unwrap();
     assert_eq!(waits(&store, "o/one"), [5, 300]);
     assert_eq!(waits(&store, "o/other"), [6]);

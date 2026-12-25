@@ -15,6 +15,7 @@ mod gate;
 pub mod hearing;
 mod index;
 mod involved;
+mod joined;
 mod leases;
 mod legacy;
 mod linking;

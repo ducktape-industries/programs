@@ -441,22 +441,7 @@ impl Sketches {
         let (draft, _) = self.editor.rejected.last()?;
         draft.words()
     }
-    /// What stands on the board where `words` would go, unless it is those very words.
-    pub(super) fn stands_under(&self, label: Label, words: &str) -> Option<String> {
-        let Label::Object(id) = label else {
-            return None;
-        };
-        let stands = self.editor.paper.scene.objects.get(&id)?.text();
-        let says_other = !stands.is_empty() && stands != words;
-        says_other.then(|| format!("On the board now: “{stands}”"))
-    }
-    pub(super) fn under_what_came_back(&self) -> Option<String> {
-        let typing = self.editor.panel.typing()?;
-        let came_back = typing.was.is_none();
-        let under = came_back.then(|| self.stands_under(typing.label, &typing.words.text()));
-        under.flatten()
-    }
-    /// Opens refused words where they were typed, or as a text of their own once their shape is gone.
+    /// Opens refused words where they were typed, over what was read then, or as a text of their own once their shape is gone.
     pub fn reedit(&mut self, cx: &mut Context<Self>) {
         let Some((label, text)) = self.conflict() else {
             return;
@@ -468,9 +453,10 @@ impl Sketches {
             }
             label => label,
         };
-        self.editor.rejected.pop();
+        let read_at = self.editor.rejected.pop().and_then(|(d, _)| d.read_at());
         self.label(label, cx);
         if let Some(typing) = self.editor.panel.typing_mut() {
+            typing.since = read_at.unwrap_or(typing.since);
             typing.was = None;
             typing.words.reset(&text);
         }

@@ -5,7 +5,7 @@ use view::design::Tone;
 use view::schema::Unread;
 
 use crate::describe::{Asks, Said, Told};
-use crate::send::{Stands, Stop, Verb};
+use crate::send::{Over, Stands, Stop, Verb};
 
 pub const TABS: &str = "Requests";
 pub const WAITING: &str = "Waiting";
@@ -46,9 +46,11 @@ pub const REQUESTS: &str = "Requests";
 pub const UNLIKE: &str = "Unlike the others";
 pub const STILL_WAITING: &str = "Refused, and still waiting for you";
 pub const NOT_KNOWN_YET: &str = "Sent, and not known yet whether it applied";
+pub const OVER: &str = "Over before your answer came, so yours changed nothing";
 pub const APPROVED: &str = "approved";
 pub const DECLINED: &str = "declined";
 pub const REFUSED: &str = "refused";
+pub const OVER_ALREADY: &str = "over already";
 pub const NOT_KNOWN: &str = "not known yet";
 pub const WAITS_ITS_TURN: &str = "waits its turn";
 pub const LANDED: &str = "landed";
@@ -242,6 +244,17 @@ pub fn answered_by(answered: &Answered, by: &str) -> String {
         Answered::Sent => format!("sent by {by}"),
         Answered::Ran | Answered::Approved | Answered::Applied { .. } => {
             format!("approved by {by}")
+        }
+    }
+}
+
+pub fn over(over: &Over, called: impl Fn(u64) -> String) -> String {
+    match over {
+        Over::Answered { by, answered } => answered_by(answered, &called(*by)),
+        Over::TakenBack { by } => format!("taken back by {}", called(*by)),
+        Over::Passed { refused: None } => "the vote passed".to_owned(),
+        Over::Passed { refused: Some(why) } => {
+            format!("the vote passed, and its op was refused: {why}")
         }
     }
 }

@@ -15,6 +15,7 @@ mod copy_picture;
 mod custom;
 mod delivery;
 mod drafts;
+mod editing;
 mod emoji;
 mod fences;
 mod find;

@@ -8,7 +8,7 @@ use view::faces::Faces;
 
 use crate::Conversation;
 
-pub use mention_view::roster::{mention_token, mentioned};
+pub use mention_view::roster::mentioned;
 
 /// Whom an agent answers, in words: its manager, and whom its `Ownership`
 /// adds.

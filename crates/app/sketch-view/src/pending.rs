@@ -287,6 +287,25 @@ impl Draft {
             _ => None,
         })
     }
+    /// The change the words this draft writes in a shape were typed over.
+    pub(crate) fn read_at(&self) -> Option<u64> {
+        self.batch.actions.iter().find_map(|action| match action {
+            Action::Set { object, since, .. } => {
+                Some(self.basis.version(*object, Field::Text, *since))
+            }
+            _ => None,
+        })
+    }
+    /// The words of `id` landed as `landed`, others' put in with this draft's, which nobody here had read.
+    fn joined(&self, id: u64, landed: &Value) -> bool {
+        self.batch.actions.iter().any(|action| match action {
+            Action::Set { object, values, .. } if *object == id => values.iter().any(|wrote| {
+                let words = matches!((wrote, landed), (Value::Text(_), Value::Text(_)));
+                words && wrote != landed
+            }),
+            _ => false,
+        })
+    }
     fn is_edit(&self) -> bool {
         self.reverse.is_none() && self.reverses.is_none()
     }
@@ -698,7 +717,8 @@ impl Paper {
                 let mut changes = Versions::new();
                 for row in rows {
                     for c in &row.object.cells {
-                        if c.version == seq {
+                        let seen = c.version == seq && !d.joined(row.object.id, &c.value);
+                        if seen {
                             changes.insert((row.object.id, c.value.field()), seq);
                         }
                     }

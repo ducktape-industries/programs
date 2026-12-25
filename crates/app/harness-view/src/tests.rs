@@ -1,4 +1,5 @@
 mod blocks;
+mod both_edits;
 mod busy;
 mod calls;
 mod compact_at;
@@ -44,6 +45,7 @@ mod wide;
 mod work;
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::*;
@@ -183,6 +185,11 @@ fn object_of(path: &str) -> BlobId {
 
 fn chunk_of(path: &str) -> BlobId {
     named_by(0xc0, path)
+}
+
+fn paths_of(net: &Net) -> impl Iterator<Item = &str> {
+    let setups = net.setups.iter().map(|setup| setup.path.as_str());
+    setups.chain(net.files.iter().map(|(path, _)| path.as_str()))
 }
 
 fn text_at(net: &Net, path: &str) -> Option<String> {
@@ -518,6 +525,8 @@ struct Net {
     line: &'static str,
     // configuration files by path where one is not its setup's configuration as `write` puts it
     files: Vec<(String, String)>,
+    // whether every file runs, and its meta
+    files_stand_with: (bool, BTreeMap<String, String>),
     failing: Vec<harness::FinalError>,
     wakes: Vec<(u64, harness::Wake)>,
     turns: Vec<harness::TurnNow>,
@@ -681,6 +690,7 @@ impl Default for Net {
             said: Vec::new(),
             line: "",
             files: Vec::new(),
+            files_stand_with: Default::default(),
             failing: Vec::new(),
             wakes: Vec::new(),
             unnoted: Vec::new(),
@@ -1557,15 +1567,15 @@ fn seated_in(
                 ));
             }
             files::Query::Spans { file, .. } => files::Reply::Spans(
-                (net.setups.iter())
-                    .find(|setup| object_of(&setup.path) == file)
-                    .and_then(|setup| {
-                        let len = text_at(&net, &setup.path)?.len() as u64;
+                paths_of(&net)
+                    .find(|path| object_of(path) == file)
+                    .and_then(|path| {
+                        let len = text_at(&net, path)?.len() as u64;
                         Some(files::Spans {
                             size: len,
                             meta: Default::default(),
                             spans: vec![files::Span {
-                                blob: chunk_of(&setup.path),
+                                blob: chunk_of(path),
                                 from: 0,
                                 len,
                             }],
@@ -1595,16 +1605,14 @@ fn seated_in(
             }
             files::Query::Stat { path, .. } => files::Reply::Stat {
                 snapshot: Some(SNAPSHOT),
-                entry: net.setups.iter().any(|setup| setup.path == path).then(|| {
-                    files::EntryInfo {
-                        path: path.clone(),
-                        node: files::Node::File {
-                            file: object_of(&path),
-                            size: 0,
-                            exec: false,
-                        },
-                        meta: Default::default(),
-                    }
+                entry: text_at(&net, &path).is_some().then(|| files::EntryInfo {
+                    path: path.clone(),
+                    node: files::Node::File {
+                        file: object_of(&path),
+                        size: 0,
+                        exec: net.files_stand_with.0,
+                    },
+                    meta: net.files_stand_with.1.clone(),
                 }),
             },
             other => panic!("unexpected query: {other:?}"),
@@ -1613,11 +1621,11 @@ fn seated_in(
     let shared = net.clone();
     cx.host().handle::<view::methods::BlobGet>(move |id| {
         let net = shared.borrow();
-        let held = net.setups.iter().find_map(|setup| {
-            let text = text_at(&net, &setup.path)?;
+        let held = paths_of(&net).find_map(|path| {
+            let text = text_at(&net, path)?;
             let named = |blob: BlobId| view::pictures::blob_get_id(&blob) == id;
             match () {
-                () if named(chunk_of(&setup.path)) => Some(text.into_bytes()),
+                () if named(chunk_of(path)) => Some(text.into_bytes()),
                 () => None,
             }
         });
@@ -2027,7 +2035,7 @@ fn the_create_flow_sends_its_ops_in_order() {
         [edit_of(
             "/shared/agents/rover/agent.md",
             &rover(),
-            None,
+            Some(SNAPSHOT),
             "Configure agent Rover".into()
         )]
     );
@@ -2123,7 +2131,7 @@ fn a_path_typed_in_the_form_is_the_one_committed_and_scripted() {
         [edit_of(
             "/home/Eddy/rover.md",
             &rover(),
-            None,
+            Some(SNAPSHOT),
             "Configure agent Rover".into()
         )]
     );
@@ -2348,8 +2356,6 @@ fn scout_told(system: &str) -> Net {
 #[test]
 fn a_prompt_being_edited_outlives_its_form_and_the_app_until_it_is_saved() {
     let written = "You are Scout, on call.";
-    let moved =
-        "The prompt was changed after you began writing this one. Saving puts yours in its place.";
     let (mut cx, _) = seated(Net::default(), EDDY);
     editing_scout(&mut cx);
     cx.simulate_input("create-system", written);
@@ -2358,14 +2364,18 @@ fn a_prompt_being_edited_outlives_its_form_and_the_app_until_it_is_saved() {
     cx.simulate_click("agent-edit");
     cx.run_until_parked();
     assert_eq!(cx.field_text("create-system").as_deref(), Some(written));
-    assert!(!cx.has_text(moved));
 
     let mut cx = seated_after(&cx, scout_told("You are Scout, asleep."), EDDY);
     editing_scout(&mut cx);
     assert_eq!(cx.field_text("create-system").as_deref(), Some(written));
-    assert!(cx.has_text(moved), "{:?}", cx.texts());
     identity_takes(&cx);
     files_take(&cx);
+    cx.simulate_click("create-next");
+    cx.run_until_parked();
+    assert_eq!(commits(&cx), [], "the other prompt is not written over");
+    let both = "You are Scout, asleep.\nYou are Scout, on call.";
+    assert_eq!(cx.field_text("create-system").as_deref(), Some(both));
+    cx.simulate_input("create-system", written);
     cx.simulate_click("create-next");
     cx.run_until_parked();
     assert_eq!(commits(&cx).len(), 1);

@@ -78,10 +78,37 @@ fn one_change_programs_did_not_take_refuses_them_all_naming_it() {
     );
     let another_code = refused(vec![waits("identity", 7), waits("valset", 9)]);
     assert_eq!(another_code.code, code::WRONG_STATE);
-    let mut another_block = waits("valset", 8);
-    another_block.height = AT + 1;
-    let another_block = refused(vec![waits("identity", 7), another_block]);
-    assert_eq!(another_block.code, code::WRONG_STATE);
+}
+
+#[test]
+fn a_change_that_waits_already_for_another_block_refuses_the_set_saying_whose_and_which() {
+    let already = |program: &str, code, by| Pending {
+        height: AT + 1,
+        by,
+        ..waits(program, code)
+    };
+    let sent = || {
+        let apps = [("identity", 7), ("valset", 8), ("chat", 3)];
+        apps.map(|(program, code)| named(program, code)).to_vec()
+    };
+    let refused = |waiting| whole(waiting, sent()).unwrap_err().message;
+    let one = refused(vec![
+        waits("identity", 7),
+        waits("valset", 8),
+        already("chat", 3, Some(15)),
+    ]);
+    assert_eq!(
+        one,
+        "of 3 changes sent together every one but chat would stand scheduled, so none is kept: account 15 scheduled chat already, for block 191"
+    );
+    let and_one_untaken = refused(vec![waits("identity", 7), already("valset", 8, None)]);
+    assert_eq!(
+        and_one_untaken,
+        "of 3 changes sent together only identity would stand scheduled, so none is kept: the validators' vote scheduled valset already, for block 191; programs refused some of them, or votes for some are still being counted"
+    );
+    let all_already = ["identity", "valset", "chat"].into_iter().zip([7, 8, 3]);
+    let all_already = all_already.map(|(program, code)| already(program, code, Some(15)));
+    assert_eq!(whole(all_already.collect(), sent()), Ok(()));
 }
 
 #[test]

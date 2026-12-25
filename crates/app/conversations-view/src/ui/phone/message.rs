@@ -41,12 +41,12 @@ pub(super) fn row(
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
 ) -> AnyElement {
-    let (seq, rev) = (message.seq, message.rev);
+    let seq = message.seq;
     let pointed = chat.pointed((pane, seq));
     let actions = cx.listener(move |chat, event: &ClickEvent, _window, cx| {
         cx.notify();
         if matches!(event, ClickEvent::Keyboard(_)) {
-            chat.show_menu(pane, seq, rev, Mode::More, Spot::Keys, cx);
+            chat.show_menu(pane, seq, Mode::More, Spot::Keys, cx);
             return;
         }
         let tapped = Some((pane, seq));
@@ -58,7 +58,7 @@ pub(super) fn row(
     let held = cx.listener(move |chat, event: &ClickEvent, _window, cx| {
         cx.notify();
         let from = chat.layout.press_at(event.position());
-        chat.show_menu(pane, seq, rev, Mode::Lifted, from, cx);
+        chat.show_menu(pane, seq, Mode::Lifted, from, cx);
     });
     let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
         let own = {
@@ -66,12 +66,11 @@ pub(super) fn row(
             let message = messages.iter().find(|message| message.seq == seq);
             message.and_then(|message| chat.own_message(pane, message))
         };
-        let Some((own, mode)) = own.and_then(|own| Some((own, own.mode_for(&event.keystroke)?)))
-        else {
+        let Some(mode) = own.and_then(|own| own.mode_for(&event.keystroke)) else {
             return;
         };
         cx.notify();
-        super::actions::open(chat, pane, seq, own.rev, mode, window, cx);
+        super::actions::open(chat, pane, seq, mode, window, cx);
     });
     let worn = crate::worn::worn(chat, pane, message, cx);
     let row = div()
@@ -128,7 +127,7 @@ pub(super) fn row(
                     move |_: Option<&view::wire::ActionData>, _: &mut Window, app: &mut App| {
                         let _ = chat.update(app, |chat, cx| {
                             cx.notify();
-                            chat.show_menu(pane, seq, rev, Mode::More, Spot::Keys, cx);
+                            chat.show_menu(pane, seq, Mode::More, Spot::Keys, cx);
                         });
                     },
                 )
@@ -354,16 +353,9 @@ pub(super) fn lock(
     if !lock.opens {
         return Some(mark.into_any_element());
     }
-    let (seq, rev) = (message.seq, message.rev);
+    let seq = message.seq;
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-        chat.show_menu(
-            pane,
-            seq,
-            rev,
-            crate::Mode::Proof,
-            chat.layout.pressed(),
-            cx,
-        );
+        chat.show_menu(pane, seq, crate::Mode::Proof, chat.layout.pressed(), cx);
         cx.notify();
     });
     let mark = design::pressed(design::dense(mark), ladder);
@@ -514,7 +506,7 @@ fn proposal_controls(
     let id = format!("chat-message-{}-proposal", message.id);
     let presses: Vec<AnyElement> = (crate::ui::proposal::verbs(&card).into_iter())
         .map(|verb| {
-            let click = crate::ui::message::acts(pane, message.seq, message.rev, verb.control, cx);
+            let click = crate::ui::message::acts(pane, message.seq, verb.control, cx);
             let pressed = format!("{id}-{}", verb.suffix);
             design::button(pressed, verb.said, ladder, theme, click)
                 .kind(verb.kind)
@@ -544,16 +536,9 @@ pub(super) fn profile(
     if message.from.account().is_none() {
         return element;
     }
-    let (seq, rev) = (message.seq, message.rev);
+    let seq = message.seq;
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-        chat.show_menu(
-            pane,
-            seq,
-            rev,
-            crate::Mode::Profile,
-            chat.layout.pressed(),
-            cx,
-        );
+        chat.show_menu(pane, seq, crate::Mode::Profile, chat.layout.pressed(), cx);
         cx.notify();
     });
     let element = element
@@ -656,7 +641,7 @@ fn body(
         crate::ui::accessory::pressed(chat, message, Slot::Under, pane, cx, (theme, ladder));
     let fold = crate::folds::toggle(chat, pane, message).map(|said| {
         let control = crate::Control::Fold(message.id.clone());
-        let click = crate::ui::message::acts(pane, message.seq, message.rev, control, cx);
+        let click = crate::ui::message::acts(pane, message.seq, control, cx);
         let id = format!("chat-message-{}-fold-toggle", message.id);
         let button = design::button(id, said, ladder, theme, click)
             .kind(design::Kind::Quiet)
@@ -738,7 +723,7 @@ fn reactions(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
-    let (seq, rev) = (message.seq, message.rev);
+    let seq = message.seq;
     let reacts = chat.offered(pane, seq).react;
     let chips: Vec<AnyElement> = message
         .reactions
@@ -754,7 +739,7 @@ fn reactions(
             let shown = reaction.emoji.clone();
             let held = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
                 cx.notify();
-                chat.show_reactors((pane, seq, rev), shown.clone(), cx);
+                chat.show_reactors((pane, seq), shown.clone(), cx);
             });
             let id = format!("chat-message-{}-reaction-{}", message.id, reaction.emoji);
             let who = chat.who_chose(seq, &reaction.emoji, reaction.count);
@@ -766,7 +751,7 @@ fn reactions(
     let add = reacts.then(|| {
         let pick = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             cx.notify();
-            chat.show_menu(pane, seq, rev, Mode::Reactions, chat.layout.pressed(), cx);
+            chat.show_menu(pane, seq, Mode::Reactions, chat.layout.pressed(), cx);
         });
         add_chip(
             format!("chat-message-{}-reaction-add", message.id),

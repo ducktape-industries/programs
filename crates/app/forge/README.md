@@ -35,8 +35,8 @@ only.
   merge; statuses report evidence without moving a branch.
 - Changes keep their title, body, author account, and lifecycle on the forge record.
   A change's authorship is its own owned row (`o/`, kind `forge.change`), its author's
-  from `ChangeOpen`: `ChangeEdit`, `ChangeRepoint` and `Rebase` write it, so the change's
-  policy decides them, while reviews, closes and merges write only the shared record.
+  from `ChangeOpen`: `ChangeEdit`, `ChangeAmend`, `ChangeRepoint` and `Rebase` write it, so the
+  change's policy decides them, while reviews, closes and merges write only the shared record.
   A repository's custody is its own owned row (`k/`, kind `forge.repo`), its creator's
   from `Create`: every op the repository's policy decides (a push, a merge, a staged
   pack, a branch deleted, a rebase, and closing someone else's change)
@@ -389,7 +389,8 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `Stage { repo: r, pack }` | stores the held pack's objects in one run and moves no ref; empty output |
 | `Unstage { repo: r }` | drops the sender's own stages in the repository, a page of them: an upload given up; whether more are left |
 | `ChangeOpen { repo: r, from: feature, into: b"refs/heads/main".to_vec(), title: "Fix parser".into(), body: "Why this changes".into(), reviewers: vec![reviewer] }` | assigns `n`, stores body, announces `Opened`; `OpReply::Change { height, n }` |
-| `ChangeEdit { repo: r, n: 1, title: None, body: Some("Updated rationale".into()), reviewers: None }` | `None` leaves a field unchanged; `Some(vec![])` clears requests; `OpReply::Change` |
+| `ChangeEdit { repo: r, n: 1, title: None, body: Some("Updated rationale".into()), reviewers: None }` | puts each field given whole, whatever stands there; `None` leaves a field unchanged; `Some(vec![])` clears requests; `OpReply::Change` |
+| `ChangeAmend { repo: r, n: 1, title: None, body: Some(Rewrite { over: "Why this changes".into(), text: "Updated rationale".into() }), add: vec![reviewer], remove: vec![] }` | what a person who read the change changed of it: where another body than `over` stands by now, what `text` changed of `over` goes into that one (`both-edits`), so two people who write at once lose nothing, and the reviewers someone else asked stay; one that changes nothing writes and tells nothing; `OpReply::Change` |
 | `ChangeClose { repo: r, n: 1 }` | open to closed, retains both endpoint OIDs and announces `Closed`; one closed already stays as it is; `OpReply::Change` |
 | `ReviewSubmit { repo: r, n: 1, review: ReviewDraft { commit_oid: b, base_oid: Some(a), verdict: Verdict::RequestChanges, body: "Please check this".into(), comments: vec![LineComment { path: b"src/lib.rs".to_vec(), side: Side::New, line: 12, body: "Check this bound".into() }] } }` | one immutable review and all comments, announced as `Reviewed`; `OpReply::Review { height, n, id }` |
 | `Merge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, result: client_result_oid, change: Some(1) }` | both-head CAS and open to merged together, the change's source branch deleted; `OpReply::Merged { height, oid, change }` |
@@ -902,7 +903,7 @@ refused: a rename leaves nothing to migrate.
 |---|---|
 | `Moved { reference, old, new, by }` | a push, a merge or a squash moved a ref (`old` or `new` None where it was made or deleted) |
 | `Opened { n, from, into, head, by }` | `ChangeOpen` |
-| `Edited { n, asked, by }` | `ChangeEdit`, naming the reviewers it newly asks |
+| `Edited { n, asked, by }` | `ChangeEdit` and `ChangeAmend`, naming the reviewers they newly ask |
 | `Head { n, head, by }` | a new source head (see "A change's new heads"); `by` None where a merge moved it as the chain |
 | `Closed { n, by }` | `ChangeClose` |
 | `Merged { n, oid, by }` | a merge naming the change |

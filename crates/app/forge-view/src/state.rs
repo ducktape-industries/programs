@@ -673,7 +673,7 @@ pub(crate) struct ChangeForm {
 }
 
 /// What a change says of itself, and whom it asks.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Said {
     pub title: String,
     pub body: String,

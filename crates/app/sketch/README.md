@@ -13,7 +13,7 @@ A board of editable shapes for people and agents on the same network. Anyone wit
 Two people edit at once, so an action carries only what its author changed, and what they may not have seen decides whether it needs a `since`, the board change they saw:
 
 - `Put` writes choices: a color, a size, a layer, a group, an area, a connector's ends. `Move` writes where a shape's area starts and keeps the size it has by then. `Title` writes the board's name. None names a `since`; the later in chain order stands. A text is refused in `Put`, because the words it covered would go unseen.
-- `Set` is for words, and for any value that depends on what was read. It is refused as `stale` when one of the fields it changes was changed after `since`.
+- `Set` is for words, and for any value that depends on what was read. A text goes in with what others wrote in it after `since`, in the order the board took them (`both-edits`, docs/development.md "When two change one thing at once"), so it is never refused for theirs. Any other field it changes, changed after `since`, makes it `stale`.
 - `Delete` checks the entire object, attachments included, so nobody deletes words or an arrow they never saw.
 - `Rename` is the older `Title`, checked against `since`.
 

@@ -9,8 +9,10 @@ use view::methods::catalog::Offered;
 use crate::by_vote::ByVote;
 use crate::pack::{Cancelling, Checked, Gathering, Landing, Next, Pack, Runs, Stands};
 
+mod two_writers;
+
 const ME: [u8; 32] = [9; 32];
-const HEIGHT: u64 = 1_000;
+const HEIGHT: u64 = 17 * NOTICE;
 
 fn code(byte: u8) -> String {
     format!("sha256:{}", format!("{byte:02x}").repeat(32))

@@ -205,7 +205,14 @@ immediate broadcast to idle or off agents. Guidance is delivered, not enforced.
 
 What someone is writing in either is kept in the device's store until it is saved or blanked, a
 record a room and text (`unsaved.rs`, over the view crate's `Records`), so it is there when the
-details are next opened, in another pane or after the app was closed.
+details are next opened, in another pane or after the app was closed. The text it was written over is
+kept in a record of its own beside it.
+
+A save goes once, over that text (`SetChannelMetaOver`, `channel_meta.rs`): what someone else changed
+in it since is chat's to put beside it (its README, Channel meta), and the field shows what then
+stands, whichever comes first, the save's answer or the room's news. Clearing names the text that was
+shown, so what someone put in since stays. A field nobody wrote in follows the room, and so does its
+name in Rename.
 
 ## Sealed rooms
 A direct room between two people, or a members-only channel of people, can be sealed: conversations keeps only MLS (RFC 9420) messages, and plaintext exists only on its readers' devices (`sealing.rs`, on the device side in `crates/sdk/mls-view` and its member in `crates/lib/mls-member` over the vendored openmls). A room's readers are a DM's two people, or a channel's owner and seated accounts (`Channel`, `Members`), read fresh each time a sealed room is read or committed and as a room is sealed. The protocol: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).

@@ -308,6 +308,7 @@ fn a_held_send_reads_as_waiting_with_nothing_to_restore() {
             body: "later".into(),
             quote: None,
             to_channel: false,
+            over: None,
         },
         files: Vec::new(),
         message: None,
@@ -326,6 +327,7 @@ fn toolbar_mention_and_restore_actions_have_reachable_aria_routes() {
         body: "older".into(),
         quote: None,
         to_channel: false,
+        over: None,
     });
     let root = lowered(&draft, "c", &choices);
     let picked = caret("hello", 0);

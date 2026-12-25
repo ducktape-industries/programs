@@ -13,6 +13,7 @@ use harness_contract::config::{PromptConfig, with_front};
 use harness_contract::{AgentSetup, Configured, ServerTool, Thinking};
 
 use crate::create::write_file;
+use crate::read::StandingFile;
 use crate::sends::{self, Sent};
 use crate::ui::model_pick::Picked;
 use crate::{Agents, read};
@@ -273,9 +274,13 @@ impl Agents {
                 self.setup_draft.sending = Some(sent.clone());
                 let host = cx.host();
                 let writing = async move {
-                    let (file, at) = read::file_now(&host, &path).await?;
-                    let written = change.on(&file)?;
-                    write_file(&host, path, at, written.into_bytes(), message).await
+                    let stands = read::standing(&host, &path).await?;
+                    let Some(file) = stands.file else {
+                        return Err(format!("No file is at {path}."));
+                    };
+                    let bytes = change.on(&file.bytes)?.into_bytes();
+                    let written = StandingFile { bytes, ..file };
+                    write_file(&host, path, stands.snapshot, written, message).await
                 };
                 cx.hear(writing, move |view, written, cx| {
                     view.setup_written(&sent, written, cx);

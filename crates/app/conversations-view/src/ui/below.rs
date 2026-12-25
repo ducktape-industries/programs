@@ -196,26 +196,25 @@ fn body(
     if chat.inline_post().is_some() {
         return body;
     }
+    let target = crate::composer::Target::Post {
+        channel: room.id.clone(),
+        thread: Some(thread_state.root),
+    };
     let field = match chat.write_gate() {
         Some(gate) => {
             let failure = chat.key_failure().to_owned();
-            super::room::write_gate(gate, &failure, pane, cx, theme, ladder).into_any_element()
+            let notice = super::room::write_gate(gate, &failure, pane, cx, theme, ladder);
+            super::room::over_what_is_written(chat, &target, notice, cx, theme, ladder)
         }
-        None => {
-            let target = crate::composer::Target::Post {
-                channel: room.id.clone(),
-                thread: Some(thread_state.root),
-            };
-            div()
-                .p(design::space::BLOCK)
-                .child(super::room::composer(
-                    target,
-                    crate::words::REPLY_IN_THREAD,
-                    chat.session.connected && !thread_state.replies.is_loading(),
-                    cx,
-                ))
-                .into_any_element()
-        }
+        None => div()
+            .p(design::space::BLOCK)
+            .child(super::room::composer(
+                target,
+                crate::words::REPLY_IN_THREAD,
+                chat.session.connected && !thread_state.replies.is_loading(),
+                cx,
+            ))
+            .into_any_element(),
     };
     let field = match chat.boxed_below_its_message(thread_state.root) {
         true => under_the_replies(field, theme),

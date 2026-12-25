@@ -368,11 +368,11 @@ fn value_of(names: &Names, asks: &Asks, varies: usize) -> String {
 }
 
 fn step_of(each: &Each) -> Option<Step> {
-    match (each.stood, each.stands()) {
-        (Stood::Sending, _) => Some(Step::Going),
-        (Stood::Next, _) => Some(Step::Waits),
-        (Stood::Landed, _) | (_, None) => Some(Step::Done),
-        (Stood::Stopped, Some(_)) => None,
+    match each.stood {
+        Stood::Sending => Some(Step::Going),
+        Stood::Next => Some(Step::Waits),
+        Stood::Landed => Some(Step::Done),
+        Stood::Over(_) | Stood::Stopped => None,
     }
 }
 
@@ -392,7 +392,8 @@ fn mark(each: &Each, steps: &Steps, ladder: &Ladder, theme: &Theme) -> AnyElemen
         Some(Stands::NeedsPress) => ("needs-press", words::NEED_PRESS, "circle", theme.muted),
         Some(Stands::Unrecorded) => ("unrecorded", words::UNRECORDED, "circle", theme.warning),
         Some(Stands::Unknown) => ("unknown", words::NOT_KNOWN, "circle", theme.warning),
-        Some(Stands::Refused) | None => ("refused", words::REFUSED, "circle-x", theme.danger),
+        Some(Stands::Refused) => ("refused", words::REFUSED, "circle-x", theme.danger),
+        None => ("over", words::OVER_ALREADY, "circle", theme.muted),
     };
     div()
         .id(format!("approval-{id}-{n}"))
@@ -438,6 +439,14 @@ fn stood_after(
         }
         laid = laid.children(ours);
     }
+    let over = (batch.each.iter()).filter(|each| matches!(each.stood, Stood::Over(_)));
+    let over: Vec<AnyElement> = over
+        .map(|each| landed_one(names, each, steps, ladder, theme))
+        .collect();
+    if !over.is_empty() {
+        laid = laid.child(ui::quiet("approval-over", words::OVER, ladder, theme));
+    }
+    laid = laid.children(over);
     for (verb, word) in [
         (Verb::Approve, words::APPROVED),
         (Verb::Decline, words::DECLINED),
@@ -479,6 +488,10 @@ fn landed_one(
             let why = headline(&each.asked.why);
             format!("{} · {why}", words::operations(ops.len()))
         }
+    };
+    let line = match &each.stood {
+        Stood::Over(over) => format!("{line} · {}", words::over(over, |by| ui::called(names, by))),
+        Stood::Next | Stood::Sending | Stood::Landed | Stood::Stopped => line,
     };
     div()
         .flex()

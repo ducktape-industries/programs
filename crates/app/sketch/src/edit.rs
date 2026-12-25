@@ -306,6 +306,33 @@ fn change(
     }))
 }
 
+fn words_at(ctx: &QueryCtx, board: u64, obj: &Object, since: u64) -> Result<String, Error> {
+    let mut seen = obj.clone();
+    while let Some(newer) = seen.cell(Field::Text).filter(|cell| cell.version > since) {
+        match read::delta_of(ctx, board, newer.version, obj.id)?.before {
+            Some(before) => seen = before,
+            None => return Ok(String::new()),
+        }
+    }
+    Ok(seen.text().to_owned())
+}
+
+fn joined(
+    ctx: &QueryCtx,
+    board: u64,
+    was: &Object,
+    since: u64,
+    mut values: Vec<Value>,
+) -> Result<Vec<Value>, Error> {
+    for value in &mut values {
+        if let Value::Text(words) = value {
+            let read = words_at(ctx, board, was, since)?;
+            *words = both_edits::both(&read, was.text(), words);
+        }
+    }
+    Ok(values)
+}
+
 fn set(
     ctx: &QueryCtx,
     board: &Board,
@@ -318,10 +345,14 @@ fn set(
     past(board, since)?;
     let was = object(ctx, board.id, id)?;
     standing(ctx, board.id, &was)?;
+    let values = joined(ctx, board.id, &was, since, values)?;
     let Some(delta) = change(was.clone(), values, seq, names)? else {
         return Ok(None);
     };
-    let written = delta.after.cells.iter().filter(|cell| cell.version == seq);
+    let written = delta.after.cells.iter().filter(|cell| {
+        let guarded = cell.value.field() != Field::Text;
+        guarded && cell.version == seq
+    });
     let over = written.filter_map(|cell| was.cell(cell.value.field()));
     unchanged(ctx, board.id, &was, since, over)?;
     Ok(Some(delta))

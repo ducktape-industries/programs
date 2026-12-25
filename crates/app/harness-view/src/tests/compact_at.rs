@@ -46,10 +46,12 @@ fn an_edit_keeps_the_compact_at_the_file_names() {
     cx.run_until_parked();
     cx.simulate_click("agent-edit");
     cx.run_until_parked();
+    cx.simulate_input("create-system", "You are Scout, on call.");
     cx.simulate_click("create-next");
     cx.run_until_parked();
     let kept = Config {
         compact_at: Some(650_000),
+        system: "You are Scout, on call.".into(),
         ..config_of("Scout")
     };
     assert_eq!(

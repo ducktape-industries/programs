@@ -7,7 +7,7 @@ use view::prelude::*;
 use crate::batch::{Batch, Stood};
 use crate::lists::Waited;
 use crate::read::Asked;
-use crate::send::{self, Sent, Stands, Stop, Verb};
+use crate::send::{self, Came, Sent, Stands, Stop, Verb};
 use crate::{Lists, Requests, Screen, words};
 
 pub(crate) enum Gathered {
@@ -192,8 +192,10 @@ impl Requests {
         let n = card.n;
         let held = self.answering.stopped.remove(&n);
         let approves = action.label == approvals_contract::APPROVE;
-        let host = cx.host();
-        let sent = async move { Ok::<_, Error>(send::act(&host, &action, held.as_ref()).await) };
+        let (host, reader) = (cx.host(), self.reader);
+        let sent = async move {
+            Ok::<_, Error>(send::act(&host, reader, n, &action, held.as_ref()).await)
+        };
         let sent = cx.land(sent, move |view, sent, cx| {
             view.acted(n, approves, sent, cx)
         });
@@ -206,15 +208,13 @@ impl Requests {
 
     fn acted(&mut self, n: u64, approves: bool, sent: Result<Sent, Error>, cx: &mut Context<Self>) {
         self.answering.out = None;
-        let stop = match sent {
-            Ok(sent) => sent.err(),
-            Err(refused) => Some(Stop::refused(&refused)),
-        };
-        match &stop {
-            None if approves => cx.haptic(Haptic::Done),
-            Some(stop) if stop.did_not_go => cx.haptic(Haptic::Failed),
+        let sent = sent.unwrap_or_else(|refused| Err(Stop::refused(&refused)));
+        match &sent {
+            Ok(Came::InTime) if approves => cx.haptic(Haptic::Done),
+            Err(stop) if stop.did_not_go => cx.haptic(Haptic::Failed),
             _ => {}
         }
+        let stop = sent.err();
         self.answering.stopped.extend(stop.map(|stop| (n, stop)));
         cx.notify();
     }
@@ -294,10 +294,10 @@ impl Requests {
             return;
         };
         let n = each.asked.n;
-        each.stop = sent.err();
-        each.stood = match each.stop {
-            None => Stood::Landed,
-            Some(_) => Stood::Stopped,
+        (each.stood, each.stop) = match sent {
+            Ok(Came::InTime) => (Stood::Landed, None),
+            Ok(Came::TooLate(over)) => (Stood::Over(over), None),
+            Err(stop) => (Stood::Stopped, Some(stop)),
         };
         let stop = each.stop.clone();
         self.answering.stopped.extend(stop.map(|stop| (n, stop)));

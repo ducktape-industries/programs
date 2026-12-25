@@ -212,6 +212,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         Op::Create { .. }
         | Op::ChangeOpen { .. }
         | Op::ChangeEdit { .. }
+        | Op::ChangeAmend { .. }
         | Op::ChangeRepoint { .. }
         | Op::ReviewSubmit { .. }
         | Op::Watch { .. }
@@ -272,12 +273,12 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
                 false => vec![Need::write(repo_key(repo))],
             }
         }
-        Op::ChangeEdit { repo, n, .. } | Op::ChangeRepoint { repo, n, .. } => {
-            match load_change(ctx, repo, *n) {
-                Ok(_) => vec![Need::write(change_key(repo, *n))],
-                Err(_) => Vec::new(),
-            }
-        }
+        Op::ChangeEdit { repo, n, .. }
+        | Op::ChangeAmend { repo, n, .. }
+        | Op::ChangeRepoint { repo, n, .. } => match load_change(ctx, repo, *n) {
+            Ok(_) => vec![Need::write(change_key(repo, *n))],
+            Err(_) => Vec::new(),
+        },
         Op::Rebase { repo, n, .. } => {
             let mut needs = vec![Need::write(repo_key(repo))];
             if load_change(ctx, repo, *n).is_ok() {

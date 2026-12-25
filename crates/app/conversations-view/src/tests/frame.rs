@@ -861,6 +861,7 @@ fn a_close_listener_posts_and_does_not_own_threads() {
             body: "hello <@8>".into(),
             quote: None,
             to_channel: false,
+            over: None,
         };
         cx.notify();
         chat.post_now(target, send, cx);
@@ -1075,6 +1076,7 @@ fn a_flowing_timeline_asks_its_page_to_reveal_the_readers_own_post_and_nothing_e
             body: "landed".into(),
             quote: None,
             to_channel: false,
+            over: None,
         };
         chat.post_now(target, send, cx);
     });

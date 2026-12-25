@@ -110,12 +110,15 @@ them.
 
 Each request is answered in a frame of its own, oldest first, so one refused leaves the others
 standing. The refused one stays in Waiting with its reason, and offers Try again and Decline where
-it was told. A request that no longer waits by its turn is not sent. One send is out at a time in
-the view: while it is, nothing else starts. Before each request stands a ring: empty until its turn,
-going round while it is sent, and closing into a check as it lands. An approval that went through is
-felt (`Haptic::Done`), once however many went together, and one that did not go is felt in its place
-(`Haptic::Failed`), so the person looks. Declining is felt as its press and no more, whether the
-request or the card that asks for their key, and so is an answer that may have gone.
+it was told. A request that no longer waits by its turn is not sent. That one, and one answered
+elsewhere while its own answer was on the way, is no refusal: it stands apart with who answered it
+and how, that its asker took it back or that its vote passed, offers no verb and is not felt as a
+failure. One send is out at a time in the view: while it is, nothing else starts. Before each
+request stands a ring: empty until its turn, going round while it is sent, and closing into a check
+as it lands. An approval that went through is felt (`Haptic::Done`), once however many went
+together, and one that did not go is felt in its place (`Haptic::Failed`), so the person looks.
+Declining is felt as its press and no more, whether the request or the card that asks for their key,
+and so is an answer that may have gone.
 
 The app asks the person itself about an identity removal, and one press opens one such question.
 Of several removals the first is asked; the host refuses the others with `needs_gesture`, unsent,
@@ -205,8 +208,11 @@ the program carries it, or until no block can any more (`host.ended`). One no bl
 offered again. One the app cannot follow is told as not known yet, and offers nothing.
 
 A refused send leaves the request as it was, and the card says why, naming the op at fault when
-there were several. Decisions are made by a refusal's code, and by the program an `unknown_program`
-names, never by a sentence.
+there were several. Before it says so the view reads the request again (`Approval`): one that is
+over by then, answered by another signer or by the reader on another device, taken back or passed,
+is told as it stands, by the card alone or in the batch it was sent with, and never as a refusal. An
+op that ran without its record is told either way. Decisions are made by a refusal's code, and by
+the program an `unknown_program` names, never by a sentence.
 
 ## Who holds what
 
@@ -236,6 +242,7 @@ lists and alone, `src/tests/many.rs` the gathering and what each press sends,
 `src/tests/grown.rs` the lists of a reader with hundreds of requests: what is asked and what is drawn,
 `src/tests/titled.rs` the card under one that wrote its title, `src/tests/origin.rs` what a request
 came from and the press that opens it, `src/tests/reader.rs` a card whose reader changes,
-`src/tests/signed.rs` the signature, `src/tests/narrow.rs` the lists in large letters, and
-`src/tests/unseen.rs` the lists and the card by the keys and by what a screen reader is given.
+`src/tests/two_writers.rs` a request answered elsewhere under the press, `src/tests/signed.rs` the
+signature, `src/tests/narrow.rs` the lists in large letters, and `src/tests/unseen.rs` the lists and
+the card by the keys and by what a screen reader is given.
 The rule for alike has its own tests in `src/alike.rs`.

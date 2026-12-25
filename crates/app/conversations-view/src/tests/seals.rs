@@ -289,7 +289,6 @@ fn a_draft_key_is_under_its_own_place_alone() {
     let edit = crate::composer::Target::Edit {
         channel: here.clone(),
         seq: 4,
-        base_rev: 0,
     };
     assert!(under(&post(None).key(), &here));
     assert!(under(&post(Some(9)).key(), &here));

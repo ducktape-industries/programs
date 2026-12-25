@@ -13,6 +13,7 @@ impl Chat {
         self.settle_search(cx);
         self.look_for_people(cx);
         self.settle_unsaved(cx);
+        self.follow_room_name(cx);
         self.settle_list(cx);
         self.settle_huddles(cx);
         self.settle_title(cx);

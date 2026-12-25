@@ -26,7 +26,8 @@
 #                   (`chain`) and the code its halo placements run (`halo`)
 #   crates/lib/     libraries a program links: model-wire (the harness wire and its provider adapters),
 #                   canvas-files (where a canvas's room lives in files, for
-#                   the canvas view and chat's cards),
+#                   the canvas view and chat's cards), both-edits (one text out
+#                   of two people's edits, for the program that keeps it),
 #                   storage-words (what a program speaks to be a kind of storage)
 #                   and storage-kind (such a program less what is its own)
 #

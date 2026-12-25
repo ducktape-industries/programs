@@ -90,9 +90,10 @@ land: the request then stays open though the op ran.
   `Target::Choice` comes only from `program` itself, as a message it emits; refused `unauthorized`
   from anyone else, and `wrong_state` while that program's choice `key` is open.
 - `Ran { n }`: a signer of `n` who has not answered, while `n` is open or decided; refused on a
-  choice.
+  choice. It stays refused for the second of two signers, and for one signer's second device,
+  because their op and its `Ran` go as one bulk and that refusal is what undoes the second op.
 - `Decline { n }`: a signer of `n` who has not answered, while `n` is open; refused on a choice
-  whose program runs.
+  whose program runs. On a request declined already it writes nothing and answers Ok.
 - `Decided { role, op, refused }`: the program that fills the `validators` role, as a message it
   emits. It closes a page of requests a call and books itself for the rest.
 - `Voted { role, op, came }`: the same program. `GoesOn(call)` is `Decided` for an op whose work goes
@@ -102,7 +103,8 @@ land: the request then stays open though the op ran.
   signers of its open choice `key` still to answer; with no open choice `key`, nothing and Ok.
 - `WithdrawChoice { key }`: only a program, as a message it emits; with no open choice `key`,
   nothing and Ok.
-- `Withdraw { n }`: `n`'s asker, while `n` is open; answers already given stay.
+- `Withdraw { n }`: `n`'s asker, while `n` is open; answers already given stay. On a request taken
+  back already it writes nothing and answers Ok.
 - `Approve { n }`: retired, always refused `invalid_input`.
 - `CarryOn`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
 - `IndexHistory { page }`: anyone. Walks every request in number order, `page.limit` requests a
@@ -110,6 +112,10 @@ land: the request then stays open though the op ran.
   request under its vote. It returns the cursor to pass as `page.after` for the next call, null once
   every request is walked. It writes only what the requests already say, so walking again changes
   nothing.
+
+An answer or a take-back that comes after a request is over is refused `wrong_state` with how it
+ended: who answered it, what and at which block, that its asker took it back, or that the vote
+passed.
 
 ## What it tells
 

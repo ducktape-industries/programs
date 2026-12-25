@@ -63,7 +63,10 @@ fn a_reaction_needs_an_emoji_a_standing_message_and_a_seat() {
         assert_eq!(chat.refused(&ADA, react(1, "👍", on)), code::WRONG_STATE);
         chat.archive(GENERAL, false);
         chat.ok(&ADA, delete(1));
-        assert_eq!(chat.refused(&ADA, react(1, "👍", on)), code::WRONG_STATE);
+        match on {
+            true => assert_eq!(chat.refused(&ADA, react(1, "👍", on)), code::WRONG_STATE),
+            false => chat.ok(&ADA, react(1, "👍", on)),
+        }
     }
 }
 

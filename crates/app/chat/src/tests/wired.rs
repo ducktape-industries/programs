@@ -123,6 +123,28 @@ fn a_join_lands_its_line_and_a_post_seats_its_author() {
     assert_eq!(reply, Reply::Seated(vec!["general".into()]));
 }
 
+#[test]
+fn a_member_seated_again_in_the_block_that_unseated_them_is_seated() {
+    let chain = chain();
+    open(&chain, PostPolicy::Open);
+    for member in [true, false, true] {
+        let seat = Op::SetMembership {
+            channel_id: "general".into(),
+            principal: BO,
+            member,
+        };
+        chain.submit(signed(b"ada"), crate::PROGRAM, &seat).unwrap();
+    }
+    let seated = Query::Seated {
+        principal: BO,
+        channel_ids: vec!["general".into()],
+    };
+    let reply: Reply = chain.query(crate::PROGRAM, &seated).unwrap();
+    assert_eq!(reply, Reply::Seated(vec!["general".into()]));
+    let lines = roots(&chain).into_iter().filter(|row| row.author == BO);
+    assert_eq!(lines.count(), 1);
+}
+
 struct WithDevices {
     registry: Shared,
     accounts: Rc<dyn IdentityAnswers>,

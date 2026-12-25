@@ -724,7 +724,6 @@ pub(crate) const CONFIRM_DELETE: &str = "chat-menu-confirm-delete";
 pub struct Menu {
     pub(crate) pane: Pane,
     pub(crate) seq: u64,
-    pub(crate) rev: u32,
     pub(crate) mode: Mode,
     pub(crate) at: (f32, f32),
     #[serde(default)]
@@ -740,7 +739,7 @@ pub(crate) enum Spot {
 }
 
 impl Menu {
-    pub(crate) fn new(pane: Pane, seq: u64, rev: u32, mode: Mode, from: Spot) -> Menu {
+    pub(crate) fn new(pane: Pane, seq: u64, mode: Mode, from: Spot) -> Menu {
         let (at, keyed) = match from {
             Spot::Window(at) => (at, false),
             Spot::Keys => ((0., 0.), true),
@@ -748,7 +747,6 @@ impl Menu {
         Menu {
             pane,
             seq,
-            rev,
             mode,
             at,
             keyed,

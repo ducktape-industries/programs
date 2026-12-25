@@ -168,7 +168,7 @@ fn a_message_that_names_two_people_is_edited_with_both_drawn() {
     let (mut cx, view, _) = open_on(talk, |_| {});
     cx.update(&view, |chat, window, cx| {
         let (editing, at) = (crate::Mode::Editing, crate::Spot::Keys);
-        chat.open_menu(Pane::Timeline, 1, 0, editing, at, window, cx);
+        chat.open_menu(Pane::Timeline, 1, editing, at, window, cx);
         cx.notify();
     });
     cx.run_until_parked();

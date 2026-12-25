@@ -9,8 +9,8 @@ mod preview;
 
 pub use attachments::{Attaching, Upload, Waiting};
 pub(crate) use binding::{
-    Around, Handle, Presses, attaches, chips, dropped, editor, field_box, picks_a_name, press,
-    presses, quote_preview, text_and_files, to_channel, tool_control, with_tokens,
+    Around, Handle, Presses, attaches, chips, commits, dropped, editor, field_box, picks_a_name,
+    press, presses, quote_preview, text_and_files, to_channel, tool_control, with_tokens,
 };
 pub use binding::{Click, Event, Outcome, Pieces, view};
 pub use draft::{Draft, MentionChoice, Send, focus};
@@ -32,7 +32,6 @@ pub enum Target {
     Edit {
         channel: String,
         seq: u64,
-        base_rev: u32,
     },
 }
 
@@ -96,14 +95,10 @@ pub fn op(id: String, send: &Send, files: &[Attachment], target: &Target) -> Res
     if empty {
         return Err(Error::new("invalid_body", "Message must not be empty"));
     }
-    let mut blocks = match body.is_empty() {
-        true => Vec::new(),
-        false => parse_message(body),
-    };
+    let mut blocks = blocks(body, files);
     if let Some(link) = &send.quote {
         blocks.insert(0, crate::quoting::block(link));
     }
-    blocks.extend(files.iter().cloned().map(Block::Attachment));
     Ok(match target.clone() {
         Target::Post { channel, thread } => Op::Post {
             at: crate::place::in_thread(&channel, thread),
@@ -111,17 +106,22 @@ pub fn op(id: String, send: &Send, files: &[Attachment], target: &Target) -> Res
             blocks,
             in_timeline: thread.is_some() && send.to_channel,
         },
-        Target::Edit {
-            channel,
-            seq,
-            base_rev,
-        } => conversations_contract::Op::Edit {
+        Target::Edit { channel, seq } => conversations_contract::Op::EditOver {
             resource: crate::place::resource(&channel),
             seq,
             blocks,
-            base_rev: Some(base_rev),
+            over: self::blocks(send.over.as_deref().unwrap_or_default(), files),
         },
     })
+}
+
+fn blocks(body: &str, files: &[Attachment]) -> Vec<Block> {
+    let mut blocks = match body.is_empty() {
+        true => Vec::new(),
+        false => parse_message(body),
+    };
+    blocks.extend(files.iter().cloned().map(Block::Attachment));
+    blocks
 }
 
 pub fn pending_row(op: &Op, author: Principal) -> Option<MsgRow> {
@@ -151,6 +151,7 @@ mod tests {
             body: "look".into(),
             quote: None,
             to_channel,
+            over: None,
         }
     }
 

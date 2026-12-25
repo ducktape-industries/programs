@@ -113,14 +113,9 @@ impl Sketches {
         if let Some(refused) = refused {
             return Some(Said::alert(refused.to_owned()));
         }
-        if let Some(under) = self.under_what_came_back() {
-            return Some(Said::polite(under));
-        }
         if let Some((_, why)) = e.rejected.last() {
-            let (label, words) = self.conflict().unzip();
-            let words = words.unwrap_or_default();
-            let under = label.and_then(|label| self.stands_under(label, &words));
-            let refused = design::heard([why.clone(), words, under.unwrap_or_default()]);
+            let words = self.conflict().map(|(_, words)| words);
+            let refused = design::heard([why.clone(), words.unwrap_or_default()]);
             return Some(Said::alert(refused));
         }
         let is_joining = e.hand.join.is_some();

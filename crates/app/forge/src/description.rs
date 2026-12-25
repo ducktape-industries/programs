@@ -183,6 +183,28 @@ pub fn describe(op: &Op) -> Description {
             }
             ("Edit change", repo, fields)
         }
+        Op::ChangeAmend {
+            repo,
+            n,
+            title,
+            body,
+            add,
+            remove,
+        } => {
+            let listed =
+                |reviewers: &[Principal]| Value::List(reviewers.iter().map(principal).collect());
+            let title = title
+                .as_ref()
+                .map(|title| field("title", Value::text(title)));
+            let body = body
+                .as_ref()
+                .map(|body| field("body", Value::text(&body.text)));
+            let add = (!add.is_empty()).then(|| field("ask", listed(add)));
+            let remove = (!remove.is_empty()).then(|| field("take off", listed(remove)));
+            let edits = [title, body, add, remove].into_iter().flatten();
+            let fields = std::iter::once(change(n)).chain(edits).collect();
+            ("Edit change", repo, fields)
+        }
         Op::ChangeClose { repo, n } => ("Close change", repo, vec![change(n)]),
         Op::MergeAsk {
             repo,

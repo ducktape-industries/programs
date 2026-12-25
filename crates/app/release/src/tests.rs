@@ -26,6 +26,7 @@ use crate::{
 
 mod chain;
 mod linked;
+mod two_writers;
 
 const HOLDER: AccountNumber = 21;
 const RING: AccountNumber = 15;
@@ -717,6 +718,11 @@ fn fetched_as(host: &MockHost, blob: BlobId) {
 }
 
 fn fetched_at(host: &MockHost, arrival: u64, blob: BlobId) {
+    let carried = last_blob(host, arrival, blob);
+    run(host, from_crosspond(), carried).unwrap();
+}
+
+fn last_blob(host: &MockHost, arrival: u64, blob: BlobId) -> Op {
     let requests = sent_to(&host.take_emitted(), CROSSPOND);
     let (seq, _) = requests
         .iter()
@@ -740,7 +746,7 @@ fn fetched_at(host: &MockHost, arrival: u64, blob: BlobId) {
         blob,
         state: Carrying::Received,
     };
-    run(host, from_crosspond(), Op::Carried { arrival, carried }).unwrap();
+    Op::Carried { arrival, carried }
 }
 
 #[test]
@@ -752,8 +758,6 @@ fn a_release_is_published_by_its_names_holder_of_code_held_at_its_length() {
     assert_eq!(unheld.code, code::NOT_FOUND);
     publish(&host, HOLDER, PUBLISHED).unwrap();
     assert_eq!(abi::decode::<u64>(&host.take_output()).unwrap(), 1);
-    let again = publish(&host, HOLDER, PUBLISHED).unwrap_err();
-    assert_eq!(again.code, code::ALREADY_EXISTS);
 }
 
 #[test]

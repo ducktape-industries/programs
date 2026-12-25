@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use crate::Principal;
 
 mod markup;
+mod typed;
 pub use markup::{Markup, MarkupKind, markup};
+pub use typed::typed_text;
 
 #[derive(
     BorshSerialize,

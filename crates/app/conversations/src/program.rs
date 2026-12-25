@@ -7,7 +7,7 @@ use crate::listen::{
     choose_for_many, chosen, chosen_by, followed, listen, listened, notices_cut, set_notices,
     watch, watched,
 };
-use crate::ops::{delete, edit, post, react};
+use crate::ops::{delete, edit, edit_over, post, react};
 use crate::queries::{
     around, attention, by_id, quotes, reactors, replies_between, replies_from, roots,
     roots_between, seen_by, tagged, text_search, thread,
@@ -71,6 +71,7 @@ impl Program for Conversations {
         "PostAccountMls",
         "Notify",
         "Edit",
+        "EditOver",
         "Delete",
         "React",
         "Listen",
@@ -153,6 +154,12 @@ impl Program for Conversations {
                 blocks,
                 base_rev,
             } => edit(ctx, &sender, &key(&resource)?, seq, blocks, base_rev),
+            Op::EditOver {
+                resource,
+                seq,
+                blocks,
+                over,
+            } => edit_over(ctx, &sender, &key(&resource)?, seq, blocks, &over),
             Op::Delete { resource, seq } => delete(ctx, &sender, &key(&resource)?, seq),
             Op::Report {
                 resource,

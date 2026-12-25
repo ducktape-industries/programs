@@ -8,6 +8,7 @@ license.workspace = true
 sketch-contract = { path = "contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
+both-edits = { path = "../../lib/both-edits" }
 describe = { path = "../../sdk/describe" }
 identity-contract = { path = "../../system/identity/contract" }
 program = { path = "../../sdk/program" }

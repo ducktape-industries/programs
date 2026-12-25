@@ -424,6 +424,24 @@ fn the_agent_names_and_renames_until_the_opener_names_it_and_then_only_the_opene
 }
 
 #[test]
+fn the_persons_name_stands_whichever_of_the_two_names_it_first() {
+    for order in [[ORTHORY, TECH], [TECH, ORTHORY]] {
+        let host = MockHost::default();
+        let quickchat = open(&host, ORTHORY, TECH);
+        for who in order {
+            let title = match who {
+                ORTHORY => "Build cache",
+                _ => "Slow release build",
+            };
+            let named = retitle(&host, who, quickchat, title);
+            let is_late = (who == TECH) & (order[0] == ORTHORY);
+            assert_eq!(named.is_err(), is_late, "{named:?}");
+        }
+        assert_eq!(label(&host, quickchat).title, "Build cache");
+    }
+}
+
+#[test]
 fn a_title_sent_back_unchanged_writes_nothing_so_the_agent_still_names_it() {
     let host = MockHost::default();
     let quickchat = open(&host, ORTHORY, TECH);

@@ -46,6 +46,15 @@ already counted as sent included. An own
 sealed post keeps its words as its row lands: they are held as the embedder's answer for it. Edits keep
 their own draft, and a refused edit offers Restore in its composer.
 
+An edit goes once, over the message as its box opened (`editing.rs`, `EditOver`), and the box closes as
+it lands: what someone else changed since is conversations' to put beside it (its README, Editing), and
+the row shows what then stands. A box left as it opened closes and sends nothing.
+
+What an edit was written over goes with its words (`Send::over`): in flight, handed to the host,
+refused or cut off as the view closed, they come back with it, and restored in a box opened later they
+go over that and not over what the message says by then. Every box is seeded with the message again as
+it opens. An open box is never replaced by what another pane did to its record.
+
 ## A room that cannot be read
 
 Where nothing of the room is held and its read was refused because no node was reached
@@ -883,7 +892,8 @@ device as before.
 The composer is drawn only where the reader may write (`Access`). A sealed conversation, one
 conversations holds a sealed group for (`Group`) or seals to its peers (`Sealing`), shows "This
 conversation is sealed, and this view writes no sealed message."; a closed one "This conversation
-takes no new messages. It keeps its history." A room chat could seal but has not, a plain DM or
+takes no new messages. It keeps its history.", with what stands written in the box under it and Copy
+beside it, since nothing more is sent from there. A room chat could seal but has not, a plain DM or
 members-only room, takes posts as any other. A hold on the place is broken by whoever may write it.
 
 Reply in thread is offered only where the place's program takes thread replies: the view reads

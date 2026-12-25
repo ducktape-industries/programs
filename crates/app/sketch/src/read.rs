@@ -1,6 +1,7 @@
 //! Page current objects by index, or replay complete commits through a fixed head in one stream.
 use crate::{state::*, *};
 use program::{Range, invalid, not_found};
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 pub(crate) fn board(ctx: &QueryCtx, id: u64) -> Result<Board, Error> {
@@ -21,6 +22,22 @@ pub(crate) fn delta(ctx: &QueryCtx, id: u64, n: u64, index: u64) -> Result<Delta
             "change {n} of sketch {id} keeps no object at {index}"
         ))
     })
+}
+/// What change `n` did to `object`; a change keeps its objects in the order of their numbers.
+pub(crate) fn delta_of(ctx: &QueryCtx, id: u64, n: u64, object: u64) -> Result<Delta, Error> {
+    let (mut low, mut high) = (0, change(ctx, id, n)?.objects);
+    while low < high {
+        let middle = low + (high - low) / 2;
+        let row = delta(ctx, id, n, middle)?;
+        match row.after.id.cmp(&object) {
+            Ordering::Equal => return Ok(row),
+            Ordering::Less => low = middle + 1,
+            Ordering::Greater => high = middle,
+        }
+    }
+    Err(not_found(format!(
+        "change {n} of sketch {id} did nothing to object {object}"
+    )))
 }
 
 fn another_listing() -> Error {

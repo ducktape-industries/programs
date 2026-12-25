@@ -136,6 +136,7 @@ fn text(form: &Form, k: &Kit) -> Option<impl IntoElement> {
         return None;
     }
     let area = Textarea::new("files/write/text", &form.text, words::TEXT)
+        .disabled(form.sending)
         .w_full()
         .h(TEXT_H);
     Some(

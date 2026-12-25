@@ -11,6 +11,7 @@ mod screens;
 mod sealed;
 mod searching;
 mod standing;
+mod two_writers;
 
 use files::{Change, Content, Op, Ownership, Party};
 use rig::Network;

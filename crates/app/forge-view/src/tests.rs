@@ -2326,6 +2326,9 @@ mod log_tests;
 #[path = "phone_tests.rs"]
 mod phone_tests;
 
+#[path = "amend_tests.rs"]
+mod amend_tests;
+
 #[path = "narrow_tests.rs"]
 mod narrow_tests;
 

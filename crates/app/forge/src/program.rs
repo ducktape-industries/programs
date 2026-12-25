@@ -9,8 +9,8 @@ use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, Quer
 use crate::already::Asked;
 use crate::change_queries::{change, review_requests};
 use crate::changes::{
-    Draft, Edit, MergeRequest, RebaseRequest, SquashRequest, close, edit, merge_heads, open,
-    rebase, repoint, squash, submit_review,
+    Amend, Draft, Edit, MergeRequest, RebaseRequest, SquashRequest, amend, close, edit,
+    merge_heads, open, rebase, repoint, squash, submit_review,
 };
 use crate::checks::{Report, status, statuses};
 use crate::ops::{
@@ -505,6 +505,22 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
                 reviewers,
             };
             edit(ctx, &repo, n, fields).map(said)
+        }
+        Op::ChangeAmend {
+            repo,
+            n,
+            title,
+            body,
+            add,
+            remove,
+        } => {
+            let fields = Amend {
+                title,
+                body,
+                add,
+                remove,
+            };
+            amend(ctx, &repo, n, fields).map(said)
         }
         Op::ChangeClose { repo, n } => close(ctx, actor, &repo, n).map(said),
         Op::ReviewSubmit { repo, n, review } => {

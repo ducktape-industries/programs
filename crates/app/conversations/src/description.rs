@@ -89,6 +89,12 @@ pub fn describe(op: &Op) -> Description {
             seq: at,
             blocks,
             ..
+        }
+        | Op::EditOver {
+            resource,
+            seq: at,
+            blocks,
+            ..
         } => {
             return said(
                 "Edit message",

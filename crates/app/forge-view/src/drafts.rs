@@ -11,7 +11,7 @@ use view::unsent::{Records, Writes};
 
 use crate::editor::{Edit, Editor};
 use crate::state::{
-    ChangeForm, ChangeTab, Forge, NewRepo, Pending, Progress, RepoTab, ReviewSession, Said, Scope,
+    ChangeForm, ChangeTab, Forge, NewRepo, Pending, Progress, RepoTab, ReviewSession, Scope,
     change_key,
 };
 use crate::words;
@@ -268,16 +268,6 @@ impl Forge {
     pub(crate) fn change_form_mut(&mut self) -> Option<&mut ChangeForm> {
         let key = self.draft_key()?;
         self.forms.get_mut(&key).filter(|form| !form.away)
-    }
-
-    pub(crate) fn has_change_moved(&self, form: &ChangeForm) -> bool {
-        let open = self.change().map(|(change, ..)| change);
-        let now = open.filter(|change| form.edit == Some(change.n));
-        let has_moved = now.map(Said::of).is_some_and(|now| {
-            let is_since = form.began.as_ref().is_some_and(|began| *began != now);
-            is_since & (form.says() != now)
-        });
-        has_moved & !self.sending(form.sent)
     }
 
     pub(crate) fn repo_form(&self) -> Option<&NewRepo> {

@@ -14,7 +14,6 @@ pub(crate) const COPIES: &str = "secondary-c";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct OwnMessage {
     pub(crate) seq: u64,
-    pub(crate) rev: u32,
     edits: bool,
     deletes: bool,
 }
@@ -64,7 +63,6 @@ impl Conversation {
         let offered = self.offered(pane, message.seq);
         (offered.edit || offered.delete).then_some(OwnMessage {
             seq: message.seq,
-            rev: message.rev,
             edits: offered.edit,
             deletes: offered.delete,
         })

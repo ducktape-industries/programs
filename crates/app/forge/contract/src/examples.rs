@@ -94,6 +94,20 @@ pub fn edit() -> Op {
     }
 }
 
+pub fn amend() -> Op {
+    Op::ChangeAmend {
+        repo: repo(),
+        n: 1,
+        title: None,
+        body: Some(Rewrite {
+            over: "What changes and why.".into(),
+            text: "What changes and why.\n\nThe second page is in too.".into(),
+        }),
+        add: vec![Principal::Account(17)],
+        remove: Vec::new(),
+    }
+}
+
 pub fn close() -> Op {
     Op::ChangeClose { repo: repo(), n: 1 }
 }

@@ -285,38 +285,6 @@ async fn session(host: &Host, thread: u64) -> Result<Option<SessionRow>, Error> 
     Ok(host.query(named).await?.items.into_iter().next())
 }
 
-async fn config_file(host: &Host, path: &str, at: Option<BlobId>) -> Result<Option<BlobId>, Error> {
-    Ok(stood(host, path, at).await?.1)
-}
-
-/// The snapshot read, the newest where `at` names none, and the file `path` held there.
-async fn stood(
-    host: &Host,
-    path: &str,
-    at: Option<BlobId>,
-) -> Result<(Option<BlobId>, Option<BlobId>), Error> {
-    let stat = files_contract::ask::Stat {
-        path: path.to_owned(),
-        at,
-    };
-    let (snapshot, entry) = match host.query(stat).await {
-        Ok(stat) => stat,
-        Err(refusal) => {
-            let gone_at_the_snapshot =
-                at.is_some() && refusal.code == files_contract::code::NOT_FOUND;
-            if gone_at_the_snapshot {
-                return Ok((at, None));
-            }
-            return Err(refusal);
-        }
-    };
-    let file = entry.and_then(|entry| match entry.node {
-        files_contract::Node::File { file, .. } => Some(file),
-        files_contract::Node::Dir { .. } | files_contract::Node::Symlink { .. } => None,
-    });
-    Ok((snapshot, file))
-}
-
 pub(crate) async fn held_accounts(host: &Host) -> Result<Vec<model_contract::Held>, Error> {
     let pool = |page| model_contract::ask::Accounts { page };
     none_without_model(host.query_all(pool).await)
@@ -779,34 +747,35 @@ pub(crate) async fn providers(host: Host) -> Result<Vec<Provided>, Error> {
     Ok(providers)
 }
 
-pub(crate) async fn file(host: &Host, path: &str, at: Option<BlobId>) -> Result<Vec<u8>, String> {
-    let said = |refusal: Error| design::sentence(&refusal);
-    let object = match config_file(host, path, at).await.map_err(said)? {
-        None if at.is_some() => config_file(host, path, None).await.map_err(said)?,
-        object => object,
-    };
-    let Some(object) = object else {
-        return Err(format!("No file is at {path}."));
-    };
-    file_reads::bytes(host, &object).await.map_err(said)
+/// What stands at a path: the snapshot it was read at, which an edit of it is based on, and the file.
+pub(crate) struct Standing {
+    pub snapshot: Option<BlobId>,
+    pub file: Option<StandingFile>,
 }
 
-/// The bytes `path` holds now, and the snapshot they were read at, which a commit over them names.
-pub(crate) async fn file_now(
-    host: &Host,
-    path: &str,
-) -> Result<(Vec<u8>, Option<[u8; 32]>), String> {
+#[derive(Clone, PartialEq)]
+pub(crate) struct StandingFile {
+    pub bytes: Vec<u8>,
+    pub exec: bool,
+    pub meta: BTreeMap<String, String>,
+}
+
+pub(crate) async fn standing(host: &Host, path: &str) -> Result<Standing, String> {
     let said = |refusal: Error| design::sentence(&refusal);
-    let (snapshot, object) = stood(host, path, None).await.map_err(said)?;
-    let Some(object) = object else {
-        return Err(format!("No file is at {path}."));
+    let asked = files_contract::ask::Stat {
+        path: path.to_owned(),
+        at: None,
     };
-    let bytes = file_reads::bytes(host, &object).await.map_err(said)?;
-    let read_at = match snapshot {
-        Some(BlobId::Sha256(digest)) => Some(digest),
-        Some(BlobId::Sha1(_)) | None => None,
+    let (snapshot, entry) = host.query(asked).await.map_err(said)?;
+    let file = match entry.map(|entry| (entry.node, entry.meta)) {
+        Some((files_contract::Node::File { file, exec, .. }, meta)) => Some(StandingFile {
+            bytes: file_reads::bytes(host, &file).await.map_err(said)?,
+            exec,
+            meta,
+        }),
+        _ => None,
     };
-    Ok((bytes, read_at))
+    Ok(Standing { snapshot, file })
 }
 
 pub(crate) async fn called_at(

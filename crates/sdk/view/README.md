@@ -1322,6 +1322,13 @@ them may drop the words or the reason they were refused.
   program does not, it goes again only once no block can carry the first any more, or by the
   person's own press.
 - An edit is sent only while the account that wrote it is seated.
+- A save carries only what its writer changed and names the text it was written over, and two people's
+  words go into one text (`crates/lib/both-edits`) where the chain orders them: in the program that
+  keeps the text, as its op lands. No view asks a person to choose between two texts, or says that
+  something moved and leaves them to begin again. Only a text no op can read, a file's contents, is put
+  together by its view: refused as stale (`Ended::is_stale`), it reads the file again, puts both in and
+  sends that over what it read. A field is `disabled` while its words are out, so nothing typed is lost
+  to the answer.
 - What somebody else writes in a text a person has open goes into the field with `take_in`, never
   with `replace` where the host has the other ("What is gpui and what is ours"). Put in as the
   person's own, their next undo takes the other's words out, and the view sends that on as an edit

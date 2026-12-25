@@ -91,6 +91,15 @@ pub(crate) fn remove_meta() -> Op {
     }
 }
 
+pub(crate) fn set_meta_over() -> Op {
+    Op::SetChannelMetaOver {
+        channel_id: room(),
+        key: crate::RULES.into(),
+        value: Some("English, short. Link what you cite.".into()),
+        over: Some("English, short.".into()),
+    }
+}
+
 pub(crate) fn adopt() -> Op {
     Op::AdoptOwners {
         kind: "chat.message".into(),

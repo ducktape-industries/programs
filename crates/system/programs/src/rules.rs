@@ -266,8 +266,14 @@ pub(crate) fn own_namespace(ctx: &ExecCtx, namespace: String, to: Holder) -> Res
     }
     let shown = format!("{namespace}/");
     handable(ctx, &shown, &to)?;
-    if let Some(account) = actor(&ctx.env(), &shown)? {
-        let Some(holder) = held_namespace(ctx, &namespace)? else {
+    let to = as_handed(ctx, to)?;
+    let by = actor(&ctx.env(), &shown)?;
+    let holder = held_namespace(ctx, &namespace)?;
+    if holder.as_ref() == Some(&to) {
+        return Ok(());
+    }
+    if let Some(account) = by {
+        let Some(holder) = holder else {
             return Err(unauthorized(format!(
                 "nobody holds {shown}: only the validators' vote hands out a namespace nobody holds. {}",
                 by_a_vote(ctx)
@@ -277,7 +283,7 @@ pub(crate) fn own_namespace(ctx: &ExecCtx, namespace: String, to: Holder) -> Res
             return Err(unauthorized(belongs(ctx, &shown, &holder)));
         }
     }
-    NAMESPACES.put(ctx, &namespace, &as_handed(ctx, to)?);
+    NAMESPACES.put(ctx, &namespace, &to);
     Ok(())
 }
 
@@ -289,7 +295,12 @@ pub(crate) fn own(ctx: &ExecCtx, program: ProgramId, to: Holder) -> Result<(), E
     if kept_by_the_vote_alone {
         return Err(unauthorized(kept_by_the_vote(ctx, &program)));
     }
-    if let Some(account) = actor(&ctx.env(), &program)? {
+    let to = as_handed(ctx, to)?;
+    let by = actor(&ctx.env(), &program)?;
+    if OWNERS.get(ctx, &program)?.as_ref() == Some(&to) {
+        return Ok(());
+    }
+    if let Some(account) = by {
         let Some(holder) = holder_of(ctx, &program)? else {
             return Err(not_found(format!(
                 "nobody holds {program}: the first account to set it holds it"
@@ -299,7 +310,7 @@ pub(crate) fn own(ctx: &ExecCtx, program: ProgramId, to: Holder) -> Result<(), E
             return Err(unauthorized(belongs(ctx, &program, &holder)));
         }
     }
-    OWNERS.put(ctx, &program, &as_handed(ctx, to)?);
+    OWNERS.put(ctx, &program, &to);
     Ok(())
 }
 
@@ -839,7 +850,39 @@ pub(crate) fn schedule_over(
     scheduled: Scheduled,
     expected: Option<BlobId>,
 ) -> Result<(), Error> {
-    let [before, after] = found_under(ctx, &scheduled)?;
+    match waits_already(ctx, &scheduled.change)? {
+        Some(at) => ends_as_it_lands(ctx, &at),
+        None => schedule_unmoved(ctx, scheduled, expected),
+    }
+}
+
+fn schedule_unmoved(
+    ctx: &ExecCtx,
+    scheduled: Scheduled,
+    expected: Option<BlobId>,
+) -> Result<(), Error> {
+    if let Some(moved) = moved_under(ctx, &scheduled, expected)? {
+        return Err(moved);
+    }
+    let at = (scheduled.height, scheduled.change.program().to_owned());
+    schedule(ctx, scheduled)?;
+    ends_as_it_lands(ctx, &at)
+}
+
+fn ends_as_it_lands(ctx: &ExecCtx, at: &At) -> Result<(), Error> {
+    let ending = match SCHEDULE.has(ctx, at) {
+        true => Ending::later(at, address_of(&ctx.env().program, &at.1)),
+        false => Ending::Now,
+    };
+    Unhindered(ctx).ending(ending)
+}
+
+fn moved_under(
+    ctx: &ExecCtx,
+    scheduled: &Scheduled,
+    expected: Option<BlobId>,
+) -> Result<Option<Error>, Error> {
+    let [before, after] = found_under(ctx, scheduled)?;
     let name = scheduled.change.program();
     let found = [
         (before, format!("just before block {}", scheduled.height)),
@@ -848,20 +891,58 @@ pub(crate) fn schedule_over(
             "once every change waiting for it has landed".to_owned(),
         ),
     ];
-    if let Some((code, when)) = found.into_iter().find(|(code, _)| *code != expected) {
-        return Err(wrong_state(format!(
-            "{name} has {} {when}, not the expected {}: read Program and Scheduled again",
-            named(code),
-            named(expected)
-        )));
-    }
-    let at = (scheduled.height, name.to_owned());
-    schedule(ctx, scheduled)?;
-    let ending = match SCHEDULE.has(ctx, &at) {
-        true => Ending::later(&at, address_of(&ctx.env().program, &at.1)),
-        false => Ending::Now,
+    let Some((code, when)) = found.into_iter().find(|(code, _)| *code != expected) else {
+        return Ok(None);
     };
-    Unhindered(ctx).ending(ending)
+    let by = match last_waiting(ctx, name)? {
+        Some((at, _)) => who_scheduled(ctx, &at)?,
+        None => "Landed says who changed it".to_owned(),
+    };
+    Ok(Some(wrong_state(format!(
+        "{name} has {} {when}, not the expected {}: {by}. Read Program and Scheduled again",
+        named(code),
+        named(expected)
+    ))))
+}
+
+fn who_scheduled(ctx: &QueryCtx, at: &At) -> Result<String, Error> {
+    let who = match BY.get(ctx, at)? {
+        Some(account) => format!("account {account}"),
+        None => "the validators' vote".to_owned(),
+    };
+    let since = match ASKED.get(ctx, at)? {
+        Some(asked) => format!(" at block {}", asked.height),
+        None => String::new(),
+    };
+    Ok(format!(
+        "{who} scheduled a change to it{since}, for block {}",
+        at.0
+    ))
+}
+
+fn last_waiting(ctx: &ExecCtx, name: &str) -> Result<Option<(At, Change)>, Error> {
+    let overruled = match actor(&ctx.env(), name)? {
+        Some(_) => Vec::new(),
+        None => overruled(ctx, name)?,
+    };
+    let mut waiting = touching(ctx, name)?;
+    waiting.retain(|(at, _)| at.1 == name && !overruled.contains(at));
+    Ok(waiting.into_iter().max_by_key(|(at, _)| at.0))
+}
+
+fn waits_already(ctx: &ExecCtx, change: &Change) -> Result<Option<At>, Error> {
+    let name = change.program();
+    let last = last_waiting(ctx, name)?.filter(|(_, waits)| waits == change);
+    let same = last.map(|(at, _)| at);
+    let Some(account) = actor(&ctx.env(), name)? else {
+        return Ok(same);
+    };
+    let may_update = lets_update(ctx, account)? == Some(true);
+    let must_hold_it = same.is_some() && !may_update;
+    if must_hold_it {
+        held_by(ctx, name, account)?;
+    }
+    Ok(same)
 }
 
 fn in_blocks(ctx: &QueryCtx, blocks: u64) -> Result<u64, Error> {
@@ -893,7 +974,8 @@ pub(crate) fn schedule_told(
     let hears = ctx.env().sending_program()?;
     let height = in_blocks(ctx, blocks)?;
     let at = (height, change.program().to_owned());
-    schedule_over(ctx, Scheduled { height, change }, expected)?;
+    let scheduled = Scheduled { height, change };
+    schedule_unmoved(ctx, scheduled, expected)?;
     if SCHEDULE.has(ctx, &at) {
         TOLD.put(ctx, &at, &(hears, told));
     }
@@ -1114,10 +1196,11 @@ pub(crate) fn cancel(ctx: &ExecCtx, height: u64, program: ProgramId) -> Result<(
     let by = actor(&ctx.env(), &program)?;
     let key = (height, program);
     if !SCHEDULE.has(ctx, &key) {
-        if by.is_none() {
+        let Some(account) = by else {
             return Ok(());
-        }
-        return Err(not_found(format!("{} does not change at {height}", key.1)));
+        };
+        held_by(ctx, &key.1, account)?;
+        return gone_already(ctx, &key);
     }
     if by.is_some() && !BY.has(ctx, &key) {
         return Err(unauthorized(format!(
@@ -1135,6 +1218,24 @@ pub(crate) fn cancel(ctx: &ExecCtx, height: u64, program: ProgramId) -> Result<(
     holds_together(ctx, &waiting, &wanted, None)?;
     let cancelled = unland(ctx, &key, Why::Cancelled { by })?;
     forget(ctx, [(key, cancelled)])
+}
+
+fn gone_already(ctx: &QueryCtx, at: &At) -> Result<(), Error> {
+    let (height, name) = at;
+    if LANDED.has(ctx, &(newest_first(*height), name.clone())) {
+        return Err(wrong_state(format!(
+            "the change to {name} at {height} landed: nothing waits there to be cancelled"
+        )));
+    }
+    let newest = UNLANDED.range(ctx, &PageRequest::default())?;
+    let ended = newest.items.into_iter().map(|(_, ended)| ended);
+    let taken_back = ended
+        .filter(|ended| ended.height == *height && ended.program == *name)
+        .any(|ended| !matches!(ended.why, Why::Refused(_)));
+    match taken_back {
+        true => Ok(()),
+        false => Err(not_found(format!("{name} does not change at {height}"))),
+    }
 }
 
 // A block whose landing the kernel did not tell, as an older kernel does not, is taken in as landed

@@ -90,6 +90,15 @@ pub(crate) fn edit() -> Op {
     }
 }
 
+pub(crate) fn edit_over() -> Op {
+    Op::EditOver {
+        resource: folder(),
+        seq: 1,
+        blocks: hello(),
+        over: vec![Block::paragraph("hello")],
+    }
+}
+
 pub(crate) fn delete() -> Op {
     Op::Delete {
         resource: folder(),

@@ -192,7 +192,8 @@ fn fields(
         "System prompt",
         "Each paragraph is its own system block; harness adds its ducktape manual after them.",
         design::field_box(
-            Textarea::new("create-system", &draft.system, "System prompt"),
+            Textarea::new("create-system", &draft.system, "System prompt")
+                .disabled(draft.sending.is_some()),
             ladder,
             theme,
         )

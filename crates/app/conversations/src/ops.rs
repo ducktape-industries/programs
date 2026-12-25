@@ -389,14 +389,69 @@ pub(crate) fn edit(
     blocks: Vec<Block>,
     base_rev: Option<u32>,
 ) -> Result<(), Error> {
+    let (old, blocks) = rewritten(ctx, sender, root_key, seq, blocks)?;
+    keep_edit(ctx, sender, old, blocks, base_rev)
+}
+
+pub(crate) fn edit_over(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    root_key: &str,
+    seq: u64,
+    blocks: Vec<Block>,
+    over: &[Block],
+) -> Result<(), Error> {
+    let (old, written) = rewritten(ctx, sender, root_key, seq, blocks)?;
+    let is_said_already = old.blocks == written;
+    let is_over_what_stands = crate::joined::says_the_same(over, &old.blocks);
+    let blocks = match is_said_already | is_over_what_stands {
+        true => written,
+        false => {
+            let joined = crate::joined::of(over, &old.blocks, &written);
+            settled(ctx, root_key, &old, joined)?
+        }
+    };
+    if old.blocks == blocks {
+        return touch_message_for_author_policy(ctx, &old);
+    }
+    let base_rev = Some(old.rev);
+    keep_edit(ctx, sender, old, blocks, base_rev)
+}
+
+fn rewritten(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    root_key: &str,
+    seq: u64,
+    blocks: Vec<Block>,
+) -> Result<(MsgRow, Vec<Block>), Error> {
     crate::opened::may_post(ctx, root_key, sender)?;
     let old = message(ctx, root_key, seq)?;
     rules::standing(&old)?;
     rules::not_a_notice(&old)?;
     rules::no_notice(&blocks)?;
+    let blocks = settled(ctx, root_key, &old, blocks)?;
+    Ok((old, blocks))
+}
+
+fn settled(
+    ctx: &ExecCtx,
+    root_key: &str,
+    old: &MsgRow,
+    blocks: Vec<Block>,
+) -> Result<Vec<Block>, Error> {
     let sources = crate::citations::sources(&old.blocks);
     let blocks = crate::citations::normalize(&blocks, &sources);
-    let blocks = resolve_typed(ctx, root_key, blocks)?;
+    resolve_typed(ctx, root_key, blocks)
+}
+
+fn keep_edit(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    old: MsgRow,
+    blocks: Vec<Block>,
+    base_rev: Option<u32>,
+) -> Result<(), Error> {
     let row = MsgRow {
         blocks,
         rev: old.rev + 1,
@@ -498,16 +553,19 @@ pub(crate) fn react(
     rules::emoji(emoji)?;
     crate::opened::may_post(ctx, root_key, sender)?;
     let mut row = message(ctx, root_key, seq)?;
-    if row.deleted {
-        return Err(wrong_state("the message is deleted"));
-    }
     let key = (
         crate::state::seq_key(root_key),
         seq,
         emoji.to_owned(),
         sender.clone(),
     );
-    if REACTIONS.has(ctx, &key) == on {
+    let was_on = REACTIONS.has(ctx, &key);
+    let is_off_already = !on & !was_on;
+    if is_off_already {
+        return Ok(());
+    }
+    rules::standing(&row)?;
+    if was_on == on {
         return Ok(());
     }
     match on {

@@ -250,6 +250,29 @@ pub(crate) fn set_meta(ctx: &ExecCtx, id: &str, key: String, value: String) -> R
     Ok(())
 }
 
+pub(crate) fn set_meta_over(
+    ctx: &ExecCtx,
+    id: &str,
+    key: String,
+    value: Option<String>,
+    over: Option<String>,
+) -> Result<(), Error> {
+    let channel = channel(ctx, id)?;
+    rules::not_dm(&channel)?;
+    let meta = CHANNEL_META.get(ctx, &channel.id)?.unwrap_or_default();
+    let [began, written] = [&over, &value].map(|text| text.as_deref().unwrap_or_default());
+    let stands = meta.get(&key).map(String::as_str).unwrap_or_default();
+    let text = both_edits::both(began, stands, written);
+    if text == stands {
+        touch_channel_for_policy(ctx, &channel);
+        return Ok(());
+    }
+    match text.trim().is_empty() {
+        true => remove_meta(ctx, id, &key),
+        false => set_meta(ctx, id, key, text),
+    }
+}
+
 pub(crate) fn remove_meta(ctx: &ExecCtx, id: &str, key: &str) -> Result<(), Error> {
     let channel = channel(ctx, id)?;
     rules::not_dm(&channel)?;

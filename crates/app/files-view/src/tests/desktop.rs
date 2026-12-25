@@ -476,30 +476,6 @@ fn an_edit_writes_the_new_text_over_the_old() {
 }
 
 #[test]
-fn a_save_is_based_on_the_commit_its_text_was_read_at() {
-    let theirs = |net: &Network| put(net, "/home/dev/notes.txt", b"theirs");
-    let removed = |_: &Network| Change::Remove {
-        path: "/home/dev/notes.txt".into(),
-    };
-    for change in [theirs as fn(&Network) -> Change, removed] {
-        let net = seeded();
-        let mut cx = desktop(&net);
-        open_notes(&mut cx);
-        let elsewhere = commit(&net, net.me(), "Elsewhere", vec![change(&net)]);
-        assert!(cx.has_text(NOTES), "this device has not heard of it");
-        begin(&mut cx, "edit");
-        cx.simulate_input("files/write/text", "mine");
-        commit_form(&mut cx);
-        assert!(
-            shows(&cx, "changed since the base snapshot"),
-            "{:?}",
-            cx.texts()
-        );
-        assert_eq!(head(&net), Some(elsewhere), "nothing was written");
-    }
-}
-
-#[test]
 fn a_rename_moves_the_page_to_the_new_path() {
     let net = seeded();
     let mut cx = desktop(&net);

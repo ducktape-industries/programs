@@ -3,11 +3,14 @@ use super::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-fn details(touch: bool, owner: u64) -> (TestAppContext, Entity<Chat>, Rc<RefCell<ChannelInfo>>) {
+pub(super) fn details(
+    touch: bool,
+    owner: u64,
+) -> (TestAppContext, Entity<Chat>, Rc<RefCell<ChannelInfo>>) {
     details_in(TestAppContext::new(), touch, owner)
 }
 
-fn details_after(
+pub(super) fn details_after(
     quit: &TestAppContext,
     touch: bool,
 ) -> (TestAppContext, Entity<Chat>, Rc<RefCell<ChannelInfo>>) {
@@ -35,11 +38,12 @@ fn details_in(
     let write = held.clone();
     cx.host().handle::<Submit<::chat::Chat>>(move |op| {
         match op {
-            Op::SetChannelMeta { key, value, .. } => {
-                write.borrow_mut().meta.insert(key, value);
-            }
-            Op::RemoveChannelMeta { key, .. } => {
-                write.borrow_mut().meta.remove(&key);
+            Op::SetChannelMetaOver { key, value, .. } => {
+                let meta = &mut write.borrow_mut().meta;
+                match value {
+                    Some(value) => meta.insert(key, value),
+                    None => meta.remove(&key),
+                };
             }
             op => panic!("unexpected op {op:?}"),
         }
@@ -244,7 +248,12 @@ fn pending_metadata_saves_cannot_be_duplicated_and_a_refused_clear_keeps_the_val
         );
         let write = held.clone();
         cx.host().handle::<Submit<::chat::Chat>>(move |op| {
-            if let Op::SetChannelMeta { key, value, .. } = op {
+            if let Op::SetChannelMetaOver {
+                key,
+                value: Some(value),
+                ..
+            } = op
+            {
                 write.borrow_mut().meta.insert(key, value);
             }
             Ok(view::testing::applied(Vec::new()))

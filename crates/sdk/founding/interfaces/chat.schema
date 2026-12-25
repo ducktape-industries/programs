@@ -2546,6 +2546,11 @@
               87,
               "Announced",
               "Op__Announced"
+            ],
+            [
+              88,
+              "SetChannelMetaOver",
+              "Op__SetChannelMetaOver"
             ]
           ]
         }
@@ -3042,6 +3047,33 @@
               [
                 "value",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetChannelMetaOver",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "key",
+                "String"
+              ],
+              [
+                "value",
+                "Option<String>"
+              ],
+              [
+                "over",
+                "Option<String>"
               ]
             ]
           }

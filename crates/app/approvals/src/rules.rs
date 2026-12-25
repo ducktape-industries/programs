@@ -144,6 +144,9 @@ pub(crate) fn ran(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
 }
 
 pub(crate) fn decline(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
+    if declined_already(&found(ctx, n)?, ctx.sender_account()?) {
+        return Ok(());
+    }
     let (mut approval, signer) = open_to_answer(ctx, n, &Answered::Declined)?;
     answer(ctx, &mut approval, signer, Answered::Declined)
 }
@@ -157,11 +160,10 @@ pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
             approval.asker
         )));
     }
-    if approval.state != State::Open {
-        return Err(wrong_state(format!(
-            "request {n} is {:?}: only an open request is withdrawn",
-            approval.state
-        )));
+    match approval.state {
+        State::Open => {}
+        State::Withdrawn => return Ok(()),
+        State::Closed | State::Decided { .. } => return Err(over(&approval)),
     }
     approval.state = State::Withdrawn;
     stop_waiting(ctx, &approval)?;
@@ -178,11 +180,8 @@ pub(crate) fn settle(
     let Some(mut approval) = open_choice(ctx, key)? else {
         return Ok(());
     };
-    let n = approval.n;
     if !may_answer(&approval, by) {
-        return Err(unauthorized(format!(
-            "account {by} is no signer of request {n} still to answer it"
-        )));
+        return Err(takes_no_answer_of(&approval, by));
     }
     let answered = match approved {
         true => Answered::Approved,
@@ -624,6 +623,40 @@ fn still_takes(state: &State, answered: &Answered) -> bool {
     }
 }
 
+fn declined_already(approval: &Approval, signer: AccountNumber) -> bool {
+    let each_answers = matches!(approval.target, Target::Vote { .. });
+    let mut declined = approval
+        .answers
+        .iter()
+        .filter(|answer| answer.answered == Answered::Declined);
+    let counts = declined.any(|answer| !each_answers || answer.by == signer);
+    counts && approval.signers.contains(&signer)
+}
+
+fn over(approval: &Approval) -> Error {
+    let how = match (&approval.state, approval.answers.last()) {
+        (State::Withdrawn, _) => format!("account {}, who asked it, took it back", approval.asker),
+        (State::Closed, Some(last)) => {
+            format!("{} at block {}", standing(approval), last.height)
+        }
+        _ => standing(approval),
+    };
+    wrong_state(format!("request {} is over: {how}", approval.n))
+}
+
+fn takes_no_answer_of(approval: &Approval, account: AccountNumber) -> Error {
+    let n = approval.n;
+    let own = approval.answers.iter().find(|answer| answer.by == account);
+    match own {
+        Some(own) => wrong_state(format!(
+            "account {account} answered request {n} at block {}: {}",
+            own.height,
+            outcome_word(&own.answered)
+        )),
+        None => unauthorized(format!("account {account} is no signer of request {n}")),
+    }
+}
+
 fn open_to_answer(
     ctx: &ExecCtx,
     n: u64,
@@ -632,15 +665,10 @@ fn open_to_answer(
     let approval = found(ctx, n)?;
     let signer = ctx.sender_account()?;
     if !still_takes(&approval.state, answered) {
-        return Err(wrong_state(format!(
-            "request {n} is {:?}: it takes no answer",
-            approval.state
-        )));
+        return Err(over(&approval));
     }
     if !may_answer(&approval, signer) {
-        return Err(unauthorized(format!(
-            "account {signer} is no signer of request {n} still to answer it"
-        )));
+        return Err(takes_no_answer_of(&approval, signer));
     }
     if let Some(program) = settled_by(ctx, &approval.target, answered) {
         return Err(invalid(format!(

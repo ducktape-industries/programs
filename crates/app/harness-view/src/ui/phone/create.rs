@@ -111,6 +111,7 @@ fn fields(
         design::field(
             Textarea::new("create-system", &draft.system, "System prompt")
                 .min_h(ladder.control * 3.)
+                .disabled(draft.sending.is_some())
                 .placeholder("What this agent does, and how"),
             ladder,
             theme,

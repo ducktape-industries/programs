@@ -209,15 +209,25 @@ pub(crate) fn publish(ctx: &ExecCtx, publishing: Publishing) -> Result<(), Error
     }
     let subject = what.subject();
     let replaced = NEWEST.get(ctx, &(channel.clone(), subject.clone()))?;
-    if let Some(newest) = replaced {
-        let carried = PUBLISHED
-            .get(ctx, &(channel.clone(), newest))?
-            .map(|published| blob_ids(&published.released.what));
-        if carried == Some(blob_ids(&what)) {
-            return Err(::program::already_exists(format!(
-                "release {newest} of {channel} carries this {subject} already"
-            )));
+    let newest = match replaced {
+        Some(newest) => PUBLISHED.get(ctx, &(channel.clone(), newest))?,
+        None => None,
+    };
+    let carries_it = newest.filter(|newest| blob_ids(&newest.released.what) == blob_ids(&what));
+    if let Some(standing) = carries_it {
+        let asked = Released {
+            channel,
+            n: standing.released.n,
+            what,
+            note,
+            source,
+            tag,
+        };
+        if standing.released != asked {
+            return Err(carried_already(&standing));
         }
+        ctx.set_return_data(abi::encode(&asked.n));
+        return Ok(());
     }
     let n = NEXT_IN.get(ctx, &channel)?.unwrap_or(1);
     NEXT_IN.put(ctx, &channel, &(n + 1));
@@ -254,6 +264,25 @@ pub(crate) fn publish(ctx: &ExecCtx, publishing: Publishing) -> Result<(), Error
     send(ctx, channel, n)?;
     ctx.set_return_data(abi::encode(&n));
     Ok(())
+}
+
+fn carried_already(standing: &Published) -> Error {
+    let Published {
+        released,
+        by,
+        height,
+        ..
+    } = standing;
+    let who = match by {
+        Some(account) => format!("account {account}"),
+        None => "the validators' vote".to_owned(),
+    };
+    ::program::already_exists(format!(
+        "release {} of {} carries this {} already: {who} published it at block {height} with another note, params, source or tag",
+        released.n,
+        released.channel,
+        released.what.subject()
+    ))
 }
 
 fn supersede_published(ctx: &ExecCtx, channel: &str, n: u64) -> Result<(), Error> {
@@ -506,10 +535,11 @@ pub(crate) fn follow(ctx: &ExecCtx, following: Subscribing) -> Result<(), Error>
     } = following;
     release_holder(ctx, "follows a channel")?;
     channel_name(&channel)?;
+    let is_on_already = AUTO.has(ctx, &(link, channel.clone()));
     let follow = Follow {
         link,
         channel: channel.clone(),
-        auto,
+        auto: auto || is_on_already,
         ring,
         state: Following::Asking,
     };
@@ -637,9 +667,7 @@ pub(crate) fn unfollow(ctx: &ExecCtx, link: LinkId, channel: String) -> Result<(
     release_holder(ctx, "stops following a channel")?;
     let key = (link, channel.clone());
     let Some(follow) = FOLLOWS.get(ctx, &key)? else {
-        return Err(not_found(format!(
-            "this network follows no {channel} over link {link}"
-        )));
+        return Ok(());
     };
     FOLLOWS.remove(ctx, &key);
     follow_ended(ctx, &follow, WorkWent::Withdrawn, "taken back".to_owned())?;
@@ -1650,22 +1678,52 @@ fn holds_release(ctx: &QueryCtx, account: Option<AccountNumber>) -> Result<bool,
 pub(crate) fn go(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     let arrived = arrival(ctx, n)?;
     may_answer(ctx, &arrived, "applies an arrived release")?;
+    if arrived.state == State::Landed {
+        return Unhindered(ctx).ending(Ending::Now);
+    }
     GOING.ending(&Unhindered(ctx), &[n], None)?;
     if let State::Review { over, .. } = arrived.state {
         let standing = standing_of(ctx, &arrived.released.what, where_a_set_lands(ctx))?;
         return apply(ctx, standing.as_ref(), arrived, Some(over));
     }
-    if !waits_for_go(ctx, &arrived)? {
+    if !takes_go(ctx, &arrived)? {
         return Err(wrong_state(format!(
             "arrived release {n} is {:?}: a go takes one announced, failed, withdrawn, held for review, whose Set was refused or did not land, or ready where release may Set its name itself",
             arrived.state
         )));
     }
-    start(ctx, arrived)
+    take_go(ctx, arrived)
 }
 
-fn start(ctx: &ExecCtx, mut arrived: Arrival) -> Result<(), Error> {
+fn takes_go(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Error> {
+    Ok(is_under_way(ctx, arrived) || waits_for_go(ctx, arrived)?)
+}
+
+fn is_under_way(ctx: &QueryCtx, arrived: &Arrival) -> bool {
+    match &arrived.state {
+        State::Requesting => TOLD_GO.has(ctx, &arrived.n),
+        State::Held | State::Scheduled { .. } => true,
+        State::Announced
+        | State::Failed { .. }
+        | State::Withdrawn
+        | State::SetRefused { .. }
+        | State::NotLanded { .. }
+        | State::ReadyToSet
+        | State::Landed
+        | State::Superseded
+        | State::Review { .. } => false,
+    }
+}
+
+fn take_go(ctx: &ExecCtx, mut arrived: Arrival) -> Result<(), Error> {
+    if let State::Scheduled { .. } = arrived.state {
+        return Ok(());
+    }
     TOLD_GO.insert(ctx, &arrived.n);
+    let its_judging_reads_it = matches!(arrived.state, State::Requesting | State::Held);
+    if its_judging_reads_it {
+        return Ok(());
+    }
     let all_held = arrived.fetches.iter().all(|fetch| fetch.held);
     match all_held {
         true => held(ctx, arrived),
@@ -1692,22 +1750,22 @@ fn waits_for_go(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Error> {
 
 pub(crate) fn go_latest(ctx: &ExecCtx, after: Option<String>) -> Result<(), Error> {
     let (newest, more) = newest_after(ctx, after)?;
-    let mut started = Vec::new();
+    let mut going = Vec::new();
     for n in newest {
         let arrived = arrival(ctx, n)?;
-        if !waits_for_go(ctx, &arrived)? {
+        if !takes_go(ctx, &arrived)? {
             continue;
         }
         let answers = may_answer(ctx, &arrived, "applies an arrived release").is_ok();
         if !answers {
             continue;
         }
-        started.push(arrived);
+        going.push(arrived);
     }
-    let going: Vec<u64> = started.iter().map(|arrived| arrived.n).collect();
-    GOING.ending(&Unhindered(ctx), &going, None)?;
-    for arrived in started {
-        start(ctx, arrived)?;
+    let numbers: Vec<u64> = going.iter().map(|arrived| arrived.n).collect();
+    GOING.ending(&Unhindered(ctx), &numbers, None)?;
+    for arrived in going {
+        take_go(ctx, arrived)?;
     }
     ctx.set_return_data(abi::encode(&more));
     Ok(())
@@ -1762,6 +1820,9 @@ fn newest_after(
 pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     let mut arrived = arrival(ctx, n)?;
     may_answer(ctx, &arrived, "withdraws an arrived release's fetch")?;
+    if arrived.state == State::Withdrawn {
+        return Ok(());
+    }
     if arrived.state != State::Requesting {
         return Err(wrong_state(format!(
             "arrived release {n} is {:?}: only one being fetched is withdrawn",

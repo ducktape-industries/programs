@@ -137,7 +137,7 @@ fn the_edit_form_writes_the_prompt_and_keeps_the_front_matter() {
     cx.simulate_input("create-system", "You are Scout, on call.");
     cx.simulate_click("create-next");
     cx.run_until_parked();
-    let written = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 4096\nservice = \"ccs\"\nprovider = \"anthropic\"\n+++\nYou are Scout, on call.\n";
+    let written = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 4096\nservice = \"ccs\"\nprovider = \"anthropic\"\n+++\nYou are Scout, on call.\n\n  Kept as it is.\n";
     assert_eq!(commits(&cx), [commit_of(&path_of(EDDY, "Scout"), written)]);
 }
 

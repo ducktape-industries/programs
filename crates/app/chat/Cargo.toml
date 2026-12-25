@@ -22,6 +22,8 @@ conversations-contract = { path = "../conversations/contract" }
 files-contract = { path = "../files/contract" }
 describe = { path = "../../sdk/describe" }
 mls-groups = { path = "../../lib/mls-groups" }
+# a room text two people write at once, put into one
+both-edits = { path = "../../lib/both-edits" }
 # the crosspond/messaging wire chat speaks to linked networks, and the entry it takes it by
 messaging-protocol = { path = "../../protocols/messaging" }
 protocol = { path = "../../sdk/protocol" }

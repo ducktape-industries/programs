@@ -31,6 +31,13 @@ What such a refusal means is read again and said in the form, which then goes on
 (`standing.rs`): a removal says who changed the thing and the next press deletes it as it is now, one
 gone already closes as done, and an upload says beside each file what it would replace now.
 
+A text edit refused so is not the person's to begin again (`again.rs`). The form reads the file as it
+is now, puts both edits into one text (`both-edits`) and commits that over what it just read, so what
+each wrote stands and nobody is asked to choose. A file removed meanwhile is said, and
+the next commit puts it back. A sheet closed while its bytes still go up stops
+there, before any commit. One closed after its commit left goes on the same way, and one that holds a
+text and did not land comes back once no other sheet is open.
+
 A form that makes or moves something names no text the reader saw, so it goes by what stands at the
 press: the newest snapshot, then whether the folder is there, what is moved is there, and the name is
 free. A folder is there where files list it, so a home nothing was written to yet counts. It writes

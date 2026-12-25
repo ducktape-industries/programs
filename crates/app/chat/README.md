@@ -145,7 +145,13 @@ A room's name is any text that is not blank: `CreateChannel`, `CreateChannelWith
 ## Channel meta
 
 A channel's meta is a map of text keys to text values. Whoever may rename the channel sets a key
-with `SetChannelMeta` and removes it with `RemoveChannelMeta`; a direct room takes none. chat
+with `SetChannelMeta` and removes it with `RemoveChannelMeta`, each over whatever stands there; a
+direct room takes none. A text someone writes at length (`description`, `rules`) goes by
+`SetChannelMetaOver { channel_id, key, value, over }`, `over` the text it was written over, none where
+there was none, and `value` none to take away what was read. Where someone wrote it since, chat puts
+the two into one text (`crates/lib/both-edits`): what only one of them changed is as they left it, and
+where both changed the same words both stand, the earlier first. A text cleared beside an edit keeps
+what the edit put in, and one that ends blank leaves no key. chat
 keeps what it is given and answers it in `Query::Channel` and `Query::Channels`
 (`ChannelInfo.meta`). It gives one key a meaning of its own, `listed`; the others below are
 conventions its readers share.

@@ -283,6 +283,28 @@ pub(crate) fn presses<V: 'static>(
     )))
 }
 
+pub(crate) fn commits<V: 'static>(
+    draft: &Draft,
+    key: &str,
+    editable: bool,
+    editor_id: &str,
+    handle: &Handle<V>,
+    cx: &Context<V>,
+) -> Option<Click> {
+    let sendable = editable & draft.commit_enabled(key);
+    let closes = sendable & draft.is_left_as_opened(key);
+    if !closes {
+        return press(sendable, "send".into(), editor_id, handle, cx);
+    }
+    let handle = handle.clone();
+    Some(Box::new(cx.listener(
+        move |view: &mut V, _: &ClickEvent, window, cx| {
+            handle(view, Event::Action("send".into()), window, cx);
+            cx.notify();
+        },
+    )))
+}
+
 /// A press on what attaches leaves the keys off the field: what it opens takes them.
 pub(crate) fn attaches<V: 'static>(
     editable: bool,
@@ -504,7 +526,6 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
             .bg(theme.background)
             .shadow_md()
     });
-    let sendable = editable && draft.commit_enabled(key);
     if let Some(cancel) = cancel {
         controls = controls.child(ActionButton {
             id: ElementId::Name(format!("{key}/cancel").into()),
@@ -517,7 +538,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         id: ElementId::Name(format!("{key}/send").into()),
         label: commit.to_owned().into(),
         primary: true,
-        on_click: press(sendable, "send".into(), &editor_id, &handle, cx),
+        on_click: commits(draft, key, editable, &editor_id, &handle, cx),
     });
     let editor = fitted(editor, |size, style| {
         style.max_h(crate::threads_open::composer_tallest(size.height))

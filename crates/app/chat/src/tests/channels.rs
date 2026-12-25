@@ -224,7 +224,7 @@ pub(super) fn open_dm(counterpart: u64) -> Op {
     }
 }
 
-fn rename(name: &str) -> Op {
+pub(super) fn rename(name: &str) -> Op {
     Op::RenameChannel {
         channel_id: "general".into(),
         name: name.into(),
@@ -238,7 +238,7 @@ pub(super) fn archive(archived: bool) -> Op {
     }
 }
 
-fn membership(principal: Principal, member: bool) -> Op {
+pub(super) fn membership(principal: Principal, member: bool) -> Op {
     Op::SetMembership {
         channel_id: "general".into(),
         principal,
@@ -246,7 +246,7 @@ fn membership(principal: Principal, member: bool) -> Op {
     }
 }
 
-fn set_meta(key: &str, value: &str) -> Op {
+pub(super) fn set_meta(key: &str, value: &str) -> Op {
     Op::SetChannelMeta {
         channel_id: "general".into(),
         key: key.into(),
@@ -275,7 +275,7 @@ fn names_answer_each_room_an_id_names_and_leave_out_the_rest() {
     );
 }
 
-fn remove_meta(key: &str) -> Op {
+pub(super) fn remove_meta(key: &str) -> Op {
     Op::RemoveChannelMeta {
         channel_id: "general".into(),
         key: key.into(),
@@ -298,7 +298,7 @@ pub(super) fn meta(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         .collect()
 }
 
-fn meta_of(chat: &Chat, id: &str) -> BTreeMap<String, String> {
+pub(super) fn meta_of(chat: &Chat, id: &str) -> BTreeMap<String, String> {
     chat.ask_channel(id).meta
 }
 
@@ -313,11 +313,11 @@ impl Chat {
     }
 }
 
-fn is_member(chat: &Chat, channel: &str, principal: Principal) -> bool {
+pub(super) fn is_member(chat: &Chat, channel: &str, principal: Principal) -> bool {
     crate::state::MEMBERS.has(&chat.reads(), &(channel.to_owned(), principal))
 }
 
-fn posting(post_policy: PostPolicy) -> Op {
+pub(super) fn posting(post_policy: PostPolicy) -> Op {
     Op::SetPostPolicy {
         channel_id: "general".into(),
         post_policy,

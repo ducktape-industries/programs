@@ -24,7 +24,7 @@ pub(crate) fn moderates(ctx: &QueryCtx, resource: &crate::Resource) -> Result<bo
 
 pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
     Ok(match op {
-        Op::Edit { resource, seq, .. } => {
+        Op::Edit { resource, seq, .. } | Op::EditOver { resource, seq, .. } => {
             vec![Need::write(message_key(&resource.key(), *seq))]
         }
         Op::Delete { resource, seq } if !moderates(ctx, resource)? => {

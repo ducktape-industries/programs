@@ -12,6 +12,8 @@ use store::Item;
 
 use crate::*;
 
+mod two_writers;
+
 const NODE: [u8; 32] = [7; 32];
 const STRANGER: [u8; 32] = [8; 32];
 const OTHER_DOOR: [u8; 32] = [9; 32];
@@ -458,7 +460,6 @@ fn only_the_requests_user_approves_it() {
     let id = request(&chain, asking(eddy, duet(), 1)).unwrap();
     assert_eq!(refused(approve(&chain, ORTHORY, id)), code::UNAUTHORIZED);
     approve(&chain, EDDY, id).unwrap();
-    assert_eq!(refused(approve(&chain, EDDY, id)), code::WRONG_STATE);
 }
 
 #[test]

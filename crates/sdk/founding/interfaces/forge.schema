@@ -3689,6 +3689,11 @@
               "Op__MergeStageRefused"
             ],
             [
+              61,
+              "ChangeAmend",
+              "Op__ChangeAmend"
+            ],
+            [
               62,
               "SettingsEdit",
               "Op__SettingsEdit"
@@ -3918,6 +3923,41 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__ChangeAmend",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "title",
+                "Option<String>"
+              ],
+              [
+                "body",
+                "Option<Rewrite>"
+              ],
+              [
+                "add",
+                "Vec<Principal>"
+              ],
+              [
+                "remove",
+                "Vec<Principal>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -5358,6 +5398,26 @@
               1,
               "Some",
               "Revision"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Rewrite>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Rewrite"
             ]
           ]
         }
@@ -9866,6 +9926,10 @@
               [
                 "Receive",
                 "Received"
+              ],
+              [
+                "ChangeAmend",
+                "OpReply"
               ]
             ]
           }
@@ -9996,6 +10060,25 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Rewrite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "over",
+                "String"
+              ],
+              [
+                "text",
+                "String"
+              ]
             ]
           }
         }

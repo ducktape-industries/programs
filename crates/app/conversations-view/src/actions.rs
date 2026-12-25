@@ -35,7 +35,7 @@ impl Conversation {
                 self.menu = None;
                 return;
             }
-            self.menu = Some(Menu::new(pane, seq, 0, Mode::Toolbar, from));
+            self.menu = Some(Menu::new(pane, seq, Mode::Toolbar, from));
             return;
         }
         let anchor = match (self.copy, &self.menu) {
@@ -98,13 +98,12 @@ impl Conversation {
         &mut self,
         pane: Pane,
         seq: u64,
-        rev: u32,
         mode: Mode,
         from: Spot,
         window: &mut view::Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.show_menu(pane, seq, rev, mode, from, cx) {
+        if !self.show_menu(pane, seq, mode, from, cx) {
             return;
         }
         match self.editing() {
@@ -126,7 +125,6 @@ impl Conversation {
         &mut self,
         pane: Pane,
         seq: u64,
-        rev: u32,
         mode: Mode,
         from: Spot,
         cx: &mut Context<Self>,
@@ -138,18 +136,7 @@ impl Conversation {
             let Some(body) = self.edit_body(pane, seq) else {
                 return false;
             };
-            let target = Target::Edit {
-                channel: self.room_id(),
-                seq,
-                base_rev: rev,
-            };
-            let choices = self.mention_choices(&body);
-            let kept = self.kept_files(pane, seq);
-            let edited = self.message_id_at(pane, seq);
-            let mut draft = self.drafts.entry(&target.key(), cx);
-            draft.seed(&body, &choices);
-            draft.kept = kept;
-            draft.edited = edited;
+            self.seed_edit(pane, seq, body, cx);
         }
         if mode == Mode::Reactions {
             self.picker = Default::default();
@@ -159,11 +146,27 @@ impl Conversation {
             .as_ref()
             .is_some_and(|menu| menu.pane == pane && menu.seq == seq && menu.mode == mode);
         self.settle_menu_picture(pane, seq, reopened);
-        self.menu = Some(Menu::new(pane, seq, rev, mode, from));
+        self.menu = Some(Menu::new(pane, seq, mode, from));
         self.lift = self.lift.opened_anew();
         self.menu_cursor = 0;
         self.menu_at_pointer = false;
         true
+    }
+
+    fn seed_edit(&mut self, pane: Pane, seq: u64, body: String, cx: &mut Context<Self>) {
+        let target = Target::Edit {
+            channel: self.room_id(),
+            seq,
+        };
+        let choices = self.mention_choices(&body);
+        let kept = self.kept_files(pane, seq);
+        let edited = self.message_id_at(pane, seq);
+        let over = self.as_opened(&body);
+        let mut draft = self.drafts.entry(&target.key(), cx);
+        draft.seed(&body, &choices);
+        draft.kept = kept;
+        draft.edited = edited;
+        draft.over = over;
     }
 
     pub(crate) fn unfold_menu(&mut self) {
@@ -195,11 +198,11 @@ impl Conversation {
 
     pub(crate) fn show_reactors(
         &mut self,
-        (pane, seq, rev): Holder,
+        (pane, seq): Holder,
         emoji: String,
         cx: &mut Context<Self>,
     ) {
-        let opened = self.show_menu(pane, seq, rev, Mode::Reactors, self.layout.pressed(), cx);
+        let opened = self.show_menu(pane, seq, Mode::Reactors, self.layout.pressed(), cx);
         if !opened {
             return;
         }
@@ -220,23 +223,23 @@ impl Conversation {
     /// Presses `control` of the message at `seq`: what its click does.
     pub(crate) fn act(
         &mut self,
-        (pane, seq, rev): Holder,
+        (pane, seq): Holder,
         control: Control,
         from: Spot,
         window: &mut view::Window,
         cx: &mut Context<Self>,
     ) {
         match control {
-            Control::Profile(_) => self.open_menu(pane, seq, rev, Mode::Profile, from, window, cx),
+            Control::Profile(_) => self.open_menu(pane, seq, Mode::Profile, from, window, cx),
             Control::Height(link) => cx.host().open_link(&link),
-            Control::Proof => self.open_menu(pane, seq, rev, Mode::Proof, from, window, cx),
+            Control::Proof => self.open_menu(pane, seq, Mode::Proof, from, window, cx),
             Control::ProgramOpen(link) => self.open_link(link, cx),
             Control::Reaction { emoji, add } => self.react(seq, emoji, add, cx),
             Control::ThumbsUp => self.react(seq, "👍".into(), true, cx),
             Control::AddReaction | Control::React => {
-                self.open_menu(pane, seq, rev, Mode::Reactions, from, window, cx)
+                self.open_menu(pane, seq, Mode::Reactions, from, window, cx)
             }
-            Control::More => self.open_menu(pane, seq, rev, Mode::More, from, window, cx),
+            Control::More => self.open_menu(pane, seq, Mode::More, from, window, cx),
             Control::Save => self.toggle_saved(seq, cx),
             Control::Fold(id) => self.toggle_fold(pane, &id, cx),
             Control::Unfold(key) => self.toggle_opened(&key, cx),

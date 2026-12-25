@@ -97,7 +97,7 @@ pub enum Op {
         body: String,
         reviewers: Vec<Principal>,
     },
-    #[tool_op(ends = at_once, description = "Change a change's title, body or reviewers; a field left null stays. Its author, or whom the change's policy admits.", returns = OpReply, example = crate::examples::edit)]
+    #[tool_op(ends = at_once, description = "Put a change's title, body or reviewers whole, whatever stands there by now; a field left null stays. To change what you read, send ChangeAmend, which loses nothing someone else did since. Its author, or whom the change's policy admits.", returns = OpReply, example = crate::examples::edit)]
     ChangeEdit {
         repo: String,
         n: u64,
@@ -269,6 +269,15 @@ pub enum Op {
         into: Vec<u8>,
         refused: scheduler_contract::RunRefused,
     },
+    #[tool_op(ends = at_once, description = "Change what you changed of a change and leave the rest as it stands by now. title sets it. body names in over the whole body you wrote yours from, and what you changed of it goes into the body that stands by now: nothing someone else wrote since is lost, and where you both changed the same words both are there, theirs first. remove takes reviewers off, then add asks more; whoever else is asked stays. What already stands is left as it is, and an op that changes nothing writes and tells nothing. Its author, or whom the change's policy admits.", returns = OpReply, example = crate::examples::amend)]
+    ChangeAmend {
+        repo: String,
+        n: u64,
+        title: Option<String>,
+        body: Option<Rewrite>,
+        add: Vec<Principal>,
+        remove: Vec<Principal>,
+    },
     #[tool_op(ends = at_once, description = "Change a repository's settings: its head branch, whether pushes may force, whether they may delete refs. A field left null stays, so two people who change different ones both keep theirs. head names a ref the repository has, or any while it has none. Whoever the repository settings policy admits.", example = crate::examples::settings_edit)]
     SettingsEdit {
         repo: String,
@@ -276,6 +285,13 @@ pub enum Op {
         allow_force: Option<bool>,
         allow_delete: Option<bool>,
     } = 62,
+}
+
+/// A text, and the whole text it was written from.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Rewrite {
+    pub over: String,
+    pub text: String,
 }
 
 /// A held pack and the byte of it a run takes entries from.
@@ -320,6 +336,7 @@ impl Op {
             | Op::Merge { repo, .. }
             | Op::ChangeOpen { repo, .. }
             | Op::ChangeEdit { repo, .. }
+            | Op::ChangeAmend { repo, .. }
             | Op::ChangeClose { repo, .. }
             | Op::ReviewSubmit { repo, .. }
             | Op::Stage { repo, .. }

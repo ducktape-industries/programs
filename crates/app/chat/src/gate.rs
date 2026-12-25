@@ -11,6 +11,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::SetChannelArchived { channel_id, .. }
         | Op::SetChannelMeta { channel_id, .. }
         | Op::RemoveChannelMeta { channel_id, .. }
+        | Op::SetChannelMetaOver { channel_id, .. }
         | Op::SetPostPolicy { channel_id, .. }
         | Op::Link { channel_id, .. }
         | Op::DeleteMessage { channel_id, .. } => vec![Need::write(channel_id.clone())],

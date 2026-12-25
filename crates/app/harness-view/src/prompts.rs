@@ -10,9 +10,6 @@ use view::unsent::{Records, Writes};
 use crate::create::Draft;
 use crate::{Agents, Screen};
 
-const PROMPT_MOVED: &str =
-    "The prompt was changed after you began writing this one. Saving puts yours in its place.";
-
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Prompts {
     unsent: BTreeMap<String, Prompt>,
@@ -66,19 +63,18 @@ impl Agents {
             }
             None => {
                 self.prompts.unsent.remove(&name);
+                self.draft.began = None;
             }
         }
         cx.notify();
     }
 
     pub(crate) fn show_unsent_prompt(&mut self) {
-        let Some(unsent) = self.prompts.unsent.get(&self.draft.prompt_name()) else {
-            return;
-        };
-        if unsent.began != self.draft.prompt {
-            self.draft.problem = Some(PROMPT_MOVED.to_owned());
+        let unsent = self.prompts.unsent.get(&self.draft.prompt_name());
+        self.draft.began = unsent.map(|unsent| unsent.began.clone());
+        if let Some(unsent) = unsent {
+            self.draft.system = TextField::new(unsent.text.clone());
         }
-        self.draft.system = TextField::new(unsent.text.clone());
     }
 
     pub(crate) fn end_prompt(&mut self) {
@@ -129,5 +125,6 @@ impl Writes for Agents {
     fn hand_over(&mut self, _: &mut Context<Self>) {
         self.prompts.unsent.clear();
         self.draft.system = TextField::new(self.draft.prompt.clone());
+        self.draft.began = None;
     }
 }

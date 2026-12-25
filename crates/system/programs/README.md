@@ -170,6 +170,15 @@ is booked with the scheduler and runs in the next block, with fuel of its own
 no op, no vote and no landing. With no program at the subscriptions or the scheduler role nobody is
 told, and `Scheduled`, `Landed` and `Unlanded` keep the answer either way.
 
+Two people, or one on two devices, may ask for one change at the same moment. The very same change
+scheduled again while it waits, by whoever may change that name, is done already: it lands once, at the
+height it was first given, nothing is written, and the second call hears the same end as the first.
+Different code over the same base is refused, naming
+who scheduled what waits, when, and for which block. A `Cancel` of what was taken back already, and an
+`Own` or `OwnNamespace` to whom already holds the name, are done as well; a `Cancel` of what landed says
+it landed. `ScheduleTold` alone is refused a change that waits already, since the end would be told to
+whoever scheduled it first.
+
 A change is taken, and a cancel allowed, only if the whole schedule still holds after it: every
 required role stays filled, a protocol role's versions only grow, a name is a program or a view
 and never both, a retired id stays retired, and each waiting change still has what it acts on.
@@ -397,7 +406,8 @@ row's type stays while rows may hold it.
 `const FLUSHES: &'static [&'static str]` in `impl Program` names the op
 variants a node shows once it predicts them, before their block: the part
 `<program>.flushes`, the `ducktape.flushes` section, one byte per tag, left out when there are
-none. A node's flushed layer holds only those frames' writes over the
+none. An op that does the work of one named there is named beside it, or what
+it wrote waits for its block. A node's flushed layer holds only those frames' writes over the
 confirmed state; a watch socket on it (`/v1/watch/<program>?flushed`, core
 README) hears such a frame at once and of its block only what differs.
 

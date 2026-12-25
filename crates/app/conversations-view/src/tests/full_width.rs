@@ -811,7 +811,6 @@ fn on_a_desktop_what_stands_between_the_list_and_the_field_stands_in_their_colum
             chat.open_menu(
                 Pane::Timeline,
                 1,
-                0,
                 crate::Mode::Editing,
                 crate::Spot::Keys,
                 window,

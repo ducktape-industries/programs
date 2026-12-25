@@ -21,6 +21,7 @@ use view::methods::{BlobBody, NewBlob, PutBlobs};
 use view::prelude::*;
 use view::{Ended, Whose};
 
+use crate::again::Began;
 use crate::sealing::Device;
 use crate::standing::{self, Names};
 use crate::state::{Note, Route, Sheet, child_of, parent_of};
@@ -155,9 +156,11 @@ pub(crate) struct Form {
     pub(crate) refusal_told: view::design::Told,
     pub(crate) sending: bool,
     pub(crate) below: Option<Below>,
+    pub(crate) began: Option<Began>,
     pub(crate) base: Option<BlobId>,
-    whose: Whose,
+    pub(crate) whose: Whose,
     is_closed: bool,
+    is_stopped: bool,
 }
 
 /// How a form's write ended, where the form has no one to show it to.
@@ -168,8 +171,10 @@ pub(crate) enum Wrote {
     },
     /// What it was to delete, gone before it was sent.
     GoneAlready(String),
-    /// Its sheet was closed first: why it did not land.
+    /// Its sheet was closed first: why it did not land. One that holds a text comes back with it.
     RefusedUnseen(String),
+    /// Its sheet was closed while its bytes went up, before a commit left: nothing did.
+    Stopped,
 }
 
 impl EventEmitter<Wrote> for Form {}
@@ -195,9 +200,11 @@ impl Form {
             refusal_told: Default::default(),
             sending: false,
             below,
+            began: None,
             base,
             whose,
             is_closed: false,
+            is_stopped: false,
         }
     }
 
@@ -241,14 +248,19 @@ impl Form {
         cx.notify();
     }
 
-    /// Its sheet is gone. A write below a seal still reads what was picked and gives it back as it
-    /// ends; any other has nothing left to read.
+    /// Its sheet is gone, which stops a write whose bytes still go up. A write below a seal still
+    /// reads what was picked and gives it back as it ends; any other has nothing left to read.
     pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
         self.is_closed = true;
+        self.is_stopped = self.sending && self.goes_up();
         let is_still_read = self.below.is_some() && self.sending;
         if !is_still_read {
             self.give_back(cx);
         }
+    }
+
+    fn goes_up(&self) -> bool {
+        self.below.is_none() && self.contents.len() < files_of(self).len()
     }
 
     fn give_back(&mut self, cx: &mut Context<Self>) {
@@ -280,7 +292,7 @@ impl Form {
         self.problem = Some(problem);
     }
 
-    fn send(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn send(&mut self, cx: &mut Context<Self>) {
         let made =
             built(self).and_then(|(message, changes)| Ok((message, changes, write_list(self)?)));
         let (message, changes, list) = match made {
@@ -293,7 +305,7 @@ impl Form {
         if let Some(blobs) = files_of(self).into_iter().nth(self.contents.len()) {
             return self.put(blobs, cx);
         }
-        let (host, account) = (cx.host(), self.whose.account());
+        let (host, account) = (self.host(cx), self.whose.account());
         let (write, base) = (self.write.clone(), self.base);
         let (said, made) = (message.clone(), changes.clone());
         let work = async move {
@@ -335,8 +347,8 @@ impl Form {
     }
 
     fn held(&mut self, size: u64, answer: Result<Vec<[u8; 32]>, Error>, cx: &mut Context<Self>) {
-        if self.is_closed {
-            return cx.emit(Wrote::RefusedUnseen(words::STOPPED.into()));
+        if self.is_stopped {
+            return cx.emit(Wrote::Stopped);
         }
         match answer {
             Ok(digests) => {
@@ -344,6 +356,7 @@ impl Form {
                 self.contents.push(Content::Chunks { size, chunks });
                 self.send(cx);
             }
+            Err(refusal) if self.is_closed => self.ends_unlanded(design::sentence(&refusal), cx),
             Err(refusal) => {
                 self.sending = false;
                 let why = design::sentence(&refusal);
@@ -373,7 +386,7 @@ impl Form {
             (change.clone(), source)
         });
         let work = crate::sealing::write(
-            cx.host(),
+            self.host(cx),
             below.device,
             below.folder,
             (self.write.clone(), self.base),
@@ -385,6 +398,15 @@ impl Form {
         });
     }
 
+    /// The host its commit goes by: an edit goes on from a file someone else changed, so that refusal
+    /// alone is not felt as one.
+    fn host(&self, cx: &Context<Self>) -> Host {
+        match self.began {
+            Some(_) => cx.host().past(view::host::is_stale),
+            None => cx.host(),
+        }
+    }
+
     pub(crate) fn landed(
         &mut self,
         message: String,
@@ -392,6 +414,9 @@ impl Form {
         ended: &Ended,
         cx: &mut Context<Self>,
     ) {
+        if ended.is_stale() & self.began.is_some() {
+            return self.read_again(ended, cx);
+        }
         match design::ended(ended) {
             None => {
                 self.sending = false;
@@ -406,12 +431,21 @@ impl Form {
     }
 
     pub(crate) fn ends_unlanded(&mut self, problem: String, cx: &mut Context<Self>) {
-        self.sending = false;
         self.refused = Some(problem.clone());
+        self.goes_unlanded(problem, cx);
+    }
+
+    pub(crate) fn goes_unlanded(&mut self, problem: String, cx: &mut Context<Self>) {
+        self.sending = false;
         if self.is_closed {
             self.give_back(cx);
             cx.emit(Wrote::RefusedUnseen(problem));
         }
+        cx.notify();
+    }
+
+    fn reopen(&mut self, cx: &mut Context<Self>) {
+        (self.is_closed, self.is_stopped) = (false, false);
         cx.notify();
     }
 }
@@ -548,6 +582,12 @@ impl Files {
             form.update(cx, Form::close);
             self.a_form_closed();
         }
+        if self.sheet.is_none() {
+            self.sheet = self.come_back.pop().map(|form| {
+                form.update(cx, Form::reopen);
+                Sheet::Write(form)
+            });
+        }
     }
 
     pub(crate) fn begin(&mut self, write: Write, cx: &mut Context<Self>) {
@@ -564,9 +604,15 @@ impl Files {
         };
         let text = text.unwrap_or_default().to_owned();
         let base = self.read_at(write.on());
+        let began = matches!(write, Write::Edit { .. }).then(|| Began {
+            text: text.clone(),
+            clear: self.clear_to(write.on()),
+            shows: self.shows,
+        });
         let mut form = self.form_for(write, base);
         form.name = TextField::new(name);
         form.text = TextField::new(text);
+        form.began = began;
         self.show_form(form, cx);
     }
 
@@ -621,6 +667,12 @@ impl Files {
                 self.note = Some(Note::Committed(message.clone()));
                 self.read_all(cx);
             }
+            Wrote::RefusedUnseen(_) if form.get().write.takes_text() => {
+                self.come_back.push(form);
+                if self.sheet.is_none() {
+                    self.show_sheet(None, cx);
+                }
+            }
             Wrote::GoneAlready(path) => {
                 if self.form() == Some(&form) {
                     self.show_sheet(None, cx);
@@ -630,6 +682,7 @@ impl Files {
                 self.read_all(cx);
             }
             Wrote::RefusedUnseen(problem) => self.note = Some(Note::Refused(problem.clone())),
+            Wrote::Stopped => self.note = Some(Note::Refused(words::STOPPED.into())),
         }
         cx.notify();
     }

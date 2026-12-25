@@ -1,0 +1,313 @@
+//! One message edited from two places at once, in the box a person edits it in: an edit goes once, over
+//! what it was written over, and what is written as a conversation closes can still be taken away.
+use super::kept_drafts::{another_pane, hears_the_change};
+use super::*;
+use conversations::{Op, Posting};
+use conversations_contract::message::Attachment;
+use conversations_contract::{Block, parse_message};
+use view::host::Error;
+use view::methods::{ClipboardWrite, Held, HeldEnd, OpHeld, Submitted};
+use view::{MouseButton, MouseDownEvent};
+
+const BEGAN: &str = "Bring milk\nBring bread\nBring salt";
+const ADA: &str = "<@8>";
+
+fn said(text: &str, rev: u32) -> MsgRow {
+    MsgRow {
+        rev,
+        edited: rev > 0,
+        blocks: parse_message(text),
+        ..row(1, 7, text)
+    }
+}
+
+fn edit() -> String {
+    format!("edit-{}-1", place())
+}
+
+fn field(cx: &TestAppContext) -> Option<String> {
+    cx.field_text(&format!("{}/editor", edit()))
+}
+
+fn writes(cx: &mut TestAppContext, text: &str) {
+    cx.simulate_input(&format!("{}/editor", edit()), text);
+    cx.run_until_parked();
+}
+
+fn saves(cx: &mut TestAppContext, touch: bool) {
+    match touch {
+        true => cx.simulate_click("send"),
+        false => cx.simulate_click(&format!("{}/send", edit())),
+    }
+    cx.run_until_parked();
+}
+
+fn begins(cx: &mut TestAppContext, touch: bool) {
+    let press = MouseDownEvent {
+        button: MouseButton::Right,
+        ..Default::default()
+    };
+    match touch {
+        true => {
+            lifted::held(cx, "m1");
+            lifted::laid(cx);
+            cx.simulate_click("chat-actions-edit");
+        }
+        false => {
+            cx.simulate_mouse_down("chat-message-m1-row", press);
+            cx.run_until_parked();
+            cx.simulate_click("chat-menu-edit");
+        }
+    }
+    cx.run_until_parked();
+}
+
+fn takes_edits(cx: &TestAppContext, talk: &Talk) {
+    let sent = talk.posted.clone();
+    cx.host()
+        .handle::<Submit<::conversations::Conversations>>(move |op| {
+            sent.borrow_mut().push(op);
+            Ok(view::testing::applied(Vec::new()))
+        });
+}
+
+fn editing(touch: bool, text: &str) -> (TestAppContext, Entity<Conversation>, Talk) {
+    let talk = Talk::new();
+    talk.rows.borrow_mut()[0] = said(text, 0);
+    let (mut cx, view, talk) = open_on(talk, |_| {});
+    takes_edits(&cx, &talk);
+    begins(&mut cx, touch);
+    assert!(is_editing(&view));
+    (cx, view, talk)
+}
+
+fn is_editing(view: &Entity<Conversation>) -> bool {
+    view.read(|chat| chat.editing().is_some())
+}
+
+fn theirs(talk: &Talk, text: &str) {
+    let rev = talk.rows.borrow()[0].rev + 1;
+    talk.rows.borrow_mut()[0] = said(text, rev);
+}
+
+fn edit_over(text: &str, began: &str) -> Op {
+    Op::EditOver {
+        resource: crate::place::resource(&place()),
+        seq: 1,
+        blocks: parse_message(text),
+        over: parse_message(began),
+    }
+}
+
+fn edits(talk: &Talk) -> Vec<Op> {
+    let sent = talk.posted.borrow();
+    let edits = sent.iter();
+    edits
+        .filter(|op| matches!(op, Op::Edit { .. } | Op::EditOver { .. }))
+        .cloned()
+        .collect()
+}
+
+fn cancels(cx: &mut TestAppContext) {
+    cx.simulate_click(&format!("{}/cancel", edit()));
+    cx.run_until_parked();
+}
+
+fn refuses(cx: &TestAppContext) {
+    cx.host()
+        .handle::<Submit<::conversations::Conversations>>(|_| {
+            Err(Error::new("refused", "Not permitted"))
+        });
+}
+
+fn restores(cx: &mut TestAppContext) {
+    cx.simulate_click(&format!("{}/restore", edit()));
+    cx.run_until_parked();
+}
+
+#[test]
+fn an_edit_goes_once_over_the_message_as_its_box_opened() {
+    for (touch, is_heard) in [(false, false), (false, true), (true, false), (true, true)] {
+        let (mut cx, view, talk) = editing(touch, BEGAN);
+        let mine = BEGAN.replace("milk", "oat milk");
+        writes(&mut cx, &mine);
+        theirs(&talk, &BEGAN.replace("milk", "soy milk"));
+        if is_heard {
+            moved(&mut cx);
+            assert_eq!(field(&cx).as_deref(), Some(mine.as_str()));
+        }
+        saves(&mut cx, touch);
+        assert_eq!(edits(&talk), [edit_over(&mine, BEGAN)]);
+        assert!(!is_editing(&view), "the box closed");
+    }
+}
+
+#[test]
+fn an_edit_names_whom_the_message_named_and_carries_its_files_on_both_sides() {
+    let talk = Talk::new();
+    let file = Block::Attachment(Attachment {
+        path: "/m1/list.pdf".into(),
+        snapshot: [3; 32],
+        name: "list.pdf".into(),
+        size: 5,
+        content_type: "application/pdf".into(),
+    });
+    let began = format!("{ADA} brings milk");
+    talk.rows.borrow_mut()[0] = said(&began, 0);
+    talk.rows.borrow_mut()[0].blocks.push(file.clone());
+    let (mut cx, _view, talk) = open_on(talk, |_| {});
+    takes_edits(&cx, &talk);
+    begins(&mut cx, false);
+    let (box_reads, box_says) = ("@ada brings milk", "Nobody brings milk");
+    assert_eq!(field(&cx).as_deref(), Some(box_reads));
+    writes(&mut cx, box_says);
+    saves(&mut cx, false);
+    let with_file = |text: &str| {
+        let mut blocks = parse_message(text);
+        blocks.push(file.clone());
+        blocks
+    };
+    let sent = Op::EditOver {
+        resource: crate::place::resource(&place()),
+        seq: 1,
+        blocks: with_file(box_says),
+        over: with_file(&began),
+    };
+    assert_eq!(edits(&talk), [sent]);
+}
+
+#[test]
+fn saving_an_edit_box_left_as_it_opened_sends_nothing() {
+    for touch in [false, true] {
+        for is_heard in [false, true] {
+            let (mut cx, view, talk) = editing(touch, BEGAN);
+            theirs(&talk, &BEGAN.replace("bread", "rolls"));
+            if is_heard {
+                moved(&mut cx);
+            }
+            saves(&mut cx, touch);
+            assert!(edits(&talk).is_empty());
+            assert!(!is_editing(&view));
+        }
+    }
+}
+
+#[test]
+fn the_words_of_an_edit_refused_as_its_message_is_gone_come_back() {
+    for touch in [false, true] {
+        let (mut cx, view, _talk) = editing(touch, BEGAN);
+        cx.host()
+            .handle::<Submit<::conversations::Conversations>>(|_| {
+                Err(Error::new("wrong_state", "the message is deleted"))
+            });
+        writes(&mut cx, "Bring nothing");
+        saves(&mut cx, touch);
+        assert!(is_editing(&view));
+        let texts = cx.texts();
+        assert!(
+            texts.iter().any(|text| text.contains("is deleted")),
+            "{texts:?}"
+        );
+        cx.simulate_click(&format!("{}/restore", edit()));
+        cx.run_until_parked();
+        assert_eq!(field(&cx).as_deref(), Some("Bring nothing"));
+    }
+}
+
+#[test]
+fn words_restored_in_a_box_opened_again_go_over_what_they_were_written_over() {
+    let (mut cx, view, talk) = editing(false, BEGAN);
+    refuses(&cx);
+    let mine = BEGAN.replace("milk", "oat milk");
+    writes(&mut cx, &mine);
+    saves(&mut cx, false);
+    cancels(&mut cx);
+    assert!(!is_editing(&view));
+
+    takes_edits(&cx, &talk);
+    let theirs_now = BEGAN.replace("salt", "pepper");
+    theirs(&talk, &theirs_now);
+    moved(&mut cx);
+    begins(&mut cx, false);
+    assert_eq!(field(&cx), Some(theirs_now));
+    restores(&mut cx);
+    assert_eq!(field(&cx).as_ref(), Some(&mine));
+    saves(&mut cx, false);
+    assert_eq!(edits(&talk), [edit_over(&mine, BEGAN)]);
+}
+
+#[test]
+fn an_edit_cut_off_as_the_app_closed_goes_over_what_it_was_written_over() {
+    for is_refused in [true, false] {
+        let (mut cx, view, talk) = editing(false, BEGAN);
+        cx.host().never::<Submit<::conversations::Conversations>>();
+        let mine = BEGAN.replace("milk", "oat milk");
+        writes(&mut cx, &mine);
+        saves(&mut cx, false);
+        let call = view.read(|chat| chat.drafts.get(&edit()).unwrap().calls[0].0.clone());
+        let theirs_now = BEGAN.replace("salt", "pepper");
+        theirs(&talk, &theirs_now);
+
+        let (mut next, _view, talk) = another_pane(&cx, talk, 1);
+        takes_edits(&next, &talk);
+        let refused = HeldEnd {
+            call,
+            answer: Ok(Submitted::Refused {
+                frame: [0; 32],
+                until: 9,
+                refusal: Error::new("refused", "Not permitted"),
+            }),
+        };
+        next.host().stream::<OpHeld>().send(Held::Now {
+            holding: Vec::new(),
+            ended: is_refused.then_some(refused).into_iter().collect(),
+        });
+        next.run_until_parked();
+        begins(&mut next, false);
+        assert_eq!(field(&next), Some(theirs_now));
+        restores(&mut next);
+        assert_eq!(field(&next).as_ref(), Some(&mine));
+        saves(&mut next, false);
+        assert_eq!(edits(&talk), [edit_over(&mine, BEGAN)]);
+    }
+}
+
+#[test]
+fn an_open_box_keeps_its_words_as_another_pane_lets_go_of_the_ones_it_kept() {
+    let (mut one, view, talk) = editing(false, BEGAN);
+    refuses(&one);
+    writes(&mut one, &BEGAN.replace("bread", "rye bread"));
+    saves(&mut one, false);
+    let record = view.read(|chat| chat.drafts.get(&edit()).unwrap().record.clone());
+    let record = record.expect("words that did not land are kept");
+    let (mut other, _view, _talk) = another_pane(&one, talk, 2);
+    begins(&mut other, false);
+    let mine = BEGAN.replace("salt", "pepper");
+    writes(&mut other, &mine);
+    restores(&mut one);
+    assert!(one.host().kept::<Vec<u8>>(&record).is_none());
+    hears_the_change(&mut other, &record);
+    assert_eq!(field(&other), Some(mine));
+}
+
+#[test]
+fn what_is_written_as_a_conversation_closes_is_shown_to_be_copied() {
+    for touch in [false, true] {
+        let (mut cx, _view, talk) = opened();
+        cx.simulate_touch(touch);
+        let draft = format!("draft-{}", place());
+        cx.simulate_input(&format!("{draft}/editor"), "See you at noon");
+        cx.run_until_parked();
+        *talk.access.borrow_mut() = Some(Access {
+            posting: Posting::Closed,
+            ..Access::OPEN
+        });
+        moved(&mut cx);
+        assert!(cx.find("chat-room-write-refusal").is_some());
+        assert!(cx.field_text(&format!("{draft}/editor")).is_none());
+        assert!(cx.has_text("See you at noon"), "{:?}", cx.texts());
+        cx.simulate_click(&format!("{draft}/copy-written"));
+        let copied = cx.host().requests::<ClipboardWrite>();
+        assert_eq!(copied, ["See you at noon"]);
+    }
+}

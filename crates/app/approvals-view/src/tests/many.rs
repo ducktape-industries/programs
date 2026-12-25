@@ -208,7 +208,8 @@ fn one_answered_elsewhere_before_its_turn_is_not_sent() {
     book.close(4, Answered::Ran);
     press(&mut cx, "approval-approve-all");
     assert_eq!(cx.host().requests::<OpBulk>().len(), 2);
-    assert!(cx.has_text("2 approved, 1 refused"), "{:?}", cx.texts());
+    let title = "2 approved, 1 over already";
+    assert!(cx.has_text(title), "{:?}", cx.texts());
 }
 
 #[test]

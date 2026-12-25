@@ -45,6 +45,7 @@ impl Shown {
 #[serde(default)]
 pub(crate) struct Rename {
     pub(crate) name: TextField,
+    opened_as: String,
     #[serde(skip)]
     pub(crate) stands: Naming,
 }
@@ -398,7 +399,10 @@ impl Quickchats {
             return;
         };
         let named = shown.named.clone().unwrap_or_default();
-        let mut rename = Rename::default();
+        let mut rename = Rename {
+            opened_as: named.clone(),
+            ..Rename::default()
+        };
         rename.name.reset(&named);
         self.rename = Some(rename);
         self.told = None;
@@ -422,9 +426,10 @@ impl Quickchats {
         if nothing_to_send {
             return;
         }
+        let is_as_opened = rename.opened_as.trim() == title;
         let named = self.shown().and_then(|shown| shown.named.as_deref());
-        let unchanged = named == Some(title.as_str());
-        if unchanged {
+        let is_named_so = named == Some(title.as_str());
+        if is_as_opened | is_named_so {
             return self.stop_renaming(window, cx);
         }
         let sent = Rc::new(());

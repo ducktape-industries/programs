@@ -33,6 +33,7 @@ mod origin;
 mod reader;
 mod signed;
 mod titled;
+mod two_writers;
 mod unseen;
 
 const CHAIN: &str = "example#0a1b2c3d";
@@ -214,10 +215,25 @@ impl Book {
     }
 
     fn close(&self, n: u64, with: Answered) {
+        self.answer_as(ORTHORY, n, with);
+    }
+
+    fn answer_as(&self, by: u64, n: u64, with: Answered) {
+        self.moves(n, |request| answered(request, by, 40 + n, with));
+    }
+
+    fn take_back(&self, n: u64) {
+        self.moves(n, |request| Approval {
+            state: State::Withdrawn,
+            ..request
+        });
+    }
+
+    fn moves(&self, n: u64, moved: impl FnOnce(Approval) -> Approval) {
         let mut requests = self.requests.borrow_mut();
         let request = requests.iter_mut().find(|it| it.n == n);
         let request = request.expect("a request the book holds");
-        *request = answered(request.clone(), ORTHORY, 40 + n, with);
+        *request = moved(request.clone());
     }
 
     fn record(&self, op: &[u8]) -> Option<u64> {

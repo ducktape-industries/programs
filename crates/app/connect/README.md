@@ -41,8 +41,8 @@ Tokens are random bytes the node draws; the chain keeps their SHA-256 only, and 
 | Op | Who may call it | What it checks |
 |---|---|---|
 | `Request` | a node that places connect | halo `SlotOf` for the signing key; the client's id carries its registration, or its metadata document came with the request; the redirect URI is one of the client's, on any port when it is a loopback address (RFC 8252 7.3), since a product on the person's own computer opens a free one as it signs in; a PKCE challenge; the very same asking again only while its request waits; halo names the user as the node's owner |
-| `Approve` | the request's user | the request waits; for an existing account, the user manages it and its script calls connect; for a new one, the user does not already manage several of its name |
-| `Decline` | the request's user | the request waits |
+| `Approve` | the request's user | the request waits; one approved already, from another device, answers the account it connected and writes nothing; for an existing account, the user manages it and its script calls connect; for a new one, the user does not already manage several of its name |
+| `Decline` | the request's user | the request waits; one approved already is refused, naming the account it connected and that `Disconnect` ends it |
 | `Issue` | the node that took the request | the request is approved; code hash, client and redirect URI are the request's; the verifier's base64url SHA-256 is its challenge, computed on chain; its generation is current; the token hashes are new |
 | `Refresh` | the node that took the request | a live refresh token of the same client, of the current generation |
 | `Act` | the node that took the request | a live access token of this node (its door the signing node, its generation current and the node's owner managing its account), issued for the same resource address |

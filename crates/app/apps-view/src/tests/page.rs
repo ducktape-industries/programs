@@ -35,10 +35,10 @@ mod releases;
 
 const CROSSPOND: &str = "ducktape-industries/crosspond";
 const OLD_PAGE: &str = "ducktape-industries/apps";
-const HEIGHT: u64 = 10;
+const HEIGHT: u64 = NOTICE;
 const RELEASE: u64 = 55;
 const SEALPOND: u64 = 3;
-const TEN_BLOCKS_IN_AT_3_40_PM: u64 = 56_400_000;
+const NOW_AT_3_40_PM: u64 = 56_400_000;
 const LIVE: u8 = 1;
 const WEB: u8 = 21;
 const IDENTITY: u8 = 11;
@@ -880,7 +880,7 @@ fn opened(cx: &mut TestAppContext, touch: bool) {
     cx.host().handle::<ChainStatus>(|_| {
         Ok(NodeStatus {
             height: HEIGHT,
-            time: TEN_BLOCKS_IN_AT_3_40_PM,
+            time: NOW_AT_3_40_PM,
             block_time_ms: 1000,
             ..NodeStatus::default()
         })

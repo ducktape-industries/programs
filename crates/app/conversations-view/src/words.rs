@@ -324,6 +324,7 @@ pub(crate) const DELETE_LEAVES: &str = "It leaves the room for everyone.";
 pub(crate) const DELETE_ASKED: &str = "Delete this message? It leaves the room for everyone.";
 pub(crate) const MESSAGE_LINK: &str = "message link";
 pub(crate) const COPY: &str = "Copy";
+pub(crate) const WHAT_YOU_WROTE: &str = "what you wrote";
 pub(crate) const COPY_TEXT: &str = "Copy text";
 pub(crate) const COPY_QUOTE: &str = "Copy quote";
 pub(crate) const QUOTE: &str = "Quote";

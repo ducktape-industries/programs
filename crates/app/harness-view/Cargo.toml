@@ -19,6 +19,8 @@ abi.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
 files-contract = { path = "../files/contract" }
 file-reads = { path = "../../lib/file-reads" }
+# two edits of a prompt put into one
+both-edits = { path = "../../lib/both-edits" }
 ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 program = { path = "../../sdk/program" }

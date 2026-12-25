@@ -109,6 +109,9 @@ pub const PRESS_TO_DELETE: &str = "Press once more to delete it as it is now.";
 pub const FOLDER_LEFT: &str = "The folder closed while you picked: upload again from it.";
 /// A form closed while its files went to the network, before its commit.
 pub const STOPPED: &str = "Stopped before the commit: nothing was committed.";
+/// The file an edit was written over is gone.
+pub const REMOVED_SINCE: &str =
+    "Someone removed this file while you were writing. Commit puts it back with your text.";
 pub const ONE_NAME: &str = "A name has no /: rename it afterwards to move it.";
 pub const SAME_PATH: &str = "It is at that path already.";
 

@@ -38,6 +38,28 @@ fn a_field_saved_beside_another_writers_field_keeps_both() {
 }
 
 #[test]
+fn a_save_leaves_the_files_mode_and_meta_as_they_stand() {
+    let marked = BTreeMap::from([("kept".to_owned(), "yes".to_owned())]);
+    let open = Net {
+        files_stand_with: (true, marked.clone()),
+        ..pinned()
+    };
+    let (mut cx, _net) = seated(open, EDDY);
+    files_take(&cx);
+    open_setup(&mut cx);
+    cx.simulate_input("setup-max-tokens", "8192");
+    save(&mut cx);
+    let sent = commits(&cx);
+    let [files::Op::Commit { changes, .. }] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    let [files::Change::Put { exec, meta, .. }] = changes.as_slice() else {
+        panic!("{changes:?}");
+    };
+    assert_eq!((exec, meta), (&true, &marked));
+}
+
+#[test]
 fn a_tool_and_a_room_put_to_a_setup_stand_beside_what_another_put_and_took_off() {
     let listed = |lists: &str| {
         let all = format!("max_tokens = 4096\n{lists}");

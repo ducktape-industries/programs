@@ -1107,6 +1107,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "both-edits"
+version = "0.1.0"
+dependencies = [
+ "gitcore",
+]
+
+[[package]]
 name = "bs58"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1294,6 +1301,7 @@ dependencies = [
  "attribution",
  "awaits",
  "borsh",
+ "both-edits",
  "chat-contract",
  "conformance",
  "conversations",
@@ -2171,6 +2179,7 @@ dependencies = [
  "attribution",
  "awaits",
  "borsh",
+ "both-edits",
  "conformance",
  "conversations-contract",
  "crosspond",
@@ -3585,6 +3594,7 @@ dependencies = [
  "abi",
  "access",
  "borsh",
+ "both-edits",
  "ducklink",
  "fence-view",
  "file-reads",
@@ -3689,6 +3699,7 @@ dependencies = [
  "awaits",
  "awaits-contract",
  "borsh",
+ "both-edits",
  "conformance",
  "conversations",
  "conversations-contract",
@@ -3882,6 +3893,7 @@ dependencies = [
  "access",
  "access-contract",
  "borsh",
+ "both-edits",
  "chat",
  "chat-contract",
  "conversations",
@@ -4883,6 +4895,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
+ "both-edits",
  "chat",
  "chat-contract",
  "chrono",
@@ -9733,6 +9746,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "both-edits",
  "describe",
  "identity-contract",
  "program",

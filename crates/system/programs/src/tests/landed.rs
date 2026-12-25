@@ -8,7 +8,7 @@ use store::PageRequest;
 
 use super::{
     authority, cancel, entry, env, fold_to, founded, over_what_runs, programs, publish, roles,
-    schedule, scheduled_heights,
+    schedule, scheduled_heights, set_with,
 };
 use crate::{
     Asked, Change, ChangeEnded, ENDED_KIND, Holder, Landed, NOTICE, Op, Pending, Programs, Query,
@@ -667,8 +667,8 @@ fn every_end_of_a_change_is_announced_once_at_each_name_it_moves() {
         program: APP.into(),
         unlanded,
     };
-    for height in [10, 20] {
-        schedule(&store, height, Change::Set(entry(APP, code))).unwrap();
+    for (height, params) in [(10, 1), (20, 2)] {
+        schedule(&store, height, set_with(APP, code, params)).unwrap();
     }
     let moves = Change::Rename {
         from: APP.into(),

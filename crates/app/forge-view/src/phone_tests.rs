@@ -829,11 +829,12 @@ fn edit_opens_the_form_filled_and_save_sends_the_edit() {
     press(&mut cx, "forge-change-edit");
     assert!(cx.find("forge-page-change-form").is_some());
     assert!(cx.has_text("Edit change #1"));
+    cx.simulate_input("forge-change-title", "Clean up");
     press(&mut cx, "forge-change-send");
     assert!(
         submitted(&cx)
             .iter()
-            .any(|op| matches!(op, forge::Op::ChangeEdit { n: 1, .. }))
+            .any(|op| matches!(op, forge::Op::ChangeAmend { n: 1, .. }))
     );
 }
 

@@ -131,6 +131,13 @@ fn entry(program: &str, code: BlobId) -> Entry {
     }
 }
 
+fn set_with(program: &str, code: BlobId, params: u8) -> Change {
+    Change::Set(Entry {
+        params: vec![params],
+        ..entry(program, code)
+    })
+}
+
 fn genesis(programs: Vec<Entry>, views: Vec<View>, hooks: Vec<String>) -> Genesis {
     let roles = MockHost::roles();
     let seats: std::collections::BTreeSet<String> =
@@ -275,9 +282,10 @@ fn a_change_lands_only_held_code_in_the_future() {
         schedule(&store, 5, unheld).unwrap_err().code,
         code::NOT_FOUND
     );
-    schedule(&store, 5, set.clone()).unwrap();
+    schedule(&store, 5, set).unwrap();
+    let another = set_with("o/new", code, 1);
     assert_eq!(
-        schedule(&store, 5, set).unwrap_err().code,
+        schedule(&store, 5, another).unwrap_err().code,
         code::ALREADY_EXISTS
     );
 }
@@ -368,8 +376,8 @@ fn a_program_bound_to_a_role_is_never_removed() {
 #[test]
 fn the_schedule_pages_in_height_order_and_a_cancel_removes_one_change() {
     let (store, code) = founded();
-    for height in [4u64, 30, 200] {
-        schedule(&store, height, Change::Set(entry("o/p", code))).unwrap();
+    for (height, params) in [(4, 1), (30, 2), (200, 3)] {
+        schedule(&store, height, set_with("o/p", code, params)).unwrap();
     }
     let ask = |store: &MockHost, page: PageRequest| match Programs::query(
         &store.query(env(2, Origin::Root)),

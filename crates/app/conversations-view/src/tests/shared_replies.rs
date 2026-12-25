@@ -227,6 +227,7 @@ fn a_shared_reply_still_on_its_way_opens_the_thread_it_was_written_in() {
             body: "on its way".into(),
             quote: None,
             to_channel: true,
+            over: None,
         };
         chat.post_now(target, send, cx);
         cx.notify();

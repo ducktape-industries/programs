@@ -212,7 +212,10 @@ impl Forge {
             ..ChangeForm::default()
         };
         let Some(key) = self.draft_key() else { return };
-        self.forms.entry(key).or_insert(stands).away = false;
+        let began = stands.began.clone();
+        let form = self.forms.entry(key).or_insert(stands);
+        form.began = form.began.take().or(began);
+        form.away = false;
         window.focus(crate::id("forge-change-title"));
         cx.notify();
     }
@@ -237,18 +240,14 @@ impl Forge {
             return;
         }
         let form = form.clone();
-        let repo = form.repo.clone();
         let (of, label) = (Thing::Form(key.clone()), form.sending_as());
         let op = match form.edit {
-            Some(n) => Op::ChangeEdit {
-                repo,
-                n,
-                title: Some(form.title.text()),
-                body: Some(form.body.text()),
-                reviewers: Some(form.reviewers),
+            Some(n) => match form.amended(n) {
+                Some(op) => op,
+                None => return self.cancel_change(cx),
             },
             None => Op::ChangeOpen {
-                repo,
+                repo: form.repo.clone(),
                 from: Revision::Ref(form.from.clone()),
                 into: form.into.clone(),
                 title: form.title.text(),

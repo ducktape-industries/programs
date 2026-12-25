@@ -2,7 +2,7 @@
 //! or none, so a request is never left waiting for an op that already ran. Where the two must go
 //! apart, an op that ran without its record is told as that, and only the record is sent again.
 use abi::bulk::Bulk;
-use approvals_contract::{LinkAction, LinkOp};
+use approvals_contract::{Answered, LinkAction, LinkOp, State};
 use view::bulk;
 use view::host::{Ended, did_not_go};
 use view::methods::{BulkStep, Bulked, Call, NamedSubmit, Submitted, refusal};
@@ -42,7 +42,22 @@ pub(crate) struct Stop {
     pub(crate) did_not_go: bool,
 }
 
-pub(crate) type Sent = Result<(), Stop>;
+/// How a request ended before the reader's answer reached it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Over {
+    Answered { by: u64, answered: Answered },
+    TakenBack { by: u64 },
+    Passed { refused: Option<String> },
+}
+
+/// Whether the request still waited as the reader's answer came.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Came {
+    InTime,
+    TooLate(Over),
+}
+
+pub(crate) type Sent = Result<Came, Stop>;
 
 impl Stop {
     fn at(stands: Stands, why: impl Into<String>) -> Stop {
@@ -95,13 +110,58 @@ pub(crate) async fn answer(
     let unread = |refused| stays(Stop::at(Stands::Refused, design::sentence(&refused)));
     let offered = offered.map_err(unread)?;
     let action = offered.iter().find(|action| action.label == verb.label());
-    let gone = || stays(Stop::at(Stands::Refused, words::WAITS_NO_MORE));
-    act(host, action.ok_or_else(gone)?, held).await
+    let Some(action) = action else {
+        let gone = stays(Stop::at(Stands::Refused, words::WAITS_NO_MORE));
+        return unless_over(host, reader, n, gone).await;
+    };
+    act(host, Some(reader), n, action, held).await
 }
 
 /// Sends the action, by itself or in turn where the network takes no bulk; the view says how it ended
 /// to the hand, once for all it sent.
-pub(crate) async fn act(host: &Host, action: &LinkAction, held: Option<&Stop>) -> Sent {
+pub(crate) async fn act(
+    host: &Host,
+    reader: Option<u64>,
+    n: u64,
+    action: &LinkAction,
+    held: Option<&Stop>,
+) -> Sent {
+    match (send(host, action, held).await, reader) {
+        (Ok(()), _) => Ok(Came::InTime),
+        (Err(stop), Some(reader)) => unless_over(host, reader, n, stop).await,
+        (Err(stop), None) => Err(stop),
+    }
+}
+
+async fn unless_over(host: &Host, reader: u64, n: u64, stop: Stop) -> Sent {
+    if stop.stands != Stands::Refused {
+        return Err(stop);
+    }
+    match over(host, reader, n).await {
+        Some(over) => Ok(Came::TooLate(over)),
+        None => Err(stop),
+    }
+}
+
+async fn over(host: &Host, reader: u64, n: u64) -> Option<Over> {
+    let asked = approvals_contract::ask::Approval { n };
+    let approval = host.query(asked).await.ok()??;
+    let own = approval.answers.iter().find(|answer| answer.by == reader);
+    let told = match approval.state {
+        State::Withdrawn => {
+            return Some(Over::TakenBack { by: approval.asker });
+        }
+        State::Decided { refused } => return Some(Over::Passed { refused }),
+        State::Closed => own.or(approval.answers.last()),
+        State::Open => own,
+    };
+    told.map(|answer| Over::Answered {
+        by: answer.by,
+        answered: answer.answered.clone(),
+    })
+}
+
+async fn send(host: &Host, action: &LinkAction, held: Option<&Stop>) -> Result<(), Stop> {
     let host = &host.unfelt();
     if held.is_some_and(Stop::has_run) {
         return record(host, action.sends.get(1..).unwrap_or_default()).await;
@@ -141,7 +201,7 @@ fn waits_on_another(refusal: &Error) -> bool {
     refusal.code == error::code::UNSUPPORTED
 }
 
-async fn told(host: &Host, answered: Result<Bulked, Error>) -> Sent {
+async fn told(host: &Host, answered: Result<Bulked, Error>) -> Result<(), Stop> {
     let answered = match answered {
         Ok(Bulked::Applied { .. }) => return Ok(()),
         Ok(Bulked::Refused { step, refusal, .. }) => return Err(refused_at(step, &refusal)),
@@ -151,7 +211,7 @@ async fn told(host: &Host, answered: Result<Bulked, Error>) -> Sent {
     stood(host.ended(approvals_contract::PROGRAM, answered).await)
 }
 
-fn stood(ended: Ended) -> Sent {
+fn stood(ended: Ended) -> Result<(), Stop> {
     match &ended {
         Ended::Applied(_) => Ok(()),
         Ended::Refused(refused) | Ended::Unsent(refused) => Err(Stop::refused(refused)),
@@ -173,7 +233,7 @@ fn refused_at(step: u32, refusal: &Error) -> Stop {
     }
 }
 
-async fn in_turn(host: &Host, sends: &[LinkOp]) -> Sent {
+async fn in_turn(host: &Host, sends: &[LinkOp]) -> Result<(), Stop> {
     let Some((op, records)) = sends.split_first() else {
         return Ok(());
     };
@@ -185,14 +245,14 @@ async fn in_turn(host: &Host, sends: &[LinkOp]) -> Sent {
     record(host, records).await
 }
 
-async fn record(host: &Host, records: &[LinkOp]) -> Sent {
+async fn record(host: &Host, records: &[LinkOp]) -> Result<(), Stop> {
     for send in records {
         alone(host, send).await.map_err(Stop::unrecorded)?;
     }
     Ok(())
 }
 
-async fn alone(host: &Host, send: &LinkOp) -> Sent {
+async fn alone(host: &Host, send: &LinkOp) -> Result<(), Stop> {
     let call = Call {
         target: send.program.clone(),
         body: send.op.clone(),

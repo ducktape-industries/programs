@@ -102,10 +102,63 @@ pub(crate) struct Edit {
 }
 
 pub(crate) fn edit(ctx: &ExecCtx, repo: &str, n: u64, fields: Edit) -> Result<OpReply, Error> {
-    let env = ctx.env();
+    let change = to_edit(ctx, repo, n)?;
+    put_edit(ctx, repo, change, fields)
+}
+
+pub(crate) struct Amend {
+    pub title: Option<String>,
+    pub body: Option<Rewrite>,
+    pub add: Vec<Principal>,
+    pub remove: Vec<Principal>,
+}
+
+pub(crate) fn amend(ctx: &ExecCtx, repo: &str, n: u64, fields: Amend) -> Result<OpReply, Error> {
+    let change = to_edit(ctx, repo, n)?;
+    let title = fields.title.filter(|title| *title != change.title);
+    let body = fields
+        .body
+        .map(|body| both_edits::both(&body.over, &change.body, &body.text));
+    let body = body.filter(|body| *body != change.body);
+    let mut asked = change.reviewers.clone();
+    asked.retain(|reviewer| !fields.remove.contains(reviewer));
+    for reviewer in fields.add {
+        if !asked.contains(&reviewer) {
+            asked.push(reviewer);
+        }
+    }
+    let reviewers = (asked != change.reviewers).then_some(asked);
+    let edit = Edit {
+        title,
+        body,
+        reviewers,
+    };
+    if matches!(
+        edit,
+        Edit {
+            title: None,
+            body: None,
+            reviewers: None,
+        }
+    ) {
+        return Ok(OpReply::Change {
+            height: ctx.env().height,
+            n,
+        });
+    }
+    put_edit(ctx, repo, change, edit)
+}
+
+fn to_edit(ctx: &ExecCtx, repo: &str, n: u64) -> Result<Change, Error> {
     load_repo(ctx, repo)?;
-    let mut change = load_change(ctx, repo, n)?;
+    let change = load_change(ctx, repo, n)?;
     require_open(ctx, &change)?;
+    Ok(change)
+}
+
+fn put_edit(ctx: &ExecCtx, repo: &str, mut change: Change, fields: Edit) -> Result<OpReply, Error> {
+    let env = ctx.env();
+    let n = change.n;
     if let Some(title) = fields.title {
         check_title(&title)?;
         change.title = title;

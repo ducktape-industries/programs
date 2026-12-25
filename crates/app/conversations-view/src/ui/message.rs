@@ -281,7 +281,7 @@ pub fn card(
         .on_click(press);
     let message_cell = match message.pending || message.deleted || seq == 0 {
         true => message_cell,
-        false => with_its_menu(message_cell, pane, seq, message.rev, cx),
+        false => with_its_menu(message_cell, pane, seq, cx),
     };
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
     let raised = ranged || is_current_find;
@@ -430,7 +430,7 @@ pub fn row(
         .children(chat.appearance(pane, message, cx))
         .child(body);
     if !message.pending && !message.deleted && seq > 0 {
-        row = pointed(row, pane, seq, message.rev, cx);
+        row = pointed(row, pane, seq, cx);
     }
     row.into_any_element()
 }
@@ -439,20 +439,11 @@ fn pointed(
     row: Stateful<Div>,
     pane: Pane,
     seq: u64,
-    rev: u32,
     cx: &mut Context<Conversation>,
 ) -> Stateful<Div> {
     let open = cx.listener(move |chat, event: &MouseDownEvent, window, cx| {
         chat.layout.press = (event.position.x.into(), event.position.y.into());
-        chat.open_menu(
-            pane,
-            seq,
-            rev,
-            Mode::More,
-            chat.layout.pressed(),
-            window,
-            cx,
-        );
+        chat.open_menu(pane, seq, Mode::More, chat.layout.pressed(), window, cx);
         chat.menu_at_pointer = chat
             .menu
             .as_ref()
@@ -466,11 +457,10 @@ fn with_its_menu(
     words: Stateful<Div>,
     pane: Pane,
     seq: u64,
-    rev: u32,
     cx: &mut Context<Conversation>,
 ) -> Stateful<Div> {
     let show = cx.listener(move |chat, _: &(), window, cx| {
-        chat.open_menu(pane, seq, rev, Mode::More, Spot::Keys, window, cx);
+        chat.open_menu(pane, seq, Mode::More, Spot::Keys, window, cx);
         cx.notify();
     });
     words.on_a11y_action(Action::ShowContextMenu, move |_, window, app| {
@@ -505,7 +495,6 @@ pub(crate) fn taken(
 pub(crate) fn acts(
     pane: Pane,
     seq: u64,
-    rev: u32,
     control: Control,
     cx: &mut Context<Conversation>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut view::App) + 'static {
@@ -514,7 +503,7 @@ pub(crate) fn acts(
         chat.layout.press = (position.x.into(), position.y.into());
         cx.notify();
         let from = chat.layout.pressed();
-        chat.act((pane, seq, rev), control.clone(), from, window, cx);
+        chat.act((pane, seq), control.clone(), from, window, cx);
     })
 }
 
@@ -566,7 +555,7 @@ fn marks(
             conversation: shown.conversation,
         };
         let active = cells.on(&control);
-        let open = acts(pane, message.seq, message.rev, control, cx);
+        let open = acts(pane, message.seq, control, cx);
         let face = working_view::mark(id.clone(), shown, theme, ladder)
             .on_click(open)
             .consumes_click();
@@ -595,7 +584,7 @@ fn accessory(
     }
     let control = Control::Accessory(slot);
     let active = cells.on(&control);
-    let press = acts(pane, message.seq, message.rev, control, cx);
+    let press = acts(pane, message.seq, control, cx);
     let button = drawn.cursor_pointer().on_click(press).consumes_click();
     let id = crate::ui::accessory::key(message, slot);
     Some(cell(
@@ -642,7 +631,7 @@ fn avatar(
     };
     let control = Control::Profile(account);
     let active = cells.on(&control);
-    let open = acts(pane, message.seq, message.rev, control, cx);
+    let open = acts(pane, message.seq, control, cx);
     let face = face
         .cursor_pointer()
         .aria_label(words::opens_the_card_of(&message.spoken))
@@ -675,7 +664,6 @@ fn action_strip(
     theme: &Theme,
 ) -> AnyElement {
     let (id, seq) = (&message.id, message.seq);
-    let rev = message.rev;
     let reacts = chat.offered(pane, seq).react;
     let strip_hover = hovers((pane, seq), true, cx);
     let shows = chat.strip_shows(pane, seq);
@@ -704,7 +692,7 @@ fn action_strip(
     let thread = chat.offered(pane, seq).thread.then(|| {
         let at = message.in_thread();
         let active = cells.on(&Control::Thread(at));
-        let open = acts(pane, seq, rev, Control::Thread(at), cx);
+        let open = acts(pane, seq, Control::Thread(at), cx);
         let id = format!("chat-message-{id}-thread");
         cell(
             action_button(
@@ -741,7 +729,7 @@ fn action_strip(
                 theme,
                 reacts,
                 thumbs,
-                acts(pane, seq, rev, Control::ThumbsUp, cx),
+                acts(pane, seq, Control::ThumbsUp, cx),
             )
             .into_any_element(),
             "thumbs-up",
@@ -755,7 +743,7 @@ fn action_strip(
                 theme,
                 reacts,
                 react,
-                acts(pane, seq, rev, Control::React, cx),
+                acts(pane, seq, Control::React, cx),
             )
             .into_any_element(),
             "react",
@@ -775,7 +763,7 @@ fn action_strip(
                     theme,
                     true,
                     save,
-                    acts(pane, seq, rev, Control::Save, cx),
+                    acts(pane, seq, Control::Save, cx),
                 )
                 .into_any_element(),
                 "save",
@@ -790,7 +778,7 @@ fn action_strip(
                 theme,
                 true,
                 more,
-                acts(pane, seq, rev, Control::More, cx),
+                acts(pane, seq, Control::More, cx),
             )
             .into_any_element(),
             "more",
@@ -810,7 +798,7 @@ fn said(
 ) -> Vec<(Part, AnyElement)> {
     let press: crate::ui::story::Press = &mut |id, control, drawn, cx| {
         let active = cells.on(&control);
-        let click = acts(pane, message.seq, message.rev, control, cx);
+        let click = acts(pane, message.seq, control, cx);
         let drawn = drawn.cursor_pointer().on_click(click).consumes_click();
         cell(&id, true, design::item(drawn, view::Role::Button, active))
     };
@@ -890,7 +878,7 @@ fn fold_control(
     let id = format!("chat-message-{}-fold-toggle", message.id);
     let control = Control::Fold(message.id.clone());
     let active = cells.on(&control);
-    let click = acts(pane, message.seq, message.rev, control, cx);
+    let click = acts(pane, message.seq, control, cx);
     let button = design::button(id.clone(), said, ladder, theme, click)
         .kind(design::Kind::Quiet)
         .small()
@@ -918,7 +906,7 @@ fn proposal_controls(
     for verb in crate::ui::proposal::verbs(&card) {
         let active = cells.on(&verb.control);
         let pressed = format!("{id}-{}", verb.suffix);
-        let click = acts(pane, message.seq, message.rev, verb.control, cx);
+        let click = acts(pane, message.seq, verb.control, cx);
         let button = design::button(pressed.clone(), verb.said, ladder, theme, click)
             .kind(verb.kind)
             .small()
@@ -1247,7 +1235,7 @@ fn replies(
     let at = message.in_thread();
     if shown_from_its_thread {
         let active = cells.on(&Control::Replies(at));
-        let open = acts(pane, message.seq, message.rev, Control::Replies(at), cx);
+        let open = acts(pane, message.seq, Control::Replies(at), cx);
         let id = format!("chat-message-{}-in-thread", message.id);
         let said = words::IN_A_THREAD.to_owned();
         let said_as = div().id("said").child(said.clone());
@@ -1278,7 +1266,7 @@ fn replies(
     }
     if opens_replies(chat, message, pane) {
         let active = cells.on(&Control::Replies(at));
-        let open = acts(pane, message.seq, message.rev, Control::Replies(at), cx);
+        let open = acts(pane, message.seq, Control::Replies(at), cx);
         let id = format!("chat-message-{}-replies", message.id);
         let replies = match open_below {
             true => words::HIDE_THREAD.to_owned(),
@@ -1336,13 +1324,7 @@ fn header(
         .child(message.author.clone());
     let author = match message.from.account() {
         Some(account) => {
-            let open = acts(
-                pane,
-                message.seq,
-                message.rev,
-                Control::Profile(account),
-                cx,
-            );
+            let open = acts(pane, message.seq, Control::Profile(account), cx);
             author
                 .role(view::Role::Button)
                 .aria_label(words::opens_the_card_of(&message.spoken))
@@ -1507,7 +1489,7 @@ fn reactions(
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
-    let (seq, rev) = (message.seq, message.rev);
+    let seq = message.seq;
     let reacts = chat.offered(pane, seq).react;
     let mut reactions = div()
         .id(format!("chat-message-{}-reactions", message.id))
@@ -1525,7 +1507,7 @@ fn reactions(
             count: reaction.count,
             who: chat.who_chose(seq, &reaction.emoji, reaction.count),
         };
-        let click = acts(pane, seq, rev, control, cx);
+        let click = acts(pane, seq, control, cx);
         let chip = reaction_button(
             id.clone(),
             face,
@@ -1546,7 +1528,7 @@ fn reactions(
         theme,
         reacts,
         active,
-        acts(pane, seq, rev, Control::AddReaction, cx),
+        acts(pane, seq, Control::AddReaction, cx),
     );
     reactions = reactions.child(cell(&id, reacts, add));
     reactions.into_any_element()
@@ -1791,7 +1773,7 @@ fn lock(
     let mark = match lock.opens {
         true => {
             let active = cells.on(&Control::Proof);
-            let open = acts(pane, message.seq, message.rev, Control::Proof, cx);
+            let open = acts(pane, message.seq, Control::Proof, cx);
             let mark = mark.on_click(open).consumes_click();
             design::item(mark, view::Role::Button, active)
         }

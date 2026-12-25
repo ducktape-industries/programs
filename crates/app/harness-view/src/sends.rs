@@ -32,20 +32,16 @@ pub(crate) async fn op<P: Interface>(host: &Host, op: P::Op) -> Result<Vec<u8>, 
     output(host.ended(P::NAME, answer).await, "")
 }
 
-/// Sends the steps as one, and answers the outputs as the network keeps them: one a step, encoded
-/// together. `doubted` is said besides where nobody can tell whether they ran.
-pub(crate) async fn steps(
-    host: &Host,
-    steps: Vec<BulkStep>,
-    doubted: &str,
-) -> Result<Vec<u8>, String> {
+/// Sends the steps as one, and says how they ended.
+pub(crate) async fn steps(host: &Host, steps: Vec<BulkStep>) -> Ended {
     let program = steps.first().map(|step| step.target.clone());
     let answer = bulk::send(host, steps).await.map(Bulked::submitted);
-    let ended = host.ended(&program.unwrap_or_default(), answer).await;
-    output(ended, doubted)
+    host.ended(&program.unwrap_or_default(), answer).await
 }
 
-fn output(ended: Ended, doubted: &str) -> Result<Vec<u8>, String> {
+/// The outputs as the network keeps them: one a step, encoded together. `doubted` is said besides
+/// where nobody can tell whether they ran.
+pub(crate) fn output(ended: Ended, doubted: &str) -> Result<Vec<u8>, String> {
     let said = design::ended(&ended).unwrap_or_default();
     match ended {
         Ended::Applied(output) => Ok(output),

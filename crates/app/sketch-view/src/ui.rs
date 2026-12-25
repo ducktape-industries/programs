@@ -660,18 +660,14 @@ impl Sketches {
                 e.hand.tool,
                 Tool::Draw(Kind::Stroke) | Tool::Hand | Tool::Erase
             );
-        let under = self.under_what_came_back();
         strip = if let Some((_, text)) = &self.elsewhere {
             strip.child(self.elsewhere_line(text, k, cx))
         } else if let Some((what, why)) = self.unread() {
             strip.child(why.to_owned()).child(k.retry(what, cx))
-        } else if let Some(under) = under {
-            strip.child(under)
         } else if let Some((_, err)) = e.rejected.last() {
             strip = strip.child(div().text_color(k.t.danger).child(err.clone()));
-            if let Some((label, text)) = self.conflict() {
-                let under = self.stands_under(label, &text);
-                strip = strip.child(text).children(under).child(k.button(
+            if let Some((_, text)) = self.conflict() {
+                strip = strip.child(text).child(k.button(
                     "reedit",
                     "Edit again",
                     self.editable(),

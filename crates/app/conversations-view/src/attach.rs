@@ -35,6 +35,15 @@ pub(crate) struct Shown {
     pub(crate) sealed: bool,
 }
 
+pub(crate) fn files_of(blocks: &[Block]) -> Vec<Attachment> {
+    conversations_contract::every_block(blocks)
+        .filter_map(|block| match block {
+            Block::Attachment(file) => Some(file.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// A file on its way into a draft: one the host holds, or one a message has, whose bytes are up
 /// already.
 #[derive(Clone, Debug)]
@@ -759,12 +768,7 @@ impl Conversation {
         let Some(message) = messages.iter().find(|message| message.seq == seq) else {
             return Vec::new();
         };
-        conversations_contract::every_block(&message.blocks)
-            .filter_map(|block| match block {
-                Block::Attachment(file) => Some(file.clone()),
-                _ => None,
-            })
-            .collect()
+        files_of(&message.blocks)
     }
 
     pub(crate) fn message_id_at(&self, pane: Pane, seq: u64) -> Option<String> {

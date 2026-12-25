@@ -42,6 +42,9 @@ pub struct Send {
     pub quote: Option<String>,
     #[serde(default)]
     pub to_channel: bool,
+    // the text of the message an edit was written over
+    #[serde(default)]
+    pub over: Option<String>,
 }
 
 impl Send {
@@ -104,6 +107,8 @@ pub struct Draft {
     // the files an edit's message carries, which the edit keeps
     pub kept: Vec<Attachment>,
     pub edited: Option<String>,
+    // the message as an edit's box opened over it
+    pub over: String,
     // a send that waits for files still going up
     pub queued: Option<(Send, Target)>,
     pub waiting: Vec<super::Waiting>,
@@ -133,6 +138,7 @@ pub struct Draft {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Drawn {
     commit_enabled: bool,
+    is_left_as_opened: bool,
     can_send: bool,
     words: bool,
     pub(crate) typed: Option<(char, String)>,
@@ -282,6 +288,7 @@ impl Draft {
     pub(crate) fn drawn(&self, key: &str) -> Drawn {
         Drawn {
             commit_enabled: self.commit_enabled(key),
+            is_left_as_opened: self.is_left_as_opened(key),
             can_send: self.can_send(),
             words: !self.body().is_empty(),
             typed: self.typed(),
@@ -514,6 +521,11 @@ impl Draft {
         if is_the_views_to_do {
             return (Vec::new(), Outcome::Action(tag.to_owned()));
         }
+        let ends_an_edit = (tag == "send") & self.is_left_as_opened(target);
+        if ends_an_edit {
+            self.hush();
+            return (Vec::new(), Outcome::Action("leave".into()));
+        }
         let picked = self.field.selection();
         let picks_lines =
             (self.field.text().get(picked)).is_some_and(|picked| picked.contains('\n'));
@@ -548,6 +560,7 @@ impl Draft {
                     body: self.body().trim().to_owned(),
                     quote: self.quote.take(),
                     to_channel: self.to_channel,
+                    over: None,
                 });
                 // files alone: no text to clear
                 if len == 0 {
@@ -599,14 +612,18 @@ impl Draft {
                 Vec::new()
             }
             "restore" => {
-                let written = len > 0 || self.quote.is_some();
-                if written {
+                let written = (len > 0) & !self.says_what_it_is_over();
+                let is_taken = written | self.quote.is_some();
+                if is_taken {
                     return (Vec::new(), Outcome::Updated);
                 }
                 if let Some(send) = self.failed_send.take() {
                     self.seed(&send.body, choices);
                     self.quote = send.quote;
                     self.to_channel = send.to_channel;
+                    if let Some(over) = send.over {
+                        self.over = over;
+                    }
                 }
                 Vec::new()
             }
@@ -670,6 +687,7 @@ impl Draft {
     pub fn failed(&mut self, send: Send) {
         match &mut self.failed_send {
             Some(previous) => {
+                previous.over = previous.over.take().or(send.over);
                 previous.to_channel |= send.to_channel;
                 if !previous.body.is_empty() && !send.body.is_empty() {
                     previous.body.push('\n');
@@ -687,6 +705,14 @@ impl Draft {
             }
             None => self.failed_send = Some(send),
         }
+    }
+
+    fn says_what_it_is_over(&self) -> bool {
+        self.body().trim() == self.over
+    }
+
+    pub(crate) fn is_left_as_opened(&self, key: &str) -> bool {
+        Target::edits(key) & self.quote.is_none() & self.says_what_it_is_over()
     }
 
     // the note a refusal left, let go: dismissed, a send that went through,
@@ -1378,6 +1404,7 @@ mod tests {
             body: "hello".into(),
             quote: None,
             to_channel: false,
+            over: None,
         });
         draft.act("restore", "c/editor", &[]);
         assert_eq!(draft.field.text(), "hello");
@@ -1445,6 +1472,7 @@ mod tests {
             body: "older".into(),
             quote: Some("old".into()),
             to_channel: false,
+            over: None,
         });
         draft.act("restore", "c/editor", &[]);
         assert_eq!(draft.quote.as_deref(), Some("new"));
@@ -1459,6 +1487,7 @@ mod tests {
                 body: "later".into(),
                 quote: None,
                 to_channel: false,
+                over: None,
             },
             files: Vec::new(),
             message: Some("m1".into()),
@@ -1478,6 +1507,7 @@ mod tests {
                 body: body.into(),
                 quote: None,
                 to_channel: false,
+                over: None,
             });
         }
         assert_eq!(draft.failed_send.as_ref().unwrap().body, "first\nsecond");
@@ -1496,6 +1526,33 @@ mod tests {
         assert!(draft.failed_send.is_none());
     }
 
+    #[test]
+    fn refused_edits_joined_go_over_what_the_first_was_written_over() {
+        let mut draft = Draft::default();
+        for (body, over) in [
+            ("one", None),
+            ("two", Some("began")),
+            ("three", Some("moved")),
+        ] {
+            let over = over.map(str::to_owned);
+            draft.failed(Send { over, ..sent(body) });
+        }
+        draft.act("restore", "c/editor", &[]);
+        assert_eq!(draft.field.text(), "one\ntwo\nthree");
+        assert_eq!(draft.over, "began");
+    }
+
+    #[test]
+    fn an_edit_kept_before_it_said_what_it_was_over_goes_over_what_its_box_shows() {
+        let kept: Send = serde_json::from_str(r#"{"body":"mine"}"#).unwrap();
+        let mut draft = Draft::from_body("theirs", &[]);
+        draft.over = "theirs".into();
+        draft.failed(kept);
+        draft.act("restore", "c/editor", &[]);
+        assert_eq!(draft.field.text(), "mine");
+        assert_eq!(draft.over, "theirs");
+    }
+
     /// A replacement keeps the text, its mention as the account it names,
     /// and an interrupted send as one to restore.
     #[test]
@@ -1505,6 +1562,7 @@ mod tests {
             body: "in flight".into(),
             quote: None,
             to_channel: false,
+            over: None,
         });
         let mut restored: Draft =
             serde_json::from_slice(&serde_json::to_vec(&draft).unwrap()).unwrap();
@@ -1527,6 +1585,7 @@ mod tests {
             body: body.into(),
             quote: None,
             to_channel: false,
+            over: None,
         }
     }
 

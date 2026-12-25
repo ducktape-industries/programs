@@ -135,8 +135,7 @@ pub(crate) async fn pressed(
         Err(refusal) => return Went::Ended(Ended::Unsent(refusal)),
     };
     let ended = send(base).await.unwrap_or_else(Ended::Unsent);
-    let is_stale = matches!(&ended, Ended::Refused(refusal) if refusal.code == "stale");
-    if !is_stale | matches!(write, Write::Edit { .. }) {
+    if !ended.is_stale() | matches!(write, Write::Edit { .. }) {
         return Went::Ended(ended);
     }
     let held = moved(host, names, write, changes).await;
@@ -320,7 +319,8 @@ impl Form {
     }
 
     fn waits_for_a_press(&mut self, why: &str, then: &str, cx: &mut Context<Self>) {
-        let said = match self.is_closed() {
+        let is_gone = self.is_closed() & !self.write.takes_text();
+        let said = match is_gone {
             true => why.to_owned(),
             false => format!("{why} {then}"),
         };

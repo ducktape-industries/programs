@@ -526,12 +526,14 @@ impl Pack {
             .max()
     }
 
-    pub fn first_landing(&self, way: Way) -> u64 {
-        let approvals = match way {
-            Way::Vote => self.needed,
-            Way::Held => 1,
-        };
-        self.height + NOTICE * (approvals + 1)
+    fn first_landing(&self, way: Way) -> u64 {
+        match way {
+            Way::Vote => {
+                let votes_are_in = self.height + NOTICE * (self.needed + 1);
+                votes_are_in.next_multiple_of(NOTICE)
+            }
+            Way::Held => self.height + NOTICE * 2,
+        }
     }
 
     pub fn change(&self, app: &Offered) -> Option<Change> {

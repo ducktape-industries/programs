@@ -1,5 +1,6 @@
-//! A room's description and agent instructions while they are being written: kept in the device's
-//! store until they are saved, and shown again wherever the room's details are next opened.
+//! A room's description and agent instructions while they are being written, each with the text it
+//! is written over: kept in the device's store until they are saved, and shown again wherever the
+//! room's details are next opened.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -7,13 +8,15 @@ use view::prelude::*;
 use view::unsent::{Records, Writes};
 
 use crate::Chat;
-use crate::channel_meta::Text;
+use crate::channel_meta::{MetaText, TEXTS, Text};
 
-const TEXTS: [Text; 2] = [Text::Description, Text::Instructions];
+const OVER: &str = "over/";
 
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Unsaved {
     texts: BTreeMap<String, String>,
+    #[serde(default)]
+    over: BTreeMap<String, MetaText>,
     records: Records,
 }
 
@@ -22,6 +25,23 @@ impl Unsaved {
         if self.texts.get(name).is_some_and(|kept| kept == text) {
             self.texts.remove(name);
         }
+    }
+
+    pub(crate) fn text(&self, name: &str) -> Option<&String> {
+        self.texts.get(name)
+    }
+
+    pub(crate) fn over(&self, name: &str) -> Option<&MetaText> {
+        self.over.get(name)
+    }
+
+    pub(crate) fn goes_over(&mut self, name: String, stands: MetaText) {
+        self.over.insert(name, stands);
+    }
+
+    pub(crate) fn begin(&mut self) {
+        let texts = &self.texts;
+        self.over.retain(|name, _| texts.contains_key(name));
     }
 }
 
@@ -37,8 +57,9 @@ impl Chat {
     }
 
     pub(crate) fn settle_unsaved(&mut self, cx: &mut Context<Self>) {
-        let moved = TEXTS.map(|text| self.note_unsaved(text));
-        if moved.contains(&true) {
+        let followed = TEXTS.map(|text| self.follow_room_text(text));
+        let noted = TEXTS.map(|text| self.note_unsaved(text));
+        if followed.contains(&true) | noted.contains(&true) {
             cx.notify();
         }
     }
@@ -58,9 +79,17 @@ impl Chat {
             return false;
         }
         match written {
-            Some(written) => self.unsaved.texts.insert(name, written),
-            None => self.unsaved.texts.remove(&name),
-        };
+            Some(written) => {
+                if self.unsaved.over(&name).is_none() {
+                    let stands = self.meta_text(text);
+                    self.unsaved.goes_over(name.clone(), stands);
+                }
+                self.unsaved.texts.insert(name, written);
+            }
+            None => {
+                self.unsaved.texts.remove(&name);
+            }
+        }
         true
     }
 
@@ -83,12 +112,22 @@ impl Writes for Chat {
 
     fn written(&self) -> BTreeMap<String, Vec<u8>> {
         let texts = self.unsaved.texts.iter();
-        texts
-            .map(|(name, text)| (name.clone(), text.clone().into_bytes()))
-            .collect()
+        let texts = texts.map(|(name, text)| (name.clone(), text.clone().into_bytes()));
+        let over = (self.unsaved.over.iter())
+            .filter(|(name, _)| self.unsaved.texts.contains_key(*name))
+            .filter_map(|(name, over)| {
+                Some((format!("{OVER}{name}"), serde_json::to_vec(over).ok()?))
+            });
+        texts.chain(over).collect()
     }
 
     fn take_up(&mut self, name: &str, words: Option<&[u8]>, _: &mut Context<Self>) {
+        if let Some(name) = name.strip_prefix(OVER) {
+            self.unsaved.over.remove(name);
+            let over = words.and_then(|words| serde_json::from_slice(words).ok());
+            let over = over.map(|over| (name.to_owned(), over));
+            return self.unsaved.over.extend(over);
+        }
         self.unsaved.texts.remove(name);
         let text = words.and_then(|words| String::from_utf8(words.to_vec()).ok());
         let text = text.map(|text| (name.to_owned(), text));
@@ -102,6 +141,7 @@ impl Writes for Chat {
 
     fn hand_over(&mut self, _: &mut Context<Self>) {
         self.unsaved.texts.clear();
+        self.unsaved.over.clear();
         for text in TEXTS {
             self.show_unsaved(text);
         }

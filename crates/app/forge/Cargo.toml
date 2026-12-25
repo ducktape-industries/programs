@@ -24,6 +24,8 @@ files-contract = { path = "../files/contract" }
 serde = { workspace = true }
 text-reads = { path = "../../lib/text-reads" }
 gitcore = { workspace = true }
+# two edits of a change's body put into one
+both-edits = { path = "../../lib/both-edits" }
 # a long op's next page, booked for the block after
 scheduler-contract = { path = "../../system/scheduler/contract" }
 # each change's own conversation

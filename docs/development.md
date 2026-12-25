@@ -122,8 +122,8 @@ Two people, a person and an agent, or one person on two devices change the
 same thing at the same moment. Each wrote from what stood when they read it,
 and the chain runs their ops one after the other. Afterwards nobody's words
 are gone, and both look at the same thing. What the second writer is told
-counts as much as what is kept: their words are still in their hands, with
-the reason beside them.
+counts as much as what is kept: words that did not land are still in their
+hands, with the reason beside them.
 
 This is what a program owes for each thing its ops change. A view's half is
 in [the view SDK's README](../crates/sdk/view/README.md), "What a person wrote".
@@ -135,22 +135,27 @@ in [the view SDK's README](../crates/sdk/view/README.md), "What a person wrote".
 2. **One line or one choice** (a title, a status, an owner, a switch): the
    later in chain order stands, and the op names no revision. Where the
    program keeps a history, both are in it.
-3. **Text someone writes at length** (a brief, a prompt, a file, a message
-   being edited), and a list kept in an order: the op says in a field `over`
-   what it was written over, `None` where there was nothing, and the program
-   refuses it with `program::stale` when something else stands there now. The
-   sentence says who changed it and when, where the program keeps that, and
-   what to read before sending again.
-   - `over` is the count or the block height the program keeps for exactly
-     that text, never for the row it lies in, or an unrelated change refuses
-     good words. The height of the last write is enough, since whoever reads
-     between two blocks has only seen what a whole block left. Where the
-     program keeps neither, `over` is what the writer read, whole, and the
-     program compares.
-   - Words that are cleared keep who cleared them and when, so the refusal
-     can say it.
-   - Where the program can put both in, it does that and refuses neither, as
-     `pages` does with the edits of one block.
+3. **Text someone writes at length** (a description, a prompt, a message being
+   edited): the op carries the text and, in a field `over`, the whole text it
+   was written over, and the program puts what its sender changed into what
+   stands by then (`crates/lib/both-edits`, as `pages` does with the edits of
+   one block). The chain has put the two writers in order already, so neither
+   is refused and nobody is asked to choose. What one of them changed is as they
+   left it; where both changed the same words, both are there, the first to land
+   first.
+   - Where the program keeps every change of the text, as `sketch` does, the
+     number of the change it was read at gives the text back, and the op needs
+     no `over`.
+   - A file's contents are read outside a block, so no op can put two of them
+     together. `files` refuses a write over a base that moved, and the writer's
+     side reads the file again, puts both in and sends that.
+   - What cannot be put together by its words (a list kept in an order, a JSON
+     setup), and a text whose program knows its writer read only by a height,
+     is refused with `program::stale` when something else stands there now. The
+     sentence says who changed it and when, where the program keeps that, and
+     what to read before sending again. `over` is then the count or the block
+     height the program keeps for exactly that value, never for the row it lies
+     in, or an unrelated change refuses good words.
    - An op that runs already is never changed: append one with `over`, move
      the view and the tool description to it, and leave the old one doing
      what it did.

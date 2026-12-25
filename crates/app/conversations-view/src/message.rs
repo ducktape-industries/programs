@@ -9,7 +9,6 @@ use view::HighlightStyle;
 use view::prelude::*;
 
 use crate::Conversation;
-use crate::names::mention_token;
 use crate::words;
 use view::accounts::Names;
 
@@ -30,7 +29,6 @@ pub struct ChatMessage {
     /// the message as chat keeps it; the frame styles it as it draws
     pub blocks: Vec<Block>,
     pub pending: bool,
-    pub rev: u32,
     pub edited: bool,
     pub deleted: bool,
     pub reply_count: u64,
@@ -217,7 +215,7 @@ pub fn chat_message(
         let blocks = conversations_contract::citations::normalize(&row.blocks, &[]);
         (
             message_body(&blocks, names),
-            editable_markdown_with_mention_ids(&blocks),
+            conversations_contract::typed_text(&blocks),
             rooms.blocks(blocks),
         )
     };
@@ -231,7 +229,6 @@ pub fn chat_message(
         edit_body,
         blocks,
         pending: time.is_none(),
-        rev: row.rev,
         edited,
         deleted: row.deleted,
         reply_count: row.reply_count,
@@ -589,82 +586,6 @@ fn body_text(blocks: &[Block], names: &Names, to: For) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
-}
-
-fn editable_markdown_with_mention_ids(blocks: &[Block]) -> String {
-    blocks
-        .iter()
-        .filter(|block| !matches!(block, Block::Attachment(_) | Block::Citations(_)))
-        .map(|block| match block {
-            Block::Paragraph(spans) => draft_spans(spans),
-            Block::Quote(spans) => format!("> {}", draft_spans(spans)),
-            Block::Code { lang, text } => {
-                format!("```{}\n{text}\n```", lang.clone().unwrap_or_default())
-            }
-            Block::Divider => "---".to_owned(),
-            Block::Details { summary, blocks } => format!(
-                "<details>\n<summary>{}</summary>\n{}\n</details>",
-                draft_spans(summary),
-                editable_markdown_with_mention_ids(blocks)
-            ),
-            Block::Attachment(_) | Block::Notice(_) | Block::Citations(_) => String::new(),
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn draft_spans(spans: &[Span]) -> String {
-    spans
-        .iter()
-        .map(|span| {
-            let mention = span.marks.iter().find_map(|mark| match mark {
-                Mark::Mention(principal) => Some(mention_token(principal)),
-                _ => None,
-            });
-            let citation = span.marks.iter().find_map(|mark| match mark {
-                Mark::Citation(reference) => Some(format!("[^{reference}]")),
-                _ => None,
-            });
-            let mut text = citation.or(mention).unwrap_or_else(|| span.text.clone());
-            let bold = span.marks.contains(&Mark::Bold);
-            let mut marks: Vec<&Mark> = span.marks.iter().collect();
-            marks.sort_by_key(|mark| matches!(mark, Mark::Bold));
-            for mark in marks {
-                text = match mark {
-                    Mark::Bold => format!("**{text}**"),
-                    Mark::Italic => italic(&text, bold),
-                    Mark::Link(url) => format!("[{text}]({url})"),
-                    Mark::Mention(_) | Mark::Citation(_) | Mark::RoomMention(_) => text,
-                    Mark::Code => code(&text),
-                };
-            }
-            text
-        })
-        .collect()
-}
-
-fn italic(text: &str, bold: bool) -> String {
-    let underscore = bold || text.contains('*');
-    match underscore {
-        true => format!("_{text}_"),
-        false => format!("*{text}*"),
-    }
-}
-
-fn code(text: &str) -> String {
-    let mut longest = 0;
-    let mut run = 0;
-    for c in text.chars() {
-        run = if c == '`' { run + 1 } else { 0 };
-        longest = longest.max(run);
-    }
-    let fence = "`".repeat(longest + 1);
-    let spaced = text.starts_with(' ') && text.ends_with(' ') && !text.trim().is_empty();
-    let ticked = text.starts_with('`') || text.ends_with('`');
-    match spaced || ticked {
-        true => format!("{fence} {text} {fence}"),
-        false => format!("{fence}{text}{fence}"),
-    }
 }
 
 /// A paragraph's or quote's spans as the runs the frame styles; empty when
@@ -1307,31 +1228,5 @@ mod tests {
         mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, true, true]);
-    }
-
-    #[test]
-    fn a_draft_writes_a_foreign_mention_back_as_the_account_it_names() {
-        let number = chat::FOREIGN | 1;
-        let blocks = vec![Block::Paragraph(vec![
-            Span::plain("hi "),
-            Span {
-                text: "@18@there".into(),
-                marks: vec![Mark::Mention(Principal::Account(number))],
-            },
-        ])];
-        let draft = editable_markdown_with_mention_ids(&blocks);
-        assert_eq!(draft, format!("hi <@{number}>"));
-    }
-
-    #[test]
-    fn a_draft_writes_marks_back_as_the_markdown_that_parses_to_them() {
-        let source = "say **hi** and `code` to <@7> at [x](https://x.example)";
-        let blocks = conversations::message::parse_message(source);
-        assert_ne!(blocks[0], Block::paragraph(source));
-        assert_eq!(editable_markdown_with_mention_ids(&blocks), source);
-        assert_eq!(
-            conversations::message::parse_message(&editable_markdown_with_mention_ids(&blocks)),
-            blocks
-        );
     }
 }

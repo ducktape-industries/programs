@@ -857,6 +857,23 @@ fn enter_on_a_name_left_as_it_was_sends_nothing() {
 }
 
 #[test]
+fn a_name_left_as_it_opened_keeps_the_agents_new_one() {
+    let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
+    let mut cx = routed(&held, "7");
+    cx.simulate_click("quickchat-title");
+    cx.run_until_parked();
+    held.borrow_mut()[0] = quickchat(7, Some("Release build cache"));
+    block(&mut cx);
+    let typed = cx.field_text("quickchat-name");
+    assert_eq!(typed.as_deref(), Some("Slow release build"));
+    cx.simulate_submit("quickchat-name");
+    cx.run_until_parked();
+    let sent = cx.host().requests::<Submit<quickchat::Quickchat>>();
+    assert!(sent.is_empty(), "{sent:?}");
+    assert!(cx.has_text("Release build cache"), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_refused_rename_says_why_where_it_was_typed() {
     let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
     let mut cx = routed(&held, "7");

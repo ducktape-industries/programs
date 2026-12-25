@@ -83,6 +83,12 @@ pub fn did_not_go(refusal: &Error) -> bool {
     !(declined | may_have_left(refusal))
 }
 
+/// Whether an op was refused because what it was written over is not what stands: the view reads that
+/// again and goes on from there ([`Host::past`]).
+pub fn is_stale(refusal: &Error) -> bool {
+    refusal.code == ::error::code::STALE
+}
+
 /// How an op that was sent ended ([`Host::ended`]): what a view goes by once nothing can change it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ended {
@@ -99,6 +105,10 @@ pub enum Ended {
 }
 
 impl Ended {
+    /// Whether it was refused as [`is_stale`] says.
+    pub fn is_stale(&self) -> bool {
+        matches!(self, Self::Refused(refusal) if is_stale(refusal))
+    }
     /// Whether what the person asked for was left undone: what a view that sends its op
     /// [`unfelt`](Host::unfelt) says [`Haptic::Failed`] by.
     pub fn did_not_go(&self) -> bool {

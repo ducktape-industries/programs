@@ -279,7 +279,7 @@ pub(crate) fn line_heard(
     holder: Option<Holder>,
     cx: &mut Context<Conversation>,
 ) -> Option<(Stateful<Div>, Stateful<Div>)> {
-    let (pane, seq, _) = holder?;
+    let (pane, seq) = holder?;
     if chat.lifts() != Some((pane, seq)) {
         return None;
     }

@@ -10,9 +10,9 @@ use view::{Deferred, Div, Stateful};
 use super::field::{self, Parts};
 use super::parts::{self, NoticeKind};
 use crate::composer::{
-    Around, Click, Draft, Handle, MentionChoice, Presses, Target, attaches, chips, dropped, editor,
-    editor_id, field_box, matching_choices, picks_a_name, press, presses, text_and_files,
-    to_channel, with_tokens,
+    Around, Click, Draft, Handle, MentionChoice, Presses, Target, attaches, chips, commits,
+    dropped, editor, editor_id, field_box, matching_choices, picks_a_name, press, presses,
+    text_and_files, to_channel, with_tokens,
 };
 use crate::ui::{pill, voice};
 use crate::words;
@@ -45,20 +45,22 @@ pub(super) fn band(
         Pane::Timeline => chat.with_close(field, cx, ladder),
         Pane::Thread(_) => field,
     };
+    let editing = chat
+        .editing()
+        .filter(|_| chat.menu.as_ref().is_some_and(|menu| menu.pane == pane));
+    let edits = editing.is_some();
+    let target = editing.unwrap_or(post);
     if let Some(gate) = chat.write_gate() {
         let failure = chat.key_failure().to_owned();
         let notice = parts::gate_strip(gate, &failure, cx, theme, ladder);
+        let notice =
+            crate::ui::room::over_what_is_written(chat, &target, notice, cx, theme, ladder);
         let notice = match chat.on_thread_shade(pane) {
             true => crate::ui::below::under_the_replies(notice, theme),
             false => notice,
         };
         return row(notice, cx);
     }
-    let editing = chat
-        .editing()
-        .filter(|_| chat.menu.as_ref().is_some_and(|menu| menu.pane == pane));
-    let edits = editing.is_some();
-    let target = editing.unwrap_or(post);
     let key = target.key();
     if !chat.drafts.contains_key(&key) {
         return row(div().into_any_element(), cx);
@@ -130,13 +132,7 @@ fn composed(
     let pills = pill::pills(chat, draft, theme, ladder);
     let line = (!pills.is_empty()).then(|| pill::tall(ladder.touch));
     let field = with_tokens(field, pills);
-    let send = press(
-        editable && draft.commit_enabled(&key),
-        "send".into(),
-        &editor_id,
-        &handle,
-        cx,
-    );
+    let send = commits(draft, &key, editable, &editor_id, &handle, cx);
     let last = speaks.unwrap_or(Last::Send(send));
     let presses = presses(editable, &editor_id, &handle, cx);
     let attach = match edits {

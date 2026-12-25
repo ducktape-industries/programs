@@ -130,9 +130,7 @@ comment anchors remain separate from the document body.
   the change (none for a new one), a new repository under its account; opening
   one takes up what was left there. A draft goes when its op is applied, less
   what was written since it was sent; refused, it stays with its words. Cancel
-  drops one that is not out, and only puts by one that is. An edit of a change
-  that someone else edited since it began says so before it is saved
-  (`Forge::has_change_moved`). A refusal whose
+  drops one that is not out, and only puts by one that is. A refusal whose
   screen is not drawn is said in the notice (`Forge::draws`). A form, a review, a
   reply and an edited file are kept in the device's store as they are written, a
   record each (`view::unsent`), so they are there again in any pane and after the
@@ -149,6 +147,9 @@ comment anchors remain separate from the document body.
   another account.
 - `sync.rs` and `queries.rs`: reads are a cache keyed by the query itself; `sync`
   asks what the screen needs and drops what it left.
+- `amend.rs`: an edit of a change. It sends what its writer changed of the change they opened
+  (`ChangeAmend`), and forge puts that into what stands by then, so what someone else edited
+  since stands too and nobody is asked to choose.
 - `navigate.rs`, `actions.rs`, `review.rs`, `tree.rs`: what an event changes.
 - The Code tab as an editor (`editor.rs`, `ui/editor.rs`), an entity a repository
   (`Forge::editors`), so what one looks up or commits lands on it wherever the reader is by then;

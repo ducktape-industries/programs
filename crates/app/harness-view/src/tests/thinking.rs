@@ -1,6 +1,8 @@
 use super::*;
 use harness::Thinking;
 
+const ON_CALL: &str = "You are Scout, on call.";
+
 #[test]
 fn the_create_form_writes_the_thinking_level_it_picks() {
     let (mut cx, _) = seated(Net::default(), EDDY);
@@ -22,7 +24,7 @@ fn the_create_form_writes_the_thinking_level_it_picks() {
         [edit_of(
             "/shared/agents/rover/agent.md",
             &thinks,
-            None,
+            Some(SNAPSHOT),
             "Configure agent Rover".into()
         )]
     );
@@ -56,7 +58,7 @@ fn a_phone_and_a_desktop_offer_xhigh_between_high_and_max() {
             [edit_of(
                 "/shared/agents/rover/agent.md",
                 &thinks,
-                None,
+                Some(SNAPSHOT),
                 "Configure agent Rover".into()
             )]
         );
@@ -102,10 +104,12 @@ fn the_agent_shows_its_thinking_and_its_manager_sets_it_there() {
 
     cx.simulate_click("agent-edit");
     cx.run_until_parked();
+    cx.simulate_input("create-system", ON_CALL);
     cx.simulate_click("create-next");
     cx.run_until_parked();
     let kept = Config {
         thinking: Some(Thinking::Low),
+        system: ON_CALL.into(),
         ..config_of("Scout")
     };
     assert_eq!(
@@ -169,10 +173,15 @@ fn an_edit_and_a_thinking_pick_keep_the_channels_it_listens_to() {
     );
     cx.simulate_click("agent-edit");
     cx.run_until_parked();
+    cx.simulate_input("create-system", ON_CALL);
     cx.simulate_click("create-next");
     cx.run_until_parked();
+    let on_call = Config {
+        system: ON_CALL.into(),
+        ..hears
+    };
     assert_eq!(
         commits(&cx).last(),
-        Some(&edit_of(path, &hears, Some(SNAPSHOT), message.into())),
+        Some(&edit_of(path, &on_call, Some(SNAPSHOT), message.into())),
     );
 }

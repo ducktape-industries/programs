@@ -2979,6 +2979,11 @@
               65,
               "WriteDown",
               "Op__WriteDown"
+            ],
+            [
+              66,
+              "EditOver",
+              "Op__EditOver"
             ]
           ]
         }
@@ -3244,6 +3249,33 @@
               [
                 "base_rev",
                 "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__EditOver",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "blocks",
+                "Vec<Block>"
+              ],
+              [
+                "over",
+                "Vec<Block>"
               ]
             ]
           }

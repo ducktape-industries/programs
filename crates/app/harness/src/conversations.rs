@@ -1037,6 +1037,7 @@ fn room_written(
             Some((at, thread, true))
         }
         conversations_contract::Op::Edit { resource, seq, .. }
+        | conversations_contract::Op::EditOver { resource, seq, .. }
         | conversations_contract::Op::Delete { resource, seq } => {
             said_at(ctx, agent, resource, seq).map(|at| (at, Some(seq), true))
         }
