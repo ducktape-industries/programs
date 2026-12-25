@@ -27,7 +27,7 @@ Height (with the epoch and when the next starts), Block time (the mean of the wi
 measured intervals), Transactions per second over that window, and Validators in sync. History
 reads lightweight `chain.facts` pages for block intervals, transactions per block and per second.
 The window starts with the network's epoch length, includes a predecessor when available, and is
-navigable with Older, Newer and Latest; Refresh reconnects and rereads. The page-size wire field is
+navigable with Older, Newer and Latest. The page-size wire field is
 `u32`; a larger epoch is browsed in representable pages, not silently treated as retained history.
 The charts are the design charts Compute draws, on a block-height axis: a value now, the peak (or
 the value at the block pointed at), a 0/half/top grid, a dashed cadence line, and a pointer that
@@ -46,7 +46,8 @@ Finalized-head events refresh node status, validator observations, every member'
 latest history window, while this node's pane is open its traffic, and while the network lists a
 storage what this node let go of. Historical windows stay put.
 A live facts read finishes before a newer head is fetched, keeping the last completed range visible
-while updating. Explicit range changes and Refresh cancel that read rather than waiting for it.
+while updating. An explicit range change cancels that read rather than waiting for it. What each head
+reads again has no Refresh of its own: a press would change nothing.
 Stream failure or completion is explicit. There is no clock subscription or inferred silence
 threshold.
 
@@ -122,12 +123,13 @@ leaves the pick as it is. The app's Settings opens Nodes so, as its This node se
 Disk, Blob store, Program state and Growth, then Storage and Network. Storage reads
 `chain.storage`: the filesystem's total, free and available bytes and the workspace's allocated
 bytes (physical), the blob store's live, dead and large-blob bytes, and program state's logical keys
-and bytes per namespace, paged. The view counts namespaces as it opens, on Refresh and on paging,
+and bytes per namespace, paged, with when and at which block they were counted. The view counts
+namespaces as it opens, on Count again and on paging,
 and again at the next head where a count was refused or its node changed; every other head observes
 the physical figures alone. Growth is the change between this session's
 first and newest observations of the same node, and the forecast is labelled as that observed rate;
 one observation shows no growth and none is invented. Network reads `chain.traffic` as the view
-opens, on Refresh, and at each new head while this pane is open: Peers and Lanes each page on their
+opens and at each new head while this pane is open: Peers and Lanes each page on their
 own cursor, with the node's blob transfer and HTTP outcome counts under Lanes. Out and In beside a
 peer are its payload across every lane, as its own page has them. It asks for no service rows: halos send
 egress, so a node has none to count. Counts are cumulative since the node started. A peer's

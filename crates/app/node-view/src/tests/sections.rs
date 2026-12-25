@@ -116,8 +116,8 @@ fn a_page_of_peers_before_the_other_member(ask: traffic::Ask) -> Result<traffic:
 
 const GIB: u64 = 1 << 30;
 
-fn serve_storage(cx: &TestAppContext, refused_counts: u64) {
-    let reads = Arc::new(AtomicU64::new(0));
+fn serve_storage(cx: &TestAppContext, refused_counts: u64, first_read: u64) {
+    let reads = Arc::new(AtomicU64::new(first_read));
     let refusals = Arc::new(AtomicU64::new(refused_counts));
     cx.host()
         .handle::<ChainStorage>(move |ask: storage::StorageAsk| {
@@ -176,7 +176,7 @@ fn opened_over(
     let mut cx = TestAppContext::new();
     node(&mut cx);
     cx.host().handle::<ChainTraffic>(traffic);
-    serve_storage(&cx, refused_counts);
+    serve_storage(&cx, refused_counts, 0);
     let heads = cx.host().stream::<ChainHeads>();
     respond(&mut cx);
     cx.open::<Nodes>();
@@ -308,6 +308,35 @@ fn a_failed_count_is_asked_again_at_each_next_head_and_never_in_a_loop() {
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<ChainStorage>(), vec![counted(); 3]);
     assert!(cx.find("nodes-storage-namespace-0").is_some());
+}
+
+#[test]
+fn counting_state_again_is_seen_to_go_on_and_says_when_it_was_counted() {
+    let (mut cx, _) = opened(0);
+    click(&mut cx, "nodes-row-0");
+    assert!(shows(&cx, "at block 4,200."));
+    cx.host().never::<ChainStorage>();
+    click(&mut cx, "nodes-storage-refresh");
+    assert_eq!(
+        cx.host().requests::<ChainStorage>().last(),
+        Some(&counted())
+    );
+    assert!(cx.interactivity("nodes-storage-refresh").aria.busy);
+    serve_storage(&cx, 0, 5);
+    cx.host().answer_held::<ChainStorage>();
+    cx.run_until_parked();
+    assert!(!cx.interactivity("nodes-storage-refresh").aria.busy);
+    assert!(shows(&cx, "at block 4,205."));
+}
+
+#[test]
+fn a_table_of_one_page_has_no_turns() {
+    let (mut cx, _) = opened(0);
+    click(&mut cx, "nodes-row-0");
+    assert!(cx.find("nodes-traffic-row-0").is_some());
+    assert!(cx.find("nodes-traffic-next").is_none());
+    click(&mut cx, "nodes-traffic-lanes-tab");
+    assert!(cx.find("nodes-traffic-next").is_some());
 }
 
 #[test]

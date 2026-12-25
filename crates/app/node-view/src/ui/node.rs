@@ -303,12 +303,13 @@ fn namespaces(
     let names = ["Namespace", "Program", "Keys", "Bytes"];
     let columns = parts::Columns::of(&names, 4, ladder, cx);
     let header = parts::table_head("nodes-namespaces-head", columns, ladder, theme);
-    let Some(rows) = observed.counted.as_ref().map(|counted| &counted.rows) else {
+    let Some(counted) = &observed.counted else {
         return div()
             .id("nodes-storage-namespaces")
             .children(header)
             .child(design::waiting("nodes-storage-counting", COUNTING, theme));
     };
+    let rows = &counted.rows;
     let lines = rows.rows.iter().enumerate().map(|(index, row)| {
         let owner = match row.programs.is_empty() {
             true => "host".to_owned(),
@@ -371,20 +372,25 @@ fn namespaces(
         .child(
             design::button(
                 "nodes-storage-refresh",
-                "Refresh",
+                "Count again",
                 ladder,
                 theme,
                 cx.listener(|view: &mut Nodes, _, _, cx| tell(&view.storage, cx, Storage::recount)),
             )
-            .named("Refresh storage")
-            .small(),
+            .named("Count program state again")
+            .small()
+            .busy(storage.is_recounting()),
         );
     div()
         .id("nodes-storage-namespaces")
         .flex()
         .flex_col()
         .child(design::quiet(
-            "Program state (logical): the keys and values confirmed state serves.",
+            format!(
+                "Program state (logical): the keys and values confirmed state serves, counted {} at block {}.",
+                design::clock(counted.at_ms),
+                design::grouped(counted.at_height)
+            ),
             theme,
         ))
         .children(header)
@@ -549,7 +555,7 @@ fn tables(
     block
         .children(header)
         .children(lines)
-        .child(pages(
+        .children(pages(
             traffic.shown,
             (paged, next, first),
             ladder,
@@ -594,14 +600,18 @@ fn pages(
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
-) -> Div {
+) -> Option<Div> {
     let what = match shown {
         Shown::Peers => "peers",
         Shown::Lanes => "lanes",
     };
     let enabled = next.is_some();
+    let is_one_page = !(paged | enabled);
+    if is_one_page {
+        return None;
+    }
     let next = next.unwrap_or(first.clone());
-    div()
+    let turns = div()
         .flex()
         .flex_wrap()
         .gap(design::space::XS)
@@ -637,18 +647,8 @@ fn pages(
             .small()
             .named(format!("Next {what}"))
             .enabled(enabled),
-        )
-        .child(
-            design::button(
-                "nodes-traffic-refresh",
-                "Refresh",
-                ladder,
-                theme,
-                cx.listener(|view: &mut Nodes, _, _, cx| tell(&view.traffic, cx, Traffic::read)),
-            )
-            .named("Refresh network")
-            .small(),
-        )
+        );
+    Some(turns)
 }
 
 const COUNTING: &str = "Counting program state";

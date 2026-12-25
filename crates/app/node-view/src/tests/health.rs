@@ -155,10 +155,6 @@ fn unavailable_history_is_explicit_and_a_press_under_it_retries_it() {
     cx.open::<Nodes>();
     cx.run_until_parked();
     assert!(cx.has_text("History unavailable: History is not retained."));
-    assert!(
-        cx.find("nodes-health-refresh").is_none(),
-        "one press reads it again"
-    );
     cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
     click(&mut cx, "nodes-history-retry");
     assert!(cx.find("nodes-health-detail").is_some());

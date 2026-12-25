@@ -63,7 +63,8 @@ fn a_table_row_is_read_with_what_each_value_is() {
         "Namespace chat, Program chat, Keys 12, Bytes 1.0 KiB"
     );
     assert_eq!(read(&cx, "nodes-storage-next"), "Next namespaces");
-    assert_eq!(read(&cx, "nodes-traffic-next"), "Next peers");
+    click(&mut cx, "nodes-traffic-lanes-tab");
+    assert_eq!(read(&cx, "nodes-traffic-next"), "Next lanes");
 }
 
 #[test]

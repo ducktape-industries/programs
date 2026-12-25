@@ -308,26 +308,13 @@ fn windowed(
         let (id, label) = ("nodes-history", "History window");
         design::segmented(id, label, ladder, theme, live, choices, pick)
     });
-    let refresh = health.data.failed().is_none().then(|| {
-        design::button(
-            "nodes-health-refresh",
-            "Refresh",
-            ladder,
-            theme,
-            cx.listener(|view: &mut Nodes, _, _, cx| view.retry(cx)),
-        )
-        .named("Refresh history")
-        .kind(design::Kind::Quiet)
-        .small()
-    });
     let controls = div()
         .flex()
         .flex_wrap()
         .items_center()
         .gap(design::space::MD)
         .child(design::quiet(blocks, theme))
-        .children(steps_to_take)
-        .children(refresh);
+        .children(steps_to_take);
     let block = design::section(theme)
         .id("nodes-health")
         .child(design::section_bar(

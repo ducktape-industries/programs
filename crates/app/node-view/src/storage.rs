@@ -58,7 +58,8 @@ pub(crate) struct Observed {
 pub(crate) struct Counted {
     pub(crate) after: Option<String>,
     pub(crate) rows: NamespacePage,
-    at_ms: u64,
+    pub(crate) at_ms: u64,
+    pub(crate) at_height: u64,
 }
 
 impl Observed {
@@ -73,6 +74,7 @@ impl Observed {
                 after: ask.namespace_after,
                 rows: page.namespaces.clone(),
                 at_ms: page.observed_at_ms,
+                at_height: page.tip_height,
             }),
         };
         Observed {
@@ -167,6 +169,12 @@ impl Storage {
     pub(crate) fn recount(&mut self, cx: &mut Context<Self>) {
         self.outdated_count_at_ms = self.counted().map(|counted| counted.at_ms);
         self.read(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn is_recounting(&self) -> bool {
+        let shown = self.counted().map(|counted| counted.at_ms);
+        shown.is_some_and(|at_ms| Some(at_ms) == self.outdated_count_at_ms)
     }
 
     fn counted(&self) -> Option<&Counted> {

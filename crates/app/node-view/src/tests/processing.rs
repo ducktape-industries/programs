@@ -30,11 +30,16 @@ fn measured(ask: SlowBlocksAsk) -> Result<SlowBlocksPage, Error> {
     })
 }
 
+fn read_the_latest_again(cx: &mut TestAppContext) {
+    click(cx, "nodes-history-older");
+    click(cx, "nodes-history-live");
+}
+
 #[test]
 fn slow_block_phases_and_transaction_follow_the_shared_selection_on_phone() {
     let (mut cx, _) = ready();
     cx.host().handle::<ChainSlowBlocks>(measured);
-    click(&mut cx, "nodes-health-refresh");
+    read_the_latest_again(&mut cx);
     let detail = texts_of(&cx, "nodes-processing-detail").join(" ");
     assert!(detail.contains("Block 4,200 · processing 2000 ms"));
     assert!(detail.contains("Committing: 1000 ms"));
@@ -93,7 +98,7 @@ fn processing_that_was_refused_is_read_again_by_a_press() {
     );
     cx.host()
         .refuse::<ChainSlowBlocks>("unavailable", "The node could not be reached.");
-    click(&mut cx, "nodes-health-refresh");
+    read_the_latest_again(&mut cx);
     cx.host().handle::<ChainSlowBlocks>(measured);
     click(&mut cx, "nodes-processing-retry");
     assert!(cx.find("nodes-processing-detail").is_some());
