@@ -162,12 +162,14 @@ impl View for Counts {
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<Changes<Probe>>((), |view: &mut Counts, _, cx| {
             view.landed += 1;
+            cx.notify();
             if std::mem::replace(&mut view.counts, true) {
                 return;
             }
-            cx.once_all_landed(|view, _| {
+            cx.once_all_landed(|view, cx| {
                 view.counts = false;
                 view.counted.push(view.landed);
+                cx.notify();
             })
             .detach();
         })
