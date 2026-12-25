@@ -114,12 +114,22 @@ impl IntoElement for Figure {
     type Element = Stateful<Div>;
     fn into_element(self) -> Self::Element {
         let (ladder, theme) = (self.ladder, self.theme);
+        let said: Vec<&str> = [Some(&self.label), Some(&self.value), self.note.as_ref()]
+            .into_iter()
+            .flatten()
+            .map(AsRef::as_ref)
+            .collect();
+        let said: SharedString = said.join(", ").into();
         let value = match self.rolls {
             true => super::rolling("value", self.value, ladder.title).into_any_element(),
             false => self.value.into_any_element(),
         };
         div()
             .id(self.id)
+            .role(Role::Label)
+            .aria_label(said.clone())
+            .aria_value(said)
+            .aria_busy(self.waiting)
             .flex()
             .flex_col()
             .gap(space::XXS)
@@ -142,9 +152,9 @@ impl IntoElement for Figure {
                     .id("note")
                     .text_type(ladder.caption)
                     .text_color(theme.muted)
-                    .child(note.clone());
+                    .child(note);
                 match self.waiting {
-                    true => super::spinner_after(line, note, &theme),
+                    true => super::spinner_after(line, &theme),
                     false => line,
                 }
             }))
@@ -273,15 +283,25 @@ impl IntoElement for Meter {
                 .child(grown(div(), 1. - at))
         });
         let track = track(share, colour, &theme).children(stop);
+        let (label, reading) = (self.label.clone(), self.reading.clone());
         let named = div()
             .flex()
             .justify_between()
             .gap(space::XS)
             .text_type(ladder.caption)
-            .child(div().min_w_0().truncate().child(self.label))
+            .child(super::one_line(div().min_w_0(), &ladder).child(self.label))
             .child(div().flex_none().child(self.reading));
         div()
             .id(self.id)
+            .role(Role::Meter)
+            .aria_label(label)
+            .aria_value(reading)
+            .aria_numeric_value(f64::from(share))
+            .aria_min_numeric_value(0.)
+            .aria_max_numeric_value(1.)
+            .when_some(self.note.clone(), |meter, note| {
+                meter.aria_description(note)
+            })
             .flex()
             .flex_col()
             .gap(space::HAIR)

@@ -5,7 +5,7 @@ use super::*;
 use conversations::frame::Given;
 use view::methods::{Framing, FramingGiven};
 
-fn framed(cx: &mut TestAppContext) {
+pub(super) fn framed(cx: &mut TestAppContext) {
     cx.host().stream::<FramingGiven>().send(Framing {
         given: conversations::frame::encode(&Given::default()),
         hears: false,
@@ -14,7 +14,7 @@ fn framed(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-fn reply(seq: u64, root: u64, author: u64, text: &str) -> MsgRow {
+pub(super) fn reply(seq: u64, root: u64, author: u64, text: &str) -> MsgRow {
     MsgRow {
         thread: Some(root),
         ..row(seq, author, text)

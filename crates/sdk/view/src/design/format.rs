@@ -86,6 +86,24 @@ pub fn ago(now: u64, then: u64) -> String {
     }
 }
 
+pub fn ago_in_words(now: u64, then: u64) -> String {
+    ago_spoken(&ago(now, then))
+}
+
+pub fn ago_spoken(short: &str) -> String {
+    let count = short.trim_end_matches(char::is_alphabetic);
+    let unit = match &short[count.len()..] {
+        "s" => "second",
+        "m" => "minute",
+        "h" => "hour",
+        _ => "day",
+    };
+    match count {
+        "1" => format!("1 {unit} ago"),
+        count => format!("{count} {unit}s ago"),
+    }
+}
+
 /// A time in milliseconds as the reader's day: `24 Sep 2026`.
 pub fn day(millis: u64) -> String {
     let date = date(millis);
@@ -131,6 +149,15 @@ mod tests {
         assert_eq!(byte_size(512), "512 bytes");
         assert_eq!(byte_size(1536), "1.5 KB");
         assert_eq!(byte_size(5_557_452), "5.3 MB");
+    }
+
+    #[test]
+    fn an_age_is_said_in_words_as_long_as_the_short_one_is_drawn() {
+        const HOUR: u64 = 3_600_000;
+        assert_eq!(ago_in_words(5_000, 0), "5 seconds ago");
+        assert_eq!(ago_in_words(60_000, 0), "1 minute ago");
+        assert_eq!(ago_in_words(3 * HOUR, 0), "3 hours ago");
+        assert_eq!(ago_in_words(50 * HOUR, 0), "2 days ago");
     }
 
     #[test]

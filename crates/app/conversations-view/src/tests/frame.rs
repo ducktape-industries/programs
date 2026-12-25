@@ -500,7 +500,13 @@ fn hosted_row(key: &str, time: u64) -> Row {
 #[test]
 fn an_embedder_that_supplies_rows_has_them_placed_among_the_messages_and_unfolded() {
     let rows = Rows {
-        items: vec![hosted_row("new", 4_000_000_000_000), hosted_row("old", 0)],
+        items: vec![
+            hosted_row("new", 4_000_000_000_000),
+            Row {
+                link: Some("https://example.org/1".into()),
+                ..hosted_row("old", 0)
+            },
+        ],
         next: None,
         reached: None,
     };
@@ -526,9 +532,23 @@ fn an_embedder_that_supplies_rows_has_them_placed_among_the_messages_and_unfolde
         cx.style("hosted-new-0").min_size.width.is_some(),
         "a long text piece shrinks to the line and wraps"
     );
+    let named = |cx: &TestAppContext, key: &str| {
+        let label = cx.interactivity(key).aria.label.clone();
+        label.map_or_else(String::new, |label| label.to_string())
+    };
+    let (row, fold) = (named(&cx, "hosted-old"), named(&cx, "hosted-new-fold"));
+    assert!(
+        row.contains("merged, "),
+        "a row that opens says itself: {row}"
+    );
+    assert!(fold.starts_with("Details, "), "{fold}");
+    assert!(fold.ends_with("merged"), "{fold}");
+    let is_unfolded = |cx: &TestAppContext| cx.interactivity("hosted-new-fold").aria.expanded;
+    assert_eq!(is_unfolded(&cx), Some(false));
     assert!(!cx.has_text("crates: passed"));
     cx.simulate_click("hosted-new-fold");
     cx.run_until_parked();
+    assert_eq!(is_unfolded(&cx), Some(true));
     assert!(cx.has_text("crates: passed"));
     view.read(|chat| assert!(chat.hosted.unfolded.contains("new")));
 }

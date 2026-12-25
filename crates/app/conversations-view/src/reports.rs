@@ -6,10 +6,10 @@ use conversations_contract::{Address, MsgRow, Op, PageRequest, ReportRow, ask, l
 use identity_contract::Standing;
 use serde::{Deserialize, Serialize};
 use trust_view::{Asking, Someone};
-use view::Paged;
 use view::prelude::*;
+use view::{Paged, UniformListScrollHandle};
 
-use crate::Conversation;
+use crate::{Conversation, words};
 
 #[derive(Serialize, Deserialize, Default)]
 pub(crate) struct Reports {
@@ -27,6 +27,12 @@ pub(crate) struct Reports {
     pub(crate) deleting: bool,
     #[serde(skip)]
     pub(crate) problem: Option<String>,
+    #[serde(skip)]
+    walked: Option<u64>,
+    #[serde(skip)]
+    pub(crate) scroll: UniformListScrollHandle,
+    #[serde(skip)]
+    pub(crate) results: design::Results,
 }
 
 // What the picked report is about, as it stands now.
@@ -54,6 +60,23 @@ impl Reports {
         let picked = self.picked?;
         let rows = self.pages.as_ref()?.rows();
         rows.iter().find(|row| row.number == picked)
+    }
+
+    pub(crate) fn walked_to(&self) -> usize {
+        let stands_on = self.walked.or(self.picked);
+        let rows = self.pages.as_ref().map_or(&[][..], |pages| pages.rows());
+        rows.iter()
+            .position(|row| Some(row.number) == stands_on)
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn is_walked(&self, number: u64) -> bool {
+        self.walked == Some(number)
+    }
+
+    fn listed(&self, index: usize) -> Option<u64> {
+        let row = self.pages.as_ref()?.rows().get(index)?;
+        Some(row.number)
     }
 
     pub(crate) fn message(&self) -> Message {
@@ -118,9 +141,19 @@ impl Conversation {
         self.reports.about = About::default();
     }
 
-    pub(crate) fn pick_report(&mut self, number: u64, cx: &mut Context<Self>) {
-        self.reports.pick(Some(number));
-        cx.notify();
+    pub(crate) fn walk_to_report(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(number) = self.reports.listed(index) {
+            self.reports.walked = Some(number);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn pick_report(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(number) = self.reports.listed(index) {
+            self.reports.walked = Some(number);
+            self.reports.pick(Some(number));
+            cx.notify();
+        }
     }
 
     pub(crate) fn settle_reports(&mut self, touch: bool, cx: &mut Context<Self>) {
@@ -269,17 +302,17 @@ impl Conversation {
             })
         });
         if let Some(delete) = delete {
-            self.answer_report(delete, cx);
+            self.answer_report(delete, words::REPORTED_IS_DELETED, cx);
         }
     }
 
     pub(crate) fn settle_report(&mut self, cx: &mut Context<Self>) {
         if let Some(number) = self.reports.shown().map(|row| row.number) {
-            self.answer_report(Op::SettleReport { number }, cx);
+            self.answer_report(Op::SettleReport { number }, words::SETTLED, cx);
         }
     }
 
-    fn answer_report(&mut self, op: Op, cx: &mut Context<Self>) {
+    fn answer_report(&mut self, op: Op, done: &'static str, cx: &mut Context<Self>) {
         if self.reports.sending {
             return;
         }
@@ -291,10 +324,14 @@ impl Conversation {
         cx.land(ask, move |chat, result, cx| {
             chat.reports.sending = false;
             cx.notify();
+            let problem = design::failure(&result);
+            if problem.is_none() {
+                chat.reports.results.say(done);
+            }
             if chat.reports.picked != of {
                 return;
             }
-            chat.reports.problem = design::failure(&result);
+            chat.reports.problem = problem;
             if chat.reports.problem.is_none() {
                 chat.reports.deleting = false;
             }

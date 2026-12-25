@@ -87,6 +87,7 @@ impl Pages {
         if let Some(line) = line {
             self.open_page.listed.aim(line);
         }
+        self.shows_the_cell(place);
         let doc = self.doc.as_ref();
         let has_field = (doc.and_then(|doc| doc.row(row))).is_some_and(|held| match place {
             Place::Block(_) => held.block.kind.has_field(),

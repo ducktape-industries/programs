@@ -1,8 +1,10 @@
-//! Three rows carried about: what is drawn while one is over the others, where it lands, and what a
-//! click, a press let go off the list and a list at rest leave alone.
+//! Three rows carried about, by the pointer and by keys: what is drawn while one is over the others,
+//! where it lands, what is said of it, and what a click, a press let go off the list and a list at
+//! rest leave alone.
 use serde::{Deserialize, Serialize};
 
 use super::*;
+use crate::design::composite;
 use crate::testing::TestAppContext;
 
 const TALL: f32 = 30.;
@@ -11,6 +13,7 @@ const TALL: f32 = 30.;
 struct Shelf {
     rows: Vec<u64>,
     fixed: Option<u64>,
+    picked: usize,
     #[serde(skip)]
     carrying: Carrying<u64>,
     #[serde(skip)]
@@ -39,6 +42,7 @@ impl View for Shelf {
 
 impl Carries for Shelf {
     type Row = u64;
+    type Place = usize;
 
     fn carrying(&self) -> &Carrying<u64> {
         &self.carrying
@@ -60,10 +64,13 @@ impl Carries for Shelf {
         Some((*over, lands))
     }
 
-    fn is_a_new_place(&self, row: &u64, was: Option<&(u64, Lands)>, to: &(u64, Lands)) -> bool {
-        let at = |(over, lands): &(u64, Lands)| self.index(*row, *over, *lands);
-        let to = at(to);
-        (self.rows.get(to) != Some(row)) & (Some(to) != was.map(at))
+    fn new_place(&self, row: &u64, (over, lands): &(u64, Lands)) -> Option<usize> {
+        let at = self.index(*row, *over, *lands);
+        (self.rows.get(at) != Some(row)).then_some(at)
+    }
+
+    fn called(&self, row: &u64) -> String {
+        format!("Row {row}")
     }
 
     fn let_go(&mut self, carried: LetGo<u64>, _: &mut Window, _: &mut Context<Self>) {
@@ -79,23 +86,32 @@ impl Render for Shelf {
         let theme = Theme::light();
         let rows: Rc<[u64]> = self.rows.clone().into();
         let mut drawn = CarriedRows::new(self, rows.clone(), theme.background, &theme);
-        for row in rows.iter() {
+        let onto = self.carrying.carried_onto();
+        let onto = onto.and_then(|onto| self.rows.iter().position(|row| row == onto));
+        let keyed = rows.clone();
+        let list = composite("shelf", Role::ListBox, "Shelf")
+            .active(onto.unwrap_or(self.picked), rows.len())
+            .on_move(cx.processor(|shelf, index: usize, _, cx| {
+                shelf.picked = index;
+                cx.notify();
+            }))
+            .first(cx.processor(move |shelf, event: KeyDownEvent, window, cx| {
+                let picked = keyed.get(shelf.picked);
+                carried_by_keys(shelf, &keyed, picked, &event, window, cx)
+            }));
+        let items = list.items();
+        for (index, row) in rows.iter().enumerate() {
             drawn.row(row, cx, |_| {
-                div()
+                let row = div()
                     .id(ElementId::Name(format!("row-{row}").into()))
                     .mt(px(4.))
-                    .child(format!("Row {row}"))
+                    .child(format!("Row {row}"));
+                items.item(index, row, Role::ListBoxOption)
             });
         }
-        let list = div()
-            .id("shelf")
-            .role(Role::List)
-            .aria_label("Shelf")
-            .flex()
-            .flex_col();
-        let list = drawn.on(list, window.touch(), cx);
+        let list = drawn.on(list.build().flex().flex_col(), window.touch(), cx);
         let scroller = div().id("shelves").overflow_y_scroll().child(list);
-        carried_within(self, scroller, cx)
+        carried_within(self, scroller, cx).child(carried_said(self, cx))
     }
 }
 
@@ -398,4 +414,113 @@ fn the_space_between_rows_is_no_part_of_the_row_that_is_told() {
     let (cx, _) = shelf();
     assert_eq!(cx.style("row-1").margin.top, None);
     assert_eq!(cx.style("bounds-row-1").margin.top, Some(px(4.).into()));
+}
+
+fn key(cx: &mut TestAppContext, key: &str) {
+    cx.simulate_key_down("shelf", key);
+    cx.run_until_parked();
+}
+
+fn said(cx: &TestAppContext, times: u64) -> String {
+    let aria = &cx.interactivity(&format!("told-{times}")).aria;
+    aria.label.as_deref().unwrap_or_default().to_owned()
+}
+
+fn carried_to_by_keys(shelf: &Entity<Shelf>) -> Option<(u64, Lands)> {
+    shelf.read(|shelf| shelf.carrying.by_keys.as_ref().map(|carried| carried.onto))
+}
+
+#[test]
+fn keys_carry_the_picked_row_from_place_to_place_and_let_it_go() {
+    let (mut cx, shelf) = shelf();
+    key(&mut cx, "alt-down");
+    assert_eq!(
+        said(&cx, 1),
+        "Moving Row 1. Below Row 2. Enter puts it there, Escape leaves it",
+        "above row 2 is where row 1 stands"
+    );
+    assert_eq!(cx.style("row-1").opacity, Some(LEFT_BEHIND));
+    assert_eq!(cx.texts(), ["Row 1", "Row 2", "Row 3"], "none moves yet");
+    key(&mut cx, "down");
+    assert_eq!(said(&cx, 2), "Below Row 3", "above row 3 is below row 2");
+    key(&mut cx, "down");
+    assert_eq!(
+        said(&cx, 3),
+        "Below Row 3",
+        "there is no place after the last"
+    );
+    key(&mut cx, "up");
+    assert_eq!(said(&cx, 4), "Above Row 3");
+    assert!(shelf.read(|shelf| shelf.let_go.is_empty()));
+    key(&mut cx, "enter");
+    assert_eq!(cx.texts(), ["Row 2", "Row 1", "Row 3"]);
+    assert_eq!(said(&cx, 5), "Row 1: Above Row 3");
+    let landed = shelf.read(|shelf| shelf.let_go.clone());
+    let landed: Vec<_> = (landed.iter())
+        .map(|landed| (landed.row, landed.over, landed.lands))
+        .collect();
+    assert_eq!(landed, [(1, 3, Lands::Above)], "told once");
+    assert_eq!(carried_to_by_keys(&shelf), None);
+}
+
+#[test]
+fn a_row_the_keys_carry_back_or_leave_stays_and_the_next_key_is_the_lists() {
+    for leaves in ["up", "escape", "end"] {
+        let (mut cx, shelf) = shelf();
+        key(&mut cx, "alt-down");
+        key(&mut cx, leaves);
+        assert_eq!(carried_to_by_keys(&shelf), None, "{leaves}");
+        assert_eq!(said(&cx, 2), "Row 1 stays where it was", "{leaves}");
+        assert_eq!(cx.texts(), ["Row 1", "Row 2", "Row 3"], "{leaves}");
+        let picked = shelf.read(|shelf| shelf.picked);
+        assert_eq!(picked, if leaves == "end" { 2 } else { 0 }, "{leaves}");
+        key(&mut cx, "home");
+        key(&mut cx, "down");
+        assert_eq!(shelf.read(|shelf| shelf.picked), 1, "{leaves}");
+    }
+}
+
+#[test]
+fn keys_carry_no_row_that_is_fixed_and_none_past_the_last_place() {
+    let (mut cx, shelf) = shelf();
+    key(&mut cx, "down");
+    key(&mut cx, "alt-down");
+    assert!(cx.find("told-1").is_none(), "row 2 is not carried");
+    key(&mut cx, "down");
+    key(&mut cx, "alt-down");
+    assert_eq!(said(&cx, 1), "No other place for Row 3 that way");
+    assert_eq!(carried_to_by_keys(&shelf), None);
+}
+
+#[test]
+fn a_press_takes_the_list_from_the_keys() {
+    let (mut cx, shelf) = shelf();
+    key(&mut cx, "alt-down");
+    press(&mut cx, "row-3", 80.);
+    assert_eq!(carried_to_by_keys(&shelf), None);
+    release(&mut cx, "row-3", 80.);
+    assert_eq!(cx.texts(), ["Row 1", "Row 2", "Row 3"]);
+}
+
+#[test]
+fn a_readers_action_moves_a_row_one_place() {
+    let (mut cx, _shelf) = shelf();
+    let mut times = 0;
+    let mut asks = |row: &str, way: i32| {
+        let asked = Some(ActionData::CustomAction(way));
+        cx.simulate_a11y_action(row, Action::CustomAction, asked);
+        cx.run_until_parked();
+        times += 1;
+        (cx.texts(), said(&cx, times))
+    };
+    let (texts, heard) = asks("row-1", MOVE_DOWN);
+    assert_eq!(texts, ["Row 2", "Row 1", "Row 3"]);
+    assert_eq!(heard, "Row 1: Below Row 2");
+    let (texts, _) = asks("row-1", MOVE_UP);
+    assert_eq!(texts, ["Row 1", "Row 2", "Row 3"]);
+    let (texts, heard) = asks("row-1", MOVE_UP);
+    assert_eq!(texts, ["Row 1", "Row 2", "Row 3"]);
+    assert_eq!(heard, "No other place for Row 1 that way");
+    let fixed = &cx.interactivity("row-2").aria.custom_actions;
+    assert!(fixed.is_empty(), "row 2 is not carried");
 }

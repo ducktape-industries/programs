@@ -11,6 +11,8 @@ use crate::ways::{self, Here, Leads, Part, Product, Typed, Way, Why};
 use crate::words::Words;
 use crate::{Act, Opened, Outside};
 
+const LINE: view::Rems = design::rem(160.);
+
 struct Page<'a> {
     view: &'a Outside,
     words: &'static Words,
@@ -41,12 +43,13 @@ impl Page<'_> {
             .child(says.into())
     }
 
-    fn wrong(&self, act: Act, says: &'static str) -> Option<Div> {
+    fn wrong(&self, act: Act, says: &'static str) -> Option<Stateful<Div>> {
         let said = div()
+            .id("connect-wrong")
             .text_type(self.ladder.secondary)
             .text_color(self.theme.danger)
             .child(says);
-        (self.view.failed == Some(act)).then_some(said)
+        (self.view.failed == Some(act)).then(|| design::alerted(said))
     }
 
     fn block(&self) -> Div {
@@ -64,6 +67,7 @@ impl Page<'_> {
         &self,
         id: ElementId,
         says: &'static str,
+        named: String,
         color: Hsla,
         press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Stateful<Div> {
@@ -80,7 +84,7 @@ impl Page<'_> {
             .text_color(color)
             .cursor_pointer()
             .role(Role::Button)
-            .aria_label(says)
+            .aria_label(named)
             .aria_busy(self.view.sending.is_some())
             .focusable()
             .on_click(press)
@@ -104,8 +108,9 @@ impl Page<'_> {
         let Why::Votes(lacks, waits) = why else {
             return said;
         };
+        let done = self.words.allowed;
         let vote = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
-            view.vote(lacks.clone(), waits.clone(), cx);
+            view.vote(lacks.clone(), waits.clone(), done, cx);
         });
         said.child(self.allow(vote))
             .children(self.wrong(Act::Allow, self.words.not_allowed))
@@ -183,8 +188,9 @@ impl Page<'_> {
 
     fn first(&self, way: &Way, cx: &mut Context<Outside>) -> Div {
         let node = way.node.clone();
+        let done = self.words.allowed;
         let allow = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
-            view.allow(node.clone(), cx);
+            view.allow(node.clone(), done, cx);
         });
         let opens = (!way.node.refuses.is_empty()).then(|| self.quiet(self.words.opens));
         self.under()
@@ -272,15 +278,14 @@ impl Page<'_> {
             self.theme,
             copy,
         );
-        let shown = div()
-            .flex_1()
-            .min_w_0()
-            .truncate()
+        let shown = design::room(div().id("connect-line"), LINE)
             .font_family(fonts::FAMILY_MONO)
             .text_type(self.ladder.secondary)
             .child(given);
+        let shown = design::one_line(shown, self.ladder);
         div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(space::SM)
             .pl(space::MD)
@@ -322,8 +327,11 @@ impl Page<'_> {
     ) -> Div {
         let again = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| read(view, cx));
         let again = design::button(id, self.words.again, self.ladder, self.theme, again);
+        let unread = self
+            .quiet(self.words.unread)
+            .id(ElementId::Name(format!("{id}-why").into()));
         self.block()
-            .child(self.quiet(self.words.unread))
+            .child(design::announced(unread))
             .child(div().flex().child(again.kind(Kind::Outline)))
     }
 
@@ -356,13 +364,16 @@ impl Page<'_> {
             .filter(|product| *product != held.name)
             .collect();
         through.dedup();
-        let through = (!through.is_empty()).then(|| self.quiet(through.join(", ")).truncate());
+        let through = (!through.is_empty())
+            .then(|| design::one_line(self.quiet(through.join(", ")), self.ladder));
         let connected = self.view.connected.ready().into_iter().flatten();
         let shared = connected.filter(|one| one.name == held.name).count() > 1;
         let name = match shared {
             true => format!("{} #{account}", held.name),
             false => held.name.clone(),
         };
+        let disconnects = self.words.disconnects(&name);
+        let done = self.words.disconnected(&name);
         let title =
             design::row_title(name, self.ladder, self.theme).font_weight(FontWeight::MEDIUM);
         let named = div()
@@ -370,12 +381,13 @@ impl Page<'_> {
             .min_w_0()
             .flex()
             .items_baseline()
-            .gap(space::MD)
+            .gap_x(space::MD)
             .child(title)
             .children(through);
-        let (says, next) = match leaving {
-            true => (self.words.keep, None),
-            false => (self.words.disconnect, Some(account)),
+        let named = design::wraps(named, self.ladder);
+        let (says, reads, next) = match leaving {
+            true => (self.words.keep, self.words.keep.to_owned(), None),
+            false => (self.words.disconnect, disconnects.clone(), Some(account)),
         };
         let press = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
             view.turn_to(next.map_or(Opened::Nothing, Opened::Leaving), cx);
@@ -383,29 +395,35 @@ impl Page<'_> {
         let end = self.act(
             account_id("leave", account),
             says,
+            reads,
             self.theme.foreground,
             press,
         );
-        let row = design::row(account_id("account", account), self.ladder, self.theme)
-            .child(named)
-            .child(end);
+        let row = design::row(account_id("account", account), self.ladder, self.theme);
+        let row = row.flex_wrap().child(design::room(named, LINE)).child(end);
         if !leaving {
             return div().child(row);
         }
         let press = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
-            view.disconnect(account, cx);
+            view.disconnect(account, done.clone(), cx);
         });
         let does = self.act(
             account_id("disconnect", account),
             self.words.disconnect,
+            disconnects,
             self.theme.danger,
             press,
         );
+        let kept = self
+            .quiet(self.words.stays)
+            .id(account_id("stays", account));
+        let kept = design::room(kept, LINE);
         let stays = div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(space::MD)
-            .child(self.quiet(self.words.stays).flex_1().min_w_0())
+            .child(design::announced(kept))
             .child(does);
         div().child(row.border_b_0()).child(
             self.block()
@@ -420,7 +438,7 @@ impl Render for Outside {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let touch = window.touch();
-        let ladder = design::ladder(touch);
+        let ladder = window.ladder();
         let words = Words::of(window);
         let page = Page {
             view: self,
@@ -440,11 +458,13 @@ impl Render for Outside {
             .children(page.connected(cx));
         div()
             .id("connect")
+            .relative()
             .size_full()
             .bg(theme.background)
             .text_color(theme.foreground)
             .child(
                 design::page("connect-page", words.title, Nav::Child, &ladder, &theme).child(body),
             )
+            .child(self.results.told(cx))
     }
 }

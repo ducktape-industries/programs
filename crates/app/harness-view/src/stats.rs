@@ -6,17 +6,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use harness_contract::{FinalError, ModelPrice, Place, Wake};
 use identity_contract::Standing;
 use serde::{Deserialize, Serialize};
-use view::design::{Hand, HandOver};
+use view::design::{Hand, HandOver, Presses, Rows, Stand};
 use view::faces::Wearer;
 use view::prelude::*;
+use view::{Div, Stateful};
 
 use crate::pieces::{self, Pieces};
 use crate::read::{Rooms, page};
 use crate::tokens::{
     self, Before, DAYS, HOUR, ModelNames, Range, Span, Unit, Used, days, of_day, sums, whole,
 };
-use crate::told::tell;
+use crate::told::{Told, read_of, tell};
 use crate::usage::{self, Tab};
+use crate::walked::{List, Walked};
 use crate::words::{failing_words, place_label};
 use crate::work::{About, MORE, Stands};
 use crate::{Agents, Look, Screen};
@@ -94,6 +96,8 @@ pub(crate) struct State {
     pub read: Read,
     #[serde(skip)]
     rooms: Rooms,
+    #[serde(skip)]
+    walked: Told<Walked>,
     /// The hour under way, while the page shows.
     #[serde(skip)]
     hour: Option<u64>,
@@ -139,8 +143,40 @@ impl State {
         }
     }
 
-    pub(crate) fn names_rooms(&mut self, rooms: Rooms) {
+    pub(crate) fn begins(&mut self, rooms: Rooms, walked: Entity<Walked>) {
         self.rooms = rooms;
+        self.walked = Some(walked);
+    }
+
+    /// One of the page's lists as one Tab stop, where its reader stands kept with the view's others.
+    pub(crate) fn walks(
+        &self,
+        list: List,
+        label: &'static str,
+        held: Vec<Presses>,
+        cx: &mut Context<Self>,
+    ) -> (Stateful<Div>, Rows) {
+        let stand = read_of(&self.walked).stand(list);
+        let moved = cx.processor(move |stats: &mut Self, stand: Stand, _, cx| {
+            tell(&stats.walked, cx, |walked, cx| {
+                walked.moved(list, stand, cx)
+            });
+        });
+        list.made(label, &stand, held, moved)
+    }
+
+    /// Whether the page, where it is the one that shows, draws this list of it.
+    pub(crate) fn draws(&self, list: List) -> bool {
+        let used = self.shown();
+        match list {
+            List::Usage => used.is_some_and(|used| !used.rows.is_empty()),
+            List::Failing => {
+                let stopped = self.read.stopped.as_ref().filter(|_| used.is_some());
+                !self.read.beside_work && stopped.is_some_and(|stopped| !stopped.is_empty())
+            }
+            List::Prices => self.shows_prices && self.unit() == Unit::Dollars,
+            _ => false,
+        }
     }
 
     pub(crate) fn told(&mut self, read: Read, cx: &mut Context<Self>) {
@@ -592,7 +628,7 @@ impl Agents {
     pub(crate) fn stats_want(&mut self, wants: &Wants, cx: &mut Context<Self>) {
         match *wants {
             Wants::Usage(agent) => self.stats_open(agent, cx),
-            Wants::Conversation(thread) => self.go(Screen::Thread(thread), cx),
+            Wants::Conversation(thread) => self.enter(Screen::Thread(thread), cx),
             Wants::Work => self.go(Screen::Work, cx),
         }
     }
@@ -602,7 +638,7 @@ impl Agents {
             Range::Day => usage::Span::Day,
             Range::Week => usage::Span::Week,
         };
-        self.go(Screen::Agent(agent), cx);
+        self.enter(Screen::Agent(agent), cx);
         self.usage_span(span, cx);
         self.usage_tab(Tab::Metrics, cx);
     }

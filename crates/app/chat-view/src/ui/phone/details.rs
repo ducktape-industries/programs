@@ -106,9 +106,10 @@ pub(super) fn screen(
         true => chat.room_name(&room.id),
         false => format!("#{}", info.channel.name),
     };
+    let over = (parts::room_notice(chat, cx, theme, ladder).into_iter())
+        .chain(parts::confirmation(chat, cx, theme, ladder));
     page.caption(caption)
-        .children(parts::room_notice(chat, cx, theme, ladder))
-        .children(parts::confirmation(chat, cx, theme, ladder))
+        .children(parts::band("chat-details-over", over, ladder))
         .child(body)
         .into_any_element()
 }
@@ -252,6 +253,10 @@ fn member_row(
     .join(" · ");
     let agent = crate::names::agent(chat.names(), &principal);
     let spoken = chat.names().spoken(&principal);
+    let heard = match notes.is_empty() {
+        true => spoken,
+        false => format!("{spoken}, {}", notes.replace(" · ", ", ")),
+    };
     let removable = match &principal {
         Principal::Account(account) if changes => Some(*account),
         _ => None,
@@ -262,16 +267,17 @@ fn member_row(
         .when(!notes.is_empty(), |row| row.min_h(ladder.row_tall))
         .child(design::lead(face))
         .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
+            design::beside(div())
                 .flex()
                 .flex_col()
-                .child(div().truncate().text_type(ladder.body).child(name))
+                .child(
+                    design::one_line(div(), ladder)
+                        .text_type(ladder.body)
+                        .child(name),
+                )
                 .when(!notes.is_empty(), |words| {
                     words.child(
-                        div()
-                            .truncate()
+                        design::one_line(div(), ladder)
                             .text_type(ladder.caption)
                             .text_color(theme.muted)
                             .child(notes),
@@ -289,7 +295,8 @@ fn member_row(
         })
         .when_some(removable, |row, account| {
             row.role(Role::Button)
-                .aria_label(spoken)
+                .aria_label(heard)
+                .when(agent, |row| row.aria_description(words::AGENT))
                 .focusable()
                 .on_click(cx.listener(move |chat, _: &ClickEvent, _window, cx| {
                     chat.open_details_sheet(DetailsSheet::Remove(account));
@@ -361,7 +368,7 @@ fn seal_row(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     if chat.sealed(id) {
-        let sealed = action_row("chat-details-sealed", "lock", theme, ladder)
+        let sealed = icon_row("chat-details-sealed", "lock", theme, ladder)
             .min_h(ladder.row_tall)
             .child(
                 design::row_words(design::row_title(words::SEALING, ladder, theme))
@@ -416,12 +423,15 @@ fn action_row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    design::row(id, ladder, theme)
+    icon_row(id, icon, theme, ladder)
         .role(Role::Button)
         .focusable()
-        .child(design::lead(
-            design::icon(icon, ladder.icon_row).text_color(theme.muted),
-        ))
+}
+
+fn icon_row(id: &'static str, icon: &'static str, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+    design::row(id, ladder, theme).child(design::lead(
+        design::icon(icon, ladder.icon_row).text_color(theme.muted),
+    ))
 }
 
 pub(super) fn sheet(

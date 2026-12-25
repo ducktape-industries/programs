@@ -236,9 +236,9 @@ fn a_person_writes_to_the_agent_where_its_work_is() {
 
 #[test]
 fn the_thing_the_work_is_about_opens_from_its_title() {
-    for (phone, press) in [(true, "work-head"), (false, "work-open")] {
+    for phone in [true, false] {
         let (mut cx, _) = opened(told(asked_once()), phone);
-        cx.simulate_click(press);
+        cx.simulate_click("work-open");
         let task = "duck://garage-0a1b2c3d/@ducktape-industries/task/42".to_owned();
         assert_eq!(cx.host().visited(LinkPlace::Here), [task]);
     }
@@ -473,4 +473,28 @@ fn a_step_an_agent_takes_draws_the_ask_it_is_for_and_no_other() {
     assert!(of("entry-42-7-row"), "{lowered:?}");
     assert!(!of("entry-42-1-row"), "{lowered:?}");
     assert!(!of("work-head"), "{lowered:?}");
+}
+
+#[test]
+fn an_answer_that_lands_on_the_open_piece_of_work_is_told_and_its_asks_are_heads() {
+    const TOLD: &str = "work-told-ducktape-industries/task task 42";
+    let (mut cx, shared) = opened(told(asked_once()), false);
+    assert_eq!(unseen::told(&cx, TOLD), None);
+    let head = cx.interactivity("entry-42-1-head");
+    assert_eq!(head.role, Some(view::Role::Heading));
+    {
+        let mut net = shared.borrow_mut();
+        let row = net.threads.iter_mut().find(|row| row.id == INVOICES);
+        row.expect("the invoices' conversation").frames = 8;
+        net.frames.push((INVOICES, post(7, "And the reminders?")));
+        net.frames.push((INVOICES, says(8, "They go out next.")));
+    }
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+    let (_, said) = unseen::told(&cx, TOLD).expect("the answer is told");
+    assert!(said.starts_with("Scout: Answered"), "{said}");
+    assert!(said.contains("They go out next"), "{said}");
+    let before = cx.interactivity("entry-42-1").aria.label.clone();
+    let before = before.expect("the ask before it is named").to_string();
+    assert!(before.contains("Send the invoices on time"), "{before}");
 }

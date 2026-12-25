@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use conversations_contract::AttachedIn;
 use conversations_contract::message::Attachment;
 use view::prelude::*;
-use view::{Paged, Reading};
+use view::{Paged, Point, Reading, ScrollHandle};
 
 use super::{Incoming, key_of};
 use crate::composer::{Target, focus};
@@ -18,9 +18,44 @@ pub(crate) struct Picking {
     pub(crate) target: Target,
     pub(crate) at: (f32, f32),
     pub(crate) kept: Paged<AttachedIn, Conversation>,
+    pub(crate) cursor: (usize, usize),
+    pub(crate) scroll: ScrollHandle,
+}
+
+/// How `count` files stand in lines of `across`.
+#[derive(Clone, Copy)]
+pub(crate) struct Lines {
+    pub(crate) count: usize,
+    pub(crate) across: usize,
+}
+
+impl Lines {
+    pub(crate) fn len(self) -> usize {
+        self.count.div_ceil(self.across)
+    }
+
+    pub(crate) fn last(self, line: usize) -> usize {
+        let from = line * self.across;
+        (self.count.saturating_sub(from))
+            .clamp(1, self.across)
+            .saturating_sub(1)
+    }
+
+    pub(crate) fn stands(self, (line, cell): (usize, usize)) -> (usize, usize) {
+        let line = line.min(self.len().saturating_sub(1));
+        (line, cell.min(self.last(line)))
+    }
 }
 
 impl Picking {
+    pub(crate) fn moves_to(&mut self, line: usize, tall: Pixels) {
+        self.cursor.0 = line;
+        self.scroll.set_offset(Point {
+            x: px(0.),
+            y: tall * -(line.saturating_sub(1) as f32),
+        });
+    }
+
     /// Each content once, as the newest message that has it names it.
     pub(crate) fn contents(&self) -> Vec<&AttachedIn> {
         let mut told = BTreeSet::new();
@@ -45,7 +80,13 @@ impl Conversation {
             queries::attached_in(reading.host(), resource.clone(), after)
         };
         let kept = Paged::new(read, |chat| Some(&mut chat.picking.as_mut()?.kept), cx);
-        self.picking = Some(Picking { target, at, kept });
+        self.picking = Some(Picking {
+            target,
+            at,
+            kept,
+            cursor: (0, 0),
+            scroll: ScrollHandle::new(),
+        });
         window.focus(DEVICE);
     }
 
@@ -74,6 +115,10 @@ impl Conversation {
         let Some(target) = self.picking.as_ref().map(|picking| picking.target.clone()) else {
             return;
         };
+        let is_known = self.files().kept(file).is_some();
+        if !is_known {
+            return;
+        }
         match self.on_the_draft(&target, file) {
             Some(id) => self.remove_file(&target, id, cx),
             None => self.attach_again(&target, std::slice::from_ref(file), cx),

@@ -45,6 +45,9 @@ pub(crate) struct Words {
     old_node: &'static str,
     pub unread: &'static str,
     pub again: &'static str,
+    disconnects: &'static str,
+    disconnected: &'static str,
+    pub allowed: &'static str,
     pub not_allowed: &'static str,
     pub not_disconnected: &'static str,
 }
@@ -91,6 +94,9 @@ const EN: Words = Words {
     old_node: "You can connect one here once this network is updated.",
     unread: "This can’t be read right now.",
     again: "Try again",
+    disconnects: "Disconnect {}",
+    disconnected: "{} is disconnected.",
+    allowed: "Allowed.",
     not_allowed: "That didn’t go through. Press Allow again.",
     not_disconnected: "It is still connected. Press Disconnect again.",
 };
@@ -137,6 +143,9 @@ const KO: Words = Words {
     old_node: "이 네트워크가 업데이트되면 여기서 연결할 수 있습니다.",
     unread: "지금은 읽을 수 없습니다.",
     again: "다시 시도",
+    disconnects: "{} 연결 끊기",
+    disconnected: "{} 연결을 끊었습니다.",
+    allowed: "허용했습니다.",
     not_allowed: "허용하지 못했습니다. 다시 눌러 주세요.",
     not_disconnected: "끊지 못했습니다. 다시 눌러 주세요.",
 };
@@ -154,6 +163,14 @@ impl Words {
             "ko" => &KO,
             _ => &EN,
         }
+    }
+
+    pub(crate) fn disconnects(&self, agent: &str) -> String {
+        self.disconnects.replacen("{}", agent, 1)
+    }
+
+    pub(crate) fn disconnected(&self, agent: &str) -> String {
+        self.disconnected.replacen("{}", agent, 1)
     }
 
     pub(crate) fn product(&self, product: Product) -> &'static str {

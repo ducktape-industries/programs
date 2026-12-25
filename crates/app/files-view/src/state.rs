@@ -190,6 +190,13 @@ impl Folder {
         self.guard.clone().unwrap_or_default()
     }
 
+    pub fn shown(&self) -> &[EntryRow] {
+        match self.sealed.as_ref().is_some_and(|seal| seal.shut()) {
+            true => &[],
+            false => &self.entries,
+        }
+    }
+
     pub fn drawn(&self) -> Folder {
         Folder {
             base: None,
@@ -453,6 +460,8 @@ pub struct Files {
     pub(crate) folder_held: bool,
     pub(crate) fences: fence_view::Fences,
     pub(crate) schema_folds: schema_view::Folds,
+    pub(crate) keys: crate::keys::Keys,
+    pub(crate) aloud: crate::aloud::Aloud,
 }
 
 fn picture_zoom() -> f32 {
@@ -495,6 +504,8 @@ impl Default for Files {
             folder_held: false,
             fences: Default::default(),
             schema_folds: Default::default(),
+            keys: Default::default(),
+            aloud: Default::default(),
         }
     }
 }

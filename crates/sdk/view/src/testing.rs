@@ -62,6 +62,46 @@ fn collect_texts(node: &Node, out: &mut Vec<String>) {
     }
 }
 
+pub(crate) fn heard(root: &Node, styles: &crate::wire::Styles) -> Vec<String> {
+    let mut out = Vec::new();
+    collect_heard(root, styles, &mut out);
+    out
+}
+
+fn collect_heard(node: &Node, styles: &crate::wire::Styles, out: &mut Vec<String>) {
+    if is_unseen(&[node], styles) {
+        return;
+    }
+    let live = (node.interactivity()).filter(|said| said.aria.live.is_some());
+    let Some(said) = live else {
+        return node
+            .children()
+            .iter()
+            .for_each(|child| collect_heard(child, styles, out));
+    };
+    out.push(match &said.aria.label {
+        Some(label) => label.to_string(),
+        None => texts(Some(node)).join(" "),
+    });
+}
+
+pub fn cut(root: &Node, styles: &crate::wire::Styles) -> Vec<String> {
+    let mut out = Vec::new();
+    collect_cut(root, styles, &mut out);
+    out
+}
+
+fn collect_cut(node: &Node, styles: &crate::wire::Styles, out: &mut Vec<String>) {
+    let cuts = node.style().is_some_and(|style| {
+        let words = &styles[style].text;
+        words.text_overflow.is_some() | words.line_clamp.is_some()
+    });
+    match cuts {
+        true => collect_texts(node, out),
+        false => (node.children().iter()).for_each(|child| collect_cut(child, styles, out)),
+    }
+}
+
 pub(crate) fn assert_taken_whole(taken: Result<crate::wire::SanitizeReport, crate::wire::Refused>) {
     match taken {
         Err(refused) => panic!("the host refuses this frame: {refused}"),
@@ -161,6 +201,12 @@ pub(crate) fn authored_path(chain: &[&Node]) -> Vec<crate::wire::ElementIdWire> 
     (0..chain.len())
         .filter_map(|at| crate::wire::identity::segment(chain[at].identity().cloned(), row(at)))
         .collect()
+}
+
+pub(crate) fn is_unseen(chain: &[&Node], styles: &crate::wire::Styles) -> bool {
+    let hidden = Some(gpui::Visibility::Hidden);
+    let mut drawn = chain.iter().filter_map(|node| styles.get(node.style()?));
+    drawn.any(|style| style.visibility == hidden)
 }
 
 const BUNDLED_ICONS: &str = include_str!("testing/icons.txt");

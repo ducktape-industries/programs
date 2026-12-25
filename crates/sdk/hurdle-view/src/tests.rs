@@ -99,6 +99,37 @@ fn once_the_duck_lies_down_the_count_stays_and_the_clock_is_let_go() {
 }
 
 #[test]
+fn by_ear_it_is_a_game_for_the_eye_and_a_fall_is_said_once_with_its_count() {
+    let mut played = opened();
+    let named = |played: &Played| {
+        let panel = played.cx.interactivity("hurdles");
+        panel
+            .aria
+            .label
+            .clone()
+            .expect("the panel is named")
+            .to_string()
+    };
+    assert_eq!(named(&played), "A small game played by eye. Press to jump.");
+    let click = view::accesskit::Action::Click;
+    played.cx.simulate_a11y_action("hurdles", click, None);
+    played.cx.run_until_parked();
+    assert_eq!(played.clocks(), 1, "a screen reader's press starts a round");
+    let still = named(&played);
+    played.ticks(30);
+    assert_eq!(named(&played), still);
+    let quiet = played.cx.heard();
+    played.ticks_until_it_rests();
+    let said = played.cx.heard();
+    assert_ne!(said, quiet);
+    assert!(
+        said.iter()
+            .any(|line| line.starts_with("The duck fell at ")),
+        "{said:?}"
+    );
+}
+
+#[test]
 fn a_round_waits_while_its_pane_is_off_screen() {
     let mut played = opened();
     played.press();

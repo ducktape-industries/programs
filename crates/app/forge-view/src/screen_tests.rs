@@ -157,7 +157,7 @@ pub(super) fn rust_blob() -> forge::Reply {
 
 const POINTED_AT: (f32, f32) = (700., 552.);
 
-fn editor(state: &str) -> TestAppContext {
+pub(super) fn editor(state: &str) -> TestAppContext {
     let (mut cx, view) = opened("default");
     cx.simulate_click("forge-ref-picker");
     cx.run_until_parked();

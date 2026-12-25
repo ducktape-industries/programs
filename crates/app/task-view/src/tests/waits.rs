@@ -9,8 +9,8 @@ use ::task::WaitState;
 use super::*;
 
 const HOUR: u64 = 3_600_000;
-const EDDY: u64 = 18;
-const ASKS_EDDY: u32 = 1720;
+pub(super) const EDDY: u64 = 18;
+pub(super) const ASKS_EDDY: u32 = 1720;
 const ROOM: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/channel-1";
 const ROOM_NAMED: &str = "ducktape-industries/chat · channel-1";
 const ANSWER: &str = "Answer in ducktape-industries/chat · channel-1";
@@ -52,7 +52,7 @@ fn waits() -> Vec<(u32, ::task::Wait)> {
     ]
 }
 
-fn hosting(answered: Arc<AtomicBool>) -> TestAppContext {
+pub(super) fn hosting(answered: Arc<AtomicBool>) -> TestAppContext {
     let cx = hosted(false);
     cx.host().handle::<Asked<::task::Task>>(move |query| {
         let answered = answered.load(Ordering::SeqCst);
@@ -86,7 +86,7 @@ fn hosting(answered: Arc<AtomicBool>) -> TestAppContext {
     cx
 }
 
-fn seat(cx: &mut TestAppContext, account: Option<u64>, touch: bool) {
+pub(super) fn seat(cx: &mut TestAppContext, account: Option<u64>, touch: bool) {
     cx.simulate_touch(touch);
     let (width, height) = match touch {
         true => (390., 844.),
@@ -101,14 +101,14 @@ fn seat(cx: &mut TestAppContext, account: Option<u64>, touch: bool) {
     head_at(cx, NOW);
 }
 
-fn seen_by(account: Option<u64>, touch: bool) -> TestAppContext {
+pub(super) fn seen_by(account: Option<u64>, touch: bool) -> TestAppContext {
     let mut cx = hosting(Arc::default());
     cx.open::<Tasks>();
     seat(&mut cx, account, touch);
     cx
 }
 
-fn open_task(cx: &mut TestAppContext, task: u32) {
+pub(super) fn open_task(cx: &mut TestAppContext, task: u32) {
     cx.host().stream::<HostRoute>().send(task.to_string());
     cx.run_until_parked();
 }

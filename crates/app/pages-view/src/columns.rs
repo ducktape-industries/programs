@@ -3,6 +3,8 @@
 //! page is slid, with the ways it still slides, so a finger's swipe the other way is the host's.
 use view::wire::Pans;
 
+use crate::find::Place;
+
 pub(crate) const KEPT_WIDTH_UNITS_PER_REM: f32 = 100.;
 
 pub(crate) fn widths(count: usize, kept: &[u32], room: f32, narrowest: f32) -> Vec<f32> {
@@ -50,6 +52,15 @@ impl Slide {
         }
     }
 
+    pub(crate) fn showing(self, column: usize, widths: &[f32], room: f32) -> Self {
+        let starts: f32 = widths.iter().take(column).sum();
+        let ends = starts + widths.get(column).copied().unwrap_or_default();
+        Slide {
+            rems: self.rems.max(ends - room).min(starts).clamp(0., self.most),
+            ..self
+        }
+    }
+
     pub(crate) fn slides(self) -> Slides {
         let to_its_last_column = self.rems < self.most;
         let to_its_start = self.rems > 0.;
@@ -63,15 +74,45 @@ impl Slide {
 }
 
 impl crate::Pages {
-    pub(crate) fn slide_table(&mut self, table: u64, by: f32, most: f32, cx: crate::Cx) {
-        let was = self
-            .open_page
-            .table_x
-            .get(&table)
-            .copied()
-            .unwrap_or_default();
-        let now = slid(was, by, most);
-        let moved = (now - was).abs() > 0.;
+    fn column_at(&self, place: Place) -> Option<usize> {
+        let Place::Cell(table, cell) = place else {
+            return None;
+        };
+        self.doc.as_ref()?.row(table)?.column_of(cell)
+    }
+
+    pub(crate) fn shows_the_cell(&mut self, place: Place) {
+        if let Some(column) = self.column_at(place) {
+            self.shows_column(place.row(), column);
+        }
+    }
+
+    fn shows_column(&mut self, table: u64, column: usize) {
+        self.open_page.table_shows.insert(table, column);
+    }
+
+    pub(crate) fn came_to_cell(&mut self, at: Place, within: bool, cx: crate::Cx) {
+        let pointed = &mut self.open_page.cell_pointed;
+        let is_pointed = pointed.take_if(|pointed| *pointed == at).is_some();
+        let (table, Some(column)) = (at.row(), self.column_at(at)) else {
+            return;
+        };
+        let is_shown = self.open_page.table_shows.get(&table) == Some(&column);
+        if within & !is_pointed & !is_shown {
+            self.shows_column(table, column);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn slide_table(&mut self, table: u64, by: f32, slide: Slide, cx: crate::Cx) {
+        let shown = self.open_page.table_shows.remove(&table);
+        let kept = self.open_page.table_x.get(&table).copied();
+        let was = match shown {
+            Some(_) => slide.rems,
+            None => kept.unwrap_or_default(),
+        };
+        let now = slid(was, by, slide.most);
+        let moved = shown.is_some() | ((now - was).abs() > 0.);
         if moved {
             self.open_page.table_x.insert(table, now);
             cx.notify();

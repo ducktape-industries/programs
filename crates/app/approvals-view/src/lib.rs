@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use view::Given;
 use view::accounts::{Accounts, Names};
 use view::design::wanted::Wanted;
+use view::design::{Said, Stand};
 use view::labels::Labels;
 use view::methods::{AnswerItem, Framing, HostRoute, ItemIs, WatchItemAsks, refusal};
 use view::prelude::*;
@@ -141,7 +142,13 @@ pub struct Requests {
     #[serde(skip)]
     hearing: Option<Subscription>,
     #[serde(skip)]
+    waiting_stand: Stand,
+    #[serde(skip)]
+    history_stand: Stand,
+    #[serde(skip)]
     answering: Answering,
+    #[serde(skip)]
+    told: design::Told,
 }
 
 impl View for Requests {
@@ -373,11 +380,47 @@ impl Requests {
         self.go(Screen::Lists, cx);
     }
 
-    pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.visits.pops(1) {
-            true => self.back(cx),
+            true => {
+                self.back(cx);
+                self.gives_the_list_the_keys(window)
+            }
             false => self.visits.back(cx),
         }
+    }
+
+    pub(crate) fn gives_the_list_the_keys(&self, window: &mut Window) {
+        let lists = self.lists.as_ref().map(Entity::get);
+        if let Some(rows) = lists.and_then(|lists| lists.walked_in(self.tab)) {
+            window.focus(rows);
+        }
+    }
+
+    fn tells(&self) -> (String, Option<Said>) {
+        let Some(n) = self.screen.request() else {
+            return ("approvals-told".to_owned(), self.answering.tells());
+        };
+        let card = self.card.as_ref().map(Entity::get);
+        let shown = card.as_ref().and_then(|card| card.shown());
+        let Some(shown) = shown else {
+            return (format!("approvals-told-{n}-reading"), None);
+        };
+        let names = self.names();
+        let stop = self.answering.stop_of(n);
+        let said = match (self.answering.acting_on(n), stop) {
+            (Some(_), _) => Some(Said::polite(words::READING_ANSWER)),
+            (None, Some(stop)) => {
+                let why = words::stopped(names, stop, &shown.asked.asks);
+                Some(Said::alert(why))
+            }
+            (None, None) => shown.answers.last().map(|reply| {
+                let by = ui::called(names, reply.by);
+                let said = words::answered_by(&reply.answered, &by);
+                Said::polite(design::capital(&said))
+            }),
+        };
+        (format!("approvals-told-{n}"), said)
     }
 
     pub(crate) fn show_lists(&mut self, cx: &mut Context<Self>) {
@@ -414,7 +457,7 @@ impl Requests {
 impl Render for Requests {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = &design::ladder(window.touch());
+        let ladder = &window.ladder();
         let linked = matches!(self.screen, Screen::Linked(_));
         let card_alone = linked && self.framed != Some(false);
         let pops = !card_alone && self.visits.pops(1) && self.screen != Screen::Lists;
@@ -423,8 +466,10 @@ impl Render for Requests {
             true => ui::showing(self, ladder, &theme, cx),
             false => ui::screen(self, ladder, &theme, cx),
         };
+        let (place, said) = self.tells();
         div()
             .id("approvals")
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -433,5 +478,6 @@ impl Render for Requests {
             .text_size(design::text::BODY)
             .when(pops, |root| root.on_back(back))
             .child(body)
+            .child(self.told.tells(place, said, cx))
     }
 }

@@ -99,6 +99,7 @@ pub(super) fn cell(
         .text_type(CELL_EMOJI)
         .role(Role::Button)
         .aria_label(words::react_with(&cell.emoji))
+        .aria_toggled(cell.mine.into())
         .focusable()
         .on_click(press)
         .child(cell.glyph)

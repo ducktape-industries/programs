@@ -9,7 +9,7 @@ use view::{Div, Stateful};
 
 use crate::panes::{Panes, Placement};
 use crate::rename::{self, Renaming};
-use crate::ui::{caption, counted, reading_line};
+use crate::ui::{caption, counted, heading, reading_line};
 use crate::words::task_title;
 use crate::{Head, Tasks, handover, sessions, stages, steer, waits};
 
@@ -22,7 +22,11 @@ fn section(title: &'static str, ladder: &Ladder, theme: &Theme) -> Div {
         .gap(design::space::SM)
         .px(design::space::BLOCK)
         .py(design::space::MD)
-        .child(caption(title, ladder, theme))
+        .child(titled(title, 2, ladder, theme))
+}
+
+pub(crate) fn titled(title: &str, level: usize, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    heading(format!("task-part-{title}"), level).child(caption(title.to_owned(), ladder, theme))
 }
 
 fn stamp(view: &Tasks, by: u64, time: u64) -> String {
@@ -43,10 +47,12 @@ fn title_row(
     let fold = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_preamble(cx));
     let apart = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.open_apart(cx));
     let renaming = view.renames.get(&task.id);
-    let renames = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.start_rename(cx));
-    let rename = renaming.is_none().then(|| {
+    let renames =
+        cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| view.start_rename(window, cx));
+    let is_typed = matches!(renaming, Some(Renaming::Typed { .. }));
+    let rename = (!is_typed).then(|| {
         design::icon_button(
-            "task-rename-start",
+            rename::PENCIL,
             design::icon("pencil", ladder.icon),
             "Rename the task",
             ladder,
@@ -72,7 +78,8 @@ fn title_row(
                 .child(title);
             design::pressed(title, ladder)
                 .role(Role::Button)
-                .aria_label("Open the task separately")
+                .aria_label(design::heard([task_title(task.id, &task.title)]))
+                .aria_description("Opens the task separately")
                 .focusable()
                 .on_click(apart)
                 .into_any_element()
@@ -113,17 +120,16 @@ fn title_row(
     let status = design::pressed(status, ladder)
         .role(Role::Button)
         .aria_label(said)
+        .aria_expanded(view.preamble_open)
         .focusable()
         .on_click(unfold);
-    let row = div()
-        .flex()
+    let row = design::wraps(div().flex().gap(design::space::SM), ladder)
         .items_center()
-        .gap(design::space::SM)
         .px(design::space::BLOCK)
         .py(design::space::MD)
         .border_b_1()
         .border_color(theme.border)
-        .child(div().flex_1().min_w(px(0.)).child(named));
+        .child(design::beside(div()).child(named));
     if ladder.touch && matches!(renaming, Some(Renaming::Typed { .. })) {
         return row;
     }
@@ -202,8 +208,8 @@ fn brief_now(
         .flex_wrap()
         .border_b_1()
         .border_color(theme.border)
-        .child(brief.flex_1().min_w(side))
-        .child(now.flex_1().min_w(side))
+        .child(brief.flex_1().flex_basis(side).min_w_0())
+        .child(now.flex_1().flex_basis(side).min_w_0())
 }
 
 type Members<'a> = Vec<(usize, &'a str)>;
@@ -267,7 +273,7 @@ fn link_cards(
             None => None,
         };
         if let Some(heading) = heading {
-            cards = cards.child(caption(heading.to_owned(), ladder, theme));
+            cards = cards.child(titled(heading, 3, ladder, theme));
         }
         for (index, link) in members {
             cards = cards.child(card(view, index, link, ladder, theme, cx));
@@ -287,10 +293,7 @@ fn links_head(
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> impl IntoElement {
-    let action = match open {
-        true => "Hide",
-        false => "Show",
-    };
+    let said = format!("Links, {shown}");
     let pressed = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_links(cx));
     let end = div()
         .flex()
@@ -301,11 +304,13 @@ fn links_head(
     let head = design::section_head("task-links", "Links", ladder, theme)
         .when(ladder.touch, |head| head.min_h(ladder.hit))
         .child(end);
-    design::pressed_row(head, ladder)
+    let press = design::pressed_row(head, ladder)
         .role(Role::Button)
-        .aria_label(format!("{action} the links"))
+        .aria_label(said)
+        .aria_expanded(open)
         .focusable()
-        .on_click(pressed)
+        .on_click(pressed);
+    heading("task-links-head", 2).child(press)
 }
 
 fn card(
@@ -340,7 +345,9 @@ fn frame_h(size: Size<Pixels>) -> Pixels {
     size.height / 3.
 }
 
-fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
+const TALK_ALONE: f32 = 0.75;
+
+fn talk(view: &Tasks, ladder: &Ladder, cx: &mut Context<Tasks>) -> Option<AnyElement> {
     let link = view.talk_link()?;
     let given = conversations_contract::frame::Given {
         rows: Some(view.rows_rev),
@@ -357,11 +364,15 @@ fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
         .shares_layer()
         .flex_1()
         .w_full();
-    Some(fitted(frame, |size, style| style.min_h(frame_h(size))).into_any_element())
+    let least: fn(Size<Pixels>) -> Pixels = match ladder.narrow {
+        true => |size: Size<Pixels>| size.height * TALK_ALONE,
+        false => frame_h,
+    };
+    Some(fitted(frame, move |size, style| style.min_h(least(size))).into_any_element())
 }
 
-fn conversation(view: &Tasks, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
-    let conversation = match talk(view, cx) {
+fn conversation(view: &Tasks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
+    let conversation = match talk(view, ladder, cx) {
         Some(frame) => frame,
         None => reading_line("task-talk-reading", theme).into_any_element(),
     };
@@ -457,13 +468,13 @@ pub(crate) fn task_page(
         true => Nav::Child,
         false => Nav::back(
             1,
-            cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.step_back(cx)),
+            cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| view.step_back(window, cx)),
         ),
     };
     let page =
         design::page("task-page", title, nav, ladder, theme).goes_on(crate::ui::title_key(id));
     let Some(task) = view.open.head().cloned() else {
-        let talk = (view.open.is_being_read()).then(|| body(conversation(view, theme, cx)));
+        let talk = (view.open.is_being_read()).then(|| body(conversation(view, ladder, theme, cx)));
         return page
             .child(unread(view, id, ladder, theme, cx))
             .children(talk);
@@ -511,18 +522,36 @@ pub(crate) fn task_page(
             |view: &mut Tasks, width| view.sessions_w = width,
         )
     });
-    let conversation = conversation(view, &theme, cx);
+    let conversation = conversation(view, &ladder, &theme, cx);
     let conversation = match edge.is_some() {
         true => Panes::of(view).sessions.rest(conversation),
         false => conversation,
     };
     let body = body(conversation).children(edge).children(sessions);
+    let preamble = design::unfolded("task-preamble-held", preamble);
+    if ladder.narrow {
+        let whole = div()
+            .id("task-whole")
+            .role(Role::Group)
+            .aria_label("The task")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .child(top)
+            .children(waits)
+            .children(stages)
+            .child(preamble)
+            .child(body.flex_none());
+        return page.child(whole);
+    }
     let preamble = div()
         .id("task-preamble-room")
         .flex_initial()
         .min_h_0()
         .overflow_y_scroll()
-        .child(design::unfolded("task-preamble-held", preamble));
+        .child(preamble);
     page.child(top)
         .children(waits)
         .children(stages)

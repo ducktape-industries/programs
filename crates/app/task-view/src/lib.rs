@@ -33,7 +33,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Found};
-use view::design::Moves;
+use view::design::{Moves, Said as Tells};
 use view::methods::{
     AnswerItem, ChainHeads, Head as Tip, HostRoute, HostSession, ItemIs, LinkPlace, LinkVisit,
     Session, Visit, WatchCreateAsks, WatchItemAsks, refusal,
@@ -104,6 +104,8 @@ pub struct Tasks {
     pub(crate) cards: Cards,
     #[serde(skip)]
     pub(crate) card_refused: Option<stages::Refused>,
+    #[serde(skip)]
+    pub(crate) told: design::Told,
 }
 
 /// One task as the list shows it: its item and what its bar spans.
@@ -337,11 +339,41 @@ impl Tasks {
         self.open(None, cx);
     }
 
-    pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.visits.pops(1) {
-            true => self.back(cx),
+            true => {
+                self.back(cx);
+                self.gives_the_list_the_keys(window, cx)
+            }
             false => self.visits.back(cx),
         }
+    }
+
+    pub(crate) fn gives_the_list_the_keys(&self, window: &mut Window, cx: &App) {
+        let walked = self.list().get().walked_last();
+        if let Some(rows) = walked.filter(|_| self.draws_the_list(cx)) {
+            window.focus(rows);
+        }
+    }
+
+    fn tells(&self) -> (String, Option<Tells>) {
+        if let Some(making) = self.drafted() {
+            return ("tasks-told-new".to_owned(), making.tells());
+        }
+        let Some(task) = self.shown().and_then(|_| self.open.head()) else {
+            return ("tasks-told".to_owned(), None);
+        };
+        let faces = self.accounts.faces();
+        let is_named = task.owner.is_none_or(|owner| faces.name(owner).is_some());
+        let place = format!("tasks-told-{}-{is_named}", task.id);
+        let refused = self.refused_rename(task.id).or(self.refusals.get(&task.id));
+        let (word, _) = waits::stands(task.status, task.waits.first());
+        let stands = format!("{word}. Owner: {}", self.who(task.owner));
+        let said = match refused {
+            Some(refused) => Tells::alert(refused.clone()),
+            None => Tells::polite(stands),
+        };
+        (place, Some(said))
     }
 
     pub(crate) fn toggle_links(&mut self, cx: &mut Context<Self>) {

@@ -34,12 +34,6 @@ pub(crate) struct State {
 pub(crate) struct Listed {
     pub agent: u64,
     pub name: String,
-    pub model: Option<String>,
-    pub note: Option<&'static str>,
-    pub manager: String,
-    pub is_the_readers: bool,
-    pub open: u64,
-    pub closed: u64,
     pub state: Doing,
     pub said: String,
     /// How long ago it moved, once it has.
@@ -155,16 +149,9 @@ impl Agents {
             true => self.at_work(card, Some(place), cx),
             false => (None, None),
         };
-        let model = card.setup.configured.config();
         Listed {
             agent,
             name: card.name.clone(),
-            model: model.map(|(_, config)| config.model.clone()),
-            note: card.note,
-            manager: self.agent_name(card.setup.manager),
-            is_the_readers: Some(card.setup.manager) == self.me,
-            open: card.open,
-            closed: card.closed,
             state: agent_state(card),
             said: agent_sentence_topic(card, self.called(), &self.waits),
             ago: last_moved(card).map(|then| design::ago(roll.now, then)),
@@ -199,18 +186,25 @@ impl Listed {
         format!("agent-{}", self.agent)
     }
 
+    pub(crate) fn called_lately(&self) -> Option<String> {
+        let lately = self.lately.as_ref()?;
+        Some(match &lately.calls {
+            Some(calls) => crate::words::called_lately(calls.iter().sum(), DAYS),
+            None => "Reading its last days".to_owned(),
+        })
+    }
+
     pub(crate) fn lately(&self, theme: &Theme) -> Option<Stateful<Div>> {
         let Lately { calls, timing } = self.lately.as_ref()?;
         let id = SharedString::from(format!("agent-{}-lately", self.agent));
+        let words = self.called_lately()?;
         let Some(calls) = calls else {
-            let reads = "Reading its last days";
-            return Some(design::spark(id, reads, &[], theme.faint, None));
+            return Some(design::spark(id, words, &[], theme.faint, None));
         };
         let tone = match self.state {
             Doing::Working => theme.agent,
             _ => theme.faint,
         };
-        let words = crate::words::called_lately(calls.iter().sum(), DAYS);
         let values: Vec<f64> = calls.iter().map(|calls| *calls as f64).collect();
         Some(design::spark(id, words, &values, tone, timing.clone()))
     }

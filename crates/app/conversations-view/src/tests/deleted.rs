@@ -52,6 +52,11 @@ fn a_programs_posts_fold_together_once_what_stood_between_them_is_deleted() {
     assert!(cx.find("chat-burst-m1").is_none());
     deletes(&mut cx, &talk, 1);
     assert!(cx.find("chat-burst-m1").is_some(), "{:?}", cx.texts());
+    let folded = &cx.interactivity("chat-message-m1").aria;
+    let heard = folded.label.as_ref().map(ToString::to_string);
+    let heard = heard.expect("the folded row says what it holds");
+    assert!(heard.ends_with("2 messages"), "{heard}");
+    assert_eq!(folded.expanded, Some(false));
     assert!(cx.find("chat-message-m2-place").is_some());
 }
 

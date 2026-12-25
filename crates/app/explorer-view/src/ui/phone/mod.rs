@@ -1,15 +1,15 @@
 //! Expo `app/(tabs)/explorer/_layout.tsx`: Explorer under a finger, the
 //! Expo app's screens word for word (mobile `app/(tabs)/explorer/**`,
 //! `src/network/explorer/*`, `src/kit/*`), one file per screen; the root
-//! picks this tree once, from the device (`lib.rs`). The stack is the
-//! model's [`Explorer::pages`]: the root ([`explorer`]) is the title row,
-//! the page strip and the page's list; a block, a transaction, an account,
-//! a program or a program's transactions goes over the page it was opened
-//! from, Back popping one, and a sheet over that; a link that opened
-//! nothing is a page of its own. Each file imports what it draws with.
-//! Reads the stack, the open sheet and the note; writes Back. The
-//! desktop's pages (`ui/*.rs`) are the other design: the reads, routes,
-//! writes and words both draw from live outside `ui/`.
+//! picks this tree under a finger and where the desktop's does not fit
+//! (`lib.rs`). The stack is the model's [`Explorer::pages`]: the root
+//! ([`explorer`]) is the title row, the page strip and the page's list; a
+//! block, a transaction, an account, a program or a program's transactions
+//! goes over the page it was opened from, Back popping one, and a sheet over
+//! that; a link that opened nothing is a page of its own. Each file imports
+//! what it draws with. Reads the stack, the open sheet and the note; writes
+//! Back. The desktop's pages (`ui/*.rs`) are the other design: the reads,
+//! routes, writes and words both draw from live outside `ui/`.
 use view::design::Ladder;
 use view::prelude::*;
 
@@ -37,10 +37,10 @@ struct Look {
     rem: Pixels,
 }
 
-pub(crate) fn render(view: &Explorer, cx: Cx) -> AnyElement {
+pub(crate) fn render(view: &Explorer, ladder: Ladder, cx: Cx) -> AnyElement {
     let k = &Look {
         theme: *cx.global::<Theme>(),
-        ladder: design::TOUCH,
+        ladder,
         depth: view.pages.depth(),
         rem: cx.rem_size(),
     };
@@ -104,5 +104,36 @@ pub(crate) fn render(view: &Explorer, cx: Cx) -> AnyElement {
 }
 
 fn back(cx: Cx) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.step_back(cx))
+    cx.listener(|view: &mut Explorer, _: &ClickEvent, window, cx| {
+        view.step_back(cx);
+        view.keys_to_the_page(window, cx);
+    })
+}
+
+fn first_stop(route: &Route) -> &'static str {
+    match route {
+        Route::Block(_) => "explorer-block-back",
+        Route::Tx { .. } => "explorer-tx-back",
+        Route::Account(_) => "explorer-account-back",
+        Route::Program(_) => "explorer-program-back",
+        Route::Transactions(Some(_)) => "explorer-program-transactions-back",
+        Route::Overview => "explorer-tab-overview",
+        Route::Blocks => "explorer-tab-blocks",
+        Route::Transactions(None) => "explorer-tab-transactions",
+        Route::Accounts => "explorer-tab-accounts",
+        Route::Programs => "explorer-tab-programs",
+    }
+}
+
+impl Explorer {
+    fn go_in(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+        self.go(route, cx);
+        self.keys_to_the_page(window, cx);
+    }
+
+    fn keys_to_the_page(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if !cx.touch() {
+            window.focus(first_stop(self.pages.top()));
+        }
+    }
 }

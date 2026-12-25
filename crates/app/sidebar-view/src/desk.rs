@@ -160,7 +160,7 @@ impl Sidebar {
         wrote
     }
 
-    pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let writes = self.desk.rows.cleared();
         let closed: Vec<OpenItem> = (writes.dropped.iter())
             .filter_map(|key| self.desk.rows.open.get(key).cloned())
@@ -171,6 +171,7 @@ impl Sidebar {
         for item in closed {
             self.close_item(item, cx);
         }
+        self.focus_desk(window);
     }
 
     pub(crate) fn close_item(&self, item: OpenItem, cx: &mut Context<Self>) {

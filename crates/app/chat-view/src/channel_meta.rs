@@ -1,5 +1,5 @@
 //! Editing a channel's human description and canonical agent instructions through metadata.
-use crate::Chat;
+use crate::{Chat, words};
 use view::methods::Submit;
 use view::prelude::*;
 
@@ -14,6 +14,12 @@ impl Text {
         match self {
             Self::Description => "description",
             Self::Instructions => chat_contract::RULES,
+        }
+    }
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Description => words::DESCRIPTION,
+            Self::Instructions => words::RULES,
         }
     }
     pub(crate) fn draft(self, details: &crate::Details) -> &TextField {
@@ -69,6 +75,7 @@ impl Chat {
         };
         details.metadata_pending = true;
         self.notice.clear();
+        let done = words::text_saved(text.label(), clear);
         let submit = cx.host().ask::<Submit<chat_contract::Contract>>(op);
         cx.land(submit, move |chat, result, cx| {
             if design::failure(&result).is_none() {
@@ -84,7 +91,7 @@ impl Chat {
                 }
             }
             match design::failure(&result) {
-                None => {}
+                None => chat.telling.results.say(done),
                 Some(said) => chat.notice = said,
             }
             cx.notify();

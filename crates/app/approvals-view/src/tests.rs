@@ -25,10 +25,12 @@ use super::*;
 mod linked;
 mod lists;
 mod many;
+mod narrow;
 mod origin;
 mod reader;
 mod signed;
 mod titled;
+mod unseen;
 
 const CHAIN: &str = "example#0a1b2c3d";
 const REQUEST_3: &str = "duck://example-0a1b2c3d/@ducktape-industries/approvals/3";

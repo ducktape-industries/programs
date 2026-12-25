@@ -68,22 +68,26 @@ pub(crate) fn row(
             theme.success_soft,
         )
     });
-    let title = div()
+    let title = design::wraps(div(), ladder)
         .flex()
         .items_center()
         .gap(design::space::SM)
         .min_w_0()
-        .child(design::row_title(label, ladder, theme).font_weight(FontWeight::MEDIUM))
+        .child(design::row_title(label.clone(), ladder, theme).font_weight(FontWeight::MEDIUM))
         .children(this_device)
         .children(pending)
         .children(validator);
-    let details = match opens {
-        true => words::key_details(key),
-        false => words::lone_key_details(key),
+    let detailed = |details: String| {
+        design::row_caption(details, ladder, theme).id(format!("settings/key/{hex}/details"))
     };
-    let lines = design::row_words(title).child(
-        design::row_caption(details, ladder, theme).id(format!("settings/key/{hex}/details")),
-    );
+    let details = match opens {
+        true => detailed(words::key_details(key)),
+        false => {
+            let details = words::lone_key_details(key);
+            design::read_as(detailed(details.drawn), details.read)
+        }
+    };
+    let lines = design::row_words(title).child(details);
     let more = opens.then(|| {
         let opened = key.key.clone();
         let open = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
@@ -92,7 +96,7 @@ pub(crate) fn row(
         design::icon_button(
             format!("settings/key/{hex}/more"),
             design::icon("ellipsis", ladder.icon),
-            words::KEY_ACTIONS,
+            words::key_actions(&label),
             ladder,
             theme,
             open,
@@ -104,7 +108,7 @@ pub(crate) fn row(
             .gap(design::space::LG)
             .py(design::space::SM),
     };
-    row.child(lines).children(more)
+    design::wraps(row, ladder).child(lines).children(more)
 }
 
 pub(crate) fn sheet(
@@ -136,13 +140,15 @@ pub(crate) fn sheet(
             .text_color(color)
             .child(text)
     };
+    let lettered =
+        |id: &str, key: words::KeyLine| design::read_as(line(id, key.drawn, theme.muted), key.read);
     let head = design::sheet_title(format!("{SHEET}/head"), label.clone(), ladder, theme)
         .children(
             key.added_at
                 .map(|at| line("added", words::added(at), theme.muted)),
         )
-        .child(line("key", words::signs_with(key), theme.muted))
-        .children(this.then(|| line("fingerprint", words::fingerprint(&key.key), theme.muted)))
+        .child(lettered("key", words::signs_with(key)))
+        .children(this.then(|| lettered("fingerprint", words::fingerprint(&key.key))))
         .children(said.map(|said| line("said", said, theme.danger)));
     let removed = key.key.clone();
     let pressed = cx
@@ -160,7 +166,8 @@ pub(crate) fn sheet(
         .busy(busy)
     });
     let refused = form.and_then(|form| form.problem.as_ref()).map(|problem| {
-        line("refused", words::problem_text(problem, ""), theme.danger)
+        let refused = line("refused", words::problem_text(problem, ""), theme.danger);
+        design::alerted(refused)
             .px(design::space::BLOCK)
             .py(design::space::SM)
     });

@@ -109,11 +109,12 @@ fn endpoints(
         false => ref_label(&form.from),
     };
     let editing = form.edit.is_some();
-    let picker = |menu: Menu, label: String| {
+    let picker = |menu: Menu, what: &str, label: String| {
         let open = cx.listener(move |forge, event: &ClickEvent, window, cx| {
             forge.open_dropdown(menu, event, window, cx)
         });
         parts::small_button(id(menu.key()), label, "git-branch", ladder, theme, open)
+            .picks(what)
             .enabled(!editing)
     };
     let pair = div()
@@ -121,9 +122,9 @@ fn endpoints(
         .flex_wrap()
         .items_center()
         .gap(design::space::LG)
-        .child(picker(Menu::Source, source))
+        .child(picker(Menu::Source, "Source", source))
         .child(design::icon("arrow-right", ladder.icon_row).text_color(theme.muted))
-        .child(picker(Menu::Target, ref_label(&form.into)));
+        .child(picker(Menu::Target, "Target", ref_label(&form.into)));
     div()
         .flex()
         .flex_col()
@@ -200,14 +201,17 @@ fn reviewers(
         .flex_wrap()
         .gap(design::space::SM)
         .children(chips)
-        .child(parts::small_button(
-            id("forge-change-add-reviewer"),
-            "Add",
-            "plus",
-            ladder,
-            theme,
-            add,
-        ));
+        .child(
+            parts::small_button(
+                id("forge-change-add-reviewer"),
+                "Add",
+                "plus",
+                ladder,
+                theme,
+                add,
+            )
+            .named(words::ADD_A_REVIEWER),
+        );
     div()
         .flex()
         .flex_col()
@@ -223,19 +227,18 @@ fn removable_chip(
     remove: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let label = format!("Remove {name}");
-    div()
+    design::tall(div(), parts::CHIP, ladder)
         .relative()
-        .h(parts::CHIP)
         .flex()
-        .flex_none()
+        .when(!ladder.narrow, Styled::flex_none)
         .items_center()
         .gap(design::space::XS)
         .px(design::space::MD)
         .border_1()
         .border_color(theme.border_strong)
         .text_type(ladder.secondary)
-        .whitespace_nowrap()
-        .child(name.to_owned())
+        .when(!ladder.narrow, Styled::whitespace_nowrap)
+        .child(div().min_w_0().child(name.to_owned()))
         .child(design::icon("x", CHIP_CROSS).text_color(theme.foreground))
         .child(
             design::hit(

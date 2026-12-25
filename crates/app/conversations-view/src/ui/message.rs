@@ -42,6 +42,7 @@ pub(crate) struct RowDeps {
     pub shared: std::rc::Rc<Shared>,
     pub ladder: Ladder,
     pub face: Beside,
+    pub heard: Option<SharedString>,
 }
 
 #[derive(PartialEq)]
@@ -211,6 +212,7 @@ fn answering_under(chat: &Conversation, pane: Pane, seq: u64) -> Vec<String> {
 #[derive(PartialEq)]
 pub(crate) struct Shared {
     full_width: bool,
+    narrow: bool,
     me: Option<Principal>,
     debug: crate::post_debug::PostDebug,
     names: Names,
@@ -226,6 +228,7 @@ impl Shared {
     pub(crate) fn of(chat: &Conversation) -> std::rc::Rc<Self> {
         std::rc::Rc::new(Self {
             full_width: chat.full_width,
+            narrow: chat.layout.narrow(),
             me: chat.me(),
             debug: chat.post_debug,
             names: chat.names().clone(),
@@ -253,7 +256,7 @@ pub fn card(
     chat: &Conversation,
     message: ChatMessage,
     pane: Pane,
-    (active, worn): (Option<usize>, Beside),
+    (active, worn, heard): (Option<usize>, Beside, SharedString),
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -272,9 +275,14 @@ pub fn card(
         .absolute()
         .inset_0()
         .role(view::Role::GridCell)
-        .aria_label(format!("{}: {}", message.author, message.body))
+        .aria_label(heard)
+        .when(ranged, |cell| cell.aria_selected(true))
         .when(cells.on_the_words(), |cell| cell.aria_active_descendant())
         .on_click(press);
+    let message_cell = match message.pending || message.deleted || seq == 0 {
+        true => message_cell,
+        false => with_its_menu(message_cell, pane, seq, message.rev, cx),
+    };
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
     let raised = ranged || is_current_find;
     let rests = !accented && !raised;
@@ -354,7 +362,7 @@ pub fn card(
                 false => gutter.into_iter().collect(),
             };
             let aside = full::aside(theme, ladder).children(beside);
-            let line = full::own(&id, said, aside, theme);
+            let line = full::own(chat, &id, said, aside, theme);
             let opens = took.then(|| taken(took, head, (FULL_OWN_TAKES, UNDER_HEAD), div()));
             let unsent = full::unsent(chat, &message, cx, theme, ladder);
             let words = words.items_end().children(opens).child(line);
@@ -417,10 +425,7 @@ pub fn row(
         .on_hover(hovers((pane, seq), false, cx))
         .role(view::Role::Row)
         .when(focused, |row| row.aria_description("Linked message"))
-        .aria_label(format!(
-            "Select message, shows its actions: {}: {}",
-            message.author, message.body
-        ))
+        .aria_label(message.author.clone())
         .aria_position_in_set(set.0)
         .aria_size_of_set(set.1)
         .children(chat.appearance(pane, message, cx))
@@ -455,14 +460,23 @@ fn pointed(
             .is_some_and(|menu| menu.seq == seq && menu.mode == Mode::More);
         cx.notify();
     });
+    row.on_mouse_down(MouseButton::Right, open)
+}
+
+fn with_its_menu(
+    words: Stateful<Div>,
+    pane: Pane,
+    seq: u64,
+    rev: u32,
+    cx: &mut Context<Conversation>,
+) -> Stateful<Div> {
     let show = cx.listener(move |chat, _: &(), window, cx| {
         chat.open_menu(pane, seq, rev, Mode::More, Spot::Keys, window, cx);
         cx.notify();
     });
-    row.on_mouse_down(MouseButton::Right, open)
-        .on_a11y_action(Action::ShowContextMenu, move |_, window, app| {
-            show(&(), window, app)
-        })
+    words.on_a11y_action(Action::ShowContextMenu, move |_, window, app| {
+        show(&(), window, app)
+    })
 }
 
 fn gap(message: &ChatMessage, is_full: bool) -> Rems {
@@ -930,7 +944,7 @@ fn blocks(
         let post = program_post(chat, message, post, cells, cx, theme);
         return vec![Drawn::alone(false, post)];
     }
-    if let Some(line) = crate::ui::joined::line(message, theme, &design::POINTER) {
+    if let Some(line) = crate::ui::joined::line(message, theme, &chat.layout.ladder) {
         return vec![Drawn::alone(false, line)];
     }
     if message.blocks.is_empty() {
@@ -1093,11 +1107,18 @@ fn piece_view(
     match piece {
         Piece::Conversation(block) => block_view(chat, id, block, found, whose, cx, theme),
         Piece::Gallery(files) => {
-            crate::ui::attachment::line::view(chat, id, &files, whose, cx, theme, &design::POINTER)
+            let ladder = &chat.layout.ladder;
+            crate::ui::attachment::line::view(chat, id, &files, whose, cx, theme, ladder)
         }
-        Piece::Embed(link, _) => {
-            crate::ui::embedded::view(chat, id, link, whose.arrives, cx, theme, &design::POINTER)
-        }
+        Piece::Embed(link, _) => crate::ui::embedded::view(
+            chat,
+            id,
+            link,
+            whose.arrives,
+            cx,
+            theme,
+            &chat.layout.ladder,
+        ),
         Piece::Remark(link) => {
             let said = match chat.remark(&link).and_then(|remark| remark.said) {
                 Some(row) => quoted(
@@ -1127,7 +1148,7 @@ fn piece_view(
                 written: whose.written,
                 code: code_panel(chat, place, lang, text, cx, theme),
             };
-            chat.fences.draw(fence, &design::POINTER, theme, cx)
+            chat.fences.draw(fence, &chat.layout.ladder, theme, cx)
         }
         Piece::Markdown(block) => {
             let opens = opens(cx);
@@ -1151,7 +1172,7 @@ fn code_panel(
     theme: &Theme,
 ) -> AnyElement {
     if chat.full_width {
-        return full::code(chat, key, (lang, text), cx, theme, &design::POINTER);
+        return full::code(chat, key, (lang, text), cx, theme, &chat.layout.ladder);
     }
     let copy = crate::ui::snippet::copy(
         chat,
@@ -1160,7 +1181,7 @@ fn code_panel(
         design::POINTER.caption.size,
         cx,
         theme,
-        &design::POINTER,
+        &chat.layout.ladder,
     );
     markdown::desktop::code_with(key, lang, text, Some(copy.into_any_element()), theme)
 }
@@ -1582,7 +1603,7 @@ fn block_view(
                 drawn.into_iter().map(|drawn| drawn.piece).collect()
             });
             let summary = summary.into_any_element();
-            crate::ui::folded::view(key, label, summary, folded, cx, theme, &design::POINTER)
+            crate::ui::folded::view(key, label, summary, folded, cx, theme, &chat.layout.ladder)
         }
         Block::Divider => div()
             .id(id)
@@ -1639,7 +1660,7 @@ fn block_view(
             crate::attach::Place::Card,
             cx,
             theme,
-            &design::POINTER,
+            &chat.layout.ladder,
         ),
         Block::Notice(notice) => div()
             .id(format!("{key}-notice"))
@@ -1825,6 +1846,7 @@ pub(crate) fn delivery(
     let state = crate::ui::accessory::hinted(state, why, theme);
     let line = div()
         .flex()
+        .when(chat.layout.narrow(), |line| line.flex_wrap().justify_end())
         .items_center()
         .gap(design::space::XS)
         .child(state)

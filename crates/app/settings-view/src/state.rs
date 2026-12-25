@@ -27,6 +27,8 @@ pub struct Settings {
     pub(crate) uncopied: Option<String>,
     #[serde(skip)]
     pub(crate) answers: design::Answers,
+    #[serde(skip)]
+    pub(crate) results: design::Results,
     pub(crate) create_account: Form,
     pub(crate) create_agent: Form,
     pub(crate) agent_key: Form,

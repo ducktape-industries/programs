@@ -114,6 +114,7 @@ fn tile(
     };
     let shows = chat.files().tile(file);
     let is_picture = matches!(shows, Tile::Picture(_));
+    let heard = words::with_state(&words::open(&file.name), shows.said());
     let tile = div()
         .id(line.tile(at))
         .flex_none()
@@ -125,7 +126,7 @@ fn tile(
         .when(!is_picture, |tile| tile.bg(theme.surface))
         .overflow_hidden()
         .role(Role::Button)
-        .aria_label(words::open(&file.name))
+        .aria_label(heard)
         .focusable()
         .tab_stop(at == 0 || touch)
         .focus_visible(|style| style.border_2().border_color(theme.accent))
@@ -199,7 +200,7 @@ fn shown(
         }
         Tile::Opening => {
             let opening = div().id("opening").child(words::OPENING);
-            named(design::spinner_after(opening, words::OPENING, theme).into_any_element())
+            named(design::spinner_after(opening, theme).into_any_element())
         }
         Tile::Missing => said(words::FILE_MISSING.to_owned()),
         Tile::Failed => said(words::FILE_FAILED.to_owned()),

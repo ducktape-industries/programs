@@ -239,6 +239,23 @@ What a view cannot do is left out rather than faked: `Image` and `Avatar` draw n
 width (a view does not know its width), a `Carousel` scrolls instead of showing arrows, and a
 `Link`'s `target` opens the same way as any link.
 
+## By ear and by keys
+
+A screen says the same to someone who hears it or has only the keys as to someone who sees it.
+
+- **What the eye reads off a shape is in words.** A chart is one picture whose name reads its title
+  and every value (`read_out`), a heat map the busiest cell and each row's deepest one. A cell of a
+  `Table` says its column's name before its words (`under_its_head`), since the head above it is only
+  seen. An `Alert` says its kind, a `Metric`'s change whether it went up or down, a `Rating` how many
+  of how many.
+- **Nothing on a screen is live where it stands.** A screen stands in a message from long ago and
+  comes back each time that message is scrolled to, and a live line would be spoken again each time.
+  What came of a press (`Effect::Say`, `Surface::tell`) and an alert that came while the screen stood
+  are told once from one place at its root (`Surface::told`).
+- **What a press opens away from it takes the keys**: an approval card, a dialog
+  (`Surface::waits_for_its_reader`). An option taken gives them back to the trigger it hangs from.
+- A `Slider` turns by a screen reader's own keys as well as by its two buttons.
+
 ## Layout
 
 A component that holds others or takes input spans the column it sits in: `Card`, `Stack`,

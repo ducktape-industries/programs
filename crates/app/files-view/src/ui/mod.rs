@@ -45,11 +45,7 @@ fn list_pane(view: &Files) -> design::SidePane {
     }
 }
 
-pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
-    let k = &Kit {
-        theme: *cx.global::<Theme>(),
-        ladder: design::POINTER,
-    };
+pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
     let list = list_pane(view);
     let layout = match cx.measure(move |size| list.docks(size.width)) {
         true => Layout::Split,
@@ -79,6 +75,7 @@ pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
     let policy = crate::policies::sheet(view, &k.ladder, &k.theme);
     let seal = crate::sealing::sheet(view, cx, &k.ladder, &k.theme);
     let files = files.children(form).children(policy).children(seal);
+    let files = files.children(view.aloud(cx));
     menu::over(view, files, cx, k)
 }
 
@@ -241,11 +238,11 @@ fn noted(view: &Files, cx: &App, line: impl FnOnce(String) -> Div) -> Option<Sta
     };
     let line = line(words::note(note))
         .id("files-note")
-        .motion(design::appears())
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite);
+        .motion(design::appears());
     Some(line)
 }
+
+const CRUMB_REACHES: view::Rems = design::rem(3.);
 
 fn crumbs(path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
     let mut folders = vec![(ROOT.to_owned(), words::EVERYTHING.to_owned())];
@@ -269,14 +266,19 @@ fn crumbs(path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
             match here {
                 true => crumb.text_color(k.theme.foreground),
                 false => crumb
+                    .px(CRUMB_REACHES)
+                    .mx(-CRUMB_REACHES)
                     .text_color(k.theme.muted)
                     .cursor_pointer()
                     .hover(|style| style.text_decoration_1())
                     .role(Role::Link)
                     .focusable()
-                    .on_click(cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
-                        view.open_from_places(Route::Folder(folder.clone()), cx)
-                    })),
+                    .on_click(
+                        cx.listener(move |view: &mut Files, event: &ClickEvent, _, cx| {
+                            view.open_from_places(Route::Folder(folder.clone()), cx);
+                            view.keys_follow(event);
+                        }),
+                    ),
             }
         });
     div()
@@ -358,13 +360,16 @@ fn row(
     k: &Kit,
     press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let theme = k.theme;
-    row_look(id, glyph, label, aside, k)
-        .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface))
+    pointed_row(row_look(id, glyph, label, aside, k), k)
         .role(Role::Button)
         .focusable()
         .on_click(press)
+}
+
+fn pointed_row(row: Stateful<Div>, k: &Kit) -> Stateful<Div> {
+    let theme = k.theme;
+    row.cursor_pointer()
+        .hover(move |style| style.bg(theme.surface))
 }
 
 fn mark(row: Stateful<Div>, marked: bool, k: &Kit) -> Stateful<Div> {

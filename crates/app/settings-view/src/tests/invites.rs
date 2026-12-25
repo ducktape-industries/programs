@@ -115,6 +115,6 @@ fn withdrawing_another_invite_brings_no_used_code_back() {
     let withdraw = "settings/device-invites/5a5a5a5a5a5a/withdraw";
     cx.simulate_click(withdraw);
     cx.run_until_parked();
-    assert!(says(&cx, withdraw, "Withdrawing"), "{:?}", cx.texts());
+    assert!(cx.interactivity(withdraw).aria.busy);
     assert!(shows(&cx, "used") && !shows(&cx, "code"));
 }

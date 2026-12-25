@@ -34,6 +34,7 @@ pub(crate) const SHOW_REASON: &str = "Show reason";
 pub(crate) const HIDE_REASON: &str = "Hide reason";
 pub(crate) const NAME: &str = "Name";
 pub(crate) const RENAME: &str = "Rename";
+pub(crate) const CLOSE: &str = "Close";
 pub(crate) const PEOPLE: &str = "People";
 pub(crate) const NEW_CHANNEL: &str = "New channel";
 pub(crate) const JOIN: &str = "Join";
@@ -52,6 +53,65 @@ pub(crate) fn reading(room: &str) -> String {
 
 pub(crate) fn members(count: u64) -> String {
     view::design::plural(count, "member", "members")
+}
+
+pub(crate) fn has_joined(room: &str, joined: bool) -> String {
+    match joined {
+        true => format!("Joined {room}"),
+        false => format!("Left {room}"),
+    }
+}
+
+pub(crate) fn renamed(name: &str) -> String {
+    format!("Renamed to {name}")
+}
+
+pub(crate) fn is_archived(archived: bool) -> &'static str {
+    match archived {
+        true => "Channel archived",
+        false => "Channel unarchived",
+    }
+}
+
+pub(crate) fn is_member(name: &str, member: bool) -> String {
+    match member {
+        true => format!("{name} added"),
+        false => format!("{name} removed"),
+    }
+}
+
+pub(crate) fn chosen(what: &str, choice: &str) -> String {
+    format!("{what}: {choice}")
+}
+
+pub(crate) fn text_saved(what: &str, cleared: bool) -> String {
+    match cleared {
+        true => format!("{what} cleared"),
+        false => format!("{what} saved"),
+    }
+}
+
+pub(crate) fn invited(names: &[String]) -> String {
+    format!("Invited: {}", names.join(", "))
+}
+
+pub(crate) fn first_match(name: &str, of: usize) -> String {
+    format!("{name}, 1 of {of}")
+}
+
+pub(crate) fn matches(count: usize) -> String {
+    view::design::plural(count as u64, "match", "matches")
+}
+
+pub(crate) fn found(messages: usize, rooms: usize, query: &str) -> String {
+    let messages = view::design::plural(messages as u64, "message", "messages");
+    match rooms {
+        0 => format!("{messages} for “{query}”"),
+        rooms => {
+            let rooms = view::design::plural(rooms as u64, "room", "rooms");
+            format!("{rooms} and {messages} for “{query}”")
+        }
+    }
 }
 
 pub(crate) const CHAT_SETTINGS: &str = "Chat settings";
@@ -100,6 +160,9 @@ pub(crate) fn join_huddle(joined: u64) -> String {
 pub(crate) fn huddle_live(joined: u64) -> String {
     format!("A huddle is live \u{b7} {joined} in it")
 }
+pub(crate) fn in_this_thread(verb: &str) -> String {
+    format!("{verb} in this thread")
+}
 pub(crate) const HUDDLE_LIVE: &str = "Huddle live";
 pub(crate) const ARCHIVED: &str = "Archived";
 pub(crate) const WHO_MAY_POST: &str = "Who may post";
@@ -118,6 +181,10 @@ pub(crate) fn unfiled(problem: &str) -> String {
 
 pub(crate) fn folder(name: &str) -> String {
     format!("{name} folder")
+}
+
+pub(crate) fn unread(count: &str) -> String {
+    format!("{count} unread")
 }
 
 pub(crate) fn unread_rooms(count: usize) -> String {
@@ -198,6 +265,7 @@ pub(crate) fn rules_from(path: &str) -> String {
     format!("From {path}")
 }
 pub(crate) const NOTIFICATIONS: &str = "Notifications";
+pub(crate) const NOTICES: &str = "About this room";
 pub(crate) const AGENTS_NOTICES: &str = "Your agents";
 pub(crate) const ALL_AGENTS: &str = "All agents";
 pub(crate) const ALL_AGENTS_HEAR: &str = "What your agents hear";
@@ -224,6 +292,10 @@ pub(crate) fn managed_choice(choice: Choice) -> (&'static str, &'static str) {
         ),
         Choice::Off => ("Off", "Nothing from here"),
     }
+}
+
+pub(crate) fn held_choice(label: &str, about: &str) -> String {
+    format!("{label}, chosen, {about}")
 }
 
 pub(crate) fn managed_notices(name: &str) -> String {

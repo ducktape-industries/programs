@@ -1,12 +1,14 @@
 //! The list of apps: one button for every update that waits, search and filter, then each group.
-use view::design::Kind;
+use view::design::{Items, Kind};
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::words::{NOT_ALLOWED, OFFERS_NOTHING, state};
-use super::{On, danger, problems, unread};
+use super::{On, problems, unread};
 use crate::shelf::Offering;
 use crate::{Apps, Busy, Filter, Group};
+
+pub const ID: &str = "apps-list";
 
 const FOLLOWS_NOTHING: &str =
     "This network takes its updates from networks it follows. It follows none yet, so none come.";
@@ -75,34 +77,32 @@ fn filters(on: On, cx: &mut Context<Apps>) -> Stateful<Div> {
     )
 }
 
-fn row(on: On, app: &str, is_picked: bool, cx: &mut Context<Apps>) -> Stateful<Div> {
+fn row_key(app: &str) -> ElementId {
+    ElementId::Name(format!("app-{app}").into())
+}
+
+fn row(on: On, app: &str, chosen: Option<&str>, (items, index): (&Items, usize)) -> Stateful<Div> {
+    let is_picked = chosen == Some(app);
     let On { ladder, theme, .. } = on;
     let id = |prefix: &str| ElementId::Name(format!("{prefix}-{app}").into());
     let name = on.shelf.title(app).to_owned();
     let summary = on.shelf.summary(app);
     let (word, tone) = state(on, app);
+    let says = format!("{word}. {summary}");
     let status = design::status(id("app-state"), word, tone, theme);
     let words = design::row_words(design::row_title(name.clone(), ladder, theme))
         .child(design::row_caption(summary, ladder, theme));
-    let row = design::row(id("app"), ladder, theme)
+    let row = design::row(row_key(app), ladder, theme)
         .min_h(ladder.row_tall)
         .flex_shrink_0()
         .child(words)
         .child(status);
-    let (row, toggled) = match is_picked {
-        true => (row.bg(theme.accent_soft), view::Toggled::True),
-        false => (row, view::Toggled::False),
-    };
-    let chosen = app.to_owned();
-    let pressed = cx.listener(move |view: &mut Apps, _: &ClickEvent, _, cx| {
-        view.select(chosen.clone(), cx);
-    });
-    design::pressed(row, ladder)
-        .role(Role::Button)
-        .aria_label(format!("Show {name}"))
-        .when(!ladder.touch, |row| row.aria_toggled(toggled))
-        .focusable()
-        .on_click(pressed)
+    let row = design::pressed(row, ladder)
+        .when(is_picked, |row| row.bg(theme.accent_soft))
+        .aria_label(name)
+        .aria_description(says)
+        .aria_selected(is_picked);
+    items.item(index, row, Role::ListBoxOption)
 }
 
 fn group_name(group: Group) -> &'static str {
@@ -115,22 +115,6 @@ fn group_name(group: Group) -> &'static str {
     }
 }
 
-fn is_shown(on: On, query: &str, app: &str) -> bool {
-    if !query.is_empty() {
-        let words = format!("{} {}", on.shelf.title(app), on.shelf.summary(app));
-        return words.to_lowercase().contains(query);
-    }
-    let filter = match on.shelf.offers_apps() {
-        true => on.view.filter,
-        false => Filter::All,
-    };
-    match filter {
-        Filter::All => true,
-        Filter::Running => on.shelf.runs(app),
-        Filter::ToAdd => !on.shelf.runs(app),
-    }
-}
-
 pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Div> {
     let On {
         view,
@@ -138,13 +122,12 @@ pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Di
         ladder,
         theme,
     } = on;
-    let query = view.search.text().trim().to_lowercase();
     let changed = cx.listener(|_: &mut Apps, _: &view::wire::TextChange, _, cx| cx.notify());
     let input = Input::new("apps-search", &view.search, "Search apps")
         .placeholder("Search apps")
         .on_change(changed);
     let field = design::field(input, ladder, theme).lead("search");
-    let is_filtered = query.is_empty() && shelf.offers_apps();
+    let is_filtered = view.query().is_empty() && shelf.offers_apps();
     let filters = is_filtered.then(|| filters(on, cx));
     let find = head(on, cx)
         .flex_shrink_0()
@@ -165,21 +148,55 @@ pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Di
             design::sentence(refusal)
         );
         side = side.child(
-            danger(unread, on)
+            super::unread("apps-nodes-unread", unread, on)
                 .px(design::space::BLOCK)
                 .py(design::space::SM),
         );
     }
-    for (group, apps) in view.grouped(shelf) {
-        let listed: Vec<&str> = apps
-            .into_iter()
-            .filter(|app| is_shown(on, &query, app))
-            .collect();
-        if listed.is_empty() {
-            continue;
-        }
+    let listed = view.listed(shelf);
+    let has_rows = !listed.is_empty();
+    side.children(has_rows.then(|| shelf_list(on, chosen, listed, cx)))
+}
+
+fn shelf_list(
+    on: On,
+    chosen: Option<&str>,
+    groups: Vec<(Group, Vec<&str>)>,
+    cx: &mut Context<Apps>,
+) -> Stateful<Div> {
+    let (view, ladder, theme) = (on.view, on.ladder, on.theme);
+    let apps: Vec<String> = groups
+        .iter()
+        .flat_map(|(_, listed)| listed.iter().map(|app| (*app).to_owned()))
+        .collect();
+    let picked = view.app();
+    let active = apps.iter().position(|app| picked.as_ref() == Some(app));
+    let is_beside = chosen.is_some();
+    let (moved, pressed) = (apps.clone(), apps);
+    let list = design::composite(ID, Role::ListBox, "Apps")
+        .active(active.unwrap_or(0), moved.len())
+        .on_move(cx.processor(move |view: &mut Apps, index: usize, _, cx| {
+            let app = moved[index].clone();
+            match is_beside {
+                true => view.select(app, cx),
+                false => view.point(app, cx),
+            }
+        }))
+        .on_press(
+            cx.listener(move |view: &mut Apps, press: &design::Press, window, cx| {
+                view.select(pressed[press.index].clone(), cx);
+                let is_away = is_beside | window.touch();
+                if !is_away {
+                    window.focus("apps-app-page-back");
+                }
+            }),
+        );
+    let items = list.items();
+    let mut list = list.build().flex_shrink_0().flex().flex_col();
+    let mut index = 0;
+    for (group, listed) in groups {
         let counted = design::grouped(listed.len() as u64);
-        side = side.child(
+        list = list.child(
             design::section_head(
                 format!("apps-group-{}", group_name(group)),
                 group_name(group),
@@ -190,8 +207,9 @@ pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Di
             .child(counted),
         );
         for app in listed {
-            side = side.child(row(on, app, chosen == Some(app), cx));
+            list = list.child(row(on, app, chosen, (&items, index)));
+            index += 1;
         }
     }
-    side
+    list
 }

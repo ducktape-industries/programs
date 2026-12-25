@@ -385,10 +385,7 @@ pub(crate) fn signature(signed: Signed, ladder: &Ladder, theme: &Theme) -> State
                 style.size.width = Some(relative(0.).into())
             }))
         });
-    let caption = div()
-        .id("caption")
-        .min_w_0()
-        .truncate()
+    let caption = design::one_line(div().id("caption").min_w_0(), ladder)
         .text_type(ladder.caption)
         .text_color(theme.muted)
         .when(is_new, |caption| {
@@ -407,12 +404,16 @@ pub(crate) fn signature(signed: Signed, ladder: &Ladder, theme: &Theme) -> State
             check.motion(enters(small, after(design::TAP)))
         })
         .child(design::icon("check", ladder.icon_row).text_color(theme.success));
-    let under = div()
-        .absolute()
-        .left_0()
-        .right_0()
-        .top(px(room.line))
-        .bottom_0()
+    let under = match ladder.narrow {
+        true => div().pt(px(room.line)),
+        false => div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .top(px(room.line))
+            .bottom_0(),
+    };
+    let under = under
         .flex()
         .items_center()
         .justify_between()
@@ -425,7 +426,10 @@ pub(crate) fn signature(signed: Signed, ladder: &Ladder, theme: &Theme) -> State
         .aria_label(signed.said)
         .relative()
         .w_full()
-        .h(px(room.height))
+        .map(|signature| match ladder.narrow {
+            true => signature.min_h(px(room.height)),
+            false => signature.h(px(room.height)),
+        })
         .child(line)
         .child(under)
         .child(name)

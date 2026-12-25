@@ -74,9 +74,16 @@ pub(crate) fn over(
             .border_color(theme.border)
             .bg(theme.background)
             .shadow_lg()
+            .overflow_y_scroll()
             .occlude()
             .child(design::eyebrow(words::CHAT_SETTINGS, ladder, theme))
             .children(rows(chat, ladder, theme, cx));
+        let card = fitted(card, |screen, style| {
+            let margins = design::space::SM * 2.;
+            let margins = margins.to_pixels(px(design::ROOT as f32));
+            let (widest, tallest) = (screen.width - margins, screen.height - margins);
+            style.max_w(widest).max_h(tallest)
+        });
         anchored()
             .position(Point { x: px(x), y: px(y) })
             .position_mode(AnchoredPositionMode::Window)

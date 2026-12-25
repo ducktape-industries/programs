@@ -11,7 +11,7 @@ use super::field::{self, Parts};
 use super::parts::{self, NoticeKind};
 use crate::composer::{
     Around, Click, Draft, Handle, MentionChoice, Presses, Target, attaches, chips, dropped, editor,
-    editor_id, field_box, matching_choices, mention_popup, picks, press, presses, text_and_files,
+    editor_id, field_box, matching_choices, picks_a_name, press, presses, text_and_files,
     to_channel, with_tokens,
 };
 use crate::ui::{pill, voice};
@@ -22,6 +22,8 @@ use view::design::Ladder;
 
 const FIELD_LINES: f32 = 5.;
 const PENCIL: Rems = design::rem(18.);
+const TALLEST_BAND: f32 = 0.7;
+const TALLEST_REFUSAL: f32 = 0.4;
 
 /// What the one button at the end of the field does: it sends, or with nothing to send yet it begins
 /// a voice.
@@ -123,7 +125,8 @@ fn composed(
         true,
         &handle,
         cx,
-    );
+    )
+    .walks(mention_view::list(&key));
     let pills = pill::pills(chat, draft, theme, ladder);
     let line = (!pills.is_empty()).then(|| pill::tall(ladder.touch));
     let field = with_tokens(field, pills);
@@ -187,8 +190,15 @@ fn composed(
         .bg(crate::threads_open::shade(chat.on_thread_shade(pane), theme).rest)
         .children(mentions(
             chat, draft, &choices, &key, presses, theme, ladder,
-        ))
-        .children(original.map(|original| edit_bar(&key, original, cx, theme, ladder)))
+        ));
+    let held = div()
+        .id(ElementId::Name(format!("{key}/band").into()))
+        .flex()
+        .flex_col()
+        .children(original.map(|original| {
+            let has_room = !chat.layout.narrow();
+            edit_bar(&key, original, has_room, cx, theme, ladder)
+        }))
         .children(crate::composer::quote_preview(draft, &key, &handle, cx))
         .child(row(
             field_row(
@@ -202,18 +212,14 @@ fn composed(
                 attach,
                 last,
                 edits,
-                chat.full_width.then(|| super::full::edge(chat, pane)),
+                chat.full_width
+                    .then(|| (super::full::edge(chat, pane), chat.layout.narrow())),
                 theme,
                 ladder,
             )
             .into_any_element(),
             cx,
         ))
-        .children((!draft.note.is_empty()).then(|| {
-            let whole = press(true, "note-whole".into(), &editor_id, &handle, cx);
-            let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);
-            refusal(&key, draft, whole, dismiss, theme, ladder)
-        }))
         .children(restore.map(|restore| {
             let action =
                 parts::notice_action(format!("{key}/restore"), words::RESTORE, ladder, restore);
@@ -227,7 +233,23 @@ fn composed(
                 ladder,
             )
         }));
-    let column = column.id(ElementId::Name(format!("{key}/drop").into()));
+    let held = match chat.layout.narrow() {
+        true => fitted(held.overflow_y_scroll(), |screen, style| {
+            style.max_h(screen.height * TALLEST_BAND)
+        })
+        .into_any_element(),
+        false => held.into_any_element(),
+    };
+    let column = column
+        .child(held)
+        .children((!draft.note.is_empty()).then(|| {
+            let whole = press(true, "note-whole".into(), &editor_id, &handle, cx);
+            let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);
+            let presses = (whole, dismiss);
+            refusal(&key, draft, presses, chat.layout.narrow(), theme, ladder)
+        }))
+        .id(ElementId::Name(format!("{key}/drop").into()))
+        .children(crate::heard::told_of_the_draft(draft, &key, cx));
     match edits {
         true => column.into_any_element(),
         false => {
@@ -261,9 +283,9 @@ fn mentions(
         .into_iter()
         .cloned()
         .collect();
-    if matches.is_empty() {
-        return None;
-    }
+    let selected = draft.highlight.picked(matches.len())?;
+    let list = mention_view::offered(key, matches.clone(), selected, picks_a_name(presses?));
+    let items = list.items();
     let row_key = key.to_owned();
     let (row_theme, row_ladder) = (*theme, *ladder);
     let faces = chat.faces().clone();
@@ -277,22 +299,21 @@ fn mentions(
                     let choice = &matches[index];
                     let account = crate::names::mentioned(&choice.token);
                     let wearer = account.map(|account| faces.of(account));
-                    let tag = format!("mention:{}", choice.token);
-                    let pick = presses.as_ref().map(|presses| picks(presses, tag));
-                    mention_row(&row_key, choice, wearer, pick, &row_theme, &row_ladder)
+                    let row = mention_row(&row_key, choice, wearer, &row_theme, &row_ladder)
+                        .aria_selected(index == selected);
+                    items.item(index, row, Role::ListBoxOption)
                 })
                 .collect::<Vec<_>>()
         },
     )
     .track_scroll(draft.highlight.scroll());
-    Some(mention_popup(key, rows, count, ladder.row, theme))
+    Some(mention_view::popup(list, rows, count, ladder.row, theme))
 }
 
 fn mention_row(
     key: &str,
     choice: &MentionChoice,
     wearer: Option<view::faces::Wearer>,
-    pick: Option<Click>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
@@ -300,6 +321,10 @@ fn mention_row(
     let name = match account {
         Some(_) => choice.label.clone(),
         None => choice.shown(),
+    };
+    let heard = match account {
+        Some(account) => format!("{name}, {}", words::account(account)),
+        None => name.clone(),
     };
     let row = div()
         .id(ElementId::Name(
@@ -310,9 +335,7 @@ fn mention_row(
         .items_center()
         .gap(design::space::LG)
         .px(design::space::BLOCK)
-        .role(Role::Button)
-        .aria_label(name.clone())
-        .focusable()
+        .aria_label(heard)
         .children(wearer.map(|wearer| {
             let face = design::face(wearer, ladder.avatar_inline, theme);
             design::network_badge(face, choice.home(), ladder.avatar_inline.side, theme)
@@ -335,15 +358,13 @@ fn mention_row(
                 .text_color(theme.muted)
                 .child(words::account(account))
         }));
-    match pick {
-        Some(pick) => design::pressed_row(row, ladder).on_click(pick),
-        None => row.aria_disabled(true),
-    }
+    design::pressed_row(row, ladder)
 }
 
 fn edit_bar(
     key: &str,
     original: String,
+    has_room: bool,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -356,12 +377,15 @@ fn edit_bar(
         .flex()
         .items_center()
         .gap(design::space::SM)
-        .pl(design::space::BLOCK)
+        .pl(match has_room {
+            true => design::space::BLOCK,
+            false => design::space::SM,
+        })
         .pr(design::space::XS)
         .bg(theme.surface)
         .border_b_1()
         .border_color(theme.border)
-        .child(design::icon("pencil", PENCIL).text_color(theme.muted))
+        .children(has_room.then(|| design::icon("pencil", PENCIL).text_color(theme.muted)))
         .child(
             div()
                 .flex_1()
@@ -403,7 +427,7 @@ fn field_row(
     attach: Option<AnyElement>,
     last: Last,
     editing: bool,
-    full_width: Option<Rems>,
+    full_width: Option<(Rems, bool)>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
@@ -434,7 +458,7 @@ fn field_row(
     let send = design::icon_button("send", glyph, name, ladder, theme, click)
         .filled(live && sends)
         .enabled(live);
-    if let Some(edge) = full_width {
+    if let Some((edge, stacked)) = full_width {
         let parts = Parts {
             field,
             strip,
@@ -442,6 +466,7 @@ fn field_row(
             tick,
             attach,
             send: send.into_any_element(),
+            stacked,
         };
         return field::soft(draft, key, label, parts, edge, theme, ladder);
     }
@@ -526,14 +551,14 @@ fn tool_button(
 fn refusal(
     key: &str,
     draft: &Draft,
-    whole: Option<Click>,
-    dismiss: Option<Click>,
+    (whole, dismiss): (Option<Click>, Option<Click>),
+    narrow: bool,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let said = div()
         .id(ElementId::Name(format!("{key}/note").into()))
-        .flex_1()
+        .when(!narrow, |said| said.flex_1())
         .min_w(px(0.))
         .py(design::space::XS)
         .role(Role::Button)
@@ -544,6 +569,13 @@ fn refusal(
     let said = match whole {
         Some(whole) => said.on_click(whole),
         None => said,
+    };
+    let said = match draft.note_whole {
+        true => fitted(said.overflow_y_scroll(), |screen, style| {
+            style.max_h(screen.height * TALLEST_REFUSAL)
+        })
+        .into_any_element(),
+        false => said.into_any_element(),
     };
     let enabled = dismiss.is_some();
     let dismiss: Click = dismiss.unwrap_or_else(|| Box::new(|_, _, _| {}));
@@ -560,9 +592,12 @@ fn refusal(
         .max_w_full()
         .min_w(px(0.))
         .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .pl(design::space::MD)
+        .map(|notice| match narrow {
+            true => notice.w_full().flex_col().px(design::space::SM),
+            false => (notice.items_center())
+                .gap(design::space::SM)
+                .pl(design::space::MD),
+        })
         .border_1()
         .border_color(theme.danger)
         .bg(theme.danger_soft)
@@ -576,7 +611,10 @@ fn refusal(
         .bottom_full()
         .left_0()
         .right_0()
-        .px(design::space::BLOCK)
+        .px(match narrow {
+            true => design::space::SM,
+            false => design::space::BLOCK,
+        })
         .pb(design::space::XS)
         .flex()
         .child(notice)

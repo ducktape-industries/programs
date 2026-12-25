@@ -9,6 +9,8 @@
 * { box-sizing: border-box; }
 html, body, #game { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 canvas { display: block; image-rendering: pixelated; }
+#game:focus-visible { outline: 3px solid #ffe7a3; outline-offset: -3px; }
+#told { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 header { position: fixed; top: 20px; left: 22px; padding: 12px 17px; background: #24342ce8; border: 1px solid #c3ad7859; border-radius: 6px; box-shadow: 0 3px 0 #18271dcc; pointer-events: none; }
 header strong { font: 600 18px Georgia, serif; letter-spacing: .3px; }
 header small { display: block; margin-top: 5px; color: #d4d7b7; font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; }
@@ -44,13 +46,14 @@ details { pointer-events: auto; max-width: 280px; } summary { cursor: pointer; }
 </style>
 </head>
 <body class="unavailable">
-<div id="game" aria-label="Town village. Use WASD or arrow keys to walk; E opens the nearby agent's conversation."></div>
-<header><strong>Village commons</strong><small>Town</small></header>
+<div id="game" role="application" tabindex="0" aria-describedby="controls-help" aria-label="A village walked by eye. Each time you stop, the nearest agent and the way there are said. Use WASD or arrow keys to walk; E opens the nearby agent's conversation."></div>
+<div id="told" role="status"></div>
+<header><strong role="heading" aria-level="1">Village commons</strong><small>Town</small></header>
 <div id="connection" role="status"><span id="status">Loading the village…</span><button id="reconnect" title="Retry an existing Town view connection; this does not attach the standalone preview to Rust.">Retry connection</button></div>
 <section id="dialogue" aria-label="Nearby resident" hidden>
 <button id="dismiss" aria-label="Dismiss greeting">×</button>
 <div id="portrait" role="img" aria-label="Character portrait"></div>
-<h1 id="speaker"></h1><p id="speech"></p><div id="choices"></div>
+<h2 id="speaker"></h2><p id="speech"></p><div id="choices"></div>
 <small>Resident greeting · Talk opens your real conversation. No message is sent automatically.</small>
 </section>
 <div id="walkpad" role="group" aria-label="Walking controls. Hold a direction to walk."><button data-direction="up" aria-label="Walk up">↑</button><button data-direction="left" aria-label="Walk left">←</button><button data-direction="right" aria-label="Walk right">→</button><button data-direction="down" aria-label="Walk down">↓</button></div>

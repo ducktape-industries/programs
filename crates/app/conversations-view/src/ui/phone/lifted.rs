@@ -212,6 +212,17 @@ fn lets_go<E: InteractiveElement>(over: E, cx: &mut Context<Conversation>) -> E 
     }))
 }
 
+fn lets_go_unless<E: InteractiveElement>(
+    it_scrolls: bool,
+    over: E,
+    cx: &mut Context<Conversation>,
+) -> E {
+    match it_scrolls {
+        true => over,
+        false => lets_go(over, cx),
+    }
+}
+
 fn drawn(
     chat: &Conversation,
     message: &ChatMessage,
@@ -390,9 +401,16 @@ fn card(
     let reacts = chat.offered(pane, message.seq).react;
     let more = actions::more(chat, message, pane, cx, theme, ladder);
     let pixels = |size: Rems| chat.layout.pixels(size);
+    let across = laid.row.unwrap_or(laid.frame);
+    let (inset, wide) = (px(pixels(INSET)), across.size.width);
+    let within = f32::from(wide - inset * 2.);
+    let quick = reacts.then(|| actions::quick(chat, message, pane, within, cx, theme));
+    let done = actions::cells(chat, message, pane, (unfolded, within), cx, theme, ladder);
+    let quick_rows = quick.as_ref().map_or(0, |quick| quick.count) as f32;
+    let done_rows = done.count as f32;
     let around = Around {
-        above: if reacts { pixels(ladder.row) } else { 0. },
-        below: pixels(ladder.sheet_row),
+        above: pixels(ladder.row) * quick_rows,
+        below: pixels(ladder.sheet_row) * done_rows,
         more: match unfolded {
             true => {
                 pixels(ABOUT) + pixels(ladder.sheet_row) * more.len() as f32 + f32::from(HAIRLINE)
@@ -409,9 +427,12 @@ fn card(
         message: pixels(LEAST_MESSAGE),
         more: pixels(LEAST_MORE),
     };
-    let stands = stand(pressed, chat.room_around(laid), around, least);
-    let across = laid.row.unwrap_or(laid.frame);
-    let (inset, wide) = (px(pixels(INSET)), across.size.width);
+    let (start, end) = chat.room_around(laid);
+    let stands = stand(pressed, (start, end), around, least);
+    let top = stands.top - around.above;
+    let tall = around.above + stands.shown + around.below + stands.more;
+    let room = end - top;
+    let overflows = (tall > room) | chat.layout.narrow();
     let ground = div()
         .id("ground")
         .absolute()
@@ -422,10 +443,6 @@ fn card(
         .bg(theme.background)
         .shadow_lg()
         .motion(opens_from(&around, inset));
-    let quick = reacts.then(|| {
-        let quick = actions::quick(chat, message, pane, cx, theme);
-        lets_go(quick.h(ladder.row).motion(design::shuts()), cx)
-    });
     let close = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.puts_back(cx));
     let cover = div()
         .id("chat-lifted-cover")
@@ -448,11 +465,13 @@ fn card(
                 .w(wide),
         )
         .children((stands.shown < pressed.tall).then(|| goes_on(theme)))
-        .child(lets_go(cover, cx));
-    let done = actions::cells(chat, message, pane, unfolded, cx, theme, ladder)
-        .h(ladder.sheet_row)
-        .motion(design::shuts());
-    let done = lets_go(done, cx);
+        .child(lets_go_unless(overflows, cover, cx));
+    let quick = quick.map(|quick| {
+        let quick = quick.drawn.h(ladder.row * quick_rows);
+        lets_go_unless(overflows, quick.motion(design::shuts()), cx)
+    });
+    let done = done.drawn.h(ladder.sheet_row * done_rows);
+    let done = lets_go_unless(overflows, done.motion(design::shuts()), cx);
     let more = div()
         .id("chat-lifted-more")
         .relative()
@@ -461,8 +480,9 @@ fn card(
             let about = actions::about(chat, message, theme, ladder).h(ABOUT);
             let rest = div()
                 .id("chat-lifted-rest")
-                .max_h(px(stands.more) - HAIRLINE)
-                .overflow_y_scroll()
+                .when(!overflows, |rest| {
+                    rest.max_h(px(stands.more) - HAIRLINE).overflow_y_scroll()
+                })
                 .child(about)
                 .children(more);
             list.border_t_1().border_color(theme.border).child(rest)
@@ -471,13 +491,18 @@ fn card(
         .id("chat-lifted-card")
         .absolute()
         .left(across.left() - laid.layer.x + inset)
-        .top(px(stands.top - around.above) - laid.layer.y)
+        .top(px(top) - laid.layer.y)
         .w(wide - inset * 2.)
         .text_type(ladder.body)
         .text_color(theme.foreground)
         .occlude()
         .motion(comes(stands.home))
-        .child(ground)
+        .map(|card| match overflows {
+            true => (card.max_h(px(room)).overflow_y_scroll())
+                .bg(theme.background)
+                .shadow_lg(),
+            false => card.child(ground),
+        })
         .children(quick)
         .child(words)
         .child(done)

@@ -44,5 +44,8 @@ pub(super) fn scene(
         ladder,
         theme,
     );
-    Some(scene.into_any_element())
+    let scene = scene.h_auto().min_h_full().flex_none();
+    let pane = div().id("unspoken").flex_1().min_h_0();
+    let pane = pane.flex().flex_col().overflow_y_scroll();
+    Some(pane.child(scene).into_any_element())
 }

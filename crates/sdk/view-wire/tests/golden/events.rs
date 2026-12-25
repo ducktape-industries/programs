@@ -479,6 +479,10 @@ pub fn every_event() -> Vec<Event> {
             tags: vec!["ko-KR".into(), "en".into()],
         },
         Event::Drawn { drawn: false },
+        Event::FocusWithin {
+            handler: 27,
+            within: true,
+        },
     ]
 }
 
@@ -578,6 +582,7 @@ pub fn event_variant(event: &Event) -> &'static str {
         Event::Locale { .. } => "Locale",
         Event::Level { .. } => "Level",
         Event::Drawn { .. } => "Drawn",
+        Event::FocusWithin { .. } => "FocusWithin",
         Event::Unknown { .. } => unreachable!("an event this build cannot read never crosses"),
     }
 }

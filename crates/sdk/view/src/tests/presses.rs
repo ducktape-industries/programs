@@ -26,7 +26,7 @@ impl View for Row {
 impl Render for Row {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         let press = cx.listener(|row: &mut Self, _: &ClickEvent, _, cx| {
             row.heard.push("press".into());
             cx.notify();

@@ -292,3 +292,74 @@ fn a_queue_that_is_refused_leaves_the_link_and_its_receipts_shown() {
     assert!(has(&cx, "12,026"));
     assert!(has(&cx, "No receipt kept."));
 }
+
+fn holds_the_keys(cx: &TestAppContext, key: &str) -> bool {
+    let held = cx.focused().and_then(view::wire::Node::identity);
+    held.is_some() && held == cx.node(key).identity()
+}
+
+#[test]
+fn a_link_and_a_packet_say_what_their_rows_show_and_a_packet_takes_the_keys_and_gives_them_back() {
+    let stranger = listed(STRANGER, "stranger", &["chat"]);
+    let mut cx = opened(DESKTOP, vec![stuck(), stranger], Rc::new(Cell::new(7)));
+    let link = &cx.interactivity("crosspond-link-0").aria;
+    assert_eq!(link.toggled, Some(view::Toggled::True));
+    let says = link.description.clone().unwrap_or_default();
+    assert!(
+        says.starts_with("Open, letters do not get through: no member node serves crosspond"),
+        "{says}"
+    );
+    let link = &cx.interactivity("crosspond-link-1").aria;
+    assert_eq!(link.toggled, Some(view::Toggled::False));
+    assert_eq!(
+        link.description.as_deref(),
+        Some("Open, network 0 4 0 4, then ends 0 4 0 4")
+    );
+
+    let packet = &cx.interactivity("crosspond-packet-7").aria;
+    let says = packet.description.clone().unwrap_or_default();
+    assert!(says.starts_with("chief to chat, sent at "), "{says}");
+    cx.simulate_focus("crosspond-packet-7");
+    cx.simulate_click("crosspond-packet-7");
+    assert!(holds_the_keys(&cx, "crosspond-packet-close"));
+    cx.simulate_click("crosspond-packet-close");
+    assert!(holds_the_keys(&cx, "crosspond-packet-7"));
+}
+
+#[test]
+fn larger_letters_open_a_packet_on_its_page_and_back_gives_the_keys_to_its_row() {
+    for width in [567., 353.] {
+        let mut cx = opened((width, 420.), vec![stuck()], Rc::new(Cell::new(7)));
+        cx.simulate_focus("crosspond-packet-7");
+        cx.simulate_click("crosspond-packet-7");
+        assert!(holds_the_keys(&cx, "crosspond-over-back"), "{width} wide");
+        assert!(cx.find("crosspond-packet-7").is_none(), "{width} wide");
+        cx.simulate_click("crosspond-over-back");
+        assert!(holds_the_keys(&cx, "crosspond-packet-7"), "{width} wide");
+    }
+}
+
+#[test]
+fn a_packet_that_leaves_the_queue_while_it_is_open_is_said() {
+    let newest_owed = Rc::new(Cell::new(7));
+    let mut cx = opened(DESKTOP, vec![stuck()], newest_owed.clone());
+    let changes = cx.host().stream::<Changes<crosspond::Crosspond>>();
+    cx.simulate_click("crosspond-packet-7");
+    newest_owed.set(6);
+    changes.send(None);
+    cx.run_until_parked();
+    let said = cx.heard();
+    assert!(
+        said.iter().any(|words| words == "Packet 7 left the queue."),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn the_rest_of_the_queue_opens_under_the_keys() {
+    let mut cx = opened((390., 844.), vec![stuck()], Rc::new(Cell::new(7)));
+    cx.simulate_touch(true);
+    cx.simulate_focus("crosspond-queue-more");
+    cx.simulate_click("crosspond-queue-more");
+    assert!(holds_the_keys(&cx, "crosspond-packet-6"));
+}

@@ -75,10 +75,10 @@ pub(super) fn form(form: &Form, cx: Cx, k: &Kit) -> AnyElement {
             .id("files/write/refused")
             .text_type(k.ladder.secondary)
             .text_color(k.theme.danger)
-            .role(Role::Alert)
-            .aria_live(view::accesskit::Live::Assertive)
             .child(why.clone())
     });
+    let refusal = form.refused.clone().map(design::Said::alert);
+    let told = (form.refusal_told).tells("files/write/refused-told", refusal, cx);
     let body = div()
         .flex()
         .flex_col()
@@ -91,6 +91,7 @@ pub(super) fn form(form: &Form, cx: Cx, k: &Kit) -> AnyElement {
         .children(picked(form, k))
         .child(message(form, cx, k))
         .children(refused)
+        .child(told)
         .child(verbs(form, cx, k));
     design::sheet("files/write", title.clone(), &k.ladder, &k.theme)
         .detents(FORM_DETENTS)

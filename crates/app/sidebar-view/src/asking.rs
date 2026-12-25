@@ -81,7 +81,7 @@ fn choice(
         .id(SharedString::from(id))
         .aria_label(words.clone())
         .w_full()
-        .h(height)
+        .min_h(height)
         .flex()
         .flex_none()
         .items_center()
@@ -94,10 +94,7 @@ fn choice(
         .when(lit, |row| row.bg(theme.surface_raised))
         .child(lead)
         .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
+            design::one_line(div().flex_1().min_w_0(), ladder)
                 .text_type(ladder.body)
                 .text_color(theme.foreground)
                 .child(words),
@@ -363,8 +360,12 @@ impl Sidebar {
                 _ => {}
             }
         });
-        Input::new(LINE, &ask.line, tongue.how())
-            .placeholder(tongue.how())
+        let line = Input::new(LINE, &ask.line, tongue.how());
+        let line = match ask.on {
+            Some(_) => line.walks(SAID),
+            None => line,
+        };
+        line.placeholder(tongue.how())
             .input_action(TextInputAction::Go)
             .claims([Named::ArrowUp, Named::ArrowDown, Named::Escape].map(claimed))
             .on_key(keys)
@@ -517,6 +518,8 @@ impl Sidebar {
             .border_b_0()
             .role(Role::Status)
             .aria_live(view::accesskit::Live::Polite)
+            .aria_label(says)
+            .aria_value(says)
             .child(design::row_caption(says, ladder, theme))
             .into_any_element()
     }
@@ -529,9 +532,7 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Div {
         let says = self.tidier_says(tongue);
-        let words = div()
-            .min_w_0()
-            .truncate()
+        let words = design::one_line(div().min_w_0(), ladder)
             .text_type(ladder.body)
             .text_color(theme.muted)
             .child(says.clone());

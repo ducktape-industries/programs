@@ -260,6 +260,23 @@ fn a_line_with_no_title_takes_its_whole_width_with_its_time_at_the_end() {
 }
 
 #[test]
+fn a_line_is_read_whole_in_a_pane_narrower_than_a_phone() {
+    let line = held(Hold::Account(21));
+    let cut = |ladder: &design::Ladder| {
+        let (node, styles, _) = view::testing::lower(|_: &mut Context<()>| {
+            super::line("line", &line, Some(LONG), &Theme::light(), ladder)
+        });
+        view::testing::cut(&node, &styles)
+    };
+    assert_eq!(cut(&design::TOUCH), ["Waiting on", "tech", LONG]);
+    let narrow = design::Ladder {
+        narrow: true,
+        ..design::TOUCH
+    };
+    assert_eq!(cut(&narrow), [""; 0]);
+}
+
+#[test]
 fn no_word_of_a_line_is_drawn_over_another_at_any_phones_width() {
     let message = Hold::Message {
         channel: "eng".into(),

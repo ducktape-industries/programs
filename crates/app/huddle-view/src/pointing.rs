@@ -12,7 +12,7 @@ use view::prelude::*;
 use view::wire::{
     CanvasCommand, CanvasLineCap, CanvasLineJoin, CanvasSegment, CanvasShape, CanvasStroke, Curve,
 };
-use view::{Div, FontWeight, Point, Stateful, StyleRefinement, relative};
+use view::{Div, FontWeight, Keystroke, Point, Stateful, StyleRefinement, relative};
 
 use crate::Huddle;
 use crate::call::Call;
@@ -41,6 +41,21 @@ const LINE_WIDTH: f32 = 4.;
 const ARROW: [[f32; 2]; 4] = [[0., 0.], [0., 17.85], [4.83, 13.86], [13.02, 13.23]];
 const ARROW_EDGE: f32 = 1.4;
 
+const STEP: f32 = 0.02;
+const STRIDE: f32 = 0.1;
+const KEYS: [&str; 10] = [
+    "left",
+    "right",
+    "up",
+    "down",
+    "shift-left",
+    "shift-right",
+    "shift-up",
+    "shift-down",
+    "space",
+    "escape",
+];
+
 #[derive(Default)]
 pub(crate) struct Pointing {
     pub(crate) yours: Option<[u32; 2]>,
@@ -57,6 +72,7 @@ struct Mine {
     positions: u32,
     lines: u64,
     listening: u32,
+    by_keys: bool,
 }
 
 #[derive(Default)]
@@ -94,6 +110,14 @@ impl Mine {
             self.positions = 0;
         }
         track.send(host, &Pointed { screen, mark });
+    }
+
+    fn at(&self) -> Option<Spot> {
+        match &self.hand {
+            Hand::Off => None,
+            Hand::Over(spot) => Some(*spot),
+            Hand::Drawing(spots) => spots.last().copied(),
+        }
     }
 
     fn hover(&mut self, spot: Spot, host: &Host) {
@@ -281,6 +305,7 @@ impl Huddle {
                 positions: 0,
                 lines: 0,
                 listening: 0,
+                by_keys: false,
             }
         });
         if mine.screen != screen {
@@ -332,11 +357,71 @@ impl Huddle {
         }
     }
 
+    fn points_by(&mut self, screen: u64, key: &Keystroke, cx: &mut Context<Self>) {
+        let step = match key.modifiers.shift {
+            true => STRIDE,
+            false => STEP,
+        };
+        let (across, down) = match key.key.as_str() {
+            "left" => (-step, 0.),
+            "right" => (step, 0.),
+            "up" => (0., -step),
+            "down" => (0., step),
+            "space" => return self.draws_by_keys(screen, cx),
+            "escape" | "tab" => return self.puts_away(cx),
+            _ => return,
+        };
+        let (x, y) = self.pointed_at().map_or((0.5, 0.5), Spot::shares);
+        self.moves(screen, Spot::at(x + across, y + down), cx);
+        self.shows_your_pointer(cx);
+    }
+
+    fn draws_by_keys(&mut self, screen: u64, cx: &mut Context<Self>) {
+        let said = match self.drawing() {
+            true => {
+                self.ends(Leaves::Pointer, cx);
+                words::DRAWN
+            }
+            false => {
+                let spot = self.pointed_at().unwrap_or_else(|| Spot::at(0.5, 0.5));
+                self.begins(screen, spot, cx);
+                if !self.drawing() {
+                    return;
+                }
+                words::DRAWING
+            }
+        };
+        self.telling.results.say(said);
+        self.shows_your_pointer(cx);
+    }
+
+    fn puts_away(&mut self, cx: &mut Context<Self>) {
+        self.ends(Leaves::Nothing, cx);
+        self.goes_off(cx);
+        cx.notify();
+    }
+
+    fn pointed_at(&self) -> Option<Spot> {
+        self.call.as_ref()?.pointing.mine.as_ref()?.at()
+    }
+
+    fn shows_your_pointer(&mut self, cx: &mut Context<Self>) {
+        let call = self.call.as_mut();
+        if let Some(mine) = call.and_then(|call| call.pointing.mine.as_mut()) {
+            mine.by_keys = true;
+        }
+        cx.notify();
+    }
+
     fn moves(&mut self, screen: u64, spot: Spot, cx: &mut Context<Self>) {
         let host = cx.host();
         let Some(mine) = self.hand(screen, cx) else {
             return;
         };
+        let was_by_keys = std::mem::take(&mut mine.by_keys);
+        if was_by_keys {
+            cx.notify();
+        }
         match mine.hand {
             Hand::Drawing(_) => {
                 mine.draw(spot, &host);
@@ -449,6 +534,12 @@ fn pictured(
         let ink = call.ink(*who, me);
         Some(pointer(*who, &view.name(*who), theirs.at?, draws, ink))
     });
+    let yours_by_keys = (call.pointing.mine.as_ref())
+        .filter(|mine| mine.by_keys & (mine.screen == screen))
+        .and_then(|mine| {
+            let draws = matches!(mine.hand, Hand::Drawing(_));
+            Some(pointer(me, words::YOU, mine.at()?, draws, call.ink(me, me)))
+        });
     let picture = div()
         .id("huddle-pointed-at")
         .absolute()
@@ -458,7 +549,8 @@ fn pictured(
         .h(lies.size.height)
         .children(lines)
         .children(yours)
-        .children(pointers);
+        .children(pointers)
+        .children(yours_by_keys);
     match screen == me {
         true => picture,
         false => takes_your_hand(picture, view, screen, lies, touch, cx),
@@ -504,7 +596,15 @@ fn takes_your_hand(
                 cx.listener(|view: &mut Huddle, _: &(), _, cx| view.ends(Leaves::Nothing, cx)),
             );
     }
-    picture
+    let theme = *cx.global::<Theme>();
+    design::focus_shown(picture.focusable(), &theme, |style| style)
+        .aria_description(words::POINTING_KEYS)
+        .consumes_own_keys(KEYS)
+        .on_key_down(
+            cx.listener(move |view: &mut Huddle, event: &KeyDownEvent, _, cx| {
+                view.points_by(screen, &event.keystroke, cx)
+            }),
+        )
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |view: &mut Huddle, event: &MouseDownEvent, _, cx| {

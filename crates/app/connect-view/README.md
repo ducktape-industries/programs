@@ -29,6 +29,10 @@ The page is written in English and Korean, and the reader's language picks (`Win
 
 Only another account or another network begins the page anew. While no account is told, what is open, typed and on its way waits for the one it is of. The same reader reached through another node keeps all of it too, and only the doors and the reader's computers are read again.
 
+## By ear
+
+Every row's Disconnect says whose it is ("Disconnect Codex"), since the word alone is the same on each. What an act came to is said once: that the agent is disconnected as its row goes, that Allow went through, or, over whatever is being read, that a press has to be made again. The line that says what stays is said as Disconnect opens it, before the second press.
+
 ## At rest
 
 Every question the page asks stands on the node (`crates/sdk/view/README.md`, What changed), so it hears nothing until an answer it shows moves: whether connect runs here and at which code, the reader's own halos and where connect stands, and what is connected. The two doors are the host's to tell, asked only once the reader owns a halo here and again when an answer about one moves. Nothing runs on time.

@@ -127,3 +127,20 @@ fn a_renamed_huddle_is_followed_and_opened_under_the_id_programs_answers() {
         ducklink::mint(&chain, RENAMED, &["place", &room])
     );
 }
+
+#[test]
+fn a_huddle_of_the_thread_is_named_apart_from_the_rooms() {
+    let (mut cx, _view) = opened();
+    cx.simulate_resize(1200., 800.);
+    super::frame::thread_beside(&mut cx, 210);
+    let named = |key: &str| {
+        let label = cx.interactivity(key).aria.label.as_deref();
+        label.map(str::to_owned)
+    };
+    assert!(cx.has_text("Huddle"), "{:?}", cx.texts());
+    assert_eq!(
+        named("chat-thread-huddle").as_deref(),
+        Some("Huddle in this thread")
+    );
+    assert_ne!(named("chat-room-huddle"), named("chat-thread-huddle"));
+}

@@ -105,6 +105,7 @@ pub(crate) const FREES_NOTHING: &str =
     "This one takes the disk of a validator, so that validator frees none of it.";
 pub(crate) const NO_KIND: &str = "No app here runs a storage yet. Add one in Apps, then come back.";
 pub(crate) const READING_KINDS: &str = "Reading the kinds of storage";
+pub(crate) const FILL_IT_IN: &str = "The form is ready to fill in.";
 pub(crate) const NO_NODE_FOR_IT: &str =
     "None of your nodes can run it. A storage runs on a node you own, one of each kind on a node.";
 pub(crate) const NAME_IT: &str = "Give it a name.";
@@ -116,6 +117,10 @@ pub(crate) const TAKING_BACK: &str = "taking back a storage that was not added";
 pub(crate) const STAYS_THERE: &str = "What it has stays there as it is.";
 pub(crate) const OPENS_MEANWHILE: &str =
     "Files open as usual meanwhile, and the storage can be taken out once all of them are back.";
+
+pub(crate) fn saved(name: &str) -> String {
+    format!("Settings of {name} saved")
+}
 
 pub(crate) fn only_listed(why: &str) -> String {
     format!("The storage was voted for. When validators delete a file stays as it was. {why}")

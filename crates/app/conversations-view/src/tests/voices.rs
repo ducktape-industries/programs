@@ -658,6 +658,35 @@ fn an_app_that_plays_no_placed_sound_shows_a_voice_as_the_file_it_is() {
     assert!(!keys(cx.root()).iter().any(|key| key.ends_with("/listen")));
 }
 
+#[test]
+fn a_voice_is_told_as_it_starts_and_when_the_microphone_refuses_it() {
+    use super::heard::told;
+    for touch in [false, true] {
+        let (mut cx, view, _, _) = opened_speaking(touch);
+        cx.simulate_click(&mic(touch));
+        records(&mut cx, 1, 3);
+        let recording = words::IS_RECORDING.to_owned();
+        assert!(told(&cx).contains(&recording), "{:?}", told(&cx));
+        cx.simulate_click(&format!("{}/unsay", draft()));
+        cx.run_until_parked();
+        assert!(!told(&cx).contains(&recording));
+        cx.simulate_click(&mic(touch));
+        let denied = MediaState {
+            status: MediaStatus::Denied,
+            ..Default::default()
+        };
+        hears(&mut cx, 2, denied);
+        let why = view.read(|chat| {
+            let saying = &chat.drafts.get(&draft()).expect("the draft").saying;
+            match &saying.as_ref().expect("its strip").stage {
+                Stage::Refused(refusal) => refusal.why.clone(),
+                _ => panic!("the microphone was refused"),
+            }
+        });
+        assert!(told(&cx).contains(&why), "{why}: {:?}", told(&cx));
+    }
+}
+
 const WORDS: &str = "Can you hear me?";
 
 fn becomes(cx: &mut TestAppContext, talk: &Talk, seq: u64, said: Option<Said>) {
@@ -694,6 +723,14 @@ fn what_became_of_a_voices_words_stands_under_it() {
         becomes(&mut cx, &talk, 4, Some(Said::Words(WORDS.into())));
         assert!(cx.has_text(WORDS), "{:?}", cx.texts());
         assert!(!cx.has_text(words::WRITING_DOWN));
+        let row = match touch {
+            true => "chat-message-m4-row",
+            false => "chat-message-m4",
+        };
+        let heard = cx.interactivity(row).aria.label.as_ref();
+        let heard = heard.expect("a message has a name");
+        let words = format!("{}: {WORDS}", words::VOICE);
+        assert!(heard.contains(&words), "{heard}");
         let said = under(&cx, "m4", "words");
         assert!(cx.interactivity(&said).motion.is_some(), "they come in");
         assert!(cx.find(&under(&cx, "m5", "words")).is_none());

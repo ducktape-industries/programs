@@ -6,7 +6,7 @@
 //! code declares first, then the code, who changes it and what is coming.
 use super::*;
 use crate::Network;
-use crate::acting::{self, Asked, Edit, FormField, Path};
+use crate::acting::{self, Asked, Edit, FormField, Path, Problem};
 use crate::decode::{self, bytes_preview};
 use crate::program::{Declared, OpenProgram, Unlisted};
 use crate::state::blob_ref;
@@ -33,8 +33,10 @@ pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
         .into_any_element();
     }
     let add = view.adds().then(|| {
-        press("explorer-add", "Add", cx, theme, |view, cx| {
-            view.open_form(Edit::Add, Path::Account, cx)
+        let named = ("Add", "Add a program or a view");
+        press_named("explorer-add", named, cx, theme, |view, window, cx| {
+            view.open_form(Edit::Add, Path::Account, cx);
+            view.keys_to_the_form(window);
         })
     });
     let count = caption(
@@ -121,6 +123,7 @@ fn running(
             let row = row(
                 SharedString::from(format!("explorer-program-{}", entry.program)).into(),
                 entry.program.clone(),
+                says(network, &entry.program),
                 theme,
             )
             .child(named(network, &entry.program, theme, ladder))
@@ -158,6 +161,7 @@ fn listed(
         let row = row(
             SharedString::from(format!("explorer-view-{}", listed.name)).into(),
             listed.name.clone(),
+            format!("{}, {}", words::VIEW_ONLY, says(network, &listed.name)),
             theme,
         )
         .child(named(network, &listed.name, theme, ladder))
@@ -167,6 +171,14 @@ fn listed(
         list.row(route, row)
     });
     Some(list.build(cx))
+}
+
+fn says(network: &Network, name: &str) -> String {
+    let changed_by = words::changed_by(network.fills_a_role(name));
+    match network.is_hook(name) {
+        true => format!("hook, {changed_by}"),
+        false => changed_by,
+    }
 }
 
 fn stamp(network: &Network, name: &str, theme: &Theme) -> Option<AnyElement> {
@@ -293,8 +305,7 @@ pub(super) fn program(
         .gap(design::space::MD)
         .min_w_0()
         .child(
-            mono(id)
-                .id("explorer-code-id")
+            digest("explorer-code-id", mono(id), &abi::hex(code.digest()))
                 .text_size(design::text::SECONDARY)
                 .overflow_hidden(),
         )
@@ -480,9 +491,18 @@ fn presses(
         .into_iter()
         .map(|offer| {
             let (edit, path) = (offer.edit, offer.path);
-            press(edit.press_id(), offer.word, cx, theme, move |view, cx| {
-                view.open_form(edit.clone(), path, cx)
-            })
+            let named = format!("{} {}", offer.word, abi::shown_name(name));
+            let named = (offer.word, named.as_str());
+            press_named(
+                edit.press_id(),
+                named,
+                cx,
+                theme,
+                move |view, window, cx| {
+                    view.open_form(edit.clone(), path, cx);
+                    view.keys_to_the_form(window);
+                },
+            )
         })
         .collect()
 }
@@ -518,12 +538,13 @@ fn scheduled(
     let cancel = view.cancels(pending).map(|path| {
         let op = acting::cancel(pending);
         let label = path.cancel_word();
-        press(
+        let named = format!("{label} {} {program}", change.verb());
+        press_named(
             format!("explorer-cancel-{index}"),
-            label,
+            (label, named.as_str()),
             cx,
             theme,
-            move |view, cx| view.press(path, op.clone(), cx),
+            move |view, _, cx| view.press(path, op.clone(), cx),
         )
     });
     line(ElementId::named_usize("explorer-change", index), theme)
@@ -594,14 +615,19 @@ fn form(
     let tip = view.tip();
     let title = form.title();
     let field = |field: FormField| {
-        design::field_box(
-            Input::new(field.id(), form.text(field), field.label()),
-            &design::POINTER,
-            theme,
-        )
-        .w(px(field_width(field)))
-        .placeholder(field.hint())
-        .into_any_element()
+        let input = Input::new(field.id(), form.text(field), field.label());
+        let input = match Problem::of(form.problem.as_ref(), field) {
+            Some(sentence) => input
+                .invalid(view::accesskit::Invalid::True)
+                .description(sentence.to_owned()),
+            None => input,
+        };
+        design::field_box(input, &design::POINTER, theme)
+            .w(px(field_width(field)))
+            .max_w_full()
+            .required(field.is_required())
+            .placeholder(field.hint())
+            .into_any_element()
     };
     let kind = |view_kind: bool, label: &str| {
         let pick = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
@@ -628,7 +654,11 @@ fn form(
     let notes = form.notes(network, tip);
     let submit = form.verb();
     let send = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.submit_form(cx));
-    let close = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.close_form(cx));
+    let opened_by = form.edit.press_id();
+    let close = cx.listener(move |view: &mut Explorer, _: &ClickEvent, window, cx| {
+        view.close_form(cx);
+        window.focus(opened_by.clone());
+    });
     Some(
         div()
             .id("explorer-form")
@@ -656,8 +686,7 @@ fn form(
                     .child(note)
             }))
             .children(form.problem.as_ref().map(|problem| {
-                div()
-                    .id("explorer-form-problem")
+                design::alerted(div().id("explorer-form-problem"))
                     .text_size(design::text::SECONDARY)
                     .text_color(theme.danger)
                     .child(problem.sentence.clone())

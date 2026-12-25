@@ -94,6 +94,7 @@ pub(crate) struct Interactions {
     consumes_keys: Vec<SharedString>,
     consumes_own_keys: Vec<SharedString>,
     on_hover: Option<EventListener<bool>>,
+    on_focus_within: Option<EventListener<bool>>,
     pub(crate) on_back: Option<EventListener<BackEvent>>,
     hover_listener_mode: gpui::HoverListenerMode,
     on_file_drop_exit: Vec<EventListener<FileDropEvent>>,
@@ -791,6 +792,13 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     }
     fn on_hover(mut self, listener: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.interactivity().interactions().on_hover = Some(Box::new(listener));
+        self
+    }
+    fn on_focus_within(
+        mut self,
+        listener: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.interactivity().interactions().on_focus_within = Some(Box::new(listener));
         self
     }
     fn on_back(mut self, listener: impl Fn(&BackEvent, &mut Window, &mut App) + 'static) -> Self {

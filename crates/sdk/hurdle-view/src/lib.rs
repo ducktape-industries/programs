@@ -6,7 +6,8 @@ mod run;
 #[cfg(test)]
 mod tests;
 
-use view::design::Ladder;
+use view::accesskit::Action;
+use view::design::{Ladder, Said, Told};
 use view::prelude::*;
 use view::{FontWeight, MouseDownEvent};
 
@@ -27,6 +28,7 @@ pub struct Hurdles {
     round: Round,
     clock: Option<Task<()>>,
     hidden: bool,
+    told: Told,
     _sight: Task<()>,
 }
 
@@ -51,6 +53,7 @@ impl Hurdles {
             round: Round::new(0),
             clock: None,
             hidden: false,
+            told: Told::default(),
             _sight: sight,
         }
     }
@@ -81,11 +84,14 @@ impl Hurdles {
 impl Render for Hurdles {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         let korean = window.language("en", &["ko"]) == "ko";
+        let ended = self.ended(korean).map(Said::polite);
         div()
             .id("hurdles-card")
+            .relative()
             .w_full()
+            .child(self.told.tells("hurdles-ended", ended, cx))
             .child(self.panel(korean, &ladder, &theme, cx))
             .child(self.why(korean, &ladder, &theme))
     }
@@ -109,6 +115,7 @@ impl Hurdles {
                 game.press(cx);
             }
         });
+        let by_ear = cx.weak_entity();
         div()
             .id("hurdles")
             .role(Role::Button)
@@ -117,6 +124,9 @@ impl Hurdles {
             .consumes_keys(KEYS)
             .on_key_down(key)
             .on_mouse_down(MouseButton::Left, pressed)
+            .on_a11y_action(Action::Click, move |_, _, app| {
+                let _ = by_ear.update(app, |game, cx| game.press(cx));
+            })
             .relative()
             .w_full()
             .h(tall)
@@ -155,11 +165,20 @@ impl Hurdles {
     }
 
     fn label(&self, korean: bool) -> String {
-        let jump = hint(korean);
-        match self.round.stands() {
-            Stands::Ready => jump.to_owned(),
-            _ => format!("{jump}, {}", self.round.count()),
+        let (what, jump) = (what(korean), hint(korean));
+        match self.ended(korean) {
+            Some(ended) => format!("{what} {ended} {jump}."),
+            None => format!("{what} {jump}."),
         }
+    }
+
+    fn ended(&self, korean: bool) -> Option<String> {
+        let count = self.round.count();
+        let said = match korean {
+            true => format!("오리가 넘어졌습니다. {count}점."),
+            false => format!("The duck fell at {count}."),
+        };
+        (self.round.stands() == Stands::Over).then_some(said)
     }
 
     /// What a press does until the first one, in the middle, and the count from then on, at the right.
@@ -180,6 +199,13 @@ impl Hurdles {
             _ => (line.top(COUNT_AT).justify_end())
                 .child(design::mono(format!("{:05}", self.round.count()))),
         }
+    }
+}
+
+fn what(korean: bool) -> &'static str {
+    match korean {
+        true => "눈으로 보며 하는 작은 게임입니다.",
+        false => "A small game played by eye.",
     }
 }
 

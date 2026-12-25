@@ -4,9 +4,9 @@ use chat_contract::{Op, PostPolicy, Principal};
 use view::methods::Submitted;
 use view::prelude::*;
 
-use crate::Chat;
 use crate::channel_meta::Text;
 use crate::choices::Choice;
+use crate::{Chat, words};
 use std::collections::BTreeMap;
 
 impl Chat {
@@ -21,7 +21,8 @@ impl Chat {
         if name.is_empty() || unchanged {
             return;
         }
-        self.submit(Op::RenameChannel { channel_id, name }, cx);
+        let done = words::renamed(&name);
+        self.submit(Op::RenameChannel { channel_id, name }, done, cx);
     }
 
     pub(crate) fn set_archived(&mut self, archived: bool, cx: &mut Context<Self>) {
@@ -34,6 +35,7 @@ impl Chat {
                 channel_id,
                 archived,
             },
+            words::is_archived(archived),
             cx,
         );
     }
@@ -47,7 +49,9 @@ impl Chat {
             details.notices_at = None;
         }
         cx.notify();
-        self.submit(choice.op(channel_id), cx);
+        let is_direct = chat_contract::is_direct(&channel_id);
+        let done = words::chosen(words::NOTIFICATIONS, words::choice(choice, is_direct).0);
+        self.submit(choice.op(channel_id), done, cx);
     }
 
     pub(crate) fn step_notices(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -88,7 +92,9 @@ impl Chat {
             return;
         }
         cx.notify();
-        self.submit(choice.op_for(accounts, channel_id), cx);
+        let heard = crate::ui::notices::heard(self, whose);
+        let done = words::chosen(&heard, words::managed_choice(choice).0);
+        self.submit(choice.op_for(accounts, channel_id), done, cx);
     }
 
     pub(crate) fn open_notices_menu(&mut self, whose: Option<u64>, cx: &mut Context<Self>) {
@@ -194,12 +200,14 @@ impl Chat {
         if channel_id.is_empty() {
             return;
         }
+        let done = words::is_member(&self.names().spoken(&principal), member);
         self.submit(
             Op::SetMembership {
                 channel_id,
                 principal,
                 member,
             },
+            done,
             cx,
         );
     }
@@ -233,6 +241,7 @@ impl Chat {
         if !text.is_empty() {
             cx.host().notify::<ClipboardWrite>(text);
             self.confirmation = format!("Copied {label}");
+            self.telling.results.say(self.confirmation.clone());
             cx.notify();
         }
     }
@@ -247,27 +256,20 @@ impl Chat {
 
     // ---------- submitting ----------
 
-    /// One op to the chat program; a refusal lands in the banner.
-    pub(crate) fn submit<O: Write>(&mut self, op: O, cx: &mut Context<Self>) {
-        self.submit_or(op, |_, _| {}, cx);
-    }
-
-    pub(crate) fn submit_or<O: Write>(
+    pub(crate) fn submit<O: Write>(
         &mut self,
         op: O,
-        undo: impl FnOnce(&mut Chat, &mut Context<Chat>) + 'static,
+        done: impl Into<SharedString>,
         cx: &mut Context<Self>,
     ) {
+        let done = done.into();
         self.notice.clear();
         let submit = cx.host().ask::<Submit<O::To>>(op);
         cx.land(submit, |chat, result, cx| {
             cx.notify();
             match design::failure(&result) {
-                None => {}
-                Some(said) => {
-                    chat.notice = said;
-                    undo(chat, cx);
-                }
+                None => chat.telling.results.say(done),
+                Some(said) => chat.notice = said,
             }
         })
         .detach();

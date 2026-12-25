@@ -14,7 +14,10 @@ pub(super) fn opener(cx: Cx, theme: &Theme) -> AnyElement {
         words::SEND_AN_OP,
         cx,
         theme,
-        |view, cx| view.open_send("", cx),
+        |view, window, cx| {
+            view.open_send("", cx);
+            window.focus("explorer-send-op");
+        },
     )
 }
 
@@ -31,7 +34,10 @@ pub(super) fn form(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> O
     .placeholder(words::OP_HINT)
     .on_change(reread);
     let send = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.send_op(cx));
-    let close = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.close_send(cx));
+    let close = cx.listener(|view: &mut Explorer, _: &ClickEvent, window, cx| {
+        view.close_send(cx);
+        window.focus("explorer-send-open");
+    });
     let copy = view.send_link(&sending).map(|link| {
         let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
             view.copy(link.clone(), COPY_SENT, cx)
@@ -61,8 +67,7 @@ pub(super) fn form(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> O
             .child(field)
             .children(said(view, &sending, cx, theme))
             .children(sending.problem.as_ref().map(|problem| {
-                div()
-                    .id("explorer-send-problem")
+                design::alerted(div().id("explorer-send-problem"))
                     .text_size(design::text::SECONDARY)
                     .text_color(theme.danger)
                     .child(problem.clone())
@@ -88,8 +93,7 @@ pub(super) fn form(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> O
 
 fn said(view: &Explorer, sending: &Sending, cx: Cx, theme: &Theme) -> Option<AnyElement> {
     let quiet = |text: String, color: Hsla| {
-        div()
-            .id("explorer-send-read")
+        design::announced(div().id("explorer-send-read"))
             .text_size(design::text::SECONDARY)
             .text_color(color)
             .child(text)
@@ -136,7 +140,7 @@ fn described(view: &Explorer, said: &Description, cx: Cx, theme: &Theme) -> AnyE
         .border_1()
         .border_color(theme.border)
         .child(
-            div()
+            design::announced(div().id("explorer-send-title-read"))
                 .font_weight(FontWeight::MEDIUM)
                 .child(said.title.clone()),
         )

@@ -24,6 +24,7 @@ use super::parts::{self, Tint};
 use super::review;
 use crate::Forge;
 use crate::id;
+use crate::list::OVERDRAW;
 use crate::select::{Published, path_of};
 use crate::sources::SourceText;
 use crate::state::Anchor;
@@ -34,7 +35,6 @@ use forge_contract::{FileDiff, LineKind};
 const GUTTER: Rems = design::rem(40.);
 const MARKER: Rems = design::rem(16.);
 const ADVANCE: f32 = 0.6;
-const OVERDRAW: Pixels = px(400.);
 const BUTTONS_GAP: Rems = design::space::XXS;
 const CARD_ICON: Rems = design::rem(16.);
 
@@ -50,14 +50,26 @@ pub(super) struct Line {
     pub(super) number: Option<u64>,
     pub(super) anchor: Option<Anchor>,
     pub(super) marker: Option<char>,
+    pub(super) kind: Option<(LineKind, bool)>,
     pub(super) text: String,
     pub(super) code: Option<(Rc<SourceText>, u32)>,
     pub(super) ground: Ground,
 }
 
+impl Line {
+    fn said(&self) -> String {
+        let number = self.number.unwrap_or_default();
+        match self.kind {
+            Some((kind, new_side)) => words::line_said(kind, new_side, number, &self.text),
+            None => words::code_line(number, &self.text),
+        }
+    }
+}
+
 pub(super) enum Item {
     Head,
     File {
+        said: String,
         path: String,
         status: &'static str,
         additions: u64,
@@ -118,6 +130,7 @@ pub(super) fn diff_rows(files: &[&FileDiff], notes: &Notes) -> Vec<Item> {
 fn file_rows(file: &FileDiff, notes: &Notes, rows: &mut Vec<Item>) {
     let path = path_of(file).unwrap_or_default();
     rows.push(Item::File {
+        said: words::file_said(file),
         path: words::file_path(file),
         status: file_status(file.status),
         additions: file.additions,
@@ -162,6 +175,7 @@ fn file_rows(file: &FileDiff, notes: &Notes, rows: &mut Vec<Item>) {
                 number,
                 anchor: notes.commentable.then(|| anchor.clone()),
                 marker: Some(marker(line.kind)),
+                kind: Some((line.kind, line.new_line.is_some())),
                 text: texts.next().unwrap_or_default(),
                 code: Some((source.clone(), at)),
                 ground: match line.kind {
@@ -199,6 +213,7 @@ pub(super) fn file_lines(
                 number: Some(at as u64 + 1),
                 anchor: None,
                 marker: None,
+                kind: None,
                 text: text.clone(),
                 code: Some((source.clone(), at as u32)),
                 ground: match marked_here {
@@ -388,10 +403,7 @@ pub(super) fn block(
         },
     );
     let list = view::list(id(format!("{key}-rows")), state, paint).size_full();
-    div()
-        .id(id(key))
-        .flex_1()
-        .min_h(px(0.))
+    parts::long(div().id(id(key)), ladder, cx)
         .overflow_x_scroll()
         .child(div().w(width).h_full().child(list))
         .into_any_element()
@@ -420,11 +432,13 @@ fn draw(
     match row {
         Item::Head => div().into_any_element(),
         Item::File {
+            said,
             path,
             status,
             additions,
             deletions,
-        } => file_head(index, path, status, (*additions, *deletions), look).into_any_element(),
+        } => file_head(index, (said, path, status), (*additions, *deletions), look)
+            .into_any_element(),
         Item::Hunk(text) => hunk_row(index, text, look).into_any_element(),
         Item::Line(line) => line_row(index, line, look, forge, cx).into_any_element(),
         Item::Comment(comment) => comment_card(index, comment, look).into_any_element(),
@@ -470,18 +484,23 @@ fn line_row(
         .whitespace_nowrap()
         .child(text)
         .when(look.wrapped, |code| code.whitespace_normal());
-    div()
-        .id(id(format!("{}-line-{index}", look.key)))
-        .w_full()
-        .min_h(look.ladder.code.line.unwrap_or(look.ladder.code.size))
+    let (presses, number) = match line.anchor.is_some() {
+        true => (Some(gutter(index, line, look, cx)), None),
+        false => (None, Some(gutter(index, line, look, cx))),
+    };
+    let marker = line
+        .marker
+        .map(|marker| code_cell(marker.to_string(), theme.foreground, look).w(MARKER));
+    let words = div()
+        .id(id(format!("{}-words-{index}", look.key)))
+        .role(Role::Label)
+        .aria_label(line.said())
+        .flex_1()
+        .min_w(px(0.))
         .flex()
         .items_center()
-        .bg(ground)
-        .child(gutter(index, line, look, cx))
-        .children(
-            line.marker
-                .map(|marker| code_cell(marker.to_string(), theme.foreground, look).w(MARKER)),
-        )
+        .children(number)
+        .children(marker)
         .when(line.marker.is_none(), |row| row.pl(design::space::SM))
         .child(
             div()
@@ -489,7 +508,16 @@ fn line_row(
                 .min_w(px(0.))
                 .pr(design::space::BLOCK)
                 .child(code),
-        )
+        );
+    div()
+        .id(id(format!("{}-line-{index}", look.key)))
+        .w_full()
+        .min_h(look.ladder.code.line.unwrap_or(look.ladder.code.size))
+        .flex()
+        .items_center()
+        .bg(ground)
+        .children(presses)
+        .child(words)
 }
 
 fn gutter(index: usize, line: &Line, look: &Look, cx: &mut Context<Forge>) -> AnyElement {
@@ -503,7 +531,7 @@ fn gutter(index: usize, line: &Line, look: &Look, cx: &mut Context<Forge>) -> An
         .flex()
         .justify_end()
         .pr(design::space::SM)
-        .child(code_cell(number.clone(), look.theme.faint, look));
+        .child(code_cell(number, look.theme.faint, look));
     let Some((path, new_side, at)) = line.anchor.clone() else {
         return cell.into_any_element();
     };
@@ -512,7 +540,7 @@ fn gutter(index: usize, line: &Line, look: &Look, cx: &mut Context<Forge>) -> An
     });
     design::dense(cell.id(id(format!("{}-gutter-{index}", look.key))))
         .role(Role::Button)
-        .aria_label(format!("Comment on line {number}"))
+        .aria_label(words::comment_on(new_side, at))
         .focusable()
         .on_click(open)
         .into_any_element()
@@ -538,24 +566,31 @@ fn hunk_row(index: usize, text: &str, look: &Look) -> Stateful<Div> {
         .items_center()
         .pl(look.lead)
         .bg(look.theme.surface)
-        .child(code_cell(text.to_owned(), look.theme.muted, look))
+        .child(
+            code_cell(text.to_owned(), look.theme.muted, look).when(look.wrapped, |cell| {
+                cell.flex_1().min_w(px(0.)).whitespace_normal()
+            }),
+        )
 }
 
 fn file_head(
     index: usize,
-    path: &str,
-    status: &str,
+    (said, path, status): (&str, &str, &str),
     (additions, deletions): (u64, u64),
     look: &Look,
 ) -> Stateful<Div> {
     let (ladder, theme) = (&look.ladder, &look.theme);
     div()
         .id(id(format!("{}-file-{index}", look.key)))
+        .role(Role::Heading)
+        .aria_level(2)
+        .aria_label(said.to_owned())
         .w(look.window)
         .min_h(ladder.control)
         .flex()
         .items_center()
         .gap(design::space::SM)
+        .map(|head| design::wraps(head, ladder))
         .px(design::space::BLOCK)
         .py(design::space::SM)
         .bg(theme.surface)
@@ -563,12 +598,10 @@ fn file_head(
         .border_b_1()
         .border_color(theme.border)
         .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
+            design::beside(div())
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_type(ladder.secondary)
-                .line_clamp(2)
+                .when(!ladder.narrow, |path| path.line_clamp(2))
                 .child(path.to_owned()),
         )
         .child(
@@ -577,16 +610,20 @@ fn file_head(
                 ladder,
                 theme,
             )
-            .flex_none(),
+            .when(!ladder.narrow, Styled::flex_none),
         )
 }
 
 fn card(key: String, warn: bool, look: &Look) -> (Stateful<Div>, Div) {
     let theme = &look.theme;
+    let under_the_code = match look.ladder.narrow {
+        true => design::space::BLOCK,
+        false => GUTTER + design::space::SM,
+    };
     let outer = div()
         .id(id(key))
         .w(look.window)
-        .pl(GUTTER + design::space::SM)
+        .pl(under_the_code)
         .pr(design::space::BLOCK)
         .py(design::space::SM);
     let inner = div()
@@ -609,24 +646,19 @@ fn comment_card(index: usize, comment: &Published, look: &Look) -> Stateful<Div>
     let (ladder, theme) = (&look.ladder, &look.theme);
     let (_, new_side, line) = &comment.anchor;
     let side = if *new_side { "new" } else { "old" };
-    let head = div()
-        .flex()
+    let head = design::wraps(div().flex().gap(design::space::SM), ladder)
         .items_center()
-        .gap(design::space::SM)
         .child(
             div()
                 .text_type(ladder.secondary)
                 .font_weight(FontWeight::MEDIUM)
                 .child(comment.author.clone()),
         )
-        .child(
-            parts::caption(
-                format!("line {line} · {side} · block {}", comment.height),
-                ladder,
-                theme,
-            )
-            .flex_1(),
-        )
+        .child(design::beside(parts::caption(
+            format!("line {line} · {side} · block {}", comment.height),
+            ladder,
+            theme,
+        )))
         .children(comment.outdated.then(|| {
             parts::badge(
                 id(format!("{}-outdated-{index}", look.key)),
@@ -637,7 +669,8 @@ fn comment_card(index: usize, comment: &Published, look: &Look) -> Stateful<Div>
             )
         }));
     let (outer, inner) = card(format!("{}-comment-{index}", look.key), false, look);
-    outer.child(
+    let said = words::comment_by(&comment.author, *new_side, *line);
+    outer.role(Role::Group).aria_label(said).child(
         inner.child(head).child(
             div()
                 .text_type(ladder.secondary)
@@ -655,6 +688,7 @@ fn draft_card(
 ) -> Stateful<Div> {
     let (ladder, theme) = (&look.ladder, &look.theme);
     let (path, new_side, line) = anchor.clone();
+    let said = words::comment_by(words::YOUR_PENDING_COMMENT, new_side, line);
     let edit = editable.then(|| {
         let open = cx.listener(move |forge, _: &ClickEvent, window, cx| {
             forge.open_comment(path.clone(), new_side, line, window, cx)
@@ -662,27 +696,24 @@ fn draft_card(
         design::icon_button(
             id(format!("{}-draft-edit-{index}", look.key)),
             design::icon("pencil", ladder.icon),
-            "Edit your pending comment",
+            words::edit_the_comment(new_side, line),
             ladder,
             theme,
             open,
         )
     });
-    let head = div()
-        .flex()
+    let head = design::wraps(div().flex().gap(design::space::SM), ladder)
         .items_center()
-        .gap(design::space::SM)
         .child(design::icon("pencil", CARD_ICON).text_color(theme.muted))
         .child(
-            div()
-                .flex_1()
+            design::beside(div())
                 .text_type(ladder.secondary)
                 .font_weight(FontWeight::MEDIUM)
                 .child(words::YOUR_PENDING_COMMENT),
         )
         .children(edit);
     let (outer, inner) = card(format!("{}-draft-{index}", look.key), true, look);
-    outer.child(
+    outer.role(Role::Group).aria_label(said).child(
         inner
             .child(head)
             .child(div().text_type(ladder.secondary).child(body.to_owned())),
@@ -698,10 +729,8 @@ fn composer_card(forge: &Forge, look: &Look, cx: &mut Context<Forge>) -> Statefu
     else {
         return outer;
     };
-    let head = div()
-        .flex()
+    let head = design::wraps(div().flex().gap(design::space::SM), ladder)
         .items_center()
-        .gap(design::space::SM)
         .child(design::icon("pencil", CARD_ICON).text_color(theme.foreground))
         .child(
             div()
@@ -720,12 +749,10 @@ fn composer_card(forge: &Forge, look: &Look, cx: &mut Context<Forge>) -> Statefu
         .placeholder(words::COMMENT_PROMPT);
     let field = design::field(field, ladder, theme)
         .when(!error.is_empty(), |field| field.problem(error.clone()));
-    let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| forge.discard_comment(cx));
-    let stage = cx.listener(|forge, _: &ClickEvent, _, cx| forge.stage_comment(cx));
-    let buttons = div()
-        .flex()
+    let cancel = cx.listener(|forge, _: &ClickEvent, window, cx| forge.discard_comment(window, cx));
+    let stage = cx.listener(|forge, _: &ClickEvent, window, cx| forge.stage_comment(window, cx));
+    let buttons = design::wraps(div().flex().gap(BUTTONS_GAP), ladder)
         .justify_end()
-        .gap(BUTTONS_GAP)
         .child(
             design::button(id("forge-comment-cancel"), "Cancel", ladder, theme, cancel)
                 .small()

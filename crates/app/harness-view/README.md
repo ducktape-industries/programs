@@ -216,8 +216,7 @@ Every screen stands the questions it is drawn from and reads again when one of t
 named here. An answer that moves crosses whole, so what moves alone is asked alone, and a list is
 the numbers in it and one question for each row drawn:
 
-- The list asks `Agents`, then each agent's `Card`, `Conversing`, `ConversationsOpened` and
-  `UnderWayOf`, and `SessionRows` for each conversation the row names, and one `UsageSums` for the
+- The list asks `Agents`, then each agent's `Card`, `Conversing` and `UnderWayOf`, and `SessionRows` for each conversation the row names, and one `UsageSums` for the
   lines of every row. Each agent is a read of its own (`src/roll.rs`), so the one that moved is the one
   read again. Whether a node serves it is model's to say (`Ready` of its provider), asked once a
   provider. The agents' names are read with the list, which is grouped and noted by them.
@@ -287,6 +286,45 @@ agent hear `roll::Moved` instead. An "ago" is drawn again at the head by which i
 What follows from several of them, such as which conversations the record asks for, is said in one
 place, `Agents::settle`, once all that landed together has. `src/tests/parts.rs` holds both: an agent
 off the page at work for ten blocks, and one of the list that moved.
+
+## By the keys, and unseen
+
+Every list is one Tab stop, walked by the arrows (`Agents::walks`, over `design::options`): the agents of
+a group, a shelf's work, an agent's conversations, the pieces of a day, the rows of a table and the
+columns of a chart. The agents of Stats are one too (`stats::State::walks`, over `design::rows`): up and
+down go from agent to agent, left and right to what the unfolded one holds. `Walked` keeps where the person stands in each by the row's name, so a list that
+moves under them keeps their place. A page opened from a list takes the keys to its Back, and coming back
+gives them to the list the person left (`Agents::follow_the_turn`), but for an agent that opens beside the
+list. Everyone's page (`src/ui/front.rs`) is no list: each line and press of it is a Tab stop, and its
+sections are heads. `Front` keeps the press the person left it by, and as they come back the keys are owed to
+that press (`design::KeysOwed`) until the page draws it, since who is at work is read again by then; one that is
+gone once it is read gives them to the page's first press. A press the page repeats says which work, agent or
+section it is for (`Try again: Keep receipts for seven years`). A line in
+large letters stands under its face and is read whole, and the cards of what waits on the reader take the
+whole width with "Answer" under them. A press asked for again, such as a revoke, has the keys on its Cancel
+and gives them back to what asked for it (`Agents::arm`).
+
+A row is named by all it draws (`Listed`, `Session::heard`, `Said::heard`), numbers and state with their
+words: a new thing on a row goes into its name too. Each part of a page opens with a head, and so does
+each ask of a record, for a person who goes from head to head.
+
+What happens without a press of theirs is told once, by `src/unseen.rs`: a write on its way, its end
+or its refusal, what a confirming press does, and the answer that ends a turn on the conversation or
+the piece of work that is open. The steps an agent takes are on the page to be read and are never told.
+
+## In large letters
+
+Larger letters leave a phone's screen less room (`Ladder::narrow`, the view crate's README): there a
+row's words go on and its parts go under each other, a table's row stacks its numbers under its name,
+each with its column's word, and a line that opens whole when pressed stays cut.
+
+A desk's lists turn by the room beside the list of agents (`side_fits`), never at one width for the whole
+pane. A row's name and state give way first. The list of agents has one row at every width; below its
+least a conversation's row takes a second line (`SESSION_ROW`), so no column is pushed out.
+`src/tests/narrow.rs` holds each.
+
+On Stats a row stacks the same way, an agent's own hours go, and the amounts over the days are told under
+a hand alone, as an hour's are: seven of them have no room beside each other.
 
 ## A write on its way
 

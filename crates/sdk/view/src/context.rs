@@ -76,6 +76,7 @@ pub(crate) struct AppState {
     /// (`Event::Viewport`): what [`Window::viewport_size`] reads.
     pub viewport: Cell<gpui::Size<gpui::Pixels>>,
     pub rem: Cell<gpui::Pixels>,
+    pub least_width: Cell<gpui::Rems>,
     /// The device's primary pointer is a finger, as the host last said
     /// (`Event::Pointer`): what [`Window::touch`] reads.
     pub touch: Cell<bool>,
@@ -102,6 +103,19 @@ impl AppState {
             let version = self.memos.borrow().notifies(entity);
             self.measured.reads(entity, of, version);
         }
+    }
+
+    pub fn least_room(&self) -> gpui::Pixels {
+        let phone = crate::design::NARROW.0;
+        let least = match self.touch.get() {
+            true => phone,
+            false => phone.min(self.least_width.get().0),
+        };
+        gpui::Rems(least).to_pixels(self.rem.get())
+    }
+
+    pub fn is_narrow(&self) -> bool {
+        self.viewport.get().width < self.least_room()
     }
 }
 impl App {
@@ -154,6 +168,7 @@ impl App {
                 root: Cell::new(None),
                 viewport: Cell::default(),
                 rem: Cell::new(gpui::px(crate::design::ROOT as f32)),
+                least_width: Cell::new(crate::design::NARROW),
                 touch: Cell::default(),
                 command_keys: Cell::default(),
                 locale: RefCell::default(),

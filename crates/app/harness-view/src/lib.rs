@@ -31,8 +31,10 @@ mod tokens;
 mod told;
 mod turns;
 mod ui;
+mod unseen;
 mod usage;
 mod waits;
+mod walked;
 mod words;
 mod work;
 
@@ -102,6 +104,18 @@ pub struct Agents {
     named: String,
     #[serde(skip)]
     menu: Option<AgentMenu>,
+    #[serde(skip)]
+    walked: Told<walked::Walked>,
+    #[serde(skip)]
+    turned: Option<walked::Turned>,
+    #[serde(skip)]
+    keys: design::KeysOwed<()>,
+    #[serde(skip)]
+    done: unseen::Done,
+    #[serde(skip)]
+    told: design::Told,
+    #[serde(skip)]
+    told_of_an_answer: design::Told,
     open: BTreeSet<String>,
     sheet: Option<Sheet>,
     #[serde(skip)]
@@ -218,6 +232,27 @@ pub(crate) enum Arm {
     Suspend(u64),
     Resume(u64),
     Revoke(u64),
+}
+
+impl Arm {
+    fn first_stop(self) -> Option<&'static str> {
+        match self {
+            Arm::Remove(_) => Some("agent-remove-cancel"),
+            Arm::Revoke(_) => Some("agent-revoke-cancel"),
+            Arm::Rename(_) => Some("agent-rename-name"),
+            Arm::Close(_) => Some("thread-close-cancel"),
+            Arm::Suspend(_) | Arm::Resume(_) => None,
+        }
+    }
+
+    fn armed_by(self) -> Option<&'static str> {
+        match self {
+            Arm::Remove(_) | Arm::Revoke(_) => Some("agent-more"),
+            Arm::Rename(_) => Some("agent-rename"),
+            Arm::Close(_) => Some("thread-close"),
+            Arm::Suspend(_) | Arm::Resume(_) => None,
+        }
+    }
 }
 
 pub(crate) const AGENT_MENU: &str = "agent-menu";
@@ -357,7 +392,11 @@ impl View for Agents {
         self.desktop = !window.touch();
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         self.begin(cx);
-        cx.observe_self(|view, _, cx| view.settle(cx)).detach();
+        cx.observe_self(|view, window, cx| {
+            view.settle(cx);
+            view.follow_the_turn(window, cx);
+        })
+        .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.seated(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
@@ -394,10 +433,11 @@ impl View for Agents {
 }
 
 impl Render for Agents {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ladder = &window.ladder();
         match self.desktop {
-            true => ui::render(self, cx),
-            false => ui::phone::render(self, cx),
+            true => ui::render(self, ladder, cx),
+            false => ui::phone::render(self, ladder, cx),
         }
     }
 }
@@ -414,7 +454,8 @@ impl Agents {
         let offers = cx.new(|_| Offers::default());
         let roll = cx.new(|_| Roll::of(rooms.clone(), tip, self.me));
         usage.update(cx, |usage, _| usage.worn(look));
-        stats.update(cx, |stats, _| stats.names_rooms(rooms.clone()));
+        let walked = cx.new(|_| walked::Walked::default());
+        stats.update(cx, |stats, _| stats.begins(rooms.clone(), walked.clone()));
         roll.update(cx, Roll::read);
         cx.observe(&usage, |view, _, cx| view.settle_soon(cx))
             .detach();
@@ -426,6 +467,7 @@ impl Agents {
             .detach();
         self.usage = Some(usage);
         self.stats = Some(stats);
+        self.walked = Some(walked);
         self.offers = Some(offers);
         self.roll = Some(roll);
         self.detail = Some(cx.new(|_| Detailed::of(rooms, tip)));
@@ -454,6 +496,12 @@ impl Agents {
         let front = cx.new(|_| front::Front::default());
         cx.subscribe(&front, |view, _, wants, cx| view.front_wants(wants, cx))
             .detach();
+        cx.observe(&front, |view, _, cx| {
+            if view.keys.to().is_some() {
+                cx.notify();
+            }
+        })
+        .detach();
         self.front = Some(front);
     }
 
@@ -686,8 +734,18 @@ impl Agents {
             self.arming = None;
             return cx.notify();
         }
+        let from = self.screen;
         self.visits.replaces();
         self.go(self.parent(), cx);
+        self.turned = Some(match from {
+            Screen::Create => walked::Turned::To(self.opens_the_form()),
+            _ => walked::Turned::Back,
+        });
+    }
+
+    pub(crate) fn enter(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        self.go(screen, cx);
+        self.turned = Some(walked::Turned::Into);
     }
 
     pub(crate) fn show_parent(&mut self, cx: &mut Context<Self>) {
@@ -739,6 +797,7 @@ impl Agents {
             (None, "") => self.go(Screen::List, cx),
             (None, route) => self.open_route(route, cx),
         }
+        self.turned = Some(walked::Turned::Back);
     }
 
     pub(crate) fn show_sheet(&mut self, sheet: Option<Sheet>, cx: &mut Context<Self>) {
@@ -936,10 +995,23 @@ impl Agents {
         cx.notify();
     }
 
-    pub(crate) fn begin_rename(&mut self, agent: u64, cx: &mut Context<Self>) {
-        self.named = self.agent_name(agent);
-        self.rename = TextField::new(self.named.clone());
-        self.arming = Some(Arm::Rename(agent));
+    pub(crate) fn arm(&mut self, arm: Arm, window: &mut Window, cx: &mut Context<Self>) {
+        if let Arm::Rename(agent) = arm {
+            self.named = self.agent_name(agent);
+            self.rename = TextField::new(self.named.clone());
+        }
+        self.arming = Some(arm);
+        if let Some(first) = arm.first_stop().filter(|_| self.desktop) {
+            window.focus(first);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn disarm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let armed = self.arming.take();
+        if let Some(from) = armed.and_then(Arm::armed_by).filter(|_| self.desktop) {
+            window.focus(from);
+        }
         cx.notify();
     }
 
@@ -987,8 +1059,7 @@ impl Agents {
         match arm {
             Arm::Suspend(_) | Arm::Resume(_) => self.act(arm, cx),
             Arm::Remove(_) | Arm::Revoke(_) | Arm::Rename(_) | Arm::Close(_) => {
-                self.arming = Some(arm);
-                cx.notify();
+                self.arm(arm, window, cx);
             }
         }
     }
@@ -1075,7 +1146,10 @@ impl Agents {
     fn act_ended(&mut self, sent: &Sent, problem: Option<String>, cx: &mut Context<Self>) {
         self.acting = None;
         match problem {
-            None => self.read_again(cx),
+            None => {
+                self.is_done(sent);
+                self.read_again(cx);
+            }
             Some(problem) if self.screen == sent.from => self.notice = Some(problem),
             Some(problem) => self.notice = Some(sent.notice(&problem)),
         }

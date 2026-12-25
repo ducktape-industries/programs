@@ -826,12 +826,28 @@ below 44 draws the text plain.
 `InputOptions.caret_only` (wire level 22) asks the host to show a focused
 field by its caret alone, with no ring around it, as a document's blocks are.
 
+`InputOptions.walks` (wire level 104) names the list whose rows the field's own arrows walk:
+the id of a composite of the same view, drawn or not. The field keeps the keyboard, and while it
+holds it the row of that list that claims `aria_active_descendant` is what a screen reader is told
+the field is on, as it is told of a list that holds the keyboard itself. Whether the list is drawn
+is whether the field is open: a one-line field is an editable combo box, expanded while its list
+is there, and a field of many lines keeps the role of its text. A host below 104 reads the field
+as one that walks nothing.
+
 `Interactivity.focus_within` (wire level 60) is a node's look while the focused
 node is the node itself or one inside it, as CSS's `:focus-within`: a box drawn
 around a field lights while the field holds the keyboard. It needs the node's
 `focus_handle`. `in_focus` is the other way round, gpui's: the look while the
 node sits inside the focused one. A host below 60 skips the key and draws the
 node without it.
+
+`Interactivity.on_focus_within` (wire level 104) hears the same fact: `Event::FocusWithin` as the
+keyboard comes to the node or into it (`within: true`), and as it leaves both. It is told on
+change alone, moves inside the node say nothing, and a node that goes with the keyboard in it is
+told nothing. A window that goes to the back takes the keyboard with it, and brings it back. It
+makes the node no place for the keyboard to stop at and needs no `focus_handle`.
+What opens under the pointer by `on_hover` closes by this for whoever has no pointer. A host below
+104 never tells it.
 
 `KeyDown.inside` and `Interactivity.consumes_own_keys` (wire level 49) say
 where the keyboard is. A key goes up the focus path, the focused node first:

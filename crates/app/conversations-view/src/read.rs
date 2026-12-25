@@ -97,7 +97,8 @@ impl Conversation {
         self.reads.whole = given.whole;
         self.reads.boundary = given.entry.unwrap_or(0);
         self.folds.on = given.fold;
-        self.full_width = given.full_width;
+        self.asked_full_width = given.full_width;
+        self.lays(self.layout.ladder);
         self.tag = given.tag;
         self.noted.given = given.notes;
         self.offered.given = given.accessories;
@@ -114,6 +115,11 @@ impl Conversation {
         self.show_visit(given.visit, cx);
         self.tell_landing(cx);
         cx.notify();
+    }
+
+    pub(crate) fn lays(&mut self, ladder: design::Ladder) {
+        self.layout.ladder = ladder;
+        self.full_width = self.asked_full_width || self.layout.narrow();
     }
 
     pub(crate) fn appearance(

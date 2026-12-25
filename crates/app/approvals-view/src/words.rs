@@ -50,6 +50,8 @@ pub const APPROVED: &str = "approved";
 pub const DECLINED: &str = "declined";
 pub const REFUSED: &str = "refused";
 pub const NOT_KNOWN: &str = "not known yet";
+pub const WAITS_ITS_TURN: &str = "waits its turn";
+pub const LANDED: &str = "landed";
 pub const NEED_PRESS: &str = "waiting for your press";
 pub const UNRECORDED: &str = "ran, not recorded";
 pub const TODAY: &str = "Today";
@@ -60,22 +62,18 @@ pub fn route_of(route: &str) -> Option<u64> {
     route.trim_matches('/').parse().ok()
 }
 
-pub fn open_request(n: u64) -> String {
-    format!("Open request {n}")
+pub fn open(what: &str) -> String {
+    format!("Open {what}")
 }
 
 pub fn open_origin(origin: &str) -> String {
     format!("Open {origin}, where this came from")
 }
 
-pub fn open_alike(count: usize, title: &str) -> String {
-    format!("Pick {count} alike: {title}")
-}
-
-pub fn tick(count: usize, title: &str) -> String {
+pub fn tick(count: usize, what: &str) -> String {
     match count {
-        1 => format!("Tick {title}"),
-        count => format!("Tick {count} alike: {title}"),
+        1 => format!("Tick {what}"),
+        count => format!("Tick {count} alike: {what}"),
     }
 }
 

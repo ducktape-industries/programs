@@ -107,25 +107,45 @@ impl Conversation {
         })
     }
 
-    pub(crate) fn text_of(&self, message: &ChatMessage) -> String {
-        let says = self.room.as_ref().map(|room| &room.spoken.says);
-        let words = |file: &Attachment| {
-            let said = says?.get(&(message.seq, key_of(file)))?;
-            match said {
-                Some(Said::Words(words)) => Some(words.clone()),
-                _ => None,
-            }
+    fn written(
+        &self,
+        message: &ChatMessage,
+        reads: fn(&Attachment, &str) -> String,
+    ) -> Option<Vec<Block>> {
+        let says = &self.room.as_ref()?.spoken.says;
+        let words = |file: &Attachment| match says.get(&(message.seq, key_of(file)))? {
+            Some(Said::Words(words)) => Some(reads(file, words)),
+            _ => None,
         };
         let speaks = |block: &Block| match block {
             Block::Attachment(file) => words(file).is_some(),
             _ => false,
         };
-        match every_block(&message.blocks).any(speaks) {
-            true => {
-                let blocks = in_words(&message.blocks, &words);
-                crate::message::message_body(&blocks, self.names())
+        let is_written = every_block(&message.blocks).any(speaks);
+        is_written.then(|| in_words(&message.blocks, &words))
+    }
+
+    pub(crate) fn text_of(&self, message: &ChatMessage) -> String {
+        match self.written(message, |_, words| words.to_owned()) {
+            Some(blocks) => crate::message::message_body(&blocks, self.names()),
+            None => message.body.clone(),
+        }
+    }
+
+    pub(crate) fn heard_of(&self, message: &ChatMessage) -> String {
+        let voice = |file: &Attachment, words: &str| {
+            let file = crate::words::file_heard(file);
+            format!("{file}: {words}")
+        };
+        match self.written(message, voice) {
+            Some(blocks) => {
+                let written = ChatMessage {
+                    blocks,
+                    ..message.clone()
+                };
+                crate::message::heard(&written, self.names())
             }
-            false => message.body.clone(),
+            None => crate::message::heard(message, self.names()),
         }
     }
 
@@ -196,8 +216,7 @@ pub(crate) fn under(
                 .child(InteractiveText::new("said", text).w_full())
         }
         Some(Said::Writing) => {
-            let writing = line("writing").child(words::WRITING_DOWN);
-            design::spinner_after(writing, words::WRITING_DOWN, theme)
+            design::spinner_after(line("writing").child(words::WRITING_DOWN), theme)
         }
         Some(Said::Nothing) => line("nothing").child(words::NO_WORDS),
         Some(Said::Unwritten(_)) => line("unwritten")

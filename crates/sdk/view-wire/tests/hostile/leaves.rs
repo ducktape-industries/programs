@@ -118,6 +118,7 @@ pub(super) fn gen_field(rng: &mut Rng) -> Node {
                 ]),
             },
             caret_only: rng.next_bool(),
+            walks: rng.next_bool().then(|| gen_id(rng)),
         }),
         placeholder: gen_string(rng),
         secure: rng.next_bool(),

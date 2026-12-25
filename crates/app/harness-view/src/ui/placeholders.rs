@@ -75,7 +75,7 @@ pub(super) fn ask(id: String, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
         ))
         .child(part(0.62, ladder.body, theme));
     let face = placeholder::face(face(ladder), theme.surface_raised);
-    placeholder::region(id, READING).child(beside(face, body))
+    placeholder::region(id, READING).child(beside(face, body, ladder))
 }
 
 fn answer(theme: &Theme, ladder: &Ladder) -> Div {
@@ -93,7 +93,7 @@ fn answer(theme: &Theme, ladder: &Ladder) -> Div {
         .child(part(0.5, ladder.secondary, theme))
         .child(card)
         .children(ANSWERED.map(|width| part(width, ladder.body, theme)));
-    beside(placeholder::face(face(ladder), fill), body)
+    beside(placeholder::face(face(ladder), fill), body, ladder)
 }
 
 fn earlier(theme: &Theme, ladder: &Ladder) -> Div {
@@ -106,7 +106,7 @@ fn earlier(theme: &Theme, ladder: &Ladder) -> Div {
         .child(part(0.64, ladder.secondary, theme));
     let face = placeholder::face(row_face(ladder), theme.surface_raised);
     let face = div().w(FACE_COLUMN).flex().justify_center().child(face);
-    beside(face, words).pt(space::MD)
+    beside(face, words, ladder).pt(space::MD)
 }
 
 /// The asks before the ones that are read.

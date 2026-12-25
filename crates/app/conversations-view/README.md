@@ -434,7 +434,7 @@ carry a sound, and no other room asks it. While the words are being written the 
 nobody speaks in says that; one that could not be written down offers another try, and one posted
 before the network wrote any down offers to have it done (`WriteDown`). Nothing stands under a voice
 on a network with no program at the `transcripts` role. Copying a message and finding in the room read
-a voice as its words.
+a voice as its words, and whoever hears the message hears them after its name (`heard_of`).
 
 ## Fenced blocks that draw
 
@@ -509,6 +509,33 @@ the hover's actions, the arrows' cells and an author's status stay as they were:
 - The field is one line on a soft ground, a plus at its left and the microphone or Send at its right
   (`ui/phone/field.rs`). It grows with its words. A thread's offers its share to the channel once it
   holds the keyboard or something to send.
+
+## By ear and by the keys
+
+`heard.rs` holds what a person who does not see the screen is told, and each fact has one place there:
+
+- **A message is one thing.** `line` says it: what stands over it (its day, New), who wrote it, its
+  words with each picture and file by name, its time, whether it was edited, how its sending goes, its
+  replies with how many are new, and its reactions. It is the label of the message's cell on a desktop,
+  and the cell answers a reader's ask for its menu (`with_its_menu`). On a phone the row is an `Article`,
+  read whole and stopped at once, with the same menu. A new mark on a message goes into `line`.
+- **What comes while the person is elsewhere is told once a pane** (`told`, from each pane's `Drawn`): a
+  message that came, by who wrote it and its first line, since a long one cannot be cut short; the
+  reader's own, sent or not; an agent that begins, where it answers the reader or stands at the end. What
+  the room tells is `told_of_the_room`, once over all its panes.
+- **What a draft tells is drawn with the composer** (`told_of_the_draft`), so a key typed draws the
+  composer alone. The field names the list its arrows walk (`mention_view::list`), so the person picked
+  after an `@` is heard as they move.
+- Nothing live is drawn in a message's row: a row scrolled away and back would be told again.
+
+## In a narrow pane
+
+`Layout::ladder` is the pane's own (`window.ladder()`), and where it is `narrow`, as the largest letters
+make a phone, everything stays in reach (`src/tests/narrow.rs`). A phone lays its messages at their whole
+width, as above. The composer's field stands over its controls, and the composer scrolls in its own
+share of the screen rather than pushing the messages off it; so does why a message was not sent, once
+it is unfolded. The menu, the lifted message, the delete dialog, the picker of files and the gallery
+wrap, and scroll to what is left.
 
 ## Debug mode
 
@@ -725,6 +752,10 @@ is put back.
 A press on the room or on the message puts it back, and so do Back and a drag as long as a control is
 wide, any way, begun anywhere but on the rows under More. The shade over the room hears the drag, so a
 swipe begun there is the view's and leaves the room open.
+
+In letters so large that the pane is narrow, or on a screen too low for the card, all of the card is one
+scroller: its reactions and what is done with the message go on to further rows, a drag over the card
+scrolls it, and a press on the message, a drag on the room and Back still put it back.
 
 ## Pulling a message aside
 

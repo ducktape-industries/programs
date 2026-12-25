@@ -2,6 +2,7 @@
 //! its owner, who answers them in approvals; and a secret asked for and opened on this device. A
 //! value typed here leaves it only sealed to the vault's node.
 mod act;
+mod aloud;
 mod mine;
 mod open;
 mod read;
@@ -94,6 +95,12 @@ pub struct Secrets {
     out: Option<Task<()>>,
     #[serde(skip)]
     refused: Option<String>,
+    #[serde(skip)]
+    stand: design::Stand,
+    #[serde(skip)]
+    told: aloud::Aloud,
+    #[serde(skip)]
+    keys: design::KeysOwed<()>,
 }
 
 impl View for Secrets {
@@ -133,6 +140,7 @@ impl View for Secrets {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
+        cx.observe_self(Self::settle_keys).detach();
         self.read(cx);
     }
 }
@@ -198,7 +206,9 @@ impl Secrets {
         };
         match self.route.clone() {
             Route::Secret { owner, name } if owner == reader => {
-                Open::Secret(cx.new(|cx| OpenSecret::open(owner, name, cx)))
+                let open = cx.new(|cx| OpenSecret::open(owner, name, cx));
+                cx.observe(&open, |_, _, cx| cx.notify()).detach();
+                Open::Secret(open)
             }
             Route::Ask(id) => Open::Ask(cx.new(|cx| OpenAsk::open(id, cx))),
             Route::Secret { .. } | Route::List => Open::Nothing,
@@ -208,6 +218,9 @@ impl Secrets {
     fn go(&mut self, route: Route, cx: &mut Context<Self>) {
         let route = self.fitting(route);
         self.refused = None;
+        if let Route::Secret { name, .. } = &route {
+            self.stand = self.stand.goes_to(name.clone(), self.stand.at());
+        }
         if route != self.route {
             self.route = route;
             self.open = self.opened(cx);
@@ -269,8 +282,13 @@ impl Secrets {
             view.out = None;
             match ended {
                 Ok(()) => done(view, cx),
-                Err(said) if view.route == from => view.refused = Some(said),
-                Err(said) => view.refused = Some(words::refused_of(&of, &said)),
+                Err(said) => {
+                    view.keys.end();
+                    view.refused = Some(match view.route == from {
+                        true => said,
+                        false => words::refused_of(&of, &said),
+                    });
+                }
             }
             cx.notify();
         }));
@@ -282,7 +300,18 @@ impl Secrets {
         cx.notify();
     }
 
-    fn make(&mut self, cx: &mut Context<Self>) {
+    fn settle_keys(&mut self, window: &mut Window, _: &mut Context<Self>) {
+        let has_landed = match &self.open {
+            Open::Secret(open) => self.out.is_none() & open.get().offers_a_new_value(),
+            Open::Ask(_) | Open::Nothing => false,
+        };
+        if has_landed & self.keys.to().is_some() {
+            self.keys.end();
+            window.focus(open::PUT_NEW);
+        }
+    }
+
+    fn make(&mut self, by_keys: bool, cx: &mut Context<Self>) {
         let Some(form) = &self.form else {
             return;
         };
@@ -291,6 +320,9 @@ impl Secrets {
         if name.is_empty() {
             return;
         }
+        if by_keys & self.out.is_none() {
+            self.keys.owe(());
+        }
         let work = act::make(cx.host(), name.clone(), label);
         let made = name.clone();
         self.act(
@@ -298,21 +330,40 @@ impl Secrets {
             work,
             move |view, cx| {
                 let form = view.form.as_ref();
-                if form.is_some_and(|form| form.name.text().trim() == made) {
-                    view.select(made, cx);
+                match form.is_some_and(|form| form.name.text().trim() == made) {
+                    true => view.select(made, cx),
+                    false => view.keys.end(),
                 }
             },
             cx,
         );
     }
 
-    fn put(&mut self, name: String, put: Entity<Put>, cx: &mut Context<Self>) {
+    fn put(&mut self, name: String, put: Entity<Put>, by_keys: bool, cx: &mut Context<Self>) {
         let value = put.get().typed.text();
         if value.is_empty() {
             return;
         }
+        let is_of_the_page = move |view: &Self, put: &Entity<Put>| match &view.open {
+            Open::Secret(open) => open.get().put == *put,
+            Open::Ask(_) | Open::Nothing => false,
+        };
+        let closes_a_form = put.get().is_open & is_of_the_page(self, &put);
+        if by_keys & closes_a_form & self.out.is_none() {
+            self.keys.owe(());
+        }
         let work = act::put(cx.host(), name.clone(), value);
-        self.act(name, work, move |_, cx| put.update(cx, Put::close), cx);
+        self.act(
+            name,
+            work,
+            move |view, cx| {
+                put.update(cx, Put::close);
+                if !is_of_the_page(view, &put) {
+                    view.keys.end();
+                }
+            },
+            cx,
+        );
     }
 
     fn ask_here(&mut self, name: String, cx: &mut Context<Self>) {

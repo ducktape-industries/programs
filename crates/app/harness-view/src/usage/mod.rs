@@ -6,7 +6,7 @@ use crate::told::tell;
 use crate::words::read_otherwise;
 use crate::{Agents, Look, Part, Screen};
 use chrono::NaiveDate;
-pub(crate) use display::{calls, metrics, tabs};
+pub(crate) use display::{calls, key, metrics, tabs};
 use harness_contract::{UsageFacet, UsageFacets, UsageRecord, UsageStat, UsageStatRow, UsageSum};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
@@ -317,6 +317,14 @@ impl State {
     pub(crate) fn dashboard(&self, agent: u64) -> Option<&Dashboard> {
         let data = self.data.ready()?;
         (data.agent == agent && Some(data.interval) == self.interval).then_some(data)
+    }
+
+    pub fn listed(&self, agent: u64) -> Option<&Calls> {
+        let filtered = self.filter.as_ref().map(|filter| filter.interval);
+        let range = filtered.or(self.interval);
+        let calls = self.calls.ready()?;
+        let is_of_these = (calls.of.agent == agent) & (Some(calls.of.interval) == range);
+        is_of_these.then_some(calls)
     }
 
     pub fn shown(&self, table: Table) -> u64 {

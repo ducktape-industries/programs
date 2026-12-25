@@ -1,9 +1,11 @@
 //! The catalog drawn: each json-render component as the design kit draws it, under a pointer and
 //! under a finger alike, its events running the surface's actions, and an op held on an approval
 //! card until the reader approves it.
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use serde_json::{Map, Value, json};
+use view::accesskit::Action;
 use view::design::{self, Kind, Ladder, space};
 use view::faces::Faces;
 use view::prelude::*;
@@ -14,7 +16,7 @@ use crate::expr::{self, Scope};
 use crate::live::Absent;
 use crate::settled::Settled;
 use crate::spec::{Element, Spec};
-use crate::surface::{Effect, Surface};
+use crate::surface::{APPROVAL, Effect, Surface, WITHHELD_APPROVAL};
 use json_render_spec::{PropKind, overrun, paths_meet, value_reads};
 
 mod charts;
@@ -72,6 +74,7 @@ struct Draw<'a> {
     ladder: Ladder,
     theme: Theme,
     hooks: Hooks,
+    alerts: RefCell<Vec<String>>,
 }
 
 pub fn render(
@@ -98,6 +101,7 @@ pub fn render(
         ladder: *ladder,
         theme: *theme,
         hooks: hooks.clone(),
+        alerts: RefCell::default(),
     };
     let its_own = overrun(&spec, open.as_ref().unwrap_or(&state));
     let body = match (its_own, spec.root.as_deref()) {
@@ -106,12 +110,14 @@ pub fn render(
         _ => None,
     }
     .or_else(|| draw.undrawn(source));
+    let told = surface.get().told(&draw.alerts.borrow(), draw.app);
     let screen = match (hooks.stance, &body) {
         (Stance::Ruled, Some(_)) => design::ruled(theme).py(space::LG),
         _ => div().w_full().flex().flex_col(),
     };
     screen
         .id(format!("{key}-spec"))
+        .relative()
         .gap(space::SM)
         .children(body)
         .children(
@@ -122,6 +128,7 @@ pub fn render(
         )
         .children(draw.notice())
         .children(draw.standing())
+        .children(told)
         .into_any_element()
 }
 
@@ -138,20 +145,36 @@ fn change<R>(
     })
 }
 
-fn run(
-    surface: &Entity<Surface>,
-    hooks: &Hooks,
-    window: &mut Window,
-    app: &mut App,
-    act: impl FnOnce(&mut Surface) -> Vec<OpRequest>,
-) {
-    for op in change(surface, app, act) {
-        match &hooks.submit {
-            Some(submit) => submit(op, window, app),
-            None => change(surface, app, |surface| {
-                surface.offer_again(&op);
-                surface.tell("This view sends no ops.");
-            }),
+/// What an event on a drawn screen runs: its actions and the ops they send. A card or a dialog that
+/// comes of it takes the keys, since it stands away from what was pressed.
+#[derive(Clone)]
+struct Runs {
+    surface: Entity<Surface>,
+    hooks: Hooks,
+    key: String,
+}
+
+impl Runs {
+    fn run(
+        &self,
+        window: &mut Window,
+        app: &mut App,
+        act: impl FnOnce(&mut Surface) -> Vec<OpRequest>,
+    ) {
+        let waited = self.surface.get().waits_for_its_reader();
+        for op in change(&self.surface, app, act) {
+            match &self.hooks.submit {
+                Some(submit) => submit(op, window, app),
+                None => change(&self.surface, app, |surface| {
+                    surface.offer_again(&op);
+                    surface.tell("This view sends no ops.");
+                }),
+            }
+        }
+        let waits = self.surface.get().waits_for_its_reader();
+        let came = waits.into_iter().find(|waits| !waited.contains(waits));
+        if let Some(came) = came {
+            window.focus(format!("{}-{came}", self.key));
         }
     }
 }
@@ -161,6 +184,12 @@ fn text(props: &Map<String, Value>, name: &str) -> Option<String> {
         .get(name)
         .filter(|value| !value.is_null())
         .map(expr::to_text)
+}
+
+fn under_its_head(columns: &[String], column: usize, words: &str) -> Option<String> {
+    let head = columns.get(column).filter(|_| column > 0)?;
+    let says_both = !(head.is_empty() | words.is_empty());
+    says_both.then(|| format!("{head}: {words}"))
 }
 
 fn at_right() -> Div {
@@ -346,12 +375,18 @@ impl Draw<'_> {
         format!("{}-{key}{suffix}", self.key)
     }
 
+    fn runs(&self) -> Runs {
+        Runs {
+            surface: self.surface.clone(),
+            hooks: self.hooks.clone(),
+            key: self.key.clone(),
+        }
+    }
+
     fn act(&self, effects: Vec<Effect>, bindings: Vec<Value>, scope: &Scope) -> Act {
-        let surface = self.surface.clone();
-        let hooks = self.hooks.clone();
-        let scope = scope.clone();
+        let (runs, scope) = (self.runs(), scope.clone());
         Rc::new(move |window, app| {
-            run(&surface, &hooks, window, app, |surface| {
+            runs.run(window, app, |surface| {
                 surface.handle(&effects, &bindings, &scope)
             });
         })
@@ -710,6 +745,14 @@ impl Draw<'_> {
             .child(words)
     }
 
+    fn headed(&self, id: &str, words: String) -> AnyElement {
+        self.title(words)
+            .id(format!("{id}-named"))
+            .role(Role::Heading)
+            .aria_level(3)
+            .into_any_element()
+    }
+
     fn muted(&self, words: String) -> Div {
         div()
             .text_type(self.ladder.secondary)
@@ -718,9 +761,9 @@ impl Draw<'_> {
     }
 
     fn card(&self, id: &str, props: &Map<String, Value>, children: Vec<AnyElement>) -> AnyElement {
-        let title = text(props, "title").map(|title| self.title(title));
-        let about = text(props, "description").map(|words| self.muted(words));
-        let head: Vec<Div> = title.into_iter().chain(about).collect();
+        let title = text(props, "title").map(|title| self.headed(id, title));
+        let about = text(props, "description").map(|words| self.muted(words).into_any_element());
+        let head: Vec<AnyElement> = title.into_iter().chain(about).collect();
         let card = match self.hooks.stance {
             Stance::Boxed => self.panel(id.to_owned()).children(head),
             Stance::Ruled => {
@@ -843,6 +886,7 @@ impl Draw<'_> {
                     .border_b_1()
                     .border_color(self.theme.border)
                     .role(Role::TabList)
+                    .aria_label(text(props, "label").unwrap_or_else(|| "Tabs".to_owned()))
                     .children(row),
             )
             .children(children)
@@ -995,7 +1039,7 @@ impl Draw<'_> {
             .child(
                 cell_taking_the_room_left(format!("{id}-heading"))
                     .gap(space::XXS)
-                    .child(self.title(text(props, "title").unwrap_or_default()))
+                    .child(self.headed(id, text(props, "title").unwrap_or_default()))
                     .children(text(props, "description").map(|words| self.muted(words))),
             )
             .child(shut);
@@ -1027,6 +1071,8 @@ impl Draw<'_> {
             .flex()
             .gap(space::SM)
             .overflow_x_scroll()
+            .role(Role::Group)
+            .aria_label("Cards side by side")
             .children(cards)
             .into_any_element()
     }
@@ -1046,20 +1092,22 @@ impl Draw<'_> {
                     .collect()
             })
             .unwrap_or_default();
-        let caption = text(props, "caption").map(|caption| self.muted(caption));
+        let named = text(props, "caption");
+        let caption = named.clone().map(|caption| self.muted(caption));
         let table = div()
             .id(id.to_owned())
             .w_full()
             .flex()
             .flex_col()
-            .gap(space::XS)
-            .role(Role::Table);
+            .gap(space::XS);
+        let named = named.unwrap_or_else(|| columns.join(", "));
         let accounts = props.get("accounts").and_then(Value::as_array);
         let accounts = accounts.map(Vec::as_slice).unwrap_or_default();
         let bars = props.get("bars").and_then(Value::as_object);
         let bars = bars.filter(|bars| columns.iter().any(|column| bars.contains_key(column)));
         if let Some(bars) = bars {
             let barred = self.barred_table(id, &columns, &rows, bars, accounts, scope);
+            let table = table.role(Role::Table).aria_label(named);
             return table.child(barred).children(caption).into_any_element();
         }
         let width = columns
@@ -1067,16 +1115,22 @@ impl Draw<'_> {
             .max(rows.iter().map(Vec::len).max().unwrap_or(0));
         if self.hooks.stance == Stance::Ruled {
             let ruled = self.ruled_table(id, width, &columns, &rows, accounts);
+            let ruled = ruled.aria_label(named);
             return table.child(ruled).children(caption).into_any_element();
         }
         let theme = self.theme;
         let ladder = self.ladder;
-        let header = std::iter::once(columns);
+        let names = &columns;
+        let header = std::iter::once(columns.clone());
         let cells = header.chain(rows).enumerate().flat_map(move |(r, row)| {
             (0..width).map(move |c| {
                 let row_named = r.checked_sub(1).filter(|_| c == 0);
                 let face = row_named.and_then(|row| self.face(accounts.get(row)));
+                let words = row.get(c).cloned().unwrap_or_default();
+                let read = (r > 0).then(|| under_its_head(names, c, &words)).flatten();
                 div()
+                    .id(format!("{id}-cell-{r}-{c}"))
+                    .when_some(read, design::read_as)
                     .min_w(px(0.))
                     .px(space::SM)
                     .py(space::XS)
@@ -1090,7 +1144,7 @@ impl Draw<'_> {
                         cell.flex().items_center().gap(space::SM)
                     })
                     .children(face)
-                    .child(row.get(c).cloned().unwrap_or_default())
+                    .child(words)
             })
         });
         let grid = div()
@@ -1102,6 +1156,8 @@ impl Draw<'_> {
             .border_color(self.theme.border)
             .children(cells.collect::<Vec<_>>());
         table
+            .role(Role::Table)
+            .aria_label(named)
             .overflow_x_scroll()
             .child(grid)
             .children(caption)
@@ -1132,12 +1188,12 @@ impl Draw<'_> {
                 .children(named)
                 .child(div().min_w_0().child(words(row, 0)));
             let others = (1..width).map(|at| words(row, at).into_any_element());
-            std::iter::once(first.into_any_element())
-                .chain(others)
-                .collect()
+            let drawn = std::iter::once(first.into_any_element()).chain(others);
+            let said = (0..width).map(|at| words(row, at));
+            said.zip(drawn).collect()
         });
-        let grid = format!("{id}-grid");
-        design::shared_columns(grid, &shares, cells, &self.ladder, &self.theme)
+        let (grid, cells) = (format!("{id}-grid"), cells.collect());
+        design::shared_columns(&grid, &shares, cells, &self.ladder, &self.theme)
     }
 
     fn heading(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
@@ -1186,9 +1242,9 @@ impl Draw<'_> {
         let width = number(props, "width").unwrap_or(80.0) as f32;
         let height = number(props, "height").unwrap_or(60.0) as f32;
         let alt = text(props, "alt").unwrap_or_default();
-        let shown = match alt.is_empty() {
-            true => "img".to_owned(),
-            false => alt.clone(),
+        let (shown, read) = match alt.is_empty() {
+            true => ("img".to_owned(), "Picture".to_owned()),
+            false => (alt.clone(), alt),
         };
         div()
             .id(id.to_owned())
@@ -1202,7 +1258,7 @@ impl Draw<'_> {
             .gap(space::XS)
             .bg(self.theme.surface_raised)
             .role(Role::Image)
-            .aria_label(alt.clone())
+            .aria_label(read)
             .child(design::quiet(shown, &self.theme))
             .into_any_element()
     }
@@ -1240,18 +1296,28 @@ impl Draw<'_> {
         .into_any_element()
     }
 
-    fn tone(&self, word: Option<&str>) -> (Hsla, Hsla, &'static str) {
+    fn tone(&self, word: Option<&str>) -> (Hsla, Hsla, &'static str, &'static str) {
         let theme = self.theme;
         match word {
-            Some("success") => (theme.success, theme.success_soft, "circle-check"),
-            Some("warning") => (theme.warning, theme.warning_soft, "triangle-alert"),
-            Some("error") => (theme.danger, theme.danger_soft, "circle-alert"),
-            _ => (theme.accent, theme.accent_soft, "info"),
+            Some("success") => (theme.success, theme.success_soft, "circle-check", "Success"),
+            Some("warning") => (
+                theme.warning,
+                theme.warning_soft,
+                "triangle-alert",
+                "Warning",
+            ),
+            Some("error") => (theme.danger, theme.danger_soft, "circle-alert", "Error"),
+            _ => (theme.accent, theme.accent_soft, "info", "Note"),
         }
     }
 
     fn alert(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
-        let (ink, soft, glyph) = self.tone(text(props, "type").as_deref());
+        let (ink, soft, glyph, kind) = self.tone(text(props, "type").as_deref());
+        let title = text(props, "title").unwrap_or_default();
+        let message = text(props, "message");
+        let said = [Some(title.clone()), message.clone()].into_iter().flatten();
+        let said: Vec<String> = said.filter(|words| !words.is_empty()).collect();
+        (self.alerts.borrow_mut()).push(format!("{kind}: {}", said.join(". ")));
         div()
             .id(id.to_owned())
             .w_full()
@@ -1261,8 +1327,8 @@ impl Draw<'_> {
             .border_1()
             .border_color(ink)
             .bg(soft)
-            .role(Role::Alert)
-            .aria_live(gpui::accesskit::Live::Assertive)
+            .role(Role::Group)
+            .aria_label(kind)
             .child(design::icon(glyph, self.ladder.icon).text_color(ink))
             .child(
                 cell_taking_the_room_left(format!("{id}-words"))
@@ -1272,9 +1338,9 @@ impl Draw<'_> {
                             .text_type(self.ladder.label)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(ink)
-                            .child(text(props, "title").unwrap_or_default()),
+                            .child(title),
                     )
-                    .children(text(props, "message").map(|message| {
+                    .children(message.map(|message| {
                         div()
                             .text_type(self.ladder.body)
                             .text_color(self.theme.foreground)
@@ -1314,6 +1380,9 @@ impl Draw<'_> {
             .gap(space::XXS)
             .role(Role::ProgressIndicator)
             .aria_label(label.clone().unwrap_or_else(|| "Progress".to_owned()))
+            .aria_numeric_value(value)
+            .aria_min_numeric_value(0.)
+            .aria_max_numeric_value(max)
             .children(label.map(|label| self.muted(label)))
             .child(self.bar(format!("{id}-bar"), (value / max) as f32))
             .into_any_element()
@@ -1412,7 +1481,10 @@ impl Draw<'_> {
 
     fn popover(&self, id: &str, props: &Map<String, Value>, scope: &Scope) -> AnyElement {
         let open = self.surface.get().is_open(id);
-        let press = self.click(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
+        let content = text(props, "content").unwrap_or_default();
+        let says = (!open).then(|| Effect::Say(content.clone()));
+        let turns = std::iter::once(Effect::Toggle(id.to_owned()));
+        let press = self.click(turns.chain(says).collect(), Vec::new(), scope);
         let trigger = design::button(
             format!("{id}-trigger"),
             text(props, "trigger").unwrap_or_default(),
@@ -1429,9 +1501,7 @@ impl Draw<'_> {
             .items_start()
             .gap(space::XS)
             .child(trigger)
-            .when(open, |pop| {
-                pop.child(self.bubble(text(props, "content").unwrap_or_default()))
-            })
+            .when(open, |pop| pop.child(self.bubble(content)))
             .into_any_element()
     }
 
@@ -1475,10 +1545,12 @@ impl Draw<'_> {
             }))
             .child(control)
             .children(problem.map(|problem| {
-                div()
+                let line = div()
+                    .id(format!("{id}-problem"))
                     .text_type(self.ladder.caption)
                     .text_color(self.theme.danger)
-                    .child(problem)
+                    .child(problem);
+                design::alerted(line)
             }))
             .into_any_element()
     }
@@ -1498,8 +1570,7 @@ impl Draw<'_> {
         let target = Self::bound(element, "value", scope);
         let touches = Self::touches(element, props, id);
         let changed = {
-            let surface = self.surface.clone();
-            let hooks = self.hooks.clone();
+            let runs = self.runs();
             let scope = scope.clone();
             let field = field.clone();
             let id = id.to_owned();
@@ -1512,7 +1583,7 @@ impl Draw<'_> {
                 };
                 let mut effects = vec![write];
                 effects.extend(touches.iter().cloned());
-                run(&surface, &hooks, window, app, |surface| {
+                runs.run(window, app, |surface| {
                     surface.handle(&effects, &bindings, &scope)
                 });
             }
@@ -1558,18 +1629,22 @@ impl Draw<'_> {
     fn choices(
         &self,
         id: &str,
+        named: String,
         options: &[(String, String)],
         current: &str,
         pick: impl Fn(&str) -> Act,
     ) -> Stateful<Div> {
         let rows = options.iter().enumerate().map(|(at, (label, value))| {
-            let act = pick(value);
+            let (act, trigger) = (pick(value), format!("{id}-trigger"));
             design::button(
                 format!("{id}-option-{at}"),
                 label.clone(),
                 &self.ladder,
                 &self.theme,
-                move |_, window, app| act(window, app),
+                move |_, window, app| {
+                    act(window, app);
+                    window.focus(trigger.clone());
+                },
             )
             .kind(Kind::Quiet)
             .selected(value == current)
@@ -1583,6 +1658,7 @@ impl Draw<'_> {
             .border_color(self.theme.border)
             .bg(self.theme.surface_raised)
             .role(Role::ListBox)
+            .aria_label(named)
             .children(rows)
     }
 
@@ -1600,6 +1676,11 @@ impl Draw<'_> {
             false => current.clone(),
         };
         let toggle = self.click(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
+        let label = text(props, "label").unwrap_or_default();
+        let read = match label.is_empty() {
+            true => shown.clone(),
+            false => format!("{shown}, {label}"),
+        };
         let trigger = design::button(
             format!("{id}-trigger"),
             shown,
@@ -1607,6 +1688,7 @@ impl Draw<'_> {
             &self.theme,
             toggle,
         )
+        .named(read)
         .kind(Kind::Outline)
         .selected(open);
         let options: Vec<(String, String)> = texts(props, "options")
@@ -1629,7 +1711,7 @@ impl Draw<'_> {
             .gap(space::XXS)
             .child(trigger)
             .when(open, |control| {
-                control.child(self.choices(id, &options, &current, pick))
+                control.child(self.choices(id, label, &options, &current, pick))
             });
         self.labelled(
             id,
@@ -1744,6 +1826,7 @@ impl Draw<'_> {
             .id(format!("{id}-group"))
             .flex()
             .role(Role::RadioGroup)
+            .aria_label(text(props, "label").unwrap_or_else(|| "Choices".to_owned()))
             .children(rows);
         let group = match horizontal {
             true => group.flex_row().flex_wrap().items_center().gap(space::MD),
@@ -1772,15 +1855,27 @@ impl Draw<'_> {
         let value = expr::number(&self.current(id, element, props, "value", scope))
             .unwrap_or(min)
             .clamp(min, max);
+        let label = text(props, "label").unwrap_or_else(|| "Value".to_owned());
+        let next = |delta: f64| {
+            let next = json!((value + delta).clamp(min, max));
+            let says = Effect::Say(format!("{label} {}", expr::to_text(&next)));
+            (Self::write(id, element, "value", scope, next), says)
+        };
         let moved = |delta: f64| {
-            let next = (value + delta).clamp(min, max);
-            let effect = Self::write(id, element, "value", scope, json!(next));
-            self.click(vec![effect], Self::on(element, "change"), scope)
+            let (write, says) = next(delta);
+            self.click(vec![write, says], Self::on(element, "change"), scope)
+        };
+        let turned = |delta: f64| {
+            let (write, _) = next(delta);
+            let act = self.act(vec![write], Self::on(element, "change"), scope);
+            move |_: Option<&view::accesskit::ActionData>, window: &mut Window, app: &mut App| {
+                act(window, app)
+            }
         };
         let less = design::icon_button(
             format!("{id}-less"),
             design::icon("minus", self.ladder.icon),
-            "Less",
+            format!("Less, {label}"),
             &self.ladder,
             &self.theme,
             moved(-step),
@@ -1789,7 +1884,7 @@ impl Draw<'_> {
         let more = design::icon_button(
             format!("{id}-more"),
             design::icon("plus", self.ladder.icon),
-            "More",
+            format!("More, {label}"),
             &self.ladder,
             &self.theme,
             moved(step),
@@ -1808,8 +1903,13 @@ impl Draw<'_> {
             .items_center()
             .gap(space::XS)
             .role(Role::Slider)
-            .aria_label(text(props, "label").unwrap_or_else(|| "Value".to_owned()))
+            .aria_label(label.clone())
             .aria_numeric_value(value)
+            .aria_min_numeric_value(min)
+            .aria_max_numeric_value(max)
+            .aria_numeric_value_step(step)
+            .on_a11y_action(Action::Increment, turned(step))
+            .on_a11y_action(Action::Decrement, turned(-step))
             .child(less)
             .child(
                 div()
@@ -1900,7 +2000,7 @@ impl Draw<'_> {
             background,
         );
         let badge = match settled {
-            Settled::Sending => design::spinner_after(badge, words, &theme),
+            Settled::Sending => design::spinner_after(badge, &theme),
             Settled::Approved | Settled::Cancelled | Settled::InDoubt => badge,
         };
         at_right().child(badge).into_any_element()
@@ -1925,14 +2025,14 @@ impl Draw<'_> {
                 .text_type(self.ladder.caption)
                 .text_color(self.theme.muted)
                 .font_family(design::fonts::FAMILY_MONO)
-                .whitespace_nowrap()
-                .role(Role::Link)
+                .when(!self.ladder.narrow, |link| link.whitespace_nowrap())
                 .child(label),
         };
         let press = Self::on(element, "press");
         match press.is_empty() {
             true => link.into_any_element(),
-            false => link
+            false => design::focus_shown(link.focusable(), &self.theme, |style| style)
+                .role(Role::Link)
                 .on_click(self.click(Vec::new(), press, scope))
                 .into_any_element(),
         }
@@ -1947,10 +2047,11 @@ impl Draw<'_> {
     ) -> AnyElement {
         let current = expr::to_text(&self.current(id, element, props, "value", scope));
         let open = self.surface.get().is_open(id);
+        let label = text(props, "label").unwrap_or_default();
         let toggle = self.click(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
         let trigger = design::button(
             format!("{id}-trigger"),
-            text(props, "label").unwrap_or_default(),
+            label.clone(),
             &self.ladder,
             &self.theme,
             toggle,
@@ -1976,7 +2077,7 @@ impl Draw<'_> {
             .gap(space::XXS)
             .child(trigger)
             .when(open, |menu| {
-                menu.child(self.choices(id, &options, &current, pick))
+                menu.child(self.choices(id, label, &options, &current, pick))
             })
             .into_any_element()
     }
@@ -2071,6 +2172,7 @@ impl Draw<'_> {
             .flex_wrap()
             .gap(space::XXS)
             .role(Role::Group)
+            .aria_label(text(props, "label").unwrap_or_else(|| "Choices".to_owned()))
             .children(buttons)
             .into_any_element()
     }
@@ -2135,7 +2237,8 @@ impl Draw<'_> {
             .clamp(1.0, total as f64) as i64;
         let go = |to: i64| {
             let effect = Self::write(id, element, "page", scope, json!(to));
-            self.click(vec![effect], Self::on(element, "change"), scope)
+            let says = Effect::Say(format!("Page {to} of {total}"));
+            self.click(vec![effect, says], Self::on(element, "change"), scope)
         };
         let mut pages: Vec<Option<i64>> = Vec::new();
         match total <= 7 {
@@ -2181,6 +2284,7 @@ impl Draw<'_> {
                     &self.theme,
                     go(number),
                 )
+                .named(format!("Page {number}"))
                 .kind(Kind::Quiet)
                 .small()
                 .selected(number == page)
@@ -2195,6 +2299,7 @@ impl Draw<'_> {
         div()
             .id(id.to_owned())
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(space::XXS)
             .role(Role::Navigation)
@@ -2220,13 +2325,16 @@ impl Draw<'_> {
             text(props, "suffix").unwrap_or_default()
         );
         let change = text(props, "change").map(|change| {
-            let (ink, arrow) = match text(props, "changeType").as_deref() {
-                Some("positive") => (self.theme.success, Some("arrow-up")),
-                Some("negative") => (self.theme.danger, Some("arrow-down")),
-                _ => (self.theme.muted, None),
+            let (ink, arrow, read) = match text(props, "changeType").as_deref() {
+                Some("positive") => (self.theme.success, Some("arrow-up"), format!("up {change}")),
+                Some("negative") => (
+                    self.theme.danger,
+                    Some("arrow-down"),
+                    format!("down {change}"),
+                ),
+                _ => (self.theme.muted, None, change.clone()),
             };
-            div()
-                .id(format!("{id}-change"))
+            design::read_as(div().id(format!("{id}-change")), read)
                 .text_type(self.ladder.secondary)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(ink)
@@ -2320,33 +2428,45 @@ impl Draw<'_> {
             let star = div()
                 .id(format!("{id}-star-{place}"))
                 .p(space::XXS)
-                .role(Role::Button)
-                .aria_label(format!("{place} of {max}"))
-                .aria_toggled(filled.into())
                 .child(design::icon("star", self.ladder.icon).text_color(tone));
             match interactive {
                 true => {
                     let effect = Self::write(id, element, "value", scope, next);
-                    star.cursor_pointer().focusable().on_click(self.click(
-                        vec![effect],
-                        Self::on(element, "change"),
-                        scope,
-                    ))
+                    let press = self.click(vec![effect], Self::on(element, "change"), scope);
+                    let star = star
+                        .role(Role::Button)
+                        .aria_label(format!("{place} of {max}"))
+                        .aria_toggled((place as f64 == value).into())
+                        .cursor_pointer()
+                        .focusable()
+                        .on_click(press);
+                    design::focus_shown(star, &self.theme, |style| style)
                 }
                 false => star,
             }
         });
+        let label = text(props, "label");
+        let stands = format!("{} of {max}", expr::to_text(&json!(value)));
+        let read = match &label {
+            Some(label) => format!("{label}: {stands}"),
+            None => stands,
+        };
+        let role = match interactive {
+            true => Role::Group,
+            false => Role::Image,
+        };
         div()
             .id(id.to_owned())
             .flex()
             .flex_col()
             .gap(space::XS)
-            .children(text(props, "label").map(|label| self.muted(label)))
+            .children(label.map(|label| self.muted(label)))
             .child(
                 div()
                     .id(format!("{id}-stars"))
                     .flex()
-                    .role(Role::Group)
+                    .role(role)
+                    .aria_label(read)
                     .children(stars),
             )
             .into_any_element()
@@ -2355,16 +2475,13 @@ impl Draw<'_> {
     fn approval(&self, withheld: bool) -> Option<AnyElement> {
         let pending = self.surface.get().pending(withheld)?;
         let id = match withheld {
-            true => format!("{}-withheld-approval", self.key),
-            false => format!("{}-approval", self.key),
+            true => format!("{}-{WITHHELD_APPROVAL}", self.key),
+            false => format!("{}-{APPROVAL}", self.key),
         };
         let approve = {
-            let surface = self.surface.clone();
-            let hooks = self.hooks.clone();
+            let runs = self.runs();
             move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-                run(&surface, &hooks, window, app, |surface| {
-                    surface.approve(withheld)
-                });
+                runs.run(window, app, |surface| surface.approve(withheld));
             }
         };
         let cancel = {
@@ -2391,13 +2508,18 @@ impl Draw<'_> {
             )
             .kind(Kind::Primary),
         );
-        let sends = pending.sends.as_ref().map(|op| {
+        let as_whom =
+            (pending.sends.as_ref()).map(|op| format!("Sends this op to {} as you.", op.program));
+        let message = Some(pending.message).filter(|message| !message.is_empty());
+        let about = [message.clone(), as_whom.clone()].into_iter().flatten();
+        let about: Vec<String> = about.collect();
+        let sends = as_whom.map(|as_whom| {
             div()
                 .id(format!("{id}-sends"))
                 .text_type(self.ladder.label)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(self.theme.foreground)
-                .child(format!("Sends this op to {} as you.", op.program))
+                .child(as_whom)
         });
         let detail = pending.sends.as_ref().map(|op| {
             let detail = serde_json::to_string_pretty(&op.op).unwrap_or_default();
@@ -2407,12 +2529,13 @@ impl Draw<'_> {
                 .p(space::SM)
                 .bg(self.theme.code)
                 .overflow_x_scroll()
+                .role(Role::Group)
+                .aria_label("What is sent")
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_type(self.ladder.code)
                 .text_color(self.theme.foreground)
                 .child(detail)
         });
-        let message = Some(pending.message).filter(|message| !message.is_empty());
         Some(
             self.panel(id.clone())
                 .w_full()
@@ -2420,6 +2543,7 @@ impl Draw<'_> {
                 .bg(self.theme.warning_soft)
                 .role(Role::AlertDialog)
                 .aria_label(pending.title.clone())
+                .aria_description(about.join(" "))
                 .child(self.title(pending.title))
                 .children(message.map(|message| self.muted(message)))
                 .children(sends)

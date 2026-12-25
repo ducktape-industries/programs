@@ -60,6 +60,11 @@ impl Forge {
         })
     }
 
+    pub(crate) fn is_line_read(&self) -> bool {
+        self.line_query()
+            .is_none_or(|query| self.ready(&query).is_some())
+    }
+
     pub(crate) fn ask_what_became_of_it(&mut self, cx: &mut Context<Self>) {
         let asked = self.line.asked.as_ref().map(|(n, _)| *n);
         let went = self.line.went.filter(|went| asked != Some(*went));

@@ -105,6 +105,7 @@ fn button(
         on.theme,
         pressed,
     )
+    .named(format!("{label} {}", network.title()))
     .enabled(press == Press::Goes && busy.is_none())
     .busy(busy == Some(Busy::Following { link, act }));
     Some(button.into_any_element())
@@ -169,6 +170,8 @@ fn row(shown: Shown, cx: &mut Context<NetworkSettings>) -> Div {
     });
     div()
         .flex()
+        .flex_none()
+        .flex_wrap()
         .items_center()
         .gap(design::space::MD)
         .min_h(ladder.row_tall)

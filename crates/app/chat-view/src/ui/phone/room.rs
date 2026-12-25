@@ -79,27 +79,37 @@ pub(super) fn screen(
             None => page,
         },
     };
-    page.children(parts::names_notice(chat, theme, ladder))
-        .children(chat.huddles.room.as_ref().map(|placed| {
-            div()
-                .id("chat-room-huddle-live")
-                .px(design::space::BLOCK)
-                .text_size(design::text::SECONDARY)
-                .text_color(theme.success)
-                .child(words::huddle_live(placed.joined))
-        }))
-        .children(parts::room_notice(chat, cx, theme, ladder))
-        .children(parts::confirmation(chat, cx, theme, ladder))
-        .children(parts::settings_started_again(chat, cx, theme, ladder))
-        .children(
-            crate::ui::widget::line(chat, theme, ladder)
-                .map(|line| div().px(design::space::BLOCK).child(line)),
-        )
-        .children(crate::ui::room::seal_line(chat, theme).map(|line| line.px(design::space::BLOCK)))
-        .children(crate::ui::widget::pinned(chat, cx, theme, ladder))
-        .children(crate::ui::filters::chips(chat, cx, theme, ladder))
+    let live = chat.huddles.room.as_ref().map(|placed| {
+        div()
+            .id("chat-room-huddle-live")
+            .px(design::space::BLOCK)
+            .text_size(design::text::SECONDARY)
+            .text_color(theme.success)
+            .child(words::huddle_live(placed.joined))
+            .into_any_element()
+    });
+    let line = crate::ui::widget::line(chat, theme, ladder).map(|line| {
+        div()
+            .px(design::space::BLOCK)
+            .child(line)
+            .into_any_element()
+    });
+    let sealed = crate::ui::room::seal_line(chat, theme)
+        .map(|line| line.px(design::space::BLOCK).into_any_element());
+    let over = (parts::names_notice(chat, theme, ladder).into_iter())
+        .chain(live)
+        .chain(parts::room_notice(chat, cx, theme, ladder))
+        .chain(parts::confirmation(chat, cx, theme, ladder))
+        .chain(parts::settings_started_again(chat, cx, theme, ladder))
+        .chain(line)
+        .chain(sealed)
+        .chain(crate::ui::widget::pinned(chat, cx, theme, ladder))
+        .chain(crate::ui::filters::chips(chat, cx, theme, ladder));
+    let over = parts::band("chat-room-over", over, ladder);
+    let under = crate::ui::room::strip(chat, cx, theme, ladder);
+    page.children(over)
         .child(frame)
-        .children(crate::ui::room::strip(chat, cx, theme, ladder))
+        .children(parts::band("chat-room-under", under, ladder))
         .into_any_element()
 }
 

@@ -39,10 +39,17 @@ impl Window {
     }
     /// The device's primary pointer is a finger (a phone), or not
     /// ([`Event::Pointer`](wire::Event::Pointer)): in hand on the first
-    /// tick like the viewport, so `design::ladder(window.touch())` is right
-    /// in the first frame it draws.
+    /// tick like the viewport, so [`Self::ladder`] is right in the first
+    /// frame it draws.
     pub fn touch(&self) -> bool {
         self.app.touch.get()
+    }
+    pub fn ladder(&self) -> crate::design::Ladder {
+        let (pane, least) = (self.app.viewport.get(), self.app.least_room());
+        crate::design::Ladder {
+            narrow: (self.app.measured).answer(pane, move |pane| pane.width < least),
+            ..crate::design::ladder(self.touch())
+        }
     }
     pub fn locale(&self) -> Vec<String> {
         self.app.locale.borrow().clone()

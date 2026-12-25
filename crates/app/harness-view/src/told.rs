@@ -5,25 +5,26 @@ use std::cell::Ref;
 use view::prelude::*;
 
 use crate::detail::Detailed;
+use crate::front::Front;
 use crate::offers::Offers;
 use crate::read::Transcript;
 use crate::roll::Roll;
 use crate::talk::Talk;
-use crate::{Agents, day, record, stats, usage, work};
+use crate::{Agents, day, record, stats, usage, walked, work};
 
 pub(crate) type Told<T> = Option<Entity<T>>;
 
 const ATTACHED: &str = "every subject is made as the view attaches";
 
-pub(crate) fn tell<T: 'static, R>(
+pub(crate) fn tell<V: 'static, T: 'static, R>(
     told: &Told<T>,
-    cx: &mut Context<Agents>,
+    cx: &mut Context<V>,
     act: impl FnOnce(&mut T, &mut Context<T>) -> R,
 ) -> R {
     told.as_ref().expect(ATTACHED).update(cx, act)
 }
 
-fn read_of<T>(told: &Told<T>) -> Ref<'_, T> {
+pub(crate) fn read_of<T>(told: &Told<T>) -> Ref<'_, T> {
     told.as_ref().expect(ATTACHED).get()
 }
 
@@ -34,6 +35,10 @@ impl Agents {
 
     pub(crate) fn work(&self) -> Ref<'_, work::State> {
         read_of(&self.work)
+    }
+
+    pub(crate) fn front(&self) -> Ref<'_, Front> {
+        read_of(&self.front)
     }
 
     pub(crate) fn day(&self) -> Ref<'_, day::State> {
@@ -54,6 +59,10 @@ impl Agents {
 
     pub(crate) fn stats(&self) -> Ref<'_, stats::State> {
         read_of(&self.stats)
+    }
+
+    pub(crate) fn walked(&self) -> Ref<'_, walked::Walked> {
+        read_of(&self.walked)
     }
 
     pub(crate) fn offers(&self) -> Ref<'_, Offers> {

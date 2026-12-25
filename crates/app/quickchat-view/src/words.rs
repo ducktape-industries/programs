@@ -18,6 +18,7 @@ pub const READING: &str = "Reading";
 pub const RENAME: &str = "Rename this quickchat";
 pub const CANCEL: &str = "Cancel";
 pub const SEND: &str = "Send";
+pub const SENT: &str = "Sent";
 pub const DRAFT: &str = "Ask…";
 pub const CHOOSE: &str = "Choose an agent";
 pub const CHOOSING: &str = "The agent new quickchats open with";
@@ -46,6 +47,18 @@ pub fn agent(account: u64, name: Option<&str>) -> String {
 
 pub fn ask(name: &str) -> String {
     format!("Ask {name}…")
+}
+
+pub fn title(title: &str) -> String {
+    format!("{title}, {RENAME}")
+}
+
+pub fn chooses(name: &str) -> String {
+    format!("{name}, {CHOOSE}")
+}
+
+pub fn renamed(name: &str) -> String {
+    format!("Renamed to {name}")
 }
 
 pub fn opens_with(name: &str) -> String {

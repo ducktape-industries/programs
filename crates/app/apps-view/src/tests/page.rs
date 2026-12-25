@@ -29,6 +29,7 @@ use view::testing::TestAppContext;
 
 use crate::Apps;
 
+mod heard;
 mod parts;
 mod releases;
 

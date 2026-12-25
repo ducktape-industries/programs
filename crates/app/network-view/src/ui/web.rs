@@ -11,6 +11,7 @@ use crate::NetworkSettings;
 use crate::votes::Vote;
 use crate::web::{State, Web};
 
+const WEB_ACCESS: &str = "web access";
 const NONE: &str = "Egress, which opens web pages for agents, does not run here.";
 const IS_ON: &str = "Agents here can open public web pages.";
 const IS_OFF: &str = "Agents here cannot open public web pages.";
@@ -94,7 +95,14 @@ fn turn(on: On, web: &Web, cx: &mut Context<NetworkSettings>) -> Option<Div> {
             .children(agreed)
             .children(allows)
             .child(quiet(vote::proposed(on, Begins::AtOnce), on))
-            .children(vote::verbs(on, "web", motions, label, votes, cx)),
+            .children(vote::verbs(
+                on,
+                "web",
+                motions,
+                (label, WEB_ACCESS),
+                votes,
+                cx,
+            )),
     )
 }
 

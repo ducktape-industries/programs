@@ -33,6 +33,7 @@ pub(crate) struct Files {
     pub(crate) listening: Option<Listening>,
     pub(crate) sound_refused: Option<(FileKey, String)>,
     pub(crate) watch_refused: BTreeMap<FileKey, String>,
+    pub(crate) unplayed: Option<(u64, String)>,
 }
 
 impl Conversation {
@@ -365,6 +366,9 @@ impl Files {
         };
         match refused {
             Some(sentence) => {
+                if watched_here {
+                    self.unplayed = Some(self.next_unplayed(&sentence));
+                }
                 self.watch_refused.insert(key.clone(), sentence);
             }
             None if watched_here => {
@@ -430,7 +434,15 @@ impl Files {
             }),
         };
         self.listening = None;
+        if let Some(why) = &refused {
+            self.unplayed = Some(self.next_unplayed(why));
+        }
         self.sound_refused = refused.map(|why| (key.clone(), why));
         cx.notify();
+    }
+
+    fn next_unplayed(&self, why: &str) -> (u64, String) {
+        let before = self.unplayed.as_ref().map_or(0, |(number, _)| *number);
+        (before + 1, why.to_owned())
     }
 }

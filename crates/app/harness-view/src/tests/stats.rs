@@ -84,7 +84,7 @@ fn an_agents_figures_open_its_metrics_on_the_same_range() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     in_order(
         &cx,
-        &["Scout", "requests", "tokens each", "from cache", "failed"],
+        &["Scout", "request", "tokens each", "from cache", "failed"],
     );
     press(&mut cx, "stats-range-week");
     press(&mut cx, "stats-figures");

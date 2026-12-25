@@ -1,6 +1,6 @@
 //! Shared desktop and phone discovery without media pieces.
-use crate::Huddle;
 use crate::entry::Intent;
+use crate::{Huddle, Screen, words};
 use huddle_contract::{Listed, PublicRoom};
 use view::Paged;
 use view::design::{Kind, Ladder, Nav, PageHeader};
@@ -10,10 +10,9 @@ use view::{AnyElement, Div, Stateful};
 pub(super) fn screen(
     view: &Huddle,
     cx: &mut Context<Huddle>,
+    ladder: &Ladder,
     theme: &Theme,
-    touch: bool,
 ) -> AnyElement {
-    let ladder = &design::ladder(touch);
     let body = div()
         .id("huddle-entry-body")
         .flex_1()
@@ -23,7 +22,7 @@ pub(super) fn screen(
         .children(active(view, cx, ladder, theme))
         .child(public(view, cx, ladder, theme))
         .children(invitations(view, cx, ladder, theme));
-    match touch {
+    match ladder.touch {
         true => design::page("huddle-entry", HUDDLES, Nav::Child, ladder, theme)
             .child(body)
             .into_any_element(),
@@ -43,13 +42,28 @@ pub(super) fn screen(
     }
 }
 
+fn prepare(
+    view: &mut Huddle,
+    intent: Intent,
+    touch: bool,
+    window: &mut Window,
+    cx: &mut Context<Huddle>,
+) {
+    view.prepare_entry(intent, cx);
+    let is_there = view.screen == Screen::Check;
+    if !touch & is_there {
+        window.focus(super::JOIN);
+    }
+}
+
 fn start(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Div {
     let signed_in = view.session.account.is_some();
-    let open = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| {
-        view.prepare_entry(Intent::NewPublic, cx);
+    let touch = ladder.touch;
+    let open = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
+        prepare(view, Intent::NewPublic, touch, window, cx);
     });
-    let check = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| {
-        view.prepare_entry(Intent::Private, cx);
+    let check = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
+        prepare(view, Intent::Private, touch, window, cx);
     });
     let verbs = div()
         .flex()
@@ -76,8 +90,6 @@ fn start(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
     let note = view.note().map(|note| {
         div()
             .id("huddle-entry-note")
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
             .text_type(ladder.secondary)
             .child(note)
     });
@@ -102,8 +114,9 @@ fn active(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Them
     let rows = calls.iter().map(|listed| {
         let id = listed.id.clone();
         let words = format!("Return to {}'s huddle", view.name(listed.call.caller));
-        let back = cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| {
-            view.prepare_entry(Intent::Join(id.clone()), cx);
+        let touch = ladder.touch;
+        let back = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
+            prepare(view, Intent::Join(id.clone()), touch, window, cx);
         });
         let row = design::row(format!("huddle-return-{}", listed.id), ladder, theme);
         design::pressed_row(row, ladder)
@@ -146,10 +159,12 @@ fn room_row(
     let creator = view.name(room.creator);
     let title = (room.title.clone()).unwrap_or_else(|| format!("{creator}'s huddle"));
     let caption = format!("{creator} · {} joined", room.participants);
-    let join = cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| {
-        view.prepare_entry(Intent::Join(id.clone()), cx);
+    let touch = ladder.touch;
+    let join = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
+        prepare(view, Intent::Join(id.clone()), touch, window, cx);
     });
     let id = format!("huddle-public-join-{}", room.id);
+    let name = words::join_room(&title);
     design::row(format!("huddle-public-{}", room.id), ladder, theme)
         .min_h(ladder.row_tall)
         .child(
@@ -157,7 +172,9 @@ fn room_row(
                 .child(design::row_caption(caption, ladder, theme)),
         )
         .child(
-            design::button(id, "Join", ladder, theme, join).enabled(view.session.account.is_some()),
+            design::button(id, "Join", ladder, theme, join)
+                .named(name)
+                .enabled(view.session.account.is_some()),
         )
 }
 
@@ -169,9 +186,9 @@ fn standing(
 ) -> Option<Stateful<Div>> {
     let rooms = view.entry.rooms.as_ref();
     let loading = reading(rooms);
-    let words = match rooms {
+    let line = match rooms {
         None => "Connect to browse public huddles.",
-        Some(_) if loading => LOADING,
+        Some(_) if loading => words::READING_ROOMS,
         Some(rooms) => match rooms.failed().or(rooms.refused()) {
             Some(refusal) => {
                 let again =
@@ -179,18 +196,16 @@ fn standing(
                 let why = design::sentence(refusal);
                 return Some(design::refused("huddle-public", why, ladder, theme, again));
             }
-            None if rooms.count() == 0 => "No public huddles right now.",
+            None if rooms.count() == 0 => words::NO_ROOMS,
             None => return None,
         },
     };
-    let line = said(words, ladder, theme)
+    let line = said(line, ladder, theme)
         .id("huddle-public-status")
         .px(design::space::BLOCK)
-        .py(design::space::SM)
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite);
+        .py(design::space::SM);
     Some(match loading {
-        true => design::spinner_after(line, LOADING, theme),
+        true => design::spinner_after(line, theme),
         false => line,
     })
 }
@@ -234,37 +249,48 @@ fn invitation(
 ) -> Stateful<Div> {
     let (answered, declined) = (listed.id.clone(), listed.id.clone());
     let touch = ladder.touch;
-    let answer = cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| {
+    let answer = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
         view.answer(answered.clone(), touch, cx);
+        if !touch {
+            window.focus(super::ROOM);
+        }
     });
     let decline = cx.listener(move |view: &mut Huddle, _: &ClickEvent, _, cx| {
         view.decline(declined.clone(), cx);
     });
-    let words = format!("{} is calling", view.name(listed.call.caller));
+    let caller = view.name(listed.call.caller);
     let id = &listed.id;
     design::row(format!("huddle-ring-{id}"), ladder, theme)
         .min_h(ladder.row_tall)
-        .child(design::row_words(design::row_title(words, ladder, theme)))
+        .child(design::row_words(design::row_title(
+            words::calling(&caller),
+            ladder,
+            theme,
+        )))
         .child(
             div()
                 .flex()
                 .flex_none()
                 .gap(design::space::SM)
-                .child(design::button(
-                    format!("huddle-decline-{id}"),
-                    "Decline",
-                    ladder,
-                    theme,
-                    decline,
-                ))
+                .child(
+                    design::button(
+                        format!("huddle-decline-{id}"),
+                        words::DECLINE,
+                        ladder,
+                        theme,
+                        decline,
+                    )
+                    .named(words::decline(&caller)),
+                )
                 .child(
                     design::button(
                         format!("huddle-answer-{id}"),
-                        "Answer",
+                        words::ANSWER,
                         ladder,
                         theme,
                         answer,
                     )
+                    .named(words::answer(&caller))
                     .kind(Kind::Primary),
                 ),
         )
@@ -291,4 +317,3 @@ fn leave(cx: &mut Context<Huddle>) -> impl Fn(&ClickEvent, &mut Window, &mut App
 }
 
 const HUDDLES: &str = "Huddles";
-const LOADING: &str = "Reading public huddles";

@@ -5,7 +5,10 @@ use harness_contract::{FinalError, ThreadRow};
 use view::prelude::*;
 
 use crate::read::{self, Detail, Rooms, Shown};
-use crate::words::{Called, conversation_label, quoted, read_otherwise, thread_words};
+use crate::ui::{BOUND_WORDS, state_words};
+use crate::words::{
+    Called, context_short, conversation_label, failing_words, quoted, read_otherwise, thread_words,
+};
 use crate::{State, thread_state};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -66,6 +69,29 @@ impl Session {
 
     pub(crate) fn row_id(&self) -> SharedString {
         format!("thread-{}", self.id).into()
+    }
+
+    pub(crate) fn heard(&self) -> String {
+        let state = match self.closed {
+            true => "Closed",
+            false => state_words(self.state),
+        };
+        let failing = self.failing.as_ref().filter(|_| !self.closed);
+        let mut lines = vec![self.label.clone()];
+        lines.extend(self.is_current.then(|| "Current".to_owned()));
+        lines.extend(self.is_bound.then(|| BOUND_WORDS.to_owned()));
+        lines.extend(failing.map(|failing| format!("Failing. {}", failing_words(failing))));
+        lines.push(state.to_owned());
+        lines.extend(
+            [&self.words, &self.model, &self.topic].map(|line| line.clone().unwrap_or_default()),
+        );
+        lines.push(self.frames.clone());
+        lines.push(format!(
+            "Context {}",
+            context_short(self.context, self.window)
+        ));
+        lines.push(format!("Last moved {}", design::ago_spoken(&self.ago)));
+        design::heard(lines)
     }
 }
 

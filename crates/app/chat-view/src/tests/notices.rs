@@ -425,6 +425,8 @@ fn the_details_choose_what_the_readers_agents_hear() {
         said(&cx, "agents-all").as_deref(),
         Some("What your agents hear: Mixed")
     );
+    let opens = cx.interactivity(&pick("agent-8")).aria.has_popup;
+    assert_eq!(opens, Some(view::accesskit::HasPopup::Menu));
 
     let sent = |cx: &TestAppContext| {
         cx.host()

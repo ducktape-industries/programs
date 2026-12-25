@@ -60,7 +60,8 @@ impl Pulse {
     }
 
     pub(super) fn key(&mut self, key: &str, down: bool, w: &mut Window, cx: &mut Context<Self>) {
-        let again = down && key == "enter" && self.ui.stage.result().is_some();
+        let enters = down && key == "enter" && !w.key_from_inside();
+        let again = enters && self.ui.stage.result().is_some();
         let solo = down && key == "p" && matches!(self.ui.stage, Stage::Lobby);
         let start = again || solo;
         if start {
@@ -68,7 +69,7 @@ impl Pulse {
         }
         let keys = &mut self.ui.keys;
         let slot = match key {
-            "enter" if down => return self.participate(w, cx),
+            "enter" if enters => return self.participate(w, cx),
             "escape" if down => return self.leave(cx),
             "a" => &mut keys.movement[0],
             "w" => &mut keys.movement[1],
@@ -90,7 +91,8 @@ impl Pulse {
     pub(super) fn pad(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = design::ladder(true);
-        let mut row = div().flex().justify_center().gap(design::space::XS);
+        let row = div().flex().flex_wrap().flex_none();
+        let mut row = row.justify_center().gap(design::space::XS);
         for (index, name) in ["Left", "Up", "Right", "Down", "Stop"]
             .into_iter()
             .enumerate()

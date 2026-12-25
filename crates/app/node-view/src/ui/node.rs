@@ -6,7 +6,8 @@ use view::methods::traffic::{HaloCounts, Page};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::{parts, peer};
+use super::parts::{self, Cell};
+use super::peer;
 use crate::queries::Node;
 use crate::storage::{Observed, Storage};
 use crate::traffic::{Cursor, Shown, Traffic};
@@ -58,14 +59,12 @@ fn summary(
     block.children(peer::motions(view, node, ladder, theme, cx))
 }
 
-fn unreported(refusal: &Error, theme: &Theme) -> Div {
-    match refusal.code == UNKNOWN_REQUEST {
-        true => design::quiet(words::NO_STORAGE, theme),
-        false => design::quiet(
-            format!("Storage unavailable: {}", design::sentence(refusal)),
-            theme,
-        ),
-    }
+fn unreported(refusal: &Error, theme: &Theme) -> Stateful<Div> {
+    let words = match refusal.code == UNKNOWN_REQUEST {
+        true => words::NO_STORAGE.to_owned(),
+        false => format!("Storage unavailable: {}", design::sentence(refusal)),
+    };
+    parts::unread("nodes-storage-unread", words, theme)
 }
 
 fn figures(observed: &Observed, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
@@ -210,7 +209,10 @@ fn storage(
     let block = design::section(theme)
         .id("nodes-storage")
         .child(design::section_bar(
-            design::row_title(words::STORAGE, ladder, theme),
+            parts::title(
+                "nodes-storage-title",
+                design::row_title(words::STORAGE, ladder, theme),
+            ),
             design::quiet("physical bytes on this node's disk", theme),
         ));
     let Some(observed) = storage.observed.ready() else {
@@ -289,24 +291,13 @@ fn namespaces(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
-    let text = |text: String| text.into_any_element();
-    let header = parts::table_row(
-        "nodes-namespaces-head",
-        vec![
-            text("Namespace".into()),
-            text("Program".into()),
-            text("Keys".into()),
-            text("Bytes".into()),
-        ],
-        4,
-        true,
-        ladder,
-        theme,
-    );
+    let names = ["Namespace", "Program", "Keys", "Bytes"];
+    let columns = parts::Columns::of(&names, 4, ladder, cx);
+    let header = parts::table_head("nodes-namespaces-head", columns, ladder, theme);
     let Some(rows) = observed.counted.as_ref().map(|counted| &counted.rows) else {
         return div()
             .id("nodes-storage-namespaces")
-            .child(header)
+            .children(header)
             .child(design::waiting("nodes-storage-counting", COUNTING, theme));
     };
     let lines = rows.rows.iter().enumerate().map(|(index, row)| {
@@ -320,15 +311,14 @@ fn namespaces(
                 .join(", "),
         };
         parts::table_row(
-            ElementId::Name(format!("nodes-storage-namespace-{index}").into()),
+            format!("nodes-storage-namespace-{index}"),
+            columns,
             vec![
-                text(abi::shown_name(&row.namespace).to_string()),
-                text(owner),
-                text(design::grouped(row.keys)),
-                text(bytes(row.key_bytes + row.value_bytes)),
+                Cell::Words(abi::shown_name(&row.namespace).to_string()),
+                Cell::Words(owner),
+                Cell::Words(design::grouped(row.keys)),
+                Cell::Words(bytes(row.key_bytes + row.value_bytes)),
             ],
-            4,
-            false,
             ladder,
             theme,
         )
@@ -336,6 +326,7 @@ fn namespaces(
     let next = rows.next.clone();
     let buttons = div()
         .flex()
+        .flex_wrap()
         .gap(design::space::XS)
         .pt(design::space::XS)
         .child(
@@ -348,6 +339,7 @@ fn namespaces(
                     tell(&view.storage, cx, |storage, cx| storage.turn_to(None, cx))
                 }),
             )
+            .named("First namespaces")
             .small()
             .enabled(storage.after.is_some()),
         )
@@ -363,6 +355,7 @@ fn namespaces(
                     })
                 }),
             )
+            .named("Next namespaces")
             .small()
             .enabled(rows.next.is_some()),
         )
@@ -374,6 +367,7 @@ fn namespaces(
                 theme,
                 cx.listener(|view: &mut Nodes, _, _, cx| tell(&view.storage, cx, Storage::recount)),
             )
+            .named("Refresh storage")
             .small(),
         );
     div()
@@ -384,7 +378,7 @@ fn namespaces(
             "Program state (logical): the keys and values confirmed state serves.",
             theme,
         ))
-        .child(header)
+        .children(header)
         .children(lines)
         .child(buttons)
 }
@@ -411,7 +405,10 @@ fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
     let block = design::section(theme)
         .id("nodes-traffic")
         .child(design::section_bar(
-            design::row_title(words::NETWORK, ladder, theme),
+            parts::title(
+                "nodes-traffic-title",
+                design::row_title(words::NETWORK, ladder, theme),
+            ),
             design::segmented(
                 "nodes-traffic-shown",
                 "Network table",
@@ -427,7 +424,8 @@ fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
         Some(Err(refusal)) if refusal.code == UNKNOWN_REQUEST => {
             block.child(design::quiet(words::NO_TRAFFIC, theme))
         }
-        Some(Err(refusal)) => block.child(design::quiet(
+        Some(Err(refusal)) => block.child(parts::unread(
+            "nodes-traffic-unread",
             format!("Traffic unavailable: {}", design::sentence(refusal)),
             theme,
         )),
@@ -447,11 +445,9 @@ fn tables(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
-    let text = |text: String| text.into_any_element();
-    let mono = |text: String| design::mono(text).into_any_element();
     let (traffic, members) = (view.traffic(), view.peers());
     let ask = &traffic.ask;
-    let (header, rows, paged, next, first): (Vec<&str>, Vec<Vec<AnyElement>>, bool, _, _) =
+    let (names, rows, paged, next, first): (Vec<&'static str>, Vec<Vec<Cell>>, bool, _, _) =
         match traffic.shown {
             Shown::Peers => (
                 vec!["Peer", "Path", "Signed", "Out", "In"],
@@ -464,15 +460,15 @@ fn tables(
                             |(out, into)| (bytes(out), bytes(into)),
                         );
                         vec![
-                            mono(design::short_hex(&abi::hex(&row.status.key))),
-                            text(words::path(row)),
-                            text(
+                            Cell::Key(design::short_hex(&abi::hex(&row.status.key))),
+                            Cell::Words(words::path(row)),
+                            Cell::Words(
                                 row.status
                                     .signed
                                     .map_or(words::NO_VALUE.to_owned(), design::grouped),
                             ),
-                            text(out),
-                            text(into),
+                            Cell::Words(out),
+                            Cell::Words(into),
                         ]
                     })
                     .collect(),
@@ -490,11 +486,11 @@ fn tables(
                     .iter()
                     .map(|row| {
                         vec![
-                            text(row.key.lane.clone()),
-                            mono(design::short_hex(&abi::hex(&row.key.peer))),
-                            text(bytes(row.counts.bytes_sent)),
-                            text(bytes(row.counts.bytes_received)),
-                            text(streams(&row.counts)),
+                            Cell::Words(row.key.lane.clone()),
+                            Cell::Key(design::short_hex(&abi::hex(&row.key.peer))),
+                            Cell::Words(bytes(row.counts.bytes_sent)),
+                            Cell::Words(bytes(row.counts.bytes_received)),
+                            Cell::Words(streams(&row.counts)),
                         ]
                     })
                     .collect(),
@@ -503,23 +499,13 @@ fn tables(
                 Cursor::Lanes(None),
             ),
         };
-    let header = parts::table_row(
-        "nodes-traffic-head",
-        header
-            .into_iter()
-            .map(|name| text(name.to_owned()))
-            .collect(),
-        3,
-        true,
-        ladder,
-        theme,
-    );
+    let columns = parts::Columns::of(&names, 3, ladder, cx);
+    let header = parts::table_head("nodes-traffic-head", columns, ladder, theme);
     let lines = rows.into_iter().enumerate().map(|(index, cells)| {
         parts::table_row(
-            ElementId::Name(format!("nodes-traffic-row-{index}").into()),
+            format!("nodes-traffic-row-{index}"),
+            columns,
             cells,
-            3,
-            false,
             ladder,
             theme,
         )
@@ -550,9 +536,15 @@ fn tables(
         Shown::Peers => Vec::new(),
     };
     block
-        .child(header)
+        .children(header)
         .children(lines)
-        .child(pages(paged, next, first, ladder, theme, cx))
+        .child(pages(
+            traffic.shown,
+            (paged, next, first),
+            ladder,
+            theme,
+            cx,
+        ))
         .children(
             totals
                 .into_iter()
@@ -586,17 +578,21 @@ fn failures(counts: &HaloCounts) -> String {
 }
 
 fn pages(
-    paged: bool,
-    next: Option<Cursor>,
-    first: Cursor,
+    shown: Shown,
+    (paged, next, first): (bool, Option<Cursor>, Cursor),
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Div {
+    let what = match shown {
+        Shown::Peers => "peers",
+        Shown::Lanes => "lanes",
+    };
     let enabled = next.is_some();
     let next = next.unwrap_or(first.clone());
     div()
         .flex()
+        .flex_wrap()
         .gap(design::space::XS)
         .pt(design::space::XS)
         .child(
@@ -612,6 +608,7 @@ fn pages(
                 }),
             )
             .small()
+            .named(format!("First {what}"))
             .enabled(paged),
         )
         .child(
@@ -627,6 +624,7 @@ fn pages(
                 }),
             )
             .small()
+            .named(format!("Next {what}"))
             .enabled(enabled),
         )
         .child(
@@ -637,6 +635,7 @@ fn pages(
                 theme,
                 cx.listener(|view: &mut Nodes, _, _, cx| tell(&view.traffic, cx, Traffic::read)),
             )
+            .named("Refresh network")
             .small(),
         )
 }

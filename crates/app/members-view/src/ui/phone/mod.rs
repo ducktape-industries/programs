@@ -1,7 +1,7 @@
 //! The phone's members: the Expo app's two members screens, one page of
 //! the view's [`Pages`](view::design::Pages) at a time. The view's root
 //! picks this tree once, for a finger (`window.touch()`); nothing in it
-//! asks again. It draws on the SDK's touch look (`design::TOUCH`).
+//! asks again. It draws by the ladder of a finger the root hands it.
 //!
 //! - [`members`]: the roster, Expo `app/(tabs)/members/index.tsx`.
 //! - [`member`]: one member, Expo `app/(tabs)/members/[number].tsx`.
@@ -10,7 +10,7 @@
 //! Reads the model the desk reads ([`Members`]); writes only where the
 //! reader is: the page stack, the filter, the chip, the cursor, and what they
 //! ask about an account (`trust`).
-use view::design::{Nav, TOUCH};
+use view::design::{Ladder, Nav};
 use view::prelude::*;
 
 use crate::owned::{Owned, group_page, policy_page_of};
@@ -30,9 +30,8 @@ pub(crate) fn over_the_roster(view: &Members, cx: &Context<Members>) -> Nav {
     Nav::landed(depth, back, words::MEMBERS, show)
 }
 
-pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> AnyElement {
+pub(crate) fn render(view: &Members, ladder: &Ladder, cx: &mut Context<Members>) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let ladder = &TOUCH;
     let page = match (&view.owned, view.member()) {
         (Owned::Group(group), _) => group_page(view, group, cx, ladder, &theme),
         (Owned::Policy(id, policy), _) => policy_page_of(view, *id, policy, cx, ladder, &theme),
@@ -42,14 +41,17 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> AnyElement {
     let pops = view.visits.pops(view.pages.depth());
     let screen = div()
         .id("members")
+        .relative()
         .flex()
         .flex_col()
         .size_full()
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_type(ladder.body)
-        .child(page);
-    let screen = crate::trust::over(view, screen, ladder, &theme);
+        .child(page)
+        .child(view.told.tells("members-told", view.filtered(), cx))
+        .children(trust_view::told(view.trust_held(), cx));
+    let screen = crate::trust::over(view, screen, ladder, &theme, cx);
     div()
         .id("members-root")
         .size_full()

@@ -1,8 +1,8 @@
-//! How Apps reads on screen: on a desktop the shelf beside the picked app's pane; on a phone the
-//! shelf on its page and each app on one of its own.
+//! How Apps reads on screen: the shelf beside the picked app's pane; on a phone, and where the two do
+//! not fit, the shelf on its page and each app on one of its own.
 use view::design::{Ladder, Nav};
 use view::prelude::*;
-use view::{Div, FontWeight};
+use view::{Div, FontWeight, Stateful};
 
 use crate::Apps;
 use crate::shelf::Shelf;
@@ -43,28 +43,47 @@ fn warning(words: impl Into<SharedString>, on: On) -> Div {
 }
 
 fn problems<'a>(said: &'a [String], on: On<'a>) -> impl Iterator<Item = Div> + 'a {
-    said.iter().map(move |line| danger(line.clone(), on))
+    let refused = move |(index, line): (usize, &String)| {
+        let line = danger(line.clone(), on).id(("apps-problem", index));
+        div().child(design::alerted(line))
+    };
+    said.iter().enumerate().map(refused)
 }
 
-fn code(id: &str) -> Div {
-    design::mono(id.to_owned()).whitespace_normal()
+fn unread(id: &'static str, words: impl Into<SharedString>, on: On) -> Div {
+    div().child(design::announced(danger(words, on).id(id)))
 }
 
-fn heading(words: impl Into<SharedString>, on: On) -> Div {
+fn code(name: impl Into<ElementId>, id: &str) -> Stateful<Div> {
+    let line = design::mono(id.to_owned()).whitespace_normal();
+    design::read_as(line.id(name), design::spelled(id))
+}
+
+fn strong(words: impl Into<SharedString>, on: On) -> Div {
     div()
         .text_type(on.ladder.body)
         .font_weight(FontWeight::MEDIUM)
         .child(words.into())
 }
 
-fn back(cx: &mut Context<Apps>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    let entity = cx.entity().downgrade();
-    move |_, _, cx| {
-        let _ = entity.update(cx, Apps::back);
-    }
+fn heading(words: impl Into<SharedString>, on: On) -> Stateful<Div> {
+    let words = words.into();
+    strong(words.clone(), on)
+        .id(ElementId::Name(format!("apps-head-{words}").into()))
+        .role(Role::Heading)
+        .aria_level(3)
 }
 
-fn shown(on: On, touch: bool, cx: &mut Context<Apps>) -> AnyElement {
+fn back(cx: &mut Context<Apps>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    cx.listener(|view: &mut Apps, _: &ClickEvent, window, cx| {
+        view.back(cx);
+        if !window.touch() {
+            window.focus(list::ID);
+        }
+    })
+}
+
+fn shown(on: On, one_page: bool, cx: &mut Context<Apps>) -> AnyElement {
     let page = || design::page("apps-page", "Apps", Nav::Child, on.ladder, on.theme);
     let Some(app) = on.view.app() else {
         let unread = unread::parts(on, cx);
@@ -81,7 +100,7 @@ fn shown(on: On, touch: bool, cx: &mut Context<Apps>) -> AnyElement {
         );
         return page().child(empty).into_any_element();
     };
-    let on_its_page = touch && on.view.opened;
+    let on_its_page = one_page && on.view.opened;
     if on_its_page {
         let name = on.shelf.title(&app).to_owned();
         let back = Nav::back(1, back(cx));
@@ -93,7 +112,7 @@ fn shown(on: On, touch: bool, cx: &mut Context<Apps>) -> AnyElement {
         Some(caption) => page().caption(caption),
         None => page(),
     };
-    if touch {
+    if one_page {
         return page
             .child(list::side(on, None, cx).flex_1())
             .into_any_element();
@@ -128,8 +147,8 @@ fn unlisted(view: &Apps, ladder: &Ladder, theme: &Theme, cx: &mut Context<Apps>)
 impl Render for Apps {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let touch = window.touch();
-        let ladder = &design::ladder(touch);
+        let one_page = design::one_page(design::widths::SIDE, cx);
+        let ladder = &window.ladder();
         let view = &*self;
         let page = match &view.shelf {
             Some(shelf) => {
@@ -139,13 +158,15 @@ impl Render for Apps {
                     ladder,
                     theme: &theme,
                 };
-                shown(on, touch, cx)
+                shown(on, one_page, cx)
             }
             None => unlisted(view, ladder, &theme, cx),
         };
-        let deeper = touch && view.shelf.is_some() && view.opened;
+        let found = view.shelf.as_ref().and_then(|shelf| view.found(shelf));
+        let deeper = one_page & view.shelf.is_some() & view.opened;
         div()
             .id("apps")
+            .relative()
             .size_full()
             .bg(theme.background)
             .text_color(theme.foreground)
@@ -153,5 +174,7 @@ impl Render for Apps {
                 root.on_back(cx.listener(|view: &mut Apps, _: &BackEvent, _, cx| view.back(cx)))
             })
             .child(page)
+            .child(self.results.told(cx))
+            .child(self.told.tells("found", found, cx))
     }
 }

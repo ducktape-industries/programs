@@ -354,9 +354,8 @@ impl Bar {
             claim(Named::Enter, true),
             claim(Named::Escape, false),
         ])
-        .on_key(keys)
-        .flex_1()
-        .min_w_0();
+        .on_key(keys);
+        let input = design::beside(input);
         let input = match changed {
             Some(changed) => input.on_change(changed),
             None => input,
@@ -369,9 +368,9 @@ impl Bar {
                 .text_color(theme.muted)
                 .role(Role::Status)
                 .aria_live(crate::accesskit::Live::Polite)
-                .child(said.clone());
+                .child(said);
             match searching {
-                true => design::spinner_after(line, said, theme),
+                true => design::spinner_after(line, theme),
                 false => line,
             }
         });
@@ -407,7 +406,7 @@ impl Bar {
                 stepping(forward),
             )
         };
-        div()
+        let bar = div()
             .id(ElementId::Name(format!("{id}-bar").into()))
             .flex()
             .flex_none()
@@ -418,7 +417,8 @@ impl Bar {
             .border_b_1()
             .border_color(theme.border)
             .role(Role::Group)
-            .aria_label(label)
+            .aria_label(label);
+        design::wraps(bar, ladder)
             .child(input)
             .children(said)
             .child(button(forward_up))

@@ -2,7 +2,7 @@
 use super::*;
 
 const WIDE: (f32, f32) = (2400., 900.);
-const NARROW: (f32, f32) = (800., 900.);
+const NARROW: (f32, f32) = (600., 900.);
 const TWELVE_HUNDRED: (f32, f32) = (1200., 900.);
 
 fn sized((width, height): (f32, f32)) -> TestAppContext {

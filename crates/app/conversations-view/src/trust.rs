@@ -83,7 +83,8 @@ pub(crate) fn over(
     screen: AnyElement,
     ladder: &Ladder,
     theme: &Theme,
+    cx: &App,
 ) -> AnyElement {
     let frame = (chat.session.chain_id.as_str(), chat.fits_frame());
-    trust_view::over(chat.trust_held(), screen, frame, ladder, theme)
+    trust_view::over(chat.trust_held(), screen, frame, ladder, theme, cx)
 }

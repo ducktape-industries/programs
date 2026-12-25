@@ -5,7 +5,7 @@
 use super::*;
 use view::testing;
 
-fn phone(mode: &'static str) -> TestAppContext {
+pub(super) fn phone(mode: &'static str) -> TestAppContext {
     let mut cx = TestAppContext::new();
     configure(&mut cx, mode);
     seat_phone(cx)

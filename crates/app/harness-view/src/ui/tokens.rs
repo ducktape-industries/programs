@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use harness_contract::ModelPrice;
-use view::design::{rem, space};
+use view::design::{Presses, Rows, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Rems, Stateful, relative};
 use working_view::lists::{Look, section_head};
@@ -13,6 +13,7 @@ use working_view::lists::{Look, section_head};
 use crate::pieces::{Piece, Pieces};
 use crate::stats::{State, Wants};
 use crate::tokens::{DAY, HOUR, Range, Span, Sum, Unit, day_of, priced_by, sums, whole};
+use crate::walked::List;
 
 const DOLLAR: u64 = 1_000_000;
 const DAY_NAMES: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
@@ -24,6 +25,8 @@ const AMOUNT: Rems = rem(88.);
 const HOURS_FROM: Rems = rem(66.);
 const OF_OTHER_HOURS: f32 = 0.3;
 const PARTS_DEEP: [f32; 4] = [1., 0.62, 0.36, 0.2];
+const FIGURES: usize = 1;
+const FIRST_PIECE: usize = 2;
 
 pub(crate) fn short(tokens: u64) -> String {
     let units = [(1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "k")];
@@ -59,6 +62,14 @@ pub(super) fn amount(much: u64, unit: Unit) -> String {
     match unit {
         Unit::Tokens => short(much),
         Unit::Dollars => dollars(much),
+    }
+}
+
+/// An amount to who hears it: a number of tokens says that it is one.
+fn counted(amount: &str) -> String {
+    match amount.starts_with('$') || amount.starts_with("under $") || amount.ends_with("tokens") {
+        true => amount.to_owned(),
+        false => format!("{amount} tokens"),
     }
 }
 
@@ -194,17 +205,46 @@ struct Line {
     is_open: bool,
 }
 
+fn line_id(agent: u64) -> String {
+    format!("stats-agent-{agent}")
+}
+
 impl Line {
-    fn drawn(self, look: &Look, cx: &Context<State>) -> Memo {
-        let id = format!("stats-agent-{}", self.agent);
+    fn heard(&self) -> String {
+        let of_all = format!("{} of all", self.share);
+        design::heard([self.name.clone(), counted(&self.amount), of_all])
+    }
+
+    fn drawn(self, at: usize, made: &Rows, look: &Look, cx: &Context<State>) -> Stateful<Div> {
+        let raised = look.theme.surface;
+        let (heard, is_open) = (self.heard(), self.is_open);
+        let row = div()
+            .id(line_id(self.agent))
+            .flex()
+            .items_center()
+            .px(rem(look.sizes.side))
+            .py(rem(6.))
+            .min_h(look.ladder.hit)
+            .cursor_pointer()
+            .hover(move |style| style.bg(raised))
+            .when(made.is_lit(at), |row| row.bg(raised))
+            .aria_label(heard)
+            .aria_expanded(is_open)
+            .child(self.words(look, cx));
+        let row = design::pressed_row(row, &look.ladder);
+        made.press(at, 0, row, Role::Button).w_full()
+    }
+
+    fn words(self, look: &Look, cx: &Context<State>) -> Memo {
+        let id = format!("stats-line-{}", self.agent);
         let look = *look;
-        cx.memo(id.clone(), (self.clone(), look.sizes), move |_, _, cx| {
+        let deps = (self.clone(), look.sizes, look.ladder.narrow);
+        cx.memo(id.clone(), deps, move |_, _, _| {
             let Look {
                 sizes,
                 ladder,
                 theme,
             } = &look;
-            let agent = self.agent;
             let (ink, weight) = match self.is_little {
                 true => (theme.muted, FontWeight::MEDIUM),
                 false => (theme.foreground, FontWeight::SEMIBOLD),
@@ -220,62 +260,35 @@ impl Line {
                 .flex()
                 .justify_center()
                 .children(face);
-            let titled = div()
-                .flex()
+            let name = worded(sizes.title, ink, self.name).font_weight(weight);
+            let amount = worded(sizes.title, ink, self.amount)
+                .flex_none()
+                .font_weight(weight);
+            let titled = design::wraps(div().flex(), ladder)
                 .items_center()
-                .gap(rem(12.))
-                .child(
-                    worded(sizes.title, ink, self.name.clone())
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .font_weight(weight),
-                )
-                .child(self.hours.drawn(theme))
-                .child(
-                    worded(sizes.title, ink, self.amount.clone())
-                        .flex_none()
-                        .min_w(HOURS_FROM)
-                        .text_right()
-                        .font_weight(weight),
-                );
+                .gap_x(rem(12.))
+                .child(design::one_line(design::beside(name), ladder))
+                .children((!ladder.narrow).then(|| self.hours.drawn(theme)))
+                .child(match ladder.narrow {
+                    true => amount,
+                    false => amount.min_w(HOURS_FROM).text_right(),
+                });
             let of_all = (!self.is_little).then(|| {
-                let said = worded(sizes.small, theme.muted, self.share.clone());
+                let said = worded(sizes.small, theme.muted, self.share);
                 div()
                     .flex()
                     .items_center()
                     .child(bar(self.part, theme))
                     .child(said.w(SHARE).flex_none().text_right())
             });
-            let said = div()
-                .flex_1()
-                .min_w_0()
+            let said = design::beside(div())
                 .flex()
                 .flex_col()
                 .child(titled)
                 .children(of_all);
-            let raised = theme.surface;
-            let press = cx.listener(move |stats: &mut State, _: &ClickEvent, _, cx| {
-                stats.opens(agent, cx);
-            });
-            let row = div()
-                .id(id)
-                .flex()
+            design::wraps(div().id(id).w_full().flex(), ladder)
                 .items_center()
-                .gap(rem(12.))
-                .px(rem(sizes.side))
-                .py(rem(6.))
-                .min_h(ladder.hit)
-                .cursor_pointer()
-                .hover(move |style| style.bg(raised))
-                .motion(design::reorders());
-            design::pressed_row(row, ladder)
-                .role(Role::Button)
-                .aria_label(self.name)
-                .aria_description(format!("{}, {} of all", self.amount, self.share))
-                .aria_expanded(self.is_open)
-                .focusable()
-                .on_click(press)
+                .gap_x(rem(12.))
                 .child(face)
                 .child(said)
         })
@@ -296,28 +309,27 @@ fn ranked<K: Ord>(sums: BTreeMap<K, Sum>, unit: Unit) -> Vec<(K, Sum)> {
     ranked
 }
 
-fn figure(number: String, said: &'static str, look: &Look) -> Div {
+fn figure(number: &str, said: &'static str, look: &Look) -> Div {
     let Look { sizes, theme, .. } = look;
+    let number = worded(sizes.now, theme.foreground, number.to_owned());
     div()
         .flex_auto()
         .min_w_0()
         .flex()
         .flex_col()
-        .child(worded(sizes.now, theme.foreground, number).font_weight(FontWeight::SEMIBOLD))
-        .child(worded(sizes.small, theme.muted, said).truncate())
+        .child(number.font_weight(FontWeight::SEMIBOLD))
+        .child(design::one_line(
+            worded(sizes.small, theme.muted, said),
+            &look.ladder,
+        ))
 }
 
-fn piece(piece: &Piece, unit: Unit, look: &Look, cx: &Context<State>) -> Stateful<Div> {
+fn piece(piece: &Piece, unit: Unit, is_lit: bool, look: &Look) -> Stateful<Div> {
     let Look {
         sizes,
         ladder,
         theme,
     } = look;
-    let (link, conversation) = (piece.link.clone(), piece.conversation);
-    let press = cx.listener(move |_: &mut State, _: &ClickEvent, _, cx| match &link {
-        Some(link) => cx.host().open_link_beside(link),
-        None => cx.emit(Wants::Conversation(conversation)),
-    });
     let raised = theme.surface;
     let amount = told(&piece.sum, unit);
     let row = div()
@@ -327,31 +339,32 @@ fn piece(piece: &Piece, unit: Unit, look: &Look, cx: &Context<State>) -> Statefu
         .gap(rem(10.))
         .py(rem(5.))
         .cursor_pointer()
-        .hover(move |style| style.bg(raised));
-    design::pressed_row(row, ladder)
-        .role(Role::Button)
-        .aria_label(piece.title.clone())
-        .aria_description(amount.clone())
-        .focusable()
-        .on_click(press)
-        .child(
-            div()
-                .flex_none()
-                .pt(rem(2.))
-                .child(design::icon(piece.icon, rem(16.)).text_color(theme.faint)),
-        )
-        .child(
-            worded(sizes.now, theme.muted, piece.title.clone())
-                .flex_1()
-                .min_w_0()
-                .line_clamp(3),
-        )
-        .child(
-            worded(sizes.now, theme.muted, amount)
-                .flex_none()
-                .max_w(AMOUNT)
-                .text_right(),
-        )
+        .hover(move |style| style.bg(raised))
+        .when(is_lit, |row| row.bg(raised));
+    let icon = design::icon(piece.icon, rem(16.)).text_color(theme.faint);
+    let title = design::beside(worded(sizes.now, theme.muted, piece.title.clone()));
+    let title = match ladder.narrow {
+        true => title,
+        false => title.line_clamp(3),
+    };
+    let heard = design::heard([piece.title.clone(), counted(&amount)]);
+    let amount = worded(sizes.now, theme.muted, amount).flex_none();
+    design::pressed_row(design::wraps(row, ladder), ladder)
+        .aria_label(heard)
+        .child(div().flex_none().pt(rem(2.)).child(icon))
+        .child(title)
+        .child(amount.max_w(AMOUNT).text_right())
+}
+
+const WEB: &str = "https://";
+
+fn price_id(row: &ModelPrice) -> String {
+    format!("stats-price-{}-{}-{}", row.provider, row.model, row.from)
+}
+
+/// The page a price was read from, where its source is one.
+fn link_of(row: &ModelPrice) -> Option<&String> {
+    Some(&row.source).filter(|source| source.starts_with(WEB))
 }
 
 impl State {
@@ -360,8 +373,46 @@ impl State {
         known.map_or_else(|| format!("Agent {agent}"), |(name, _)| name.clone())
     }
 
+    fn pieces_of(&self, agent: u64) -> Option<&Pieces> {
+        self.pieces.ready().filter(|pieces| pieces.agent == agent)
+    }
+
+    /// What each press of an agent's row does: its line, and where it is unfolded its figures, each
+    /// of its pieces and the rest of them, as `unfolded` draws them.
+    fn presses(&self, agent: u64, cx: &Context<State>) -> Presses {
+        let opens =
+            cx.listener(move |stats: &mut State, _: &ClickEvent, _, cx| stats.opens(agent, cx));
+        let held = Presses::of(line_id(agent)).press(opens);
+        if self.opened() != Some(agent) {
+            return held;
+        }
+        let usage = cx.listener(move |_: &mut State, _: &ClickEvent, _, cx| {
+            cx.emit(Wants::Usage(agent));
+        });
+        let held = held.press(usage);
+        let Some(pieces) = self.pieces_of(agent) else {
+            return held;
+        };
+        let held = pieces.named.iter().fold(held, |held, piece| {
+            let (link, conversation) = (piece.link.clone(), piece.conversation);
+            held.press(
+                cx.listener(move |_: &mut State, _: &ClickEvent, _, cx| match &link {
+                    Some(link) => cx.host().open_link_beside(link),
+                    None => cx.emit(Wants::Conversation(conversation)),
+                }),
+            )
+        });
+        match pieces.left {
+            0 => held,
+            _ => held.press(
+                cx.listener(|stats: &mut State, _: &ClickEvent, _, cx| stats.shows_more(cx)),
+            ),
+        }
+    }
+
     /// The hours its figures and pieces are of: those kept, not those a hand goes over.
-    fn figures(&self, agent: u64, look: &Look, cx: &Context<State>) -> Option<Stateful<Div>> {
+    fn figures(&self, agent: u64, is_lit: bool, look: &Look) -> Option<Stateful<Div>> {
+        let ladder = &look.ladder;
         let used = self.shown()?;
         let held = self.held().unwrap_or(used.span);
         let its = sums(&used.rows, held, &[], |row| row.agent);
@@ -370,39 +421,51 @@ impl State {
         let each = its.tokens().checked_div(its.calls).unwrap_or_default();
         let failed = (held == used.span).then(|| {
             let asks = used.asks.get(&agent).copied().unwrap_or_default();
-            figure(design::grouped(asks.failed), "failed", look)
+            (design::grouped(asks.failed), "failed")
         });
+        let requests = match its.calls {
+            1 => "request",
+            _ => "requests",
+        };
+        let shown = [
+            (design::grouped(its.calls), requests),
+            (short(each), "tokens each"),
+            (share(its.usage.cache_read, given), "from cache"),
+        ];
+        let shown: Vec<_> = shown.into_iter().chain(failed).collect();
+        let named = format!("How {} used its models", self.name(agent));
+        let lines = shown
+            .iter()
+            .map(|(number, said)| format!("{number} {said}"));
+        let heard = design::heard([named].into_iter().chain(lines));
         let raised = look.theme.surface;
-        let row = div()
-            .id("stats-figures")
-            .flex()
+        let row = design::wraps(div().id("stats-figures").flex(), ladder)
             .items_center()
             .gap(space::SM)
             .py(rem(6.))
-            .min_h(look.ladder.hit)
+            .min_h(ladder.hit)
             .cursor_pointer()
-            .hover(move |style| style.bg(raised));
-        let press = cx.listener(move |_: &mut State, _: &ClickEvent, _, cx| {
-            cx.emit(Wants::Usage(agent));
-        });
-        let row = design::pressed_row(row, &look.ladder)
-            .role(Role::Button)
-            .aria_label(format!("How {} used its models", self.name(agent)))
-            .focusable()
-            .on_click(press)
-            .child(figure(design::grouped(its.calls), "requests", look))
-            .child(figure(short(each), "tokens each", look))
-            .child(figure(
-                share(its.usage.cache_read, given),
-                "from cache",
-                look,
-            ))
-            .children(failed)
-            .child(design::chevron(&look.ladder, &look.theme).flex_none());
+            .hover(move |style| style.bg(raised))
+            .when(is_lit, |row| row.bg(raised));
+        let figures = shown
+            .iter()
+            .map(|(number, said)| figure(number, said, look));
+        let opens = (!ladder.narrow).then(|| design::chevron(ladder, &look.theme).flex_none());
+        let row = design::pressed_row(row, ladder)
+            .aria_label(heard)
+            .children(figures)
+            .children(opens);
         Some(row)
     }
 
-    fn worked_at(&self, agent: u64, look: &Look, cx: &mut Context<State>) -> Div {
+    fn worked_at(
+        &self,
+        at: usize,
+        agent: u64,
+        made: &Rows,
+        look: &Look,
+        cx: &mut Context<State>,
+    ) -> Div {
         let Look {
             sizes,
             ladder,
@@ -415,17 +478,23 @@ impl State {
             let said = design::sentence(refusal);
             return rows.child(design::refused("stats-pieces", said, ladder, theme, again));
         }
-        let of_it = |pieces: &&Pieces| pieces.agent == agent;
-        let Some(pieces) = self.pieces.ready().filter(of_it) else {
+        let Some(pieces) = self.pieces_of(agent) else {
             return rows.child(super::placeholders::words(
                 "stats-pieces-loading".to_owned(),
                 theme,
                 ladder,
             ));
         };
+        let is_lit = |press: usize| made.is_lit(at) && made.met(at) == Some(press);
+        let pressed = |press: usize, row| made.press(at, press, row, Role::Button).w_full();
+        let named = pieces.named.iter().zip(FIRST_PIECE..);
+        let named = named.map(|(its, press)| {
+            let row = piece(its, pieces.unit, is_lit(press), look);
+            pressed(press, row)
+        });
+        let named: Vec<_> = named.collect();
         let more = (pieces.left > 0).then(|| {
-            let press =
-                cx.listener(|stats: &mut State, _: &ClickEvent, _, cx| stats.shows_more(cx));
+            let press = FIRST_PIECE + pieces.named.len();
             let said = format!("{} more", design::grouped(pieces.left as u64));
             let line = div()
                 .id("stats-pieces-more")
@@ -435,25 +504,30 @@ impl State {
                 .pl(rem(26.))
                 .min_h(ladder.hit)
                 .cursor_pointer()
+                .when(is_lit(press), |line| line.bg(theme.surface))
                 .child(worded(sizes.now, theme.muted, said).font_weight(FontWeight::MEDIUM))
                 .child(design::fold_mark(false, ladder.icon_row));
-            design::pressed_row(line, ladder)
-                .role(Role::Button)
-                .focusable()
-                .on_click(press)
+            pressed(press, design::pressed_row(line, ladder))
         });
-        let named = pieces.named.iter();
-        let named: Vec<_> = named.map(|its| piece(its, pieces.unit, look, cx)).collect();
         rows.children(named).children(more)
     }
 
-    fn unfolded(&self, agent: u64, look: &Look, cx: &mut Context<State>) -> Stateful<Div> {
+    fn unfolded(
+        &self,
+        at: usize,
+        agent: u64,
+        made: &Rows,
+        look: &Look,
+        cx: &mut Context<State>,
+    ) -> Stateful<Div> {
         let is_told_of = self.pieces.ready().is_none_or(|pieces| {
             let whole = self.shown().map(|used| used.span);
             let is_told = Some(pieces.span) == self.picked().or(whole);
             pieces.agent != agent || (is_told && pieces.unit == self.unit())
         });
-        let figures = self.figures(agent, look, cx);
+        let is_lit = made.is_lit(at) && made.met(at) == Some(FIGURES);
+        let figures = self.figures(agent, is_lit, look);
+        let figures = figures.map(|row| made.press(at, FIGURES, row, Role::Button).w_full());
         let within = div()
             .id("told-of")
             .flex()
@@ -461,14 +535,19 @@ impl State {
             .opacity(if is_told_of { 1. } else { OF_OTHER_HOURS })
             .motion(design::changes())
             .children(figures)
-            .child(self.worked_at(agent, look, cx));
+            .child(self.worked_at(at, agent, made, look, cx));
+        let side = rem(look.sizes.side);
+        let under_the_name = match look.ladder.narrow {
+            true => side,
+            false => rem(look.sizes.side + 12.) + look.sizes.face,
+        };
         div()
             .id("stats-unfolded")
             .w_full()
             .flex()
             .flex_col()
-            .pl(rem(look.sizes.side + 12.) + look.sizes.face)
-            .pr(rem(look.sizes.side))
+            .pl(under_the_name)
+            .pr(side)
             .pb(space::SM)
             .motion(design::folds())
             .child(within)
@@ -488,12 +567,19 @@ impl State {
             let its = of_each.entry(agent).or_default();
             its.push((hour, sum.much(unit)));
         }
+        let head = section_head("agents", "By agent".to_owned(), self.when(), look);
+        let section = div().flex().flex_col().child(head);
+        if each.is_empty() {
+            let nothing = worded(look.sizes.now, look.theme.muted, "No tokens were used");
+            return Some(section.child(nothing.px(rem(look.sizes.side))));
+        }
         let opened = self.opened();
-        let nothing = each.is_empty().then(|| {
-            worded(look.sizes.now, look.theme.muted, "No tokens were used").px(rem(look.sizes.side))
-        });
-        let mut rows = div().flex().flex_col().children(nothing);
-        for (agent, sum) in ranked(each, unit) {
+        let ranked = ranked(each, unit);
+        let presses = ranked.iter().map(|(agent, _)| self.presses(*agent, cx));
+        let presses = presses.collect();
+        let (list, made) = self.walks(List::Usage, "By agent", presses, cx);
+        let mut rows = Vec::new();
+        for (at, (agent, sum)) in ranked.into_iter().enumerate() {
             let known = self.read.agents.get(&agent);
             let part = sum.much(unit) as f64 / all.max(1) as f64;
             let its = of_each.remove(&agent).unwrap_or_default();
@@ -509,13 +595,16 @@ impl State {
                 hours: Hours::of(its.into_iter(), used.span, picked),
                 is_open,
             };
-            rows = rows.child(line.drawn(look, cx));
-            if is_open {
-                rows = rows.child(self.unfolded(agent, look, cx));
-            }
+            let row = div()
+                .id(format!("{}-row", line_id(agent)))
+                .flex()
+                .flex_col()
+                .motion(design::reorders())
+                .child(line.drawn(at, &made, look, cx))
+                .children(is_open.then(|| self.unfolded(at, agent, &made, look, cx)));
+            rows.push(made.row(at, row));
         }
-        let head = section_head("agents", "By agent".to_owned(), self.when(), look);
-        Some(div().flex().flex_col().child(head).child(rows))
+        Some(section.child(list.flex().flex_col().children(rows)))
     }
 
     pub(super) fn when(&self) -> Option<String> {
@@ -524,7 +613,11 @@ impl State {
     }
 
     pub(super) fn by_model(&self, look: &Look) -> Option<Div> {
-        let Look { sizes, theme, .. } = look;
+        let Look {
+            sizes,
+            ladder,
+            theme,
+        } = look;
         let used = self.shown()?;
         let unit = self.unit();
         let hours = self.picked().unwrap_or(used.span);
@@ -545,17 +638,11 @@ impl State {
                     true => "A model with no name".to_owned(),
                     false => self.model(provider.as_deref(), &model),
                 };
-                let titled = div()
-                    .flex()
+                let named = design::beside(worded(sizes.title, ink, named));
+                let titled = design::wraps(div().flex(), ladder)
                     .items_baseline()
-                    .gap(rem(12.))
-                    .child(
-                        worded(sizes.title, ink, named)
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .font_weight(FontWeight::MEDIUM),
-                    )
+                    .gap_x(rem(12.))
+                    .child(design::one_line(named, ladder).font_weight(FontWeight::MEDIUM))
                     .child(match unit == Unit::Dollars && sum.has_no_price() {
                         true => {
                             let said = format!("No price set, {}", told(&sum, unit));
@@ -593,7 +680,11 @@ impl State {
 
     /// One price cut by what it went to, where there is one.
     pub(super) fn paid_for(&self, look: &Look) -> Option<Div> {
-        let Look { sizes, theme, .. } = look;
+        let Look {
+            sizes,
+            ladder,
+            theme,
+        } = look;
         let used = self.shown()?;
         if self.unit() != Unit::Dollars {
             return None;
@@ -625,18 +716,13 @@ impl State {
             .mb(space::SM)
             .children(cut);
         let rows = each().map(|((said, much), deep)| {
-            div()
-                .flex()
+            let named = design::beside(worded(sizes.now, theme.foreground, said));
+            design::wraps(div().flex(), ladder)
                 .items_center()
-                .gap(rem(10.))
+                .gap_x(rem(10.))
                 .py(rem(4.))
                 .child(div().flex_none().size(rem(12.)).bg(inked(deep)))
-                .child(
-                    worded(sizes.now, theme.foreground, said)
-                        .flex_1()
-                        .min_w_0()
-                        .truncate(),
-                )
+                .child(design::one_line(named, ladder))
                 .child(
                     worded(sizes.now, theme.foreground, dollars(much))
                         .flex_none()
@@ -660,16 +746,16 @@ impl State {
         Some(div().flex().flex_col().child(head).child(shown))
     }
 
-    fn charged(&self, row: &ModelPrice, look: &Look, cx: &Context<State>) -> Stateful<Div> {
+    fn charged(&self, at: usize, row: &ModelPrice, made: &Rows, look: &Look) -> Stateful<Div> {
         let Look {
             sizes,
             ladder,
             theme,
         } = look;
-        let source = row.source.clone();
-        let is_a_link = source.starts_with("https://");
-        let at = source.trim_start_matches("https://");
-        let at = at.split('/').next().unwrap_or(at).to_owned();
+        let link = link_of(row);
+        let read_at = row.source.trim_start_matches(WEB);
+        let read_at = read_at.split('/').next().unwrap_or(read_at).to_owned();
+        let model = self.model(Some(&row.provider), &row.model);
         let words = format!(
             "{} in, {} out, {} read from the cache, {} written to it",
             price(row.price.input),
@@ -677,35 +763,27 @@ impl State {
             price(row.price.cache_read),
             price(row.price.cache_write),
         );
+        let heard = design::heard([model.clone(), words.clone(), read_at.clone()]);
+        let named = worded(sizes.now, theme.foreground, model).font_weight(FontWeight::MEDIUM);
         let said = div()
-            .id(format!(
-                "stats-price-{}-{}-{}",
-                row.provider, row.model, row.from
-            ))
+            .id(price_id(row))
             .flex()
             .flex_col()
             .py(space::XS)
-            .child(
-                worded(
-                    sizes.now,
-                    theme.foreground,
-                    self.model(Some(&row.provider), &row.model),
-                )
-                .font_weight(FontWeight::MEDIUM),
-            )
+            .when(made.is_lit(at), |said| said.bg(theme.surface))
+            .aria_label(heard)
+            .child(named)
             .child(worded(sizes.now, theme.muted, words))
-            .child(worded(sizes.small, theme.faint, at));
-        match is_a_link {
-            false => said,
-            true => design::pressed_row(said, ladder)
-                .role(Role::Link)
-                .aria_label(source.clone())
-                .cursor_pointer()
-                .focusable()
-                .on_click(cx.listener(move |_: &mut State, _: &ClickEvent, _, cx| {
-                    cx.host().open_link(&source);
-                })),
-        }
+            .child(worded(sizes.small, theme.faint, read_at));
+        let (said, role) = match link {
+            Some(_) => {
+                let said = design::pressed_row(said, ladder);
+                (said.cursor_pointer(), Role::Link)
+            }
+            None => (said, Role::Label),
+        };
+        let row = div().id(format!("{}-row", price_id(row)));
+        made.row(at, row.child(made.press(at, 0, said, role).w_full()))
     }
 
     pub(super) fn about_the_price(&self, look: &Look, cx: &mut Context<State>) -> Option<Div> {
@@ -746,11 +824,25 @@ impl State {
             .on_click(press);
         let each = is_open.then(|| {
             let for_what = worded(sizes.now, theme.muted, "For a million tokens:");
-            let rows: Vec<_> = prices
-                .iter()
-                .map(|row| self.charged(row, look, cx))
+            let presses = prices.iter().map(|row| {
+                let held = Presses::of(price_id(row));
+                match link_of(row).cloned() {
+                    Some(link) => {
+                        held.press(cx.listener(move |_: &mut State, _: &ClickEvent, _, cx| {
+                            cx.host().open_link(&link);
+                        }))
+                    }
+                    None => held.idle(),
+                }
+            });
+            let presses = presses.collect();
+            let (list, made) = self.walks(List::Prices, "Prices", presses, cx);
+            let rows = prices.iter().enumerate();
+            let rows: Vec<_> = rows
+                .map(|(at, row)| self.charged(at, row, &made, look))
                 .collect();
-            div().flex().flex_col().child(for_what).children(rows)
+            let list = list.flex().flex_col().children(rows);
+            div().flex().flex_col().child(for_what).child(list)
         });
         let said = "This is what the API would charge at its public prices. \
                     An account on a subscription isn’t charged this.";

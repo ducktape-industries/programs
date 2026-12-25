@@ -12,6 +12,7 @@ use view::design::{Kind as ButtonKind, Ladder};
 use view::prelude::*;
 use view::{Div, FontWeight};
 
+use super::parts;
 use crate::call::AtTheDoor;
 use crate::words;
 use crate::{DoorStage, Huddle};
@@ -42,20 +43,15 @@ pub(super) fn screen(
     let leave = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.leave_door(cx));
     let nav = super::super::entry::nav(cx);
     design::page("huddle-door", words::HUDDLE, nav, ladder, theme)
-        .child(
+        .child(parts::centred(
+            "huddle-door-caller",
             div()
-                .id("huddle-door-caller")
-                .flex_1()
-                .min_h_0()
                 .flex()
                 .flex_col()
                 .items_center()
-                .justify_center()
                 .gap(design::space::LG)
                 .px(design::space::BLOCK)
                 .text_center()
-                .role(Role::Status)
-                .aria_live(view::accesskit::Live::Polite)
                 .child(design::face(
                     view.accounts.faces().of(door.caller),
                     FACE,
@@ -66,9 +62,9 @@ pub(super) fn screen(
                         .id("huddle-door-title")
                         .text_type(ladder.title)
                         .font_weight(FontWeight::MEDIUM)
-                        .child(title.clone())
+                        .child(title)
                         .when(matches!(door.stage, DoorStage::Waiting), |line| {
-                            design::dots_after(line, title, theme)
+                            design::dots_after(line, theme)
                         }),
                 )
                 .when(!line.is_empty(), |caller| {
@@ -86,7 +82,7 @@ pub(super) fn screen(
                         .text_color(theme.warning)
                         .child(note)
                 })),
-        )
+        ))
         .child(foot(asks, leaves, ask, leave, ladder, theme))
 }
 

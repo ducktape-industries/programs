@@ -23,10 +23,10 @@ pub(super) fn sheet(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
             .id("files/write/refused")
             .text_size(design::text::SECONDARY)
             .text_color(k.theme.danger)
-            .role(Role::Alert)
-            .aria_live(view::accesskit::Live::Assertive)
             .child(why.clone())
     });
+    let refusal = form.refused.clone().map(design::Said::alert);
+    let told = (form.refusal_told).tells("files/write/refused-told", refusal, cx);
     let removes = match &form.write {
         Write::Remove { path, folder } => Some(
             div()
@@ -35,30 +35,38 @@ pub(super) fn sheet(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
         ),
         _ => None,
     };
+    let body = div()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap(space::MD)
+        .p(space::BLOCK)
+        .children(removes)
+        .children(naming(form, cx, k))
+        .children(text(form, k))
+        .children(list(form, cx, k))
+        .children(picked(form, k))
+        .child(message(form, cx, k))
+        .children(refused)
+        .child(told)
+        .child(buttons(form, cx, k));
     Some(
         design::sheet("files/write", title.clone(), &k.ladder, &k.theme)
             .on_dismiss(dismiss)
-            .child(design::sheet_title(
-                "files/write/head",
-                title,
-                &k.ladder,
-                &k.theme,
-            ))
             .child(
                 div()
                     .id("files/write/body")
+                    .size_full()
+                    .overflow_y_scroll()
                     .flex()
                     .flex_col()
-                    .gap(space::MD)
-                    .p(space::BLOCK)
-                    .children(removes)
-                    .children(naming(form, cx, k))
-                    .children(text(form, k))
-                    .children(list(form, cx, k))
-                    .children(picked(form, k))
-                    .child(message(form, cx, k))
-                    .children(refused)
-                    .child(buttons(form, cx, k)),
+                    .child(design::sheet_title(
+                        "files/write/head",
+                        title,
+                        &k.ladder,
+                        &k.theme,
+                    ))
+                    .child(body),
             )
             .into_any_element(),
     )
@@ -160,10 +168,12 @@ fn picked(form: &Form, k: &Kit) -> Option<Stateful<Div>> {
             }
             (Ok(_), None) => (size, k.theme.muted),
         };
+        let name = design::one_line(design::beside(div()), &k.ladder).child(file.name.clone());
         div()
             .id(ElementId::Name(format!("files/upload/{index}").into()))
             .min_h(ROW_H)
             .flex()
+            .when(k.ladder.narrow, |row| row.flex_wrap())
             .items_center()
             .gap(space::MD)
             .border_b_1()
@@ -171,10 +181,10 @@ fn picked(form: &Form, k: &Kit) -> Option<Stateful<Div>> {
             .child(
                 design::icon(file_glyph(&file.name), k.ladder.icon_row).text_color(k.theme.muted),
             )
-            .child(div().flex_1().min_w_0().truncate().child(file.name.clone()))
+            .child(name)
             .child(
                 div()
-                    .flex_none()
+                    .when(!k.ladder.narrow, |aside| aside.flex_none())
                     .text_size(design::text::SECONDARY)
                     .text_color(color)
                     .child(aside),
@@ -223,6 +233,7 @@ fn buttons(form: &Form, cx: Cx, k: &Kit) -> Div {
     };
     div()
         .flex()
+        .flex_wrap()
         .justify_end()
         .gap(space::SM)
         .child(

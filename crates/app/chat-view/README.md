@@ -118,6 +118,17 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   which reads names, faces, rooms and the chain's time from chat as it is drawn), huddles (`huddles.rs`) and widgets (`widget/`, `ui/widget.rs`) are chat's panes; a text widget reads its
   file as chat reads a message (`conversations_contract::document`) and draws it with the markdown crate.
 
+## By ear, by the keys and in a narrow pane
+
+- `heard.rs` holds what is told: a room's row says its marks with its name (`row`), and what an act did,
+  a refusal and what a search found are told once, over the whole view, in Browse, or in the side pane
+  while it is a dialog over the room (`told`, `matched`).
+- Channel details and the widget's pane take the keyboard as they open and give it back as they close.
+- Both designs draw at the pane's own ladder (`window.ladder()`). Where it is `narrow` a name takes the
+  lines it needs, a row's parts go under each other, and on a phone what stands over the messages and
+  under them scrolls in its own share of the page (`ui/phone/parts.rs`, `band`), so a notice, Join or
+  Unarchive never pushes the conversation off it, nor is pushed off itself.
+
 ## The conversation in chat's frame
 `Chat::frame` (`frame.rs`) embeds conversations-view at
 `conversations_contract::link::path(place::in_thread(room, root), landing)` and hands it

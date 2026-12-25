@@ -108,7 +108,64 @@ pub(crate) const PHOTO_HELP: &str = "Drag the picture to place it in the circle.
 pub(crate) const PHOTO_FRAME: &str = "Move the picture in the circle";
 pub(crate) const ZOOM: &str = "Zoom";
 pub(crate) const SAVE: &str = "Save";
-pub(crate) const KEY_ACTIONS: &str = "Key actions";
+pub(crate) const SAVED: &str = "Saved";
+pub(crate) const KEY_ADDED: &str = "Key added";
+pub(crate) const PHOTO_SAVED: &str = "Photo changed";
+pub(crate) const PHOTO_REMOVED: &str = "Photo removed";
+pub(crate) const PHOTO_BY_KEYS: &str = "The arrow keys move the picture.";
+pub(crate) const INVITE_MADE: &str = "Invite made";
+pub(crate) const INVITE_WITHDRAWN: &str = "Invite withdrawn";
+pub(crate) const NODE_INVITE_MADE: &str = "Node invite made";
+pub(crate) const ACCOUNT_DELETED: &str = "Account deleted";
+
+pub(crate) fn key_actions(key: &str) -> String {
+    format!("Key actions for {key}")
+}
+
+pub(crate) fn acts_on(verb: &str, whom: &str) -> String {
+    format!("{verb} {whom}")
+}
+
+pub(crate) fn renamed(name: &str) -> String {
+    format!("Renamed {name}")
+}
+
+pub(crate) fn created(name: &str) -> String {
+    format!("Created {name}")
+}
+
+pub(crate) fn removed(removal: Removal, key: &str) -> String {
+    match removal {
+        Removal::Agrees { .. } => format!("Agreed to remove {key}"),
+        Removal::Kept | Removal::Now | Removal::Agreed { .. } => format!("Removed {key}"),
+    }
+}
+
+pub(crate) fn answers_party(party: &Party, names: &Names, answered: bool) -> String {
+    let name = party_name(party, names);
+    match answered {
+        true => format!("Added {name}"),
+        false => format!("Removed {name}"),
+    }
+}
+
+pub(crate) fn standing_changed(op: &identity_contract::Op) -> &'static str {
+    match op {
+        identity_contract::Op::Suspend { .. } => "Suspended",
+        identity_contract::Op::Resume { .. } => "Active again",
+        identity_contract::Op::Revoke { .. } => "Revoked",
+        _ => SAVED,
+    }
+}
+
+pub(crate) fn policy_changed(op: &ownership_contract::Op) -> &'static str {
+    match op {
+        ownership_contract::Op::Create { .. } => "Policy created",
+        ownership_contract::Op::Retire { .. } => "Policy removed",
+        ownership_contract::Op::Switch { .. } => "Items moved",
+        _ => SAVED,
+    }
+}
 
 pub(crate) fn open_in(program: &str) -> String {
     format!("Open in {program}")
@@ -259,19 +316,37 @@ pub(crate) fn key_details(key: &Key) -> String {
         .join(" · ")
 }
 
-pub(crate) fn lone_key_details(key: &Key) -> String {
-    let short = view::design::short_hex(&abi::hex(&key.key));
-    format!(
-        "{short} · fingerprint {}",
-        view::design::fingerprint(&key.key)
-    )
+/// A line that holds a key: as it is drawn, and as it is read, the key in letters.
+pub(crate) struct KeyLine {
+    pub(crate) drawn: String,
+    pub(crate) read: String,
 }
 
-pub(crate) fn signs_with(key: &Key) -> String {
+pub(crate) fn lone_key_details(key: &Key) -> KeyLine {
     let short = view::design::short_hex(&abi::hex(&key.key));
-    match key.scheme {
-        Some(scheme) => format!("{} · {short}", scheme_name(scheme)),
-        None => short,
+    let fingerprint = view::design::fingerprint(&key.key);
+    KeyLine {
+        read: format!(
+            "Key {}. Fingerprint {}",
+            view::design::spelled(&short),
+            view::design::spelled(&fingerprint)
+        ),
+        drawn: format!("{short} · fingerprint {fingerprint}"),
+    }
+}
+
+pub(crate) fn signs_with(key: &Key) -> KeyLine {
+    let short = view::design::short_hex(&abi::hex(&key.key));
+    let letters = view::design::spelled(&short);
+    match key.scheme.map(scheme_name) {
+        Some(scheme) => KeyLine {
+            drawn: format!("{scheme} · {short}"),
+            read: format!("{scheme}, key {letters}"),
+        },
+        None => KeyLine {
+            drawn: short,
+            read: format!("Key {letters}"),
+        },
     }
 }
 
@@ -279,8 +354,12 @@ pub(crate) fn added(at: u64) -> String {
     format!("Added {}", view::design::date(at))
 }
 
-pub(crate) fn fingerprint(key: &[u8]) -> String {
-    format!("Fingerprint {}", view::design::fingerprint(key))
+pub(crate) fn fingerprint(key: &[u8]) -> KeyLine {
+    let fingerprint = view::design::fingerprint(key);
+    KeyLine {
+        read: format!("Fingerprint {}", view::design::spelled(&fingerprint)),
+        drawn: format!("Fingerprint {fingerprint}"),
+    }
 }
 
 pub(crate) fn removal_pending(removal: Removal) -> Option<String> {

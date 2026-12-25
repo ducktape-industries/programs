@@ -72,6 +72,7 @@ pub(crate) struct Row {
     children: Vec<AnyElement>,
     controls: Vec<AnyElement>,
     made: Option<(design::Items, usize)>,
+    said: Option<String>,
 }
 
 pub(crate) fn row(key: impl Into<String>, theme: &Theme) -> Row {
@@ -85,10 +86,16 @@ pub(crate) fn row(key: impl Into<String>, theme: &Theme) -> Row {
         children: Vec::new(),
         controls: Vec::new(),
         made: None,
+        said: None,
     }
 }
 
 impl Row {
+    pub fn said(mut self, said: String) -> Self {
+        self.said = Some(said);
+        self
+    }
+
     pub fn made_by(mut self, items: &design::Items, index: usize) -> Self {
         self.made = Some((items.clone(), index));
         self
@@ -156,6 +163,7 @@ impl RenderOnce for Row {
             let option = item
                 .hover(move |style| style.bg(hovered))
                 .aria_selected(self.selected)
+                .when_some(self.said, |option, said| option.aria_label(said))
                 .children(self.children);
             return items.item(index, option, Role::ListBoxOption);
         }
@@ -272,7 +280,7 @@ const CHECK_W: Pixels = px(12.);
 const MENU_MARK: Rems = design::rem(12.);
 
 pub(crate) fn dropdown(
-    key: &str,
+    (key, picks): (&str, &str),
     label: String,
     open: bool,
     theme: &Theme,
@@ -298,6 +306,8 @@ pub(crate) fn dropdown(
             move |style| style.bg(theme.surface)
         })
         .role(Role::Button)
+        .aria_label(format!("{picks}: {label}"))
+        .aria_has_popup(view::accesskit::HasPopup::Menu)
         .aria_expanded(open)
         .focusable()
         .on_click(on_open)
@@ -566,7 +576,7 @@ fn menu_list(
             Some(name) => menu_item(
                 id(format!("forge-ref-{}", path_text(name))),
                 ref_label(name),
-                (*name == default).then_some("default"),
+                *name == default,
                 *name == picked,
                 index == active,
                 &theme,
@@ -592,17 +602,15 @@ fn menu_list(
 fn menu_item(
     element_id: ElementId,
     label: String,
-    note: Option<&str>,
+    is_default: bool,
     selected: bool,
     active: bool,
     theme: &Theme,
     click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let theme = *theme;
-    let name = match note {
-        Some(note) => format!("{label} ({note})"),
-        None => label.clone(),
-    };
+    let name = words::ref_said(&label, is_default);
+    let note = is_default.then(|| div().text_color(theme.muted).child("default"));
     let item = div()
         .id(element_id)
         .w_full()
@@ -625,7 +633,7 @@ fn menu_item(
                 .children(selected.then(|| design::icon("check", design::rem(12.)))),
         )
         .child(name_cell(label.clone()).flex_1())
-        .children(note.map(|note| div().text_color(theme.muted).child(note.to_owned())));
+        .children(note);
     design::item(whole_name(item, label, &theme), Role::MenuItemRadio, active)
 }
 

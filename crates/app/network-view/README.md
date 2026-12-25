@@ -39,6 +39,11 @@ What a reader started goes on while the app tells no account for a moment, and e
 network comes (`view::Whose`). A vote whose answer never came is told as the last block that could carry it
 leaves it (`Host::ended`).
 
+The list is one Tab stop: an arrow shows the next setting beside it, and where the two do not fit, on a
+phone or in large letters, Enter opens it on a page of its own and Back returns to its row. A row is read
+by its name, its value and its note. What a press sent is told as it lands (`design::Results`), and an
+entry that is no value says why and gives its field the keys.
+
 ## Votes and coming changes
 
 A setting with a vote open leaves its group and stands once, at the top, under Waiting for votes, with

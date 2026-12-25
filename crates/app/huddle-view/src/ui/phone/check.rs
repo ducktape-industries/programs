@@ -17,7 +17,7 @@ use view::prelude::*;
 use view::{AnyElement, Div, Stateful};
 
 use super::SOUND;
-use super::parts::{self, FLIP};
+use super::parts::{self, CHIP, FLIP};
 use crate::look::{self, MIC, PLAY, SPEAKER, STOP, VIDEO, black, glass, white};
 use crate::words::{self, Device};
 use crate::{Huddle, Kind, RECORD_SECONDS};
@@ -37,9 +37,14 @@ pub(super) fn screen(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    let picture = fitted(preview(view, cx, ladder, theme), |size, style| {
+    let narrow = ladder.narrow;
+    let picture = fitted(preview(view, cx, ladder, theme), move |size, style| {
         let insets = px(2. * super::super::f(design::space::BLOCK));
-        style.size((size.width - insets).max(px(0.)))
+        let side = (size.width - insets).max(px(0.));
+        match narrow {
+            true => style.w(side),
+            false => style.size(side),
+        }
     });
     let nav = super::super::entry::nav(cx);
     design::page("huddle-check", words::HUDDLE, nav, ladder, theme)
@@ -87,37 +92,47 @@ fn preview(
         .is_none()
         .then(|| flip(view, cx, ladder, theme))
         .flatten();
+    let least = parts::least_picture(ladder, cx);
     div()
         .id("huddle-preview")
         .relative()
         .flex_none()
         .overflow_hidden()
+        .when_some(least, |preview, least| {
+            preview.min_h(least).flex().flex_col()
+        })
         .bg(match off || view.troubled(Device::Camera) {
             true => theme.surface_raised,
             false => black(),
         })
         .when(view.camera_placed(), |preview| {
-            preview.child(parts::camera_piece(view, cx).size_full())
+            let piece = parts::camera_piece(view, cx);
+            preview.child(piece.absolute().inset_0().size_full())
         })
         .when(off, |preview| {
             preview.child(
-                look::middle(look::face(FACE, theme)).child(
-                    div()
-                        .text_type(ladder.secondary)
-                        .text_color(theme.muted)
-                        .child(words::CAMERA_IS_OFF),
-                ),
+                look::middle(look::face(FACE, theme))
+                    .when(ladder.narrow, |face| {
+                        face.relative().mt(design::space::LG).pt(CHIP)
+                    })
+                    .child(
+                        div()
+                            .text_type(ladder.secondary)
+                            .text_color(theme.muted)
+                            .child(words::CAMERA_IS_OFF),
+                    ),
             )
         })
         .children(card)
         .child(parts::chip(view, false, ladder, theme))
         .child(
             div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .bottom(design::space::LG)
+                .map(|foot| match ladder.narrow {
+                    true => foot.relative().mt_auto().py(design::space::SM),
+                    false => foot.absolute().left_0().right_0().bottom(design::space::LG),
+                })
                 .flex()
+                .flex_wrap()
                 .justify_center()
                 .gap(design::space::SM)
                 .child(mic_toggle(view, cx, ladder, theme))
@@ -153,9 +168,9 @@ fn mic_toggle(
     let muted = view.muted;
     let glyph = design::struck_icon(MIC, muted, GLASS_GLYPH);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx));
-    let name = words::mute_microphone(muted);
+    let name = words::MICROPHONE;
     let button = design::icon_button("huddle-mic", glyph, name, ladder, theme, toggle);
-    over_picture(button.toggled(muted), muted, view, theme)
+    over_picture(button.toggled(!muted), muted, view, theme)
 }
 
 fn camera_toggle(
@@ -167,9 +182,9 @@ fn camera_toggle(
     let off = view.camera_off;
     let glyph = design::struck_icon(VIDEO, off, GLASS_GLYPH);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx));
-    let name = words::camera_toggle(off);
+    let name = words::CAMERA;
     let button = design::icon_button("huddle-camera", glyph, name, ladder, theme, toggle);
-    over_picture(button.toggled(off), off, view, theme)
+    over_picture(button.toggled(!off), off, view, theme)
 }
 
 /// The flip to the camera on the other side, where the host lists a front
@@ -220,8 +235,7 @@ fn sound(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
     // and the fixes under them are presses of their own, never inside it
     let press = div()
         .id("huddle-sound")
-        .flex_1()
-        .min_w_0()
+        .map(design::beside)
         .flex()
         .items_center()
         .gap(design::space::LG)
@@ -286,6 +300,7 @@ fn meter(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div
         .bg(theme.surface_raised)
         .role(Role::Meter)
         .aria_label(words::MICROPHONE_LEVEL)
+        .aria_value(words::level(view.speaking()))
         .when(view.mic_placed(), |meter| {
             meter.child(
                 parts::mic_piece(view, cx)
@@ -310,12 +325,14 @@ fn record(
     let under = design::row_caption(line, ladder, theme).id("huddle-record-line");
     let under = match playback {
         // the countdown in the data face
-        Playback::Recording => under.child(
+        Playback::Recording => design::wraps(under.flex(), ladder).child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)
                 .child(view.countdown()),
         ),
-        Playback::Playing if !view.muted => design::dots_after(under, line, theme),
+        Playback::Playing if !view.muted => {
+            design::dots_after(design::wraps(under.flex(), ladder), theme)
+        }
         _ => under,
     };
     let row = design::row("huddle-record", ladder, theme)
@@ -327,7 +344,7 @@ fn record(
         ))
         .child(
             design::row_words(design::row_title(words::record(&playback), ladder, theme))
-                .child(under.flex()),
+                .child(under),
         );
     match view.can_record() {
         true => design::pressed(row, ladder)
@@ -432,8 +449,6 @@ fn join(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme)
             .id("huddle-call-note")
             .text_type(ladder.caption)
             .text_color(theme.muted)
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
             .child(note)
     });
     let join = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.enter_room(cx));

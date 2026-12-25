@@ -326,6 +326,10 @@ pub enum Event {
     Drawn {
         drawn: bool,
     },
+    FocusWithin {
+        handler: u32,
+        within: bool,
+    },
     // An event this build cannot read, from a host of a later build: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). The view drops it; it never crosses.
@@ -413,6 +417,7 @@ impl Event {
             Self::Locale { .. } => crate::LOCALE_LEVEL,
             Self::Level { .. } => crate::SOUND_LEVEL,
             Self::Drawn { .. } => crate::DRAWN_LEVEL,
+            Self::FocusWithin { .. } => crate::FOCUS_WITHIN_LEVEL,
             Self::Unknown { .. } => u32::MAX,
         }
     }
@@ -530,6 +535,8 @@ pub struct InputOptions {
     pub text_input: TextInput,
     #[serde(default)]
     pub caret_only: bool,
+    #[serde(default)]
+    pub walks: Option<crate::ElementIdWire>,
 }
 
 /// gpui's `TextInputConfiguration`, field for field but `secure`: what a

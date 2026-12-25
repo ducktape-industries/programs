@@ -17,6 +17,7 @@ use view::prelude::*;
 use view::{Ended, Paged};
 
 pub mod call;
+mod heard;
 mod orb;
 pub mod talk;
 #[cfg(test)]
@@ -115,6 +116,8 @@ pub struct Voice {
     /// The agent just picked in a call is called once it is known to be let in.
     #[serde(skip)]
     calls_the_picked: bool,
+    #[serde(skip)]
+    telling: heard::Telling,
 }
 
 impl View for Voice {
@@ -383,6 +386,21 @@ impl Voice {
         }
     }
 
+    pub(crate) fn unread_words(&self) -> Option<String> {
+        let why = design::sentence(self.unread()?);
+        Some(format!("Couldn't read who these rooms are with: {why}"))
+    }
+
+    pub(crate) fn mute(&mut self, cx: &mut Context<Self>) {
+        self.on_call(cx, Call::mute);
+        let is_muted = self.shown().is_some_and(|call| call.muted);
+        self.telling.results.say(match is_muted {
+            true => "Muted",
+            false => "Unmuted",
+        });
+        cx.notify();
+    }
+
     fn follow_spent(&mut self, cx: &mut Context<Self>) {
         let spent = cx.keep(
             |view, reading| spent(reading.host(), view.account),
@@ -611,7 +629,10 @@ impl Voice {
         }
         match (why, &mut self.budget) {
             (Some(why), Some(budget)) => budget.problem = Some(design::capital(&why)),
-            (_, budget) => *budget = None,
+            (_, budget) => {
+                *budget = None;
+                self.telling.results.say("Budget saved");
+            }
         }
         cx.notify();
     }

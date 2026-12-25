@@ -83,6 +83,28 @@ fn read_out(props: &Map<String, Value>, told: &str) -> String {
     format!("{}{told}", title.unwrap_or_default())
 }
 
+fn each_read(data: &[Map<String, Value>], value: &str) -> String {
+    let read = |point: &Map<String, Value>| {
+        let words = field_of(point, value);
+        let words = match words.is_empty() {
+            true => "nothing".to_owned(),
+            false => words,
+        };
+        format!("{} {words}", field_of(point, "label"))
+    };
+    let read: Vec<String> = data.iter().map(read).collect();
+    read.join(", ")
+}
+
+fn order_read(is_number: bool, is_reversed: bool) -> &'static str {
+    match (is_number, is_reversed) {
+        (true, false) => "greatest first",
+        (true, true) => "least first",
+        (false, false) => "A to Z",
+        (false, true) => "Z to A",
+    }
+}
+
 fn narrow() -> Pose {
     Pose {
         style: Some(StyleRefinement::default().w(gpui::relative(0.))),
@@ -174,7 +196,7 @@ impl Draw<'_> {
             .flex()
             .flex_col()
             .gap(space::SM)
-            .children(text(props, "title").map(|title| self.title(title)));
+            .children(text(props, "title").map(|title| self.headed(id, title)));
         let Some(drawn) = drawn else {
             let frame = self.frame(id, frame, tall);
             let frame = match self.spec.complete {
@@ -272,12 +294,17 @@ impl Draw<'_> {
         };
         let drawn = (!data.is_empty()).then(|| match lies {
             true => self.lying_bars(id, props, &data),
-            false => self.standing_bars(id, &data),
+            false => self.standing_bars(id, props, &data),
         });
         self.charted(id, props, frame, tall, drawn)
     }
 
-    fn standing_bars(&self, id: &str, data: &[Map<String, Value>]) -> AnyElement {
+    fn standing_bars(
+        &self,
+        id: &str,
+        props: &Map<String, Value>,
+        data: &[Map<String, Value>],
+    ) -> AnyElement {
         let figures = figures(data);
         let top = figures.iter().copied().fold(1.0, f64::max);
         let columns = data
@@ -314,6 +341,8 @@ impl Draw<'_> {
             });
         div()
             .id(format!("{id}-plot"))
+            .role(Role::Image)
+            .aria_label(read_out(props, &each_read(data, "value")))
             .h(px(PLOT_HEIGHT))
             .flex()
             .items_end()
@@ -333,16 +362,21 @@ impl Draw<'_> {
         let said: Vec<String> = data.iter().map(|point| field_of(point, "value")).collect();
         let widest = said.iter().map(|said| said.chars().count()).max();
         let (row, thick) = self.lying();
+        let each_over_its_bar = self.ladder.narrow;
         let names = data.iter().map(|point| {
             div()
-                .h(row)
+                .min_h(row)
                 .flex()
                 .items_center()
                 .gap(space::SM)
                 .text_type(self.ladder.secondary)
                 .text_color(self.theme.foreground)
                 .children(self.face(point.get("account")))
-                .child(div().min_w_0().truncate().child(field_of(point, "label")))
+                .child(
+                    design::one_line(div(), &self.ladder)
+                        .min_w_0()
+                        .child(field_of(point, "label")),
+                )
         });
         let bars = figures
             .iter()
@@ -372,16 +406,20 @@ impl Draw<'_> {
                     .child(bar)
                     .child(value.ml(px(VALUE_GAP)).text_color(self.theme.muted))
             });
-        let words = data.iter().zip(&said);
-        let words: Vec<String> = words
-            .map(|(point, said)| format!("{} {said}", field_of(point, "label")))
-            .collect();
-        div()
+        let plot = div()
             .id(format!("{id}-plot"))
             .role(Role::Image)
-            .aria_label(read_out(props, &words.join(", ")))
-            .w_full()
-            .flex()
+            .aria_label(read_out(props, &each_read(data, "value")))
+            .w_full();
+        let beside = px(VALUE_GAP + VALUE_LETTER * widest.unwrap_or_default() as f32);
+        if each_over_its_bar {
+            let each = names.zip(bars).map(|(name, bar)| {
+                let bar = div().pr(beside).child(bar);
+                div().flex().flex_col().child(name).child(bar)
+            });
+            return plot.flex().flex_col().children(each).into_any_element();
+        }
+        plot.flex()
             .gap(space::LG)
             .child(
                 div()
@@ -391,15 +429,7 @@ impl Draw<'_> {
                     .flex_col()
                     .children(names),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .pr(px(
-                        VALUE_GAP + VALUE_LETTER * widest.unwrap_or_default() as f32
-                    ))
-                    .children(bars),
-            )
+            .child(div().flex_1().min_w_0().pr(beside).children(bars))
             .into_any_element()
     }
 
@@ -452,6 +482,14 @@ impl Draw<'_> {
             .justify_center()
             .children(total)
             .children(text(props, "caption").map(|caption| self.caption(caption)));
+        let read = data.iter().zip(&parts).map(|(point, (share, _))| {
+            let label = field_of(point, "label");
+            format!("{label} {:.0}%", share * 100.)
+        });
+        let whole = ["total", "caption"].into_iter();
+        let whole: Vec<String> = whole.filter_map(|name| text(props, name)).collect();
+        let whole = (!whole.is_empty()).then(|| whole.join(" "));
+        let read: Vec<String> = whole.into_iter().chain(read).collect();
         let ring = design::shares(around, RING_SIDE, RING_WIDTH, plays.then_some(ROUND));
         let row = (RING_SIDE / data.len().max(1) as f32).clamp(LEAST_RING_ROW, RING_ROW);
         let names = data
@@ -489,6 +527,8 @@ impl Draw<'_> {
             });
         div()
             .id(format!("{id}-plot"))
+            .role(Role::Image)
+            .aria_label(read_out(props, &read.join(", ")))
             .w_full()
             .flex()
             .flex_wrap()
@@ -515,6 +555,14 @@ impl Draw<'_> {
         };
         let tall = design::of_px(px(named));
         let drawn = (!data.is_empty()).then(|| {
+            let lines = series.iter().map(|name| {
+                let line = each_read(&data, name);
+                format!("{name}: {line}")
+            });
+            let read = match series.is_empty() {
+                true => each_read(&data, "value"),
+                false => lines.collect::<Vec<_>>().join(". "),
+            };
             let plot = match series.is_empty() {
                 true => self.one_line(id, &data).into_any_element(),
                 false => self.lines_over_each_other(id, &data, &series),
@@ -524,19 +572,26 @@ impl Draw<'_> {
                 .map(|point| self.caption(field_of(point, "label")).min_w_0().truncate());
             let labels = div()
                 .w(px(LINE_WIDTH))
-                .max_w_full()
                 .px(px(LINE_PAD))
                 .flex()
                 .justify_between()
                 .when(data.len() == 1, |row| row.justify_center())
                 .children(labels);
             div()
+                .id(format!("{id}-read"))
+                .role(Role::Image)
+                .aria_label(read_out(props, &read))
                 .w_full()
-                .flex()
-                .flex_col()
-                .gap(space::XS)
-                .child(plot)
-                .child(labels)
+                .overflow_x_scroll()
+                .child(
+                    div()
+                        .w(px(LINE_WIDTH))
+                        .flex()
+                        .flex_col()
+                        .gap(space::XS)
+                        .child(plot)
+                        .child(labels),
+                )
                 .into_any_element()
         });
         self.charted(id, props, Frame::Curve, tall, drawn)
@@ -563,7 +618,6 @@ impl Draw<'_> {
             .id(format!("{id}-plot"))
             .relative()
             .w(px(LINE_WIDTH))
-            .max_w_full()
             .h(px(LINE_HEIGHT))
             .overflow_hidden()
             .child(rules)
@@ -763,7 +817,22 @@ impl Draw<'_> {
                 false => outline.motion(design::stands()),
             }
         });
-        let told = busiest.map_or("nothing in any cell".to_owned(), |(says_it, _)| says_it);
+        let deepest = values.iter().enumerate().filter_map(|(row, values)| {
+            let cells = values.iter().enumerate();
+            let filled = cells.filter(|(_, value)| **value > 0.);
+            let (column, value) =
+                filled.reduce(|most, cell| if cell.1 > most.1 { cell } else { most })?;
+            let (row, column) = (named(rows, row), named(columns, column));
+            let value = expr::to_text(&json!(value));
+            Some(format!("{row} most at {column}, {value}"))
+        });
+        let told = match busiest {
+            Some((says_it, _)) => std::iter::once(says_it)
+                .chain(deepest)
+                .collect::<Vec<_>>()
+                .join(". "),
+            None => "nothing in any cell".to_owned(),
+        };
         let every = match columns.len() <= MOST_COLUMN_NAMES {
             true => 1,
             false => columns.len().div_ceil(COLUMN_NAMES),
@@ -890,13 +959,20 @@ impl Draw<'_> {
         let shown_by = by.or(barred.first().copied());
         let heads = columns.iter().enumerate().map(|(column, name)| {
             let is_by = by == Some(column);
-            let next = json!({ "column": column, "reversed": is_by & !is_reversed });
-            let effect = Effect::Local(id.to_owned(), next);
+            let is_number = figures[column].is_some();
+            let turns = is_by & !is_reversed;
+            let next = json!({ "column": column, "reversed": turns });
+            let says = Effect::Say(format!(
+                "Ordered by {name}, {}",
+                order_read(is_number, turns)
+            ));
+            let stands = is_by.then(|| order_read(is_number, is_reversed));
+            let effects = vec![Effect::Local(id.to_owned(), next), says];
             let tone = match is_by {
                 true => self.theme.foreground,
                 false => self.theme.muted,
             };
-            let falls = figures[column].is_some() != (is_by & is_reversed);
+            let falls = is_number != (is_by & is_reversed);
             let glyph = match falls {
                 true => "arrow-down",
                 false => "arrow-up",
@@ -915,9 +991,11 @@ impl Draw<'_> {
             )
             .role(Role::Button)
             .aria_label(format!("Order by {name}"))
+            .when_some(stands, |head, stands| head.aria_description(stands))
             .cursor_pointer()
             .focusable()
-            .on_click(self.click(vec![effect], Vec::new(), scope));
+            .on_click(self.click(effects, Vec::new(), scope));
+            let press = design::focus_shown(press, &self.theme, |style| style);
             div()
                 .relative()
                 .flex_1()
@@ -939,18 +1017,26 @@ impl Draw<'_> {
         };
         let tops = figures.iter().map(|bars| bars.as_deref().map_or(1., top));
         let tops: Vec<f64> = tops.collect();
+        let is_read_down = self.ladder.narrow;
         let lines = order.into_iter().map(|row| {
             let cells = (0..columns.len()).map(|column| {
-                let words = div()
+                let read = under_its_head(columns, column, cell(row, column));
+                let shown = match (is_read_down, &read) {
+                    (true, Some(read)) => read.clone(),
+                    _ => cell(row, column).to_owned(),
+                };
+                let words = design::one_line(div(), &self.ladder)
                     .relative()
                     .min_w_0()
-                    .truncate()
-                    .child(cell(row, column).to_owned());
+                    .child(shown);
                 let slot = div()
+                    .id(format!("{id}-cell-{row}-{column}"))
+                    .when_some(read, design::read_as)
                     .relative()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
+                    .map(|slot| match is_read_down {
+                        true => slot.w_full().min_h(BARRED_ROW),
+                        false => slot.flex_1().min_w_0().h_full(),
+                    })
                     .flex()
                     .items_center();
                 let face = self.face(accounts.get(row).filter(|_| column == 0));
@@ -984,8 +1070,11 @@ impl Draw<'_> {
             div()
                 .id(format!("{id}-row-{row}"))
                 .role(Role::Row)
-                .h(BARRED_ROW)
                 .flex()
+                .map(|row| match is_read_down {
+                    true => row.flex_col(),
+                    false => row.h(BARRED_ROW),
+                })
                 .border_t_1()
                 .border_color(self.theme.border)
                 .text_type(self.ladder.secondary)

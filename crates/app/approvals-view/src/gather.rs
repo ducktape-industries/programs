@@ -30,7 +30,9 @@ pub(crate) fn chosen(
 ) -> Page {
     let answering = &view.answering;
     let count = answering.ticked();
-    let clear = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.clear(cx));
+    let clear = cx.listener(|view: &mut Requests, _: &ClickEvent, window, cx| {
+        view.clear(window, cx);
+    });
     let clear = design::button("approval-clear", words::CLEAR, ladder, theme, clear)
         .kind(design::Kind::Quiet);
     let page =
@@ -47,11 +49,14 @@ pub(crate) fn chosen(
     groups.sort_by_key(|group| !group.is_alone());
     let enabled = !answering.is_sending();
     let askers = |asked: &Asked| ui::by_with_its_origin(view, asked, ladder, theme, cx);
-    let tick = |_: usize, asked: &Asked| {
+    let tick = |at: usize, asked: &Asked| {
         let n = asked.n;
+        let group = groups.iter().find(|group| group.members.contains(&at));
+        let varies = group.and_then(|group| group.varies);
+        let what = varies.map(|varies| value_of(view.names(), &asked.asks, varies));
         let toggle =
             cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.tick(&[n], cx));
-        let label = words::tick(1, headline(&asked.why));
+        let label = words::tick(1, what.as_deref().unwrap_or(headline(&asked.why)));
         let on = answering.is_ticked(n);
         let id = format!("approval-chosen-{n}");
         design::tick_box(id, label, on, enabled, ladder, theme, toggle).into_any_element()
@@ -137,7 +142,9 @@ pub(crate) fn batch(
                 ))
         }
         false => {
-            let done = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.done(cx));
+            let done = cx.listener(|view: &mut Requests, _: &ClickEvent, window, cx| {
+                view.done(window, cx);
+            });
             let done = design::button("approval-done", words::DONE, ladder, theme, done)
                 .kind(design::Kind::Primary);
             ui::verb_row(vec![done.into_any_element()], ladder)
@@ -171,6 +178,7 @@ pub(crate) fn answered(
     let (title, _) = words::answers(&given[group.first()].answered, group.members.len());
     let asked: Vec<Asked> = given.iter().map(|given| given.asked.clone()).collect();
     let askers = |asked: &Asked| ui::by_with_its_origin(view, asked, ladder, theme, cx);
+    let varies = group.varies.unwrap_or_default();
     let opens = |_: usize, asked: &Asked| {
         let n = asked.n;
         let open = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| {
@@ -179,7 +187,7 @@ pub(crate) fn answered(
         design::icon_button(
             format!("approval-open-{n}"),
             design::icon("arrow-right", ladder.icon_row).text_color(theme.muted),
-            words::open_request(n),
+            words::open(&value_of(names, &asked.asks, varies)),
             ladder,
             theme,
             open,
@@ -219,7 +227,7 @@ fn written_out(
         true => words::REQUESTS,
         false => words::UNLIKE,
     };
-    let head = (!alone.is_empty()).then(|| ui::quiet("approval-unlike", head, ladder, theme));
+    let head = (!alone.is_empty()).then(|| ui::head("approval-unlike", head, ladder, theme));
     let alone = alone.iter().map(|group| {
         let at = group.first();
         let mark = marks(at, &asked[at]);
@@ -253,17 +261,18 @@ fn single(
 ) -> AnyElement {
     div()
         .id(format!("approval-single-{}", asked.n))
+        .role(Role::Group)
+        .aria_label(headline(&asked.why).to_owned())
         .flex()
         .items_start()
         .gap(space::MD)
+        .map(|single| design::wraps(single, ladder))
         .pb(space::MD)
         .border_b_1()
         .border_color(theme.border)
         .child(mark)
         .child(
-            div()
-                .flex_1()
-                .min_w_0()
+            design::beside(div())
                 .flex()
                 .flex_col()
                 .gap(space::XS)
@@ -320,10 +329,12 @@ fn alike(
     });
     div()
         .id(format!("approval-gathered-{}", first.n))
+        .role(Role::Group)
+        .aria_label(headline(&group.why).to_owned())
         .flex()
         .flex_col()
         .gap(space::XS)
-        .child(ui::quiet(
+        .child(ui::head(
             "approval-alike-count",
             words::alike(group.members.len()),
             ladder,
@@ -370,21 +381,21 @@ fn mark(each: &Each, steps: &Steps, ladder: &Ladder, theme: &Theme) -> AnyElemen
     if let Some(now) = step_of(each) {
         let (id, word) = match now {
             Step::Going => ("sending", words::READING_ANSWER),
-            Step::Waits => ("next", "next"),
-            Step::Done => ("landed", "landed"),
+            Step::Waits => ("next", words::WAITS_ITS_TURN),
+            Step::Done => ("landed", words::LANDED),
         };
         let was = steps.get(&n).and_then(|moved| moved.from);
         return step(format!("approval-{id}-{n}"), word, now, was, ladder, theme)
             .into_any_element();
     }
-    let (word, glyph, tone) = match each.stands() {
-        Some(Stands::NeedsPress) => ("needs-press", "circle", theme.muted),
-        Some(Stands::Unrecorded) => ("unrecorded", "circle", theme.warning),
-        Some(Stands::Unknown) => ("unknown", "circle", theme.warning),
-        Some(Stands::Refused) | None => ("refused", "circle-x", theme.danger),
+    let (id, word, glyph, tone) = match each.stands() {
+        Some(Stands::NeedsPress) => ("needs-press", words::NEED_PRESS, "circle", theme.muted),
+        Some(Stands::Unrecorded) => ("unrecorded", words::UNRECORDED, "circle", theme.warning),
+        Some(Stands::Unknown) => ("unknown", words::NOT_KNOWN, "circle", theme.warning),
+        Some(Stands::Refused) | None => ("refused", words::REFUSED, "circle-x", theme.danger),
     };
     div()
-        .id(format!("approval-{word}-{n}"))
+        .id(format!("approval-{id}-{n}"))
         .flex_none()
         .role(Role::Image)
         .aria_label(word)
@@ -423,7 +434,7 @@ fn stood_after(
             })
             .collect();
         if !ours.is_empty() {
-            laid = laid.child(ui::quiet(id, head, ladder, theme));
+            laid = laid.child(ui::head(id, head, ladder, theme));
         }
         laid = laid.children(ours);
     }
@@ -440,13 +451,7 @@ fn stood_after(
             continue;
         }
         let head = words::landed(word, landed.len());
-        laid = laid.child(
-            div()
-                .id(format!("approval-{word}"))
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .child(head),
-        );
+        laid = laid.child(ui::head(format!("approval-{word}"), head, ladder, theme));
         let places: Vec<usize> = landed.iter().map(|(at, _)| *at).collect();
         for group in &batch.groups {
             let ours: Vec<usize> = (group.members.iter().copied())
@@ -570,24 +575,32 @@ fn stopped_one(
     });
     div()
         .id(format!("approval-refused-one-{n}"))
+        .role(Role::Group)
+        .aria_label(headline(&asked.why).to_owned())
         .flex()
         .items_start()
         .gap(space::MD)
+        .map(|stopped| design::wraps(stopped, ladder))
         .pb(space::MD)
         .border_b_1()
         .border_color(theme.border)
         .child(mark(each, steps, ladder, theme))
         .child(
-            div()
-                .flex_1()
-                .min_w_0()
+            design::beside(div())
                 .flex()
                 .flex_col()
                 .gap(space::XS)
                 .children(ui::each_line(&asked.why))
                 .children(whole(names, &asked.asks, ladder, theme))
                 .children(why)
-                .child(div().flex().gap(space::SM).pt(space::XS).children(verbs)),
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(space::SM)
+                        .pt(space::XS)
+                        .children(verbs),
+                ),
         )
         .into_any_element()
 }

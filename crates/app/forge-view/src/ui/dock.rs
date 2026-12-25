@@ -172,7 +172,7 @@ fn merge_status(forge: &Forge, theme: &Theme) -> Stateful<Div> {
         .child(verdict);
     let said = match comparison {
         Some(_) => said,
-        None => design::spinner_after(said, verdict, theme),
+        None => design::spinner_after(said, theme),
     };
     section = section.child(fact("Mergeability", said, theme));
     if let Some(comparison) = comparison {
@@ -198,36 +198,24 @@ fn comments(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> Stateful<D
     let mut rows = Vec::new();
     if let Some(review) = forge.review() {
         for staged in &review.comments {
-            let path = staged.path.clone();
-            let jump = cx.listener(move |forge, _: &ClickEvent, _, cx| {
-                forge.open_file_comment(path.clone(), cx)
+            rows.push(Comment {
+                key: format!("forge-comment-draft-{}", staged.anchor()),
+                path: staged.path.clone(),
+                stands: words::pending_at(&staged.path, staged.line),
+                says: staged.body.text(),
             });
-            rows.push(comment_row(
-                id(format!("forge-comment-draft-{}", staged.anchor())),
-                words::pending_at(&staged.path, staged.line),
-                jump,
-                theme,
-            ));
         }
     }
     for review in &reviews.items {
         let author = forge.principal_name(&review.author);
         for comment in &review.draft.comments {
-            let path = comment.path.clone();
-            let jump = cx.listener(move |forge, _: &ClickEvent, _, cx| {
-                forge.open_file_comment(path.clone(), cx)
+            let path = path_text(&comment.path);
+            rows.push(Comment {
+                key: format!("forge-comment-{}-{path}-{}", review.id, comment.line),
+                path: comment.path.clone(),
+                stands: format!("{path}:{} · {author}", comment.line),
+                says: comment.body.clone(),
             });
-            rows.push(comment_row(
-                id(format!(
-                    "forge-comment-{}-{}-{}",
-                    review.id,
-                    path_text(&comment.path),
-                    comment.line
-                )),
-                format!("{}:{} · {author}", path_text(&comment.path), comment.line),
-                jump,
-                theme,
-            ));
         }
     }
     let count = rows.len();
@@ -239,25 +227,50 @@ fn comments(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> Stateful<D
     );
     match count {
         0 => section.child(quiet(words::NOBODY_ON_A_LINE, theme)),
-        _ => section.children(rows),
+        _ => section.child(comment_list(forge, rows, cx, theme)),
     }
 }
 
-fn comment_row(
-    element_id: ElementId,
-    text: String,
-    jump: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+/// A line comment as the sidebar names it: the file it opens, where it stands and what it says.
+struct Comment {
+    key: String,
+    path: Vec<u8>,
+    stands: String,
+    says: String,
+}
+
+fn comment_list(
+    forge: &Forge,
+    rows: Vec<Comment>,
+    cx: &mut Context<Forge>,
     theme: &Theme,
 ) -> Stateful<Div> {
+    let presses = rows.iter().map(|comment| {
+        let path = comment.path.clone();
+        let jump = cx.listener(move |forge, _: &ClickEvent, _, cx| {
+            forge.open_file_comment(path.clone(), cx)
+        });
+        design::Presses::of(comment.key.clone()).press(jump)
+    });
+    let presses = presses.collect();
+    let moved = cx.processor(|forge, stand: design::Stand, _, cx| {
+        forge.on_page.comments = stand;
+        cx.notify();
+    });
+    let stand = &forge.on_page.comments;
+    let list = "forge-comments-list";
+    let (list, made) = design::options(list, words::LINE_COMMENTS, stand, presses, moved);
     let theme = *theme;
-    div()
-        .child(text)
-        .id(element_id)
-        .truncate()
-        .text_size(design::text::CAPTION)
-        .text_color(theme.muted)
-        .hover(move |style| style.text_color(theme.foreground))
-        .role(Role::Link)
-        .focusable()
-        .on_click(jump)
+    let rows = rows.into_iter().enumerate().map(|(at, comment)| {
+        let said = design::heard([comment.stands.clone(), comment.says]);
+        let row = div()
+            .child(comment.stands)
+            .id(id(comment.key))
+            .truncate()
+            .text_size(design::text::CAPTION)
+            .text_color(theme.muted)
+            .hover(move |style| style.text_color(theme.foreground));
+        made.option(at, row, false).aria_label(said)
+    });
+    list.flex().flex_col().children(rows)
 }

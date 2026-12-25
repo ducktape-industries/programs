@@ -43,7 +43,6 @@ fn the_root_lists_the_agents_with_their_state_then_what_else_the_view_holds() {
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    assert!(!cx.has_text("1 open · 1 closed"));
     assert!(
         cx.find("agents-page-account").is_some(),
         "the root leads with the reader"

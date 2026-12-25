@@ -10,6 +10,8 @@ use crate::ui::{notices, room};
 use crate::words;
 use view::design::Ladder;
 
+pub(super) const DETAILS_CLOSE: &str = "chat-details-close";
+
 pub fn thread(
     chat: &Chat,
     cx: &mut Context<Chat>,
@@ -24,7 +26,8 @@ pub fn thread(
     let huddle = shown.filter(|_| chat.huddles.runs()).map(|root| {
         let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_huddle(Some(root), cx));
         let label = crate::huddles::label(chat.huddles.threads.get(&root));
-        button("chat-thread-huddle", label, ladder, theme, open)
+        let named = words::in_this_thread(&label);
+        button("chat-thread-huddle", label, ladder, theme, open).named(named)
     });
     let pane = div()
         .id("chat-thread-pane")
@@ -76,14 +79,27 @@ pub fn thread(
     }
 }
 
-pub(super) fn thread_kept(chat: &Chat, cx: &mut Context<Chat>) -> Option<AnyElement> {
-    let pane = chat.thread_out_of_sight("chat-thread-pane", cx)?;
-    let side = chat.layout.thread_pane();
-    let kept = match cx.measure(move |size| side.docks(size.width)) {
-        true => pane,
-        false => div().id("chat-side-over").child(pane),
+pub(super) fn thread_kept(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+) -> (Option<AnyElement>, Option<AnyElement>) {
+    let Some(pane) = chat.thread_out_of_sight("chat-thread-pane", cx) else {
+        return (None, None);
     };
-    Some(div().hidden().child(kept).into_any_element())
+    let side = chat.layout.thread_pane();
+    let kept = Some(div().hidden().child(pane).into_any_element());
+    match cx.measure(move |size| side.docks(size.width)) {
+        true => (kept, None),
+        false => (None, kept),
+    }
+}
+
+pub(super) fn details_title(chat: &Chat) -> &'static str {
+    let info = chat.room_info();
+    match info.is_some_and(|info| chat_contract::is_direct(&info.channel.id)) {
+        true => words::CONVERSATION_DETAILS,
+        false => words::CHANNEL_DETAILS,
+    }
 }
 
 /// The open channel's details: its name, archiving, and its members. A
@@ -99,10 +115,7 @@ pub fn details(
         return div().id("chat-details-pane");
     };
     let dm = chat_contract::is_direct(&info.channel.id);
-    let title = match dm {
-        true => words::CONVERSATION_DETAILS,
-        false => words::CHANNEL_DETAILS,
-    };
+    let title = details_title(chat);
     let pane = div()
         .id("chat-details-pane")
         .h_full()
@@ -236,8 +249,9 @@ fn details_header(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let close = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+    let close = cx.listener(|chat, _: &ClickEvent, window, cx| {
         chat.toggle_details(cx);
+        window.focus(room::DETAILS);
         cx.notify();
     });
     div()
@@ -254,7 +268,7 @@ fn details_header(
                 .aria_level(2)
                 .child(title),
         )
-        .child(button("chat-details-close", "Close", ladder, theme, close))
+        .child(button(DETAILS_CLOSE, words::CLOSE, ladder, theme, close))
 }
 
 fn name_section(

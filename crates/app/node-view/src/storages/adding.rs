@@ -17,6 +17,7 @@ use super::{Page, copies, unexpected, voted};
 use crate::{Nodes, voting, words};
 
 const DRAWN: usize = KEY + FILE_KEY + PAYLOAD_NONCE;
+const NAME: &str = "nodes-storage-name";
 
 /// A kind of storage the network can add, and the reader's nodes that can run it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,6 +42,8 @@ pub(crate) struct Draft {
     /// The listed storage whose place is changed, none for a storage to add.
     pub(crate) changes: Option<String>,
     pub(crate) problem: Option<String>,
+    pub(crate) wrong: Option<String>,
+    waits: bool,
     pub(crate) sending: Option<Task<()>>,
     /// The place works and the vote is out, which nothing takes back.
     pub(crate) voting: bool,
@@ -56,6 +59,12 @@ struct Undo {
     program: String,
     node: Vec<u8>,
     ran: bool,
+}
+
+/// What keeps a draft from being sent, and the field it is about.
+struct Wrong {
+    field: Option<String>,
+    why: String,
 }
 
 /// Where the draft leads as it is filled in now.
@@ -314,6 +323,28 @@ impl Draft {
     }
 }
 
+impl Wrong {
+    fn of(field: impl Into<String>, why: String) -> Self {
+        Self {
+            field: Some(field.into()),
+            why,
+        }
+    }
+}
+
+impl From<&str> for Wrong {
+    fn from(why: &str) -> Self {
+        Self {
+            field: None,
+            why: why.to_owned(),
+        }
+    }
+}
+
+pub(crate) fn field_id(name: &str) -> String {
+    format!("nodes-storage-field-{name}")
+}
+
 impl Undo {
     fn is_of(&self, program: &str, node: &[u8]) -> bool {
         (self.program.as_str(), self.node.as_slice()) == (program, node)
@@ -328,14 +359,17 @@ impl Target<'_> {
         Some(set.1.as_deref().unwrap_or_default())
     }
 
-    fn typed(&self, fields: &[TextField]) -> Result<Vec<Typed>, String> {
+    fn typed(&self, fields: &[TextField]) -> Result<Vec<Typed>, Wrong> {
         let mut typed = Vec::new();
         for (field, input) in self.form.asks().iter().zip(fields) {
             let value = input.text().trim().to_owned();
             let kept = field.secret && self.before(&field.name).is_some();
             match (value.is_empty(), kept) {
                 (true, true) => {}
-                (true, false) => return Err(words::not_filled(&field.title)),
+                (true, false) => {
+                    let why = words::not_filled(&field.title);
+                    return Err(Wrong::of(field_id(&field.name), why));
+                }
                 (false, _) => typed.push(Typed {
                     name: field.name.clone(),
                     value,
@@ -349,7 +383,10 @@ impl Target<'_> {
 
 impl Nodes {
     pub(crate) fn add_storage(&mut self, cx: &mut Context<Self>) {
-        self.storages.draft = Draft::default();
+        self.storages.draft = Draft {
+            waits: self.kinds().is_empty(),
+            ..Draft::default()
+        };
         self.read_offered(cx);
         self.storage_page_shown(Page::Form, cx);
     }
@@ -381,9 +418,17 @@ impl Nodes {
             |view, _| {
                 if view.storages.draft.fields.is_empty() {
                     view.fill_draft();
+                    view.says_the_form_is_ready();
                 }
             },
         );
+    }
+
+    fn says_the_form_is_ready(&mut self) {
+        let waited = std::mem::take(&mut self.storages.draft.waits);
+        if waited & !self.kinds().is_empty() {
+            self.storages.results.say(words::FILL_IT_IN);
+        }
     }
 
     pub(crate) fn kinds(&self) -> &[Offered] {
@@ -475,7 +520,7 @@ impl Nodes {
         cx.notify();
     }
 
-    fn making(&self) -> Result<Making, String> {
+    fn making(&self) -> Result<Making, Wrong> {
         let draft = &self.storages.draft;
         let target = self.draft_target().ok_or(words::NO_KIND)?;
         let node = target.node.ok_or(words::NO_NODE_FOR_IT)?;
@@ -496,14 +541,14 @@ impl Nodes {
         })
     }
 
-    fn listing(&self, target: &Target<'_>) -> Result<Lists, String> {
+    fn listing(&self, target: &Target<'_>) -> Result<Lists, Wrong> {
         let name = self.storages.draft.name.text().trim().to_owned();
         if name.is_empty() {
-            return Err(words::NAME_IT.to_owned());
+            return Err(Wrong::of(NAME, words::NAME_IT.to_owned()));
         }
         let now = self.kept();
         if now.is_some_and(|kept| kept.named(&name).is_some()) {
-            return Err(words::name_taken(&name));
+            return Err(Wrong::of(NAME, words::name_taken(&name)));
         }
         let chosen = self.draft_copies();
         let changes = now.is_none_or(|kept| kept.copies != chosen);
@@ -520,8 +565,9 @@ impl Nodes {
         }
         let making = match self.making() {
             Ok(making) => making,
-            Err(problem) => {
-                self.storages.draft.problem = Some(problem);
+            Err(wrong) => {
+                self.storages.draft.problem = Some(wrong.why);
+                self.storages.draft.wrong = wrong.field;
                 return cx.notify();
             }
         };
@@ -565,6 +611,9 @@ impl Nodes {
             ..
         } = making;
         let Some(lists) = lists else {
+            if let Some(name) = &self.storages.draft.changes {
+                self.storages.results.say(words::saved(name));
+            }
             return self.leave_draft(cx);
         };
         let storage = Storage {

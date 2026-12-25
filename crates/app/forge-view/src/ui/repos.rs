@@ -6,6 +6,7 @@ use view::{Div, Paged, Stateful, wire};
 use crate::Forge;
 use crate::state::Scope;
 use crate::sync::repos_query;
+use crate::turned::Turned;
 use crate::ui::components::{
     PRESS_TARGET, badge, button, empty_state, heading, id, ref_label, short_hex,
 };
@@ -16,7 +17,7 @@ use view::Rems;
 use view::design::{Ladder, widths};
 use view::faces::Wearer;
 
-fn listed<'a>(forge: &Forge, cards: &'a Paged<RepoCard, Forge>) -> Vec<&'a RepoCard> {
+pub(crate) fn listed<'a>(forge: &Forge, cards: &'a Paged<RepoCard, Forge>) -> Vec<&'a RepoCard> {
     let needle = forge.search.text().trim().to_lowercase();
     let cards = cards.rows().iter();
     cards
@@ -137,7 +138,7 @@ fn repo_row(
     let press = div()
         .id(id(format!("forge-repo-{name}-open")))
         .size_full()
-        .aria_label(format!("Open {name}"));
+        .aria_label(repo_said(info, &owner));
     let press = div()
         .id(id(format!("forge-repo-{name}-open-cell")))
         .absolute()
@@ -176,6 +177,33 @@ fn repo_row(
             ladder,
         ))
         .into_any_element()
+}
+
+pub(crate) fn repo_said(card: &RepoCard, owner: &str) -> String {
+    let head = card.head.as_ref();
+    let checks = head.and_then(|head| words::checks(head.checks));
+    let checks = checks.map(
+        |(word, _)| match word.starts_with(|first: char| first.is_numeric()) {
+            true => format!("checks {word}"),
+            false => word,
+        },
+    );
+    let newest = head
+        .map(|head| words::commit_line(&head.summary, &String::from_utf8_lossy(&head.author.name)));
+    design::heard([
+        card.name.clone(),
+        head.and_then(|head| head.about.clone()).unwrap_or_default(),
+        checks.unwrap_or_default(),
+        newest.unwrap_or_else(|| words::NO_COMMITS_YET.to_owned()),
+        format!(
+            "{} {}",
+            words::DEFAULT_HEAD,
+            ref_label(&card.repo.settings.head)
+        ),
+        format!("owner {owner}"),
+        design::plural(card.branches, "branch", "branches"),
+        design::plural(card.open_changes, "open change", "open changes"),
+    ])
 }
 
 fn repo_title(
@@ -453,7 +481,10 @@ pub(crate) fn overview(
                 .as_ref()
                 .map_or(0, |(_, cell)| *cell);
             match press.cell.unwrap_or(kept) {
-                0 => forge.open_repo(name, cx),
+                0 => {
+                    forge.open_repo(name, cx);
+                    forge.turns(Turned::Into);
+                }
                 1 => {
                     let url = forge.repo_link(&name);
                     forge.copy(url, name, cx);
@@ -622,6 +653,7 @@ pub(crate) fn rail(
             )
             .hover(|style| style.bg(theme.surface))
             .aria_selected(selected)
+            .aria_label(name.clone())
             .child(div().flex_1().truncate().child(name));
         list = list.child(items.item(index, row, Role::ListBoxOption));
     }
@@ -630,7 +662,10 @@ pub(crate) fn rail(
 }
 
 fn rail_home(cx: &mut Context<Forge>, theme: &Theme) -> Stateful<Div> {
-    let home = cx.listener(|forge, _: &ClickEvent, _, cx| forge.open_repos(cx));
+    let home = cx.listener(|forge, _: &ClickEvent, _, cx| {
+        forge.open_repos(cx);
+        forge.turns(Turned::Back);
+    });
     div()
         .id(id("forge-rail-header"))
         .flex()
@@ -748,7 +783,10 @@ fn dialog(
         }),
     );
     let create = cx.listener(|forge, _: &ClickEvent, _, cx| forge.create_repo(cx));
-    let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| forge.cancel_repo(cx));
+    let cancel = cx.listener(|forge, _: &ClickEvent, window, cx| {
+        forge.cancel_repo(cx);
+        window.focus(id("forge-new-repo"));
+    });
     let caption = |text: &'static str| {
         div()
             .text_size(design::text::SECONDARY)

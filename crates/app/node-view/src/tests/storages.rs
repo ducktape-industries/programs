@@ -23,6 +23,8 @@ use view::methods::{
 use super::voting::{connected_to, sheet_over, submitted};
 use super::*;
 
+mod heard;
+
 const BUCKET: &str = "ducktape-industries/storage-bucket";
 const LABEL: Label = [7; 32];
 const SEED: [u8; 32] = [9; 32];

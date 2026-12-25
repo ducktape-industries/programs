@@ -42,6 +42,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) full_width: bool,
     #[serde(skip)]
+    pub(crate) asked_full_width: bool,
+    #[serde(skip)]
     pub(crate) peek: crate::peek::Peek,
     #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
@@ -176,6 +178,8 @@ pub struct Conversation {
     /// The item the arrows are on in the open message menu.
     #[serde(skip)]
     pub(crate) menu_cursor: usize,
+    #[serde(skip)]
+    pub(crate) menu_scroll: ScrollHandle,
     // the open message menu came from a right press: it hangs from the
     // press, not under the strip's ⋯
     #[serde(skip)]
@@ -242,6 +246,8 @@ pub struct Conversation {
     pub(crate) message_policy: policy_view::Held,
     #[serde(skip)]
     pub(crate) typing: crate::typing::Typing,
+    #[serde(skip)]
+    pub(crate) telling: crate::heard::RoomTelling,
 }
 
 impl Conversation {}
@@ -269,6 +275,7 @@ pub struct Drawn {
     pub(crate) listing: Option<crate::listing::Listing>,
     // whether each agent was at work, and the message its newest face stood beside
     pub(crate) stirred: design::Moves<u64, (bool, String)>,
+    pub(crate) telling: crate::heard::Telling,
 }
 
 impl Drawn {
@@ -591,6 +598,8 @@ pub struct Layout {
     /// the room composer's height: the timeline's last rows scroll up from under it
     #[serde(skip)]
     pub(crate) composer: f32,
+    #[serde(skip, default = "pointed_at")]
+    pub(crate) ladder: design::Ladder,
 }
 
 impl Default for Layout {
@@ -600,6 +609,7 @@ impl Default for Layout {
             window: (0., 0.),
             press: (0., 0.),
             composer: 0.,
+            ladder: pointed_at(),
         }
     }
 }
@@ -608,7 +618,15 @@ fn root_size() -> f32 {
     view::design::ROOT as f32
 }
 
+fn pointed_at() -> design::Ladder {
+    design::POINTER
+}
+
 impl Layout {
+    pub(crate) fn narrow(&self) -> bool {
+        self.ladder.touch & self.ladder.narrow
+    }
+
     pub(crate) fn pixels(&self, size: view::Rems) -> f32 {
         f32::from(size.to_pixels(px(self.rem)))
     }
@@ -891,6 +909,7 @@ pub struct Picker {
     pub(crate) jump: Option<Jump>,
     pub(crate) toning: bool,
     pub(crate) hovered: Option<String>,
+    pub(crate) told: design::Told,
 }
 
 impl Picker {

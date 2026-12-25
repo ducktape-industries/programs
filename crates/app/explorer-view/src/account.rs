@@ -5,6 +5,7 @@ use identity_contract::Account;
 use view::Paged;
 use view::prelude::*;
 
+use crate::LEAST_LIST;
 use crate::chain::{self, TxRow};
 use crate::days::{DAY, Days};
 use crate::decode::ago;
@@ -152,7 +153,8 @@ impl OpenAccount {
 
     fn read_rows(&mut self, cx: &mut Context<Self>) {
         let is_read = !self.acted.is_loading() && self.acted.failed().is_none();
-        if !is_read || !cx.touch() {
+        let is_drawn_as_rows = design::one_page(LEAST_LIST, cx);
+        if !(is_read & is_drawn_as_rows) {
             return;
         }
         let newest = self.acted.rows().iter().take(NEWEST);

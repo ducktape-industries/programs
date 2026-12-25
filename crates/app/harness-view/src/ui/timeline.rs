@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use harness_contract::{Body, Forming, Frame, Partial, Said};
+use view::accesskit::Action;
 use view::design::Ladder;
 use view::design::{fonts, space};
 use view::prelude::*;
@@ -15,6 +16,7 @@ use crate::read::Transcript;
 use crate::results::Kept;
 use crate::talk::Talk;
 use crate::timeline;
+use crate::unseen::answered;
 use crate::words::{
     author, flow_failed, flow_words, frame_meta, mentions, size_words, stop_words, usage_words,
 };
@@ -35,8 +37,15 @@ pub(super) fn conversation(
 ) -> Memo {
     let (theme, ladder) = (*theme, *ladder);
     cx.part(COLUMN, move |view, _, cx| {
+        let told = view.transcript().map(|shown| {
+            let answered = answered(&shown, &view.agent_name(shown.thread.agent));
+            let place = format!("thread-told-{}", shown.thread.id);
+            view.told_of_an_answer.tells(place, answered, cx)
+        });
         div()
             .id(COLUMN)
+            .relative()
+            .children(told)
             .flex_1()
             .min_w_0()
             .min_h_0()
@@ -240,22 +249,43 @@ fn small(words: impl Into<SharedString>, theme: &Theme, ladder: &Ladder) -> Div 
         .child(words.into())
 }
 
+fn opens_its_facts(entry: Stateful<Div>, seq: u64, cx: &mut Context<Agents>) -> Stateful<Div> {
+    let shows = move |view: &mut Agents, cx: &mut Context<Agents>| {
+        view.show_sheet(Some(Sheet::Frame(seq)), cx);
+    };
+    let held = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| shows(view, cx));
+    let keys = cx.listener(move |view: &mut Agents, event: &KeyDownEvent, window, cx| {
+        if window.key_from_inside() {
+            return;
+        }
+        let asks = event.keystroke.key == "enter" || design::asks_for_menu(&event.keystroke);
+        if asks {
+            shows(view, cx);
+        }
+    });
+    let asked = cx.listener(move |view: &mut Agents, _: &(), _, cx| shows(view, cx));
+    entry
+        .focusable()
+        .on_aux_click(held)
+        .on_key_down(keys)
+        .on_a11y_action(Action::Click, move |_, window, app| asked(&(), window, app))
+}
+
 fn entry(
     seq: u64,
-    head: Vec<AnyElement>,
+    (by, what, time): (String, String, u64),
     meta: Option<AnyElement>,
     held: impl IntoElement,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let facts = ladder.touch.then(|| {
-        cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-            view.show_sheet(Some(Sheet::Frame(seq)), cx);
-        })
-    });
+    let heard = design::heard([by.clone(), what.clone(), design::clock(time)]);
+    let head = said_by(by, what, time, theme, ladder);
     div()
         .id(SharedString::from(format!("entry-{seq}")))
+        .role(Role::Group)
+        .aria_label(heard)
         .w_full()
         .min_w_0()
         .flex()
@@ -268,12 +298,8 @@ fn entry(
         .py(space::LG)
         .border_b_1()
         .border_color(theme.border)
-        .when_some(facts, |entry, facts| {
-            entry
-                .min_h(ladder.hit)
-                .role(Role::Group)
-                .focusable()
-                .on_aux_click(facts)
+        .when(ladder.touch, |entry| {
+            opens_its_facts(entry.min_h(ladder.hit), seq, cx)
         })
         .child(byline().children(head).child(div().flex_1()).children(meta))
         .child(held)
@@ -366,7 +392,7 @@ fn entry_row(
             came(recorded, "arrived", call, cx, theme, ladder)
         }
     };
-    let head = said_by(recorded.by.clone(), what, frame.time, theme, ladder);
+    let head = (recorded.by.clone(), what, frame.time);
     let meta = (!ladder.touch).then(|| {
         let chip = SharedString::from(format!("meta-{seq}"));
         copy_chip(chip, frame_meta(frame), recorded.answer, cx, theme, ladder).into_any_element()

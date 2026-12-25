@@ -612,3 +612,31 @@ fn a_group_is_handled_from_the_gear_on_its_head_and_from_a_long_press() {
     tap(&mut cx, "sidebar-menu/delete");
     assert_eq!(by_hand::desk_reads(&view), ["notes", "general", "later"]);
 }
+
+#[test]
+fn at_the_largest_letters_names_are_whole_and_every_act_has_a_line_to_go_to() {
+    let mut phone = phone();
+    on_desk(&mut phone, &["general", "design"]);
+    let mut cx = phone.cx;
+    let wide = |cx: &TestAppContext| cx.style("app-chat").size.width;
+    let quarter = Some(view::relative(0.25).into());
+    turned_to(&mut cx, "resources");
+    assert_eq!(wide(&cx), quarter, "four on a line");
+    cx.simulate_resize(201., 435.);
+    cx.run_until_parked();
+    assert_eq!(wide(&cx), Some(view::relative(0.5).into()));
+    cx.simulate_resize(125., 270.);
+    cx.run_until_parked();
+    assert_eq!(wide(&cx), Some(view::relative(1.).into()));
+    turned_to(&mut cx, "desk");
+    assert!(cx.style("sidebar-place").text.text_overflow.is_none());
+    let wraps = Some(wire::gpui::FlexWrap::Wrap);
+    for line in ["sidebar-title", "desk-strip"] {
+        assert_eq!(cx.style(line).flex_wrap, wraps, "{line}");
+        assert_eq!(cx.style(line).size.height, None, "{line}");
+    }
+    for place in ["desk", "resources", "workspace"] {
+        turned_to(&mut cx, place);
+        assert_eq!(cx.cut(), [""; 0], "{place}");
+    }
+}

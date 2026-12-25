@@ -5,7 +5,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::words::{counted, state};
-use super::{On, adding, codes, danger, group, heading, problems, released, update, warning};
+use super::{On, adding, codes, group, heading, problems, released, unread, update, warning};
 use crate::pack::{Checked, Stands};
 use crate::{Apps, Busy, old_page};
 
@@ -65,9 +65,10 @@ fn waits(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
 
 fn on_a_node(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
     let view = on.view;
-    if let Some(Err(unread)) = view.shown(app) {
+    if let Some(Err(why)) = view.shown(app) {
         let is_running = on.shelf.runs(app);
-        let section = || design::section(on.theme).child(danger(unread.clone(), on));
+        let section =
+            || design::section(on.theme).child(unread("apps-node-unread", why.clone(), on));
         return is_running.then(section);
     }
     let shown = hosting_view::Shown {
@@ -129,6 +130,9 @@ pub fn pane(on: On, app: &str, cx: &mut Context<Apps>) -> Stateful<Div> {
     let status = design::status("app-detail-state", word, tone, theme);
     let line = design::status_line(
         design::row_title(shelf.title(app).to_owned(), ladder, theme)
+            .id("apps-detail-title")
+            .role(Role::Heading)
+            .aria_level(2)
             .font_weight(FontWeight::MEDIUM),
         Some(status.into_any_element()),
         None,

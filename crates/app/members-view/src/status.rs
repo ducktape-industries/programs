@@ -3,8 +3,10 @@
 use view::accounts::Names;
 use view::prelude::*;
 
-use crate::Members;
 use crate::member::Member;
+use crate::{Members, words};
+
+const INPUT: &str = "members-status-input";
 
 pub(crate) struct Draft {
     text: TextField,
@@ -91,13 +93,23 @@ impl Member {
         let Some(draft) = self.draft.as_mut().filter(|draft| !draft.is_out()) else {
             return;
         };
-        let op = identity_contract::Op::SetStatus { account, text };
+        let op = identity_contract::Op::SetStatus {
+            account,
+            text: text.clone(),
+        };
         let host = cx.host();
         let answer = host.ask::<Submit<identity_contract::Contract>>(op);
         let ended = async move { host.ended(identity_contract::PROGRAM, answer.await).await };
-        let sent = cx.hear(ended, |member, ended, cx| {
+        let landed = match text {
+            Some(_) => words::STATUS_SAVED,
+            None => words::STATUS_CLEARED,
+        };
+        let sent = cx.hear(ended, move |member, ended, cx| {
             match (design::ended(&ended), &mut member.draft) {
-                (None, draft) => *draft = None,
+                (None, draft) => {
+                    *draft = None;
+                    member.results.say(landed);
+                }
                 (Some(problem), Some(draft)) => draft.stands = Stands::Refused(problem),
                 (Some(_), None) => {}
             }
@@ -119,6 +131,7 @@ fn does(
 pub(crate) fn section(
     view: &Members,
     member: &Entity<Member>,
+    cx: &App,
     ladder: &design::Ladder,
     theme: &Theme,
 ) -> AnyElement {
@@ -138,10 +151,13 @@ pub(crate) fn section(
             .id("members-status")
             .child(design::row_title("Custom status", ladder, theme)),
     };
+    section = section.relative().child(read.results.told(cx));
     let status = match &*read.status {
         Loadable::Failed(error) => {
             return section
-                .child(design::quiet(design::sentence(error), theme))
+                .child(design::announced(
+                    design::quiet(design::sentence(error), theme).id("members-status-refused"),
+                ))
                 .child(design::button(
                     "members-status-retry",
                     "Retry status",
@@ -175,7 +191,11 @@ pub(crate) fn section(
         None => section.child(design::quiet("No status set", theme)),
     };
     let Some(draft) = &read.draft else {
-        let edit = does(member, Member::edit_status);
+        let edited = does(member, Member::edit_status);
+        let edit = move |click: &ClickEvent, window: &mut Window, cx: &mut App| {
+            edited(click, window, cx);
+            window.focus(INPUT);
+        };
         let edit =
             design::button("members-status-edit", "Edit status", ladder, theme, edit).small();
         return section.child(div().flex().child(edit)).into_any_element();
@@ -183,7 +203,7 @@ pub(crate) fn section(
     let busy = draft.is_out();
     let entered = member.clone();
     let enter = move |_: &(), _: &mut Window, cx: &mut App| entered.update(cx, Member::save_status);
-    let input = Input::new("members-status-input", &draft.text, "Custom status")
+    let input = Input::new(INPUT, &draft.text, "Custom status")
         .disabled(busy)
         .on_submit(enter);
     let field = design::field(input, ladder, theme)

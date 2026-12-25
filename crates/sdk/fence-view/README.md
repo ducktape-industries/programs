@@ -52,7 +52,8 @@ names nothing of it among what it depends on.
 - A diagram is laid out once for its source and the theme. The labels no drawing has asked for yet
   are measured in one ask for the whole frame, once it is drawn, and a size once measured serves every later diagram.
   It is drawn at its room's width, never larger than its true size, and zooms between the two by its
-  buttons or a pinch, scrolling sideways past its room.
+  buttons or a pinch, scrolling sideways past its room. By ear it is a group whose name says what
+  it is and that its source reads how the words join: the lines between them are drawn alone.
 - A screen's state and the ops its reader settled are json-render's `Surfaces`, which
   `fences.screens()` hands out: `screens().keep_at(key, cx)` keeps which ops are settled on this
   device, as digests that hold none of their words, under a key of the reader's own. An op is sent

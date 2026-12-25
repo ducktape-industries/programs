@@ -8,7 +8,7 @@ use view::prelude::*;
 use view::{Div, FontWeight};
 
 use super::model_pick::{Asked, Ids, Named, Part, Picked, parts};
-use super::{back, caption};
+use super::{back, caption, refusal};
 use crate::Agents;
 use crate::create::{Answers, CREATE_INTRO, Changers, Draft, EDIT_INTRO, proposed_path};
 
@@ -47,12 +47,12 @@ pub(super) fn render(
                 .child(caption(intro, theme)),
         )
         .child(fields(view, cx, theme, ladder))
-        .children(draft.problem.clone().map(|problem| {
-            div()
-                .id("create-problem")
-                .text_color(theme.danger)
-                .child(problem)
-        }))
+        .children(
+            draft
+                .problem
+                .clone()
+                .map(|problem| refusal("create-problem", problem, theme)),
+        )
         .child(
             div()
                 .flex()
@@ -193,7 +193,7 @@ fn fields(
         "Each paragraph is its own system block; harness adds its ducktape manual after them.",
         design::field_box(
             Textarea::new("create-system", &draft.system, "System prompt"),
-            &design::POINTER,
+            ladder,
             theme,
         )
         .min_h(size::CONTROL * 4.)

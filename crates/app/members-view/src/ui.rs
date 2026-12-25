@@ -11,7 +11,7 @@ use identity_contract::Face;
 use view::accounts::Principal;
 use view::design::{Column, size, space, text, widths};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Rems, Stateful};
 
 use crate::activity::Recent;
 use crate::member::Member;
@@ -30,16 +30,27 @@ const LIST: f32 = 400.;
 const LIST_W: (f32, f32) = (320., 560.);
 const DETAIL_MIN: f32 = 440.;
 const MARK: Pixels = px(6.);
+pub(crate) const WORDS: Rems = design::rem(120.);
+const FOUND: &str = "accounts that match";
 
 /// The desk's members, under a pointer: the list, and the chosen account
 /// docked beside it or floating over it.
-pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> impl IntoElement {
+pub(crate) fn render(
+    view: &Members,
+    ladder: &Ladder,
+    cx: &mut Context<Members>,
+) -> impl IntoElement {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::POINTER;
     // too narrow for the detail beside the list: the list takes the pane
     // and the chosen account floats over it
     let list = beside(view);
     let docked = cx.measure(move |size| list.docks(size.width));
+    let is_over = !docked && view.shows_detail();
+    let landed = trust_view::told(view.trust_held(), cx);
+    let (under, over) = match is_over {
+        true => (None, landed),
+        false => (landed, None),
+    };
     let screen = div()
         .id("members")
         .relative()
@@ -48,9 +59,11 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> impl IntoElem
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_size(text::BODY)
-        .child(list_pane(view, docked.then_some(list), cx, &theme, ladder));
-    let screen = match (docked, view.shows_detail()) {
-        (true, _) => screen
+        .child(list_pane(view, docked.then_some(list), cx, &theme, ladder))
+        .child(view.told.tells("members-told", view.filtered(), cx))
+        .children(under);
+    let screen = match docked {
+        true => screen
             .child(design::divider(
                 "members-list-resize",
                 words::RESIZE_LIST,
@@ -60,14 +73,23 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> impl IntoElem
                 |view, width| view.list = Some(width),
             ))
             .child(list.rest(detail_pane(view, false, cx, &theme, ladder))),
-        (false, true) => screen.child(design::over(
-            "members-detail-over",
-            detail_pane(view, true, cx, &theme, ladder),
-            &theme,
-        )),
-        (false, false) => screen,
+        false => screen,
     };
-    crate::trust::over(view, screen, ladder, &theme)
+    let detail = is_over.then(|| {
+        detail_pane(view, true, cx, &theme, ladder)
+            .relative()
+            .children(over)
+    });
+    let close = cx.listener(|view, _: &(), _, cx| view.close(cx));
+    let screen = design::over(
+        "members-detail-over",
+        words::ACCOUNT,
+        screen,
+        detail,
+        &theme,
+    )
+    .on_dismiss(close);
+    crate::trust::over(view, screen, ladder, &theme, cx)
 }
 
 /// The list docked: dragged or [`LIST`] wide, within [`LIST_W`] and never
@@ -148,7 +170,7 @@ fn list_pane(
                 )
                 .child(chips(view, cx, ladder, theme)),
         )
-        .child(rows(view, cx, theme, ladder))
+        .child(rows(view, docked.is_some(), cx, theme, ladder))
 }
 
 /// All, People, Agents, Programs, each with how many the network holds.
@@ -185,7 +207,13 @@ fn chips(
 }
 
 /// The four states of the roster: loading, refused, empty, ready.
-fn rows(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+fn rows(
+    view: &Members,
+    docked: bool,
+    cx: &mut Context<Members>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     let shown = match view.roster() {
         Roster::Rows(shown) => shown,
         Roster::Reading => {
@@ -205,16 +233,17 @@ fn rows(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder: &Ladde
                 .into_any_element();
         }
     };
-    // one Tab stop; the arrows select as they move, and the active row is
-    // the selected one, else the first shown, which Enter selects
     let numbers: Vec<u64> = shown
         .iter()
         .flat_map(|listed| &listed.faces)
         .map(|face| face.number)
         .collect();
+    let moved = view.cursor.filter(|_| !docked);
+    let cursor = moved.filter(|index| *index < numbers.len());
     let active = view
         .selected()
         .and_then(|number| numbers.iter().position(|shown| *shown == number))
+        .or(cursor)
         .unwrap_or(0);
     let pressed = numbers.clone();
     let at: std::collections::HashMap<u64, usize> = numbers
@@ -224,7 +253,13 @@ fn rows(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder: &Ladde
         .collect();
     let list = design::composite("members-list", Role::ListBox, words::MEMBERS)
         .active(active, numbers.len())
-        .on_move(cx.processor(move |view, index: usize, _, cx| view.select(numbers[index], cx)))
+        .on_move(cx.processor(move |view, index: usize, _, cx| match docked {
+            true => view.select(numbers[index], cx),
+            false => {
+                view.cursor = Some(index);
+                cx.notify();
+            }
+        }))
         .on_press(cx.listener(move |view, press: &design::Press, _, cx| {
             view.select(pressed[press.index], cx)
         }));
@@ -239,6 +274,12 @@ fn rows(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder: &Ladde
     for (index, listed) in shown.into_iter().enumerate() {
         list = list.child(
             div()
+                .id(format!(
+                    "members-group-{}",
+                    listed.group.label().to_lowercase()
+                ))
+                .role(Role::Heading)
+                .aria_level(2)
                 .flex()
                 .justify_between()
                 .px(space::BLOCK)
@@ -253,7 +294,17 @@ fn rows(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder: &Ladde
                 .child(design::mono(listed.count).text_size(text::CAPTION)),
         );
         for (id, row) in view::keyed(listed.faces, |row| format!("members-row-{}", row.number)) {
-            list = list.child(member_row(view, id, row, (&items, at[&row.number]), theme));
+            let index = at[&row.number];
+            let lit = view.selected() == Some(row.number) || cursor == Some(index);
+            list = list.child(member_row(
+                view,
+                id,
+                row,
+                lit,
+                (&items, index),
+                ladder,
+                theme,
+            ));
         }
         list = list.children(list_more(&listed.group, listed.goes_on, cx, ladder, theme));
     }
@@ -273,7 +324,15 @@ pub(crate) fn list_more(
         Group::Agents => "members-agents-more",
         Group::Programs => "members-programs-more",
     };
-    crate::owned::more(id, goes_on, &cx.entity(), group.list(), ladder, theme)
+    let what = group.label().to_lowercase();
+    crate::owned::more(
+        (id, &what),
+        goes_on,
+        &cx.entity(),
+        group.list(),
+        ladder,
+        theme,
+    )
 }
 
 pub(crate) fn found_more(
@@ -283,7 +342,7 @@ pub(crate) fn found_more(
     theme: &Theme,
 ) -> Option<AnyElement> {
     let press = cx.listener(|view, _: &ClickEvent, _, cx| view.find_more(cx));
-    let more = || crate::owned::more_button("members-found-more", press, ladder, theme);
+    let more = || crate::owned::more_button(("members-found-more", FOUND), press, ladder, theme);
     view.finds_more().then(more)
 }
 
@@ -291,12 +350,13 @@ fn member_row(
     view: &Members,
     id: ElementId,
     row: &Face,
+    selected: bool,
     (items, index): (&design::Items, usize),
+    ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
     let theme = *theme;
     let number = row.number;
-    let selected = view.selected() == Some(number);
     let dim = design::note(&row.kind).is_some();
     let names = view.names();
     let name_of = |manager| names.name(&Principal::Account(manager)).map(str::to_owned);
@@ -307,12 +367,12 @@ fn member_row(
         None => row.kind_word(),
     };
     let me = view.me == Some(number);
-    let row = div()
+    let row = design::wraps(div(), ladder)
         .id(id)
         .flex()
         .items_center()
         .gap(space::MD)
-        .h(size::CONTROL)
+        .min_h(size::CONTROL)
         .flex_shrink_0()
         .px(space::BLOCK)
         .cursor_pointer()
@@ -330,13 +390,15 @@ fn member_row(
         .child(design::face(view.wearer(row), size::AVATAR, &theme))
         .child(
             div()
-                .flex_shrink_0()
+                .map(|name| match ladder.narrow {
+                    true => design::room(name, WORDS),
+                    false => name.flex_shrink_0(),
+                })
                 .flex()
                 .items_center()
                 .gap(space::XS)
                 .child(
-                    div()
-                        .truncate()
+                    design::one_line(div(), ladder)
                         .when(dim, |name| name.text_color(theme.muted))
                         .child(row.name.clone()),
                 )
@@ -350,11 +412,11 @@ fn member_row(
                 }),
         )
         .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .truncate()
-                .text_right()
+            design::one_line(div(), ladder)
+                .map(|what| match ladder.narrow {
+                    true => what.w_full(),
+                    false => what.flex_1().min_w(px(0.)).text_right(),
+                })
                 .text_size(text::CAPTION)
                 .text_color(theme.muted)
                 .child(kind),
@@ -397,7 +459,7 @@ fn detail(
         .flex()
         .flex_col()
         .child(head(view, row, over, cx, theme, ladder))
-        .child(crate::status::section(view, member, ladder, theme))
+        .child(crate::status::section(view, member, cx, ladder, theme))
         .child(devices(row, ladder, theme));
     detail = detail.children(manages(view, member, cx, theme, ladder));
     let (count, policies) = crate::owned::policy_rows(view, &read.policies, cx, ladder, theme);
@@ -475,21 +537,19 @@ fn head(
     }
     let last = caption.len() - 1;
     let line = caption.into_iter().enumerate().map(|(index, part)| {
-        div()
+        design::wraps(div(), ladder)
             .flex()
             .items_center()
-            .gap(space::XS)
-            .whitespace_nowrap()
+            .gap_x(space::XS)
+            .when(!ladder.narrow, |part| part.whitespace_nowrap())
             .children(part)
             .when(index < last, |part| part.child("·"))
     });
     let number = row.number;
     let explorer = explorer_account(number);
     let dm = view.dm_link(row);
-    let named = div()
+    let named = design::room(div(), WORDS)
         .flex()
-        .flex_1()
-        .min_w(px(0.))
         .items_start()
         .gap(space::LG)
         .child(design::face(view.wearer(row), design::rem(32.), theme))
@@ -502,14 +562,13 @@ fn head(
                 .child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .items_center()
                         .gap(space::SM)
                         .child(
-                            div()
+                            design::one_line(div(), ladder)
                                 .id("members-detail-title")
-                                // one line: a long name ends in an ellipsis
                                 .min_w_0()
-                                .truncate()
                                 .text_type(ladder.body)
                                 .font_weight(FontWeight::MEDIUM)
                                 .role(Role::Heading)
@@ -546,7 +605,7 @@ fn head(
         );
     let buttons = div()
         .flex()
-        .flex_shrink_0()
+        .flex_wrap()
         .gap(space::XS)
         .when_some(dm, |buttons, link| {
             buttons.child(outline_button(
@@ -629,26 +688,30 @@ fn devices(row: &Row, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
             .enumerate()
             .map(|(index, device)| {
                 let label = device.title(index);
-                let hex = device.hex();
-                design::table_row(
+                let hex = design::short_hex(&device.hex());
+                let row = design::table_row(
                     ElementId::named_usize("members-device", index),
                     ladder,
                     theme,
-                )
-                .child(design::cell(Column::Fixed(widths::COLUMN), label))
-                .child(
-                    design::mono(design::short_hex(&hex))
+                );
+                row.flex_wrap()
+                    .child(design::cell(Column::Fixed(widths::COLUMN), label))
+                    .child(
+                        design::read_as(
+                            design::mono(hex.clone()).id("key"),
+                            words::device_key(&hex),
+                        )
                         .text_size(text::CAPTION)
                         .text_color(theme.muted),
-                )
-                .child(
-                    div()
-                        .ml_auto()
-                        .text_type(ladder.caption)
-                        .text_color(theme.muted)
-                        .child(words::added(device.added_at)),
-                )
-                .into_any_element()
+                    )
+                    .child(
+                        div()
+                            .ml_auto()
+                            .text_type(ladder.caption)
+                            .text_color(theme.muted)
+                            .child(words::added(device.added_at)),
+                    )
+                    .into_any_element()
             })
             .collect()
     };
@@ -691,6 +754,7 @@ fn manages(
         let theme = *theme;
         let about = words::agent(number);
         let row = design::table_row(id, ladder, &theme)
+            .flex_wrap()
             .cursor_pointer()
             .hover(move |style| style.bg(theme.surface))
             .role(Role::Button)
@@ -719,7 +783,7 @@ fn manages(
     })
     .collect();
     body.extend(crate::owned::more(
-        "members-manages-more",
+        ("members-manages-more", "agents"),
         managed.goes_on(),
         member,
         crate::member::managed_slot,
@@ -751,7 +815,7 @@ fn activity(recent: &Loadable<Recent>, theme: &Theme, ladder: &Ladder) -> impl I
                 .into_any_element(),
         ],
         Loadable::Failed(refusal) => vec![
-            div()
+            design::announced(div().id("members-activity-refused"))
                 .child(design::quiet(design::sentence(refusal), theme))
                 .into_any_element(),
         ],
@@ -777,36 +841,36 @@ fn activity(recent: &Loadable<Recent>, theme: &Theme, ladder: &Ladder) -> impl I
                 );
                 let color = verdict(signed.applied, theme);
                 let mark = div().size(MARK).flex_shrink_0().bg(color);
-                design::table_row(
+                let row = design::table_row(
                     ElementId::named_usize("members-signed", index),
                     ladder,
                     theme,
-                )
-                .child(mark)
-                .child(design::cell(
-                    Column::Share(1.),
-                    abi::shown_name(&signed.target).to_owned(),
-                ))
-                .child(
-                    design::link(
-                        format!("members-tx-{index}"),
-                        format!("{} · {}", words::block(&place), signed.position),
-                        explorer_tx(signed.height, signed.position),
-                        ladder,
-                        theme,
+                );
+                let target = design::one_line(design::room(div(), WORDS), ladder)
+                    .child(abi::shown_name(&signed.target).to_owned());
+                row.flex_wrap()
+                    .child(mark)
+                    .child(target)
+                    .child(
+                        design::link(
+                            format!("members-tx-{index}"),
+                            format!("{} · {}", words::block(&place), signed.position),
+                            explorer_tx(signed.height, signed.position),
+                            ladder,
+                            theme,
+                        )
+                        .aria_label(words::open_in_explorer(&label)),
                     )
-                    .aria_label(words::open_in_explorer(&label)),
-                )
-                .child(
-                    div()
-                        .w(widths::NUMBER)
-                        .flex()
-                        .justify_end()
-                        .text_size(text::CAPTION)
-                        .text_color(theme.muted)
-                        .child(design::ago(recent.now, signed.time)),
-                )
-                .into_any_element()
+                    .child(
+                        div()
+                            .w(widths::NUMBER)
+                            .flex()
+                            .justify_end()
+                            .text_size(text::CAPTION)
+                            .text_color(theme.muted)
+                            .child(design::ago(recent.now, signed.time)),
+                    )
+                    .into_any_element()
             })
             .collect(),
     };

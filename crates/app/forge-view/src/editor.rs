@@ -166,6 +166,8 @@ pub(crate) struct Editor {
     #[serde(skip)]
     pub(crate) line: Option<usize>,
     #[serde(skip)]
+    stands: Option<(String, usize)>,
+    #[serde(skip)]
     pub(crate) pointed: Option<Pointed>,
     #[serde(skip)]
     pub(crate) choices: Option<Choices>,
@@ -282,6 +284,33 @@ impl Editor {
         cx.notify();
     }
 
+    pub(crate) fn stands_in(&self, oid: &str) -> usize {
+        let walked = self.stands.as_ref().filter(|(of, _)| of == oid);
+        walked.map(|(_, line)| *line).or(self.line).unwrap_or(1)
+    }
+
+    pub(crate) fn stand(&mut self, oid: &str, line: usize, cx: &mut Context<Self>) {
+        self.stands = Some((oid.to_owned(), line));
+        self.follow_when_found = false;
+        self.target = None;
+        self.pointed = None;
+        cx.notify();
+    }
+
+    pub(crate) fn name_on(&self, line: usize, names: &[Range<usize>]) -> usize {
+        let on = self.pointed.as_ref().filter(|pointed| pointed.line == line);
+        let at = on.and_then(|on| names.iter().position(|word| *word == on.word));
+        at.map_or(0, |at| at + 1)
+    }
+
+    pub(crate) fn leave_find(&mut self, oid: &str, lines: &[usize], cx: &mut Context<Self>) {
+        let at = self.found_at % lines.len().max(1);
+        if let Some(line) = lines.get(at) {
+            self.stand(oid, line + 1, cx);
+        }
+        self.close_find(cx);
+    }
+
     pub(crate) fn close_choices(&mut self, cx: &mut Context<Self>) {
         self.choices = None;
         cx.notify();
@@ -342,7 +371,7 @@ impl Editor {
     }
 
     fn spot(&self, (path, oid): (Vec<u8>, String)) -> Spot {
-        let line = self.line.unwrap_or(1);
+        let line = self.stands_in(&oid);
         Spot { path, oid, line }
     }
 
@@ -359,6 +388,7 @@ impl Editor {
 
     pub(crate) fn mark(&mut self, line: usize, at: ScrollStrategy) {
         self.line = Some(line);
+        self.stands = None;
         self.scroll.scroll_to_item(line.saturating_sub(1), at);
     }
 }
@@ -434,14 +464,28 @@ pub(crate) fn found(rows: &[String], wanted: &str) -> Vec<(usize, Range<usize>)>
 }
 
 impl Forge {
-    fn open_text_blob(&self) -> Option<&forge_contract::BlobView> {
+    pub(crate) fn draws_lines(&self) -> bool {
+        let open = self.nav().blob.as_ref().zip(self.open_text_blob());
+        let Some(((path, oid), blob)) = open else {
+            return false;
+        };
+        let name = words::path_text(path);
+        let is_record = self.blob_cache.record(oid, &name, &blob.bytes).is_some();
+        let is_drawn = is_record | crate::ui::code::is_markdown(&name);
+        !is_drawn & self.edit_here(path).is_none()
+    }
+
+    pub(crate) fn open_blob_query(&self) -> Option<forge_contract::Query> {
         let (_, oid) = self.nav().blob.clone()?;
-        let query = forge_contract::Query::Blob {
+        Some(forge_contract::Query::Blob {
             repo: self.repo_name(),
             oid,
             range: None,
-        };
-        match self.stage(&query) {
+        })
+    }
+
+    fn open_text_blob(&self) -> Option<&forge_contract::BlobView> {
+        match self.stage(&self.open_blob_query()?) {
             crate::Stage::Ready(forge_contract::Reply::Blob { blob, .. })
                 if blob.content == forge_contract::Content::Text =>
             {
@@ -517,7 +561,13 @@ impl Forge {
         let is_here = self.editor_here() == Some(editor);
         let repo = editor.get().repo.clone();
         match told {
-            Told::Found(found) if is_here => self.jump(found.path, found.oid, found.line, cx),
+            Told::Found(found) if is_here => {
+                let owed = self.turned.to();
+                self.jump(found.path, found.oid, found.line, cx);
+                if let Some(turned) = owed {
+                    self.turns(turned);
+                }
+            }
             Told::Found(_) => {}
             Told::NotCommitted { edit, path, why } => {
                 let open = self.open_edit().map(|open| open.key());
@@ -660,6 +710,13 @@ impl Forge {
         }
     }
 
+    pub(crate) fn find_in_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.in_editor(cx, Editor::open_find);
+        if self.draws_lines() {
+            window.focus(crate::id("forge-find-field"));
+        }
+    }
+
     pub(crate) fn toggle_outline(&mut self, cx: &mut Context<Self>) {
         self.layout.outline = !self.layout.outline;
         cx.notify();
@@ -695,8 +752,7 @@ impl Forge {
             modifiers.control || modifiers.platform,
         ) {
             ("f", true) => {
-                self.in_editor(cx, Editor::open_find);
-                window.focus(crate::id("forge-find-field"));
+                self.find_in_file(window, cx);
             }
             ("w", true) => {
                 if let Some(index) = self.showing_tab() {

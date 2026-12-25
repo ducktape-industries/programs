@@ -183,13 +183,7 @@ pub(super) fn body(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladde
         }))
         .child(words(work, theme, ladder))
         .children(view.team.problem.clone().map(|problem| {
-            div()
-                .id("team-problem")
-                .text_type(ladder.secondary)
-                .text_color(theme.danger)
-                .role(Role::Alert)
-                .aria_live(view::accesskit::Live::Assertive)
-                .child(problem)
+            super::refusal("team-problem", problem, theme).text_type(ladder.secondary)
         }))
         .child(
             div()

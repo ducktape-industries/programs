@@ -127,6 +127,25 @@ pub(crate) struct Call {
     /// The transcript of each other person's voice, read off their words track.
     pub(crate) words: BTreeMap<u64, Words>,
     pub(crate) pointing: Pointing,
+    pub(crate) moved: Option<Moved>,
+    lost: BTreeSet<u64>,
+}
+
+/// What last moved in the call, numbered so that each is told once.
+pub(crate) struct Moved {
+    pub(crate) who: u64,
+    pub(crate) what: Move,
+    pub(crate) times: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Move {
+    Came,
+    Left,
+    Shares,
+    SharesNoMore,
+    AgentCame,
+    AgentLeft,
 }
 
 /// One voice's transcript as its words track carries it: the latest group, which starts whole.
@@ -194,9 +213,15 @@ impl Call {
         }
     }
 
+    fn moves(&mut self, who: u64, what: Move) {
+        let times = self.moved.as_ref().map_or(0, |moved| moved.times) + 1;
+        self.moved = Some(Moved { who, what, times });
+    }
+
     fn forget_the_list(&mut self) {
         self.tracks = None;
-        self.people.clear();
+        self.lost
+            .extend(std::mem::take(&mut self.people).into_keys());
         self.cameras.clear();
         self.screens.clear();
         self.sounds.clear();
@@ -231,6 +256,8 @@ impl Call {
             voices: BTreeMap::new(),
             words: BTreeMap::new(),
             pointing: Pointing::default(),
+            moved: None,
+            lost: BTreeSet::new(),
         }
     }
 
@@ -842,18 +869,21 @@ impl Huddle {
 
     /// Let `account`, knocking, in: asked in, their view joins at once.
     pub(crate) fn admit(&mut self, account: u64, cx: &mut Context<Self>) {
-        self.answer_knock(account, |call, account| Op::Admit { call, account }, cx);
+        let answer = |call, account| Op::Admit { call, account };
+        self.answer_knock(account, answer, words::was_let_in, cx);
     }
 
     /// Turn `account`'s knock away.
     pub(crate) fn turn_away(&mut self, account: u64, cx: &mut Context<Self>) {
-        self.answer_knock(account, |call, account| Op::TurnAway { call, account }, cx);
+        let answer = |call, account| Op::TurnAway { call, account };
+        self.answer_knock(account, answer, words::was_turned_away, cx);
     }
 
     fn answer_knock(
         &mut self,
         account: u64,
         answer: fn(String, u64) -> Op,
+        done: fn(&str) -> String,
         cx: &mut Context<Self>,
     ) {
         let Some(call) = &mut self.call else { return };
@@ -861,9 +891,13 @@ impl Huddle {
         let id = call.id.clone();
         let op = answer(id.clone(), account);
         submit::<huddle_contract::Contract>(op, cx, move |view, sent, cx| {
-            let Some(said) = told(&sent) else { return };
+            let name = view.name(account);
             let Some(call) = view.call.as_mut().filter(|call| call.id == id) else {
                 return;
+            };
+            let Some(said) = told(&sent) else {
+                view.telling.results.say(done(&name));
+                return cx.notify();
             };
             call.answering.remove(&account);
             let about = match stands(&sent) {
@@ -932,6 +966,13 @@ impl Huddle {
             .map_or_else(|| words::account(account), ToString::to_string)
     }
 
+    pub(crate) fn name_read(&self, account: u64) -> Option<String> {
+        let read = self.accounts.names().read(account);
+        let still_comes = matches!(read, view::accounts::Read::Coming);
+        let never_comes = self.accounts.refused().is_some();
+        (!still_comes | never_comes).then(|| self.name(account))
+    }
+
     pub(crate) fn read_invitable(&mut self, cx: &mut Context<Self>) {
         let read = |reading: &Reading, after| {
             let people = reading.host().query(identity_contract::ask::Among {
@@ -952,6 +993,7 @@ impl Huddle {
     pub(crate) fn invite(&mut self, account: u64, cx: &mut Context<Self>) {
         self.acted();
         self.call_note = None;
+        self.telling.results.say(words::rung(&self.name(account)));
         if let Some(call) = &self.call {
             let id = call.id.clone();
             let op = Op::Invite {
@@ -1126,6 +1168,7 @@ impl Huddle {
         if let Some(ringing) = self.ringing.ready_mut() {
             ringing.retain(|listed| listed.id != id);
         }
+        self.telling.results.say(words::DECLINED);
         self.send(Op::Decline { call: id }, cx);
         cx.notify();
     }
@@ -1343,10 +1386,17 @@ impl Huddle {
         if announce.name == huddle_contract::microphone_track(who) {
             match announce.up {
                 true => {
+                    let is_here = call.people.contains_key(&who);
+                    let comes_back = call.lost.remove(&who);
                     call.people.entry(who).or_default();
+                    if !(is_here | comes_back) {
+                        call.moves(who, Move::Came);
+                    }
                 }
                 false => {
-                    call.people.remove(&who);
+                    if call.people.remove(&who).is_some() {
+                        call.moves(who, Move::Left);
+                    }
                 }
             }
             call.hand_on();
@@ -1368,9 +1418,12 @@ impl Huddle {
             match announce.up {
                 true => {
                     call.screens.insert(who, MediaState::default());
+                    call.moves(who, Move::Shares);
                 }
                 false => {
-                    call.screens.remove(&who);
+                    if call.screens.remove(&who).is_some() {
+                        call.moves(who, Move::SharesNoMore);
+                    }
                     call.pointing.screen_gone(who);
                 }
             }
@@ -1383,9 +1436,16 @@ impl Huddle {
             let since = self.ticks;
             let heard = MediaState::default();
             match announce.up {
-                true => call.voices.insert(who, AgentVoice { since, heard }),
-                false => call.voices.remove(&who),
-            };
+                true => {
+                    call.voices.insert(who, AgentVoice { since, heard });
+                    call.moves(who, Move::AgentCame);
+                }
+                false => {
+                    if call.voices.remove(&who).is_some() {
+                        call.moves(who, Move::AgentLeft);
+                    }
+                }
+            }
         } else if announce.name == huddle_contract::point_track(who) {
             let id = call.id.clone();
             match announce.up {

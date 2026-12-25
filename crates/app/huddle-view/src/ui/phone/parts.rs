@@ -18,13 +18,29 @@ pub(super) const FLIP: &str = "switch-camera";
 pub(super) const SMARTPHONE: &str = "smartphone";
 
 /// How tall the chip is, and its mark (SPEC §1.1).
-const CHIP: Pixels = px(24.);
+pub(super) const CHIP: view::Rems = design::rem(24.);
 const MARK: view::Rems = design::rem(12.);
 
 /// A camera opening says so in the kit's empty state's measures: its
 /// glyph, and how wide its line runs (SPEC §3).
 const CARD_GLYPH: view::Rems = design::rem(28.);
 const CARD_TEXT: Pixels = px(280.);
+
+pub(super) fn least_picture(ladder: &Ladder, cx: &mut Context<Huddle>) -> Option<Pixels> {
+    let narrow = ladder.narrow;
+    narrow.then(|| cx.measure(|size| size.width))
+}
+
+pub(super) fn centred(id: &'static str, held: impl IntoElement) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .child(div().w_full().flex_none().my_auto().child(held))
+}
 
 /// The camera's piece, covering its box, mirrored as the model says, on
 /// the camera picked (the flip's), else the system's default.
@@ -83,7 +99,7 @@ pub(super) fn chip(view: &Huddle, speaking: bool, ladder: &Ladder, theme: &Theme
         .absolute()
         .top(design::space::LG)
         .left(design::space::LG)
-        .h(CHIP)
+        .map(|chip| design::wraps(design::tall(chip, CHIP, ladder), ladder))
         .px(design::space::XS)
         .flex()
         .items_center()
@@ -132,8 +148,10 @@ pub(super) fn state_card(
     Some(
         div()
             .id("huddle-camera-card")
-            .absolute()
-            .inset_0()
+            .map(|over| match ladder.narrow {
+                true => over.relative().mt(design::space::LG).pt(CHIP),
+                false => over.absolute().inset_0(),
+            })
             .flex()
             .items_center()
             .justify_center()
@@ -153,7 +171,10 @@ fn opening(ladder: &Ladder) -> Stateful<Div> {
         .flex_col()
         .items_center()
         .gap(design::space::SM)
-        .p(design::space::XL)
+        .map(|card| match ladder.narrow {
+            true => card.p(design::space::SM),
+            false => card.p(design::space::XL),
+        })
         .text_center()
         .text_color(white())
         .child(design::icon(VIDEO, CARD_GLYPH))
@@ -163,7 +184,9 @@ fn opening(ladder: &Ladder) -> Stateful<Div> {
                 .font_weight(FontWeight::MEDIUM)
                 .flex()
                 .items_center()
+                .justify_center()
                 .gap(design::space::XS)
+                .map(|title| design::wraps(title, ladder))
                 .child(words::OPENING_CAMERA)
                 .child(design::spinner_toned(
                     "opening",
@@ -236,9 +259,13 @@ pub(super) fn fixes(
                 theme,
                 open_settings,
             );
-            row.child(open.small())
+            row.child(open.named(words::open_settings(device)).small())
         })
-        .child(design::button(id("retry"), words::TRY_AGAIN, ladder, theme, try_again).small())
+        .child(
+            design::button(id("retry"), words::TRY_AGAIN, ladder, theme, try_again)
+                .named(words::try_again(device))
+                .small(),
+        )
         .when(view.can_do_without(device), |row| {
             let join = design::button(
                 id("without"),

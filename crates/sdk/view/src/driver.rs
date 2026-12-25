@@ -96,6 +96,7 @@ impl<V: View> Driver<V> {
             .set(Some((entity.id, encode_snapshot_for_notify_check::<V>)));
         let hears_the_app = V::CAPABILITIES.contains(&crate::methods::Capability::Host);
         app.inner.host.hears_the_app(hears_the_app);
+        app.inner.least_width.set(V::MIN_WINDOW_WIDTH);
         app.update_unheard(|app| {
             let mut window = app.window();
             let mut cx = Context {
@@ -248,6 +249,7 @@ impl<V: View> Driver<V> {
                 callback
             }
             wire::Event::Hover { handler, hovered } => self.route(handler, &hovered),
+            wire::Event::FocusWithin { handler, within } => self.route(handler, &within),
             wire::Event::Back { handler } => self.route(handler, &crate::BackEvent),
             wire::Event::FileDropExit { handler } => {
                 self.route(handler, &gpui::FileDropEvent::Exited)

@@ -531,9 +531,9 @@ fn a_row_names_the_agent_that_stopped_and_not_the_newest_at_that_work() {
     net.failing = vec![failing::failing(LEDGER, 1)];
     let cx = dressed(net, by_work);
     let row = cx.interactivity("opens");
-    let said = row.aria.description.as_deref();
+    let said = row.aria.description.as_deref().unwrap_or_default();
     let stopped = "Atlas: Invalid_request_error: prompt is too long";
-    assert_eq!(said, Some(stopped));
+    assert!(said.ends_with(stopped), "{said}");
 }
 
 #[test]

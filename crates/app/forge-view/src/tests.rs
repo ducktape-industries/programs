@@ -2289,6 +2289,12 @@ mod log_tests;
 #[path = "phone_tests.rs"]
 mod phone_tests;
 
+#[path = "narrow_tests.rs"]
+mod narrow_tests;
+
+#[path = "unseen_tests.rs"]
+mod unseen_tests;
+
 #[path = "policies_tests.rs"]
 mod policies_tests;
 

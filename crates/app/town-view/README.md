@@ -8,6 +8,13 @@ HostMethods wire 26 or newer supplies the served presentation socket and event t
 
 The leader's rows are the truth: town-session-client applies them as they come and passes over a row it does not know, so town may add rows, fields and rules without stopping an open view. The shared town model only predicts one's own walker between them. What one person holds in Town on one network (`Stay`: the watch, the walker, what is being sent, the village and who is near) is dropped whole when the account, the key or the network changes, and what was still under way with it. The page names the turn its input answers, and input for an earlier turn is dropped. A draw only reads: who is near, the menu, the frames asked for and the scene the page is sent are worked out once after each update (`settle`).
 
+## Without seeing it
+
+The field is walked by eye, and its name says so first. Each time the walker stands still the page
+says who answers there, or how many steps away and which way the nearest agent is (`whereabouts` in
+`web/game.js`), so the walk and the conversation at its end need no picture. It is worked out from
+the scene the page is sent and sends nothing.
+
 ## Page and metadata
 
 Cargo runs web/build.py offline, deriving the framed artifact blob ID from the bundled source. The view embeds its current-network blob URL; supporting hosts verify the content hash once per page load. A network that does not hold the page yet is given it by the view itself, the first time a signed-in person opens Town (src/page.rs). A standalone page explicitly reports that it is disconnected; it does not simulate a local player.

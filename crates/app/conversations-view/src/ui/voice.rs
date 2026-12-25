@@ -17,6 +17,8 @@ const WIDEST: Rems = rem(320.);
 const TIME: Rems = rem(46.);
 const BESIDE_THE_BARS: Rems = rem(22.);
 const DOT: Rems = rem(9.);
+const BARS_LEAST: Rems = rem(18.);
+const WHY_LEAST: Rems = rem(96.);
 const GAP: f32 = 2.4;
 const PITCH_LEAST: f32 = 4.5;
 const SAID_PITCH: f32 = 5.;
@@ -190,6 +192,7 @@ fn plate(
     let shape = shape(ladder.touch);
     let pixels = |size: Rems| chat.layout.pixels(size);
     let beside = pixels(design::space::SM + design::space::LG + shape.disc + TIME);
+    let has_bars = !chat.layout.narrow() | (wide - beside >= pixels(BARS_LEAST));
     let across = (wide - beside).max(PITCH_LEAST);
     let tall = pixels(shape.card);
     let bars = Bars {
@@ -230,10 +233,14 @@ fn plate(
         let heard = listened.map_or(0, |(_, heard)| heard.at());
         time(words::lasts(voice.ms.saturating_sub(heard)), theme, ladder)
     });
+    let heard = match voice {
+        Some(voice) => words::with_state(words::VOICE, Some(&words::lasts(voice.ms))),
+        None => words::VOICE.to_owned(),
+    };
     div()
         .id(ElementId::Name(id.to_owned().into()))
         .role(Role::Group)
-        .aria_label(words::VOICE)
+        .aria_label(heard)
         .w(px(wide))
         .max_w_full()
         .h(px(tall))
@@ -241,13 +248,19 @@ fn plate(
         .flex()
         .items_center()
         .overflow_hidden()
-        .px(design::space::SM)
+        .px(match has_bars {
+            true => design::space::SM,
+            false => design::space::XS,
+        })
         .border_1()
         .border_color(theme.border)
         .bg(full::in_a_line(chat, theme))
         .child(disc)
-        .child(div().w(design::space::LG).flex_none())
-        .child(wave(voice, listened, &bars, theme))
+        .when(has_bars, |plate| {
+            plate
+                .child(div().w(design::space::LG).flex_none())
+                .child(wave(voice, listened, &bars, theme))
+        })
         .child(div().flex_1())
         .children(left)
 }
@@ -265,11 +278,11 @@ pub(crate) fn card(
         Carried::Known(voice) => Some(voice),
         Carried::Reading => None,
     };
-    let beside = match chat.full_width {
-        true => Rems(0.),
-        false => ladder.avatar.side + design::space::MD,
+    let margins = match (chat.layout.narrow(), chat.full_width) {
+        (true, _) => (design::space::SM + design::space::LG) * 2.,
+        (false, true) => design::space::BLOCK * 2.,
+        (false, false) => design::space::BLOCK * 2. + ladder.avatar.side + design::space::MD,
     };
-    let margins = design::space::BLOCK * 2. + beside;
     let wide = up_to_the_widest(chat, margins, cx);
     let plate = plate(chat, &id, file, voice, wide, cx, (theme, ladder));
     let files = chat.files();
@@ -327,7 +340,11 @@ fn chip(
     let id = format!("{key}/file/{}", file.id);
     let attachment =
         (file.read_as().cloned()).unwrap_or_else(|| attachments::on_its_way(&key, file));
-    let beside = shape(ladder.touch).beside_the_chip;
+    let narrow = chat.layout.narrow();
+    let beside = match narrow {
+        true => design::space::SM * 5.,
+        false => shape(ladder.touch).beside_the_chip,
+    };
     let wide = up_to_the_widest(chat, beside, cx);
     let plate = plate(
         chat,
@@ -360,14 +377,22 @@ fn chip(
         });
         div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(design::space::SM)
             .text_type(ladder.caption)
             .text_color(theme.danger)
-            .child(div().flex_1().min_w_0().child(why.to_owned()))
+            .child(
+                div()
+                    .flex_1()
+                    .flex_basis(WHY_LEAST)
+                    .min_w_0()
+                    .child(why.to_owned()),
+            )
             .children(again)
     });
     let row = div().flex().items_center().child(plate).child(remove);
+    let row = row.when(narrow, |row| row.flex_wrap());
     div()
         .id(ElementId::Name(id.into()))
         .flex()
@@ -445,7 +470,9 @@ pub(crate) fn strip(
         false => shape.strip,
     };
     let tall = chat.layout.pixels(tall);
-    let said = (draft.saying.as_ref()).map(|saying| said(&key, saying, tall, cx, (theme, ladder)));
+    let narrow = chat.layout.narrow();
+    let said = (draft.saying.as_ref())
+        .map(|saying| said(&key, saying, (tall, narrow), cx, (theme, ladder)));
     let a_chip_takes_its_place =
         said.is_none() && draft.attachments.iter().any(|file| file.voice.is_some());
     let stands = match said.is_some() {
@@ -455,7 +482,10 @@ pub(crate) fn strip(
     let strip = div()
         .id(ElementId::Name(format!("{key}/saying").into()))
         .w_full()
-        .h(px(stands))
+        .map(|strip| match narrow && said.is_some() {
+            true => strip.pb(design::space::SM),
+            false => strip.h(px(stands)),
+        })
         .flex_none()
         .overflow_hidden()
         .when(!a_chip_takes_its_place, |strip| strip.motion(eases(CHANGE)))
@@ -463,10 +493,42 @@ pub(crate) fn strip(
     Some(strip.into_any_element())
 }
 
+struct Ground {
+    ground: Stateful<Div>,
+    discard: AnyElement,
+    narrow: bool,
+}
+
+impl Ground {
+    fn holds(self, told: Vec<AnyElement>, ends: Option<AnyElement>) -> Stateful<Div> {
+        if !self.narrow {
+            return self
+                .ground
+                .child(self.discard)
+                .children(told)
+                .children(ends);
+        }
+        let told = div()
+            .flex()
+            .items_center()
+            .gap(design::space::XS)
+            .px(design::space::XS)
+            .children(told);
+        let acts = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .child(self.discard)
+            .children(ends);
+        self.ground.child(told).child(acts)
+    }
+}
+
 fn said(
     key: &str,
     saying: &Saying,
-    tall: f32,
+    (tall, narrow): (f32, bool),
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
 ) -> Stateful<Div> {
@@ -480,26 +542,32 @@ fn said(
         theme,
         discard,
     );
-    let strip = div()
+    let ground = div()
         .id("said")
         .role(Role::Group)
         .aria_label(words::RECORDING)
         .w_full()
-        .h(px(tall))
         .flex()
-        .items_center()
-        .gap(design::space::XS)
-        .px(design::space::XXS)
+        .map(|ground| match narrow {
+            true => ground.flex_col().py(design::space::XS),
+            false => (ground.h(px(tall)).items_center())
+                .gap(design::space::XS)
+                .px(design::space::XXS),
+        })
         .border_1()
         .border_color(theme.border)
-        .bg(theme.surface)
-        .child(discard);
+        .bg(theme.surface);
+    let strip = Ground {
+        ground,
+        discard: discard.into_any_element(),
+        narrow,
+    };
     let (levels, goes) = match &saying.stage {
         Stage::Opening => {
             let line = div().text_type(ladder.caption).text_color(theme.muted);
             let line = line.id("opening").child(words::STARTING_MICROPHONE);
-            let line = design::spinner_after(line, words::STARTING_MICROPHONE, theme);
-            return strip.child(line);
+            let line = design::spinner_after(line, theme);
+            return strip.holds(vec![line.into_any_element()], None);
         }
         Stage::Refused(refusal) => return refused(strip, key, refusal, cx, (theme, ladder)),
         Stage::Recording(levels) => (levels, true),
@@ -524,11 +592,18 @@ fn said(
     )
     .enabled(goes);
     let since = levels.last().map_or(0, |bar| bar.until_ms);
-    strip
-        .child(dot)
-        .child(time(words::lasted(since), theme, ladder).text_color(theme.foreground))
-        .child(newest(levels, tall, cx, theme))
-        .child(keep)
+    let since = time(words::lasted(since), theme, ladder).text_color(theme.foreground);
+    let newest = newest(levels, tall, cx, theme);
+    let newest = match narrow {
+        true => div().flex_1().min_w_0().h(px(tall)).flex().child(newest),
+        false => newest,
+    };
+    let told = vec![
+        dot.into_any_element(),
+        since.into_any_element(),
+        newest.into_any_element(),
+    ];
+    strip.holds(told, Some(keep.into_any_element()))
 }
 
 fn newest(levels: &[Bar], tall: f32, cx: &mut Context<Conversation>, theme: &Theme) -> Div {
@@ -552,7 +627,7 @@ fn newest(levels: &[Bar], tall: f32, cx: &mut Context<Conversation>, theme: &The
 }
 
 fn refused(
-    strip: Stateful<Div>,
+    strip: Ground,
     key: &str,
     refusal: &Refusal,
     cx: &mut Context<Conversation>,
@@ -561,10 +636,11 @@ fn refused(
     let why = div()
         .flex_1()
         .min_w_0()
-        .line_clamp(2)
+        .when(!strip.narrow, |why| why.line_clamp(2))
         .text_type(ladder.caption)
         .text_color(theme.danger)
         .child(refusal.why.clone());
+    let narrow = strip.narrow;
     let settings = refusal.opens_settings.then(|| {
         let open = cx.listener(|_, _: &ClickEvent, _, cx| {
             cx.host().notify::<HostShow>(Place::MicrophoneSettings);
@@ -572,13 +648,17 @@ fn refused(
         let id = ElementId::Name(format!("{key}/microphone-settings").into());
         let open = design::button(id, words::OPEN_SETTINGS, ladder, theme, open).small();
         div()
-            .when(ladder.touch, |line| line.w_full().flex().justify_end())
+            .when(ladder.touch && !narrow, |line| {
+                line.w_full().flex().justify_end()
+            })
             .child(open)
     });
-    strip
-        .when(ladder.touch, |strip| strip.flex_wrap())
-        .child(why)
-        .children(settings)
+    let strip = Ground {
+        ground: (strip.ground).when(ladder.touch && !strip.narrow, |ground| ground.flex_wrap()),
+        ..strip
+    };
+    let settings = settings.map(IntoElement::into_any_element);
+    strip.holds(vec![why.into_any_element()], settings)
 }
 
 pub(crate) fn pieces(chat: &Conversation, cx: &mut Context<Conversation>) -> Vec<AnyElement> {

@@ -463,6 +463,10 @@ impl Call {
         .detach();
     }
 
+    pub(crate) fn number(&self) -> u64 {
+        self.number
+    }
+
     pub(crate) fn problem(&mut self, what: &str, sentence: String, cx: &mut Context<Self>) {
         self.talk.problem(what, sentence);
         cx.notify();

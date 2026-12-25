@@ -7,7 +7,7 @@ use fence_view::Key;
 use futures::future::OptionFuture;
 use program::preview::{Preview, PreviewBody};
 use view::Task;
-use view::design::Ladder;
+use view::design::{Ladder, Said as Tells, Told};
 use view::methods::Pressed;
 use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, Edges, FontWeight, Point, Stateful};
@@ -20,6 +20,7 @@ pub(crate) struct Peek {
     // the newest press, until the app says whether it opened the link or it is previewed here
     pressed: Option<Task<()>>,
     open: Option<Peeking>,
+    told: Told,
 }
 
 struct Peeking {
@@ -162,6 +163,15 @@ pub(crate) fn embed_cap(size: Size<Pixels>) -> Pixels {
     size.height / 3.
 }
 
+const LOW: Pixels = px(430.);
+
+fn card_cap(size: Size<Pixels>) -> Pixels {
+    match size.height < LOW {
+        true => size.height * 0.8,
+        false => embed_cap(size),
+    }
+}
+
 fn web_host(link: &str) -> &str {
     let address = link
         .strip_prefix("https://")
@@ -212,7 +222,10 @@ pub(crate) fn over(
             .position_mode(placed)
             .snap_to_window_with_margin(Edges::all(design::space::SM))
             .anchor(Anchor::TopLeft)
-            .child(within(card))
+            .child(fitted(card, |size, style| {
+                let margins = px(2. * design::spacing::SM as f32);
+                style.max_h(card_cap(size)).max_w(size.width - margins)
+            }))
     });
     modal_overlay("chat-peek-overlay", words::LINK_PREVIEW, screen, popover)
         .fit_base(chat.fits_frame())
@@ -230,7 +243,11 @@ pub(crate) fn sheet(
     let card = card(chat, peeking, true, cx, theme, ladder);
     let sheet = design::sheet("chat-peek-sheet", words::LINK_PREVIEW, ladder, theme)
         .on_dismiss(close(cx))
-        .child(div().pb(design::space::XL).child(within(card)));
+        .child(
+            div()
+                .pb(design::space::XL)
+                .child(fitted(card, |size, style| style.max_h(card_cap(size)))),
+        );
     Some(sheet.into_any_element())
 }
 
@@ -260,10 +277,13 @@ fn card(
         chat.open_peeked(false, cx);
         cx.notify();
     });
+    let heard = words::with_state(&title, Some(&caption));
+    let told = (!reading).then(|| Tells::polite(heard.clone()));
     let head = div()
         .id("chat-peek-head")
         .role(view::Role::Link)
-        .aria_label(title.clone())
+        .aria_label(heard)
+        .flex_none()
         .focusable()
         .consumes_keys(["enter", "space"])
         .cursor_pointer()
@@ -278,9 +298,9 @@ fn card(
                 .id("caption")
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
-                .child(caption.clone());
+                .child(caption);
             match reading {
-                true => design::spinner_after(line, caption, theme),
+                true => design::spinner_after(line, theme),
                 false => line,
             }
         })
@@ -301,15 +321,14 @@ fn card(
     let body = body.map(|body| div().min_h_0().overflow_hidden().child(body));
     div()
         .id("chat-peek")
+        .relative()
         .flex()
         .flex_col()
+        .overflow_y_scroll()
         .child(head)
         .children(body)
         .child(verbs(touch, cx, theme, ladder))
-}
-
-fn within(card: Stateful<Div>) -> impl IntoElement {
-    fitted(card, |size, style| style.max_h(embed_cap(size)))
+        .child(chat.peek.told.tells("chat-peek-told", told, cx))
 }
 
 fn shown_body(
@@ -438,12 +457,16 @@ fn verbs(touch: bool, cx: &mut Context<Conversation>, theme: &Theme, ladder: &La
         copy,
     );
     div()
+        .flex_none()
         .flex()
         .items_center()
         .gap(design::space::XS)
         .px(design::space::BLOCK)
         .py(design::space::XS)
-        .when(touch, |verbs| verbs.flex_col().items_stretch())
+        .map(|verbs| match touch {
+            true => verbs.flex_col().items_stretch(),
+            false => verbs.flex_wrap(),
+        })
         .child(open)
         .children(pane)
         .child(copy)

@@ -13,6 +13,7 @@ use program::Interface;
 use view::design::{self, Kind, Ladder, space};
 use view::host::Ended;
 use view::prelude::*;
+use view::{Div, Stateful};
 
 pub use dialog::{Dialog, over as dialog_over};
 
@@ -98,6 +99,7 @@ pub struct Trust {
     asking: Option<Asking>,
     note: TextField,
     acts: Vec<Act>,
+    landed: design::Results,
 }
 
 impl Trust {
@@ -159,12 +161,14 @@ impl Trust {
             account,
             blocked: false,
         };
-        self.send::<Identity>(Whom::Account(account), op, None, cx);
+        let done = words::UNBLOCKED.to_owned();
+        self.send::<Identity>(Whom::Account(account), op, None, done, cx);
     }
 
     pub fn resume(&mut self, account: u64, cx: &mut Context<Self>) {
         let op = identity_contract::Op::Resume { account };
-        self.send::<Identity>(Whom::Account(account), op, None, cx);
+        let done = words::RESUMED.to_owned();
+        self.send::<Identity>(Whom::Account(account), op, None, done, cx);
     }
 
     fn act_on(&self, whom: &Whom) -> Option<&Stands> {
@@ -205,32 +209,34 @@ impl Trust {
                     seq,
                     note: Some(note).filter(|note| !note.is_empty()),
                 };
-                self.send::<Conversations>(whom, op, Some(Asking::Sent(about)), cx);
+                let next = Some(Asking::Sent(about));
+                self.send::<Conversations>(whom, op, next, words::SENT.to_owned(), cx);
             }
             Asking::Block(who) => {
                 let op = identity_contract::Op::Block {
                     account: who.account,
                     blocked: true,
                 };
-                self.send::<Identity>(whom, op, None, cx);
+                let done = format!("{} {}", words::BLOCKED, who.name);
+                self.send::<Identity>(whom, op, None, done, cx);
             }
             Asking::Suspend(who) => {
                 let op = identity_contract::Op::Suspend {
                     account: who.account,
                 };
-                self.send::<Identity>(whom, op, None, cx);
+                let done = format!("{} {}", words::SUSPENDED, who.name);
+                self.send::<Identity>(whom, op, None, done, cx);
             }
             Asking::Sent(_) => self.close(cx),
         }
     }
 
-    // Sends `op`; once it applied the dialog that sent it gives way to `next`, and a refusal stays
-    // beside what the person typed. A dialog closed or replaced meanwhile is left as it is.
     fn send<C: Interface + 'static>(
         &mut self,
         whom: Whom,
         op: C::Op,
         next: Option<Asking>,
+        done: String,
         cx: &mut Context<Self>,
     ) {
         if self.is_out(&whom) {
@@ -249,8 +255,12 @@ impl Trust {
         cx.hear(sent, move |trust, ended, cx| {
             trust.forget(&whom);
             match (design::ended(&ended), ended) {
-                (None, _) if trust.asking == from => trust.asking = next,
-                (None, _) => {}
+                (None, _) => {
+                    trust.landed.say(done);
+                    if trust.asking == from {
+                        trust.asking = next;
+                    }
+                }
                 (Some(said), Ended::Unknown) => trust.acts.push(Act {
                     whom,
                     stands: Stands::InDoubt(said),
@@ -291,14 +301,26 @@ pub fn over(
     (chain, fit_base): (&str, bool),
     ladder: &Ladder,
     theme: &Theme,
+    cx: &App,
 ) -> AnyElement {
-    let dialog = drawn(trust, network(chain), ladder, theme);
+    let dialog = drawn(trust, network(chain), ladder, theme, cx);
     let held = trust.clone();
     let dismiss = move |_: &(), _: &mut Window, cx: &mut App| held.update(cx, Trust::close);
     dialog::over("trust-overlay", screen, dialog, fit_base, theme, dismiss)
 }
 
-fn drawn(trust: &Entity<Trust>, network: &str, ladder: &Ladder, theme: &Theme) -> Option<Dialog> {
+pub fn told(trust: &Entity<Trust>, cx: &App) -> Option<Stateful<Div>> {
+    let held = trust.get();
+    (!held.is_open()).then(|| held.landed.told_in("trust-told", cx))
+}
+
+fn drawn(
+    trust: &Entity<Trust>,
+    network: &str,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &App,
+) -> Option<Dialog> {
     let held = trust.get();
     let asking = held.asking.as_ref()?;
     let whom = asking.whom();
@@ -375,7 +397,7 @@ fn drawn(trust: &Entity<Trust>, network: &str, ladder: &Ladder, theme: &Theme) -
             .refused(said.as_ref(), "trust-refused", ladder, theme)
             .verbs(quiet, verb(words::SUSPEND, Kind::Danger)),
     };
-    Some(dialog)
+    Some(dialog.holds(held.landed.told_in("trust-told-over", cx)))
 }
 
 // Words kept as someone wrote them, under a caption of whose or when they are.

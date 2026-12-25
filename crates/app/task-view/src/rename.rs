@@ -9,6 +9,9 @@ use view::prelude::*;
 
 use crate::Tasks;
 
+const FIELD: &str = "task-rename";
+pub(crate) const PENCIL: &str = "task-rename-start";
+
 /// A task's rename, from the pencil until its title lands.
 pub(crate) enum Renaming {
     Typed {
@@ -30,21 +33,24 @@ impl Renaming {
 }
 
 impl Tasks {
-    pub(crate) fn start_rename(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn start_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(task) = self.open.head().cloned() else {
             return;
         };
-        self.renames
-            .entry(task.id)
-            .or_insert_with(|| Renaming::Typed {
-                opened_on: task.title.clone(),
-                title: TextField::new(task.title.clone()),
-                refused: None,
-            });
+        if self.renames.contains_key(&task.id) {
+            return;
+        }
+        let typed = Renaming::Typed {
+            opened_on: task.title.clone(),
+            title: TextField::new(task.title.clone()),
+            refused: None,
+        };
+        self.renames.insert(task.id, typed);
+        window.focus(FIELD);
         cx.notify();
     }
 
-    pub(crate) fn retitle(&mut self, task: u32, cx: &mut Context<Self>) {
+    pub(crate) fn retitle(&mut self, task: u32, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Renaming::Typed {
             opened_on, title, ..
         }) = self.renames.get(&task)
@@ -57,7 +63,7 @@ impl Tasks {
             return;
         }
         if title == opened_on.trim() {
-            self.let_rename_go(task, cx);
+            self.let_rename_go(task, window, cx);
             return;
         }
         let op = ::task_contract::Op::Retitle {
@@ -84,11 +90,20 @@ impl Tasks {
             cx.notify();
         });
         self.renames.insert(task, Renaming::Sent { _ends: ends });
+        window.focus(PENCIL);
         cx.notify();
     }
 
-    pub(crate) fn let_rename_go(&mut self, task: u32, cx: &mut Context<Self>) {
+    pub(crate) fn refused_rename(&self, task: u32) -> Option<&String> {
+        match self.renames.get(&task)? {
+            Renaming::Typed { refused, .. } => refused.as_ref(),
+            Renaming::Sent { .. } => None,
+        }
+    }
+
+    pub(crate) fn let_rename_go(&mut self, task: u32, window: &mut Window, cx: &mut Context<Self>) {
         self.renames.remove(&task);
+        window.focus(PENCIL);
         cx.notify();
     }
 
@@ -105,18 +120,23 @@ pub(crate) fn field(
     theme: &Theme,
     cx: &mut Context<Tasks>,
 ) -> AnyElement {
-    let submit = cx.listener(move |view: &mut Tasks, _: &(), _, cx| view.retitle(task, cx));
-    let save = cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.retitle(task, cx));
-    let cancel =
-        cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.let_rename_go(task, cx));
-    let input = Input::new("task-rename", title, "Title").on_submit(submit);
+    let submit =
+        cx.listener(move |view: &mut Tasks, _: &(), window, cx| view.retitle(task, window, cx));
+    let save = cx.listener(move |view: &mut Tasks, _: &ClickEvent, window, cx| {
+        view.retitle(task, window, cx)
+    });
+    let cancel = cx.listener(move |view: &mut Tasks, _: &ClickEvent, window, cx| {
+        view.let_rename_go(task, window, cx)
+    });
+    let input = Input::new(FIELD, title, "Title").on_submit(submit);
     let refused = refused.map(|said| crate::ui::caption(said.clone(), ladder, theme));
     let field = design::field(input, ladder, theme);
     let save = design::button("task-rename-save", "Rename", ladder, theme, save)
         .kind(design::Kind::Primary);
     let cancel = design::button("task-rename-cancel", "Cancel", ladder, theme, cancel)
         .kind(design::Kind::Quiet);
-    let row = match ladder.touch {
+    let stacks = ladder.touch || ladder.narrow;
+    let row = match stacks {
         true => div()
             .flex()
             .flex_col()

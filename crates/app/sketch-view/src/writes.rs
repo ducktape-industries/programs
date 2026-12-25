@@ -446,6 +446,12 @@ impl Sketches {
         let says_other = !stands.is_empty() && stands != words;
         says_other.then(|| format!("On the board now: “{stands}”"))
     }
+    pub(super) fn under_what_came_back(&self) -> Option<String> {
+        let typing = self.editor.panel.typing()?;
+        let came_back = typing.was.is_none();
+        let under = came_back.then(|| self.stands_under(typing.label, &typing.words.text()));
+        under.flatten()
+    }
     /// Opens refused words where they were typed, or as a text of their own once their shape is gone.
     pub fn reedit(&mut self, cx: &mut Context<Self>) {
         let Some((label, text)) = self.conflict() else {

@@ -6,14 +6,16 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use view::Paged;
-use view::design::Arrivals;
+use view::design::{Arrivals, Presses, Rows, Stand};
 use view::faces::Faces;
 use view::labels::Labels;
 use view::prelude::*;
+use view::{Div, Stateful};
 
 use crate::age::{self, Age};
 use crate::faces::People;
 use crate::panes::Panes;
+use crate::read::status_word;
 use crate::river::{Axis, Period, axis};
 use crate::sections::Folded;
 use crate::ui::when;
@@ -27,6 +29,10 @@ pub(crate) struct Around {
     pub(crate) account: Option<u64>,
     pub(crate) panes: Panes,
     pub(crate) opened: Option<u32>,
+}
+
+fn rows_id(section: &str) -> String {
+    format!("tasks-{section}")
 }
 
 /// A row pressed: its task opens beside the list, or in a window of its own.
@@ -115,6 +121,10 @@ pub(crate) struct List {
     pub(crate) yours: Option<Listing>,
     #[serde(skip)]
     pub(crate) spread: Option<u32>,
+    #[serde(skip)]
+    stands: HashMap<&'static str, Stand>,
+    #[serde(skip)]
+    walked: Option<&'static str>,
     #[serde(skip)]
     now: Option<u64>,
     /// The time the axis is drawn up to: a block moves it only once a bar or a tick would move.
@@ -283,6 +293,34 @@ impl List {
         };
         let a_bar_slides = self.rows().next().is_some() && was.slides(later, across);
         a_bar_slides || labels(&was) != labels(&will)
+    }
+
+    pub(crate) fn walks(
+        &self,
+        section: &'static str,
+        named: &'static str,
+        held: Vec<Presses>,
+        cx: &Context<Self>,
+    ) -> (Stateful<Div>, Rows) {
+        let stand = self.stands.get(section).cloned().unwrap_or_default();
+        let moved = cx.processor(move |list: &mut List, stand: Stand, _, cx| {
+            list.stands.insert(section, stand);
+            list.walked = Some(section);
+            cx.notify();
+        });
+        design::options(rows_id(section), named, &stand, held, moved)
+    }
+
+    pub(crate) fn walked_last(&self) -> Option<String> {
+        let walked = self.walked?;
+        let yours = self.yours.iter().map(|listing| (waits::SECTION, listing));
+        let sections = self.sections.iter();
+        let sections = sections.map(|(word, listing)| (status_word(*word), listing));
+        let mut drawn = yours
+            .chain(sections)
+            .filter(|(_, listing)| !listing.lines.is_empty());
+        drawn.find(|(section, _)| *section == walked)?;
+        Some(rows_id(walked))
     }
 
     pub(crate) fn pick(&mut self, task: u32, in_a_new_window: bool, cx: &mut Context<Self>) {

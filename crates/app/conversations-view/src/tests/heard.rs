@@ -1,0 +1,235 @@
+//! What a person who does not see the conversation hears of it: each message as one line, and what
+//! came, went, failed or began once, as it happens.
+use super::arriving::{comes, draft_key, general};
+use super::linear::{framed, reply};
+use super::writing::opened_at;
+use super::*;
+use view::methods::ClipboardWrite;
+use view::wire::Node;
+
+const LIST: &str = "chat-message-list";
+
+pub(super) fn told(cx: &TestAppContext) -> Vec<String> {
+    fn collect(node: &Node, said: &mut Vec<String>) {
+        let live = node.interactivity().filter(|node| node.aria.live.is_some());
+        said.extend(live.and_then(|node| node.aria.label.as_ref().map(ToString::to_string)));
+        for child in node.children() {
+            collect(child, said);
+        }
+    }
+    let mut said = Vec::new();
+    collect(cx.root(), &mut said);
+    said
+}
+
+fn line(cx: &TestAppContext, node: &str) -> String {
+    let label = cx.interactivity(node).aria.label.as_ref();
+    label.expect("a message has a name").to_string()
+}
+
+fn file(name: &str, content_type: &str) -> conversations::Block {
+    conversations::Block::Attachment(conversations::message::Attachment {
+        path: format!("/chat/general/m1/{name}"),
+        snapshot: [5; 32],
+        name: name.into(),
+        size: 3,
+        content_type: content_type.into(),
+    })
+}
+
+fn has_a_past() -> MsgRow {
+    MsgRow {
+        rev: 1,
+        reply_count: 2,
+        reactions: vec![conversations::Reaction {
+            emoji: "👍".into(),
+            count: 2,
+            reacted_by_me: true,
+        }],
+        blocks: vec![
+            conversations::Block::paragraph("look at this"),
+            conversations::Block::Divider,
+            file("cover.png", "image/png"),
+            file("notes.pdf", "application/pdf"),
+        ],
+        ..row(4, 8, "look at this")
+    }
+}
+
+#[test]
+fn a_message_is_read_as_one_line_with_who_what_when_and_what_became_of_it() {
+    for touch in [false, true] {
+        let (mut cx, _view, talk) = opened_at(&general());
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        comes(&mut cx, &talk, has_a_past());
+        let node = match touch {
+            true => "chat-message-m4-row",
+            false => "chat-message-m4",
+        };
+        let said = line(&cx, node);
+        let time = design::clock(0);
+        let after = format!("{time}, edited, 2 replies, Reactions: 2 👍 with yours.");
+        let words = "look at this\nPicture cover.png\nFile notes.pdf.";
+        assert!(said.contains(&format!("ada: {words} {after}")), "{said}");
+    }
+}
+
+#[test]
+fn what_stands_over_a_message_is_in_its_line_on_a_desktop() {
+    let (cx, view, _talk) = opened_at(&general());
+    let day = view.read(|chat| {
+        let messages = chat.messages(Pane::Timeline);
+        crate::message::new_day(&messages, 0, chat.today)
+    });
+    let day = day.expect("the first message opens its day");
+    let said = line(&cx, "chat-message-m1");
+    assert!(said.starts_with(&format!("{day}. eddy: hello.")), "{said}");
+    assert!(line(&cx, "chat-message-m2").starts_with("ada: hi there."));
+}
+
+#[test]
+fn a_message_that_comes_is_told_once_and_the_readers_own_as_sent() {
+    for touch in [false, true] {
+        let (mut cx, view, talk) = opened_at(&general());
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        assert_eq!(told(&cx), [""; 0], "what stood there is no news");
+        comes(&mut cx, &talk, row(4, 8, "a fourth\nand its second line"));
+        assert_eq!(told(&cx), ["ada: a fourth"]);
+        cx.update(&view, |_, _, cx| cx.notify());
+        cx.run_until_parked();
+        assert_eq!(told(&cx), ["ada: a fourth"]);
+        comes(&mut cx, &talk, row(5, 7, "mine"));
+        assert_eq!(told(&cx), ["ada: a fourth", words::SENT]);
+        talk.rows.borrow_mut()[3] = MsgRow {
+            rev: 1,
+            ..row(4, 8, "a fourth, edited")
+        };
+        moved(&mut cx);
+        assert_eq!(told(&cx), ["ada: a fourth", words::SENT]);
+    }
+}
+
+#[test]
+fn a_message_that_does_not_go_is_told_with_why() {
+    let (mut cx, _view, _talk) = opened_at(&general());
+    cx.host()
+        .handle::<Submit<conversations::Conversations>>(|_| {
+            Err(view::host::Error::new(
+                view::methods::refusal::SESSION_LOCKED,
+                "Unlock the key",
+            ))
+        });
+    let draft = draft_key(&general());
+    cx.simulate_input(&format!("{draft}/editor"), "on its way");
+    cx.simulate_click(&format!("{draft}/send"));
+    cx.run_until_parked();
+    let said = told(&cx);
+    let [said] = said.as_slice() else {
+        panic!("one thing is told: {said:?}")
+    };
+    assert!(said.starts_with("Not sent"), "{said}");
+    assert!(said.contains("Unlock the key"), "{said}");
+}
+
+#[test]
+fn shift_with_the_arrows_takes_messages_and_copy_copies_them() {
+    let (mut cx, view, _talk) = opened_at(&general());
+    cx.simulate_focus(LIST);
+    cx.simulate_key_down(LIST, "shift-up");
+    cx.run_until_parked();
+    view.read(|chat| {
+        assert_eq!(chat.copy_count(), 2);
+        let on = chat.cursor(Pane::Timeline).id;
+        assert_eq!(
+            on.as_deref(),
+            Some("m2"),
+            "the keys are on the last one taken"
+        );
+    });
+    let taken = |cx: &TestAppContext, node: &str| cx.interactivity(node).aria.selected;
+    assert_eq!(taken(&cx, "chat-message-m2"), Some(true));
+    assert_eq!(taken(&cx, "chat-message-m1"), None);
+    cx.simulate_key_down(LIST, "shift-up");
+    cx.simulate_key_down(LIST, "shift-down");
+    cx.run_until_parked();
+    view.read(|chat| assert_eq!(chat.copy_count(), 2, "one let go again"));
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    cx.simulate_click("chat-selection-copy");
+    cx.run_until_parked();
+    let copied = cx.host().requests::<ClipboardWrite>();
+    assert_eq!(copied, ["ada: hi there\neddy: a third"]);
+    cx.simulate_key_down(LIST, "up");
+    cx.run_until_parked();
+    view.read(|chat| assert_eq!(chat.copy_count(), 0, "an arrow alone lets them go"));
+}
+
+#[test]
+fn the_keys_reach_each_reply_drawn_in_the_flow_of_its_root() {
+    let talk = Talk::new();
+    talk.replies.borrow_mut().extend([
+        reply(4, 2, 8, "a reply under hi"),
+        reply(5, 2, 7, "and another one"),
+    ]);
+    let (mut cx, view, _) = open_on(talk, |_| {});
+    framed(&mut cx);
+    cx.simulate_viewport(10);
+    cx.run_until_parked();
+    let replies = "chat-thread-list";
+    cx.simulate_focus(replies);
+    let is_on = |cx: &TestAppContext, node: &str| cx.interactivity(node).aria.active_descendant;
+    assert!(is_on(&cx, "chat-message-m5"), "the newest first");
+    cx.simulate_key_down(replies, "up");
+    cx.run_until_parked();
+    assert!(is_on(&cx, "chat-message-m4"));
+    cx.simulate_key_down(replies, "shift-f10");
+    cx.run_until_parked();
+    view.read(|chat| {
+        let menu = chat.menu.as_ref().expect("its menu is open");
+        assert_eq!((menu.pane, menu.seq), (Pane::Thread(2), 4));
+    });
+}
+
+#[test]
+fn a_search_for_an_emoji_says_how_many_it_found() {
+    let (mut cx, _, _) = opened();
+    super::lifted::held(&mut cx, "m2");
+    super::lifted::laid(&mut cx);
+    cx.simulate_click("chat-actions-all-reactions");
+    cx.run_until_parked();
+    cx.simulate_input("chat-reaction-search", "zzzz");
+    cx.run_until_parked();
+    let nothing = words::no_emoji_matches("zzzz");
+    assert!(told(&cx).contains(&nothing), "{:?}", told(&cx));
+    cx.simulate_input("chat-reaction-search", "heart");
+    cx.run_until_parked();
+    let found = |said: &String| said.ends_with("for “heart”");
+    assert!(told(&cx).iter().any(found), "{:?}", told(&cx));
+}
+
+#[test]
+fn a_previewed_link_is_said_once_it_is_read() {
+    use view::methods::{LinkPress, Pressed};
+    let (mut cx, view, _) = opened();
+    cx.host()
+        .handle::<LinkPress>(|_| Ok(Pressed::Preview { at: None }));
+    let link = links::conversation_link(&session().chain_id, &at(), Some(2));
+    let link = link.expect("a link");
+    cx.update(&view, |chat, _, cx| chat.press_link(link, cx));
+    cx.run_until_parked();
+    let head = cx.interactivity("chat-peek-head").aria.label.clone();
+    let head = head.expect("a named link").to_string();
+    assert!(!head.ends_with(words::PREVIEW_READING), "{head}");
+    assert!(told(&cx).contains(&head), "{head}: {:?}", told(&cx));
+}
+
+#[test]
+fn a_phones_message_is_one_thing_that_says_itself_whole() {
+    let (mut cx, _view, _talk) = opened_at(&general());
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    let row = "chat-message-m2-row";
+    assert_eq!(cx.interactivity(row).role, Some(Role::Article));
+    assert!(line(&cx, row).contains("ada: hi there."));
+}

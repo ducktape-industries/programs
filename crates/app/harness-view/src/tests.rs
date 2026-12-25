@@ -14,6 +14,7 @@ mod lately;
 mod live_calls;
 mod model_labels;
 mod model_list;
+mod narrow;
 mod parts;
 mod payload;
 mod phone;
@@ -32,6 +33,7 @@ mod thinking;
 mod tokens;
 mod two_writers;
 mod under_way;
+mod unseen;
 mod waits;
 mod wide;
 mod work;
@@ -487,6 +489,7 @@ struct Net {
     kept: Vec<harness::ConversationModel>,
     prices: Vec<harness::ModelPrice>,
     refuses: Option<fn(&harness::Query) -> bool>,
+    holds: Option<fn(&harness::Query) -> bool>,
     /// the tasks that are to be done by whoever reads
     due: Vec<u64>,
     /// task is on the roster, and answers what its links are asked (`subject::task_answers`)
@@ -647,6 +650,7 @@ impl Default for Net {
             kept: Vec::new(),
             prices: Vec::new(),
             refuses: None,
+            holds: None,
             due: Vec::new(),
             runs_task: false,
             starters: Vec::new(),
@@ -861,7 +865,7 @@ fn seated_in(
     cx.host()
         .handle::<view::methods::BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nface".to_vec())));
     let shared = net.clone();
-    cx.host().handle::<Query<harness::Harness>>(move |query| {
+    let answers = move |query: harness::Query| {
         let net = shared.borrow();
         if net.refuses.is_some_and(|refuses| refuses(&query)) {
             return Err(Error::new("unavailable", "the node is catching up"));
@@ -1153,10 +1157,6 @@ fn seated_in(
                         },
                     ),
             ),
-            harness::Query::ConversationsOpened { agent } => {
-                let opened = net.threads.iter().filter(|row| row.agent == agent);
-                harness::Reply::ConversationsOpened(opened.count() as u64)
-            }
             harness::Query::UnderWayOf { agent } => {
                 let of_the_agent = net.under_way.iter().filter(|row| row.agent == agent);
                 harness::Reply::UnderWayOf(harness::UnderWayOf {
@@ -1304,7 +1304,14 @@ fn seated_in(
             }
             other => panic!("unexpected harness query: {other:?}"),
         })
-    });
+    };
+    let shared = net.clone();
+    cx.host()
+        .handle_or_hold::<Query<harness::Harness>>(move |query| {
+            let holds = shared.borrow().holds;
+            let is_held = holds.is_some_and(|holds| holds(&query));
+            (!is_held).then(|| answers(query))
+        });
     let shared = net.clone();
     cx.host()
         .handle::<Query<notifications_contract::Contract>>(move |query| match query {
@@ -1611,12 +1618,8 @@ fn the_list_shows_each_agent_with_its_state() {
     for text in [
         "My agents",
         "Scout",
-        "account 12 · claude-sonnet-5-5",
-        "Eddy",
-        "(you)",
         "Working",
         &format!("in #general · waiting for the model {}", since()),
-        "1 open · 1 closed",
         // the newest block came five minutes after the threads last moved
         "5m ago",
         "Other agents",

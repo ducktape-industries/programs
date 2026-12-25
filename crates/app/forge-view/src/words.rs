@@ -8,7 +8,7 @@
 //! where the form is checked, and both designs show it as it is.
 use forge_contract::{
     ChangeState, CheckState, CommitStatus, Comparison, Content, DiffHunk, FileDiff, FileStatus,
-    MergeLeft, Mergeability, Verdict,
+    LineKind, MergeLeft, Mergeability, Verdict,
 };
 use view::design;
 
@@ -144,6 +144,7 @@ pub(crate) const FORMAT_RULE: &str =
 pub(crate) const PICK_A_REF: &str = "Pick a ref";
 pub(crate) const REPOSITORIES: &str = "Repositories";
 pub(crate) const FOLDER: &str = "Folder";
+pub(crate) const FILTER_CHANGES: &str = "Which changes";
 pub(crate) const NO_REFS_YET: &str = "no refs";
 pub(crate) const BRANCHES_OR_TAGS: &str = "Branches or tags";
 pub(crate) const DEFAULT_HEAD: &str = "Default head";
@@ -272,12 +273,14 @@ pub(crate) fn edit_change(n: u64) -> String {
     format!("Edit change #{n}")
 }
 
+pub(crate) const CLOSE_THIS_CHANGE: &str = "Close this change";
 pub(crate) const CLOSE_FOR_GOOD: &str = "Close for good";
 pub(crate) const SLIDE_TO_CLOSE: &str = "Slide to close";
 pub(crate) const CLOSING: &str = "Closing";
 pub(crate) const CLOSING_IS_FINAL: &str = "Closing is final: a closed change cannot be reopened.";
 pub(crate) const REPLY_IN_CHANGE: &str = "Reply in this change";
 pub(crate) const OPENED_IT: &str = "opened this change";
+pub(crate) const REPLIED: &str = "replied";
 pub(crate) const CLOSED_IT: &str = "closed this change";
 
 pub(crate) fn merged_into(target: &[u8], oid: &str) -> String {
@@ -286,6 +289,56 @@ pub(crate) fn merged_into(target: &[u8], oid: &str) -> String {
         ref_label(target),
         design::short_hex(oid)
     )
+}
+
+pub(crate) const BRANCH_OR_TAG: &str = "Branch or tag";
+pub(crate) const ADD_A_REVIEWER: &str = "Add a reviewer";
+pub(crate) const FILES: &str = "Files";
+pub(crate) const MEMBERS: &str = "Members";
+pub(crate) const REVIEWERS: &str = "Reviewers";
+
+pub(crate) fn dismiss(label: &str) -> String {
+    format!("Dismiss {label}")
+}
+
+pub(crate) fn ref_said(label: &str, is_default: bool) -> String {
+    match is_default {
+        true => format!("{label}, default"),
+        false => label.to_owned(),
+    }
+}
+
+pub(crate) fn check_said(status: &CommitStatus, reporter: &str) -> String {
+    design::heard([
+        reported(reporter, &status.context),
+        status.state.word().to_owned(),
+        check_caption(status).unwrap_or_default(),
+    ])
+}
+
+pub(crate) fn revoke(name: &str) -> String {
+    format!("Revoke {name}’s write access")
+}
+
+pub(crate) fn verdicts(approved: u64, asked_for_changes: u64) -> String {
+    format!("{approved} approved · {asked_for_changes} asked for changes")
+}
+
+pub(crate) fn code_line(line: u64, text: &str) -> String {
+    match text.trim() {
+        "" => format!("blank, line {line}"),
+        text => format!("{text}, line {line}"),
+    }
+}
+
+pub(crate) const NO_RESULTS: &str = "No results";
+
+pub(crate) fn found_at(at: usize, count: usize) -> String {
+    format!("{} of {count}", at % count + 1)
+}
+
+pub(crate) fn done(doing: &str) -> String {
+    format!("{doing}: done")
 }
 
 pub(crate) fn turn(turn: Turn, into: &str) -> String {
@@ -357,6 +410,7 @@ pub(crate) fn line_comment(path: &[u8], line: u64, body: &str) -> String {
 }
 
 pub(crate) const ALL_FILES: &str = "All files";
+pub(crate) const VIEWED: &str = "viewed";
 pub(crate) const TICK_A_FILE: &str = "Tick a file once you have read it.";
 pub(crate) const NO_CHANGES: &str = "No changes";
 pub(crate) const SAME_TREE: &str = "These endpoints hold the same tree.";
@@ -383,6 +437,56 @@ pub(crate) fn file_status(status: FileStatus) -> &'static str {
         FileStatus::ModeChanged => "mode changed",
         FileStatus::TypeChanged => "type changed",
     }
+}
+
+pub(crate) fn line_kind(kind: LineKind) -> &'static str {
+    match kind {
+        LineKind::Added => "Added",
+        LineKind::Deleted => "Removed",
+        LineKind::Context => "Unchanged",
+    }
+}
+
+pub(crate) fn line_said(kind: LineKind, new_side: bool, number: u64, text: &str) -> String {
+    let kind = line_kind(kind);
+    let line = side_line(new_side, number);
+    let text = match text.trim() {
+        "" => "blank",
+        text => text,
+    };
+    format!("{kind}, {line}: {text}")
+}
+
+fn side_line(new_side: bool, line: u64) -> String {
+    match new_side {
+        true => format!("line {line}"),
+        false => format!("old line {line}"),
+    }
+}
+
+pub(crate) fn comment_on(new_side: bool, line: u64) -> String {
+    format!("Comment on {}", side_line(new_side, line))
+}
+
+pub(crate) fn comment_by(who: &str, new_side: bool, line: u64) -> String {
+    format!("{who}, {}", side_line(new_side, line))
+}
+
+pub(crate) fn edit_the_comment(new_side: bool, line: u64) -> String {
+    format!("Edit your pending comment on {}", side_line(new_side, line))
+}
+
+pub(crate) const COMMENT_ON_IT: &str = "Comment on this line";
+
+pub(crate) fn lines_said(file: &FileDiff) -> Option<String> {
+    let counted = || format!("{} added, {} removed", file.additions, file.deletions);
+    (file.content == Content::Text).then(counted)
+}
+
+pub(crate) fn file_said(file: &FileDiff) -> String {
+    let status = file_status(file.status).to_owned();
+    let lines = lines_said(file).into_iter();
+    design::heard([file_path(file), status].into_iter().chain(lines))
 }
 
 pub(crate) fn why_no_lines(file: &FileDiff) -> &'static str {

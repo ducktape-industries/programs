@@ -17,6 +17,67 @@ pub(crate) const RESTORE: &str = "Restore";
 pub(crate) const UNNAMED_PLACE: &str = "Comments";
 pub(crate) const UNNAMED_ROOM: &str = "a room";
 pub(crate) const EDITED: &str = "edited";
+pub(crate) const NEW_MESSAGES: &str = "New messages";
+pub(crate) const SHOWS_ITS_ACTIONS: &str = "Enter shows a message’s actions";
+pub(crate) const SENT: &str = "Sent";
+const AGENT: &str = "agent";
+
+pub(crate) fn said_by(author: &str, is_agent: bool, said: &str) -> String {
+    match is_agent {
+        true => format!("{author}, {AGENT}: {said}"),
+        false => format!("{author}: {said}"),
+    }
+}
+
+pub(crate) fn file_heard(file: &conversations_contract::message::Attachment) -> String {
+    use view::file_preview::{Preview, Shows, of_type};
+    let name = &file.name;
+    match of_type(&file.content_type, name, Shows { svg: true }) {
+        Preview::Sound if name == crate::voice::NAME => VOICE.to_owned(),
+        Preview::Picture => format!("Picture {name}"),
+        Preview::Video => format!("Video {name}"),
+        Preview::Sound => format!("Sound {name}"),
+        _ => format!("File {name}"),
+    }
+}
+
+pub(crate) fn reactions(reactions: &[conversations_contract::Reaction]) -> Option<String> {
+    let each = reactions.iter().map(|reaction| {
+        let yours = match reaction.reacted_by_me {
+            true => " with yours",
+            false => "",
+        };
+        format!("{} {}{yours}", reaction.count, reaction.emoji)
+    });
+    let each: Vec<String> = each.collect();
+    (!each.is_empty()).then(|| format!("Reactions: {}", each.join(", ")))
+}
+
+pub(crate) fn replies_heard(replies: &str, is_unread: bool) -> String {
+    match is_unread {
+        true => format!("{replies}, unread"),
+        false => replies.to_owned(),
+    }
+}
+
+pub(crate) fn unsent(count: usize, why: &str) -> String {
+    match count {
+        1 => not_sent(why),
+        count => format!("{count} messages not sent: {why}"),
+    }
+}
+
+pub(crate) fn files_attached(names: &[&str]) -> Option<String> {
+    match names {
+        [] => None,
+        [name] => Some(format!("{name} attached")),
+        names => Some(format!("{} files attached", names.len())),
+    }
+}
+
+pub(crate) fn typing(name: &str) -> String {
+    format!("{name} is {TYPING}")
+}
 
 pub(crate) const APPROVE: &str = "Approve";
 pub(crate) const DECLINE: &str = "Decline";
@@ -255,6 +316,8 @@ pub(crate) const DELETE_MESSAGE: &str = "Delete message";
 pub(crate) const SLIDE_TO_DELETE: &str = "Slide to delete";
 pub(crate) const DELETING: &str = "Deleting";
 pub(crate) const DELETE_QUESTION: &str = "Delete this message?";
+pub(crate) const DELETE_LEAVES: &str = "It leaves the room for everyone.";
+pub(crate) const DELETE_ASKED: &str = "Delete this message? It leaves the room for everyone.";
 pub(crate) const MESSAGE_LINK: &str = "message link";
 pub(crate) const COPY: &str = "Copy";
 pub(crate) const COPY_TEXT: &str = "Copy text";
@@ -340,6 +403,7 @@ pub(crate) const PAUSE: &str = "Pause";
 pub(crate) const VOICE: &str = "Voice message";
 pub(crate) const SAY_A_VOICE: &str = "Record a voice message";
 pub(crate) const RECORDING: &str = "Recording a voice message";
+pub(crate) const IS_RECORDING: &str = "Recording";
 pub(crate) const KEEP_VOICE: &str = "Stop and keep it";
 pub(crate) const DISCARD_VOICE: &str = "Discard the voice message";
 pub(crate) const STARTING_MICROPHONE: &str = "Starting the microphone";
@@ -378,6 +442,17 @@ pub(crate) const FILE_FAILED: &str = "Couldn’t read the file";
 pub(crate) const FILE_MISSING: &str = "Missing from files";
 pub(crate) const NOT_LANDED: &str =
     "No block took the upload in time: remove it and attach it again";
+
+pub(crate) fn does_to(does: &str, name: &str) -> String {
+    format!("{does} {name}")
+}
+
+pub(crate) fn with_state(name: &str, state: Option<&str>) -> String {
+    match state {
+        Some(state) => format!("{name}, {state}"),
+        None => name.to_owned(),
+    }
+}
 
 pub(crate) fn uploading((sent, all): (u64, u64)) -> String {
     let percent = match all {
@@ -513,6 +588,16 @@ pub(crate) fn of_files(at: usize, files: usize) -> String {
     format!("{at} of {files}")
 }
 
+pub(crate) const FILE_SHOWN: &str = "File shown";
+
+pub(crate) fn zoomed(factor: f32) -> String {
+    format!("Zoom {:.0}%", factor * 100.)
+}
+
+pub(crate) fn file_saved(name: &str) -> String {
+    format!("Saved {name}")
+}
+
 pub(crate) const SEALED_NO_FILES: &str = "Files can't be sent in a sealed conversation yet";
 
 pub(crate) const HANDED_UNSENT: &str =
@@ -539,11 +624,16 @@ pub(crate) const SETTLED: &str = "Settled";
 pub(crate) const OPEN_MESSAGE: &str = "Open message";
 pub(crate) const DELETE_THIS_MESSAGE: &str = "Delete this message?";
 pub(crate) const REPORTED_DELETED: &str = "The message is deleted.";
+pub(crate) const REPORTED_IS_DELETED: &str = "Message deleted";
 pub(crate) const MARK_SETTLED: &str = "Mark settled";
 pub(crate) const WHAT_SETTLING_DOES: &str = "Settling it clears the notice for everyone.";
 
 pub(crate) fn no_reports(network: &str) -> String {
     format!("What people report on {network} shows here, and you are told when it does.")
+}
+
+pub(crate) fn report_heard(title: &str, stands: &str, by: &str) -> String {
+    format!("{title}, {stands}, {}", by.replace(" · ", ", "))
 }
 
 pub(crate) fn as_reported(by: &str) -> String {

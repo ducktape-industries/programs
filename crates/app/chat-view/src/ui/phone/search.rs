@@ -143,10 +143,7 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
         .on_click(open)
         .child(design::lead(hash))
         .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .truncate()
+            design::one_line(design::beside(div()), ladder)
                 .text_type(ladder.body)
                 .text_color(theme.foreground)
                 .child(name),
@@ -230,21 +227,23 @@ fn hit(
         cx.notify();
         chat.open_at(id.clone(), seq, cx)
     });
-    let place = format!(
-        " in {} · {}",
-        chat.room_name(&crate::place::of(row)),
-        design::day(row.time)
-    );
+    let room = chat.room_name(&crate::place::of(row));
+    let day = design::day(row.time);
+    let heard = format!("{author} in {room}, {day}: {}", row.text);
+    let place = format!(" in {room} · {day}");
     let title = div()
         .flex()
         .items_baseline()
+        .map(|title| design::wraps(title, ladder))
         .min_w(px(0.))
         .text_type(ladder.body)
-        .child(div().flex_none().child(author.clone()))
         .child(
             div()
-                .min_w(px(0.))
-                .truncate()
+                .when(!ladder.narrow, Styled::flex_none)
+                .child(author.clone()),
+        )
+        .child(
+            design::one_line(div(), ladder)
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(place),
@@ -258,14 +257,12 @@ fn hit(
     design::row(key, ladder, theme)
         .min_h(ladder.row_tall)
         .role(Role::Button)
-        .aria_label(format!("{author}: {}", row.text))
+        .aria_label(heard)
         .focusable()
         .on_click(open)
         .child(design::lead(face))
         .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
+            design::beside(div())
                 .flex()
                 .flex_col()
                 .child(title)

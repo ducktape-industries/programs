@@ -207,6 +207,7 @@ fn full_interactivity() -> Interactivity {
         detent: true,
         full_bleed: Some(view_wire::FullBleed { dark: true }),
         stays: true,
+        on_focus_within: Some(27),
     }
 }
 
@@ -643,6 +644,7 @@ fn first_nodes() -> Vec<Node> {
                     input_action: view_wire::TextInputAction::Go,
                     virtual_keyboard: view_wire::VirtualKeyboard::Url,
                 },
+                walks: Some(view_wire::ElementIdWire::Name("names".into())),
                 ..Default::default()
             }),
             placeholder: "Name".into(),

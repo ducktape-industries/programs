@@ -15,7 +15,7 @@ call an account answers, and the page draws again only when one of a row's words
 wraps inside its own column and never runs over the next: a text is stretched in a column, never a flex
 item of a row, whose least width would be its whole line. Under a finger a row's head holds only
 its name and menu; Rename is in the menu and **Sign in again** is a full-width button under the
-row.
+row. In large letters, where they have no room beside each other, the menu goes under the name.
 
 - **Name.** The public display name its registrant gave it (`Register`'s `label`, changed with
   `Label`), or the key it was added under when it has none; with a name, the key follows it.
@@ -64,6 +64,11 @@ row.
   device removed it already. A **Rename** left as it was sends nothing. model moves an account that
   cannot answer to the end by itself once another takes its calls, so a limited one moved up goes
   back down at the next call.
+
+- Each row is a group named by its account and its place in the order, so **Rename** or **More
+  actions** is heard after whose it is. How a write ended, where a moved account stands now, the login
+  a press asked for and what a sign-in waits for are told from one place (`unseen.rs`), since each
+  shows away from where the person is.
 
 ## The sign-in
 
@@ -120,4 +125,5 @@ or the form changed. Each read stands at the node, so a block that moves none of
 - `form.rs`: the one form open (add, rename or remove), each write sent and where its end is said.
 - `login.rs`: the ask for a login's name.
 - `words.rs`: every word a row says, from one `AccountStatus`.
+- `unseen.rs`: what is told to a person who does not see the page.
 - `ui.rs`: both layouts.

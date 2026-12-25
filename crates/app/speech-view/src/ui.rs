@@ -4,9 +4,10 @@
 use view::design::{Kind, Ladder, Nav, Tone};
 use view::methods::AudioKind;
 use view::prelude::*;
-use view::{Div, FontWeight, Input, Stateful};
+use view::{Div, FontWeight, Input, Stateful, relative};
 
 use crate::call::{Call, Outputs, Stage};
+use crate::heard::{NO_AGENTS, READING_AGENTS};
 use crate::talk::{Moment, Row, Step};
 use crate::{Budget, Language, Voice, cents, clock, dollars};
 use huddle_contract::words::Line;
@@ -14,6 +15,9 @@ use huddle_contract::words::Line;
 const WORKING_LINES: view::Rems = view::design::rem(36.);
 const WORDS_IN_A_CALL: view::Rems = view::design::rem(160.);
 const WHO_JOINS: &str = "Who should join this call?";
+const BAR_IN_ONE: f32 = 560.;
+const SHORT: f32 = 430.;
+const SHORT_UNDER_A_FINGER: f32 = 540.;
 
 fn stage_words(call: Option<&Call>) -> (String, Tone) {
     let Some(call) = call else {
@@ -39,9 +43,9 @@ fn stage_status(call: Option<&Call>, theme: &Theme) -> Stateful<Div> {
         Stage::Live => call.reconnecting,
         Stage::Ended(_) => false,
     });
-    let status = design::status("voice-state", word.clone(), tone, theme);
+    let status = design::status("voice-state", word, tone, theme);
     match waits {
-        true => design::spinner_after(status, word, theme),
+        true => design::spinner_after(status, theme),
         false => status,
     }
 }
@@ -168,8 +172,8 @@ impl Voice {
                 return list.child(unread);
             }
             let words = match rooms.is_loading() {
-                true => "Reading the agents you can call",
-                false => "No agents to call yet: write to an agent first, then call them here.",
+                true => READING_AGENTS,
+                false => NO_AGENTS,
             };
             return list.child(
                 div()
@@ -185,10 +189,11 @@ impl Voice {
                 view.choose(chosen.clone(), cx)
             });
             let id = SharedString::from(format!("room-{room}"));
-            let row = design::row(id, ladder, theme)
+            let row = design::row(id, ladder, theme);
+            let row = design::focus_shown(row, theme, |style| style)
                 .role(Role::Button)
                 .focusable()
-                .aria_label(format!("Talk with {name}"))
+                .aria_label(format!("{name}, talk by voice"))
                 .cursor_pointer()
                 .on_click(pick)
                 .child(div().font_weight(FontWeight::MEDIUM).child(name));
@@ -204,9 +209,8 @@ impl Voice {
     }
 
     fn unread_row(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Option<Div> {
-        let problem = design::sentence(self.unread()?);
+        let said = self.unread_words()?;
         let again = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.read_again(cx));
-        let said = format!("Couldn't read who these rooms are with: {problem}");
         Some(
             div()
                 .flex()
@@ -231,6 +235,14 @@ impl Voice {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let agent = self.name(call.with.agent);
+        let has_controls = matches!(row.step, Step::Asked { .. } | Step::Answered { .. });
+        let at_ms = clock(row.at_ms);
+        let heard = match &row.step {
+            Step::Asked { ask, .. } => format!("Asked {agent}, {at_ms}: {ask}"),
+            Step::Answered { first, .. } => format!("{agent} answered, {at_ms}: {first}"),
+            Step::Problem { what, sentence } => format!("{what}: {sentence}, {at_ms}"),
+            Step::Ended { reason } => format!("Call ended: {reason}, {at_ms}"),
+        };
         let (who, body): (String, AnyElement) = match &row.step {
             Step::Asked { ask, .. } => {
                 let open =
@@ -332,7 +344,7 @@ impl Voice {
                 (String::new(), body.into_any_element())
             }
         };
-        grid_row(
+        let row = grid_row(
             SharedString::from(format!("voice-step-{at}")),
             Some(row.at_ms),
             who,
@@ -340,7 +352,11 @@ impl Voice {
             ladder,
             theme,
             cx.touch(),
-        )
+        );
+        match has_controls {
+            true => row.role(Role::Group).aria_label(heard).into_any_element(),
+            false => design::read_as(row, heard).into_any_element(),
+        }
     }
 
     pub(crate) fn who_said(&self, call: &Call, who: &[u64]) -> String {
@@ -363,15 +379,18 @@ impl Voice {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        grid_row(
+        let who = self.who_said(call, &line.who);
+        let heard = format!("{who}, {}: {}", clock(line.start_ms), line.text);
+        let row = grid_row(
             SharedString::from(format!("voice-said-{index}")),
             Some(line.start_ms),
-            self.who_said(call, &line.who),
+            who,
             div().child(line.text.clone()).into_any_element(),
             ladder,
             theme,
             cx.touch(),
-        )
+        );
+        design::read_as(row, heard).into_any_element()
     }
 
     fn working_row(
@@ -412,7 +431,7 @@ impl Voice {
                 theme,
             ))
             .child(div().flex_1().min_w_0().child(detail));
-        Some(grid_row(
+        let row = grid_row(
             "voice-working".into(),
             None,
             self.name(call.with.agent),
@@ -420,7 +439,8 @@ impl Voice {
             ladder,
             theme,
             cx.touch(),
-        ))
+        );
+        Some(row.into_any_element())
     }
 
     fn timeline(
@@ -480,7 +500,7 @@ impl Voice {
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> Stateful<Div> {
         let mut area = div()
             .id("voice-debug-events")
             .flex_1()
@@ -564,6 +584,10 @@ impl Voice {
     ) -> Div {
         let ongoing = call.filter(|call| call.ongoing());
         let idle = ongoing.is_none();
+        let bar_wraps = match touch {
+            true => ladder.narrow,
+            false => cx.measure(|size| size.width < px(BAR_IN_ONE)),
+        };
         let pick = cx.processor(|view: &mut Voice, index: usize, _window, cx| {
             if let Some(language) = Language::ALL.get(index) {
                 view.pick_language(*language, cx);
@@ -580,6 +604,7 @@ impl Voice {
             .position(|language| *language == self.language);
         let language = div()
             .flex()
+            .map(|line| design::wraps(line, ladder))
             .items_center()
             .gap(design::space::SM)
             .child(
@@ -598,8 +623,14 @@ impl Voice {
                 pick,
             ));
         let outputs = ongoing.and_then(|call| call.outputs.as_ref());
-        let output = outputs.map(|outputs| output_choice(outputs, ladder, theme, cx));
-        let mut buttons = div().flex().items_center().gap(design::space::SM);
+        let output = outputs.map(|outputs| {
+            output_choice(outputs, ladder, theme, cx).map(|line| design::wraps(line, ladder))
+        });
+        let mut buttons = div()
+            .when(bar_wraps, |buttons| buttons.min_w_0())
+            .flex()
+            .items_center()
+            .gap(design::space::SM);
         let callable = self.other().and_then(|other| self.is_agent(other));
         if idle && callable.is_none() {
             buttons = buttons.children(self.unread_row(ladder, theme, cx));
@@ -615,9 +646,7 @@ impl Voice {
             buttons = buttons
                 .child(design::button("talk", "Talk", ladder, theme, talk).kind(Kind::Primary));
         } else if let Some(call) = ongoing {
-            let mute = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| {
-                view.on_call(cx, Call::mute);
-            });
+            let mute = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.mute(cx));
             let hang_up = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| {
                 view.on_call(cx, Call::hang_up);
             });
@@ -654,7 +683,9 @@ impl Voice {
             )
             .child(switch);
         let bar = div()
+            .id("voice-bar")
             .flex()
+            .when(bar_wraps, |bar| bar.flex_wrap())
             .items_center()
             .justify_between()
             .gap(design::space::LG)
@@ -695,8 +726,10 @@ impl Voice {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let input =
-            Input::new("voice-budget", &budget.field, "Top-up, in dollars").placeholder("10.00");
+        let submit = cx.listener(|view: &mut Voice, _: &(), _, cx| view.save_budget(cx));
+        let input = Input::new("voice-budget-amount", &budget.field, "Top-up, in dollars")
+            .placeholder("10.00")
+            .on_submit(submit);
         let problem = budget.problem.clone();
         let close = cx.listener(|view: &mut Voice, _: &(), _, cx| view.close_budget(cx));
         let cancel = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.close_budget(cx));
@@ -862,7 +895,7 @@ fn grid_row(
     ladder: &Ladder,
     theme: &Theme,
     touch: bool,
-) -> AnyElement {
+) -> Stateful<Div> {
     let time = at_ms.map(clock).unwrap_or_default();
     if touch {
         let said_by = match (time.is_empty(), who.is_empty()) {
@@ -884,8 +917,7 @@ fn grid_row(
                     .text_color(theme.muted)
                     .child(said_by),
             )
-            .child(div().w_full().min_w_0().child(body))
-            .into_any_element();
+            .child(div().w_full().min_w_0().child(body));
     }
     div()
         .id(id)
@@ -911,25 +943,26 @@ fn grid_row(
                 .child(who),
         )
         .child(div().flex_1().min_w_0().child(body))
-        .into_any_element()
 }
 
 impl Render for Voice {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let touch = window.touch();
-        let ladder = &design::ladder(touch);
+        let ladder = &window.ladder();
         let shown = self.shown();
         let call = shown.as_deref();
         if self.in_a_call() {
             let voice = div()
                 .id("voice")
+                .relative()
                 .w_full()
                 .flex()
                 .flex_col()
                 .bg(theme.background)
                 .text_color(theme.foreground)
-                .child(self.in_call(call, ladder, &theme, cx));
+                .child(self.in_call(call, ladder, &theme, cx))
+                .children(crate::heard::told(self, call, cx));
             return fitted(voice, |size, style| style.max_h(size.height)).into_any_element();
         }
         let with = match call {
@@ -947,15 +980,51 @@ impl Render for Voice {
         match with {
             None => body = body.child(self.rooms_list(ladder, &theme, cx)),
             Some(_) => {
+                let least = match touch {
+                    true => SHORT_UNDER_A_FINGER,
+                    false => SHORT,
+                };
+                let is_short = cx.measure(move |size| size.height < px(least));
                 let at = call.and_then(Call::at);
-                body = body
-                    .child(self.cost(call, ladder, &theme, touch))
-                    .children(at.map(|at| crate::orb::orb(at, ladder, &theme)))
-                    .child(self.timeline(call, ladder, &theme, cx))
-                    .when(self.debug, |el| {
-                        el.child(self.debug_area(call, ladder, &theme, cx))
-                    })
-                    .child(self.controls(call, ladder, &theme, touch, cx));
+                let cost = self.cost(call, ladder, &theme, touch);
+                let orb = at.map(|at| crate::orb::orb(at, ladder, &theme));
+                let timeline = self.timeline(call, ladder, &theme, cx);
+                let debug = (self.debug).then(|| self.debug_area(call, ladder, &theme, cx));
+                let controls = self.controls(call, ladder, &theme, touch, cx);
+                body = match is_short {
+                    false => body
+                        .child(cost)
+                        .children(orb)
+                        .child(timeline)
+                        .children(debug)
+                        .child(controls),
+                    true => {
+                        let tall = |part: AnyElement| {
+                            div().flex().flex_col().h(WORDS_IN_A_CALL).child(part)
+                        };
+                        let words = call.map(|_| tall(timeline.into_any_element()));
+                        let debug = debug.map(|debug| tall(debug.into_any_element()));
+                        let scrolled = div()
+                            .id("voice-above")
+                            .flex_1()
+                            .min_h(px(0.))
+                            .overflow_y_scroll()
+                            .child(
+                                div()
+                                    .child(cost)
+                                    .children(orb)
+                                    .children(words)
+                                    .children(debug),
+                            );
+                        let below = div()
+                            .id("voice-below")
+                            .flex_none()
+                            .max_h(relative(0.6))
+                            .overflow_y_scroll()
+                            .child(controls);
+                        body.child(scrolled).child(below)
+                    }
+                };
             }
         }
         let screen: AnyElement = match touch {
@@ -992,6 +1061,7 @@ impl Render for Voice {
             (self.budget.as_ref()).map(|budget| self.budget_sheet(budget, ladder, &theme, cx));
         div()
             .id("voice")
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -999,6 +1069,7 @@ impl Render for Voice {
             .text_color(theme.foreground)
             .child(screen)
             .children(sheet)
+            .children(crate::heard::told(self, call, cx))
             .into_any_element()
     }
 }

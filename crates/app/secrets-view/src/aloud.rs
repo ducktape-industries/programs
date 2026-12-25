@@ -1,0 +1,103 @@
+//! What is told of the secrets as it happens: the one that opened and how the vault holds it, how
+//! this device's ask of it stands, an ask that came, and why something was refused.
+use view::design::{self, Said, Told};
+use view::prelude::*;
+use view::{Div, Stateful};
+
+use crate::mine::Mine;
+use crate::open::{Open, OpenSecret};
+use crate::read::{Here, Waiting};
+use crate::{Secrets, words};
+
+#[derive(Default)]
+pub(crate) struct Aloud {
+    refused: Told,
+    opened: Told,
+    here: Told,
+    asked: Told,
+    did: Told,
+}
+
+fn opened_said(open: &OpenSecret) -> Option<String> {
+    if let Some(refusal) = open.row.failed() {
+        let why = refusal.message.clone();
+        return Some(design::heard([words::UNREAD.to_owned(), why]));
+    }
+    if open.row.ready()?.is_none() {
+        return Some(words::NO_SECRET.to_owned());
+    }
+    let unread = open.value.failed().map(|_| words::VALUE_UNREAD);
+    let kept = open.kept().map(|kept| kept.words()).or(unread)?;
+    Some(design::heard([open.name.clone(), kept.to_owned()]))
+}
+
+fn ask_said(mine: &Mine, id: u64) -> Option<String> {
+    let waiting = mine.waiting.ready()?;
+    let ask = waiting.iter().find(|waiting| waiting.id == id);
+    let said = ask.map_or_else(|| words::NO_ASK.to_owned(), asked_said);
+    Some(said)
+}
+
+fn asked_said(waiting: &Waiting) -> String {
+    let said = match waiting.lost {
+        true => words::put_again(&waiting.name),
+        false => words::asked_for(&waiting.name),
+    };
+    design::heard([said, words::ANSWER_IN_APPROVALS.to_owned()])
+}
+
+fn here_said(state: &Here) -> Said {
+    match state {
+        Here::Asked => Said::polite(words::ASKED_HERE),
+        Here::Approved => Said::polite(words::APPROVED_HERE),
+        Here::Answered(_) => Said::polite(words::CAME_HERE),
+        Here::Declined => Said::polite(words::DECLINED_HERE),
+        Here::Failed(why) => Said::alert(words::failed_here(why)),
+    }
+}
+
+impl Secrets {
+    pub(crate) fn tells(&self, cx: &App) -> Vec<Stateful<Div>> {
+        let mine = self.mine.as_ref().map(|mine| mine.get());
+        let mine = mine.as_deref();
+        let secret = match &self.open {
+            Open::Secret(open) => Some(open.get()),
+            Open::Ask(_) | Open::Nothing => None,
+        };
+        let secret = secret.as_deref();
+        let name = secret.map(|open| open.name.as_str()).unwrap_or_default();
+
+        let untaken = secret.and_then(|open| open.value.ready()?.untaken.as_deref());
+        let refused = self.refused.clone();
+        let refused = refused.or(secret.and_then(|open| open.unopened.clone()));
+        let refused = refused.or(untaken.map(words::untaken)).map(Said::alert);
+
+        let opened = match &self.open {
+            Open::Secret(_) => secret.and_then(opened_said),
+            Open::Ask(open) => mine.and_then(|mine| ask_said(mine, open.get().id)),
+            Open::Nothing => None,
+        };
+        let did = secret.and_then(|open| open.did);
+        let did = did.map(|(times, words)| Said::polite(words).numbered(times));
+
+        let here = mine.and_then(|mine| mine.here.ready());
+        let here = here.zip(secret).map(|(asked, open)| {
+            let asked = asked.iter().find(|asked| asked.name == open.name);
+            let said = asked.map(|asked| here_said(&asked.state));
+            let place = format!("secret-here-told-{name}");
+            self.told.here.tells(place, said, cx)
+        });
+        let asked = mine.and_then(|mine| mine.waiting.ready()).map(|waiting| {
+            let newest = waiting.iter().max_by_key(|waiting| waiting.id);
+            let said = newest.map(|ask| Said::polite(asked_said(ask)).numbered(ask.id));
+            self.told.asked.tells("secrets-asked-told", said, cx)
+        });
+        let told = &self.told;
+        let always = [
+            told.refused.tells("secrets-refused-told", refused, cx),
+            (told.opened).tells("secrets-opened-told", opened.map(Said::polite), cx),
+            told.did.tells(format!("secret-did-told-{name}"), did, cx),
+        ];
+        always.into_iter().chain(here).chain(asked).collect()
+    }
+}

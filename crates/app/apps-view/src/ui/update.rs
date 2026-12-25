@@ -12,7 +12,7 @@ use view::prelude::*;
 
 use super::detail::{NOT_ON_A_NODE, checked};
 use super::words::{UNTIL_THEN, counted, joined, many, when};
-use super::{On, danger, group, heading, problems, warning};
+use super::{On, danger, group, heading, problems, unread, warning};
 use crate::pack::{Asked, Checked, Next, Pack, Stands};
 use crate::{Apps, Busy, old_page};
 
@@ -156,7 +156,9 @@ fn stays_behind(on: On, app: &str, why: &[String], cx: &mut Context<Apps>) -> Di
         .busy(is_checking(on));
     let why = why.iter().cloned();
     group()
-        .child(danger(DOES_NOT_FIT, on))
+        .child(design::alerted(
+            danger(DOES_NOT_FIT, on).id("apps-does-not-fit"),
+        ))
         .children(why.map(|why| design::quiet(why, on.theme)))
         .child(div().flex().child(verb))
 }
@@ -370,9 +372,12 @@ fn acts(
     let checked = checked(on, app);
     let is_unchecked = checked.is_none() && waits_for_a_check(&on.shelf.pack, app);
     let before = is_unchecked.then(|| design::quiet(before_words(on, app), theme));
-    let words = next_words(on, listed.is_some(), next).map(|words| match next {
-        Next::NeedsBulk(_) | Next::Votes(_) | Next::Voted(_) => warning(words, on),
-        _ => design::quiet(words, theme),
+    let words = next_words(on, listed.is_some(), next).map(|words| {
+        let line = match next {
+            Next::NeedsBulk(_) | Next::Votes(_) | Next::Voted(_) => warning(words, on),
+            _ => design::quiet(words, theme),
+        };
+        div().child(design::announced(line.id("apps-next")))
     });
     let later = checked.map(|checked| later_words(on, checked));
     let left_behind = checked.and_then(|checked| left_behind_words(on, checked));
@@ -407,7 +412,7 @@ fn unplanned(on: On, app: &str) -> Option<Div> {
     let refusal = pack.unread.as_ref()?;
     let why = design::sentence(refusal);
     let words = format!("Whether it can be updated could not be read: {why}");
-    (pack.stands(app) == Stands::Unread).then(|| danger(words, on))
+    (pack.stands(app) == Stands::Unread).then(|| unread("apps-plan-unread", words, on))
 }
 
 pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {

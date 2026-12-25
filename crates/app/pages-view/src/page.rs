@@ -426,6 +426,7 @@ mod tests {
     mod opening;
     mod sub_page;
     mod ticks;
+    mod tree_keys;
     mod tree_steps;
     mod two_writers;
     mod visits;

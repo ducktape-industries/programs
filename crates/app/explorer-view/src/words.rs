@@ -154,6 +154,16 @@ pub(crate) fn days_shown(weeks: u64) -> String {
     )
 }
 
+pub(crate) fn days_told(lately: &[u64], busiest: u64) -> String {
+    let lately: Vec<String> = lately.iter().map(|count| grouped(*count)).collect();
+    format!(
+        "The last {} days, today last: {}. The busiest day here: {}",
+        lately.len(),
+        lately.join(", "),
+        grouped(busiest)
+    )
+}
+
 pub(crate) fn tx_recorded(accounts: u64) -> String {
     format!("{} · tx recorded", grouped(accounts))
 }

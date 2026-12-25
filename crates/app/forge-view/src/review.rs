@@ -64,7 +64,7 @@ impl Forge {
         cx.notify();
     }
 
-    pub(crate) fn stage_comment(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn stage_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(key) = self.review_key() else { return };
         let Some(review) = self.reviews.get_mut(&key) else {
             return;
@@ -77,14 +77,22 @@ impl Forge {
         } else {
             review.stage(open);
         }
+        self.leave_the_comment(window);
         cx.notify();
     }
 
-    pub(crate) fn discard_comment(&mut self, cx: &mut Context<Self>) {
+    fn leave_the_comment(&self, window: &mut Window) {
+        if !self.touch {
+            window.focus(crate::id(crate::ui::diff::LINES_OF_CHANGE));
+        }
+    }
+
+    pub(crate) fn discard_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(key) = self.review_key() else { return };
         if let Some(review) = self.reviews.get_mut(&key) {
             review.open = None;
         }
+        self.leave_the_comment(window);
         cx.notify();
     }
 
@@ -112,7 +120,8 @@ impl Forge {
             return;
         };
         let comments = review.line_comments();
-        if matches!(verdict, Verdict::Comment) && review.body.is_blank() && comments.is_empty() {
+        let says_nothing = review.needs_words() && review.body.is_blank();
+        if says_nothing {
             if let Some(review) = self.reviews.get_mut(&key) {
                 review.refused = Some(ReviewRefusal::EmptyComment);
             }

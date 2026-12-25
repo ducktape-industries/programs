@@ -90,7 +90,7 @@ fn by_words(view: &Explorer, pending: &Pending) -> String {
 }
 
 fn scheduled(view: &Explorer, network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement> {
-    let count = (!network.changes.is_empty()).then(|| aside(network.changes.len().to_string()));
+    let count = (!network.changes.is_empty()).then(|| aside(network.changes.len().to_string(), k));
     let head = section("explorer-scheduled-header", "Scheduled", count, k);
     let none = network
         .changes
@@ -121,9 +121,7 @@ pub(super) fn scheduled_row(
         design::icon("clock", k.ladder.icon_row).text_color(k.theme.muted),
     ))
     .child(title_and_caption(
-        div()
-            .truncate()
-            .child(words::scheduled_words(pending, network)),
+        design::one_line(div(), &k.ladder).child(words::scheduled_words(pending, network)),
         caption(by_words(view, pending), k),
     ))
 }
@@ -140,14 +138,22 @@ fn cancel(view: &Explorer, pending: &Pending, cx: Cx, k: &Look) -> Option<AnyEle
         )
     });
     let id = format!("explorer-cancel-{}", change_key(pending));
-    Some(small(id, label, design::Kind::Quiet, press, k))
+    let change = &pending.change;
+    let named = format!("{label} {} {}", change.verb(), change.program());
+    Some(small(
+        id,
+        (label.to_owned(), named),
+        design::Kind::Quiet,
+        press,
+        k,
+    ))
 }
 
 fn running(network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement> {
     let head = section(
         "explorer-running-header",
         "Running",
-        Some(aside(network.programs.len().to_string())),
+        Some(aside(network.programs.len().to_string(), k)),
         k,
     );
     let rows = network.programs.iter().map(|entry| {
@@ -171,7 +177,10 @@ fn views(network: &Network, cx: Cx, k: &Look) -> Vec<AnyElement> {
     let head = section(
         "explorer-views-header",
         "Views",
-        Some(aside(plural(network.views.len() as u64, "view", "views"))),
+        Some(aside(
+            plural(network.views.len() as u64, "view", "views"),
+            k,
+        )),
         k,
     );
     let rows = network.views.iter().map(|listed| {
@@ -212,19 +221,23 @@ fn entry_row(
             k.theme.surface_raised,
         )
     });
+    let says = match network.is_hook(name) {
+        true => format!("hook, {caption_words}"),
+        false => caption_words.clone(),
+    };
+    let says = says.replace(" · ", ", ");
     list_row(SharedString::from(format!("explorer-program-{name}")), k)
         .role(Role::Button)
         .aria_label(name.to_owned())
+        .aria_description(says)
         .focusable()
         .on_click(open)
         .child(design::lead(module_face(name, k.ladder.avatar, k)))
         .child(title_and_caption(
-            mono(name.to_owned())
-                .truncate()
-                .text_type(k.ladder.secondary),
+            design::one_line(mono(name.to_owned()), &k.ladder).text_type(k.ladder.secondary),
             caption(caption_words, k),
         ))
-        .children(hook)
+        .children(hook.filter(|_| !k.ladder.narrow))
         .child(chevron(k))
 }
 
@@ -234,7 +247,7 @@ fn access(view: &Explorer, k: &Look) -> Vec<AnyElement> {
         .ready()
         .map_or(UNREAD_BLOCK_MS, |status| status.block_time_ms);
     let wait = words::account_wait(Some(minutes(NOTICE, block_time)));
-    let head = section("explorer-access-header", "Access", Some(aside(wait)), k);
+    let head = section("explorer-access-header", "Access", Some(aside(wait, k)), k);
     vec![
         head.into_any_element(),
         quiet("explorer-access-rule", words::OPEN_TO_ACCOUNTS, k),
@@ -246,7 +259,9 @@ fn change_key(pending: &Pending) -> String {
 }
 
 fn leaves_for(route: Route, cx: Cx) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| view.go(route.clone(), cx))
+    cx.listener(move |view: &mut Explorer, _: &ClickEvent, window, cx| {
+        view.go_in(route.clone(), window, cx)
+    })
 }
 
 fn opens_form(
@@ -357,6 +372,7 @@ fn sheet_head(name: &str, listed: bool, hook: bool, k: &Look) -> Stateful<Div> {
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .flex()
                     .flex_col()
                     .child(

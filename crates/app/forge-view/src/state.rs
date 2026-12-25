@@ -52,6 +52,14 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) stands: Nav,
     #[serde(skip)]
+    pub(crate) telling: crate::unseen::Telling,
+    #[serde(skip)]
+    pub(crate) left: Nav,
+    #[serde(skip)]
+    pub(crate) turned: design::KeysOwed<crate::turned::Turned>,
+    #[serde(skip)]
+    pub(crate) choosing: bool,
+    #[serde(skip)]
     pub(crate) visits: view::Visits,
     #[serde(skip)]
     pub(crate) stepped: bool,
@@ -158,9 +166,13 @@ pub(crate) struct OnPage {
     pub(crate) diff_cursor: Option<(usize, usize)>,
     pub(crate) rail_cursor: Option<String>,
     pub(crate) list_cursor: Option<(&'static str, usize, usize)>,
+    pub(crate) stood: Option<(&'static str, usize)>,
+    pub(crate) people: design::Stand,
+    pub(crate) comments: design::Stand,
     pub(crate) tree_walked: bool,
     pub(crate) tab_cursor: Option<RepoTab>,
     pub(crate) change_tab_cursor: Option<ChangeTab>,
+    pub(crate) tall: crate::list::Tall,
 }
 
 /// A dropdown standing open: where it was pressed, what its filter says and the row the arrows are on.
@@ -515,6 +527,11 @@ pub(crate) enum ReviewRefusal {
 }
 
 impl ReviewSession {
+    pub fn needs_words(&self) -> bool {
+        let comments = matches!(self.verdict, None | Some(Verdict::Comment));
+        comments && self.comments.is_empty()
+    }
+
     /// One draft per anchor: re-staging the same line replaces it.
     pub fn stage(&mut self, comment: PendingComment) {
         match self

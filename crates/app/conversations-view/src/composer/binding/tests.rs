@@ -44,7 +44,7 @@ impl Render for ComposerView {
             false,
             &choices,
             &|_| None,
-            Default::default(),
+            nothing_beside(),
             cx,
             |view, event, window, cx| {
                 view.events.push(match &event {
@@ -85,6 +85,18 @@ fn drawn_with(draft: &Draft, key: &str, choices: &[MentionChoice]) -> wire::Node
     tree
 }
 
+fn nothing_beside() -> Pieces<'static> {
+    Pieces {
+        ladder: design::POINTER,
+        shows: Default::default(),
+        chips: BTreeMap::new(),
+        strip: None,
+        tools: Vec::new(),
+        tokens: Vec::new(),
+        seen: None,
+    }
+}
+
 // The composer's tree, unaudited.
 fn lowered(draft: &Draft, key: &str, choices: &[MentionChoice]) -> wire::Node {
     lowered_styled(draft, key, choices).0
@@ -107,7 +119,7 @@ fn lowered_styled(
             false,
             choices,
             &|_| None,
-            Default::default(),
+            nothing_beside(),
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -354,11 +366,8 @@ fn toolbar_mention_and_restore_actions_have_reachable_aria_routes() {
     drawn_with(&draft, "c", &choices);
 }
 
-// The open @-mention menu is a list box of the people it offers: each row
-// an option Tab reaches, which says whether it is the one Enter picks, so
-// the menu passes the audit.
 #[test]
-fn the_mention_menu_is_a_list_box_of_reachable_options() {
+fn the_mention_menu_is_a_list_whose_picked_person_is_heard_from_the_field() {
     let root = drawn_with(&caret("@A", 2), "c", &roster());
     let held = |key| match node(&root, key) {
         Some(wire::Node::Container(wire::ContainerNode {
@@ -369,10 +378,20 @@ fn the_mention_menu_is_a_list_box_of_reachable_options() {
     };
     let menu = held("c/mention-menu").expect("the menu is open");
     assert_eq!(menu.role, Some(Role::ListBox));
+    assert!(menu.focusable, "one stop for the whole list");
     let row = held("c/mention/<@1>").expect("Ada is offered");
     assert_eq!(row.role, Some(Role::ListBoxOption));
-    assert!(row.focusable && row.on_click.is_some());
+    assert!(!row.focusable && row.on_click.is_some());
     assert_eq!(row.aria.selected, Some(true));
+    let place = (row.aria.position_in_set, row.aria.size_of_set);
+    assert_eq!(place, (Some(1), Some(1)));
+    assert!(row.aria.active_descendant, "the field is heard to be on it");
+    let field = crate::composer::draft::editor_id("c");
+    let Some(wire::Node::Field { options, .. }) = node(&root, &field) else {
+        panic!("the field")
+    };
+    let list = wire::ElementIdWire::Name("c/mention-menu".into());
+    assert_eq!(options.walks, Some(list));
 }
 
 #[test]
@@ -434,7 +453,7 @@ fn no_claim_is_on_a_key_the_engine_owns() {
             false,
             &roster(),
             &|_| None,
-            Default::default(),
+            nothing_beside(),
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -703,7 +722,7 @@ impl Render for LazyDraft {
             false,
             &[],
             &|_| None,
-            Default::default(),
+            nothing_beside(),
             cx,
             |view: &mut LazyDraft, event, window, cx| {
                 let draft = view.draft.get_or_insert_default();
@@ -831,7 +850,7 @@ fn a_reply_shares_to_the_channel_on_its_own_row_under_the_field() {
             true,
             &[],
             &|_| None,
-            Default::default(),
+            nothing_beside(),
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -865,7 +884,7 @@ fn the_box_alone_insets_the_text_and_one_line_stands_as_tall_as_its_controls() {
             true,
             &[],
             &|_| None,
-            Default::default(),
+            nothing_beside(),
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -962,7 +981,7 @@ fn one_box_holds_field_and_controls_and_lights_while_focus_is_inside_it() {
             false,
             &[],
             &|_| None,
-            Default::default(),
+            nothing_beside(),
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )

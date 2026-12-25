@@ -368,10 +368,8 @@ fn actions_sheet(
             let confirm = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                 view.act(Arm::Close(id), cx)
             });
-            let cancel = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
-                view.arming = None;
-                cx.notify();
-            });
+            let cancel = cx
+                .listener(|view: &mut Agents, _: &ClickEvent, window, cx| view.disarm(window, cx));
             confirm_card(
                 "thread-closing",
                 closes(shown),
@@ -400,9 +398,8 @@ fn actions_sheet(
             let usage = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                 view.go(Screen::Usage(id), cx)
             });
-            let arm = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-                view.arming = Some(Arm::Close(id));
-                cx.notify();
+            let arm = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
+                view.arm(Arm::Close(id), window, cx)
             });
             let total = all_tokens(&shown.tally.usage);
             div()

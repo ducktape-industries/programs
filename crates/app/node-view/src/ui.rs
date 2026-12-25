@@ -1,6 +1,6 @@
-//! How Nodes reads on screen, in Compute's form: on a desktop the network and its members beside
-//! the one picked; on a phone the list, and the one picked as its own page with Back. The list and each
-//! block of a pane is a part, drawn again only when what it reads moves.
+//! How Nodes reads on screen, in Compute's form: the network and its members beside the one picked;
+//! on a phone, and where the two do not fit, the list, and the one picked as its own page with Back.
+//! The list and each block of a pane is a part, drawn again only when what it reads moves.
 use view::design::{Ladder, Nav};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -17,13 +17,24 @@ mod processing;
 mod pulse;
 mod storages;
 
-pub(crate) fn render(view: &Nodes, touch: bool, cx: &mut Context<Nodes>) -> impl IntoElement {
+pub(crate) fn render(
+    view: &Nodes,
+    ladder: &Ladder,
+    cx: &mut Context<Nodes>,
+) -> impl IntoElement + use<> {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::ladder(touch);
+    let one_page = design::one_page(list::WIDTH, cx);
     let pages = view.pages();
-    let page = match (touch, pages.top().clone()) {
+    let page = match (one_page, pages.top().clone()) {
         (true, Screen::Picked(pick)) => {
-            let close = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.back(cx));
+            let row = list::row_key(view, &pick);
+            let close = cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
+                view.back(cx);
+                let is_the_list = !(view.opened | window.touch());
+                if is_the_list {
+                    window.focus(row.clone());
+                }
+            });
             design::page(
                 "nodes-picked",
                 title(view, &pick),
@@ -36,7 +47,11 @@ pub(crate) fn render(view: &Nodes, touch: bool, cx: &mut Context<Nodes>) -> impl
             .into_any_element()
         }
         (true, Screen::Storage(page)) => {
-            let close = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.back(cx));
+            let close = cx.listener(|view: &mut Nodes, _: &ClickEvent, window, cx| {
+                let left = view.storages.page.clone();
+                view.back(cx);
+                storages::keys_follow(view, &left, window);
+            });
             let title = storages::title(view, &page);
             let pane = pane(view, &Pick::Network, ladder, &theme, cx);
             design::page(
@@ -56,7 +71,7 @@ pub(crate) fn render(view: &Nodes, touch: bool, cx: &mut Context<Nodes>) -> impl
             .child(desktop(view, ladder, &theme, cx))
             .into_any_element(),
     };
-    let back = (touch && (pages.depth() > 0 || !view.voting.confirming.is_empty()))
+    let back = (one_page && (pages.depth() > 0 || !view.voting.confirming.is_empty()))
         .then(|| cx.listener(|view: &mut Nodes, _: &BackEvent, _, cx| view.back(cx)));
     div()
         .id("nodes")
@@ -67,6 +82,8 @@ pub(crate) fn render(view: &Nodes, touch: bool, cx: &mut Context<Nodes>) -> impl
         .text_color(theme.foreground)
         .text_type(ladder.body)
         .when_some(back, |root, back| root.on_back(back))
+        .relative()
+        .child(view.storages.results.told(cx))
         .children(motions::confirm(view, cx, &theme, ladder))
         .children(
             outcome_here(view)

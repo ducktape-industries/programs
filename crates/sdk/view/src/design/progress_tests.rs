@@ -36,7 +36,7 @@ fn the_loading_circle_is_the_loader_circle_glyph_turning_once_each_beat() {
 fn a_line_waiting_keeps_its_words_and_turns_the_circle_after_them() {
     let theme = Theme::light();
     let (line, _, _) = crate::testing::lower(|_: &mut Context<()>| {
-        spinner_after(div().id("saving").child("Saving"), "Saving", &theme)
+        spinner_after(div().id("saving").child("Saving"), &theme)
     });
     let children = line.children();
     assert_eq!(children.len(), 2);
@@ -45,6 +45,8 @@ fn a_line_waiting_keeps_its_words_and_turns_the_circle_after_them() {
         "the words come first"
     );
     assert_eq!(repeat(&children[1]).pose.rotate_turns, Some(1.));
+    let circle = children[1].interactivity().expect("the circle's id");
+    assert_eq!(circle.role, None, "its words say it: it is not heard again");
 }
 
 #[test]
@@ -87,16 +89,8 @@ fn two_lines_waiting_under_one_parent_file_each_mark_under_its_own_line() {
     let (parent, _, _) = crate::testing::lower(|_: &mut Context<()>| {
         div()
             .id("sections")
-            .child(spinner_after(
-                div().id("active").child("Reading"),
-                "Reading",
-                &theme,
-            ))
-            .child(dots_after(
-                div().id("waiting").child("Sending"),
-                "Sending",
-                &theme,
-            ))
+            .child(spinner_after(div().id("active").child("Reading"), &theme))
+            .child(dots_after(div().id("waiting").child("Sending"), &theme))
     });
     assert_eq!(parent.children().len(), 2);
 }

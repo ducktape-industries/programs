@@ -539,15 +539,35 @@ pub fn message_body(blocks: &[Block], names: &Names) -> String {
     body_text(
         &conversations_contract::citations::normalize(blocks, &[]),
         names,
+        For::Copying,
     )
 }
 
-fn body_text(blocks: &[Block], names: &Names) -> String {
+pub(crate) fn heard(message: &ChatMessage, names: &Names) -> String {
+    if let Some(post) = &message.system {
+        return post.said.clone();
+    }
+    match message.joined || message.blocks.is_empty() {
+        true => message.body.clone(),
+        false => body_text(&message.blocks, names, For::Hearing),
+    }
+}
+
+/// What a message's words are written out for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum For {
+    Copying,
+    Hearing,
+}
+
+fn body_text(blocks: &[Block], names: &Names, to: For) -> String {
+    let is_heard = to == For::Hearing;
     blocks
         .iter()
+        .filter(|block| !is_heard || !matches!(block, Block::Divider))
         .map(|block| match block {
             Block::Details { summary, blocks } => {
-                let pieces = [span_text(summary, names), body_text(blocks, names)];
+                let pieces = [span_text(summary, names), body_text(blocks, names, to)];
                 let said: Vec<String> = (pieces.into_iter())
                     .filter(|piece| !piece.is_empty())
                     .collect();
@@ -560,6 +580,7 @@ fn body_text(blocks: &[Block], names: &Names) -> String {
                 None => text.clone(),
             },
             Block::Divider => "────────".to_owned(),
+            Block::Attachment(file) if is_heard => words::file_heard(file),
             Block::Attachment(file) => file.name.clone(),
             Block::Notice(notice) => conversations_contract::notice_text(notice),
             Block::Citations(citations) => conversations_contract::citations::text(citations),

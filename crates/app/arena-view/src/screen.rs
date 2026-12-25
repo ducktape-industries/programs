@@ -5,7 +5,7 @@ use super::*;
 use abi::session::{Failure, unled};
 use arena_contract::game::{GOAL, SALVOS, VALUE};
 use arena_contract::relays::Power;
-use design::{Ladder, space, text};
+use design::{Ladder, WidthClass, space, text};
 use view::{Div, Stateful};
 
 impl Pulse {
@@ -60,7 +60,13 @@ fn outcome(win: Victory, me: u64) -> String {
     format!("{name} won by {by}")
 }
 
-fn race(round: &Round, me: u64) -> Option<String> {
+/// The score as it is drawn, and as it is read.
+struct Race {
+    shown: String,
+    read: String,
+}
+
+fn race(round: &Round, me: u64) -> Option<Race> {
     let rush = &round.rush;
     let pilots = &round.game.pilots;
     let score = rush.points(me, pilots.get(&me)?);
@@ -69,9 +75,14 @@ fn race(round: &Round, me: u64) -> Option<String> {
         .filter(|(id, _)| **id != me)
         .map(|(&id, ship)| (rush.points(id, ship), id))
         .max();
-    Some(match rival {
-        Some((other, id)) => format!("You {score}/{GOAL}   {} {other}", pilot_name(id, me)),
-        None => format!("You {score}/{GOAL}"),
+    let rival = rival.map(|(other, id)| format!("{} {other}", pilot_name(id, me)));
+    let of = |goal: String, between: &str| match &rival {
+        Some(rival) => format!("You {goal}{between}{rival}"),
+        None => format!("You {goal}"),
+    };
+    Some(Race {
+        shown: of(format!("{score}/{GOAL}"), "   "),
+        read: of(format!("{score} of {GOAL}"), ", "),
     })
 }
 
@@ -121,6 +132,11 @@ impl Stage {
     }
 }
 
+const NAMED: &str = "Pulse Arena, a shooter played by eye. The score and who won are said as they \
+                     come. P for solo. Enter for public play or a solo rematch. Escape to leave.";
+
+const STAGE: view::Rems = design::rem(200.);
+
 enum Prompt {
     Says(&'static str, Option<&'static str>),
     Waits(&'static str),
@@ -130,7 +146,7 @@ enum Prompt {
 impl Render for Pulse {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = *cx.global::<Theme>();
-        let ladder = design::ladder(w.touch());
+        let ladder = w.ladder();
         let arena = self.arena(&ladder, &t, w, cx);
         if !ladder.touch {
             return arena.into_any_element();
@@ -145,6 +161,20 @@ impl Render for Pulse {
 }
 
 impl Pulse {
+    fn told(&self, cx: &App) -> [Stateful<Div>; 2] {
+        let standing = self.ui.stage.standing();
+        let won = standing.and_then(|(round, me)| {
+            let win = round.rush.champion?;
+            Some(Said::polite(format!("{}.", outcome(win, me))))
+        });
+        let score = standing.and_then(|(round, me)| race(round, me));
+        let score = score.map(|score| Said::polite(score.read));
+        [
+            self.ui.outcomes.tells("arena-won", won, cx),
+            self.ui.scores.tells("arena-score", score, cx),
+        ]
+    }
+
     fn joined(&self) -> bool {
         !matches!(self.ui.stage, Stage::Lobby)
     }
@@ -169,16 +199,27 @@ impl Pulse {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let rem = cx.rem_size();
+        let is_compact =
+            cx.measure(move |size| design::width_class(size.width, rem) == WidthClass::Compact);
+        let is_small = match ladder.touch {
+            true => ladder.narrow,
+            false => is_compact,
+        };
         let mut body = div()
             .id("arena")
             .focusable()
             .tab_index(0)
             .role(Role::Group)
-            .aria_label("Pulse Arena. P for solo. Enter for public play or a solo rematch. Escape to leave.")
+            .aria_label(NAMED)
+            .relative()
             .size_full()
             .flex()
             .flex_col()
-            .overflow_hidden()
+            .map(|body| match is_small {
+                true => body.overflow_y_scroll(),
+                false => body.overflow_hidden(),
+            })
             .p(space::MD)
             .gap(space::SM)
             .bg(t.background)
@@ -192,6 +233,9 @@ impl Pulse {
             }));
         let named = (!ladder.touch).then(|| {
             div()
+                .id("arena-name")
+                .role(Role::Heading)
+                .aria_level(1)
                 .text_size(text::SECTION)
                 .font_weight(t.strong)
                 .child(Self::NAME)
@@ -211,8 +255,8 @@ impl Pulse {
                 .min_w_0()
                 .text_color(t.success);
             let standing = match score {
-                Some(score) => standing.child(score),
-                None => design::spinner_after(standing.child("Joining"), "Joining", t),
+                Some(score) => design::read_as(standing, score.read).child(score.shown),
+                None => design::spinner_after(standing.child("Joining"), t),
             };
             bar = bar.child(standing).children(leave);
         }
@@ -223,9 +267,14 @@ impl Pulse {
         let unread = (!joined).then(|| self.lobby_refused()).flatten();
         let warning = (self.ui.warning.clone()).or_else(|| unread.map(Error::to_string));
         if let Some(message) = warning {
-            body = body.child(div().text_color(t.warning).child(message));
+            let line = div().id("arena-warning").text_color(t.warning);
+            body = body.child(design::alerted(line.child(message)));
         }
-        let mut stage = div().relative().flex_1().min_h_0().overflow_hidden();
+        let least = match is_small {
+            true => STAGE,
+            false => design::rem(0.),
+        };
+        let mut stage = div().relative().flex_1().min_h(least).overflow_hidden();
         let solo = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| v.practice(w, cx));
         let finished = self.ui.stage.result();
         if let Some(win) = finished {
@@ -264,7 +313,7 @@ impl Pulse {
             let (title, action) = match self.prompt() {
                 Prompt::Says(title, action) => (div().id("prompt").child(title), action),
                 Prompt::Waits(title) => (
-                    design::spinner_after(div().id("prompt").child(title), title, t),
+                    design::spinner_after(div().id("prompt").child(title), t),
                     None,
                 ),
                 Prompt::Fails(cause) => (
@@ -303,8 +352,8 @@ impl Pulse {
                         .child(design::quiet("Warp   Double dash, clear nearby shots", t))
                         .child("Lose powers on death or a core pickup"),
                 )
-                .child(title);
-            let mut choices = div().flex().gap(space::SM);
+                .child(design::announced(title));
+            let mut choices = div().flex().flex_wrap().justify_center().gap(space::SM);
             if let Some(label) = action {
                 let go = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| v.participate(w, cx));
                 choices = choices.child(design::button("play", label, ladder, t, go));
@@ -322,7 +371,7 @@ impl Pulse {
                     .child(div().flex_1()),
             );
         }
-        body = body.child(stage);
+        body = body.child(stage).children(self.told(cx));
         if finished.is_some() {
             return body;
         }

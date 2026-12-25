@@ -14,6 +14,7 @@ use view::prelude::*;
 use view::{Bounds, Div, FontWeight, Paged, Pixels, Rems, Stateful, sensor};
 
 use crate::hands::Hands;
+use crate::walk::{Walk, row_id};
 use crate::{Line, Now};
 use measures::Measures;
 
@@ -23,6 +24,15 @@ struct Look {
     ladder: Ladder,
     measures: Measures,
     cards_room: Rems,
+}
+
+impl Look {
+    fn lines(&self, words: Div, most: usize) -> Div {
+        match self.ladder.narrow {
+            true => words,
+            false => words.line_clamp(most),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -49,7 +59,7 @@ impl Came {
 impl Render for Now {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         let rem = window.rem_size();
         let is_narrow = cx.measure(move |size| measures::is_narrow(size.width, rem));
         let measures = Measures::of(ladder.touch, is_narrow);
@@ -156,11 +166,13 @@ impl Now {
         let rule = (is_split & !rest.is_empty()).then(|| rule(slides.clone(), look));
         let everyone_asleep =
             (!asleep.is_empty()).then(|| self.everyone_asleep(&asleep, &turned, look, cx));
+        let walk = Walk::of(rest.iter().map(|line| line.did.who), self.stood);
         let at_rest: Vec<_> = (rest.iter())
             .map(|line| {
                 let is_newer = before.is_some_and(|before| line.did.n > before);
                 let came = came(line.did.who, is_newer);
-                self.at_rest_row(line, came, is_told, look, cx)
+                let row = self.at_rest_row(line, came, is_told, look, cx);
+                walk.walks(line.did.who, row, cx)
             })
             .collect();
         let lines = div()
@@ -190,10 +202,11 @@ impl Now {
     fn row(&self, account: u64, came: &Came, look: &Look) -> Stateful<Div> {
         let measures = look.measures;
         div()
-            .id(ElementId::Name(format!("now-{account}").into()))
+            .id(ElementId::Name(row_id(account).into()))
             .flex_none()
             .w_full()
             .flex()
+            .when(look.ladder.narrow, |row| row.flex_wrap())
             .items_start()
             .px(design::rem(measures.side))
             .gap(design::rem(measures.beside))
@@ -215,8 +228,6 @@ impl Now {
             ..
         } = look;
         let did = &line.did;
-        let who = Principal::Account(did.who);
-        let names = self.accounts.names();
         let hovered = theme.surface;
         let face = self.face_at_rest(did.who, came.turned_before_the_reader, is_told, look);
         let face = div()
@@ -224,14 +235,12 @@ impl Now {
             .w(design::rem(measures.face))
             .pt(design::rem(1.))
             .child(face);
-        let words = div()
-            .line_clamp(2)
+        let words = look
+            .lines(div(), 2)
             .text_type(measures.rest_words)
             .text_color(theme.muted)
             .child(did.words.clone());
-        let told = div()
-            .flex_1()
-            .min_w_0()
+        let told = design::beside(div())
             .child(self.who_and_where(line, measures.rest_name, look))
             .child(words);
         let row = self
@@ -241,17 +250,20 @@ impl Now {
             .motion(design::ripples(theme.accent, came.motion()))
             .hover(move |style| style.bg(hovered))
             .role(Role::Button)
-            .aria_label(format!(
-                "{}, {}: {}",
-                names.spoken(&who),
-                line.place,
-                did.words
-            ))
-            .focusable()
+            .aria_label(self.spoken(line))
             .on_click(opens(&did.link, cx))
             .child(face)
             .child(told);
         design::pressed_row(row, ladder)
+    }
+
+    fn spoken(&self, line: &Line) -> String {
+        let names = self.accounts.names();
+        let who = names.spoken(&Principal::Account(line.did.who));
+        let ago = (line.did.at.zip(self.now)).map(|(at, now)| design::ago_in_words(now, at));
+        let head = [Some(who), Some(line.place.clone()), ago];
+        let head: Vec<String> = head.into_iter().flatten().collect();
+        format!("{}: {}", head.join(", "), line.did.words)
     }
 
     fn who_and_where(&self, line: &Line, name: design::Type, look: &Look) -> Div {
@@ -261,24 +273,22 @@ impl Now {
         let who = Principal::Account(line.did.who);
         let ago = (line.did.at.zip(self.now)).map(|(at, now)| design::ago(now, at));
         let small = |tone: Hsla| div().text_type(measures.small).text_color(tone);
+        let place = match look.ladder.narrow {
+            true => small(theme.faint).max_w_full(),
+            false => small(theme.faint).flex_1().min_w_0().truncate(),
+        };
         div()
             .flex()
+            .when(look.ladder.narrow, |head| head.flex_wrap())
             .items_center()
-            .gap(space::SM)
+            .gap_x(space::SM)
             .child(
-                div()
-                    .truncate()
+                design::one_line(div(), &look.ladder)
                     .text_type(name)
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(self.accounts.names().member(&who)),
             )
-            .child(
-                small(theme.faint)
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(line.place.clone()),
-            )
+            .child(place.child(line.place.clone()))
             .child(
                 small(theme.muted)
                     .flex_none()

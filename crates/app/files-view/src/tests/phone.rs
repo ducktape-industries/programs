@@ -373,3 +373,20 @@ fn a_markdown_files_fences_draw_as_their_pictures() {
     tap(&mut cx, "files/entry/plan.md");
     shows_the_plans_pictures(&mut cx);
 }
+
+#[test]
+fn at_the_largest_letters_a_picked_file_has_its_whole_name_and_its_size_a_line_to_go_to() {
+    let net = seeded();
+    let mut cx = phone(&net);
+    tap(&mut cx, "files/place/shared");
+    net.device(&[("photo.png", &PNG)]);
+    tap(&mut cx, "files/actions");
+    tap(&mut cx, "files/begin/upload");
+    let is_cut = |cx: &TestAppContext| cx.cut().contains(&"photo.png".to_owned());
+    assert!(is_cut(&cx), "{:?}", cx.cut());
+    cx.simulate_resize(125., 270.);
+    cx.run_until_parked();
+    assert_eq!(cx.cut(), Vec::<String>::new());
+    let row = cx.style("files/upload/0");
+    assert_eq!(row.flex_wrap, Some(view::wire::gpui::FlexWrap::Wrap));
+}

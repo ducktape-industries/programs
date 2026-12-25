@@ -16,7 +16,7 @@ const WORDS_SHOWN: usize = 3;
 pub(crate) const BLOCK: &str = "chat-proof-block";
 
 pub(crate) struct Lock {
-    said: &'static str,
+    pub(crate) said: &'static str,
     is_closed: bool,
     pub(crate) opens: bool,
 }
@@ -77,10 +77,7 @@ pub(crate) fn mark(
     let mark = crate::ui::accessory::hinted(mark, lock.said.to_owned(), theme);
     match lock.opens {
         true => mark.cursor_pointer(),
-        false => mark
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
-            .aria_value(lock.said),
+        false => mark.role(Role::Image),
     }
 }
 
@@ -194,10 +191,13 @@ fn about(said: impl Into<SharedString>, theme: &Theme, ladder: &Ladder) -> Div {
 }
 
 fn remark(said: impl Into<SharedString>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    let said = about(said, theme, ladder);
-    said.id("chat-proof-remark")
+    let said: SharedString = said.into();
+    about(said.clone(), theme, ladder)
+        .id("chat-proof-remark")
         .role(Role::Status)
         .aria_live(view::accesskit::Live::Polite)
+        .aria_label(said.clone())
+        .aria_value(said)
 }
 
 fn bytes(

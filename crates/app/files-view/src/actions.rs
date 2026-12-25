@@ -68,18 +68,22 @@ impl Files {
     }
 
     fn open_route(&mut self, route: Route, cx: &mut Context<Self>) {
+        let left = self.page().path();
         match self.page() {
             Route::File(_) | Route::Snapshot(_) => self.pages.replace(route),
             Route::Places | Route::Folder(_) | Route::History => self.pages.push(route),
         }
+        self.stands_in_the_folder(&left);
         self.moved(cx);
     }
 
     pub(crate) fn open_from_places(&mut self, route: Route, cx: &mut Context<Self>) {
+        let left = self.page().path();
         self.pages = Pages::root(Route::Places);
         if route != Route::Places {
             self.pages.push(route);
         }
+        self.stands_in_the_folder(&left);
         self.moved(cx);
     }
 
@@ -183,8 +187,10 @@ impl Files {
             cx.notify();
             return;
         }
+        let left = self.page().path();
         if self.pages.pop().is_some() {
             self.visits.replaces();
+            self.stands_in_the_folder(&left);
             self.moved(cx);
         }
     }

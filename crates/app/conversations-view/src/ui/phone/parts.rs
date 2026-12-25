@@ -19,6 +19,7 @@ const NOTICE_ICON: Rems = design::rem(18.);
 const NOTICE_ACTION_HEIGHT: Rems = design::rem(30.);
 const SMALL_BUTTON: Rems = design::rem(36.);
 const SMALL_BUTTON_ICON: Rems = design::rem(16.);
+const NOTICE_WORDS: Rems = design::rem(120.);
 
 pub(super) fn quiet(
     id: impl Into<ElementId>,
@@ -69,6 +70,7 @@ pub(super) fn notice(
     div()
         .id(id)
         .flex()
+        .flex_wrap()
         .items_center()
         .gap(design::space::MD)
         .py(design::space::MD)
@@ -77,15 +79,16 @@ pub(super) fn notice(
         .when(kind == NoticeKind::Quiet, |strip| {
             strip.border_b_1().border_color(theme.border)
         })
-        .when(kind == NoticeKind::Danger, |strip| {
-            strip
-                .role(Role::Alert)
-                .aria_live(view::accesskit::Live::Assertive)
-        })
         .text_type(ladder.secondary)
         .text_color(tone)
         .children(icon.map(|icon| design::icon(icon, NOTICE_ICON).text_color(tone)))
-        .child(div().flex_1().min_w(px(0.)).child(words.into()))
+        .child(
+            div()
+                .flex_1()
+                .flex_basis(NOTICE_WORDS)
+                .min_w(px(0.))
+                .child(words.into()),
+        )
         .children(action)
 }
 
@@ -152,8 +155,7 @@ pub(super) fn names_notice(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let refusal = chat.accounts.refused()?;
-    let words = words::unreadable_names(&design::sentence(refusal));
+    let words = crate::heard::names_unread(chat)?;
     Some(
         notice(
             "chat-names-unread",
@@ -226,8 +228,6 @@ pub(super) fn confirmation(
             theme,
             ladder,
         )
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
         .motion(view::design::appears())
         .into_any_element(),
     )

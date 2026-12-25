@@ -299,3 +299,20 @@ fn a_head_that_moves_no_saved_age_draws_nothing() {
         "a day on, every row reads Saved 11d ago"
     );
 }
+
+#[test]
+fn a_saved_message_is_read_with_its_words_and_its_menu_opens_from_the_keys() {
+    let (mut cx, _view) = desk_with(two_saved());
+    let row = cx.interactivity("desk-saved-general-5");
+    let label = row.aria.label.as_ref().expect("a name").to_string();
+    let read = "ada in #General: The runbook is ops/disk.md, Saved ";
+    assert!(label.starts_with(read), "{label}");
+    cx.simulate_focus(saved::SAVED_LIST);
+    cx.simulate_key_down(saved::SAVED_LIST, "shift-f10");
+    cx.run_until_parked();
+    cx.simulate_bounds("desk-saved-menu-anchor", (20., 60.), (400., 72.));
+    cx.run_until_parked();
+    assert!(cx.find("desk-saved-menu/copy-link").is_some());
+    let focused = cx.focused().and_then(|node| node.key());
+    assert_eq!(focused, Some(saved::SAVED_MENU));
+}

@@ -14,7 +14,7 @@ use crate::{Nodes, tell, words};
 mod adding;
 mod picking;
 
-pub(crate) use adding::{Draft, Offered};
+pub(crate) use adding::{Draft, Offered, field_id};
 pub(crate) use picking::{Picked, Picking};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,6 +66,7 @@ pub(crate) struct Storages {
     pub(crate) picking: Option<Picking>,
     pub(crate) search: TextField,
     pub(crate) choices: UniformListScrollHandle,
+    pub(crate) results: design::Results,
 }
 
 fn plus(one: Amount, other: Amount) -> Amount {

@@ -191,3 +191,44 @@ fn a_person_looked_up_in_a_cancelled_transfer_fills_no_later_one() {
         cx.texts()
     );
 }
+
+#[test]
+fn a_transfer_is_made_by_the_keys_and_by_ear() {
+    let (mut cx, view) = opened();
+    let only = a_policy(4, 7, "Close", Writers::Owner);
+    owned(&cx, general(), 7, only.clone(), vec![only]);
+    details(&mut cx, &view);
+    let hears = |cx: &TestAppContext, words: &str| cx.heard().iter().any(|said| said == words);
+    let now = "Only you";
+    assert!(cx.has_text(now), "{:?}", cx.texts());
+    assert!(!hears(&cx, now), "a row that is only read says nothing");
+    transferring(&mut cx);
+    let asks = "chat-room-policy/transfer/person";
+    let held = cx.focused().and_then(view::wire::Node::identity);
+    assert_eq!(held, cx.node(asks).identity());
+    cx.simulate_input(asks, "#10");
+    cx.simulate_submit(asks);
+    cx.run_until_parked();
+    let question = "ada becomes the owner of #General. You can't take it back: only ada can give \
+                    it back to you.";
+    assert!(hears(&cx, question), "{:?}", cx.heard());
+    let submit = "chat-room-policy/transfer/submit";
+    let named = cx.interactivity(submit).aria.label.clone();
+    assert_eq!(named.as_deref(), Some("Transfer to ada"));
+    cx.host()
+        .refuse::<Submit<Ownership>>("refused", "not yours");
+    cx.simulate_click(submit);
+    cx.run_until_parked();
+    assert!(hears(&cx, REFUSED), "{:?}", cx.heard());
+    owned(
+        &cx,
+        general(),
+        7,
+        a_policy(4, 7, "Close", Writers::Owner),
+        vec![],
+    );
+    cx.simulate_click(submit);
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-policy/sheet").is_none());
+    assert!(hears(&cx, now), "{:?}", cx.heard());
+}

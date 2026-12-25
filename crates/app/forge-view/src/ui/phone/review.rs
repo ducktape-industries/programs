@@ -72,6 +72,7 @@ pub(super) fn refusal(review: &ReviewSession) -> &'static str {
 
 fn overall(review: &ReviewSession, ladder: &Ladder, theme: &Theme) -> Div {
     let field = Textarea::new(id("forge-review-body"), &review.body, words::REVIEW_BODY)
+        .required(review.needs_words())
         .placeholder(words::REVIEW_PROMPT);
     let refused = refusal(review);
     div().p(design::space::BLOCK).pb(design::space::XS).child(
@@ -131,9 +132,7 @@ fn actions(
     let verdict = review.verdict.unwrap_or(Verdict::Comment);
     let discard = cx.listener(|forge, _: &ClickEvent, _, cx| forge.cancel_review(cx));
     let submit = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.finish_review(verdict, cx));
-    div()
-        .flex()
-        .gap(design::space::LG)
+    design::wraps(div().flex().gap(design::space::LG), ladder)
         .p(design::space::BLOCK)
         .child(parts::share(
             1.,
@@ -145,6 +144,7 @@ fn actions(
                 discard,
             )
             .kind(Kind::Quiet),
+            ladder,
         ))
         .child(parts::share(
             2.,
@@ -157,5 +157,6 @@ fn actions(
             )
             .kind(Kind::Primary)
             .enabled(forge.me_principal().is_some()),
+            ladder,
         ))
 }

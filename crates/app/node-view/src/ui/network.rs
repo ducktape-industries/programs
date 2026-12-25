@@ -5,7 +5,7 @@ use view::design::{Ladder, Series, Span};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::{processing, pulse, storages};
+use super::{parts, processing, pulse, storages};
 use crate::health::{History, Sample, Series as Window};
 use crate::row::Status;
 use crate::words::{self, EpochPlace};
@@ -131,8 +131,11 @@ fn summed_up(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) 
         .min_w_0()
         .child(pulse::heart(status.height, theme))
         .child(
-            design::row_words(design::row_title(status.chain_id.clone(), ladder, theme))
-                .child(block),
+            design::row_words(parts::title(
+                "nodes-network-title",
+                design::row_title(status.chain_id.clone(), ladder, theme),
+            ))
+            .child(block),
         );
     let head = design::section_bar(
         named,
@@ -304,20 +307,25 @@ fn windowed(
                 theme,
                 cx.listener(|view: &mut Nodes, _, _, cx| view.retry(cx)),
             )
+            .named("Refresh history")
             .kind(design::Kind::Quiet)
             .small(),
         );
     let block = design::section(theme)
         .id("nodes-health")
         .child(design::section_bar(
-            design::row_title(words::HISTORY, ladder, theme),
+            parts::title(
+                "nodes-history-title",
+                design::row_title(words::HISTORY, ladder, theme),
+            ),
             controls,
         ));
     match &*health.data {
         Loadable::Ready(window) | Loadable::Reloading(window, _) => {
             charts(health, window, block, ladder, theme, cx)
         }
-        Loadable::Failed(refusal) => block.child(design::quiet(
+        Loadable::Failed(refusal) => block.child(parts::unread(
+            "nodes-history-unread",
             format!("History unavailable: {}", design::sentence(refusal)),
             theme,
         )),
@@ -327,7 +335,7 @@ fn windowed(
                 design::chart_to_come(id, title, words::READING_HISTORY, ladder, theme)
                     .into_any_element()
             });
-            placed(block, coming.into(), ladder)
+            placed(block, coming.into(), cx)
         }
     }
 }
@@ -393,14 +401,14 @@ fn charts(
     if let Some(processing) = processing::chart(health, window, span, ladder, theme, cx) {
         shown.push(processing.into_any_element());
     }
-    placed(block, shown, ladder)
+    placed(block, shown, cx)
         .child(design::quiet(words::CHART_NOTE, theme))
         .child(selected(health, points, ladder, theme, cx))
         .child(processing::details(health.selected, window, theme))
 }
 
-fn placed(block: Stateful<Div>, shown: Vec<AnyElement>, ladder: &Ladder) -> Stateful<Div> {
-    match ladder.touch {
+fn placed(block: Stateful<Div>, shown: Vec<AnyElement>, cx: &mut Context<Nodes>) -> Stateful<Div> {
+    match design::one_page(super::list::WIDTH, cx) {
         true => block.children(shown),
         false => {
             let mut rows = div().flex().flex_col().gap(design::space::LG);
@@ -586,12 +594,12 @@ fn selected(
         .items_center()
         .gap(design::space::SM)
         .child(
-            div()
-                .id("nodes-health-detail")
-                .flex_1()
-                .min_w(design::rem(200.))
-                .text_type(ladder.secondary)
-                .child(detail),
+            design::room(
+                design::announced(div().id("nodes-health-detail")),
+                design::rem(200.),
+            )
+            .text_type(ladder.secondary)
+            .child(detail),
         )
         .child(
             design::button(

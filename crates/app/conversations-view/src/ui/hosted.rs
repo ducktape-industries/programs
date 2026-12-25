@@ -5,7 +5,7 @@ use view::prelude::*;
 use view::{Div, FontWeight};
 
 use crate::message::ChatMessage;
-use crate::{Conversation, Pane};
+use crate::{Conversation, Pane, words};
 
 pub(crate) fn around(
     chat: &Conversation,
@@ -154,6 +154,19 @@ pub(crate) fn piece(
     }
 }
 
+fn heard(chat: &Conversation, piece: &Piece) -> String {
+    match piece {
+        Piece::Text(text) | Piece::Strong(text) | Piece::State { text, .. } => text.clone(),
+        Piece::Count { n, label, .. } => format!("{n} {label}"),
+        Piece::Grid(marks) => {
+            let named = marks.iter().map(|(named, _)| named.as_str());
+            named.collect::<Vec<_>>().join(", ")
+        }
+        Piece::Link { text, href } => chat.preview_label(href).unwrap_or(text.as_str()).to_owned(),
+        Piece::Account(account) => name(chat, *account),
+    }
+}
+
 fn pieces(
     chat: &Conversation,
     id: &str,
@@ -175,6 +188,10 @@ fn line(
 ) -> AnyElement {
     let id = format!("hosted-{}", row.key);
     let unfolded = chat.hosted.unfolded.contains(&row.key);
+    let actors: Vec<String> = row.actors.iter().map(|actor| name(chat, *actor)).collect();
+    let said = (row.pieces.iter()).map(|piece| heard(chat, piece));
+    let said = (actors.iter().cloned()).chain(said).collect::<Vec<_>>();
+    let said = said.join(" ");
     let mut head = div()
         .flex()
         .flex_wrap()
@@ -190,14 +207,16 @@ fn line(
                 .id(format!("{id}-fold"))
                 .cursor_pointer()
                 .role(Role::Button)
-                .aria_label("Details")
+                .aria_label(words::with_state(words::DETAILS, Some(&said)))
+                .aria_expanded(unfolded)
                 .focusable()
+                .p(design::space::XS)
+                .m(-design::space::XS)
                 .on_click(toggle)
                 .consumes_click()
                 .child(design::fold_mark(unfolded, ladder.icon_row)),
         );
     }
-    let actors: Vec<String> = row.actors.iter().map(|actor| name(chat, *actor)).collect();
     if !actors.is_empty() {
         head = head.child(div().text_color(theme.foreground).child(actors.join(", ")));
     }
@@ -212,9 +231,14 @@ fn line(
         .flex_col()
         .child(head);
     if let Some(link) = row.link.clone() {
-        drawn = drawn.cursor_pointer().role(Role::Link).on_click(
-            move |_: &ClickEvent, _: &mut Window, app: &mut App| app.host().open_link(&link),
-        );
+        let when = design::date(row.time);
+        let opens = (drawn.cursor_pointer().role(Role::Link))
+            .aria_label(words::with_state(&said, Some(&when)))
+            .focusable()
+            .on_click(move |_: &ClickEvent, _: &mut Window, app: &mut App| {
+                app.host().open_link(&link)
+            });
+        drawn = design::focus_shown(opens, theme, |row| row);
     }
     if !row.details.is_empty() {
         let details = row.details.iter().enumerate();

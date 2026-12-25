@@ -105,7 +105,7 @@ impl Sidebar {
         let came = (self.now.came).turns(did.iter().map(|did| did.n), cx);
         let head = div()
             .child(
-                design::sidebar_caption("Now", theme)
+                design::sidebar_caption("Now", ladder, theme)
                     .font_weight(FontWeight::MEDIUM)
                     .flex_none(),
             )
@@ -160,7 +160,7 @@ impl Sidebar {
             .cursor_pointer()
             .on_click(opens)
             .child(in_a_row(head).flex_1())
-            .child(design::sidebar_caption(SEE_ALL, theme).flex_none());
+            .child(design::sidebar_caption(SEE_ALL, ladder, theme).flex_none());
         design::pressed(pressable(row, format!("Now: {SEE_ALL}")), ladder)
     }
 
@@ -182,7 +182,7 @@ impl Sidebar {
         let fold = design::pressed(pressable(fold, "Fold Now"), ladder);
         (div().flex().items_center())
             .id("now-head")
-            .h(ladder.hit)
+            .min_h(ladder.hit)
             .child(opens.flex_1().min_w_0().min_h(ladder.hit))
             .child(fold)
     }
@@ -204,7 +204,7 @@ impl Sidebar {
         let turns = cx.listener(|view, _: &ClickEvent, _, cx| view.turn_now(cx));
         let head = in_a_row(head)
             .id("now-head")
-            .h(ladder.hit)
+            .min_h(ladder.hit)
             .pl(design::space::SM)
             .cursor_pointer()
             .aria_expanded(unfolded)
@@ -220,6 +220,20 @@ impl Sidebar {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let who = self
+            .accounts
+            .names()
+            .member(&Principal::Account(newest.who));
+        let said = format!("Now. {who}: {}, {}", newest.words, self.place_of(newest));
+        if ladder.narrow {
+            let line = (div().flex().flex_1().flex_wrap().items_center())
+                .id(ElementId::Name(format!("now-{}", newest.n).into()))
+                .min_w_0()
+                .gap_x(design::space::SM)
+                .children(self.said_of(newest, ladder, theme));
+            let head = div().child(beat(newest.n, false, theme)).child(line);
+            return self.now_head(head, said, ladder, theme, cx);
+        }
         let height = ladder.hit;
         let moved = self.now.newest.row((), newest.clone(), cx);
         let before = moved
@@ -253,11 +267,6 @@ impl Sidebar {
             .children(before)
             .child(line);
         let head = div().child(beat(newest.n, came, theme)).child(rolls);
-        let who = self
-            .accounts
-            .names()
-            .member(&Principal::Account(newest.who));
-        let said = format!("Now. {who}: {}", newest.words);
         self.now_head(head, said, ladder, theme, cx)
     }
 
@@ -274,34 +283,40 @@ impl Sidebar {
             view.open(Some(link.clone()), cx);
         });
         let row = design::sidebar_row(format!("now-{}", did.n), false, ladder, theme)
-            .h(each(ladder))
+            .map(|row| match ladder.narrow {
+                true => row.h_auto().min_h(each(ladder)).flex_wrap(),
+                false => row.h(each(ladder)),
+            })
             .cursor_pointer()
             .on_click(opens)
             .motion(rolls(came, each(ladder)))
             .children(self.said_of(did, ladder, theme));
         let who = self.accounts.names().member(&Principal::Account(did.who));
-        pressable(row, format!("{who}: {}", did.words))
+        pressable(row, format!("{who}: {}, {}", did.words, self.place_of(did)))
     }
 
     fn said_of(&self, did: &Did, ladder: &Ladder, theme: &Theme) -> [Div; 3] {
         let wearer = self.accounts.faces().of(did.who);
-        let place = match &did.place {
-            Place::Named(name) => name.clone(),
-            Place::Program(program) => self.rail_label(program),
-        };
-        let words = div()
-            .flex_1()
-            .min_w_0()
-            .truncate()
+        let words = design::one_line(design::beside(div()), ladder)
             .text_type(ladder.secondary)
             .child(did.words.clone());
-        let place = design::sidebar_caption(place, theme)
+        let place = design::sidebar_caption(self.place_of(did), ladder, theme)
             .flex_none()
-            .max_w(relative(1. / 3.));
+            .map(|place| match ladder.narrow {
+                true => place.max_w_full(),
+                false => place.truncate().max_w(relative(1. / 3.)),
+            });
         [design::face(wearer, FACE, theme), words, place]
     }
 
-    fn rail_label(&self, program: &str) -> String {
+    fn place_of(&self, did: &Did) -> String {
+        match &did.place {
+            Place::Named(name) => name.clone(),
+            Place::Program(program) => self.rail_label(program),
+        }
+    }
+
+    pub(crate) fn rail_label(&self, program: &str) -> String {
         let row = (self.slot.rail.rows.iter()).find(|row| row.program == program);
         let name = || program.rsplit('/').next().unwrap_or(program).to_owned();
         row.map_or_else(name, |row| row.label.clone())

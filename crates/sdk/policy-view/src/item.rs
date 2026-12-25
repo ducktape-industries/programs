@@ -89,9 +89,9 @@ enum Transfer {
     Found(Party, String),
 }
 
-// The last relink or transfer sent for the item: a refusal stays until another is tried.
 enum Write {
     Nothing,
+    Landed,
     Sent { _answer: Task<()> },
     Refused(String),
 }
@@ -138,7 +138,9 @@ impl Held {
     }
 
     fn leave(&mut self) {
-        let owed = |left: &Entity<Editing>| !matches!(left.get().write, Write::Nothing);
+        let owed = |left: &Entity<Editing>| {
+            matches!(left.get().write, Write::Sent { .. } | Write::Refused(_))
+        };
         self.left.retain(owed);
         let Some(shown) = self.shown.take() else {
             return;
@@ -209,7 +211,12 @@ impl Held {
             (Open::Nothing, Write::Refused(problem)) => Some(problem.clone()),
             _ => None,
         };
-        let row = row_telling(id, title, shown.said(), refused, ladder, theme);
+        let words = caption(shown.said(), ladder, theme).id(format!("{id}/words"));
+        let words = match shown.write {
+            Write::Landed => design::announced(words),
+            Write::Nothing | Write::Sent { .. } | Write::Refused(_) => words,
+        };
+        let row = row_telling(id, title, words, refused, ladder, theme);
         if !(shown.owns() || shown.governed()) {
             return Some(row);
         }
@@ -446,13 +453,14 @@ impl Editing {
         let answer = cx.land(ask, |editing, answer, cx| {
             editing.write = match design::failure(&answer) {
                 Some(problem) => Write::Refused(problem),
-                None => Write::Nothing,
+                None => Write::Landed,
             };
             let sent_from = matches!(
                 editing.open,
                 Open::Relink | Open::Transfer(Transfer::Found(..))
             );
-            if sent_from && matches!(editing.write, Write::Nothing) {
+            let is_done_there = sent_from && matches!(editing.write, Write::Landed);
+            if is_done_there {
                 editing.open = Open::Nothing;
             }
             editing.give_way(cx);
@@ -626,18 +634,19 @@ pub fn row_saying(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
+    let words = caption(words, ladder, theme).id(format!("{id}/words"));
     row_telling(id, title, words, None, ladder, theme)
 }
 
 fn row_telling(
     id: &str,
     title: &'static str,
-    words: String,
+    words: Stateful<Div>,
     refused: Option<String>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let refused = refused.map(|problem| note(problem, theme.danger, ladder));
+    let refused = refused.map(|problem| wrong(format!("{id}/refused"), problem, theme, ladder));
     design::row(id.to_owned(), ladder, theme)
         .min_h(ladder.row_tall)
         .flex_none()
@@ -646,7 +655,7 @@ fn row_telling(
         ))
         .child(
             design::row_words(design::row_title(title, ladder, theme))
-                .child(caption(words, ladder, theme))
+                .child(words)
                 .children(refused),
         )
 }
@@ -729,12 +738,16 @@ impl Drawn<'_> {
                 press(self.editing, Editing::open_relink),
             )
             .icon("shield");
+            let (editing, person) = (self.editing.clone(), self.person());
             let transfer = design::sheet_row(
                 format!("{id}/transfer"),
                 "Transfer…",
                 ladder,
                 theme,
-                press(self.editing, Editing::open_transfer),
+                move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                    editing.update(cx, |editing, cx| editing.open_transfer(cx));
+                    window.focus(person.clone());
+                },
             )
             .icon("send");
             [relink.into_any_element(), transfer.into_any_element()]
@@ -753,17 +766,23 @@ impl Drawn<'_> {
                 self.relink_rows(holdings)
             }
             Loadable::Failed(refusal) => {
-                vec![line(design::sentence(refusal), theme.danger, ladder).into_any_element()]
+                let said = line(design::sentence(refusal), theme.danger, ladder);
+                let said = said.id(format!("{}/relink/unread", self.id));
+                vec![design::announced(said).into_any_element()]
             }
             Loadable::Idle | Loadable::Loading(_) => {
                 vec![line(POLICIES, theme.muted, ladder).into_any_element()]
             }
         };
-        let sending = self.shown.sending();
+        let sending = self.shown.sending().then(|| {
+            let said = line(WORKING, theme.muted, ladder);
+            design::announced(said.id(format!("{}/relink/working", self.id)))
+        });
+        let help = line(RELINK_HELP, theme.muted, ladder).id(format!("{}/relink/help", self.id));
         self.titled("relink/head", relink_title(&self.shown.item))
-            .child(line(RELINK_HELP, theme.muted, ladder))
+            .child(design::announced(help))
             .children(rows)
-            .children(sending.then(|| line(WORKING, theme.muted, ladder)))
+            .children(sending)
             .children(self.refused())
             .into_any_element()
     }
@@ -814,20 +833,26 @@ impl Drawn<'_> {
             self.shown.item.label
         );
         let refused = match &self.shown.write {
-            Write::Refused(problem) => Some(note(problem.clone(), theme.danger, ladder)),
-            Write::Nothing | Write::Sent { .. } => None,
+            Write::Refused(problem) => Some(wrong(
+                format!("{id}/transfer/refused"),
+                problem.clone(),
+                theme,
+                ladder,
+            )),
+            Write::Nothing | Write::Landed | Write::Sent { .. } => None,
         };
+        let question = note(said, theme.foreground, ladder).id(format!("{id}/transfer/question"));
         div()
             .id(format!("{id}/transfer/confirm"))
             .flex()
             .flex_col()
             .gap(design::space::LG)
             .p(design::space::BLOCK)
-            .child(note(said, theme.foreground, ladder))
+            .child(design::announced(question))
             .children(refused)
             .child(verbs(
                 &format!("{id}/transfer"),
-                "Transfer",
+                ["Transfer", &format!("Transfer to {name}")],
                 self.shown.sending().then_some(WORKING),
                 press(self.editing, Editing::transfer),
                 press(self.editing, Editing::close),
@@ -839,13 +864,9 @@ impl Drawn<'_> {
     fn finding(&self, problem: Option<String>, busy: Option<&str>) -> Stateful<Div> {
         let (id, ladder, theme) = (self.id, self.ladder, self.theme);
         let submit = self.editing.clone();
-        let input = Input::new(
-            format!("{id}/transfer/person"),
-            &self.shown.person,
-            PERSON.to_owned(),
-        )
-        .placeholder("Ada or #12")
-        .disabled(busy.is_some());
+        let input = Input::new(self.person(), &self.shown.person, PERSON.to_owned())
+            .placeholder("Ada or #12")
+            .disabled(busy.is_some());
         let input = match busy {
             Some(_) => input,
             None => input.on_submit(move |_: &(), _, cx| submit.update(cx, Editing::find_owner)),
@@ -864,13 +885,17 @@ impl Drawn<'_> {
             )
             .child(verbs(
                 &format!("{id}/find"),
-                "Find",
+                ["Find", "Find the new owner"],
                 busy,
                 press(self.editing, Editing::find_owner),
                 press(self.editing, Editing::close),
                 ladder,
                 theme,
             ))
+    }
+
+    fn person(&self) -> String {
+        format!("{}/transfer/person", self.id)
     }
 
     fn titled(&self, head: &str, title: String) -> Div {
@@ -883,11 +908,24 @@ impl Drawn<'_> {
     }
 
     fn refused(&self) -> Option<Div> {
-        match &self.shown.write {
-            Write::Refused(problem) => Some(line(problem.clone(), self.theme.danger, self.ladder)),
-            Write::Nothing | Write::Sent { .. } => None,
-        }
+        let Write::Refused(problem) = &self.shown.write else {
+            return None;
+        };
+        let id = format!("{}/wrong", self.id);
+        let said = wrong(id, problem.clone(), self.theme, self.ladder);
+        Some(spaced(said))
     }
+}
+
+fn wrong(id: String, problem: String, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+    design::alerted(note(problem, theme.danger, ladder).id(id))
+}
+
+fn spaced(said: impl IntoElement) -> Div {
+    div()
+        .px(design::space::BLOCK)
+        .py(design::space::SM)
+        .child(said)
 }
 
 fn note(text: impl Into<SharedString>, tone: Hsla, ladder: &Ladder) -> Div {
@@ -898,15 +936,12 @@ fn note(text: impl Into<SharedString>, tone: Hsla, ladder: &Ladder) -> Div {
 }
 
 fn line(text: impl Into<SharedString>, tone: Hsla, ladder: &Ladder) -> Div {
-    div()
-        .px(design::space::BLOCK)
-        .py(design::space::SM)
-        .child(note(text, tone, ladder))
+    spaced(note(text, tone, ladder))
 }
 
 fn verbs(
     base: &str,
-    verb: &str,
+    [verb, named]: [&str; 2],
     busy: Option<&str>,
     pressed: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -923,6 +958,7 @@ fn verbs(
             theme,
             pressed,
         )
+        .named(busy.unwrap_or(named).to_owned())
         .kind(ButtonKind::Primary)
         .busy(busy.is_some()),
     )

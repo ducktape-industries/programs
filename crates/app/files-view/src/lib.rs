@@ -2,6 +2,8 @@
 //! and the writes a path's guard lets the reader make (`policies.rs`). State `state.rs`,
 //! reads `queries.rs`/`load.rs`/`watch.rs`, writes `write.rs`, words `words.rs`, pages `ui/`.
 mod actions;
+mod aloud;
+mod keys;
 mod labels;
 mod lists;
 mod load;
@@ -74,7 +76,8 @@ impl View for Files {
 }
 
 impl Files {
-    fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settle_keys(window);
         self.settle_policy(cx);
         self.settle_showing(cx);
         self.settle_labels(cx);
@@ -83,10 +86,13 @@ impl Files {
 
 impl Render for Files {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if window.touch() {
-            ui::phone::render(self, cx)
-        } else {
-            ui::render(self, cx)
+        let k = &Kit {
+            theme: *cx.global::<Theme>(),
+            ladder: window.ladder(),
+        };
+        match k.ladder.touch {
+            true => ui::phone::render(self, cx, k),
+            false => ui::render(self, cx, k),
         }
     }
 }

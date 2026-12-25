@@ -10,6 +10,7 @@ mod filters;
 mod folds;
 mod frame;
 mod full_width;
+mod heard;
 mod history;
 mod huddles;
 mod inbox;
@@ -111,9 +112,9 @@ impl View for Chat {
 impl Render for Chat {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if window.touch() {
-            ui::phone::render(self, cx)
+            ui::phone::render(self, &window.ladder(), cx)
         } else {
-            ui::render(self, cx).into_any_element()
+            ui::render(self, &window.ladder(), cx).into_any_element()
         }
     }
 }

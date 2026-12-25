@@ -184,17 +184,23 @@ impl Sketches {
             Panel::History(_) => "Changes",
             Panel::More => "More",
             Panel::Objects => "Find an object",
+            Panel::Ends if e.hand.join.is_some() => "Connect to",
+            Panel::Ends => "Connect from",
             Panel::Text(_) | Panel::None => "",
         };
         let close = cx.listener(|v: &mut Self, _: &ClickEvent, w, cx| {
             v.close();
-            w.focus("paper");
+            v.focus_editor(w);
             cx.notify();
         });
         let header = row()
+            .flex_wrap()
             .justify_between()
             .child(
                 div()
+                    .flex_1()
+                    .flex_basis(design::rem(128.))
+                    .min_w_0()
                     .font_weight(k.t.strong)
                     .text_size(design::text::TITLE)
                     .child(name),
@@ -212,33 +218,7 @@ impl Sketches {
             Panel::Style => self.styles(k, cx),
             Panel::History(history) => self.changes(history, k, cx),
             Panel::More => self.more(k, cx),
-            Panel::Objects => {
-                let kit = *k;
-                let draw =
-                    cx.processor(move |v: &mut Self, range: std::ops::Range<usize>, _, cx| {
-                        let scene = &v.editor.paper.scene;
-                        range
-                            .filter_map(|i| scene.order.get(i))
-                            .map(|&id| {
-                                let o = &scene.objects[&id];
-                                kit.button(
-                                    format!("find-{id}"),
-                                    format!("#{id} · {:?} {}", o.kind, o.text()),
-                                    true,
-                                    cx,
-                                    move |v, _| {
-                                        v.editor.selected = v.editor.paper.scene.group(id);
-                                        v.editor.panel = Panel::None;
-                                        v.editor.fit_to(v.editor.paper.scene.area(id));
-                                    },
-                                )
-                            })
-                            .collect::<Vec<_>>()
-                    });
-                column()
-                    .h(widths::SIDE)
-                    .child(uniform_list("objects", e.paper.scene.order.len(), draw).flex_1())
-            }
+            Panel::Objects | Panel::Ends => self.objects(name, k, cx),
             Panel::Text(_) | Panel::None => column(),
         };
         div()
@@ -248,7 +228,7 @@ impl Sketches {
             .on_key_down(cx.listener(|v: &mut Self, key: &KeyDownEvent, w, cx| {
                 if key.keystroke.key.as_str() == "escape" {
                     v.close();
-                    w.focus("paper");
+                    v.focus_editor(w);
                     cx.notify();
                 }
             }))
@@ -271,9 +251,49 @@ impl Sketches {
             )
             .into_any_element()
     }
-    fn close(&mut self) {
+    fn objects(&self, name: &'static str, k: &Kit, cx: Cx) -> Div {
+        let ids = self.editor.listed();
+        let walk = &self.walks.objects;
+        let (list, made) = k.walked((keys::OBJECTS, name), walk, &ids, cx);
+        let met = (0..ids.len()).find(|at| made.met(*at).is_some());
+        let met = met.map(|at| ids[at]);
+        let adds = cx.listener(move |v: &mut Self, event: &KeyDownEvent, _, cx| {
+            let key = &event.keystroke;
+            let is_a_press = matches!(key.key.as_str(), "enter" | "space");
+            if let Some(id) = met.filter(|_| is_a_press & key.modifiers.shift) {
+                v.adds(id, cx)
+            }
+        });
+        let list = match self.editor.panel {
+            Panel::Objects => list
+                .on_key_down(adds)
+                .aria_description("Enter chooses one, Shift and Enter one more"),
+            _ => list,
+        };
+        let (kit, count) = (*k, ids.len());
+        let draw = cx.processor(move |v: &mut Self, range: std::ops::Range<usize>, _, _| {
+            let e = &v.editor;
+            let shown = range.filter_map(|at| Some((at, *ids.get(at)?)));
+            let lines = shown.filter_map(|(at, id)| {
+                let o = e.paper.scene.objects.get(&id)?;
+                let label = format!("#{id} · {:?} {}", o.kind, o.text());
+                let said = Some(e.listed_said(id));
+                Some(kit.line(&made, at, format!("find-{id}"), label, said))
+            });
+            lines.collect::<Vec<_>>()
+        });
+        let lines = uniform_list("objects-shown", count, draw);
+        let list = list.flex_1().min_h_0().flex().flex_col();
+        column()
+            .h(widths::SIDE)
+            .child(list.child(lines.flex_1().track_scroll(&walk.scroll)))
+    }
+    pub(crate) fn close(&mut self) {
         let e = &mut self.editor;
         e.question.queued = false;
+        if matches!(e.panel, Panel::Ends) {
+            e.hand.join = None;
+        }
         e.panel = Panel::None;
     }
     fn more(&self, k: &Kit, cx: Cx) -> Div {
@@ -396,11 +416,11 @@ impl Sketches {
         let mut body = column().child(div().text_color(k.t.agent).child(q.subject.clone()));
         if q.loading.is_some() {
             let line = div().id("finding-agents").child("Finding agents");
-            body = body.child(design::spinner_after(line, "Finding agents", &k.t));
+            body = body.child(design::spinner_after(line, &k.t));
         }
         if !q.basis.waiting.is_empty() {
             let line = div().id("saving-selection").child("Saving selection");
-            body = body.child(design::spinner_after(line, "Saving selection", &k.t));
+            body = body.child(design::spinner_after(line, &k.t));
         }
         if let Some(error) = &q.fault {
             body = body.child(div().text_color(k.t.danger).child(error.clone()));
@@ -451,7 +471,7 @@ impl Sketches {
         match waits {
             true => {
                 let line = div().id("send-waiting").child(send);
-                body.child(design::spinner_after(line, label, &k.t))
+                body.child(design::spinner_after(line, &k.t))
             }
             false => body.child(send),
         }
@@ -466,17 +486,18 @@ impl Sketches {
                 }),
             );
         }
-        for row in changes.rows() {
-            let n = row.number;
-            let label = format!(
-                "#{n} · account {} · {:?} · {} objects",
-                row.by, row.reason, row.objects
-            );
-            pane = pane.child(
-                k.button(format!("change-{n}"), label, true, cx, move |v, cx| {
-                    v.locate(n, cx)
-                }),
-            );
+        if !changes.rows().is_empty() {
+            let numbers: Vec<u64> = changes.rows().iter().map(|row| row.number).collect();
+            let (list, made) = k.walked(("changes", "Changes"), &self.walks.changes, &numbers, cx);
+            let lines = changes.rows().iter().enumerate().map(|(at, row)| {
+                let n = row.number;
+                let label = format!(
+                    "#{n} · account {} · {:?} · {} objects",
+                    row.by, row.reason, row.objects
+                );
+                k.line(&made, at, format!("change-{n}"), label, None)
+            });
+            pane = pane.child(list.flex().flex_col().gap(space::SM).children(lines));
         }
         if history.through == 0 {
             pane = pane.child("No changes yet");

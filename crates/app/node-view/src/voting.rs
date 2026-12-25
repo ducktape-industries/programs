@@ -26,6 +26,7 @@ pub(crate) struct Voting {
     casting: Option<Task<()>>,
     pub(crate) outcome: Option<Result<String, String>>,
     pub(crate) pressed_on: Option<Vec<u8>>,
+    pub(crate) asked_by: SharedString,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -174,6 +175,18 @@ impl Nodes {
             false => self.vote(asked, cx),
         }
         cx.notify();
+    }
+
+    pub(crate) fn keys_to_the_question(
+        &mut self,
+        asked_by: impl Into<SharedString>,
+        window: &mut Window,
+    ) {
+        if self.voting.confirming.is_empty() {
+            return;
+        }
+        self.voting.asked_by = asked_by.into();
+        window.focus("nodes-confirm-no");
     }
 
     pub(crate) fn confirm(&mut self, cx: &mut Context<Self>) {

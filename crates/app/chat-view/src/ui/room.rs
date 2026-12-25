@@ -12,6 +12,8 @@ use crate::words;
 use crate::{Chat, Hits, Room};
 use view::design::Ladder;
 
+pub(super) const DETAILS: &str = "chat-room-details";
+
 pub fn render(
     chat: &Chat,
     room: &Room,
@@ -121,8 +123,6 @@ fn names_unread(chat: &Chat, theme: &Theme) -> Option<impl IntoElement> {
             .p(design::space::SM)
             .bg(theme.warning_soft)
             .text_color(theme.warning)
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
             .child(words::unreadable_names(&design::sentence(refusal))),
     )
 }
@@ -250,8 +250,11 @@ fn header(
         || view::design::short_hex(&room.id),
         |info| info.channel.name.clone(),
     );
-    let details = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+    let details = cx.listener(|chat, _: &ClickEvent, window, cx| {
         chat.toggle_details(cx);
+        if chat.details.is_some() {
+            window.focus(super::side::DETAILS_CLOSE);
+        }
         cx.notify();
     });
     let direct = chat_contract::is_direct(&room.id);
@@ -330,7 +333,7 @@ fn header(
                     div()
                         .id("chat-room-description")
                         .min_w_0()
-                        .truncate()
+                        .map(|words| design::one_line(words, ladder))
                         .text_size(design::text::SECONDARY)
                         .text_color(theme.muted)
                         .child(line.to_owned())
@@ -358,7 +361,7 @@ fn header(
             button("chat-room-huddle", label, ladder, theme, open)
         }))
         .child(button(
-            "chat-room-details",
+            DETAILS,
             if direct {
                 words::CONVERSATION_DETAILS
             } else {
@@ -378,7 +381,7 @@ fn place_header(chat: &Chat, room: &Room, theme: &Theme, ladder: &Ladder) -> imp
         div()
             .id("chat-room-title")
             .min_w_0()
-            .truncate()
+            .map(|words| design::one_line(words, ladder))
             .text_type(ladder.body)
             .font_weight(view::FontWeight::MEDIUM)
             .role(Role::Heading)

@@ -100,7 +100,7 @@ fn group(key: &str, title: &str, theme: &Theme) -> Stateful<Div> {
 
 fn heads(forge: &Forge, asked: &Settings, cx: &mut Context<Forge>, theme: &Theme) -> AnyElement {
     dropdown(
-        Menu::Head.key(),
+        (Menu::Head.key(), words::DEFAULT_HEAD),
         ref_label(&asked.head),
         forge.menu() == Some(Menu::Head),
         theme,
@@ -209,15 +209,18 @@ fn grant_field(
     let form = forge.settings_form();
     let matches = match form.is_some_and(|form| form.sought().is_some()) {
         true => {
-            let fill = |forge: &mut Forge, person: forge_contract::Principal| {
-                if let Some(number) = person.account() {
-                    let form = forge.settings_form_mut();
-                    form.grant.reset(number.to_string());
-                }
-            };
-            people_picker(forge, "forge-grant-pick", &[], fill, cx, theme, ladder)
+            let fill =
+                |forge: &mut Forge, person: forge_contract::Principal, window: &mut Window| {
+                    if let Some(number) = person.account() {
+                        let form = forge.settings_form_mut();
+                        form.grant.reset(number.to_string());
+                        window.focus(id("forge-settings-grant"));
+                    }
+                };
+            let named = ("forge-grant-pick", words::MEMBERS);
+            people_picker(forge, named, &[], fill, cx, theme, ladder)
         }
-        false => Vec::new(),
+        false => None,
     };
     let control = div()
         .flex()
@@ -256,14 +259,13 @@ fn grant_field(
             ladder,
             theme,
         ))
-        .when(!matches.is_empty(), |access| {
+        .when_some(matches, |access, (list, people)| {
             access.child(
-                div()
-                    .flex()
+                list.flex()
                     .flex_wrap()
                     .gap(design::space::XXS)
                     .py(design::space::SM)
-                    .children(matches),
+                    .children(people),
             )
         })
 }
@@ -323,6 +325,7 @@ fn writer_rows(
                 .text_size(design::text::SECONDARY)
                 .text_color(if owns { danger } else { theme.muted })
                 .role(Role::Button)
+                .aria_label(words::revoke(&forge.writer_name(key)))
                 .when(!owns, |action| action.aria_disabled(true))
                 .when(owns, |action| {
                     action

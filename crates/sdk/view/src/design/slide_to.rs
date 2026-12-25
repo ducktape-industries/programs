@@ -260,10 +260,11 @@ pub fn slide_to<V: 'static>(
         .motion(moves)
         .when(!gripped, |track| {
             let said = if acting { says.done } else { says.slide };
-            track.role(Role::Button).aria_label(said).focusable()
+            track.role(Role::Button).aria_label(said)
         })
+        .when(acting, |track| track.aria_busy(true).aria_disabled(true))
         .when(ladder.touch && !acting, |track| {
-            (track.on_click(by_a_press(act, cx)))
+            (track.focusable().on_click(by_a_press(act, cx)))
                 .on_scroll_wheel(panned)
                 .pans(Pans::Right)
         })

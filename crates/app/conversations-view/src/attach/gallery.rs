@@ -7,6 +7,7 @@ use crate::{
         files::{Files, Landed},
     },
     composer::{Attaching, Target, attachments::on_its_way},
+    words,
 };
 use conversations_contract::message::Attachment;
 use std::sync::Arc;
@@ -766,7 +767,7 @@ impl Conversation {
             self.pictured(&seen, seen.selected).map(|(_, size)| size)
         };
         let row = self.layout.pixels(design::POINTER.row);
-        let stepped = gallery.update(cx, |gallery, cx| {
+        let (stepped, moved) = gallery.update(cx, |gallery, cx| {
             let state = |g: &Gallery| (g.room, g.selected, g.detail, g.dragging(), g.held());
             let before = state(gallery);
             gallery.apply(action, size, row);
@@ -778,8 +779,25 @@ impl Conversation {
             if stepped {
                 gallery.read_grounds(cx);
             }
-            stepped
+            (stepped, after != before)
         });
+        let told = {
+            let seen = gallery.get();
+            let zooms = matches!(action, Action::Fit | Action::Grow | Action::Shrink);
+            let drawn = size.and_then(|size| seen.draw(size));
+            match (stepped, zooms & moved) {
+                (true, _) => Some(words::with_state(
+                    &seen.file().name,
+                    Some(&words::of_files(seen.selected + 1, seen.files.len())),
+                )),
+                (false, true) => drawn.map(|draw| words::zoomed(draw.factor)),
+                (false, false) => None,
+            }
+        };
+        if let Some(told) = told {
+            self.telling.files.say(told);
+            cx.notify();
+        }
         if stepped {
             let seen = gallery.get();
             if let Some(line) = &seen.line {

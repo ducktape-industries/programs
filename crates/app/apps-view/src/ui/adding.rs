@@ -8,7 +8,7 @@ use view::prelude::*;
 
 use super::update::take_back;
 use super::words::{joined, many, when};
-use super::{On, danger, group, heading, problems};
+use super::{On, group, heading, problems, unread};
 use crate::adding::{listed_with, needs_by_another_name};
 use crate::picked::Shown;
 use crate::{Apps, Busy};
@@ -158,6 +158,10 @@ fn act(on: On, app: &Offered, shown: &Shown, cx: &mut Context<Apps>) -> Div {
         .child(div().flex().child(verb))
 }
 
+fn unread_line(why: &str, on: On) -> Div {
+    unread("apps-adds-unread", why.to_owned(), on)
+}
+
 pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
     let pack = &on.shelf.pack;
     let offer = pack.offer(app).filter(|_| !on.shelf.runs(app));
@@ -167,14 +171,14 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
     let shown = on.view.shown(app);
     if let Some(starts) = pack.lands_at(app) {
         let unread = shown.and_then(|shown| shown.as_ref().err());
-        let unread = unread.map(|why| danger(why.clone(), on));
+        let unread = unread.map(|why| unread_line(why, on));
         let landing = landing(on, offer, starts, cx);
         return [landing].into_iter().chain(unread).collect();
     }
     let shown = match shown {
         Some(Ok(shown)) => shown,
         Some(Err(unread)) => {
-            return vec![figures(on, offer, None), danger(unread.clone(), on)];
+            return vec![figures(on, offer, None), unread_line(unread, on)];
         }
         None => {
             let reading = design::waiting("apps-pane-reading", "Reading", on.theme);

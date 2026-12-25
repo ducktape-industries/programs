@@ -1,13 +1,20 @@
 //! The Saved tab: a row per saved message, newest saved first, that opens it in its room; its
 //! bookmark or its menu takes it out of Saved, and Undo stands in its place until the tab is left.
 use conversations_contract::SavedMessage;
+use view::accesskit::Action;
 use view::design::{Ladder, badge, button};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Point, Stateful};
 
 use crate::inbox::Inbox;
 use crate::inbox::saved::{RowMenu, SAVED_LIST, SAVED_MENU, Shown};
 use crate::inbox::words;
+
+pub(crate) fn told(desk: &Inbox, cx: &App) -> Stateful<Div> {
+    let refused = desk.saved_refused.as_deref();
+    let refused = refused.map(|said| design::Said::alert(words::not_saved(said)));
+    desk.refusals.tells("desk-told-refused", refused, cx)
+}
 
 pub(crate) fn list(
     desk: &Inbox,
@@ -103,8 +110,14 @@ pub(crate) fn list(
                 .into_any_element()
         })
         .collect();
+    let keys = cx.listener(|desk, event: &KeyDownEvent, window, cx| {
+        if design::asks_for_menu(&event.keystroke) {
+            desk.asks_for_saved_menu(window, cx);
+        }
+    });
     let list = list
         .build()
+        .on_key_down(keys)
         .mr(-design::bar_room(ladder.touch))
         .children(rows);
     scroll.children(refused).child(list)
@@ -130,8 +143,18 @@ fn saved_row(
     let place = chat.room_name(&room);
     let pointed = room.clone();
     let menu = cx.listener(move |desk, event: &MouseDownEvent, window, cx| {
-        desk.open_saved_menu(pointed.clone(), seq, event.position, window, cx)
+        desk.open_saved_menu(pointed.clone(), seq, Some(event.position), window, cx)
     });
+    let asked = room.clone();
+    let shows = cx.listener(move |desk, _: &(), window, cx| {
+        desk.open_saved_menu(asked.clone(), seq, None, window, cx)
+    });
+    let placed = cx.listener(|desk, bounds: &Bounds<Pixels>, window, cx| {
+        desk.place_saved_menu(*bounds, window, cx)
+    });
+    let waits = (desk.saved_menu.as_ref())
+        .is_some_and(|menu| menu.at.is_none() && menu.room == room && menu.seq == seq);
+    let ago = design::ago(chat.block_time.unwrap_or_default(), saved.saved_at);
     let taken = room.clone();
     let unsave = cx.listener(move |desk, _: &ClickEvent, _, cx| {
         desk.unsave(&taken, seq, cx);
@@ -142,10 +165,11 @@ fn saved_row(
         .flex()
         .items_center()
         .gap(design::space::XS)
+        .map(|head| design::wraps(head, ladder))
         .min_w(px(0.))
         .child(
             div()
-                .flex_none()
+                .when(!ladder.narrow, Styled::flex_none)
                 .text_type(ladder.body)
                 .font_weight(view::FontWeight::MEDIUM)
                 .child(author.clone()),
@@ -163,7 +187,7 @@ fn saved_row(
             div()
                 .flex_1()
                 .min_w(px(0.))
-                .truncate()
+                .map(|words| design::one_line(words, ladder))
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
                 .child(place.clone()),
@@ -173,10 +197,7 @@ fn saved_row(
                 .flex_none()
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
-                .child(words::saved_ago(&design::ago(
-                    chat.block_time.unwrap_or_default(),
-                    saved.saved_at,
-                ))),
+                .child(words::saved_ago(&ago)),
         );
     let said = match message.deleted {
         true => words::DELETED.to_owned(),
@@ -185,12 +206,13 @@ fn saved_row(
             chat.names(),
         ),
     };
+    let file = crate::inbox::saved::attached(&message.blocks);
+    let heard = words::saved_label(&author, &place, &said, file.as_deref(), &ago);
     let text = div()
         .text_type(ladder.secondary)
         .line_clamp(2)
         .when(message.deleted, |text| text.text_color(theme.muted))
         .child(said);
-    let file = crate::inbox::saved::attached(&message.blocks);
     let foot = file.map(|name| {
         div()
             .flex()
@@ -221,9 +243,20 @@ fn saved_row(
             false => theme.background,
         })
         .hover(move |style| style.bg(theme_copy.surface_raised))
-        .aria_label(words::saved_label(&author, &place))
+        .aria_label(heard)
         .aria_selected(active)
         .on_mouse_down(MouseButton::Right, menu)
+        .on_a11y_action(Action::ShowContextMenu, move |_, window, app| {
+            shows(&(), window, app)
+        })
+        .when(waits, |row| {
+            row.relative().child(
+                sensor("desk-saved-menu-anchor", div().size_full())
+                    .absolute()
+                    .inset_0()
+                    .on_bounds(placed),
+            )
+        })
         .child(design::lead(face))
         .child(
             div()
@@ -284,7 +317,8 @@ pub(crate) fn over(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let menu = (desk.saved_menu.as_ref()).map(|menu| row_menu(desk, menu, cx, theme, ladder));
+    let menu = (desk.saved_menu.as_ref())
+        .and_then(|menu| Some(row_menu(desk, menu, menu.at?, cx, theme, ladder)));
     let close = cx.listener(|desk, _: &(), window, cx| desk.close_saved_menu(window, cx));
     modal_overlay(
         "desk-saved-menu-overlay",
@@ -299,6 +333,7 @@ pub(crate) fn over(
 fn row_menu(
     desk: &Inbox,
     menu: &RowMenu,
+    at: Point<Pixels>,
     cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
@@ -320,7 +355,7 @@ fn row_menu(
         desk.unsave(&room, seq, cx);
     });
     let place = desk.chat().get().room_name(&menu.room);
-    design::menu(SAVED_MENU, words::SAVED_ACTIONS, menu.at, theme)
+    design::menu(SAVED_MENU, words::SAVED_ACTIONS, at, theme)
         .active(menu.active)
         .on_move(cx.processor(|desk, index: usize, _, cx| desk.move_in_saved_menu(index, cx)))
         .item(

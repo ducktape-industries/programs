@@ -16,6 +16,7 @@ use super::over_the_roster;
 use super::parts::{face_key, name_key, name_line, quiet, waiting};
 use crate::activity::{Recent, Signed};
 use crate::member::Member;
+use crate::ui::WORDS;
 use crate::{
     Device, Group, Members, Row, Told, explorer_account, explorer_block, name_or_number, opens,
     spoken, standing_badge, valset_badge, words,
@@ -45,7 +46,7 @@ pub(super) fn page(
         .pb(space::BLOCK)
         .child(head(view, row, cx, ladder, theme))
         .children(bio(row, ladder))
-        .child(crate::status::section(view, member, ladder, theme))
+        .child(crate::status::section(view, member, cx, ladder, theme))
         .child(actions(view, row, explorer, ladder, theme))
         .children(
             crate::trust::told(view, row, ladder, theme)
@@ -134,7 +135,7 @@ fn head(
         .id("members-detail-title")
         .role(Role::Heading)
         .aria_level(2);
-    div()
+    design::wraps(div(), ladder)
         .flex()
         .gap(space::LG)
         .p(space::BLOCK)
@@ -144,9 +145,7 @@ fn head(
             design::face(view.wearer(row), ladder.avatar_detail, theme),
         ))
         .child(
-            div()
-                .flex_1()
-                .min_w_0()
+            design::room(div(), WORDS)
                 .flex()
                 .flex_col()
                 .gap(space::XXS)
@@ -257,6 +256,8 @@ fn device_row(
     theme: &Theme,
 ) -> AnyElement {
     let hex = device.hex();
+    let short = design::short_hex(&hex);
+    let said = words::device_key(&short);
     let glyph = match hex == view.signer {
         true => "smartphone",
         false => "key-round",
@@ -268,14 +269,14 @@ fn device_row(
         .text_type(ladder.caption)
         .text_color(theme.muted)
         .child(words::added(device.added_at));
-    design::row(format!("members-device-{index}"), ladder, theme)
-        .min_h(ladder.row_tall)
+    let row = design::row(format!("members-device-{index}"), ladder, theme);
+    row.min_h(ladder.row_tall)
         .child(design::lead(
             design::icon(glyph, ladder.icon_row).text_color(theme.muted),
         ))
         .child(
-            design::row_words(div().truncate().child(label)).child(
-                design::row_caption(design::short_hex(&hex), ladder, theme)
+            design::row_words(design::one_line(div(), ladder).child(label)).child(
+                design::read_as(design::row_caption(short, ladder, theme).id("key"), said)
                     .font_family(design::fonts::FAMILY_MONO),
             ),
         )
@@ -304,7 +305,7 @@ fn manages(
         shown.push(managed_row(id, agent, wearer, cx, ladder, theme));
     }
     shown.extend(crate::owned::more(
-        "members-manages-more",
+        ("members-manages-more", "agents"),
         managed.goes_on(),
         member,
         crate::member::managed_slot,
@@ -325,6 +326,7 @@ fn managed_row(
     let number = agent.number;
     let about = words::agent(number);
     let life = agent.life();
+    let words = design::row_words(design::one_line(div(), ladder).child(agent.name.clone()));
     let row = design::pressed(design::row(id, ladder, theme), ladder)
         .min_h(ladder.row_tall)
         .role(Role::Button)
@@ -333,10 +335,7 @@ fn managed_row(
         .focusable()
         .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.open(number, cx)))
         .child(design::lead(design::face(wearer, ladder.avatar, theme)))
-        .child(
-            design::row_words(div().truncate().child(agent.name.clone()))
-                .child(design::row_caption(about, ladder, theme)),
-        )
+        .child(words.child(design::row_caption(about, ladder, theme)))
         .children(standing_badge(
             "members-manages-standing",
             agent,
@@ -391,7 +390,7 @@ fn signed_row(
 ) -> AnyElement {
     let place = design::grouped(signed.height);
     let open = opens(explorer_block(signed.height));
-    let when = div()
+    let when = design::wraps(div(), ladder)
         .flex()
         .items_baseline()
         .font_family(design::fonts::FAMILY_MONO)
@@ -407,7 +406,10 @@ fn signed_row(
         .child(format!(" · {}", design::ago(now, signed.time)));
     design::row(format!("members-signed-{index}"), ladder, theme)
         .min_h(ladder.row_tall)
-        .child(design::row_words(div().truncate().child(signed.title().to_owned())).child(when))
+        .child(
+            design::row_words(design::one_line(div(), ladder).child(signed.title().to_owned()))
+                .child(when),
+        )
         .into_any_element()
 }
 

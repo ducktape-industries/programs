@@ -1,6 +1,6 @@
 //! The list of settings: the votes that wait first, then each group, then what is still to come; and
 //! which pane each row opens.
-use view::design::Tone;
+use view::design::{Items, Tone};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -10,6 +10,8 @@ use crate::setting::{GROUPS, Place, Setting};
 use crate::votes::Vote;
 use crate::words::{self, of_needed};
 use crate::{NetworkSettings, schedule, values};
+
+pub const ID: &str = "network-list";
 
 const WAITING: &str = "Waiting for votes";
 const COMING: &str = "Coming changes";
@@ -155,9 +157,16 @@ fn icon(place: &Place) -> &'static str {
     }
 }
 
-fn row(on: On, shown: Row, is_picked: bool, cx: &mut Context<NetworkSettings>) -> Stateful<Div> {
+fn row(
+    on: On,
+    shown: Row,
+    chosen: Option<&Place>,
+    (items, index): (&Items, usize),
+) -> Stateful<Div> {
     let On { ladder, theme, .. } = on;
+    let is_picked = chosen == Some(&shown.place);
     let key = key(&shown.place);
+    let heard = design::heard([shown.title.clone(), shown.word.clone(), shown.note.clone()]);
     let status = match shown.tone {
         Some(tone) => {
             let id = ElementId::Name(format!("network-state-{key}").into());
@@ -170,12 +179,11 @@ fn row(on: On, shown: Row, is_picked: bool, cx: &mut Context<NetworkSettings>) -
             .into_any_element(),
     };
     let title = design::row_title(shown.title.clone(), ladder, theme);
-    let head = div()
-        .flex()
+    let head = design::wraps(div().flex(), ladder)
         .items_center()
         .justify_between()
         .gap(design::space::SM)
-        .child(div().min_w_0().truncate().child(title))
+        .child(design::one_line(div().min_w_0(), ladder).child(title))
         .child(status);
     let words = design::row_words(head)
         .min_w(px(0.))
@@ -187,20 +195,11 @@ fn row(on: On, shown: Row, is_picked: bool, cx: &mut Context<NetworkSettings>) -
         .items_start()
         .child(design::lead(lead))
         .child(words);
-    let (row, toggled) = match is_picked {
-        true => (row.bg(theme.accent_soft), view::Toggled::True),
-        false => (row, view::Toggled::False),
-    };
-    let place = shown.place;
-    let pressed = cx.listener(move |view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
-        view.select(place.clone(), cx);
-    });
-    design::pressed(row, ladder)
-        .role(Role::Button)
-        .aria_label(format!("Show {}", shown.title))
-        .aria_toggled(toggled)
-        .focusable()
-        .on_click(pressed)
+    let row = design::pressed(row, ladder)
+        .when(is_picked, |row| row.bg(theme.accent_soft))
+        .aria_label(heard)
+        .aria_selected(is_picked);
+    items.item(index, row, Role::ListBoxOption)
 }
 
 fn key(place: &Place) -> String {
@@ -208,21 +207,6 @@ fn key(place: &Place) -> String {
         Place::Setting(setting) => setting.key().to_owned(),
         Place::Vote(id) => format!("vote-{id}"),
         Place::Coming { at, program } => format!("coming-{at}-{program}"),
-    }
-}
-
-pub fn title(on: On, place: &Place) -> String {
-    match place {
-        Place::Setting(setting) => setting.title().to_owned(),
-        Place::Vote(id) => match on.network.vote(id) {
-            Some(vote) => words::title(on.network, vote),
-            None => "This vote is over".to_owned(),
-        },
-        Place::Coming { at, program } => {
-            let schedule = on.view.schedule.ready();
-            let change = schedule.and_then(|schedule| schedule.change(*at, program));
-            change.map_or_else(|| program.clone(), |change| schedule::words(&change.change))
-        }
     }
 }
 
@@ -242,7 +226,7 @@ pub fn side(on: On, chosen: Option<&Place>, cx: &mut Context<NetworkSettings>) -
     groups.insert(0, (WAITING, waiting));
     groups.push((COMING, coming_rows(on)));
     let mut side = div()
-        .id("network-list")
+        .id("network-settings-list")
         .flex()
         .flex_col()
         .overflow_y_scroll();
@@ -250,25 +234,62 @@ pub fn side(on: On, chosen: Option<&Place>, cx: &mut Context<NetworkSettings>) -
         let why = design::sentence(refusal);
         let unread = format!("The coming changes could not be read: {why}");
         let padded = danger(unread, on).px(design::space::BLOCK);
-        side = side.child(padded.py(design::space::SM));
+        let padded = padded.py(design::space::SM).id("network-coming-unread");
+        side = side.child(design::announced(padded));
     }
+    groups.retain(|(_, rows)| !rows.is_empty());
+    side.child(rows_of(on, chosen, groups, cx))
+}
+
+fn rows_of(
+    on: On,
+    chosen: Option<&Place>,
+    groups: Vec<(&str, Vec<Row>)>,
+    cx: &mut Context<NetworkSettings>,
+) -> Stateful<Div> {
+    let places = groups.iter().flat_map(|(_, rows)| rows);
+    let places: Vec<Place> = places.map(|row| row.place.clone()).collect();
+    let stands = on.view.place();
+    let active = places.iter().position(|place| *place == stands);
+    let is_beside = chosen.is_some();
+    let (moved, pressed) = (places.clone(), places);
+    let list = design::composite(ID, Role::ListBox, super::TITLE)
+        .active(active.unwrap_or_default(), moved.len())
+        .on_move(
+            cx.processor(move |view: &mut NetworkSettings, index: usize, _, cx| {
+                let place = moved[index].clone();
+                match is_beside {
+                    true => view.select(place, cx),
+                    false => view.point(place, cx),
+                }
+            }),
+        )
+        .on_press(cx.listener(
+            move |view: &mut NetworkSettings, press: &design::Press, window, cx| {
+                view.select(pressed[press.index].clone(), cx);
+                let is_away = is_beside || window.touch();
+                if !is_away {
+                    window.focus(super::BACK);
+                }
+            },
+        ));
+    let items = list.items();
+    let mut list = list.build().flex_none().flex().flex_col();
+    let mut index = 0;
     for (name, rows) in groups {
-        if rows.is_empty() {
-            continue;
-        }
         let is_counted = [WAITING, COMING].contains(&name);
         let count = is_counted.then(|| design::grouped(rows.len() as u64));
         let id = ElementId::Name(format!("network-group-{name}").into());
         let head = design::section_head(id, name, on.ladder, on.theme)
             .flex_shrink_0()
             .children(count);
-        side = side.child(head);
+        list = list.child(head);
         for shown in rows {
-            let is_picked = chosen == Some(&shown.place);
-            side = side.child(row(on, shown, is_picked, cx));
+            list = list.child(row(on, shown, chosen, (&items, index)));
+            index += 1;
         }
     }
-    side
+    list
 }
 
 fn sections(on: On, place: &Place, cx: &mut Context<NetworkSettings>) -> Vec<Div> {
@@ -315,10 +336,17 @@ pub fn pane(on: On, place: &Place, cx: &mut Context<NetworkSettings>) -> Statefu
             .child(word)
             .into_any_element(),
     });
-    let title = design::row_title(title(on, place), ladder, theme).font_weight(FontWeight::MEDIUM);
+    let title = design::row_title(on.view.title(place), ladder, theme)
+        .id("network-setting-title")
+        .role(Role::Heading)
+        .aria_level(2)
+        .font_weight(FontWeight::MEDIUM);
     let line = design::status_line(title, status, None, None, ladder, theme);
-    let said = on.view.said(place).iter();
-    let said = said.map(|why| danger(why.clone(), on));
+    let said = on.view.said(place).iter().enumerate();
+    let said = said.map(|(at, why)| {
+        let line = danger(why.clone(), on).id(format!("network-problem-{at}"));
+        div().child(design::alerted(line))
+    });
     let mut sections = sections(on, place, cx).into_iter();
     let top = design::section(theme)
         .child(line)

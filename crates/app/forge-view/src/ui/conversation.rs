@@ -90,11 +90,16 @@ fn review_card(
     let author = forge.principal_name(&review.author);
     let outdated = forge.outdated(&review.draft.commit_oid);
     let wearer = forge.faces().by(&review.author);
+    let (verb, when) = (
+        verdict_verb(review.draft.verdict),
+        words::block(review.height),
+    );
+    let said = design::heard([format!("{author} {verb}"), when.clone()]);
     let mut head = timeline_head(
         design::face(wearer, design::size::AVATAR, theme),
         Some(author),
-        verdict_verb(review.draft.verdict),
-        words::block(review.height),
+        verb,
+        when,
         theme,
     );
     if outdated {
@@ -108,6 +113,8 @@ fn review_card(
     }
     let mut card = div()
         .id(id(format!("forge-review-{}", review.id)))
+        .role(Role::Group)
+        .aria_label(said)
         .flex()
         .flex_col()
         .gap(design::space::XS)
@@ -242,17 +249,21 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
         let wearer = forge.faces().by(&message.author);
         let part = format!("message-{}", message.message_id);
         let drawn_as = format!("forge-message-body-{}", message.message_id);
+        let when = words::block(message.height);
+        let said = design::heard([format!("{author} {}", words::REPLIED), when.clone()]);
         column = column.child(
             div()
                 .id(id(format!("forge-message-{}", message.message_id)))
+                .role(Role::Group)
+                .aria_label(said)
                 .flex()
                 .flex_col()
                 .gap(design::space::XS)
                 .child(timeline_head(
                     design::face(wearer, design::size::AVATAR, theme),
                     Some(author),
-                    "replied",
-                    words::block(message.height),
+                    words::REPLIED,
+                    when,
                     theme,
                 ))
                 .child(div().pl(UNDER_NAME).child(markdown::desktop::render_blocks(
@@ -305,6 +316,9 @@ fn checks(
         .border_color(theme.border)
         .child(
             div()
+                .id(id("forge-checks-title"))
+                .role(Role::Heading)
+                .aria_level(2)
                 .text_size(design::text::SECONDARY)
                 .text_color(theme.foreground)
                 .child(words::CHECKS),
@@ -400,6 +414,8 @@ fn check_row(
     let row_id = format!("forge-check-{key}-{reporter}-{}", status.context);
     div()
         .id(id(row_id.clone()))
+        .role(Role::Label)
+        .aria_label(words::check_said(status, &reporter))
         .flex()
         .items_center()
         .gap(design::space::SM)

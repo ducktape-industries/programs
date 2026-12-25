@@ -49,9 +49,7 @@ pub(super) fn network_row(
         .gap(design::space::XS)
         .bg(theme.background)
         .text_size(design::text::CAPTION)
-        .text_color(theme.warning)
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite);
+        .text_color(theme.warning);
     network_line(row, view, line, theme.warning, cx)
 }
 
@@ -75,9 +73,7 @@ pub(super) fn network_glass(
         .gap(design::space::XS)
         .bg(glass())
         .text_color(white())
-        .text_size(design::text::CAPTION)
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite);
+        .text_size(design::text::CAPTION);
     network_line(row, view, line, white(), cx)
 }
 
@@ -94,7 +90,8 @@ fn network_line(
             row.child(design::spinner_toned("waiting", line, tone))
         })
         .when(view.noting(), |row| {
-            row.child(look::close_note(design::rem(12.), cx).size(px(22.)))
+            let close = look::close_note(design::rem(12.), cx);
+            row.child(close.size(design::POINTER.hit).m(px(-1.)))
         })
 }
 
@@ -234,8 +231,8 @@ pub(super) fn knocks(
             .border_color(theme.border_strong)
             .bg(theme.background)
             .shadow_md()
-            .role(Role::Alert)
-            .aria_live(view::accesskit::Live::Polite)
+            .role(Role::Group)
+            .aria_label(words::asking_to_join(&name))
             .child(design::face(view.accounts.faces().of(who), px(28.), theme))
             .child(
                 div()
@@ -254,6 +251,7 @@ pub(super) fn knocks(
                     theme,
                     admit,
                 )
+                .named(words::let_in(&name))
                 .kind(design::Kind::Primary),
             )
             .child(
@@ -264,6 +262,7 @@ pub(super) fn knocks(
                     theme,
                     turn_away,
                 )
+                .named(words::turn_away(&name))
                 .kind(design::Kind::Outline),
             )
     });
@@ -317,8 +316,8 @@ pub(super) fn rings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> O
             .border_1()
             .border_color(theme.border_strong)
             .bg(theme.surface)
-            .role(Role::Alert)
-            .aria_live(view::accesskit::Live::Assertive)
+            .role(Role::Group)
+            .aria_label(words::calling(&caller))
             .child(
                 div()
                     .flex()
@@ -363,6 +362,7 @@ pub(super) fn rings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> O
                             theme,
                             answer,
                         )
+                        .named(words::answer(&caller))
                         .kind(design::Kind::Primary),
                     )
                     .child(
@@ -373,6 +373,7 @@ pub(super) fn rings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> O
                             theme,
                             decline,
                         )
+                        .named(words::decline(&caller))
                         .kind(design::Kind::Outline),
                     ),
             )

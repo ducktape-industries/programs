@@ -1,0 +1,151 @@
+//! Files by keys: the lists the arrows walk, where the person stands in each as folders change under
+//! them, and the keys that open a row's menu or go up a folder.
+use files_contract::{EntryRow, SnapshotRow};
+use view::design::{self, Presses, Rows, Stand};
+use view::prelude::*;
+use view::{Div, Keystroke, Stateful};
+
+use crate::menu::On;
+use crate::state::{ROOT, Route, name_of, parent_of};
+use crate::{Cx, Files, words};
+
+pub(crate) const ENTRIES: &str = "files-entries";
+const SNAPSHOTS: &str = "files-snapshots";
+
+#[derive(Default)]
+pub(crate) struct Keys {
+    pub(crate) entries: Stand,
+    pub(crate) snapshots: Stand,
+    wanted: bool,
+    menu_opened_the_form: bool,
+}
+
+fn on_the_way(folder: &str, below: &str) -> Option<String> {
+    let folder = folder.trim_end_matches('/');
+    let rest = below.strip_prefix(folder)?.strip_prefix('/')?;
+    let next = rest.split('/').next()?;
+    Some(format!("{folder}/{next}"))
+}
+
+impl Files {
+    pub(crate) fn stands_in_the_folder(&mut self, left: &str) {
+        let row = match self.page() {
+            Route::File(path) => Some(path.clone()),
+            Route::Folder(folder) => on_the_way(folder, left),
+            Route::Places | Route::History | Route::Snapshot(_) => None,
+        };
+        self.keys.entries = self.keys.entries.goes_to(row.unwrap_or_default(), 0);
+    }
+
+    pub(crate) fn stands_on(&mut self, entry: &str) {
+        let folder = self.folder_at(parent_of(entry));
+        let at = folder.and_then(|folder| folder.entries.iter().position(|row| row.path == entry));
+        let at = at.unwrap_or(self.keys.entries.at());
+        self.keys.entries = self.keys.entries.goes_to(entry.to_owned(), at);
+    }
+
+    pub(crate) fn keys_go_to_the_list(&mut self) {
+        self.keys.wanted = true;
+    }
+
+    pub(crate) fn keys_follow(&mut self, pressed: &ClickEvent) {
+        self.keys.wanted |= matches!(pressed, ClickEvent::Keyboard(_));
+    }
+
+    pub(crate) fn opens_a_form_from_a_row(&mut self) {
+        self.keys.menu_opened_the_form = true;
+    }
+
+    pub(crate) fn a_form_closed(&mut self) {
+        self.keys.wanted |= std::mem::take(&mut self.keys.menu_opened_the_form);
+    }
+
+    pub(crate) fn settle_keys(&mut self, window: &mut Window) {
+        if !std::mem::take(&mut self.keys.wanted) {
+            return;
+        }
+        let draws_its_list = self.folder.failed().is_none();
+        if draws_its_list & matches!(self.page(), Route::Folder(_)) {
+            window.focus(ENTRIES);
+        }
+    }
+
+    pub(crate) fn entries_list(
+        &self,
+        folder: &str,
+        entries: &[EntryRow],
+        cx: Cx,
+    ) -> (Stateful<Div>, Rows) {
+        let held = entries.iter().map(|entry| {
+            let route = Route::of(entry);
+            let open = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
+                view.open(route.clone(), cx)
+            });
+            Presses::of(entry.path.clone()).press(open)
+        });
+        let held: Vec<_> = held.collect();
+        let stands = cx.processor(|view: &mut Files, stand: Stand, _, cx| {
+            view.keys.entries = stand;
+            cx.notify();
+        });
+        let named = words::entries_of(name_of(folder));
+        let (list, made) = design::options(ENTRIES, named, &self.keys.entries, held, stands);
+        let met = (0..entries.len()).find(|at| made.met(*at).is_some());
+        let on = match met {
+            Some(at) => On::Entry(entries[at].path.clone()),
+            None => On::Folder(folder.to_owned()),
+        };
+        let folder = folder.to_owned();
+        let keys = cx.listener(move |view: &mut Files, event: &KeyDownEvent, window, cx| {
+            let here = (folder.as_str(), on.clone());
+            view.key_in_the_folder(here, &event.keystroke, window, cx)
+        });
+        (list.on_key_down(keys), made)
+    }
+
+    pub(crate) fn snapshots_list(
+        &self,
+        snapshots: &[SnapshotRow],
+        cx: Cx,
+    ) -> (Stateful<Div>, Rows) {
+        let held = snapshots.iter().map(|snapshot| {
+            let id = snapshot.id;
+            let open = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
+                view.open(Route::Snapshot(id), cx)
+            });
+            Presses::of(snapshot.seq.to_string()).press(open)
+        });
+        let held: Vec<_> = held.collect();
+        let stands = cx.processor(|view: &mut Files, stand: Stand, _, cx| {
+            view.keys.snapshots = stand;
+            cx.notify();
+        });
+        design::options(
+            SNAPSHOTS,
+            words::HISTORY,
+            &self.keys.snapshots,
+            held,
+            stands,
+        )
+    }
+
+    fn key_in_the_folder(
+        &mut self,
+        (folder, on): (&str, On),
+        pressed: &Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if design::asks_for_menu(pressed) {
+            if !window.touch() {
+                self.open_menu(on, None, window, cx);
+            }
+            return;
+        }
+        let is_backspace = pressed.key == "backspace" && !pressed.modifiers.modified();
+        let goes_up = is_backspace && folder != ROOT;
+        if goes_up {
+            self.open_from_places(Route::Folder(parent_of(folder).to_owned()), cx);
+        }
+    }
+}

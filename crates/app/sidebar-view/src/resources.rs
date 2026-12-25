@@ -13,6 +13,7 @@ use crate::{Longer, TRY_AGAIN};
 const UNGROUPED: &str = "Ungrouped";
 const NOTHING: &str = "Nothing here";
 const DESK_GROUP: &str = "desk-group-";
+const FOLDER: &str = "folder-";
 
 /// One line of Workspace or Resources, or the head of a group of Desk.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,6 +100,29 @@ impl Line {
         }
     }
 
+    pub(crate) fn name(&self) -> String {
+        match self {
+            Line::Group { name, .. } | Line::Shelf { name, .. } | Line::Folder { name, .. } => {
+                name.clone()
+            }
+            Line::Program { label, .. } => label.clone(),
+            Line::Filed { title, .. } | Line::Entry { title, .. } => title.clone(),
+            Line::Held(_, words)
+            | Line::End {
+                words,
+                failed: true,
+                ..
+            } => format!("{TRY_AGAIN}: {words}"),
+            Line::Refused(words) => format!("Dismiss: {words}"),
+            Line::End { words, .. } => words.clone(),
+            Line::Head(_, label) => (*label).to_owned(),
+            Line::Ungrouped { .. } => UNGROUPED.to_owned(),
+            Line::Nothing { .. } => NOTHING.to_owned(),
+            Line::Naming => String::new(),
+            Line::Reading(_) | Line::More { .. } => crate::LOADING.to_owned(),
+        }
+    }
+
     pub(crate) fn opens_a_group(&self) -> bool {
         matches!(
             self,
@@ -120,7 +144,11 @@ pub(crate) fn desk_group(id: &str) -> Option<&str> {
 }
 
 pub(crate) fn folder_id(folder: u64) -> String {
-    format!("folder-{folder}")
+    format!("{FOLDER}{folder}")
+}
+
+pub(crate) fn folder_of(id: &str) -> Option<u64> {
+    id.strip_prefix(FOLDER)?.parse().ok()
 }
 
 pub(crate) fn filed_id(address: &str) -> String {
@@ -330,13 +358,13 @@ pub(crate) fn line(
             depth,
         )
         .child(
-            design::sidebar_caption(words.clone(), theme)
+            design::sidebar_caption(words.clone(), ladder, theme)
                 .text_type(ladder.caption)
                 .flex_1()
                 .min_w_0(),
         )
         .child(
-            design::sidebar_caption(TRY_AGAIN, theme)
+            design::sidebar_caption(TRY_AGAIN, ladder, theme)
                 .text_type(ladder.caption)
                 .flex_none()
                 .text_color(theme.sidebar_foreground),
@@ -345,48 +373,36 @@ pub(crate) fn line(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
         )
-        .child(design::sidebar_caption(words.clone(), theme).text_type(ladder.caption)),
+        .child(design::sidebar_caption(words.clone(), ladder, theme).text_type(ladder.caption)),
         Line::Nothing { .. } => indented(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
         )
-        .child(design::sidebar_caption(NOTHING, theme).text_type(ladder.caption)),
+        .child(design::sidebar_caption(NOTHING, ladder, theme).text_type(ladder.caption)),
         Line::Reading(_) => indented(
             design::sidebar_row(id.clone(), active, ladder, theme),
             depth,
         )
         .child(design::spinner_after(
-            design::sidebar_caption(crate::LOADING, theme)
+            design::sidebar_caption(crate::LOADING, ladder, theme)
                 .text_type(ladder.caption)
                 .id("sidebar-reading"),
-            crate::LOADING,
             theme,
         )),
     };
     let name = match line {
-        Line::Group { name, .. } | Line::Shelf { name, .. } | Line::Folder { name, .. } => {
-            name.clone()
-        }
-        Line::Program { label, .. } => label.clone(),
-        Line::Filed { title, .. } | Line::Entry { title, .. } => title.clone(),
-        Line::Held(_, words)
-        | Line::End {
-            words,
-            failed: true,
-            ..
-        } => format!("{TRY_AGAIN}: {words}"),
-        Line::End { words, .. } | Line::Refused(words) => words.clone(),
-        Line::Head(_, label) => (*label).to_owned(),
-        Line::Ungrouped { .. } => UNGROUPED.to_owned(),
-        Line::Nothing { .. } => NOTHING.to_owned(),
-        Line::Naming => String::new(),
-        Line::Reading(_) | Line::More { .. } => crate::LOADING.to_owned(),
+        Line::Group {
+            hides_unread: true, ..
+        } => format!("{}, unread inside", line.name()),
+        Line::Filed { .. } | Line::Entry { .. } => said(&line.name(), wears.unread),
+        _ => line.name(),
     };
     let (hovered, menu) = (raise.clone(), raise.clone());
     let hovers = !ladder.touch;
     let row = design::sidebar_gap(row, gap);
     let row = row
         .aria_label(name)
+        .aria_level(depth + 1)
         .aria_selected(wears.front)
         .on_hover(move |over: &bool, window: &mut Window, app: &mut App| {
             if *over & hovers {
@@ -400,8 +416,15 @@ pub(crate) fn line(
             },
         );
     match spot {
-        Some(spot) => items.item(spot, row.cursor_pointer(), view::Role::ListBoxOption),
-        None => design::item(row, view::Role::ListBoxOption, active),
+        Some(spot) => items.item(spot, row.cursor_pointer(), view::Role::TreeItem),
+        None => design::item(row, view::Role::TreeItem, active),
+    }
+}
+
+pub(crate) fn said(title: &str, unread: bool) -> String {
+    match unread {
+        true => format!("{title}, unread"),
+        false => title.to_owned(),
     }
 }
 
@@ -423,10 +446,13 @@ pub(crate) fn more(
     let row = indented(design::sidebar_row(id, false, ladder, theme), depth)
         .relative()
         .aria_label(crate::LOADING)
+        .aria_level(depth + 1)
         .aria_selected(false)
-        .child(design::sidebar_caption(crate::LOADING, theme).text_type(ladder.caption))
+        .aria_disabled(true)
+        .aria_busy(true)
+        .child(design::sidebar_caption(crate::LOADING, ladder, theme).text_type(ladder.caption))
         .child(page_above);
-    design::item(row, view::Role::ListBoxOption, false)
+    design::item(row, view::Role::TreeItem, false)
 }
 
 fn kept_mark(id: &str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
@@ -449,12 +475,19 @@ fn folder(
     theme: &Theme,
 ) -> Stateful<Div> {
     let row = design::sidebar_folder(id.clone(), active, depth, ladder, theme);
-    let named = design::sidebar_folder_name(name.to_owned(), ladder.touch, theme);
+    let named = design::sidebar_folder_name(name.to_owned(), ladder.touch, ladder, theme);
     let row = match ladder.touch {
         true => {
             let glyph = design::icon("folder", ladder.icon_row);
-            row.child(design::sidebar_lead(glyph, true, theme))
-                .child(named.text_type(ladder.body))
+            let words = design::beside(div())
+                .flex()
+                .items_center()
+                .gap(design::space::SM);
+            row.child(
+                words
+                    .child(design::sidebar_lead(glyph, true, theme))
+                    .child(named.flex_1().text_type(ladder.body)),
+            )
         }
         false => row.child(named),
     };
@@ -527,7 +560,6 @@ pub(crate) fn end_mark(
         .justify_center()
         .role(view::Role::Button)
         .aria_label(name)
-        .focusable()
         .cursor_pointer()
         .consumes_click()
         .child(glyph);
@@ -550,10 +582,8 @@ fn item(
 }
 
 fn opens(id: &str) -> Stateful<Div> {
-    div()
+    design::beside(div())
         .id(SharedString::from(format!("{id}-opens")))
-        .flex_1()
-        .min_w_0()
         .flex()
         .items_center()
         .gap(design::space::SM)
@@ -585,11 +615,12 @@ pub(crate) fn face<E: ParentElement>(
 ) -> E {
     let strong = wears.front | wears.unread;
     let place = place.map(|name| {
-        design::sidebar_title(format!("{name} /"), false, theme)
+        design::sidebar_title(format!("{name} /"), false, ladder, theme)
             .text_type(ladder.body)
             .id(SharedString::from(format!("place-{key}")))
             .text_color(theme.muted)
             .flex_none()
+            .max_w_full()
     });
     let into = titled(into, icon, place, title, strong, ladder, theme);
     match wears.unread {
@@ -620,19 +651,16 @@ pub(crate) fn titled<E: ParentElement>(
         }
         None => into,
     };
-    let named = design::sidebar_title(title.to_owned(), strong, theme)
+    let named = design::sidebar_title(title.to_owned(), strong, ladder, theme)
         .text_type(ladder.body)
         .min_w_0();
     let Some(place) = place else {
         return into.child(named.flex_1());
     };
     into.child(
-        div()
-            .flex_1()
-            .min_w_0()
-            .flex()
+        design::wraps(div().flex_1().min_w_0().flex(), ladder)
             .items_center()
-            .gap(design::space::XS)
+            .gap_x(design::space::XS)
             .child(place)
             .child(named),
     )

@@ -7,6 +7,7 @@ use view::prelude::*;
 use view::{Div, ElementId, FontWeight, Stateful, Svg};
 
 use crate::state::Form;
+use crate::ui::shared::WORDS;
 use crate::words;
 
 pub(super) fn column(id: impl Into<ElementId>) -> Stateful<Div> {
@@ -21,6 +22,7 @@ pub(super) fn name_input(
 ) -> Input {
     Input::new(id, &form.text, label)
         .placeholder(prompt)
+        .required(true)
         .disabled(form.busy())
 }
 
@@ -51,6 +53,15 @@ pub(super) fn note(text: impl Into<SharedString>, tone: Hsla, ladder: &Ladder) -
         .child(text.into())
 }
 
+pub(super) fn refusal(
+    id: impl Into<ElementId>,
+    why: impl Into<SharedString>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    design::alerted(note(why, theme.danger, ladder).id(id))
+}
+
 pub(super) fn mono(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .font_family(design::fonts::FAMILY_MONO)
@@ -70,15 +81,13 @@ pub(super) fn named(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    div()
+    design::wraps(div(), ladder)
         .flex()
         .items_center()
         .gap(design::space::LG)
         .child(face)
         .child(
-            div()
-                .flex_1()
-                .min_w_0()
+            design::room(div(), WORDS)
                 .flex()
                 .flex_col()
                 .child(name)
@@ -86,9 +95,8 @@ pub(super) fn named(
         )
 }
 
-pub(super) fn name_line(name: &str, size: design::Type) -> Div {
-    div()
-        .truncate()
+pub(super) fn name_line(name: &str, size: design::Type, ladder: &Ladder) -> Div {
+    design::one_line(div(), ladder)
         .text_type(size)
         .font_weight(FontWeight::MEDIUM)
         .child(name.to_owned())

@@ -27,19 +27,18 @@ fn row(index: usize, mark: impl IntoElement, ladder: &Ladder) -> Stateful<Div> {
         .items_center()
         .justify_center()
         .child(mark);
-    div()
+    design::tall(div(), ladder.secondary.line_h(), ladder)
         .id(("step", index))
         .flex()
         .flex_none()
         .items_center()
         .gap(space::SM)
-        .h(ladder.secondary.line_h())
         .text_type(ladder.secondary)
         .child(mark)
 }
 
-fn words(words: String) -> Div {
-    div().min_w_0().truncate().child(words)
+fn words(words: String, ladder: &Ladder) -> Div {
+    design::one_line(div().min_w_0(), ladder).child(words)
 }
 
 fn over(index: usize, did: &Did, just_now: bool, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
@@ -50,7 +49,20 @@ fn over(index: usize, did: &Did, just_now: bool, theme: &Theme, ladder: &Ladder)
         .child(check);
     row(index, mark, ladder)
         .text_color(theme.muted)
-        .child(words(did.words()))
+        .child(words(did.words(), ladder))
+}
+
+fn first(did: &[Did], open: bool) -> usize {
+    match open {
+        true => 0,
+        false => did.len().saturating_sub(ROWS - 1),
+    }
+}
+
+pub fn under_way_said(steps: &[Step], doing: &Doing, open: bool) -> Vec<String> {
+    let did = runs(steps);
+    let shown = did.iter().skip(first(&did, open)).map(Did::words);
+    shown.chain([format!("Now: {}", doing.act())]).collect()
 }
 
 /// The steps of an agent at work and what it is `doing` below them: the last few, or every one where
@@ -70,7 +82,7 @@ pub fn under_way(
         .text_color(theme.agent)
         .when(watched, |now| now.motion(design::arrives()))
         .children(kind)
-        .child(words(design::capital(&doing.act())));
+        .child(words(design::capital(&doing.act()), ladder));
     let last = did.len().saturating_sub(1);
     let drawn = |(index, did)| over(index, did, watched && index == last, theme, ladder);
     let shown = div().id("steps");
@@ -78,7 +90,7 @@ pub fn under_way(
         let each = did.iter().enumerate().map(drawn);
         return shown.flex().flex_col().children(each).child(now);
     }
-    let first = did.len().saturating_sub(ROWS - 1);
+    let first = first(&did, open);
     let rows = (did.len() - first + 1) as f32;
     let rolled_on = first > 0 && watched;
     let run = div()
@@ -92,6 +104,9 @@ pub fn under_way(
         })
         .children(did.iter().enumerate().skip(first).map(drawn))
         .child(now);
+    if ladder.narrow {
+        return shown.child(run);
+    }
     shown
         .relative()
         .h(ladder.secondary.line_h() * rows)
@@ -123,7 +138,7 @@ pub fn folded(
         .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(mark)
-        .child(words(said))
+        .child(words(said, ladder))
 }
 
 /// What a finished story's steps were, each kind of step once.
@@ -146,7 +161,7 @@ pub fn log(id: impl Into<ElementId>, theme: &Theme, ladder: &Ladder) -> Stateful
         .text_type(ladder.secondary)
         .text_color(theme.accent)
         .child(mark)
-        .child(words(LOG.to_owned()))
+        .child(words(LOG.to_owned(), ladder))
 }
 
 /// How many of `steps` were taken and how long it `took` (ms), as the line they fold into says it.

@@ -44,6 +44,7 @@ pub(super) fn accounts(
                 None => row(
                     "explorer-accounts-more".into(),
                     words::READING_ACCOUNTS.into(),
+                    String::new(),
                     theme,
                 )
                 .child(div().text_color(theme.muted).child(words::READING_ACCOUNTS)),
@@ -76,20 +77,24 @@ fn account_row(
     let name = &account.card.name;
     let sent = list.sent_by(account.number);
     let face = design::face(view.wearer(account), design::size::AVATAR, theme);
+    let kind = view.kind_of(account);
+    let devices = plural(account.keys().len() as u64, "device", "devices");
+    let says = [
+        Some(format!("number {}, {kind}, {devices}", account.number)),
+        sent.map(words::tx_count),
+    ];
+    let says: Vec<String> = says.into_iter().flatten().collect();
     row(
         SharedString::from(format!("explorer-account-{}", account.number)).into(),
         name.clone(),
+        says.join(", "),
         theme,
     )
     .child(face)
     .child(div().flex_1().truncate().child(name.clone()))
-    .child(div().text_color(theme.muted).child(view.kind_of(account)))
+    .child(div().text_color(theme.muted).child(kind))
     .child(mono(format!("#{}", account.number)).text_color(theme.muted))
-    .child(div().w(DEVICES_W).text_color(theme.muted).child(plural(
-        account.keys().len() as u64,
-        "device",
-        "devices",
-    )))
+    .child(div().w(DEVICES_W).text_color(theme.muted).child(devices))
     .child(
         mono(sent.map_or_else(|| words::NO_COUNT.to_owned(), words::tx_count))
             .w(COUNT_W)
@@ -117,7 +122,8 @@ fn acted(
     }
     let list = rows("explorer-activity-list", "Activity", view);
     let older = more.then(|| {
-        let read = |view: &mut Explorer, cx: &mut Context<Explorer>| read_older(view, cx);
+        let read =
+            |view: &mut Explorer, _: &mut Window, cx: &mut Context<Explorer>| read_older(view, cx);
         div()
             .px(design::space::BLOCK)
             .py(design::space::SM)
@@ -253,6 +259,12 @@ fn title(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> impl Into
         ))
 }
 
+pub(super) fn key_id(id: impl Into<ElementId>, key: &identity_contract::Key) -> Stateful<Div> {
+    let (scheme, short) = (scheme(key.scheme), short(&key.key));
+    let read = format!("{scheme} {}", design::spelled(&short));
+    design::read_as(mono(format!("{scheme} {short}")).id(id), read)
+}
+
 fn side(view: &Explorer, page: &OpenAccount, account: &Account, theme: &Theme) -> impl IntoElement {
     let now = view.now();
     let devices = account.keys().iter().enumerate().map(|(index, key)| {
@@ -268,7 +280,7 @@ fn side(view: &Explorer, page: &OpenAccount, account: &Account, theme: &Theme) -
             .border_color(theme.border)
             .child(div().min_w_0().truncate().child(label))
             .child(
-                mono(format!("{} {}", scheme(key.scheme), short(&key.key)))
+                key_id(("explorer-device-key", index), key)
                     .flex_1()
                     .min_w_0()
                     .truncate()

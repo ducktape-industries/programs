@@ -54,25 +54,21 @@ pub fn spinner_sized(
     side: Rems,
     tone: Hsla,
 ) -> Stateful<Div> {
+    turning(id, side, tone).role(Role::Image).aria_label(label)
+}
+
+fn turning(id: impl Into<ElementId>, side: Rems, tone: Hsla) -> Stateful<Div> {
     div()
         .flex_none()
         .size(side)
         .child(icon(LOADING_CIRCLE, side).text_color(tone))
         .id(id)
-        .role(Role::Image)
-        .aria_label(label)
         .motion(turns())
 }
 
-pub fn spinner_after<E: Styled + ParentElement>(
-    line: Stateful<E>,
-    label: impl Into<SharedString>,
-    theme: &Theme,
-) -> Stateful<E> {
-    line.flex()
-        .items_center()
-        .gap(space::XS)
-        .child(spinner("spinner", label, theme))
+pub fn spinner_after<E: Styled + ParentElement>(line: Stateful<E>, theme: &Theme) -> Stateful<E> {
+    let circle = turning("spinner", rem(::design::height::ICON), theme.muted);
+    line.flex().items_center().gap(space::XS).child(circle)
 }
 
 pub fn waiting(
@@ -80,8 +76,7 @@ pub fn waiting(
     text: impl Into<SharedString>,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let text = text.into();
-    spinner_after(quiet(text.clone(), theme).id(id), text, theme)
+    spinner_after(quiet(text, theme).id(id), theme)
         .role(Role::Status)
         .aria_live(gpui::accesskit::Live::Polite)
 }
@@ -91,7 +86,9 @@ pub fn dots(
     label: impl Into<SharedString>,
     theme: &Theme,
 ) -> Stateful<Div> {
-    lit_in_turn(id, label, theme.faint, theme.foreground)
+    lit_in_turn(id, theme.faint, theme.foreground)
+        .role(Role::Image)
+        .aria_label(label)
 }
 
 pub fn dots_toned(
@@ -99,18 +96,14 @@ pub fn dots_toned(
     label: impl Into<SharedString>,
     lit: Hsla,
 ) -> Stateful<Div> {
-    lit_in_turn(id, label, lit.opacity(UNLIT), lit)
+    lit_in_turn(id, lit.opacity(UNLIT), lit)
+        .role(Role::Image)
+        .aria_label(label)
 }
 
-pub fn dots_after<E: Styled + ParentElement>(
-    line: Stateful<E>,
-    label: impl Into<SharedString>,
-    theme: &Theme,
-) -> Stateful<E> {
-    line.flex()
-        .items_center()
-        .gap(space::XS)
-        .child(dots("dots", label, theme))
+pub fn dots_after<E: Styled + ParentElement>(line: Stateful<E>, theme: &Theme) -> Stateful<E> {
+    let dots = lit_in_turn("dots", theme.faint, theme.foreground);
+    line.flex().items_center().gap(space::XS).child(dots)
 }
 
 pub fn gleams(words: Stateful<Div>, tone: Hsla, theme: &Theme) -> Stateful<Div> {
@@ -180,12 +173,7 @@ fn runs_across() -> Motion {
     }
 }
 
-fn lit_in_turn(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    unlit: Hsla,
-    lit: Hsla,
-) -> Stateful<Div> {
+fn lit_in_turn(id: impl Into<ElementId>, unlit: Hsla, lit: Hsla) -> Stateful<Div> {
     let dot = rem(::design::spacing::XXS);
     div()
         .flex()
@@ -202,8 +190,6 @@ fn lit_in_turn(
                 .motion(dims_after_its_turn(place, unlit))
         }))
         .id(id)
-        .role(Role::Image)
-        .aria_label(label)
 }
 
 fn dims_after_its_turn(place: u32, unlit: Hsla) -> Motion {

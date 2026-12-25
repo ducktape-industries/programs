@@ -1,14 +1,16 @@
 //! The sidebar under a finger: one place at a time, Desk, Workspace or Resources, picked by the
 //! phone's dock (`View::PLACES`, `host.route`) and told back (`host.showing`), each under its title.
 //! A program pressed in Resources shows its list one level in.
-use view::design::{self, Ladder, Orientation, space};
+use std::rc::Rc;
+
+use view::design::{self, Carries as _, Ladder, Orientation, space};
 use view::methods::SlotRow;
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, relative};
 
 use crate::menu::Target;
 use crate::model::{DeskLine, OpenItem};
-use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, raise_on_desk};
+use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, raise_on_desk, shows_its_menu};
 use crate::resources::{self, Line, Wears, end_mark};
 use crate::words::Tongue;
 use crate::{DESK, Longer, MENU, Mode, Sidebar};
@@ -17,6 +19,8 @@ const TILE: Rems = design::rem(44.);
 const TILE_ICON: Rems = design::rem(22.);
 const ROW_TILE: Rems = design::rem(36.);
 const HAIRLINE: Pixels = view::px(1.);
+const TILES_ACROSS: u8 = 4;
+const TILE_KEEPS: f32 = 76.;
 
 pub(crate) const PLACES: &[view::Place] = &[
     view::Place {
@@ -222,6 +226,7 @@ impl Sidebar {
             .when_some(back, |root, back| root.on_back(back))
             .child(screen)
             .children(sheet)
+            .children(self.tells(tongue, cx))
             .into_any_element()
     }
 
@@ -323,9 +328,12 @@ impl Sidebar {
         }
         let (spots, gaps) = (desk_spots(&lines), desk_gaps(&lines));
         let menus = desk_menus(&lines);
-        let at = self.picked_at(&spots);
+        let at = self.active_at(&spots);
         let raise = raise_on_desk(&spots, &menus, cx);
-        let (list, items) = self.list(DESK, "Desk", spots, menus, at, cx);
+        let ids: Rc<[String]> = lines.iter().map(DeskLine::id).collect();
+        let carried = self.carried_of(&ids);
+        let asked_for = menus.clone();
+        let (list, items) = self.list(DESK, "Desk", ids.clone(), spots, menus, at, cx);
         let mut children: Vec<AnyElement> = Vec::new();
         let mut follows_a_star = false;
         for (index, line) in lines.iter().enumerate() {
@@ -363,11 +371,17 @@ impl Sidebar {
                     let turn = came.get(*key).copied();
                     let row = self
                         .phone_row(key, row, theme, ladder, cx)
+                        .aria_level(*depth + 1)
                         .pl(stepped_in(*depth))
                         .motion(design::appears_in_turn(turn, design::slides()));
                     let row = design::sidebar_gap(row, gaps[index]);
-                    items.item(index, row, Role::ListBoxOption)
+                    items.item(index, row, Role::TreeItem)
                 }
+            };
+            let drawn = shows_its_menu(drawn, asked_for[index].clone(), cx);
+            let drawn = match carried.contains(&ids[index]) {
+                true => design::moves_by_action(ids.clone(), ids[index].clone(), drawn, cx),
+                false => drawn,
             };
             children.push(drawn.into_any_element());
         }
@@ -400,7 +414,7 @@ impl Sidebar {
                 .small()
         });
         let clear = clears.then(|| {
-            let press = cx.listener(|view, _: &ClickEvent, _, cx| view.clear(cx));
+            let press = cx.listener(|view, _: &ClickEvent, window, cx| view.clear(window, cx));
             design::button("desk-clear", "Clear", ladder, theme, press)
                 .kind(design::Kind::Quiet)
                 .small()
@@ -408,6 +422,9 @@ impl Sidebar {
         let acts = div()
             .flex()
             .flex_none()
+            .flex_wrap()
+            .justify_end()
+            .max_w_full()
             .items_center()
             .children(tidy)
             .children(clear);
@@ -417,11 +434,13 @@ impl Sidebar {
             .stays()
             .flex()
             .flex_none()
-            .h(ladder.strip)
+            .flex_wrap()
+            .justify_end()
+            .min_h(ladder.strip)
             .pr(space::XXS)
             .border_b_1()
             .border_color(theme.border)
-            .child(tabs.flex_1().min_w_0().border_b_0())
+            .child(tabs.flex_auto().min_w_0().max_w_full().border_b_0())
             .child(acts)
     }
 
@@ -461,10 +480,11 @@ impl Sidebar {
         let away = says.is_over.then(|| {
             let press = cx.listener(|view, _: &ClickEvent, _, cx| view.hear_the_tidy(cx));
             let cross = design::icon("x", ladder.icon_row).text_color(theme.muted);
-            end_mark("desk-tidy-heard".to_owned(), cross, "Dismiss", ladder).on_click(press)
+            let mark = end_mark("desk-tidy-heard".to_owned(), cross, "Dismiss", ladder);
+            mark.focusable().on_click(press)
         });
         let acts = div().flex().flex_none().items_center();
-        let words = says.drawn(|words| {
+        let words = says.drawn(ladder.narrow, |words| {
             div()
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
@@ -489,8 +509,6 @@ impl Sidebar {
         let line = div()
             .id("desk-tidy-status")
             .stays()
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
             .flex_none()
             .flex()
             .items_start()
@@ -547,7 +565,8 @@ impl Sidebar {
             .min_h(ladder.row_tall)
             .pr(space::XXS)
             .border_b_0()
-            .aria_label(said)
+            .aria_label(resources::said(&said, unread))
+            .aria_description(self.described(item))
             .aria_selected(false)
             .child(self.tile(&item.program, ROW_TILE, ladder.icon_row, theme, ladder))
             .child(words)
@@ -701,9 +720,11 @@ impl Sidebar {
                 .child(says);
             return page("phone-resources", 0, column.child(says), theme);
         }
+        let drawn = f32::from(cx.rem_size()) / design::ROOT as f32;
+        let across = cx.measure(move |size| tiles_across(f32::from(size.width) / drawn));
         let mut tiles: Vec<Stateful<Div>> = Vec::new();
         for row in shown {
-            tiles.push(self.phone_app(row, theme, ladder, cx));
+            tiles.push(self.phone_app(row, across, theme, ladder, cx));
         }
         let grid = div()
             .id("apps")
@@ -721,6 +742,7 @@ impl Sidebar {
     fn phone_app(
         &self,
         row: &SlotRow,
+        across: u8,
         theme: &Theme,
         ladder: &Ladder,
         cx: &mut Context<Self>,
@@ -748,7 +770,7 @@ impl Sidebar {
         };
         let app = div()
             .id(SharedString::from(format!("app-{}", row.program)))
-            .w(relative(0.25))
+            .w(relative(1. / f32::from(across)))
             .min_h(ladder.hit)
             .flex()
             .flex_col()
@@ -764,7 +786,10 @@ impl Sidebar {
             .child(
                 div()
                     .max_w_full()
-                    .truncate()
+                    .map(|name| match across == TILES_ACROSS {
+                        true => name.truncate(),
+                        false => name.text_center(),
+                    })
                     .text_type(ladder.small)
                     .text_color(theme.foreground)
                     .child(row.label.clone()),
@@ -879,20 +904,19 @@ fn title(
         back: back.is_some(),
         rises: true,
     };
-    let name = design::heading("sidebar-place", name, 1, theme)
+    let name = design::heading("sidebar-place", name, 1, theme).min_w_0();
+    let name = design::one_line(name, ladder)
         .text_type(ladder.large_title)
-        .min_w_0()
-        .truncate()
         .font_weight(FontWeight::MEDIUM);
-    let lead = div()
-        .flex_1()
-        .min_w_0()
+    let lead = design::beside(div())
         .flex()
         .items_center()
         .gap(space::XS)
         .children(back)
         .child(name);
     design::title_row("sidebar-title", row, ladder, theme)
+        .flex_wrap()
+        .justify_end()
         .gap(space::SM)
         .px(space::BLOCK)
         .child(lead)
@@ -901,6 +925,11 @@ fn title(
 
 fn stepped_in(depth: usize) -> Rems {
     space::SM + design::sidebar_indent(depth)
+}
+
+fn tiles_across(width: f32) -> u8 {
+    let fit = (width / TILE_KEEPS).floor() as u8;
+    fit.clamp(1, TILES_ACROSS)
 }
 
 fn rule(theme: &Theme) -> Div {

@@ -49,7 +49,7 @@ fn send(host: Host, cx: &mut Context<Pane>) {
 
 impl Render for Pane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (theme, ladder) = (Theme::light(), design::ladder(window.touch()));
+        let (theme, ladder) = (Theme::light(), window.ladder());
         let turn = cx.listener(|pane: &mut Self, _: &ClickEvent, _, cx| {
             pane.on = !pane.on;
             if pane.says_its_own {
@@ -129,7 +129,11 @@ impl Render for Pane {
             )
             .child(row("still"))
             .child(link)
-            .child(says("there", Role::Tab).aria_selected(false))
+            .child(
+                says("there", Role::Tab)
+                    .aria_selected(false)
+                    .aria_position_in_set(2),
+            )
             .child(says("here", Role::Tab).aria_selected(true))
             .child(says("off", Role::Button).aria_disabled(true))
             .child(says("slid", Role::Button).pans(crate::wire::Pans::Right))

@@ -77,6 +77,7 @@ fn suggestion_row(suggestion: &Suggestion, theme: &Theme) -> Stateful<Div> {
     row(
         SharedString::from(id.clone()).into(),
         suggestion.name.clone(),
+        words::suggested(suggestion.kind).to_owned(),
         theme,
     )
     .child(name.flex_1().min_w_0().truncate())

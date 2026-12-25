@@ -125,7 +125,7 @@ fn itself(
                 .text_color(theme.foreground)
                 .text_type(ladder.caption)
                 .child(words::OPENING);
-            let said = design::spinner_after(said, words::OPENING, &theme);
+            let said = design::spinner_after(said, &theme);
             div()
                 .id(format!("{id}/opening"))
                 .absolute()
@@ -157,6 +157,7 @@ fn itself(
             .on_click(open)
             .child(picture)
             .children(note);
+        let button = design::focus_shown(button, &theme, |button| button);
         return match holder {
             Some(holder) => {
                 crate::copy_picture::opens_its_menu(button, key.clone(), holder, touch, cx)
@@ -176,7 +177,7 @@ fn itself(
     let save = design::icon_button(
         ElementId::Name(format!("{id}/save").into()),
         design::icon("download", ladder.icon),
-        words::SAVE,
+        words::does_to(words::SAVE, &file.name),
         ladder,
         theme,
         save,
@@ -225,14 +226,14 @@ fn itself(
         (None, Some(poster)) => Some(video_screen(&id, file, poster, false, touch, cx, theme)),
         (None, None) => None,
     };
+    let narrow = chat.layout.narrow();
     let named = div()
-        .flex_1()
         .min_w(px(0.))
         .flex()
         .flex_col()
         .child(
             div()
-                .truncate()
+                .when(!narrow, |name| name.truncate())
                 .text_type(ladder.body)
                 .child(file.name.clone()),
         )
@@ -241,9 +242,9 @@ fn itself(
                 .id(ElementId::Name(format!("{id}/status").into()))
                 .text_type(ladder.caption)
                 .text_color(tone)
-                .child(said.clone());
+                .child(said);
             match waits {
-                true => design::spinner_after(line, said, theme),
+                true => design::spinner_after(line, theme),
                 false => line,
             }
         });
@@ -255,10 +256,15 @@ fn itself(
         .p(design::space::SM)
         .border_1()
         .border_color(theme.border)
-        .bg(full::in_a_line(chat, theme))
-        .child(lead)
-        .child(named)
-        .child(save);
+        .bg(full::in_a_line(chat, theme));
+    let row = match narrow {
+        true => (row.flex_wrap())
+            .child(named.w_full().flex_none())
+            .child(lead)
+            .child(div().flex_1())
+            .child(save),
+        false => row.child(lead).child(named.flex_1()).child(save),
+    };
     match screen {
         Some(screen) => div()
             .id(id)
@@ -283,10 +289,11 @@ fn video_button(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let (glyph, name) = match playing {
+    let (glyph, does) = match playing {
         true => ("circle-stop", words::STOP),
         false => ("circle-play", words::PLAY),
     };
+    let name = words::does_to(does, &file.name);
     let press = {
         let file = file.clone();
         cx.listener(move |chat, _: &ClickEvent, _, cx| {
@@ -348,8 +355,8 @@ fn video_screen(
     };
     let said = match (watched, at, watching.paused) {
         (false, Place::Card, _) => words::open(&file.name),
-        (_, _, true) => words::PLAY.to_owned(),
-        (_, _, false) => words::PAUSE.to_owned(),
+        (_, _, true) => words::does_to(words::PLAY, &file.name),
+        (_, _, false) => words::does_to(words::PAUSE, &file.name),
     };
     let video = view::video(
         ElementId::Name(format!("{id}/{piece}").into()),
@@ -358,7 +365,7 @@ fn video_screen(
     .paused(watching.paused)
     .on_state(heard)
     .size_full();
-    div()
+    let screen = div()
         .id(ElementId::Name(format!("{id}/screen").into()))
         .w(FILE_W)
         .max_w_full()
@@ -368,8 +375,8 @@ fn video_screen(
         .aria_label(said)
         .focusable()
         .on_click(press)
-        .child(video)
-        .into_any_element()
+        .child(video);
+    design::focus_shown(screen, theme, |screen| screen).into_any_element()
 }
 
 fn sound_button(
@@ -381,10 +388,11 @@ fn sound_button(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let (glyph, name) = match playing {
+    let (glyph, does) = match playing {
         true => ("circle-stop", words::STOP),
         false => ("circle-play", words::PLAY),
     };
+    let name = words::does_to(does, &file.name);
     let press = {
         let file = file.clone();
         cx.listener(move |chat, _: &ClickEvent, _, cx| {

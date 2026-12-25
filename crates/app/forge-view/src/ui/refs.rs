@@ -16,6 +16,8 @@ use crate::words;
 use forge_contract::RefInfo;
 use view::design::Ladder;
 
+pub(crate) const LIST: &str = "forge-refs-list";
+
 pub(crate) fn render(
     forge: &Forge,
     cx: &mut Context<Forge>,
@@ -38,7 +40,7 @@ pub(crate) fn render(
         forge,
         |forge| &forge.refs,
         &query,
-        ("forge-refs-list", words::READING_REFS),
+        (LIST, words::READING_REFS),
         cx,
         theme,
         &ladder,
@@ -66,7 +68,7 @@ pub(crate) fn render(
     let names: Vec<Vec<u8>> = listed.rows().iter().map(|info| info.name.clone()).collect();
     let rows = listed.count();
     let count = names.len();
-    let (at, cell) = crate::ui::components::cursor(forge, "forge-refs-list");
+    let (at, cell) = crate::ui::components::cursor(forge, LIST);
     let at = at.min(count.saturating_sub(1));
     let compares = |name: &[u8]| name != forge.default_head() && !name.starts_with(b"refs/tags/");
     let cells =
@@ -75,12 +77,12 @@ pub(crate) fn render(
         default: forge.default_head(),
         browsing: forge.head_name(),
         may_write: forge.may_write(),
-        walked: crate::ui::components::walked(forge, "forge-refs-list"),
+        walked: crate::ui::components::walked(forge, LIST),
         active: (at, cell),
         standings: names.iter().map(|name| forge.standing(name)).collect(),
     };
     let (list, items) = crate::ui::components::grid(
-        "forge-refs-list",
+        LIST,
         "Refs",
         count,
         cells,
@@ -88,7 +90,10 @@ pub(crate) fn render(
         forge,
         cx,
         move |forge, index, cell, window, cx| match cell {
-            0 => forge.pick_ref(names[index].clone(), cx),
+            0 => {
+                forge.pick_ref(names[index].clone(), cx);
+                forge.on_page.stood = Some((LIST, index));
+            }
             _ if forge.may_write() => forge.start_change(names[index].clone(), window, cx),
             _ => {}
         },

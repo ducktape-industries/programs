@@ -8,3 +8,6 @@ the logo reads and changes the same in each. The page follows the session itself
 
 `Set` goes out only after the network holds the picture's bytes, and the picture is drawn from the network,
 never from the file picker. The program still authorizes each write.
+
+By ear the picture says whose logo it is, or that the network has none and which letter stands for it, and a
+logo changed or removed is said as it lands, since the picture alone shows it.

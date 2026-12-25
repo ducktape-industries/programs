@@ -45,22 +45,35 @@ fn letters(said: &str) -> usize {
         .sum()
 }
 
-/// A table, its first row the names of its columns. Its columns share its width, and past as many
-/// as fit at [`widths::NUMBER`] each it scrolls sideways.
+/// A table, its first row the names of its columns, each cell what is heard of it and what is drawn.
+/// Its columns share its width, and past as many as fit at [`widths::NUMBER`] each it scrolls
+/// sideways.
 pub fn shared_columns(
-    id: impl Into<ElementId>,
+    id: &str,
     shares: &[f32],
-    rows: impl IntoIterator<Item = Vec<AnyElement>>,
+    rows: Vec<Vec<(String, AnyElement)>>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
+    let count = rows.len();
+    let heads: Vec<String> = (rows.first().into_iter().flatten())
+        .map(|(said, _)| said.clone())
+        .collect();
     let rows = rows.into_iter().enumerate().map(|(at, cells)| {
-        let said = cells
+        let cells = cells
             .into_iter()
             .map(Some)
             .chain(std::iter::repeat_with(|| None));
-        let cells =
-            (said.zip(shares)).map(|(said, share)| blocks::grown(div().children(said), *share));
+        let cells = cells
+            .zip(shares)
+            .enumerate()
+            .map(|(column, (cell, share))| {
+                let (said, drawn) = cell.unzip();
+                let head = heads.get(column).map_or("", String::as_str);
+                let place = div().id(format!("{id}-{at}-{column}-cell"));
+                let cell = table_cell(place, (at, column), head, &said.unwrap_or_default());
+                blocks::grown(cell.children(drawn), *share)
+            });
         let row = div().flex().gap(space::MD).py(space::SM).children(cells);
         match at {
             0 => row.text_type(ladder.caption).text_color(theme.muted),
@@ -70,11 +83,14 @@ pub fn shared_columns(
                 .text_type(ladder.secondary),
         }
     });
-    let table = div()
+    let drawn = div()
         .flex_1()
         .min_w(widths::NUMBER * shares.len() as f32)
         .children(rows.collect::<Vec<_>>());
-    div().id(id).flex().overflow_x_scroll().child(table)
+    table(div().id(id.to_owned()), count, shares.len())
+        .flex()
+        .overflow_x_scroll()
+        .child(drawn)
 }
 
 #[cfg(test)]

@@ -15,6 +15,7 @@ pub struct Logo {
     shown: Reread<Option<Digest>>,
     access: Reread<Access>,
     edit: Edit,
+    results: design::Results,
 }
 
 #[derive(PartialEq)]
@@ -157,10 +158,20 @@ impl Logo {
     }
 
     fn save(&mut self, picture: Option<(Digest, &'static str)>, cx: &mut Context<Self>) {
+        let done = match picture {
+            Some(_) => "The logo is changed.",
+            None => "The logo is removed.",
+        };
         let write = write(cx.host(), picture);
         self.edit = Edit::Saving {
-            _work: cx.hear(write, |editor, ended, cx| {
-                editor.edit = design::ended(&ended).map_or(Edit::Idle, Edit::Failed);
+            _work: cx.hear(write, move |editor, ended, cx| {
+                editor.edit = match design::ended(&ended) {
+                    Some(problem) => Edit::Failed(problem),
+                    None => {
+                        editor.results.say(done);
+                        Edit::Idle
+                    }
+                };
                 cx.notify();
             }),
         };

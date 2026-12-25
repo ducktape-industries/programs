@@ -14,6 +14,8 @@ const ZOOM_STEP: f32 = 2.;
 const SHOW_SOURCE: &str = "Show source";
 const ZOOM_IN: &str = "Zoom in";
 const ZOOM_OUT: &str = "Zoom out";
+const READS_AS: &str =
+    "Diagram, its words in the order they are drawn. Show source reads how they join.";
 
 impl Picture {
     fn icon(self) -> &'static str {
@@ -318,6 +320,8 @@ fn scaled(
         let scale = zoom.scale;
         div()
             .id(format!("{place}-drawing"))
+            .role(Role::Group)
+            .aria_label(READS_AS)
             .relative()
             .flex_none()
             .w(px(drawing.width * scale))

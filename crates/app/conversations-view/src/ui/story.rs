@@ -98,8 +98,6 @@ pub(crate) fn over_the_words(
 fn stands(id: &str, said: String, ink: Hsla, ladder: &Ladder) -> Stateful<Div> {
     div()
         .id(format!("{id}-stands"))
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
         .text_type(ladder.secondary)
         .text_color(ink)
         .child(said)

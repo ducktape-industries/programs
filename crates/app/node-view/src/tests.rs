@@ -10,6 +10,7 @@ use view::methods::{
 use view::testing::{StreamSender, TestAppContext};
 
 mod health;
+mod heard;
 mod network;
 mod parts;
 mod phone;

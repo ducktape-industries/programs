@@ -86,6 +86,7 @@ impl Agents {
                 Ok(Some(frame)) => {
                     view.sheet = None;
                     view.payload = Some(crate::ui::payload::Opened::frame(&frame));
+                    view.turned = Some(crate::walked::Turned::To("payload-close"));
                 }
                 Ok(None) => view.notice = Some(format!("Harness holds no frame {seq} of it.")),
                 Err(refusal) => {

@@ -8,6 +8,7 @@ use view::methods::{
 use view::testing::{StreamSender, TestAppContext};
 use view::{Theme, wire};
 
+mod heard;
 mod invites;
 mod keys;
 mod phone;
@@ -386,6 +387,20 @@ fn an_arrow_on_the_menu_opens_the_next_section() {
     let mint = cx.interactivity("settings/invite/mint");
     let ring = &cx.styles()[mint.focus_visible.expect("a focus ring")];
     assert_eq!(ring.border_color, Some(Theme::light().primary_foreground));
+}
+
+#[test]
+fn larger_letters_stand_the_menu_over_its_pane_and_the_arrows_across_walk_it() {
+    let mut cx = fixture("ready", false);
+    cx.simulate_resize(353., 420.);
+    cx.run_until_parked();
+    let nav = cx.interactivity("settings/nav");
+    let across = Some(view::design::Orientation::Horizontal);
+    assert_eq!(nav.aria.orientation, across);
+    cx.simulate_focus("settings/nav");
+    cx.simulate_key_down("settings/nav", "right");
+    cx.run_until_parked();
+    assert!(cx.find("settings/agents/12/suspend").is_some());
 }
 
 #[test]

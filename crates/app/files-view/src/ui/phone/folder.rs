@@ -3,11 +3,9 @@
 //! New design in the kit's look; nearest Expo screen
 //! `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx` (a folder's rows).
 //! Reads the folder; writes the route and opens the page's writes.
-use files_contract::EntryRow;
-use view::{Div, Stateful};
-
 use super::*;
-use crate::state::{entry_glyph, name_of};
+use crate::menu::entry_key;
+use crate::state::{Folder, entry_glyph, name_of};
 
 pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let page = page("files-folder", name_of(path).to_owned(), view, cx, k).caption(path.to_owned());
@@ -17,20 +15,26 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
             let refusal = view.folder.refused();
             let again = refusal.map(|why| refused("files-folder", why, cx, k));
             let shut = folder.sealed.as_ref().is_some_and(|seal| seal.shut());
-            let listed =
-                (!shut).then(|| entries(&folder.entries, writable, folder.sealed.is_some(), cx, k));
+            let listed = match shut {
+                true => view.entries_list(path, &[], cx).0.into_any_element(),
+                false => entries(view, folder, writable, cx, k),
+            };
             let more = folder.goes_on.then(|| crate::ui::folder::more(cx, k));
             div()
                 .flex()
                 .flex_col()
                 .children(again)
-                .children(listed)
+                .child(listed)
                 .children(more)
                 .into_any_element()
         }
         None => match view.folder.failed() {
             Some(refusal) => refused("files-folder", refusal, cx, k),
-            None => waiting("files-folder-reading", words::READING_FOLDER, k),
+            None => {
+                let reading = waiting("files-folder-reading", words::READING_FOLDER, k);
+                let (list, _) = view.entries_list(path, &[], cx);
+                list.child(reading).into_any_element()
+            }
         },
     };
     let policy = crate::policies::row(view, cx, &k.ladder, &k.theme);
@@ -55,43 +59,28 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     page.child(scroller).into_any_element()
 }
 
-fn entries(entries: &[EntryRow], writable: bool, sealed: bool, cx: Cx, k: &Kit) -> AnyElement {
-    if entries.is_empty() {
+fn entries(view: &Files, folder: &Folder, writable: bool, cx: Cx, k: &Kit) -> AnyElement {
+    let (list, made) = view.entries_list(&folder.path, &folder.entries, cx);
+    if folder.entries.is_empty() {
         let detail = words::empty_folder(writable);
-        return design::empty_scene(
+        let empty = design::empty_scene(
             "files-empty",
             scene_view::in_a_box(),
             words::EMPTY_FOLDER,
             detail,
             &k.ladder,
             &k.theme,
-        )
-        .into_any_element();
+        );
+        return list.child(empty).into_any_element();
     }
-    div()
-        .id("files-entries")
-        .flex()
-        .flex_col()
-        .children(
-            view::keyed(entries, |entry| {
-                format!("files/entry/{}", name_of(&entry.path))
-            })
-            .map(|(id, entry)| entry_row(id, entry, sealed, cx, k)),
-        )
-        .into_any_element()
-}
-
-fn entry_row(id: ElementId, entry: &EntryRow, sealed: bool, cx: Cx, k: &Kit) -> Stateful<Div> {
-    let route = Route::of(entry);
-    let open =
-        cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.open(route.clone(), cx));
-    let name = name_of(&entry.path).to_owned();
-    opening_row(
-        id,
-        entry_glyph(entry),
-        name,
-        words::shown_caption(&entry.node, sealed),
-        k,
-        open,
-    )
+    let sealed = folder.sealed.is_some();
+    let rows = view::keyed(folder.entries.iter(), |entry| entry_key(&entry.path));
+    let rows = rows.enumerate().map(|(at, (id, entry))| {
+        let caption = words::shown_caption(&entry.node, sealed);
+        let words = (name_of(&entry.path).to_owned(), caption);
+        let row = listed_row(id, entry_glyph(entry), words, made.is_lit(at), k);
+        made.option(at, row, false)
+    });
+    let rows: Vec<_> = rows.collect();
+    list.flex().flex_col().children(rows).into_any_element()
 }

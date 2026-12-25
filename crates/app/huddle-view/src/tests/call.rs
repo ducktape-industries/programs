@@ -21,6 +21,7 @@ use view::wire::{MediaState, MediaStatus, Node, RemoteMedia, TrackState};
 use super::{hosted, is_camera, is_microphone, on_node, path_to, walk};
 use crate::Huddle;
 
+mod heard;
 mod pointing;
 mod two_writers;
 
@@ -2761,6 +2762,16 @@ fn sized(line: &mut Line, (width, height): (f32, f32)) {
     line.cx.run_until_parked();
 }
 
+fn floats(line: &mut Line) -> StreamSender<view::methods::HostPlacement> {
+    let placement = line.cx.host().stream::<view::methods::HostPlacement>();
+    placement.send(view::methods::Placement {
+        floating: true,
+        on_top: true,
+    });
+    line.cx.run_until_parked();
+    placement
+}
+
 fn the_controls_keep_their_place(line: &Line) -> f32 {
     for id in ["huddle-mic", "huddle-camera", "huddle-leave"] {
         assert!(line.cx.find(id).is_some(), "{id}");
@@ -2785,6 +2796,7 @@ fn an_agent_in_the_small_room_leaves_the_calls_controls_their_place() {
         view::testing::drawn_px(line.cx.style("huddle-speech").max_size.height)
             .expect("Speech's view stops somewhere")
     };
+    let _placement = floats(&mut line);
     for (width, height) in [(320., 200.), (240., 150.)] {
         sized(&mut line, (width, height));
         let controls = the_controls_keep_their_place(&line);
@@ -3055,6 +3067,7 @@ fn an_agents_transcript_reads_from_the_latest_whole_group_past_what_a_later_voic
         "a newer group starts whole"
     );
     assert!(line.cx.has_text("bo: It shipped."), "{:?}", line.cx.texts());
+    let _placement = floats(&mut line);
     sized(&mut line, (320., 200.));
     the_controls_keep_their_place(&line);
     assert!(

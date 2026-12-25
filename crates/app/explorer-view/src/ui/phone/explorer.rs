@@ -92,7 +92,8 @@ fn suggestion_line(view: &Explorer, suggestion: &Suggestion, cx: Cx, k: &Look) -
         suggestion.route.clone(),
         cx,
         k,
-    );
+    )
+    .aria_description(words::suggested(suggestion.kind));
     let lead = match suggestion.route {
         Route::Account(number) => {
             let wearer = view.accounts.faces().of(number);
@@ -113,9 +114,10 @@ fn suggestion_line(view: &Explorer, suggestion: &Suggestion, cx: Cx, k: &Look) -
         k.theme.muted,
         k.theme.surface_raised,
     );
+    let badge = (!k.ladder.narrow).then_some(badge);
     row.child(design::lead(lead))
         .child(design::row_words(title))
-        .child(badge)
+        .children(badge)
         .child(chevron(k))
 }
 

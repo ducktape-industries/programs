@@ -93,13 +93,17 @@ with these; the rest of this page is reference.
 | `design::badge(..)` | 6/6 | A small labelled state: "agent", "suspended". |
 | `design::Qr::of(text)`, then `.drawn(id, label, within)` | 1/6 | A text as a QR code a phone's camera reads: dark on a white plate in either theme, its modules whole pixels, as large as fits `within`. Make it once, beside the text, and keep it: a render only draws it. Capitals and figures after a link's `#` take a smaller code than small letters do. None where the text is longer than a code holds. |
 | `design::refused(name, message, &ladder, &theme, retry)` | 5/6 | A refused read: the reason beside circle-x and Try again, under the ids `<name>-refused` and `<name>-retry`. |
-| `design::composite(..)` | 5/6 | A group one Tab stop holds and the arrows move in: a tab bar, a list of rows. Its items are made with `composite.items()` (`Items::item`, `Items::cell`, or `Items::click` for a maker that takes its click, as `design::tab` does): where it presses, a click and Enter or Space reach its one `on_press`; where it only moves (a tab list, a radio group), a click and the arrows reach its one `on_move`. |
+| `design::composite(..)` | 5/6 | A group one Tab stop holds and the arrows move in: a tab bar, a list of rows. Its items are made with `composite.items()` (`Items::item`, `Items::cell`, or `Items::click` for a maker that takes its click, as `design::tab` does): where it presses, a click and Enter or Space reach its one `on_press`; where it only moves (a tab list, a radio group), a click and the arrows reach its one `on_move`. `first` hears a key before the composite and says whether it took it: a key that means something else while something lasts, or one of the view's own. |
+| `design::rows(id, label, &stand, held, moved)` | 1/6 | A list whose rows hold presses of their own (open it, tick it), as one Tab stop. `held` is each row's name with its clicks, `design::Presses::of(name).press(tick).lead(open)`; the view keeps the `design::Stand` that `moved` hands it, so a person on the arrows stays on their row as rows come and go. The view draws the rows and `design::Rows`, answered beside the list, makes them: `made.press(at, 1, open, Role::Button)` in `made.row(at, row)`, lit while `made.is_lit(at)`. `design::options` is the same for rows that are one press each (`made.option(at, row, picked)`). A row kept by `cx.memo` has `made.met(at)` and `made.is_lit(at)` in its key. A list of rows that are each a Tab stop puts what stands after it a hundred Tabs away. `design::columns` is `options` side by side, walked by left and right. |
+| `design::heard(lines)` | 1/6 | The name of a row or a card for a screen reader, made of the lines it draws. A name replaces everything under it, so one that says less than the row (`Open request 12`) leaves a person without the rest. Build the lines once and draw and name from the same ones; an age is said by `design::ago_in_words`, or by `design::ago_spoken` where the row keeps only the short one. |
+| `design::table(box, rows, columns)`, `design::table_cell(cell, (row, column), head, words)` | 1/6 | A table drawn as one grid, which has no rows a screen reader could step through: the box says how much it holds, and each cell says its column's name before its words. Without them a table of four columns is heard as one run of words. `design::shared_columns` says both by itself: give each cell with its words. |
 | `TextField` and `Input::new(id, &self.field, label)` | 5/6 | A text field bound to the view's state ("What is gpui and what is ours"). |
 | `.focusable()`, `.role(..)`, `.aria_disabled(..)` | 5/6 | What a pressable `div` owes the keyboard and a screen reader; the test host fails a frame that lacks one. |
+| `design::Told`: `told.tells(place, said, cx)` | 1/6 | What a screen reader hears by itself, once: a message that came, a failure ("What is told"). |
 | `cx.processor(\|view, item, window, cx\| ..)` | 5/6 | `cx.listener` for a callback that returns a value: a list's row builder. gpui's. |
 | `design::button(id, label, &ladder, &theme, click).enabled(..)` | 3/6 | A button with its role, Tab stop and disabled state done, whose press is its own: a pressable row around it does not hear it. Its ground gives under the press ("What moves, and when it rests"). `.busy(..)` while its write is in flight, `.small()` for the Expo kit's small one. `.folds(open)` where the press shows and puts away what stands under it, `.drops(open)` where it drops a panel over the page: each draws its chevron after the label and says `aria_expanded`. |
 | `cx.new(..)`, child entities | 1/6 | State and a render of its own inside a view ("Child entities"). |
-| `design::menu(id, label, at, &theme)` of `design::menu_item(..)`s, the modal of a `modal_overlay(..).on_dismiss(..)` | 1/6 | A menu at the pointer: a right press's (`on_mouse_down(MouseButton::Right, ..)`, its `position`), or the Menu key's or Shift+F10's on a focused row (`design::asks_for_menu`). |
+| `design::menu(id, label, at, &theme)` of `design::menu_item(..)`s, the modal of a `modal_overlay(..).on_dismiss(..)` | 1/6 | A menu at the pointer: a right press's (`on_mouse_down(MouseButton::Right, ..)`, its `position`), or the Menu key's or Shift+F10's on a focused row (`design::asks_for_menu`). An item that is one choice of several takes `.picked(on)`: a check leads the one that stands, and each is heard as picked or not. |
 
 A phone page is built from the `design` kit: each piece draws as the Expo
 app's kit does under a finger and as the desktop always has under a
@@ -107,7 +111,7 @@ pointer. Pick the ladder once per render, then hand it to every piece.
 
 | A phone page writes | What it is |
 |---|---|
-| `let ladder = design::ladder(window.touch());` | The sizes for this device: the Expo app's under a finger, the desktop's under a pointer. Every `design` piece takes `&ladder`. |
+| `let ladder = window.ladder();` | The sizes for this pane: the Expo app's under a finger, the desktop's under a pointer, and `ladder.narrow` where the pane is narrower than the smallest phone ("In large letters"). Every `design` piece takes `&ladder`. |
 | `design::page(id, title, nav, &ladder, &theme)` | A screen that fills a phone: its title row over its body. Every such screen draws one (the paragraph below). `nav` is `Nav::back(taps, step)` for a page with a Back, `Nav::landed(taps, step, list, show_list)` for one a link landed on, which names its list too ("The window's history"), `Nav::Child` for a view's first page and `Nav::root(reader)` for one the reader's face leads; `.caption(..)` and `.trailing(..)` add a line under the title and a button beside it, and `.mark(..)` draws what stands on the title's own line, such as the dot on a page that is live or the room a thread is in. |
 | `design::title_row(id, TitleRow { back, rises }, &ladder, &theme)` | The title row alone, for a screen whose row holds something else, such as a search field: fill it and set it over the body. `back` says whether what you put in it leads with a Back, and `rises` that the row goes up into the bar over a phone's main view (below). |
 | `design::row(id, &ladder, &theme)` with `design::row_words(design::row_title(..)).child(design::row_caption(..))`, `design::lead(..)`, `design::chevron(..)` | A list row and its words; a row with a caption is `.min_h(ladder.row_tall)`. |
@@ -446,7 +450,10 @@ the present shape, so a view runs on an app from before the change with nothing 
   a frame whose `hover`, `group_hover` or file drag-over style sets `display`
   (`flex()`, `block()`, `hidden()`), and a view's test fails the same way.
   Show and hide by the pointer with `invisible()` and `visible()`, which only
-  painting reads; the node keeps its box either way.
+  painting reads; the node keeps its box either way. What is `invisible()` is
+  not there for whoever has no pointer: with all it holds it is neither heard
+  nor stopped at by Tab, as CSS's `visibility: hidden` is. So what it holds is
+  reached another way too, by the row's menu or by a button that is drawn.
 - A text field is bound from birth: `Input::new(id, &self.name, label)` and
   `Textarea::new(id, &self.body, label)` take the `TextField` of the view
   they show. The host owns the editing; what is typed lands in the field
@@ -1378,7 +1385,7 @@ what an agent reads in pages-view, and the band over a check that goes on in for
 | A row changes its place | `.motion(design::reorders())`, or `design::slides()` for a row whose ground follows the pointer and must not lag it. Everything the rows push down slides too: the heads, the lines and the rows, and never a box as well as the rows in it, which would move them twice. |
 | A row comes in | `design::appears_in_turn(turn, rests)`, with `turn` from the list's `design::Arrivals`: `self.arrivals.turns(ids, cx)`, asked in every render that draws the list. A list first shown or shown again stands still, and later rows come one after another. A list that draws only its first rows asks `turns_of_first(drawn, ids, cx)` with every row it knows, the drawn ones first, so a row reached by scrolling, or folded away and shown again, stands still. |
 | A hand goes over a row of places (the hours of a day, the things an agent is at) | `design::under_hand(id, label, &self.over, &ladder, &theme, on_hand)`, with `.gap(..)` where the places share the row's width evenly, or `.spread(..)` where a place has a width of its own, `.at(picked)` and one `.place(id, name, stands)` for each. A pointer above it, a finger slid along it, a press and the arrows reach the one listener as a `design::Hand`: `Over` a place or none, `Settled` where a finger was lifted or an arrow stepped, `Pressed`. A row that changes under a still hand says the place again, so a view drops an `Over` it has. The `design::HandOver` is the view's own, kept from render to render, and a view that turns to another row calls its `let_go()`. Places with a width of their own never leave the room they are given: `self.over.spread(count, picked, Whole { wide, apart }, room)` is how they share it, whole while they fit, then closer, then as a hand of cards is held, the picked one whole under the hand, the few beside it open and the rest thin edges, and one that was pressed opens where it stood. What stands in a place asks the `design::Spread` how wide it is drawn (`wide(place)`) and leaves out what does not fit; `middle(place)` and `across()` place what goes with the row. `room` is measured with `cx.measure`. What stands in a place is the view's: `design::rises(place, at)` is the share it lifts by, whole under the hand and nothing two places away. |
-| A person carries a row to another place | `design::CarriedRows`, over a view that implements `design::Carries`: which rows are carried, on which row and how one lands for the row the pointer is over (that row, or the edge of the last of those it stands with), which landings are a new place for it (`is_a_new_place`) and what a landing does. The view hears no pointer, draws no line of its own and says no haptic: `CarriedRows` ticks at each new place. The row follows the pointer on a ground of its own, its place stays faint, a line (an edge round a row it would go inside) shows where it lands, and no other row moves until it is let go; then it settles and the rest slide. `design::carried_within(view, scroller, cx)` wraps what scrolls the list. With the pointer off the list, or over a part of it scrolled out of sight, the row lands nowhere: no line shows, the row waits at the nearest edge that is seen, and let go there it goes back, which is how a person calls it off. A press lifts a row once the pointer has moved, and a finger by a long press. A view that folds rows or swaps the list calls `carrying.rest()`, so those change at once. Where the chain decides the place, the view keeps the row where it was let go until its op is answered and the places it left and went into are read again (`slot.ask_anew()`); from then on the chain alone says where it is. |
+| A person carries a row to another place | `design::CarriedRows`, over a view that implements `design::Carries`: which rows are carried, on which row and how one lands for the row the pointer is over (that row, or the edge of the last of those it stands with), the place a landing is (`new_place`, none where the row already stands), what a row is called and what a landing does. The view hears no pointer, draws no line of its own and says no haptic: `CarriedRows` ticks at each new place. The row follows the pointer on a ground of its own, its place stays faint, a line (an edge round a row it would go inside) shows where it lands, and no other row moves until it is let go; then it settles and the rest slide. `design::carried_within(view, scroller, cx)` wraps what scrolls the list. With the pointer off the list, or over a part of it scrolled out of sight, the row lands nowhere: no line shows, the row waits at the nearest edge that is seen, and let go there it goes back, which is how a person calls it off. A press lifts a row once the pointer has moved, and a finger by a long press. A view that folds rows or swaps the list calls `carrying.rest()`, so those change at once. Where the chain decides the place, the view keeps the row where it was let go until its op is answered and the places it left and went into are read again (`slot.ask_anew()`); from then on the chain alone says where it is. Keys carry it as well: the list's composite hears them first (`Composite::first`) and gives them to `design::carried_by_keys` with the row its keys are on. Alt+↑ or Alt+↓ takes that row up to the next new place, ↑ and ↓ go on, Enter or Space lets it go, and Escape or any other key leaves it where it was. The view makes the row it would land by (`carrying.carried_onto()`) the list's active one, so the list scrolls to it, and draws `design::carried_said(view, cx)` in every render on its root, which tells a screen reader each place. A reader also moves a row one place by the actions Move up and Move down, which `CarriedRows` gives every row that is carried; a list that carries none by a finger gives them with `design::moves_by_action`. |
 | A link's card comes in with its message | `design::link_card` of a `LinkCard` whose `arriving` is true: a line draws along its top, the folded card opens under it and its words follow in turn. It waits for the row's own entrance (`ARRIVE`) and opens to a height in pixels, because a size with no bound has no in-between. |
 | A list draws itself as it opens | `design::Opening`: `self.opening.turn(&list, row, cx)`, asked for each row in every render that draws it, answers the row's turn while it has been on screen since the list opened, and none for a row scrolled to. The view times the turns. |
 | A number changes while it is watched | `design::rolling(id, value, ladder.title)`, or `.rolls()` on a `design::figure`: each digit turns to the next, the last place first. The view keeps nothing; a figure it reads again is drawn again. |
@@ -1411,6 +1418,7 @@ what an agent reads in pages-view, and the band over a check that goes on in for
 | A chart is shown for the first time | `design::Once`: `once.plays(part, cx)`, asked in every render that draws the part, answers true while it has been drawn since it was first shown and never again, so a chart scrolled back to stands. A bar grows with `comes_from(pose, design::grows_in_turn(turn))`; `design::trail` draws a line behind its pen and `design::spark` a row's small one; `design::shares(&shares, side, width, timing)` turns each share out from under the one before it. |
 | A number belongs to a part that grows | `design::counted(id, said, role, timing)` counts up to the words said, keeping what stands around the figure (`$`, `h`, `%`). |
 | A chart's data has not come | `design::chart_to_come(id, title, reads, &ladder, &theme)` stands where the chart will, as tall, and breathes; the `design::chart` of the same `id` fades in there. |
+| A person reads a chart point by point | `.on_pick(..)` on the `design::chart`: a pointer picks the point under it, and the chart is one Tab stop whose arrows, Home and End pick the next, the first and the last; Escape lets go. The point picked is its value to a screen reader, in the words of `.tip(..)` and `.reading(..)`. |
 | A picture goes up | `design::covered(sent, was, &theme)` over the picture, with `was` from a `design::Moves` of how much of it was up: a ring fills as its bytes go, and once it is kept the cover leaves and a check pops. A picture that was up when it was first shown has nothing over it. |
 | A part has to know whether it stood on screen | `design::Stood`: `stood.until(cx)` says whether the last render drew it too. The first draw of a pane the host drew again says no. |
 
@@ -1490,6 +1498,108 @@ happens on a clock.
 
 Every frame a test draws for a finger (`cx.simulate_touch(true)`) is walked for a row that would pass
 in silence, and the test fails naming it (`src/testing/felt.rs`).
+
+## Without a pointer
+
+What a pointer does by going over a thing, or by pressing it, a key does too, and a reader is told.
+
+- What opens under the pointer by `on_hover` opens and shuts by `.on_focus_within(cx.listener(..))` as
+  well: the node hears `true` as the keyboard comes to it or into what it holds, and `false` as it leaves
+  both. A move inside it says nothing, and a node that goes with the keyboard in it hears nothing.
+- A field whose own ↑ and ↓ walk a list that stands somewhere else (a slash menu, a search's results, the
+  people after an `@`) names it: `Input::new(..).walks(list_id)`, `Textarea::new(..).walks(list_id)`, the
+  id of the list's `composite`. The row it is on claims `aria_active_descendant`, as
+  `design::composite(..).active(at, count)` has it, and is heard while the field keeps the keyboard. The
+  view names the list whether it is drawn or not: that it is drawn is that the field is open.
+- What is shown by the pointer alone, `invisible()` until then, is neither heard nor stopped at (above).
+- A list is one stop of the Tab key however long it is. Where the arrows walk it (`design::composite`), the
+  links and buttons in a row are stops while the arrows are on that row alone, and what a row held leaves
+  the keyboard to the list as it goes. A row is `Role::Row`, `ListBoxOption` or `TreeItem`, and the list
+  takes the keyboard itself.
+- A place is counted from 1, as ARIA counts it: `aria_position_in_set`, `aria_row_index`,
+  `aria_column_index` and `aria_level` alike. The host turns it into what each system counts from.
+- A press of a list that does nothing now is `.idle()` in its `design::Presses`: the arrows still reach it,
+  so what it is can be read.
+
+## In large letters
+
+The text size a person picks zooms the whole view, so a view is laid out in fewer pixels and draws what
+it always does: at 53, the largest, a phone's screen is 125 px wide and a desk window of 1100 is 353.
+Nothing is cut there that is written nowhere else, and no button ends up past the edge.
+
+- `window.ladder()` says so: `ladder.narrow` is true while the pane is under 320 px, narrower than the
+  smallest phone. Under a pointer a view made for less, as a sidebar is, has room down to its
+  `MIN_WINDOW_WIDTH`. The view is drawn again as that turns, not at each step of a resize.
+- `design::one_line(words, &ladder)` cuts words to one line, and lets them go on where it is narrow.
+  `design::wraps(row, &ladder)` puts a row's parts under each other there, its words made with
+  `design::beside(..)` so they take a line of their own. `design::tall(control, height, &ladder)` is a
+  height that grows there. The kit's rows, buttons, menus, segments and heads are made of these.
+- A row of your own with a least height, in a column that scrolls, is `.flex_none()`: a column with more
+  rows than room presses each down to that height, and words on a second line are drawn over the next row.
+- A row of a `uniform_list` is as tall as the first one, so its words stay cut there and are said whole
+  by its label. Where what is cut tells two rows apart, that list is a `list` while it is narrow.
+- A list and its pane stand beside each other only where both fit. `design::one_page(list, cx)`, with the
+  width the list has beside the pane, is true under a finger and wherever they do not fit, and the view then
+  shows its top page alone. It asks which page stands, never what device it is: the sizes stay the ladder's.
+- Under a pointer a page that opens takes the keys to its Back, and Back gives them to the row it was
+  opened from, or to the list where that is one Tab stop: what was pressed is no longer drawn, so nothing
+  else could keep them. In such a list an arrow only moves, and Enter opens. A finger's screen reader hears
+  the page change by itself, so there the view moves nothing.
+- What waits for a read or a write before it moves the keys keeps them in a `design::KeysOwed`: the press
+  owes them (`owe`), the view pays as the wait is over (`to`, `Window::focus`, `end`), and `ends_at_an_act`
+  on the view's root lets the debt go at the person's next press, key or Tab. By then he works somewhere
+  else, and keys taken from there would send what he types where he does not look. The root hears for it, so
+  it is a `Role::Group` with the program's name.
+- A side pane that does not dock beside its page covers the page whole: `design::over(id, label, page,
+  pane, &theme)` with the pane as `Some(..)`, closed by `.on_dismiss(..)`. It is the dialog `label` names, so
+  it takes the keys as it comes and gives them back.
+- `design::room(element, wants)` is `design::beside` for what wants another width than words do, as a field
+  or a side of a page. A row that holds buttons may say `.flex_wrap()` at every width, since its parts fall
+  under each other only where they have no room: a `min_w` would stand wider than the pane instead.
+- A table and a fixed column are the view's to stack: ask `cx.measure`.
+  A strip of tools that has no line to break at slides sideways: a scroller of its own, `.max_w_full()`.
+- A test lays the view out in such a pane, `cx.simulate_resize(125., 270.)` for a phone in the largest
+  letters, and `cx.cut()` is the words it still cuts.
+
+## What is told
+
+A person who does not see the screen hears a row when they come to it. What happens while they are
+elsewhere, a message that came or a send that failed, is told to them, once, by a `design::Told` the
+view keeps for that one place. `told.tells(place, said, cx)` goes into every render of the place, on its
+screen's root, takes no room and draws nothing. `said` is the newest thing there is to tell, read from
+the view's own state: `design::Said::polite(words)` waits until the reader has finished what it is saying,
+and `design::Said::alert(words)`, for what a person asked for and did not get, cuts in.
+
+- Words are told when they come, and again once they were gone and came back. One of a series, as a
+  message in its room, is `.numbered(n)` by its place there: the next one is told though it says the same,
+  and an edit of it, or an older one that a deletion leaves as the last, is not.
+- What stood when the place was first drawn is not told, nor what stands when its pane is shown again: a
+  person reads that by going there. A place that holds another room, or whose first read has landed, is
+  another `place`.
+- What stands only since a person's own key or press, as the choice picked in a menu their typing opened,
+  is told as it opens: `said.as_it_opens(id)` is a node to draw beside it, and another `id` tells again.
+- What moves while it stands (an agent's next tool, a count of bytes, a clock) is not told. Say once that
+  it began or ended, and leave the part on the screen without `aria_live`.
+- A line that stands on the screen and is told by a `Told` is not a status or an alert as well: it would
+  be heard twice.
+- A line drawn because something was refused is `design::alerted(line)`: it comes with the refusal and
+  goes with it, so its coming is the news. A line that holds a count or a result and changes its words in
+  place is `design::announced(line)`.
+- A press that lands and leaves only a gap (a row that went, a picture that changed, a sheet that closed)
+  has no line to announce. The view keeps a `design::Results`, says what was done as it lands
+  (`self.results.say("Removed Old laptop")`) and draws `self.results.told(cx)` in its root.
+- What is under a dialog is not heard. A dialog whose acts leave it open draws the view's results itself,
+  `self.results.told_in(place, cx)` under a name of its own, while the root draws them again once it is
+  gone: it is one series, so the last is not repeated and the one it closed on is not lost. A numbered
+  series of the view's own does the same with `told.tells_wherever(place, said, cx)`.
+
+### What a thing is called
+
+- The word on a button is its name, and a list that repeats the word says which one each acts on with
+  `.named(..)`: the Remove beside Ada is `.named("Remove Ada")`. The name begins with the drawn word, so a
+  person who says what they see presses it. A sheet's row takes `.named(..)` too.
+- A key, a fingerprint or a code that a person compares is drawn as it is and read in letters:
+  `design::read_as(line, format!("Fingerprint {}", design::spelled(&shown)))`.
 
 ## Exporting
 
@@ -1825,7 +1935,7 @@ and a test's own `handle::<StoreGet>` still answers in its place. A
 secret nothing handles is kept the same way, in a map apart from the
 store's (`keep_secret(key, &value)`, `secret::<T>(key)`). Then
 `simulate_click`, `simulate_input`, `simulate_event` and a typed
-`simulate_*` per event; `texts`, `find`, `node(key).style()`/`.text()`/
+`simulate_*` per event; `texts`, `heard` (what a screen reader says by itself), `find`, `node(key).style()`/`.text()`/
 `.children()`, `interactivity`, `last_frame`, and a `TickReport` per tick
 (whether it rendered, the nodes it lowered, the patches and bytes it sent,
 and the time it spent rendering, lowering, diffing and encoding).
@@ -1836,19 +1946,25 @@ node off that path fails the test. A dialog that opens takes the keyboard to
 its first Tab stop; under a finger (`simulate_touch(true)`) it keeps it on
 itself, so no soft keyboard comes up, and a field in it has the keyboard
 only where the view asks for it. A dialog that closes with the keyboard in
-it gives it back to what held it as the dialog opened. A click goes out from
-the node pressed through every node around it with a click, as gpui passes
-it, until one consumes it (`consumes_click`), hides what is behind it
-(`occlude`), or the
-press leaves a dialog's layer. `simulate_click` hands a view the click alone;
-`simulate_press(name)` is the whole press as the host sends it: the down, the
-up and the click, each listener's part in a tick of its own, all at the
-routes of the frame the press began on. The host tells the nodes around the
-pressed one before that one, and a route a frame took away hears nothing
-more, so a view whose first listener takes away what is being pressed never
-hears it clicked: it decides what a press means once it comes up. A button
-drawn only while something is in hand is tested with `simulate_press`. A
-field's text is the host's: it takes a
+it gives it back to what held it as the dialog opened. Tab passes what is
+`invisible()` and what is in a row the arrows are not on ("Without a
+pointer"). What held it and is drawn no more (a row its own key removed, a
+fold that shut) leaves it to the list it was in a row of, else to the Tab stop
+that stood next after it, else to the one before it, in the same dialog,
+unless the view moved it itself: write no focus call for a removed row. A
+field takes it so only after a key. A control that stays drawn keeps it,
+disabled or busy too, and Tab goes on from there. A click goes out from the
+node pressed through every node around it with a click, as gpui passes it,
+until one consumes it (`consumes_click`), hides what is behind it (`occlude`),
+or the press leaves a dialog's layer. `simulate_click` hands a view the click
+alone, and `simulate_enter` the click of a key; `simulate_press(name)` is the
+whole press as the host sends it: the down, the up and the click, each
+listener's part in a tick of its own, all at the routes of the frame the press
+began on. The host tells the nodes around the pressed one before that one, and
+a route a frame took away hears nothing more, so a view whose first listener
+takes away what is being pressed never hears it clicked: it decides what a
+press means once it comes up. A button drawn only while something is in hand is
+tested with `simulate_press`. A field's text is the host's: it takes a
 frame's text when the field is new or its generation moved, and tells the
 view when what it took differs; `simulate_input` types into that text; a
 field drawn from a `TextField` made in `render` is a new generation every

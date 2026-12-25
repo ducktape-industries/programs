@@ -5,11 +5,12 @@ use view::prelude::*;
 
 use crate::room_list::DmChoice;
 use crate::words;
-use crate::{ChannelCreate, Chat};
+use crate::{ChannelCreate, Chat, DmPick};
 use view::design::Ladder;
 
 pub(crate) const DM_PICK_FIELD: &str = "chat-dm-pick-search";
 pub(crate) const INVITE_FIELD: &str = "chat-create-invite";
+pub(crate) const CREATE_NAME_FIELD: &str = "chat-create-name";
 
 pub fn channel_create(
     chat: &Chat,
@@ -150,6 +151,17 @@ pub(crate) fn invites(
         let offer = design::button(id, choice.name, ladder, theme, add).enabled(!create.busy);
         offers.push(offer.into_any_element());
     }
+    let invited_or_found = match (query.trim().is_empty(), create.invited.as_slice()) {
+        (true, []) => None,
+        (true, invited) => {
+            let names = invited.iter().map(|peer| chat.names().spoken(peer));
+            Some(words::invited(&names.collect::<Vec<_>>()))
+        }
+        (false, _) => (chat.people.is_of(query.trim())).then(|| match offers.len() {
+            0 => words::NO_ONE_MATCHES.to_owned(),
+            count => words::matches(count),
+        }),
+    };
     let chosen = (!invited.is_empty()).then(|| {
         div()
             .flex()
@@ -168,8 +180,11 @@ pub(crate) fn invites(
             .children(offers)
             .children(more_people(chat, cx, theme, ladder))
     });
+    let matched = crate::heard::matched(chat, INVITE_FIELD, invited_or_found, cx);
     div()
         .id("chat-create-invites")
+        .relative()
+        .child(matched)
         .flex()
         .flex_col()
         .gap(design::space::SM)
@@ -189,7 +204,7 @@ fn name_field(
     ladder: &Ladder,
 ) -> impl IntoElement {
     let input =
-        Input::new("chat-create-name", &create.name, "Name the new channel").disabled(create.busy);
+        Input::new(CREATE_NAME_FIELD, &create.name, "Name the new channel").disabled(create.busy);
     let input = match can_submit {
         true => input.on_submit(cx.listener(|chat, _: &(), _window, cx| {
             cx.notify();
@@ -250,7 +265,7 @@ pub fn dm_pick(
     });
     let field = design::field_box(
         Input::new(DM_PICK_FIELD, &pick.query, words::FIND_SOMEONE),
-        &design::POINTER,
+        ladder,
         theme,
     )
     .placeholder(words::SEARCH_PEOPLE)
@@ -278,6 +293,8 @@ pub fn dm_pick(
                 .flex_col()
                 .gap(design::space::LG)
                 .p(design::space::BLOCK)
+                .relative()
+                .child(first_of(chat, pick, &choices, cx))
                 .child(field)
                 .child(choices_list(chat, &choices, at, cx, theme, ladder))
                 .child(div().flex().justify_end().child(design::button(
@@ -294,6 +311,16 @@ pub fn dm_pick(
             .child(card)
             .into_any_element(),
     )
+}
+
+pub(crate) fn first_of(chat: &Chat, pick: &DmPick, choices: &[DmChoice], cx: &App) -> AnyElement {
+    let query = pick.query.text();
+    let is_asked = !query.trim().is_empty() && chat.people.is_of(query.trim());
+    let said = is_asked.then(|| match choices.first() {
+        Some(first) => words::first_match(&first.name, choices.len()),
+        None => words::NO_ONE_MATCHES.to_owned(),
+    });
+    crate::heard::matched(chat, DM_PICK_FIELD, said, cx).into_any_element()
 }
 
 fn choices_list(
@@ -399,6 +426,7 @@ fn choice_row(
         .flex()
         .items_center()
         .gap(design::space::SM)
+        .map(|row| design::wraps(row, ladder))
         .min_h(design::size::CONTROL)
         .px(design::space::XXS)
         .cursor_pointer()
@@ -408,7 +436,7 @@ fn choice_row(
         .when(choice.agent, |row| row.aria_description(words::AGENT))
         .aria_selected(active)
         .child(design::face(wearer, design::size::AVATAR_LG, theme).id(format!("{id}-avatar")))
-        .child(div().flex_1().truncate().child(choice.name.clone()))
+        .child(design::one_line(design::beside(div()), ladder).child(choice.name.clone()))
         .when(choice.agent, |row| {
             row.child(super::badge(
                 format!("{id}-agent"),

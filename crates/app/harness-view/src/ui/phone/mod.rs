@@ -1,7 +1,7 @@
 //! Agents under a finger, in the kit's touch look: the desktop's screens as a stack of pages whose
 //! depth the screen fixes (`agents`, `agent`, `thread`, `create`, with `parts` they share);
 //! a page's writes open as a sheet from its title row, a frame's facts from a long press.
-use view::design::{Ladder, Nav, TOUCH};
+use view::design::{Ladder, Nav};
 use view::prelude::*;
 
 use crate::words::network;
@@ -13,9 +13,8 @@ mod create;
 mod parts;
 mod thread;
 
-pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
+pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let ladder = &TOUCH;
     let (page, sheet) = match view.screen {
         Screen::List => (agents::page(view, cx, &theme, ladder), None),
         Screen::Stats => (agents::stats(view, cx, &theme, ladder), None),
@@ -41,6 +40,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
         .then(|| cx.listener(|view: &mut Agents, _: &BackEvent, _, cx| view.back(cx)));
     div()
         .id("agents")
+        .relative()
         .size_full()
         .flex()
         .flex_col()
@@ -49,6 +49,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
         .text_type(ladder.body)
         .child(page)
         .children(sheet)
+        .child(view.told.tells(super::TOLD, view.tells(), cx))
         .when_some(back, |root, back| root.on_back(back))
         .into_any_element()
 }

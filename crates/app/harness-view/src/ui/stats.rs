@@ -1,7 +1,7 @@
 //! The Stats page as it is drawn (`stats`): how much was used beside what is usual, an hour or a day a
 //! column and a week's hours as a map, whose and which model's it was, and whether anything stopped.
 //! In a wide pane the bars stand beside the map and the agents beside the rest.
-use view::design::{Hand, Type, rem, space};
+use view::design::{Hand, Presses, Type, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Stateful, relative};
 use working_view::day::{Column, Day, day};
@@ -12,6 +12,7 @@ use super::tokens::{against, amount, clock_of, day_name, dollars, short, when, w
 use crate::Agents;
 use crate::stats::{State, Stopped, Wants};
 use crate::tokens::{HOUR, Range, Span, Unit, Used, days, of_day, sums, whole};
+use crate::walked::List;
 
 const APART_FROM: f32 = 780.;
 const LEFT_OF_IT: f32 = 0.58;
@@ -94,12 +95,16 @@ impl State {
             .justify_between()
             .gap(space::SM)
             .px(rem(sizes.side))
-            .child(ranges.flex_none().w(rem(176.)))
+            .child(ranges.flex_none().w(rem(176.)).max_w_full())
             .child(priced)
     }
 
     fn total(&self, used: &Used, look: &Look) -> Div {
-        let Look { sizes, theme, .. } = look;
+        let Look {
+            sizes,
+            ladder,
+            theme,
+        } = look;
         let unit = self.unit();
         let sum = whole(&used.rows, used.span, self.prices());
         let (big, beside) = match unit {
@@ -113,10 +118,9 @@ impl State {
             true => TOTAL.0,
             false => TOTAL.1,
         };
-        let total = div()
-            .flex()
+        let total = design::wraps(div().flex(), ladder)
             .items_center()
-            .gap(space::SM)
+            .gap_x(space::SM)
             .child(worded(size, theme.foreground, big).font_weight(FontWeight::SEMIBOLD))
             .child(design::on_baseline(
                 worded(BESIDE_THE_TOTAL, theme.muted, beside),
@@ -258,6 +262,7 @@ impl State {
             )
         });
         let rows: Vec<Memo> = rows.collect();
+        let is_narrow = look.ladder.narrow;
         let hour = picked.filter(|picked| picked.is_an_hour());
         let under = match hour {
             Some(hour) => {
@@ -268,6 +273,7 @@ impl State {
             }
             None => {
                 let clocks = ["12 AM", "6 AM", "12 PM", "6 PM"].into_iter().zip(CLOCKS);
+                let clocks = clocks.step_by(if is_narrow { 2 } else { 1 });
                 div().relative().children(clocks.map(|(clock, at)| {
                     worded(sizes.small, theme.faint, clock)
                         .absolute()
@@ -276,7 +282,11 @@ impl State {
                 }))
             }
         };
-        let under = under.ml(rem(DAYS_ACROSS)).pt(space::XS).h(rem(24.));
+        let beside_the_days = match is_narrow {
+            true => 0.,
+            false => DAYS_ACROSS,
+        };
+        let under = under.ml(rem(beside_the_days)).pt(space::XS).min_h(rem(24.));
         div()
             .flex()
             .flex_col()
@@ -297,7 +307,7 @@ impl State {
     ) -> Memo {
         let (hand, look) = (self.map[at].clone(), *look);
         let is_any_told = cells.iter().flatten().any(|cell| !cell.is_lit);
-        let deps = (name, cells.clone(), told, look.sizes);
+        let deps = (name, cells.clone(), told, look.sizes, look.ladder.narrow);
         let row = format!("stats-map-{at}-row");
         cx.memo(row.clone(), deps, move |_, _, cx| {
             let Look {
@@ -316,7 +326,7 @@ impl State {
                 false => rem(24.),
             };
             let mut strip = design::under_hand(id.clone(), named, &hand, ladder, theme, heard)
-                .gap(rem(2.))
+                .gap(rem(if ladder.narrow { 0. } else { 2. }))
                 .at(told);
             for (hour, cell) in cells.into_iter().enumerate() {
                 let stands = div().h(tall);
@@ -339,17 +349,11 @@ impl State {
                 (false, true) => (theme.faint, FontWeight::NORMAL),
                 (false, false) => (theme.muted, FontWeight::NORMAL),
             };
-            div()
-                .id(row)
-                .flex()
+            let name = worded(sizes.small, ink, name).font_weight(weight);
+            design::wraps(div().id(row).flex(), ladder)
                 .items_center()
-                .child(
-                    worded(sizes.small, ink, name)
-                        .flex_none()
-                        .w(rem(DAYS_ACROSS))
-                        .font_weight(weight),
-                )
-                .child(div().flex_1().min_w_0().child(strip))
+                .child(name.flex_none().w(rem(DAYS_ACROSS)))
+                .child(design::beside(div()).child(strip))
         })
     }
 
@@ -385,7 +389,7 @@ impl State {
             theme,
         } = look;
         let raised = theme.surface;
-        let row = |id: String, wants: Wants| {
+        let row = |id: String| {
             let row = div()
                 .id(id)
                 .flex()
@@ -396,43 +400,52 @@ impl State {
                 .min_h(ladder.hit)
                 .cursor_pointer()
                 .hover(move |style| style.bg(raised));
-            design::pressed_row(row, ladder)
-                .role(Role::Button)
-                .focusable()
-                .on_click(cx.listener(move |_: &mut State, _: &ClickEvent, _, cx| cx.emit(wants)))
+            design::pressed_row(design::wraps(row, ladder), ladder)
         };
+        let wants =
+            |wants: Wants| cx.listener(move |_: &mut State, _: &ClickEvent, _, cx| cx.emit(wants));
         let count = format!("{} stopped", stopped.len());
         let count = worded(sizes.title, theme.danger, count).font_weight(FontWeight::SEMIBOLD);
+        let opens = || design::chevron(ladder, theme).flex_none();
         if self.read.beside_work {
-            let why = worded(sizes.now, theme.muted, "Work says why")
-                .flex_1()
-                .min_w_0();
-            let line = row("stats-stopped".to_owned(), Wants::Work);
-            return div().child(
-                line.child(count)
-                    .child(why)
-                    .child(design::chevron(ladder, theme)),
-            );
+            let why = design::beside(worded(sizes.now, theme.muted, "Work says why"));
+            let line = row("stats-stopped".to_owned())
+                .role(Role::Button)
+                .focusable()
+                .on_click(wants(Wants::Work));
+            return div().child(line.child(count).child(why).child(opens()));
         }
-        let rows = stopped.iter().map(|stopped| {
+        let row_id = |stopped: &Stopped| format!("stats-failing-{}", stopped.conversation);
+        let presses = stopped.iter().map(|stopped| {
+            let opens = wants(Wants::Conversation(stopped.conversation));
+            Presses::of(row_id(stopped)).press(opens)
+        });
+        let presses = presses.collect();
+        let (list, made) = self.walks(List::Failing, "Stopped", presses, cx);
+        let rows = stopped.iter().enumerate().map(|(at, stopped)| {
             let title = worded(sizes.now, theme.foreground, stopped.title.clone());
             let why = worded(sizes.small, theme.muted, stopped.why.clone());
-            let said = div()
-                .flex_1()
-                .min_w_0()
+            let said = design::beside(div())
                 .flex()
                 .flex_col()
-                .child(title.truncate().font_weight(FontWeight::MEDIUM))
-                .child(why.truncate());
-            let id = format!("stats-failing-{}", stopped.conversation);
-            row(id, Wants::Conversation(stopped.conversation))
-                .aria_label(stopped.title.clone())
+                .child(design::one_line(title, ladder).font_weight(FontWeight::MEDIUM))
+                .child(design::one_line(why, ladder));
+            let heard = design::heard([stopped.title.clone(), stopped.why.clone()]);
+            let row = row(row_id(stopped))
+                .when(made.is_lit(at), |row| row.bg(raised))
                 .child(said)
-                .child(design::chevron(ladder, theme))
+                .child(opens());
+            made.option(at, row, false).aria_label(heard)
         });
         let rows: Vec<Stateful<Div>> = rows.collect();
-        let count = div().px(rem(sizes.side)).pb(space::XS).child(count);
-        div().flex().flex_col().child(count).children(rows)
+        let count = count
+            .id("stats-stopped-head")
+            .role(Role::Heading)
+            .aria_level(2)
+            .px(rem(sizes.side))
+            .pb(space::XS);
+        let list = list.flex().flex_col().children(rows);
+        div().flex().flex_col().child(count).child(list)
     }
 
     fn health(&self, used: &Used, look: &Look, cx: &mut Context<State>) -> Option<Div> {
@@ -547,7 +560,7 @@ impl State {
 
 impl Render for State {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         let theme = *cx.global::<Theme>();
         let across = super::front_across(ladder.touch, cx);
         let look = look(across, ladder, theme);

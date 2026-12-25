@@ -57,6 +57,8 @@ impl Pointer {
 pub(crate) struct Selection {
     ends: Option<(u64, u64)>,
     ids: Vec<u64>,
+    by_keys: bool,
+    moved: Option<String>,
 }
 
 impl Selection {
@@ -64,7 +66,25 @@ impl Selection {
         Selection {
             ends: Some((anchor, head)),
             ids,
+            ..Selection::default()
         }
+    }
+
+    pub(crate) fn by_keys(mut self) -> Self {
+        self.by_keys = true;
+        self
+    }
+
+    pub(crate) fn led_by_keys_to(&self, id: u64) -> bool {
+        self.by_keys & (self.head() == Some(id))
+    }
+
+    pub(crate) fn lands(&mut self, moved: String) {
+        self.moved = Some(moved);
+    }
+
+    pub(crate) fn moved(&self) -> Option<&str> {
+        self.moved.as_deref()
     }
 
     pub(crate) fn ids(&self) -> &[u64] {

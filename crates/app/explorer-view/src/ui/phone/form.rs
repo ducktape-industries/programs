@@ -25,8 +25,7 @@ pub(super) fn sheet(view: &Explorer, cx: Cx, k: &Look) -> Option<AnyElement> {
             .child(note)
     });
     let problem = form.problem.as_ref().map(|problem| {
-        div()
-            .id("explorer-form-problem")
+        design::alerted(div().id("explorer-form-problem"))
             .text_type(k.ladder.secondary)
             .text_color(k.theme.danger)
             .child(problem.sentence.clone())
@@ -72,7 +71,9 @@ fn fields(form: &Form, cx: Cx, k: &Look) -> Vec<AnyElement> {
 }
 
 fn labelled(form: &Form, field: FormField, k: &Look) -> AnyElement {
-    let input = Input::new(field.id(), form.text(field), field.label()).placeholder(field.hint());
+    let input = Input::new(field.id(), form.text(field), field.label())
+        .placeholder(field.hint())
+        .required(field.is_required());
     let input = match field.takes() {
         Takes::Number => input.virtual_keyboard(VirtualKeyboard::Numeric),
         Takes::Id => input,

@@ -105,9 +105,8 @@ pub(super) fn account(
 
 fn keys_head(view: &Settings, count: usize, theme: &Theme) -> Stateful<Div> {
     let ladder = &design::POINTER;
-    let heading = div()
+    let heading = design::room(div(), shared::WORDS)
         .id("settings/keys")
-        .flex_1()
         .flex()
         .items_baseline()
         .gap(design::space::SM)
@@ -136,6 +135,7 @@ fn keys_head(view: &Settings, count: usize, theme: &Theme) -> Stateful<Div> {
     div()
         .id("settings/keys/head")
         .flex()
+        .flex_wrap()
         .items_center()
         .gap(design::space::SM)
         .pt(design::space::XL)
@@ -165,6 +165,7 @@ fn who(
     div()
         .id("settings/who")
         .flex()
+        .flex_wrap()
         .items_center()
         .gap(design::space::LG)
         .pb(design::space::LG)
@@ -176,8 +177,7 @@ fn who(
                 .border_color(theme.border),
         )
         .child(
-            div()
-                .flex_1()
+            design::room(div(), shared::WORDS)
                 .flex()
                 .flex_col()
                 .gap(design::space::HAIR)
@@ -219,6 +219,7 @@ fn create_account(
     }
     let control = div()
         .flex()
+        .flex_wrap()
         .gap(design::space::SM)
         .child(name)
         .child(submit(
@@ -281,6 +282,7 @@ fn agents(
     };
     let create_control = div()
         .flex()
+        .flex_wrap()
         .gap(design::space::SM)
         .child(field(
             "settings/agents/create/name",
@@ -300,6 +302,7 @@ fn agents(
         ));
     let key_control = div()
         .flex()
+        .flex_wrap()
         .gap(design::space::SM)
         .child(field(
             "settings/agents/key/request",
@@ -384,10 +387,8 @@ fn agents(
                 .border_color(theme.border)
                 .child(list)
                 .child(
-                    div()
+                    design::room(div(), design::widths::DETAIL)
                         .id("settings/agents/detail")
-                        .flex_1()
-                        .min_w(design::widths::DETAIL)
                         .child(detail),
                 ),
         )
@@ -432,18 +433,18 @@ fn agent(
         }
         None => div()
             .id(format!("settings/agents/{number}/label"))
+            .role(Role::Heading)
+            .aria_level(2)
             .font_weight(FontWeight::MEDIUM)
             .child(agent.name.clone())
             .into_any_element(),
     };
-    let body = div()
-        .flex_1()
-        .min_w(design::widths::SIDE)
+    let body = design::room(div(), design::widths::SIDE)
         .flex()
         .flex_col()
         .gap(design::space::HAIR)
         .child(
-            div()
+            design::wraps(div(), ladder)
                 .flex()
                 .items_center()
                 .gap(design::space::SM)
@@ -547,7 +548,7 @@ fn answers(
                 theme,
             ))
         });
-    let people = specific.then(|| people(view, agent, answering, busy, cx, theme));
+    let people = specific.then(|| people(view, agent, answering, busy, cx, theme, ladder));
     let refused = answering.and_then(|answering| {
         problem(
             &format!("agents/{number}/answers"),
@@ -583,6 +584,7 @@ fn people(
     busy: bool,
     cx: &mut Context<Settings>,
     theme: &Theme,
+    ladder: &Ladder,
 ) -> Stateful<Div> {
     let number = agent.number;
     let listed = agent.ownership.listed();
@@ -602,30 +604,32 @@ fn people(
         div()
             .id(row_id)
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(design::space::LG)
             .child(
-                div()
-                    .flex_1()
+                design::wraps(design::room(div(), shared::WORDS), ladder)
                     .flex()
                     .items_baseline()
                     .gap(design::space::SM)
-                    .child(div().child(name))
+                    .child(div().child(name.clone()))
                     .child(
                         design::mono(words::party(party))
                             .text_size(design::text::CAPTION)
                             .text_color(theme.muted),
                     ),
             )
-            .child(submit(
-                &format!("settings/agents/{number}/answers/{id}/remove"),
-                words::REMOVE,
-                words::WORKING,
-                busy,
-                design::Kind::Outline,
-                theme,
-                remove,
-            ))
+            .child(
+                submits(
+                    &format!("settings/agents/{number}/answers/{id}/remove"),
+                    [words::REMOVE, words::WORKING],
+                    busy,
+                    design::Kind::Outline,
+                    theme,
+                    remove,
+                )
+                .named(words::acts_on(words::REMOVE, &name)),
+            )
     })
     .collect();
     let empty = listed.is_empty().then(|| {
@@ -658,6 +662,7 @@ fn people(
             };
             div()
                 .flex()
+                .flex_wrap()
                 .gap(design::space::SM)
                 .child(input)
                 .child(submit(
@@ -699,12 +704,19 @@ fn actions(
 ) -> AnyElement {
     let number = agent.number;
     let open = renaming.is_some();
-    let renamed = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| match open {
-        true => v.submit_rename_agent(number, cx),
-        false => v.begin_rename(number, cx),
+    let renamed = cx.listener(
+        move |v: &mut Settings, _: &ClickEvent, window, cx| match open {
+            true => v.submit_rename_agent(number, cx),
+            false => {
+                v.begin_rename(number, cx);
+                window.focus(format!("settings/agents/{number}/name"));
+            }
+        },
+    );
+    let cancel = cx.listener(move |v: &mut Settings, _: &ClickEvent, window, cx| {
+        v.cancel_rename_agent(number, cx);
+        window.focus(format!("settings/agents/{number}/rename"));
     });
-    let cancel = cx
-        .listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.cancel_rename_agent(number, cx));
     let change = view.reads_files.then(|| {
         let pressed =
             cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.change_photo(number, cx));
@@ -746,6 +758,8 @@ fn actions(
             .id(format!("settings/agents/{number}/actions"))
             .flex()
             .flex_none()
+            .flex_wrap()
+            .max_w_full()
             .items_center()
             .gap(design::space::SM)
             .children(change)
@@ -780,6 +794,8 @@ fn actions(
         .id(format!("settings/agents/{number}/actions"))
         .flex()
         .flex_none()
+        .flex_wrap()
+        .max_w_full()
         .items_center()
         .gap(design::space::SM)
         .child(submit(
@@ -825,6 +841,7 @@ fn agent_list(
     let mut list = div()
         .id("settings/agents/list")
         .w(design::widths::SIDE)
+        .max_w_full()
         .flex_none()
         .flex()
         .flex_col()
@@ -847,27 +864,29 @@ fn agent_list(
             v.pick_agent(AgentPick::Agent(number), cx)
         });
         let face = design::face(view.agent_face(agent), design::size::AVATAR_SM, theme);
-        let named = design::row_words(design::row_title(agent.name.clone(), ladder, theme)).child(
-            design::row_caption(words::account_keys(number, agent.keys), ladder, theme),
+        let keys = words::account_keys(number, agent.keys);
+        let said = format!("{}, {keys}, {}", agent.name, words::standing(standing));
+        let named = design::row_words(design::row_title(agent.name.clone(), ladder, theme))
+            .child(design::row_caption(keys, ladder, theme));
+        let row = pick_row(
+            format!("settings/agents/{number}/row"),
+            picked == Some(number),
+            ladder,
+            theme,
         );
         list = list.child(
-            pick_row(
-                format!("settings/agents/{number}/row"),
-                picked == Some(number),
-                ladder,
-                theme,
-            )
-            .aria_label(agent.name.clone())
-            .on_click(pick)
-            .child(face)
-            .child(named)
-            .child(design::badge(
-                format!("settings/agents/{number}/row-standing"),
-                design::capital(words::standing(standing)),
-                ladder,
-                foreground,
-                background,
-            )),
+            design::wraps(row, ladder)
+                .aria_label(said)
+                .on_click(pick)
+                .child(face)
+                .child(named)
+                .child(design::badge(
+                    format!("settings/agents/{number}/row-standing"),
+                    design::capital(words::standing(standing)),
+                    ladder,
+                    foreground,
+                    background,
+                )),
         );
     }
     let connect =

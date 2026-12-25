@@ -44,6 +44,8 @@ mod sources;
 mod state;
 mod sync;
 mod tree;
+mod turned;
+mod unseen;
 mod words;
 
 mod actions;
@@ -132,9 +134,10 @@ impl View for Forge {
 
 impl Render for Forge {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ladder = window.ladder();
         match window.touch() {
-            true => ui::phone::render(self, cx),
-            false => ui::render(self, cx).into_any_element(),
+            true => ui::phone::render(self, &ladder, cx),
+            false => ui::render(self, &ladder, cx).into_any_element(),
         }
     }
 }
@@ -151,6 +154,8 @@ impl Forge {
             self.sync(cx);
         }
         self.settle_page(cx);
+        self.settle_choices(window);
+        self.follow_the_turn(window);
         self.drop_answered_records();
         self.settle_searches();
         self.settle_people(cx);

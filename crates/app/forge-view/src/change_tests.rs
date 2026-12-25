@@ -767,7 +767,7 @@ fn the_diff_draws_typed_lines_and_believes_the_program_about_a_literal_plus_plus
     };
     assert_eq!(
         gutter.interactivity.as_ref().unwrap().aria.label.as_deref(),
-        Some("Comment on this line")
+        Some("Added, line 5: added")
     );
     assert!(gutter.interactivity.as_ref().unwrap().on_click.is_some());
 }

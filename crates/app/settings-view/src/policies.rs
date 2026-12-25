@@ -323,6 +323,7 @@ impl Settings {
         let Some(open) = self.policy.clone().filter(|_| !self.policy_is_saving()) else {
             return;
         };
+        let landed = words::policy_changed(&op);
         let host = cx.host();
         let sent = async move {
             let answer = host.ask::<Submit<Ownership>>(op).await;
@@ -330,7 +331,7 @@ impl Settings {
         };
         let sheet = open.downgrade();
         let sending = cx.hear(sent, move |view: &mut Self, ended, cx| {
-            view.policy_sent(&sheet, &ended, cx);
+            view.policy_sent(&sheet, landed, &ended, cx);
         });
         open.update(cx, |open, cx| {
             open.form.sends(sending);
@@ -341,6 +342,7 @@ impl Settings {
     fn policy_sent(
         &mut self,
         sheet: &WeakEntity<OpenSheet>,
+        landed: &'static str,
         ended: &Ended,
         cx: &mut Context<Self>,
     ) {
@@ -352,6 +354,7 @@ impl Settings {
         };
         let Some(said) = design::ended(ended) else {
             self.policy = None;
+            self.results.say(landed);
             return cx.notify();
         };
         open.update(cx, |open, cx| {

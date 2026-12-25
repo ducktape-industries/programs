@@ -6,7 +6,7 @@ use super::*;
 use conversations::frame::Given;
 use view::methods::{FrameLayout, Framing, FramingGiven};
 
-fn general() -> Address {
+pub(super) fn general() -> Address {
     Address::of(chat::room("general"))
 }
 
@@ -18,7 +18,7 @@ fn rises(cx: &TestAppContext, post: &str) -> Option<f32> {
     Some(below)
 }
 
-fn draft_key(at: &Address) -> String {
+pub(super) fn draft_key(at: &Address) -> String {
     let target = crate::composer::Target::Post {
         channel: at.place_key(),
         thread: None,
@@ -47,7 +47,7 @@ fn waiting_names(view: &Entity<Conversation>, at: &Address) -> Vec<String> {
     rows.into_iter().map(|row| row.message_id).collect()
 }
 
-fn comes(cx: &mut TestAppContext, talk: &Talk, post: MsgRow) {
+pub(super) fn comes(cx: &mut TestAppContext, talk: &Talk, post: MsgRow) {
     talk.rows.borrow_mut().push(MsgRow {
         root_key: general().root_key(),
         ..post

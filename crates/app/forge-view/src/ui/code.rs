@@ -15,6 +15,7 @@ use view::{Div, Stateful};
 use crate::Forge;
 use crate::state::is_narrow;
 use crate::tree::{Key, Row, Slot};
+use crate::turned::Turned;
 use crate::ui::components::{button, empty_state, id, path_text, quiet, waiting};
 use crate::ui::staged;
 use crate::words;
@@ -224,7 +225,11 @@ fn tree_row(
         .pl(indent)
         .pr(space::SM)
         .role(Role::TreeItem)
-        .aria_label(entry.name.clone())
+        .aria_label(match kind {
+            EntryKind::Gitlink => format!("{}, submodule", entry.name),
+            EntryKind::Symlink => format!("{}, link", entry.name),
+            _ => entry.name.clone(),
+        })
         .aria_level(entry.depth + 1)
         .aria_selected(selected)
         .hover(|style| style.bg(theme.hover))
@@ -331,6 +336,7 @@ fn body(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         .flex()
         .flex_col()
         .min_h(px(0.))
+        .children(is_narrow(cx).then(|| back_to_the_files(cx, theme, ladder)))
         .children(crate::ui::editor::tabs(forge, cx, theme, ladder))
         .child(crate::ui::editor::toolbar(
             forge, &path, &oid, cx, theme, ladder,
@@ -357,6 +363,20 @@ fn body(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
     };
     pane.child(blob_content(forge, &path, &oid, blob, cx, theme, ladder))
         .into_any_element()
+}
+
+fn back_to_the_files(cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> Div {
+    let back = cx.listener(|forge, _: &ClickEvent, _, cx| {
+        forge.nav_close_blob(cx);
+        forge.turns(Turned::Files);
+    });
+    let back = design::back_to(id("forge-files-back"), words::FILES, ladder, theme, back);
+    div()
+        .flex_none()
+        .flex()
+        .px(space::SM)
+        .py(space::XXS)
+        .child(back)
 }
 
 fn blob_content(
@@ -437,7 +457,7 @@ fn blob_content(
     }
 }
 
-fn is_markdown(name: &str) -> bool {
+pub(crate) fn is_markdown(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     lower.ends_with(".md") || lower.ends_with(".markdown")
 }
@@ -464,8 +484,11 @@ fn source(
         let found_lines: Vec<usize> = found.into_iter().map(|(line, _)| line).collect();
         let found_lines = Rc::new(found_lines);
         let bar = crate::ui::editor::find_bar;
-        Some(bar(field, found_lines, editor.found_at, cx, theme, ladder))
+        let place = (oid, editor.found_at);
+        Some(bar(field, found_lines, place, cx, theme, ladder))
     });
+    let said = crate::ui::editor::tells(forge, &lines.rows);
+    let told = (forge.telling.code).tells(format!("forge-code-told-{oid}"), said, cx);
     let code = crate::ui::editor::code(
         forge,
         path,
@@ -480,6 +503,7 @@ fn source(
         (forge.layout.outline).then(|| crate::ui::editor::outline(forge, &items, cx, theme));
     div()
         .id(id("forge-editor"))
+        .relative()
         .flex_1()
         .min_h(px(0.))
         .flex()
@@ -494,6 +518,7 @@ fn source(
                 .children(outline),
         )
         .children(crate::ui::editor::card(forge, theme))
+        .child(told)
         .into_any_element()
 }
 

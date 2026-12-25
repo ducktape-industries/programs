@@ -41,8 +41,13 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
   `labels::labelled(blocks, label)` draws each of them as the label `label` gives it (a view's
   `view::labels::Labels::label`), pressed to its address as before; a `[text](url)` link keeps
   its text, and code is left as it is.
+- By ear: a heading is one with its level, a task's box says Done or Not done, a quote and a fenced
+  block (with its language) say so before their words, and a table says its rows and columns and
+  each cell its column's name before its words (`design::table`, `design::table_cell`). What
+  scrolls sideways, a code panel and a phone's table, is named, since the host makes a named
+  scroller with nothing to press in it a Tab stop the arrows read.
 - Element ids: a document named `name` keys block `i` as `name-i`; a heading's box is `-h`, a
-  table `-table` (cell `-r-c`), a code block `-code`, a list item `-li`.
+  table `-table` (cell `-r-c-cell`, its words `-r-c`), a code block `-code`, a list item `-li`.
 
 ## Repository overview
 

@@ -1,17 +1,53 @@
 //! A list as one Tab stop, for either design: the arrows walk its rows
 //! (the view's `list_cursor`), Enter or a click on a row its Items made
 //! presses it, and a long list is virtual, painted a window at a time.
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, ListAlignment, ListState, Stateful};
 
 use crate::{Forge, id};
+
+pub(crate) const OVERDRAW: Pixels = px(400.);
+
+/// Where the long lists of a narrow pane stand, each by its id: a row there is as tall as its words.
+#[derive(Default)]
+pub(crate) struct Tall(RefCell<BTreeMap<&'static str, ListState>>);
+
+impl Tall {
+    pub(crate) fn rows(&self, id: &'static str, count: usize, at: usize) -> ListState {
+        let mut held = self.0.borrow_mut();
+        let rows = held.entry(id).or_insert_with(|| {
+            let rows = ListState::new(count, ListAlignment::Top, OVERDRAW);
+            if at > 0 {
+                rows.scroll_to_reveal_item(at);
+            }
+            rows
+        });
+        let stood = rows.item_count();
+        let kept = stood.min(count);
+        if stood != count {
+            rows.splice(kept..stood, count - kept);
+        }
+        rows.clone()
+    }
+
+    pub(crate) fn reveals(&self, id: &str, row: usize) {
+        if let Some(rows) = self.0.borrow().get(id) {
+            rows.scroll_to_reveal_item(row);
+        }
+    }
+}
 
 pub(crate) fn cursor(forge: &Forge, id: &'static str) -> (usize, usize) {
     match forge.on_page.list_cursor {
         Some((list, row, cell)) if list == id => (row, cell),
-        _ => (0, 0),
+        _ => match forge.on_page.stood {
+            Some((list, row)) if list == id => (row, 0),
+            _ => (0, 0),
+        },
     }
 }
 
@@ -37,6 +73,7 @@ pub(crate) fn list(
     let list = list
         .on_move(cx.processor(move |forge, index: usize, _, cx| {
             forge.on_page.list_cursor = Some((id_, index, 0));
+            forge.on_page.tall.reveals(id_, index);
             cx.notify();
         }))
         .on_press(

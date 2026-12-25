@@ -4,22 +4,20 @@ use conversations_contract::ReportRow;
 use identity_contract::Standing;
 use view::design::{Kind, Ladder, Nav, rem, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Rems, Stateful};
+use view::{Div, FontWeight, Rems, Stateful, relative};
 
 use crate::reports::{Message, accused, place};
 use crate::{Conversation, words};
 
 const LIST: Rems = rem(272.);
 const ROW: Rems = rem(48.);
+const BESIDE: f32 = 560.;
 
 type Cx<'a, 'b> = &'a mut Context<'b, Conversation>;
 
 pub(crate) fn render(chat: &Conversation, touch: bool, cx: Cx) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let ladder = match touch {
-        true => &design::TOUCH,
-        false => &design::POINTER,
-    };
+    let ladder = &chat.layout.ladder;
     let over = chat.trust_held().get().is_open() || chat.reports.deleting;
     let picked = chat.reports.shown().filter(|_| touch);
     let back = (touch && (over || picked.is_some()))
@@ -50,9 +48,11 @@ pub(crate) fn render(chat: &Conversation, touch: bool, cx: Cx) -> AnyElement {
         .role(Role::Group)
         .aria_label(words::REPORTS)
         .child(screen)
+        .child(chat.reports.results.told(cx))
+        .children(trust_view::told(chat.trust_held(), cx))
         .into_any_element();
     let screen = with_delete(chat, screen, cx, ladder, &theme);
-    let screen = crate::trust::over(chat, screen, ladder, &theme);
+    let screen = crate::trust::over(chat, screen, ladder, &theme, cx);
     div()
         .id("chat")
         .size_full()
@@ -71,20 +71,23 @@ fn beside(chat: &Conversation, cx: Cx, ladder: &Ladder, theme: &Theme) -> AnyEle
     let Some(row) = chat.reports.shown() else {
         return list(chat, cx, ladder, theme);
     };
+    let is_beside = cx.measure(|size| size.width >= px(BESIDE));
     let list = div()
         .id("reports-list")
-        .w(LIST)
-        .h_full()
         .flex_none()
         .flex()
         .flex_col()
-        .border_r_1()
         .border_color(theme.border)
         .child(list(chat, cx, ladder, theme));
+    let list = match is_beside {
+        true => list.w(LIST).h_full().border_r_1(),
+        false => list.w_full().h(relative(0.4)).border_b_1(),
+    };
     div()
         .flex_1()
         .min_h_0()
         .flex()
+        .when(!is_beside, |both| both.flex_col())
         .child(list)
         .child(detail(chat, row, cx, ladder, theme))
         .into_any_element()
@@ -121,25 +124,46 @@ fn list(chat: &Conversation, cx: Cx, ladder: &Ladder, theme: &Theme) -> AnyEleme
         .into_any_element();
     }
     let (ladder, theme) = (*ladder, *theme);
+    let walked = design::composite("reports-walked", Role::ListBox, words::REPORTS)
+        .active(chat.reports.walked_to(), pages.count())
+        .track_scroll(&chat.reports.scroll)
+        .on_move(
+            cx.processor(|chat: &mut Conversation, index: usize, _, cx| {
+                chat.walk_to_report(index, cx);
+            }),
+        )
+        .on_press(
+            cx.listener(|chat: &mut Conversation, press: &design::Press, _, cx| {
+                chat.pick_report(press.index, cx);
+            }),
+        );
+    let items = walked.items();
     let rows = cx.processor(
-        move |chat: &mut Conversation, range: std::ops::Range<usize>, _, cx| {
+        move |chat: &mut Conversation, range: std::ops::Range<usize>, _, _| {
             chat.show_reports(range.clone());
             let chat = &*chat;
             range
-                .map(|index| line(chat, index, cx, &ladder, &theme))
+                .map(|index| line(chat, index, &items, &ladder, &theme))
                 .collect::<Vec<_>>()
         },
     );
-    uniform_list("reports-rows", pages.count(), rows)
+    let rows = uniform_list("reports-rows", pages.count(), rows)
+        .track_scroll(&chat.reports.scroll)
+        .flex_1()
+        .min_h_0();
+    design::focus_shown(walked.build(), &theme, |style| style)
         .flex_1()
         .min_h_0()
+        .flex()
+        .flex_col()
+        .child(rows)
         .into_any_element()
 }
 
 fn line(
     chat: &Conversation,
     index: usize,
-    cx: Cx,
+    items: &design::Items,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -165,21 +189,18 @@ fn line(
     let named = design::row_title(title.clone(), ladder, theme)
         .when(new, |title| title.font_weight(FontWeight::MEDIUM));
     let picked = !ladder.touch && chat.reports.shown().is_some_and(|row| row.number == number);
-    let press = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.pick_report(number, cx));
     let hover = theme.surface_raised;
     let line = design::row(format!("report-{number}"), ladder, theme)
         .h(tall)
-        .role(Role::Button)
-        .aria_label(format!("{title}, {word}"))
-        .focusable()
-        .when(picked, |line| {
-            line.aria_current(view::accesskit::AriaCurrent::True)
-                .bg(theme.surface_raised)
+        .aria_label(words::report_heard(&title, word, &caption))
+        .aria_selected(picked)
+        .cursor_pointer()
+        .when(picked | chat.reports.is_walked(number), |line| {
+            line.bg(theme.surface_raised)
         })
         .when(!ladder.touch, |line| {
             line.hover(move |style| style.bg(hover))
         })
-        .on_click(press)
         .child(design::row_words(named).child(design::row_caption(caption, ladder, theme)))
         .child(design::badge(
             format!("report-{number}-state"),
@@ -188,7 +209,7 @@ fn line(
             ink,
             under,
         ));
-    design::pressed(line, ladder)
+    items.item(index, design::pressed(line, ladder), Role::ListBoxOption)
 }
 
 fn title(chat: &Conversation, row: &ReportRow) -> String {
@@ -258,9 +279,7 @@ fn detail(
         chat.reports.problem.as_deref().filter(|_| undialogued)
     });
     let problem = problem.map(|problem| {
-        div()
-            .id("report-refused")
-            .role(Role::Alert)
+        design::alerted(div().id("report-refused"))
             .text_type(ladder.small)
             .text_color(theme.danger)
             .child(problem.to_owned())

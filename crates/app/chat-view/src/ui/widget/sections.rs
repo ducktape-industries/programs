@@ -120,7 +120,7 @@ impl Draw<'_> {
         let name = div()
             .flex_1()
             .min_w_0()
-            .truncate()
+            .map(|words| design::one_line(words, ladder))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(theme.foreground)
             .child(value.to_owned());
@@ -203,7 +203,7 @@ impl Draw<'_> {
         let title = div()
             .flex_1()
             .min_w_0()
-            .truncate()
+            .map(|words| design::one_line(words, ladder))
             .text_type(ladder.body)
             .text_color(theme.foreground)
             .child(parts.title.clone());
@@ -247,7 +247,7 @@ impl Draw<'_> {
                 let meta: Vec<String> = meta.into_iter().flatten().collect();
                 let meta = (!meta.is_empty()).then(|| {
                     div()
-                        .truncate()
+                        .map(|words| design::one_line(words, ladder))
                         .text_type(ladder.caption)
                         .text_color(theme.muted)
                         .child(meta.join(" · "))

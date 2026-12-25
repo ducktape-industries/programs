@@ -14,7 +14,7 @@
 //!
 //! The kit a phone page reaches for, each piece as the Expo app's kit
 //! draws it under a finger and as the desktop always has under a pointer
-//! (pick the ladder first: `design::ladder(window.touch())`):
+//! (pick the ladder first: `window.ladder()`):
 //! - a list: [`row`], its words ([`row_words`], [`row_title`],
 //!   [`row_caption`]), [`lead`], [`chevron`], [`section_head`]
 //! - a form: [`field`], [`button`] (`.small()`, `.busy(..)`), [`form_verbs`]
@@ -42,6 +42,7 @@ mod arrivals;
 mod blocks;
 mod bump;
 mod carried;
+mod cells;
 mod chart;
 mod counted;
 mod covered;
@@ -52,6 +53,7 @@ mod format;
 #[cfg(test)]
 mod gallery_tests;
 mod grows;
+mod heard;
 mod lines;
 mod looks;
 mod morphs;
@@ -61,6 +63,7 @@ mod motion_tests;
 mod moves;
 mod once;
 mod opening;
+mod owed;
 mod pages;
 mod parts;
 mod picker;
@@ -69,12 +72,15 @@ mod progress;
 #[cfg(test)]
 mod progress_tests;
 mod qr;
+#[cfg(test)]
+mod reach_tests;
 mod rim;
 mod ring;
 mod rolling;
 mod rolls;
 #[cfg(test)]
 mod row_tests;
+mod rows;
 mod ruled;
 mod side_pane;
 mod slide_to;
@@ -85,6 +91,7 @@ mod steps;
 mod stirring;
 mod swaps;
 mod timeline;
+mod told;
 mod under_hand;
 mod unfold;
 mod wakes;
@@ -100,7 +107,11 @@ pub use blocks::{
     status_line, table_head, table_row, title_bar, widths,
 };
 pub use bump::bumps;
-pub use carried::{CarriedRows, Carries, Carrying, Lands, LetGo, carried_within};
+pub use carried::{
+    CarriedRows, Carries, Carrying, Lands, LetGo, carried_by_keys, carried_said, carried_within,
+    lands_by, moves_by_action,
+};
+pub use cells::{table, table_cell};
 pub use chart::{
     Chart, Series, Span, Stacks, chart, chart_to_come, column_at, nearest, plot, shade, stacked,
     time_at, trace,
@@ -111,9 +122,11 @@ pub use disc::disc_button;
 pub use faces::{NAME_TAG_H, face, initialed, name_tag};
 pub(crate) use format::set_utc_offset;
 pub use format::{
-    ago, byte_size, clock, date, day, first_day_of_its_year, grouped, initial, local, plural,
+    ago, ago_in_words, ago_spoken, byte_size, clock, date, day, first_day_of_its_year, grouped,
+    initial, local, plural,
 };
 pub use grows::{Corner, comes_after, drawn_out, drawn_out_ground, grown_ground, shuts};
+pub use heard::{Results, alerted, announced, read_as, spelled};
 pub use lines::{DRAWS, Ink, SPARK_STAGGER_MS, SPARKS, bent, spark, trail};
 pub use morphs::said_in_turn;
 use morphs::{morphed, stem};
@@ -129,6 +142,7 @@ use motion::{COMES_OUT, CROSS_IN, CROSS_OUT, LEADS, TRAILS, TURNS_OVER, faded, g
 pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};
 pub use once::Once;
 pub use opening::Opening;
+pub use owed::KeysOwed;
 pub(crate) use pages::FLOATED_CONTROLS;
 pub use pages::{
     Nav, Page, PageHeader, Pages, TitleRow, back_arrow, back_button, page, page_header, title_row,
@@ -146,6 +160,7 @@ pub use rim::{Rim, goes_round, rimmed};
 pub use ring::{Arc, ROUND, Ring, arc, done_ring, shares};
 pub use rolling::{COUNT, rolling, rolling_up};
 pub use rolls::{ROLL, rolls};
+pub use rows::{Presses, Rows, Stand, columns, options, rows};
 pub use ruled::{column_shares, ruled, shared_columns};
 pub use side_pane::SidePane;
 pub use slide_to::{Says, Slid, slide_to, slide_verbs};
@@ -157,10 +172,11 @@ pub use steps::{Step, step};
 pub use stirring::{Stirs, nods_off_in_turn, snores, stirring};
 pub use swaps::{closing_lock, radio, struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
+pub use told::{Said, Told};
 pub use under_hand::{Hand, HandOver, UnderHand, rises, under_hand};
 pub use wakes::wakes;
 pub use wipes::{STRIKE, wipes_in, wipes_off};
-pub use words::{away, capital, ended, failure, sentence, unread};
+pub use words::{away, capital, ended, failure, heard, sentence, unread};
 
 use crate::element::Capitals;
 use crate::prelude::*;
@@ -257,6 +273,13 @@ pub fn width_class(width: Pixels, rem_size: Pixels) -> WidthClass {
     } else {
         WidthClass::Wide
     }
+}
+
+pub fn one_page(list: Rems, cx: &App) -> bool {
+    let rem_size = f32::from(cx.rem_size());
+    let holds_both = (list.0 + rem(width::PHONE).0) * rem_size;
+    let is_narrow = cx.measure(move |size| f32::from(size.width) < holds_both);
+    cx.touch() | is_narrow
 }
 
 /// A text role: its size, and the line height it is set on where the role
@@ -368,13 +391,14 @@ impl From<Rems> for Face {
 /// pointer ([`height`], [`type_scale`]), one under a finger (their `touch`
 /// modules, the Expo app's theme; every pressable thing at least
 /// [`Ladder::hit`] each way). Two constant sets, nothing computed. Picked
-/// once per render from the device (`design::ladder(window.touch())`) and
+/// once per render from the pane (`window.ladder()`) and
 /// passed down to every helper that sizes something, so the choice is
 /// visible where it is made.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ladder {
     /// The session's pointer is a finger: the set this is.
     pub touch: bool,
+    pub narrow: bool,
     /// a page's title row
     pub header: Rems,
     /// a list row
@@ -444,6 +468,7 @@ pub struct Ladder {
 /// line height.
 pub const POINTER: Ladder = Ladder {
     touch: false,
+    narrow: false,
     header: size::ROW,
     row: size::ROW,
     row_tall: size::ROW,
@@ -479,6 +504,7 @@ pub const TOUCH: Ladder = {
     use ::design::{height::touch as h, type_scale::touch as t};
     Ladder {
         touch: true,
+        narrow: false,
         header: rem(h::HEADER),
         row: rem(h::ROW),
         row_tall: rem(h::ROW_TALL),
@@ -510,9 +536,47 @@ pub const TOUCH: Ladder = {
 };
 
 /// The [`Ladder`] for a device: [`TOUCH`] when its primary pointer is a
-/// finger (`window.touch()`), else [`POINTER`].
+/// finger (`window.touch()`), else [`POINTER`]. A view asks its window for
+/// it ([`Window::ladder`](crate::Window::ladder)), which knows its width.
 pub const fn ladder(touch: bool) -> Ladder {
     if touch { TOUCH } else { POINTER }
+}
+
+pub fn one_line<E: Styled>(element: E, ladder: &Ladder) -> E {
+    match ladder.narrow {
+        true => element.min_w_0().whitespace_normal(),
+        false => element.truncate(),
+    }
+}
+
+pub fn wraps<E: Styled>(row: E, ladder: &Ladder) -> E {
+    match ladder.narrow {
+        true => row.flex_wrap().gap_y(space::XS),
+        false => row,
+    }
+}
+
+const WORDS_BESIDE: Rems = rem(128.);
+
+pub(crate) const NARROW: Rems = rem(::design::width::PHONE);
+
+const WORDS_YIELD: f32 = 1000.;
+
+pub fn beside<E: Styled>(words: E) -> E {
+    room(words, WORDS_BESIDE)
+}
+
+pub fn room<E: Styled>(element: E, wants: Rems) -> E {
+    let mut element = element.flex_1().flex_basis(wants).min_w_0();
+    element.style().flex_shrink = Some(WORDS_YIELD);
+    element
+}
+
+pub fn tall<E: Styled>(element: E, height: Rems, ladder: &Ladder) -> E {
+    match ladder.narrow {
+        true => element.min_h(height),
+        false => element.h(height),
+    }
 }
 
 /// A [`Sheet`](crate::Sheet) in the view's colours. Under a finger it is
@@ -587,7 +651,7 @@ where
     C: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     V: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
-    let foot = div().flex().gap(space::SM);
+    let foot = wraps(div().flex().gap(space::SM), &verb.ladder);
     match verb.ladder.touch {
         true => foot
             .child(cancel)
@@ -622,6 +686,7 @@ where
         picked: None,
         danger: false,
         busy: false,
+        named: None,
         ladder: *ladder,
         theme: *theme,
         click,
@@ -638,6 +703,7 @@ pub struct SheetRow<F> {
     picked: Option<bool>,
     danger: bool,
     busy: bool,
+    named: Option<SharedString>,
     ladder: Ladder,
     theme: Theme,
     click: F,
@@ -675,6 +741,10 @@ where
         self.danger = true;
         self
     }
+    pub fn named(mut self, name: impl Into<SharedString>) -> Self {
+        self.named = Some(name.into());
+        self
+    }
     /// The row's work is under way: the in-progress mark moves beside its
     /// label, it says it is busy and it takes no press until its state
     /// clears.
@@ -704,11 +774,14 @@ where
             .id(self.id)
             .when(ladder.touch, Stateful::detent)
             .w_full()
-            .h(ladder.sheet_row)
+            .map(|row| tall(row, ladder.sheet_row, &ladder))
+            .when(ladder.narrow, Styled::flex_none)
             .flex()
             .items_center()
             .gap(SHEET_ROW_GAP)
+            .map(|row| wraps(row, &ladder))
             .px(space::BLOCK)
+            .when_some(self.named, |row, name| row.aria_label(name))
             .map(|row| pressed(row, &ladder));
         let row = match self.picked {
             Some(on) => row
@@ -717,8 +790,9 @@ where
                 .child(radio(on, &theme)),
             None => row.role(Role::Button),
         };
+        let row = focus_shown(row, &theme, |style| style);
         let row = match self.busy {
-            true => row.aria_busy(true),
+            true => row.aria_busy(true).aria_disabled(true),
             false => row.focusable().on_click(self.click),
         };
         let side = ladder.icon_sheet;
@@ -730,10 +804,7 @@ where
         });
         row.children(mark)
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
+                one_line(beside(div()), &ladder)
                     .text_type(ladder.body)
                     .text_color(words)
                     .child(self.label.clone()),
@@ -742,10 +813,11 @@ where
                 row.child(spinner_toned("busy", self.label, words))
             })
             .children(self.hint.map(|hint| {
-                div()
-                    .flex_none()
-                    .max_w(relative(0.6))
-                    .truncate()
+                let hint_box = match ladder.narrow {
+                    true => div().max_w_full(),
+                    false => div().flex_none().max_w(relative(0.6)),
+                };
+                one_line(hint_box, &ladder)
                     .text_type(ladder.caption)
                     .text_color(theme.muted)
                     .child(hint)
@@ -782,9 +854,9 @@ pub fn icon(name: &str, size: Rems) -> crate::Svg {
 /// `height` is the parent's box, its border included, and `edge` the
 /// width of that border (`px(0.)` for none): an absolute box is placed
 /// inside its parent's border, so it reaches past the border too. Under a
-/// finger the box reaches past each edge until it is [`Ladder::hit`] each
-/// way (an axis already that long gets no reach); under a pointer it
-/// covers the parent exactly. The reach lies over what sits around the
+/// finger and a pointer alike the box reaches past each edge until it is
+/// [`Ladder::hit`] each way; an axis already that long gets no reach. The
+/// reach lies over what sits around the
 /// parent, so rows keep their spacing, and the focus ring is drawn on the
 /// whole box. Where the box reaches past its parent,
 /// [`assert_fits`](crate::testing::assert_fits) measures it off the
@@ -798,16 +870,20 @@ pub fn hit(
     edge: Pixels,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let inset = |side: Rems| Rems(0.) - hit_reach(side, ladder) - of_px(edge);
+    let inset = |side: Rems| Rems(0.) - reach(side, ladder) - of_px(edge);
     let (x, y) = (inset(width), inset(height));
     div().id(id).absolute().top(y).bottom(y).left(x).right(x)
 }
 
 pub fn hit_reach(side: Rems, ladder: &Ladder) -> Rems {
     match ladder.touch {
-        true => Rems(((ladder.hit.0 - side.0) / 2.).max(0.)),
+        true => reach(side, ladder),
         false => Rems(0.),
     }
+}
+
+fn reach(side: Rems, ladder: &Ladder) -> Rems {
+    Rems(((ladder.hit.0 - side.0) / 2.).max(0.))
 }
 
 /// A press in a dense list, which keeps its row's own box under a
@@ -871,6 +947,7 @@ mod control {
         fn refused(self, problem: SharedString) -> Self;
         /// The words a screen reader reads after the control's name.
         fn described(self, caption: SharedString) -> Self;
+        fn name(&self) -> ElementId;
         /// The text's inset inside an edge `thicker` than a hairline: 12
         /// in, less that (`Field.tsx:52`), and for many lines 10 over and
         /// under, less the same (`Field.tsx:79`), so the text stays put.
@@ -885,6 +962,9 @@ mod control {
         fn described(self, caption: SharedString) -> Self {
             self.description(caption)
         }
+        fn name(&self) -> ElementId {
+            crate::Input::name(self).clone()
+        }
         fn text_inset(self, thicker: Pixels) -> Self {
             self.px(space::LG - of_px(thicker))
         }
@@ -897,6 +977,9 @@ mod control {
         }
         fn described(self, caption: SharedString) -> Self {
             self.description(caption)
+        }
+        fn name(&self) -> ElementId {
+            self.0.name().clone()
         }
         fn text_inset(self, thicker: Pixels) -> Self {
             self.px(space::LG - of_px(thicker))
@@ -1042,13 +1125,18 @@ impl<C: FieldControl> IntoElement for Field<C> {
                 .child(words)
         };
         let (control, under) = match (self.problem, self.caption) {
-            (Some(problem), _) => (
-                control.refused(problem.clone()),
-                Some(line(problem, theme.danger)),
-            ),
+            (Some(problem), _) => {
+                let said = line(problem.clone(), theme.danger)
+                    .id(format!("{}-problem", control.name()))
+                    .role(Role::Alert)
+                    .aria_live(gpui::accesskit::Live::Assertive)
+                    .aria_label(problem.clone())
+                    .aria_value(problem.clone());
+                (control.refused(problem), Some(said.into_any_element()))
+            }
             (None, Some(caption)) => (
                 control.described(caption.clone()),
-                Some(line(caption, theme.muted)),
+                Some(line(caption, theme.muted).into_any_element()),
             ),
             (None, None) => (control, None),
         };
@@ -1116,6 +1204,8 @@ pub fn row(id: impl Into<ElementId>, ladder: &Ladder, theme: &Theme) -> Stateful
         .flex()
         .items_center()
         .gap(space::LG)
+        .map(|row| wraps(row, ladder))
+        .when(ladder.narrow, Styled::flex_none)
         .py(space::XS)
         .px(space::BLOCK)
         .border_b_1()
@@ -1133,31 +1223,23 @@ const TITLE_GAP: Rems = rem(1.);
 /// .child(design::row_caption("#42", &ladder, &theme)))
 /// .child(design::chevron(&ladder, &theme))`.
 pub fn row_words(title: impl IntoElement) -> Div {
-    div()
-        .flex_1()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .gap(TITLE_GAP)
-        .child(title)
+    beside(div()).flex().flex_col().gap(TITLE_GAP).child(title)
 }
 
-/// A row's title (`Row.tsx:59-62`): one line of `ladder.body` in the
+/// A row's title (`Row.tsx:59-62`): [`one_line`] of `ladder.body` in the
 /// foreground. A muted title (an archived room) recolours it; one in the
 /// data face is `.font_family(fonts::FAMILY_MONO).text_type(ladder.secondary)`.
 pub fn row_title(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
-    div()
-        .truncate()
+    one_line(div(), ladder)
         .text_type(ladder.body)
         .text_color(theme.foreground)
         .child(text.into())
 }
 
-/// A row's caption under its title (`Row.tsx:66-69`): one line of
+/// A row's caption under its title (`Row.tsx:66-69`): [`one_line`] of
 /// `ladder.caption`, muted.
 pub fn row_caption(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
-    div()
-        .truncate()
+    one_line(div(), ladder)
         .text_type(ladder.caption)
         .text_color(theme.muted)
         .child(text.into())
@@ -1212,6 +1294,8 @@ pub fn sidebar_row(
         .w_full()
         .items_center()
         .gap(space::SM)
+        .map(|row| wraps(row, ladder))
+        .when(ladder.narrow, Styled::flex_none)
         .min_h(ladder.row)
         .px(space::SM)
         .bg(fill)
@@ -1226,22 +1310,25 @@ pub fn sidebar_lead(icon: crate::Svg, strong: bool, theme: &Theme) -> Div {
     lead(icon.text_color(tint))
 }
 
-pub fn sidebar_title(words: impl Into<SharedString>, strong: bool, theme: &Theme) -> Div {
+pub fn sidebar_title(
+    words: impl Into<SharedString>,
+    strong: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
     let tint = match strong {
         true => theme.sidebar_foreground,
         false => theme.sidebar_muted,
     };
-    div()
-        .truncate()
+    one_line(div(), ladder)
         .text_size(text::BODY)
         .text_color(tint)
         .when(strong, |title| title.font_weight(theme.strong))
         .child(words.into())
 }
 
-pub fn sidebar_caption(words: impl Into<SharedString>, theme: &Theme) -> Div {
-    div()
-        .truncate()
+pub fn sidebar_caption(words: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
+    one_line(div(), ladder)
         .text_size(text::CAPTION)
         .text_color(theme.sidebar_muted)
         .child(words.into())
@@ -1272,14 +1359,17 @@ pub fn sidebar_folder(
     sidebar_row(id, raised, ladder, theme).pl(sidebar_indent(depth))
 }
 
-pub fn sidebar_folder_name(name: impl Into<SharedString>, lit: bool, theme: &Theme) -> Div {
+pub fn sidebar_folder_name(
+    name: impl Into<SharedString>,
+    lit: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
     let tint = match lit {
         true => theme.sidebar_foreground,
         false => theme.sidebar_muted,
     };
-    div()
-        .flex_1()
-        .truncate()
+    one_line(beside(div()), ladder)
         .text_size(text::CAPTION)
         .font_weight(FontWeight::MEDIUM)
         .text_color(tint)
@@ -1335,11 +1425,13 @@ const SECTION_HEAD: Rems = rem(40.);
 /// at least 40 tall, 12 over and 4 under, 16 in; `label` in caption
 /// medium and muted. What the caller adds sits after it at the right, in
 /// the head's caption muted, as Expo's one `right` does: a count, or
-/// "3 · newest first":
+/// "3 · newest first". The heading is heard as `label` alone, and what the
+/// caller adds after it:
 /// `design::section_head("keys", "Keys", &ladder, &theme)
 /// .child(count.to_string())`. Under a finger the label takes the slack
-/// and what follows sits 8 after it; under a pointer the two sit at the
-/// head's ends, as the desktop has always drawn them.
+/// and what follows sits 8 after it, neither pressed narrower than its
+/// longest word; under a pointer the two sit at the head's ends, as the
+/// desktop has always drawn them.
 pub fn section_head(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -1347,18 +1439,22 @@ pub fn section_head(
     theme: &Theme,
 ) -> Stateful<Div> {
     let head = div().id(id).min_h(SECTION_HEAD).flex().items_center();
-    let label = div().font_weight(FontWeight::MEDIUM).child(label.into());
+    let head = head.when(ladder.narrow, Styled::flex_none);
+    let name: SharedString = label.into();
+    let label = div().font_weight(FontWeight::MEDIUM).child(name.clone());
     let (head, label) = match ladder.touch {
-        true => (head.gap(space::SM), label.flex_1().min_w_0()),
+        true => (head.gap(space::SM), label.flex_auto()),
         false => (head.justify_between(), label),
     };
-    head.pt(space::LG)
+    wraps(head, ladder)
+        .pt(space::LG)
         .pb(space::XXS)
         .px(space::BLOCK)
         .text_type(ladder.caption)
         .text_color(theme.muted)
         .role(Role::Heading)
         .aria_level(2)
+        .aria_label(name)
         .child(label)
 }
 
@@ -1573,8 +1669,10 @@ pub fn eyebrow(words: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -
         .child(Capitals(words.into()))
 }
 
+const INNER_RING: f32 = ::design::focus_mark::CONTROL_RING as f32;
+
 pub(crate) fn focus_ring(color: Hsla) -> StyleRefinement {
-    edge_lit(color, ::design::focus_mark::CONTROL_RING as f32)
+    edge_lit(color, INNER_RING)
 }
 
 fn field_mark(color: Hsla) -> StyleRefinement {
@@ -1657,12 +1755,14 @@ where
 {
     id: ElementId,
     label: SharedString,
+    named: Option<SharedString>,
     ladder: Ladder,
     theme: Theme,
     enabled: bool,
     kind: Kind,
     selected: Option<bool>,
     item: Option<bool>,
+    lit: bool,
     small: bool,
     flush: bool,
     busy: bool,
@@ -1688,12 +1788,14 @@ where
     Button {
         id: id.into(),
         label: label.into(),
+        named: None,
         ladder: *ladder,
         theme: *theme,
         enabled: true,
         kind: Kind::Outline,
         selected: None,
         item: None,
+        lit: false,
         small: false,
         flush: false,
         busy: false,
@@ -1726,6 +1828,10 @@ where
         self.item = Some(active);
         self
     }
+    pub fn lit(mut self, lit: bool) -> Self {
+        self.lit = lit;
+        self
+    }
     /// The small button (`Button.tsx:16`): under a finger 36 tall
     /// (`theme.ts:76`), 12 in, the label in [`Ladder::secondary`], and at
     /// least [`Ladder::hit`] wide. It still presses at [`Ladder::hit`]
@@ -1752,6 +1858,10 @@ where
     }
     pub fn turns(mut self, words: impl Into<Vec<&'static str>>) -> Self {
         self.turns = words.into();
+        self
+    }
+    pub fn named(mut self, name: impl Into<SharedString>) -> Self {
+        self.named = Some(name.into());
         self
     }
     /// The button shows and puts away what stands under it: after its label the chevron that
@@ -1797,8 +1907,10 @@ where
         Some(done_ground((*answer)?, &self.theme).inset(over))
     }
 
-    fn drawn_in_parts(&self) -> bool {
-        self.result.is_some() || self.turn().is_some()
+    fn name(&self) -> Option<SharedString> {
+        let drawn_in_parts = self.result.is_some() || self.turn().is_some();
+        let label = drawn_in_parts.then(|| self.label.clone());
+        self.named.clone().or(label)
     }
 }
 
@@ -1875,7 +1987,7 @@ where
         let theme = self.theme;
         let selected = self.selected == Some(true);
         let enabled = self.enabled && !self.busy;
-        let named = self.drawn_in_parts().then(|| self.label.clone());
+        let named = self.name();
         let words = self.words();
         let clear = Hsla::transparent_black();
         let bordered = self.kind != Kind::Primary;
@@ -1958,23 +2070,35 @@ where
         if selected {
             element = element.font_weight(FontWeight::MEDIUM);
         }
+        element = match ringed {
+            Some((color, more)) => element.focus_visible(move |style| {
+                ring_edge(style, color)
+                    .px(across.to_pixels(root) - more)
+                    .py(over.to_pixels(root) - more)
+            }),
+            None => focus_shown(element, &theme, |style| style),
+        };
+        if self.lit {
+            element = match ringed {
+                Some((color, more)) => ring_edge(element, color)
+                    .px(across.to_pixels(root) - more)
+                    .py(over.to_pixels(root) - more),
+                None => element
+                    .shadow(vec![ring_shadow(theme.accent, INNER_RING, true)])
+                    .border_color(theme.accent),
+            };
+        }
         if !enabled {
             let (element, words) = match self.kind {
                 Kind::Primary => (element, theme.primary_foreground),
                 _ => (element.text_color(theme.muted), theme.muted),
             };
-            return element.aria_disabled(true).when(self.busy, |element| {
+            let element = takes_no_press(element, self.item).when(self.busy, |element| {
                 element
                     .aria_busy(true)
                     .child(spinner_toned("busy", self.label, words))
             });
-        }
-        if let Some((color, more)) = ringed {
-            element = element.focus_visible(move |style| {
-                ring_edge(style, color)
-                    .px(across.to_pixels(root) - more)
-                    .py(over.to_pixels(root) - more)
-            });
+            return element;
         }
         let quiet = self.kind == Kind::Quiet && !selected;
         let element = element.when(quiet, |element| {
@@ -1984,8 +2108,8 @@ where
     }
 }
 
-fn ring_edge(style: StyleRefinement, color: Hsla) -> StyleRefinement {
-    style.border(RING).border_color(color)
+fn ring_edge<S: Styled>(styled: S, color: Hsla) -> S {
+    styled.border(RING).border_color(color)
 }
 
 impl<F> Button<F>
@@ -1993,7 +2117,7 @@ where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
     fn touched(self, root: Pixels) -> AnyElement {
-        let named = self.drawn_in_parts().then(|| self.label.clone());
+        let named = self.name();
         let (says, answered) = (self.words(), self.answered(true));
         let Self {
             id,
@@ -2004,6 +2128,7 @@ where
             kind,
             selected,
             item,
+            lit,
             small,
             flush,
             busy,
@@ -2036,10 +2161,15 @@ where
             false => (ladder.control, space::BLOCK, ladder.label),
         };
         let live = enabled && !busy;
+        let ring = match kind {
+            Kind::Primary => theme.primary_foreground,
+            _ => theme.accent,
+        };
+        let ringed = inset.to_pixels(root) - (RING - HAIRLINE);
         let face = div()
             .relative()
             .map(|face| match small {
-                true => face.h(height),
+                true => tall(face, height, &ladder),
                 false => face.min_h(height),
             })
             .px(inset)
@@ -2060,7 +2190,8 @@ where
             .children(opens.map(|(open, mark)| mark(open, ladder.icon_row)))
             .when(busy, |button| {
                 button.child(spinner_toned("busy", label.clone(), tone))
-            });
+            })
+            .when(lit, |face| ring_edge(face, ring).px(ringed));
         let press = ButtonPress {
             selected,
             enabled,
@@ -2070,30 +2201,28 @@ where
             named,
         };
         if !small {
-            let ring = match kind {
-                Kind::Primary => theme.primary_foreground,
-                _ => theme.accent,
-            };
             let face = face.id(id).when(flush, |face| face.ml(-inset));
             let plated = ground.is_some() || edge.is_some();
-            let face = match (live, plated) {
-                (true, true) => pressed(face, &ladder).focus_visible(move |style| {
-                    ring_edge(style, ring).px(inset.to_pixels(root) - (RING - HAIRLINE))
-                }),
-                (true, false) => pressed(face, &ladder),
-                (false, _) => face,
+            let face = match plated {
+                true => face.focus_visible(move |style| ring_edge(style, ring).px(ringed)),
+                false => focus_shown(face, &theme, |style| style),
+            };
+            let face = match live {
+                true => pressed(face, &ladder),
+                false => face,
             };
             return press.takes(face, click).into_any_element();
         }
         let reach = (ladder.hit - height) / 2.;
         let press_box = div()
             .id(id)
-            .h(ladder.hit)
+            .map(|press| tall(press, ladder.hit, &ladder))
             .when(flush, |press| press.ml(-inset))
             .my(-reach)
             .flex()
             .flex_col()
             .justify_center();
+        let press_box = focus_shown(press_box, &theme, |style| style);
         let press_box = match live {
             true => pressed(press_box, &ladder),
             false => press_box,
@@ -2127,10 +2256,18 @@ impl ButtonPress {
             .when_some(self.selected, |element, on| element.aria_toggled(on.into()));
         match (self.enabled, self.busy) {
             (true, false) => takes_press(element, self.item, click),
-            (_, busy) => element
-                .aria_disabled(true)
-                .when(busy, |element| element.aria_busy(true)),
+            (_, busy) => {
+                takes_no_press(element, self.item).when(busy, |element| element.aria_busy(true))
+            }
         }
+    }
+}
+
+fn takes_no_press(element: Stateful<Div>, item_of: Option<bool>) -> Stateful<Div> {
+    let element = element.aria_disabled(true);
+    match item_of {
+        Some(active) => item(element, Role::Button, active),
+        None => element,
     }
 }
 
@@ -2255,6 +2392,12 @@ where
         self.opened = Some(open);
         self
     }
+    pub fn drops(mut self, open: bool) -> Self {
+        self.element = self
+            .element
+            .aria_has_popup(crate::accesskit::HasPopup::Menu);
+        self.opened(open)
+    }
     /// Makes the button an [`item`] of a composite, `active` or not: it
     /// leaves the Tab order and claims the active descendant when
     /// `active`.
@@ -2298,13 +2441,14 @@ where
         if let Some(open) = self.opened {
             element = element.aria_expanded(open).motion(eases(CHANGE));
         }
+        element = match self.filled {
+            Some(true) => focus_shown_on_ink(element, &theme),
+            _ => focus_shown(element, &theme, |style| style),
+        };
         if !self.enabled {
-            return element.text_color(theme.faint).aria_disabled(true);
+            return takes_no_press(element.text_color(theme.faint), self.item);
         }
         element = pressed(element, &self.ladder);
-        if self.filled == Some(true) {
-            element = focus_shown_on_ink(element, &theme);
-        }
         takes_press(element, self.item, self.click)
     }
 }
@@ -2437,9 +2581,11 @@ pub fn composite(
         on_move: None,
         on_move_cell: None,
         on_press: None,
+        first: None,
     }
 }
 
+type First = Box<dyn Fn(KeyDownEvent, &mut Window, &mut App) -> bool>;
 type Picked = std::rc::Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type Stepped = std::rc::Rc<dyn Fn(CellStep, &mut Window, &mut App)>;
 type Pressing = std::rc::Rc<dyn Fn(&Press, &mut Window, &mut App)>;
@@ -2495,6 +2641,7 @@ pub struct Composite {
     on_move: Option<Picked>,
     on_move_cell: Option<Stepped>,
     on_press: Option<Pressing>,
+    first: Option<First>,
 }
 
 impl Composite {
@@ -2564,12 +2711,20 @@ impl Composite {
         self.on_press = Some(std::rc::Rc::new(f));
         self
     }
+    pub fn first(
+        mut self,
+        f: impl Fn(KeyDownEvent, &mut Window, &mut App) -> bool + 'static,
+    ) -> Self {
+        self.first = Some(Box::new(f));
+        self
+    }
     /// The maker of this composite's items ([`Items`]), holding its press
     /// and its move as they are set so far: set them first.
     pub fn items(&self) -> Items {
         Items {
             active: self.active,
             active_cell: self.cells,
+            count: self.columns.is_none().then_some(self.count),
             on_press: self.on_press.clone(),
             on_move: self.moves(),
         }
@@ -2609,11 +2764,18 @@ impl Composite {
             wrap,
             on_move_cell,
             on_press,
+            first,
             ..
         } = self;
         let at = std::cell::Cell::new(active);
         let keys = move |event: &KeyDownEvent, window: &mut Window, app: &mut App| {
             if window.key_from_inside() {
+                return;
+            }
+            let taken = first
+                .as_ref()
+                .is_some_and(|first| first(event.clone(), window, app));
+            if taken {
                 return;
             }
             let keystroke = &event.keystroke;
@@ -2709,6 +2871,15 @@ impl Composite {
     }
 }
 
+pub(crate) const PLACED: [Role; 6] = [
+    Role::ListBoxOption,
+    Role::MenuItem,
+    Role::MenuItemCheckBox,
+    Role::MenuItemRadio,
+    Role::RadioButton,
+    Role::Tab,
+];
+
 /// The maker of a [`composite`]'s items ([`Composite::items`]). An item it
 /// makes is an [`item`] whose click is the composite's own: in one that
 /// presses, a click presses it as Enter and Space press the active one; in
@@ -2721,6 +2892,7 @@ impl Composite {
 pub struct Items {
     active: usize,
     active_cell: Option<usize>,
+    count: Option<usize>,
     on_press: Option<Pressing>,
     on_move: Option<Picked>,
 }
@@ -2728,7 +2900,17 @@ pub struct Items {
 impl Items {
     /// Item `index` of the composite, as `role`.
     pub fn item(&self, index: usize, element: Stateful<Div>, role: Role) -> Stateful<Div> {
-        item(element, role, index == self.active).on_click(self.click(index))
+        self.placed(index, element, role)
+            .on_click(self.click(index))
+    }
+    fn placed(&self, index: usize, element: Stateful<Div>, role: Role) -> Stateful<Div> {
+        let is_counted = PLACED.contains(&role);
+        let count = self.count.filter(|count| is_counted & (index < *count));
+        item(element, role, index == self.active).when_some(count, |element, count| {
+            element
+                .aria_position_in_set(index + 1)
+                .aria_size_of_set(count)
+        })
     }
     /// The click of item `index`, for a maker that takes its click (a
     /// [`tab`]), whose element is then made an [`item`].
@@ -2873,6 +3055,10 @@ impl RenderOnce for Menu {
         let root = window.rem_size();
         let tall = items.iter().map(|item| item.ladder.control.to_pixels(root));
         let tall = tall.fold(px(0.), |tall, row| tall + row);
+        let room = window.viewport_size().height - space::BLOCK.to_pixels(root) * 2.;
+        let scrolls = items
+            .first()
+            .is_some_and(|MenuItem { ladder, .. }| ladder.narrow || (ladder.touch && tall > room));
         let corner = Corner::of(
             at,
             gpui::size(MENU_W.to_pixels(root), tall),
@@ -2888,10 +3074,16 @@ impl RenderOnce for Menu {
             .border_color(theme.border)
             .bg(theme.background)
             .shadow_lg();
-        let frame = composite
-            .build()
-            .child(ground)
-            .children(items)
+        let frame = composite.build().child(ground);
+        let frame = match scrolls {
+            true => {
+                let rows = div().id("rows").max_h(room).overflow_y_scroll();
+                let rows = rows.flex().flex_col().gap(space::HAIR);
+                frame.child(rows.children(items.map(Styled::flex_none)))
+            }
+            false => frame.children(items),
+        };
+        let frame = frame
             .relative()
             .min_w(MENU_W)
             .flex()
@@ -2923,6 +3115,7 @@ pub fn menu_item(
         id: id.into(),
         label: label.into(),
         icon: None,
+        picked: None,
         danger: false,
         ladder: *ladder,
         theme: *theme,
@@ -2937,6 +3130,7 @@ pub struct MenuItem {
     id: ElementId,
     label: SharedString,
     icon: Option<SharedString>,
+    picked: Option<bool>,
     danger: bool,
     ladder: Ladder,
     theme: Theme,
@@ -2950,6 +3144,11 @@ impl MenuItem {
     /// [`Ladder::icon`], muted.
     pub fn icon(mut self, name: impl Into<SharedString>) -> Self {
         self.icon = Some(name.into());
+        self
+    }
+    pub fn picked(mut self, on: bool) -> Self {
+        self.picked = Some(on);
+        self.icon = on.then(|| "check".into());
         self
     }
     /// The item destroys something (Remove, Delete): its glyph and its
@@ -2967,14 +3166,14 @@ impl MenuItem {
         let row = div()
             .id(self.id)
             .w_full()
-            .h(ladder.control)
+            .map(|row| tall(row, ladder.control, &ladder))
             .flex()
             .items_center()
             .gap(space::SM)
             .px(space::SM)
             .text_type(ladder.body)
             .text_color(words)
-            .whitespace_nowrap()
+            .when(!ladder.narrow, Styled::whitespace_nowrap)
             .cursor_pointer()
             .hover(move |style| style.bg(theme.surface_raised))
             .active(move |style| style.bg(theme.accent_soft))
@@ -2984,7 +3183,10 @@ impl MenuItem {
                     .map(|name| icon(&name, ladder.icon).text_color(glyph)),
             )
             .child(self.label);
-        items.item(index, row, Role::MenuItem)
+        match self.picked {
+            Some(on) => items.item(index, row.aria_toggled(on.into()), Role::MenuItemRadio),
+            None => items.item(index, row, Role::MenuItem),
+        }
     }
 }
 
@@ -3030,7 +3232,7 @@ pub fn segmented(
     let items = group.items();
     let segments = choices.into_iter().enumerate().map(|(index, (id, label))| {
         let click = items.click(index);
-        let (selected, active) = (picked == Some(index), index == active);
+        let selected = picked == Some(index);
         let marks = selected.then(|| {
             let ground = theme.primary;
             slid_marks(&name, move |mark| mark.inset_0().bg(ground))
@@ -3044,13 +3246,13 @@ pub fn segmented(
                     .on_click(click);
                 touch_segment(index, selected, ladder, theme)
                     .children(marks)
-                    .child(div().min_w_0().truncate().child(label))
-                    .child(item(press, Role::RadioButton, active))
+                    .child(one_line(div().min_w_0(), ladder).child(label))
+                    .child(items.placed(index, press, Role::RadioButton))
             }
             false => {
                 let segment = segment(id, selected, ladder, theme, click);
                 let segment = segment.children(marks).child(label);
-                item(segment, Role::RadioButton, active)
+                items.placed(index, segment, Role::RadioButton)
             }
         }
     });
@@ -3059,6 +3261,7 @@ pub fn segmented(
         .flex()
         .flex_none()
         .items_center()
+        .when(ladder.narrow, |group| group.flex_wrap().items_stretch())
         .border_t_1()
         .border_b_1()
         .border_r_1()
@@ -3077,7 +3280,7 @@ fn segment(
     div()
         .id(id)
         .relative()
-        .h(ladder.row)
+        .map(|segment| tall(segment, ladder.row, ladder))
         .px(space::MD)
         .flex()
         .flex_auto()
@@ -3086,7 +3289,7 @@ fn segment(
         .border_l_1()
         .border_color(theme.border_strong)
         .text_type(ladder.label)
-        .whitespace_nowrap()
+        .when(!ladder.narrow, Styled::whitespace_nowrap)
         .motion(eases(LEADS))
         .map(|segment| match selected {
             true => segment.text_color(theme.primary_foreground),
@@ -3107,7 +3310,7 @@ fn touch_segment(index: usize, selected: bool, ladder: &Ladder, theme: &Theme) -
         .relative()
         .flex_auto()
         .min_w_0()
-        .h(SEGMENT_HEIGHT)
+        .map(|segment| tall(segment, SEGMENT_HEIGHT, ladder))
         .px(space::MD)
         .flex()
         .items_center()
@@ -3169,12 +3372,9 @@ pub fn switch(
         .aria_label(label.into())
         .aria_toggled(on.into())
         .child(pill);
+    let element = focus_shown(element, theme, |style| style);
     match enabled {
-        true => focus_shown(
-            element.cursor_pointer().focusable().on_click(toggle),
-            theme,
-            |style| style,
-        ),
+        true => element.cursor_pointer().focusable().on_click(toggle),
         false => element.opacity(0.5).aria_disabled(true),
     }
 }
@@ -3192,7 +3392,7 @@ pub fn checkbox(
     let element = check_target(id, label.clone(), on, ladder, theme)
         .gap(space::SM)
         .text_type(ladder.label)
-        .child(div().min_w_0().truncate().child(label));
+        .child(one_line(div().min_w_0(), ladder).child(label));
     pressed_check(element, enabled, theme, toggle)
 }
 
@@ -3236,12 +3436,9 @@ fn pressed_check(
     theme: &Theme,
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    let element = focus_shown(element, theme, |style| style);
     match enabled {
-        true => focus_shown(
-            element.cursor_pointer().focusable().on_click(toggle),
-            theme,
-            |style| style,
-        ),
+        true => element.cursor_pointer().focusable().on_click(toggle),
         false => element.opacity(0.5).aria_disabled(true),
     }
 }
@@ -3271,7 +3468,8 @@ pub fn setting_row(
         .child(
             div()
                 .flex_1()
-                .min_w(rem(200.))
+                .flex_basis(rem(200.))
+                .min_w_0()
                 .flex()
                 .flex_col()
                 .gap(space::HAIR)
@@ -3526,23 +3724,22 @@ pub fn docks(width: f32, keeps: f32, side: f32) -> bool {
     width >= keeps + side
 }
 
-/// A side pane that does not [`docks`]: it covers the whole of its
-/// `relative` parent, list and body alike, at the pane's own width no
-/// more, so nothing underneath stays half in view; a click on it stops
-/// there. The pane carries its own close control.
 pub fn over(
     id: impl Into<ElementId>,
-    pane: impl IntoElement + Styled,
+    label: impl Into<String>,
+    body: impl IntoElement,
+    pane: Option<impl IntoElement + Styled>,
     theme: &Theme,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .absolute()
-        .inset_0()
-        .flex()
-        .bg(theme.background)
-        .occlude()
-        .child(pane.w_full().h_full())
+) -> crate::ModalOverlay {
+    let ground = theme.background;
+    let pane = pane.map(|pane| {
+        div()
+            .size_full()
+            .flex()
+            .bg(ground)
+            .child(pane.w_full().h_full())
+    });
+    crate::modal_overlay(id, label, body, pane)
 }
 
 /// A small tag: a state, a role, a count, in its own colours.
@@ -3556,9 +3753,9 @@ pub fn badge(
     let tag = div().id(id).bg(background).text_color(foreground);
     match ladder.touch {
         true => tag
-            .h(rem(::design::height::touch::BADGE))
+            .map(|tag| tall(tag, rem(::design::height::touch::BADGE), ladder))
             .flex()
-            .flex_none()
+            .when(!ladder.narrow, Styled::flex_none)
             .items_center()
             .px(space::XS)
             .text_type(ladder.tiny)
@@ -3681,7 +3878,8 @@ pub fn link_card(
         ladder,
         theme,
         toggle,
-    );
+    )
+    .opened(card.unfolded);
     let title = card.label.unwrap_or_else(|| last_name(card.link));
     let opens_it = format!("Open {title} separately");
     let washed = (card.standing.as_ref())
@@ -3732,6 +3930,7 @@ pub fn link_card(
         .items_center()
         .cursor_pointer()
         .hover(move |style| style.bg(raised))
+        .when(ladder.narrow, beside)
         .child(words);
     let opens = pressed(opens, ladder)
         .role(Role::Link)
@@ -3745,6 +3944,7 @@ pub fn link_card(
         .when(stands_whole, |head| head.items_start())
         .gap(space::SM)
         .py(space::XS)
+        .map(|head| wraps(head, ladder))
         .children(washed);
     let head = match card.slim {
         false => head.px(space::XS).child(unfold).child(opens),
@@ -4619,6 +4819,36 @@ mod tests {
             focus_ring(theme.accent),
             "a field is marked thinner than a control's ring"
         );
+    }
+
+    #[test]
+    fn a_button_the_keys_stand_on_in_a_list_is_edged_as_its_own_focus_edges_it() {
+        let theme = Theme::light();
+        let drawn = |ladder: &Ladder, kind, small: bool, lit| {
+            let made = button("board", "Delivery", ladder, &theme, |_, _, _| {});
+            let made = made.kind(kind).item(true).lit(lit);
+            let made = match small {
+                true => made.small(),
+                false => made,
+            };
+            let (node, styles) = lower_styled(made);
+            assert!(!interactivity(&node).focusable, "the list holds the focus");
+            let boxed = match small & ladder.touch {
+                true => node.children()[0].style(),
+                false => node.style(),
+            };
+            let style = styles[boxed.expect("a styled button")].clone();
+            (style.border_color, style.box_shadow)
+        };
+        for (ladder, small) in [(&POINTER, true), (&TOUCH, true), (&TOUCH, false)] {
+            let (edge, _) = drawn(ladder, Kind::Outline, small, true);
+            assert_eq!(edge, Some(theme.accent));
+            let (edge, _) = drawn(ladder, Kind::Outline, small, false);
+            assert_ne!(edge, Some(theme.accent));
+        }
+        let (edge, ring) = drawn(&POINTER, Kind::Quiet, false, true);
+        let focus = focus_ring(theme.accent);
+        assert_eq!((edge, ring), (focus.border_color, focus.box_shadow));
     }
 
     #[test]

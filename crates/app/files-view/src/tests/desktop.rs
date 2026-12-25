@@ -13,6 +13,7 @@ use view::prelude::{Error, MouseButton, MouseDownEvent, Role, px};
 use view::{Point, Styled, wire};
 
 use super::*;
+use crate::keys::ENTRIES;
 use crate::menu::MENU;
 use crate::state::Note;
 use crate::words;
@@ -1499,7 +1500,7 @@ fn copy_link_puts_the_rows_link_on_the_clipboard_and_says_so() {
     );
     assert_eq!(cx.answers(), [(1, words::LINK_COPIED)]);
     assert_eq!(menu(&cx), None);
-    assert_eq!(focused(&cx), Some("files/entry/notes.txt"));
+    stands_on(&cx, "files/entry/notes.txt");
 }
 
 #[test]
@@ -1564,6 +1565,7 @@ fn a_rename_from_a_rows_menu_moves_that_row() {
         cx.find("files/entry/docs").is_some(),
         "the folder stays on screen"
     );
+    stands_on(&cx, "files/entry/todo.txt");
 }
 
 #[test]
@@ -1644,11 +1646,153 @@ fn escape_or_a_press_outside_closes_the_menu_and_the_keys_go_back_to_its_row() {
     right_press(&mut cx, "files/entry/notes.txt");
     cx.simulate_key_down(MENU, "escape");
     assert_eq!(menu(&cx), None);
-    assert_eq!(focused(&cx), Some("files/entry/notes.txt"));
+    stands_on(&cx, "files/entry/notes.txt");
     right_press(&mut cx, "files/entry/docs");
     cx.simulate_dismiss("files-menu-overlay");
     assert_eq!(menu(&cx), None);
-    assert_eq!(focused(&cx), Some("files/entry/docs"));
+    stands_on(&cx, "files/entry/docs");
+}
+
+fn stands_on(cx: &TestAppContext, row: &str) {
+    assert_eq!(focused(cx), Some(ENTRIES));
+    let met = cx.interactivity(row).aria.active_descendant;
+    assert!(met, "the arrows are not at {row}: {:?}", cx.texts());
+}
+
+fn key(cx: &mut TestAppContext, list: &str, pressed: &str) {
+    cx.simulate_key_down(list, pressed);
+    cx.run_until_parked();
+}
+
+fn heard(cx: &TestAppContext, place: &str) -> Vec<(Role, String)> {
+    let told = cx.node(place).children().iter().map(|told| {
+        let told = cx.interactivity(told.key().expect("a told thing has a key"));
+        let words = told.aria.label.as_deref().unwrap_or_default();
+        (
+            told.role.expect("a told thing has a role"),
+            words.to_owned(),
+        )
+    });
+    told.collect()
+}
+
+#[test]
+fn a_folder_is_one_tab_stop_and_enter_opens_the_entry_the_arrows_are_at() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    cx.simulate_enter("files/place/home");
+    cx.run_until_parked();
+    stands_on(&cx, "files/entry/docs");
+    cx.simulate_tab(true);
+    let next = focused(&cx).map(str::to_owned);
+    let is_a_row = next.is_some_and(|next| next.starts_with("files/entry/"));
+    assert!(!is_a_row, "every entry is a Tab stop of its own");
+    cx.simulate_tab(false);
+    key(&mut cx, ENTRIES, "down");
+    key(&mut cx, ENTRIES, "enter");
+    assert!(cx.has_text(NOTES), "{:?}", cx.texts());
+    cx.simulate_enter("files/crumb:/home/dev");
+    cx.run_until_parked();
+    stands_on(&cx, "files/entry/notes.txt");
+}
+
+#[test]
+fn an_entry_says_its_name_and_what_it_holds() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    let row = cx.interactivity("files/entry/docs");
+    assert_eq!(row.role, Some(Role::ListBoxOption));
+    assert_eq!(row.aria.label.as_deref(), Some("docs. 1 item"));
+}
+
+#[test]
+fn backspace_goes_up_a_folder_and_stands_on_the_one_left() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    cx.simulate_enter("files/place/home");
+    cx.run_until_parked();
+    key(&mut cx, ENTRIES, "enter");
+    assert_eq!(page(&cx).as_deref(), Some("home/dev/docs"));
+    key(&mut cx, ENTRIES, "backspace");
+    assert_eq!(page(&cx).as_deref(), Some("home/dev"));
+    stands_on(&cx, "files/entry/docs");
+    key(&mut cx, ENTRIES, "backspace");
+    stands_on(&cx, "files/entry/dev");
+}
+
+#[test]
+fn a_folder_still_being_read_keeps_the_keys_and_says_it_is_read() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    cx.simulate_enter("files/place/home");
+    cx.run_until_parked();
+    holds_reads(&cx);
+    key(&mut cx, ENTRIES, "enter");
+    assert_eq!(focused(&cx), Some(ENTRIES));
+    assert!(cx.has_text(words::READING_FOLDER), "{:?}", cx.texts());
+    answers_held_reads(&mut cx, &net);
+    assert_eq!(focused(&cx), Some(ENTRIES));
+    assert!(cx.has_text("plan.md"), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_menu_key_in_an_empty_folder_offers_what_is_made_in_it() {
+    let net = seeded();
+    let mut cx = linked(&net);
+    let empty = Change::Mkdir {
+        path: "/home/dev/empty".into(),
+    };
+    commit(&net, net.me(), "Make room", vec![empty]);
+    open_home(&mut cx);
+    cx.simulate_click("files/entry/empty");
+    cx.run_until_parked();
+    cx.simulate_focus(ENTRIES);
+    key(&mut cx, ENTRIES, "menu");
+    opened_under_the_row(&mut cx);
+    assert_eq!(items(&cx), ["new-folder", "new-file", "upload"]);
+}
+
+#[test]
+fn a_form_begun_from_a_rows_menu_gives_the_keys_back_to_the_list() {
+    let net = seeded();
+    let mut cx = linked(&net);
+    open_home(&mut cx);
+    right_press(&mut cx, "files/entry/notes.txt");
+    cx.simulate_click("files/menu/rename");
+    cx.run_until_parked();
+    cx.simulate_click("files/write/cancel");
+    cx.run_until_parked();
+    stands_on(&cx, "files/entry/notes.txt");
+}
+
+#[test]
+fn the_history_is_one_tab_stop_its_arrows_walk() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    cx.simulate_click("files/tab/history");
+    cx.run_until_parked();
+    cx.simulate_focus("files-snapshots");
+    key(&mut cx, "files-snapshots", "down");
+    assert!(cx.interactivity("files/snapshot/2").aria.active_descendant);
+    key(&mut cx, "files-snapshots", "enter");
+    assert!(cx.find("files-snapshot").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_reader_is_told_what_opened_and_that_a_write_landed() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_notes(&mut cx);
+    let opened = (Role::Status, words::opened("notes.txt"));
+    assert_eq!(heard(&cx, "files-opened-told"), [opened]);
+    begin(&mut cx, "remove");
+    commit_form(&mut cx);
+    let told = heard(&cx, "files-note-told");
+    let [(Role::Status, said)] = told.as_slice() else {
+        panic!("{told:?}");
+    };
+    assert!(said.starts_with("Committed: "), "{said}");
 }
 
 fn opened_under_the_row(cx: &mut TestAppContext) {
@@ -1659,15 +1803,17 @@ fn opened_under_the_row(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn shift_f10_or_the_menu_key_opens_the_focused_rows_menu_under_it() {
+fn shift_f10_or_the_menu_key_opens_the_menu_of_the_row_the_arrows_are_at_under_it() {
     let net = seeded();
     let mut cx = linked(&net);
     open_home(&mut cx);
-    cx.simulate_focus("files/entry/notes.txt");
-    cx.simulate_key_down("files/entry/notes.txt", "shift-f10");
+    cx.simulate_focus(ENTRIES);
+    cx.simulate_key_down(ENTRIES, "down");
+    stands_on(&cx, "files/entry/notes.txt");
+    cx.simulate_key_down(ENTRIES, "shift-f10");
     opened_under_the_row(&mut cx);
     cx.simulate_key_down(MENU, "escape");
-    cx.simulate_key_down("files/entry/notes.txt", "menu");
+    cx.simulate_key_down(ENTRIES, "menu");
     opened_under_the_row(&mut cx);
     cx.simulate_key_down(MENU, "down");
     cx.simulate_key_down(MENU, "down");
@@ -2275,4 +2421,16 @@ fn a_markdown_files_fences_draw_as_their_pictures() {
     cx.simulate_click("files/entry/plan.md");
     cx.run_until_parked();
     shows_the_plans_pictures(&mut cx);
+}
+
+#[test]
+fn a_forms_buttons_are_scrolled_to_where_large_letters_make_it_taller_than_the_window() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    begin(&mut cx, "new-file");
+    let within = format!("{:?}", cx.node("files/write/body"));
+    assert!(within.contains("files/write/submit"), "{within}");
+    let scrolls = cx.style("files/write/body").overflow.y;
+    assert_eq!(scrolls, Some(view::wire::gpui::Overflow::Scroll));
 }

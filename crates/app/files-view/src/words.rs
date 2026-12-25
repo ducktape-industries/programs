@@ -33,7 +33,24 @@ pub const TABS: &str = "Pages";
 /// What a folder's or a file's crumbs are called to assistive tech.
 pub const PATH: &str = "Path";
 /// What a folder's list of entries is called to assistive tech.
-pub const ENTRIES: &str = "Entries";
+pub fn entries_of(folder: &str) -> String {
+    match folder {
+        "/" => EVERYTHING.to_owned(),
+        folder => format!("In {folder}"),
+    }
+}
+
+pub fn opened(name: &str) -> String {
+    format!("Opened {name}")
+}
+
+pub fn plays(name: &str, paused: bool) -> String {
+    let verb = match paused {
+        true => PLAY,
+        false => PAUSE,
+    };
+    format!("{verb} {name}")
+}
 
 pub const SHARED_CAPTION: &str = "Any account writes here";
 pub const EVERYTHING_CAPTION: &str = "The whole tree";

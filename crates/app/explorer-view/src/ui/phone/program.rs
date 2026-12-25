@@ -93,6 +93,7 @@ fn standing(network: &Network, name: &str, k: &Look) -> Option<Div> {
     Some(
         div()
             .flex()
+            .flex_wrap()
             .gap(space::SM)
             .px(space::BLOCK)
             .pt(space::MD)
@@ -103,11 +104,14 @@ fn standing(network: &Network, name: &str, k: &Look) -> Option<Div> {
 
 fn capabilities(page: Option<&OpenProgram>, listed: bool, cx: Cx, k: &Look) -> Vec<AnyElement> {
     let count = page.and_then(OpenProgram::manifest).map(|manifest| {
-        aside(plural(
-            manifest.capabilities.len() as u64,
-            "capability",
-            "capabilities",
-        ))
+        aside(
+            plural(
+                manifest.capabilities.len() as u64,
+                "capability",
+                "capabilities",
+            ),
+            k,
+        )
     });
     let head = section("explorer-capabilities-header", "Capabilities", count, k);
     let declared = page.map_or(Declared::Reading, |page| page.declared(listed));
@@ -228,9 +232,10 @@ fn code_and_copy(view: &Explorer, code: &abi::BlobId, cx: Cx, k: &Look) -> Div {
     };
     div()
         .flex()
+        .flex_wrap()
         .items_center()
         .gap(space::SM)
-        .child(data(id).flex_1().min_w_0())
+        .child(design::room(data(id), design::widths::LABEL))
         .child(
             design::button(COPY_CODE, "Copy", &k.ladder, &k.theme, copy)
                 .kind(design::Kind::Outline)
@@ -278,5 +283,5 @@ fn transactions(name: &str, cx: Cx, k: &Look) -> Stateful<Div> {
         cx,
         k,
     )
-    .child(div().flex_1().truncate().child(title))
+    .child(design::one_line(div(), &k.ladder).flex_1().child(title))
 }

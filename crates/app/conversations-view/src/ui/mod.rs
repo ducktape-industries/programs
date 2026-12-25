@@ -105,7 +105,7 @@ impl Conversation {
 /// [`phone::render`] instead).
 pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoElement {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::POINTER;
+    let ladder = &chat.layout.ladder;
     let escape = cx.listener(|chat, event: &KeyDownEvent, _window, cx| {
         if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() && chat.holds()
         {
@@ -161,12 +161,14 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
         .children(crate::policies::sheet(chat, ladder, &theme))
         .children(emoji_add::sheet(chat, cx, &theme, ladder))
         .children(voice::pieces(chat, cx))
+        .children(crate::heard::told_of_the_room(chat, cx))
+        .children(trust_view::told(chat.trust_held(), cx))
         .into_any_element();
     let screen = with_menu(chat, screen, cx, &theme, ladder);
     let screen = picking::over(chat, screen, cx, &theme, ladder);
     let screen = attachment::over(chat, screen, cx, &theme, ladder);
     let screen = crate::peek::over(chat, screen, cx, &theme, ladder);
-    crate::trust::over(chat, screen, ladder, &theme)
+    crate::trust::over(chat, screen, ladder, &theme, cx)
 }
 
 fn with_menu(
@@ -185,6 +187,7 @@ fn with_menu(
         Some(crate::Mode::Reactions) => words::ADD_REACTION,
         Some(crate::Mode::Profile) => "Author card",
         Some(crate::Mode::Proof) => words::ENCRYPTED,
+        Some(crate::Mode::Delete) => words::DELETE_ASKED,
         _ => "Message menu",
     };
     let overlay = modal_overlay(

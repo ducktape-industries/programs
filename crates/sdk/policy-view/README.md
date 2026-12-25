@@ -55,6 +55,9 @@ caller's one `op.bulk`.
   view's own and nothing to press, for an item with no record whose program
   keeps a rule until there is one, and `item::about(standing, reader)` what a
   `Standing` read with `item::standing` says, for a list that reads one per row.
+  By ear, a refusal is said over what is being read, the confirm of a transfer is said as it
+  comes and its button names who takes the item, and once a relink or a transfer landed the row
+  says who may write it now. Transfer… gives the keys to the field that asks who.
 - `page` (`PolicyPage`): one policy read for a page of its own, in Members and
   in every item's sheet, an entity that reads for as long as it is kept and
   again when ownership changes. `PolicyPage::open(shows, cx)` reads the policy

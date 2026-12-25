@@ -5,10 +5,11 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use view::prelude::*;
-use view::{Div, wire};
+use view::{Div, Stateful, wire};
 
 use crate::Forge;
-use crate::state::{ChangeForm, Filter};
+use crate::state::{ChangeForm, Filter, RepoTab};
+use crate::turned::Turned;
 use crate::ui::commits::reading_on;
 use crate::ui::components::{badge, button, empty_state, heading, id, quiet};
 use crate::ui::{landed, pending, staged};
@@ -74,10 +75,7 @@ pub(crate) fn render(
     let asked = matches!(query, Query::ReviewRequests { .. });
     let listed = forge.listed_changes(&query);
     let goes_on = forge.changes_go_on(&query);
-    let needle = forge.change_search.text().trim().to_lowercase();
-    let shown: Vec<usize> = (0..listed.len())
-        .filter(|at| listed[*at].title.to_lowercase().contains(&needle))
-        .collect();
+    let shown = shown(forge, &query);
     let none = shown.is_empty() && !goes_on;
     if none {
         return column
@@ -130,7 +128,8 @@ pub(crate) fn render(
             let summary = shown.get(index).and_then(|at| listed.get(*at));
             let n = summary.map(|summary| summary.n);
             if n.is_some() {
-                forge.open_change(n, cx)
+                forge.open_change(n, cx);
+                forge.turns(Turned::Into);
             }
         },
     );
@@ -161,7 +160,15 @@ pub(crate) fn render(
     column.child(list.child(rows)).into_any_element()
 }
 
-const LIST: &str = "forge-changes-list";
+pub(crate) const LIST: &str = "forge-changes-list";
+
+pub(crate) fn shown(forge: &Forge, query: &Query) -> Vec<usize> {
+    let listed = forge.listed_changes(query);
+    let needle = forge.change_search.text().trim().to_lowercase();
+    (0..listed.len())
+        .filter(|at| listed[*at].title.to_lowercase().contains(&needle))
+        .collect()
+}
 
 struct Marks {
     authors: BTreeMap<forge_contract::Principal, String>,
@@ -207,6 +214,7 @@ fn change_row(
         .hover(move |style| style.bg(theme_.surface))
         .when(walked && active, |line| line.bg(theme_.surface))
         .aria_selected(false)
+        .aria_label(change_said(summary, &author, asked))
         .child(
             div()
                 .id(id(format!("forge-change-state-{n}")))
@@ -273,6 +281,22 @@ fn change_row(
         .into_any_element()
 }
 
+pub(crate) fn change_said(summary: &ChangeSummary, author: &str, asked: bool) -> String {
+    let from = crate::select::revision_name(&summary.from);
+    let requested = asked.then_some(words::REVIEW_REQUESTED);
+    let counts = &summary.verdicts;
+    let verdicts = (counts.approve + counts.request_changes > 0)
+        .then(|| words::verdicts(counts.approve, counts.request_changes));
+    design::heard([
+        summary.title.clone(),
+        format!("#{} · {}", summary.n, words::change_state(summary.state)),
+        format!("{} · {author}", words::endpoints(&from, &summary.into)),
+        requested.unwrap_or_default().to_owned(),
+        verdicts.unwrap_or_default(),
+        words::comments(summary.comment_count),
+    ])
+}
+
 pub(crate) fn state_chip(state: ChangeState, n: u64, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let (foreground, background) = match state {
         ChangeState::Open => (theme.success, theme.success_soft),
@@ -297,10 +321,7 @@ fn verdicts(counts: &ReviewCounts, n: u64, theme: &Theme) -> AnyElement {
         .id(id(format!("forge-change-verdicts-{n}")))
         .text_size(design::text::SECONDARY)
         .text_color(theme.muted)
-        .child(format!(
-            "{} approved · {} asked for changes",
-            counts.approve, counts.request_changes
-        ))
+        .child(words::verdicts(counts.approve, counts.request_changes))
         .into_any_element()
 }
 
@@ -374,7 +395,15 @@ pub(crate) fn form(
     ladder: &Ladder,
 ) -> AnyElement {
     let submit = cx.listener(|forge, _: &ClickEvent, _, cx| forge.submit_change(cx));
-    let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| forge.cancel_change(cx));
+    let gives_back = match (form.edit, forge.nav().tab) {
+        (Some(_), _) => "forge-edit-change",
+        (None, RepoTab::Refs) => crate::ui::refs::LIST,
+        (None, _) => "forge-changes-search",
+    };
+    let cancel = cx.listener(move |forge, _: &ClickEvent, window, cx| {
+        forge.cancel_change(cx);
+        window.focus(id(gives_back));
+    });
     let mut card = div()
         .id(id("forge-change-form"))
         .flex()
@@ -483,7 +512,7 @@ fn reviewers(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let toggle = |forge: &mut Forge, key: forge_contract::Principal| {
+    let toggle = |forge: &mut Forge, key: forge_contract::Principal, _: &mut Window| {
         if let Some(form) = forge.change_form_mut() {
             if let Some(at) = form.reviewers.iter().position(|held| *held == key) {
                 form.reviewers.remove(at);
@@ -492,34 +521,31 @@ fn reviewers(
             }
         }
     };
-    div()
-        .id(id("forge-change-reviewers"))
+    let named = ("forge-reviewers", words::REVIEWERS);
+    let picker = people_picker(forge, named, &form.reviewers, toggle, cx, theme, ladder);
+    let (row, people) = picker.unwrap_or_else(|| (div().id(named.0), Vec::new()));
+    let row = row
         .flex()
         .flex_wrap()
         .items_center()
         .gap(design::space::XXS)
-        .child(quiet("Reviewers", theme))
-        .children(people_picker(
-            forge,
-            "forge-reviewer",
-            &form.reviewers,
-            toggle,
-            cx,
-            theme,
-            ladder,
-        ))
+        .child(quiet(words::REVIEWERS, theme))
+        .children(people);
+    div()
+        .id(id("forge-change-reviewers"))
+        .child(row)
         .into_any_element()
 }
 
 pub(crate) fn people_picker(
     forge: &Forge,
-    key: &str,
+    (key, label): (&'static str, &'static str),
     chosen: &[forge_contract::Principal],
-    pick: impl Fn(&mut Forge, forge_contract::Principal) + Clone + 'static,
+    pick: impl Fn(&mut Forge, forge_contract::Principal, &mut Window) + Clone + 'static,
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Vec<AnyElement> {
+) -> Option<(Stateful<Div>, Vec<AnyElement>)> {
     let more = forge.people.goes_on().then(|| {
         let press = cx.listener(|forge, _: &ClickEvent, _, cx| forge.show_more_people(cx));
         button(
@@ -534,23 +560,38 @@ pub(crate) fn people_picker(
     let offered = forge.offered();
     let others = chosen.iter().filter(|person| !offered.contains(person));
     let people: Vec<forge_contract::Principal> = others.chain(&offered).cloned().collect();
-    people
-        .into_iter()
-        .map(|person| {
-            let number = person.account().unwrap_or_default();
-            let chosen = chosen.contains(&person);
-            let label = forge.names().spoken(&person);
-            let click = cx.listener({
-                let pick = pick.clone();
-                move |forge, _: &ClickEvent, _, cx| {
-                    pick(forge, person.clone());
-                    cx.notify();
-                }
-            });
-            button(id(format!("{key}-{number}")), label, ladder, theme, click)
-                .selected(chosen)
-                .into_any_element()
-        })
-        .chain(more)
-        .collect()
+    let numbers: Vec<u64> = people
+        .iter()
+        .map(|person| person.account().unwrap_or_default())
+        .collect();
+    let presses = people.iter().zip(&numbers).map(|(person, number)| {
+        let (pick, person) = (pick.clone(), person.clone());
+        let click = cx.listener(move |forge, _: &ClickEvent, window, cx| {
+            pick(forge, person.clone(), window);
+            cx.notify();
+        });
+        design::Presses::of(number.to_string()).press(click)
+    });
+    let presses: Vec<design::Presses> = presses.collect();
+    if presses.is_empty() {
+        return more.map(|more| (div().id(key), vec![more]));
+    }
+    let stand = &forge.on_page.people;
+    let moved = cx.processor(|forge, stand: design::Stand, _, cx| {
+        forge.on_page.people = stand;
+        cx.notify();
+    });
+    let (list, made) = design::rows(key, label, stand, presses, moved);
+    let people = people.iter().zip(numbers).enumerate();
+    let people = people.map(|(at, (person, number))| {
+        let name = forge.names().spoken(person);
+        let click = made.click(at, 0);
+        let person = button(id(format!("{key}-{number}")), name, ladder, theme, click)
+            .selected(chosen.contains(person));
+        made.row(at, div().id(id(format!("{key}-row-{number}"))))
+            .child(made.button(at, 0, person))
+            .into_any_element()
+    });
+    let people = people.chain(more).collect();
+    Some((list, people))
 }

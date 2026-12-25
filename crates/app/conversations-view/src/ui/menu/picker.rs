@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use view::FontWeight;
-use view::design::{Ladder, Orientation};
+use view::design::{Ladder, Orientation, Said};
 use view::prelude::*;
 use view::{Div, ScrollStrategy, WeakEntity};
 
@@ -35,9 +35,16 @@ pub(crate) struct Fit {
     pub(crate) touch: bool,
 }
 
-fn desk() -> Fit {
+const BESIDE_THE_CELLS: f32 = RAIL + 1. + 2. * INSET + BAR_GUTTER;
+
+fn desk(cx: &App) -> Fit {
+    let columns = cx.measure(|screen| {
+        let around = 2. * super::MARGIN + BESIDE_THE_CELLS;
+        let fits = (f32::from(screen.width) - around) / CELL;
+        (fits.max(1.) as usize).min(COLUMNS)
+    });
     Fit {
-        columns: COLUMNS,
+        columns,
         cell: px(CELL),
         gap: px(0.),
         inset: px(INSET),
@@ -47,10 +54,7 @@ fn desk() -> Fit {
 }
 
 pub(super) fn picker_size() -> (f32, f32) {
-    (
-        RAIL + 1. + 2. * INSET + COLUMNS as f32 * CELL + BAR_GUTTER,
-        LINES * CELL,
-    )
+    (BESIDE_THE_CELLS + COLUMNS as f32 * CELL, LINES * CELL)
 }
 
 pub(super) fn reactions(
@@ -60,7 +64,7 @@ pub(super) fn reactions(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let fit = desk();
+    let fit = desk(cx);
     let sheet = Rc::new(sheet(chat, fit.columns));
     let key = focus_key(menu.pane, Mode::Reactions);
     let pane = div()
@@ -299,24 +303,39 @@ pub(crate) fn top(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let query = chat.picker.query.text();
+    let custom = chat.reactable().unwrap_or_default();
+    let found = custom.found(&query, chat.skin_tone);
+    let query = query.trim();
+    let said = (!query.is_empty()).then(|| match found.len() {
+        0 => words::no_emoji_matches(query),
+        count => words::matches_for(count, query),
+    });
+    let told = chat
+        .picker
+        .told
+        .tells("chat-reaction-told", said.map(Said::polite), cx);
+    let first = found.into_iter().next();
     div()
+        .relative()
         .flex_none()
         .flex()
         .items_center()
         .gap(px(TIGHT))
         .p(fit.inset)
         .child(
-            search(chat, seq, key, cx, theme, ladder)
+            search(chat, (seq, first), key, cx, theme, ladder)
                 .flex_1()
                 .min_w(px(0.)),
         )
         .child(tone_button(chat, cx, theme, ladder))
+        .child(told)
         .into_any_element()
 }
 
 fn search(
     chat: &Conversation,
-    seq: u64,
+    (seq, first): (u64, Option<String>),
     key: String,
     cx: &mut Context<Conversation>,
     theme: &Theme,
@@ -325,12 +344,6 @@ fn search(
     let input = Input::new(key, &chat.picker.query, words::FIND_EMOJI)
         .placeholder(words::SEARCH_EMOJI)
         .on_change(cx.listener(|chat, _: &view::wire::TextChange, _, _| chat.picker.searched()));
-    let first = chat
-        .reactable()
-        .unwrap_or_default()
-        .found(&chat.picker.query.text(), chat.skin_tone)
-        .into_iter()
-        .next();
     let input = match first.filter(|_| chat.may_write()) {
         Some(first) => input.on_submit(cx.listener(move |chat, _: &(), _, cx| {
             cx.notify();

@@ -47,10 +47,9 @@ const DOT: Pixels = px(8.);
 // SDK gap: a caption of runs (`design::row_caption` takes plain words); the
 // SDK builds it later
 pub(crate) fn caption(text: impl IntoElement, ladder: &Ladder, theme: &Theme) -> Div {
-    div()
+    design::one_line(div(), ladder)
         .text_type(ladder.caption)
         .text_color(theme.muted)
-        .truncate()
         .child(text)
 }
 
@@ -124,6 +123,67 @@ pub(crate) fn endpoints(from: &Revision, into: &[u8]) -> String {
     words::endpoints(&revision_name(from), into)
 }
 
+pub(crate) fn under_the_title(
+    (key, named): (&str, &'static str),
+    parts: impl IntoIterator<Item = AnyElement>,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let parts = parts.into_iter();
+    if !ladder.narrow {
+        return parts.collect();
+    }
+    let whole = div()
+        .id(id(key.to_owned()))
+        .role(Role::Group)
+        .aria_label(named)
+        .flex_1()
+        .min_h(px(0.))
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .children(parts);
+    vec![whole.into_any_element()]
+}
+
+pub(crate) fn rest<E: Styled>(part: E, ladder: &Ladder) -> E {
+    match ladder.narrow {
+        true => part.flex_none(),
+        false => part.flex_1().min_h(px(0.)),
+    }
+}
+
+const LONG: f32 = 0.75;
+
+pub(crate) fn long<E: Styled>(list: E, ladder: &Ladder, cx: &App) -> E {
+    match ladder.narrow {
+        true => list.flex_none().h(cx.measure(|size| size.height * LONG)),
+        false => list.flex_1().min_h(px(0.)),
+    }
+}
+
+pub(crate) fn window(
+    (list_id, key): (&'static str, &str),
+    count: usize,
+    scroll: &UniformListScrollHandle,
+    paint: impl Fn(Range<usize>, &mut Window, &mut App) -> Vec<AnyElement> + 'static,
+    forge: &Forge,
+    ladder: &Ladder,
+) -> AnyElement {
+    if !ladder.narrow {
+        return list::window(key, count, None, Some(scroll), paint);
+    }
+    let (at, _) = list::cursor(forge, list_id);
+    let rows = forge.on_page.tall.rows(list_id, count, at);
+    let row = move |index: usize, window: &mut Window, app: &mut App| {
+        let drawn = paint(index..index + 1, window, app).pop();
+        drawn.unwrap_or_else(|| div().into_any_element())
+    };
+    view::list(id(key.to_owned()), rows, row)
+        .flex_1()
+        .min_h(px(0.))
+        .into_any_element()
+}
+
 // ------------------------------------------------------------------ rows
 
 /// A Lucide icon leading a row, muted.
@@ -146,6 +206,7 @@ pub(crate) struct Row {
     tail: Vec<AnyElement>,
     chevron: bool,
     chosen: bool,
+    said: String,
 }
 
 /// What a [`Row`]'s title is.
@@ -175,6 +236,10 @@ impl Row {
     }
 
     fn of(id: ElementId, title: Title) -> Row {
+        let said = match &title {
+            Title::Words(words) | Title::Data(words) => words.to_string(),
+            Title::Drawn(_) => String::new(),
+        };
         Row {
             id,
             title,
@@ -184,7 +249,13 @@ impl Row {
             tail: Vec::new(),
             chevron: false,
             chosen: false,
+            said,
         }
+    }
+
+    pub(crate) fn says(mut self, said: String) -> Row {
+        self.said = said;
+        self
     }
 
     fn on_the_logs_line(mut self, place: Place) -> Row {
@@ -240,7 +311,7 @@ impl Row {
             .children(self.caption)
             .id("words")
             .when_some(words_arrive.clone(), Stateful::motion);
-        let on_the_line = (self.place).map(|place| {
+        let on_the_line = self.place.filter(|_| !ladder.narrow).map(|place| {
             let over_the_rule = view::Rems(design::space::XS.0 + design::of_px(px(1.)).0);
             branch::stretch_with_its_dot(place, over_the_rule, theme)
         });
@@ -252,11 +323,9 @@ impl Row {
             .child(lines)
             .when(!self.tail.is_empty(), |row| {
                 row.child(
-                    div()
-                        .flex()
-                        .flex_none()
+                    design::wraps(div().flex().gap(design::space::SM), ladder)
+                        .when(!ladder.narrow, Styled::flex_none)
                         .items_center()
-                        .gap(design::space::SM)
                         .children(self.tail),
                 )
             })
@@ -285,22 +354,25 @@ pub(crate) fn rows_list(
     let (list, items) = list::list(list_id, label, rows.len(), None, forge, cx, open);
     let mut list = list.flex_none();
     for (index, row) in rows.into_iter().enumerate() {
-        let row = row.press(ladder, theme);
-        list = list.child(option(&items, index, row, walked && index == at));
+        let is_active = walked & (index == at);
+        list = list.child(option((&items, index, is_active), row, ladder, theme));
     }
     list
 }
 
 /// Row `index` as an option of a list (`design::item`) whose click is the
-/// list's press, selected while the arrows are on it.
+/// list's press, called what the row says and selected where it is the
+/// chosen one.
 pub(crate) fn option(
-    items: &design::Items,
-    index: usize,
-    row: Stateful<Div>,
-    active: bool,
+    (items, index, active): (&design::Items, usize, bool),
+    row: Row,
+    ladder: &Ladder,
+    theme: &Theme,
 ) -> Stateful<Div> {
-    design::item(row.aria_selected(active), Role::ListBoxOption, active)
-        .on_click(items.click(index))
+    let (said, chosen) = (row.said.clone(), row.chosen);
+    let row = row.press(ladder, theme);
+    let row = row.aria_label(said).aria_selected(chosen);
+    design::item(row, Role::ListBoxOption, active).on_click(items.click(index))
 }
 
 /// A virtual list of `count` rows as one Tab stop ([`list::list`]),
@@ -309,29 +381,30 @@ pub(crate) fn option(
 /// it comes into view, `open` presses it.
 pub(crate) fn virtual_list(
     (list_id, label): (&'static str, &str),
-    count: usize,
-    scroll: &UniformListScrollHandle,
+    (count, scroll): (usize, &UniformListScrollHandle),
     open: impl Fn(&mut Forge, usize, &mut Window, &mut Context<Forge>) + 'static,
     paint: impl Fn(usize, bool, &design::Items) -> AnyElement + 'static,
     forge: &Forge,
+    ladder: &Ladder,
     cx: &mut Context<Forge>,
 ) -> Stateful<Div> {
     let (at, _) = list::cursor(forge, list_id);
     let walked = list::walked(forge, list_id);
     let at = at.min(count.saturating_sub(1));
     let (list, items) = list::list(list_id, label, count, Some(scroll), forge, cx, open);
-    let rows = list::window(
-        &format!("{list_id}-rows"),
+    let rows = window(
+        (list_id, &format!("{list_id}-rows")),
         count,
-        None,
-        Some(scroll),
+        scroll,
         move |range, _, _| {
             range
                 .map(|index| paint(index, walked && index == at, &items))
                 .collect()
         },
+        forge,
+        ladder,
     );
-    list.child(rows)
+    long(list, ladder, cx).child(rows)
 }
 
 pub(crate) fn key_value(
@@ -426,6 +499,7 @@ pub(crate) fn notice(
         .flex()
         .items_center()
         .gap(design::space::MD)
+        .map(|strip| design::wraps(strip, ladder))
         .py(design::space::MD)
         .px(design::space::BLOCK)
         .bg(ground)
@@ -433,9 +507,7 @@ pub(crate) fn notice(
             strip.border_b_1().border_color(theme.border)
         })
         .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
+            design::beside(div())
                 .text_type(ladder.secondary)
                 .text_color(words)
                 .child(text.into()),
@@ -586,18 +658,15 @@ pub(crate) fn pending(
                     (ladder, theme),
                     dismiss,
                 )
+                .aria_label(words::dismiss(&op.label))
             };
             match &op.progress {
                 Progress::Submitting => strip(words::SUBMITTING, Tone::Quiet)
                     .child(design::spinner("waiting", words::SUBMITTING, theme)),
-                Progress::Refused(why) => strip(why, Tone::Danger)
-                    .role(Role::Alert)
-                    .aria_live(view::accesskit::Live::Assertive)
-                    .child(dismissed(Tone::Danger)),
-                Progress::Unanswered => strip(words::UNANSWERED, Tone::Quiet)
-                    .role(Role::Status)
-                    .aria_live(view::accesskit::Live::Polite)
-                    .child(dismissed(Tone::Quiet)),
+                Progress::Refused(why) => strip(why, Tone::Danger).child(dismissed(Tone::Danger)),
+                Progress::Unanswered => {
+                    strip(words::UNANSWERED, Tone::Quiet).child(dismissed(Tone::Quiet))
+                }
             }
             .into_any_element()
         })
@@ -621,8 +690,6 @@ pub(crate) fn notices(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyE
             ladder,
             theme,
         )
-        .role(Role::Alert)
-        .aria_live(view::accesskit::Live::Assertive)
         .into_any_element()
     });
     refusal.into_iter().collect()
@@ -669,6 +736,8 @@ pub(crate) struct SmallButton {
     label: SharedString,
     icon: &'static str,
     enabled: bool,
+    named: Option<String>,
+    opens: bool,
     ladder: Ladder,
     theme: Theme,
     click: Press,
@@ -687,6 +756,8 @@ pub(crate) fn small_button(
         label: label.into(),
         icon,
         enabled: true,
+        named: None,
+        opens: false,
         ladder: *ladder,
         theme: *theme,
         click: Box::new(click),
@@ -697,6 +768,17 @@ impl SmallButton {
     pub(crate) fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
         self
+    }
+
+    pub(crate) fn named(mut self, name: impl Into<String>) -> Self {
+        self.named = Some(name.into());
+        self
+    }
+
+    pub(crate) fn picks(mut self, what: &str) -> Self {
+        self.opens = true;
+        let name = format!("{what}: {}", self.label);
+        self.named(name)
     }
 }
 
@@ -710,19 +792,24 @@ impl IntoElement for SmallButton {
             true => (theme.border_strong, theme.foreground),
             false => (theme.border, theme.faint),
         };
+        let name = self.named.map_or(self.label.clone(), SharedString::from);
         let press = design::hit(self.id, self.ladder.hit, SMALL, px(1.), &self.ladder)
             .role(Role::Button)
-            .aria_label(self.label.clone());
+            .aria_label(name)
+            .when(self.opens, |press| {
+                press.aria_has_popup(view::accesskit::HasPopup::Menu)
+            });
         let press = match self.enabled {
             true => press.focusable().on_click(self.click),
             false => press.aria_disabled(true),
         };
-        div()
+        let narrow = self.ladder.narrow;
+        design::tall(div(), SMALL, &self.ladder)
             .relative()
-            .h(SMALL)
+            .when(narrow, |button| button.min_w_0().py(design::space::XXS))
             .px(design::space::LG)
             .flex()
-            .flex_none()
+            .when(!narrow, Styled::flex_none)
             .items_center()
             .justify_center()
             .gap(design::space::SM)
@@ -731,20 +818,24 @@ impl IntoElement for SmallButton {
             .text_color(words)
             .text_type(self.ladder.secondary)
             .font_weight(FontWeight::MEDIUM)
-            .whitespace_nowrap()
+            .when(!narrow, Styled::whitespace_nowrap)
             .child(design::icon(self.icon, SMALL_ICON))
-            .child(self.label)
+            .child(div().min_w_0().child(self.label))
             .child(press)
     }
 }
 
 /// A button taking `share` parts of its row (`Button` `wide` with
 /// `flex: share`): it grows from nothing by its share of the room the
-/// row has, its box stretched across it.
+/// row has, its box stretched across it; in a narrow pane, whose row
+/// [`design::wraps`], across a line of its own.
 // SDK gap: the kit's `Button` `wide` with its `flex` share (`form_verbs`
 // gives only cancel and the verb taking the rest); the SDK builds it later
-pub(crate) fn share(share: f32, button: impl IntoElement) -> Div {
+pub(crate) fn share(share: f32, button: impl IntoElement, ladder: &Ladder) -> Div {
     let mut cell = div().min_w(px(0.)).flex().flex_col().child(button);
+    if ladder.narrow {
+        return cell.w_full();
+    }
     let style = cell.style();
     style.flex_grow = Some(share);
     style.flex_basis = Some(px(0.).into());
@@ -761,10 +852,10 @@ pub(crate) struct Chip {
 }
 
 /// Filter chips (`Choice.tsx` `Chips`): 32 tall outline boxes 8 apart,
-/// the chosen one in ink, scrolling sideways; each press reaches a
-/// finger's box.
+/// the chosen one in ink, scrolling sideways, or in a narrow pane under
+/// each other; each press reaches a finger's box.
 pub(crate) fn chips(
-    row_id: &str,
+    (row_id, label): (&str, &'static str),
     chips: Vec<Chip>,
     chosen: usize,
     ladder: &Ladder,
@@ -775,12 +866,17 @@ pub(crate) fn chips(
     let theme = *theme;
     let row = div()
         .id(id(row_id.to_owned()))
+        .role(Role::Group)
+        .aria_label(label)
         .flex()
         .flex_none()
         .gap(design::space::SM)
         .py(design::space::SM)
         .px(design::space::BLOCK)
-        .overflow_x_scroll();
+        .map(|row| match ladder.narrow {
+            true => row.flex_wrap(),
+            false => row.overflow_x_scroll(),
+        });
     row.children(chips.into_iter().enumerate().map(|(index, chip)| {
         let pick = pick.clone();
         let click =
@@ -805,11 +901,12 @@ fn chip_box(
         ),
         false => (None, theme.border_strong, theme.foreground, theme.muted),
     };
-    div()
+    let counted = chip.count.map(|count| count.to_string());
+    let name = design::heard([chip.label.to_owned(), counted.unwrap_or_default()]);
+    design::tall(div(), CHIP, ladder)
         .relative()
-        .h(CHIP)
         .flex()
-        .flex_none()
+        .when(!ladder.narrow, Styled::flex_none)
         .items_center()
         .gap(design::space::XS)
         .px(design::space::MD)
@@ -818,7 +915,7 @@ fn chip_box(
         .when_some(ground, |chip, ground| chip.bg(ground))
         .text_type(ladder.secondary)
         .text_color(words)
-        .whitespace_nowrap()
+        .when(!ladder.narrow, Styled::whitespace_nowrap)
         .child(chip.label)
         .children(chip.count.map(|count_| {
             div()
@@ -830,7 +927,7 @@ fn chip_box(
         .child(
             design::hit(chip.id, ladder.hit, CHIP, px(1.), ladder)
                 .role(Role::Button)
-                .aria_label(chip.label)
+                .aria_label(name)
                 .aria_toggled(chosen.into())
                 .focusable()
                 .on_click(click),
@@ -882,6 +979,10 @@ pub(crate) fn file_bar(
     bar(key, title, caption(right, ladder, theme), ladder, theme)
 }
 
+pub(crate) fn bar_room(ladder: &Ladder) -> Rems {
+    ladder.control - design::space::XS * 2. - design::of_px(px(1.))
+}
+
 /// A [`file_bar`] holding `left` (truncating) and `right` as they are
 /// drawn: a file's facts beside its Source and Wrap.
 pub(crate) fn bar(
@@ -899,13 +1000,19 @@ pub(crate) fn bar(
         .flex_none()
         .items_center()
         .gap(design::space::SM)
+        .map(|bar| design::wraps(bar, ladder))
         .px(design::space::BLOCK)
         .py(design::space::XS)
         .bg(theme.surface)
         .border_b_1()
         .border_color(theme.border)
-        .child(div().flex_1().min_w(px(0.)).truncate().child(left))
-        .child(div().flex_none().child(right))
+        .child(design::one_line(design::beside(div()), ladder).child(left))
+        .child(
+            div()
+                .when(!ladder.narrow, Styled::flex_none)
+                .min_w_0()
+                .child(right),
+        )
 }
 
 // ------------------------------------------------------------------ forge rows
@@ -1001,6 +1108,11 @@ pub(crate) fn change_row(
     let author = forge.principal_name(&summary.author);
     let asks = asked.then(|| words::REVIEW_REQUESTED.to_owned());
     let comments = words::comments(summary.comment_count);
+    let said = crate::ui::changes::change_said(summary, &author, asked);
+    let said = match across {
+        true => design::heard([said, summary.repo.clone()]),
+        false => said,
+    };
     let words: Vec<String> = across
         .then(|| summary.repo.clone())
         .into_iter()
@@ -1010,11 +1122,13 @@ pub(crate) fn change_row(
         .collect();
     let caption_line = caption(words.join(" · "), ladder, theme)
         .when(!across, |line| line.font_family(design::fonts::FAMILY_MONO));
-    let title = div().text_type(ladder.body).truncate().child(muted_tail(
-        &summary.title,
-        &format!(" #{}", summary.n),
-        theme,
-    ));
+    let title = design::one_line(div(), ladder)
+        .text_type(ladder.body)
+        .child(muted_tail(
+            &summary.title,
+            &format!(" #{}", summary.n),
+            theme,
+        ));
     let lead = match listed {
         Listed::Root => lead_icon("git-branch", ladder, theme),
         Listed::Repo => state_dot(summary.state, theme).into_any_element(),
@@ -1026,6 +1140,7 @@ pub(crate) fn change_row(
     .lead(lead)
     .caption(caption_line)
     .chevron()
+    .says(said)
 }
 
 /// A git time as `3 Oct 2026, 4:00 AM` (`parts.tsx` `when`).
@@ -1053,6 +1168,7 @@ pub(crate) fn commit_row(commit: &CommitInfo, place: Place, ladder: &Ladder, the
         .on_the_logs_line(place)
         .caption(caption(facts, ladder, theme))
         .chevron()
+        .says(crate::ui::commits::commit_said(commit))
 }
 
 // ------------------------------------------------------------------ the ref sheet
@@ -1075,6 +1191,7 @@ pub(crate) fn ref_sheet(
     let body = div()
         .id(id(format!("{key}-rows")))
         .size_full()
+        .when(ladder.narrow, |body| body.overflow_y_scroll())
         .flex()
         .flex_col()
         .child(design::sheet_title(
@@ -1154,7 +1271,10 @@ fn ref_sheet_list(
     let composite = design::composite(id(format!("{}-menu", menu.key())), Role::Menu, "Refs")
         .active(active, count)
         .track_scroll(&open.scroll)
-        .on_move(cx.processor(|forge, index: usize, _, cx| forge.menu_at(index, cx)))
+        .on_move(cx.processor(move |forge, index: usize, _, cx| {
+            forge.on_page.tall.reveals(menu.key(), index);
+            forge.menu_at(index, cx)
+        }))
         .on_press(move |press, window, app| pick(pressed[press.index].clone(), window, app));
     let row = ref_rows(
         menu,
@@ -1169,13 +1289,11 @@ fn ref_sheet_list(
         }
         range.map(&row).collect::<Vec<AnyElement>>()
     });
-    let list = uniform_list(id(format!("{}-items", menu.key())), rows, paint)
-        .track_scroll(&open.scroll)
-        .size_full();
-    composite
-        .build()
-        .flex_1()
-        .min_h(px(0.))
+    let key = format!("{}-items", menu.key());
+    let list = window((menu.key(), &key), rows, &open.scroll, paint, forge, ladder);
+    long(composite.build(), ladder, cx)
+        .flex()
+        .flex_col()
         .child(list)
         .into_any_element()
 }
@@ -1208,8 +1326,13 @@ fn ref_rows(
         if *name == picked {
             row = row.tail(design::icon("check", ladder.icon_row).text_color(theme.foreground));
         }
-        let row = row.press(&ladder, &theme);
-        items.item(index, row, Role::MenuItem).into_any_element()
+        let row = row
+            .press(&ladder, &theme)
+            .aria_label(words::ref_said(&ref_label(name), *name == head))
+            .aria_toggled((*name == picked).into());
+        items
+            .item(index, row, Role::MenuItemRadio)
+            .into_any_element()
     }
 }
 
@@ -1245,6 +1368,7 @@ pub(crate) fn people_sheet(
     let body = div()
         .id(id(format!("{}-body", ask.key)))
         .size_full()
+        .when(ladder.narrow, |body| body.overflow_y_scroll())
         .flex()
         .flex_col()
         .child(head)
@@ -1298,34 +1422,56 @@ fn people_rows(
         )
         .into_any_element();
     }
-    let rows = people.into_iter().map(|person| {
-        let name = forge.principal_name(&person);
-        let number = person.account().unwrap_or_default();
-        let pick = pick.clone();
-        let chosen = person.clone();
-        let press = cx.listener(move |forge, _: &ClickEvent, _, cx| {
-            forge.close_sheet(cx);
-            pick(forge, chosen.clone(), cx);
-        });
-        let wearer = forge.faces().by(&person);
-        Row::titled(id(format!("{}-{number}", ask.key)), name)
-            .lead(design::face(wearer, ladder.avatar, theme))
-            .caption(caption(format!("account {number}"), ladder, theme))
-            .press(ladder, theme)
-            .role(Role::Button)
-            .focusable()
-            .on_click(press)
-    });
-    div()
-        .id(id(format!("{}-rows", ask.key)))
-        .flex_1()
-        .min_h(px(0.))
+    let list =
+        (!people.is_empty()).then(|| people_list(ask, people, pick, forge, cx, (ladder, theme)));
+    rest(div().id(id(format!("{}-rows", ask.key))), ladder)
         .overflow_y_scroll()
         .flex()
         .flex_col()
-        .children(rows)
+        .children(list)
         .children(further)
         .into_any_element()
+}
+
+fn people_list(
+    ask: &PeopleAsk<'_>,
+    people: Vec<forge_contract::Principal>,
+    pick: impl Fn(&mut Forge, forge_contract::Principal, &mut Context<Forge>) + Clone + 'static,
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    (ladder, theme): (&Ladder, &Theme),
+) -> Stateful<Div> {
+    let presses = people.iter().map(|person| {
+        let (pick, picked) = (pick.clone(), person.clone());
+        let press = cx.listener(move |forge, _: &ClickEvent, _, cx| {
+            forge.close_sheet(cx);
+            pick(forge, picked.clone(), cx);
+        });
+        design::Presses::of(person.account().unwrap_or_default().to_string()).press(press)
+    });
+    let presses = presses.collect();
+    let moved = cx.processor(|forge, stand: design::Stand, _, cx| {
+        forge.on_page.people = stand;
+        cx.notify();
+    });
+    let list = id(format!("{}-list", ask.key));
+    let (list, made) = design::options(list, ask.title, &forge.on_page.people, presses, moved);
+    let rows = people.into_iter().enumerate().map(|(at, person)| {
+        let name = forge.principal_name(&person);
+        let number = format!("account {}", person.account().unwrap_or_default());
+        let said = design::heard([name.clone(), number.clone()]);
+        let key = person.account().unwrap_or_default();
+        let row = Row::titled(id(format!("{}-{key}", ask.key)), name)
+            .lead(design::face(
+                forge.faces().by(&person),
+                ladder.avatar,
+                theme,
+            ))
+            .caption(caption(number, ladder, theme))
+            .press(ladder, theme);
+        made.option(at, row, false).aria_label(said)
+    });
+    list.flex().flex_col().children(rows)
 }
 
 #[cfg(test)]

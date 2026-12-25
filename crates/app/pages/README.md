@@ -71,6 +71,34 @@ log let go is refused `stale`: the client reads that block again and rebases. A 
 seq the feed let go is answered `Behind` and reads the page again. Runs, versions, shapes, cursors
 and threads are never pruned.
 
+## Keys and a screen reader
+
+The view (`crates/app/pages-view`) is written, read and arranged without a pointer.
+
+- **The list of pages** is one Tab stop. The arrows go over the pages, → and ← unfold and fold them,
+  and Alt+↑ or ↓ takes a page up to carry it: `Pages`' part of the kit's carried rows
+  (`crates/sdk/view/README.md`).
+- **A block's words** are a field named by its kind, and ↑ and ↓ past its first and last row go to the
+  words above and below, through a table line by line. A title or a heading is a heading to a reader
+  too, so it goes by headings as the contents do.
+- **Escape chooses the block** the words are in. ↑ and ↓ then choose any block, those with no words
+  among them (a picture, a divider, an embed), Shift takes more, Ctrl or ⌘ with Shift moves what is
+  chosen, Delete takes it off, Ctrl or ⌘ with C copies it, with Shift and M comments on it, and Enter
+  writes in it again, or opens what an embed shows.
+- **What a press opens takes the keys**: History and Discussion opened by a key hold them, and their
+  close gives them back.
+- **Told as it happens** (`aloud.rs`): what was refused or not saved, a delete that asks to be
+  confirmed, what moved blocks now stand under, and a comment someone else makes. Each edit another
+  account lands is not: an agent writing a page would never let a reader speak.
+
+- **The menu a `/`, a `[[` or an `@` opens** is walked from the block's own field, which names it
+  (`walks`): the row the arrows are on is what a reader hears, with its place among the others.
+- **A table wider than the page** slides to the column the keys come to or that is written in
+  (`columns.rs`), and with large letters most tables are.
+
+A block kind added to `Kind` is given its words in `words::kind`, which its row, its field and what is
+told of it read.
+
 ## Text
 
 Offsets are UTF-8 bytes; one inside a character is refused. `text::transform` carries one splice

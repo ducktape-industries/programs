@@ -27,6 +27,7 @@ mod slot;
 mod tests;
 mod tidy;
 mod titles;
+mod told;
 mod trails;
 mod words;
 mod workspace;
@@ -122,7 +123,11 @@ pub struct Sidebar {
     #[serde(skip)]
     previewing: Option<Previewing>,
     #[serde(skip)]
+    desk_holds_the_keys: bool,
+    #[serde(skip)]
     carrying: design::Carrying<String>,
+    #[serde(skip)]
+    told: told::Told,
     #[serde(skip)]
     acts: view::acts::Acts,
     #[serde(skip)]

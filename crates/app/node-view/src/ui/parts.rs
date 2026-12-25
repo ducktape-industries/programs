@@ -1,37 +1,119 @@
-//! What the Nodes panes add to the kit: a table row that keeps its first columns on a phone, a
-//! split bar of two shares and the tone a member's state reads in.
-use view::design::{Column, Ladder, Tone};
+//! What the Nodes panes add to the kit: a table row that keeps its first columns on a phone and is
+//! read down where no column fits, a split bar of two shares and the tone a member's state reads in.
+use view::design::{Column, Ladder, Tone, WidthClass};
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::row::Status;
 
+/// What a cell of a table holds: words, or a node by the short form of its key.
+pub(super) enum Cell {
+    Words(String),
+    Key(String),
+}
+
+impl Cell {
+    fn read(&self) -> String {
+        match self {
+            Self::Words(words) => words.clone(),
+            Self::Key(key) => design::spelled(key),
+        }
+    }
+
+    fn drawn(self) -> AnyElement {
+        match self {
+            Self::Words(words) => words.into_any_element(),
+            Self::Key(key) => design::mono(key).into_any_element(),
+        }
+    }
+}
+
+/// The columns a table is drawn in, or none where each row is read down instead.
+#[derive(Clone, Copy)]
+pub(super) struct Columns<'a> {
+    names: &'a [&'static str],
+    shown: Option<usize>,
+}
+
+impl<'a> Columns<'a> {
+    pub(super) fn of(names: &'a [&'static str], wide: usize, ladder: &Ladder, cx: &App) -> Self {
+        let rem = cx.rem_size();
+        let is_compact =
+            cx.measure(move |size| design::width_class(size.width, rem) == WidthClass::Compact);
+        let (shown, is_read_down) = match ladder.touch {
+            true => (wide, ladder.narrow),
+            false => (names.len(), is_compact),
+        };
+        Self {
+            names,
+            shown: (!is_read_down).then_some(shown),
+        }
+    }
+}
+
+pub(super) fn table_head(
+    id: &'static str,
+    columns: Columns,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<Stateful<Div>> {
+    let shown = columns.shown?;
+    let head = design::table_head(ladder, theme).id(id).min_h(ladder.row);
+    let names = columns.names.iter().map(|name| (*name).into_any_element());
+    Some(head.children(across(names, shown)))
+}
+
 pub(super) fn table_row(
-    id: impl Into<ElementId>,
-    cells: Vec<AnyElement>,
-    wide: usize,
-    header: bool,
+    id: String,
+    columns: Columns,
+    cells: Vec<Cell>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let shown = match ladder.touch {
-        true => cells.len().min(wide),
-        false => cells.len(),
+    let read = columns.names.iter().zip(&cells);
+    let read = read.map(|(name, cell)| format!("{name} {}", cell.read()));
+    let read: Vec<String> = read.collect();
+    let line = design::table_row(ElementId::Name(id.into()), ladder, theme);
+    let line = design::read_as(line, read.join(", "));
+    let Some(shown) = columns.shown else {
+        return line
+            .h_auto()
+            .py(design::space::XS)
+            .child(down(columns.names, cells, theme));
     };
-    let line = match header {
-        true => design::table_head(ladder, theme).id(id).min_h(ladder.row),
-        false => design::table_row(id, ladder, theme),
-    };
-    line.children(
-        cells
-            .into_iter()
-            .take(shown)
-            .enumerate()
-            .map(|(index, cell)| {
-                let share = if index == 0 { FIRST } else { 1. };
-                design::cell(Column::Share(share), cell)
-            }),
-    )
+    line.children(across(cells.into_iter().map(Cell::drawn), shown))
+}
+
+fn across(cells: impl Iterator<Item = AnyElement>, shown: usize) -> impl Iterator<Item = Div> {
+    cells.take(shown).enumerate().map(|(index, cell)| {
+        let share = if index == 0 { FIRST } else { 1. };
+        design::cell(Column::Share(share), cell)
+    })
+}
+
+fn down(names: &[&'static str], cells: Vec<Cell>, theme: &Theme) -> Div {
+    let mut column = div().flex().flex_col().flex_1().min_w_0();
+    for (index, (name, cell)) in names.iter().zip(cells).enumerate() {
+        let name = div().text_color(theme.muted).child(*name);
+        column = column.child(match index {
+            0 => div().child(cell.drawn()),
+            _ => div()
+                .flex()
+                .flex_wrap()
+                .gap_x(design::space::SM)
+                .child(name)
+                .child(cell.drawn()),
+        });
+    }
+    column
+}
+
+pub(super) fn title(id: &'static str, title: Div) -> Stateful<Div> {
+    title.id(id).role(Role::Heading).aria_level(2)
+}
+
+pub(super) fn unread(id: &'static str, words: String, theme: &Theme) -> Stateful<Div> {
+    design::announced(design::quiet(words, theme).id(id))
 }
 
 const FIRST: f32 = 1.4;

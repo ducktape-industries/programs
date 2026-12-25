@@ -16,6 +16,7 @@ use view::{Div, FontWeight, Stateful};
 use crate::actions::COPY_LINK;
 use crate::chain::{Line, lines};
 use crate::decode::{ago, clip, date, grouped, short, sized};
+use crate::ui::heard;
 use crate::words;
 use crate::{BlockRow, Cx, Explorer, Note, Route, TxList, TxRow};
 
@@ -29,6 +30,7 @@ const MORE_REACH: Pixels = px(12.);
 const LINK_REACH: Pixels = px(18.);
 const MARK: Pixels = px(8.);
 const TARGET_TEXT: Pixels = px(12.);
+const TX_DOWN: Pixels = px(120.);
 
 pub(super) type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -165,10 +167,7 @@ pub(super) fn note(view: &Explorer, cx: Cx, k: &Look) -> Option<Stateful<Div>> {
         label: "Dismiss",
         press: Box::new(dismiss),
     };
-    Some(
-        notice("explorer-note", words::note(note), tone, Some(dismiss), k)
-            .motion(design::appears()),
-    )
+    Some(notice("explorer-note", note, tone, Some(dismiss), k).motion(design::appears()))
 }
 
 pub(super) struct Act {
@@ -179,7 +178,7 @@ pub(super) struct Act {
 
 pub(super) fn notice(
     id: &'static str,
-    text: impl Into<SharedString>,
+    note: &Note,
     tone: Tone,
     action: Option<Act>,
     k: &Look,
@@ -219,12 +218,12 @@ pub(super) fn notice(
             strip.border_b_1().border_color(theme.border)
         })
         .child(
-            div()
+            heard(div().id("explorer-note-words"), note)
                 .flex_1()
                 .min_w_0()
                 .text_type(ladder.secondary)
                 .text_color(ink)
-                .child(text.into()),
+                .child(words::note(note)),
         )
         .children(action)
 }
@@ -270,8 +269,17 @@ pub(super) fn section(
         .children(aside)
 }
 
-pub(super) fn aside(text: impl Into<SharedString>) -> AnyElement {
-    div().truncate().child(text.into()).into_any_element()
+pub(super) fn aside(text: impl Into<SharedString>, k: &Look) -> AnyElement {
+    design::one_line(div(), &k.ladder)
+        .child(text.into())
+        .into_any_element()
+}
+
+pub(super) fn ends_with(row: Stateful<Div>, words: Div, tail: Div, k: &Look) -> Stateful<Div> {
+    match k.ladder.narrow {
+        true => row.child(words.child(tail)),
+        false => row.child(words).child(tail),
+    }
 }
 
 pub(super) fn more_link(
@@ -281,8 +289,9 @@ pub(super) fn more_link(
     cx: Cx,
     k: &Look,
 ) -> AnyElement {
-    let go =
-        cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| view.go(route.clone(), cx));
+    let go = cx.listener(move |view: &mut Explorer, _: &ClickEvent, window, cx| {
+        view.go_in(route.clone(), window, cx)
+    });
     div()
         .relative()
         .flex_none()
@@ -381,18 +390,19 @@ pub(super) fn linked_as(
     k: &Look,
 ) -> Div {
     let text: SharedString = text.into();
-    let go =
-        cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| view.go(route.clone(), cx));
+    let go = cx.listener(move |view: &mut Explorer, _: &ClickEvent, window, cx| {
+        view.go_in(route.clone(), window, cx)
+    });
     div()
         .relative()
-        .flex_none()
-        .h(SMALL_LINE)
         .flex()
         .items_center()
         .text_type(k.ladder.small)
         .text_color(k.theme.foreground)
         .underline()
-        .whitespace_nowrap()
+        .when(!k.ladder.narrow, |link| {
+            link.flex_none().h(SMALL_LINE).whitespace_nowrap()
+        })
         .child(text)
         .child(
             reach(id.into(), SMALL_LINE, LINK_REACH, k)
@@ -414,8 +424,9 @@ pub(super) fn opens(
     cx: Cx,
     k: &Look,
 ) -> Stateful<Div> {
-    let go =
-        cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| view.go(route.clone(), cx));
+    let go = cx.listener(move |view: &mut Explorer, _: &ClickEvent, window, cx| {
+        view.go_in(route.clone(), window, cx)
+    });
     design::pressed(row, &k.ladder)
         .role(Role::Button)
         .aria_label(label.into())
@@ -447,7 +458,7 @@ pub(super) fn column(id: &'static str, rows: Vec<Stateful<Div>>) -> Stateful<Div
 
 pub(super) fn small(
     id: impl Into<SharedString>,
-    label: impl Into<SharedString>,
+    (label, named): (String, String),
     kind: design::Kind,
     press: Option<Press>,
     k: &Look,
@@ -461,6 +472,7 @@ pub(super) fn small(
         &k.theme,
         press,
     )
+    .named(named)
     .kind(kind)
     .small()
     .enabled(enabled)
@@ -486,27 +498,33 @@ fn block_line(block: &BlockRow, now: u64, cx: Cx, k: &Look) -> Stateful<Div> {
     let height = block.height;
     let carries = block.txs > 0;
     let row = list_row(SharedString::from(format!("explorer-block-{height}")), k);
-    opens(row, format!("Block {height}"), Route::Block(height), cx, k)
-        .child(title_and_caption(
-            mono(grouped(height))
-                .text_type(k.ladder.body)
-                .when(carries, |height| height.font_weight(FontWeight::MEDIUM))
-                .text_color(if carries {
-                    k.theme.foreground
-                } else {
-                    k.theme.muted
-                }),
-            tail(short(&block.id), k),
-        ))
-        .child(tail(
-            format!(
-                "{} · {}",
-                words::tx_count(block.txs as u64),
-                ago(now, block.time)
-            ),
-            k,
-        ))
-        .child(chevron(k))
+    let says = format!(
+        "{}, {}",
+        words::tx_count(block.txs as u64),
+        ago(now, block.time)
+    );
+    let row =
+        opens(row, format!("Block {height}"), Route::Block(height), cx, k).aria_description(says);
+    let words = title_and_caption(
+        mono(grouped(height))
+            .text_type(k.ladder.body)
+            .when(carries, |height| height.font_weight(FontWeight::MEDIUM))
+            .text_color(if carries {
+                k.theme.foreground
+            } else {
+                k.theme.muted
+            }),
+        tail(short(&block.id), k),
+    );
+    let count_and_age = tail(
+        format!(
+            "{} · {}",
+            words::tx_count(block.txs as u64),
+            ago(now, block.time)
+        ),
+        k,
+    );
+    ends_with(row, words, count_and_age, k).child(chevron(k))
 }
 
 fn empty_run(newest: u64, oldest: u64, k: &Look) -> Stateful<Div> {
@@ -588,15 +606,16 @@ pub(super) fn tx_window(
         .into_any_element()
 }
 
+fn tx_row(id: String, k: &Look) -> Stateful<Div> {
+    list_row(SharedString::from(id), k).when(k.ladder.narrow, |row| row.flex_nowrap().h(TX_DOWN))
+}
+
 fn reading_line(index: usize, k: &Look) -> Stateful<Div> {
-    list_row(
-        SharedString::from(format!("explorer-tx-reading-{index}")),
-        k,
-    )
-    .text_color(k.theme.muted)
-    .gap(space::XS)
-    .child(words::READING_TX)
-    .child(design::spinner("spinner", words::READING_TX, &k.theme))
+    tx_row(format!("explorer-tx-reading-{index}"), k)
+        .text_color(k.theme.muted)
+        .gap(space::XS)
+        .child(words::READING_TX)
+        .child(design::spinner("spinner", words::READING_TX, &k.theme))
 }
 
 pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -> Stateful<Div> {
@@ -612,10 +631,12 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
             grouped(height)
         ),
     };
-    let title = div()
-        .flex()
-        .items_baseline()
-        .min_w_0()
+    let line = || match k.ladder.narrow {
+        true => div().flex().flex_col().min_w_0(),
+        false => div().flex().items_baseline().min_w_0(),
+    };
+    let joined = if k.ladder.narrow { "" } else { " · " };
+    let title = line()
         .text_type(k.ladder.body)
         .child(
             mono(format!("{} ", abi::shown_name(&tx.target)))
@@ -624,24 +645,24 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
                 .text_color(k.theme.muted),
         )
         .child(div().min_w_0().truncate().child(clip(&title_of(tx))));
-    let place = div()
-        .flex()
-        .items_baseline()
-        .min_w_0()
+    let place = line()
         .text_type(k.ladder.caption)
         .text_color(k.theme.muted)
         .child(mono(short(&tx.hash)).flex_none())
         .child(div().min_w_0().truncate().child(match who {
-            Who::Signer => format!(" · {}", signer_words(view, &tx.signer)),
-            Who::Block => format!(" · block {}", grouped(height)),
+            Who::Signer => format!("{joined}{}", signer_words(view, &tx.signer)),
+            Who::Block => format!("{joined}block {}", grouped(height)),
         }));
-    let row = list_row(
-        SharedString::from(format!("explorer-tx-{height}-{position}")),
-        k,
+    let row = tx_row(format!("explorer-tx-{height}-{position}"), k);
+    let says = format!(
+        "{}, by {}, {}",
+        clip(&title_of(tx)),
+        signer_words(view, &tx.signer),
+        ago(view.now(), tx.time)
     );
-    opens(row, label, Route::Tx { height, position }, cx, k)
-        .child(mark(applied, k))
-        .child(title_and_caption(title, place))
-        .child(tail(ago(view.now(), tx.time), k))
-        .child(chevron(k))
+    let row = opens(row, label, Route::Tx { height, position }, cx, k)
+        .aria_description(says)
+        .child(mark(applied, k));
+    let age = tail(ago(view.now(), tx.time), k);
+    ends_with(row, title_and_caption(title, place), age, k).child(chevron(k))
 }

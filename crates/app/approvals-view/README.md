@@ -37,6 +37,11 @@ The view draws two tabs for the account the host's session names:
   what it was: Approved, Declined, or Sent, Applied or Failed for an answer the retired
   self-sending code kept. A request holding two answers by the reader is two rows.
 
+Each list is one Tab stop (`design::rows`): the arrows walk its rows and, in Waiting, step between a
+row's tick and the row, and Enter or Space does what a click there does. A row's name for a screen
+reader is made of what the row draws (`design::heard`), so whatever a row comes to show is said too.
+Back, Done and Clear give the keys to the list the person came from, on the row they stood on.
+
 A row of either list carries no op, so the view reads each request once and keeps it: what a
 request asks never changes.
 
@@ -135,6 +140,23 @@ request in a pane. The summary carries no Approve, since it is not the full list
 signs. Answered, the same frame has a signature where its verbs stood; declined, or a summary, it
 loses them and nothing else.
 
+The card is a group named by the headline, so Approve in a chat full of cards says what it
+approves.
+
+## What is told
+
+`Requests::tells` is the one place that says what a person who does not see the screen is told
+(`design::Told`): that an answer is being sent, how it ended and by whom, and why it stopped; for many
+at once, how many are chosen and how they all stood, once and not one by one. A request that was
+already answered when it was opened tells nothing. The lines themselves are plain text.
+
+## In large letters
+
+In a pane narrower than the smallest phone (`Ladder::narrow`, the view crate's README) nothing a person
+signs by is cut: a row's why, its op and what tells alike requests apart go on for as many lines as they
+need, the facts of a card stand under each other, and a signature keeps its least room and grows.
+`src/tests/narrow.rs` holds the two lists.
+
 ## The signature
 
 Once the reader has nothing left to press on it, an approved request ends in a signature
@@ -204,6 +226,7 @@ A draw reads these and sends nothing. The first to show the lists notes that it 
 the lists and the window's history, `src/tests/linked.rs` a request opened by its link beside its
 lists and alone, `src/tests/many.rs` the gathering and what each press sends,
 `src/tests/titled.rs` the card under one that wrote its title, `src/tests/origin.rs` what a request
-came from and the press that opens it,
-`src/tests/reader.rs` a card whose reader changes, and `src/tests/signed.rs` the signature.
+came from and the press that opens it, `src/tests/reader.rs` a card whose reader changes,
+`src/tests/signed.rs` the signature, `src/tests/narrow.rs` the lists in large letters, and
+`src/tests/unseen.rs` the lists and the card by the keys and by what a screen reader is given.
 The rule for alike has its own tests in `src/alike.rs`.

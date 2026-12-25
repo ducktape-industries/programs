@@ -2,6 +2,7 @@
 //! scan and no compiler: the file's own items first, then the files its `use`
 //! paths and module tree name, read at the commit being browsed.
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::rc::Rc;
 
 use view::Host;
@@ -428,6 +429,22 @@ impl Editor {
 
     fn pointed_at(&self) -> (f32, f32) {
         (self.pointed.as_ref()).map_or((0., 0.), |pointed| pointed.at)
+    }
+
+    pub(crate) fn step_name(
+        &mut self,
+        step: design::CellStep,
+        names: &[Range<usize>],
+        opened: &Opened,
+        browsed: Option<String>,
+        at: (f32, f32),
+        cx: &mut Context<Self>,
+    ) {
+        let line = self.stands_in(&opened.oid);
+        let to = step.land(self.name_on(line, names), names.len());
+        let word = to.checked_sub(1).and_then(|at| names.get(at)).cloned();
+        let pointed = word.map(|word| Pointed { line, word, at });
+        self.aim(pointed, opened, browsed, cx);
     }
 
     pub(crate) fn aimed(&self) -> Option<(String, Found)> {

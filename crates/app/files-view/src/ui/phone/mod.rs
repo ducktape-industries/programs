@@ -26,11 +26,7 @@ mod sheets;
 mod snapshot;
 use parts::*;
 
-pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
-    let k = &Kit {
-        theme: *cx.global::<Theme>(),
-        ladder: design::TOUCH,
-    };
+pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
     let page = match view.page().clone() {
         Route::Places => places::places(view, cx, k),
         Route::Folder(path) => folder::folder(view, &path, cx, k),
@@ -59,6 +55,7 @@ pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
         .children(sheet)
         .children(crate::policies::sheet(view, &k.ladder, &k.theme))
         .children(seal)
+        .children(view.aloud(cx))
         .when_some(back, |root, back| root.on_back(back))
         .into_any_element()
 }

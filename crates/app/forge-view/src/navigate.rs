@@ -10,6 +10,7 @@ use crate::state::{
     ChangeTab, Dock, Dropdown, Filter, Forge, Marked, Menu, Nav, OnPage, Overlay, Page, RepoTab,
     Sheet, change_key,
 };
+use crate::turned::Turned;
 use crate::ui::code::folder_of;
 use crate::words;
 use forge_contract::{Query, Reply};
@@ -21,6 +22,7 @@ impl Forge {
         self.stepped = true;
         self.notice.clear();
         self.on_page = OnPage::default();
+        self.turned.end();
         self.nav.gone = None;
         self.close_policy_sheet(cx);
         cx.notify();
@@ -33,7 +35,7 @@ impl Forge {
         if self.stands == page {
             return;
         }
-        self.stands = page;
+        self.left = std::mem::replace(&mut self.stands, page);
         self.leave_links(cx);
         self.code_sources.close_all(cx);
         for editor in self.editors.values() {
@@ -134,11 +136,15 @@ impl Forge {
             return self.open_route(&String::from_utf8(place).unwrap_or_default(), cx);
         };
         let gone = nav.gone.clone();
+        let is_back = nav.depth() < self.nav.depth();
         self.nav = nav;
         self.layout.dock_open = false;
         self.closing = None;
         self.moved(cx);
         self.nav.gone = gone;
+        if is_back {
+            self.turns(Turned::Back);
+        }
     }
 
     pub(crate) fn open_sheet(&mut self, sheet: Sheet, cx: &mut Context<Self>) {
@@ -692,6 +698,7 @@ impl Forge {
         self.moved(cx);
         self.on_page.reveal = Some(path);
         self.land_reveal();
+        self.turns(Turned::Lines);
     }
 
     pub(crate) fn land_reveal(&mut self) {

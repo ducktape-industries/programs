@@ -17,6 +17,19 @@ pub(crate) enum Device {
 /// The view's name, and the window's title on the check.
 pub(crate) const HUDDLE: &str = "Huddle";
 
+pub(crate) const READING_ROOMS: &str = "Reading public huddles";
+pub(crate) const NO_ROOMS: &str = "No public huddles right now.";
+pub(crate) fn public_rooms(count: usize) -> String {
+    match count {
+        0 => NO_ROOMS.to_owned(),
+        count => design::plural(count as u64, "public huddle", "public huddles"),
+    }
+}
+
+pub(crate) fn join_room(title: &str) -> String {
+    format!("Join {title}")
+}
+
 /// The window's title in the room: just you, or how many are in it.
 pub(crate) fn in_the_room(people: usize) -> String {
     match people {
@@ -50,8 +63,13 @@ pub(crate) const CAMERA_IS_OFF: &str = "Your camera is off";
 /// A camera slow to open.
 pub(crate) const OPENING_CAMERA: &str = "Opening the camera";
 
-/// The microphone's level, as a reader names the meter.
 pub(crate) const MICROPHONE_LEVEL: &str = "Microphone level";
+pub(crate) fn level(speaking: bool) -> &'static str {
+    match speaking {
+        true => "Hears you",
+        false => "Quiet",
+    }
+}
 
 /// The speaker test, and the test while it sounds.
 pub(crate) const TEST: &str = "Test";
@@ -91,6 +109,21 @@ pub(crate) fn solo(call: bool) -> &'static str {
 /// What fixes a device's trouble.
 pub(crate) const OPEN_SETTINGS: &str = "Open Settings";
 pub(crate) const TRY_AGAIN: &str = "Try again";
+
+pub(crate) fn open_settings(device: Device) -> String {
+    format!("{OPEN_SETTINGS} for the {}", named(device))
+}
+
+pub(crate) fn try_again(device: Device) -> String {
+    format!("{TRY_AGAIN} with the {}", named(device))
+}
+
+fn named(device: Device) -> &'static str {
+    match device {
+        Device::Camera => "camera",
+        Device::Microphone => "microphone",
+    }
+}
 
 /// A build without camera and microphone.
 pub(crate) const UNSUPPORTED: &str = "No camera or microphone in this build";
@@ -133,6 +166,52 @@ pub(crate) fn account(number: u64) -> String {
 /// A ring's answers.
 pub(crate) const ANSWER: &str = "Answer";
 pub(crate) const DECLINE: &str = "Decline";
+
+pub(crate) fn answer(caller: &str) -> String {
+    format!("{ANSWER} {caller}")
+}
+pub(crate) fn decline(caller: &str) -> String {
+    format!("{DECLINE} {caller}")
+}
+pub(crate) const DECLINED: &str = "Declined";
+
+pub(crate) fn rung(name: &str) -> String {
+    format!("Calling {name}")
+}
+
+pub(crate) fn came(name: &str, people: usize) -> String {
+    format!("{name} joined, {}", in_the_huddle(people))
+}
+pub(crate) fn left(name: &str, people: usize) -> String {
+    match people {
+        0 | 1 => format!("{name} left, only you are here"),
+        people => format!("{name} left, {}", in_the_huddle(people)),
+    }
+}
+pub(crate) fn shares(name: &str) -> String {
+    format!("{name} is sharing their screen")
+}
+pub(crate) fn shares_no_more(name: &str) -> String {
+    format!("{name} stopped sharing")
+}
+pub(crate) fn agent_came(caller: &str) -> String {
+    format!("{caller}'s agent joined")
+}
+pub(crate) fn agent_left(caller: &str) -> String {
+    format!("{caller}'s agent left")
+}
+
+fn listed(names: &[String]) -> Option<String> {
+    let (last, rest) = names.split_last()?;
+    Some(match rest.is_empty() {
+        true => last.clone(),
+        false => format!("{} and {last}", rest.join(", ")),
+    })
+}
+
+pub(crate) fn unheard_people(names: &[String]) -> Option<String> {
+    listed(names).map(|names| format!("You can't hear {names}"))
+}
 
 /// The invite control and its list.
 pub(crate) const INVITE: &str = "Invite";
@@ -181,11 +260,33 @@ pub(crate) fn said_by(speaker: &str, said: &str) -> String {
 }
 pub(crate) const SOMEONE: &str = "Someone";
 
+pub(crate) const TRANSCRIPT: &str = "Transcript";
+
 // ---------- the door ----------
 
 /// A knock's answers.
 pub(crate) const LET_IN: &str = "Let in";
 pub(crate) const TURN_AWAY: &str = "Turn away";
+
+pub(crate) fn let_in(name: &str) -> String {
+    format!("{LET_IN} {name}")
+}
+pub(crate) fn turn_away(name: &str) -> String {
+    format!("{TURN_AWAY} {name}")
+}
+pub(crate) fn was_let_in(name: &str) -> String {
+    format!("{name} let in")
+}
+pub(crate) fn was_turned_away(name: &str) -> String {
+    format!("{name} turned away")
+}
+
+pub(crate) fn knocking(names: &[String]) -> Option<String> {
+    match names {
+        [one] => Some(asking_to_join(one)),
+        several => listed(several).map(|names| format!("{names} are asking to join")),
+    }
+}
 
 /// What the knocker's screen says at each stage: a title and the line
 /// under it.
@@ -267,31 +368,29 @@ pub(crate) fn menu(which: Which) -> &'static str {
     }
 }
 
-/// The microphone toggle over the check's picture, which names the device.
-pub(crate) fn mute_microphone(muted: bool) -> &'static str {
+pub(crate) const MICROPHONE: &str = "Microphone";
+pub(crate) const CAMERA: &str = "Camera";
+
+pub(crate) fn muted_now(muted: bool) -> &'static str {
     match muted {
-        true => "Unmute microphone",
-        false => "Mute microphone",
+        true => MUTED,
+        false => "Unmuted",
+    }
+}
+pub(crate) fn camera_now(off: bool) -> &'static str {
+    match off {
+        true => "Camera off",
+        false => "Camera on",
     }
 }
 
-/// The microphone toggle in the room and the float.
-pub(crate) fn mute(muted: bool) -> &'static str {
-    match muted {
-        true => "Unmute",
-        false => "Mute",
-    }
-}
+pub(crate) const ROOM_KEYS: &str = "M mutes you, V turns your camera on and off";
 
 pub(crate) const CANNOT_SHARE: &str = "This device can't share its screen yet";
 pub(crate) const SHARING_YOURS: &str = "You're sharing your screen";
+pub(crate) const SHARING_STOPPED: &str = "You stopped sharing your screen";
 
-pub(crate) fn share(sharing: bool) -> &'static str {
-    match sharing {
-        true => "Stop sharing",
-        false => "Share screen",
-    }
-}
+pub(crate) const SHARE: &str = "Share screen";
 
 pub(crate) fn screen_of(name: &str) -> String {
     format!("{name}'s screen")
@@ -304,13 +403,10 @@ pub(crate) fn point_at(name: &str, touch: bool) -> String {
     }
 }
 
-/// The camera toggle.
-pub(crate) fn camera_toggle(off: bool) -> &'static str {
-    match off {
-        true => "Turn camera on",
-        false => "Turn camera off",
-    }
-}
+pub(crate) const POINTING_KEYS: &str =
+    "Arrow keys move your pointer, Space draws, Escape takes it away";
+pub(crate) const DRAWING: &str = "Drawing";
+pub(crate) const DRAWN: &str = "Line drawn";
 
 /// Record and play back, as its control says it: to start, or to stop
 /// the recording or the playback under way.
@@ -336,6 +432,8 @@ pub(crate) fn record_line(muted: bool, playback: &Playback) -> &'static str {
 
 /// A recording played back to you.
 pub(crate) const PLAYING_BACK: &str = "Playing it back";
+
+pub(crate) const RECORDS: &str = "Recording";
 
 /// A recording under way, before its countdown.
 pub(crate) const RECORDING: &str = "Recording\u{2026} say something \u{b7}\u{a0}";

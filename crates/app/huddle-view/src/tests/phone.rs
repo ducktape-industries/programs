@@ -2,6 +2,7 @@
 //! state of the check and of the room, and each action, under a finger at
 //! 390 wide. The sweep holds them all at 360, 390 and 430.
 use super::*;
+use crate::words;
 
 /// A phone's host: a front and a back camera, its microphone, and three
 /// routes (the loudspeaker, a huddle's default; AirPods; the earpiece).
@@ -613,10 +614,10 @@ fn the_room_shows_who_speaks_and_mute_lets_the_microphone_go() {
     cx.simulate_click("huddle-mic");
     assert!(mic_piece(&cx).is_none(), "muted in the room");
     assert!(cx.find("huddle-mark-muted").is_some());
-    assert_eq!(toggled(&cx, "huddle-mic"), Some(true));
+    assert_eq!(toggled(&cx, "huddle-mic"), Some(false));
     assert_eq!(
         cx.interactivity("huddle-mic").aria.label.as_deref(),
-        Some("Unmute")
+        Some("Microphone")
     );
 }
 
@@ -832,9 +833,6 @@ fn a_refused_microphone_offers_settings_where_the_host_can() {
     );
 }
 
-/// A microphone in trouble in the room is said over the stage as an
-/// alert, at once, with Try again in the check's word, and its bar button
-/// is slashed on the danger fill.
 #[test]
 fn a_microphone_in_trouble_in_the_room_says_so() {
     let (mut cx, _ticks) = phone();
@@ -842,9 +840,16 @@ fn a_microphone_in_trouble_in_the_room_says_so() {
     let key = mic_key(&cx);
     cx.simulate_media_state(key.clone(), status(MediaStatus::Busy));
     has_all(&cx, &["Another app is using the microphone.", "Try again"]);
-    let band = cx.interactivity("huddle-mic-trouble");
-    assert_eq!(band.role, Some(Role::Alert), "said at once");
-    assert_eq!(band.aria.live, Some(view::wire::Live::Assertive));
+    let told = cx.find("huddle-told-trouble").expect("in the root");
+    let told = told.children().first().expect("trouble to tell");
+    let told = told.interactivity().expect("its words");
+    assert_eq!(told.role, Some(Role::Alert), "said at once");
+    assert_eq!(told.aria.live, Some(view::wire::Live::Assertive));
+    assert_eq!(
+        cx.interactivity("huddle-mic-trouble").aria.live,
+        None,
+        "and once"
+    );
     cx.simulate_click("huddle-microphone-retry");
     cx.run_until_parked();
     assert_ne!(mic_key(&cx), key, "a new piece");
@@ -890,4 +895,62 @@ fn every_square_of_the_bar_gives_way_down_to_the_press_box() {
         );
         assert_eq!(style.flex_shrink, Some(1.), "{key} shrinks");
     }
+}
+
+const LARGEST: (f32, f32) = (125., 271.);
+
+fn scrolls(cx: &TestAppContext, key: &str) -> bool {
+    format!("{:?}", cx.style(key).overflow.y) == "Some(Scroll)"
+}
+
+fn squares(cx: &TestAppContext) -> Vec<String> {
+    let mut held = Vec::new();
+    walk(cx.find("huddle-bar").expect("the bar"), &mut |node| {
+        let role = node.interactivity().and_then(|node| node.role);
+        let is_a_press = role == Some(Role::Button);
+        held.extend(node.key().filter(|_| is_a_press).map(str::to_owned));
+    });
+    held
+}
+
+#[test]
+fn the_largest_letters_keep_every_control_of_a_call_with_leave_beside_the_microphone() {
+    let (mut cx, _ticks) = phone();
+    cx.simulate_click("huddle-join");
+    let usual = squares(&cx);
+    assert_eq!(usual.last().map(String::as_str), Some("huddle-leave"));
+    cx.simulate_resize(LARGEST.0, LARGEST.1);
+    cx.run_until_parked();
+    let large = squares(&cx);
+    assert_eq!(large[..2], ["huddle-mic", "huddle-leave"]);
+    assert_eq!(large.len(), usual.len());
+    assert!(scrolls(&cx, "huddle-bar"));
+    assert!(scrolls(&cx, "huddle-room-body"));
+    assert!(cx.has_text(words::solo(false)));
+}
+
+#[test]
+fn a_camera_in_trouble_is_read_whole_and_fixed_at_the_largest_letters() {
+    let (mut cx, _ticks) = phone();
+    let (camera, ..) = camera_piece(&cx).expect("a camera piece");
+    cx.simulate_media_state(camera, status(MediaStatus::Denied));
+    let mic = mic_key(&cx);
+    cx.simulate_media_state(mic, status(MediaStatus::Busy));
+    assert!(cx.style("huddle-camera-card").inset.top.is_some());
+    cx.simulate_resize(LARGEST.0, LARGEST.1);
+    cx.run_until_parked();
+    let card = cx.style("huddle-camera-card");
+    assert!(
+        card.inset.top.is_none(),
+        "it stands in the page, which scrolls"
+    );
+    let named = |id: &str| cx.interactivity(id).aria.label.as_deref();
+    assert_eq!(
+        named("huddle-camera-retry"),
+        Some("Try again with the camera")
+    );
+    assert_eq!(
+        named("huddle-microphone-retry"),
+        Some("Try again with the microphone")
+    );
 }

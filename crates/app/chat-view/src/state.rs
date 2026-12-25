@@ -121,6 +121,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) confirmation: String,
     #[serde(skip)]
+    pub(crate) telling: crate::heard::Telling,
+    #[serde(skip)]
     pub(crate) visits: view::Visits,
     #[serde(default)]
     pub(crate) visit: view::VisitNumber,

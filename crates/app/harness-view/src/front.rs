@@ -2,12 +2,13 @@
 //! reader, who is at what now, what waits on others by the person, and what finished, an hour a
 //! column. The view says what is read (`Read`); who is at work it follows itself.
 use std::collections::{BTreeMap, BTreeSet};
+use std::iter;
 
 use harness_contract::{Op, Place};
-use view::design::{Hand, HandOver, Moves};
+use view::design::{Hand, HandOver, Moves, Stand};
 use view::faces::Wearer;
 use view::prelude::*;
-use working_view::asks::{Ask, Asked, AskedHand, Pressed, icon_of};
+use working_view::asks::{self, Ask, Asked, AskedHand, Pressed, icon_of};
 use working_view::{AtWork, Busy, Hold, SaysWork, follow_work};
 
 use crate::Agents;
@@ -15,10 +16,18 @@ use crate::places::Opening;
 use crate::told::tell;
 use crate::ui::work::{called, says};
 use crate::waits::held_by;
+use crate::walked::List;
 use crate::words::place_label;
 use crate::work::{Page, Row, Shelf, Shelved, Stands};
 
 const FIRST: usize = 5;
+
+/// The ids that name a press of the page, the innermost last, for the keys to come back to it.
+pub(crate) type Way = Vec<String>;
+
+pub(crate) const LISTED: &str = "work";
+pub(crate) const OPENS: &str = "opens";
+pub(crate) const WAITING: &str = "work-waiting";
 
 /// One piece of work as a line says it.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,12 +41,31 @@ pub(crate) struct Line {
     pub words: String,
 }
 
+impl Line {
+    pub(crate) fn id(&self, each: &str) -> String {
+        format!("{each}-{}", self.key)
+    }
+
+    pub(crate) fn heard(&self) -> String {
+        match self.aside.is_empty() {
+            true => self.words.clone(),
+            false => format!("{}. {}", self.aside, self.words),
+        }
+    }
+}
+
 /// One that stopped until someone moves it: why in its first words, and the whole where more follows.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Stop {
     pub line: Line,
     pub why: String,
     pub whole: Option<String>,
+}
+
+impl Stop {
+    pub(crate) fn way(&self) -> Way {
+        vec![self.line.id(LISTED), OPENS.to_owned()]
+    }
 }
 
 /// Someone other than the reader, and what waits on them.
@@ -48,6 +76,12 @@ pub(crate) struct Person {
     pub wearer: Wearer,
     pub said: String,
     pub lines: Option<Vec<Line>>,
+}
+
+impl Person {
+    pub(crate) fn id(&self) -> String {
+        format!("work-on-{}", self.account)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -93,6 +127,12 @@ pub(crate) struct Piece {
     pub does: String,
 }
 
+impl Piece {
+    pub(crate) fn id(&self) -> String {
+        format!("work-now-{}", self.conversation)
+    }
+}
+
 /// What a press on the page asks of the view.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Wants {
@@ -119,6 +159,7 @@ pub(crate) struct Front {
     over: Option<usize>,
     every: BTreeSet<u64>,
     whole: BTreeSet<u64>,
+    left: Option<Way>,
 }
 
 impl EventEmitter<Wants> for Front {}
@@ -166,6 +207,49 @@ impl Front {
         self.at_work = AtWork::default();
         self.read = Read::default();
         self.over = None;
+    }
+
+    pub(crate) fn left_by(&mut self, way: Way) {
+        self.left = Some(way);
+    }
+
+    /// The press the person left the page by, or the page's first once it is read and that one is gone.
+    pub(crate) fn way_back(&self) -> Option<Way> {
+        let left = self.left.as_ref()?;
+        let ways = self.ways();
+        match ways.contains(left) {
+            true => Some(left.clone()),
+            false if self.at_work.is_read() => ways.into_iter().next(),
+            false => None,
+        }
+    }
+
+    /// The presses of the page that open or unfold, in the order it draws them.
+    fn ways(&self) -> Vec<Way> {
+        let read = &self.read;
+        let asked: Vec<String> = match (self.laid, read.asks.is_empty()) {
+            (true, _) => read.asks.iter().map(|ask| asks::line_id(&ask.id)).collect(),
+            (false, true) => Vec::new(),
+            (false, false) => vec![asks::TOLD.to_owned()],
+        };
+        let groups = self.groups();
+        let pieces = groups.iter();
+        let pieces = pieces.flat_map(|group| &group.pieces[..self.first(group)]);
+        let others = read.others.iter().flat_map(|person| {
+            let id = person.id();
+            let lines = person.lines.iter().flatten();
+            let lines: Vec<String> = lines.map(|line| line.id(&id)).collect();
+            iter::once(id).chain(lines)
+        });
+        let listed = |listed: &Listed| -> Vec<String> {
+            listed.lines.iter().map(|line| line.id(LISTED)).collect()
+        };
+        let waiting = (read.waiting.count > 0).then(|| WAITING.to_owned());
+        let alone = asked.into_iter().chain(pieces.map(Piece::id)).chain(others);
+        let alone = alone.chain(listed(&read.finished));
+        let alone = alone.chain(waiting).chain(listed(&read.waiting));
+        let alone = alone.map(|id| vec![id]);
+        read.stopped.iter().map(Stop::way).chain(alone).collect()
     }
 
     fn does(&self, conversation: u64) -> (String, String) {
@@ -309,6 +393,13 @@ impl Front {
         cx.notify();
     }
 
+    fn leaves_by_the_ask(&mut self, ask: &str) {
+        self.left_by(vec![match self.laid {
+            true => asks::line_id(ask),
+            false => asks::TOLD.to_owned(),
+        }]);
+    }
+
     fn pressed(&mut self, pressed: Pressed, cx: &mut Context<Self>) {
         let key = |at: usize| self.read.asks.get(at).map(|ask| ask.id.clone());
         match pressed {
@@ -319,13 +410,17 @@ impl Front {
             Pressed::Told => cx.notify(),
             Pressed::Open(at, _) => {
                 if let Some(key) = key(at) {
+                    self.leaves_by_the_ask(&key);
                     cx.emit(Wants::Open(key));
                 }
             }
             Pressed::Answer(at) => {
                 match (self.read.answered_at.get(at).cloned().flatten(), key(at)) {
                     (Some(link), _) => cx.host().open_link_beside(&link),
-                    (None, Some(key)) => cx.emit(Wants::Open(key)),
+                    (None, Some(key)) => {
+                        self.leaves_by_the_ask(&key);
+                        cx.emit(Wants::Open(key));
+                    }
                     (None, None) => {}
                 }
             }
@@ -488,12 +583,19 @@ impl Agents {
         tell(&self.front, cx, |front, cx| front.told(read, cx));
     }
 
+    fn leave_the_page(&mut self, subject: String, cx: &mut Context<Self>) {
+        tell(&self.walked, cx, |walked, cx| {
+            walked.moved(List::Everyones, Stand::default(), cx);
+        });
+        self.enter_work(subject, cx);
+    }
+
     pub(crate) fn front_wants(&mut self, wants: &Wants, cx: &mut Context<Self>) {
         match wants {
-            Wants::Open(key) => self.open_work(Some(key.clone()), cx),
+            Wants::Open(key) => self.leave_the_page(key.clone(), cx),
             Wants::At(conversation) => {
                 let about = self.work().about(*conversation);
-                self.open_work(Some(about.key()), cx);
+                self.leave_the_page(about.key(), cx);
             }
             Wants::Retry(thread) => self.converse(Op::Retry { thread: *thread }, cx),
             Wants::More(shelf) => self.work_shelf_more(*shelf, cx),

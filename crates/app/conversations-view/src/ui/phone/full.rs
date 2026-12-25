@@ -9,7 +9,7 @@ use view::{Div, FontWeight, Rems, Stateful};
 use super::message::{beside_the_name, lock, profile, said, under};
 use crate::message::ChatMessage;
 use crate::ui::full::{self, FACE};
-pub(super) use crate::ui::full::{between, edge, is_own, parts, unconfirmed};
+pub(super) use crate::ui::full::{between, edge, far_edge, is_own, parts, unconfirmed};
 use crate::ui::message::taken;
 use crate::ui::{accessory, answering};
 use crate::worn::Beside;
@@ -28,7 +28,7 @@ pub(super) fn edges<E: Styled>(
     pane: Pane,
 ) -> E {
     row.pl(edge(chat, pane))
-        .pr(space::BLOCK)
+        .pr(far_edge(chat))
         .pt(match message.stands_headed() {
             true => HEADED_TOP,
             false => UNHEADED_TOP,
@@ -52,7 +52,8 @@ pub(super) fn content(
     if !is_own {
         let byline = message.show_author.then(|| {
             let beside = beside_the_name(chat, message, pane, cx, theme, ladder);
-            let byline = byline((message, worn), pane, beside, cx, theme, ladder);
+            let of = (message, worn, chat.layout.narrow());
+            let byline = byline(of, pane, beside, cx, theme, ladder);
             taken(took, key, (HEAD_TAKES, BETWEEN), byline)
         });
         let said = full::parts(said, full::between(chat, message));
@@ -63,7 +64,7 @@ pub(super) fn content(
     column
         .items_end()
         .children(took.then(|| taken(took, key, (OWN_TAKES, BETWEEN), div())))
-        .child(full::own(&message.id, said, aside, theme))
+        .child(full::own(chat, &message.id, said, aside, theme))
         .children(unsent)
         .children(under)
 }
@@ -125,7 +126,7 @@ pub(super) fn in_the_margin(
 }
 
 fn byline(
-    (message, worn): (&ChatMessage, &Beside),
+    (message, worn, narrow): (&ChatMessage, &Beside, bool),
     pane: Pane,
     beside: Vec<AnyElement>,
     cx: &mut Context<Conversation>,
@@ -145,7 +146,7 @@ fn byline(
         ));
     let name = div()
         .min_w(px(0.))
-        .truncate()
+        .when(!narrow, |name| name.truncate())
         .text_type(ladder.body)
         .font_weight(FontWeight::MEDIUM)
         .child(message.author.clone());
@@ -191,7 +192,7 @@ pub(super) fn typing(
     (theme, ladder): (&Theme, &Ladder),
 ) -> AnyElement {
     let face = full::still_face(chat, &draft.author, theme);
-    let edge = edge(chat, pane);
-    let frame = |row: Stateful<Div>| row.gap(space::SM).pl(edge).pr(space::BLOCK);
+    let (near, far) = (edge(chat, pane), far_edge(chat));
+    let frame = |row: Stateful<Div>| row.gap(space::SM).pl(near).pr(far);
     answering::row(chat, draft, (theme, ladder), frame, face, held)
 }

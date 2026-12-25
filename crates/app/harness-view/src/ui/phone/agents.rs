@@ -3,15 +3,17 @@
 //! The first team's page.
 use std::rc::Rc;
 
-use view::design::{Ladder, Orientation};
+use view::design::{Ladder, Orientation, Presses, Rows};
 use view::prelude::*;
 use view::{Div, Memo, Stateful};
 
-use super::parts::{badged, glyph, opening_row, scroller, section};
+use super::parts::{badged, glyph, opening_row, opens, scroller, section};
 use crate::lately::Listed;
 use crate::read::{Card, Groups};
 use crate::roll::Roll;
-use crate::ui::{REVOKED, fold, listed_face, opened, state_badge, waiting};
+use crate::ui::list::heard;
+use crate::ui::{REVOKED, fold, folded_head, listed_face, opened, state_badge, waiting};
+use crate::walked::List;
 use crate::{Agents, Look, Screen};
 
 const PAGE: &str = "agents-page";
@@ -165,11 +167,15 @@ fn rows(
         others,
         revoked,
     } = &roster.groups;
-    let laid = |cards: &[Rc<Card>], from: usize, cx: &mut Context<Agents>| -> Vec<Memo> {
+    let laid = |of: List,
+                label: &'static str,
+                cards: &[Rc<Card>],
+                from: usize,
+                cx: &mut Context<Agents>| {
         let cards = cards.iter().zip(from..);
-        let rows =
-            cards.map(|(card, place)| row(view.listed(roll, card, place, cx), cx, theme, ladder));
-        rows.collect()
+        let listed = cards.map(|(card, place)| view.listed(roll, card, place, cx));
+        let listed = listed.collect();
+        walked(view, of, label, listed, cx, theme, ladder)
     };
     let standing = mine.len() + others.len();
     let mut list = div().flex().flex_col();
@@ -177,7 +183,7 @@ fn rows(
         let count = mine.len();
         list = list
             .child(section("agents-mine", "My agents", count, theme, ladder))
-            .children(laid(mine, 0, cx));
+            .child(laid(List::Mine, "My agents", mine, 0, cx));
     }
     if !others.is_empty() {
         let label = match mine.is_empty() {
@@ -186,7 +192,7 @@ fn rows(
         };
         list = list
             .child(section("agents-others", label, others.len(), theme, ladder))
-            .children(laid(others, mine.len(), cx));
+            .child(laid(List::Others, label, others, mine.len(), cx));
     }
     if !revoked.is_empty() {
         let open = opened(view, REVOKED, false);
@@ -201,9 +207,9 @@ fn rows(
             ladder,
         )
         .px(design::space::BLOCK);
-        list = list.child(head);
+        list = list.child(folded_head(head, REVOKED));
         if open {
-            list = list.children(laid(revoked, standing, cx));
+            list = list.child(laid(List::Revoked, "Revoked", revoked, standing, cx));
         }
     }
     list.children(more(view, cx, theme, ladder))
@@ -218,23 +224,51 @@ fn rows(
         .into_any_element()
 }
 
-fn row(listed: Listed, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
-    let (theme, ladder) = (*theme, *ladder);
-    cx.memo(listed.row_id(), listed.clone(), move |_, _, cx| {
-        agent_row(&listed, cx, &theme, &ladder)
-    })
-}
-
-fn agent_row(
-    listed: &Listed,
+fn walked(
+    view: &Agents,
+    of: List,
+    label: &'static str,
+    listed: Vec<Listed>,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let agent = listed.agent;
-    let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-        view.go(Screen::Agent(agent), cx)
+    let presses = listed.iter().map(|listed| {
+        let agent = listed.agent;
+        let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+            view.enter(Screen::Agent(agent), cx)
+        });
+        Presses::of(listed.row_id()).press(open)
     });
+    let presses = presses.collect();
+    let (list, made) = view.walks(of, label, presses, cx);
+    let rows = listed.into_iter().enumerate();
+    let rows: Vec<Memo> = rows
+        .map(|(at, listed)| row(listed, at, &made, cx, theme, ladder))
+        .collect();
+    list.flex().flex_col().children(rows)
+}
+
+fn row(
+    listed: Listed,
+    at: usize,
+    made: &Rows,
+    cx: &Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Memo {
+    let (theme, ladder, made) = (*theme, *ladder, made.clone());
+    let lit = made.is_lit(at);
+    let shown = (listed.clone(), at, made.met(at), lit);
+    cx.memo(listed.row_id(), shown, move |_, _, _| {
+        let row = agent_row(&listed, &theme, &ladder);
+        let row = row.when(lit, |row| row.bg(theme.surface));
+        made.option(at, row, false).aria_label(heard(&listed))
+    })
+}
+
+fn agent_row(listed: &Listed, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+    let agent = listed.agent;
     let badge = state_badge(format!("agent-{agent}-state"), listed.state, theme, ladder);
     let words = badged(
         design::goes_on(
@@ -254,14 +288,13 @@ fn agent_row(
         .gap(design::space::SM)
         .child(words)
         .children(listed.lately(theme));
-    opening_row(
+    opens(
         listed.row_id(),
         listed_face(listed, ladder.avatar, theme),
         words,
         listed.ago.clone(),
         theme,
         ladder,
-        open,
     )
 }
 

@@ -56,6 +56,7 @@ pub(crate) fn thread(
         .child(replies)
         .children(body);
     let (inset, face, gap) = match (phone, chat.full_width) {
+        (_, true) if chat.layout.narrow() => (space::XS, space::HAIR, space::SM),
         (_, true) => (space::BLOCK, space::HAIR, space::BLOCK),
         (true, false) => (space::BLOCK, ladder.avatar.side, space::MD),
         (false, false) => (super::message::EDGE, super::message::FACE, space::MD),
@@ -238,11 +239,17 @@ fn in_flow(
 ) -> AnyElement {
     let replies = chat.messages(pane);
     let count = replies.len();
+    let whole = std::collections::BTreeMap::new();
+    let (grid, active_id, cell, _) =
+        super::timeline::grid(chat, pane, &replies, &whole, |_| {}, cx);
     let mut rows = Vec::with_capacity(count);
     for (at, reply) in replies.iter().enumerate() {
         let worn = crate::worn::worn(chat, pane, reply, cx);
         let shown = reply.clone();
-        let body = super::message::card(chat, shown, pane, (None, worn), cx, theme, ladder);
+        let heard = crate::heard::line(chat, pane, reply, Vec::new());
+        let active = (active_id.as_ref() == Some(&reply.id)).then_some(cell);
+        let of = (active, worn, heard);
+        let body = super::message::card(chat, shown, pane, of, cx, theme, ladder);
         let set = (at + 1, count);
         let row = super::message::row(chat, reply, pane, set, body, cx);
         let look = (theme, ladder);
@@ -250,10 +257,11 @@ fn in_flow(
             chat, pane, at, &reply.id, row, cx, look,
         ));
     }
+    let rows = grid.w_full().flex().flex_col().children(rows);
     div()
+        .relative()
         .w_full()
-        .flex()
-        .flex_col()
-        .children(rows)
+        .child(rows)
+        .children(crate::heard::told(chat, pane, cx))
         .into_any_element()
 }

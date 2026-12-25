@@ -36,6 +36,8 @@ pub(super) fn render(
         .filter(|summary| !summary.is_empty())
         .unwrap_or_else(|| short_hex(&oid));
     let caption = format!("{} · {}", forge.repo_name(), ref_label(&forge.head_name()));
+    let mut under = parts::notices(forge, ladder, theme);
+    under.push(body(forge, &oid, cx, ladder, theme));
     design::page("forge-page-commit", title, nav, ladder, theme)
         .caption(caption)
         .trailing(parts::copy_button(
@@ -46,8 +48,11 @@ pub(super) fn render(
             cx,
             (ladder, theme),
         ))
-        .children(parts::notices(forge, ladder, theme))
-        .child(body(forge, &oid, cx, ladder, theme))
+        .children(parts::under_the_title(
+            ("forge-commit-whole", "The commit"),
+            under,
+            ladder,
+        ))
         .into_any_element()
 }
 
@@ -75,21 +80,26 @@ fn body(
             .map(|(at, _)| at)
             .collect(),
     );
-    let held = oid.to_owned();
-    let head: lines::Head = Rc::new(move |forge, cx| head(forge, &held, &heads, cx));
+    let (held, sizes) = (oid.to_owned(), *ladder);
+    let head: lines::Head = Rc::new(move |forge, cx| head(forge, &held, &heads, cx, &sizes));
     let shown = Shown {
         key: "forge-commit-diff",
         page: lines::page_of(oid),
         rows,
         head: Some(head),
-        wrapped: false,
+        wrapped: ladder.narrow,
     };
     lines::block(shown, forge, cx, ladder, theme)
 }
 
-fn head(forge: &Forge, oid: &str, heads: &[usize], cx: &mut Context<Forge>) -> AnyElement {
+fn head(
+    forge: &Forge,
+    oid: &str,
+    heads: &[usize],
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::TOUCH;
     let Some(commit) = forge.commit(oid) else {
         let query = forge.commit_query(oid);
         let refusal = forge.logs.get(&query).and_then(|log| log.failed().cloned());

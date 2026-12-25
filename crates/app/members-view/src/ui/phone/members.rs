@@ -16,6 +16,7 @@ use super::parts::{face_key, name_key, name_line, waiting};
 use crate::ui::{found_more, list_more};
 use crate::{Group, Members, Roster, Told, name_or_number, standing_badge, words};
 
+const FILTER_OPEN: &str = "members-filter-open";
 const FILTER_ID: &str = "members-filter";
 const CHIP: Rems = design::rem(32.);
 const COUNT_ON_INK: f32 = 0.7;
@@ -63,7 +64,7 @@ pub(super) fn page(
         network => page.caption(format!("{network} · {}", words::accounts(count))),
     };
     page.trailing(design::icon_button(
-        "members-filter-open",
+        FILTER_OPEN,
         design::icon("search", ladder.icon),
         words::FILTER,
         ladder,
@@ -80,10 +81,11 @@ fn filter_row(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let close = cx.listener(|view, _: &ClickEvent, _, cx| {
+    let close = cx.listener(|view, _: &ClickEvent, window, cx| {
         view.filtering = false;
         view.filter.reset("");
         view.cursor = None;
+        window.focus(FILTER_OPEN);
         cx.notify();
     });
     let input =

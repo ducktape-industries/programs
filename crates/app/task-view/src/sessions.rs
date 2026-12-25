@@ -207,12 +207,14 @@ pub(crate) fn section(
                 cx.host().open_link_beside(link);
             }
         });
+        let named = format!("{name} · conversation {}", row.conversation);
+        let heard = design::heard([named.clone(), standing.words(), meta.clone()]);
         let said = div()
             .flex()
             .flex_col()
             .flex_1()
             .min_w(px(0.))
-            .child(div().child(format!("{name} · conversation {}", row.conversation)))
+            .child(div().child(named))
             .child(div().text_color(tint).child(standing.words()))
             .child(caption(meta, ladder, theme));
         let raised = theme.surface_raised;
@@ -229,7 +231,7 @@ pub(crate) fn section(
         list = list.child(
             design::pressed_row(block, ladder)
                 .role(Role::Button)
-                .aria_label(format!("Open {name}'s conversation {}", row.conversation))
+                .aria_label(heard)
                 .focusable()
                 .on_click(open),
         );
@@ -246,7 +248,7 @@ pub(crate) fn section(
         .py(design::space::MD)
         .border_b_1()
         .border_color(theme.border)
-        .child(caption("Sessions", ladder, theme))
+        .child(crate::detail::titled("Sessions", 2, ladder, theme))
         .child(list)
         .children(more)
 }

@@ -66,6 +66,16 @@ impl Lens {
         self.camera
             .zoom(self.sheet.size.map(|side| side / 2.), factor);
     }
+    pub fn shows(&self, area: Area) -> bool {
+        let corners = [area.origin, area.corner()].map(|corner| self.camera.screen(corner));
+        let is_inside = corners.iter().all(|corner| {
+            let sides = corner.iter().zip(self.sheet.size);
+            sides
+                .into_iter()
+                .all(|(at, side)| (0. ..=side).contains(at))
+        });
+        is_inside | !self.sheet.is_sized()
+    }
     pub fn tolerance(&self) -> i32 {
         (spacing::SM as f32 / self.camera.scale).ceil() as i32
     }

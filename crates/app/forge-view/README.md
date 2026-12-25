@@ -79,6 +79,35 @@ superseded check gave its place to a newer run, so it is left out once another s
 says the same context, whoever reports it; one that no run says again still counts, as not passed.
 Its row stays in the list either way.
 
+## By the keys, and unseen
+
+Every list is one Tab stop, walked by the arrows: `list.rs` and `components::grid` on a desk,
+`parts::Row` with `parts::option` on a phone. A row says all it draws, by one function a kind for both:
+`repo_said`, `change_said`, `commit_said` and, in `words.rs`, `file_said`, `check_said`, `ref_said`,
+`line_said` and `code_line`. What a row starts to draw goes into its function too.
+
+A line of a diff says whether it came or went, never by its colour alone. The lines of a file are a grid
+(`Forge::draws_lines`), so a name on one is reached and opens its definition.
+
+The keys follow a press (`turned.rs`): into the page, the field or the sheet it opened, and back to the
+row the person left. Only a desk moves them, since a phone would raise its keyboard. They wait for what is
+read, as a `design::KeysOwed`, and stay where they are if the person pressed or typed elsewhere meanwhile.
+
+What happens elsewhere on the page is told once (`unseen.rs`): a write's end or refusal, a check that
+ended, that closing is final. What stood as the view opened is not told. `unseen_tests.rs` holds these.
+
+## A pane too small for its page
+
+A narrow desk pane shows a file in the tree's place, and Files leads back to the tree. One shorter than a
+page needs (`PAGE_LEAST_H`) lays the page out at that height and scrolls it, so the last part is never
+pressed to nothing.
+
+On a phone in large letters (`Ladder::narrow`, the view crate's README) the parts over a list would leave
+it no room, so everything under the title scrolls as one (`parts::under_the_title`): a last part is as
+tall as what it holds (`parts::rest`), and a list drawn a window at a time has a height of its own
+(`parts::long`). Its rows are then as tall as their words (`parts::window`), a diff's lines wrap, and what
+stands in words beside a drawing is not drawn as well. `narrow_tests.rs` holds these.
+
 ## Conversation documents
 Review bodies and discussion replies use the shared Markdown renderer on desktop
 and phone, just like the change description. Formatting, fenced code, tables and
@@ -238,6 +267,7 @@ and ownership (no record for any key), and an unhandled ask panics. Accounts: 1
 Ada owns `project` and wrote change 1, 2 Rae reviews and holds no write, 9 Wren
 is access's granted writer. `apart_tests.rs` (what one repository, change or page
 holds never shows in another), `change_tests.rs`, `screen_tests.rs`,
-`log_tests.rs` and `phone_tests.rs` (the phone at 390 wide) share its helpers;
+`log_tests.rs`, `unseen_tests.rs`, `narrow_tests.rs` and `phone_tests.rs` (the
+phone at 390 wide) share its helpers;
 `policies_tests.rs` puts keys on record (`owned`). `notifier/` tests forge's
 notifier on its own host.

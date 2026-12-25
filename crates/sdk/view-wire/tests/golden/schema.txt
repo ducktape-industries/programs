@@ -1120,6 +1120,9 @@ Event enum
     at_ms: U64
   48 Drawn struct
     drawn: Bool
+  49 FocusWithin struct
+    handler: U32
+    within: Bool
 Follows struct
   pose: TypeName("Pose")
   scroll: Option(TypeName("Scroll"))
@@ -1197,6 +1200,7 @@ InputOptions struct
   read_only: Bool
   text_input: TypeName("TextInput")
   caret_only: Bool
+  walks: Option(TypeName("WireRepr"))
 Interactivity struct
   role: Option(TypeName("Role"))
   aria: TypeName("Aria")
@@ -1255,6 +1259,7 @@ Interactivity struct
   detent: Bool
   full_bleed: Option(TypeName("FullBleed"))
   stays: Bool
+  on_focus_within: Option(U32)
 Invalid enum
   0 true: Unit
   1 grammar: Unit

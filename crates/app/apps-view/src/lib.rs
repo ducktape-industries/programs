@@ -114,6 +114,10 @@ pub struct Apps {
     acting: Option<Task<()>>,
     #[serde(skip)]
     said: Option<Said>,
+    #[serde(skip)]
+    results: design::Results,
+    #[serde(skip)]
+    told: design::Told,
 }
 
 impl View for Apps {
@@ -408,6 +412,48 @@ impl Apps {
         .into()
     }
 
+    fn query(&self) -> String {
+        self.search.text().trim().to_lowercase()
+    }
+
+    fn listed<'a>(&self, shelf: &'a Shelf) -> Vec<(Group, Vec<&'a str>)> {
+        let query = self.query();
+        let filter = match shelf.offers_apps() {
+            true => self.filter,
+            false => Filter::All,
+        };
+        let is_listed = |app: &&str| {
+            if !query.is_empty() {
+                let words = format!("{} {}", shelf.title(app), shelf.summary(app));
+                return words.to_lowercase().contains(&query);
+            }
+            match filter {
+                Filter::All => true,
+                Filter::Running => shelf.runs(app),
+                Filter::ToAdd => !shelf.runs(app),
+            }
+        };
+        let groups = self.grouped(shelf).into_iter();
+        let groups = groups.map(|(group, apps)| {
+            let apps: Vec<&str> = apps.into_iter().filter(is_listed).collect();
+            (group, apps)
+        });
+        groups.filter(|(_, apps)| !apps.is_empty()).collect()
+    }
+
+    fn found(&self, shelf: &Shelf) -> Option<design::Said> {
+        if self.query().is_empty() {
+            return None;
+        }
+        let found: usize = self.listed(shelf).iter().map(|(_, apps)| apps.len()).sum();
+        let words = match found {
+            0 => "No app matches".to_owned(),
+            1 => "1 app matches".to_owned(),
+            found => format!("{} apps match", design::grouped(found as u64)),
+        };
+        Some(design::Said::polite(words))
+    }
+
     fn app(&self) -> Option<String> {
         let shelf = self.shelf.as_ref()?;
         let is_listed = |id: &&str| shelf.rows().contains(id);
@@ -457,6 +503,11 @@ impl Apps {
         self.code_is_open = false;
         self.selected = Some(id);
         self.read_picked(cx);
+        cx.notify();
+    }
+
+    fn point(&mut self, id: String, cx: &mut Context<Self>) {
+        self.selected = Some(id);
         cx.notify();
     }
 
@@ -654,6 +705,23 @@ impl Apps {
         self.act(Busy::Hosting, work, cx);
     }
 
+    fn sent(&self, act: Busy, app: Option<&str>) -> String {
+        let shelf = self.shelf.as_ref();
+        let title = shelf.zip(app).map(|(shelf, app)| shelf.title(app));
+        let title = title.unwrap_or("the app");
+        let what = match act {
+            Busy::Checking => format!("check {title}"),
+            Busy::Fetching { all: true } => "update all".to_owned(),
+            Busy::Fetching { all: false } | Busy::Updating => format!("update {title}"),
+            Busy::Stopping => format!("stop fetching {title}"),
+            Busy::TakingBack => format!("take back {title}"),
+            Busy::Allowing => format!("allow {title} on a node"),
+            Busy::Adding => format!("add {title}"),
+            Busy::Hosting => format!("where {title} runs"),
+        };
+        format!("Sent: {what}")
+    }
+
     fn act(
         &mut self,
         busy: Busy,
@@ -672,6 +740,10 @@ impl Apps {
             view.busy = None;
             let problems = answer.unwrap_or_else(|refusal| vec![design::sentence(&refusal)]);
             let is_done = problems.is_empty();
+            if is_done {
+                let sent = view.sent(busy, app.as_deref());
+                view.results.say(sent);
+            }
             let only_looked = matches!(busy, Busy::Checking | Busy::Fetching { .. });
             if is_done && !only_looked {
                 cx.haptic(Haptic::Done);

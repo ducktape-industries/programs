@@ -1,8 +1,8 @@
-//! How Network settings reads on screen: on a desktop the list beside the picked setting's pane, on
-//! a phone the list on its page and each setting on one of its own.
+//! How Network settings reads on screen: the list beside the picked setting's pane; on a phone, and
+//! where the two do not fit, the list on its page and each setting on one of its own.
 use view::design::{Ladder, Nav};
 use view::prelude::*;
-use view::{Div, FontWeight};
+use view::{Div, FontWeight, Stateful};
 
 use crate::NetworkSettings;
 use crate::network::Network;
@@ -18,6 +18,8 @@ mod vote;
 mod web;
 
 const TITLE: &str = "Network settings";
+const PAGE: &str = "network-setting-page";
+pub const BACK: &str = "network-setting-page-back";
 const TO_NODES: &str = "This computer in Nodes";
 
 #[derive(Clone, Copy)]
@@ -54,11 +56,15 @@ fn code(id: &str) -> Div {
     design::mono(id.to_owned()).whitespace_normal()
 }
 
-fn heading(words: impl Into<SharedString>, on: On) -> Div {
+fn heading(words: impl Into<SharedString>, on: On) -> Stateful<Div> {
+    let words = words.into();
     div()
+        .id(ElementId::Name(format!("network-head-{words}").into()))
+        .role(Role::Heading)
+        .aria_level(3)
         .text_type(on.ladder.body)
         .font_weight(FontWeight::MEDIUM)
-        .child(words.into())
+        .child(words)
 }
 
 fn fact(label: impl Into<SharedString>, value: impl IntoElement, on: On) -> Div {
@@ -75,7 +81,8 @@ fn reading() -> &'static str {
 
 fn unread(refusal: &Error, on: On) -> Div {
     let why = design::sentence(refusal);
-    danger(format!("This could not be read: {why}"), on)
+    let unread = danger(format!("This could not be read: {why}"), on);
+    div().child(design::announced(unread.id("network-unread")))
 }
 
 fn waits_for<'a, T>(read: &'a Reread<T>, on: On) -> Result<&'a T, Div> {
@@ -108,13 +115,15 @@ fn caption(on: On) -> String {
 fn back(
     cx: &mut Context<NetworkSettings>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    let entity = cx.entity().downgrade();
-    move |_, _, cx| {
-        let _ = entity.update(cx, NetworkSettings::back);
-    }
+    cx.listener(|view: &mut NetworkSettings, _: &ClickEvent, window, cx| {
+        view.back(cx);
+        if !window.touch() {
+            window.focus(list::ID);
+        }
+    })
 }
 
-fn shown(on: On, cx: &mut Context<NetworkSettings>) -> AnyElement {
+fn shown(on: On, one_page: bool, cx: &mut Context<NetworkSettings>) -> AnyElement {
     let On {
         view,
         ladder,
@@ -122,11 +131,10 @@ fn shown(on: On, cx: &mut Context<NetworkSettings>) -> AnyElement {
         ..
     } = on;
     let place = view.place();
-    let on_its_page = ladder.touch && view.opened;
+    let on_its_page = one_page && view.opened;
     if on_its_page {
         let nav = Nav::back(1, back(cx));
-        let title = list::title(on, &place);
-        return design::page("network-setting-page", title, nav, ladder, theme)
+        return design::page(PAGE, view.title(&place), nav, ladder, theme)
             .caption(TITLE)
             .child(list::pane(on, &place, cx))
             .into_any_element();
@@ -142,7 +150,7 @@ fn shown(on: On, cx: &mut Context<NetworkSettings>) -> AnyElement {
     let page = design::page("network-page", TITLE, Nav::Child, ladder, theme)
         .caption(caption(on))
         .when_some(to_nodes, |page, to_nodes| page.trailing(to_nodes));
-    if ladder.touch {
+    if one_page {
         let side = list::side(on, None, cx).flex_1();
         return page.child(side).into_any_element();
     }
@@ -182,7 +190,8 @@ fn not_read(
 impl Render for NetworkSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = &design::ladder(window.touch());
+        let ladder = &window.ladder();
+        let one_page = design::one_page(design::widths::SIDE, cx);
         let network = self.network.ready().cloned();
         let page = match &network {
             Some(network) => {
@@ -192,13 +201,14 @@ impl Render for NetworkSettings {
                     ladder,
                     theme: &theme,
                 };
-                shown(on, cx)
+                shown(on, one_page, cx)
             }
             None => not_read(self, ladder, &theme, cx),
         };
-        let deeper = ladder.touch && network.is_some() && self.opened;
+        let deeper = one_page && network.is_some() && self.opened;
         div()
             .id("network-settings")
+            .relative()
             .size_full()
             .bg(theme.background)
             .text_color(theme.foreground)
@@ -210,5 +220,6 @@ impl Render for NetworkSettings {
                 root.on_back(cx.listener(back))
             })
             .child(page)
+            .child(self.results.told(cx))
     }
 }

@@ -35,10 +35,11 @@ pub(super) fn screen(
     let Some(root) = room.thread else {
         return page.into_any_element();
     };
-    page.children(parts::names_notice(chat, theme, ladder))
-        .children(parts::room_notice(chat, cx, theme, ladder))
-        .children(parts::confirmation(chat, cx, theme, ladder))
-        .children(parts::settings_started_again(chat, cx, theme, ladder))
+    let over = (parts::names_notice(chat, theme, ladder).into_iter())
+        .chain(parts::room_notice(chat, cx, theme, ladder))
+        .chain(parts::confirmation(chat, cx, theme, ladder))
+        .chain(parts::settings_started_again(chat, cx, theme, ladder));
+    page.children(parts::band("chat-thread-over", over, ladder))
         .child(crate::ui::room::frame(
             chat,
             "chat-thread-frame",
@@ -50,9 +51,7 @@ pub(super) fn screen(
 }
 
 fn beside_the_title(room: String, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    div()
-        .min_w_0()
-        .truncate()
+    design::one_line(div().min_w_0(), ladder)
         .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(room)

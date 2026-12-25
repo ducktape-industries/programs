@@ -11,7 +11,7 @@ use conversations_contract::view::called as resource_called;
 use fence_view::Fences;
 use harness_contract::{Asking, Place, Spot};
 use view::accounts::Names;
-use view::design::{Face, Ladder, LinkCard, LinkStanding, Rim, Type, space};
+use view::design::{Face, Ladder, LinkCard, LinkStanding, Rim, Said, Type, space};
 use view::faces::Wearer;
 use view::labels::Labels;
 use view::prelude::*;
@@ -19,7 +19,7 @@ use view::{Div, FontWeight, Memo, Rems, Stateful, Window};
 use working_view::story::{self, Asked, Step};
 use working_view::{Doing, Line, steps};
 
-use super::{opened, placeholders, toggler, waiting_as};
+use super::{opened, part_head, placeholders, toggler, waiting_as};
 use crate::places::Opening;
 use crate::record::{self, Drawn, Went, Words};
 use crate::waits::{held_by, made_stands};
@@ -58,13 +58,11 @@ pub(super) fn inset<E: Styled>(element: E, ladder: &Ladder) -> E {
     }
 }
 
-pub(super) fn beside(face: impl IntoElement, body: Div) -> Div {
-    div()
-        .flex()
+pub(super) fn beside(face: impl IntoElement, body: Div, ladder: &Ladder) -> Div {
+    design::wraps(div().flex().gap(space::MD), ladder)
         .items_start()
-        .gap(space::MD)
         .child(div().flex_none().child(face))
-        .child(body.flex_1().min_w_0())
+        .child(design::beside(body))
 }
 
 /// Words as they are drawn: what was said, and what the accounts and links in it are called.
@@ -412,10 +410,14 @@ impl Whole {
             let head = said_by(&ask.name, &ask.aside, theme, ladder)
                 .relative()
                 .children(folds);
+            let head = match index {
+                0 => told_head(&self.key, head).into_any_element(),
+                _ => head.into_any_element(),
+            };
             let id = format!("{}-ask-{index}", self.key);
             let words = ask.said.whole(id, names, fences, cx, theme, ladder);
             let face = design::face(ask.wearer.clone(), face(ladder), theme);
-            beside(face, div().child(head).child(words)).into_any_element()
+            beside(face, div().child(head).child(words), ladder).into_any_element()
         });
         asks.collect()
     }
@@ -446,10 +448,9 @@ impl Whole {
                 false => words,
             };
             let when = self.answered.clone().map(|when| {
-                div()
+                design::one_line(div(), ladder)
                     .text_type(ladder.caption)
                     .text_color(theme.muted)
-                    .truncate()
                     .child(when)
             });
             div().pt(space::MD).children(when).child(words)
@@ -463,13 +464,12 @@ impl Whole {
             ))
             .children(self.made(cx, theme, ladder))
             .children(answer);
-        beside(worn, body)
+        beside(worn, body, ladder)
     }
 
     fn did(&self, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
         let key = format!("steps-{}-{}", self.conversation, self.seq);
-        let state = div()
-            .truncate()
+        let state = design::one_line(div(), ladder)
             .text_type(ladder.secondary)
             .text_color(match self.works {
                 Some(_) => theme.agent,
@@ -481,18 +481,19 @@ impl Whole {
             (Some((doing, _)), _) => {
                 let (watched, open) = (self.watched, self.is_open);
                 let steps = steps::under_way(&self.steps, doing, watched, open, theme, ladder);
-                (did.child(div().pt(space::XS).child(steps)), "steps so far")
+                let said = steps::under_way_said(&self.steps, doing, open);
+                (did.child(div().pt(space::XS).child(steps)), said)
             }
             (None, Some(count)) => {
                 let id = format!("{key}-count");
                 let folded = steps::folded(id, count.clone(), self.is_open, theme, ladder);
-                (did.child(folded), count.as_str())
+                (did.child(folded), vec![count.clone()])
             }
             (None, None) => return did,
         };
         design::pressed_row(did, ladder)
             .role(Role::Button)
-            .aria_label(format!("{}, {says}", self.state))
+            .aria_label(design::heard([self.state.clone()].into_iter().chain(says)))
             .aria_expanded(self.is_open)
             .focusable()
             .cursor_pointer()
@@ -562,24 +563,24 @@ impl Whole {
     }
 }
 
+fn told_head(key: &str, line: Div) -> Stateful<Div> {
+    part_head(SharedString::from(format!("{key}-head")), line).aria_level(3)
+}
+
 fn said_by(name: &str, aside: &str, theme: &Theme, ladder: &Ladder) -> Div {
-    div()
+    design::tall(div(), ladder.body.line_h(), ladder)
         .flex()
         .items_baseline()
         .gap(space::SM)
-        .h(ladder.body.line_h())
+        .map(|line| design::wraps(line, ladder))
         .child(
-            div()
-                .min_w_0()
-                .truncate()
+            design::one_line(div().min_w_0(), ladder)
                 .text_type(ladder.body)
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(name.to_owned()),
         )
         .child(
-            div()
-                .min_w_0()
-                .truncate()
+            design::one_line(div().min_w_0(), ladder)
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
                 .child(aside.to_owned()),
@@ -624,19 +625,21 @@ impl Row {
         cx.memo(id.clone(), self.clone(), move |view, _, cx| {
             let row = self.drawn(view.called().names, &theme, &ladder);
             let row = row.on_click(toggler(self.key.clone(), cx));
-            div().id(id).motion(design::slides()).child(row)
+            let head = told_head(&self.key, div()).child(row);
+            div().id(id).motion(design::slides()).child(head)
         })
     }
 
     fn drawn(&self, names: &Names, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
         let raised = theme.surface;
         let small = |words: String| div().truncate().text_type(ladder.secondary).child(words);
-        let head = div()
-            .flex()
+        let who = design::one_line(design::beside(div()), ladder)
+            .text_type(ladder.secondary)
+            .child(self.who.clone());
+        let head = design::wraps(div().flex().gap(space::MD), ladder)
             .items_baseline()
-            .gap(space::MD)
             .text_color(theme.muted)
-            .child(small(self.who.clone()).flex_1().min_w_0())
+            .child(who)
             .child(
                 div()
                     .flex_none()
@@ -644,8 +647,11 @@ impl Row {
                     .child(self.when.clone()),
             );
         let ask = self.ask.as_ref().map(|ask| ask.line(names));
-        let ask = ask.map(|ask| div().truncate().text_type(ladder.body).child(ask));
         let answer = self.answer.as_ref().map(|answer| answer.line(names));
+        let heard = [Some(self.who.clone()), Some(self.when.clone())];
+        let heard = heard.into_iter().chain([ask.clone(), answer.clone()]);
+        let heard = design::heard(heard.flatten());
+        let ask = ask.map(|ask| div().truncate().text_type(ladder.body).child(ask));
         let answer = answer.map(|answer| small(answer).text_color(theme.muted));
         let words = div()
             .pb(space::MD)
@@ -662,10 +668,11 @@ impl Row {
             .hover(move |style| style.bg(raised));
         design::pressed_row(row, ladder)
             .role(Role::Button)
+            .aria_label(heard)
             .aria_expanded(false)
             .focusable()
             .cursor_pointer()
-            .child(beside(face, words))
+            .child(beside(face, words, ladder))
     }
 }
 
@@ -714,8 +721,8 @@ fn told(
         let refusal = design::sentence(refusal);
         return design::refused("record", refusal, ladder, theme, again).into_any_element();
     }
-    let (drawn, more) = record.drawn();
-    if drawn.is_empty() {
+    let (all, more) = record.drawn();
+    if all.is_empty() {
         return match record.unread() {
             true => placeholders::work("record-loading".into(), theme, ladder).into_any_element(),
             false => design::empty_state(
@@ -730,12 +737,12 @@ fn told(
         };
     }
     let of_one_work = view.active_screen() == Screen::Subject;
-    let live = drawn.iter().take_while(|drawn| drawn.live).count();
+    let live = all.iter().take_while(|drawn| drawn.live).count();
     let leads = match of_one_work {
         true => live.max(1),
         false => live,
     };
-    let (leads, before) = drawn.split_at(leads);
+    let (leads, before) = all.split_at(leads);
     let story = |drawn: &Drawn, folds: bool| {
         let went = Went {
             steps: story::taken(&drawn.story.steps),
@@ -782,16 +789,35 @@ fn told(
         }
         (false, false) => None,
     };
+    let told = of_one_work.then(|| {
+        let subject = view.subject.as_deref().unwrap_or_default();
+        let landed = landed(view, record, &all);
+        (view.told_of_an_answer).tells(format!("work-told-{subject}"), landed, cx)
+    });
     div()
         .id("record")
+        .relative()
         .flex()
         .flex_col()
+        .children(told)
         .children(working)
         .children(leads)
         .children(before_that)
         .children(before)
         .children(earlier)
         .into_any_element()
+}
+
+fn landed(view: &Agents, record: &record::State, drawn: &[Drawn]) -> Option<Said> {
+    let over = drawn.iter().filter(|drawn| !drawn.live);
+    let last = over.max_by_key(|drawn| drawn.story.over())?;
+    let called = view.called();
+    let line = |words: &Words| Text::of(words, &record.labels, called.names).line(called.names);
+    let stands = state(view, last, record.now, false);
+    let stands = format!("{}: {stands}", called.name(last.row.agent));
+    let answer = last.said.answer.as_ref().map(line);
+    let said = design::heard([Some(stands), answer].into_iter().flatten());
+    Some(Said::polite(said).numbered(last.story.over()))
 }
 
 pub(crate) fn page(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
@@ -928,7 +954,7 @@ impl Head {
             .text_type(ladder.secondary)
             .text_color(theme.muted)
             .children(glyph)
-            .child(div().min_w_0().truncate().child(self.stands.clone()));
+            .child(design::one_line(div().min_w_0(), ladder).child(self.stands.clone()));
         let now = self.now.as_ref().map(|now| {
             let words = now.whole("work-now".into(), names, fences, cx, theme, ladder);
             words.max_w(COLUMN).pt(space::MD)
@@ -951,13 +977,18 @@ impl Head {
             .border_b_1()
             .border_color(theme.border);
         match (opens, ladder.touch) {
-            (Some(opens), true) => design::pressed_row(all, ladder)
-                .role(Role::Button)
-                .aria_label(format!("Open {}", self.title))
-                .focusable()
-                .on_click(opens)
-                .child(head.items_center().child(design::chevron(ladder, theme)))
-                .children(now),
+            (Some(opens), true) => {
+                let under = div().id("work-open").absolute().inset_0();
+                let open = design::pressed_row(under, ladder)
+                    .role(Role::Button)
+                    .aria_label(format!("Open {}", self.title))
+                    .focusable()
+                    .on_click(opens);
+                all.relative()
+                    .child(open)
+                    .child(head.items_center().child(design::chevron(ladder, theme)))
+                    .children(now)
+            }
             (Some(opens), false) => {
                 let open = design::button("work-open", "Open", ladder, theme, opens);
                 let open = open.kind(design::Kind::Outline);
@@ -1050,6 +1081,6 @@ fn foot(
         .aria_label(label.clone())
         .focusable()
         .on_click(opens)
-        .child(div().flex_1().min_w_0().truncate().child(label))
+        .child(design::one_line(div().flex_1().min_w_0(), ladder).child(label))
         .child(design::icon("arrow-up-right", ladder.icon_row).text_color(theme.muted))
 }

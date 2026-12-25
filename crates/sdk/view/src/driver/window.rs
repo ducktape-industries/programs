@@ -39,7 +39,11 @@ fn learn(app: &mut App, event: wire::Event, others: &mut Vec<wire::Event>) -> bo
             } else {
                 crate::design::ROOT as f32
             });
+            let was_narrow = app.inner.is_narrow();
             app.inner.viewport.set(viewport);
+            if app.inner.is_narrow() != was_narrow {
+                app.inner.memos.borrow_mut().forget();
+            }
             if app.inner.rem.replace(rem) == rem {
                 return false;
             }

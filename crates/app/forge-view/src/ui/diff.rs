@@ -200,6 +200,13 @@ impl Rows {
         row + 1 + (line - first)
     }
 
+    fn file_opened_by(&self, line: usize) -> Option<String> {
+        let at = self.files.partition_point(|file| file.first_line <= line);
+        let laid = &self.files[at.checked_sub(1)?];
+        let opens = laid.first_line == line;
+        opens.then(|| words::file_said(&self.page()[laid.file]))
+    }
+
     fn row_of_anchor(&self, path: &[u8], new_side: bool, number: u64) -> Option<usize> {
         let page = self.page();
         let at = self.files.iter().position(|laid| {
@@ -335,6 +342,17 @@ impl Notes {
     fn index_of(&self, row: usize) -> usize {
         let zones = self.zones.partition_point(|(after, _)| *after < row);
         row + self.added_before(zones)
+    }
+
+    fn said_at(&self, row: usize) -> Vec<String> {
+        let zone = self.zones.binary_search_by_key(&row, |(after, _)| *after);
+        let notes = zone.map_or(&[][..], |zone| &self.zones[zone].1);
+        let said = notes.iter().filter_map(|note| match &note.kind {
+            NoteKind::Head(who, true) => Some(format!("{who}, {}", words::OUTDATED)),
+            NoteKind::Head(words, false) | NoteKind::Text(words) => Some(words.clone()),
+            NoteKind::Field | NoteKind::Error | NoteKind::Actions => None,
+        });
+        said.collect()
     }
 
     fn slot(&self, index: usize) -> Slot<'_> {
@@ -494,25 +512,29 @@ pub(crate) fn render(
                 .map(words::review_refusal)
                 .unwrap_or_default()
                 .into(),
-            stage: Rc::new(cx.listener(|forge, _: &(), _, cx| forge.stage_comment(cx))),
-            cancel: Rc::new(cx.listener(|forge, _: &(), _, cx| forge.discard_comment(cx))),
+            stage: Rc::new(
+                cx.listener(|forge, _: &(), window, cx| forge.stage_comment(window, cx)),
+            ),
+            cancel: Rc::new(
+                cx.listener(|forge, _: &(), window, cx| forge.discard_comment(window, cx)),
+            ),
         });
     let handle = forge.diff_scroll.clone();
-    let lines = if reviewable { rows.lines } else { 0 };
+    let lines = rows.lines;
     let walked = forge.on_page.diff_cursor.is_some();
     let (at, cell) = forge.on_page.diff_cursor.unwrap_or_default();
     let at = at.min(lines.saturating_sub(1));
-    let cells = if lines > 0 {
-        anchors(&rows.painted(rows.row_of_line(at))).len()
-    } else {
-        0
+    let cells = match (lines, reviewable) {
+        (0, _) => 0,
+        (_, false) => 1,
+        (_, true) => anchors(&rows.painted(rows.row_of_line(at))).len(),
     };
     let cell = cell.min(cells.saturating_sub(1));
     let active = (lines > 0).then(|| (rows.row_of_line(at), cell));
     let (reveal, stepped, walk) = (rows.clone(), rows.clone(), notes.clone());
     let pressed = rows.clone();
     let walkable = if notes.composer.is_some() { 0 } else { lines };
-    let grid = design::composite(id(format!("{element_id}-lines")), Role::Grid, "Diff")
+    let grid = design::composite(id(lines_id(element_id)), Role::Grid, "Diff")
         .active(at, walkable)
         .cells(cell)
         .on_move(cx.processor(move |forge, index: usize, _, cx| {
@@ -529,8 +551,9 @@ pub(crate) fn render(
             let last = anchors(&row).len().saturating_sub(1);
             forge.on_page.diff_cursor = Some((line, step.land(cell, last)));
             cx.notify();
-        }))
-        .on_press(
+        }));
+    let grid = match reviewable {
+        true => grid.on_press(
             cx.listener(move |forge, press: &design::Press, window, cx| {
                 let row = pressed.painted(pressed.row_of_line(press.index));
                 let kept = forge.on_page.diff_cursor.unwrap_or_default().1;
@@ -538,7 +561,9 @@ pub(crate) fn render(
                     forge.open_comment(at.0.clone(), at.1, at.2, window, cx);
                 }
             }),
-        );
+        ),
+        false => grid,
+    };
     let items = grid.items();
     let painted = rows.clone();
     let slots = notes.clone();
@@ -553,8 +578,14 @@ pub(crate) fn render(
                 let active = active
                     .filter(|(line, _)| *line == row)
                     .map(|(_, cell)| (cell, walked));
-                let made = painted.line_of_row(row).map(|line| (&items, line));
-                paint_row(&painted.painted(row), row, reviewable, active, made, &theme)
+                let line = painted.line_of_row(row);
+                let made = line.map(|line| (&items, line));
+                let around = Around {
+                    opens: line.and_then(|line| painted.file_opened_by(line)),
+                    notes: slots.said_at(row),
+                };
+                let drawn = painted.painted(row);
+                paint_row(&drawn, row, reviewable, active, made, around, &theme)
             }
         },
     );
@@ -582,6 +613,13 @@ pub(crate) fn render(
         .child(list)
         .into_any_element()
 }
+
+fn lines_id(element_id: &str) -> String {
+    format!("{element_id}-lines")
+}
+
+pub(crate) const OF_CHANGE: &str = "forge-diff";
+pub(crate) const LINES_OF_CHANGE: &str = "forge-diff-lines";
 
 const STRIP_ROW_H: f32 = 21.;
 const STRIP_ROWS: usize = 8;
@@ -648,6 +686,7 @@ fn file_strip(
                     row.bg(theme.hover)
                 })
                 .aria_selected(shown)
+                .aria_label(words::file_said(file))
                 .child(crate::ui::bold(label))
                 .child(quiet(file_status(file.status), &theme))
                 .children(counts(file).map(|counts| quiet(counts, &theme)));
@@ -699,12 +738,19 @@ fn counts(file: &FileDiff) -> Option<String> {
     (file.content == Content::Text).then(|| format!("+{} −{}", file.additions, file.deletions))
 }
 
+/// What stands about a line that one who walks from line to line is told with it.
+struct Around {
+    opens: Option<String>,
+    notes: Vec<String>,
+}
+
 fn paint_row(
     row: &Painted,
     index: usize,
     reviewable: bool,
     active: Option<(usize, bool)>,
     made: Option<(&design::Items, usize)>,
+    around: Around,
     theme: &Theme,
 ) -> AnyElement {
     match row.kind {
@@ -715,6 +761,8 @@ fn paint_row(
             .font_family(design::fonts::FAMILY_MONO)
             .text_size(design::text::CAPTION)
             .font_weight(view::FontWeight::MEDIUM)
+            .role(Role::Heading)
+            .aria_level(3)
             .child(row.text.clone())
             .into_any_element(),
         Kind::Hunk => div()
@@ -726,7 +774,7 @@ fn paint_row(
             .text_color(theme.muted)
             .child(row.text.clone())
             .into_any_element(),
-        Kind::Line => line_row(row, index, reviewable, active, made, theme),
+        Kind::Line => line_row(row, index, reviewable, active, made, around, theme),
     }
 }
 
@@ -736,8 +784,18 @@ fn line_row(
     reviewable: bool,
     active: Option<(usize, bool)>,
     made: Option<(&design::Items, usize)>,
+    around: Around,
     theme: &Theme,
 ) -> AnyElement {
+    let said = |new_side: bool| {
+        let number = match new_side {
+            true => row.new,
+            false => row.old,
+        };
+        let line = number.map(|number| words::line_said(row.line, new_side, number, &row.text));
+        let opens = around.opens.clone().into_iter();
+        design::heard(opens.chain(line).chain(around.notes.clone()))
+    };
     let (background, colour) = match row.line {
         LineKind::Added => (theme.success_soft, theme.foreground),
         LineKind::Deleted => (theme.danger_soft, theme.foreground),
@@ -747,6 +805,23 @@ fn line_row(
         LineKind::Added => "+",
         LineKind::Deleted => "−",
         LineKind::Context => " ",
+    };
+    let sign = match row.line {
+        LineKind::Context => None,
+        LineKind::Added | LineKind::Deleted => Some(words::line_kind(row.line)),
+    };
+    let text = view::design::mono(row.text.clone())
+        .flex_1()
+        .min_w(px(0.))
+        .text_color(colour);
+    let text = match reviewable {
+        true => text.into_any_element(),
+        false => {
+            let cell = text
+                .id(id(format!("forge-diff-text-{index}")))
+                .aria_label(said(row.new.is_some()));
+            design::item(cell, Role::GridCell, active.is_some()).into_any_element()
+        }
     };
     let cells = usize::from(row.old.is_some());
     let (claimed, walked) = match active {
@@ -761,13 +836,15 @@ fn line_row(
         .gap(design::space::XXS)
         .px(design::space::BLOCK)
         .bg(background)
-        .when(reviewable, |body| body.h(ROW_H).role(Role::Row))
+        .role(Role::Row)
+        .when(reviewable, |body| body.h(ROW_H))
         .child(gutter(
             row,
             false,
             reviewable,
             (claimed == Some(0), walked),
             made.map(|(items, line)| (items, line, 0)),
+            said(false),
             theme,
         ))
         .child(gutter(
@@ -776,6 +853,7 @@ fn line_row(
             reviewable,
             (claimed == Some(cells), walked),
             made.map(|(items, line)| (items, line, cells)),
+            said(true),
             theme,
         ))
         .child(
@@ -786,14 +864,10 @@ fn line_row(
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_size(design::text::SECONDARY)
                 .text_color(theme.muted)
+                .when_some(sign, |marker, sign| marker.aria_label(sign))
                 .child(marker),
         )
-        .child(
-            view::design::mono(row.text.clone())
-                .flex_1()
-                .min_w(px(0.))
-                .text_color(colour),
-        )
+        .child(text)
         .into_any_element()
 }
 
@@ -907,6 +981,7 @@ fn gutter(
     reviewable: bool,
     (active, walked): (bool, bool),
     made: Option<(&design::Items, usize, usize)>,
+    said: String,
     theme: &Theme,
 ) -> AnyElement {
     let number = if new_side { row.new } else { row.old };
@@ -942,7 +1017,8 @@ fn gutter(
         .items_center()
         .hover(|style| style.bg(theme.accent_soft))
         .when(active && walked, |button| button.bg(theme.accent_soft))
-        .aria_label("Comment on this line")
+        .aria_label(said)
+        .aria_description(words::COMMENT_ON_IT)
         .child(number.to_string());
     let button = match made {
         Some((items, line, at)) => items.cell(line, at, button, Role::Button),

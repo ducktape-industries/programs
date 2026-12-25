@@ -89,9 +89,8 @@ fn summary(
         .is_some_and(|setup| setup.current == Some(id));
     let opening = shown.opening.as_ref();
     let opened = opening.and_then(|opening| opening.offered(&view.chain));
-    let arm = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-        view.arming = Some(Arm::Close(id));
-        cx.notify();
+    let arm = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
+        view.arm(Arm::Close(id), window, cx)
     });
     let head = div()
         .flex()
@@ -306,10 +305,8 @@ fn closing(
     }
     let confirm =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.act(Arm::Close(id), cx));
-    let cancel = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
-        view.arming = None;
-        cx.notify();
-    });
+    let cancel =
+        cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| view.disarm(window, cx));
     Some(
         panel("thread-closing", theme.danger_soft, theme)
             .child(closes(shown))

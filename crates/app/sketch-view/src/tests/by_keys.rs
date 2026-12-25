@@ -1,0 +1,297 @@
+//! A board drawn on, connected, read and left with the keys alone, and what is said as it goes.
+use super::kept::{Held, framed, go, handled, on_board, refuse, seat, sent};
+use super::*;
+use sketch_contract::{End, Side, Target};
+use view::Role;
+use view::wire::Node;
+
+const STANDS: &str = "sketch-stands-told";
+
+fn drawn(n: u64, words: &str, x: i32) -> Packet {
+    let mut packet = commit(1, words, n);
+    let area = Area {
+        origin: Point { x, y: 0 },
+        width: 100,
+        height: 50,
+    };
+    for value in [Value::Text(words.into()), Value::Area(area)] {
+        packet.objects[0].object.write(Cell {
+            value,
+            version: n,
+            origin: n,
+        });
+    }
+    packet
+}
+
+fn two_steps() -> Held {
+    let held = Held::default();
+    held.borrow_mut().packets = vec![drawn(1, "Approval", 0), drawn(2, "Done", 300)];
+    held
+}
+
+fn focused(cx: &TestAppContext) -> &str {
+    cx.focused().and_then(Node::key).unwrap_or_default()
+}
+
+fn named<'c>(cx: &'c TestAppContext, key: &str) -> &'c str {
+    let label = cx.interactivity(key).aria.label.as_deref();
+    label.unwrap_or_else(|| panic!("{key} says nothing"))
+}
+
+fn told(cx: &TestAppContext, place: &str) -> Option<(Role, String)> {
+    let told = cx.node(place).children().first()?;
+    let key = told.key().expect("a told thing has a key");
+    let role = cx.interactivity(key).role.expect("a told thing has a role");
+    Some((role, named(cx, key).to_owned()))
+}
+
+fn says(cx: &TestAppContext, words: &str) {
+    let said = told(cx, STANDS).map(|(_, said)| said);
+    assert_eq!(said.as_deref(), Some(words));
+}
+
+fn key(cx: &mut TestAppContext, on: &str, key: &str) {
+    assert_eq!(focused(cx), on, "{key} is pressed there");
+    cx.simulate_key_down(on, key);
+    cx.run_until_parked();
+}
+
+fn press(cx: &mut TestAppContext, on: &str) {
+    cx.simulate_focus(on);
+    cx.simulate_enter(on);
+    cx.run_until_parked();
+}
+
+#[test]
+fn enter_places_the_shape_in_hand_beside_what_stands_there() {
+    let mut cx = handled(&Held::default());
+    let editor = cx.open::<Sketches>();
+    go(&mut cx, "7");
+    seat(&mut cx, 1);
+    framed(&mut cx);
+    cx.simulate_focus("paper");
+    for _ in 0..2 {
+        key(&mut cx, "paper", "r");
+        says(&cx, "Rectangle. Enter places it");
+        key(&mut cx, "paper", "enter");
+        says(&cx, "Rectangle");
+    }
+    assert_eq!(named(&cx, "paper"), "Drawing. 2 objects");
+    cx.update(&editor, |v, _, _| {
+        let scene = &v.editor.paper.scene;
+        let areas: Vec<Area> = scene
+            .objects
+            .keys()
+            .filter_map(|id| scene.area(*id))
+            .collect();
+        let [a, b] = areas[..] else {
+            panic!("{areas:?}")
+        };
+        let apart = (a.corner().x < b.origin.x) | (b.corner().x < a.origin.x);
+        assert!(apart, "{areas:?}");
+    });
+    key(&mut cx, "paper", "t");
+    key(&mut cx, "paper", "enter");
+    assert_eq!(focused(&cx), "label", "a text's words are typed at once");
+}
+
+#[test]
+fn an_arrow_takes_its_ends_from_the_list_of_shapes() {
+    let mut cx = on_board(&two_steps());
+    cx.simulate_focus("paper");
+    key(&mut cx, "paper", "a");
+    says(&cx, "Arrow. Enter chooses its ends");
+    key(&mut cx, "paper", "enter");
+    assert_eq!(named(&cx, keys::OBJECTS), "Connect from");
+    key(&mut cx, keys::OBJECTS, "enter");
+    assert_eq!(named(&cx, keys::OBJECTS), "Connect to");
+    let asked = told(&cx, "sketch-notice-told");
+    assert_eq!(
+        asked,
+        Some((Role::Status, "Choose the other end".to_owned()))
+    );
+    key(&mut cx, keys::OBJECTS, "enter");
+    assert_eq!(focused(&cx), "paper");
+    says(&cx, "Arrow from Approval to Done");
+    let ops = sent(&cx);
+    let [sketch::Op::Edit { edit, .. }] = &ops[..] else {
+        panic!("{ops:?}")
+    };
+    let Action::Add { kind, values, .. } = &edit.actions[0] else {
+        panic!("{edit:?}")
+    };
+    let bound = |object, side| End::Bound {
+        target: Target::Object(object),
+        side,
+    };
+    let ends = [
+        Value::Start(bound(1, Side::Right)),
+        Value::End(bound(2, Side::Left)),
+    ];
+    assert_eq!(*kind, Kind::Arrow);
+    assert!(values.starts_with(&ends), "{values:?}");
+}
+
+#[test]
+fn a_connection_left_half_way_is_let_go_and_one_shape_has_nothing_to_join() {
+    let mut cx = on_board(&two_steps());
+    cx.simulate_focus("paper");
+    key(&mut cx, "paper", "l");
+    key(&mut cx, "paper", "enter");
+    key(&mut cx, keys::OBJECTS, "enter");
+    key(&mut cx, keys::OBJECTS, "escape");
+    key(&mut cx, "paper", "enter");
+    assert_eq!(named(&cx, keys::OBJECTS), "Connect from");
+    assert!(sent(&cx).is_empty());
+
+    let held = two_steps();
+    held.borrow_mut().packets.truncate(1);
+    let mut cx = on_board(&held);
+    cx.simulate_focus("paper");
+    key(&mut cx, "paper", "a");
+    key(&mut cx, "paper", "enter");
+    assert_eq!(focused(&cx), "paper");
+    let (_, said) = told(&cx, "sketch-notice-told").expect("why nothing opened");
+    assert_eq!(said, "Connecting needs two shapes on the board.");
+}
+
+#[test]
+fn several_objects_are_chosen_from_the_list_and_the_arrows_move_them_together() {
+    let mut cx = on_board(&two_steps());
+    cx.simulate_focus("paper");
+    key(&mut cx, "paper", "enter");
+    assert_eq!(named(&cx, "find-1"), "Rectangle. Approval. Number 1");
+    key(&mut cx, keys::OBJECTS, "shift-enter");
+    assert_eq!(
+        named(&cx, "find-1"),
+        "Rectangle. Approval. Chosen. Number 1"
+    );
+    says(&cx, "Rectangle. Approval");
+    key(&mut cx, keys::OBJECTS, "down");
+    key(&mut cx, keys::OBJECTS, "shift-enter");
+    says(&cx, "2 objects chosen");
+    key(&mut cx, keys::OBJECTS, "escape");
+    key(&mut cx, "paper", "shift-right");
+    let ops = sent(&cx);
+    let [sketch::Op::Edit { edit, .. }] = &ops[..] else {
+        panic!("{ops:?}")
+    };
+    let by = design::spacing::BLOCK as i32;
+    let moved = edit.actions.iter().filter_map(|action| match action {
+        Action::Set { values, .. } => values.iter().find_map(|value| match value {
+            Value::Area(area) => Some(area.origin.x),
+            _ => None,
+        }),
+        _ => None,
+    });
+    assert_eq!(moved.collect::<Vec<_>>(), [by, 300 + by]);
+    key(&mut cx, "paper", "escape");
+    says(&cx, "Nothing chosen");
+    key(&mut cx, "paper", "enter");
+    key(&mut cx, keys::OBJECTS, "enter");
+    says(&cx, "Rectangle. Done");
+    assert_eq!(
+        focused(&cx),
+        "paper",
+        "the chosen one is worked on from there"
+    );
+}
+
+#[test]
+fn a_press_by_key_leaves_the_keys_on_its_button_or_takes_them_to_what_opened() {
+    let mut cx = on_board(&two_steps());
+    press(&mut cx, "control-zoom-in");
+    assert_eq!(focused(&cx), "control-zoom-in");
+    press(&mut cx, "control-ellipsis");
+    assert_eq!(focused(&cx), "dismiss");
+    press(&mut cx, "dismiss");
+    assert_eq!(focused(&cx), "paper");
+    cx.simulate_click("control-zoom-in");
+    cx.run_until_parked();
+    assert_eq!(
+        focused(&cx),
+        "paper",
+        "a pointer's press leaves the paper the keys"
+    );
+}
+
+#[test]
+fn a_framed_board_gives_the_keys_to_the_paper_and_back_to_its_button() {
+    let (mut cx, _) = open(true, true);
+    press(&mut cx, "edit");
+    assert_eq!(focused(&cx), "paper");
+    press(&mut cx, "finish");
+    assert_eq!(focused(&cx), "edit");
+}
+
+#[test]
+fn a_refusal_is_told_at_once() {
+    let mut cx = on_board(&Held::default());
+    cx.simulate_focus("paper");
+    key(&mut cx, "paper", "r");
+    key(&mut cx, "paper", "enter");
+    refuse(&mut cx, "invalid", "the board is full");
+    let (role, why) = told(&cx, "sketch-notice-told").expect("the refusal");
+    assert_eq!(role, Role::Alert);
+    assert!(why.contains("the board is full"), "{why}");
+}
+
+fn on_my_boards() -> TestAppContext {
+    let held = Held::default();
+    let board = |id| Board {
+        id,
+        title: format!("Board {id}"),
+        titled: 0,
+        title_origin: 0,
+        last: 0,
+        change: 0,
+    };
+    held.borrow_mut().boards = vec![board(8), board(9)];
+    let mut cx = handled(&held);
+    cx.open::<Sketches>();
+    go(&mut cx, "");
+    seat(&mut cx, 1);
+    framed(&mut cx);
+    cx
+}
+
+#[test]
+fn a_board_that_is_not_made_leaves_the_keys_where_the_person_went_on() {
+    let mut cx = on_my_boards();
+    press(&mut cx, "create");
+    refuse(&mut cx, "invalid", "no room");
+    assert_eq!(focused(&cx), "create");
+    let mut cx = on_my_boards();
+    press(&mut cx, "create");
+    cx.simulate_focus("boards-list");
+    key(&mut cx, "boards-list", "down");
+    refuse(&mut cx, "invalid", "no room");
+    assert_eq!(focused(&cx), "boards-list");
+}
+
+#[test]
+fn my_boards_are_one_tab_stop_and_enter_takes_the_keys_to_the_board() {
+    let mut cx = on_my_boards();
+    assert_eq!(cx.interactivity("boards-head").role, Some(Role::Heading));
+    cx.simulate_focus("create");
+    cx.simulate_tab(true);
+    key(&mut cx, "boards-list", "down");
+    assert!(cx.interactivity("board-9").aria.active_descendant);
+    key(&mut cx, "boards-list", "enter");
+    assert_eq!(focused(&cx), "paper");
+    assert!(cx.has_text("Board 9"), "{:?}", cx.texts());
+}
+
+#[test]
+fn at_the_largest_letters_every_tool_is_slid_to() {
+    let (mut cx, _) = open(false, true);
+    cx.simulate_touch(true);
+    cx.simulate_resize(125., 270.);
+    cx.run_until_parked();
+    for tools in ["sketch-tools", "sketch-actions"] {
+        let island = cx.style(tools);
+        assert_eq!(island.overflow.x, Some(view::wire::gpui::Overflow::Scroll));
+        assert_eq!(island.max_size.width, Some(view::relative(1.).into()));
+    }
+}

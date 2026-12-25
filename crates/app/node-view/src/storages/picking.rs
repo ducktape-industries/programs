@@ -82,25 +82,15 @@ impl Nodes {
         }
     }
 
-    pub(crate) fn pick_choice(
-        &mut self,
-        picked: Picked,
-        index: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let stood = self.storages.page.clone();
+    pub(crate) fn pick_choice(&mut self, picked: Picked, index: usize, cx: &mut Context<Self>) {
         self.storages.picking = None;
         match picked {
             Picked::Kind => self.draft_kind(index, cx),
             Picked::Node => self.draft_node(index, cx),
-            Picked::Copies if stood == Page::Form => {
+            Picked::Copies if self.storages.page == Page::Form => {
                 self.storages.draft.copies = Some(index as u32);
             }
             Picked::Copies => self.choose_copies(index as u32, cx),
-        }
-        if self.storages.page == stood {
-            window.focus(picked.id());
         }
         cx.notify();
     }

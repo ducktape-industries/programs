@@ -56,8 +56,6 @@ pub(crate) fn render(
     };
     let said = div()
         .id(id("forge-line-turn"))
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
         .py(design::space::MD)
         .when(ladder.touch, |said| said.px(design::space::BLOCK))
         .text_type(ladder.body)
@@ -71,14 +69,17 @@ pub(crate) fn render(
         .right_0()
         .h(px(1.))
         .bg(theme.border);
-    let lane = div()
-        .id(id("forge-line-lane"))
-        .relative()
-        .h(design::rem(HEIGHT))
-        .overflow_hidden()
-        .child(ground)
-        .child(cards(forge, change.n, ladder, theme))
-        .child(mark(forge, into, ladder, theme, cx));
+    let lane = div().id(id("forge-line-lane"));
+    let lane = match ladder.narrow {
+        true => in_words(lane, &forge.line.waiting, change.n, ladder, theme),
+        false => lane
+            .relative()
+            .h(design::rem(HEIGHT))
+            .overflow_hidden()
+            .child(ground)
+            .child(cards(forge, change.n, ladder, theme))
+            .child(mark(forge, into, ladder, theme, cx)),
+    };
     Some(
         div()
             .id(id("forge-line"))
@@ -89,6 +90,31 @@ pub(crate) fn render(
             .child(said)
             .child(lane),
     )
+}
+
+fn in_words(
+    lane: Stateful<Div>,
+    waiting: &[Waiting],
+    mine: u64,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let lines = waiting.iter().map(|change| {
+        let tone = match change.n == mine {
+            true => theme.agent,
+            false => theme.foreground,
+        };
+        div()
+            .text_type(ladder.secondary)
+            .text_color(tone)
+            .child(format!("#{} {}", change.n, change.title))
+    });
+    lane.flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .px(design::space::BLOCK)
+        .pb(design::space::MD)
+        .children(lines)
 }
 
 fn cards(forge: &Forge, mine: u64, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {

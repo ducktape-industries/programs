@@ -40,11 +40,12 @@ pub fn sections(on: On, at: u64, program: &str, cx: &mut Context<NetworkSettings
         _ => "Propose taking it back",
     };
     let id = format!("coming-{program}");
+    let about = schedule::words(&change.change);
     vec![facts.children(vote::verbs(
         on,
         &id,
         vec![motion],
-        label,
+        (label, &about),
         [false, false],
         cx,
     ))]

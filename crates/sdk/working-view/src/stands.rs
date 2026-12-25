@@ -5,7 +5,7 @@ use store::standings::{On, Stage, Standing, Tone};
 use view::design::Ladder;
 use view::faces::Wearer;
 use view::prelude::*;
-use view::{Div, ElementId, Stateful, relative};
+use view::{Div, ElementId, Rems, Stateful, relative};
 
 use crate::{Doing, Turns, Waits};
 
@@ -399,21 +399,20 @@ fn drawn(
             Span::Quiet(_) => theme.muted,
             Span::Agent(_) => theme.agent,
         };
-        div()
-            .min_w_0()
-            .truncate()
+        design::one_line(div().min_w_0(), ladder)
             .text_color(ink)
             .child(span.text().to_owned())
     };
     let (state, said) = match line.spans.split_first() {
-        Some((state, held_by)) if !held_by.is_empty() => (Some(word(state).flex_none()), held_by),
+        Some((state, held_by)) if !held_by.is_empty() => (
+            Some(word(state).when(!ladder.narrow, Styled::flex_none)),
+            held_by,
+        ),
         _ => (None, line.spans.as_slice()),
     };
-    let said = div()
+    let row = |gap: Rems| design::wraps(div().flex().gap(gap), ladder).items_center();
+    let said = row(design::space::XXS)
         .min_w_0()
-        .flex()
-        .items_center()
-        .gap(design::space::XXS)
         .children(said.iter().map(word))
         .children(moves.then(|| design::dots_toned("at-work", "Working", theme.agent)));
     let title = title.map(|title| {
@@ -421,22 +420,12 @@ fn drawn(
             .flex_1()
             .w(relative(TITLE_KEEPS))
             .text_color(theme.muted)
-            .child(div().truncate().child(title.to_owned()))
+            .child(design::one_line(div(), ladder).child(title.to_owned()))
     });
-    let after_the_state = div()
-        .flex_1()
-        .min_w_0()
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
+    let after_the_state = design::beside(row(design::space::SM))
         .child(said)
         .children(title);
-    let words = div()
-        .flex_1()
-        .min_w_0()
-        .flex()
-        .items_center()
-        .gap(design::space::XXS)
+    let words = design::beside(row(design::space::XXS))
         .children(state)
         .child(after_the_state);
     let ago = line.ago.clone().map(|ago| {
@@ -446,13 +435,10 @@ fn drawn(
             .text_color(theme.muted)
             .child(ago)
     });
-    div()
+    row(design::space::SM)
         .id(id)
         .w_full()
         .min_w_0()
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
         .text_type(ladder.secondary)
         .child(lead)
         .child(words)

@@ -4,7 +4,7 @@
 use view::Rems;
 use view::motion::{Motion, Timing};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Stateful, relative};
 
 use super::picker::{self, Cell};
 use crate::message::ChatMessage;
@@ -16,6 +16,7 @@ use view::design::Ladder;
 const QUICK: usize = 6;
 const ALL_REACTIONS_ICON: Rems = design::rem(20.);
 const CELL_ICON: Rems = design::rem(20.);
+const CELL_LEAST: Rems = design::rem(52.);
 const LIT: f32 = 0.05;
 const POPS: Timing = design::sprung(380, 120, 0.62);
 const POP_AFTER_POP_MS: u32 = 28;
@@ -82,13 +83,23 @@ pub(super) fn reactors(
     )
 }
 
+pub(super) struct Rows {
+    pub(super) drawn: Stateful<Div>,
+    pub(super) count: usize,
+}
+
+fn across(wide: f32, least: f32) -> usize {
+    (wide / least).floor().max(1.) as usize
+}
+
 pub(super) fn quick(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
+    wide: f32,
     cx: &mut Context<Conversation>,
     theme: &Theme,
-) -> Stateful<Div> {
+) -> Rows {
     let (seq, rev) = (message.seq, message.rev);
     let cells: Vec<AnyElement> = chat
         .frequent_reactions()
@@ -127,15 +138,21 @@ pub(super) fn quick(
         .justify_center()
         .role(Role::Button)
         .aria_label("All reactions")
+        .aria_has_popup(view::accesskit::HasPopup::Dialog)
         .focusable()
         .on_click(all)
         .child(design::icon("plus", ALL_REACTIONS_ICON).text_color(theme.muted));
-    div()
+    let room = wide - 2. * chat.layout.pixels(design::space::XS);
+    let count = (cells.len() + 1).div_ceil(across(room, f32::from(picker::CELL)));
+    let drawn = div()
         .id("chat-actions-quick")
         .relative()
         .flex()
         .items_center()
-        .justify_between()
+        .map(|row| match count {
+            1 => row.justify_between(),
+            _ => row.flex_wrap().content_around(),
+        })
         .px(design::space::XS)
         .border_b_1()
         .border_color(theme.border)
@@ -150,7 +167,8 @@ pub(super) fn quick(
                         .motion(pops(turn))
                         .child(cell)
                 }),
-        )
+        );
+    Rows { drawn, count }
 }
 
 fn pops(turn: usize) -> Motion {
@@ -201,11 +219,11 @@ pub(super) fn cells(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    unfolded: bool,
+    (unfolded, wide): (bool, f32),
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Stateful<Div> {
+) -> Rows {
     let (seq, rev) = (message.seq, message.rev);
     let in_thread = matches!(pane, Pane::Thread(_)) || message.thread.is_some();
     let offered = chat.offered(pane, seq);
@@ -301,13 +319,23 @@ pub(super) fn cells(
                 .when(unfolded, |more| more.bg(ground)),
         );
     }
-    div()
+    let across = across(wide, chat.layout.pixels(CELL_LEAST)).min(drawn.len());
+    let count = drawn.len().div_ceil(across);
+    let drawn = (drawn.into_iter()).map(|cell| match count {
+        1 => cell,
+        _ => (cell.flex_none())
+            .w(relative(1. / across as f32))
+            .h(relative(1. / count as f32)),
+    });
+    let drawn = div()
         .id("chat-actions-cells")
         .relative()
         .flex()
+        .when(count > 1, |cells| cells.flex_wrap())
         .border_t_1()
         .border_color(theme.border)
-        .children(drawn)
+        .children(drawn);
+    Rows { drawn, count }
 }
 
 pub(super) fn about(
@@ -559,20 +587,18 @@ pub(super) fn with_confirm(
         true => SCRIM_DARK,
         false => SCRIM_LIGHT,
     };
-    modal_overlay(
-        "chat-delete-overlay",
-        words::DELETE_QUESTION,
-        screen,
-        dialog,
-    )
-    .fit_base(chat.fits_frame())
-    .flex()
-    .flex_col()
-    .justify_center()
-    .px(design::space::XL)
-    .backdrop(hsla(0., 0., 0., scrim))
-    .on_dismiss(cancel)
-    .into_any_element()
+    modal_overlay("chat-delete-overlay", words::DELETE_ASKED, screen, dialog)
+        .fit_base(chat.fits_frame())
+        .flex()
+        .flex_col()
+        .justify_center()
+        .px(match chat.layout.narrow() {
+            true => design::space::SM,
+            false => design::space::XL,
+        })
+        .backdrop(hsla(0., 0., 0., scrim))
+        .on_dismiss(cancel)
+        .into_any_element()
 }
 
 fn delete_dialog(
@@ -591,6 +617,8 @@ fn delete_dialog(
     div()
         .id("chat-delete-dialog")
         .w_full()
+        .max_h_full()
+        .overflow_y_scroll()
         .flex()
         .flex_col()
         .pt(design::space::BLOCK)
@@ -599,8 +627,6 @@ fn delete_dialog(
         .border_1()
         .border_color(theme.border_strong)
         .bg(theme.background)
-        .role(Role::AlertDialog)
-        .aria_label(words::DELETE_QUESTION)
         .occlude()
         .child(
             div()

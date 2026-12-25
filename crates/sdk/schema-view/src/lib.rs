@@ -1,7 +1,8 @@
 //! A `.schema` record, the baseline JSON of a borsh schema (a protocol version's `(Op, Answer)`, a
 //! program's interface), read as its parts and each struct's fields and enum's variants, and drawn
 //! the same way in every view that opens one; which types stand open is the caller's [`Folds`].
-use std::collections::BTreeSet;
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use abi::open;
@@ -133,6 +134,21 @@ impl Record {
         }
     }
 
+    fn fields_under(&self, key: &str, ty: &str) -> Vec<(String, Field)> {
+        let keyed = |key: &str, fields: Vec<Field>| {
+            let fields = fields.into_iter().enumerate();
+            let fields = fields.map(|(at, field)| (field_key(key, at), field));
+            fields.collect::<Vec<_>>()
+        };
+        match self.shape(ty) {
+            Shape::Enum(variants) => (variants.into_iter())
+                .flat_map(|variant| keyed(&variant_key(key, &variant.name), variant.fields))
+                .collect(),
+            Shape::Struct(fields) => keyed(key, fields),
+            Shape::Named => keyed(key, vec![self.field(None, ty)]),
+        }
+    }
+
     fn opens(&self, ty: &str) -> Option<Declaration> {
         if let Some(held) = open::held(ty).or_else(|| open::later(ty)) {
             return self.opens(held);
@@ -155,55 +171,164 @@ fn is_option(variants: &[(i64, String, Declaration)]) -> bool {
     names == ["None", "Some"]
 }
 
-/// Which fields of which file stand open: a key per field, its place from the part down.
+fn field_key(key: &str, at: usize) -> String {
+    format!("{key}/{at}")
+}
+
+fn variant_key(key: &str, name: &str) -> String {
+    format!("{key}/{name}")
+}
+
+/// What a person did on the fields that open, each named by its key, its place from the part down.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Turn {
+    /// the arrows met it
+    Meets(String),
+    /// it was opened or shut
+    Flips { key: String, by_keys: bool },
+}
+
+/// What a person holds of one record: the fields that stand open, and the one the arrows are on.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Held {
+    open: BTreeSet<String>,
+    at: String,
+    by_keys: bool,
+}
+
+static NOTHING: Held = Held {
+    open: BTreeSet::new(),
+    at: String::new(),
+    by_keys: false,
+};
+
+impl Held {
+    pub fn is_open(&self, key: &str) -> bool {
+        self.open.contains(key)
+    }
+
+    fn turns(&mut self, turn: &Turn) {
+        let (key, by_keys) = match turn {
+            Turn::Meets(key) => (key, true),
+            Turn::Flips { key, by_keys } => {
+                if !self.open.remove(key) {
+                    self.open.insert(key.clone());
+                }
+                (key, *by_keys)
+            }
+        };
+        self.at.clone_from(key);
+        self.by_keys = by_keys;
+    }
+}
+
+/// What is held of the file on screen, kept by the view that draws it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Folds {
     file: String,
-    open: BTreeSet<String>,
+    held: Held,
 }
-
-static NONE_OPEN: BTreeSet<String> = BTreeSet::new();
 
 impl Folds {
-    pub fn open_in(&self, file: &str) -> &BTreeSet<String> {
+    pub fn held_in(&self, file: &str) -> &Held {
         match self.file == file {
-            true => &self.open,
-            false => &NONE_OPEN,
+            true => &self.held,
+            false => &NOTHING,
         }
     }
 
-    pub fn flip(&mut self, file: &str, key: &str) {
+    pub fn turns(&mut self, file: &str, turn: &Turn) {
         if self.file != file {
-            self.file = file.to_owned();
-            self.open.clear();
+            *self = Self {
+                file: file.to_owned(),
+                held: Held::default(),
+            };
         }
-        if !self.open.remove(key) {
-            self.open.insert(key.to_owned());
-        }
+        self.held.turns(turn);
     }
 }
 
-pub type OnFold = Rc<dyn Fn(&String, &mut Window, &mut App)>;
+pub type OnTurn = Rc<dyn Fn(&Turn, &mut Window, &mut App)>;
+
+/// A field that opens, as the arrows meet it.
+struct Met {
+    key: String,
+    level: usize,
+    is_open: bool,
+}
+
+fn met(record: &Record, held: &Held) -> Vec<Met> {
+    fn under(record: &Record, key: &str, ty: &str, level: usize, held: &Held, met: &mut Vec<Met>) {
+        for (key, field) in record.fields_under(key, ty) {
+            let Some(target) = &field.opens else {
+                continue;
+            };
+            let is_open = held.is_open(&key);
+            met.push(Met {
+                key: key.clone(),
+                level,
+                is_open,
+            });
+            if is_open {
+                under(record, &key, target, level + 1, held, met);
+            }
+        }
+    }
+    let mut met = Vec::new();
+    for part in record.parts() {
+        under(record, &part.name, &part.ty, 1, held, &mut met);
+    }
+    met
+}
+
+fn sideways(met: &[Met], at: usize, key: &str) -> Option<(usize, Turn)> {
+    let here = &met[at];
+    let flips = || {
+        let key = here.key.clone();
+        (at, Turn::Flips { key, by_keys: true })
+    };
+    let meets = |to: usize| (to, Turn::Meets(met[to].key.clone()));
+    match (key, here.is_open) {
+        ("right", false) | ("left", true) => Some(flips()),
+        ("right", true) => {
+            let into = met.get(at + 1).filter(|next| next.level > here.level);
+            into.map(|_| meets(at + 1))
+        }
+        ("left", false) => {
+            let out = met[..at].iter().rposition(|row| row.level < here.level);
+            out.map(meets)
+        }
+        _ => None,
+    }
+}
 
 pub fn draw(
     name: &str,
     record: &Record,
-    open: &BTreeSet<String>,
-    on_fold: &OnFold,
+    held: &Held,
+    on_turn: &OnTurn,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
+    let met: Rc<[Met]> = met(record, held).into();
+    let active = met.iter().position(|row| row.key == held.at).unwrap_or(0);
+    let list = tree(name, record, &met, active, on_turn);
+    let places = met.iter().enumerate();
     let drawing = Drawing {
         name,
         record,
-        open,
-        on_fold,
+        held,
+        made: list.items(),
+        places: places.map(|(at, row)| (row.key.as_str(), at)).collect(),
+        active,
         ladder,
         theme,
     };
-    div()
-        .id(id(name.to_owned()))
-        .flex()
+    let root = match met.is_empty() {
+        true => div().id(id(name.to_owned())),
+        false => list.build(),
+    };
+    root.flex()
         .flex_col()
         .gap(space::BLOCK)
         .text_color(theme.foreground)
@@ -212,11 +337,65 @@ pub fn draw(
         .into_any_element()
 }
 
+fn tree(
+    name: &str,
+    record: &Record,
+    met: &Rc<[Met]>,
+    active: usize,
+    on_turn: &OnTurn,
+) -> design::Composite {
+    let now = Rc::new(Cell::new(active));
+    let moves = {
+        let (met, now, on_turn) = (met.clone(), now.clone(), on_turn.clone());
+        move |to: usize, window: &mut Window, cx: &mut App| {
+            now.set(to);
+            on_turn(&Turn::Meets(met[to].key.clone()), window, cx);
+        }
+    };
+    let presses = {
+        let (met, on_turn) = (met.clone(), on_turn.clone());
+        move |press: &design::Press, window: &mut Window, cx: &mut App| {
+            let key = met[press.index].key.clone();
+            let by_keys = matches!(press.click, ClickEvent::Keyboard(_));
+            on_turn(&Turn::Flips { key, by_keys }, window, cx);
+        }
+    };
+    let goes = {
+        let (met, on_turn) = (met.clone(), on_turn.clone());
+        move |event: KeyDownEvent, window: &mut Window, cx: &mut App| {
+            let pressed = &event.keystroke;
+            let key = pressed.key.as_str();
+            let is_sideways = matches!(key, "left" | "right");
+            if pressed.modifiers.modified() | !is_sideways {
+                return false;
+            }
+            if let Some((to, turn)) = sideways(&met, now.get(), key) {
+                now.set(to);
+                on_turn(&turn, window, cx);
+            }
+            true
+        }
+    };
+    let said = format!("{}, what each field holds", record.declaration());
+    design::composite(id(name.to_owned()), Role::Tree, said)
+        .active(active, met.len())
+        .on_move(moves)
+        .on_press(presses)
+        .first(goes)
+}
+
+const DECLARED: usize = 2;
+const PART: usize = 3;
+const VARIANT: usize = 4;
+const DEEPEST: usize = 6;
+
 struct Drawing<'a> {
     name: &'a str,
     record: &'a Record,
-    open: &'a BTreeSet<String>,
-    on_fold: &'a OnFold,
+    held: &'a Held,
+    made: design::Items,
+    places: BTreeMap<&'a str, usize>,
+    active: usize,
     ladder: &'a Ladder,
     theme: &'a Theme,
 }
@@ -236,6 +415,9 @@ impl Drawing<'_> {
             .gap(space::XXS)
             .child(
                 div()
+                    .id(id(format!("{}-declaration", self.name)))
+                    .role(Role::Heading)
+                    .aria_level(DECLARED)
                     .font_family(design::fonts::FAMILY_MONO)
                     .text_type(ladder.title)
                     .child(self.record.declaration().to_owned()),
@@ -281,6 +463,10 @@ impl Drawing<'_> {
             .border_color(theme.border)
             .child(
                 div()
+                    .id(id(format!("{}-{}-head", self.name, part.name)))
+                    .role(Role::Heading)
+                    .aria_level(PART)
+                    .aria_label(format!("{}, {count}", part.name))
                     .flex()
                     .items_baseline()
                     .gap(space::SM)
@@ -293,42 +479,45 @@ impl Drawing<'_> {
                             .child(count),
                     ),
             )
-            .child(self.shape(&part.name, &part.ty, shape))
+            .child(self.shape(&part.name, &part.ty, shape, VARIANT))
             .into_any_element()
     }
 
-    fn shape(&self, key: &str, ty: &str, shape: Shape) -> AnyElement {
+    fn shape(&self, key: &str, ty: &str, shape: Shape, level: usize) -> AnyElement {
         let column = div().flex().flex_col();
         match shape {
             Shape::Enum(variants) => column
                 .gap(space::XS)
-                .children(variants.iter().map(|variant| self.variant(key, variant)))
+                .children((variants.iter()).map(|variant| self.variant(key, variant, level)))
                 .into_any_element(),
-            Shape::Struct(fields) => column
-                .children(
-                    fields
-                        .iter()
-                        .enumerate()
-                        .map(|(at, field)| self.field(&format!("{key}/{at}"), field)),
-                )
+            Shape::Struct(_) => column
+                .children(self.fields(self.record.fields_under(key, ty), ty, level))
                 .into_any_element(),
             Shape::Named => column
-                .child(self.field(
-                    &format!("{key}/0"),
-                    &Field {
-                        name: None,
-                        ty: ty.to_owned(),
-                        opens: self.record.opens(ty),
-                    },
-                ))
+                .children(self.fields(self.record.fields_under(key, ty), "", level))
                 .into_any_element(),
         }
     }
 
-    fn variant(&self, key: &str, variant: &Variant) -> AnyElement {
+    fn fields(&self, fields: Vec<(String, Field)>, within: &str, level: usize) -> Vec<AnyElement> {
+        let drawn = fields.iter();
+        drawn
+            .map(|(key, field)| self.field(key, field, within, level))
+            .collect()
+    }
+
+    fn variant(&self, key: &str, variant: &Variant, level: usize) -> AnyElement {
         let (ladder, theme) = (self.ladder, self.theme);
-        let key = format!("{key}/{}", variant.name);
+        let key = variant_key(key, &variant.name);
+        let said = match variant.fields.is_empty() {
+            true => format!("{}, {}, no fields", variant.name, variant.tag),
+            false => format!("{}, {}", variant.name, variant.tag),
+        };
         let head = div()
+            .id(id(format!("{}-{key}-head", self.name)))
+            .role(Role::Heading)
+            .aria_level(level)
+            .aria_label(said)
             .flex()
             .items_baseline()
             .child(
@@ -360,21 +549,20 @@ impl Drawing<'_> {
             .flex()
             .flex_col()
             .child(head)
-            .child(
-                div().pl(space::XL).flex().flex_col().children(
-                    variant
-                        .fields
-                        .iter()
-                        .enumerate()
-                        .map(|(at, field)| self.field(&format!("{key}/{at}"), field)),
-                ),
-            )
+            .child(div().pl(space::XL).flex().flex_col().children(
+                (variant.fields.iter().enumerate()).map(|(at, field)| {
+                    self.field(&field_key(&key, at), field, &variant.name, level)
+                }),
+            ))
             .into_any_element()
     }
 
-    fn field(&self, key: &str, field: &Field) -> AnyElement {
+    fn field(&self, key: &str, field: &Field, within: &str, level: usize) -> AnyElement {
         let (ladder, theme) = (self.ladder, self.theme);
-        let is_open = self.open.contains(key);
+        let said = match &field.name {
+            Some(name) => format!("{name}: {}", field.ty),
+            None => field.ty.clone(),
+        };
         let row = div()
             .id(id(format!("{}-{key}", self.name)))
             .flex()
@@ -391,21 +579,30 @@ impl Drawing<'_> {
                     .text_color(theme.muted)
                     .child(field.name.clone().unwrap_or_default()),
             );
-        let Some(target) = &field.opens else {
-            return row.child(div().child(field.ty.clone())).into_any_element();
+        let opening = field.opens.as_ref().zip(self.places.get(key));
+        let Some((target, &at)) = opening else {
+            return row
+                .role(Role::Label)
+                .aria_label(said)
+                .child(div().min_w(px(0.)).child(field.ty.clone()))
+                .into_any_element();
         };
-        let fold = self.on_fold.clone();
-        let held = key.to_owned();
-        let said = format!("{} {}", field.name.as_deref().unwrap_or_default(), field.ty);
+        let is_open = self.held.is_open(key);
+        let is_met = at == self.active;
+        let said = match within {
+            "" => said,
+            within => format!("{said}, in {within}"),
+        };
         let row = design::pressed_row(row, ladder)
-            .role(Role::Button)
-            .aria_label(said.trim().to_owned())
+            .when(is_met & self.held.by_keys, |row| row.bg(theme.hover));
+        let row = (self.made.item(at, row, Role::TreeItem))
+            .aria_label(said)
             .aria_expanded(is_open)
-            .focusable()
+            .aria_selected(is_met)
             .cursor_pointer()
-            .on_click(move |_: &ClickEvent, window, cx| fold(&held, window, cx))
             .child(
                 div()
+                    .min_w(px(0.))
                     .flex()
                     .items_center()
                     .gap(space::XXS)
@@ -413,7 +610,7 @@ impl Drawing<'_> {
                     .child(field.ty.clone())
                     .child(design::fold_mark(is_open, ladder.icon_row)),
             );
-        let opened = is_open.then(|| self.opened(key, target));
+        let opened = is_open.then(|| self.opened(key, target, level));
         div()
             .flex()
             .flex_col()
@@ -422,7 +619,7 @@ impl Drawing<'_> {
             .into_any_element()
     }
 
-    fn opened(&self, key: &str, ty: &str) -> AnyElement {
+    fn opened(&self, key: &str, ty: &str, level: usize) -> AnyElement {
         let (ladder, theme) = (self.ladder, self.theme);
         let shape = self.record.shape(ty);
         let kind = match &shape {
@@ -448,6 +645,9 @@ impl Drawing<'_> {
             .border_color(theme.border_strong)
             .child(
                 div()
+                    .id(id(format!("{}-{key}-opened-head", self.name)))
+                    .role(Role::Label)
+                    .aria_label(design::heard([ty.to_owned(), kind.clone()]))
                     .flex()
                     .items_baseline()
                     .gap(space::SM)
@@ -465,7 +665,7 @@ impl Drawing<'_> {
                             .child(kind),
                     ),
             )
-            .child(self.shape(key, ty, shape))
+            .child(self.shape(key, ty, shape, (level + 1).min(DEEPEST)))
             .into_any_element()
     }
 }

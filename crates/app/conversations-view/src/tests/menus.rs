@@ -56,3 +56,52 @@ fn a_menu_a_press_opens_hangs_at_the_press_through_the_menu_it_turns_into() {
         assert_eq!(at, Some((700., 300.)));
     });
 }
+
+#[test]
+fn a_reader_that_stands_on_a_message_opens_its_menu_from_there() {
+    let (mut cx, _view, _) = opened();
+    let asks = view::wire::Action::ShowContextMenu;
+    cx.simulate_a11y_action("chat-message-m3", asks, None);
+    cx.run_until_parked();
+    assert!(holds(cx.root(), MORE));
+}
+
+#[test]
+fn what_deletes_a_message_is_named_by_what_it_does_to_everyone() {
+    for (touch, dialog) in [(false, "chat-menu-overlay"), (true, "chat-delete-overlay")] {
+        let (mut cx, view, _) = opened();
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        cx.update(&view, |chat, window, cx| {
+            let from = crate::Spot::Keys;
+            chat.open_menu(Pane::Timeline, 1, 0, crate::Mode::Delete, from, window, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let Some(Node::Overlay { label, .. }) = cx.find(dialog) else {
+            panic!("{dialog}")
+        };
+        assert_eq!(label.as_deref(), Some(crate::words::DELETE_ASKED));
+    }
+}
+
+#[test]
+fn a_menu_in_a_small_window_scrolls_to_the_item_the_keys_reach() {
+    let (mut cx, _view, _) = opened();
+    cx.simulate_resize(353., 289.);
+    cx.simulate_focus("chat-message-list");
+    cx.simulate_key_down("chat-message-list", "shift-f10");
+    cx.run_until_parked();
+    let scrolls = format!("{:?}", cx.style("chat-menu-actions").overflow.y);
+    assert_eq!(scrolls, "Some(Scroll)");
+    for _ in 0..3 {
+        cx.simulate_key_down(MORE, "down");
+    }
+    cx.run_until_parked();
+    let asked = cx.host().requests::<view::methods::HostWidget>();
+    let over = asked.iter().rev().find_map(|asked| match asked {
+        view::wire::WidgetCommand::ScrollTo { y, .. } => Some(*y),
+        _ => None,
+    });
+    assert!(over.is_some_and(|over| over > 0.), "{asked:?}");
+}

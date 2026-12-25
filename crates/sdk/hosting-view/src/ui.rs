@@ -141,6 +141,9 @@ pub fn section<V: 'static>(
 ) -> Div {
     let head = design::section_bar(
         div()
+            .id("on-a-node")
+            .role(Role::Heading)
+            .aria_level(2)
             .text_type(ladder.body)
             .font_weight(FontWeight::MEDIUM)
             .child("On a node"),
@@ -162,9 +165,10 @@ pub fn section<V: 'static>(
         };
         return section.child(design::quiet(later, theme));
     }
-    let problem = shown
-        .problem
-        .map(|problem| wrong(problem.to_owned(), ladder, theme));
+    let problem = shown.problem.map(|problem| {
+        let said = wrong(problem.to_owned(), ladder, theme);
+        design::alerted(said.id("on-node-problem"))
+    });
     if !hosted.allowed {
         return section.children(problem);
     }
@@ -194,6 +198,7 @@ fn node_row<V: 'static>(
     press: fn(&mut V, Press, &mut Context<V>),
 ) -> Div {
     let row = div().flex().flex_col().gap(design::space::SM);
+    let which = named(node, shown.here);
     let (row, label, kind, does) = match (node.slot, node.refuses.is_empty()) {
         (Some(id), _) => {
             let only_you = node.only_you.then(|| design::quiet(ONLY_YOU, theme));
@@ -235,6 +240,7 @@ fn node_row<V: 'static>(
         cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| press(view, does.clone(), cx));
     let id = format!("on-node-{}", abi::hex(&node.key));
     let button = design::button(ElementId::Name(id.into()), label, ladder, theme, pressed)
+        .named(format!("{label}: {which}"))
         .kind(kind)
         .enabled(!shown.busy)
         .busy(shown.busy);

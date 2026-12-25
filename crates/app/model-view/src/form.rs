@@ -7,6 +7,7 @@ use view::prelude::*;
 use view::{Ended, Entity, WeakEntity};
 
 use crate::accounts::{Adding, Login, Press, Served, Stepped, Then, said, stepped};
+use crate::unseen::News;
 use crate::{Models, Picked, Picking, ui};
 
 #[derive(Default, Serialize, Deserialize)]
@@ -98,6 +99,7 @@ impl Form {
 impl Models {
     pub(crate) fn open_form(&mut self, asks: Asks, cx: &mut Context<Self>) {
         self.problem = None;
+        self.news = None;
         self.form = Some(cx.new(|_| Form {
             asks,
             ..Form::default()
@@ -239,7 +241,10 @@ impl Models {
                 form.stopped(problem);
                 cx.notify();
             }),
-            (Some(_), None) => self.form = None,
+            (Some(form), None) => {
+                self.news = Some(News::Done(form.get().done()));
+                self.form = None;
+            }
             (None, Some(problem)) => self.problem = Some(problem),
             (None, None) => {}
         }

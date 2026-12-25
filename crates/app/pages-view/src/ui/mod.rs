@@ -3,7 +3,7 @@
 //! `here.rs`, `contents.rs`, `history.rs`, `discussion.rs`, `phone.rs`, `tree.rs`).
 use view::design::{self, SidePane, space};
 use view::prelude::*;
-use view::{Anchor, Div, Edges, Point, Stateful};
+use view::{Anchor, Div, Edges, Point, Stateful, relative};
 
 use crate::places::LevelAt;
 use crate::unsent::Saving;
@@ -22,6 +22,7 @@ pub(crate) mod phone;
 pub(crate) mod tree;
 
 const SIDE_W: f32 = 340.;
+const NOTE_SHARE: f32 = 0.4;
 
 fn title_key(page: pages_contract::PageId) -> String {
     format!("pages-{page}-title")
@@ -72,8 +73,8 @@ fn kit(view: &Pages, ladder: design::Ladder, cx: &App) -> Kit {
     }
 }
 
-pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
-    let k = &kit(view, design::POINTER, cx);
+pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement {
+    let k = &kit(view, ladder, cx);
     let body = match view.doc.is_some() {
         true => blocks::paper(view, cx, k).into_any_element(),
         false => empty(view, k),
@@ -126,6 +127,7 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
             true => nav(view, cx, k).into_any_element(),
             false => main.into_any_element(),
         })
+        .children(view.aloud(cx))
         .into_any_element()
 }
 
@@ -160,7 +162,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             design::icon_button(
                 ElementId::Name(format!("{id}-new").into()),
                 design::icon("plus", k.ladder.icon_row),
-                words::NEW_PAGE,
+                words::new_page_in(label),
                 &k.ladder,
                 &theme,
                 make,
@@ -216,6 +218,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .children(note(view, cx, k))
         .child(div().px(space::BLOCK).py(space::MD).child(search))
         .child(design::carried_within(view, tree, cx).flex_1())
+        .child(design::carried_said(view, cx))
 }
 
 fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
@@ -231,9 +234,14 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         Saving::Sending => words::SAVING.to_owned(),
         Saving::Refused(why) => why.clone(),
     };
-    let history = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
-    let discussion =
-        cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Discussion, cx));
+    let history = cx.listener(|view: &mut Pages, event: &ClickEvent, window, cx| {
+        view.show_history(cx);
+        keys_follow(view, event, window);
+    });
+    let discussion = cx.listener(|view: &mut Pages, event: &ClickEvent, window, cx| {
+        view.show_side(Side::Discussion, cx);
+        keys_follow(view, event, window);
+    });
     let wide = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         view.wide = !view.wide;
         cx.notify();
@@ -383,7 +391,7 @@ fn more_button(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         theme,
         open,
     )
-    .opened(shown);
+    .drops(shown);
     div()
         .relative()
         .flex()
@@ -450,6 +458,9 @@ fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
     Some(
         div()
             .id("pages-note")
+            .flex_none()
+            .max_h(relative(NOTE_SHARE))
+            .overflow_y_scroll()
             .px(space::BLOCK)
             .py(space::SM)
             .flex()
@@ -502,19 +513,37 @@ fn split(
     panes.child(page).child(divider).child(aside)
 }
 
+fn keys_follow(view: &Pages, event: &ClickEvent, window: &mut Window) {
+    let close = match view.side {
+        Side::None => return,
+        Side::History => "pages-history-close",
+        Side::Discussion => "pages-discussion-close",
+    };
+    keys_go_to(event, close, window);
+}
+
+fn keys_go_to(event: &ClickEvent, to: &'static str, window: &mut Window) {
+    if matches!(event, ClickEvent::Keyboard(_)) {
+        window.focus(to);
+    }
+}
+
 fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<(view::ResizeHandle, Stateful<Div>)> {
     view.doc.as_ref()?;
     let panel = match view.side {
         Side::None => return None,
         Side::History => {
-            let close =
-                cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
+            let close = cx.listener(|view: &mut Pages, event: &ClickEvent, window, cx| {
+                view.show_history(cx);
+                keys_go_to(event, "pages-history", window);
+            });
             let button = close_button("pages-history-close", k, close);
             history::panel(view, cx, k, Some(button))
         }
         Side::Discussion => {
-            let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-                view.show_side(Side::Discussion, cx)
+            let close = cx.listener(|view: &mut Pages, event: &ClickEvent, window, cx| {
+                view.show_side(Side::Discussion, cx);
+                keys_go_to(event, "pages-discussion", window);
             });
             let button = close_button("pages-discussion-close", k, close);
             discussion::panel(view, cx, k, Some(button))

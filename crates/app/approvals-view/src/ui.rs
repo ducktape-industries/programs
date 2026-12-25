@@ -1,5 +1,6 @@
 //! The screen: the lists with the request a row or a link opened beside them, or one at a time
 //! where both do not fit, and the card of one request.
+use approvals_contract::headline;
 use view::accounts::{Names, Principal};
 use view::design::{Ladder, LinkCard, Nav, Page, space};
 use view::faces::Wearer;
@@ -15,6 +16,8 @@ use crate::{Requests, Screen, gather, lists, signature, words};
 
 const LIST: f32 = 400.;
 const PANE_KEEPS: f32 = 440.;
+
+pub(crate) const VOTE: &str = "approval-op-vote";
 
 pub(crate) fn screen(
     view: &Requests,
@@ -106,12 +109,17 @@ fn request_page(
 }
 
 fn back(view: &Requests, docked: bool, cx: &Context<Requests>) -> Nav {
-    let step = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.step_back(cx));
+    let step = cx.listener(|view: &mut Requests, _: &ClickEvent, window, cx| {
+        view.step_back(window, cx);
+    });
     let hides_the_lists = !docked && view.visits.landed_on(1);
     if !hides_the_lists {
         return Nav::back(1, step);
     }
-    let show = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.show_lists(cx));
+    let show = cx.listener(|view: &mut Requests, _: &ClickEvent, window, cx| {
+        view.show_lists(cx);
+        view.gives_the_list_the_keys(window);
+    });
     Nav::landed(1, step, Requests::NAME, show)
 }
 
@@ -198,6 +206,8 @@ fn under_its_title(
     };
     div()
         .id("approval")
+        .role(Role::Group)
+        .aria_label(headline(&shown.asked.why).to_owned())
         .w_full()
         .flex()
         .flex_col()
@@ -214,7 +224,7 @@ fn under_its_title(
 }
 
 fn summed(names: &Names, asks: &Asks, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let line = |said: String| div().min_w_0().truncate().child(said);
+    let line = |said: String| design::one_line(div().min_w_0(), ladder).child(said);
     let (together, lines) = match asks {
         Asks::One(said) => (None, vec![line(words::said_line(names, said, None))]),
         Asks::Several { ops, groups } => {
@@ -274,10 +284,12 @@ fn alone(
     let names = view.names();
     let why = div()
         .id("approval-why")
+        .role(Role::Heading)
+        .aria_level(2)
         .flex_1()
         .min_w_0()
         .font_weight(FontWeight::MEDIUM)
-        .child(approvals_contract::headline(&shown.asked.why).to_owned());
+        .child(headline(&shown.asked.why).to_owned());
     let badge = (shown.status.as_ref()).map(|status| {
         design::status(
             "approval-badge",
@@ -334,6 +346,8 @@ fn alone(
     };
     div()
         .id("approval")
+        .role(Role::Group)
+        .aria_label(headline(&shown.asked.why).to_owned())
         .w_full()
         .flex()
         .flex_col()
@@ -484,7 +498,7 @@ fn tone(tone: approvals_contract::Tone) -> design::Tone {
     }
 }
 
-fn called(names: &Names, account: u64) -> String {
+pub(crate) fn called(names: &Names, account: u64) -> String {
     names.member(&Principal::Account(account))
 }
 
@@ -501,7 +515,7 @@ pub(crate) fn by_in_a_row(
 ) -> Div {
     let from = from.map(|from| format!(" · {from}")).unwrap_or_default();
     let asked = format!("{}{from}", words::asked_by(&wearer.name));
-    let asked = div().flex_1().min_w_0().truncate().child(asked);
+    let asked = design::one_line(div().flex_1().min_w_0(), ladder).child(asked);
     beside_its_face(wearer, ladder, theme).child(asked)
 }
 
@@ -527,14 +541,15 @@ pub(crate) fn by_with_its_origin(
         .items_center()
         .cursor_pointer()
         .hover(move |style| style.text_color(hovered).text_decoration_1())
-        .child(div().min_w_0().truncate().child(origin.to_owned()));
+        .child(design::one_line(div().min_w_0(), ladder).child(origin.to_owned()));
     let from = design::pressed(from, ladder)
         .role(Role::Link)
         .aria_label(words::open_origin(origin))
         .focusable()
         .on_click(open_origin(link, cx));
-    beside_its_face(wearer, ladder, theme)
-        .child(div().flex_none().child(said))
+    let said = div().when(!ladder.narrow, Styled::flex_none).child(said);
+    design::wraps(beside_its_face(wearer, ladder, theme), ladder)
+        .child(said)
         .child(from)
 }
 
@@ -597,13 +612,13 @@ pub(crate) fn one_op(
                 .children(vote),
         )
         .children(runs_on)
-        .child(facts(names, said, but, theme))
+        .child(facts(names, said, but, ladder, theme))
         .into_any_element()
 }
 
 pub(crate) fn vote_badge(said: &Said, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
     said.vote()?;
-    Some(tag("approval-op-vote", words::YOUR_VOTE, ladder, theme))
+    Some(tag(VOTE, words::YOUR_VOTE, ladder, theme))
 }
 
 pub(crate) fn tag(
@@ -612,16 +627,18 @@ pub(crate) fn tag(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    design::badge(id, word, ladder, theme.foreground, theme.surface_raised).flex_none()
+    design::badge(id, word, ladder, theme.foreground, theme.surface_raised)
+        .when(!ladder.narrow, Styled::flex_none)
 }
 
-fn facts(names: &Names, said: &Said, but: Option<usize>, theme: &Theme) -> Div {
+fn facts(names: &Names, said: &Said, but: Option<usize>, ladder: &Ladder, theme: &Theme) -> Div {
     let fact = |id: String, label: &str, value: &str| {
         div()
             .id(id)
             .max_w_full()
             .flex()
             .gap(space::XS)
+            .map(|fact| design::wraps(fact, ladder))
             .child(
                 div()
                     .flex_none()
@@ -704,7 +721,8 @@ pub(crate) fn value(names: &Names, said: &Said, varies: usize) -> String {
 }
 
 pub(crate) fn columns(cells: Vec<AnyElement>, ladder: &Ladder) -> Div {
-    let rows = match ladder.touch {
+    let one_column = ladder.touch || ladder.narrow;
+    let rows = match one_column {
         true => cells.len(),
         false => cells.len().div_ceil(2),
     };
@@ -789,8 +807,26 @@ pub(crate) fn verb_row(buttons: Vec<AnyElement>, ladder: &Ladder) -> Div {
     div()
         .flex()
         .gap(space::SM)
-        .when(ladder.touch, |verbs| verbs.flex_col().items_stretch())
+        .map(|verbs| match ladder.touch {
+            true => verbs.flex_col().items_stretch(),
+            false => verbs.flex_wrap(),
+        })
         .children(buttons)
+}
+
+pub(crate) fn head(
+    id: impl Into<ElementId>,
+    text: impl Into<SharedString>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Heading)
+        .aria_level(2)
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(text.into())
 }
 
 pub(crate) fn quiet(

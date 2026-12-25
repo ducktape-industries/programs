@@ -121,7 +121,7 @@ impl View for Nodes {
 
 impl Render for Nodes {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        ui::render(self, window.touch(), cx)
+        ui::render(self, &window.ladder(), cx)
     }
 }
 

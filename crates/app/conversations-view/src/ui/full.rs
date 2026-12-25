@@ -55,8 +55,16 @@ pub(super) fn parting(message: &ChatMessage, theme: &Theme) -> Option<AnyElement
 }
 
 pub(super) fn edge(chat: &Conversation, pane: Pane) -> Rems {
-    match chat.on_thread_shade(pane) {
-        true => space::LG,
+    match (chat.layout.narrow(), chat.on_thread_shade(pane)) {
+        (true, _) => space::SM,
+        (false, true) => space::LG,
+        (false, false) => space::BLOCK,
+    }
+}
+
+pub(super) fn far_edge(chat: &Conversation) -> Rems {
+    match chat.layout.narrow() {
+        true => space::SM,
         false => space::BLOCK,
     }
 }
@@ -111,7 +119,14 @@ pub(super) fn unconfirmed(piece: AnyElement, theme: &Theme) -> AnyElement {
     design::unconfirmed(piece, theme).into_any_element()
 }
 
-pub(super) fn own(message: &str, said: Vec<(Part, AnyElement)>, aside: Div, theme: &Theme) -> Div {
+pub(super) fn own(
+    chat: &Conversation,
+    message: &str,
+    said: Vec<(Part, AnyElement)>,
+    aside: Div,
+    theme: &Theme,
+) -> Div {
+    let narrow = chat.layout.narrow();
     let (marks, said): (Vec<_>, Vec<_>) =
         (said.into_iter()).partition(|(part, _)| *part == Part::Mark);
     let mut marks: Vec<AnyElement> = marks.into_iter().map(|(_, mark)| mark).collect();
@@ -139,8 +154,12 @@ pub(super) fn own(message: &str, said: Vec<(Part, AnyElement)>, aside: Div, them
                     true => format!("chat-message-{message}-own"),
                     false => format!("chat-message-{message}-own-{at}"),
                 };
-                let line = div().max_w_full().flex().items_end().gap(space::SM);
-                line.children(aside.take()).child(boxed(id, run, theme))
+                let line = div().max_w_full().flex().items_end();
+                let words = boxed(id, run, theme);
+                match narrow {
+                    true => line.flex_col().child(words).children(aside.take()),
+                    false => (line.gap(space::SM).children(aside.take())).child(words),
+                }
             }
             Part::File => {
                 let files = run.into_iter().map(|file| div().max_w_full().child(file));
@@ -167,6 +186,7 @@ fn boxed(id: String, words: Vec<AnyElement>, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
         .min_w(px(0.))
+        .max_w_full()
         .flex()
         .flex_col()
         .gap(space::XXS)

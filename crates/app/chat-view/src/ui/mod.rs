@@ -26,10 +26,10 @@ use view::design::Ladder;
 
 /// The desktop's chat: a window under a pointer (a phone draws
 /// [`phone::render`] instead).
-pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
+pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> impl IntoElement {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::POINTER;
     let fits = chat.fits_content();
+    let is_told_here = chat.browse.is_none() && !is_side_over(chat, cx);
     let screen = div()
         .id("chat-root")
         .relative()
@@ -59,6 +59,11 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
         .children(dialogs::channel_create(chat, cx, &theme, ladder))
         .children(dialogs::dm_pick(chat, cx, &theme, ladder))
         .children(browse::dialog(chat, cx, &theme, ladder))
+        .children(
+            (is_told_here.then(|| crate::heard::told(chat, "view", cx)))
+                .into_iter()
+                .flatten(),
+        )
         .into_any_element();
     let screen = room_menu::over(chat, screen, cx, &theme, ladder);
     let screen = crate::settings::over(chat, screen, cx, &theme, ladder);
@@ -79,13 +84,11 @@ fn connected(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let details = chat.details.is_some() && chat.room.is_some();
-    let thread = chat.thread_beside().is_some();
-    let side = match (details, thread, chat.widget_side_shown()) {
-        (true, _, _) | (false, false, true) => Some(chat.layout.details_pane()),
-        (false, true, _) => Some(chat.layout.thread_pane()),
-        (false, false, false) => None,
-    };
+    let Side {
+        details,
+        thread,
+        pane: side,
+    } = side_pane(chat);
     let docked = side.filter(|&side| cx.measure(move |size| side.docks(size.width)));
     let main = |main: Stateful<Div>| match docked {
         Some(side) => side.rest(main),
@@ -115,23 +118,89 @@ fn connected(
         false => chat.room_out_of_sight("chat-room", cx),
     };
     let thread_drawn = thread && !details;
-    let thread_kept = match thread_drawn {
-        true => None,
+    let (kept_beside, kept_over) = match thread_drawn {
+        true => (None, None),
         false => side::thread_kept(chat, cx),
     };
-    let panes = panes.children(room_kept).children(thread_kept);
-    if side.is_none() {
-        return panes;
+    let panes = panes.children(room_kept).children(kept_beside);
+    let (panes, over) = match (side, docked) {
+        (None, _) => (panes, None),
+        (Some(_), None) => {
+            let pane = beside(chat, details, thread, cx, theme, ladder);
+            let told = crate::heard::told(chat, "side", cx);
+            (panes, Some(pane.relative().children(told)))
+        }
+        (Some(_), Some(side)) => {
+            let divider = divider(details, thread, cx, theme);
+            let pane = beside(chat, details, thread, cx, theme, ladder);
+            (panes.child(divider).child(side.pane(pane)), None)
+        }
+    };
+    let close = cx.listener(move |chat, _: &(), _, cx| {
+        match (details, thread) {
+            (true, _) => chat.toggle_details(cx),
+            (false, true) => chat.close_thread_beside(cx),
+            (false, false) => chat.toggle_widget_side(cx),
+        }
+        cx.notify();
+    });
+    let title = match (details, thread) {
+        (true, _) => side::details_title(chat),
+        (false, true) => words::THREAD,
+        (false, false) => widget::side_title(chat),
+    };
+    let body = div().size_full().child(panes).children(kept_over);
+    design::over("chat-side-over", title, body, over, theme).on_dismiss(close)
+}
+
+/// What stands beside the room, and the pane it is laid out by.
+struct Side {
+    details: bool,
+    thread: bool,
+    pane: Option<design::SidePane>,
+}
+
+fn side_pane(chat: &Chat) -> Side {
+    let details = chat.details.is_some() && chat.room.is_some();
+    let thread = chat.thread_beside().is_some();
+    let pane = match (details, thread, chat.widget_side_shown()) {
+        (true, _, _) | (false, false, true) => Some(chat.layout.details_pane()),
+        (false, true, _) => Some(chat.layout.thread_pane()),
+        (false, false, false) => None,
+    };
+    Side {
+        details,
+        thread,
+        pane,
     }
-    let pane = match (details, thread) {
+}
+
+fn is_side_over(chat: &Chat, cx: &App) -> bool {
+    (side_pane(chat).pane).is_some_and(|side| cx.measure(move |size| !side.docks(size.width)))
+}
+
+fn beside(
+    chat: &Chat,
+    details: bool,
+    thread: bool,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    match (details, thread) {
         (true, _) => side::details(chat, cx, theme, ladder),
         (false, true) => side::thread(chat, cx, theme, ladder),
         (false, false) => widget::side(chat, cx, theme, ladder),
-    };
-    let Some(side) = docked else {
-        return panes.child(design::over("chat-side-over", pane, theme));
-    };
-    let divider = match (details, thread) {
+    }
+}
+
+fn divider(
+    details: bool,
+    thread: bool,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+) -> view::ResizeHandle {
+    match (details, thread) {
         (false, false) => design::divider(
             "chat-widget-resize",
             "Resize the widget",
@@ -156,6 +225,5 @@ fn connected(
             cx,
             |chat: &mut Chat, width| chat.layout.thread = width,
         ),
-    };
-    panes.child(divider).child(side.pane(pane))
+    }
 }

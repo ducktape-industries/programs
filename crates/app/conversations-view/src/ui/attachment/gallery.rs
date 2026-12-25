@@ -6,6 +6,7 @@ use crate::attach::gallery::{Action, Direction, Draw, Gallery, Step, opens_in_pl
 use crate::composer::attachments::is_on_its_way;
 use crate::{Conversation, words};
 use conversations_contract::message::Attachment;
+use view::accesskit::{Action as Asked, ActionData};
 use view::design::Ladder;
 use view::motion::{Curve, Enter, Motion, Pose, Timing};
 use view::prelude::*;
@@ -93,8 +94,9 @@ fn video(
         .relative()
         .size_full()
         .role(Role::Button)
-        .aria_label(said)
+        .aria_label(words::does_to(said, &file.name))
         .focusable()
+        .focus_visible(|style| style.border_2().border_color(theme.accent))
         .on_click(press)
         .child(screen)
         .when(watching.paused, |screen| {
@@ -430,16 +432,37 @@ fn touch_head(
     let file = gallery.file();
     let files = gallery.files.len();
     let held = (chat.files().shown(file)).is_some_and(|shown| shown.chunks.is_some());
+    let narrow = chat.layout.narrow();
     let name = div()
-        .truncate()
+        .map(|name| match narrow {
+            true => name.line_clamp(2),
+            false => name.truncate(),
+        })
         .text_type(ladder.body)
         .font_weight(FontWeight::MEDIUM)
         .child(file.name.clone());
+    let turns = |step| {
+        let turns = cx.listener(move |chat, _: &(), _, cx| {
+            chat.picture_action(Action::Select(step), cx);
+        });
+        move |_: Option<&ActionData>, window: &mut Window, app: &mut App| turns(&(), window, app)
+    };
     let place = (files > 1).then(|| {
+        let at = gallery.selected + 1;
         div()
+            .id("chat-gallery/place")
+            .role(Role::Slider)
+            .aria_label(words::FILE_SHOWN)
+            .aria_value(words::of_files(at, files))
+            .aria_numeric_value(at as f64)
+            .aria_min_numeric_value(1.)
+            .aria_max_numeric_value(files as f64)
+            .aria_numeric_value_step(1.)
+            .on_a11y_action(Asked::Increment, turns(Step::Next))
+            .on_a11y_action(Asked::Decrement, turns(Step::Previous))
             .text_type(ladder.caption)
             .text_color(theme.muted)
-            .child(words::of_files(gallery.selected + 1, files))
+            .child(words::of_files(at, files))
     });
     let button = |id, glyph, name, press| {
         design::icon_button(
@@ -453,30 +476,26 @@ fn touch_head(
     };
     let save = saves(file, cx);
     let close = closes(cx);
-    div()
-        .w_full()
-        .h(ladder.header)
-        .flex_none()
+    let save = button("chat-gallery/save", "download", words::SAVE, save).enabled(held);
+    let close = button("chat-gallery/close", "x", words::CLOSE_GALLERY, close);
+    let named = div()
+        .min_w_0()
         .flex()
-        .items_center()
-        .pl(design::space::BLOCK)
-        .pr(design::space::XS)
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(name)
-                .children(place),
-        )
-        .child(button("chat-gallery/save", "download", words::SAVE, save).enabled(held))
-        .child(button(
-            "chat-gallery/close",
-            "x",
-            words::CLOSE_GALLERY,
-            close,
-        ))
+        .flex_col()
+        .child(name)
+        .children(place);
+    let head = div().w_full().flex_none().flex();
+    match narrow {
+        true => (head.flex_col().px(design::space::SM))
+            .child(div().flex().justify_end().child(save).child(close))
+            .child(named),
+        false => (head.h(ladder.header).items_center())
+            .pl(design::space::BLOCK)
+            .pr(design::space::XS)
+            .child(named.flex_1())
+            .child(save)
+            .child(close),
+    }
 }
 
 type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -536,7 +555,8 @@ pub(crate) fn whole(
                 .text_color(theme.foreground)
                 .child(under(ground::plain()))
                 .children(grounds(gallery))
-        });
+        })
+        .children(crate::heard::told_of_the_files(chat, cx));
     let whole = match touch {
         true => whole
             .child(touch_head(chat, gallery, cx, theme, ladder))

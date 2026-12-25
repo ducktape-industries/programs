@@ -8,6 +8,7 @@ use super::*;
 use view::methods::LinkVisit;
 
 const HOUR: u64 = 3_600_000;
+const OVERLOADED: &str = "the model refused the request (529): {\"type\":\"overloaded\"}";
 const REFUSED: &str = "the model refused the request (400): {\"type\":\"error\"}";
 
 fn row_of(conversation: u64) -> String {
@@ -44,10 +45,10 @@ fn a_providers_own_answer_stands_behind_the_words_it_was_refused_in() {
     let (mut cx, _) = seated_wearing(receipts_failed(REFUSED), EDDY, by_work);
     assert!(cx.has_text("The model refused the request (400)"));
     assert!(!cx.has_text(REFUSED), "{:?}", cx.texts());
-    cx.simulate_click("The whole error");
+    cx.simulate_click("The whole error: Keep receipts for seven years");
     cx.run_until_parked();
     assert!(cx.has_text(REFUSED), "{:?}", cx.texts());
-    cx.simulate_click("The whole error");
+    cx.simulate_click("The whole error: Keep receipts for seven years");
     cx.run_until_parked();
     assert!(!cx.has_text(REFUSED), "{:?}", cx.texts());
 }
@@ -55,10 +56,49 @@ fn a_providers_own_answer_stands_behind_the_words_it_was_refused_in() {
 #[test]
 fn a_press_asks_the_model_of_what_stopped_again() {
     let (mut cx, _) = seated_wearing(receipts_failed(REFUSED), EDDY, by_work);
-    cx.simulate_click("Try again");
+    cx.simulate_click("Try again: Keep receipts for seven years");
     cx.run_until_parked();
     let sent = cx.host().requests::<Submit<harness::Harness>>();
     assert_eq!(sent, [harness::Op::Retry { thread: RECEIPTS }]);
+}
+
+#[test]
+fn a_press_under_what_stopped_says_which_work_it_is_for() {
+    let mut net = receipts_failed(REFUSED);
+    net.threads.push(three_days_ago(REMINDERS));
+    net.failing.push(harness::FinalError {
+        text: OVERLOADED.into(),
+        ..failing::failing(REMINDERS, 1)
+    });
+    let (mut cx, _) = seated_wearing(net, EDDY, by_work);
+    cx.simulate_click("The whole error: Remind whoever pays late");
+    cx.run_until_parked();
+    assert!(cx.has_text(OVERLOADED), "{:?}", cx.texts());
+    assert!(!cx.has_text(REFUSED), "{:?}", cx.texts());
+    cx.simulate_click("Try again: Remind whoever pays late");
+    cx.run_until_parked();
+    let sent = cx.host().requests::<Submit<harness::Harness>>();
+    assert_eq!(sent, [harness::Op::Retry { thread: REMINDERS }]);
+}
+
+#[test]
+fn more_of_what_finished_and_more_of_what_waits_are_told_apart() {
+    let mut net = working();
+    let finished = (300..320).map(|conversation| at_a_task(conversation, SCOUT));
+    let waiting = (200..220).map(|conversation| thread(conversation, SCOUT, EDDY, ""));
+    for row in finished.chain(waiting) {
+        net.usage.push(spent_in(SCOUT, row.id));
+        net.threads.push(row);
+    }
+    let (mut cx, _) = seated_wearing(net, EDDY, by_work);
+    cx.simulate_click("work-waiting");
+    cx.run_until_parked();
+    for more in ["Show more finished", "Show more waiting"] {
+        let before = cx.texts().len();
+        cx.simulate_click(more);
+        cx.run_until_parked();
+        assert!(cx.texts().len() > before, "{more}: {:?}", cx.texts());
+    }
 }
 
 fn three_days_ago(conversation: u64) -> ThreadRow {
@@ -177,9 +217,16 @@ fn an_agent_at_many_things_shows_the_first_of_them_until_asked_for_all() {
         ],
     );
     assert!(!cx.has_text("Piece 204"), "{:?}", cx.texts());
-    cx.simulate_click(&format!("work-now-of-{SCOUT}"));
+    let rest = format!("work-now-of-{SCOUT}");
+    let heard = |cx: &TestAppContext| {
+        let label = cx.interactivity(&rest).aria.label.clone();
+        label.map(|label| label.to_string())
+    };
+    assert_eq!(heard(&cx).as_deref(), Some("3 more: Scout"));
+    cx.simulate_click(&rest);
     cx.run_until_parked();
     in_order(&cx, &["Piece 204", "Piece 206", "Fewer"]);
+    assert_eq!(heard(&cx).as_deref(), Some("Fewer: Scout"));
 }
 
 #[test]
@@ -229,4 +276,107 @@ fn a_step_an_agent_takes_draws_its_line_again_and_no_other() {
     assert!(drawn.contains("work-now-7"), "{drawn:?}");
     let rows = drawn.iter().filter(|id| id.starts_with("work-duck"));
     assert_eq!(rows.count(), 0, "{drawn:?}");
+}
+
+fn pressed(cx: &mut TestAppContext, key: &str) -> Option<String> {
+    cx.simulate_focus(key);
+    cx.simulate_enter(key);
+    cx.run_until_parked();
+    cx.focused()?.key().map(str::to_owned)
+}
+
+fn stands_in_the_agents_beside_it(cx: &mut TestAppContext) {
+    cx.simulate_focus("agents-others-rows");
+    cx.simulate_key_down("agents-others-rows", "down");
+    cx.run_until_parked();
+}
+
+#[test]
+fn the_press_that_opened_a_piece_of_work_has_the_keys_again_as_its_page_is_left() {
+    let finished = row_of(INVOICES);
+    let presses = ["opens", "asks-told", "work-now-7", &finished];
+    for opened_by in presses {
+        let (mut cx, _) = seated_wearing(receipts_failed(REFUSED), EDDY, by_work);
+        stands_in_the_agents_beside_it(&mut cx);
+        let back = pressed(&mut cx, opened_by);
+        assert_eq!(back.as_deref(), Some("work-back"), "{opened_by}");
+        let left = pressed(&mut cx, "work-back");
+        assert_eq!(left.as_deref(), Some(opened_by));
+    }
+}
+
+fn stops_being_at_work(cx: &mut TestAppContext, net: &Shared) {
+    {
+        let mut net = net.borrow_mut();
+        let row = net.threads.iter_mut().find(|row| row.id == 7);
+        row.expect("the conversation at work").asking = Asking::Idle;
+    }
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+}
+
+#[test]
+fn work_that_ended_meanwhile_gives_the_keys_to_the_first_press_of_the_page() {
+    let (mut cx, net) = seated_wearing(working(), EDDY, by_work);
+    pressed(&mut cx, "work-now-7");
+    stops_being_at_work(&mut cx, &net);
+    let left = pressed(&mut cx, "work-back");
+    assert!(cx.find("work-now-7").is_none(), "{:?}", cx.texts());
+    assert_eq!(left.as_deref(), Some("asks-told"));
+}
+
+fn keys_as_who_is_at_work_is_read_late(acts: fn(&mut TestAppContext)) -> Option<String> {
+    let (mut cx, net) = seated_wearing(working(), EDDY, by_work);
+    pressed(&mut cx, "work-now-7");
+    net.borrow_mut().holds = Some(|query| matches!(query, harness::Query::AtWork { .. }));
+    pressed(&mut cx, "work-back");
+    assert!(cx.find("work-now-7").is_none(), "{:?}", cx.texts());
+    acts(&mut cx);
+    net.borrow_mut().holds = None;
+    cx.host().answer_held::<Query<harness::Harness>>();
+    cx.run_until_parked();
+    assert!(cx.find("work-now-7").is_some(), "{:?}", cx.texts());
+    cx.focused()?.key().map(str::to_owned)
+}
+
+#[test]
+fn the_keys_wait_for_the_line_left_and_stay_where_the_person_went_on() {
+    let waited = keys_as_who_is_at_work_is_read_late(|_| {});
+    assert_eq!(waited.as_deref(), Some("work-now-7"));
+    let went_on = keys_as_who_is_at_work_is_read_late(stands_in_the_agents_beside_it);
+    assert_eq!(went_on.as_deref(), Some("agents-others-rows"));
+}
+
+#[test]
+fn a_line_is_heard_with_how_long_ago_it_moved() {
+    let (cx, _) = seated_wearing(working(), EDDY, by_work);
+    let line = cx.interactivity(&row_of(INVOICES));
+    let heard = line.aria.description.as_deref().unwrap_or_default();
+    assert!(heard.contains(" ago. Scout"), "{heard}");
+}
+
+#[test]
+fn in_large_letters_the_words_of_everyones_work_are_read_whole() {
+    let (mut cx, _) = seated_wearing(receipts_failed(REFUSED), EDDY, by_work);
+    let words = [
+        "Keep receipts for seven years",
+        "Finding why payments is slow",
+        "Send invoices on the first of the month",
+        "Scout · Invoices go out on the first.",
+        "in the last 24 hours",
+    ];
+    let held = |cx: &TestAppContext| {
+        let cut = cx.cut();
+        words.map(|words| {
+            assert!(cx.has_text(words), "{words}: {:?}", cx.texts());
+            cut.iter().any(|cut| cut == words)
+        })
+    };
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    assert_eq!(held(&cx), [true; 5]);
+    cx.simulate_resize(125., 271.);
+    cx.run_until_parked();
+    assert_eq!(held(&cx), [false; 5]);
 }

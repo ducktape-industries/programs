@@ -29,6 +29,7 @@ pub(super) fn screen(
         ladder,
         theme,
     )
+    .child(crate::ui::dialogs::first_of(chat, pick, &choices, cx))
     .child(field(pick, cx, theme, ladder))
     .child(choices_list(chat, &choices, cx, theme, ladder))
     .into_any_element()
@@ -99,20 +100,16 @@ fn choice_row(
         cx.notify();
         chat.open_dm(peer.clone(), cx)
     });
-    let words_ = div()
-        .flex_1()
-        .min_w(px(0.))
+    let words_ = design::beside(div())
         .flex()
         .flex_col()
         .child(
-            div()
-                .truncate()
+            design::one_line(div(), ladder)
                 .text_type(ladder.body)
                 .child(choice.name.clone()),
         )
         .child(
-            div()
-                .truncate()
+            design::one_line(div(), ladder)
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
                 .child(handle),

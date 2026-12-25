@@ -670,6 +670,10 @@ impl Input {
         }
     }
 
+    pub(crate) fn name(&self) -> &ElementId {
+        &self.id
+    }
+
     /// For a view that draws nothing of the text but what the host shows:
     /// a change lands in the field without rendering the view, which renders
     /// only where its `on_change` listener notifies.
@@ -680,6 +684,11 @@ impl Input {
 
     pub fn caret_only(mut self) -> Self {
         self.options.caret_only = true;
+        self
+    }
+
+    pub fn walks(mut self, list: impl Into<ElementId>) -> Self {
+        self.options.walks = Some(wire_id(list.into()));
         self
     }
 
@@ -906,7 +915,7 @@ impl gpui::prelude::FluentBuilder for Input {}
 /// The many-line [`Input`]: the host's native text area over a
 /// [`TextField`](crate::TextField). Enter is a new line unless the view
 /// claims it; a claimed key reaches `on_key` instead of editing.
-pub struct Textarea(Input);
+pub struct Textarea(pub(crate) Input);
 
 impl Textarea {
     pub fn new(
@@ -944,6 +953,10 @@ impl Textarea {
         Self(self.0.caret_only())
     }
 
+    pub fn walks(self, list: impl Into<ElementId>) -> Self {
+        Self(self.0.walks(list))
+    }
+
     /// See [`Input::description`].
     pub fn description(self, description: impl Into<String>) -> Self {
         Self(self.0.description(description))
@@ -952,6 +965,10 @@ impl Textarea {
     /// See [`Input::disabled`].
     pub fn disabled(self, disabled: bool) -> Self {
         Self(self.0.disabled(disabled))
+    }
+
+    pub fn required(self, required: bool) -> Self {
+        Self(self.0.required(required))
     }
 
     /// See [`Input::invalid`].

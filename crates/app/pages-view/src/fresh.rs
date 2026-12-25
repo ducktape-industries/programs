@@ -163,6 +163,11 @@ impl Fresh {
     pub(crate) fn said(&self, block: BlockId) -> Option<&Said> {
         self.said.get(&block)
     }
+
+    pub(crate) fn newest_said(&self) -> Option<(BlockId, &Said)> {
+        let said = self.said.iter().map(|(block, said)| (*block, said));
+        said.max_by_key(|(_, said)| said.seq)
+    }
 }
 
 impl Pages {

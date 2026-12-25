@@ -145,7 +145,7 @@ impl People {
         Self { drawn, more }
     }
 
-    fn said(&self) -> String {
+    pub(crate) fn said(&self) -> String {
         let names: Vec<&str> = self
             .drawn
             .iter()
@@ -189,17 +189,17 @@ impl People {
             }
             false => under_a_pointer(row.id, faces, said.clone(), cx).into_any_element(),
         };
-        let now = caption(row.now.clone(), ladder, theme)
-            .id("now")
-            .flex_1()
-            .min_w(px(0.))
-            .truncate()
+        let now = caption(row.now.clone(), ladder, theme).id("now");
+        let now = design::one_line(design::beside(now), ladder)
             .opacity(if spread { 0. } else { 1. })
             .motion(design::eases(CHANGE));
-        let words = match spread {
-            true => {
-                let names = caption(said, ladder, theme)
-                    .id("names")
+        let names = caption(said, ladder, theme).id("names");
+        let words = match (spread, ladder.narrow) {
+            (true, true) => design::beside(names)
+                .motion(design::appears())
+                .into_any_element(),
+            (true, false) => {
+                let names = names
                     .absolute()
                     .inset_0()
                     .truncate()
@@ -207,14 +207,11 @@ impl People {
                 let both = div().relative().flex_1().min_w(px(0.));
                 both.child(now).child(names).into_any_element()
             }
-            false => now.into_any_element(),
+            (false, _) => now.into_any_element(),
         };
-        div()
-            .flex()
-            .flex_1()
+        design::beside(design::wraps(div().flex(), ladder))
             .items_center()
             .gap(design::space::SM)
-            .min_w(px(0.))
             .children((of > 0).then_some(faces))
             .child(words)
     }

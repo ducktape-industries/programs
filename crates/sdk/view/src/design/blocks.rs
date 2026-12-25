@@ -95,6 +95,8 @@ pub fn status_line(
     )
 }
 
+const FIGURE: Rems = rem(120.);
+
 pub fn figures(cells: Vec<AnyElement>, ladder: &Ladder) -> Div {
     if !ladder.touch {
         return div()
@@ -106,16 +108,16 @@ pub fn figures(cells: Vec<AnyElement>, ladder: &Ladder) -> Div {
             .children(
                 cells
                     .into_iter()
-                    .map(|figure| div().flex_1().min_w(widths::COLUMN).child(figure)),
+                    .map(|figure| super::room(div(), widths::COLUMN).child(figure)),
             );
     }
     let columns = 2;
     let mut grid = div().flex().flex_col().gap(space::LG).pt(space::XS);
     let mut cells = cells.into_iter().peekable();
     while cells.peek().is_some() {
-        let mut line = div().flex().gap(space::XL);
+        let mut line = div().flex().flex_wrap().gap_x(space::XL).gap_y(space::LG);
         for _ in 0..columns {
-            let cell = div().flex_1().min_w_0();
+            let cell = super::room(div(), FIGURE);
             line = line.child(match cells.next() {
                 Some(figure) => cell.child(figure),
                 None => cell,
@@ -138,7 +140,7 @@ pub fn fact(
         .gap(space::MD)
         .py(space::XXS)
         .text_type(ladder.secondary);
-    match ladder.touch {
+    match ladder.touch | ladder.narrow {
         true => line
             .flex_col()
             .gap(space::HAIR)
@@ -193,7 +195,7 @@ pub fn table_row(id: impl Into<ElementId>, ladder: &Ladder, theme: &Theme) -> St
         .text_type(ladder.secondary)
 }
 
-pub(super) fn grown(element: Div, share: f32) -> Div {
+pub(super) fn grown<E: Styled>(element: E, share: f32) -> E {
     let mut element = element.min_w(px(0.));
     element.style().flex_grow = Some(share);
     element.style().flex_shrink = Some(1.);
@@ -297,6 +299,21 @@ mod tests {
         let (shared, styles) = lower_styled(cell(Column::Share(1.5), "Asked from"));
         assert_eq!(look(&shared, &styles).flex_grow, Some(1.5));
         assert_eq!(look(&shared, &styles).size.width, None);
+    }
+
+    #[test]
+    fn a_fact_stands_under_its_label_where_the_pane_is_narrow() {
+        let narrow = Ladder {
+            narrow: true,
+            ..POINTER
+        };
+        let direction = |ladder: &Ladder| {
+            let theme = Theme::light();
+            let (line, styles) = lower_styled(fact("Runs on", "node 9c1e", ladder, &theme));
+            look(&line, &styles).flex_direction
+        };
+        assert_eq!(direction(&narrow), direction(&TOUCH));
+        assert_ne!(direction(&narrow), direction(&POINTER));
     }
 
     #[test]

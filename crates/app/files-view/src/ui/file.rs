@@ -229,10 +229,7 @@ fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
     });
     let press =
         cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.press_video(content, cx));
-    let said = match paused {
-        true => words::PLAY,
-        false => words::PAUSE,
-    };
+    let said = words::plays(name_of(&file.path), paused);
     let film = VideoFile {
         name: name_of(&file.path).to_owned(),
         lengths: files_contract::chunk_lengths(file.size(), blobs.len()),

@@ -165,7 +165,7 @@ fn serve_storage(cx: &TestAppContext, refused_counts: u64) {
         });
 }
 
-fn opened(refused_counts: u64) -> (TestAppContext, StreamSender<ChainHeads>) {
+pub(super) fn opened(refused_counts: u64) -> (TestAppContext, StreamSender<ChainHeads>) {
     opened_over(refused_counts, traffic_page)
 }
 

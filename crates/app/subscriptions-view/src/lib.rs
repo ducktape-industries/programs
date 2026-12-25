@@ -18,6 +18,7 @@ mod hands;
 #[cfg(test)]
 mod tests;
 mod ui;
+mod walk;
 
 use hands::{Hands, Soon};
 
@@ -46,6 +47,8 @@ pub struct Now {
     hands: BTreeMap<u64, Hands>,
     #[serde(skip)]
     asleep: Hands,
+    #[serde(skip)]
+    stood: Option<u64>,
     #[serde(skip)]
     ends: Soon<()>,
     #[serde(skip)]

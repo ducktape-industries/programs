@@ -297,6 +297,51 @@ fn a_change_in_files_keeps_the_pages_more_loaded() {
     assert!(shown_before(&cx, OLDEST, NEWCOMER));
 }
 
+fn focused(cx: &TestAppContext) -> Option<&str> {
+    cx.focused().and_then(wire::Node::key)
+}
+
+fn heard<'c>(cx: &'c TestAppContext, key: &str) -> &'c str {
+    let label = cx.interactivity(key).aria.label.as_deref();
+    label.unwrap_or_else(|| panic!("{key} says nothing"))
+}
+
+#[test]
+fn the_arrows_walk_the_canvases_enter_opens_one_and_escape_comes_back_to_it() {
+    let (mut cx, _asked, _routes) = shelved(two_pages);
+    cx.simulate_tab(true);
+    assert_eq!(focused(&cx), Some(aloud::LIST));
+    assert_eq!(heard(&cx, &row(OLDER)), "a.grida. /home/eddy. 2 bytes");
+    for key in ["down", "enter"] {
+        cx.simulate_key_down(aloud::LIST, key);
+        cx.run_until_parked();
+    }
+    assert_eq!(focused(&cx), Some(aloud::DRAWN));
+    assert_eq!(heard(&cx, aloud::DRAWN), "a.grida");
+    cx.simulate_key_down(aloud::DRAWN, "escape");
+    cx.run_until_parked();
+    assert_eq!(focused(&cx), Some(aloud::LIST));
+    assert!(cx.interactivity(&row(OLDER)).aria.active_descendant);
+}
+
+#[test]
+fn a_drawing_says_the_words_on_its_frame_and_the_arrows_step_to_the_next_which_is_told() {
+    let (mut cx, framed) = in_a_page("/shared/grida/plan.grida/f1");
+    let first = "1 of 2, One. Welcome back";
+    assert_eq!(heard(&cx, "canvas/in-place"), first);
+    framed.send(Framing::default());
+    cx.run_until_parked();
+    assert_eq!(heard(&cx, aloud::DRAWN), first);
+    cx.simulate_key_down(aloud::DRAWN, "right");
+    cx.run_until_parked();
+    assert_eq!(heard(&cx, aloud::DRAWN), "2 of 2, Three");
+    let told = cx.node("canvas/frame-told").children()[0].key();
+    assert_eq!(heard(&cx, told.expect("a told thing")), "2 of 2, Three");
+    cx.simulate_click("canvas/whole");
+    cx.run_until_parked();
+    assert_eq!(heard(&cx, aloud::DRAWN), "plan.grida. 2 frames. One. Three");
+}
+
 #[test]
 fn no_canvases_and_a_refused_list_each_say_so() {
     let (cx, _asked, _routes) = shelved(|_| Ok(listing(&[], None)));
@@ -305,7 +350,7 @@ fn no_canvases_and_a_refused_list_each_say_so() {
     assert!(cx.find("canvas/canvases-refused").is_some());
 }
 
-const FRAMED: &str = r#"{"clock":1,"nodes":{"__doc_meta__":{"links":{"s":["f1"]}},"f1":{"type":"container","name":"One","layout_target_width":400,"layout_target_height":200}},"scenes":["s"]}"#;
+const FRAMED: &str = r#"{"clock":1,"nodes":{"__doc_meta__":{"links":{"s":["f1","f3"],"f1":["t1"]}},"f1":{"type":"container","name":"One","layout_target_width":400,"layout_target_height":200},"t1":{"type":"tspan","text":"Welcome back"},"f3":{"type":"container","name":"Three"}},"scenes":["s"]}"#;
 
 fn in_a_page(route: &str) -> (TestAppContext, StreamSender<FramingGiven>) {
     let mut cx = TestAppContext::new();
@@ -696,4 +741,21 @@ fn a_block_that_leaves_the_file_as_it_is_draws_nothing() {
         cx.run_until_parked();
     }
     assert_eq!(cx.renders(), renders);
+}
+
+#[test]
+fn at_the_largest_letters_a_drawings_steps_slide_under_the_words_that_say_where_it_is() {
+    let (mut cx, framed) = in_a_page("/shared/grida/plan.grida/f1");
+    framed.send(Framing::default());
+    cx.run_until_parked();
+    assert!(cx.find("canvas/acts").is_none());
+    cx.simulate_touch(true);
+    cx.simulate_resize(125., 270.);
+    cx.run_until_parked();
+    assert_eq!(cx.cut(), Vec::<String>::new());
+    let acts = cx.node("canvas/acts").children().iter();
+    let acts: Vec<_> = acts.filter_map(wire::Node::key).collect();
+    assert_eq!(acts, ["canvas/previous", "canvas/next", "canvas/whole"]);
+    let slides = cx.style("canvas/acts").overflow.x;
+    assert_eq!(slides, Some(wire::gpui::Overflow::Scroll));
 }

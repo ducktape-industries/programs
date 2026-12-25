@@ -229,11 +229,7 @@ pub(crate) fn orb(at: At, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
         .text_type(ladder.caption)
         .text_color(theme.muted)
         .child(at.word());
-    div()
-        .id("voice-orb")
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
-        .aria_label(at.word())
+    design::read_as(div().id("voice-orb"), at.word())
         .flex_none()
         .h(px(TALL))
         .flex()

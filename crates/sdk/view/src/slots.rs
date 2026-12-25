@@ -56,6 +56,7 @@ pub(crate) enum Kind {
     CaptureKeyUp,
     ModifiersChanged,
     Hover,
+    FocusWithin,
     FileDropExit,
     FileDrop,
     Tooltip,

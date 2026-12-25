@@ -20,13 +20,22 @@ pub(crate) fn table<'a>(
     let cells = rows.iter().enumerate().map(|(r, row)| {
         let words = row.iter().enumerate();
         words
-            .map(|(c, words)| cell(&format!("{key}-{r}-{c}"), words))
+            .map(|(c, words)| {
+                let drawn = cell(&format!("{key}-{r}-{c}"), words);
+                (words.text.clone(), drawn)
+            })
             .collect()
     });
-    let name = id(format!("{key}-table"));
+    let name = format!("{key}-table");
     design::ruled(theme)
         .id(id(format!("{key}-ruled")))
-        .child(design::shared_columns(name, &shares, cells, ladder, theme))
+        .child(design::shared_columns(
+            &name,
+            &shares,
+            cells.collect(),
+            ladder,
+            theme,
+        ))
         .into_any_element()
 }
 
@@ -64,6 +73,8 @@ pub fn source(key: &str, lang: &str, text: &str, ladder: &Ladder, theme: &Theme)
         .child(source);
     div()
         .id(id(format!("{key}-code")))
+        .role(Role::Group)
+        .aria_label(crate::code_said(lang))
         .min_w_0()
         .flex()
         .flex_col()

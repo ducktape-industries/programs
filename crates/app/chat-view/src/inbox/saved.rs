@@ -9,12 +9,13 @@ use crate::inbox::words::LINK_COPIED;
 pub(crate) const SAVED_MENU: &str = "desk-saved-menu";
 pub(crate) const SAVED_LIST: &str = "desk-saved-list";
 
-/// A saved row's menu, open where the pointer pressed.
+/// A saved row's menu, open where the pointer pressed or, asked for by a key, under its row once
+/// the row says where it stands.
 #[derive(Clone, Debug)]
 pub(crate) struct RowMenu {
     pub(crate) room: String,
     pub(crate) seq: u64,
-    pub(crate) at: view::Point<Pixels>,
+    pub(crate) at: Option<view::Point<Pixels>>,
     pub(crate) active: usize,
 }
 
@@ -181,18 +182,44 @@ impl Inbox {
         &mut self,
         room: String,
         seq: u64,
-        at: view::Point<Pixels>,
+        at: Option<view::Point<Pixels>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if at.is_some() {
+            window.focus(SAVED_MENU);
+        }
         self.saved_menu = Some(RowMenu {
             room,
             seq,
             at,
             active: 0,
         });
-        window.focus(SAVED_MENU);
         cx.notify();
+    }
+
+    pub(crate) fn asks_for_saved_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let asked = match self.saved_shown().get(self.saved_cursor) {
+            Some(Shown::Kept(saved)) => Some((crate::place::of(&saved.message), saved.message.seq)),
+            _ => None,
+        };
+        if let Some((room, seq)) = asked {
+            self.open_saved_menu(room, seq, None, window, cx);
+        }
+    }
+
+    pub(crate) fn place_saved_menu(
+        &mut self,
+        row: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let waiting = self.saved_menu.as_mut().filter(|menu| menu.at.is_none());
+        if let Some(menu) = waiting {
+            menu.at = Some(row.bottom_left());
+            window.focus(SAVED_MENU);
+            cx.notify();
+        }
     }
 
     pub(crate) fn move_in_saved_menu(&mut self, index: usize, cx: &mut Context<Self>) {

@@ -5,7 +5,7 @@ model (the program's setup) answers what it can
 itself and hands the rest to the agent, whose reply it speaks.
 The screen, whom it has picked to call and the budget: `src/lib.rs`; one call, from
 Talk to the next Talk: `src/call.rs`; the call's words and open work: `src/talk.rs`;
-what is drawn: `src/ui.rs`.
+what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
 
 ## A call
 
@@ -71,6 +71,11 @@ what is drawn: `src/ui.rs`.
   while an ask of it is open or its agent works, and listens otherwise. It
   moves at a pace of its own, since a view is told no sound level, and is not
   drawn while the call connects or once it ends.
+- **Told:** a person who does not see the screen is told where the call stands
+  (Calling, Connected, Reconnecting, Call ended and why), what went wrong, and
+  that they muted or unmuted themselves (`heard.rs`). That the voice speaks,
+  thinks or listens is read from the orb and never told: what a reader says aloud
+  is heard in the call.
 - **Cost:** the call's status line reads Live · time billed · its cost, beside
   the cost figures; the figure is the service's billed voice audio, which
   does not count a Responses backend's tokens.

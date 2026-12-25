@@ -46,6 +46,7 @@ pub(super) fn over_it() -> Theme {
         faint: white.opacity(0.35),
         surface: white.opacity(0.1),
         surface_raised: white.opacity(0.16),
+        accent: white,
         accent_soft: white.opacity(0.22),
         ..Theme::dark()
     }

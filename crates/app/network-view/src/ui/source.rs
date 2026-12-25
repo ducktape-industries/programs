@@ -24,13 +24,15 @@ fn says(apart: &Apart) -> &'static str {
     }
 }
 
-fn named(source: &Source, on: On) -> Div {
+fn named(id: &'static str, source: &Source, on: On) -> Div {
     let commit = design::short_hex(&abi::hex(source.commit.digest()));
+    let heard = format!("commit {}", design::spelled(&commit));
+    let commit = design::quiet(format!("commit {commit}"), on.theme).id(id);
     div()
         .flex()
         .flex_col()
         .child(code(&source.repository))
-        .child(design::quiet(format!("commit {commit}"), on.theme))
+        .child(design::read_as(commit, heard))
 }
 
 pub fn another(on: On, software: &Software, vote: &ByVote) -> Option<Div> {
@@ -49,8 +51,20 @@ pub fn another(on: On, software: &Software, vote: &ByVote) -> Option<Div> {
         Apart::Code { voted, given } => (Some(voted), Some(given)),
         Apart::Build => (None, None),
     };
-    let voted = voted.map(|source| fact("The vote says", named(source, on), on));
-    let given = given.map(|source| fact("Your computer", named(source, on), on));
+    let voted = voted.map(|source| {
+        fact(
+            "The vote says",
+            named("network-source-voted", source, on),
+            on,
+        )
+    });
+    let given = given.map(|source| {
+        fact(
+            "Your computer",
+            named("network-source-given", source, on),
+            on,
+        )
+    });
     let has_a_source_to_check = !matches!(apart, Apart::Unnamed { .. });
     let check = has_a_source_to_check.then(|| fact("To compare, run", code(CHECK), on));
     Some(

@@ -21,7 +21,7 @@ pub(super) fn face_key(account: u64) -> String {
 /// with `you` after the reader's own: secondary, faint, regular, two
 /// spaces on (`index.tsx:57-60`, `[number].tsx:84-88`).
 pub(super) fn name_line(row: &Face, me: bool, role: Type, ladder: &Ladder, theme: &Theme) -> Div {
-    div()
+    design::wraps(div(), ladder)
         .flex()
         .items_baseline()
         .min_w_0()
@@ -29,7 +29,11 @@ pub(super) fn name_line(row: &Face, me: bool, role: Type, ladder: &Ladder, theme
         .when(design::note(&row.kind).is_some(), |line| {
             line.text_color(theme.muted)
         })
-        .child(div().min_w_0().truncate().child(row.name.clone()))
+        .child(
+            design::one_line(div(), ladder)
+                .min_w_0()
+                .child(row.name.clone()),
+        )
         .when(me, |line| {
             line.child(
                 div()

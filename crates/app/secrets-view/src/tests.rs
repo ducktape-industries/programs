@@ -9,7 +9,8 @@ use secrets::{
     SecretRow, To, ValueStanding,
 };
 use view::methods::{
-    HostNavigate, HostRandom, HostRoute, Navigation, Session, StoreSecretGet, StoreSecretSet,
+    ClipboardWrite, HostNavigate, HostRandom, HostRoute, Navigation, Session, StoreSecretGet,
+    StoreSecretSet,
 };
 use view::prelude::{Query as Asked, Submit};
 use view::testing::TestAppContext;
@@ -505,4 +506,176 @@ fn reading_makes_no_device_key_and_asking_does() {
     press(&mut cx, "secret-ask-here");
     assert_eq!(kept.get(), 1);
     assert!(matches!(sent(&cx).as_slice(), [secrets::Op::Ask { .. }]));
+}
+
+fn focused(cx: &TestAppContext) -> &str {
+    let node = cx.focused().and_then(view::wire::Node::key);
+    node.unwrap_or_default()
+}
+
+fn heard(cx: &TestAppContext, place: &str) -> Option<(Role, String)> {
+    let told = cx.node(place).children().first()?;
+    let told = cx.interactivity(told.key().expect("a told thing has a key"));
+    let words = told.aria.label.as_deref().unwrap_or_default().to_owned();
+    Some((told.role.expect("a told thing has a role"), words))
+}
+
+fn by_key(cx: &mut TestAppContext, key: &str) {
+    cx.simulate_focus(key);
+    cx.simulate_enter(key);
+    cx.run_until_parked();
+}
+
+#[test]
+fn the_list_is_one_tab_stop_and_enter_opens_the_secret_the_arrows_are_at() {
+    let mut cx = routed("");
+    cx.simulate_focus("secrets-rows");
+    cx.simulate_key_down("secrets-rows", "down");
+    let met = &cx.interactivity("secret-github").aria;
+    assert!(met.active_descendant);
+    assert_eq!(met.label.as_deref(), Some("github. The github token"));
+    cx.simulate_key_down("secrets-rows", "enter");
+    cx.run_until_parked();
+    assert_eq!(
+        focused(&cx),
+        "secrets-rows",
+        "the next one is an arrow away"
+    );
+    let opened = format!("github. {}", words::NO_VALUE);
+    assert_eq!(
+        heard(&cx, "secrets-opened-told"),
+        Some((Role::Status, opened))
+    );
+    cx.simulate_tab(true);
+    assert_eq!(focused(&cx), "secret-new");
+}
+
+#[test]
+fn a_secret_is_made_and_its_value_put_in_with_the_keys_alone() {
+    let mut cx = routed("");
+    by_key(&mut cx, "secret-new");
+    assert_eq!(focused(&cx), "secret-new-name");
+    cx.simulate_input("secret-new-name", "npm");
+    by_key(&mut cx, "secret-make");
+    assert_eq!(focused(&cx), "secret-put-new");
+    by_key(&mut cx, "secret-put-new");
+    assert_eq!(focused(&cx), "secret-value");
+    by_key(&mut cx, "secret-put-cancel");
+    assert_eq!(focused(&cx), "secret-put-new");
+    by_key(&mut cx, "secret-put-new");
+    cx.simulate_input("secret-value", "npm_token");
+    by_key(&mut cx, "secret-put");
+    assert_eq!(focused(&cx), "secret-put-new");
+    let sent = sent(&cx);
+    let [secrets::Op::Create { .. }, secrets::Op::Store { name, .. }] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(name, "npm");
+}
+
+#[test]
+fn a_secret_that_is_made_late_leaves_the_keys_where_the_person_went_on() {
+    let mut cx = routed("");
+    cx.simulate_resize(1180., 760.);
+    cx.run_until_parked();
+    by_key(&mut cx, "secret-new");
+    cx.simulate_input("secret-new-name", "npm");
+    cx.host().never::<Submit<secrets::Secrets>>();
+    by_key(&mut cx, "secret-make");
+    cx.simulate_mouse_down("secrets-rows", MouseDownEvent::default());
+    assert_eq!(focused(&cx), "secrets-rows");
+    cx.host()
+        .handle::<Submit<secrets::Secrets>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().answer_held::<Submit<secrets::Secrets>>();
+    cx.run_until_parked();
+    assert!(cx.find("secret-put-new").is_some(), "{:?}", cx.texts());
+    assert_eq!(focused(&cx), "secrets-rows");
+}
+
+#[test]
+fn a_refusal_is_told_at_once_and_an_ask_that_comes_when_it_comes() {
+    let asks = Rc::new(Cell::new(false));
+    let asked = asks.clone();
+    let mut cx = opened(
+        hosting(move |query| match query {
+            Query::OpenAsks { .. } if !asked.get() => Ok(Reply::Asks(page(Vec::new()))),
+            query => answer(query),
+        }),
+        "secret/15/github",
+    );
+    cx.host()
+        .handle::<Submit<secrets::Secrets>>(|_| Err(Error::new("invalid_input", "too long")));
+    by_key(&mut cx, "secret-ask-here");
+    let (role, why) = heard(&cx, "secrets-refused-told").expect("why it was refused");
+    assert_eq!(role, Role::Alert);
+    assert!(why.contains("oo long"), "{why}");
+    assert_eq!(heard(&cx, "secrets-asked-told"), None);
+    asks.set(true);
+    cx.host().stand::<secrets::Secrets>().moved();
+    cx.run_until_parked();
+    let (_, came) = heard(&cx, "secrets-asked-told").expect("the ask");
+    assert!(
+        came.starts_with("github is asked for on a device"),
+        "{came}"
+    );
+}
+
+#[test]
+fn a_value_on_this_device_is_hidden_from_a_reader_until_shown_and_its_copy_is_told() {
+    let device = [9u8; 32];
+    let seeds = sealing::seeds(&[5u8; sealing::DRAWN]).unwrap();
+    let sealed = delivery::seal(sealing::recipient(&device), &seeds, b"ghp_token").unwrap();
+    let here = move |query: Query| match query {
+        Query::AsksOf { .. } => {
+            let mut mine = device_ask();
+            mine.ask.to = To::Device {
+                recipient: sealing::recipient(&device),
+            };
+            let sealed = sealed.clone();
+            mine.ask.state = AskState::Answered { sealed };
+            Ok(Reply::Asks(page(vec![mine])))
+        }
+        query => answer(query),
+    };
+    let cx = hosting(here);
+    cx.host()
+        .handle::<StoreSecretGet>(move |_| Ok(Some(abi::encode(&device))));
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    let mut cx = opened(cx, "secret/15/github");
+    let named = |cx: &TestAppContext| cx.interactivity("here-value").aria.label.clone();
+    assert_eq!(named(&cx).as_deref(), Some(words::MASKED));
+    let place = "secret-did-told-github";
+    by_key(&mut cx, "here-7-copy");
+    assert_eq!(
+        heard(&cx, place),
+        Some((Role::Status, words::COPIED.to_owned()))
+    );
+    assert_eq!(focused(&cx), "here-7-copy");
+    by_key(&mut cx, "here-7-show");
+    assert_eq!(
+        heard(&cx, place),
+        Some((Role::Status, words::SHOWN.to_owned()))
+    );
+    assert_eq!(named(&cx).as_deref(), Some("ghp_token"));
+}
+
+#[test]
+fn a_pane_with_no_room_for_both_shows_the_list_and_what_is_open_one_at_a_time() {
+    let mut cx = routed("");
+    let is_listed = |cx: &TestAppContext| cx.find("secrets-list").is_some();
+    cx.simulate_resize(353., 600.);
+    press(&mut cx, "secret-github");
+    assert!(!is_listed(&cx), "{:?}", cx.texts());
+    press(&mut cx, "secrets-page-back");
+    assert!(is_listed(&cx), "{:?}", cx.texts());
+    press(&mut cx, "secret-github");
+    cx.simulate_resize(900., 600.);
+    cx.run_until_parked();
+    assert!(is_listed(&cx), "beside each other where both fit");
+    assert!(cx.find("secrets-page-back").is_none());
+
+    cx.simulate_touch(true);
+    cx.simulate_resize(125., 270.);
+    cx.run_until_parked();
+    assert_eq!(cx.cut(), Vec::<String>::new());
 }

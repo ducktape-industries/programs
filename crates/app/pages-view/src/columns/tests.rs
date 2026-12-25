@@ -69,3 +69,17 @@ fn a_table_slides_the_ways_it_has_columns_left_to_show_and_one_sharing_its_page_
     let narrowed = Slide::of(9., &[10., 10.], 12.);
     assert_eq!(narrowed.slides(), Slides::OneWay(Pans::Right));
 }
+
+#[test]
+fn a_column_the_keys_come_to_is_slid_into_sight_and_no_further() {
+    let widths = [10., 10., 10.];
+    let at = |rems: f32, column: usize, room: f32| {
+        Slide::of(rems, &widths, room)
+            .showing(column, &widths, room)
+            .rems
+    };
+    assert_eq!(at(0., 1, 12.), 8., "its end reaches the page's edge");
+    assert_eq!(at(8., 1, 12.), 8., "in sight already");
+    assert_eq!(at(18., 0, 12.), 0., "back to its start");
+    assert_eq!(at(0., 2, 6.), 20., "wider than the page, from its start");
+}

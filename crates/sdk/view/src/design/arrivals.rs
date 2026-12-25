@@ -76,7 +76,7 @@ impl Stood {
         self.through(cx.render_now())
     }
 
-    fn through(&mut self, render: impl Into<Render>) -> bool {
+    pub(super) fn through(&mut self, render: impl Into<Render>) -> bool {
         let render = render.into();
         let last = self.0.replace(render.at);
         last.is_some_and(|last| render.follows(last))

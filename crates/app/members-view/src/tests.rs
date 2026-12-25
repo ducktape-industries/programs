@@ -13,6 +13,7 @@ use view::wire::{ContainerNode, Node};
 use view::{Hsla, StyleRefinement, Styled, Theme};
 
 mod faces;
+mod heard;
 mod owned;
 mod phone;
 mod screens;
@@ -803,20 +804,26 @@ fn a_narrow_pane_covers_the_whole_screen_with_the_detail_and_its_close() {
     let (mut cx, _) = ready();
     cx.simulate_resize(1000., 640.);
     cx.simulate_click("members-row-7");
-    assert!(cx.find("members-detail-over").is_none());
+    let is_over = |cx: &TestAppContext| {
+        let over = cx.find("members-detail-over");
+        matches!(over, Some(Node::Overlay { label: Some(label), .. }) if label == "Account")
+    };
+    assert!(!is_over(&cx));
     assert!(cx.find("members-detail-close").is_none());
 
     cx.simulate_resize(720., 640.);
     assert!(cx.find("members-list-resize").is_none(), "nothing to drag");
-    let full = StyleRefinement::default().inset_0();
-    assert_eq!(style(&cx, "members-detail-over").inset, full.inset);
+    assert!(is_over(&cx), "a dialog over the list");
     let whole = StyleRefinement::default().size_full();
     assert_eq!(style(&cx, "members-detail").size, whole.size);
     cx.simulate_click("members-detail-close");
-    assert!(cx.find("members-detail-over").is_none());
+    assert!(!is_over(&cx));
     assert!(cx.find("members-detail").is_none(), "the list alone");
     cx.simulate_click("members-row-7");
-    assert!(cx.find("members-detail-over").is_some());
+    assert!(is_over(&cx));
+    let held = cx.focused().and_then(Node::key).map(str::to_owned);
+    cx.simulate_key_down(&held.expect("the dialog has the keys"), "escape");
+    assert!(!is_over(&cx), "Escape closes it as its close does");
 }
 
 #[test]

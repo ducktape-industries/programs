@@ -34,6 +34,22 @@ impl Render for Classed {
 }
 
 #[derive(Default, Serialize, Deserialize)]
+struct Paged;
+
+impl View for Paged {
+    const NAME: &'static str = "Paged";
+}
+
+impl Render for Paged {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div().child(match design::one_page(design::rem(240.), cx) {
+            true => "one page",
+            false => "list and pane",
+        })
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Exact;
 
 impl View for Exact {
@@ -74,6 +90,23 @@ fn a_view_that_measures_a_width_class_builds_once_as_it_changes() {
     assert_eq!(dragged(&mut cx, 641..900), 0, "inside the other");
     assert_eq!(dragged(&mut cx, 639..640), 1);
     assert!(cx.has_text("one pane"));
+}
+
+fn paged(width: f32, touch: bool) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(width, TALL);
+    cx.open::<Paged>();
+    cx.simulate_touch(touch);
+    cx.run_until_parked();
+    cx
+}
+
+#[test]
+fn a_list_and_its_pane_that_do_not_fit_are_one_page_and_a_finger_always_has_one() {
+    let least = 240. + design::width::PHONE as f32;
+    assert!(paged(least, false).has_text("list and pane"));
+    assert!(paged(least - 1., false).has_text("one page"));
+    assert!(paged(1100., true).has_text("one page"));
 }
 
 #[test]

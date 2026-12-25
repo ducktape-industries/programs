@@ -36,7 +36,7 @@ pub(super) fn transactions(
             let line = div()
                 .id("explorer-transactions-reading")
                 .child(caption(counted.clone(), theme));
-            design::spinner_after(line, counted, theme).into_any_element()
+            design::spinner_after(line, theme).into_any_element()
         }
         false => caption(counted, theme),
     };
@@ -137,7 +137,7 @@ pub(super) fn tx(
                         field("Status", status(run, "explorer-tx", theme, ladder), theme)
                     }),
                 )
-                .child(field("Hash", mono(abi::hex(&tx.hash)), theme))
+                .child(field("Hash", hash("explorer-tx-hash", &tx.hash), theme))
                 .child(field("From", from(view, page, tx, cx, theme), theme))
                 .child(field("Program", program, theme))
                 .child(field(
@@ -269,7 +269,7 @@ fn nested(
 
 fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, theme: &Theme) -> Div {
     let Some(number) = view.holder(&tx.signer) else {
-        return div().child(mono(abi::hex(&tx.signer)));
+        return div().child(hash("explorer-from-key", &tx.signer));
     };
     let face = design::face(view.signer(&tx.signer), design::size::AVATAR, theme);
     let key = words::key_line(number, page.signer(), &tx.signer);
@@ -339,7 +339,7 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Th
         Value::Account(number) => account(view, *number, at, cx, theme),
         Value::Key(key) => match view.holder(key) {
             Some(holder) => account(view, holder, at, cx, theme),
-            None => mono(short(key)).into_any_element(),
+            None => short_hash(at, key).into_any_element(),
         },
         Value::Program(name) => match view.runs(name) {
             Some(_) => link(
@@ -352,7 +352,7 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Th
             .into_any_element(),
             None => mono(name.clone()).into_any_element(),
         },
-        Value::Hash(bytes) => mono(short(bytes)).into_any_element(),
+        Value::Hash(bytes) => short_hash(at, bytes).into_any_element(),
         Value::Amount { value, decimals } => mono(amount(*value, *decimals)).into_any_element(),
         Value::Time(millis) => mono(date(*millis)).into_any_element(),
         Value::Bytes { len, preview: head } => mono(preview(*len, head)).into_any_element(),
@@ -370,6 +370,12 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Th
             )
             .into_any_element(),
     }
+}
+
+fn short_hash(at: &str, bytes: &[u8]) -> Stateful<Div> {
+    let short = short(bytes);
+    let id = SharedString::from(format!("explorer-value-{at}"));
+    digest(id, mono(short.clone()), &short)
 }
 
 fn account(view: &Explorer, number: u64, at: &str, cx: Cx, theme: &Theme) -> AnyElement {

@@ -3,7 +3,7 @@
 use view::Div;
 use view::prelude::*;
 
-use super::{On, code, heading};
+use super::{On, code, strong};
 use crate::adding::with_needs;
 use crate::channel::{Stands, Update};
 use crate::{Apps, old_page};
@@ -27,7 +27,10 @@ fn rows(on: On, app: &str) -> Vec<Div> {
     }
     let pack = &shelf.pack;
     let said = |label: &'static str, words: String| design::fact(label, words, ladder, theme);
-    let codes = |label: String, id: &str| design::fact(label, code(id), ladder, theme);
+    let codes = |label: String, id: &str| {
+        let name = ElementId::Name(format!("apps-code-{label}-{id}").into());
+        design::fact(label, code(name, id), ladder, theme)
+    };
     let block = |at: u64| said("Block", design::grouped(at));
     let live = pack.runs.get(app).filter(|runs| !runs.code.is_empty());
     let mut rows = Vec::new();
@@ -80,7 +83,7 @@ pub fn section(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
         .focusable()
         .on_click(pressed)
         .map(|head| design::pressed_row(head, on.ladder))
-        .child(heading("Code", on))
+        .child(strong("Code", on))
         .child(design::fold_mark(is_open, on.ladder.icon_row).text_color(on.theme.faint));
     let rows = is_open.then(|| div().flex().flex_col().children(rows));
     let rows = design::unfolded("apps-code-held", rows);

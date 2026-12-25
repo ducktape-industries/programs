@@ -73,7 +73,7 @@ fn choice(id: &'static str, label: &'static str) -> (ElementId, SharedString) {
 impl crate::Render for Gallery {
     fn render(&mut self, window: &mut Window, cx: &mut crate::Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = ladder(window.touch());
+        let ladder = window.ladder();
         let (l, t) = (&ladder, &theme);
         let shelved = |id, label, items: Vec<AnyElement>| shelf(id, label, l, t, items);
         let buttons = vec![

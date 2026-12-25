@@ -85,6 +85,18 @@ fn every_diagram_draws_in_place_after_one_measure_of_its_labels() {
 }
 
 #[test]
+fn a_diagram_says_it_is_one_and_where_how_its_words_join_is_read() {
+    let (mut cx, _) = opened(vec![read("mermaid", FLOW)]);
+    let drawing = cx.interactivity("fence-0-drawing");
+    assert_eq!(drawing.role, Some(Role::Group));
+    let said = drawing.aria.label.clone().expect("the drawing is named");
+    assert!(said.contains("Show source"), "{said}");
+    cx.simulate_focus("fence-0-switch");
+    clicked(&mut cx, "fence-0-switch");
+    assert!(stands(&cx, "fence-0-code"));
+}
+
+#[test]
 fn a_block_in_another_language_stays_code_and_asks_nothing() {
     let (cx, _) = opened(vec![read("rust", FLOW)]);
     assert!(stands(&cx, "fence-0-code"));

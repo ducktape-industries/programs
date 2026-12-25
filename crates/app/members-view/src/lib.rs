@@ -76,6 +76,8 @@ pub struct Members {
     list: Option<f32>,
     #[serde(skip)]
     moderation: trust::Moderation,
+    #[serde(skip)]
+    told: design::Told,
 }
 
 impl Default for Members {
@@ -100,6 +102,7 @@ impl Default for Members {
             chain: String::new(),
             list: None,
             moderation: trust::Moderation::default(),
+            told: design::Told::default(),
         }
     }
 }
@@ -415,10 +418,10 @@ impl Render for Members {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // a finger draws the phone's screens (the Expo app's), a pointer
         // the desk's: two trees over the one model, picked here once
-        if window.touch() {
-            ui::phone::render(self, cx).into_any_element()
-        } else {
-            ui::render(self, cx).into_any_element()
+        let ladder = &window.ladder();
+        match ladder.touch {
+            true => ui::phone::render(self, ladder, cx).into_any_element(),
+            false => ui::render(self, ladder, cx).into_any_element(),
         }
     }
 }
@@ -636,6 +639,22 @@ impl Members {
 
     fn member(&self) -> Option<&Entity<Member>> {
         self.opened.get(&self.selected()?)
+    }
+
+    fn filtered(&self) -> Option<design::Said> {
+        if self.filter.is_blank() {
+            return None;
+        }
+        let words = match self.roster() {
+            Roster::Rows(listed) => {
+                let found = listed.iter().map(|listed| listed.faces.len()).sum();
+                let goes_on = self.finds_more() || listed.iter().any(|listed| listed.goes_on);
+                words::matching(found, goes_on)
+            }
+            Roster::Empty { detail, .. } => detail,
+            Roster::Reading | Roster::Refused(_) => return None,
+        };
+        Some(design::Said::polite(words))
     }
 
     /// The roster's state: its rows, or why there are none to show (nobody

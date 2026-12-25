@@ -66,6 +66,34 @@ impl Batch {
             guards: Vec::new(),
         }
     }
+    pub fn joined(kind: Kind, from: End, to: End, style: &[Value]) -> Self {
+        let mut batch = Self::default();
+        let mut values = vec![Value::Start(from), Value::End(to)];
+        values.extend(style.iter().filter(|v| kind.takes(v)).cloned());
+        batch.actions.push(Action::Add {
+            name: "shape".into(),
+            kind,
+            values,
+            points: Vec::new(),
+        });
+        batch
+    }
+    pub fn grow_by(scene: &Scene, ids: &Selection, by: [i32; 2]) -> Self {
+        let mut batch = Self::default();
+        let side = |side: u32, by: i32| side.saturating_add_signed(by).max(1);
+        for id in ids {
+            let Some(area) = scene.objects.get(id).and_then(|object| object.area()) else {
+                continue;
+            };
+            let area = Area {
+                width: side(area.width, by[0]),
+                height: side(area.height, by[1]),
+                ..area
+            };
+            batch.put(scene, *id, vec![Value::Area(area)]);
+        }
+        batch
+    }
     pub fn move_by(scene: &Scene, ids: &Selection, delta: Point) -> Self {
         let mut batch = Self::default();
         for id in ids {
@@ -254,9 +282,7 @@ impl Gesture {
                 kind
             }
             Drag::Join(kind, first) => {
-                let last = scene.anchor(at);
-                values.extend([Value::Start(first), Value::End(last)]);
-                kind
+                return Batch::joined(kind, first, scene.anchor(at), style);
             }
             Drag::Ink(path) => {
                 let mut area = between(start, start);

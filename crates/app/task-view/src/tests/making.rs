@@ -55,7 +55,7 @@ pub(super) fn seated(empty: bool) -> TestAppContext {
     cx
 }
 
-fn press(cx: &mut TestAppContext, id: &str) {
+pub(super) fn press(cx: &mut TestAppContext, id: &str) {
     cx.simulate_click(id);
     cx.run_until_parked();
 }
@@ -76,7 +76,7 @@ pub(super) fn takes_as(cx: &TestAppContext, task: u32) {
         .handle::<Sends>(move |_| Ok(applied(encode(&task))));
 }
 
-fn refuses(cx: &TestAppContext, why: &'static str) {
+pub(super) fn refuses(cx: &TestAppContext, why: &'static str) {
     cx.host().handle::<Sends>(move |_| {
         Ok(Submitted::Refused {
             frame: [0; 32],
@@ -219,7 +219,7 @@ fn on_a_phone_the_new_task_takes_the_page_and_back_lets_it_go() {
     has(&cx, &["T-1112 · halo light proof"]);
 }
 
-fn opened_in(status: Status) -> TestAppContext {
+pub(super) fn opened_in(status: Status) -> TestAppContext {
     let mut cx = seated(false);
     cx.host()
         .handle::<Asked<::task::Task>>(move |query| match query {

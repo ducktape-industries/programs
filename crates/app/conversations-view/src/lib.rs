@@ -20,6 +20,7 @@ mod fences;
 mod find;
 mod folds;
 mod forming;
+mod heard;
 mod hosted;
 mod kept;
 mod kept_drafts;
@@ -206,6 +207,7 @@ impl Conversation {
 
 impl Render for Conversation {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.lays(window.ladder());
         // the one pick: a phone draws the Expo app's own screens, every
         // other window the desktop's (STRUCTURE v2)
         let screen = match (self.reports.opened, window.touch()) {

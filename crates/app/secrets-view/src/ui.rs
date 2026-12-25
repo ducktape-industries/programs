@@ -1,13 +1,23 @@
-//! What the view draws: the list beside the secret or the ask that is open on a desktop, one of
-//! them at a time on a phone. It only reads.
-use view::design::{self, Ladder};
+//! What the view draws: the list beside the secret or the ask that is open, or one of them at a
+//! time on a phone and in a pane too narrow for both. It only reads.
+use view::design::{self, Ladder, Presses, Stand};
 use view::prelude::*;
-use view::{AnyElement, Div, FontWeight, Stateful};
+use view::{AnyElement, Div, FontWeight, Rems, Stateful};
 
 use crate::mine::Mine;
-use crate::open::{Open, OpenSecret, Put};
+use crate::open::{Kept, Open, OpenSecret, PUT_NEW, Put};
 use crate::read::{AskedHere, Here, Waiting};
 use crate::{Making, Route, Secrets, words};
+
+const LIST: &str = "secrets-rows";
+const NEW_NAME: &str = "secret-new-name";
+const VALUE: &str = "secret-value";
+const LIST_W: Rems = design::widths::SIDE;
+const DETAIL_KEEPS: Rems = design::rem(240.);
+
+fn is_by_keys(pressed: &ClickEvent) -> bool {
+    matches!(pressed, ClickEvent::Keyboard(_))
+}
 
 pub(crate) fn render(
     view: &Secrets,
@@ -15,12 +25,18 @@ pub(crate) fn render(
     cx: &mut Context<Secrets>,
 ) -> Stateful<Div> {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::ladder(window.touch());
+    let ladder = &window.ladder();
+    let one = cx.rem_size();
+    let has_room = cx.measure(move |size| {
+        let (keeps, side) = (LIST_W.to_pixels(one), DETAIL_KEEPS.to_pixels(one));
+        design::docks(size.width.into(), keeps.into(), side.into())
+    });
+    let alone = ladder.touch | !has_room;
     let page_of = match (&view.open, &view.mine) {
-        (Open::Secret(open), Some(_)) if ladder.touch => Some(open.get().name.clone()),
+        (Open::Secret(open), Some(_)) if alone => Some(open.get().name.clone()),
         _ => None,
     };
-    let body = body(view, ladder, &theme, cx);
+    let body = body(view, alone, ladder, &theme, cx);
     let unopened = match &view.open {
         Open::Secret(open) => open.get().unopened.clone(),
         Open::Ask(_) | Open::Nothing => None,
@@ -33,8 +49,8 @@ pub(crate) fn render(
             .child(said)
     });
     let is_over = page_of.is_some() || matches!(view.route, Route::Ask(_));
-    let body = match ladder.touch {
-        true => phone_page(view, page_of, ladder, &theme, cx)
+    let body = match alone {
+        true => page_alone(view, page_of, ladder, &theme, cx)
             .children(said.take())
             .child(
                 div()
@@ -49,8 +65,13 @@ pub(crate) fn render(
     };
     let back = cx.listener(|view: &mut Secrets, _: &BackEvent, _, cx| view.step_back(cx));
     let pops = is_over && view.visits.pops(view.route.depth());
-    div()
+    let root = div()
         .id("secrets")
+        .role(Role::Group)
+        .aria_label(words::NAME);
+    view.keys
+        .ends_at_an_act(root, |view| &mut view.keys, cx)
+        .relative()
         .size_full()
         .flex()
         .flex_col()
@@ -60,16 +81,24 @@ pub(crate) fn render(
         .when(pops, |root| root.on_back(back))
         .children(said)
         .child(body)
+        .children(view.tells(cx))
 }
 
-fn phone_page(
+fn page_alone(
     view: &Secrets,
     page_of: Option<String>,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Secrets>,
 ) -> design::Page {
-    let back = cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.step_back(cx));
+    let back = cx.listener(|view: &mut Secrets, pressed: &ClickEvent, window, cx| {
+        view.step_back(cx);
+        let lists = view.mine.as_ref();
+        let lists = lists.is_some_and(|mine| !mine.get().listed.rows().is_empty());
+        if lists & is_by_keys(pressed) & (view.route == Route::List) {
+            window.focus(LIST);
+        }
+    });
     let over_the_list = match view.visits.landed_on(view.route.depth()) {
         true => {
             let show = cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.show_list(cx));
@@ -92,7 +121,13 @@ fn reading(theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-fn body(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<Secrets>) -> AnyElement {
+fn body(
+    view: &Secrets,
+    alone: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Secrets>,
+) -> AnyElement {
     let empty = |id: &'static str, title: &str, hint: &str| {
         design::empty_state(id, "lock", title.to_owned(), hint.to_owned(), ladder, theme)
             .into_any_element()
@@ -109,7 +144,7 @@ fn body(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<Secrets
     };
     let mine = mine.get();
     let listed = mine.listed.failed().is_none() && !mine.listed.is_loading();
-    let list_stands_beside = listed && !ladder.touch;
+    let list_stands_beside = listed & !alone;
     if let Open::Ask(open) = &view.open {
         let open = open.get();
         let ask = match (mine.waiting.ready(), mine.waiting.failed()) {
@@ -145,7 +180,7 @@ fn body(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<Secrets
                         label: &row.label,
                         mine: &mine,
                     };
-                    detail_pane(view, &secret, ladder, theme, cx).into_any_element()
+                    detail_pane(view, &secret, alone, ladder, theme, cx).into_any_element()
                 }
                 (Some(None), _) => empty("secret-gone", words::NO_SECRET, words::NO_SECRET_HINT),
                 (None, Some(refusal)) => empty("secret-unread", words::UNREAD, &refusal.message),
@@ -157,10 +192,10 @@ fn body(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<Secrets
         }
         Open::Ask(_) | Open::Nothing => empty("secrets-pick", words::PICK, words::PICK_HINT),
     };
-    match (ladder.touch, &view.open) {
+    match (alone, &view.open) {
         (true, Open::Secret(_)) => detail,
         (true, Open::Ask(_) | Open::Nothing) => {
-            list_pane(view, &mine, ladder, theme, cx).into_any_element()
+            list_pane(view, &mine, true, ladder, theme, cx).into_any_element()
         }
         (false, _) => beside_the_list(view, &mine, detail, ladder, theme, cx),
     }
@@ -177,7 +212,7 @@ fn beside_the_list(
     div()
         .size_full()
         .flex()
-        .child(list_pane(view, mine, ladder, theme, cx))
+        .child(list_pane(view, mine, false, ladder, theme, cx))
         .child(div().flex_1().min_w_0().child(opened))
         .into_any_element()
 }
@@ -189,6 +224,7 @@ fn field(id: &'static str, text: &TextField, hint: &str, ladder: &Ladder, theme:
 fn list_pane(
     view: &Secrets,
     mine: &Mine,
+    alone: bool,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Secrets>,
@@ -197,10 +233,10 @@ fn list_pane(
         .id("secrets-list")
         .flex()
         .flex_col()
-        .map(|list| match ladder.touch {
+        .map(|list| match alone {
             true => list.w_full().min_h_full(),
             false => list
-                .w(design::widths::SIDE)
+                .w(LIST_W)
                 .h_full()
                 .overflow_y_scroll()
                 .bg(theme.sidebar),
@@ -218,26 +254,37 @@ fn list_pane(
         Route::Secret { name, .. } => Some(name.as_str()),
         Route::List | Route::Ask(_) => None,
     };
-    for listed in mine.listed.rows() {
+    let rows = mine.listed.rows();
+    let held = rows.iter().map(|listed| {
         let name = listed.name.clone();
         let pick = cx.listener(move |view: &mut Secrets, _: &ClickEvent, _, cx| {
             view.select(name.clone(), cx)
         });
+        Presses::of(listed.name.clone()).press(pick)
+    });
+    let held: Vec<Presses> = held.collect();
+    let stands = cx.processor(|view: &mut Secrets, stand: Stand, _, cx| {
+        view.stand = stand;
+        cx.notify();
+    });
+    let (yours, made) = design::options(LIST, words::YOURS, &view.stand, held, stands);
+    let drawn = rows.iter().enumerate().map(|(at, listed)| {
         let selected = open == Some(listed.name.as_str());
         let row = design::row(
             SharedString::from(format!("secret-{}", listed.name)),
             ladder,
             theme,
         )
-        .role(Role::Button)
-        .aria_label(listed.name.clone())
-        .focusable()
+        .aria_label(design::heard([listed.name.clone(), listed.label.clone()]))
         .cursor_pointer()
         .when(selected, |row| row.bg(theme.sidebar_raised))
-        .on_click(pick)
+        .when(made.is_lit(at), |row| row.bg(theme.hover))
         .child(design::row_title(listed.name.clone(), ladder, theme))
         .child(design::row_caption(listed.label.clone(), ladder, theme));
-        list = list.child(row);
+        made.option(at, row, selected)
+    });
+    if !rows.is_empty() {
+        list = list.child(yours.flex().flex_col().children(drawn));
     }
     if mine.listed.goes_on() {
         let refused = (mine.listed.refused()).map(|refusal| {
@@ -268,32 +315,28 @@ fn list_pane(
 
 fn new_secret(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<Secrets>) -> Div {
     let Some(Making { name, label }) = &view.form else {
-        let start = cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.start_form(cx));
+        let start = cx.listener(|view: &mut Secrets, pressed: &ClickEvent, window, cx| {
+            view.start_form(cx);
+            if is_by_keys(pressed) {
+                window.focus(NEW_NAME);
+            }
+        });
         return div().p(design::space::BLOCK).child(
             design::button("secret-new", words::NEW, ladder, theme, start)
                 .kind(design::Kind::Outline),
         );
     };
-    let make = cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.make(cx));
+    let make = cx.listener(|view: &mut Secrets, pressed: &ClickEvent, _, cx| {
+        view.make(is_by_keys(pressed), cx)
+    });
+    let submit = cx.listener(|view: &mut Secrets, _: &(), _, cx| view.make(true, cx));
     div()
         .flex()
         .flex_col()
         .gap(design::space::XS)
         .p(design::space::BLOCK)
-        .child(field(
-            "secret-new-name",
-            name,
-            words::NEW_NAME,
-            ladder,
-            theme,
-        ))
-        .child(field(
-            "secret-new-label",
-            label,
-            words::NEW_LABEL,
-            ladder,
-            theme,
-        ))
+        .child(field(NEW_NAME, name, words::NEW_NAME, ladder, theme))
+        .child(field("secret-new-label", label, words::NEW_LABEL, ladder, theme).on_submit(submit))
         .child(
             design::button("secret-make", words::MAKE, ladder, theme, make)
                 .kind(design::Kind::Primary)
@@ -311,13 +354,13 @@ struct Shown<'a> {
 fn detail_pane(
     view: &Secrets,
     secret: &Shown,
+    alone: bool,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Secrets>,
 ) -> Stateful<Div> {
     let open = secret.open;
-    let heading =
-        (!ladder.touch).then(|| design::heading("secret-name", open.name.clone(), 1, theme));
+    let heading = (!alone).then(|| design::heading("secret-name", open.name.clone(), 1, theme));
     let danger = |said: String| div().text_color(theme.danger).child(said);
     let waiting = secret.mine.waits_for(&open.name);
     let lost = waiting.iter().any(|waiting| waiting.lost);
@@ -366,13 +409,12 @@ fn verb(ladder: &Ladder) -> Div {
 }
 
 fn kept_badge(open: &OpenSecret, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
-    let value = open.value.ready()?;
-    let (kept, tone, soft) = match (value.waiting.is_some(), value.held.is_some()) {
-        (true, _) => (words::TAKING, theme.warning, theme.warning_soft),
-        (false, true) => (words::KEPT, theme.success, theme.success_soft),
-        (false, false) => (words::NO_VALUE, theme.warning, theme.warning_soft),
+    let kept = open.kept()?;
+    let (tone, soft) = match kept {
+        Kept::Held => (theme.success, theme.success_soft),
+        Kept::Taking | Kept::Nowhere => (theme.warning, theme.warning_soft),
     };
-    Some(design::badge("secret-kept", kept, ladder, tone, soft).self_start())
+    Some(design::badge("secret-kept", kept.words(), ladder, tone, soft).self_start())
 }
 
 fn value_box(
@@ -387,28 +429,32 @@ fn value_box(
     let held = put.get();
     if !(held.is_open | lost) {
         let put = put.clone();
-        let start = cx.listener(move |_: &mut Secrets, _: &ClickEvent, _, cx| {
+        let start = cx.listener(move |_: &mut Secrets, pressed: &ClickEvent, window, cx| {
             put.update(cx, Put::start);
+            if is_by_keys(pressed) {
+                window.focus(VALUE);
+            }
         });
         return verb(ladder).child(
-            design::button("secret-put-new", words::PUT_NEW, ladder, theme, start)
+            design::button(PUT_NEW, words::PUT_NEW, ladder, theme, start)
                 .kind(design::Kind::Outline),
         );
     }
     let busy = view.out.is_some();
     let (named, typed) = (name.to_owned(), put.clone());
-    let press = cx.listener(move |view: &mut Secrets, _: &ClickEvent, _, cx| {
-        view.put(named.clone(), typed.clone(), cx)
+    let press = cx.listener(move |view: &mut Secrets, pressed: &ClickEvent, _, cx| {
+        let by_keys = is_by_keys(pressed);
+        view.put(named.clone(), typed.clone(), by_keys, cx)
     });
     let (named, typed) = (name.to_owned(), put.clone());
     let submit = cx.listener(move |view: &mut Secrets, _: &(), _, cx| {
-        view.put(named.clone(), typed.clone(), cx)
+        view.put(named.clone(), typed.clone(), true, cx)
     });
     let row = div()
         .flex()
         .gap(design::space::XS)
         .child(
-            field("secret-value", &held.typed, words::VALUE, ladder, theme)
+            field(VALUE, &held.typed, words::VALUE, ladder, theme)
                 .secure(true)
                 .flex_1()
                 .disabled(busy)
@@ -423,8 +469,11 @@ fn value_box(
         return row;
     }
     let put = put.clone();
-    let cancel = cx.listener(move |_: &mut Secrets, _: &ClickEvent, _, cx| {
+    let cancel = cx.listener(move |_: &mut Secrets, pressed: &ClickEvent, window, cx| {
         put.update(cx, Put::close);
+        if is_by_keys(pressed) {
+            window.focus(PUT_NEW);
+        }
     });
     row.child(
         design::button("secret-put-cancel", words::CANCEL, ladder, theme, cancel)
@@ -542,19 +591,23 @@ fn delivered(
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Secrets>,
-) -> [Div; 2] {
+) -> [Stateful<Div>; 2] {
     let shown = (secret.open.shown.as_ref())
         .filter(|(shown, _)| *shown == id)
         .map(|(_, value)| value.clone());
+    let named = shown.clone().unwrap_or_else(|| words::MASKED.to_owned());
     let masked = shown.unwrap_or_else(|| "•••• •••• •••• ••••".to_owned());
     let value = div()
+        .id("here-value")
+        .role(Role::Group)
+        .aria_label(named)
         .p(design::space::SM)
         .border_1()
         .border_color(theme.border)
         .bg(theme.surface)
         .child(design::mono(masked));
     let verbs = [("show", words::SHOW, false), ("copy", words::COPY, true)];
-    let verbs = verbs.map(|(verb, said, copy)| {
+    let verbs_of = verbs.map(|(verb, said, copy)| {
         let (open, sealed) = (secret.entity.clone(), sealed.to_vec());
         let press = cx.listener(move |_: &mut Secrets, _: &ClickEvent, _, cx| {
             open.update(cx, |open, cx| open.show(id, sealed.clone(), copy, cx));
@@ -562,6 +615,7 @@ fn delivered(
         let id = SharedString::from(format!("here-{id}-{verb}"));
         design::button(id, said, ladder, theme, press).kind(design::Kind::Outline)
     });
-    let verbs = div().flex().gap(design::space::XS).children(verbs);
+    let verbs = div().id("here-verbs").flex().gap(design::space::XS);
+    let verbs = verbs.children(verbs_of);
     [value, verbs]
 }

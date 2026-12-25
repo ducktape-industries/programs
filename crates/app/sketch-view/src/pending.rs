@@ -427,6 +427,9 @@ impl Paper {
             ..Basis::default()
         }
     }
+    pub fn is_saved(&self, id: u64) -> bool {
+        id <= u64::MAX - self.allocated
+    }
     /// The change `field` of `id` is seen at, on a board read to `since`.
     pub fn seen(&self, id: u64, field: Field, since: u64) -> u64 {
         let basis = self.freeze(Selection::from([id]), since);

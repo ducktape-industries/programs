@@ -22,15 +22,14 @@ const PERSON: &str = "user-round";
 
 /// The screen, and the sheet over it. Back closes that sheet, then goes from
 /// what leads into a call to the huddles; the room ends by Leave alone.
-pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
+pub(crate) fn render(view: &Huddle, ladder: &Ladder, cx: &mut Context<Huddle>) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::TOUCH;
     let supported = !view.no_support();
     // what is drawn, decided once: the screen and the sheet over it
     let sheet = supported.then(|| sheet(view, cx, ladder, &theme)).flatten();
     let ring = view.rings().first().map(|ring| (*ring).clone());
     let screen = match (supported, view.screen, ring, &view.door) {
-        (_, Screen::Entry, ..) => super::entry::screen(view, cx, &theme, true).into_any_element(),
+        (_, Screen::Entry, ..) => super::entry::screen(view, cx, ladder, &theme),
         (false, ..) => unsupported(cx, ladder, &theme).into_any_element(),
         (true, Screen::Check, Some(ring), _) => {
             incoming::screen(view, &ring, cx, ladder, &theme).into_any_element()
@@ -45,6 +44,7 @@ pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
     };
     div()
         .id("huddle")
+        .relative()
         .size_full()
         .flex()
         .flex_col()
@@ -63,6 +63,7 @@ pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
             ))
         })
         .child(div().flex_1().min_h(px(0.)).child(screen))
+        .children(crate::heard::told(view, true, cx))
         .children(sheet)
         .into_any_element()
 }
@@ -200,7 +201,7 @@ fn route(
 fn nothing(why: String, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     div()
         .id("huddle-sheet-none")
-        .h(ladder.sheet_row)
+        .map(|line| design::tall(line, ladder.sheet_row, ladder))
         .px(design::space::BLOCK)
         .flex()
         .items_center()
@@ -218,19 +219,15 @@ fn unsupported(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> impl
         ladder,
         theme,
     )
-    .child(
-        div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .justify_center()
-            .child(design::empty_state(
-                "huddle-unsupported",
-                VIDEO_OFF,
-                words::UNSUPPORTED,
-                words::UNSUPPORTED_DETAIL,
-                ladder,
-                theme,
-            )),
-    )
+    .child(parts::centred(
+        "huddle-unsupported-body",
+        design::empty_state(
+            "huddle-unsupported",
+            VIDEO_OFF,
+            words::UNSUPPORTED,
+            words::UNSUPPORTED_DETAIL,
+            ladder,
+            theme,
+        ),
+    ))
 }

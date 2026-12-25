@@ -136,6 +136,21 @@ pub(super) fn residents_at(cx: &mut TestAppContext, town: &Entity<Town>, at: &[(
 }
 
 #[test]
+fn someone_who_does_not_see_the_field_is_told_what_it_is_and_the_way_to_an_agent() {
+    let page = include_str!("../web/index.html");
+    let field = page.lines().find(|line| line.contains("id=\"game\""));
+    let field = field.expect("the field");
+    for said in [
+        "role=\"application\" tabindex=\"0\"",
+        "aria-label=\"A village walked by eye. ",
+    ] {
+        assert!(field.contains(said), "{said}");
+    }
+    assert!(page.contains("<div id=\"told\" role=\"status\">"));
+    assert!(include_str!("../web/game.js").contains("Nearest agent: "));
+}
+
+#[test]
 fn the_page_says_what_its_connection_tells_it_and_keeps_no_clock() {
     let page = include_str!("../web/game.js");
     for clock in ["setTimeout", "setInterval", "Date.now", "performance.now"] {

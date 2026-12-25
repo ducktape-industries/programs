@@ -1,13 +1,14 @@
 //! Add emoji: the picture the reader picked, shrunk to fit a small square, beside the name it
 //! goes by; Add puts the picture and adds it to the network's set, chat's refusal under the
 //! name. The kit's sheet on a phone and at the desk.
-use view::Div;
 use view::design::Ladder;
 use view::prelude::*;
+use view::{Div, Rems};
 
 use crate::{Conversation, words};
 
 const PREVIEW: Pixels = px(64.);
+const NAME_LEAST: Rems = design::rem(96.);
 
 fn body(
     chat: &Conversation,
@@ -37,10 +38,12 @@ fn body(
         false => name,
     };
     let problem = adding.problem.clone().map(|said| {
-        div()
+        let said = div()
+            .id("chat-emoji-problem")
             .text_type(ladder.secondary)
             .text_color(theme.danger)
-            .child(said)
+            .child(said);
+        design::alerted(said)
     });
     let preview = img(adding.preview.clone())
         .size(PREVIEW)
@@ -48,12 +51,14 @@ fn body(
         .object_fit(ObjectFit::Contain);
     let named = div()
         .flex()
+        .flex_wrap()
         .items_center()
         .gap(design::space::MD)
         .child(preview)
         .child(
             div()
                 .flex_1()
+                .flex_basis(NAME_LEAST)
                 .min_w(px(0.))
                 .child(design::field(name, ladder, theme).into_element()),
         );

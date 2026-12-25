@@ -235,11 +235,12 @@ fn repo_list(
 }
 
 fn repo_row(card: &RepoCard, forge: &Forge, ladder: &Ladder, theme: &Theme) -> Row {
+    let owner = forge.principal_name(&card.repo.owner);
     let facts = words::card_facts(
         &words::ref_label(&card.repo.settings.head),
         card.branches,
         card.open_changes,
-        &forge.principal_name(&card.repo.owner),
+        &owner,
     );
     let about = match &card.head {
         Some(head) => head.about.clone().unwrap_or_else(|| head.summary.clone()),
@@ -262,16 +263,15 @@ fn repo_row(card: &RepoCard, forge: &Forge, ladder: &Ladder, theme: &Theme) -> R
                 .min_w(px(0.))
                 .child(parts::caption(about, ladder, theme))
                 .child(
-                    div()
-                        .flex()
+                    design::wraps(div().flex().gap(design::space::SM), ladder)
                         .items_center()
-                        .gap(design::space::SM)
                         .min_w(px(0.))
                         .children(checks)
                         .child(parts::caption(facts, ladder, theme).min_w(px(0.))),
                 ),
         )
         .chevron()
+        .says(crate::ui::repos::repo_said(card, &owner))
 }
 
 pub(super) fn new_repository(
@@ -386,10 +386,8 @@ fn new_repository_actions(
 ) -> Div {
     let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| forge.cancel_repo(cx));
     let create = cx.listener(|forge, _: &ClickEvent, _, cx| forge.create_repo(cx));
-    div()
-        .flex()
+    design::wraps(div().flex().gap(design::space::SM), ladder)
         .justify_end()
-        .gap(design::space::SM)
         .child(
             design::button(id("forge-new-repo-cancel"), "Cancel", ladder, theme, cancel)
                 .kind(Kind::Quiet),

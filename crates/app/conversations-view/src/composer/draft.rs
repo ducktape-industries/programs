@@ -125,6 +125,8 @@ pub struct Draft {
     pub looks_restyled: u64,
     #[serde(skip)]
     pub box_focus: Option<view::FocusHandle>,
+    #[serde(skip)]
+    pub telling: crate::heard::DraftTelling,
 }
 
 /// The part of a draft its composer draws, but for the text the host shows.

@@ -69,6 +69,7 @@ fn face(name: &str, face: Face) -> Vec<(String, String)> {
 fn ladder(ladder: &Ladder) -> Vec<(String, String)> {
     let Ladder {
         touch: _,
+        narrow: _,
         header,
         row,
         row_tall,

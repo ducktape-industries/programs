@@ -20,7 +20,43 @@ fn clicked(
     cx: &mut Context<Nodes>,
     does: impl Fn(&mut Nodes, &mut Context<Nodes>) + 'static,
 ) -> Click {
-    Box::new(cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| does(view, cx)))
+    Box::new(
+        cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
+            let left = view.storages.page.clone();
+            does(view, cx);
+            keys_follow(view, &left, window);
+        }),
+    )
+}
+
+pub(super) fn keys_follow(view: &mut Nodes, left: &Page, window: &mut Window) {
+    let wrong = view.storages.draft.wrong.take();
+    let is_left = view.storages.page != *left;
+    let stop = wrong.or_else(|| is_left.then(|| stop(view, left)));
+    let (false, Some(stop)) = (window.touch(), stop) else {
+        return;
+    };
+    window.focus(stop);
+    let asks = view.kept().and_then(|kept| question(view, kept));
+    if let (true, Some(asks)) = (is_left, asks) {
+        view.storages.results.say(asks.heard());
+    }
+}
+
+fn stop(view: &Nodes, left: &Page) -> String {
+    let stop = match (left, &view.storages.page) {
+        (Page::One(name) | Page::TakeOut(name), Page::List) => {
+            return format!("nodes-storage-{name}");
+        }
+        (_, Page::Form) => return form::first_stop(view),
+        (Page::BringBack, Page::List) => "nodes-storage-copies",
+        (_, Page::List) => "nodes-storage-add",
+        (_, Page::TakeOut(_) | Page::BringBack) => "nodes-storage-no",
+        (Page::Form, Page::One(_)) => "nodes-storage-change",
+        (Page::TakeOut(_), Page::One(_)) => "nodes-storage-out",
+        (_, Page::One(_)) => "nodes-storage-page-back",
+    };
+    stop.to_owned()
 }
 
 fn button(
@@ -50,8 +86,9 @@ fn told(words: impl Into<SharedString>, tone: Hsla, ladder: &Ladder) -> Div {
         .child(words.into())
 }
 
-fn head(title: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
-    design::section_bar(design::row_title(title, ladder, theme), div())
+fn head(id: &'static str, title: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
+    let title = design::row_title(title, ladder, theme);
+    design::section_bar(parts::title(id, title), div())
 }
 
 pub(super) fn title(view: &Nodes, page: &Page) -> String {
@@ -128,10 +165,12 @@ fn stored(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Option<Stateful<Div>> {
-    let section =
-        design::section(theme)
-            .id("nodes-storages")
-            .child(head(words::STORAGE, ladder, theme));
+    let section = design::section(theme).id("nodes-storages").child(head(
+        "nodes-storages-title",
+        words::STORAGE,
+        ladder,
+        theme,
+    ));
     match &*view.storages.kept {
         Loadable::Ready(kept) | Loadable::Reloading(kept, _) => {
             let kept = kept.as_ref()?;
@@ -141,7 +180,8 @@ fn stored(
             })
         }
         Loadable::Failed(refusal) => {
-            Some(section.child(design::quiet(design::sentence(refusal), theme)))
+            let why = design::sentence(refusal);
+            Some(section.child(parts::unread("nodes-storages-unread", why, theme)))
         }
         Loadable::Idle | Loadable::Loading(_) => Some(section.child(design::waiting(
             "nodes-storages-loading",
@@ -252,7 +292,8 @@ fn amounts(
     let stowed = view.stowed();
     let Some(stowage) = stowed.stowage.ready() else {
         let unread = stowed.stowage.failed().map(design::sentence);
-        let unread = unread.map(|why| design::quiet(why, theme).into_any_element());
+        let id = "nodes-storages-amounts-unread";
+        let unread = unread.map(|why| parts::unread(id, why, theme).into_any_element());
         return unread.into_iter().collect();
     };
     let gives = doing.contains(&Doing::Giving);
@@ -312,9 +353,19 @@ fn node_words(view: &Nodes, node: &[u8]) -> String {
     }
 }
 
-fn whereabouts(view: &Nodes, kept: &Kept, storage: &Storage) -> String {
+fn node_heard(view: &Nodes, node: &[u8]) -> String {
+    match view.stowed().is_told_by(node) {
+        true => words::THIS_NODE.to_owned(),
+        false => {
+            let key = design::short_hex(&abi::hex(node));
+            format!("node {}", design::spelled(&key))
+        }
+    }
+}
+
+fn whereabouts(kept: &Kept, storage: &Storage, node: String) -> String {
     let kind = kept.kind(&storage.program);
-    format!("{kind}, run by {}", node_words(view, &storage.node))
+    format!("{kind}, run by {node}")
 }
 
 fn row(
@@ -331,24 +382,40 @@ fn row(
     let opens = clicked(cx, move |view, cx| {
         view.storage_page_shown(Page::One(name.clone()), cx);
     });
-    let word = state(doing).map(|(word, tone)| {
+    let state = state(doing);
+    let word = state.map(|(word, tone)| {
         let id = SharedString::from(format!("nodes-storage-state-{}", storage.name));
         design::status(id, word, tone, theme).text_type(ladder.secondary)
     });
     let held = view.stowed().stowage.ready().map(|stowage| {
         let (held, lacked) = held(stowage, listed);
-        design::row_caption(words::has(held.bytes, lacked.bytes), ladder, theme)
+        words::has(held.bytes, lacked.bytes)
     });
+    let why = match doing {
+        Doing::Stopped(why) => Some(why.clone()),
+        _ => None,
+    };
+    let run_by = node_heard(view, &storage.node);
+    let says = [
+        state.map(|(word, _)| word.to_owned()),
+        why.clone(),
+        Some(whereabouts(kept, storage, run_by)),
+        held.clone(),
+    ];
+    let title = design::row_title(storage.name.clone(), ladder, theme);
+    let named = div()
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .items_center()
+        .gap(design::space::SM)
+        .child(design::beside(div()).child(title))
+        .children(word);
     let line = div()
         .flex()
         .items_center()
         .gap(design::space::SM)
-        .child(div().flex_1().min_w_0().child(design::row_title(
-            storage.name.clone(),
-            ladder,
-            theme,
-        )))
-        .children(word)
+        .child(design::wraps(named, ladder))
         .child(design::chevron(ladder, theme));
     let row = div()
         .id(SharedString::from(format!(
@@ -362,20 +429,18 @@ fn row(
         .py(design::space::XS)
         .child(line)
         .child(design::row_caption(
-            whereabouts(view, kept, storage),
+            whereabouts(kept, storage, node_words(view, &storage.node)),
             ladder,
             theme,
         ))
-        .children(held);
+        .children(held.map(|held| design::row_caption(held, ladder, theme)));
     let row = design::pressed_row(row, ladder)
         .role(Role::Button)
         .aria_label(format!("Storage {}", storage.name))
+        .aria_description(design::heard(says.into_iter().flatten()))
         .focusable()
         .on_click(opens);
-    let why = match doing {
-        Doing::Stopped(why) => Some(told(why.clone(), theme.danger, ladder)),
-        _ => None,
-    };
+    let why = why.map(|why| told(why, theme.danger, ladder));
     div().flex().flex_col().child(row).children(why)
 }
 
@@ -401,16 +466,16 @@ fn gathering(view: &Nodes, kept: &Kept, ladder: &Ladder, theme: &Theme) -> Vec<D
             word.text_type(ladder.secondary),
         );
         let votes = words::votes(waiting.voters.len(), motions.needed);
+        let shown = whereabouts(kept, &storage, node_words(view, &storage.node));
+        let shown = design::row_caption(shown, ladder, theme);
+        let id = SharedString::from(format!("nodes-storage-vote-on-{}", storage.name));
+        let read = whereabouts(kept, &storage, node_heard(view, &storage.node));
         Some(
             div()
                 .flex()
                 .flex_col()
                 .child(line)
-                .child(design::row_caption(
-                    whereabouts(view, kept, &storage),
-                    ladder,
-                    theme,
-                ))
+                .child(design::read_as(shown.id(id), read))
                 .child(design::quiet(votes, theme)),
         )
     });
@@ -421,8 +486,9 @@ fn back(page: Page, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> 
     let press = clicked(cx, move |view, cx| {
         view.storage_page_shown(page.clone(), cx);
     });
-    let back = || design::back_button("nodes-storage-back", words::STORAGE, press, ladder, theme);
-    (!ladder.touch).then(back)
+    let back = || design::back_button("nodes-storage-page", words::STORAGE, press, ladder, theme);
+    let is_beside = !design::one_page(super::list::WIDTH, cx);
+    is_beside.then(back)
 }
 
 fn one(
@@ -440,22 +506,34 @@ fn one(
     let doing = kept.doing(listed, stowage);
     let word =
         state(&doing).map(|(word, tone)| design::status("nodes-storage-state", word, tone, theme));
+    let title = design::row_title(storage.name.clone(), ladder, theme);
     let title = design::section_bar(
-        design::row_title(storage.name.clone(), ladder, theme),
+        parts::title("nodes-storage-title", title),
         div().text_type(ladder.secondary).children(word),
     );
-    let mut facts: Vec<(String, String)> = Vec::new();
+    let fact = |label: String, value: String| design::fact(label, value, ladder, theme);
+    let mut facts = Vec::new();
     if let Some(stowage) = stowage {
         let (held, lacked) = held(stowage, listed);
-        facts.push((words::HAS.into(), words::pieces(held.blobs, held.bytes)));
+        let held = words::pieces(held.blobs, held.bytes);
+        facts.push(fact(words::HAS.into(), held));
         if lacked.blobs > 0 {
             let lacked = words::pieces(lacked.blobs, lacked.bytes);
-            facts.push((words::LACKS.into(), lacked));
+            facts.push(fact(words::LACKS.into(), lacked));
         }
     }
-    facts.push((words::KIND.into(), kept.kind(&storage.program).into()));
-    facts.push((words::RUNS_ON.into(), node_words(view, &storage.node)));
-    facts.extend(settings(listed));
+    let runs_on = div()
+        .id("nodes-storage-runs-on")
+        .child(node_words(view, &storage.node));
+    let runs_on = design::read_as(runs_on, node_heard(view, &storage.node));
+    let kind = kept.kind(&storage.program).to_owned();
+    facts.push(fact(words::KIND.into(), kind));
+    facts.push(design::fact(words::RUNS_ON, runs_on, ladder, theme));
+    facts.extend(
+        settings(listed)
+            .into_iter()
+            .map(|(label, value)| fact(label, value)),
+    );
     let why = match &doing {
         Doing::Stopped(why) => {
             let other = stowage.and_then(|stowage| kept.stands_in(&storage.name, stowage));
@@ -468,9 +546,6 @@ fn one(
         }
         _ => Vec::new(),
     };
-    let facts = facts
-        .into_iter()
-        .map(|(label, value)| design::fact(label, value, ladder, theme));
     section
         .children(back(Page::List, ladder, theme, cx))
         .child(title)
@@ -544,6 +619,40 @@ struct Ask {
     back: Page,
 }
 
+/// What a page asks before it votes, as it is drawn and as it is said once the page opens. Its
+/// amounts move with every block, so the drawn words are never live.
+struct Question {
+    title: String,
+    lines: Vec<(String, bool)>,
+    is_safe: bool,
+}
+
+impl Question {
+    fn heard(&self) -> String {
+        let lines = self.lines.iter().map(|(line, _)| line.as_str());
+        let lines: Vec<&str> = [self.title.as_str()].into_iter().chain(lines).collect();
+        lines.join(" ")
+    }
+
+    fn drawn(self, section: Stateful<Div>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+        let lines = self.lines.into_iter().map(|(line, warns)| match warns {
+            true => told(line, theme.danger, ladder),
+            false => design::quiet(line, theme),
+        });
+        section
+            .child(head("nodes-storage-title", self.title, ladder, theme))
+            .children(lines)
+    }
+}
+
+fn question(view: &Nodes, kept: &Kept) -> Option<Question> {
+    match &view.storages.page {
+        Page::TakeOut(name) => Some(asks_to_take_out(view, kept, name)),
+        Page::BringBack => Some(asks_to_bring_back(view)),
+        Page::List | Page::Form | Page::One(_) => None,
+    }
+}
+
 fn asked(view: &Nodes, ask: Ask, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
     let Ask {
         label,
@@ -567,6 +676,38 @@ fn asked(view: &Nodes, ask: Ask, ladder: &Ladder, theme: &Theme, cx: &mut Contex
     verbs([yes.into_any_element(), no.into_any_element()])
 }
 
+fn asks_to_take_out(view: &Nodes, kept: &Kept, name: &str) -> Question {
+    let stowed = view.stowed();
+    let stowage = stowed.stowage.ready();
+    let lost = stowage.map(|stowage| kept.alone(name, stowage));
+    let stands_in = stowage.and_then(|stowage| kept.stands_in(name, stowage));
+    let is_safe = lost.is_some_and(|lost| lost.blobs == 0) || stands_in.is_some();
+    let mut others = kept.each.iter().map(|other| other.storage.name.as_str());
+    let other = others.find(|other| *other != name);
+    let mut lines = match is_safe {
+        true => {
+            let who = stands_in.map(|other| other.storage.name.as_str());
+            vec![(words::taken_out_safe(who), false)]
+        }
+        false => {
+            let lost = lost.unwrap_or_default().bytes;
+            vec![
+                (words::taken_out_lost(name, lost), true),
+                (words::keep_them_open(other), false),
+            ]
+        }
+    };
+    let left = kept.each.len().saturating_sub(1) as u32;
+    let is_fewer = left < kept.copies;
+    lines.extend(is_fewer.then(|| (words::fewer(left, kept.copies), false)));
+    lines.push((words::STAYS_THERE.to_owned(), false));
+    Question {
+        title: format!("{} {name}?", words::TAKE_OUT),
+        lines,
+        is_safe,
+    }
+}
+
 fn take_out(
     view: &Nodes,
     kept: &Kept,
@@ -577,30 +718,8 @@ fn take_out(
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
     let name = &listed.storage.name;
-    let section = section.child(head(format!("{} {name}?", words::TAKE_OUT), ladder, theme));
-    let stowed = view.stowed();
-    let stowage = stowed.stowage.ready();
-    let lost = stowage.map(|stowage| kept.alone(name, stowage));
-    let stands_in = stowage.and_then(|stowage| kept.stands_in(name, stowage));
-    let safe = lost.is_some_and(|lost| lost.blobs == 0) || stands_in.is_some();
-    let mut others = kept.each.iter().map(|other| other.storage.name.as_str());
-    let other = others.find(|other| *other != name.as_str());
-    let section = match (safe, lost) {
-        (true, _) => {
-            let who = stands_in.map(|other| other.storage.name.as_str());
-            section.child(design::quiet(words::taken_out_safe(who), theme))
-        }
-        (false, lost) => {
-            let lost = lost.unwrap_or_default().bytes;
-            let words = words::taken_out_lost(name, lost);
-            section
-                .child(told(words, theme.danger, ladder))
-                .child(design::quiet(words::keep_them_open(other), theme))
-        }
-    };
-    let left = kept.each.len().saturating_sub(1) as u32;
-    let fewer = (left < kept.copies).then(|| words::fewer(left, kept.copies));
-    let (label, kind) = match safe {
+    let asks = asks_to_take_out(view, kept, name);
+    let (label, kind) = match asks.is_safe {
         true => (words::TAKE_OUT, Kind::Primary),
         false => (words::TAKE_OUT_ANYWAY, Kind::Outline),
     };
@@ -610,10 +729,25 @@ fn take_out(
         asked: kept.taken_out(name),
         back: Page::One(name.clone()),
     };
-    section
-        .children(fewer.map(|words| design::quiet(words, theme)))
-        .child(design::quiet(words::STAYS_THERE, theme))
+    asks.drawn(section, ladder, theme)
         .child(asked(view, ask, ladder, theme, cx))
+}
+
+fn asks_to_bring_back(view: &Nodes) -> Question {
+    let stowed = view.stowed();
+    let gone = stowed.stowage.ready().map(|stowage| stowage.gone.bytes);
+    let short = match (gone, view.storage().room()) {
+        (Some(gone), Some(free)) if free < gone => Some((words::not_enough(free), true)),
+        _ => None,
+    };
+    let is_safe = short.is_none();
+    let fetched = gone.map(|gone| (words::fetches(gone), false));
+    let meanwhile = Some((words::OPENS_MEANWHILE.to_owned(), false));
+    Question {
+        title: words::BRING_BACK_ASKED.to_owned(),
+        lines: [fetched, meanwhile, short].into_iter().flatten().collect(),
+        is_safe,
+    }
 }
 
 fn bring_back(
@@ -623,25 +757,13 @@ fn bring_back(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
-    let stowed = view.stowed();
-    let gone = stowed.stowage.ready().map(|stowage| stowage.gone.bytes);
-    let free = view.storage().room();
-    let short = match (gone, free) {
-        (Some(gone), Some(free)) if free < gone => {
-            Some(told(words::not_enough(free), theme.danger, ladder))
-        }
-        _ => None,
-    };
     let ask = Ask {
         label: words::BRING_BACK,
         kind: Kind::Outline,
         asked: vec![storages::copies(0)],
         back: Page::List,
     };
-    section
-        .child(head(words::BRING_BACK_ASKED, ladder, theme))
-        .children(gone.map(|gone| design::quiet(words::fetches(gone), theme)))
-        .child(design::quiet(words::OPENS_MEANWHILE, theme))
-        .children(short)
+    asks_to_bring_back(view)
+        .drawn(section, ladder, theme)
         .child(asked(view, ask, ladder, theme, cx))
 }

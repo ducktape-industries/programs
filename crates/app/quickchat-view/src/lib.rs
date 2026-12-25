@@ -104,6 +104,12 @@ pub struct Quickchats {
     accounts: Accounts,
     #[serde(skip)]
     visits: view::Visits,
+    #[serde(skip)]
+    walked: Option<u64>,
+    #[serde(skip)]
+    scroll: UniformListScrollHandle,
+    #[serde(skip)]
+    results: design::Results,
 }
 
 impl View for Quickchats {
@@ -298,15 +304,58 @@ impl Quickchats {
         }
     }
 
-    fn toggle_choosing(&mut self, cx: &mut Context<Self>) {
+    fn toggle_choosing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.choosing = !self.choosing;
+        if let Some(chosen) = self.chosen().filter(|_| self.choosing) {
+            window.focus(render::choice(chosen));
+        }
         cx.notify();
     }
 
-    fn choose(&mut self, agent: u64, cx: &mut Context<Self>) {
+    fn put_choices_away(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.choosing = false;
+        window.focus(render::AGENT);
+        cx.notify();
+    }
+
+    fn choose(&mut self, agent: u64, window: &mut Window, cx: &mut Context<Self>) {
         self.choosing = false;
         self.pick(agent, cx);
+        match window.touch() {
+            true => window.focus(render::AGENT),
+            false => window.focus(render::DRAFT),
+        }
         cx.notify();
+    }
+
+    fn walk_to(&mut self, index: usize, cx: &mut Context<Self>) {
+        let row = self
+            .listed
+            .as_ref()
+            .and_then(|listed| listed.rows().get(index));
+        if let Some(id) = row.map(|row| row.id) {
+            self.walked = Some(id);
+            cx.notify();
+        }
+    }
+
+    fn walked_to(&self) -> usize {
+        let stands_on = self.walked.or(self.opened);
+        let rows = self.listed.as_ref().map_or(&[][..], |listed| listed.rows());
+        rows.iter()
+            .position(|row| Some(row.id) == stands_on)
+            .unwrap_or(0)
+    }
+
+    fn open_listed(&mut self, index: usize, cx: &mut Context<Self>) {
+        let row = self
+            .listed
+            .as_ref()
+            .and_then(|listed| listed.rows().get(index));
+        if let Some(id) = row.map(|row| row.id) {
+            self.walked = Some(id);
+            self.open(Some(id), cx);
+        }
     }
 
     fn asking(&self) -> &Asking {
@@ -353,6 +402,7 @@ impl Quickchats {
             Asked::Opened(quickchat) => {
                 self.posted(account, text);
                 if asker_is_here && self.opened.is_none() {
+                    self.results.say(words::SENT);
                     self.open(Some(quickchat), cx);
                 }
             }
@@ -372,7 +422,7 @@ impl Quickchats {
         }
     }
 
-    fn start_renaming(&mut self, cx: &mut Context<Self>) {
+    fn start_renaming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(shown) = self.shown() else {
             return;
         };
@@ -381,16 +431,18 @@ impl Quickchats {
         rename.name.reset(&named);
         self.rename = Some(rename);
         self.told = None;
+        window.focus(render::NAME);
         cx.notify();
     }
 
-    fn stop_renaming(&mut self, cx: &mut Context<Self>) {
+    fn stop_renaming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.rename = None;
         self.told = None;
+        window.focus(render::TITLE);
         cx.notify();
     }
 
-    fn send_name(&mut self, cx: &mut Context<Self>) {
+    fn send_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(quickchat), Some(rename)) = (self.opened, self.rename.as_ref()) else {
             return;
         };
@@ -402,7 +454,7 @@ impl Quickchats {
         let named = self.shown().and_then(|shown| shown.named.as_deref());
         let unchanged = named == Some(title.as_str());
         if unchanged {
-            return self.stop_renaming(cx);
+            return self.stop_renaming(window, cx);
         }
         let sent = Rc::new(());
         if let Some(rename) = self.rename.as_mut() {
@@ -435,7 +487,10 @@ impl Quickchats {
             self.rename.as_mut().filter(|rename| rename.went_as(sent)),
             said,
         ) {
-            (Some(_), None) => self.rename = None,
+            (Some(_), None) => {
+                self.rename = None;
+                self.results.say(words::renamed(name));
+            }
             (Some(rename), Some(said)) => rename.stands = Naming::Refused(said),
             (None, Some(said)) if self.whose == *whose && self.opened.is_some() => {
                 self.told = Some(words::not_renamed(name, &said));

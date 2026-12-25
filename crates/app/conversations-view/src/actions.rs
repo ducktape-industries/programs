@@ -51,6 +51,13 @@ impl Conversation {
         });
     }
 
+    pub(crate) fn take_to(&mut self, pane: Pane, from: u64, to: u64) {
+        if !self.takes(pane) {
+            self.press_message(pane, from, true, Spot::Keys);
+        }
+        self.press_message(pane, to, true, Spot::Keys);
+    }
+
     /// The chosen message and the copy range let go: Escape, a press
     /// anywhere else, the arrows moving to another message. A menu open
     /// over the message (More, the picker, the confirmation, the edit
@@ -108,6 +115,7 @@ impl Conversation {
             None if mode == Mode::Profile => {
                 window.focus(crate::ui::menu::card::focus_key(self, pane, seq))
             }
+            None if mode == Mode::Proof => {}
             None => window.focus(crate::ui::menu::focus_key(pane, mode)),
         }
     }

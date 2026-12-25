@@ -95,7 +95,7 @@ fn floating(
 }
 
 fn names_unread(chat: &Conversation, theme: &Theme) -> Option<impl IntoElement> {
-    let refusal = chat.accounts.refused()?;
+    let unread = crate::heard::names_unread(chat)?;
     Some(
         div()
             .id("chat-names-unread")
@@ -104,9 +104,7 @@ fn names_unread(chat: &Conversation, theme: &Theme) -> Option<impl IntoElement> 
             .p(design::space::SM)
             .bg(theme.warning_soft)
             .text_color(theme.warning)
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
-            .child(words::unreadable_names(&design::sentence(refusal))),
+            .child(unread),
     )
 }
 
@@ -116,15 +114,7 @@ fn notice(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<impl IntoElement> {
-    let older_failed = chat
-        .room
-        .as_ref()
-        .and_then(|room| room.older_failed.as_deref());
-    let said = match (chat.notice.is_empty(), older_failed) {
-        (false, _) => chat.notice.clone(),
-        (true, Some(why)) => words::unreadable_room(why),
-        (true, None) => return None,
-    };
+    let said = crate::heard::refused_here(chat)?;
     let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
         chat.notice.clear();
         if let Some(room) = &mut chat.room {
@@ -360,9 +350,10 @@ fn composed(
             ..
         }
     );
-    let (theme, ladder) = (*cx.global::<Theme>(), &design::POINTER);
+    let (theme, ladder) = (*cx.global::<Theme>(), &chat.layout.ladder);
     let mic = super::voice::tool(chat, &target, cx, &theme);
     let pieces = crate::composer::Pieces {
+        ladder: *ladder,
         shows: chat.shows_of(draft),
         chips: super::voice::chips(chat, &target, draft, cx, &theme, ladder),
         strip: super::voice::strip(chat, &target, draft, cx, &theme, ladder),

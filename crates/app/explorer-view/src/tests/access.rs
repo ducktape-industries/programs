@@ -130,7 +130,7 @@ pub(super) fn seated(
     (cx, session)
 }
 
-fn ada() -> TestAppContext {
+pub(super) fn ada() -> TestAppContext {
     reader(Some(3), ADA, false, waiting())
 }
 

@@ -7,6 +7,15 @@ use crate::host::{Ended, Error, may_have_left};
 use crate::methods::{Submitted, refusal};
 use crate::schema::Unread;
 
+pub fn heard(lines: impl IntoIterator<Item = String>) -> String {
+    let said = lines.into_iter().map(|line| {
+        let line = line.trim().trim_matches('·').trim();
+        line.trim_end_matches('.').replace(" · ", ", ")
+    });
+    let said: Vec<String> = said.filter(|line| !line.is_empty()).collect();
+    said.join(". ")
+}
+
 /// The words with their first letter raised, as a badge or a line that opens says them.
 pub fn capital(words: &str) -> String {
     let mut letters = words.chars();
@@ -140,6 +149,20 @@ mod tests {
         );
         let stopped = "activity is on the roster at code 0a but does not run: trap: no fuel";
         assert_eq!(sentence(&error("unknown_program", stopped)), stopped);
+    }
+
+    #[test]
+    fn a_row_is_heard_as_the_lines_it_draws_and_the_empty_ones_say_nothing() {
+        let lines = [
+            "T-12 · Paint the hull",
+            "Active · ",
+            "",
+            "Two coats are on.",
+        ];
+        assert_eq!(
+            heard(lines.map(String::from)),
+            "T-12, Paint the hull. Active. Two coats are on"
+        );
     }
 
     #[test]

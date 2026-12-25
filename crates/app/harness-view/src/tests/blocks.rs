@@ -71,11 +71,8 @@ fn a_conversation_that_opens_or_closes_moves_the_list_and_only_the_one_that_open
     let theirs = thread(13, ATLAS, EDDY, "chat/deploys");
     shared.borrow_mut().threads.push(theirs);
     let (sent, asked) = block(&mut cx);
-    let counted = [
-        harness::Query::Conversing { agent: ATLAS },
-        harness::Query::ConversationsOpened { agent: ATLAS },
-    ];
-    assert!(sent.iter().all(|one| counted.contains(one)), "{sent:?}");
+    let at_work = harness::Query::Conversing { agent: ATLAS };
+    assert!(sent.iter().all(|one| *one == at_work), "{sent:?}");
     assert!(asked.iter().all(is(&named(13))), "{asked:?}");
 }
 
@@ -160,7 +157,7 @@ fn an_agent_whose_file_is_refused_holds_back_no_other_card() {
     let (mut cx, shared) = seated(two_with_no_file_to_read(), EDDY);
     shared.borrow_mut().threads[0].closed = true;
     block(&mut cx);
-    assert!(cx.has_text("0 open · 2 closed"), "{:?}", cx.texts());
+    assert!(cx.has_text("last in #general"), "{:?}", cx.texts());
     let files = cx.host().requests::<Query<files::Files>>();
     let asks_of_a_file = |query: &files::Query| matches!(query, files::Query::Stat { .. });
     assert!(!files.iter().any(asks_of_a_file), "{files:?}");

@@ -20,6 +20,20 @@ pub struct Entries {
     pub preparing_memory: TextField,
 }
 
+pub const MEMBERS: &str = "network-members";
+pub const SECONDS: &str = "network-seconds";
+pub const RUN_WORK: &str = "network-run-work";
+pub const RUN_MEMORY: &str = "network-run-memory";
+pub const BLOCK_WORK: &str = "network-block-work";
+pub const PREPARING_MEMORY: &str = "network-preparing-memory";
+
+/// An entry that is no value, and the field it stands in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wrong {
+    pub field: &'static str,
+    pub why: String,
+}
+
 /// How a value would read once a vote passes, beside how it reads now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
@@ -175,25 +189,38 @@ fn millis(field: &TextField) -> Option<u64> {
     (millis > 0).then_some(millis)
 }
 
-fn limit(field: &TextField, unit: u64, least: u64, name: &str) -> Result<u64, String> {
+fn limit(
+    (field, entry): (&'static str, &TextField),
+    unit: u64,
+    least: u64,
+    name: &str,
+) -> Result<u64, Wrong> {
     let least_shown = design::grouped(least / unit);
-    let entered = number(field).and_then(|entered| entered.checked_mul(unit));
+    let entered = number(entry).and_then(|entered| entered.checked_mul(unit));
     let entered = entered.filter(|entered| *entered >= least);
-    entered.ok_or_else(|| format!("{name} takes a whole number, {least_shown} or more."))
+    entered.ok_or_else(|| Wrong {
+        field,
+        why: format!("{name} takes a whole number, {least_shown} or more."),
+    })
 }
 
-fn entered_limits(entries: &Entries) -> Result<Limits, String> {
+fn entered_limits(entries: &Entries) -> Result<Limits, Wrong> {
     let least = Limits::LEAST;
     Ok(Limits {
-        fuel: limit(&entries.run_work, MILLION, least.fuel, "Work in one run")?,
+        fuel: limit(
+            (RUN_WORK, &entries.run_work),
+            MILLION,
+            least.fuel,
+            "Work in one run",
+        )?,
         memory_bytes: limit(
-            &entries.run_memory,
+            (RUN_MEMORY, &entries.run_memory),
             MEGABYTE,
             least.memory_bytes,
             "Memory in one run",
         )?,
         block_fuel: limit(
-            &entries.block_work,
+            (BLOCK_WORK, &entries.block_work),
             MILLION,
             least.block_fuel,
             "Work in one block",
@@ -201,23 +228,46 @@ fn entered_limits(entries: &Entries) -> Result<Limits, String> {
     })
 }
 
-pub fn entered(setting: Setting, entries: &Entries) -> Result<Motion, String> {
+pub fn first_field(setting: Setting) -> Option<&'static str> {
+    match setting {
+        Setting::MostMembers => Some(MEMBERS),
+        Setting::BlockTime => Some(SECONDS),
+        Setting::Limits => Some(RUN_WORK),
+        Setting::Preparing => Some(PREPARING_MEMORY),
+        _ => None,
+    }
+}
+
+pub fn entered(setting: Setting, entries: &Entries) -> Result<Option<Motion>, Wrong> {
+    let wrong = |field, why: &str| Wrong {
+        field,
+        why: why.to_owned(),
+    };
     let voted = match setting {
         Setting::MostMembers => {
             let members = number(&entries.members).and_then(|most| u32::try_from(most).ok());
             let members = members.filter(|members| *members > 0);
+            let whole = || wrong(MEMBERS, "Enter a whole number of computers.");
             Voted::MemberCap {
-                members: members.ok_or("Enter a whole number of computers.")?,
+                members: members.ok_or_else(whole)?,
             }
         }
-        Setting::BlockTime => Voted::BlockTime {
-            millis: millis(&entries.seconds).ok_or("Enter a time in seconds, like 2 or 0.5.")?,
-        },
+        Setting::BlockTime => {
+            let in_seconds = || wrong(SECONDS, "Enter a time in seconds, like 2 or 0.5.");
+            Voted::BlockTime {
+                millis: millis(&entries.seconds).ok_or_else(in_seconds)?,
+            }
+        }
         Setting::Limits => Voted::Limits(Some(entered_limits(entries)?)),
         Setting::Preparing => Voted::PreparationMemory {
-            bytes: limit(&entries.preparing_memory, MEGABYTE, MEGABYTE, "Memory")?,
+            bytes: limit(
+                (PREPARING_MEMORY, &entries.preparing_memory),
+                MEGABYTE,
+                MEGABYTE,
+                "Memory",
+            )?,
         },
-        _ => return Err("This setting takes no entry.".to_owned()),
+        _ => return Ok(None),
     };
-    Ok(Motion::Setting(voted))
+    Ok(Some(Motion::Setting(voted)))
 }

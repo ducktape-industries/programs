@@ -11,6 +11,7 @@ use view::{Anchor, AnchoredPositionMode, Div, FontWeight, Point, Stateful};
 use crate::Forge;
 use crate::select::{path_of, revision_name};
 use crate::state::{ChangeTab, Scope, change_key, is_narrow, verdict_label};
+use crate::turned::Turned;
 use crate::ui::changes::state_chip;
 use crate::ui::components::{
     badge, button, heading, id, path_text, quiet, short_hex, waiting, window,
@@ -73,9 +74,11 @@ pub(crate) fn render(
         },
         ChangeTab::Files => files(forge, cx, theme, ladder),
     };
+    let is_narrow = is_narrow(cx);
+    let is_details_alone = is_narrow && forge.layout.dock_open;
+    let is_beside_details = !is_narrow && tab != ChangeTab::Files;
     let mut row = div()
         .id(id("forge-change-body"))
-        .relative()
         .flex()
         .flex_1()
         .min_h(px(0.))
@@ -86,17 +89,18 @@ pub(crate) fn render(
                 .flex()
                 .flex_col()
                 .min_h(px(0.))
+                .when(is_details_alone, |body| body.hidden())
                 .child(body),
         );
-    if is_narrow(cx) {
-        if forge.layout.dock_open {
-            row = row.child(design::over(
-                id("forge-details-over"),
-                dock::sidebar(forge, cx, theme, ladder).w_full(),
-                theme,
-            ));
-        }
-    } else if tab != ChangeTab::Files {
+    if is_details_alone {
+        row = row.child(
+            div()
+                .id(id("forge-details-over"))
+                .size_full()
+                .flex()
+                .child(dock::sidebar(forge, cx, theme, ladder).w_full().h_full()),
+        );
+    } else if is_beside_details {
         row = row.child(dock::sidebar(forge, cx, theme, ladder));
     }
     column.child(row).into_any_element()
@@ -106,7 +110,10 @@ fn header(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder
     let Some((change, source, _, _)) = forge.change() else {
         return div().into_any_element();
     };
-    let back = cx.listener(|forge, _: &ClickEvent, _, cx| forge.open_change(None, cx));
+    let back = cx.listener(|forge, _: &ClickEvent, _, cx| {
+        forge.open_change(None, cx);
+        forge.turns(Turned::Back);
+    });
     let author = forge.principal_name(&change.author);
     let mut meta = format!(
         "{author} wants {}",
@@ -175,7 +182,7 @@ fn merge_said(forge: &Forge, change: &Change, theme: &Theme) -> Option<AnyElemen
     };
     if forge.merge_standing().is_none() {
         let said = words::COMPARING_ENDPOINTS;
-        let asking = design::spinner_after(strip(said.to_owned()), said, theme);
+        let asking = design::spinner_after(strip(said.to_owned()), theme);
         return Some(asking.into_any_element());
     }
     Some(strip(forge.merge_said()?).into_any_element())
@@ -191,9 +198,10 @@ pub(super) fn close_for_good(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
-    let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| {
+    let cancel = cx.listener(|forge, _: &ClickEvent, window, cx| {
         forge.closing = None;
         cx.notify();
+        window.focus(id("forge-close-change"));
     });
     let says = design::Says {
         slide: words::SLIDE_TO_CLOSE,
@@ -223,7 +231,10 @@ fn title_line(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let edit = cx.listener(|forge, _: &ClickEvent, window, cx| forge.start_edit(window, cx));
-    let close = cx.listener(|forge, _: &ClickEvent, _, cx| forge.ask_to_close(cx));
+    let close = cx.listener(|forge, _: &ClickEvent, window, cx| {
+        forge.ask_to_close(cx);
+        window.focus(id("forge-close-cancel"));
+    });
     let merge = cx.listener(|forge, _: &ClickEvent, _, cx| forge.merge(cx));
     let open = change.state == ChangeState::Open;
     let edits = forge.may_edit_change();
@@ -345,7 +356,7 @@ fn files(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder)
         .child(diff::render(
             forge,
             &query,
-            "forge-diff",
+            diff::OF_CHANGE,
             true,
             cx,
             theme,
@@ -547,6 +558,13 @@ fn file_row(
         .when(selected, |press| {
             press.aria_current(view::accesskit::AriaCurrent::True)
         })
+        .aria_label(design::heard([
+            words::file_said(file),
+            match comments {
+                0 => String::new(),
+                comments => words::comments(comments as u64),
+            },
+        ]))
         .child(
             design::mono(label.clone())
                 .flex_1()
@@ -626,14 +644,20 @@ fn file_comments(forge: &Forge) -> BTreeMap<Vec<u8>, usize> {
     counts
 }
 
-fn strip(theme: &Theme) -> Stateful<Div> {
-    div()
-        .id(id("forge-review-bar"))
-        .flex()
-        .items_center()
+fn strip(says: impl IntoElement, theme: &Theme, cx: &App) -> Stateful<Div> {
+    let is_tight = is_narrow(cx);
+    let bar = div().id(id("forge-review-bar")).flex();
+    let bar = match is_tight {
+        true => bar
+            .flex_wrap()
+            .min_h(px(36.))
+            .py(design::space::HAIR)
+            .child(design::beside(div()).child(says)),
+        false => bar.h(px(36.)).child(says).child(div().flex_1()),
+    };
+    bar.items_center()
         .gap(design::space::MD)
         .px(design::space::BLOCK)
-        .h(px(36.))
         .flex_none()
         .bg(theme.surface)
         .border_b_1()
@@ -647,12 +671,8 @@ fn idle_review_bar(
     ladder: &Ladder,
 ) -> AnyElement {
     let start = cx.listener(|forge, _: &ClickEvent, _, cx| forge.start_review(cx));
-    strip(theme)
-        .child(quiet(
-            "Comment on any line by clicking its gutter number.",
-            theme,
-        ))
-        .child(div().flex_1())
+    let says = quiet("Comment on any line by clicking its gutter number.", theme);
+    strip(says, theme, cx)
         .child(
             button(
                 id("forge-start-review"),
@@ -702,7 +722,10 @@ fn review_bar(
             .items_end()
             .on_dismiss(fold),
     );
-    let bar = strip(theme)
+    let says = div()
+        .flex()
+        .items_center()
+        .gap(design::space::MD)
         .child(badge(
             id("forge-review-state"),
             "Reviewing",
@@ -713,8 +736,8 @@ fn review_bar(
         .child(quiet(
             format!("pinned at {} · {pending}", short_hex(&review.commit)),
             theme,
-        ))
-        .child(div().flex_1())
+        ));
+    let bar = strip(says, theme, cx)
         .child(
             button(id("forge-cancel-review"), "Discard", ladder, theme, cancel)
                 .kind(design::Kind::Quiet),
@@ -763,7 +786,7 @@ fn finish_panel(
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(words::FINISH_YOUR_REVIEW),
         )
-        .child(review_body(&review.body, theme))
+        .child(review_body(review, theme))
         .child(verdicts(forge, verdict, cx, theme))
         .child(
             div().flex().justify_end().child(
@@ -796,9 +819,10 @@ fn finish_panel(
     .into_any_element()
 }
 
-fn review_body(body: &TextField, theme: &Theme) -> impl IntoElement + use<> {
+fn review_body(review: &crate::state::ReviewSession, theme: &Theme) -> impl IntoElement + use<> {
     design::field_box(
-        Textarea::new(id("forge-review-body"), body, words::REVIEW_BODY),
+        Textarea::new(id("forge-review-body"), &review.body, words::REVIEW_BODY)
+            .required(review.needs_words()),
         &design::POINTER,
         theme,
     )

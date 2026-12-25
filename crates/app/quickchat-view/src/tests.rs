@@ -246,6 +246,7 @@ fn the_composer_asks_the_app_s_quickchat_agent_and_opens_what_it_opened() {
             .map(String::as_str),
         Some("9")
     );
+    assert_eq!(told(&cx), Some(words::SENT));
 }
 
 fn asks(cx: &TestAppContext) -> Vec<quickchat::Op> {
@@ -641,6 +642,97 @@ fn the_title_renames_in_place_and_cancel_leaves_it() {
             title: "Build cache".into(),
         }]
     );
+}
+
+fn has_keys(cx: &TestAppContext, key: &str) -> bool {
+    cx.focused().and_then(|node| node.key()) == Some(key)
+}
+
+fn told(cx: &TestAppContext) -> Option<&str> {
+    let told = cx.find("results")?.children().first()?;
+    told.interactivity()?.aria.label.as_deref()
+}
+
+#[test]
+fn the_arrows_walk_the_list_and_enter_opens_a_quickchat() {
+    let held = two_named();
+    let mut cx = routed(&held, "");
+    let list = "quickchat-rows";
+    let is_at = |cx: &TestAppContext, row: &str| cx.interactivity(row).aria.active_descendant;
+    assert!(is_at(&cx, "quickchat-row-8"), "the newest");
+    cx.simulate_key_down(list, "down");
+    cx.run_until_parked();
+    assert!(is_at(&cx, "quickchat-row-7"));
+    cx.simulate_key_down(list, "enter");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host()
+            .requests::<HostShowing>()
+            .last()
+            .map(String::as_str),
+        Some("7")
+    );
+    let row = cx.interactivity("quickchat-row-7");
+    assert_eq!(row.role, Some(Role::ListBoxOption));
+    assert_eq!(row.aria.selected, Some(true));
+}
+
+#[test]
+fn the_title_is_read_with_its_name_and_renamed_by_keys() {
+    let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
+    let mut cx = routed(&held, "7");
+    cx.host()
+        .handle::<Submit<quickchat::Quickchat>>(|_| Ok(view::testing::applied(Vec::new())));
+    assert_eq!(
+        cx.interactivity("quickchat-title").aria.label.as_deref(),
+        Some("Slow release build, Rename this quickchat")
+    );
+    cx.simulate_click("quickchat-title");
+    cx.run_until_parked();
+    assert!(has_keys(&cx, "quickchat-name"));
+    cx.simulate_key_down("quickchat-name", "escape");
+    cx.run_until_parked();
+    assert!(cx.find("quickchat-name").is_none());
+    assert!(has_keys(&cx, "quickchat-title"));
+    cx.simulate_click("quickchat-title");
+    cx.run_until_parked();
+    cx.simulate_input("quickchat-name", "Build cache");
+    cx.simulate_submit("quickchat-name");
+    cx.run_until_parked();
+    assert_eq!(told(&cx), Some("Renamed to Build cache"));
+}
+
+#[test]
+fn the_agents_to_ask_take_the_keys_and_give_them_to_the_draft() {
+    let held: Held = Rc::new(RefCell::new(Vec::new()));
+    let mut cx = routed(&held, "");
+    cx.simulate_click("quickchat-agent");
+    cx.run_until_parked();
+    assert!(has_keys(&cx, "quickchat-agent-21"), "the one asked now");
+    cx.simulate_key_down("quickchat-agent-21", "escape");
+    cx.run_until_parked();
+    assert!(cx.find("quickchat-agent-21").is_none());
+    assert!(has_keys(&cx, "quickchat-agent"));
+    cx.simulate_click("quickchat-agent");
+    cx.run_until_parked();
+    cx.simulate_click("quickchat-agent-17");
+    cx.run_until_parked();
+    assert!(has_keys(&cx, "quickchat-draft"));
+}
+
+#[test]
+fn large_letters_show_one_pane_at_a_time_with_a_way_back() {
+    let held = two_named();
+    let mut cx = routed(&held, "7");
+    assert!(cx.find("quickchat-rows").is_some(), "both have room");
+    cx.simulate_resize(449., 289.);
+    cx.run_until_parked();
+    assert!(cx.find("quickchat-rows").is_none());
+    assert!(cx.find("quickchat-talk").is_some());
+    cx.simulate_click("quickchat-open-back");
+    cx.run_until_parked();
+    assert!(cx.find("quickchat-rows").is_some());
+    assert!(cx.find("quickchat-draft").is_some());
 }
 
 #[test]

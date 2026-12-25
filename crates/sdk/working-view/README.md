@@ -60,7 +60,9 @@ the work itself (harness-view, and conversations-view in a frame given `story`) 
   tool says them, so a mark wider than its row goes on to its own next line instead of past the
   row's end. The view gives the mark its
   role, and pressing it opens the agent's conversation at `work_link`, harness's link naming the
-  conversation by its number, which the agents view opens. A tool's words follow the picture of its
+  conversation by its number, which the agents view opens. Its words move at every tool, so the mark is
+  not live: a screen reader says them where the person goes to it, and a view that tells somebody that
+  an agent began or ended tells that alone (`design::Told`). A tool's words follow the picture of its
   kind (`src/picture.rs`): one that looks, one that writes, one that runs something; the kind is
   harness's fact, so a tool this crate has never heard of is drawn too. A line that changes while it
   is watched pushes the one before it up (`design::rolled_line`), and `reads` says whether the agent

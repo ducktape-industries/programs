@@ -3,7 +3,7 @@
 use crate::{drawing::ink, gesture::TOOLS, *};
 use design::{Nav, WidthClass, space, widths};
 use sketch_contract::Color;
-use view::Div;
+use view::{Div, Stateful};
 
 #[derive(Clone, Copy)]
 struct Kit {
@@ -27,11 +27,8 @@ impl Kit {
         cx: Cx,
         act: impl Fn(&mut Sketches, Cx) + 'static,
     ) -> AnyElement {
-        let tap = cx.listener(move |v: &mut Sketches, _: &ClickEvent, w, cx| {
-            v.finish_text(cx);
-            act(v, cx);
-            v.focus_editor(w);
-            cx.notify();
+        let tap = cx.listener(move |v: &mut Sketches, pressed: &ClickEvent, w, cx| {
+            v.presses(pressed, w, cx, &act)
         });
         design::button(id.into(), name.into(), &self.l, &self.t, tap)
             .enabled(enabled)
@@ -47,11 +44,8 @@ impl Kit {
         cx: Cx,
         act: impl Fn(&mut Sketches, Cx) + 'static,
     ) -> AnyElement {
-        let tap = cx.listener(move |v: &mut Sketches, _: &ClickEvent, w, cx| {
-            v.finish_text(cx);
-            act(v, cx);
-            v.focus_editor(w);
-            cx.notify();
+        let tap = cx.listener(move |v: &mut Sketches, pressed: &ClickEvent, w, cx| {
+            v.presses(pressed, w, cx, &act)
         });
         let enabled = match press {
             Press::Choice(_) => true,
@@ -154,6 +148,13 @@ fn island(t: &Theme) -> Div {
         .border_color(t.border)
         .rounded(design::rem(5.))
 }
+fn slides(id: &'static str, tools: Div, k: &Kit) -> Stateful<Div> {
+    island(&k.t)
+        .id(id)
+        .max_w_full()
+        .overflow_x_scroll()
+        .child(tools.flex_none())
+}
 impl Render for Sketches {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let fills_a_phone = w.touch() && !self.session.inline;
@@ -161,7 +162,7 @@ impl Render for Sketches {
             return self.pane(w, cx).into_any_element();
         }
         let theme = *cx.global::<Theme>();
-        let ladder = design::ladder(true);
+        let ladder = w.ladder();
         let pane = self.pane(w, cx);
         if self.session.route.board.is_none() {
             return design::page("sketch-page", MY_BOARDS, Nav::Child, &ladder, &theme)
@@ -192,18 +193,21 @@ impl Render for Sketches {
     }
 }
 impl Sketches {
-    fn pane(&self, w: &Window, cx: &mut Context<Self>) -> Div {
+    fn pane(&self, w: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = *cx.global::<Theme>();
         let rem = w.rem_size();
         let compact =
             cx.measure(move |size| design::width_class(size.width, rem) == WidthClass::Compact);
         let k = Kit {
             t,
-            l: design::ladder(w.touch()),
+            l: w.ladder(),
             compact,
             pick: ink(&t, Color::Blue),
         };
-        let root = div()
+        let root = div().id("sketch").role(Role::Group).aria_label(Self::NAME);
+        let root = self
+            .keys_owed
+            .ends_at_an_act(root, |v| &mut v.keys_owed, cx)
             .size_full()
             .relative()
             .bg(t.background)
@@ -211,22 +215,28 @@ impl Sketches {
             .text_size(design::text::BODY)
             .overflow_hidden();
         if self.session.route.board.is_none() {
-            return root.child(self.shelf(&k, cx));
+            let told = self
+                .told
+                .shelf
+                .tells("sketch-shelf-told", self.shelf_said(), cx);
+            return root.child(self.shelf(&k, cx)).child(told);
         }
+        let notice = self.notice_said();
+        let root = root.child(self.told.notice.tells("sketch-notice-told", notice, cx));
         let unopened = self.editor.head.is_none();
         let nothing_drawn = self.editor.paper.scene.objects.is_empty();
         if unopened & nothing_drawn {
             let board = &self.editor.board;
             let is_refused = board.failed().is_some();
             let name = if board.is_missing() {
-                "Board not found"
+                said::NOT_FOUND
             } else {
                 board.failed().unwrap_or("Opening drawing")
             };
             let opening = !board.is_missing() && !is_refused;
             let said = div().id("opening").child(name.to_owned());
             let said = match opening {
-                true => design::spinner_after(said, name.to_owned(), &k.t),
+                true => design::spinner_after(said, &k.t),
                 false => said,
             };
             let mut empty = column().p(space::BLOCK).child(said);
@@ -244,7 +254,8 @@ impl Sketches {
         let drawing = div()
             .id("paper")
             .role(Role::Group)
-            .aria_label("Drawing · Enter to find or edit an object")
+            .aria_label(e.paper_said())
+            .aria_description("Enter finds an object, or edits the chosen one")
             .relative()
             .size_full()
             .overflow_hidden()
@@ -270,11 +281,7 @@ impl Sketches {
         let root = root.child(paper);
         if readonly {
             let mut body = root;
-            let can_edit = self.session.inline
-                && !self.session.still
-                && self.session.account.is_some()
-                && self.session.seed.ready().is_some();
-            if can_edit {
+            if self.offers_editing() {
                 body = body.child(div().absolute().right(space::SM).bottom(space::SM).child(
                     k.button("edit", "Edit here", true, cx, |v, _| {
                         v.editor.inline_edit = true
@@ -289,7 +296,11 @@ impl Sketches {
                     .child(strip)
             }));
         }
+        let stands = Some(design::Said::polite(self.editor.stands_said()));
+        let fault = self.editor.question.fault.clone().map(design::Said::alert);
         let mut root = root
+            .child(self.told.stands.tells("sketch-stands-told", stands, cx))
+            .child(self.told.question.tells("sketch-question-told", fault, cx))
             .child(self.menu(&k, cx))
             .child(self.corner(&k, cx))
             .child(self.bottom(&k, cx))
@@ -354,6 +365,9 @@ impl Sketches {
             .gap(space::SM)
             .children((!k.l.touch).then(|| {
                 div()
+                    .id("boards-head")
+                    .role(Role::Heading)
+                    .aria_level(1)
                     .text_size(design::text::TITLE)
                     .font_weight(k.t.strong)
                     .child(MY_BOARDS)
@@ -379,23 +393,16 @@ impl Sketches {
         if let Some((_, text)) = &self.elsewhere {
             pane = pane.child(self.elsewhere_line(text, k, cx));
         }
-        for board in mine.map_or(&[][..], Paged::rows) {
-            let n = board.id;
-            pane = pane.child(k.button(
-                format!("board-{n}"),
-                title(board),
-                true,
-                cx,
-                move |v, cx| {
-                    v.open(
-                        Route {
-                            board: Some(n),
-                            change: None,
-                        },
-                        cx,
-                    )
-                },
-            ));
+        let boards = mine.map_or(&[][..], Paged::rows);
+        if !boards.is_empty() {
+            let numbers: Vec<u64> = boards.iter().map(|board| board.id).collect();
+            let (list, made) =
+                k.walked(("boards-list", MY_BOARDS), &self.walks.boards, &numbers, cx);
+            let lines = boards.iter().enumerate().map(|(at, board)| {
+                let id = format!("board-{}", board.id);
+                k.line(&made, at, id, title(board), None)
+            });
+            pane = pane.child(list.flex().flex_col().gap(space::SM).children(lines));
         }
         if let Some(mine) = mine.filter(|mine| mine.goes_on()) {
             pane = pane.child(k.button(
@@ -535,7 +542,8 @@ impl Sketches {
                 }
             }));
         }
-        let toolbar = row().justify_center().child(island(&k.t).child(tools));
+        let toolbar = slides("sketch-tools", tools, k);
+        let toolbar = row().justify_center().child(toolbar);
         let mut dock = div()
             .absolute()
             .bottom(space::SM)
@@ -545,9 +553,11 @@ impl Sketches {
             .flex_col()
             .gap(space::XXS);
         if k.compact {
-            dock = dock
-                .children(self.notice(k, cx))
-                .child(row().child(island(&k.t).child(self.actions(k, cx))));
+            dock = dock.children(self.notice(k, cx)).child(row().child(slides(
+                "sketch-actions",
+                self.actions(k, cx),
+                k,
+            )));
             return dock.child(toolbar);
         }
         let zoom = island(&k.t)
@@ -632,9 +642,13 @@ impl Sketches {
             .child(div().text_color(k.t.danger).child(text.to_owned()))
             .child(k.icon("x", "Dismiss", true, cx, |v, _| v.elsewhere = None))
     }
-    fn notice(&self, k: &Kit, cx: Cx) -> Option<Div> {
+    fn notice(&self, k: &Kit, cx: Cx) -> Option<Stateful<Div>> {
         let e = &self.editor;
         let mut strip = island(&k.t)
+            .id("sketch-notice")
+            .max_w_full()
+            .max_h(widths::LABEL)
+            .overflow_y_scroll()
             .flex_wrap()
             .px(space::SM)
             .gap(space::SM)
@@ -646,9 +660,7 @@ impl Sketches {
                 e.hand.tool,
                 Tool::Draw(Kind::Stroke) | Tool::Hand | Tool::Erase
             );
-        let brought_back = e.panel.typing().filter(|typing| typing.was.is_none());
-        let under =
-            brought_back.and_then(|typing| self.stands_under(typing.label, &typing.words.text()));
+        let under = self.under_what_came_back();
         strip = if let Some((_, text)) = &self.elsewhere {
             strip.child(self.elsewhere_line(text, k, cx))
         } else if let Some((what, why)) = self.unread() {
@@ -673,7 +685,6 @@ impl Sketches {
         } else if !e.paper.pending.is_empty() {
             strip.child(design::spinner_after(
                 div().id("saving").child("Saving"),
-                "Saving",
                 &k.t,
             ))
         } else if let Some(text) = &e.notice {
@@ -699,3 +710,13 @@ impl Sketches {
     }
 }
 mod panel;
+mod walk;
+pub(crate) use walk::Walks;
+
+#[derive(Default)]
+pub(crate) struct Aloud {
+    notice: design::Told,
+    stands: design::Told,
+    question: design::Told,
+    shelf: design::Told,
+}

@@ -1,6 +1,7 @@
 //! Canvas: the .grida canvases in files, newest created first; Grida's editor as a web page, whose
 //! room sockets this view serves as Grida's room server, each room's document kept whole as one
 //! file in files; and a viewer of the same rooms.
+mod aloud;
 mod document;
 mod protocol;
 mod room;
@@ -71,6 +72,12 @@ pub struct Canvas {
     peers: BTreeMap<u32, Peer>,
     #[serde(skip)]
     last_peer: u32,
+    #[serde(skip)]
+    stand: design::Stand,
+    #[serde(skip)]
+    words: String,
+    #[serde(skip)]
+    told: design::Told,
 }
 
 impl View for Canvas {
@@ -117,8 +124,9 @@ impl View for Canvas {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
-        if self.room.is_empty() {
-            self.refresh(cx);
+        match self.room.is_empty() {
+            true => self.refresh(cx),
+            false => self.read_aloud(),
         }
     }
 }
@@ -252,12 +260,7 @@ fn unhex(room: &str) -> Option<String> {
     (room_at(&path)? == room).then_some(path)
 }
 
-fn canvas_row(
-    entry: &EntryRow,
-    ladder: &design::Ladder,
-    theme: &Theme,
-    cx: &mut Context<Canvas>,
-) -> Stateful<Div> {
+fn canvas_row(entry: &EntryRow, ladder: &design::Ladder, theme: &Theme) -> Stateful<Div> {
     let (folder, name) = entry.path.rsplit_once('/').unwrap_or_default();
     let folder = match folder {
         "" => "/",
@@ -267,8 +270,8 @@ fn canvas_row(
         files_contract::NodeRow::File { size, .. } => Some(design::byte_size(*size)),
         _ => None,
     };
-    let path = entry.path.clone();
-    let press = cx.listener(move |view: &mut Canvas, _: &ClickEvent, _, cx| view.routed(&path, cx));
+    let said = [name, folder, weight.as_deref().unwrap_or_default()];
+    let said = design::heard(said.map(str::to_owned));
     let hovered = theme.surface;
     let glyph = design::icon("pen-tool", ladder.icon_row).text_color(theme.muted);
     let words = design::row_words(design::row_title(name.to_owned(), ladder, theme))
@@ -277,9 +280,7 @@ fn canvas_row(
         .min_h(ladder.row_tall)
         .cursor_pointer()
         .hover(move |style| style.bg(hovered))
-        .role(Role::Button)
-        .focusable()
-        .on_click(press)
+        .aria_label(said)
         .child(design::lead(glyph))
         .child(words)
         .children(weight.map(|weight| design::row_caption(weight, ladder, theme).flex_none()))
@@ -326,6 +327,7 @@ impl Canvas {
     }
 
     fn shelve(&mut self, cx: &mut Context<Self>) {
+        self.stand = self.stand.goes_to(path_of(&self.room), self.stand.at());
         self.forget_pieces(cx);
         self.room.clear();
         self.frame = None;
@@ -375,15 +377,17 @@ impl Canvas {
 
     fn shelf(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.global::<Theme>();
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         let failed = self.shelf.as_ref().and_then(Paged::failed);
         let shelf = self.shelf.as_ref().filter(|shelf| !shelf.is_loading());
         let body = match (failed, shelf) {
             (None, None) => {
-                design::waiting("canvas-reading", "Reading the canvases in files", &theme)
-                    .px(design::space::BLOCK)
-                    .py(design::space::MD)
-                    .into_any_element()
+                let reading =
+                    design::waiting("canvas-reading", "Reading the canvases in files", &theme)
+                        .px(design::space::BLOCK)
+                        .py(design::space::MD);
+                let (list, _) = self.canvases_list(&[], cx);
+                list.child(reading).into_any_element()
             }
             (Some(refusal), _) => {
                 let retry =
@@ -407,9 +411,13 @@ impl Canvas {
             )
             .into_any_element(),
             (None, Some(shelf)) => {
-                let rows: Vec<Stateful<Div>> = (shelf.rows().iter())
-                    .map(|entry| canvas_row(entry, &ladder, &theme, cx))
-                    .collect();
+                let (list, made) = self.canvases_list(shelf.rows(), cx);
+                let rows = shelf.rows().iter().enumerate().map(|(at, entry)| {
+                    let row = canvas_row(entry, &ladder, &theme)
+                        .when(made.is_lit(at), |row| row.bg(theme.surface));
+                    made.option(at, row, false)
+                });
+                let rows: Vec<Stateful<Div>> = rows.collect();
                 let more = shelf.goes_on().then(|| {
                     let press =
                         cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.more(cx));
@@ -423,7 +431,7 @@ impl Canvas {
                 div()
                     .flex()
                     .flex_col()
-                    .children(rows)
+                    .child(list.flex().flex_col().children(rows))
                     .children(more)
                     .into_any_element()
             }
@@ -481,7 +489,9 @@ impl Canvas {
         }
         let ratio = (document.zip(wanted)).and_then(|(document, id)| document.frame_ratio(id));
         let shown = div().absolute().inset_0().child(viewer);
-        let mut placed = div().id("canvas/in-place").relative().w_full().child(shown);
+        let placed = div().id("canvas/in-place").role(Role::Group);
+        let mut placed = placed.aria_label(self.words.clone()).relative().w_full();
+        placed = placed.child(shown);
         match ratio {
             Some(ratio) => placed.style().aspect_ratio = Some(ratio),
             None => placed = placed.h_full(),
@@ -500,7 +510,7 @@ impl Canvas {
 
     fn viewing(&self, viewer: Web, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.global::<Theme>();
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         let page_says_it = self.on_screen().is_some_and(|room| {
             let is_adrift = matches!(room.kept(), Some(Kept::Adrift { unsaved: false, .. }));
             room.never_read() | is_adrift
@@ -513,9 +523,11 @@ impl Canvas {
         let at =
             (self.frame.as_ref()).and_then(|id| frames.iter().position(|frame| frame.id == *id));
         let said = match at {
-            Some(at) => format!("{} of {} · {}", at + 1, frames.len(), frames[at].name),
+            Some(at) => aloud::place_of(at, &frames),
             None => file_of(&self.room),
         };
+        let told = design::Said::polite(design::heard([said.clone()]));
+        let told = self.told.tells("canvas/frame-told", Some(told), cx);
         let step = |id: &'static str, glyph: &'static str, name: &'static str, by: isize| {
             let press = cx
                 .listener(move |view: &mut Canvas, _: &ClickEvent, _, cx| view.step_frame(by, cx));
@@ -529,7 +541,12 @@ impl Canvas {
             )
         };
         let list = (!ladder.touch).then(|| {
-            let shelve = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.shelve(cx));
+            let shelve = cx.listener(|view: &mut Canvas, event: &ClickEvent, window, cx| {
+                view.shelve(cx);
+                if matches!(event, ClickEvent::Keyboard(_)) {
+                    view.keys_go_to_the_list(window);
+                }
+            });
             design::icon_button(
                 "canvas/list",
                 design::icon("layout-list", ladder.icon),
@@ -553,39 +570,42 @@ impl Canvas {
             let glyph = design::icon("pencil", ladder.icon);
             design::icon_button("canvas/edit", glyph, "Edit", &ladder, &theme, press)
         });
+        let whole = design::icon_button(
+            "canvas/whole",
+            design::icon("maximize", ladder.icon),
+            "The whole canvas",
+            &ladder,
+            &theme,
+            whole,
+        );
+        let previous = step("canvas/previous", "chevron-left", "Previous frame", -1);
+        let next = step("canvas/next", "chevron-right", "Next frame", 1);
+        let said = div().min_w_0().child(design::quiet(said, &theme));
+        let acts = div().flex().items_center().gap(design::space::XS);
         let bar = div()
-            .flex()
-            .items_center()
-            .gap(design::space::XS)
             .px(design::space::MD)
             .py(design::space::SM)
             .border_t_1()
-            .border_color(theme.border)
-            .children(list)
-            .child(step(
-                "canvas/previous",
-                "chevron-left",
-                "Previous frame",
-                -1,
-            ))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(design::quiet(said, &theme)),
-            )
-            .child(design::icon_button(
-                "canvas/whole",
-                design::icon("maximize", ladder.icon),
-                "The whole canvas",
-                &ladder,
-                &theme,
-                whole,
-            ))
-            .child(step("canvas/next", "chevron-right", "Next frame", 1))
-            .children(edit);
-        let viewer = div().flex_1().min_h_0().child(viewer);
+            .border_color(theme.border);
+        let bar = match ladder.narrow {
+            true => bar.child(said).child(
+                acts.id("canvas/acts")
+                    .overflow_x_scroll()
+                    .children([previous, next].map(|step| step.flex_none()))
+                    .child(whole.flex_none())
+                    .children(edit.map(|edit| edit.flex_none()))
+                    .children(list.map(|list| list.flex_none())),
+            ),
+            false => bar.child(
+                acts.children(list)
+                    .child(previous)
+                    .child(said.flex_1().truncate())
+                    .child(whole)
+                    .child(next)
+                    .children(edit),
+            ),
+        };
+        let viewer = self.drawn(viewer, cx).flex_1().min_h_0();
         if ladder.touch {
             let back = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.leave(cx));
             let nav = match self.visits.landed_on(1) {
@@ -602,6 +622,7 @@ impl Canvas {
                 .child(viewer)
                 .children(kept)
                 .child(bar)
+                .child(told)
                 .into_any_element();
         }
         div()
@@ -611,13 +632,14 @@ impl Canvas {
             .child(viewer)
             .children(kept)
             .child(bar)
+            .child(told)
             .into_any_element()
     }
 
     fn kept(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let said = said(self.on_screen()?.kept()?, &file_of(&self.room));
         let theme = *cx.global::<Theme>();
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         let press = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
             let room = view.room.clone();
             let kept = view.on_screen().and_then(Room::kept);
@@ -666,6 +688,7 @@ impl Canvas {
         let frame =
             (self.frame.as_ref()).and_then(|id| frames.iter().find(|frame| frame.id == *id));
         self.tell_viewers(&Told::focus(frame));
+        self.read_aloud();
         cx.notify();
     }
 
@@ -838,6 +861,7 @@ impl Canvas {
         let focused =
             (self.frame.as_ref()).and_then(|id| frames.iter().find(|frame| frame.id == *id));
         self.viewer.send(socket, Told::focus(focused).text());
+        self.read_aloud();
         cx.notify();
     }
 

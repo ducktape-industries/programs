@@ -144,6 +144,10 @@ pub(super) fn days(
     let today = design::local(now) / DAY;
     let first = today.saturating_sub(weekday(today) + 7 * (weeks - 1));
     let busiest = (first..=today).map(|day| days.on(day)).max()?.max(1);
+    let lately: Vec<u64> = (today.saturating_sub(6)..=today)
+        .map(|day| days.on(day))
+        .collect();
+    let told = words::days_told(&lately, busiest);
     let depth_of = |day: u64| (days.on(day) * DEEPEST).div_ceil(busiest);
     let at = |day: u64| {
         let (week, row) = ((day - first) / 7, weekday(day));
@@ -160,6 +164,7 @@ pub(super) fn days(
         .id("explorer-days")
         .role(Role::Image)
         .aria_label(words::days_shown(weeks))
+        .aria_description(told)
         .relative()
         .w(px(wide))
         .h(px(7. * step - GAP))

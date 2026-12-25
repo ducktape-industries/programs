@@ -71,17 +71,17 @@ pub(super) fn render(
                 ))
         }
     };
-    page.children(parts::notices(forge, ladder, theme))
-        .children(parts::pending(
-            forge,
-            &Scope::Change(key.clone()),
-            cx,
-            ladder,
-            theme,
-        ))
-        .child(body(forge, (&key, path.as_deref()), cx, ladder, theme))
-        .child(review_bar(forge, cx, ladder, theme))
-        .into_any_element()
+    let mut under = parts::notices(forge, ladder, theme);
+    let scope = Scope::Change(key.clone());
+    under.extend(parts::pending(forge, &scope, cx, ladder, theme));
+    under.push(body(forge, (&key, path.as_deref()), cx, ladder, theme));
+    under.push(review_bar(forge, cx, ladder, theme).into_any_element());
+    page.children(parts::under_the_title(
+        ("forge-file-whole", "The file"),
+        under,
+        ladder,
+    ))
+    .into_any_element()
 }
 
 fn diff_files(forge: &Forge) -> Vec<&FileDiff> {
@@ -165,7 +165,7 @@ fn body(
         page: lines::page_of((key, path)),
         rows: lines::diff_rows(&files, &notes),
         head: None,
-        wrapped: false,
+        wrapped: ladder.narrow,
     };
     lines::block(shown, forge, cx, ladder, theme)
 }
@@ -199,19 +199,15 @@ fn notes(forge: &Forge) -> Notes {
 }
 
 fn review_bar(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> Div {
-    let bar = div()
-        .flex()
+    let bar = design::wraps(div().flex().gap(design::space::SM), ladder)
         .flex_none()
         .items_center()
-        .gap(design::space::SM)
         .px(design::space::BLOCK)
         .py(design::space::MD)
         .border_t_1()
         .border_color(theme.border);
     let said = |text: String| {
-        div()
-            .flex_1()
-            .min_w(px(0.))
+        design::beside(div())
             .text_type(ladder.secondary)
             .text_color(theme.muted)
             .child(text)

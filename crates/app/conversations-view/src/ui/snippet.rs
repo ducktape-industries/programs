@@ -70,14 +70,11 @@ pub(crate) fn view(
         true => words::snippet(lines, file.size),
         false => words::snippet_cut(lines, file.size),
     };
-    let named = div()
-        .flex_1()
-        .min_w(px(0.))
+    let named = design::beside(div())
         .flex()
         .flex_col()
         .child(
-            div()
-                .truncate()
+            design::one_line(div(), ladder)
                 .text_type(ladder.body)
                 .child(file.name.clone()),
         )
@@ -88,10 +85,8 @@ pub(crate) fn view(
                 .text_color(theme.muted)
                 .child(said),
         );
-    let head = div()
-        .flex()
+    let head = design::wraps(div().flex().gap(design::space::SM), ladder)
         .items_center()
-        .gap(design::space::SM)
         .child(design::icon("file", ladder.icon).text_color(theme.muted))
         .child(named)
         .child(copy)

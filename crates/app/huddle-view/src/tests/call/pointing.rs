@@ -336,3 +336,39 @@ fn a_finger_held_down_draws_and_a_moving_one_does_not() {
     assert_eq!(told(&line).last(), Some(&(4, on_adas(Mark::Away))));
     assert!(line.cx.find("huddle-line-yours-2").is_none());
 }
+
+#[test]
+fn arrow_keys_point_and_space_draws_where_no_hand_holds_a_mouse() {
+    let (mut line, _tracks) = watching(false);
+    let _up = line.cx.host().stream::<LivePublishTrack>();
+    line.cx.simulate_focus(LAYER);
+    let press = |line: &mut Line, key: &str| {
+        line.cx.simulate_key_down(LAYER, key);
+        line.cx.run_until_parked();
+    };
+    let last = |line: &Line| told(line).pop().map(|(_, pointed)| pointed);
+    let yours = format!("huddle-pointer-{ME}");
+    press(&mut line, "right");
+    let right = Spot::at(0.52, 0.5);
+    assert_eq!(last(&line), Some(on_adas(Mark::At(right))));
+    assert!(
+        line.cx.find(&yours).is_some(),
+        "no cursor of the system's shows it"
+    );
+    press(&mut line, "space");
+    assert_eq!(last(&line), Some(on_adas(Mark::Drawn(vec![right]))));
+    assert!(super::heard::is_told(&line, "Drawing"));
+    press(&mut line, "shift-down");
+    let (across, down) = right.shares();
+    let low = Spot::at(across, down + 0.1);
+    assert_eq!(last(&line), Some(on_adas(Mark::Drawn(vec![low]))));
+    press(&mut line, "space");
+    assert_eq!(last(&line), Some(on_adas(Mark::At(low))));
+    assert!(super::heard::is_told(&line, "Line drawn"));
+    press(&mut line, "escape");
+    assert_eq!(last(&line), Some(on_adas(Mark::Away)));
+    assert!(line.cx.find(&yours).is_none());
+    press(&mut line, "left");
+    moved(&mut line, 300., 337.5);
+    assert!(line.cx.find(&yours).is_none(), "the mouse shows its own");
+}

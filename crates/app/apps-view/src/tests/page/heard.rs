@@ -1,0 +1,110 @@
+//! What a person who doesn't see the page hears of it, and how far the keys carry one who has no
+//! mouse.
+use super::*;
+
+const LIST: &str = "apps-list";
+
+fn hears(cx: &TestAppContext, words: &str) -> bool {
+    cx.heard().iter().any(|heard| heard.contains(words))
+}
+
+fn moves(cx: &mut TestAppContext, key: &str) {
+    cx.simulate_focus(LIST);
+    cx.simulate_key_down(LIST, key);
+    cx.run_until_parked();
+}
+
+#[test]
+fn the_list_is_one_stop_and_an_arrow_shows_the_next_app_beside_it() {
+    let mut cx = network(Network::default());
+    let row = "app-ducktape-industries/crosspond";
+    assert!(!cx.interactivity(row).aria.active_descendant);
+    moves(&mut cx, "down");
+    assert!(cx.interactivity(row).aria.active_descendant);
+    assert_eq!(cx.interactivity(row).aria.selected, Some(true));
+    assert_eq!(
+        cx.interactivity(row).aria.description.as_deref(),
+        Some("Update. Crosspond summary")
+    );
+    cx.simulate_click("apps-update");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
+}
+
+#[test]
+fn on_a_phone_an_arrow_opens_nothing_and_enter_opens_the_app() {
+    let mut cx = network(Network {
+        touch: true,
+        ..Network::default()
+    });
+    moves(&mut cx, "down");
+    assert!(cx.find("apps-detail").is_none(), "{:?}", cx.texts());
+    moves(&mut cx, "enter");
+    assert!(cx.find("apps-detail").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn larger_letters_open_an_app_on_its_page_and_back_gives_the_keys_to_the_list() {
+    let held = |cx: &TestAppContext, key: &str| {
+        let held = cx.focused().and_then(view::wire::Node::identity);
+        held.is_some() && held == cx.node(key).identity()
+    };
+    for width in [567., 353.] {
+        let mut cx = network(Network::default());
+        cx.simulate_resize(width, 420.);
+        cx.run_until_parked();
+        moves(&mut cx, "down");
+        assert!(cx.find("apps-detail").is_none(), "{width} wide");
+        moves(&mut cx, "enter");
+        assert!(cx.find("apps-detail").is_some(), "{width} wide");
+        assert!(cx.find(LIST).is_none(), "{width} wide");
+        assert!(held(&cx, "apps-app-page-back"), "{width} wide");
+        press(&mut cx, "apps-app-page-back");
+        assert!(held(&cx, LIST), "{width} wide");
+        let left = "app-ducktape-industries/crosspond";
+        assert!(
+            cx.interactivity(left).aria.active_descendant,
+            "{width} wide"
+        );
+    }
+}
+
+#[test]
+fn a_search_says_how_many_apps_it_leaves() {
+    let mut cx = network(Network::default());
+    cx.simulate_input("apps-search", "crosspond");
+    cx.run_until_parked();
+    assert!(hears(&cx, "1 app matches"), "{:?}", cx.heard());
+    cx.simulate_input("apps-search", "zzz");
+    cx.run_until_parked();
+    assert!(hears(&cx, "No app matches"), "{:?}", cx.heard());
+    assert!(cx.find(LIST).is_none());
+}
+
+#[test]
+fn a_press_says_what_was_sent_and_a_refusal_says_why() {
+    for node_refuses in [false, true] {
+        let mut cx = network(Network {
+            node_refuses,
+            ..running_files_waits()
+        });
+        press(&mut cx, "app-files");
+        press(&mut cx, "apps-allow");
+        let words = match node_refuses {
+            true => "node 3f9a takes no lane",
+            false => "Sent: allow Files on a node",
+        };
+        assert!(hears(&cx, words), "{:?}", cx.heard());
+    }
+}
+
+#[test]
+fn an_apps_code_is_read_in_letters() {
+    let mut cx = network(Network::default());
+    press(&mut cx, "app-files");
+    press(&mut cx, "apps-code");
+    let live = code(LIVE);
+    let line = format!("apps-code-Live code-{live}");
+    let read = cx.interactivity(&line).aria.label.clone();
+    assert_eq!(read.as_deref(), Some(design::spelled(&live).as_str()));
+}

@@ -687,10 +687,12 @@ fn nobody_at_work_shows_the_agents_asleep_in_a_row_and_people_under_it() {
     let mut cx = opened(&net);
     assert!(cx.has_text("Everyone is asleep"), "{:?}", cx.texts());
     assert_eq!(at_rest(&cx), [READER, CLO]);
-    assert_eq!(label(&cx, "now-asleep-said"), "account 21: said 121");
+    let said = label(&cx, "now-asleep-said");
+    let is_whose = said.starts_with("account 21, ") & said.ends_with(": said 121");
+    assert!(is_whose, "{said}");
     cx.simulate_click(&format!("now-asleep-{BEN}"));
     cx.run_until_parked();
-    let reviewed = "account 56: Reviewed programs #7 · Faster lists · open";
+    let reviewed = "account 56, Forge: Reviewed programs #7 · Faster lists · open";
     assert_eq!(label(&cx, "now-asleep-said"), reviewed);
 
     cx.simulate_resize(180., 800.);
@@ -741,6 +743,31 @@ fn a_press_on_a_line_opens_what_was_done() {
     cx.simulate_click(&line);
     cx.run_until_parked();
     assert_eq!(cx.host().visited(LinkPlace::Here), [THE_FILM]);
+}
+
+#[test]
+fn the_list_is_one_tab_stop_its_arrows_walk_and_a_line_is_heard_whole() {
+    let mut cx = opened(&at_rest_under(a_busy_network()));
+    at(&mut cx, 3_700);
+    let [first, second] = [READER, ADA].map(|account| format!("now-{account}"));
+    let stops = |cx: &TestAppContext| {
+        let rows = at_rest(cx).into_iter();
+        let stops = rows.filter(|account| {
+            let row = cx.interactivity(&format!("now-{account}"));
+            row.tab_stop == Some(true)
+        });
+        stops.collect::<Vec<_>>()
+    };
+    assert_eq!(stops(&cx), [READER]);
+    cx.simulate_focus(&first);
+    cx.simulate_key_down(&first, "down");
+    cx.run_until_parked();
+    let on = cx.focused().and_then(view::wire::Node::key);
+    assert_eq!(on, Some(second.as_str()));
+    assert_eq!(stops(&cx), [ADA], "Tab comes back to where the reader was");
+    let heard = label(&cx, &second);
+    let is_whole = heard.starts_with("account 21, ") & heard.ends_with(", 1 hour ago: said 121");
+    assert!(is_whole, "{heard}");
 }
 
 #[test]
@@ -927,4 +954,24 @@ fn another_reader_is_read_anew() {
     session.send(seat(READER + 1));
     cx.run_until_parked();
     assert_eq!(reads(&cx), asked + 1);
+}
+
+#[test]
+fn at_the_largest_letters_a_rows_words_go_under_its_face_and_none_are_cut() {
+    let net = ada_at_three_things();
+    let mut cx = opened(&net);
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    let clo = format!("now-{CLO}");
+    assert_eq!(cx.style(&clo).flex_wrap, None);
+    assert_ne!(cx.cut(), Vec::<String>::new());
+    cx.simulate_resize(125., 270.);
+    cx.run_until_parked();
+    let wraps = Some(view::wire::gpui::FlexWrap::Wrap);
+    assert_eq!(cx.style(&clo).flex_wrap, wraps);
+    assert_eq!(cx.cut(), Vec::<String>::new());
+    cx.simulate_click(&format!("now-count-{ADA}"));
+    cx.run_until_parked();
+    assert_eq!(cx.cut(), Vec::<String>::new());
 }

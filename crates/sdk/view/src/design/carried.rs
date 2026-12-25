@@ -1,16 +1,16 @@
-//! A row carried to another place in its list: it follows the pointer down the list on a ground of
-//! its own, its place stays faint behind it, and one line shows where it would land. No other row
-//! moves until it is let go. Off its list it lands nowhere. Every list whose rows are carried is here.
-use std::collections::HashMap;
+//! A row carried to another place in its list, by the pointer or by keys: its place stays faint, one
+//! line shows where it would land and no other row moves until it is let go. The pointer has it on a
+//! ground of its own and lands nowhere off the list; the keys go from place to place, each said.
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::rc::Rc;
 
 use super::motion::faded;
-use super::{CHANGE, stands};
+use super::{CHANGE, Said, Told, stands};
 use crate::motion::{Enter, Motion, Pose};
 use crate::prelude::*;
-use crate::wire::{Curve, Timing};
-use crate::{Div, Point, Sensor, Stateful};
+use crate::wire::{Action, ActionData, Curve, Timing};
+use crate::{Div, KeyDownEvent, Point, Sensor, Stateful};
 use gpui::{AnchoredPositionMode, StyleRefinement, point};
 
 const LIFTS: Timing = Timing {
@@ -45,6 +45,14 @@ pub enum Lands {
     Below,
 }
 
+pub fn lands_by(over: &str, lands: Lands) -> String {
+    match lands {
+        Lands::Above => format!("Above {over}"),
+        Lands::Inside => format!("Inside {over}"),
+        Lands::Below => format!("Below {over}"),
+    }
+}
+
 /// A row let go over another: what a view is told once.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LetGo<Row> {
@@ -56,26 +64,38 @@ pub struct LetGo<Row> {
 
 /// A view with rows to carry: which of them, where each may land, and what a landing does. `lands`
 /// is told the row under the pointer and answers the row whose edge or inside is landed on, that
-/// one or the last of those it moves with. A new place is one where the row neither stands nor would have landed already: right below a row and
-/// right above the next are one. The row is still carried as `let_go` hears where it landed.
+/// one or the last of those it moves with. `new_place` is the place a landing is, the same for every
+/// landing that leaves the row there (right below a row and right above the next are one), and none
+/// where it stands already. `is_open` says that what a row holds stands under it, so that the places
+/// inside it are by those. `called` is the row's name, and `in_words` where a landing puts it. The row is
+/// still carried as `let_go` hears where it landed.
 pub trait Carries: Sized + 'static {
     type Row: Clone + Eq + Hash + 'static;
+    type Place: PartialEq;
 
     fn carrying(&self) -> &Carrying<Self::Row>;
     fn carrying_mut(&mut self) -> &mut Carrying<Self::Row>;
     fn carries(&self, row: &Self::Row) -> bool;
+    fn carried_of(&self, rows: &[Self::Row]) -> HashSet<Self::Row> {
+        rows.iter()
+            .filter(|row| self.carries(row))
+            .cloned()
+            .collect()
+    }
     fn lands(
         &self,
         row: &Self::Row,
         over: &Self::Row,
         share_down: f32,
     ) -> Option<(Self::Row, Lands)>;
-    fn is_a_new_place(
-        &self,
-        row: &Self::Row,
-        was: Option<&(Self::Row, Lands)>,
-        to: &(Self::Row, Lands),
-    ) -> bool;
+    fn new_place(&self, row: &Self::Row, to: &(Self::Row, Lands)) -> Option<Self::Place>;
+    fn is_open(&self, _: &Self::Row) -> bool {
+        false
+    }
+    fn called(&self, row: &Self::Row) -> String;
+    fn in_words(&self, _: &Self::Row, (over, lands): &(Self::Row, Lands)) -> String {
+        lands_by(&self.called(over), *lands)
+    }
     fn let_go(
         &mut self,
         carried: LetGo<Self::Row>,
@@ -108,11 +128,20 @@ impl<Row> Carry<Row> {
     }
 }
 
+struct CarriedByKeys<Row> {
+    row: Row,
+    onto: (Row, Lands),
+}
+
 /// Where a view's rows are drawn, the row being carried and the one last let go.
 pub struct Carrying<Row> {
     drawn: HashMap<Row, Drawn>,
     heard: u64,
     held: Option<Carry<Row>>,
+    by_keys: Option<CarriedByKeys<Row>>,
+    said: Option<Said>,
+    said_so_far: u64,
+    told: Told,
     settled: Option<Row>,
 }
 
@@ -122,6 +151,10 @@ impl<Row> Default for Carrying<Row> {
             drawn: HashMap::new(),
             heard: 0,
             held: None,
+            by_keys: None,
+            said: None,
+            said_so_far: 0,
+            told: Told::default(),
             settled: None,
         }
     }
@@ -138,6 +171,15 @@ impl<Row: Clone + Eq + Hash> Carrying<Row> {
     }
 
     pub fn carried(&self) -> Option<&Row> {
+        let by_keys = self.by_keys.as_ref().map(|carried| &carried.row);
+        by_keys.or_else(|| self.under_the_pointer())
+    }
+
+    pub fn carried_onto(&self) -> Option<&Row> {
+        self.by_keys.as_ref().map(|carried| &carried.onto.0)
+    }
+
+    fn under_the_pointer(&self) -> Option<&Row> {
         let held = self.held.as_ref().filter(|held| held.lifted)?;
         Some(&held.row)
     }
@@ -153,7 +195,12 @@ impl<Row: Clone + Eq + Hash> Carrying<Row> {
     }
 
     pub fn rest(&mut self) {
-        (self.held, self.settled) = (None, None);
+        (self.held, self.by_keys, self.settled) = (None, None, None);
+    }
+
+    fn say(&mut self, words: String) {
+        self.said_so_far += 1;
+        self.said = Some(Said::polite(words).numbered(self.said_so_far));
     }
 
     fn hear(&mut self, row: Row, at: Bounds<Pixels>) {
@@ -188,7 +235,7 @@ impl<Row: Clone + Eq + Hash> Carrying<Row> {
     }
 
     fn hold(&mut self, row: Row, drawn: Bounds<Pixels>, at: Point<Pixels>, lifted: bool) {
-        self.settled = None;
+        (self.settled, self.by_keys, self.said) = (None, None, None);
         self.held = Some(Carry {
             row,
             pressed: at,
@@ -243,6 +290,7 @@ fn landing<V: Carries>(view: &V, rows: &[V::Row]) -> Option<(V::Row, Lands)> {
 pub struct CarriedRows<'a, V: Carries> {
     view: &'a V,
     rows: Rc<[V::Row]>,
+    movable: HashSet<V::Row>,
     ground: Hsla,
     theme: &'a Theme,
     aloft: Option<Aloft<V::Row>>,
@@ -254,10 +302,13 @@ pub struct CarriedRows<'a, V: Carries> {
 impl<'a, V: Carries> CarriedRows<'a, V> {
     pub fn new(view: &'a V, rows: Rc<[V::Row]>, ground: Hsla, theme: &'a Theme) -> Self {
         let aloft = view.carrying().aloft(&rows);
-        let onto = landing(view, &rows);
+        let by_keys = (view.carrying().by_keys.as_ref()).map(|carried| carried.onto.clone());
+        let onto = by_keys.or_else(|| landing(view, &rows));
+        let movable = view.carried_of(&rows);
         Self {
             view,
             rows,
+            movable,
             ground,
             theme,
             aloft,
@@ -284,7 +335,13 @@ impl<'a, V: Carries> CarriedRows<'a, V> {
                 self.over_them = Some(self.lifted(drawn, aloft.at));
                 left_behind(draw(cx))
             }
-            None => self.settled(row, drawn),
+            None => {
+                let stands = self.settled(row, drawn);
+                match self.movable.contains(row) {
+                    true => moves_by_action(self.rows.clone(), row.clone(), stands, cx),
+                    false => stands,
+                }
+            }
         };
         let line = (self.onto.as_ref())
             .filter(|(over, _)| over == row)
@@ -300,7 +357,7 @@ impl<'a, V: Carries> CarriedRows<'a, V> {
 
     pub fn on(self, list: Stateful<Div>, touch: bool, cx: &mut Context<'_, V>) -> Stateful<Div> {
         let lifted_here =
-            (self.view.carrying().carried()).is_some_and(|row| self.rows.contains(row));
+            (self.view.carrying().under_the_pointer()).is_some_and(|row| self.rows.contains(row));
         let place = lifted_here.then(|| {
             let placed = cx.listener(|view: &mut V, at: &Bounds<Pixels>, _, cx| {
                 let held = view.carrying_mut().held.as_mut();
@@ -366,6 +423,9 @@ impl<'a, V: Carries> CarriedRows<'a, V> {
             moves.timing = slide;
             moves.slides = true;
         }
+        let is_carried_by_keys =
+            (carrying.by_keys.as_ref()).is_some_and(|by_keys| by_keys.row == *key);
+        let row = row.when(is_carried_by_keys, |row| row.opacity(LEFT_BEHIND));
         match carrying.settled.as_ref() == Some(key) {
             true => row.behind(plate(false, self.ground, self.theme)),
             false => row,
@@ -379,7 +439,7 @@ pub fn carried_within<V: Carries>(
     cx: &mut Context<'_, V>,
 ) -> Div {
     let id = format!("{}-seen", named(&mut scroller));
-    let seen = view.carrying().carried().map(|_| {
+    let seen = view.carrying().under_the_pointer().map(|_| {
         let placed = cx.listener(|view: &mut V, at: &Bounds<Pixels>, _, cx| {
             let held = view.carrying_mut().held.as_mut();
             if let Some(held) = held.filter(|held| at.contains(&held.pressed)) {
@@ -420,11 +480,13 @@ fn takes_up<V: Carries>(
 ) {
     let pressed = view.carrying().pressed(rows, at);
     let held = view.carrying().held.is_some();
+    let taken_from_the_keys = view.carrying_mut().by_keys.take().is_some();
     match pressed.filter(|(row, _)| view.carries(row)) {
         Some((row, drawn)) => view.carrying_mut().hold(row, drawn, at, lifted),
         None => view.carrying_mut().held = None,
     }
-    if lifted && (held || view.carrying().held.is_some()) {
+    let is_drawn_anew = lifted && (held || view.carrying().held.is_some());
+    if taken_from_the_keys | is_drawn_anew {
         cx.notify();
     }
 }
@@ -471,8 +533,9 @@ fn ticks<V: Carries>(view: &mut V, rows: &[V::Row], cx: &mut Context<'_, V>) {
     if held.felt == onto {
         return;
     }
-    let is_new = (onto.as_ref())
-        .is_some_and(|onto| view.is_a_new_place(&held.row, held.felt.as_ref(), onto));
+    let place = |to: Option<&(V::Row, Lands)>| to.and_then(|to| view.new_place(&held.row, to));
+    let to = place(onto.as_ref());
+    let is_new = to.is_some() && to != place(held.felt.as_ref());
     if is_new {
         cx.haptic(Haptic::Tick);
     }
@@ -512,6 +575,204 @@ fn puts_back<V: Carries>(view: &mut V, cx: &mut Context<'_, V>) {
     if view.carrying_mut().put_back() {
         cx.notify();
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    Up,
+    Down,
+}
+
+/// No place is left that way.
+struct NoFurther;
+
+fn next_place<V: Carries>(
+    view: &V,
+    rows: &[V::Row],
+    row: &V::Row,
+    from: Option<&(V::Row, Lands)>,
+    way: Way,
+) -> Result<Option<(V::Row, Lands)>, NoFurther> {
+    let mut stops: Vec<Option<(&V::Row, Lands)>> = Vec::new();
+    for over in rows {
+        if over == row {
+            stops.push(None);
+            continue;
+        }
+        stops.push(Some((over, Lands::Above)));
+        if !view.is_open(over) {
+            stops.push(Some((over, Lands::Inside)));
+        }
+        stops.push(Some((over, Lands::Below)));
+    }
+    let home = stops.iter().position(Option::is_none).ok_or(NoFurther)?;
+    let at = from
+        .and_then(|(over, lands)| (stops.iter()).position(|stop| *stop == Some((over, *lands))));
+    let at = at.unwrap_or(home);
+    let was = from.and_then(|from| view.new_place(row, from));
+    let on_the_way: Vec<_> = match way {
+        Way::Up => stops[..at].iter().rev().collect(),
+        Way::Down => stops[at + 1..].iter().collect(),
+    };
+    for stop in on_the_way {
+        let Some((over, lands)) = stop else {
+            return Ok(None);
+        };
+        let share_down = match lands {
+            Lands::Above => 0.,
+            Lands::Inside => 0.5,
+            Lands::Below => 1.,
+        };
+        let Some(to) = view.lands(row, over, share_down) else {
+            continue;
+        };
+        let place = view.new_place(row, &to);
+        let is_another = place.is_some() & (place != was);
+        if is_another {
+            return Ok(Some(to));
+        }
+    }
+    Err(NoFurther)
+}
+
+fn stays<V: Carries>(view: &V, row: &V::Row) -> String {
+    format!("{} stays where it was", view.called(row))
+}
+
+fn no_other<V: Carries>(view: &V, row: &V::Row) -> String {
+    format!("No other place for {} that way", view.called(row))
+}
+
+pub fn carried_by_keys<V: Carries>(
+    view: &mut V,
+    rows: &[V::Row],
+    row: Option<&V::Row>,
+    event: &KeyDownEvent,
+    window: &mut Window,
+    cx: &mut Context<'_, V>,
+) -> bool {
+    let modifiers = event.keystroke.modifiers;
+    let others = modifiers.control | modifiers.shift | modifiers.platform | modifiers.function;
+    let (is_plain, is_alt) = (!modifiers.modified(), modifiers.alt & !others);
+    let way = match event.keystroke.key.as_str() {
+        "up" => Some(Way::Up),
+        "down" => Some(Way::Down),
+        _ => None,
+    };
+    let lets_go = is_plain & matches!(event.keystroke.key.as_str(), "enter" | "space");
+    let Some(carried) = view.carrying_mut().by_keys.take() else {
+        let taken = row.filter(|row| is_alt & view.carries(row)).cloned();
+        let Some((way, row)) = way.zip(taken) else {
+            return false;
+        };
+        let onto = next_place(view, rows, &row, None, way);
+        let said = match &onto {
+            Ok(Some(to)) => format!(
+                "Moving {}. {}. Enter puts it there, Escape leaves it",
+                view.called(&row),
+                view.in_words(&row, to)
+            ),
+            Ok(None) | Err(NoFurther) => no_other(view, &row),
+        };
+        let carrying = view.carrying_mut();
+        (carrying.held, carrying.settled) = (None, None);
+        carrying.by_keys = onto.ok().flatten().map(|onto| CarriedByKeys { row, onto });
+        carrying.say(said);
+        cx.notify();
+        return true;
+    };
+    cx.notify();
+    let CarriedByKeys { row, onto } = carried;
+    if let Some(way) = way.filter(|_| is_plain | is_alt) {
+        let next = next_place(view, rows, &row, Some(&onto), way);
+        let onto = match next {
+            Ok(None) => {
+                let said = stays(view, &row);
+                view.carrying_mut().say(said);
+                return true;
+            }
+            Ok(Some(next)) => next,
+            Err(NoFurther) => onto,
+        };
+        let said = view.in_words(&row, &onto);
+        let carrying = view.carrying_mut();
+        carrying.say(said);
+        carrying.by_keys = Some(CarriedByKeys { row, onto });
+        return true;
+    }
+    if lets_go {
+        view.carrying_mut().by_keys = Some(CarriedByKeys {
+            row: row.clone(),
+            onto: onto.clone(),
+        });
+        lets_go_onto(view, row, onto, window, cx);
+        return true;
+    }
+    let said = stays(view, &row);
+    view.carrying_mut().say(said);
+    event.keystroke.key == "escape"
+}
+
+fn lets_go_onto<V: Carries>(
+    view: &mut V,
+    row: V::Row,
+    onto: (V::Row, Lands),
+    window: &mut Window,
+    cx: &mut Context<'_, V>,
+) {
+    let said = format!("{}: {}", view.called(&row), view.in_words(&row, &onto));
+    let (over, lands) = onto;
+    let at = (view.carrying().drawn(&over)).map_or_else(Point::default, |at| at.bottom_left());
+    let landed = LetGo {
+        row: row.clone(),
+        over,
+        lands,
+        at,
+    };
+    view.let_go(landed, window, cx);
+    let carrying = view.carrying_mut();
+    (carrying.by_keys, carrying.settled) = (None, Some(row));
+    carrying.say(said);
+    cx.notify();
+}
+
+const MOVE_UP: i32 = 1;
+const MOVE_DOWN: i32 = 2;
+
+pub fn moves_by_action<V: Carries>(
+    rows: Rc<[V::Row]>,
+    row: V::Row,
+    drawn: Stateful<Div>,
+    cx: &mut Context<'_, V>,
+) -> Stateful<Div> {
+    let steps = cx.listener(move |view: &mut V, way: &Way, window, cx| {
+        match next_place(view, &rows, &row, None, *way) {
+            Ok(Some(onto)) => lets_go_onto(view, row.clone(), onto, window, cx),
+            Ok(None) | Err(NoFurther) => {
+                let said = no_other(view, &row);
+                view.carrying_mut().say(said);
+                cx.notify();
+            }
+        }
+    });
+    drawn
+        .custom_action(MOVE_UP, "Move up")
+        .custom_action(MOVE_DOWN, "Move down")
+        .on_a11y_action(
+            Action::CustomAction,
+            move |asked: Option<&ActionData>, window: &mut Window, app: &mut App| match asked {
+                Some(ActionData::CustomAction(MOVE_UP)) => steps(&Way::Up, window, app),
+                Some(ActionData::CustomAction(MOVE_DOWN)) => steps(&Way::Down, window, app),
+                _ => {}
+            },
+        )
+}
+
+pub fn carried_said<V: Carries>(view: &V, cx: &App) -> Stateful<Div> {
+    let carrying = view.carrying();
+    carrying
+        .told
+        .tells("carried-said", carrying.said.clone(), cx)
 }
 
 fn everywhere<V: Carries>(

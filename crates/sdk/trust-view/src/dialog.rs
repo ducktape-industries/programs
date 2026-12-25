@@ -11,6 +11,7 @@ const SCRIM_DARK: f32 = 0.55;
 pub struct Dialog {
     title: SharedString,
     card: Stateful<Div>,
+    narrow: bool,
 }
 
 impl Dialog {
@@ -21,12 +22,14 @@ impl Dialog {
         theme: &Theme,
     ) -> Self {
         let title = title.into();
-        let inset = match ladder.touch {
-            true => space::BLOCK,
+        let narrow = ladder.narrow;
+        let inset = match narrow {
+            true => space::SM,
             false => space::BLOCK,
         };
         let card = div()
             .id(id)
+            .relative()
             .w_full()
             .max_w(WIDTH)
             .max_h_full()
@@ -46,7 +49,11 @@ impl Dialog {
                     .font_weight(FontWeight::MEDIUM)
                     .child(title.clone()),
             );
-        Self { title, card }
+        Self {
+            title,
+            card,
+            narrow,
+        }
     }
 
     pub fn says(self, line: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Self {
@@ -72,10 +79,7 @@ impl Dialog {
     ) -> Self {
         let Some(problem) = problem else { return self };
         self.holds(
-            div()
-                .id(id)
-                .role(Role::Alert)
-                .aria_live(view::accesskit::Live::Assertive)
+            design::alerted(div().id(id))
                 .text_type(ladder.small)
                 .text_color(theme.danger)
                 .child(problem.clone()),
@@ -86,6 +90,7 @@ impl Dialog {
         self.holds(
             div()
                 .flex()
+                .flex_wrap()
                 .justify_end()
                 .gap(space::SM)
                 .pt(space::XS)
@@ -109,12 +114,16 @@ pub fn over(
         false => SCRIM_LIGHT,
     };
     let title = (dialog.as_ref()).map_or_else(String::new, |dialog| dialog.title.to_string());
+    let edge = match dialog.as_ref().is_some_and(|dialog| dialog.narrow) {
+        true => space::XS,
+        false => space::BLOCK,
+    };
     view::modal_overlay(id, title, screen, dialog.map(|dialog| dialog.card))
         .fit_base(fit_base)
         .flex()
         .items_center()
         .justify_center()
-        .p(space::BLOCK)
+        .p(edge)
         .backdrop(hsla(0., 0., 0., scrim))
         .on_dismiss(dismiss)
         .into_any_element()

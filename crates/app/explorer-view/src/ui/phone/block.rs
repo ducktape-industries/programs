@@ -8,6 +8,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::decode::{grouped, short};
+use crate::ui::{digest, hash};
 use crate::words::{self, unindexed};
 use crate::{BlockRow, Cx, Explorer, Note, Route, TxList};
 
@@ -16,6 +17,8 @@ use super::parts::{
     Press, Who, aside, copy_link, data, empty, gone, key_value, linked, over, quiet, refused,
     section, small, time_and_age, tx_window,
 };
+
+const LIST_DOWN: Pixels = px(260.);
 
 pub(super) fn block(view: &Explorer, height: u64, cx: Cx, k: &Look) -> AnyElement {
     let copy = copy_link(view, &Route::Block(height), cx, k);
@@ -80,16 +83,27 @@ fn found(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> AnyElement {
         0 => quiet("explorer-block-empty", words::NO_BLOCK_TRANSACTIONS, k),
         _ => tx_window("explorer-block-txs", of, count, Who::Signer, cx, k),
     };
+    let list = match k.ladder.narrow {
+        true => div()
+            .flex_none()
+            .h(LIST_DOWN)
+            .flex()
+            .flex_col()
+            .child(list)
+            .into_any_element(),
+        false => list,
+    };
     div()
         .id("explorer-page")
         .flex_1()
         .min_h_0()
         .flex()
         .flex_col()
+        .when(k.ladder.narrow, Stateful::overflow_y_scroll)
         .child(key_value(
             "explorer-field-hash",
             "Hash",
-            data(abi::hex(&block.id)),
+            hash("block-hash", &block.id),
             k,
         ))
         .child(key_value(
@@ -115,7 +129,7 @@ fn found(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> AnyElement {
         .child(section(
             "explorer-block-txs-heading",
             "Transactions",
-            Some(aside(grouped(count as u64))),
+            Some(aside(grouped(count as u64), k)),
             k,
         ))
         .children(refusal)
@@ -142,7 +156,7 @@ fn parent(block: &BlockRow, cx: Cx, k: &Look) -> Div {
             )
             .font_family(design::fonts::FAMILY_MONO),
         )
-        .child(data(format!(" {id}")).text_color(k.theme.muted))
+        .child(digest("parent-hash", data(format!(" {id}")), &id).text_color(k.theme.muted))
 }
 
 fn proposer(view: &Explorer, block: &BlockRow, k: &Look) -> Option<Stateful<Div>> {
@@ -168,12 +182,13 @@ fn steps(view: &Explorer, height: u64, cx: Cx, k: &Look) -> Div {
                 cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| view.step(to, cx)),
             )
         });
-        small(id, label, design::Kind::Outline, press, k)
+        small(id, (label.clone(), label), design::Kind::Outline, press, k)
     };
     let back_label = words::step_back(previous);
     let on_label = words::step_on(height + 1);
     div()
         .flex()
+        .flex_wrap()
         .gap(space::SM)
         .p(space::BLOCK)
         .child(step("explorer-previous", back_label, previous))

@@ -147,6 +147,8 @@ pub struct Interactivity {
     pub full_bleed: Option<FullBleed>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub stays: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on_focus_within: Option<u32>,
 }
 
 /// An [`Overlay`](crate::Node::Overlay)'s modal that is the whole screen; `dark` where its top is.

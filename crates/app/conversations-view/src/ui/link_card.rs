@@ -23,17 +23,24 @@ pub(crate) fn cards(
         .filter_map(|(at, link)| {
             let shown = chat.link_shown(link)?;
             let id = format!("chat-message-{}-link-{at}", message.id);
-            Some(card(id, shown, theme, ladder))
+            Some(card(id, last_part(link), shown, theme, ladder))
         })
         .collect()
 }
 
-fn card(id: String, shown: &LinkShown, theme: &Theme, ladder: &Ladder) -> AnyElement {
+fn last_part(link: &str) -> &str {
+    let mut parts = link.rsplit('/');
+    parts.find(|part| !part.is_empty()).unwrap_or(link)
+}
+
+fn card(id: String, name: &str, shown: &LinkShown, theme: &Theme, ladder: &Ladder) -> AnyElement {
     match shown {
         LinkShown::Picture { image, size } => {
             let (width, height) = view::picture::fit(*size, (FILE_W.into(), PICTURE_H.into()));
             img(image.clone())
                 .id(id)
+                .role(Role::Image)
+                .aria_label(name.to_owned())
                 .w(px(width))
                 .h(px(height))
                 .max_w_full()

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use super::parts::quiet;
+use super::parts::{self, quiet};
 use crate::ChannelInfo;
 use crate::Chat;
 use crate::room_list::{DmEntry, FolderLine, Line};
@@ -82,13 +82,16 @@ pub(super) fn screen(
                 cx.notify();
                 chat.load_channels(cx);
             });
-            page.children(room).child(design::refused(
+            let refused = design::refused(
                 "chat-rooms",
                 design::sentence(refusal),
                 ladder,
                 theme,
                 retry,
-            ))
+            );
+            let refused = [refused.into_any_element()];
+            page.children(room)
+                .children(parts::band("chat-rooms-unread", refused, ladder))
         }
         None => page.child(rooms(chat, room, cx, theme, ladder)),
     }
@@ -251,7 +254,7 @@ fn channel_row(
     let name = channel.name.clone();
     row(
         &id,
-        name.clone(),
+        crate::heard::row(chat, info, name.clone(), false),
         channel.id.clone(),
         came,
         cx,
@@ -346,7 +349,8 @@ fn dm_row(
     let room = &entry.info.channel.id;
     let face = design::face(chat.faces().by(peer), ladder.avatar, theme);
     let face = design::goes_on(super::face_key(room), face);
-    row(&id, spoken, room.clone(), came, cx, theme, ladder)
+    let heard = crate::heard::row(chat, entry.info, spoken, false);
+    row(&id, heard, room.clone(), came, cx, theme, ladder)
         .when(agent, |row| row.aria_description(words::AGENT))
         .child(design::lead(face))
         .child(goes_on(room, title(name, theme, ladder)))
@@ -355,7 +359,7 @@ fn dm_row(
 }
 
 fn goes_on(room: &str, name: Div) -> Div {
-    design::goes_on(super::name_key(room), name).flex_1()
+    design::beside(design::goes_on(super::name_key(room), name))
 }
 
 fn row(
@@ -398,10 +402,7 @@ fn inbox_row(cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyEleme
 }
 
 fn title(name: String, theme: &Theme, ladder: &Ladder) -> Div {
-    div()
-        .flex_1()
-        .min_w(px(0.))
-        .truncate()
+    design::one_line(design::beside(div()), ladder)
         .text_type(ladder.body)
         .text_color(theme.foreground)
         .child(name)

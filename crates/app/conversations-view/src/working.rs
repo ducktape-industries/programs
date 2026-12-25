@@ -200,6 +200,30 @@ fn drawn(chat: &Conversation, pane: Pane) -> impl Fn(u64) -> bool {
     move |seq| (messages.iter()).any(|message| message.seq == seq && !message.deleted)
 }
 
+pub(crate) fn answering_the_reader(chat: &Conversation, pane: Pane) -> BTreeMap<String, String> {
+    let me = chat.me();
+    let messages = chat.messages(pane);
+    let is_mine = |seq| {
+        let mut messages = messages.iter();
+        messages.any(|message| message.seq == seq && Some(&message.from) == me.as_ref())
+    };
+    let drawn = drawn(chat, pane);
+    let answers_the_reader = |work: &&Mark| match working_view::spot(work, pane.root(), &drawn) {
+        Some(Spot::Beside(seq)) => is_mine(seq),
+        Some(Spot::End) => true,
+        None => false,
+    };
+    (works(chat).iter())
+        .filter(|work| Doing::of(&work.state, None).under_way())
+        .filter(answers_the_reader)
+        .map(|work| {
+            let agent = chat_contract::Principal::Account(work.agent);
+            let name = crate::ui::answering::name(chat, &agent);
+            (working_view::mark_key(work), name)
+        })
+        .collect()
+}
+
 fn standing_at(chat: &Conversation, pane: Pane, at: Spot) -> impl Iterator<Item = &Mark> {
     let drawn = drawn(chat, pane);
     (works(chat).iter())

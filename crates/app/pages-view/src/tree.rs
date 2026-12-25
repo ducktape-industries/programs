@@ -1,15 +1,15 @@
 //! The pages down the side as a tree: which rows show while pages are folded, where a carried page
 //! lands on the row it is over, and the filing that puts it there (`filed.rs`).
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use hierarchy_contract::Step;
 use pages_contract::PageId;
-use view::design::{Carries, Carrying, Lands, LetGo};
+use view::design::{self, Carries, Carrying, Lands, LetGo};
 use view::prelude::*;
 
 use crate::filed::{address, page_of};
 use crate::places::LevelAt;
-use crate::{Cx, Pages};
+use crate::{Cx, Pages, words};
 
 /// One page down the side: the page it sits under, how deep, its title and whether it unfolds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,6 +32,25 @@ pub(crate) enum Line {
     },
 }
 
+impl Line {
+    pub(crate) fn pick(&self, mine: bool) -> Pick {
+        match self {
+            Line::Page(found) => Pick::Page(found.page),
+            Line::More { under, .. } => Pick::More {
+                mine,
+                under: *under,
+            },
+        }
+    }
+}
+
+/// A line the keys are on: a page, or the press that reads the rest of a level.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Pick {
+    Page(PageId),
+    More { mine: bool, under: Option<PageId> },
+}
+
 /// Where among the pages under one a move puts a page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Beside {
@@ -49,7 +68,7 @@ pub(crate) struct Destination {
 
 /// The place a carried page would stand in: the page it goes under, and the line right after it.
 #[derive(PartialEq, Eq)]
-enum Place {
+pub enum Place {
     Top,
     Under(PageId, Option<Option<PageId>>),
 }
@@ -158,6 +177,81 @@ impl Pages {
         cx.notify();
     }
 
+    pub(crate) fn tree_at(&self, picks: &[Pick]) -> usize {
+        let onto = self.carrying.carried_onto().copied().map(Pick::Page);
+        let here = self.doc.as_ref().map(|doc| Pick::Page(doc.page.id));
+        let at = |pick: Pick| picks.iter().position(|line| *line == pick);
+        let found = [onto, self.tree_pick, here].into_iter().flatten();
+        found.filter_map(at).next().unwrap_or(0)
+    }
+
+    pub(crate) fn pick_in_tree(&mut self, pick: Pick, cx: Cx) {
+        self.tree_pick = Some(pick);
+        cx.notify();
+    }
+
+    pub(crate) fn press_in_tree(&mut self, pick: Pick, cx: Cx) {
+        self.tree_pick = Some(pick);
+        match pick {
+            Pick::Page(page) => self.open(page, cx),
+            Pick::More { mine, under } => self.more_pages(mine, under, cx),
+        }
+    }
+
+    pub(crate) fn tree_key(
+        &mut self,
+        mine: bool,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: Cx,
+    ) -> bool {
+        let lines = self.lines(mine);
+        let picks: Vec<Pick> = lines.iter().map(|line| line.pick(mine)).collect();
+        let at = self.tree_at(&picks);
+        let Some(line) = lines.get(at) else {
+            return false;
+        };
+        let rows: Vec<PageId> = pages(&lines).map(|found| found.page).collect();
+        let on = match line {
+            Line::Page(found) => Some(found.page),
+            Line::More { .. } => None,
+        };
+        let carried = design::carried_by_keys(self, &rows, on.as_ref(), event, window, cx);
+        carried || self.step_in_tree(line, lines.get(at + 1), event, cx)
+    }
+
+    fn step_in_tree(
+        &mut self,
+        line: &Line,
+        next: Option<&Line>,
+        event: &KeyDownEvent,
+        cx: Cx,
+    ) -> bool {
+        let goes_in = match event.keystroke.key.as_str() {
+            _ if event.keystroke.modifiers.modified() => return false,
+            "right" => true,
+            "left" => false,
+            _ => return false,
+        };
+        let (folds, over) = match line {
+            Line::Page(found) => (found.has_children.then_some(found.page), found.parent),
+            Line::More { under, .. } => (None, *under),
+        };
+        let unfolded = folds.filter(|page| self.unfolded.contains(page));
+        let first_inside = next.and_then(|next| match next {
+            Line::Page(found) => (found.parent == unfolded).then_some(Pick::Page(found.page)),
+            Line::More { .. } => None,
+        });
+        match (goes_in, folds, unfolded) {
+            (true, Some(page), None) | (false, _, Some(page)) => self.fold(page, cx),
+            (true, _, Some(_)) => self.tree_pick = first_inside.or(self.tree_pick),
+            (false, _, None) => self.tree_pick = over.map(Pick::Page).or(self.tree_pick),
+            (true, None, None) => {}
+        }
+        cx.notify();
+        true
+    }
+
     pub(crate) fn lines(&self, mine: bool) -> Vec<Line> {
         let mut lines = Vec::new();
         self.level_lines((mine, None), 0, &mut BTreeSet::new(), &mut lines);
@@ -257,6 +351,7 @@ impl Pages {
 
 impl Carries for Pages {
     type Row = PageId;
+    type Place = Place;
 
     fn carrying(&self) -> &Carrying<PageId> {
         &self.carrying
@@ -270,27 +365,42 @@ impl Carries for Pages {
         self.lines_with(*page).is_some()
     }
 
+    fn carried_of(&self, rows: &[PageId]) -> HashSet<PageId> {
+        rows.iter().copied().collect()
+    }
+
     fn lands(&self, page: &PageId, over: &PageId, share_down: f32) -> Option<(PageId, Lands)> {
         let lands = lands_at(share_down);
         let (_, lines) = self.lines_with(*page)?;
         destination(&lines, *page, *over, lands).map(|_| (*over, lands))
     }
 
-    fn is_a_new_place(
-        &self,
-        page: &PageId,
-        was: Option<&(PageId, Lands)>,
-        to: &(PageId, Lands),
-    ) -> bool {
-        let Some((_, lines)) = self.lines_with(*page) else {
-            return false;
-        };
-        let place = |(over, lands): &(PageId, Lands)| {
-            let to = destination(&lines, *page, *over, *lands)?;
-            Some(Place::of(&lines, *page, to))
-        };
-        let to = place(to);
-        to.is_some() & (to != was.and_then(place))
+    fn new_place(&self, page: &PageId, (over, lands): &(PageId, Lands)) -> Option<Place> {
+        let (_, lines) = self.lines_with(*page)?;
+        let to = destination(&lines, *page, *over, *lands)?;
+        Some(Place::of(&lines, *page, to))
+    }
+
+    fn is_open(&self, page: &PageId) -> bool {
+        self.unfolded.contains(page)
+    }
+
+    fn called(&self, page: &PageId) -> String {
+        let title = self.title_of(*page).unwrap_or_default();
+        words::shown_title(&title).to_string()
+    }
+
+    fn in_words(&self, _: &PageId, (over, lands): &(PageId, Lands)) -> String {
+        let at = design::lands_by(&self.called(over), *lands);
+        let lines = self.lines_with(*over).map(|(_, lines)| lines);
+        let parent = lines.and_then(|lines| {
+            let mut found = pages(&lines).filter(|row| row.page == *over);
+            found.next()?.parent
+        });
+        match parent {
+            Some(parent) => format!("{at}, in {}", self.called(&parent)),
+            None => at,
+        }
     }
 
     fn let_go(&mut self, carried: LetGo<PageId>, _: &mut Window, cx: Cx) {

@@ -85,8 +85,6 @@ impl Groups {
 pub(crate) struct Card {
     pub name: String,
     pub setup: AgentSetup,
-    pub open: u64,
-    pub closed: u64,
     // when one of its conversations last moved, once it has one
     pub last_time: Option<u64>,
     pub newest: Option<Spoken>,
@@ -242,10 +240,9 @@ pub(crate) async fn model_ready(host: Host) -> Result<bool, Error> {
 }
 
 pub(crate) async fn card(host: Host, rooms: Rooms, agent: u64) -> Result<Option<Card>, Error> {
-    let (setup, doing, opened, under_way) = futures::try_join!(
+    let (setup, doing, under_way) = futures::try_join!(
         host.query(harness_contract::ask::Card { agent }),
         host.query(harness_contract::ask::Conversing { agent }),
-        host.query(harness_contract::ask::ConversationsOpened { agent }),
         host.query(harness_contract::ask::UnderWayOf { agent }),
     )?;
     let Some(setup) = setup else {
@@ -269,8 +266,6 @@ pub(crate) async fn card(host: Host, rooms: Rooms, agent: u64) -> Result<Option<
         note: None,
         failing: Vec::new(),
         serving: None,
-        open: doing.open,
-        closed: opened.saturating_sub(doing.open),
         last_time: doing.last_time,
         newest,
         asking,

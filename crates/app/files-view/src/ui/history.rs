@@ -65,14 +65,22 @@ fn snapshots(
         .into_any_element();
     }
     let older = history.goes_on().then(|| older(cx, k));
+    let (list, made) = view.snapshots_list(history.rows(), cx);
+    let rows = snapshot_ids(history.rows()).enumerate();
+    let rows = rows.map(|(at, (id, snapshot))| {
+        let (look, said) = snapshot_look(view, id, snapshot, k);
+        let is_marked = marked == Some(snapshot.id);
+        let row = pointed_row(look, k)
+            .aria_label(said)
+            .when(made.is_lit(at), |row| row.bg(k.theme.surface));
+        mark(made.option(at, row, is_marked), is_marked, k)
+    });
+    let rows: Vec<_> = rows.collect();
     div()
         .flex()
         .flex_col()
         .child(heading("files/snapshots-head", words::HISTORY, None, k))
-        .children(snapshot_ids(history.rows()).map(|(id, snapshot)| {
-            let row = snapshot_row(view, id, snapshot, cx, k);
-            mark(row, marked == Some(snapshot.id), k)
-        }))
+        .child(list.flex().flex_col().children(rows))
         .children(older)
         .into_any_element()
 }
@@ -101,16 +109,25 @@ pub(super) fn snapshot_row(
     let open = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
         view.open(Route::Snapshot(id), cx)
     });
+    let (look, said) = snapshot_look(view, row_id, snapshot, k);
+    pointed_row(look, k)
+        .role(Role::Button)
+        .focusable()
+        .aria_label(said)
+        .on_click(open)
+}
+
+fn snapshot_look(
+    view: &Files,
+    id: ElementId,
+    snapshot: &SnapshotRow,
+    k: &Kit,
+) -> (Stateful<Div>, String) {
     let author = words::author(&snapshot.author, view.accounts.names());
     let aside = words::byline(author, snapshot.time);
-    row(
-        row_id,
-        SNAPSHOT_GLYPH,
-        words::message_or_none(&snapshot.message).to_owned(),
-        aside,
-        k,
-        open,
-    )
+    let message = words::message_or_none(&snapshot.message).to_owned();
+    let said = design::heard([message.clone(), aside.clone()]);
+    (row_look(id, SNAPSHOT_GLYPH, message, aside, k), said)
 }
 
 pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement {

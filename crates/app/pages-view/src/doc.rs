@@ -11,6 +11,7 @@ use view::wire::{Mark, TextChange, WidgetCommand};
 
 use crate::block::{Block, Kind, Shape};
 use crate::blocks::{self, Drawing, InHand};
+use crate::find::Place;
 use crate::hand::{self, Asked, Hand};
 use crate::inline::{Inline, Names};
 use crate::page_lines::{self, Laid};
@@ -207,6 +208,22 @@ impl Row {
     /// The table's line `cell` is on.
     pub(crate) fn line_holding(&self, cell: BlockId) -> Option<BlockId> {
         self.holding(cell).map(|(line, _)| line.id)
+    }
+
+    pub(crate) fn column_of(&self, cell: BlockId) -> Option<usize> {
+        let (line, _) = self.holding(cell)?;
+        line.cells.iter().position(|each| each.id == cell)
+    }
+
+    fn cell_beside(&self, cell: BlockId, after: bool) -> Option<BlockId> {
+        let at = self.line_at(self.line_holding(cell)?);
+        let next = match after {
+            true => at + 1,
+            false => at.checked_sub(1)?,
+        };
+        let cells = &self.lines.get(next)?.cells;
+        let beside = cells.get(self.column_of(cell)?).or(cells.last());
+        beside.map(|cell| cell.id)
     }
 
     pub(crate) fn is_answering_in(&self, cell: BlockId) -> bool {
@@ -662,6 +679,44 @@ impl Doc {
         steps
             .find(|each| self.row(**each).is_some_and(Row::takes_text))
             .copied()
+    }
+
+    pub(crate) fn beside(&self, id: u64, after: bool) -> Option<u64> {
+        let order = self.order();
+        let at = order.iter().position(|each| *each == id)?;
+        match after {
+            true => order.get(at + 1).copied(),
+            false => order[..at].last().copied(),
+        }
+    }
+
+    pub(crate) fn words_beside(&self, from: Place, after: bool) -> Option<Place> {
+        let row = from.row();
+        if let Place::Cell(_, cell) = from {
+            let beside = (self.row(row)).and_then(|table| table.cell_beside(cell, after));
+            if let Some(cell) = beside {
+                return Some(Place::Cell(row, cell));
+            }
+        }
+        let order = self.order();
+        let at = order.iter().position(|each| *each == row)?;
+        let words = |id: &u64| self.words_of(*id, after);
+        match after {
+            true => order[at + 1..].iter().find_map(words),
+            false => order[..at].iter().rev().find_map(words),
+        }
+    }
+
+    pub(crate) fn words_of(&self, id: u64, from_above: bool) -> Option<Place> {
+        let row = self.row(id)?;
+        if row.block.kind.has_field() {
+            return Some(Place::Block(id));
+        }
+        let line = match from_above {
+            true => row.lines.first()?,
+            false => row.lines.last()?,
+        };
+        Some(Place::Cell(id, line.cells.first()?.id))
     }
 
     pub(crate) fn above(&self, id: u64) -> Option<u64> {

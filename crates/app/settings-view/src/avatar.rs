@@ -14,6 +14,7 @@ use crate::actions::ended;
 use crate::photo::Photo;
 use crate::queries::{Account, Agent, Stopped};
 use crate::state::{Form, Problem};
+use crate::words;
 use identity_contract::Op;
 
 const KIND: &str = "avatar";
@@ -158,7 +159,7 @@ impl Settings {
             };
             ended(host, op).await
         };
-        self.set_avatar(set, |view| &mut view.change_photo, cx);
+        self.set_avatar(set, |view| &mut view.change_photo, words::PHOTO_SAVED, cx);
     }
 
     pub(crate) fn remove_photo(&mut self, number: u64, cx: &mut Context<Self>) {
@@ -172,20 +173,24 @@ impl Settings {
         self.photo_of = Some(number);
         self.change_photo.problem = None;
         let set = ended(cx.host(), op);
-        self.set_avatar(set, |view| &mut view.remove_photo, cx);
+        self.set_avatar(set, |view| &mut view.remove_photo, words::PHOTO_REMOVED, cx);
     }
 
     fn set_avatar(
         &mut self,
         set: impl Future<Output = Ended> + 'static,
         form: fn(&mut Settings) -> &mut Form,
+        landed: &'static str,
         cx: &mut Context<Self>,
     ) {
         let setting = cx.hear(set, move |view, ended, cx| {
             let sent = form(view);
             sent.sending = None;
             match design::ended(&ended) {
-                None => view.photo = None,
+                None => {
+                    view.photo = None;
+                    view.results.say(landed);
+                }
                 Some(said) => sent.problem = Some(Problem::Refused(said)),
             }
             cx.notify();

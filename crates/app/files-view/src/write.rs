@@ -152,6 +152,7 @@ pub(crate) struct Form {
     pub(crate) message: TextField,
     pub(crate) problem: Option<String>,
     pub(crate) refused: Option<String>,
+    pub(crate) refusal_told: view::design::Told,
     pub(crate) sending: bool,
     pub(crate) below: Option<Below>,
     pub(crate) base: Option<BlobId>,
@@ -191,6 +192,7 @@ impl Form {
             message: TextField::default(),
             problem: None,
             refused: None,
+            refusal_told: Default::default(),
             sending: false,
             below,
             base,
@@ -544,6 +546,7 @@ impl Files {
         let old = std::mem::replace(&mut self.sheet, sheet);
         if let Some(Sheet::Write(form)) = old {
             form.update(cx, Form::close);
+            self.a_form_closed();
         }
     }
 
@@ -632,6 +635,9 @@ impl Files {
     }
 
     pub(crate) fn follow(&mut self, change: &Change) {
+        if let Change::Move { to, .. } = change {
+            self.stands_on(to);
+        }
         match (self.page().clone(), change) {
             (Route::File(shown), Change::Move { from, to }) if shown == *from => {
                 self.pages.replace(Route::File(to.clone()))

@@ -27,6 +27,7 @@ pub fn is_wide(across: f32) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sizes {
     pub touch: bool,
+    pub narrow: bool,
     pub wide: bool,
     pub side: f64,
     pub above: Rems,
@@ -47,6 +48,7 @@ impl Sizes {
     pub fn of(ladder: &Ladder, wide: bool) -> Self {
         let window = Self {
             touch: false,
+            narrow: ladder.narrow,
             wide,
             side: 20.,
             above: rem(10.),
@@ -98,24 +100,38 @@ impl Sizes {
     }
 
     pub fn cards_room(&self, across: Rems, cards: usize) -> Rems {
-        let beside = across.0 - self.answer.0.0 - rem(2. * self.side + 16.).0;
+        let across = across.0 - rem(2. * self.side).0;
+        let beside = match self.narrow {
+            true => across,
+            false => across - self.answer.0.0 - rem(16.).0,
+        };
         let whole = self.card();
         let every = (whole.wide.0 + whole.apart.0) * cards as f32 - whole.apart.0;
         Rems(beside.min(every).max(whole.wide.0))
     }
+
+    pub fn lines(&self, words: Div, most: usize) -> Div {
+        match self.narrow {
+            true => words,
+            false => words.line_clamp(most),
+        }
+    }
 }
 
 pub fn section_head(id: &str, said: String, more: Option<String>, look: &Look) -> Stateful<Div> {
-    let Look { sizes, theme, .. } = look;
+    let Look {
+        sizes,
+        ladder,
+        theme,
+    } = look;
     let more = more.map(|more| {
-        div()
+        design::one_line(div(), ladder)
             .min_w_0()
-            .truncate()
             .text_type(sizes.small)
             .text_color(theme.muted)
             .child(more)
     });
-    div()
+    let head = div()
         .id(format!("section-{id}"))
         .flex_none()
         .motion(design::slides())
@@ -129,10 +145,12 @@ pub fn section_head(id: &str, said: String, more: Option<String>, look: &Look) -
         .items_baseline()
         .gap(space::SM)
         .role(Role::Heading)
-        .aria_level(2)
+        .aria_level(2);
+    design::wraps(head, ladder)
         .child(
             div()
-                .flex_none()
+                .when(!sizes.narrow, Styled::flex_none)
+                .min_w_0()
                 .text_type(sizes.section)
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(said),
@@ -192,5 +210,15 @@ mod tests {
         assert!((many.0 - rem(238.).0).abs() < 1e-4, "{many:?}");
         let two = phone.cards_room(rem(390.), 2);
         assert!((two.0 - rem(56.).0).abs() < 1e-4, "{two:?}");
+    }
+
+    #[test]
+    fn the_cards_have_the_whole_width_where_the_button_goes_under_them() {
+        let narrow = Ladder {
+            narrow: true,
+            ..design::TOUCH
+        };
+        let many = Sizes::of(&narrow, false).cards_room(rem(125.), 40);
+        assert!((many.0 - rem(93.).0).abs() < 1e-4, "{many:?}");
     }
 }

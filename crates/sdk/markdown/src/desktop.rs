@@ -157,6 +157,8 @@ pub fn block(
         }
         Block::Quote(body) => div()
             .id(id(format!("{key}-quote")))
+            .role(Role::Blockquote)
+            .aria_label("Quote")
             .pl(design::space::MD)
             .border_l_1()
             .border_color(theme.border_strong)
@@ -243,6 +245,8 @@ pub fn code_with(
     let source = StyledText::new(text.trim_end_matches('\n').to_owned()).language(lang);
     let scrolled = div()
         .id(id(format!("{key}-code")))
+        .role(Role::Group)
+        .aria_label(crate::code_said(lang))
         .flex_1()
         .min_w_0()
         .flex()
@@ -274,11 +278,12 @@ pub fn code_with(
 // on `surface` and semibold.
 fn table(key: &str, rows: &[Vec<Text>], theme: &Theme, on_link: &OnLink) -> AnyElement {
     let width = rows.iter().map(Vec::len).max().unwrap_or(0);
-    let blank = Text::default();
     let cells = rows.iter().enumerate().flat_map(|(r, row)| {
-        let blank = &blank;
         (0..width).map(move |c| {
-            div()
+            let text = crate::cell(row, c);
+            let drawn = div().id(id(format!("{key}-{r}-{c}-cell")));
+            let head = &crate::cell(&rows[0], c).text;
+            design::table_cell(drawn, (r, c), head, &text.text)
                 .min_w(px(0.))
                 .px(design::space::SM)
                 .py(design::space::XXS)
@@ -287,16 +292,10 @@ fn table(key: &str, rows: &[Vec<Text>], theme: &Theme, on_link: &OnLink) -> AnyE
                 .when(r == 0, |cell| {
                     cell.bg(theme.surface).font_weight(FontWeight::SEMIBOLD)
                 })
-                .child(rich(
-                    format!("{key}-{r}-{c}"),
-                    row.get(c).unwrap_or(blank),
-                    theme,
-                    on_link,
-                ))
+                .child(rich(format!("{key}-{r}-{c}"), text, theme, on_link))
         })
     });
-    let grid = div()
-        .id(id(format!("{key}-table")))
+    let grid = design::table(div().id(id(format!("{key}-table"))), rows.len(), width)
         .min_w(px(0.))
         .grid()
         .grid_cols_max_content(width as u16)
@@ -448,6 +447,78 @@ mod view_tests {
             })
             .collect();
         assert_eq!(cell_white_space, vec![Some(None); 4]);
+    }
+
+    #[test]
+    fn a_table_says_how_much_it_holds_and_a_cell_its_columns_name() {
+        let mut cx = TestAppContext::new();
+        cx.open::<Sheet>();
+        cx.run_until_parked();
+        let heard = |key: &str| {
+            let at = cx.interactivity(key);
+            (
+                at.role.unwrap(),
+                at.aria.label.as_deref().map(str::to_owned),
+            )
+        };
+        let said = |words: &str| Some(words.to_owned());
+        assert_eq!(
+            heard("sheet-0-table"),
+            (view::Role::Table, said("1 row, 2 columns"))
+        );
+        assert_eq!(heard("sheet-0-0-1-cell").0, view::Role::ColumnHeader);
+        assert_eq!(heard("sheet-0-1-0-cell"), (view::Role::Cell, said("1")));
+        assert_eq!(
+            heard("sheet-0-1-1-cell"),
+            (
+                view::Role::Cell,
+                said("Prefer this shape: A feature kind has one home; the registry only collects")
+            )
+        );
+    }
+
+    #[derive(Default, serde::Serialize, serde::Deserialize)]
+    struct Shapes;
+
+    impl View for Shapes {
+        const NAME: &'static str = "Shapes";
+    }
+
+    impl Render for Shapes {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = *cx.global::<view::Theme>();
+            let on_link: crate::OnLink = std::rc::Rc::new(|_, _, _| {});
+            let doc = "```rust\nfn a() {}\n```\n\n> said once";
+            let blocks = crate::parse(doc);
+            let desktop =
+                super::render_blocks("desktop", &blocks, &theme, &on_link, &mut crate::as_code);
+            let phone = crate::phone::markdown(
+                "phone",
+                &blocks,
+                &on_link,
+                &mut crate::as_code,
+                &view::design::TOUCH,
+                &theme,
+            );
+            view::div().child(desktop).child(phone)
+        }
+    }
+
+    #[test]
+    fn a_code_panel_and_a_quote_say_what_they_are_on_both_designs() {
+        let mut cx = TestAppContext::new();
+        cx.open::<Shapes>();
+        cx.run_until_parked();
+        for design in ["desktop", "phone"] {
+            let said = |part: &str| {
+                cx.interactivity(&format!("{design}-{part}"))
+                    .aria
+                    .label
+                    .clone()
+            };
+            assert_eq!(said("0-code").as_deref(), Some("Code, rust"));
+            assert_eq!(said("1-quote").as_deref(), Some("Quote"));
+        }
     }
 
     #[derive(Default, serde::Serialize, serde::Deserialize)]

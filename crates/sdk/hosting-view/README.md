@@ -36,6 +36,8 @@ the computer to everyone. The section says so in place of the button; stopping i
 An app that asks for a grant halo learned after this page was built is listed with the grants the page
 can name, and is neither allowed nor run from here: nobody can agree to what is not said to them.
 
+Each node's button names its node by ear, since a reader with two hears the same verb twice.
+
 A node that does not take a grant the app needs gets no button here: the section names what it does
 not take. `Press::Run` on such a node sends the owner's `ChangeAllowed` first, which switches
 on what the app needs and nothing else, for every app on that node. So a view that offers it there says so

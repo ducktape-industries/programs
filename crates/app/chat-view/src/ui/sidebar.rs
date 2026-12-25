@@ -63,7 +63,7 @@ fn search(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -
             &chat.search.draft,
             words::SEARCH_MESSAGES,
         ),
-        &design::POINTER,
+        ladder,
         theme,
     )
     .flex_1()
@@ -352,6 +352,7 @@ fn rooms_list(
             chat.unread(info),
             chat.unread_count(info),
             super::room_menu::waits(chat, room),
+            chat.huddles.live.contains(room),
         );
         let face = chat.faces().by(&peer);
         let key = crate::names::peer_key(&peer);
@@ -392,16 +393,19 @@ fn rooms_list(
 
 /// The New channel button (a plus), or Close (a cross) while the create dialog is open.
 fn new_channel(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme) -> impl IntoElement {
-    let toggle = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+    let toggle = cx.listener(|chat, _: &ClickEvent, window, cx| {
         chat.create = match chat.create.take() {
             Some(_) => None,
-            None => Some(ChannelCreate::default()),
+            None => {
+                window.focus(super::dialogs::CREATE_NAME_FIELD);
+                Some(ChannelCreate::default())
+            }
         };
         cx.notify();
     });
     let open = chat.create.is_some();
     let name = match open {
-        true => "Close",
+        true => words::CLOSE,
         false => words::NEW_CHANNEL,
     };
     let (plus, close) = (header_icon("plus"), header_icon("x"));
@@ -569,6 +573,7 @@ fn folder_row(
     let mut row = row.child(design::sidebar_folder_name(
         folder.name.to_owned(),
         lit,
+        ladder,
         theme,
     ));
     if let Some(described) = words::folder_described(folder.unread) {
@@ -663,9 +668,14 @@ fn channel_button(
     let named = div()
         .flex()
         .flex_col()
-        .child(design::sidebar_title(name.to_owned(), strong, theme))
+        .child(design::sidebar_title(
+            name.to_owned(),
+            strong,
+            ladder,
+            theme,
+        ))
         .when(!about.is_empty(), |named| {
-            named.child(design::sidebar_caption(about.to_owned(), theme))
+            named.child(design::sidebar_caption(about.to_owned(), ladder, theme))
         });
     let raised = selected || at.active;
     let row_id = format!("chat-sidebar-channel-{}", info.channel.id);
@@ -673,6 +683,7 @@ fn channel_button(
     let mut row = design::sidebar_gap(row, gap)
         .motion(at.motion(theme))
         .cursor_pointer()
+        .aria_label(crate::heard::row(chat, info, shown.to_owned(), selected))
         .aria_selected(selected)
         .consumes_click()
         .pl(design::sidebar_indent(depth))
@@ -684,7 +695,6 @@ fn channel_button(
         .child(div().flex_1().truncate().child(named));
     if info.channel.members_only() {
         row = row
-            .aria_description(words::MEMBERS_ONLY)
             .child(design::icon("lock", design::POINTER.icon_row).text_color(theme.sidebar_muted));
     }
     if unread {
@@ -696,8 +706,6 @@ fn channel_button(
             div()
                 .id(format!("chat-sidebar-channel-{}-huddle", info.channel.id))
                 .flex()
-                .role(Role::Image)
-                .aria_label(words::HUDDLE_LIVE)
                 .child(
                     design::icon("headphones", design::POINTER.icon_row).text_color(theme.success),
                 ),
@@ -733,14 +741,14 @@ fn dm_button(
     let mut row = design::sidebar_row(row_id, raised, ladder, theme)
         .motion(at.motion(theme))
         .cursor_pointer()
-        .aria_label(spoken)
+        .aria_label(crate::heard::row(chat, info, spoken, selected))
         .when(agent, |row| row.aria_description(words::AGENT))
         .aria_selected(selected)
         .child(
             design::face(face, design::size::AVATAR_LG, theme)
                 .id(format!("chat-sidebar-dm-{key}-avatar")),
         )
-        .child(design::sidebar_title(name, unread || selected, theme).flex_1());
+        .child(design::sidebar_title(name, unread || selected, ladder, theme).flex_1());
     if agent {
         row = row.child(super::badge(
             format!("chat-sidebar-dm-{key}-agent"),

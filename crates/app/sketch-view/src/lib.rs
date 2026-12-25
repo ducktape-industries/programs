@@ -6,10 +6,12 @@ mod drawing;
 mod gesture;
 mod input;
 mod keep;
+mod keys;
 mod lens;
 mod pending;
 mod read;
 mod records;
+mod said;
 mod scene;
 #[cfg(test)]
 mod tests;
@@ -54,6 +56,8 @@ enum Panel {
     Ask,
     Text(Typing),
     Objects,
+    /// The objects a connection drawn by keys may end at.
+    Ends,
 }
 /// Words being typed on the board, and the change they were read at.
 struct Typing {
@@ -148,6 +152,9 @@ pub struct Sketches {
     mine: Option<Paged<Board, Sketches>>,
     creating: Creating,
     answers: design::Answers,
+    keys_owed: design::KeysOwed<()>,
+    walks: ui::Walks,
+    told: ui::Aloud,
     quickchat: view::Running,
     slots: view::unsent::Slots,
 }
@@ -256,7 +263,11 @@ impl View for Sketches {
         .detach();
         self.seed(cx);
         view::unsent::Slots::follow(cx);
-        cx.observe_self(|v, _, cx| v.showing(cx)).detach();
+        cx.observe_self(|v, w, cx| {
+            v.settle_keys(w);
+            v.showing(cx)
+        })
+        .detach();
     }
 }
 export_view!(Sketches);
@@ -297,6 +308,12 @@ impl Sketches {
             && self.session.framed
             && !self.session.still
             && (!self.session.inline || self.editor.inline_edit)
+    }
+    fn offers_editing(&self) -> bool {
+        let session = &self.session;
+        let is_read = session.still | self.editable();
+        let can_send = session.account.is_some() & session.seed.ready().is_some();
+        session.inline & can_send & !is_read
     }
     fn leave_board(&mut self, cx: &mut Context<Self>) {
         if self.visits.pops(1) {

@@ -246,6 +246,10 @@ pub struct Explorer {
     pub(crate) pages: Pages<Route>,
     #[serde(skip)]
     pub(crate) visits: view::Visits,
+    #[serde(skip)]
+    pub(crate) arrived: design::Told,
+    #[serde(skip)]
+    pub(crate) suggesting: design::Told,
     /// the search field, as typed
     pub(crate) search: TextField,
     #[serde(default)]

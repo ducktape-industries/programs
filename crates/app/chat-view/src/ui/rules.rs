@@ -18,9 +18,9 @@ pub(crate) fn said(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyEle
     let body = div()
         .id("chat-rules-said")
         .text_type(ladder.body)
-        .child(text.clone());
+        .child(text);
     let body = match reading {
-        true => design::spinner_after(body, text, theme),
+        true => design::spinner_after(body, theme),
         false => body,
     };
     let from = from.map(|path| {
@@ -55,17 +55,23 @@ pub(crate) fn line(
         chat.open_details(cx);
         cx.notify();
     });
+    let height = (ladder.caption.line).unwrap_or(ladder.caption.size);
     Some(
         div()
-            .id("chat-room-rules")
-            .pb(design::space::XXS)
+            .relative()
+            .mb(design::space::XXS)
+            .map(|line| design::tall(line, height, ladder))
             .text_type(ladder.caption)
             .text_color(theme.muted)
-            .cursor_pointer()
-            .role(Role::Button)
-            .focusable()
-            .on_click(open)
             .child(words::HAS_RULES)
+            .child(
+                design::hit("chat-room-rules", ladder.hit, height, px(0.), ladder)
+                    .cursor_pointer()
+                    .role(Role::Button)
+                    .aria_label(words::HAS_RULES)
+                    .focusable()
+                    .on_click(open),
+            )
             .into_any_element(),
     )
 }

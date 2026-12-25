@@ -19,7 +19,7 @@ const NAMED: &str =
 
 const UNNAMED: &str = "Everyone on the network sees this name, so leave the login's address out of it. Left empty, the account shows the key it was added under.";
 
-const SIGN_IN: &str = "Open the sign-in page and sign in, then paste here the code it shows, or the address it ended on.";
+pub(crate) const SIGN_IN: &str = "Open the sign-in page and sign in, then paste here the code it shows, or the address it ended on.";
 
 const NO_NODE: &str = "No node runs model yet, so no account can be added.";
 
@@ -91,7 +91,7 @@ fn identity(
         .text_color(colour)
         .child(line.collect::<Vec<_>>().join(" · "));
     let said = match shown {
-        Some(Shown::Asking) => design::spinner_after(said, login::ASKING, theme),
+        Some(Shown::Asking) => design::spinner_after(said, theme),
         _ => said,
     };
     let asks = names_login && matches!(shown, None | Some(Shown::Failed(_)));
@@ -103,6 +103,7 @@ fn identity(
         });
         let id = SharedString::from(format!("account-email-{slug}"));
         design::button(id, "Show email", ladder, theme, press)
+            .named(format!("Show email, {}", words::title(told)))
             .kind(design::Kind::Quiet)
             .flush()
     });
@@ -154,7 +155,8 @@ fn usage(told: &Told, theme: &Theme, ladder: &Ladder) -> Div {
         let meter = design::meter(id, bar.label, bar.reading, bar.share, ladder, theme);
         div()
             .flex_1()
-            .min_w(design::rem(width::LABEL))
+            .flex_basis(design::rem(width::LABEL))
+            .min_w_0()
             .child(meter.note(bar.note))
     });
     let lines = told.read_at.clone();
@@ -195,6 +197,7 @@ fn sign_in_again(
             theme,
             again,
         )
+        .named(format!("Sign in again, {}", words::title(told)))
         .kind(design::Kind::Outline)
         .into_any_element()
     })
@@ -217,7 +220,9 @@ fn actions(
             view.start_rename(renamed.clone(), cx);
         });
         let id = SharedString::from(format!("account-rename-{slug}"));
-        design::button(id, "Rename", ladder, theme, press).kind(design::Kind::Quiet)
+        design::button(id, "Rename", ladder, theme, press)
+            .named(format!("Rename {}", words::title(told)))
+            .kind(design::Kind::Quiet)
     });
     let offers = !view.acts(told, ladder.touch).is_empty();
     let menu = offers.then(|| {
@@ -229,7 +234,7 @@ fn actions(
         let button = design::icon_button(
             crate::more(&account),
             glyph,
-            "More actions",
+            format!("More actions, {}", words::title(told)),
             ladder,
             theme,
             open,
@@ -259,7 +264,7 @@ fn actions(
 fn row(
     view: &Models,
     told: &Told,
-    place: usize,
+    (place, of): (usize, usize),
     cx: &mut Context<Models>,
     theme: &Theme,
     ladder: &Ladder,
@@ -279,16 +284,16 @@ fn row(
         .map(|button| div().flex().flex_col().child(button));
     let frame = div()
         .id(SharedString::from(format!("account-{slug}")))
+        .role(Role::Group)
+        .aria_label(format!("{}, {} of {of}", words::title(told), place + 1))
         .border_b_1()
         .border_color(theme.border);
     match ladder.touch {
         true => {
-            let head = div()
-                .flex()
+            let head = design::wraps(div().flex().gap(space::SM), ladder)
                 .items_start()
-                .gap(space::SM)
                 .child(ordinal)
-                .child(identity.flex_1())
+                .child(design::beside(identity))
                 .child(actions);
             frame
                 .flex()
@@ -307,9 +312,19 @@ fn row(
             .gap(space::LG)
             .py(space::MD)
             .child(ordinal)
-            .child(identity.flex_none().w(design::rem(width::SIDE)))
+            .child(
+                identity
+                    .flex_none()
+                    .w(design::rem(width::SIDE))
+                    .max_w_full(),
+            )
             .child(state.flex_none().w(design::rem(width::COLUMN)))
-            .child(usage.flex_1().min_w(design::rem(width::SIDE)))
+            .child(
+                usage
+                    .flex_1()
+                    .flex_basis(design::rem(width::SIDE))
+                    .min_w_0(),
+            )
             .child(actions),
     }
 }
@@ -347,7 +362,7 @@ fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder)
         let count = design::plural(same.len() as u64, "account", "accounts");
         body = body.child(head.child(count).when(!ladder.touch, |head| head.px_0()));
         for (place, told) in same.iter().enumerate() {
-            body = body.child(row(view, told, place, cx, theme, ladder));
+            body = body.child(row(view, told, (place, same.len()), cx, theme, ladder));
         }
     }
     body.into_any_element()
@@ -826,7 +841,7 @@ fn sheet(
 
 pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models>) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::ladder(window.touch());
+    let ladder = &window.ladder();
     let add = view.me.map(|_| {
         let add = cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| {
             view.open_form(Asks::Add(Box::default()), cx);
@@ -871,7 +886,8 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
         false => {
             let words = div()
                 .flex_1()
-                .min_w(design::rem(width::SIDE))
+                .flex_basis(design::rem(width::SIDE))
+                .min_w_0()
                 .flex()
                 .flex_col()
                 .gap(space::HAIR)
@@ -903,6 +919,7 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
     let back = cx.listener(|view: &mut Models, _: &BackEvent, _, cx| view.dismiss(cx));
     let root = div()
         .id("models")
+        .relative()
         .size_full()
         .flex()
         .flex_col()
@@ -911,6 +928,7 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
         .text_type(ladder.body)
         .child(page)
         .children(sheet)
+        .child(view.told.tells("models-told", view.tells(), cx))
         .when_some(backs.then_some(back), |root, back| root.on_back(back));
     match ladder.touch {
         true => root.into_any_element(),

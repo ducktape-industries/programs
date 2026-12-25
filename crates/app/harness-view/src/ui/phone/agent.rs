@@ -2,21 +2,22 @@
 //! setup as rows that each open a page of it (the model's edits the front matter); the writes on
 //! it open as a sheet from the title row, taking it back asking a second press there.
 use harness_contract::{AgentSetup, Place};
-use view::design::{Ladder, space};
+use view::design::{Ladder, Presses, Rows, space};
 use view::prelude::*;
 use view::{FontWeight, Memo, Stateful};
 
-use super::parts::{actions, badged, fact, glyph, notice, opening_row, scroller, section};
+use super::parts::{actions, badged, fact, glyph, notice, opening_row, opens, scroller, section};
 use crate::detail::Session;
 use crate::policies::{CLAIM, CLAIM_HINT};
 use crate::read::{Card, Detail, room_of};
 use crate::setup::Press;
 use crate::ui::setup::editor;
 use crate::ui::{
-    BOUND_WORDS, agent_gone, agent_to_come, bound_badge, closed_badge, current_badge,
-    is_said_by_its_day, sessions_more, sessions_toggle, state_badge,
+    agent_gone, agent_to_come, bound_badge, closed_badge, current_badge, is_said_by_its_day,
+    sessions_more, sessions_toggle, state_badge,
 };
 use crate::usage::Tab;
+use crate::walked::List;
 use crate::words::{
     Called, PROBLEM_CAPTION, agent_sentence, answers, compacts_line, file_link, lower, may_change,
     model_more, no_node_words, no_sessions, prompt, prompt_words, reach, read_at, removes, renames,
@@ -246,7 +247,7 @@ fn reach_row(
     }
     let opens = |id: &'static str, opened: Option<(String, String)>| {
         opened.map(|(label, link)| {
-            div().flex_1().flex().flex_col().child(
+            design::beside(div()).flex().flex_col().child(
                 design::button(id, label, ladder, theme, move |_, _, cx: &mut App| {
                     cx.host().open_link(&link)
                 })
@@ -255,9 +256,7 @@ fn reach_row(
         })
     };
     Some(
-        div()
-            .flex()
-            .gap(space::SM)
+        design::wraps(div().flex().gap(space::SM), ladder)
             .p(space::BLOCK)
             .border_b_1()
             .border_color(theme.border)
@@ -270,8 +269,8 @@ fn sessions(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     let (theme, ladder) = (*theme, *ladder);
     cx.part(SESSIONS, move |view, _, cx| {
         let read = view.detail();
-        let rows = read.sessions(view.called()).into_iter();
-        let rows: Vec<Memo> = rows.map(|row| session(row, cx, &theme, &ladder)).collect();
+        let sessions = read.sessions(view.called());
+        let rows = walked(view, sessions, cx, &theme, &ladder);
         let listed = read.data.ready().map(|detail| {
             let head = section(
                 "agent-threads",
@@ -303,23 +302,54 @@ fn sessions(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     })
 }
 
-fn session(row: Session, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
-    let (theme, ladder) = (*theme, *ladder);
-    cx.memo(row.row_id(), row.clone(), move |_, _, cx| {
-        session_row(row, cx, &theme, &ladder)
-    })
-}
-
-fn session_row(
-    row: Session,
+fn walked(
+    view: &Agents,
+    sessions: Vec<Session>,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> impl IntoElement + use<> {
+) -> Option<Stateful<view::Div>> {
+    if sessions.is_empty() {
+        return None;
+    }
+    let presses = sessions.iter().map(|row| {
+        let id = row.id;
+        let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+            view.enter(Screen::Thread(id), cx)
+        });
+        Presses::of(row.row_id()).press(open)
+    });
+    let presses = presses.collect();
+    let (list, made) = view.walks(List::Conversations, "Conversations", presses, cx);
+    let rows = sessions.into_iter().enumerate();
+    let rows: Vec<Memo> = rows
+        .map(|(at, row)| session(row, at, &made, cx, theme, ladder))
+        .collect();
+    Some(list.flex().flex_col().children(rows))
+}
+
+fn session(
+    row: Session,
+    at: usize,
+    made: &Rows,
+    cx: &Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Memo {
+    let (theme, ladder, made) = (*theme, *ladder, made.clone());
+    let lit = made.is_lit(at);
+    let shown = (row.clone(), at, made.met(at), lit);
+    cx.memo(row.row_id(), shown, move |_, _, _| {
+        let heard = row.heard();
+        let row = session_row(row, &theme, &ladder);
+        let row = row.when(lit, |row| row.bg(theme.surface));
+        made.option(at, row, false).aria_label(heard)
+    })
+}
+
+fn session_row(row: Session, theme: &Theme, ladder: &Ladder) -> Stateful<view::Div> {
     let id = row.id;
     let named = |part: &str| SharedString::from(format!("thread-{id}-{part}"));
-    let open = cx
-        .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.go(Screen::Thread(id), cx));
     let room = Place::of_key(&row.place).and_then(room_of);
     let lead = match room.is_some_and(|room| !chat_contract::is_direct(&room)) {
         true => "hash",
@@ -361,16 +391,14 @@ fn session_row(
         ),
     };
     let words = row.topic.clone().unwrap_or(words);
-    opening_row(
+    opens(
         row.row_id(),
         glyph(lead, theme, ladder),
         badged(title, Some(badge), Some(words), theme, ladder).children(model),
         Some(row.ago.clone()),
         theme,
         ladder,
-        open,
     )
-    .when(row.is_bound, |row| row.aria_description(BOUND_WORDS))
 }
 
 fn setup_rows(
@@ -740,9 +768,8 @@ pub(super) fn sheet(
             let fork = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                 view.converse(harness_contract::Op::ForkThread { agent }, cx)
             });
-            let arm = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-                view.arming = Some(Arm::Remove(agent));
-                cx.notify();
+            let arm = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
+                view.arm(Arm::Remove(agent), window, cx)
             });
             let begins = detail.may_start;
             let claims = view.claims(agent, setup.manager);
@@ -751,15 +778,14 @@ pub(super) fn sheet(
             });
             let acts = setup.standing != identity_contract::Standing::Revoked;
             let edits = runs_here(&setup.configured);
-            let rename = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-                view.begin_rename(agent, cx)
+            let rename = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
+                view.arm(Arm::Rename(agent), window, cx)
             });
             let (slug, word, toggled) = standing_toggle(agent, setup.standing);
             let toggle =
                 cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.act(toggled, cx));
-            let revoke = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-                view.arming = Some(Arm::Revoke(agent));
-                cx.notify();
+            let revoke = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
+                view.arm(Arm::Revoke(agent), window, cx)
             });
             let ways = reached_from_the_sheet(view, detail, setup).into_iter();
             let ways = ways.map(|(id, label, link)| {
@@ -877,10 +903,8 @@ fn removing(
 ) -> impl IntoElement + use<> {
     let confirm = cx
         .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.act(Arm::Remove(agent), cx));
-    let cancel = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
-        view.arming = None;
-        cx.notify();
-    });
+    let cancel =
+        cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| view.disarm(window, cx));
     confirm_card(
         "agent-removing",
         removes(name),
@@ -906,10 +930,8 @@ fn renaming(
 ) -> impl IntoElement + use<> {
     let save = cx
         .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.act(Arm::Rename(agent), cx));
-    let cancel = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
-        view.arming = None;
-        cx.notify();
-    });
+    let cancel =
+        cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| view.disarm(window, cx));
     div()
         .id("agent-renaming")
         .flex()
@@ -943,10 +965,8 @@ fn revoking(
 ) -> impl IntoElement + use<> {
     let confirm = cx
         .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.act(Arm::Revoke(agent), cx));
-    let cancel = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
-        view.arming = None;
-        cx.notify();
-    });
+    let cancel =
+        cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| view.disarm(window, cx));
     confirm_card(
         "agent-revoking",
         revokes(name),

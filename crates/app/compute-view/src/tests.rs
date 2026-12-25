@@ -403,3 +403,75 @@ fn a_run_whose_ask_does_not_read_says_so() {
     assert!(what.unread.is_some());
     assert_eq!(what.kept.as_deref(), Some("/shared/jobs/9"));
 }
+
+fn holds_the_keys(cx: &TestAppContext, key: &str) -> bool {
+    let held = cx.focused().and_then(view::wire::Node::identity);
+    held.is_some() && held == cx.node(key).identity()
+}
+
+#[test]
+fn a_row_says_what_it_shows_and_an_opened_run_takes_the_keys_and_gives_them_back() {
+    let says = "Running, asked by tech · account 21, check 7 programs/gates/gates, claimed at 91";
+    for touch in [false, true] {
+        let mut cx = opened_with(false, true, touch);
+        let offer = format!("offer-{SHORT}");
+        let offered = cx.interactivity(&offer).aria.description.clone();
+        assert_eq!(offered.as_deref(), Some("Open, host=lat1 · 1 running"));
+        if touch {
+            cx.simulate_click(&offer);
+            cx.run_until_parked();
+        }
+        let run = cx.interactivity("run-41").aria.description.clone();
+        assert_eq!(run.as_deref(), Some(says), "touch {touch}");
+        let key = cx.interactivity("offer-key").aria.value.clone();
+        assert_eq!(key.as_deref(), Some(&*design::spelled(&abi::hex(&NODE))));
+    }
+    let mut cx = opened(false);
+    cx.simulate_focus("run-41");
+    cx.simulate_click("run-41");
+    cx.run_until_parked();
+    assert!(holds_the_keys(&cx, "run-close"));
+    let toggled = cx.interactivity("run-41").aria.toggled;
+    assert_eq!(toggled, Some(view::Toggled::True));
+    cx.simulate_click("run-close");
+    cx.run_until_parked();
+    assert!(holds_the_keys(&cx, "run-41"));
+}
+
+#[test]
+fn larger_letters_turn_the_offers_the_offer_and_its_run_into_pages_the_keys_follow() {
+    let offer = format!("offer-{SHORT}");
+    for width in [567., 353.] {
+        let mut cx = opened(false);
+        cx.simulate_resize(width, 420.);
+        cx.run_until_parked();
+        let mut turns = |press: &str, held: &str, gone: &str| {
+            cx.simulate_focus(press);
+            cx.simulate_click(press);
+            cx.run_until_parked();
+            assert!(holds_the_keys(&cx, held), "{held} at {width}");
+            assert!(cx.find(gone).is_none(), "{gone} at {width}");
+        };
+        turns(&offer, "compute-offer-page-back", &offer);
+        turns("run-41", "compute-run-page-back", "run-41");
+        turns("compute-run-page-back", "run-41", "compute-run-page");
+        turns("compute-offer-page-back", &offer, "run-41");
+    }
+}
+
+#[test]
+fn a_run_that_leaves_the_board_while_it_is_open_is_said() {
+    let nodes: Nodes = &[(1, &[41])];
+    let mut cx = opened(false);
+    stands(&mut cx, nodes, &[]);
+    cx.simulate_click("run-41");
+    cx.run_until_parked();
+    let left = |cx: &TestAppContext| {
+        let said = cx.heard();
+        said.iter()
+            .any(|words| words == "Run 41 has left the list.")
+    };
+    assert!(!left(&cx), "{:?}", cx.heard());
+    stands(&mut cx, &[(1, &[])], &[]);
+    assert!(left(&cx), "{:?}", cx.heard());
+}

@@ -9,6 +9,7 @@ use view::{Paged, Task};
 use crate::Settings;
 use crate::actions::ended;
 use crate::queries::{Account, Seat};
+use crate::words;
 
 const BLOCKED: u64 = 20;
 
@@ -196,7 +197,10 @@ impl Settings {
                     deleting.sending = None;
                     deleting.problem = Some(problem);
                 }
-                (deleting, None) => *deleting = None,
+                (deleting, None) => {
+                    *deleting = None;
+                    view.results.say(words::ACCOUNT_DELETED);
+                }
                 (None, Some(_)) => {}
             }
             cx.notify();

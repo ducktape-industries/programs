@@ -7,7 +7,7 @@ use view::design::{Ladder, space};
 use view::prelude::*;
 
 use super::model_pick::{Asked, Ids, Named, Part, Picked, parts};
-use super::pick;
+use super::{pick, refusal};
 use crate::Agents;
 use crate::setup::Press;
 
@@ -83,7 +83,10 @@ pub(crate) fn editor(
         "Cancel",
         ladder,
         theme,
-        pressing(Press::Close, cx),
+        cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| {
+            view.press_setup(Press::Close, cx);
+            window.focus("setup-edit");
+        }),
     )
     .kind(design::Kind::Quiet);
     let set = |view: &mut Agents, picked: Picked, cx: &mut Context<Agents>| {
@@ -128,11 +131,7 @@ pub(crate) fn editor(
             "650000",
         ))
         .children(draft.problem.clone().map(|problem| {
-            div()
-                .id("setup-problem")
-                .text_type(ladder.secondary)
-                .text_color(theme.danger)
-                .child(problem)
+            refusal("setup-problem", problem, theme).text_type(ladder.secondary)
         }))
         .child(design::form_verbs(cancel, save))
 }

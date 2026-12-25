@@ -17,8 +17,6 @@ pub(super) fn note(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<AnyE
             .py(space::MD)
             .bg(background)
             .text_type(ladder.secondary)
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
     };
     if let Some(notice) = &view.notice {
         return Some(
@@ -92,14 +90,13 @@ pub(super) fn section(
     design::section_head(id, label, ladder, theme).child(count.to_string())
 }
 
-pub(super) fn opening_row(
+pub(super) fn opens(
     id: impl Into<ElementId>,
     lead: impl IntoElement,
     words: Div,
     tail: Option<String>,
     theme: &Theme,
     ladder: &Ladder,
-    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let row = design::row(id, ladder, theme)
         .min_h(ladder.row_tall)
@@ -114,6 +111,18 @@ pub(super) fn opening_row(
         }))
         .child(design::chevron(ladder, theme));
     design::pressed(row, ladder)
+}
+
+pub(super) fn opening_row(
+    id: impl Into<ElementId>,
+    lead: impl IntoElement,
+    words: Div,
+    tail: Option<String>,
+    theme: &Theme,
+    ladder: &Ladder,
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    opens(id, lead, words, tail, theme, ladder)
         .role(Role::Button)
         .focusable()
         .on_click(press)

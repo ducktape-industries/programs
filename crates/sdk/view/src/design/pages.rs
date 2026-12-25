@@ -316,10 +316,7 @@ fn back_control(
             .on_click(back)
             .child(mark)
             .child(
-                div()
-                    .id(label)
-                    .min_w_0()
-                    .truncate()
+                super::one_line(div().id(label).min_w_0(), ladder)
                     .text_type(ladder.body)
                     .child(to.clone()),
             )
@@ -373,7 +370,7 @@ fn list_control(
         .flex()
         .items_center()
         .gap(super::space::SM)
-        .whitespace_nowrap()
+        .when(!ladder.narrow, Styled::whitespace_nowrap)
         .text_type(ladder.body)
         .text_color(theme.muted)
         .cursor_pointer()
@@ -435,11 +432,9 @@ const THE_PHONES_MORE: usize = 1;
 
 fn title_room(caption: Option<SharedString>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let caption = caption.map(|caption| {
-        div()
-            .id("caption")
+        super::one_line(div().id("caption"), ladder)
             .text_type(ladder.caption)
             .text_color(theme.muted)
-            .truncate()
             .child(caption)
     });
     div()
@@ -511,8 +506,9 @@ impl IntoElement for Page {
     type Element = Stateful<Div>;
     fn into_element(self) -> Self::Element {
         let (ladder, theme, id, root) = (self.ladder, self.theme, self.id, self.root);
+        let title_shrinks = self.shrinks.is_some() && !ladder.narrow;
         let header = match ladder.touch {
-            _ if self.shrinks.is_some() => {
+            _ if title_shrinks => {
                 let of = self.shrinks;
                 let the_phones_back = usize::from(!self.own_back);
                 let own_nav = usize::from(self.nav.is_some());
@@ -550,8 +546,8 @@ impl IntoElement for Page {
                     true => ladder.big_title,
                     false => ladder.title,
                 };
-                let heading = heading(page_part_key(&id, "heading"), self.title, 1, &theme)
-                    .truncate()
+                let heading = heading(page_part_key(&id, "heading"), self.title, 1, &theme);
+                let heading = super::one_line(heading, &ladder)
                     .text_type(title)
                     .font_weight(FontWeight::MEDIUM);
                 let words = div()
@@ -564,11 +560,9 @@ impl IntoElement for Page {
                         None => marked(heading, self.mark),
                     })
                     .children(self.caption.map(|caption| {
-                        div()
-                            .id(page_part_key(&id, "caption"))
+                        super::one_line(div().id(page_part_key(&id, "caption")), &ladder)
                             .text_type(ladder.caption)
                             .text_color(theme.muted)
-                            .truncate()
                             .child(caption)
                     }));
                 let row = TitleRow {
@@ -576,6 +570,7 @@ impl IntoElement for Page {
                     rises: false,
                 };
                 title_row(page_part_key(&id, "title"), row, &ladder, &theme)
+                    .when(ladder.narrow, Styled::flex_wrap)
                     .border_b_1()
                     .border_color(match root {
                         true => Hsla::transparent_black(),
@@ -664,6 +659,8 @@ fn marked(words: impl Styled + IntoElement, mark: Option<AnyElement>) -> AnyElem
     }
 }
 
+const TITLE_BESIDE: Rems = rem(64.);
+
 fn lead(
     id: &ElementId,
     nav: Option<AnyElement>,
@@ -694,6 +691,7 @@ fn lead(
             let lead = div()
                 .id(page_part_key(id, "lead"))
                 .flex_1()
+                .when(ladder.narrow, |lead| lead.flex_basis(TITLE_BESIDE))
                 .min_w_0()
                 .flex()
                 .items_center()
@@ -704,7 +702,9 @@ fn lead(
         }
         (nav, _) => nav
             .into_iter()
-            .chain([named.flex_1().into_any_element()])
+            .chain([(named.flex_1())
+                .when(ladder.narrow, |named| named.flex_basis(TITLE_BESIDE))
+                .into_any_element()])
             .collect(),
     }
 }
@@ -778,10 +778,7 @@ impl IntoElement for PageHeader {
     fn into_element(self) -> Self::Element {
         let (ladder, theme, id) = (self.ladder, self.theme, self.id);
         let state = self.state.map(|state| {
-            div()
-                .id(page_part_key(&id, "caption"))
-                .min_w_0()
-                .truncate()
+            super::one_line(div().id(page_part_key(&id, "caption")).min_w_0(), &ladder)
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(state)
@@ -801,15 +798,14 @@ impl IntoElement for PageHeader {
             .flex()
             .items_center()
             .gap(space::SM)
+            .map(|row| super::wraps(row, &ladder))
             .px(space::BLOCK)
             .py(space::MD)
             .children(self.lead)
-            .child(
-                heading(page_part_key(&id, "heading"), self.title, 1, &theme)
-                    .min_w_0()
-                    .truncate()
-                    .text_type(ladder.title),
-            )
+            .child({
+                let heading = heading(page_part_key(&id, "heading"), self.title, 1, &theme);
+                super::one_line(heading.min_w_0(), &ladder).text_type(ladder.title)
+            })
             .children(state)
             .children(actions);
         div()

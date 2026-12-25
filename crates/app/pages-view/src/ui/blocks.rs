@@ -69,6 +69,7 @@ const PICTURE_WAY: Pixels = px(260.);
 const COMMENTER_STEP: f32 = 12.;
 const GUTTER: f32 = 12.;
 const BAND: &str = "pages-row-band";
+const MENU: &str = "pages-menu";
 const EMBED_MAX_H: f32 = 440.;
 const TABLE_BORDERS_PX: f32 = 2.;
 const FIELD_MARGIN: f32 = 10.;
@@ -347,11 +348,11 @@ fn reveal_on(view: &Pages, row: &Row, line: usize) -> Option<u64> {
     (head | (line_block == Some(block))).then_some(n)
 }
 
-fn reveal_mark(n: u64) -> Stateful<Div> {
+fn reveal_mark(n: u64, said: String) -> Stateful<Div> {
     div()
         .id(ElementId::Name(format!("pages-reveal-{n}").into()))
         .role(Role::Group)
-        .aria_label(words::BLOCK)
+        .aria_label(said)
         .absolute()
         .inset_0()
         .aria_active_descendant()
@@ -373,12 +374,17 @@ fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx
     if window.key_from_inside() {
         return;
     }
-    if view.open_page.selected.is_empty() {
-        return;
-    }
     let key = event.keystroke.key.as_str();
     let command = event.keystroke.modifiers.platform | event.keystroke.modifiers.control;
     let shift = event.keystroke.modifiers.shift;
+    let plain = !command & !shift & !event.keystroke.modifiers.alt;
+    match (key, plain) {
+        ("up", true) => return view.step_selected(false, window, cx),
+        ("down", true) => return view.step_selected(true, window, cx),
+        _ if view.open_page.selected.is_empty() => return,
+        ("enter", true) => return view.enter_selected(window, cx),
+        _ => {}
+    }
     match (key, command, shift) {
         ("c", true, _) => view.copy_selected(cx),
         ("backspace" | "delete", false, _) => view.delete_selected(window, cx),
@@ -431,6 +437,19 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     );
     let told = view.told(k).filter(|_| !marks.still);
     let edited = told.and_then(|fresh| fresh.edited(row, 0));
+    let kind = &row.block.kind;
+    let (role, said) = match (selected, kind) {
+        (true, _) => (Role::Group, view.block_called(id)),
+        (false, Kind::Title | Kind::Heading(_)) => {
+            (Role::Heading, words::or_kind(&row.field.text(), kind))
+        }
+        (false, kind) if kind.is_table() => (Role::Group, words::table_row(0, row.lines.len())),
+        (false, kind) => (Role::Group, words::kind(kind)),
+    };
+    let level = match kind {
+        Kind::Heading(level) => usize::from(*level),
+        _ => 1,
+    };
     let mut line = div()
         .id(ElementId::Name(format!("pages-row-{id}").into()))
         .relative()
@@ -438,8 +457,13 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .items_start()
         .gap(space::SM)
         .pl(rem(24. * indent as f64))
-        .role(Role::Group)
-        .aria_label(words::BLOCK)
+        .role(role)
+        .aria_label(said)
+        .when(role == Role::Heading, |line| line.aria_level(level))
+        .when(selected, |line| line.aria_selected(true))
+        .when(view.open_page.selected.led_by_keys_to(id), |line| {
+            line.aria_active_descendant()
+        })
         .on_mouse_move(moved)
         .when(holds_caret(view, id), |line| hears_presses_off(line, cx))
         .when_some(ground, |line, ground| line.bg(ground))
@@ -454,8 +478,6 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         line.child(
             div()
                 .id(ElementId::Name(format!("pages-grip-{id}").into()))
-                .role(Role::Group)
-                .aria_label(words::BLOCK)
                 .flex_none()
                 .capture_any_mouse_down(pressed)
                 .capture_any_mouse_up(up)
@@ -491,7 +513,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         );
     }
     if let Some(n) = reveal_on(view, row, 0) {
-        line = line.child(reveal_mark(n));
+        line = line.child(reveal_mark(n, view.block_called(id)));
     }
     let people = (marks.here.get(&(id, 0))).filter(|_| !marks.still);
     let people = people.map(Vec::as_slice).unwrap_or_default();
@@ -538,7 +560,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             .role(Role::Button)
             .focusable()
             .on_click(follow)
-            .aria_label(words::OPEN_PAGE)
+            .aria_label(words::opens(&shown))
             .child(design::icon("arrow-up-right", k.ladder.icon_row).text_color(theme.link))
             .child(div().text_color(theme.link).child(shown));
         line = line.child(super::popup(above(), Anchor::BottomLeft, chip));
@@ -645,7 +667,9 @@ struct RowSeen {
     field: view::TextField,
     cells: Vec<Vec<view::TextField>>,
     children: Vec<u64>,
+    lines: usize,
     selected: bool,
+    leads: bool,
     changed: bool,
     count: usize,
     section: Option<Section>,
@@ -719,7 +743,9 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> RowSeen {
             .map(|line| detached(&line.cells))
             .collect(),
         children: row.children.iter().map(|child| child.id).collect(),
+        lines: row.lines.len(),
         selected: view.open_page.selected.contains(&id),
+        leads: view.open_page.selected.led_by_keys_to(id),
         changed: view.open_page.history.changed.contains_key(&id),
         count: marks.comments.get(&id).copied().unwrap_or_default(),
         section,
@@ -919,7 +945,7 @@ fn working_marks(id: u64, marks: &Marks, k: &Kit) -> Vec<Stateful<Div>> {
         .map(|shown| {
             let key = format!("pages-row-{id}-working-{}", shown.key);
             working_view::mark(ElementId::Name(key.into()), shown, &k.theme, &k.ladder)
-                .role(Role::Status)
+                .role(Role::Image)
         })
         .collect()
 }
@@ -1015,7 +1041,7 @@ fn comments(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Any
     let open =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open_comments(id, cx));
     let pressed = presses(id, cx);
-    let control = move |key: String, label: &'static str| {
+    let control = move |key: String, label: SharedString| {
         div()
             .id(ElementId::Name(key.into()))
             .flex_none()
@@ -1030,16 +1056,24 @@ fn comments(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Any
             .gap(space::XXS)
             .text_color(k.theme.muted)
     };
+    let named = |says: &str| SharedString::from(words::on(says, &view.block_called(id)));
     match count {
         0 if offers_comment(view, id, k) => Some(
-            control(format!("pages-row-{id}-comment"), words::COMMENT)
+            control(format!("pages-row-{id}-comment"), named(words::COMMENT))
+                .size(rem(24.))
+                .justify_center()
+                .m(rem(-4.))
                 .when(!k.ladder.touch, shown_when_pointed_at)
                 .child(design::icon("message-square-plus", k.ladder.icon_row))
                 .into_any_element(),
         ),
         0 => None,
         count => {
-            let mark = control(format!("pages-row-{id}-comments"), words::COMMENTS)
+            let said = named(&words::comments(count));
+            let mark = control(format!("pages-row-{id}-comments"), said)
+                .min_w(rem(24.))
+                .min_h(rem(24.))
+                .aria_expanded(view.open_page.talk.open == Some(id))
                 .child(design::icon("message-square", k.ladder.icon_row))
                 .child(words::count(count));
             let told = view.told(k).filter(|_| !marks.still);
@@ -1073,7 +1107,7 @@ fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
             Some(
                 design::tick_box(
                     ElementId::Name(format!("pages-check-{id}").into()),
-                    words::TODO,
+                    words::or_kind(&row.field.text(), &row.block.kind),
                     row.block.checked,
                     true,
                     &k.ladder,
@@ -1091,11 +1125,12 @@ fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
                 design::icon_button(
                     ElementId::Name(format!("pages-toggle-{id}").into()),
                     design::fold_mark(*open, k.ladder.icon_row),
-                    words::BLOCKS,
+                    words::or_kind(&row.field.text(), &row.block.kind),
                     &k.ladder,
                     &theme,
                     toggle,
                 )
+                .opened(*open)
                 .into_any_element(),
             )
         }
@@ -1404,11 +1439,7 @@ fn kind_type(kind: &Kind, ladder: &design::Ladder) -> Option<design::Type> {
 fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
     let id = row.id;
     let (anywhere, edges) = crate::keys::claims(&row.block.kind, view.menu_keys(id));
-    let label = match row.block.kind {
-        Kind::Title => words::TITLE,
-        Kind::Heading(_) => words::HEADING,
-        _ => words::PAGES,
-    };
+    let label = words::kind(&row.block.kind);
     let placeholder = match (&row.block.kind, view.open_page.focus.row() == Some(id)) {
         (Kind::Title, _) => words::UNTITLED,
         (Kind::Paragraph, true) => words::TYPE_HERE,
@@ -1426,6 +1457,7 @@ fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
     let area = Textarea::new(ElementId::Name(field_id(id).into()), &row.field, label)
         .quiet()
         .caret_only()
+        .walks(MENU)
         .placeholder(placeholder)
         .claims(anywhere)
         .on_change(changed)
@@ -1536,6 +1568,12 @@ fn table(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
     table_line(view, row, 0, (&widths, edges), cx, k)
 }
 
+fn heads(table: &Row) -> Vec<String> {
+    let first = table.lines.first().into_iter();
+    let cells = first.flat_map(|line| &line.cells);
+    cells.map(|cell| cell.field.text()).collect()
+}
+
 fn slide_of(view: &Pages, table: u64, widths: &[f32], ladder: &design::Ladder, cx: &App) -> Slide {
     let rems = view
         .open_page
@@ -1543,7 +1581,12 @@ fn slide_of(view: &Pages, table: u64, widths: &[f32], ladder: &design::Ladder, c
         .get(&table)
         .copied()
         .unwrap_or_default();
-    Slide::of(rems, widths, table_room(view, ladder, cx))
+    let room = table_room(view, ladder, cx);
+    let slide = Slide::of(rems, widths, room);
+    match view.open_page.table_shows.get(&table) {
+        Some(column) => slide.showing(*column, widths, room),
+        None => slide,
+    }
 }
 
 fn table_line(
@@ -1563,38 +1606,57 @@ fn table_line(
         move |view: &mut Pages, event: &view::ScrollEvent, window, cx| {
             let rem = f32::from(window.rem_size());
             let moved = event.delta.pixel_delta(px(line_h * rem));
-            view.slide_table(id, -f32::from(moved.x) / rem, slide.most, cx)
+            view.slide_table(id, -f32::from(moved.x) / rem, slide, cx)
         },
     );
+    let heads = heads(row);
     let cells = (row.lines.get(line).into_iter())
         .flat_map(|line| &line.cells)
         .enumerate()
         .map(|(column, cell)| {
             let (cell, held) = (cell.id, &cell.field);
+            let at = Place::Cell(id, cell);
+            let head = heads.get(column).map_or("", String::as_str);
+            let keyed = cx.listener(move |view: &mut Pages, event: &KeyDownEvent, window, cx| {
+                let key = view::wire::keyboard::KeyState::from(&event.keystroke);
+                view.cell_keyed(at, &key, window, cx)
+            });
+            let (anywhere, edges) = crate::keys::cell_claims();
             let changed = cx.listener(
                 move |view: &mut Pages, change: &view::wire::TextChange, _, cx| {
                     view.cell_changed(id, cell, change, cx)
                 },
             );
             let width = widths.get(column).copied().unwrap_or_default();
+            let pointed = cx.listener(move |view: &mut Pages, _: &MouseDownEvent, _, _| {
+                view.open_page.cell_pointed = Some(at);
+            });
+            let came = cx.listener(move |view: &mut Pages, within: &bool, _, cx| {
+                view.came_to_cell(at, *within, cx)
+            });
             div()
                 .id(ElementId::Name(format!("{}-box", field_id(cell)).into()))
+                .on_mouse_down(MouseButton::Left, pointed)
+                .on_focus_within(came)
                 .flex_none()
                 .w(view::Rems(width))
                 .overflow_hidden()
                 .px(space::SM)
                 .py(space::XS)
-                .child(
-                    Textarea::new(
+                .child({
+                    let area = Textarea::new(
                         ElementId::Name(field_id(cell).into()),
                         held,
-                        words::TABLE_CELL,
+                        words::cell(line, column, head),
                     )
                     .quiet()
                     .caret_only()
+                    .claims(anywhere)
                     .on_change(changed)
-                    .found(view.found_at(Place::Cell(id, cell))),
-                )
+                    .on_key(keyed)
+                    .found(view.found_at(at));
+                    (edges.into_iter()).fold(area, |area, (edge, claim)| area.claim_at(edge, claim))
+                })
         });
     let grid = div()
         .relative()
@@ -1649,6 +1711,8 @@ fn column_lines(widths: &[f32], k: &Kit) -> Vec<AnyElement> {
 
 #[derive(PartialEq)]
 struct LineLook {
+    heads: Vec<String>,
+    lines: usize,
     cells: Vec<view::TextField>,
     widths: Vec<f32>,
     found: Vec<(Place, TextRange, bool)>,
@@ -1684,6 +1748,8 @@ fn kept_table_line(
                 (*person, view.name_of(by), view.faces().of(by))
             })
             .collect(),
+        heads: heads(row),
+        lines: row.lines.len(),
         cells: (row.lines.get(line)).map_or_else(Vec::new, |line| detached(&line.cells)),
         found: (view.found_on(row).into_iter())
             .filter(|(place, _, _)| matches!(place, Place::Cell(_, cell) if row.line_holding(*cell) == Some(line_id)))
@@ -1757,7 +1823,8 @@ fn table_line_row(
     let room = (!k.lane)
         .then(|| comment_room(view, id, count, k))
         .flatten();
-    let reveal = reveal_on(view, row, line).map(reveal_mark);
+    let said = words::table_row(line, row.lines.len());
+    let reveal = reveal_on(view, row, line).map(|n| reveal_mark(n, said.clone()));
     let first = first_line(&row.block.kind, &k.ladder);
     let here = here::beside(view, (id, line), people, first, k);
     let has_caret = line_holds_caret(view, row, line);
@@ -1770,7 +1837,7 @@ fn table_line_row(
         .gap(space::SM)
         .pl(rem(24. * indent as f64))
         .role(Role::Group)
-        .aria_label(words::BLOCK)
+        .aria_label(said)
         .on_mouse_move(moved)
         .when(has_caret, |at| hears_presses_off(at, cx))
         .when(count > 0, |at| at.bg(theme.surface_raised))
@@ -1815,8 +1882,9 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: &App, k: &Kit) -> AnyElement 
     let alt = row.block.inline.text.clone();
     let words = match alt.is_empty() {
         true => url.to_owned(),
-        false => alt,
+        false => alt.clone(),
     };
+    let said = words::or_kind(&alt, &row.block.kind);
     let quiet = move |words: String| {
         div()
             .flex_1()
@@ -1837,7 +1905,7 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: &App, k: &Kit) -> AnyElement 
     blob_img(picture.blobs)
         .id(ElementId::Name(format!("pages-image-{}", row.id).into()))
         .role(Role::Image)
-        .aria_label(words)
+        .aria_label(said)
         .w(rem(f64::from(width)))
         .h(rem(f64::from(height)))
         .max_w_full()
@@ -1864,7 +1932,8 @@ fn toolbar(cx: Cx, k: &Kit) -> AnyElement {
         )
         .into_any_element()
     };
-    let turn = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.turn_into_menu(cx));
+    let turn =
+        cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.turn_into_menu(window, cx));
     let comment = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.start_comment(cx));
     let rule = || div().w(px(1.)).h(rem(18.)).bg(theme.border);
     let frame = div()
@@ -1949,9 +2018,12 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         MenuKind::TurnInto => words::TURN_INTO,
         MenuKind::Blocks => words::BLOCKS,
     };
-    let pick = Rc::new(
-        cx.listener(|view: &mut Pages, index: &usize, window, cx| view.pick(*index, window, cx)),
-    );
+    let pick =
+        cx.listener(|view: &mut Pages, index: &usize, window, cx| view.pick(*index, window, cx));
+    let list = design::composite(MENU, Role::ListBox, title)
+        .active(picked.unwrap_or_default(), choices.len())
+        .on_press(move |press, window, app| pick(&press.index, window, app));
+    let items = list.items();
     let looking = match open.kind {
         MenuKind::People => view.people.is_loading(),
         MenuKind::Pages => view.linkable.is_looking(),
@@ -1961,12 +2033,8 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let rows = uniform_list("pages-menu-rows", choices.len(), move |range, _, _| {
         range
             .map(|index| {
-                let pick = pick.clone();
-                let on_click: mention_view::Click =
-                    Box::new(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-                        pick(&index, window, cx)
-                    });
-                menu_item(&choices[index], index, picked == Some(index), on_click)
+                let row = menu_item(&choices[index], index, picked == Some(index), &theme);
+                items.item(index, row, Role::ListBoxOption)
             })
             .collect::<Vec<_>>()
     })
@@ -1974,10 +2042,21 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     .with_sizing_behavior(ListSizingBehavior::Infer)
     .flex_shrink(1.)
     .min_h(px(0.));
-    let frame = div()
-        .id("pages-menu")
-        .w(rem(280.))
-        .max_h(rem(320.))
+    let one = cx.rem_size();
+    let (wide, tall) = cx.measure(move |pane| {
+        let inside = |side: Pixels, most: view::Rems| {
+            let room = side / one - 2. * space::SM.0;
+            view::Rems(room.clamp(0., most.0))
+        };
+        (
+            inside(pane.width, rem(280.)),
+            inside(pane.height, rem(320.)),
+        )
+    });
+    let frame = list
+        .build()
+        .w(wide)
+        .max_h(tall)
         .flex()
         .flex_col()
         .py(space::XS)
@@ -1986,8 +2065,6 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         .border_color(theme.border)
         .shadow_md()
         .occlude()
-        .role(Role::ListBox)
-        .aria_label(title)
         .child(design::eyebrow(title, &k.ladder, &theme).px(space::MD))
         .child(rows)
         .when(empty, |menu| {
@@ -2001,12 +2078,7 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     super::popup(below(), Anchor::TopLeft, frame)
 }
 
-fn menu_item(
-    choice: &Choice,
-    index: usize,
-    selected: bool,
-    on_click: mention_view::Click,
-) -> AnyElement {
+fn menu_item(choice: &Choice, index: usize, selected: bool, theme: &Theme) -> Stateful<Div> {
     let (glyph, label, hint, picture): (_, SharedString, _, _) = match choice {
         Choice::Block(label, glyph, _) => (Some(*glyph), (*label).into(), None, None),
         Choice::SubPage => (Some("file-plus"), words::SUB_PAGE.into(), None, None),
@@ -2034,9 +2106,8 @@ fn menu_item(
             _ => None,
         },
         selected,
-        on_click: Some(on_click),
     }
-    .into_any_element()
+    .drawn(theme)
 }
 
 #[cfg(test)]
@@ -2075,6 +2146,7 @@ mod tests {
 
 #[cfg(test)]
 mod row_tests {
+    mod by_keys;
     mod comment_box;
     mod panel_heads;
     mod to_dos;
@@ -3028,9 +3100,9 @@ mod row_tests {
             (6, pages::Kind::Paragraph, "https://example.com"),
         ]);
         let embed_offered = |cx: &mut TestAppContext, row: u64| {
-            cx.update(&pages, |view, _, cx| {
+            cx.update(&pages, |view, window, cx| {
                 view.open_page.focus = Focus::on(Some(row));
-                view.turn_into_menu(cx);
+                view.turn_into_menu(window, cx);
             });
             cx.run_until_parked();
             cx.update(&pages, |view, _, _| {
@@ -3165,6 +3237,17 @@ mod row_tests {
         cx.run_until_parked();
         assert_eq!(picked(&cx, 2), Some(true));
         assert_eq!(picked(&cx, 0), Some(false));
+        let heard = |row: usize| cx.interactivity(&format!("pages-menu-{row}")).aria.clone();
+        assert!(heard(2).active_descendant & !heard(0).active_descendant);
+        let Node::Field { options, .. } = cx.node(&field) else {
+            panic!("the block is a field");
+        };
+        let menu = view::wire::ElementIdWire::Name(super::MENU.into());
+        assert_eq!(
+            options.walks,
+            Some(menu),
+            "the field says whose rows it is on"
+        );
         cx.simulate_input(&field, &format!("{words}/h"));
         cx.run_until_parked();
         assert_eq!(

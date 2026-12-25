@@ -1,5 +1,6 @@
 //! E edits and Delete deletes a message the reader wrote: the one under the pointer, else the one the
-//! keys are on; Delete opens the usual confirmation.
+//! keys are on; Delete opens the usual confirmation. Shift with an arrow takes the messages it passes,
+//! as a click with Shift does, and Copy copies them.
 use view::Keystroke;
 
 use crate::message::ChatMessage;
@@ -7,6 +8,8 @@ use crate::{Conversation, Mode, Pane};
 
 const EDIT: &str = "e";
 const DELETES: [&str; 2] = ["backspace", "delete"];
+pub(crate) const TAKES_MORE: [&str; 2] = ["shift-up", "shift-down"];
+pub(crate) const COPIES: &str = "secondary-c";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct OwnMessage {
@@ -33,7 +36,26 @@ impl OwnMessage {
     }
 }
 
+pub(crate) fn takes_to(keystroke: &Keystroke, from: usize, count: usize) -> Option<usize> {
+    let modifiers = keystroke.modifiers;
+    let holds_another = modifiers.control | modifiers.alt | modifiers.platform | modifiers.function;
+    let is_shift_alone = modifiers.shift & !holds_another;
+    if !is_shift_alone {
+        return None;
+    }
+    let to = match keystroke.key.as_str() {
+        "up" => from.checked_sub(1)?,
+        "down" => from + 1,
+        _ => return None,
+    };
+    (to < count).then_some(to)
+}
+
 impl Conversation {
+    pub(crate) fn takes(&self, pane: Pane) -> bool {
+        self.copy.is_some_and(|range| range.pane == pane)
+    }
+
     pub(crate) fn own_message(&self, pane: Pane, message: &ChatMessage) -> Option<OwnMessage> {
         let standing = !message.pending && !message.deleted && message.seq > 0;
         if !standing || self.editing().is_some() || !self.wrote(pane, message.seq) {

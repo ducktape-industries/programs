@@ -9,7 +9,7 @@ use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use crate::tree::{Found, Line};
+use crate::tree::{Found, Line, Pick};
 use crate::{Cx, Kit, Pages, words};
 
 const SMALLEST_PRESS: Pixels = px(24.);
@@ -32,24 +32,51 @@ pub(crate) fn list(
         Line::More { .. } => None,
     };
     let drawn: Rc<[PageId]> = lines.iter().filter_map(page).collect();
+    let picks: Rc<[Pick]> = lines.iter().map(|line| line.pick(mine)).collect();
+    let (moved, pressed) = (picks.clone(), picks.clone());
+    let at = view.tree_at(&picks);
+    let list = design::composite(ElementId::Name(id.into()), Role::Tree, named)
+        .active(at, picks.len())
+        .on_move(cx.processor(move |view: &mut Pages, index: usize, _, cx| {
+            if let Some(pick) = moved.get(index) {
+                view.pick_in_tree(*pick, cx);
+            }
+        }))
+        .on_press(
+            cx.listener(move |view: &mut Pages, press: &design::Press, _, cx| {
+                let lifts = matches!(&press.click, ClickEvent::Touch(touch) if touch.long_press);
+                if let Some(pick) = pressed.get(press.index).filter(|_| !lifts) {
+                    view.press_in_tree(*pick, cx);
+                }
+            }),
+        )
+        .first(
+            cx.processor(move |view: &mut Pages, event: KeyDownEvent, window, cx| {
+                view.tree_key(mine, &event, window, cx)
+            }),
+        );
+    let items = list.items();
     let mut carried = design::CarriedRows::new(view, drawn, k.theme.background, &k.theme);
-    for line in &lines {
+    for (index, line) in lines.iter().enumerate() {
+        let is_picked = view.tree_pick.is_some() & (index == at);
         match line {
-            Line::Page(found) => carried.row(&found.page, cx, |cx| tree_row(view, found, cx, k)),
+            Line::Page(found) => carried.row(&found.page, cx, |cx| {
+                let row = tree_row(view, found, is_picked, cx, k);
+                items.item(index, row, Role::TreeItem)
+            }),
             Line::More {
                 under,
                 depth,
                 refused,
-            } => carried.child(rest_row(mine, *under, *depth, refused.as_deref(), cx, k)),
+            } => {
+                let (refused, more) =
+                    rest_row(mine, *under, *depth, refused.as_deref(), is_picked, k);
+                let more = items.item(index, more, Role::TreeItem);
+                carried.child(div().flex().flex_col().children(refused).child(more));
+            }
         }
     }
-    let list = div()
-        .id(ElementId::Name(id.into()))
-        .role(Role::Tree)
-        .aria_label(named)
-        .flex()
-        .flex_col();
-    Some(carried.on(list, touch, cx))
+    Some(carried.on(list.build().flex().flex_col(), touch, cx))
 }
 
 pub(crate) fn hits(view: &Pages, id: String, mine: bool, cx: Cx, k: &Kit) -> AnyElement {
@@ -116,13 +143,12 @@ fn hit_row(view: &Pages, hit: &Hit, terms: &[String], cx: Cx, k: &Kit) -> AnyEle
     let said = hit.block.as_ref().map(|block| {
         let (line, found) = crate::search::excerpt(&block.text, terms);
         let marks: Vec<_> = found.into_iter().map(|range| (range, mark)).collect();
-        div()
-            .truncate()
+        design::one_line(div(), &k.ladder)
             .text_color(theme.muted)
             .text_size(design::text::CAPTION)
             .child(StyledText::new(line).with_highlights(marks))
     });
-    let title = div().truncate().child(words::shown_title(&hit.title));
+    let title = design::one_line(div(), &k.ladder).child(words::shown_title(&hit.title));
     let opens =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open_hit(page, block, cx));
     div()
@@ -164,17 +190,15 @@ fn rest_row(
     under: Option<PageId>,
     depth: usize,
     refused: Option<&str>,
-    cx: Cx,
+    is_picked: bool,
     k: &Kit,
-) -> AnyElement {
+) -> (Option<Div>, Stateful<Div>) {
     let theme = k.theme;
     let id = match (under, mine) {
         (Some(page), _) => format!("pages-tree-more-{page}"),
         (None, true) => "pages-tree-more-mine".to_owned(),
         (None, false) => "pages-tree-more-shared".to_owned(),
     };
-    let reads_on = cx
-        .listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.more_pages(mine, under, cx));
     let refused = refused.map(|refused| {
         div()
             .pl(worded(depth))
@@ -196,21 +220,20 @@ fn rest_row(
         .pr(space::BLOCK)
         .text_color(theme.muted)
         .text_size(design::text::SECONDARY)
+        .when(is_picked, |more| more.bg(theme.surface))
         .child(words)
-        .role(Role::Button)
-        .focusable()
+        .aria_label(match (refused.is_some(), mine) {
+            (false, _) => words.to_owned(),
+            (true, true) => words::again_in(words::MINE),
+            (true, false) => words::again_in(words::SHARED),
+        })
+        .aria_level(depth + 1)
         .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface))
-        .on_click(reads_on);
-    div()
-        .flex()
-        .flex_col()
-        .children(refused)
-        .child(more)
-        .into_any_element()
+        .hover(move |style| style.bg(theme.surface));
+    (refused, more)
 }
 
-fn tree_row(view: &Pages, found: &Found, cx: Cx, k: &Kit) -> Stateful<Div> {
+fn tree_row(view: &Pages, found: &Found, is_picked: bool, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let page = found.page;
     let here = view.doc.as_ref().is_some_and(|doc| doc.page.id == page);
@@ -226,15 +249,14 @@ fn tree_row(view: &Pages, found: &Found, cx: Cx, k: &Kit) -> Stateful<Div> {
         .items_center()
         .justify_center();
     let folds = found.has_children;
+    let open = view.unfolded.contains(&page);
     let fold = match folds {
         true => {
-            let open = view.unfolded.contains(&page);
             let toggle =
                 cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.fold(page, cx));
             slot.id(ElementId::Name(format!("pages-tree-fold-{page}").into()))
                 .child(design::fold_mark(open, k.ladder.icon_row).text_color(theme.muted))
                 .role(Role::Button)
-                .focusable()
                 .aria_label(words::pages_under(&label))
                 .aria_expanded(open)
                 .cursor_pointer()
@@ -244,7 +266,6 @@ fn tree_row(view: &Pages, found: &Found, cx: Cx, k: &Kit) -> Stateful<Div> {
         }
         false => slot.into_any_element(),
     };
-    let opens = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open(page, cx));
     div()
         .id(ElementId::Name(format!("pages-tree-{page}").into()))
         .min_h(k.ladder.row)
@@ -253,22 +274,21 @@ fn tree_row(view: &Pages, found: &Found, cx: Cx, k: &Kit) -> Stateful<Div> {
         .gap(space::SM)
         .pl(indented(found.depth))
         .pr(space::BLOCK)
+        .when(is_picked, |row| row.bg(theme.surface))
         .when(here, |row| row.bg(theme.accent_soft))
+        .when(folds, |row| row.aria_expanded(open))
         .child(fold)
         .child(design::icon("file-text", k.ladder.icon_row).text_color(theme.muted))
         .child(
             design::goes_on(
                 super::title_key(page),
-                div().truncate().child(label.clone()),
+                design::one_line(div(), &k.ladder).child(label.clone()),
             )
             .flex_1(),
         )
-        .role(Role::TreeItem)
         .aria_label(label)
         .aria_level(found.depth + 1)
         .aria_selected(here)
-        .focusable()
         .cursor_pointer()
         .hover(move |style| style.bg(theme.surface))
-        .on_click(opens)
 }

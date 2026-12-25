@@ -5,7 +5,19 @@ use view::prelude::*;
 use crate::menu::Target;
 use crate::resources::{self, Line};
 use crate::workspace::{self, Holder};
-use crate::{LOOK, Mode, Node, Sidebar, Spot};
+use crate::{DESK, LIST, LOOK, Mode, Node, Sidebar, Spot};
+
+impl Spot {
+    pub(crate) fn row(&self) -> Option<String> {
+        match self {
+            Spot::Row(key) => Some(key.clone()),
+            Spot::Group(group) => Some(resources::desk_group_id(group)),
+            Spot::Folder(folder) => Some(resources::folder_id(*folder)),
+            Spot::Filed(address) => Some(resources::filed_id(address)),
+            _ => None,
+        }
+    }
+}
 
 impl Sidebar {
     pub(crate) fn pick(&mut self, spot: Spot, cx: &mut Context<Self>) {
@@ -18,6 +30,20 @@ impl Sidebar {
         if self.picked.as_ref() != Some(&spot) {
             self.picked = Some(spot);
             cx.notify();
+        }
+    }
+
+    pub(crate) fn walk_to(&mut self, spot: &Spot, cx: &mut Context<Self>) {
+        self.pick(spot.clone(), cx);
+        if let (Spot::Row(key), true) = (spot, self.desk_holds_the_keys) {
+            self.preview(key, cx);
+        }
+    }
+
+    pub(crate) fn keys_on_desk(&mut self, within: bool, cx: &mut Context<Self>) {
+        self.desk_holds_the_keys = within;
+        if !within {
+            self.close_preview(cx);
         }
     }
 
@@ -110,32 +136,75 @@ impl Sidebar {
         menus: &[Option<(String, Target)>],
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         let at = self.picked_at(spots).unwrap_or(0);
         let Some(spot) = spots.get(at).cloned() else {
-            return;
+            return false;
         };
         if design::asks_for_menu(&event.keystroke) {
             if let Some(Some((id, target))) = menus.get(at) {
-                let at = (self.carrying.drawn(id)).map(|bounds| bounds.bottom_left());
-                self.open_menu(target.clone(), at, window, cx);
+                self.open_line_menu(id, target.clone(), window, cx);
             }
-            return;
+            return true;
         }
         if event.keystroke.modifiers.modified() {
-            return;
+            return false;
         }
         match event.keystroke.key.as_str() {
             "right" => self.step_right(&spot, spots.get(at + 1), cx),
+            "escape" if self.previewing.is_some() => self.close_preview(cx),
             "left" | "escape" => self.step_left(&spot, cx),
-            _ => return,
+            "delete" | "backspace" => self.take_off_desk(&spot, at, spots, window, cx),
+            _ => return false,
         }
         cx.notify();
+        true
+    }
+
+    fn take_off_desk(
+        &mut self,
+        spot: &Spot,
+        at: usize,
+        spots: &[Spot],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Spot::Row(key) = spot else {
+            return;
+        };
+        if !self.remove(key, cx) {
+            return;
+        }
+        let mut beside = (spots[at + 1..].iter()).chain(spots[..at].iter().rev());
+        self.picked = beside.find(|spot| self.is_on_desk(spot)).cloned();
+        self.focus_desk(window);
+    }
+
+    fn is_on_desk(&self, spot: &Spot) -> bool {
+        match spot {
+            Spot::Row(key) => self.desk.rows.open.contains_key(key),
+            Spot::Group(group) => self.desk.rows.unit_of_group(group).is_some(),
+            _ => false,
+        }
+    }
+
+    pub(crate) fn focus_desk(&self, window: &mut Window) {
+        let shows_none = self.desk_folded | self.desk.rows.shown().is_empty();
+        self.focus_list(if shows_none { LIST } else { DESK }, window);
     }
 
     pub(crate) fn picked_at(&self, spots: &[Spot]) -> Option<usize> {
         let picked = self.picked.as_ref()?;
         spots.iter().position(|spot| spot == picked)
+    }
+
+    pub(crate) fn active_at(&self, spots: &[Spot]) -> Option<usize> {
+        let onto = self.carrying.carried_onto();
+        let onto = onto.and_then(|onto| {
+            let is_it = |spot: &Spot| spot.row().as_ref() == Some(onto);
+            spots.iter().position(is_it)
+        });
+        onto.or_else(|| self.picked_at(spots))
     }
 
     fn step_right(&mut self, spot: &Spot, next: Option<&Spot>, cx: &mut Context<Self>) {
@@ -239,6 +308,11 @@ pub(crate) fn spot_of(line: &Line) -> Option<Spot> {
 pub(crate) fn target_of(line: &Line) -> Option<Target> {
     match line {
         Line::Folder { folder, .. } => Some(Target::Folder(Some(*folder))),
+        Line::Program {
+            program,
+            lists: true,
+            ..
+        } => Some(Target::Program(program.clone())),
         line => resources::picked(line).map(Target::Item),
     }
 }

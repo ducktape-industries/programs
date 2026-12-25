@@ -111,6 +111,21 @@ pub fn as_code(_: &str, _: &str, _: &str) -> Option<AnyElement> {
     None
 }
 
+fn cell(row: &[Text], c: usize) -> &Text {
+    static BLANK: Text = Text {
+        text: String::new(),
+        runs: Vec::new(),
+    };
+    row.get(c).unwrap_or(&BLANK)
+}
+
+fn code_said(lang: &str) -> String {
+    match lang.trim() {
+        "" => "Code".to_owned(),
+        lang => format!("Code, {lang}"),
+    }
+}
+
 // An element id from its name, so a test or the host finds it by what it says.
 fn id(text: impl Into<String>) -> ElementId {
     ElementId::Name(text.into().into())

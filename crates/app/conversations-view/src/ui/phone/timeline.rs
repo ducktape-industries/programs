@@ -48,7 +48,8 @@ fn drawn(
         .when(!fits, |el| el.flex_1())
         .min_h(px(0.))
         .flex()
-        .flex_col();
+        .flex_col()
+        .children(crate::heard::told(chat, pane, cx));
     let Some(room) = &chat.room else {
         return frame.into_any_element();
     };
@@ -278,7 +279,8 @@ fn rows(
             let set = (at + 1, messages.len());
             let look = (&theme, &ladder);
             let mut original = || {
-                let row = message::row(chat, message, pane, set, &shared, cx, look);
+                let heard = crate::heard::line(chat, pane, message, Vec::new());
+                let row = message::row(chat, message, pane, (set, heard), &shared, cx, look);
                 let thread = (pane == Pane::Timeline)
                     .then(|| crate::ui::below::thread(chat, message.seq, true, cx, &theme, &ladder))
                     .flatten();

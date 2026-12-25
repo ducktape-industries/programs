@@ -1,10 +1,12 @@
 //! A time series on the canvas: its line over a time axis, the grid under it, a dashed limit and
-//! the moment picked, drawn at the size layout gave its plot; before its data comes, its place.
+//! the moment picked, drawn at the size layout gave its plot; before its data comes, its place. A
+//! chart that hears a pick is walked a point at a time by the arrows and by a screen reader's step.
 use super::{Ladder, STROKE, faded, fades_from, pulses, rem, space};
 use crate::motion::{Exit, Motion};
 use crate::prelude::*;
 use crate::{Canvas, Div, FontWeight, Rems, Stateful};
-use gpui::{Size, point, relative, size};
+use gpui::accesskit::Action;
+use gpui::{Orientation, Size, point, relative, size};
 use std::rc::Rc;
 
 use crate::memo;
@@ -84,6 +86,82 @@ impl Sent {
         self.0.set(picked);
         changed
     }
+}
+
+/// Where the keys go along a plot from the point picked.
+#[derive(Clone, Copy)]
+enum Goes {
+    Back,
+    On,
+    First,
+    Last,
+}
+
+fn stepped(times: &[u64], picked: Option<u64>, goes: Goes) -> Option<u64> {
+    let last = times.len().checked_sub(1)?;
+    let at = picked.and_then(|picked| times.iter().position(|time| *time == picked));
+    let to = match (goes, at) {
+        (Goes::First, _) => 0,
+        (Goes::Last, _) | (_, None) => last,
+        (Goes::Back, Some(at)) => at.saturating_sub(1),
+        (Goes::On, Some(at)) => (at + 1).min(last),
+    };
+    Some(times[to])
+}
+
+fn walked(
+    plot: Stateful<Div>,
+    times: Rc<[u64]>,
+    said: SharedString,
+    sent: Rc<Sent>,
+    pick: Picked,
+) -> Stateful<Div> {
+    let last = times.len().saturating_sub(1);
+    let at = (sent.0.get()).and_then(|picked| times.iter().position(|time| *time == picked));
+    let picks = Rc::new(move |to: Option<u64>, window: &mut Window, cx: &mut App| {
+        if sent.changed_to(to) {
+            pick(&to, window, cx);
+        }
+        sent.0.get()
+    });
+    let goes = Rc::new({
+        let (times, picks) = (times.clone(), picks.clone());
+        let now = std::cell::Cell::new(at.map(|at| times[at]));
+        move |goes: Goes, window: &mut Window, cx: &mut App| {
+            let to = stepped(&times, now.get(), goes);
+            now.set(picks(to, window, cx));
+        }
+    });
+    let (keyed, on, back) = (goes.clone(), goes.clone(), goes);
+    plot.role(Role::Slider)
+        .aria_orientation(Orientation::Horizontal)
+        .aria_value(said)
+        .aria_numeric_value(at.unwrap_or(last) as f64)
+        .aria_min_numeric_value(0.)
+        .aria_max_numeric_value(last as f64)
+        .focusable()
+        .on_a11y_action(Action::Increment, move |_, window, cx| {
+            on(Goes::On, window, cx)
+        })
+        .on_a11y_action(Action::Decrement, move |_, window, cx| {
+            back(Goes::Back, window, cx)
+        })
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            let keystroke = &event.keystroke;
+            if keystroke.modifiers.modified() {
+                return;
+            }
+            match keystroke.key.as_str() {
+                "left" | "down" => keyed(Goes::Back, window, cx),
+                "right" | "up" => keyed(Goes::On, window, cx),
+                "home" => keyed(Goes::First, window, cx),
+                "end" => keyed(Goes::Last, window, cx),
+                "escape" => {
+                    picks(None, window, cx);
+                }
+                _ => {}
+            }
+        })
 }
 
 fn snapped(times: &[u64], columns: bool, time: u64) -> u64 {
@@ -441,11 +519,14 @@ impl IntoElement for Chart {
     type Element = Stateful<Div>;
     fn into_element(self) -> Self::Element {
         let (ladder, theme, span) = (self.ladder, self.theme, self.span);
-        let described = match &self.reads {
-            Some(reads) => reads.to_string(),
-            None => format!("{}: {} {}", self.title, self.now, self.aside),
-        };
         let coming = self.reads.is_some();
+        let is_walked = self.on_pick.is_some() && !coming;
+        let described = match (&self.reads, is_walked) {
+            (Some(reads), _) => reads.to_string(),
+            (None, true) => super::heard([self.title.to_string(), self.now.to_string()]),
+            (None, false) => format!("{}: {} {}", self.title, self.now, self.aside),
+        };
+        let said = self.aside.clone();
         let top = self
             .stacks
             .as_ref()
@@ -603,11 +684,17 @@ impl IntoElement for Chart {
             Some(stacks) => stacks.columns.iter().map(|(start, _)| *start).collect(),
             None => self.series.points.iter().map(|(at, _)| *at).collect(),
         };
+        let stops = times.clone();
         let at = Rc::new(move |x: Pixels| {
             plotted.map(|plotted| snapped(&times, columns, time_at(plotted, span, x)))
         });
         let sent = Rc::new(Sent(std::cell::Cell::new(span.picked)));
         if let Some(pick) = self.on_pick {
+            let has_points = !(coming || stops.is_empty());
+            area = match has_points {
+                true => walked(area, stops, said, sent.clone(), pick.clone()),
+                false => area,
+            };
             let (moved, moved_at) = (pick.clone(), at.clone());
             let (moved_sent, left_sent) = (sent.clone(), sent.clone());
             area = area
@@ -693,6 +780,77 @@ mod tests {
         assert!(!sent.changed_to(None));
         assert!(sent.changed_to(Some(2_000)));
         assert!(sent.changed_to(Some(1_000)));
+    }
+
+    #[test]
+    fn the_keys_go_a_point_at_a_time_from_the_newest_and_stop_at_either_end() {
+        let times = [1_000, 2_000, 3_000];
+        assert_eq!(stepped(&times, None, Goes::Back), Some(3_000));
+        assert_eq!(stepped(&times, None, Goes::On), Some(3_000));
+        assert_eq!(stepped(&times, Some(3_000), Goes::Back), Some(2_000));
+        assert_eq!(stepped(&times, Some(3_000), Goes::On), Some(3_000));
+        assert_eq!(stepped(&times, Some(1_000), Goes::Back), Some(1_000));
+        assert_eq!(stepped(&times, Some(2_000), Goes::First), Some(1_000));
+        assert_eq!(stepped(&times, Some(2_000), Goes::Last), Some(3_000));
+        assert_eq!(stepped(&[], None, Goes::On), None);
+    }
+
+    #[derive(Default, serde::Serialize, serde::Deserialize)]
+    struct Tide {
+        picked: Option<u64>,
+    }
+
+    impl View for Tide {
+        const NAME: &'static str = "Tide";
+    }
+
+    impl Render for Tide {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = Theme::light();
+            let ladder = crate::design::ladder(window.touch());
+            let series = Series {
+                points: vec![(1_000, 10.), (2_000, 20.), (3_000, 40.)],
+                top: 40.,
+                step: false,
+            };
+            let span = Span {
+                from: 1_000,
+                to: 3_000,
+                picked: self.picked,
+            };
+            let aside = match self.picked {
+                Some(picked) => format!("picked {picked}"),
+                None => "highest 40 at 3000".to_owned(),
+            };
+            let pick = cx.listener(|tide: &mut Self, picked: &Option<u64>, _, cx| {
+                tide.picked = *picked;
+                cx.notify();
+            });
+            chart("tide", "Tide", series, span, &ladder, &theme)
+                .reading("40 now", aside)
+                .on_pick(pick)
+        }
+    }
+
+    #[test]
+    fn a_chart_is_one_tab_stop_whose_value_is_the_point_the_keys_are_at() {
+        let mut cx = crate::testing::TestAppContext::new();
+        let tide = cx.open::<Tide>();
+        let value = |cx: &crate::testing::TestAppContext| {
+            let aria = &cx.interactivity("tide-plot").aria;
+            aria.value.clone().map(|value| value.to_string())
+        };
+        let named = cx.interactivity("tide-plot").aria.label.clone();
+        assert_eq!(named.as_deref(), Some("Tide. 40 now"));
+        assert_eq!(value(&cx).as_deref(), Some("highest 40 at 3000"));
+        cx.simulate_focus("tide-plot");
+        cx.simulate_key_down("tide-plot", "left");
+        cx.simulate_key_down("tide-plot", "left");
+        assert_eq!(value(&cx).as_deref(), Some("picked 2000"));
+        cx.simulate_a11y_action("tide-plot", Action::Increment, None);
+        assert_eq!(value(&cx).as_deref(), Some("picked 3000"));
+        cx.simulate_key_down("tide-plot", "escape");
+        tide.read(|tide| assert_eq!(tide.picked, None));
     }
 
     #[test]

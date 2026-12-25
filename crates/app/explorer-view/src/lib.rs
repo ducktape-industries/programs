@@ -31,6 +31,8 @@ use view::prelude::*;
 
 pub const WINDOW: usize = 1_000;
 
+pub(crate) const LEAST_LIST: view::Rems = design::rem(320.);
+
 pub(crate) type Cx<'a, 'b> = &'a mut Context<'b, Explorer>;
 
 impl View for Explorer {
@@ -69,10 +71,10 @@ impl View for Explorer {
 }
 
 impl Render for Explorer {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.draw_begins();
-        match cx.touch() {
-            true => ui::phone::render(self, cx),
+        match design::one_page(LEAST_LIST, cx) {
+            true => ui::phone::render(self, window.ladder(), cx),
             false => ui::render(self, cx),
         }
     }

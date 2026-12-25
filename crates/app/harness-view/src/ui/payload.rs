@@ -1,6 +1,7 @@
 //! Read-only detail for one recorded payload, independent of other frames.
 use crate::Agents;
 use crate::results::Kept;
+use crate::walked::List;
 use view::design::{Ladder, fonts, space};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -9,6 +10,7 @@ const DETAIL: &str = "payload-detail";
 
 pub(crate) struct Opened {
     key: String,
+    pressed: String,
     title: String,
     raw: String,
     pub(crate) read: Option<harness_contract::BlobId>,
@@ -27,6 +29,7 @@ impl Opened {
         };
         Opened {
             key: format!("context-{}", frame.seq),
+            pressed: List::Frames.id(),
             title: format!("Frame {}", frame.seq),
             raw: frame.body.text(),
             read,
@@ -62,6 +65,7 @@ pub(super) fn row(
         view.sheet = None;
         view.payload = Some(Opened {
             key: key.clone(),
+            pressed: format!("payload-{key}"),
             title: title.clone(),
             raw: held.clone(),
             read,
@@ -108,7 +112,7 @@ pub(super) fn row(
 
 fn close(view: &mut Agents, window: &mut Window) {
     if let Some(opened) = view.payload.take() {
-        window.focus(format!("payload-{}", opened.key));
+        window.focus(opened.pressed);
     }
 }
 

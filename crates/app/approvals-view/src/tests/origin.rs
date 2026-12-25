@@ -2,6 +2,7 @@
 //! press on it opens, and the lines of a why under its headline.
 use approvals::Approval;
 use view::methods::{LinkPlace, LinkVisit};
+use view::prelude::Role;
 use view::testing::TestAppContext;
 
 use super::titled::titled;
@@ -108,6 +109,49 @@ fn a_row_says_its_headline_and_its_origin_and_one_asked_with_none_says_who_alone
     assert!(cx.has_text("Asked by tech"), "{texts:?}");
     let without = opened(&book, 4);
     assert!(!shows(&without, "approval-origin-link"));
+}
+
+fn named(cx: &TestAppContext, key: &str) -> String {
+    let label = cx.interactivity(key).aria.label.as_deref();
+    label.expect("a name").to_owned()
+}
+
+#[test]
+fn a_row_and_a_card_are_heard_by_the_headline_and_the_row_by_its_origin_too() {
+    let book = from_the_launch();
+    book.ask(archiving(4, "releases", "Archive the release room"));
+    let mut cx = listed(&book);
+    let row = named(&cx, "approval-waiting-3");
+    assert!(row.starts_with("Archive the old build room. "), "{row}");
+    assert!(row.contains("Asked by tech. #launch 42"), "{row}");
+    assert!(!row.contains("Nobody has written there"), "{row}");
+    let tick = named(&cx, "approval-tick-3");
+    assert!(tick.ends_with("Archive the old build room"), "{tick}");
+    press(&mut cx, "approval-tick-3");
+    let single = named(&cx, "approval-single-3");
+    assert_eq!(single, "Archive the old build room");
+    let from = cx.interactivity("approval-from-3");
+    assert_eq!(from.role, Some(Role::Link));
+    let said = named(&cx, "approval-from-3");
+    assert_eq!(said, "Open #launch 42, where this came from");
+    let card = opened(&book, 3);
+    assert_eq!(named(&card, "approval"), "Archive the old build room");
+}
+
+#[test]
+fn where_a_request_came_from_opens_by_the_keys() {
+    let mut cx = opened(&from_the_launch(), 3);
+    cx.host().handle::<LinkVisit>(|_| Ok(()));
+    let link = "approval-origin-open";
+    let stops = 0..12;
+    let met = stops.into_iter().any(|_| {
+        cx.simulate_tab(true);
+        cx.focused().and_then(|held| held.key()) == Some(link)
+    });
+    assert!(met, "Tab comes to it");
+    cx.simulate_enter(link);
+    cx.run_until_parked();
+    assert_eq!(cx.host().visited(LinkPlace::Beside), [LAUNCH]);
 }
 
 #[test]

@@ -39,7 +39,7 @@ impl View for Phone {
 impl Render for Phone {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         let depth = self.pages.depth();
         let pop = |view: &mut Self, cx: &mut Context<Self>| {
             view.pages.pop();
@@ -392,7 +392,7 @@ impl View for HitChip {
 }
 impl Render for HitChip {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         div().id("root").child(chip(Some(&ladder)))
     }
 }

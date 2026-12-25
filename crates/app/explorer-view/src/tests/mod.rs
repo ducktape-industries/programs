@@ -8,6 +8,7 @@ mod detail;
 mod faces;
 mod follow;
 mod heads;
+mod heard;
 mod large_blocks;
 mod late;
 mod older_host;

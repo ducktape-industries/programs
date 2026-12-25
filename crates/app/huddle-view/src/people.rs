@@ -28,11 +28,12 @@ pub(crate) fn told(
     })
 }
 
+pub(crate) fn is_lost(voice: &MediaState) -> bool {
+    matches!(voice.status, MediaStatus::Gone | MediaStatus::Unsupported)
+}
+
 fn unheard(voice: &MediaState) -> Option<&'static str> {
-    match voice.status {
-        MediaStatus::Gone | MediaStatus::Unsupported => Some(words::VOICE_LOST),
-        _ => None,
-    }
+    is_lost(voice).then_some(words::VOICE_LOST)
 }
 
 pub(crate) fn unseen(picture: &MediaState) -> Option<&'static str> {
@@ -208,8 +209,8 @@ fn transcript(view: &Huddle, voice: u64, fragments: &[Fragment], theme: &Theme) 
         .overflow_y_scroll()
         .text_size(design::text::CAPTION)
         .text_color(theme.foreground)
-        .role(Role::Log)
-        .aria_live(view::accesskit::Live::Polite)
+        .role(Role::Group)
+        .aria_label(words::TRANSCRIPT)
         .children(lines)
 }
 

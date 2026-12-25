@@ -2,6 +2,7 @@
 //! the one being read marked; docked where that margin has room, else a thin rail that unfolds
 //! them while the mouse is on it, and on a press opens them as a dialog a press outside closes.
 use pages_contract::BlockId;
+use view::accesskit::AriaCurrent;
 use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, HoverListenerMode, MouseMoveEvent, Rems, Stateful};
@@ -93,7 +94,7 @@ fn list(entries: Vec<Entry>, read: Option<BlockId>, cx: Cx, k: &Kit) -> Stateful
             .role(Role::Link)
             .focusable()
             .cursor_pointer()
-            .truncate()
+            .map(|entry| design::one_line(entry, &k.ladder))
             .py(space::XXS)
             .pl(indent)
             .border_l_2()
@@ -107,6 +108,7 @@ fn list(entries: Vec<Entry>, read: Option<BlockId>, cx: Cx, k: &Kit) -> Stateful
                 false => theme.muted,
             })
             .aria_label(words.clone())
+            .when(here, |entry| entry.aria_current(AriaCurrent::Location))
             .on_click(go)
             .child(words)
     });

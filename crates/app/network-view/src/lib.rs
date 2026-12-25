@@ -35,7 +35,7 @@ use releases::Arrival;
 use schedule::Schedule;
 use setting::{Place, Setting};
 use software::Software;
-use values::Entries;
+use values::{Entries, Wrong};
 use votes::Vote;
 use web::Web;
 
@@ -94,6 +94,8 @@ pub struct NetworkSettings {
     #[serde(skip)]
     entries: Entries,
     #[serde(skip)]
+    wrong: Option<Wrong>,
+    #[serde(skip)]
     proposes_another: bool,
     #[serde(skip)]
     busy: Option<Busy>,
@@ -101,6 +103,8 @@ pub struct NetworkSettings {
     acting: Option<Task<()>>,
     #[serde(skip)]
     said: Option<Said>,
+    #[serde(skip)]
+    results: design::Results,
 }
 
 impl View for NetworkSettings {
@@ -318,14 +322,42 @@ impl NetworkSettings {
         said.map_or(&[], |said| &said.problems)
     }
 
-    fn select(&mut self, place: Place, cx: &mut Context<Self>) {
+    fn title(&self, place: &Place) -> String {
+        match place {
+            Place::Setting(setting) => setting.title().to_owned(),
+            Place::Vote(id) => {
+                let network = self.network.ready();
+                let vote = network.and_then(|network| Some((network, network.vote(id)?)));
+                vote.map_or_else(
+                    || "This vote is over".to_owned(),
+                    |(network, vote)| words::title(network, vote),
+                )
+            }
+            Place::Coming { at, program } => {
+                let schedule = self.schedule.ready();
+                let change = schedule.and_then(|schedule| schedule.change(*at, program));
+                change.map_or_else(|| program.clone(), |change| schedule::words(&change.change))
+            }
+        }
+    }
+
+    fn point(&mut self, place: Place, cx: &mut Context<Self>) {
         if self.picked.as_ref() != Some(&place) {
-            self.entries = Entries::default();
-            self.proposes_another = false;
+            self.clear_the_entry();
         }
         self.picked = Some(place);
-        self.opened = true;
         cx.notify();
+    }
+
+    fn select(&mut self, place: Place, cx: &mut Context<Self>) {
+        self.opened = true;
+        self.point(place, cx);
+    }
+
+    fn clear_the_entry(&mut self) {
+        self.entries = Entries::default();
+        self.wrong = None;
+        self.proposes_another = false;
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {
@@ -333,19 +365,31 @@ impl NetworkSettings {
         cx.notify();
     }
 
-    fn propose_another(&mut self, cx: &mut Context<Self>) {
+    fn propose_another(&mut self, setting: Setting, window: &mut Window, cx: &mut Context<Self>) {
         self.proposes_another = true;
+        if let Some(field) = values::first_field(setting) {
+            gives_the_keys(field, window);
+        }
         cx.notify();
     }
 
-    fn propose_what_is_entered(&mut self, setting: Setting, cx: &mut Context<Self>) {
+    fn propose_what_is_entered(
+        &mut self,
+        setting: Setting,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.wrong = None;
         match values::entered(setting, &self.entries) {
-            Ok(motion) => self.vote(vec![motion], cx),
-            Err(why) => {
+            Ok(Some(motion)) => self.vote(vec![motion], cx),
+            Ok(None) => (),
+            Err(wrong) => {
                 self.said = Some(Said {
                     place: self.place(),
-                    problems: vec![why],
+                    problems: vec![wrong.why.clone()],
                 });
+                gives_the_keys(wrong.field, window);
+                self.wrong = Some(wrong);
                 cx.notify();
             }
         }
@@ -469,11 +513,35 @@ impl NetworkSettings {
         self.said = None;
     }
 
+    fn done(&self, act: Busy) -> String {
+        let about = self.title(&self.place());
+        match act {
+            Busy::Voting | Busy::Bringing { .. } => format!("Your vote is in: {about}"),
+            Busy::TakingBack => format!("Your vote is taken back: {about}"),
+            Busy::Fetching => "The new version is being brought here".to_owned(),
+            Busy::Following { link, act } => {
+                let following = self.following.ready().and_then(Option::as_ref);
+                let mut networks = following
+                    .into_iter()
+                    .flat_map(|following| &following.networks);
+                let network = networks.find(|network| network.link == link);
+                let name = network.map(following::Network::title).unwrap_or_default();
+                match act {
+                    Act::Follow => format!("Sent: follow {name}"),
+                    Act::Unfollow => format!("Sent: unfollow {name}"),
+                    Act::TurnOn => format!("Sent: install updates from {name} automatically"),
+                    Act::TurnOff => format!("Sent: install updates from {name} by hand"),
+                }
+            }
+        }
+    }
+
     fn ends(&mut self, problems: Vec<String>, cx: &mut Context<Self>) {
-        self.busy = None;
-        if problems.is_empty() {
-            self.entries = Entries::default();
-            self.proposes_another = false;
+        let act = self.busy.take().filter(|_| problems.is_empty());
+        if let Some(act) = act {
+            let done = self.done(act);
+            self.results.say(done);
+            self.clear_the_entry();
         }
         self.said = Some(Said {
             place: self.place(),
@@ -499,6 +567,12 @@ impl NetworkSettings {
         });
         self.acting = Some(acting);
         cx.notify();
+    }
+}
+
+fn gives_the_keys(field: &'static str, window: &mut Window) {
+    if !window.touch() {
+        window.focus(field);
     }
 }
 

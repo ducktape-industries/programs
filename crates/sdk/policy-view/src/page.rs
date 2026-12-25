@@ -296,7 +296,7 @@ pub fn render(
     let column = div().id(format!("{id}/policy")).flex().flex_col();
     let read = match &*page.read {
         Loadable::Ready(read) | Loadable::Reloading(read, _) => read,
-        Loadable::Failed(refusal) => return column.child(quiet(design::sentence(refusal), theme)),
+        Loadable::Failed(refusal) => return column.child(unread(id, refusal, theme)),
         Loadable::Idle | Loadable::Loading(_) => return column.child(quiet(READING, theme)),
     };
     let Some(policy) = &read.policy else {
@@ -314,6 +314,11 @@ pub fn render(
         Some(to) => column.child(quiet(format!("Its items follow #{to} now."), theme)),
         None => column.children(items(shown, &page, policy.id, id, ladder, theme)),
     }
+}
+
+fn unread(id: &str, refusal: &Error, theme: &Theme) -> Stateful<Div> {
+    let line = quiet(design::sentence(refusal), theme);
+    design::announced(line.id(format!("{id}/unread")))
 }
 
 fn quiet(text: impl Into<SharedString>, theme: &Theme) -> Div {
@@ -498,7 +503,7 @@ fn items(
     };
     let (rows, goes_on) = (paged.rows(), paged.goes_on());
     if let Some(refusal) = paged.failed() {
-        return vec![quiet(design::sentence(refusal), theme).into_any_element()];
+        return vec![unread(id, refusal, theme).into_any_element()];
     }
     if paged.is_loading() {
         return vec![quiet(READING, theme).into_any_element()];
@@ -539,6 +544,7 @@ fn items(
             });
         };
         let button = design::button(format!("{id}/more"), MORE, ladder, theme, more)
+            .named(format!("{MORE} items"))
             .kind(ButtonKind::Outline)
             .small();
         shown_rows.push(

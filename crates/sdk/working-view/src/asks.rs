@@ -12,6 +12,12 @@ const CARD_TALL: f64 = 32.;
 const CARD_RISES: f64 = 6.;
 const AN_ICON_FITS: Rems = rem(16.);
 
+pub const TOLD: &str = "asks-told";
+
+pub fn line_id(ask: &str) -> String {
+    format!("asks-{ask}")
+}
+
 /// One thing that waits on the reader: what it is, what stands about it, and where the answer goes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ask {
@@ -74,14 +80,16 @@ impl Words {
         }
     }
 
-    fn of(self, ask: &Ask, lines: usize, look: &Look) -> Div {
+    fn of(self, ask: &Ask, lines: Option<usize>, look: &Look) -> Div {
         let words = match self {
             Words::Title => div()
                 .font_weight(FontWeight::MEDIUM)
                 .child(ask.title.clone()),
             Words::Said => div().text_color(look.theme.muted).child(ask.said.clone()),
         };
-        words.text_type(self.typed(&look.sizes)).line_clamp(lines)
+        words
+            .text_type(self.typed(&look.sizes))
+            .when_some(lines, Styled::line_clamp)
     }
 }
 
@@ -255,7 +263,8 @@ fn rolled<V: 'static>(
     cx: &mut Context<V>,
 ) -> AnyElement {
     let keeps = hand.keeps(words);
-    let lines = keeps.map_or(words.most_lines(), |room| room.lines);
+    let most = (!look.sizes.narrow).then_some(words.most_lines());
+    let lines = keeps.map(|room| room.lines).or(most);
     let drawn = |ask: &Ask| words.of(ask, lines, look);
     let room = match keeps {
         Some(room) => div().h(room.tall),
@@ -294,7 +303,7 @@ fn words<V: 'static>(
         (hears.pressed)(view, Pressed::Open(at, in_a_new_window), cx);
     });
     let told = div()
-        .id("asks-told")
+        .id(TOLD)
         .flex()
         .flex_col()
         .gap(space::XS)
@@ -303,6 +312,7 @@ fn words<V: 'static>(
     design::pressed_row(told, &look.ladder)
         .role(Role::Button)
         .aria_label(ask.title.clone())
+        .aria_description(ask.said.clone())
         .focusable()
         .on_click(open)
         .children(words)
@@ -334,7 +344,7 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
         .flex()
         .flex_col()
         .child(answer);
-    let waits = div()
+    let waits = design::wraps(div(), ladder)
         .id("asks-place")
         .flex()
         .self_start()
@@ -349,9 +359,13 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
         .aria_label(answers)
         .focusable()
         .on_click(goes)
-        .child(div().min_w_0().truncate().child(format!("{place},")))
+        .child(
+            design::one_line(div(), ladder)
+                .min_w_0()
+                .child(format!("{place},")),
+        )
         .children(age);
-    let cards = div()
+    let cards = design::wraps(div(), ladder)
         .flex()
         .items_end()
         .justify_between()
@@ -467,28 +481,30 @@ fn line<V: 'static>(
     let title = div()
         .text_type(sizes.title)
         .font_weight(FontWeight::MEDIUM)
-        .line_clamp(sizes.title_lines)
         .child(ask.title.clone());
-    let waits = div()
+    let title = sizes.lines(title, sizes.title_lines);
+    let waits = design::wraps(div(), ladder)
         .flex()
         .min_w_0()
         .gap(space::XS)
         .text_type(sizes.small)
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.warning)
-        .child(div().min_w_0().truncate().child(format!("{place},")))
+        .child(
+            design::one_line(div(), ladder)
+                .min_w_0()
+                .child(format!("{place},")),
+        )
         .children(age);
-    let words = div()
-        .flex_1()
-        .min_w_0()
+    let words = design::beside(div())
         .flex()
         .flex_col()
         .gap(space::XXS)
         .child(title)
         .child(waits);
     let raised = theme.surface;
-    let line = div()
-        .id(format!("asks-{}", ask.id))
+    let line = design::wraps(div(), ladder)
+        .id(line_id(&ask.id))
         .flex()
         .items_center()
         .gap(rem(12.))

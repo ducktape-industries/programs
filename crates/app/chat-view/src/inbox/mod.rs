@@ -23,13 +23,14 @@ pub(crate) struct Inbox {
     saved_menu: Option<saved::RowMenu>,
     saved_refused: Option<String>,
     answers: design::Answers,
+    refusals: design::Told,
 }
 
 impl Render for Inbox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         match window.touch() {
-            true => ui::phone::render(self, cx).into_any_element(),
-            false => ui::render(self, cx).into_any_element(),
+            true => ui::phone::render(self, &window.ladder(), cx).into_any_element(),
+            false => ui::render(self, &window.ladder(), cx).into_any_element(),
         }
     }
 }
@@ -53,6 +54,7 @@ impl Inbox {
             saved_menu: None,
             saved_refused: None,
             answers: design::Answers::default(),
+            refusals: design::Told::default(),
         }
     }
 

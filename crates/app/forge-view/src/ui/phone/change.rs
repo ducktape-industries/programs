@@ -80,25 +80,22 @@ pub(super) fn render(
         );
         return page.children(reading.err()).into_any_element();
     };
-    page.child(state_line(
-        forge,
-        change,
-        source_head.as_deref(),
+    let line = state_line(forge, change, source_head.as_deref(), ladder, theme);
+    let branch = (!ladder.narrow).then(|| {
+        crate::ui::branch::branch_beside_its_target(forge, change, cx, ladder, theme)
+            .into_any_element()
+    });
+    let mut under = vec![line.into_any_element()];
+    under.extend(branch);
+    under.push(strip(forge, cx, ladder, theme).into_any_element());
+    let scope = Scope::Change(change_key(&repo, n));
+    under.extend(parts::pending(forge, &scope, cx, ladder, theme));
+    under.push(body(forge, change, cx, ladder, theme));
+    page.children(parts::under_the_title(
+        ("forge-change-whole", "The change"),
+        under,
         ladder,
-        theme,
     ))
-    .child(crate::ui::branch::branch_beside_its_target(
-        forge, change, cx, ladder, theme,
-    ))
-    .child(strip(forge, cx, ladder, theme))
-    .children(parts::pending(
-        forge,
-        &Scope::Change(change_key(&repo, n)),
-        cx,
-        ladder,
-        theme,
-    ))
-    .child(body(forge, change, cx, ladder, theme))
     .into_any_element()
 }
 
@@ -121,11 +118,9 @@ fn state_line(
         Some(head) => format!("{wants} · head {}", short_hex(head)),
         None => wants,
     };
-    div()
-        .flex()
+    design::wraps(div().flex().gap(design::space::SM), ladder)
         .flex_none()
         .items_center()
-        .gap(design::space::SM)
         .px(design::space::BLOCK)
         .pt(design::space::LG)
         .pb(design::space::XS)
@@ -136,8 +131,7 @@ fn state_line(
             theme,
         ))
         .child(
-            parts::caption(wants, ladder, theme)
-                .flex_1()
+            design::beside(parts::caption(wants, ladder, theme))
                 .font_family(design::fonts::FAMILY_MONO),
         )
 }
@@ -265,10 +259,7 @@ fn conversation(
     theme: &Theme,
 ) -> AnyElement {
     let open = change.state == ChangeState::Open;
-    div()
-        .id(id("forge-conversation-pane"))
-        .flex_1()
-        .min_h(px(0.))
+    parts::rest(div().id(id("forge-conversation-pane")), ladder)
         .flex()
         .flex_col()
         .child(timeline(forge, change, cx, ladder, theme))
@@ -316,10 +307,7 @@ fn timeline(
             .map(|review| review_line(forge, review, cx, ladder, theme))
             .collect(),
     };
-    div()
-        .id(id("forge-conversation"))
-        .flex_1()
-        .min_h(px(0.))
+    parts::rest(div().id(id("forge-conversation")), ladder)
         .overflow_y_scroll()
         .flex()
         .flex_col()
@@ -397,14 +385,11 @@ struct TimelineLine {
 impl TimelineLine {
     fn draw(self, said: Vec<AnyElement>, ladder: &Ladder, theme: &Theme) -> AnyElement {
         let face = design::face(self.wearer, ladder.avatar, theme);
-        let head = div()
-            .flex()
+        let named = design::heard([self.name.clone(), self.meta.clone()]);
+        let head = design::wraps(div().flex().gap(design::space::SM), ladder)
             .items_center()
-            .gap(design::space::SM)
             .child(
-                div()
-                    .min_w(px(0.))
-                    .truncate()
+                design::one_line(div().min_w(px(0.)), ladder)
                     .font_weight(FontWeight::MEDIUM)
                     .child(self.name),
             )
@@ -426,15 +411,16 @@ impl TimelineLine {
             );
         div()
             .id(id(self.key))
+            .role(Role::Group)
+            .aria_label(named)
             .flex()
             .gap(design::space::LG)
+            .map(|line| design::wraps(line, ladder))
             .px(design::space::BLOCK)
             .py(design::space::SM)
             .child(face)
             .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
+                design::beside(div())
                     .flex()
                     .flex_col()
                     .gap(design::space::HAIR)
@@ -672,10 +658,8 @@ fn review_bar(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &T
             .into_any_element()
         }
     };
-    div()
-        .flex()
+    design::wraps(div().flex().gap(design::space::LG), ladder)
         .flex_none()
-        .gap(design::space::LG)
         .px(design::space::BLOCK)
         .pt(design::space::LG)
         .border_t_1()
@@ -685,8 +669,9 @@ fn review_bar(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &T
             design::button(id("forge-merge"), "Merge", ladder, theme, merge)
                 .kind(Kind::Primary)
                 .enabled(mergeable),
+            ladder,
         ))
-        .child(parts::share(1., review))
+        .child(parts::share(1., review, ladder))
 }
 
 /// "Reply in this change" (`Composer`): a reply on its way (or one that
@@ -703,18 +688,11 @@ fn composer(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &The
     let field = Textarea::new(id("forge-reply"), reply, words::REPLY_IN_CHANGE)
         .read_only(!me)
         .placeholder(words::REPLY_IN_CHANGE);
-    let row = div()
-        .flex()
+    let row = design::wraps(div().flex().gap(design::space::SM), ladder)
         .items_end()
-        .gap(design::space::SM)
         .px(design::space::BLOCK)
         .py(design::space::LG)
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .child(design::field(field, ladder, theme)),
-        )
+        .child(design::beside(div()).child(design::field(field, ladder, theme)))
         .child(
             design::icon_button(
                 id("forge-reply-send"),
@@ -755,10 +733,7 @@ fn commits(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
 /// file with its state, its delta and a tick for "read", and what the
 /// tick is for.
 fn files(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let column = div()
-        .id(id("forge-files"))
-        .flex_1()
-        .min_h(px(0.))
+    let column = parts::rest(div().id(id("forge-files")), ladder)
         .overflow_y_scroll()
         .flex()
         .flex_col();
@@ -829,10 +804,8 @@ fn files_head(
         .text_color(theme.muted)
         .child(design::plural(total, "file", "files"));
     let changed = (added, deleted);
-    div()
-        .flex()
+    design::wraps(div().flex().gap(design::space::SM), ladder)
         .items_center()
-        .gap(design::space::SM)
         .px(design::space::BLOCK)
         .py(design::space::MD)
         .child(said)
@@ -902,10 +875,8 @@ fn file_row(
                 counts::turn(index, false),
                 theme,
             );
-            div()
-                .flex()
+            design::wraps(div().flex().gap(design::space::XS), ladder)
                 .items_center()
-                .gap(design::space::XS)
                 .child(parts::caption(format!("{state} ·"), ladder, theme))
                 .child(delta)
         }
@@ -913,13 +884,15 @@ fn file_row(
     };
     let toggled = path.to_vec();
     let tick = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.toggle_viewed(&toggled, cx));
-    let title = div()
+    let title = design::one_line(div(), ladder)
         .font_family(design::fonts::FAMILY_MONO)
         .text_type(ladder.secondary)
         .text_color(if read { theme.muted } else { theme.foreground })
-        .truncate()
         .child(shown.clone());
+    let is_read = read.then(|| words::VIEWED.to_owned());
+    let said = design::heard([words::file_said(file), is_read.unwrap_or_default()]);
     Row::new(id(format!("forge-file-{shown}")), title)
+        .says(said)
         .caption(facts)
         .tail(
             design::tick_box(
@@ -942,10 +915,7 @@ fn file_row(
 /// latest verdict, then who is asked), the merge status, the line
 /// comments.
 fn details(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    div()
-        .id(id("forge-details"))
-        .flex_1()
-        .min_h(px(0.))
+    parts::rest(div().id(id("forge-details")), ladder)
         .overflow_y_scroll()
         .flex()
         .flex_col()
@@ -1050,7 +1020,7 @@ fn merge_status(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement
     });
     let said = match comparison {
         Some(_) => div().id("mergeability").child(word),
-        None => design::spinner_after(div().id("mergeability").child(word), word, theme),
+        None => design::spinner_after(div().id("mergeability").child(word), theme),
     };
     std::iter::once(parts::key_value("Mergeability", said, ladder, theme))
         .chain(distance)
@@ -1184,6 +1154,7 @@ fn actions(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         }))
         .children((open && forge.may_close_change()).then(|| {
             design::sheet_row(id("forge-change-close"), "Close", ladder, theme, close)
+                .named(words::CLOSE_THIS_CHANGE)
                 .icon("x")
                 .danger()
         }))
@@ -1303,7 +1274,10 @@ fn checks(
                         ),
                         None => row,
                     };
-                    row.draw(ladder, theme).into_any_element()
+                    row.draw(ladder, theme)
+                        .role(Role::Label)
+                        .aria_label(words::check_said(status, &reporter))
+                        .into_any_element()
                 }))
             }
             Stage::Ready(_) => {}

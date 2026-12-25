@@ -395,7 +395,10 @@ impl Town {
     pub(crate) fn render_phaser(&self, cx: &mut Context<Self>) -> AnyElement {
         let url = match self.runtime.stay.page.url(&self.runtime.session.chain_id) {
             Ok(url) => url,
-            Err(why) => return div().size_full().child(why).into_any_element(),
+            Err(why) => {
+                let away = div().id("town-away").size_full().child(why);
+                return design::announced(away).into_any_element();
+            }
         };
         web("town-phaser", url)
             .track(&self.runtime.phaser.handle)

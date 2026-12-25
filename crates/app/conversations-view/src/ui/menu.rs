@@ -9,6 +9,7 @@ const ROW_GAP: f32 = design::spacing::HAIR as f32;
 const MENU_INSET: f32 = design::spacing::XS as f32;
 const RULE: f32 = 1.;
 const ICON_W: f32 = 20.;
+const MARGIN: f32 = design::spacing::SM as f32;
 const STRIP_CLEAR: f32 = 26. + design::spacing::XS as f32;
 type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
@@ -47,18 +48,8 @@ pub fn floating(
     };
     let (frame, made) = match menu.mode {
         Mode::Reactions => (div().id(id), None),
-        Mode::Delete => (
-            div()
-                .id(id)
-                .role(Role::AlertDialog)
-                .aria_label(words::DELETE_QUESTION),
-            None,
-        ),
+        Mode::Delete | Mode::Proof => (div().id(id), None),
         Mode::Profile => (div().id(format!("{}card-frame", prefix(menu.pane))), None),
-        Mode::Proof => {
-            let frame = div().id(id).role(Role::Dialog);
-            (frame.aria_label(words::ENCRYPTED).focusable(), None)
-        }
         _ => {
             let items = more_items(chat, menu);
             let held = menu.clone();
@@ -70,6 +61,7 @@ pub fn floating(
                 )
                 .on_move(cx.processor(|chat, index: usize, _, cx| {
                     chat.menu_cursor = index;
+                    chat.menu_scroll.set_offset(shows_item(index));
                     cx.notify();
                 }))
                 .on_press(cx.listener(move |chat, press: &design::Press, window, cx| {
@@ -100,7 +92,7 @@ pub fn floating(
         .child(content);
     let frame = design::focus_shown(frame, theme, |style| style)
         .relative()
-        .when_some(size, |frame, (w, h)| frame.w(px(w)).h(px(h)))
+        .when_some(size, |frame, (w, h)| frame.w(px(w)).h(px(h)).min_h(px(0.)))
         .motion(design::shuts())
         .occlude()
         .child(ground)
@@ -123,6 +115,11 @@ pub fn floating(
         }),
         _ => popup.anchor(Anchor::TopLeft),
     };
+    let frame = fitted(frame, |screen, style| {
+        let margins = px(MARGIN * 2.);
+        let (widest, tallest) = (screen.width - margins, screen.height - margins);
+        style.max_w(widest).max_h(tallest)
+    });
     Some(popup.child(frame).into_any_element())
 }
 
@@ -252,6 +249,7 @@ fn actions(
         };
         let item = div()
             .id(("comes", index))
+            .flex_none()
             .motion(design::comes_after(index))
             .child(item);
         let rule = (ruled == Some(index)).then(|| {
@@ -265,12 +263,23 @@ fn actions(
     });
     div()
         .id("chat-menu-actions")
+        .size_full()
+        .overflow_y_scroll()
+        .track_scroll(&chat.menu_scroll)
         .flex()
         .flex_col()
         .gap(px(ROW_GAP))
         .p(px(MENU_INSET))
         .children(items)
         .into_any_element()
+}
+
+fn shows_item(index: usize) -> Point<Pixels> {
+    let over = index.saturating_sub(1) as f32 * (ROW + ROW_GAP);
+    Point {
+        x: px(0.),
+        y: px(-over),
+    }
 }
 
 fn rule_at(items: &[Action]) -> Option<usize> {
@@ -516,7 +525,7 @@ fn delete(
             div()
                 .text_size(design::text::SECONDARY)
                 .text_color(theme.muted)
-                .child("It leaves the room for everyone."),
+                .child(words::DELETE_LEAVES),
         )
         .child(design::slide_verbs(track, cancel, ladder).mt(design::space::SM))
         .into_any_element()

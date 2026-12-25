@@ -68,3 +68,21 @@ opened meanwhile ends it, and a session that changes looks it up again as its re
 
 A draw only reads. What follows from a change (the title, the place shown, whose policy the row
 names, the names links go by) is settled once by `Files::settle`, after the update that moved it.
+
+## Keys and a screen reader
+
+- **A folder's entries and the history are one Tab stop each** (`keys.rs`, on `design::options`). The
+  arrows, Home and End walk them, Enter opens the one they are at, the Menu key or Shift+F10 opens
+  its menu, and Backspace goes up a folder. A row added as a Tab stop of its own would put a hundred
+  stops before what follows it.
+- **The list stands where the person was.** `Files::stands_in_the_folder` takes it to the file just
+  opened, or to the folder just left, and a page a key opened hands the keys to its list
+  (`Files::settle_keys`). A folder still being read draws its list with no rows, so the keys have
+  where to stay.
+- **A row says all it draws** (`design::heard`), since a name replaces what is under it.
+- **What happens elsewhere is told in one place** (`aloud.rs`): a write that landed or was refused, a
+  file or snapshot opened beside its list, how a sealed folder stands, what a search found. A line it
+  tells is not a `Status` or `Alert` as well, or it is read twice. A form tells its own refusal
+  inside its sheet, which hides the page behind it.
+- **A form scrolls whole**, its title and buttons with it (`ui/form.rs`): the sheet gives a scroller its
+  height only as its one child, and in large letters the buttons are far past the window's end.

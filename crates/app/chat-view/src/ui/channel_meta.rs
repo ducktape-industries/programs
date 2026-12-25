@@ -25,10 +25,10 @@ fn section(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let details = chat.details.as_ref()?;
-    let (id, label, empty, hint, draft, value, save, clear) = match text {
+    let label = text.label();
+    let (id, empty, hint, draft, value, save, clear) = match text {
         Text::Description => (
             "description",
-            words::DESCRIPTION,
             words::NO_DESCRIPTION,
             words::DESCRIPTION_HINT,
             &details.description_draft,
@@ -38,7 +38,6 @@ fn section(
         ),
         Text::Instructions => (
             "rules",
-            words::RULES,
             words::NO_RULES,
             words::INSTRUCTIONS_HINT,
             &details.rules_draft,

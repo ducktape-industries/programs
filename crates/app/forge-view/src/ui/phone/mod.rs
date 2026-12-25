@@ -34,9 +34,8 @@ use crate::words;
 
 pub(crate) use lines::Block;
 
-pub(crate) fn render(forge: &Forge, cx: &mut Context<Forge>) -> AnyElement {
+pub(crate) fn render(forge: &Forge, ladder: &Ladder, cx: &mut Context<Forge>) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::TOUCH;
     let page = page(forge, cx, ladder, &theme);
     let sheet = forge
         .overlay()
@@ -45,6 +44,7 @@ pub(crate) fn render(forge: &Forge, cx: &mut Context<Forge>) -> AnyElement {
     let somewhere = sheet.is_some() || forge.change_form().is_some() || pops;
     div()
         .id(id("forge"))
+        .relative()
         .size_full()
         .flex()
         .flex_col()
@@ -56,6 +56,7 @@ pub(crate) fn render(forge: &Forge, cx: &mut Context<Forge>) -> AnyElement {
         })
         .child(page)
         .children(sheet)
+        .child(forge.told(cx))
         .into_any_element()
 }
 

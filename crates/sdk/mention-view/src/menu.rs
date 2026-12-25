@@ -1,18 +1,19 @@
 //! The menu a name being typed opens above its field, as wide as it and at most twelve rows tall,
-//! each choice a row with its picture and hint, the picked one drawn as chosen.
+//! each choice a row with its picture and hint, the picked one drawn as chosen and told as it moves.
 use std::ops::Range;
 use std::rc::Rc;
 
 use view::prelude::*;
 use view::wire::keyboard::{Key, Named};
 use view::{
-    Deferred, FontWeight, HighlightStyle, Img, Modifiers, Rems, StyledText, UniformList,
-    UniformListScrollHandle, wire,
+    Deferred, Div, FontWeight, HighlightStyle, Img, Modifiers, Rems, Stateful, StyledText,
+    UniformList, UniformListScrollHandle, wire,
 };
 
 use crate::MentionChoice;
 
 pub const MENU_ROWS: f32 = 12.;
+const TALLEST_OF_THE_SCREEN: f32 = 0.7;
 
 pub fn height(text: design::Type) -> Rems {
     text.line.unwrap_or(Rems(text.size.0 * 1.25))
@@ -60,10 +61,8 @@ pub fn menu_claims() -> Vec<wire::KeyClaim> {
 }
 
 pub type Pick = Rc<dyn Fn(&str, &mut Window, &mut App)>;
-pub type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 /// One row of the menu: a choice, its picture and hint, and whether it is the picked one.
-#[derive(IntoElement)]
 pub struct Item {
     pub id: ElementId,
     pub glyph: Option<SharedString>,
@@ -73,17 +72,15 @@ pub struct Item {
     pub network: Option<String>,
     pub logo: Option<String>,
     pub selected: bool,
-    pub on_click: Option<Click>,
 }
 
-impl RenderOnce for Item {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
+impl Item {
+    pub fn drawn(self, theme: &Theme) -> Stateful<Div> {
         let line = height(design::Type::size(design::text::BODY));
         let picture = (self.picture.as_ref()).map(|blob| picture(&self.label, blob, line));
         let logo = self.logo.as_deref();
         let network = (self.network.as_deref())
-            .map(|name| design::network_tile(design::Network { name, logo }, line, &theme));
+            .map(|name| design::network_tile(design::Network { name, logo }, line, theme));
         let glyph = (self.glyph.as_ref()).map(|glyph| {
             design::icon(glyph, line)
                 .flex_none()
@@ -107,12 +104,11 @@ impl RenderOnce for Item {
             true => (theme.accent_soft, theme.accent_foreground),
             false => (theme.background, theme.foreground),
         };
-        let mut row = div()
+        div()
             .id(self.id)
             .role(Role::ListBoxOption)
             .aria_label(name)
             .aria_selected(self.selected)
-            .focusable()
             .w_full()
             .flex()
             .items_center()
@@ -133,11 +129,7 @@ impl RenderOnce for Item {
                     .children(network)
                     .child(self.label),
             )
-            .children(hint);
-        if let Some(on_click) = self.on_click {
-            row = row.on_click(on_click);
-        }
-        row
+            .children(hint)
     }
 }
 
@@ -191,15 +183,40 @@ impl RenderOnce for Head {
     }
 }
 
+pub fn list(key: &str) -> ElementId {
+    ElementId::Name(format!("{key}/mention-menu").into())
+}
+
+fn offers(choices: &[MentionChoice]) -> &'static str {
+    match choices.first().map(|choice| choice.sigil) {
+        Some('#') => "Rooms",
+        Some(':') => "Emoji",
+        _ => "People",
+    }
+}
+
+pub fn offered(
+    key: &str,
+    choices: Rc<[MentionChoice]>,
+    selected: usize,
+    pick: Pick,
+) -> design::Composite {
+    design::composite(list(key), Role::ListBox, offers(&choices))
+        .active(selected, choices.len())
+        .on_press(move |press, window, cx| pick(&choices[press.index].token, window, cx))
+}
+
 pub fn menu(
     key: &str,
     matches: Rc<[MentionChoice]>,
     selected: usize,
-    on_pick: Option<Pick>,
+    pick: Pick,
     scroll: &UniformListScrollHandle,
     theme: &Theme,
 ) -> Deferred {
-    let menu_key = key.to_owned();
+    let list = offered(key, matches.clone(), selected, pick);
+    let items = list.items();
+    let (menu_key, row_theme) = (key.to_owned(), *theme);
     let groups = matches.iter().map(|choice| choice.group.as_deref());
     let shown: Rc<[MenuRow]> = menu_rows(groups).into();
     let count = shown.len();
@@ -222,15 +239,7 @@ pub fn menu(
                         MenuRow::Choice(index) => index,
                     };
                     let choice = &matches[index];
-                    let on_click = on_pick.clone().map(|pick| {
-                        let token = choice.token.clone();
-                        let click: Click =
-                            Box::new(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-                                pick(&token, window, cx)
-                            });
-                        click
-                    });
-                    Item {
+                    let item = Item {
                         id: ElementId::Name(format!("{menu_key}/mention/{}", choice.token).into()),
                         glyph: None,
                         label: choice.shown().into(),
@@ -239,23 +248,29 @@ pub fn menu(
                         network: choice.network.clone(),
                         logo: choice.logo.clone(),
                         selected: index == selected,
-                        on_click,
-                    }
-                    .into_any_element()
+                    };
+                    (items.item(index, item.drawn(&row_theme), Role::ListBoxOption))
+                        .into_any_element()
                 })
                 .collect::<Vec<_>>()
         },
     )
     .track_scroll(scroll);
-    popup(key, rows, count, design::size::ROW, theme)
+    popup(list, rows, count, design::size::ROW, theme)
 }
 
-pub fn popup(key: &str, rows: UniformList, count: usize, row: Rems, theme: &Theme) -> Deferred {
+pub fn popup(
+    list: design::Composite,
+    rows: UniformList,
+    count: usize,
+    row: Rems,
+    theme: &Theme,
+) -> Deferred {
     let shown = (count as f32).min(MENU_ROWS);
-    let frame = div()
-        .id(ElementId::Name(format!("{key}/mention-menu").into()))
-        .role(Role::ListBox)
-        .aria_label("People")
+    let frame = list
+        .build()
+        .flex()
+        .flex_col()
         .absolute()
         .bottom_full()
         .left_0()
@@ -265,6 +280,8 @@ pub fn popup(key: &str, rows: UniformList, count: usize, row: Rems, theme: &Them
         .bg(theme.background)
         .shadow_lg()
         .occlude()
-        .child(rows.h(Rems(row.0 * shown)));
-    deferred(frame)
+        .child(rows.h(Rems(row.0 * shown)).min_h(px(0.)));
+    deferred(fitted(frame, |screen, style| {
+        style.max_h(screen.height * TALLEST_OF_THE_SCREEN)
+    }))
 }

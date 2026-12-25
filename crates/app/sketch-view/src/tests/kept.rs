@@ -9,6 +9,7 @@ use view::methods::{StoreTurn, refusal};
 #[derive(Default)]
 pub(super) struct Node {
     pub(super) packets: Vec<Packet>,
+    pub(super) boards: Vec<Board>,
     pub(super) title: Option<String>,
     cursor: Cursor,
 }
@@ -67,7 +68,7 @@ impl Node {
                 let made = here(7).iter().find(|p| p.change.request == request);
                 Reply::Receipt(made.map(|p| receipt(p.change.number)))
             }
-            Read::Mine { .. } => boards(vec![]),
+            Read::Mine { .. } => boards(self.boards.clone()),
             other => panic!("unexpected query {other:?}"),
         }
     }

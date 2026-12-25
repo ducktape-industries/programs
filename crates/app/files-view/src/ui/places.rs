@@ -50,9 +50,7 @@ fn home(view: &Files, cx: Cx, k: &Kit) -> Stateful<Div> {
                 k,
             );
             match why {
-                crate::state::NoHome::Asking => {
-                    design::spinner_after(row, words::FINDING_HOME, &k.theme)
-                }
+                crate::state::NoHome::Asking => design::spinner_after(row, &k.theme),
                 _ => row,
             }
         }
@@ -69,8 +67,10 @@ fn place_row(
     k: &Kit,
 ) -> Stateful<Div> {
     let route = Route::Folder(path.to_owned());
-    let open =
-        cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.open(route.clone(), cx));
+    let open = cx.listener(move |view: &mut Files, event: &ClickEvent, _, cx| {
+        view.open(route.clone(), cx);
+        view.keys_follow(event);
+    });
     row(
         format!("files/place/{key}"),
         glyph,

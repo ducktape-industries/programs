@@ -41,6 +41,7 @@ pub(crate) fn dialog(
             ladder,
             theme,
         ))
+        .children(crate::heard::told(chat, "browse", cx))
         .child(
             div()
                 .flex_1()
@@ -88,14 +89,27 @@ pub(crate) fn list(
             .into_any_element();
     }
     let rows = chat.browsed();
+    let is_asked = (chat.browse.as_ref()).is_some_and(|browse| !browse.query.is_blank());
+    let said = is_asked.then(|| match rows.len() {
+        0 => words::NO_CHANNEL_MATCHES.to_owned(),
+        count => words::matches(count),
+    });
+    let matched = crate::heard::matched(chat, FIELD, said, cx);
     if rows.is_empty() {
-        return note("chat-browse-none", words::NO_CHANNEL_MATCHES);
+        let none = note("chat-browse-none", words::NO_CHANNEL_MATCHES);
+        return div()
+            .relative()
+            .child(matched)
+            .child(none)
+            .into_any_element();
     }
     let rows: Vec<AnyElement> = (rows.iter())
         .map(|row| browsed_row(chat, row, cx, theme, ladder))
         .collect();
     div()
         .id("chat-browse-list")
+        .relative()
+        .child(matched)
         .flex_1()
         .min_h(px(0.))
         .overflow_y_scroll()
@@ -132,29 +146,35 @@ fn browsed_row(
         false => words::JOIN,
     };
     let ready = chat.holds_account() && chat.session.connected;
-    let count = row.count.map(|count| {
+    let members = row.count.map(words::members);
+    let heard = [Some(name.clone()), members.clone()];
+    let heard = heard.into_iter().flatten().collect::<Vec<_>>().join(", ");
+    let count = members.map(|members| {
         div()
             .text_size(design::text::CAPTION)
             .text_color(theme.muted)
-            .child(words::members(count))
+            .child(members)
     });
+    let join_named = format!("{label} {name}");
     let named = div()
         .id(format!("chat-browse-{id}-open"))
-        .flex_1()
-        .min_w_0()
+        .map(design::beside)
+        .min_h(ladder.hit)
         .flex()
         .flex_col()
+        .justify_center()
         .px(design::space::XXS)
         .cursor_pointer()
         .hover(|s| s.bg(theme.surface_raised))
         .role(Role::Button)
-        .aria_label(name.clone())
+        .aria_label(heard)
         .focusable()
         .on_click(open)
-        .child(div().truncate().child(name))
+        .child(design::one_line(div(), ladder).child(name))
         .children(count);
     let button = design::button(format!("chat-browse-{id}-join"), label, ladder, theme, join)
         .selected(joined)
+        .named(join_named)
         .enabled(ready);
     div()
         .id(format!("chat-browse-{id}"))
@@ -163,6 +183,7 @@ fn browsed_row(
         .flex()
         .items_center()
         .gap(design::space::SM)
+        .map(|row| design::wraps(row, ladder))
         .py(design::space::XXS)
         .min_h(design::size::CONTROL)
         .child(named)

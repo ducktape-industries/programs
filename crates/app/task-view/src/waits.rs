@@ -1,18 +1,19 @@
 //! What a waiting task waits on, said alike on its row, beside its title and in the lines under it,
 //! one for each: an account's answer somewhere, another thing, or nothing, which reads as stopped.
 //! The tasks waiting on the reader's own answer lead the list, each opening the place to answer in.
-use view::design::{Ladder, Tone};
+use view::design::{Ladder, Presses, Rows, Tone};
 use view::labels::Labels;
 use view::prelude::*;
 use view::{Div, Paged, Stateful};
 
 use crate::list::{Line, List, Listing};
 use crate::read::{status_word, yours_page};
-use crate::ui::{counted, fold_head, listing_state, more_button, tone};
+use crate::ui::{counted, fold_head, listing_state, moment, more_button, tone};
 use crate::words::{task_linked, task_title};
 use crate::{Head, Row, Tasks, Wait, Word};
 
 const YOURS: &str = "Waiting on you";
+pub(crate) const SECTION: &str = "yours";
 
 pub(crate) fn place(link: &str, chain: Option<&str>, labels: &Labels) -> String {
     match chain.and_then(|chain| task_linked(link, chain)) {
@@ -79,14 +80,12 @@ pub(crate) fn on(view: &List, row: &Row) -> Option<String> {
     })
 }
 
-pub(crate) fn state(row: &Row, on: Option<String>, theme: &Theme) -> Div {
+pub(crate) fn state(row: &Row, on: Option<String>, ladder: &Ladder, theme: &Theme) -> Div {
     let (word, tone) = stands(row.status, row.wait.as_ref());
-    let on = on.map(|on| div().min_w(px(0.)).truncate().child(on));
+    let on = on.map(|on| design::one_line(div().min_w(px(0.)), ladder).child(on));
     let id = format!("status-{}", row.id);
-    div()
-        .flex()
+    design::wraps(div().flex().gap(design::space::XS), ladder)
         .items_center()
-        .gap(design::space::XS)
         .min_w(px(0.))
         .text_color(theme.foreground)
         .child(design::status(id, word, tone, theme))
@@ -111,25 +110,31 @@ pub(crate) fn yours(
     let folded = view.yours_folded;
     let head = cx.memo("section-yours", (folded, count.clone()), move |_, _, cx| {
         let fold = cx.listener(|view: &mut List, _: &ClickEvent, _, cx| view.fold_yours(cx));
-        fold_head("yours", YOURS, folded, count, &ladder, &theme, fold)
+        fold_head(SECTION, YOURS, folded, count, &ladder, &theme, fold)
     });
     let section = div().flex().flex_col().flex_none().child(head);
     if folded {
         return Some(section);
     }
-    let mut section = section.children(listing_state(pages, "yours", &theme));
+    let mut section = section.children(listing_state(pages, SECTION, &theme));
     let listed = listing.lines.iter().map(|line| line.shown.row.id);
     let came = listing.came.turns(listed, cx);
-    for line in &listing.lines {
+    let held: Vec<Presses> = (listing.lines.iter()).map(|line| opens(line, cx)).collect();
+    let has_rows = !held.is_empty();
+    let (rows, made) = view.walks(SECTION, YOURS, held, cx);
+    let mut rows = rows.flex().flex_col();
+    for (at, line) in listing.lines.iter().enumerate() {
         let task = line.shown.row.id;
         let drawn = (line.clone(), came.get(&task).copied());
-        let row = cx.memo(format!("yours-{task}"), drawn.clone(), move |_, _, cx| {
+        let kept = (drawn.clone(), at, made.met(at), made.is_lit(at));
+        let made = made.clone();
+        rows = rows.child(cx.memo(format!("yours-{task}"), kept, move |_, _, _| {
             let (line, turn) = &drawn;
-            yours_row(line, &ladder, &theme, cx)
+            yours_row(line, (at, &made), &ladder, &theme)
                 .motion(design::appears_in_turn(*turn, design::reorders()))
-        });
-        section = section.child(row);
+        }));
     }
+    section = section.children(has_rows.then_some(rows));
     if pages.goes_on() {
         let more = cx.listener(|view: &mut List, _: &ClickEvent, _, cx| view.more_yours(cx));
         section = section.child(more_button("more-yours", &ladder, &theme, more));
@@ -137,33 +142,45 @@ pub(crate) fn yours(
     Some(section)
 }
 
-fn yours_row(line: &Line, ladder: &Ladder, theme: &Theme, cx: &mut Context<List>) -> Stateful<Div> {
+fn opens(line: &Line, cx: &Context<List>) -> Presses {
     let row = &line.shown.row;
-    let answer = format!(
-        "Answer in {}",
-        line.shown.place.as_deref().unwrap_or_default()
-    );
     let link = row.wait.as_ref().map(|wait| wait.link.clone());
     let open = cx.listener(move |_: &mut List, _: &ClickEvent, _, cx| {
         if let Some(link) = &link {
             cx.host().open_link_beside(link);
         }
     });
+    Presses::of(row.id.to_string()).press(open)
+}
+
+fn yours_row(
+    line: &Line,
+    (at, made): (usize, &Rows),
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let row = &line.shown.row;
+    let answer = format!(
+        "Answer in {}",
+        line.shown.place.as_deref().unwrap_or_default()
+    );
+    let since = row.wait.as_ref();
+    let since = since.map(|wait| format!("Waiting since {}", moment(wait.since)));
+    let heard = design::heard([
+        task_title(row.id, &row.title),
+        answer.clone(),
+        since.unwrap_or_default(),
+    ]);
     let title = design::row_title(task_title(row.id, &row.title), ladder, theme);
-    let first = div()
-        .flex()
+    let first = design::wraps(div().flex().gap(design::space::SM), ladder)
         .items_center()
-        .gap(design::space::SM)
         .min_w(px(0.))
-        .child(title.flex_1())
+        .child(design::beside(title))
         .child(line.age.clone());
-    let place = div()
-        .flex_1()
-        .min_w(px(0.))
-        .truncate()
+    let place = design::one_line(div().flex_1().min_w(px(0.)), ladder)
         .text_type(ladder.secondary)
         .text_color(theme.foreground)
-        .child(answer.clone());
+        .child(answer);
     let second = div()
         .flex()
         .items_center()
@@ -178,13 +195,11 @@ fn yours_row(line: &Line, ladder: &Ladder, theme: &Theme, cx: &mut Context<List>
         .flex_col()
         .items_stretch()
         .gap(design::space::SM)
+        .when(made.is_lit(at), |element| element.bg(theme.hover))
         .child(first)
         .child(second);
-    design::pressed(element, ladder)
-        .role(Role::Button)
-        .aria_label(format!("{answer} for task {}", row.id))
-        .focusable()
-        .on_click(open)
+    made.option(at, design::pressed(element, ladder), false)
+        .aria_label(heard)
 }
 
 pub(crate) fn lines(
@@ -234,17 +249,25 @@ fn line(
             ("Waiting on", answer)
         }
     };
-    let told = told.map(|told| div().min_w(px(0.)).text_color(theme.muted).child(told));
     let link = wait.map(|wait| wait.link.clone());
     let place = (link.as_deref()).map(|link| place(link, view.chain.as_deref(), &view.open.labels));
-    let shown = (place.clone()).map(|place| div().min_w(px(0.)).truncate().child(place));
-    let words = div()
+    let after = told.iter().chain(&place).map(String::as_str);
+    let after = after.collect::<Vec<_>>().join(" ");
+    let unwoken = wait.is_some_and(|wait| wait.unwoken);
+    let holds = match unwoken {
+        true => format!("{word}. {after}"),
+        false => format!("{word} {after}"),
+    };
+    let since = task.waits_since().get(at).copied();
+    let since = since.map(|since| format!("Since {}", moment(since)));
+    let heard = design::heard([holds, since.unwrap_or_default()]);
+    let told = told.map(|told| div().min_w(px(0.)).text_color(theme.muted).child(told));
+    let shown = place.map(|place| design::one_line(div().min_w(px(0.)), ladder).child(place));
+    let words = design::beside(div())
         .flex()
-        .flex_1()
         .flex_wrap()
         .items_center()
         .gap(design::space::SM)
-        .min_w(px(0.))
         .child(design::status(
             format!("task-wait-state-{at}"),
             word,
@@ -260,19 +283,21 @@ fn line(
         .flex()
         .items_center()
         .gap(design::space::SM)
+        .map(|line| design::wraps(line, ladder))
         .px(design::space::BLOCK)
         .py(design::space::SM)
         .text_type(ladder.secondary)
         .child(words)
         .children(view.open.waited.get(at).cloned());
-    let (Some(link), Some(place)) = (link, place) else {
+    let Some(link) = link else {
         return line.into_any_element();
     };
     let open =
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));
     let pressed = design::pressed_row(line.cursor_pointer(), ladder)
         .role(Role::Button)
-        .aria_label(format!("Open {place}"))
+        .aria_label(heard)
+        .aria_description("Opens it")
         .focusable()
         .on_click(open);
     pressed.into_any_element()

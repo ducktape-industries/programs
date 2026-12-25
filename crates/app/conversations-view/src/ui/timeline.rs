@@ -6,8 +6,10 @@ use std::rc::Rc;
 use view::list as gpui_list;
 use view::prelude::*;
 
+use crate::heard;
 use crate::listing::{Listing, Stands, row_of, stands_at};
 use crate::message::{ChatMessage, new_day};
+use crate::shortcuts::{COPIES, TAKES_MORE, takes_to};
 use crate::state::{Cursor, Spot};
 use crate::tagged::Filter;
 use crate::ui::room::selection_bar;
@@ -51,6 +53,8 @@ fn drawn(
     let fits = chat.list_fit(pane).fits();
     let content = div()
         .id(id(pane))
+        .relative()
+        .children(heard::told(chat, pane, cx))
         .when(fits, |el| el.flex_initial())
         .when(!fits, |el| el.flex_1())
         .min_h(px(0.))
@@ -157,8 +161,8 @@ pub(super) fn away(game: Entity<hurdle_view::Hurdles>) -> Stateful<Div> {
         .min_h(px(0.))
         .flex()
         .flex_col()
-        .justify_center()
-        .child(game)
+        .overflow_y_scroll()
+        .child(div().w_full().flex_none().my_auto().child(game))
 }
 
 fn older(chat: &Conversation, theme: &Theme) -> Option<AnyElement> {
@@ -191,7 +195,7 @@ fn older(chat: &Conversation, theme: &Theme) -> Option<AnyElement> {
     Some(row.into_any_element())
 }
 
-fn grid(
+pub(super) fn grid(
     chat: &Conversation,
     pane: Pane,
     messages: &Rc<[ChatMessage]>,
@@ -214,6 +218,9 @@ fn grid(
     let stepped = messages.clone();
     let stepped_groups = groups.clone();
     let pressed_row = active_id.clone();
+    let reveal = Rc::new(reveal);
+    let reaches = reveal.clone();
+    let taken = messages.clone();
     let composite = design::composite(
         match pane {
             Pane::Timeline => "chat-message-list",
@@ -284,7 +291,7 @@ fn grid(
         }
     }));
     let items = composite.items();
-    let grid = composite.build();
+    let grid = (composite.build()).aria_description(words::SHOWS_ITS_ACTIONS);
     let asked = messages
         .get(at)
         .filter(|message| !message.pending && !message.deleted)
@@ -292,6 +299,22 @@ fn grid(
     let active = messages.get(at).map(|message| message.seq);
     let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
         if window.key_from_inside() {
+            return;
+        }
+        let on = chat.cursor(pane).id;
+        let from = on.and_then(|on| taken.iter().position(|message| message.id == on));
+        let from = from.unwrap_or(at);
+        if let Some(to) = takes_to(&event.keystroke, from, taken.len()) {
+            chat.take_to(pane, taken[from].seq, taken[to].seq);
+            chat.set_cursor(pane, Cursor::on(taken[to].id.clone()));
+            reaches(to);
+            cx.notify();
+            return;
+        }
+        let copies = chat.takes(pane) && window.is_key(&event.keystroke, COPIES);
+        if copies {
+            chat.copy_range(cx);
+            cx.notify();
             return;
         }
         let own = chat.own_message_under_keys(pane, active);
@@ -310,6 +333,8 @@ fn grid(
     let grid = grid.when(shortcuts, |grid| {
         grid.consumes_own_keys(crate::shortcuts::OwnMessage::every_key())
     });
+    let copies = chat.takes(pane).then_some(COPIES);
+    let grid = grid.consumes_own_keys(TAKES_MORE.into_iter().chain(copies));
     (grid.on_key_down(keys), active_id, cell, items)
 }
 
@@ -419,6 +444,7 @@ fn rows(
         let day = new_day(&messages, at, chat.today);
         let unread = unread == Some(message.seq);
         let edge = full::edge_or(chat, pane, design::space::MD);
+        let said_first = heard::over(&message, day.as_deref(), unread);
         let marks = marks(&message, day, unread, edge, &theme);
         let over = match marks.is_empty() {
             true => full::parting(&message, &theme).into_iter().collect(),
@@ -428,6 +454,7 @@ fn rows(
         let set = (at + 1, messages.len());
         if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
             let id = message.id.clone();
+            let folded = words::program_burst(&burst.program, burst.count, burst.failures, false);
             let row = super::bursts::row(pane, burst.clone(), None, cx, &theme, &ladder);
             let row = div()
                 .id(format!("chat-message-{id}-row"))
@@ -444,6 +471,8 @@ fn rows(
                         Role::GridCell,
                         active.is_some(),
                     )
+                    .aria_label(folded)
+                    .aria_expanded(false)
                     .on_click(items.click(at)),
                 )
                 .into_any_element();
@@ -452,6 +481,7 @@ fn rows(
             return crate::listing::edged(chat, pane, original_indices[at], &id, row, cx, look);
         }
         let worn = crate::worn::worn(chat, pane, &message, cx);
+        let heard = heard::line(chat, pane, &message, said_first);
         let deps = message::RowDeps {
             seen: message::Seen::of(chat, pane, &message, cx),
             message: message.clone(),
@@ -460,12 +490,14 @@ fn rows(
             shared: shared.clone(),
             ladder,
             face: worn.clone(),
+            heard: Some(heard.clone()),
         };
         let id = message.id.clone();
         let shown = message.clone();
         let row = format!("chat-message-{id}-drawn");
         let body = cx.memo(row, deps, move |chat, _, cx| {
-            body_of(chat, message, pane, (active, worn), cx, &theme, &ladder)
+            let of = (active, worn, heard);
+            message::card(chat, message, pane, of, cx, &theme, &ladder)
         });
         let body = (body.by_deps_of(chat.files_held()))
             .by_deps_of(chat.clock_held())
@@ -512,18 +544,6 @@ fn rows(
         false => grid.flex_1(),
     };
     grid.min_h(px(0.)).child(list)
-}
-
-fn body_of(
-    chat: &mut Conversation,
-    message: ChatMessage,
-    pane: Pane,
-    (active, worn): (Option<usize>, crate::worn::Beside),
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    message::card(chat, message, pane, (active, worn), cx, theme, ladder)
 }
 
 fn marks(
@@ -640,7 +660,7 @@ fn unread_marker(edge: Rems, theme: &Theme) -> impl IntoElement {
         .text_size(design::text::SECONDARY)
         .text_color(theme.accent_foreground)
         .child(div().h(px(1.)).flex_1().bg(theme.accent))
-        .child("New messages")
+        .child(words::NEW_MESSAGES)
 }
 
 fn intro_row(text: &str, theme: &Theme) -> impl IntoElement {

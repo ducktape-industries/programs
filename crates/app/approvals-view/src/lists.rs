@@ -6,8 +6,9 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use approvals_contract::{Answered, headline};
+use view::accesskit::AriaCurrent;
 use view::accounts::Names;
-use view::design::{Ladder, Nav, Page, space};
+use view::design::{Ladder, Nav, Page, Presses, Rows, Stand, space};
 use view::methods::ChainHeads;
 use view::prelude::*;
 use view::{Div, FontWeight, Paged, Stateful};
@@ -20,7 +21,7 @@ use crate::{Requests, Screen, Tab, ui, words};
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Line {
     Day(String),
-    Answer(Group),
+    Answer(usize, Group),
     More,
 }
 
@@ -109,6 +110,28 @@ impl Lists {
         &self.groups
     }
 
+    pub(crate) fn walked_in(&self, tab: Tab) -> Option<&'static str> {
+        let (id, is_read, rows) = match tab {
+            Tab::Waiting => {
+                let refused = self.waiting.failed().or(self.waiting.refused());
+                let rows = self.waits().map_or(0, |waiting| waiting.groups.len());
+                (WAITING_ROWS, refused.is_none(), rows)
+            }
+            Tab::History => {
+                let is_read = self.answers.failed().is_none();
+                (ANSWERED_ROWS, is_read, self.groups.len())
+            }
+        };
+        (is_read && rows > 0).then_some(id)
+    }
+
+    fn reveal(&self, answer: usize) {
+        let is_it = |line: &Line| matches!(line, Line::Answer(at, _) if *at == answer);
+        if let Some(line) = self.lines.iter().position(is_it) {
+            self.drawn.scroll_to_reveal_item(line);
+        }
+    }
+
     pub(crate) fn call_by(&mut self, names: &Names, cx: &mut Context<Self>) {
         if self.names != *names {
             self.names = names.clone();
@@ -137,13 +160,13 @@ impl Lists {
         self.groups = alike::answers(&self.names, given, day);
         let mut lines = Vec::new();
         let mut shown = None;
-        for group in &self.groups {
+        for (at, group) in self.groups.iter().enumerate() {
             let of = day(&given[group.first()]);
             if of != shown {
                 lines.extend(of.clone().map(Line::Day));
                 shown = of;
             }
-            lines.push(Line::Answer(group.clone()));
+            lines.push(Line::Answer(at, group.clone()));
         }
         lines.extend(self.answers.goes_on().then_some(Line::More));
         let same = self.lines.iter().zip(&lines);
@@ -153,6 +176,9 @@ impl Lists {
         self.lines = lines;
     }
 }
+
+const WAITING_ROWS: &str = "approval-waiting";
+const ANSWERED_ROWS: &str = "approval-history";
 
 fn day_of(at: u64, now: Option<u64>) -> String {
     let day = design::day(at);
@@ -177,7 +203,7 @@ pub(crate) fn page(
     };
     let list = match view.tab {
         Tab::Waiting => waiting_list(view, &lists, ladder, theme, cx),
-        Tab::History => history_list(&lists, ladder, theme, cx),
+        Tab::History => history_list(view, &lists, ladder, theme, cx),
     };
     let gathered = !docked && view.answering.gathers();
     page.child(tabs(view, &lists, ladder, theme, cx))
@@ -203,7 +229,9 @@ fn gathered_bar(
     let review = design::button("approval-review", words::REVIEW, ladder, theme, review)
         .kind(design::Kind::Primary);
     let clear = view.answering.batch().is_none().then(|| {
-        let clear = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.clear(cx));
+        let clear = cx.listener(|view: &mut Requests, _: &ClickEvent, window, cx| {
+            view.clear(window, cx);
+        });
         design::button("approval-clear", words::CLEAR, ladder, theme, clear)
             .kind(design::Kind::Quiet)
     });
@@ -211,6 +239,7 @@ fn gathered_bar(
         .id("approval-gathered-bar")
         .flex_none()
         .flex()
+        .flex_wrap()
         .items_center()
         .gap(space::SM)
         .px(space::BLOCK)
@@ -218,9 +247,7 @@ fn gathered_bar(
         .border_t_1()
         .border_color(theme.border)
         .child(
-            div()
-                .flex_1()
-                .min_w_0()
+            design::beside(div())
                 .font_weight(FontWeight::MEDIUM)
                 .child(said),
         )
@@ -318,7 +345,12 @@ fn none(
     theme: &Theme,
 ) -> AnyElement {
     let id = format!("{name}-empty");
-    design::empty_state(id, "circle-check", title, hint, ladder, theme).into_any_element()
+    let nothing = design::empty_state(id, "circle-check", title, hint, ladder, theme);
+    match ladder.narrow {
+        true => ui::body("approvals-nothing").child(nothing),
+        false => nothing,
+    }
+    .into_any_element()
 }
 
 fn waiting_list(
@@ -340,119 +372,143 @@ fn waiting_list(
         let words = (words::NONE_WAITING, words::NONE_WAITING_HINT);
         return none(name, words, ladder, theme);
     }
-    let rows = waiting
-        .groups
-        .iter()
-        .map(|group| waiting_row(view, waiting, lists.now, group, ladder, theme, cx));
-    ui::body(name).children(rows).into_any_element()
+    let ticks = waiting.asked.len() > 1;
+    let held = waiting.groups.iter().map(|group| {
+        let numbers = numbers_of(waiting, group);
+        let (n, alone) = (numbers[0], group.is_alone());
+        let every = numbers.clone();
+        let tick =
+            cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.tick(&every, cx));
+        let open = cx.listener(
+            move |view: &mut Requests, _: &ClickEvent, _, cx| match alone {
+                true => view.go(Screen::Picked(n), cx),
+                false => view.gather(&numbers, cx),
+            },
+        );
+        let row = Presses::of(n.to_string());
+        let row = match (ticks, view.answering.is_sending()) {
+            (false, _) => row,
+            (true, true) => row.idle(),
+            (true, false) => row.press(tick),
+        };
+        row.lead(open)
+    });
+    let moved = cx.processor(|view: &mut Requests, stand: Stand, _, cx| {
+        view.waiting_stand = stand;
+        cx.notify();
+    });
+    let stand = &view.waiting_stand;
+    let (list, made) = design::rows(name, words::WAITING, stand, held.collect(), moved);
+    let rows = waiting.groups.iter().enumerate();
+    let rows = rows.map(|row| waiting_row(view, waiting, lists.now, row, &made, ladder, theme));
+    list.flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .children(rows)
+        .into_any_element()
+}
+
+fn numbers_of(waiting: &Waiting, group: &Group) -> Vec<u64> {
+    let members = group.members.iter();
+    members.map(|at| waiting.asked[*at].n).collect()
 }
 
 fn waiting_row(
     view: &Requests,
     waiting: &Waiting,
     now: Option<u64>,
-    group: &Group,
+    (at, group): (usize, &Group),
+    made: &Rows,
     ladder: &Ladder,
     theme: &Theme,
-    cx: &mut Context<Requests>,
 ) -> Stateful<Div> {
     let names = view.names();
     let first = &waiting.asked[group.first()];
-    let numbers: Vec<u64> = (group.members.iter())
-        .map(|at| waiting.asked[*at].n)
-        .collect();
-    let alone = group.is_alone();
-    let title = acts(names, &first.asks, group.varies);
+    let numbers = numbers_of(waiting, group);
+    let n = first.n;
     let tick = (waiting.asked.len() > 1).then(|| {
         let on = numbers.iter().all(|n| view.answering.is_ticked(*n));
-        let label = words::tick(numbers.len(), &title);
-        let every = numbers.clone();
-        let toggle =
-            cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.tick(&every, cx));
-        let id = format!("approval-tick-{}", first.n);
+        let label = words::tick(numbers.len(), headline(&group.why));
+        let id = format!("approval-tick-{n}");
         let enabled = !view.answering.is_sending();
-        design::tick_box(id, label, on, enabled, ladder, theme, toggle)
+        let tick = design::tick_box(id, label, on, enabled, ladder, theme, made.click(at, 0));
+        made.made(at, 0, tick, Role::CheckBox).flex_none()
     });
-    let age = now.zip(first.at).map(|(now, at)| {
+    let since = now.zip(first.at);
+    let age = since.map(|(now, at)| {
         div()
             .flex_none()
             .text_type(ladder.caption)
             .text_color(theme.muted)
             .child(design::ago(now, at))
     });
-    let why = div()
-        .flex()
-        .items_start()
-        .gap(space::SM)
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .line_clamp(2)
-                .child(headline(&group.why).to_owned()),
-        )
+    let said = headline(&group.why).to_owned();
+    let why = design::wraps(div().flex().items_start().gap(space::SM), ladder)
+        .child(two_lines(design::beside(div()), ladder).child(said.clone()))
         .children(age);
     let stopped = numbers.iter().find_map(|n| {
         let stop = view.answering.stop_of(*n)?;
-        let id = format!("approval-waiting-refused-{n}");
-        Some(ui::refusal(
-            id,
-            words::stopped(names, stop, &first.asks),
-            ladder,
-            theme,
-        ))
+        Some((*n, words::stopped(names, stop, &first.asks)))
     });
-    let (id, spoken) = match alone {
-        true => (
-            format!("approval-waiting-{}", first.n),
-            words::open_request(first.n),
-        ),
-        false => (
-            format!("approval-alike-{}", first.n),
-            words::open_alike(numbers.len(), &title),
-        ),
-    };
-    let n = first.n;
-    let open = view.screen.request();
-    let opened = open.is_some_and(|open| numbers.contains(&open));
-    let press = cx.listener(
-        move |view: &mut Requests, _: &ClickEvent, _, cx| match alone {
-            true => view.go(Screen::Picked(n), cx),
-            false => view.gather(&numbers, cx),
-        },
-    );
     let wearer = view.accounts.faces().of(first.asker);
+    let does = does(names, waiting, group);
     let from = first.from.as_deref();
     let from = from.and_then(|link| view.origins.label(link));
+    let spoken = design::heard(
+        std::iter::once(said.clone())
+            .chain(does.iter().map(Does::heard))
+            .chain(stopped.iter().map(|(_, why)| why.clone()))
+            .chain([words::asked_by(&wearer.name)])
+            .chain(from.map(str::to_owned))
+            .chain(since.map(|(now, at)| design::ago_in_words(now, at))),
+    );
+    let stopped = stopped.map(|(n, why)| {
+        let id = format!("approval-waiting-refused-{n}");
+        ui::refusal(id, why, ladder, theme)
+    });
+    let id = match group.is_alone() {
+        true => format!("approval-waiting-{n}"),
+        false => format!("approval-alike-{n}"),
+    };
+    let open = view.screen.request();
+    let opened = open.is_some_and(|open| numbers.contains(&open));
     let words = div()
         .id(id)
-        .flex_1()
-        .min_w_0()
+        .w_full()
         .flex()
         .flex_col()
         .gap(space::XS)
         .py(space::MD)
         .child(why)
-        .children(does(names, waiting, group, ladder, theme))
+        .children(does.iter().map(|does| does.drawn(ladder, theme)))
         .children(stopped)
         .child(ui::by_in_a_row(wearer, from, ladder, theme));
     let words = design::pressed(words, ladder)
-        .role(Role::Button)
         .aria_label(spoken)
-        .focusable()
-        .on_click(press);
-    div()
+        .when(opened, |words| words.aria_current(AriaCurrent::True));
+    let place = usize::from(tick.is_some());
+    let row = div()
         .id(format!("approval-row-{n}"))
         .when(ladder.touch, Stateful::detent)
         .flex()
         .items_start()
         .gap(space::SM)
+        .map(|row| design::wraps(row, ladder))
         .px(space::BLOCK)
         .border_b_1()
         .border_color(theme.border)
+        .when(made.is_lit(at), |row| row.bg(theme.hover))
         .when(opened, |row| row.bg(theme.accent_soft))
         .children(tick.map(|tick| tick.when(!ladder.touch, |tick| tick.mt(space::SM))))
-        .child(words)
+        .child(design::beside(made.press(at, place, words, Role::Button)));
+    made.row(at, row)
+}
+
+fn two_lines(words: Div, ladder: &Ladder) -> Div {
+    match ladder.narrow {
+        true => words,
+        false => words.line_clamp(2),
+    }
 }
 
 fn acts(names: &Names, asks: &Asks, but: Option<usize>) -> String {
@@ -462,55 +518,74 @@ fn acts(names: &Names, asks: &Asks, but: Option<usize>) -> String {
     }
 }
 
-fn does(
-    names: &Names,
-    waiting: &Waiting,
-    group: &Group,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Vec<Div> {
-    let line = |badge: Option<Stateful<Div>>, said: String| {
-        div()
-            .flex()
-            .items_center()
-            .gap(space::XS)
+struct Does {
+    mark: Option<(&'static str, String)>,
+    said: String,
+    lists_values: bool,
+}
+
+impl Does {
+    fn of(mark: Option<(&'static str, String)>, said: String) -> Self {
+        Self {
+            mark,
+            said,
+            lists_values: false,
+        }
+    }
+
+    fn heard(&self) -> String {
+        match &self.mark {
+            Some((_, word)) => format!("{word}: {}", self.said),
+            None => self.said.clone(),
+        }
+    }
+
+    fn drawn(&self, ladder: &Ladder, theme: &Theme) -> Div {
+        let said = self.said.clone();
+        if self.lists_values {
+            return two_lines(div(), ladder)
+                .text_type(ladder.secondary)
+                .text_color(theme.muted)
+                .child(said);
+        }
+        let mark = self.mark.clone();
+        design::wraps(div().flex().items_center().gap(space::XS), ladder)
             .text_type(ladder.secondary)
-            .children(badge)
-            .child(div().flex_1().min_w_0().truncate().child(said))
-    };
+            .children(mark.map(|(id, word)| ui::tag(id, word, ladder, theme)))
+            .child(design::one_line(design::beside(div()), ladder).child(said))
+    }
+}
+
+fn does(names: &Names, waiting: &Waiting, group: &Group) -> Vec<Does> {
     let first = &waiting.asked[group.first()];
     match (&*first.asks, group.varies) {
         (Asks::One(said), None) => {
-            let vote = ui::vote_badge(said, ladder, theme);
-            vec![line(vote, words::said_line(names, said, None))]
+            let vote = said.vote().map(|_| (ui::VOTE, words::YOUR_VOTE.to_owned()));
+            vec![Does::of(vote, words::said_line(names, said, None))]
         }
         (Asks::One(said), Some(varies)) => {
             let count = words::alike(group.members.len());
-            let badge = ui::tag("approval-alike-count", count, ladder, theme);
             let each = group
                 .members
                 .iter()
                 .map(|at| value(names, &waiting.asked[*at].asks, varies));
-            let values = div()
-                .text_type(ladder.secondary)
-                .text_color(theme.muted)
-                .line_clamp(2)
-                .child(each.collect::<Vec<_>>().join(", "));
-            vec![
-                line(Some(badge), words::said_line(names, said, Some(varies))),
-                values,
-            ]
+            let values = Does {
+                lists_values: true,
+                ..Does::of(None, each.collect::<Vec<_>>().join(", "))
+            };
+            let act = words::said_line(names, said, Some(varies));
+            vec![Does::of(Some(("approval-alike-count", count)), act), values]
         }
         (Asks::Several { ops, groups }, _) => {
             let count = words::operations(ops.len());
-            let mut badge = Some(ui::tag("approval-operations", count, ladder, theme));
+            let mut mark = Some(("approval-operations", count));
             let lines = groups.iter().take(OPS_IN_A_ROW).map(|group| {
                 let said = words::said_line(names, &ops[group.first()], group.varies);
                 let said = match group.is_alone() {
                     true => said,
                     false => format!("{}: {said}", words::alike(group.members.len())),
                 };
-                line(badge.take(), said)
+                Does::of(mark.take(), said)
             });
             lines.collect()
         }
@@ -527,6 +602,7 @@ fn value(names: &Names, asks: &Asks, varies: usize) -> String {
 }
 
 fn history_list(
+    view: &Requests,
     lists: &Lists,
     ladder: &Ladder,
     theme: &Theme,
@@ -543,22 +619,46 @@ fn history_list(
         let words = (words::NONE_ANSWERED, words::NONE_ANSWERED_HINT);
         return none(name, words, ladder, theme);
     }
+    let given = lists.given();
+    let held = lists.groups.iter().map(|group| {
+        let first = &given[group.first()];
+        let to = opens(first, group);
+        let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.go(to, cx));
+        Presses::of(format!("{}-at-{}", first.asked.n, first.height)).lead(press)
+    });
+    let moved = cx.processor(|view: &mut Requests, stand: Stand, _, cx| {
+        let lists = view.lists.as_ref().map(Entity::get);
+        if let Some(lists) = lists.filter(|_| stand.is_by_keys()) {
+            lists.reveal(stand.at());
+        }
+        view.history_stand = stand;
+        cx.notify();
+    });
+    let (rows, made) = design::rows(
+        name,
+        words::HISTORY,
+        &view.history_stand,
+        held.collect(),
+        moved,
+    );
     let (ladder, theme) = (*ladder, *theme);
-    let paint = cx.processor(move |view: &mut Requests, at: usize, _, cx| {
+    let paint = cx.processor(move |view: &mut Requests, at: usize, _, _| {
         let Some(lists) = view.lists.as_ref().map(Entity::get) else {
             return div().into_any_element();
         };
         match lists.lines.get(at) {
             Some(Line::Day(day)) => div()
                 .id(format!("approval-day-{day}"))
+                .role(Role::Heading)
+                .aria_level(2)
                 .px(space::BLOCK)
                 .pt(space::MD)
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
                 .child(day.clone())
                 .into_any_element(),
-            Some(Line::Answer(group)) => {
-                answered_row(view, lists.given(), group, &ladder, &theme, cx).into_any_element()
+            Some(Line::Answer(at, group)) => {
+                answered_row(view, &lists, (*at, group), &made, &ladder, &theme).into_any_element()
             }
             Some(Line::More) => {
                 let held = lists.answers.rows().len();
@@ -569,31 +669,40 @@ fn history_list(
         }
     });
     let paint = move |at: usize, window: &mut Window, app: &mut App| paint(at, window, app);
-    list(name, lists.drawn.clone(), paint)
+    let answers = list("approval-history-lines", lists.drawn.clone(), paint)
         .flex_1()
-        .min_h(px(0.))
+        .min_h(px(0.));
+    rows.flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .child(answers)
         .into_any_element()
+}
+
+fn opens(first: &Given, group: &Group) -> Screen {
+    match group.is_alone() {
+        true => Screen::Picked(first.asked.n),
+        false => Screen::Answered(first.asked.n),
+    }
 }
 
 fn answered_row(
     view: &Requests,
-    given: &[Given],
-    group: &Group,
+    lists: &Lists,
+    (at, group): (usize, &Group),
+    made: &Rows,
     ladder: &Ladder,
     theme: &Theme,
-    cx: &mut Context<Requests>,
 ) -> Stateful<Div> {
     let names = view.names();
+    let given = lists.given();
     let first = &given[group.first()];
     let (n, height) = (first.asked.n, first.height);
-    let alone = group.is_alone();
-    let to = match alone {
-        true => Screen::Picked(n),
-        false => Screen::Answered(n),
-    };
+    let to = opens(first, group);
     let (word, tone) = words::answers(&first.answered, group.members.len());
     let answer_id = format!("approval-answer-{n}-at-{height}");
-    let answer = design::status(answer_id, word, tone, theme).text_type(ladder.caption);
+    let answer = design::status(answer_id, word.clone(), tone, theme).text_type(ladder.caption);
     let does = match (&*first.asked.asks, group.varies) {
         (Asks::One(_), Some(varies)) => {
             let each = group
@@ -615,19 +724,17 @@ fn answered_row(
     let open = view.screen.request();
     let mut members = group.members.iter().map(|at| given[*at].asked.n);
     let opened = view.screen == to || members.any(|n| open == Some(n));
-    let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.go(to, cx));
     let wearer = view.accounts.faces().of(first.asked.asker);
-    let title = div()
-        .flex()
-        .items_center()
-        .gap(space::MD)
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .child(headline(&group.why).to_owned()),
-        )
+    let day = first.at.map(|at| day_of(at, lists.now));
+    let said = headline(&group.why).to_owned();
+    let spoken = design::heard(
+        [said.clone(), word, does.clone()]
+            .into_iter()
+            .chain([words::asked_by(&wearer.name), when.clone()])
+            .chain(day),
+    );
+    let title = design::wraps(div().flex().items_center().gap(space::MD), ladder)
+        .child(design::one_line(design::beside(div()), ladder).child(said))
         .child(answer);
     let row = div()
         .id(format!("approval-answered-{n}-at-{height}"))
@@ -639,21 +746,22 @@ fn answered_row(
         .py(space::MD)
         .border_b_1()
         .border_color(theme.border)
+        .when(made.is_lit(at), |row| row.bg(theme.hover))
         .when(opened, |row| row.bg(theme.accent_soft))
         .child(title)
         .child(
-            div()
+            design::one_line(div(), ladder)
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
-                .truncate()
                 .child(does),
         )
         .child(ui::by(wearer, &format!(" · {when}"), ladder, theme));
-    design::pressed_row(row, ladder)
-        .role(Role::Button)
-        .aria_label(words::open_request(n))
-        .focusable()
-        .on_click(press)
+    let row = design::pressed_row(row, ladder)
+        .aria_label(spoken)
+        .when(opened, |row| row.aria_current(AriaCurrent::True));
+    let place = div().id(format!("approval-answered-row-{n}-at-{height}"));
+    let place = place.w_full().child(made.press(at, 0, row, Role::Button));
+    made.row(at, place)
 }
 
 fn more_row(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {

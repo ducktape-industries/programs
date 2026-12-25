@@ -8,6 +8,7 @@ use view::{CursorStyle, Div, Stateful};
 use crate::Settings;
 use crate::photo::{Crop, FRAME};
 use crate::state::Form;
+use crate::ui::shared;
 use crate::words;
 
 const SHEET: &str = "settings/photo";
@@ -71,13 +72,12 @@ pub(crate) fn presses(
 
 fn refused(id: &str, form: &Form, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
     let problem = form.problem.as_ref()?;
-    Some(
-        div()
-            .id(id.to_owned())
-            .text_type(ladder.secondary)
-            .text_color(theme.danger)
-            .child(words::problem_text(problem, "")),
-    )
+    let line = div()
+        .id(id.to_owned())
+        .text_type(ladder.secondary)
+        .text_color(theme.danger)
+        .child(words::problem_text(problem, ""));
+    Some(design::alerted(line))
 }
 
 pub(crate) fn sheet(
@@ -152,33 +152,36 @@ fn frame(
     cx: &mut Context<Settings>,
     theme: &Theme,
 ) -> impl IntoElement {
-    let scale = FRAME * crop.zoom / width.min(height) as f32;
+    let side = shared::side(FRAME, cx);
+    let scale = side * crop.zoom / width.min(height) as f32;
     let (x, y) = crop.centre;
     let picture = img(preview)
         .absolute()
-        .left(px(FRAME / 2. - x * scale))
-        .top(px(FRAME / 2. - y * scale))
+        .left(px(side / 2. - x * scale))
+        .top(px(side / 2. - y * scale))
         .w(px(width as f32 * scale))
         .h(px(height as f32 * scale))
         .object_fit(ObjectFit::Fill);
     let ring = div()
         .absolute()
-        .left(px(-FRAME / 2.))
-        .top(px(-FRAME / 2.))
-        .size(px(FRAME * 2.))
+        .left(px(-side / 2.))
+        .top(px(-side / 2.))
+        .size(px(side * 2.))
         .rounded_full()
-        .border(px(FRAME / 2.))
+        .border(px(side / 2.))
         .border_color(theme.background);
     let window = div()
         .id("settings/photo/picture")
         .relative()
-        .size(px(FRAME))
+        .size(px(side))
         .overflow_hidden()
         .bg(theme.surface)
         .child(picture)
         .child(ring);
-    let dragged =
-        cx.listener(|v: &mut Settings, delta: &(Pixels, Pixels), _, cx| v.drag_photo(*delta, cx));
+    let shrunk = FRAME / side.max(1.);
+    let dragged = cx.listener(move |v: &mut Settings, by: &(Pixels, Pixels), _, cx| {
+        v.drag_photo((by.0 * shrunk, by.1 * shrunk), cx)
+    });
     let step = design::space::SM.to_pixels(cx.rem_size());
     let stepped = cx.listener(move |v: &mut Settings, event: &KeyDownEvent, _, cx| {
         let none = px(0.);
@@ -203,6 +206,7 @@ fn frame(
                 .cursor(CursorStyle::OpenHand)
                 .role(Role::Splitter)
                 .aria_label(words::PHOTO_FRAME)
+                .aria_description(words::PHOTO_BY_KEYS)
                 .focusable()
                 .tab_stop(true)
                 .on_key_down(stepped),
@@ -224,7 +228,8 @@ fn zoom(
         design::space::BLOCK.to_pixels(root),
         design::space::SM.to_pixels(root),
     );
-    let travel = FRAME - f32::from(thumb_side);
+    let side = shared::side(FRAME, cx);
+    let travel = (side - f32::from(thumb_side)).max(1.);
     let at = crop.zoom.ln() / most.ln();
     let slid = cx.listener(move |v: &mut Settings, delta: &(Pixels, Pixels), _, cx| {
         v.slide_zoom(f32::from(delta.0), travel, cx)
@@ -262,7 +267,7 @@ fn zoom(
         div()
             .id("settings/photo/track")
             .relative()
-            .w(px(FRAME))
+            .w(px(side))
             .h(thumb_side)
             .child(
                 div()

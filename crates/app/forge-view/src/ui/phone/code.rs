@@ -33,8 +33,13 @@ pub(super) fn render(
     let (path, oid) = forge.nav().blob.clone().unwrap_or_default();
     let path = path_text(&path);
     let (dir, name) = path.rsplit_once('/').unwrap_or(("", &path));
+    let body = body(forge, (&oid, dir, name), cx, ladder, theme);
     file_page("forge-page-blob", &path, forge, nav, cx, (ladder, theme))
-        .child(body(forge, (&oid, dir, name), cx, ladder, theme))
+        .children(parts::under_the_title(
+            ("forge-blob-whole", "The file"),
+            [body],
+            ladder,
+        ))
         .into_any_element()
 }
 
@@ -47,11 +52,20 @@ pub(super) fn missing(
 ) -> AnyElement {
     let gone = crate::ui::code::gone(forge, cx, theme, ladder);
     if let (Some((_, path)), Some(gone)) = (forge.nav().gone.clone(), gone) {
+        let gone = parts::under_the_title(("forge-missing-whole", "The page"), [gone], ladder);
         return file_page("forge-page-missing", &path, forge, nav, cx, (ladder, theme))
-            .child(gone)
+            .children(gone)
             .into_any_element();
     }
     let path = forge.nav().missing.clone().unwrap_or_default();
+    let nothing = design::empty_state(
+        id("forge-missing-empty"),
+        "file-question-mark",
+        words::no_path(&path),
+        words::NOT_ON_THIS_REF,
+        ladder,
+        theme,
+    );
     file_page(
         "forge-page-missing",
         &path_text(&path),
@@ -60,13 +74,10 @@ pub(super) fn missing(
         cx,
         (ladder, theme),
     )
-    .child(design::empty_state(
-        id("forge-missing-empty"),
-        "file-question-mark",
-        words::no_path(&path),
-        words::NOT_ON_THIS_REF,
+    .children(parts::under_the_title(
+        ("forge-missing-whole", "The page"),
+        [nothing.into_any_element()],
         ladder,
-        theme,
     ))
     .into_any_element()
 }
@@ -175,35 +186,48 @@ pub(super) fn folder(
         ladder,
         theme,
     );
+    let mut under = parts::notices(forge, ladder, theme);
+    under.push(tabs::folder_body(forge, path, bar, cx, ladder, theme));
     design::page("forge-page-folder", format!("{name}/"), nav, ladder, theme)
         .caption(caption)
-        .children(parts::notices(forge, ladder, theme))
-        .child(tabs::folder_body(forge, path, bar, cx, ladder, theme))
+        .children(parts::under_the_title(
+            ("forge-folder-whole", "The folder"),
+            under,
+            ladder,
+        ))
         .into_any_element()
 }
 
 fn crumbs(repo: &str, path: &str, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> Div {
     let parts: Vec<&str> = path.split('/').collect();
     let depth = parts.len();
+    let crumb = || {
+        design::tall(div(), parts::bar_room(ladder), ladder)
+            .flex()
+            .items_center()
+    };
     let mut line = div()
         .flex()
         .font_family(design::fonts::FAMILY_MONO)
         .text_type(ladder.secondary)
-        .whitespace_nowrap();
+        .map(|line| match ladder.narrow {
+            true => line.flex_wrap(),
+            false => line.whitespace_nowrap(),
+        });
     for (at, part) in std::iter::once(repo)
         .chain(parts.iter().copied())
         .enumerate()
     {
         let said = format!("{}{part}", if at == 0 { "" } else { " / " });
         if at == depth {
-            line = line.child(div().text_color(theme.foreground).child(said));
+            line = line.child(crumb().text_color(theme.foreground).child(said));
             continue;
         }
         let up = (at > 0).then(|| parts[..at].join("/").into_bytes());
         let press =
             cx.listener(move |forge, _: &ClickEvent, _, cx| forge.open_folder(up.clone(), cx));
         line = line.child(
-            div()
+            crumb()
                 .id(id(format!("forge-crumb-{at}")))
                 .text_color(theme.muted)
                 .role(Role::Button)
@@ -265,8 +289,7 @@ fn body(
     let content = match (schema, markdown && !forge.source) {
         (Some(record), _) => div()
             .id(id("forge-blob-schema"))
-            .flex_1()
-            .min_h(px(0.))
+            .map(|part| parts::rest(part, ladder))
             .overflow_y_scroll()
             .p(design::space::BLOCK)
             .child(crate::schemas::draw(forge, oid, &record, cx, ladder, theme))
@@ -276,8 +299,7 @@ fn body(
             let links = crate::markdown::links(dir.as_bytes().to_vec(), cx);
             div()
                 .id(id("forge-blob-document"))
-                .flex_1()
-                .min_h(px(0.))
+                .map(|part| parts::rest(part, ladder))
                 .overflow_y_scroll()
                 .p(design::space::BLOCK)
                 .child(document::markdown(
@@ -310,9 +332,7 @@ fn body(
             lines::block(shown, forge, cx, ladder, theme)
         }
     };
-    div()
-        .flex_1()
-        .min_h(px(0.))
+    parts::rest(div(), ladder)
         .flex()
         .flex_col()
         .child(bar)
@@ -366,9 +386,7 @@ fn toggles(
             .small()
             .kind(ink(forge.wrap))
     });
-    div()
-        .flex()
-        .gap(design::space::SM)
+    design::wraps(div().flex().gap(design::space::SM), ladder)
         .children(source)
         .children(wrap)
 }

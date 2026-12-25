@@ -27,7 +27,7 @@ fn renaming(n: u64) -> Approval {
     asked(n, "Rename the release room", op)
 }
 
-fn wide(book: &Book) -> TestAppContext {
+pub(super) fn wide(book: &Book) -> TestAppContext {
     let mut cx = hosting(book);
     cx.open::<Requests>();
     cx.simulate_resize(1000., 700.);
@@ -36,7 +36,7 @@ fn wide(book: &Book) -> TestAppContext {
     cx
 }
 
-fn three() -> Book {
+pub(super) fn three() -> Book {
     Book::of(vec![
         archiving(3, "alpha"),
         archiving(4, "beta"),

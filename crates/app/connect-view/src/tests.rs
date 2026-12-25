@@ -845,3 +845,67 @@ fn reaching_the_network_through_another_node_leaves_the_open_product_open() {
     cx.run_until_parked();
     assert!(gives_a_line(&cx), "{:?}", cx.texts());
 }
+
+#[test]
+fn a_disconnect_says_whose_it_is_what_stays_and_what_it_came_to() {
+    let scene = |locale: &str| {
+        let scene = Scene {
+            connected: vec![
+                through(42, "Codex", "Codex"),
+                through(43, "Claude", "Claude"),
+            ],
+            ..Scene::at(NEAR)
+        };
+        opened(scene, false, locale)
+    };
+    let named = |cx: &TestAppContext, id: &str| {
+        let name = cx.interactivity(id).aria.label.clone();
+        name.unwrap_or_default().to_string()
+    };
+    let says = |cx: &TestAppContext, words: &str| cx.heard().iter().any(|said| said == words);
+
+    let mut cx = scene("en-US");
+    assert_eq!(named(&cx, "connect-leave-42"), "Disconnect Codex");
+    assert_eq!(named(&cx, "connect-leave-43"), "Disconnect Claude");
+    cx.simulate_focus("connect-leave-42");
+    cx.simulate_click("connect-leave-42");
+    assert!(says(&cx, "The account and what it wrote stay."));
+    assert_eq!(named(&cx, "connect-disconnect-42"), "Disconnect Codex");
+    cx.host()
+        .refuse::<Submit<Connect>>("declined", "the person said no");
+    cx.simulate_click("connect-disconnect-42");
+    cx.run_until_parked();
+    let again = "It is still connected. Press Disconnect again.";
+    assert!(says(&cx, again), "{:?}", cx.heard());
+
+    let mut cx = scene("ko-KR");
+    assert_eq!(named(&cx, "connect-leave-42"), "Codex 연결 끊기");
+    cx.simulate_click("connect-leave-42");
+    cx.simulate_click("connect-disconnect-42");
+    cx.run_until_parked();
+    let done = "Codex 연결을 끊었습니다.";
+    assert!(says(&cx, done), "{:?}", cx.heard());
+}
+
+#[test]
+fn larger_letters_give_the_whole_address_and_put_disconnect_under_its_name() {
+    for (touch, width) in [(false, 300.), (true, 201.)] {
+        let scene = Scene {
+            connected: vec![through(42, "Codex", "Codex")],
+            ..Scene::at(FAR)
+        };
+        let mut cx = opened(scene, touch, "en-US");
+        cx.simulate_click("connect-claude");
+        cx.run_until_parked();
+        let is_cut = |cx: &TestAppContext| {
+            let line = cx.style("connect-line");
+            line.text.text_overflow.is_some()
+        };
+        assert!(is_cut(&cx), "touch {touch}");
+        cx.simulate_resize(width, 420.);
+        cx.run_until_parked();
+        assert!(!is_cut(&cx), "touch {touch}");
+        let row = cx.style("connect-account-42").flex_wrap;
+        assert_eq!(row, div().flex_wrap().style().flex_wrap, "touch {touch}");
+    }
+}

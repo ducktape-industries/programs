@@ -16,10 +16,15 @@ check are taken over. It reads nothing from a network and writes nothing.
   declaration holds (a tuple's elements, a struct's fields, else the declaration alone),
   `shape(ty)` a type's `Enum` variants in tag order or `Struct` fields, each `Field` naming the
   enum or struct its type holds through any `Vec` and `Option` around it (`opens`).
-- `draw(name, record, open, on_fold, ladder, theme)`: the declaration and the sha256, then each
+- `draw(name, record, held, on_turn, ladder, theme)`: the declaration and the sha256, then each
   part under its name with its variants' fields as name and type rows. A field whose type opens
-  is a button; a press hands its key (its place from the part down, `Op/Post/1`) to the caller's
-  `OnFold`, and the type it holds draws beneath it while the key is in `open`. One drawing for
-  both designs, spaced by the ladder.
-- `Folds`: which keys of one file stand open, kept by the calling view as its own state;
-  `flip(file, key)` starts afresh when the file changes, `open_in(file)` answers the keys.
+  draws the type it holds beneath it while its key (its place from the part down, `Op/Post/1`)
+  stands open. One drawing for both designs, spaced by the ladder.
+- By keys the whole record is one Tab stop, a tree whose items are the fields that open, since a
+  program's interface has hundreds of them: the arrows walk them, Enter or Space opens and shuts one,
+  → opens it and goes into it, ← shuts it and goes out. By ear each part and variant is a heading,
+  and a field that opens says which variant or type it stands in, since the arrows go past the words
+  between.
+- `Folds`: what a person holds of the file on screen, kept by the calling view as its own state: the
+  fields that stand open and the one the arrows are on. `turns(file, turn)` takes what `OnTurn` was
+  handed and starts afresh when the file changes; `held_in(file)` is what `draw` takes.

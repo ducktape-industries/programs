@@ -187,14 +187,17 @@ impl Sketches {
                 return;
             }
             Drag::Reconnect(..) if g.start == g.at => return,
-            Drag::Box(Kind::Text) if g.start == g.at => {
-                if !e.hand.locked {
-                    e.hand.tool = Tool::Select;
-                }
-                self.label(Label::New(g.start), cx);
-                return;
-            }
             _ => {}
+        }
+        self.let_go_of(g, cx);
+    }
+    pub fn let_go_of(&mut self, g: Gesture, cx: &mut Context<Self>) {
+        let e = &mut self.editor;
+        if matches!(g.drag, Drag::Box(Kind::Text)) & (g.start == g.at) {
+            if !e.hand.locked {
+                e.hand.tool = Tool::Select;
+            }
+            return self.label(Label::New(g.start), cx);
         }
         let write = matches!(g.drag, Drag::Box(Kind::Note | Kind::Text));
         let once = !e.hand.locked && matches!(g.drag, Drag::Box(_) | Drag::Join(..));
@@ -305,8 +308,7 @@ impl Sketches {
         if key == "escape" {
             let e = &mut self.editor;
             if !e.panel.is_none() {
-                e.panel = Panel::None;
-                e.question.queued = false;
+                self.close();
             } else if e.hand.gesture.as_ref().or(e.hand.join.as_ref()).is_some() {
                 e.cancel();
             } else if !e.selected.is_empty() {
@@ -346,20 +348,8 @@ impl Sketches {
                 "q" => e.hand.locked = !e.hand.locked,
                 "space" => e.hand.space = true,
                 "backspace" | "delete" => self.erase(cx),
-                "left" | "right" | "up" | "down" => self.move_by(
-                    Point {
-                        x: i32::from(key == "right") - i32::from(key == "left"),
-                        y: i32::from(key == "down") - i32::from(key == "up"),
-                    },
-                    cx,
-                ),
-                "enter" => {
-                    if let Some(id) = e.selected.first().copied() {
-                        self.label(Label::Object(id), cx)
-                    } else {
-                        e.panel = Panel::Objects;
-                    }
-                }
+                "left" | "right" | "up" | "down" => self.arrow(key, m, cx),
+                "enter" => self.enters(cx),
                 _ => return,
             }
         }
@@ -377,10 +367,15 @@ impl Sketches {
         let mut paper = paper
             .focusable()
             .tab_index(0)
-            .on_key_down(cx.listener(|v, event: &KeyDownEvent, w, cx| {
+            .on_key_down(cx.listener(move |v, event: &KeyDownEvent, w, cx| {
+                let is_a_press = matches!(event.keystroke.key.as_str(), "enter" | "space");
+                if touch & is_a_press {
+                    return;
+                }
+                let was_shut = v.editor.panel.is_none();
                 v.key(event, w, cx);
-                if v.editor.panel.typing().is_some() {
-                    v.focus_editor(w);
+                if was_shut & !v.editor.panel.is_none() {
+                    v.keys_follow(w);
                 }
             }))
             .on_key_up(cx.listener(|v, event: &KeyUpEvent, _, cx| {
@@ -418,6 +413,10 @@ impl Sketches {
         if touch {
             paper = paper.on_click(cx.listener(|v, event: &ClickEvent, w, cx| {
                 w.focus("paper");
+                if matches!(event, ClickEvent::Keyboard(_)) {
+                    v.enters(cx);
+                    return v.keys_follow(w);
+                }
                 let local = v.editor.lens.local(event.position());
                 v.start(local, false, event.click_count() == 2, cx);
                 v.release(local, cx);
@@ -436,6 +435,14 @@ impl Sketches {
                     cx.notify();
                 }));
         } else {
+            let enters = cx.listener(|v: &mut Self, _: &(), w, cx| {
+                v.enters(cx);
+                v.keys_follow(w);
+            });
+            let enters = move |_: Option<&view::accesskit::ActionData>,
+                               w: &mut Window,
+                               app: &mut App| { enters(&(), w, app) };
+            paper = paper.on_a11y_action(view::accesskit::Action::Click, enters);
             paper = paper.on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|v, event: &MouseDownEvent, w, cx| {

@@ -8,6 +8,7 @@ mod login;
 #[cfg(test)]
 mod tests;
 mod ui;
+mod unseen;
 mod words;
 
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,7 @@ use view::prelude::*;
 
 use accounts::{Press, Served};
 use form::{Asks, Form};
+use unseen::News;
 use words::Told;
 
 pub(crate) const MENU: &str = "account-menu";
@@ -67,6 +69,10 @@ pub struct Models {
     form: Option<Entity<Form>>,
     #[serde(skip)]
     problem: Option<String>,
+    #[serde(skip)]
+    news: Option<News>,
+    #[serde(skip)]
+    told: design::Told,
     #[serde(skip)]
     served: Served,
     #[serde(skip)]
@@ -242,6 +248,7 @@ impl Models {
                 let [up, _] = self.passes(&account);
                 let passed = up.map(str::to_owned);
                 if let Some(of) = passed {
+                    self.leaves_its_place(&account);
                     self.ahead(account.provider, account.name, of, cx);
                 }
             }
@@ -249,12 +256,20 @@ impl Models {
                 let [_, down] = self.passes(&account);
                 let passed = down.map(str::to_owned);
                 if let Some(name) = passed {
+                    self.leaves_its_place(&account);
                     self.ahead(account.provider, name, account.name, cx);
                 }
             }
             Act::Rename => self.start_rename(account, cx),
             Act::Remove => self.open_form(Asks::Remove(account), cx),
         }
+    }
+
+    fn leaves_its_place(&mut self, account: &model_contract::Registered) {
+        self.news = self.place_of(account).map(|(was, _)| {
+            let account = account.clone();
+            News::Moved { account, was }
+        });
     }
 
     fn ahead(&mut self, provider: String, name: String, of: String, cx: &mut Context<Self>) {
@@ -352,6 +367,7 @@ impl Models {
             (_, None, _) => failed("This app holds no key to sign the ask with."),
             (_, _, None) => failed("Still reading where model runs."),
         };
+        self.news = Some(News::Login(account.clone()));
         self.show_login(account, shown, task);
         cx.notify();
     }

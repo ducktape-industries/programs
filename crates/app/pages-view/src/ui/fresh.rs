@@ -194,7 +194,7 @@ pub(super) fn bubble(
         .cursor_pointer()
         .role(Role::Button)
         .focusable()
-        .aria_label(words::COMMENTS)
+        .aria_label(format!("{}: {opening}", words::commented(&name)))
         .on_click(opens)
         .opacity(0.)
         .hidden()

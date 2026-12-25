@@ -6,6 +6,7 @@ use view::{Div, Stateful};
 use crate::Forge;
 use crate::queries::PAGE;
 use crate::select::summary_of;
+use crate::turned::Turned;
 use crate::ui::branch::{self, Place};
 use crate::ui::components::{badge, button, empty_state, heading, id, quiet, short_hex, waiting};
 use crate::ui::{diff, fact, landed};
@@ -98,7 +99,8 @@ pub(crate) fn log(
             let log = forge.logs.get(&pressed);
             let commit = log.and_then(|log| log.rows().get(index));
             let oid = commit.map(|commit| commit.oid.clone());
-            forge.open_commit(oid, cx)
+            forge.open_commit(oid, cx);
+            forge.turns(Turned::Into);
         },
     );
     let more = format!("{element_id}-more");
@@ -188,8 +190,21 @@ fn row(
         )
     });
     crate::ui::components::row(format!("forge-commit-{oid}"), theme)
+        .said(commit_said(commit))
         .cell(branch::stretch_with_its_dot(place, view::Rems(0.), theme))
         .cell(words.children(merge))
+}
+
+pub(crate) fn commit_said(commit: &CommitInfo) -> String {
+    let parents = commit.parents.len();
+    let merges = (parents > 1).then(|| format!("{parents} parents"));
+    design::heard([
+        summary_of(commit),
+        String::from_utf8_lossy(&commit.author.name).into_owned(),
+        authored(commit),
+        short_hex(&commit.oid),
+        merges.unwrap_or_default(),
+    ])
 }
 
 fn facts(commit: &CommitInfo, theme: &Theme) -> Stateful<Div> {
@@ -243,7 +258,10 @@ pub(crate) fn detail(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let close = cx.listener(|forge, _: &ClickEvent, _, cx| forge.open_commit(None, cx));
+    let close = cx.listener(|forge, _: &ClickEvent, _, cx| {
+        forge.open_commit(None, cx);
+        forge.turns(Turned::Back);
+    });
     let all = cx.listener(|forge, _: &ClickEvent, _, cx| forge.single_file(None, cx));
     let commit = forge.commit(oid);
     let mut column = div()

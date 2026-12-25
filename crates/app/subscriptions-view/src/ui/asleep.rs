@@ -104,8 +104,6 @@ impl Now {
 
     fn last_words(&self, line: &Line, look: &Look, cx: &mut Context<Self>) -> Stateful<Div> {
         let measures = look.measures;
-        let who = self.accounts.names();
-        let who = who.spoken(&Principal::Account(line.did.who));
         let words = measures.asleep_words;
         let tall = Rems(words.line.unwrap_or(words.size).0 * measures.asleep_lines as f32);
         let was = self.last_words.row((), line.did.n, cx);
@@ -118,10 +116,12 @@ impl Now {
             .motion(motion)
             .child(self.who_and_where(line, measures.name, look))
             .child(
-                div()
-                    .h(tall)
+                look.lines(div(), measures.asleep_lines)
+                    .map(|said| match look.ladder.narrow {
+                        true => said.min_h(tall),
+                        false => said.h(tall),
+                    })
                     .text_type(words)
-                    .line_clamp(measures.asleep_lines)
                     .child(line.did.words.clone()),
             );
         let said = div()
@@ -129,7 +129,7 @@ impl Now {
             .min_w_0()
             .cursor_pointer()
             .role(Role::Button)
-            .aria_label(format!("{who}: {}", line.did.words))
+            .aria_label(self.spoken(line))
             .focusable()
             .on_click(opens(&line.did.link, cx))
             .child(said);

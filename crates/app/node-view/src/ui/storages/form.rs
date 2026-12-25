@@ -4,9 +4,22 @@ use view::design::{Kind, Ladder, PickerChoice};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::{clicked, node_words, told};
-use crate::storages::{Page, Picked};
+use super::{clicked, keys_follow, node_words, parts, told};
+use crate::storages::{Page, Picked, field_id};
 use crate::{Nodes, words};
+
+pub(super) fn first_stop(view: &Nodes) -> String {
+    let draft = &view.storages.draft;
+    let fields = view.draft_target().map(|target| target.form.asks());
+    let field = fields.and_then(|fields| fields.into_iter().next());
+    let stop = match (draft.busy(), &draft.changes, field) {
+        (true, ..) => "nodes-storage-send",
+        (false, None, _) if !view.kinds().is_empty() => "nodes-storage-name",
+        (false, Some(_), Some(field)) => return field_id(&field.name),
+        _ => "nodes-storage-cancel",
+    };
+    stop.to_owned()
+}
 
 fn labelled(label: &'static str, control: impl IntoElement, ladder: &Ladder, theme: &Theme) -> Div {
     let label = div()
@@ -76,7 +89,16 @@ fn choice(
     cx: &mut Context<Nodes>,
 ) -> PickerChoice {
     let pick = cx.listener(move |view: &mut Nodes, _: &(), window, cx| {
-        view.pick_choice(picked, index, window, cx);
+        let left = view.storages.page.clone();
+        view.pick_choice(picked, index, cx);
+        match (
+            view.storages.page == left,
+            view.voting.confirming.is_empty(),
+        ) {
+            (false, _) => keys_follow(view, &left, window),
+            (true, true) => window.focus(picked.id()),
+            (true, false) => view.keys_to_the_question(picked.id(), window),
+        }
     });
     let id = SharedString::from(format!("{}-{index}", picked.id()));
     let pressed = move |window: &mut Window, app: &mut App| pick(&(), window, app);
@@ -170,11 +192,13 @@ pub(super) fn render(
         Some(name) => format!("{} of {name}", words::CHANGE_SETTINGS),
         None => words::ADD_STORAGE.to_owned(),
     };
-    let section = section.child(super::head(title, ladder, theme));
+    let title = super::head("nodes-storage-title", title, ladder, theme);
+    let section = section.child(title);
     let offered = &*view.storages.offered;
     if adds {
         if let Some(refusal) = offered.failed() {
-            let why = design::quiet(design::sentence(refusal), theme);
+            let why = design::sentence(refusal);
+            let why = parts::unread("nodes-storage-kinds-unread", why, theme);
             return section.child(why).child(cancel_alone(ladder, theme, cx));
         }
         if offered.ready().is_none() {
@@ -185,7 +209,8 @@ pub(super) fn render(
                 .child(cancel_alone(ladder, theme, cx));
         }
         if view.kinds().is_empty() {
-            let none = design::quiet(words::NO_KIND, theme);
+            let none = words::NO_KIND.to_owned();
+            let none = parts::unread("nodes-storage-no-kind", none, theme);
             return section.child(none).child(cancel_alone(ladder, theme, cx));
         }
     }
@@ -197,10 +222,10 @@ pub(super) fn render(
     if adds {
         parts.extend(rule(view, ladder, theme, cx));
     }
-    let problem = draft
-        .problem
-        .clone()
-        .map(|problem| told(problem, theme.danger, ladder).id("nodes-storage-problem"));
+    let problem = draft.problem.clone().map(|problem| {
+        let problem = told(problem, theme.danger, ladder);
+        design::alerted(problem.id("nodes-storage-problem"))
+    });
     let step = match draft.voting {
         true => words::VOTING_IT_IN,
         false => words::TRYING,
@@ -224,6 +249,7 @@ pub(super) fn render(
 
 fn whose(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Vec<AnyElement> {
     let input = Input::new("nodes-storage-name", &view.storages.draft.name, words::NAME);
+    let input = input.required(true);
     let name = design::field(input, ladder, theme).label(words::NAME);
     let kind = view.draft_offered();
     let at = view.kinds().iter().position(|each| Some(each) == kind);
@@ -272,9 +298,11 @@ fn fields(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
     let asks = target.form.asks();
     let fields = asks.iter().zip(&view.storages.draft.fields);
     let shown = fields.map(|(field, typed)| {
-        let id = SharedString::from(format!("nodes-storage-field-{}", field.name));
-        let input = Input::new(id, typed, field.title.clone()).secure(field.secret);
+        let id = SharedString::from(field_id(&field.name));
         let kept = field.secret && target.before(&field.name).is_some();
+        let input = Input::new(id, typed, field.title.clone())
+            .secure(field.secret)
+            .required(!kept);
         let hint = match kept {
             true => words::KEPT_SECRET.to_owned(),
             false => field.hint.clone(),

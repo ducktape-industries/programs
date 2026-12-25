@@ -27,8 +27,10 @@ use std::rc::Rc;
 mod apart;
 mod asking;
 mod by_hand;
+mod by_keys;
 mod devices;
 mod groups;
+mod letters;
 mod phone;
 mod screens;
 mod tidy_line;
@@ -2077,6 +2079,13 @@ fn resources_unfolds_a_programs_list_flat_and_left_folds_it() {
         view.read(followed),
         [("chat".to_owned(), None)],
         "right unfolds it again"
+    );
+    cx.simulate_bounds("bounds-program-chat", (0., 0.), (200., 26.));
+    cx.simulate_key_down("sidebar-list", "menu");
+    cx.run_until_parked();
+    assert!(
+        cx.find("sidebar-menu/open").is_some(),
+        "Enter folds the list, so its menu opens the program itself"
     );
 }
 

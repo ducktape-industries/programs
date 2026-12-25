@@ -10,6 +10,7 @@ use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
+use super::parts;
 use crate::Huddle;
 use crate::look::{LEAVE, white};
 use crate::words;
@@ -34,19 +35,14 @@ pub(super) fn screen(
     let with = words::huddle_with(ring.call.people().count());
     let nav = super::super::entry::nav(cx);
     design::page("huddle-incoming", words::HUDDLE, nav, ladder, theme)
-        .child(
+        .child(parts::centred(
+            "huddle-incoming-caller",
             div()
-                .id("huddle-incoming-caller")
-                .flex_1()
-                .min_h_0()
                 .flex()
                 .flex_col()
                 .items_center()
-                .justify_center()
                 .gap(design::space::LG)
                 .px(design::space::BLOCK)
-                .role(Role::Alert)
-                .aria_live(view::accesskit::Live::Assertive)
                 .child(design::face(
                     view.accounts.faces().of(ring.call.caller),
                     FACE,
@@ -67,16 +63,22 @@ pub(super) fn screen(
                             .child(with),
                     )
                 }),
-        )
+        ))
         .child(
             div()
                 .flex_none()
                 .flex()
+                .flex_wrap()
                 .justify_center()
-                .gap(px(56.))
+                .map(|answers| match ladder.narrow {
+                    true => answers.gap_x(design::space::SM),
+                    false => answers.gap_x(BUTTON),
+                })
+                .gap_y(design::space::LG)
                 .py(design::space::BLOCK)
                 .child(answer_button(
                     ("huddle-decline", LEAVE, words::DECLINE),
+                    words::decline(&caller),
                     theme.danger,
                     ring.id.clone(),
                     |view, id, cx| view.decline(id, cx),
@@ -85,6 +87,7 @@ pub(super) fn screen(
                 ))
                 .child(answer_button(
                     ("huddle-answer", ANSWER, words::ANSWER),
+                    words::answer(&caller),
                     theme.success,
                     ring.id.clone(),
                     |view, id, cx| view.answer(id, true, cx),
@@ -97,7 +100,8 @@ pub(super) fn screen(
 /// One of the two answers: a filled square with its glyph, its word under
 /// it.
 fn answer_button(
-    (id, glyph, name): (&'static str, &'static str, &'static str),
+    (id, glyph, word): (&'static str, &'static str, &'static str),
+    name: String,
     fill: Hsla,
     call: String,
     act: fn(&mut Huddle, String, &mut Context<Huddle>),
@@ -124,5 +128,5 @@ fn answer_button(
         .items_center()
         .gap(design::space::SM)
         .child(square)
-        .child(div().text_type(ladder.caption).child(name))
+        .child(div().text_type(ladder.caption).child(word))
 }

@@ -39,6 +39,13 @@ fn asked(cx: &TestAppContext) -> String {
     format!("{:?}", cx.host().requests::<Submit<quickchat::Quickchat>>())
 }
 
+fn walks(cx: &TestAppContext) -> Option<wire::ElementIdWire> {
+    let wire::Node::Field { options, .. } = cx.node(LINE) else {
+        panic!("the line is a field");
+    };
+    options.walks.clone()
+}
+
 fn focused(cx: &TestAppContext) -> Option<&str> {
     cx.focused().and_then(wire::Node::key)
 }
@@ -81,9 +88,14 @@ fn the_arrows_walk_what_was_said_and_typing_or_escape_leaves_it() {
     }
     press(&mut cx, "desk-tidy");
     assert_eq!(focused(&cx), Some(LINE));
+    assert_eq!(walks(&cx), None, "the keys are on the line itself");
     for _ in 0..2 {
         cx.simulate_field_key(LINE, "down");
     }
+    cx.run_until_parked();
+    let said = wire::ElementIdWire::Name("desk-tidy-said".into());
+    assert_eq!(walks(&cx), Some(said));
+    assert!(cx.interactivity("desk-tidy-said-1").aria.active_descendant);
     cx.simulate_submit(LINE);
     cx.run_until_parked();
     assert!(cx.has_text("· Releases only"), "{:?}", cx.texts());

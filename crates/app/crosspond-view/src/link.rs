@@ -25,6 +25,7 @@ pub(crate) struct OpenLink {
     pub(crate) receipts: Reread<Listing<Receipt>>,
     pub(crate) packet: Option<Entity<OpenPacket>>,
     pub(crate) queue_whole: bool,
+    pub(crate) results: design::Results,
 }
 
 pub(crate) struct OpenPacket {
@@ -47,6 +48,7 @@ impl OpenLink {
             receipts: Reread::default(),
             packet: None,
             queue_whole: false,
+            results: design::Results::default(),
         };
         open.read(cx);
         open
@@ -97,6 +99,7 @@ impl OpenLink {
         let seq = open.get().packet.seq;
         let is_owed = owed.rows.iter().any(|packet| packet.seq == seq);
         if !is_owed {
+            self.results.say(format!("Packet {seq} left the queue."));
             self.close_packet(cx);
         }
     }

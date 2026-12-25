@@ -218,12 +218,16 @@ fn a_reply_that_begins_while_its_conversation_is_open_murmurs_from_its_first_wor
     assert_eq!(cx.host().requests::<HostHaptic>(), [Haptic::Murmur]);
 }
 
+fn asks_in(cx: &TestAppContext, room: &str) -> bool {
+    cx.has_text(&format!("in #{room} · waiting for the model {}", since()))
+}
+
 #[test]
 fn the_list_asks_each_agent_once_and_a_write_asks_none() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
     let changes = cx.host().stand::<harness::Harness>();
     cx.run_until_parked();
-    assert!(cx.has_text("1 open · 1 closed"), "{:?}", cx.texts());
+    assert!(asks_in(&cx, "general"), "{:?}", cx.texts());
     let named = |room: &str| chat::Query::Names {
         ids: vec![room.into()],
     };
@@ -235,7 +239,7 @@ fn the_list_asks_each_agent_once_and_a_write_asks_none() {
     shared.borrow_mut().threads[0].closed = true;
     changes.moved();
     cx.run_until_parked();
-    assert!(cx.has_text("0 open · 2 closed"), "{:?}", cx.texts());
+    assert!(cx.has_text("last in #general"), "{:?}", cx.texts());
     let warm = roster_reads(&cx);
     let moved: Vec<usize> = warm
         .iter()
@@ -262,20 +266,21 @@ fn a_roster_read_lands_though_a_write_comes_in_every_block() {
     let changes = cx.host().stand::<harness::Harness>();
     cx.run_until_parked();
     let opens = |id: u64, place: &str| {
-        let opened = thread(id, SCOUT, EDDY, place);
+        let mut opened = thread(id, SCOUT, EDDY, place);
+        opened.asking = Asking::Asked { upto: 1 };
         shared.borrow_mut().threads.push(opened);
         changes.moved();
     };
-    opens(11, "chat/ops");
+    opens(11, "chat/release");
     cx.run_until_parked();
-    assert!(cx.has_text("2 open · 1 closed"), "{:?}", cx.texts());
+    assert!(asks_in(&cx, "release"), "{:?}", cx.texts());
     let one_read = cx.reports().len();
-    opens(13, "chat/general");
+    opens(13, "chat/deploys");
     for _ in 0..2 * one_read {
         changes.moved();
         cx.tick(Vec::new());
     }
-    assert!(cx.has_text("3 open · 1 closed"), "{:?}", cx.texts());
+    assert!(asks_in(&cx, "deploys"), "{:?}", cx.texts());
 }
 
 #[test]

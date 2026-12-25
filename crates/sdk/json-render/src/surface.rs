@@ -7,10 +7,10 @@ use std::rc::Rc;
 
 use serde_json::{Map, Value, json};
 use view::design::wanted::Wanted;
-use view::design::{Ladder, Moves, Once};
+use view::design::{Ladder, Moves, Once, Results, Said, Told};
 use view::faces::Faces;
 use view::prelude::*;
-use view::{AppContext, Ended, Host, TextField};
+use view::{AppContext, Div, Ended, Host, Stateful, TextField};
 
 use crate::catalog::{OP_ACTION, follow_ups};
 use crate::checks;
@@ -23,6 +23,10 @@ use crate::settled::{self, Mark, Record, Settled, mark};
 use crate::spec::{Hydrator, Spec};
 use json_render_spec::overrun;
 
+pub(crate) const WITHHELD_APPROVAL: &str = "withheld-approval";
+pub(crate) const APPROVAL: &str = "approval";
+
+const CANCELLED: &str = "Cancelled";
 const NOT_SENT: &str = "Not sent: it could tell this screen’s author what only you can read.";
 
 /// The screens a view draws, one [`Surface`] by the key it gives each, whose faces they show and
@@ -186,6 +190,8 @@ pub enum Effect {
     OpenOnly(String, Vec<String>),
     /// shows a field's problems from now on
     Touch(String),
+    /// says what the event came to, where it shows away from what was pressed
+    Say(String),
 }
 
 /// An action held for the reader's approval: what the card says, the op it sends exactly as
@@ -225,6 +231,8 @@ pub struct Surface {
     record: Rc<Record>,
     following: BTreeMap<Mark, (Value, Scope)>,
     notice: Option<String>,
+    results: Results,
+    alerts: Told,
     minted: BTreeMap<Vec<String>, u64>,
     asks: Asks,
     once: Once<String>,
@@ -328,6 +336,7 @@ impl Surface {
             Effect::Touch(id) => {
                 self.touched.insert(id.clone());
             }
+            Effect::Say(words) => self.results.say(words.clone()),
         }
     }
 
@@ -395,7 +404,7 @@ impl Surface {
                 self.set(&path, outcome);
             }
             OP_ACTION => op = self.request(binding, scope),
-            other => self.notice = Some(format!("{other} is not an action this view knows")),
+            other => self.tell(format!("{other} is not an action this view knows")),
         }
         if op.is_none() {
             self.follow_up(binding, "onSuccess", scope);
@@ -633,7 +642,37 @@ impl Surface {
     }
 
     pub fn tell(&mut self, notice: impl Into<String>) {
-        self.notice = Some(notice.into());
+        let notice = notice.into();
+        self.results.say(notice.clone());
+        self.notice = Some(notice);
+    }
+
+    pub(crate) fn told(&self, alerts: &[String], app: &App) -> [Stateful<Div>; 2] {
+        let place = match self.spec().complete {
+            true => "alerts",
+            false => "alerts-to-come",
+        };
+        let alerts = (!alerts.is_empty()).then(|| Said::alert(alerts.join(" ")));
+        [
+            self.results.told(app),
+            self.alerts.tells(place, alerts, app),
+        ]
+    }
+
+    pub(crate) fn waits_for_its_reader(&self) -> Vec<String> {
+        let cards = [(false, APPROVAL), (true, WITHHELD_APPROVAL)];
+        let cards = (cards.into_iter())
+            .filter(|(withheld, _)| self.pending.contains_key(withheld))
+            .map(|(_, card)| format!("{card}-cancel"));
+        let (spec, state) = (self.spec(), self.state());
+        let dialogs = spec.elements.iter().filter(|(_, element)| {
+            let path = element.props.get("openPath").and_then(Value::as_str);
+            let is_open = path.is_some_and(|path| expr::truthy(&expr::read(&state, path)));
+            is_open & ["Dialog", "Drawer"].contains(&element.kind.as_str())
+        });
+        cards
+            .chain(dialogs.map(|(key, _)| format!("{key}-close")))
+            .collect()
     }
 
     /// What waits for approval of what an answer may have set off (`withheld`), or of the rest.
@@ -711,8 +750,11 @@ impl Surface {
     }
 
     pub fn cancel(&mut self, withheld: bool) {
-        let held = self.pending.remove(&withheld);
-        if let Some(op) = held.and_then(|pending| pending.sends) {
+        let Some(held) = self.pending.remove(&withheld) else {
+            return;
+        };
+        self.results.say(CANCELLED);
+        if let Some(op) = held.sends {
             self.record.settle(self.mark(&op), Settled::Cancelled);
         }
     }
@@ -726,6 +768,7 @@ impl Surface {
         if held.map(|op| self.mark(op)) == Some(asks) {
             self.pending.remove(&scope.withheld);
         }
+        self.results.say(CANCELLED);
         self.record.settle(asks, Settled::Cancelled);
     }
 

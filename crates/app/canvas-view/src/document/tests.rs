@@ -140,3 +140,22 @@ fn the_grida_file_carries_the_meta_fields_the_nodes_and_the_scene_order() {
     });
     assert_eq!(file, expected);
 }
+
+#[test]
+fn a_frames_words_are_its_texts_in_the_order_they_are_drawn_and_none_that_is_off() {
+    let sign_in = document(
+        json!({
+            "__doc_meta__": {"links": {"s": ["f"], "f": ["head", "form"], "form": ["mail", "f"]}},
+            "f": {"type": "container", "name": "Sign in"},
+            "head": {"type": "tspan", "text": "Welcome back"},
+            "form": {"type": "container", "name": "Form"},
+            "mail": {"type": "tspan", "text": "Email"},
+            "hint": {"type": "tspan", "text": "On no frame"}
+        }),
+        &["s"],
+    );
+    assert_eq!(sign_in.words_on("f"), ["Welcome back", "Email"]);
+    let off = json!({"type": "tspan", "text": "Welcome back", "active": false});
+    let change = json!({"nodes": {"head": {"op": "put", "node": off}}});
+    assert_eq!(sign_in.applied(&diff(change)).words_on("f"), ["Email"]);
+}

@@ -1,6 +1,6 @@
 //! A page's history beside it: Freeze with its note, each version with its note and a toggle that
 //! marks the blocks changed since it, and between them the runs, each opened to its blocks.
-use view::design::{self, space};
+use view::design::{self, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, Textarea};
 
@@ -32,7 +32,7 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
     let head = design::title_bar(words::HISTORY, close, &k.ladder, &theme);
     if let Some(n) = view.open_page.history.viewing {
         return div()
-            .id("pages-history")
+            .id("pages-history-panel")
             .flex_1()
             .min_h_0()
             .flex()
@@ -49,20 +49,26 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
         let more = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.more_runs(cx));
         design::button("pages-history-more", words::MORE, &k.ladder, &theme, more).small()
     });
+    let freeze = freeze(view, next, cx, k);
+    let (stays, goes_along) = match k.ladder.narrow {
+        true => (None, Some(freeze)),
+        false => (Some(freeze), None),
+    };
     div()
-        .id("pages-history")
+        .id("pages-history-panel")
         .flex_1()
         .min_h_0()
         .flex()
         .flex_col()
         .child(head)
-        .child(freeze(view, next, cx, k))
+        .children(stays)
         .child(
             div()
                 .id("pages-history-list")
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
+                .children(goes_along)
                 .p(space::SM)
                 .flex()
                 .flex_col()
@@ -138,6 +144,7 @@ fn version_row(view: &Pages, version: &Version, cx: Cx, k: &Kit) -> AnyElement {
         .child(
             div()
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .gap(space::SM)
                 .child(
@@ -150,7 +157,10 @@ fn version_row(view: &Pages, version: &Version, cx: Cx, k: &Kit) -> AnyElement {
                         .flex_1()
                         .min_w_0()
                         .text_color(theme.muted)
-                        .truncate()
+                        .map(|who| match k.ladder.narrow {
+                            true => who.flex_basis(rem(96.)),
+                            false => who.truncate(),
+                        })
                         .child(view.name_of(version.by)),
                 )
                 .child(
@@ -161,6 +171,7 @@ fn version_row(view: &Pages, version: &Version, cx: Cx, k: &Kit) -> AnyElement {
                         &theme,
                         shows,
                     )
+                    .named(words::view_version(n))
                     .small(),
                 )
                 .child(
@@ -171,6 +182,7 @@ fn version_row(view: &Pages, version: &Version, cx: Cx, k: &Kit) -> AnyElement {
                         &theme,
                         compare,
                     )
+                    .named(words::since_version(n))
                     .small()
                     .selected(on),
                 ),
@@ -221,7 +233,7 @@ fn version_page(view: &Pages, n: u64, cx: Cx, k: &Kit) -> Stateful<Div> {
         .children(lines.into_iter().enumerate().map(|(at, (depth, text))| {
             div()
                 .id(ElementId::Name(format!("pages-version-line-{at}").into()))
-                .pl(design::rem(16. * depth as f64))
+                .pl(rem(16. * depth as f64))
                 .whitespace_normal()
                 .child(text)
         }))
@@ -274,27 +286,25 @@ fn run_row(view: &Pages, run: &Run, cx: Cx, k: &Kit) -> AnyElement {
             div()
                 .id(ElementId::Name(format!("pages-run-{number}-open").into()))
                 .flex()
+                .when(k.ladder.narrow, |row| row.flex_wrap())
                 .items_center()
                 .gap(space::SM)
                 .cursor_pointer()
                 .on_click(expand)
                 .role(Role::Button)
                 .focusable()
-                .aria_label(words::OPEN_RUN)
+                .aria_label(words::open_run(&who, &block_label(view, run)))
                 .aria_expanded(open)
                 .child(design::face(wearer, k.ladder.avatar, &theme))
                 .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
+                    design::beside(div())
                         .flex()
                         .flex_col()
                         .child(div().font_weight(FontWeight::MEDIUM).child(who))
                         .child(
-                            div()
+                            design::one_line(div(), &k.ladder)
                                 .text_color(theme.muted)
                                 .text_size(design::text::SECONDARY)
-                                .truncate()
                                 .child(block_label(view, run)),
                         ),
                 )

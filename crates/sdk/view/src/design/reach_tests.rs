@@ -1,0 +1,188 @@
+//! What the keyboard and a screen reader meet in the kit's own parts.
+use super::*;
+use crate::wire;
+use gpui::accesskit::Live;
+
+fn heard<E: crate::IntoElement>(element: impl FnOnce() -> E) -> wire::Node {
+    let (node, ..) = crate::testing::lower(|_: &mut Context<()>| element());
+    crate::testing::assert_accessible(&node);
+    node
+}
+
+fn found<'a>(node: &'a wire::Node, role: Role, out: &mut Vec<&'a wire::Interactivity>) {
+    let own = node.interactivity().filter(|own| own.role == Some(role));
+    out.extend(own);
+    for child in node.children() {
+        found(child, role, out);
+    }
+}
+
+fn all(node: &wire::Node, role: Role) -> Vec<&wire::Interactivity> {
+    let mut out = Vec::new();
+    found(node, role, &mut out);
+    out
+}
+
+fn places(node: &wire::Node, role: Role) -> Vec<(Option<usize>, Option<usize>)> {
+    let place = |item: &wire::Interactivity| (item.aria.position_in_set, item.aria.size_of_set);
+    all(node, role).into_iter().map(place).collect()
+}
+
+#[test]
+fn a_choice_says_its_place_among_the_others() {
+    let theme = Theme::light();
+    let placed = [(Some(1), Some(2)), (Some(2), Some(2))];
+    let menu = heard(|| {
+        let item = |id: &'static str| menu_item(id, id, &POINTER, &theme, |_, _, _| {});
+        menu("menu", "Actions", gpui::point(px(0.), px(0.)), &theme)
+            .on_move(|_, _, _| {})
+            .item(item("Open"))
+            .item(item("Remove"))
+    });
+    assert_eq!(places(&menu, Role::MenuItem), placed);
+    for ladder in [&POINTER, &TOUCH] {
+        let choice = heard(|| {
+            let choices = ["Day", "Week"].map(|name| (name.into(), name.into()));
+            segmented("span", "Span", ladder, &theme, None, choices, |_, _, _| {})
+        });
+        assert_eq!(places(&choice, Role::RadioButton), placed);
+    }
+}
+
+#[test]
+fn a_grids_cell_says_no_place_in_a_line() {
+    let grid = heard(|| {
+        let grid = composite("days", Role::Grid, "Days")
+            .grid(2)
+            .active(0, 4)
+            .on_press(|_, _, _| {});
+        let items = grid.items();
+        let cell = |day: usize| {
+            let cell = div().id(("day", day)).child(format!("{day}"));
+            items.item(day, cell, Role::GridCell)
+        };
+        grid.children((0..4).map(cell)).build()
+    });
+    assert_eq!(places(&grid, Role::GridCell), [(None, None); 4]);
+}
+
+#[test]
+fn a_button_under_way_keeps_its_ring_and_its_place_among_the_items() {
+    let theme = Theme::light();
+    for ladder in [&POINTER, &TOUCH] {
+        for kind in [Kind::Outline, Kind::Primary, Kind::Quiet, Kind::Danger] {
+            let busy = heard(|| {
+                button("save", "Save", ladder, &theme, |_, _, _| {})
+                    .kind(kind)
+                    .busy(true)
+            });
+            let [save] = all(&busy, Role::Button)[..] else {
+                panic!("one button: {busy:?}")
+            };
+            assert!(save.focus_visible.is_some(), "{kind:?}");
+        }
+        let item = heard(|| {
+            let row = composite("row", Role::Grid, "Row")
+                .active(0, 1)
+                .on_press(|_, _, _| {});
+            let save = button("save", "Save", ladder, &theme, |_, _, _| {});
+            row.children([save.item(true).busy(true)]).build()
+        });
+        let [save] = all(&item, Role::Button)[..] else {
+            panic!("one button: {item:?}")
+        };
+        assert!(save.aria.active_descendant && !save.focusable);
+    }
+}
+
+#[test]
+fn a_fields_problem_is_told_as_it_lands() {
+    let theme = Theme::light();
+    let text = crate::TextField::new("ada");
+    let form = heard(|| {
+        let name = |id: &'static str| field(crate::Input::new(id, &text, id), &POINTER, &theme);
+        div()
+            .id("form")
+            .child(name("name").problem("Too long."))
+            .child(name("handle").problem("Taken."))
+    });
+    let told: Vec<_> = all(&form, Role::Alert)
+        .into_iter()
+        .map(|alert| (alert.aria.live, alert.aria.value.as_deref()))
+        .collect();
+    let live = Some(Live::Assertive);
+    assert_eq!(told, [(live, Some("Too long.")), (live, Some("Taken."))]);
+}
+
+#[test]
+fn a_figure_and_a_meter_are_each_heard_as_one_thing() {
+    let theme = Theme::light();
+    let figure =
+        heard(|| figure("state", "Program state", "12 MB", &POINTER, &theme).note("of 1 GB"));
+    let [said] = all(&figure, Role::Label)[..] else {
+        panic!("one label: {figure:?}")
+    };
+    let words = Some("Program state, 12 MB, of 1 GB");
+    assert_eq!(said.aria.label.as_deref(), words);
+    assert_eq!(said.aria.value.as_deref(), words);
+    let meter = heard(|| meter("cpu", "CPU", "1 of 2", 0.5, &POINTER, &theme).note("Half"));
+    let [said] = all(&meter, Role::Meter)[..] else {
+        panic!("one meter: {meter:?}")
+    };
+    let aria = &said.aria;
+    let words = [&aria.label, &aria.value, &aria.description].map(|words| words.as_deref());
+    assert_eq!(words, [Some("CPU"), Some("1 of 2"), Some("Half")]);
+    assert_eq!(aria.numeric_value, Some(0.5));
+}
+
+#[test]
+fn a_pane_over_a_body_is_a_dialog_and_the_body_keeps_its_path() {
+    let theme = Theme::light();
+    let over = |open: bool| {
+        heard(|| {
+            let body = div().id("list").child("Ada");
+            let pane = open.then(|| div().id("detail").child("Ada, 42"));
+            super::over("members", "Ada", body, pane, &theme).on_dismiss(|_, _, _| {})
+        })
+    };
+    let wire::Node::Overlay {
+        id,
+        label,
+        on_dismiss,
+        children,
+        ..
+    } = over(true)
+    else {
+        panic!("a dialog over the body")
+    };
+    assert_eq!(label.as_deref(), Some("Ada"));
+    assert!(on_dismiss.is_some());
+    let shut = over(false);
+    assert_eq!(shut.identity(), Some(&id));
+    assert_eq!(children[0].identity(), shut.children()[0].identity());
+}
+
+#[test]
+fn a_link_cards_fold_says_whether_it_is_open() {
+    let theme = Theme::light();
+    for unfolded in [true, false] {
+        let card = heard(|| {
+            let card = LinkCard {
+                link: "duck://net/@a/pages/1",
+                label: Some("Plan"),
+                caption: None,
+                standing: None,
+                unfolded,
+                whole: false,
+                arriving: false,
+                slim: false,
+                frame_h: |size| size.height,
+            };
+            link_card("plan", card, &POINTER, &theme, |_, _, _| {}, |_, _, _| {})
+        });
+        let [fold] = all(&card, Role::Button)[..] else {
+            panic!("one fold: {card:?}")
+        };
+        assert_eq!(fold.aria.expanded, Some(unfolded));
+    }
+}

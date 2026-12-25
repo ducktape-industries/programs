@@ -41,6 +41,8 @@ pub struct Outside {
     sending: Option<Task<()>>,
     #[serde(skip)]
     failed: Option<Act>,
+    #[serde(skip)]
+    results: design::Results,
 }
 
 #[derive(Default)]
@@ -221,28 +223,40 @@ impl Outside {
         design::copies(given.clone(), given, |view| &mut view.answers, cx);
     }
 
-    fn allow(&mut self, node: Mine, cx: &mut Context<Self>) {
+    fn allow(&mut self, node: Mine, done: &'static str, cx: &mut Context<Self>) {
         let sent = hosting_view::send(cx.host(), PROGRAM.to_owned(), Press::Run(node));
-        self.send(Act::Allow, sent, cx);
+        self.send(Act::Allow, done.to_owned(), sent, cx);
     }
 
-    fn vote(&mut self, lacks: Vec<halo_contract::Op>, waits: Waits, cx: &mut Context<Self>) {
-        self.send(Act::Allow, voted(cx.host(), lacks, waits), cx);
+    fn vote(
+        &mut self,
+        lacks: Vec<halo_contract::Op>,
+        waits: Waits,
+        done: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        self.send(
+            Act::Allow,
+            done.to_owned(),
+            voted(cx.host(), lacks, waits),
+            cx,
+        );
     }
 
-    fn disconnect(&mut self, account: AccountNumber, cx: &mut Context<Self>) {
+    fn disconnect(&mut self, account: AccountNumber, done: String, cx: &mut Context<Self>) {
         let host = cx.host();
         let op = connect_contract::Op::Disconnect { account };
         let sent = async move {
             let answer = host.ask::<Submit<Connect>>(op).await;
             Ok(design::ended(&host.ended(PROGRAM, answer).await))
         };
-        self.send(Act::Disconnect(account), sent, cx);
+        self.send(Act::Disconnect(account), done, sent, cx);
     }
 
     fn send(
         &mut self,
         act: Act,
+        done: String,
         sent: impl Future<Output = Result<Option<String>, Error>> + 'static,
         cx: &mut Context<Self>,
     ) {
@@ -254,7 +268,7 @@ impl Outside {
             view.sending = None;
             let problem = answer.unwrap_or_else(|refusal| Some(design::sentence(&refusal)));
             match problem {
-                None => view.landed(act),
+                None => view.landed(act, done),
                 Some(problem) => {
                     cx.host().log(format!(
                         "{}: what was pressed did not land: {problem}",
@@ -268,7 +282,8 @@ impl Outside {
         cx.notify();
     }
 
-    fn landed(&mut self, act: Act) {
+    fn landed(&mut self, act: Act, done: String) {
+        self.results.say(done);
         let of_the_open_question =
             matches!(act, Act::Disconnect(account) if self.is_leaving(account));
         if of_the_open_question {

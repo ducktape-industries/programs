@@ -127,8 +127,11 @@ pub(super) fn head(view: &Nodes, node: &Node, ladder: &Ladder, theme: &Theme) ->
     }
     caption.extend(view.operator(node));
     design::status_line(
-        design::row_title(design::short_hex(&abi::hex(&node.key)), ladder, theme)
-            .font_family(design::fonts::FAMILY_MONO),
+        parts::title(
+            "nodes-pane-title",
+            design::row_title(design::short_hex(&abi::hex(&node.key)), ladder, theme)
+                .font_family(design::fonts::FAMILY_MONO),
+        ),
         Some(status.into_any_element()),
         None,
         Some(caption.join(" · ").into()),
@@ -149,8 +152,9 @@ pub(super) fn motions(
     }
     let presses = Act::on(node).iter().map(|act| {
         let asked = act.asked(node);
-        let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
-            view.press_asked(vec![asked.clone()], cx)
+        let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
+            view.press_asked(vec![asked.clone()], cx);
+            view.keys_to_the_question(act.id(), window);
         });
         design::button(act.id(), act.label(), ladder, theme, press)
             .kind(Kind::Outline)

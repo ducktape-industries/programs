@@ -2,8 +2,9 @@
 
 What every view shares is in [Writing a view](../../sdk/view/README.md).
 
-Nodes is laid out as Compute is: on a desktop the list beside the one picked, on a phone the list
-as the root page and the one picked as its own page with Back (the phone's own Back too). The page
+Nodes is laid out as Compute is: the list beside the one picked where both fit; under a finger and
+where they do not (`design::one_page`), the list as the root page and the one picked as its own page
+with Back (the phone's own Back too), which takes the keys and gives them back to its row. The page
 header names the view, how many validators are in sync, the residents and the block.
 
 The view rides halo, the program of a network's computers, and is about computers alone. What the whole
@@ -18,7 +19,7 @@ member's row says its key, its state (In sync, N behind, Quiet, or Doesn't propo
 resident), this node, where it is reached, the newest block it signed as `chain.network` has it,
 the path to it as `chain.traffic` has it for every member, and who operates it; this node's row carries a Storage meter
 of its disk. On a phone the network's height, block time, epoch and validators in sync come first.
-Rows are buttons; on a desktop the one shown reads as toggled.
+Rows are buttons; beside its pane the one shown reads as toggled.
 
 ## The network
 
@@ -63,6 +64,12 @@ are remembered, locally and since the node started; missing records are neither 
 nor proof a block was fast, and no overall processing percentiles are inferred. An older host or a
 refused range leaves facts-derived history available and shows processing as unavailable.
 
+A row of the list is named by its key or the network's name and describes itself by its state, so a
+person who doesn't see the dots hears which node is behind. A row of a table is read with the name of
+each value beside it, the columns a phone leaves out among them. A vote that would enact asks at the
+top of the page: the keys go to its Not now and back to what was pressed once it is answered, and
+what it did is said.
+
 ### Storage
 
 Between Height and History, where the network's `blobs` takes storages (an older one refuses
@@ -83,6 +90,12 @@ the app connects to the next.
   read from valset `Waiting`.
 - The rule, Validators delete a file once…, is Never or a number of storages, up to those listed.
   Never asks first, with what this node fetches and the room it has.
+
+Each press of the block opens a page in its place or closes one, so what was pressed is drawn no more
+and the keys follow (`keys_follow`): to the Back of a storage's page, to the first field of the form,
+to Cancel of a question, and back to what opened it. A question is said as its page opens. Its amounts
+move with every block, so what is drawn of them is never live. A field that keeps the form from being
+sent takes the keys, and why is said.
 
 Add storage asks any program that offers itself to `blobs` (`Offers`) for its form
 (`storage_words`), so a kind someone publishes later shows here with no change to this view. One

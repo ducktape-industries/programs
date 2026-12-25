@@ -216,6 +216,57 @@ fn solo_win_has_a_keyboard_rematch_without_opening_the_public_room() {
 }
 
 #[test]
+fn enter_on_play_solo_starts_solo_and_the_score_and_the_win_are_said() {
+    let mut cx = TestAppContext::new();
+    let _ = cx.host().stand::<Arena>();
+    answers(&mut cx, Court::Ready, None);
+    let pulse = cx.open::<Pulse>();
+    sit(&mut cx, 23, "near");
+    let named = cx.interactivity("arena").aria.label.clone();
+    assert!(named.is_some_and(|name| name.contains("played by eye")));
+    cx.simulate_focus("practice");
+    cx.simulate_key_down("arena", "enter");
+    cx.simulate_click("practice");
+    cx.run_until_parked();
+    assert!(cx.host().requests::<SessionWatch>().is_empty());
+    let score = |cx: &mut TestAppContext, score: u64| {
+        cx.update(&pulse, |v, _, cx| {
+            let Stage::Practice(solo) = &mut v.ui.stage else {
+                panic!("Play solo did not start solo");
+            };
+            let round = &mut solo.practice.round;
+            let me = practice::PLAYER;
+            round.game.pilots.get_mut(&me).unwrap().score = score;
+            round.rush.champion = (score == GOAL).then_some(Victory::Knockout(me));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.heard()
+    };
+    let said = score(&mut cx, 1);
+    let news = format!("You 1 of {GOAL}, Guard 0");
+    assert!(said.contains(&news), "{said:?}");
+    let said = score(&mut cx, GOAL);
+    let won = "You won by KO.".to_owned();
+    assert!(said.contains(&won), "{said:?}");
+}
+
+#[test]
+fn larger_letters_make_the_arena_scroll_where_its_lobby_does_not_fit() {
+    let mut cx = TestAppContext::new();
+    let _ = cx.host().stand::<Arena>();
+    answers(&mut cx, Court::Ready, None);
+    let _pulse = cx.open::<Pulse>();
+    sit(&mut cx, 23, "near");
+    let scrolled = div().id("any").overflow_y_scroll().style().overflow.y;
+    let scrolls = |cx: &TestAppContext| cx.style("arena").overflow.y == scrolled;
+    assert!(!scrolls(&cx));
+    cx.simulate_resize(353., 420.);
+    cx.run_until_parked();
+    assert!(scrolls(&cx));
+}
+
+#[test]
 fn keyboard_and_touch_can_take_warp_without_starting_a_public_watch() {
     use std::time::Duration;
     for phone in [false, true] {

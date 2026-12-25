@@ -5,7 +5,7 @@ use view::design::Kind;
 use view::prelude::*;
 
 use super::words::{NOT_YOURS_TO_FETCH, UNTIL_THEN, when};
-use super::{On, danger, group, heading, problems};
+use super::{On, group, heading, problems, unread};
 use crate::channel::{Stands, Update};
 use crate::{Apps, Busy, pack};
 
@@ -33,8 +33,16 @@ fn facts(on: On, update: &Update) -> Div {
 fn trouble(on: On, update: &Update) -> Option<Div> {
     let still_waits = on.shelf.pack.stands(&update.app) == pack::Stands::Differs;
     let words = match &update.stands {
-        Stands::Refused(why) => danger(format!("The network refused it: {why}"), on),
-        Stands::NotLanded(why) => danger(format!("It did not update: {why}"), on),
+        Stands::Refused(why) => unread(
+            "apps-update-refused",
+            format!("The network refused it: {why}"),
+            on,
+        ),
+        Stands::NotLanded(why) => unread(
+            "apps-update-refused",
+            format!("It did not update: {why}"),
+            on,
+        ),
         Stands::Review(_) => design::quiet(HELD, on.theme),
         _ => return None,
     };
@@ -44,7 +52,11 @@ fn trouble(on: On, update: &Update) -> Option<Div> {
 fn stands_words(on: On, update: &Update) -> Option<Div> {
     let quiet = |words: &'static str| Some(design::quiet(words, on.theme));
     match &update.stands {
-        Stands::Failed(why) => Some(danger(format!("Bringing it here failed: {why}"), on)),
+        Stands::Failed(why) => Some(unread(
+            "apps-fetch-failed",
+            format!("Bringing it here failed: {why}"),
+            on,
+        )),
         Stands::Fetching => quiet("Its new code is being brought here."),
         Stands::Setting => quiet("Its new code is here, and its update is being scheduled."),
         Stands::Waits if update.changes_settings => quiet(CHANGES_SETTINGS),

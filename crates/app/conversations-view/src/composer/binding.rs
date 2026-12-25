@@ -46,8 +46,8 @@ const HAIRLINE: Pixels = px(1.);
 
 /// What the conversation draws for its composer: a voice's chips by file, the strip one is said
 /// into, the tools beside its own, the mentions drawn in the text and the picture seen whole.
-#[derive(Default)]
 pub struct Pieces<'a> {
+    pub ladder: design::Ladder,
     pub shows: view::file_preview::Shows,
     pub chips: BTreeMap<u64, AnyElement>,
     pub strip: Option<AnyElement>,
@@ -258,7 +258,7 @@ fn format_bar<V: 'static>(
     bar
 }
 
-pub(crate) fn picks(presses: &Presses, tag: String) -> Click {
+fn picks(presses: &Presses, tag: String) -> Click {
     let presses = presses.clone();
     Box::new(move |_: &ClickEvent, window: &mut Window, cx: &mut App| presses(&tag, window, cx))
 }
@@ -343,7 +343,11 @@ pub(crate) fn with_tokens(area: Textarea, tokens: Vec<(String, Div)>) -> Textare
     (tokens.into_iter()).fold(area, |area, (id, drawn)| area.token(id, drawn))
 }
 
-pub(crate) use mention_view::popup as mention_popup;
+pub(crate) fn picks_a_name(presses: Presses) -> mention_view::Pick {
+    Rc::new(move |token: &str, window: &mut Window, cx: &mut App| {
+        presses(&format!("mention:{token}"), window, cx)
+    })
+}
 
 fn mention_menu<V: 'static>(
     draft: &Draft,
@@ -360,17 +364,12 @@ fn mention_menu<V: 'static>(
         .cloned()
         .collect();
     let selected = draft.highlight.picked(matches.len())?;
-    let on_pick = presses(editable, editor, handle, cx).map(|presses| {
-        let pick: mention_view::Pick = Rc::new(move |token: &str, window, cx| {
-            presses(&format!("mention:{token}"), window, cx)
-        });
-        pick
-    });
+    let pick = picks_a_name(presses(editable, editor, handle, cx)?);
     Some(mention_view::menu(
         key,
         matches,
         selected,
-        on_pick,
+        pick,
         draft.highlight.scroll(),
         cx.global::<Theme>(),
     ))
@@ -399,11 +398,13 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     handle: F,
 ) -> impl IntoElement + use<V, F> {
     let handle: Handle<V> = Rc::new(handle);
+    let ladder = pieces.ladder;
     let editor_id = super::draft::editor_id(key);
     let line_filling_a_control = rems(design::size::CONTROL.0 - design::space::XXS.0 * 2.);
     let editor = editor(
         draft, &editor_id, label, hint, editable, choices, false, &handle, cx,
-    );
+    )
+    .walks(mention_view::list(key));
     let editor = with_tokens(editor, pieces.tokens)
         .min_h(design::size::CONTROL)
         .py(design::space::XXS)
@@ -421,7 +422,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         editable,
         &handle,
         cx,
-        &design::POINTER,
+        &ladder,
         pictures,
         (pieces.shows, pieces.seen),
         pieces.chips,
@@ -465,19 +466,11 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     }
 
     let tick = offers_channel.then(|| {
-        to_channel(
-            draft,
-            key,
-            editable,
-            &editor_id,
-            &handle,
-            cx,
-            &design::POINTER,
-        )
-        .self_start()
-        .min_w_0()
-        .text_type(design::POINTER.small)
-        .text_color(cx.global::<Theme>().muted)
+        to_channel(draft, key, editable, &editor_id, &handle, cx, &ladder)
+            .self_start()
+            .min_w_0()
+            .text_type(ladder.small)
+            .text_color(cx.global::<Theme>().muted)
     });
 
     let mut controls = div()
@@ -497,27 +490,19 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let selects = !draft.field.selection().is_empty();
     let formats = (selects & draft.note.is_empty()).then(|| {
         let theme = cx.global::<Theme>();
-        format_bar(
-            draft,
-            key,
-            editable,
-            &editor_id,
-            &handle,
-            cx,
-            &design::POINTER,
-        )
-        .id(ElementId::Name(format!("{key}/formats").into()))
-        .role(Role::Toolbar)
-        .aria_label("Format")
-        .absolute()
-        .bottom_full()
-        .left_0()
-        .mb(design::space::XXS)
-        .p(design::space::XXS)
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.background)
-        .shadow_md()
+        format_bar(draft, key, editable, &editor_id, &handle, cx, &ladder)
+            .id(ElementId::Name(format!("{key}/formats").into()))
+            .role(Role::Toolbar)
+            .aria_label("Format")
+            .absolute()
+            .bottom_full()
+            .left_0()
+            .mb(design::space::XXS)
+            .p(design::space::XXS)
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.background)
+            .shadow_md()
     });
     let sendable = editable && draft.commit_enabled(key);
     if let Some(cancel) = cancel {
@@ -538,15 +523,14 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         style.max_h(crate::threads_open::composer_tallest(size.height))
     });
     let around = Around::default();
-    let within = text_and_files(key, editor, pieces.strip, chips, around, &design::POINTER)
-        .flex_1()
-        .min_w_0();
+    let within = text_and_files(key, editor, pieces.strip, chips, around, &ladder);
     let field = div()
         .flex()
         .items_end()
         .gap(design::space::SM)
-        .child(within)
-        .child(controls);
+        .child(design::beside(within))
+        .child(controls.ml_auto());
+    let field = design::wraps(field, &ladder);
     rows.insert(field_row, field.into_any_element());
     if let Some(tick) = tick {
         rows.insert(field_row + 1, tick.into_any_element());
@@ -563,7 +547,8 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .p(design::space::SM)
         .children(rows)
         .children(formats)
-        .children(notice);
+        .children(notice)
+        .children(crate::heard::told_of_the_draft(draft, key, cx));
     match takes_files {
         true => column
             .on_file_drop(dropped(&handle, cx))
@@ -939,9 +924,9 @@ impl Chip<'_> {
                     .id(self.part("status"))
                     .text_type(self.ladder.caption)
                     .text_color(tone)
-                    .child(status.clone());
+                    .child(status);
                 match waits {
-                    true => design::spinner_after(line, status, theme),
+                    true => design::spinner_after(line, theme),
                     false => line,
                 }
             });

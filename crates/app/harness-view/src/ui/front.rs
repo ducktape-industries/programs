@@ -8,7 +8,9 @@ use working_view::asks::{Asks, asks};
 use working_view::day::{Column, Day, day};
 use working_view::lists::{Look, Sizes, is_wide, section_head, tool_card};
 
-use crate::front::{ASKED, Front, Group, Line, Listed, Person, Piece, Stop, Wants};
+use crate::front::{
+    ASKED, Front, Group, LISTED, Line, Listed, OPENS, Person, Piece, Stop, WAITING, Wants, Way,
+};
 use crate::ui::tokens::clock_of;
 use crate::work::Shelf;
 
@@ -23,17 +25,28 @@ fn wants(
     cx.listener(move |_: &mut Front, _: &ClickEvent, _, cx| cx.emit(wants.clone()))
 }
 
+fn leaves(
+    way: Way,
+    wants: Wants,
+    cx: &Context<Front>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<> {
+    cx.listener(move |front: &mut Front, _: &ClickEvent, _, cx| {
+        front.left_by(way.clone());
+        cx.emit(wants.clone());
+    })
+}
+
 fn section() -> Div {
     div().flex().flex_col().flex_none()
 }
 
 fn pressable(row: Stateful<Div>, look: &Look) -> Stateful<Div> {
     let raised = look.theme.surface;
-    let row = row
+    let row = design::wraps(row, &look.ladder)
         .flex()
         .flex_none()
         .items_start()
-        .gap(rem(12.))
+        .gap_x(rem(12.))
         .px(rem(look.sizes.side))
         .py(look.sizes.above)
         .cursor_pointer()
@@ -48,41 +61,46 @@ fn worded(size: Type, ink: Hsla, words: impl Into<SharedString>) -> Div {
 }
 
 fn words() -> Div {
-    div().flex_1().min_w_0().flex().flex_col().gap(space::XXS)
+    design::beside(div()).flex().flex_col().gap(space::XXS)
 }
 
 fn title(said: &str, lines: usize, look: &Look) -> Div {
-    div()
-        .flex_1()
-        .min_w_0()
+    let said = design::beside(div())
         .text_type(look.sizes.title)
         .font_weight(FontWeight::MEDIUM)
-        .line_clamp(lines)
-        .child(said.to_owned())
+        .child(said.to_owned());
+    look.sizes.lines(said, lines)
+}
+
+fn titled(line: &Line, lines: usize, look: &Look) -> Div {
+    let Look { sizes, theme, .. } = look;
+    design::wraps(div(), &look.ladder)
+        .flex()
+        .items_start()
+        .gap_x(rem(12.))
+        .child(title(&line.title, lines, look))
+        .child(
+            worded(sizes.small, theme.faint, line.aside.clone())
+                .flex_none()
+                .pt(rem(2.)),
+        )
 }
 
 fn drawn(line: &Line, each: &str, look: &Look, cx: &Context<Front>) -> Memo {
-    let id = format!("{each}-{}", line.key);
+    let id = line.id(each);
     let (line, look) = (line.clone(), *look);
     let deps = (line.clone(), look.sizes);
     cx.memo(id.clone(), deps, move |_, _, cx| {
         let Look { sizes, theme, .. } = &look;
-        let titled = div()
-            .flex()
-            .items_start()
-            .gap(rem(12.))
-            .child(title(&line.title, sizes.title_lines.min(2), &look))
-            .child(
-                worded(sizes.small, theme.faint, line.aside.clone())
-                    .flex_none()
-                    .pt(rem(2.)),
-            );
-        let said = worded(sizes.now, theme.muted, line.words.clone()).line_clamp(2);
+        let titled = titled(&line, sizes.title_lines.min(2), &look);
+        let said = worded(sizes.now, theme.muted, line.words.clone());
+        let said = sizes.lines(said, 2);
+        let way = vec![id.clone()];
         let row = div()
             .id(id)
             .aria_label(line.title.clone())
-            .aria_description(line.words.clone())
-            .on_click(wants(Wants::Open(line.key.clone()), cx));
+            .aria_description(line.heard())
+            .on_click(leaves(way, Wants::Open(line.key.clone()), cx));
         pressable(row, &look)
             .child(design::face(line.wearer.clone(), sizes.face, theme))
             .child(words().child(titled).child(said))
@@ -96,11 +114,13 @@ fn lines(lines: &[Line], each: &str, look: &Look, cx: &Context<Front>) -> Vec<Me
         .collect()
 }
 
-fn more(id: &str, shelf: Shelf, listed: &Listed, look: &Look, cx: &Context<Front>) -> Option<Div> {
+fn more(of: &str, shelf: Shelf, listed: &Listed, look: &Look, cx: &Context<Front>) -> Option<Div> {
     listed.more.then(|| {
         let press = wants(Wants::More(shelf), cx);
-        let id = SharedString::from(format!("{id}-more"));
-        let button = design::button(id, "Show more", &look.ladder, &look.theme, press).small();
+        let id = SharedString::from(format!("work-{of}-more"));
+        let button = design::button(id, "Show more", &look.ladder, &look.theme, press)
+            .named(format!("Show more {of}"))
+            .small();
         div()
             .flex()
             .px(rem(look.sizes.side))
@@ -142,7 +162,7 @@ impl Front {
         let conversation = stop.line.conversation;
         let is_whole = self.is_whole(conversation);
         let sending = self.read.sending;
-        let id = format!("work-{}", stop.line.key);
+        let id = stop.line.id(LISTED);
         let (stop, look) = (stop.clone(), *look);
         let deps = (stop.clone(), is_whole, sending, look.sizes);
         cx.memo(id.clone(), deps, move |_, _, cx| {
@@ -156,6 +176,7 @@ impl Front {
             let face = design::rimmed("face", face, sizes.face, Some(Rim::Stopped), theme);
             let again = wants(Wants::Retry(conversation), cx);
             let again = design::button("again", "Try again", ladder, theme, again)
+                .named(format!("Try again: {}", line.title))
                 .enabled(!sending)
                 .small();
             let error = whole.is_some().then(|| {
@@ -163,7 +184,7 @@ impl Front {
                     front.shows_whole(conversation, cx);
                 });
                 let label = worded(sizes.now, theme.muted, "The whole error");
-                let line = div()
+                let fold = div()
                     .id("whole")
                     .flex()
                     .items_center()
@@ -172,9 +193,9 @@ impl Front {
                     .cursor_pointer()
                     .child(label)
                     .child(design::fold_mark(is_whole, ladder.icon_row));
-                design::pressed(line, ladder)
+                design::pressed(fold, ladder)
                     .role(Role::Button)
-                    .aria_label("The whole error")
+                    .aria_label(format!("The whole error: {}", line.title))
                     .aria_expanded(is_whole)
                     .focusable()
                     .on_click(press)
@@ -193,23 +214,19 @@ impl Front {
                 .child(again)
                 .children(error);
             let row = div()
-                .id("opens")
+                .id(OPENS)
                 .aria_label(format!("{} stopped", line.title))
-                .aria_description(line.words.clone())
-                .on_click(wants(Wants::Open(line.key.clone()), cx));
-            let said = div()
-                .flex()
-                .items_start()
-                .gap(rem(12.))
-                .child(title(&line.title, 3, &look))
-                .child(
-                    worded(sizes.small, theme.faint, line.aside.clone())
-                        .flex_none()
-                        .pt(rem(2.)),
-                );
-            let said = words()
-                .child(said)
-                .child(worded(sizes.now, theme.danger, why.clone()));
+                .aria_description(line.heard())
+                .on_click(leaves(stop.way(), Wants::Open(line.key.clone()), cx));
+            let under_the_words = match sizes.narrow {
+                true => rem(sizes.side),
+                false => rem(sizes.side + 12.) + sizes.face,
+            };
+            let said = words().child(titled(line, 3, &look)).child(worded(
+                sizes.now,
+                theme.danger,
+                why.clone(),
+            ));
             div()
                 .id(id)
                 .flex()
@@ -217,7 +234,7 @@ impl Front {
                 .child(pressable(row, &look).child(face).child(said))
                 .child(
                     div()
-                        .pl(rem(sizes.side + 12.) + sizes.face)
+                        .pl(under_the_words)
                         .pr(rem(sizes.side))
                         .pb(sizes.above)
                         .child(presses)
@@ -256,19 +273,23 @@ impl Front {
     fn piece(&self, piece: &Piece, look: &Look, cx: &Context<Front>) -> Memo {
         let before = self.said.row(piece.conversation, piece.does.clone(), cx);
         let before = before.map(|moved| (SharedString::from(moved.from), moved.times));
-        let id = format!("work-now-{}", piece.conversation);
+        let id = piece.id();
         let (piece, look) = (piece.clone(), *look);
         let deps = (piece.clone(), before.clone(), look.sizes);
         cx.memo(id.clone(), deps, move |_, _, cx| {
             let Look { sizes, theme, .. } = &look;
             let card = tool_card(&piece.icon, CARD, rem(14.), false, theme);
             let does = worded(sizes.now, theme.agent, piece.does.clone());
-            let does = design::rolled_line(does.truncate(), before, 0);
+            let does = match sizes.narrow {
+                true => div().child(does),
+                false => design::rolled_line(does.truncate(), before, 0),
+            };
+            let way = vec![id.clone()];
             let row = div()
                 .id(id)
                 .aria_label(piece.title.clone())
                 .aria_description(piece.does.clone())
-                .on_click(wants(Wants::At(piece.conversation), cx));
+                .on_click(leaves(way, Wants::At(piece.conversation), cx));
             let row = pressable(row, &look).child(card);
             match sizes.wide {
                 true => row
@@ -281,26 +302,28 @@ impl Front {
     }
 
     fn group(&self, group: &Group, look: &Look, cx: &Context<Front>) -> Div {
-        let Look { sizes, theme, .. } = look;
+        let Look {
+            sizes,
+            ladder,
+            theme,
+        } = look;
         let agent = group.agent;
         let known = self.read.agents.get(&agent);
-        let name = known.map_or_else(|| format!("Agent {agent}"), |(name, _)| name.clone());
+        let called = known.map_or_else(|| format!("Agent {agent}"), |(name, _)| name.clone());
         let face = known.map(|(_, wearer)| design::face(wearer.clone(), sizes.face, theme));
         let many = (group.count > 1).then(|| format!("{} things at once", group.count));
-        let head = div()
+        let name = worded(sizes.title, theme.foreground, called.clone())
+            .min_w_0()
+            .font_weight(FontWeight::SEMIBOLD);
+        let head = design::wraps(div(), ladder)
             .flex()
             .flex_none()
             .items_center()
-            .gap(rem(12.))
+            .gap_x(rem(12.))
             .px(rem(sizes.side))
             .py(space::SM)
             .children(face)
-            .child(
-                worded(sizes.title, theme.foreground, name)
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(FontWeight::SEMIBOLD),
-            )
+            .child(design::one_line(name, ladder))
             .children(many.map(|many| worded(sizes.small, theme.muted, many).flex_none()));
         let first = self.first(group);
         let rows = group.pieces[..first].iter();
@@ -315,8 +338,9 @@ impl Front {
             let press = cx.listener(move |front: &mut Front, _: &ClickEvent, _, cx| {
                 front.shows_every(agent, cx);
             });
+            let heard = format!("{said}: {called}");
             let said = worded(sizes.now, theme.muted, said);
-            folded(format!("work-now-of-{agent}"), said, is_open, press, look)
+            folded(format!("work-now-of-{agent}"), said, is_open, press, look).aria_label(heard)
         });
         section().child(head).children(rows).children(rest)
     }
@@ -336,12 +360,12 @@ impl Front {
     fn person(&self, person: &Person, look: &Look, cx: &Context<Front>) -> Div {
         let Look { sizes, theme, .. } = look;
         let account = person.account;
-        let said = div()
+        let said = design::wraps(div(), &look.ladder)
             .flex_1()
             .min_w_0()
             .flex()
             .items_center()
-            .gap(rem(12.))
+            .gap_x(rem(12.))
             .child(design::face(person.wearer.clone(), sizes.face, theme))
             .child(words().child(title(&person.name, 1, look)).child(worded(
                 sizes.now,
@@ -349,7 +373,7 @@ impl Front {
                 person.said.clone(),
             )));
         let press = wants(Wants::Person(account), cx);
-        let id = format!("work-on-{account}");
+        let id = person.id();
         let row = folded(id.clone(), said, person.lines.is_some(), press, look)
             .aria_label(format!("{}, {}", person.name, person.said));
         let shown = person.lines.as_deref().unwrap_or_default();
@@ -385,7 +409,10 @@ impl Front {
             hand: &self.hours,
             ink: (look.theme.success, look.theme.success_soft),
             tall: 72.,
-            apart: 3.,
+            apart: match look.sizes.narrow {
+                true => 1.,
+                false => 3.,
+            },
         };
         let columns = day(&shown, Front::hand_on_the_day, look, cx);
         let refused = self.read.refused.clone().map(|refused| {
@@ -399,8 +426,8 @@ impl Front {
         let rows = section()
             .when(self.read.hour.is_some(), |rows| rows.min_h(tall))
             .children(refused)
-            .children(lines(&finished.lines, "work", look, cx))
-            .children(more("work-finished", Shelf::Finished, finished, look, cx));
+            .children(lines(&finished.lines, LISTED, look, cx))
+            .children(more("finished", Shelf::Finished, finished, look, cx));
         let said = format!("{} finished", design::grouped(finished.count as u64));
         let within = Some("in the last 24 hours".to_owned());
         let head = section_head("finished", said, within, look);
@@ -427,15 +454,15 @@ impl Front {
             ));
         let is_open = !waiting.lines.is_empty();
         let press = wants(Wants::Unfold(Shelf::Waiting), cx);
-        let head = folded("work-waiting".to_owned(), said, is_open, press, look);
+        let head = folded(WAITING.to_owned(), said, is_open, press, look);
         let rule = section()
             .mt(space::SM)
             .border_t_1()
             .border_color(look.theme.border);
         Some(
             rule.child(head)
-                .children(lines(&waiting.lines, "work", look, cx))
-                .children(more("work-waiting", Shelf::Waiting, waiting, look, cx)),
+                .children(lines(&waiting.lines, LISTED, look, cx))
+                .children(more("waiting", Shelf::Waiting, waiting, look, cx)),
         )
     }
 }
@@ -454,7 +481,7 @@ pub(super) fn look(across: f32, ladder: Ladder, theme: Theme) -> Look {
 
 impl Render for Front {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         let across = super::front_across(ladder.touch, cx);
         let look = look(across, ladder, *cx.global::<Theme>());
         let rems = Rems(across / f32::from(window.rem_size()));

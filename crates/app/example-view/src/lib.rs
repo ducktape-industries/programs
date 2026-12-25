@@ -117,7 +117,7 @@ async fn managed_accounts_all_pages(host: Host, by: Option<u64>) -> Result<Vec<A
 impl Render for Agents {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = &design::ladder(window.touch());
+        let ladder = &window.ladder();
         let creating = self.creating.is_some();
         let name = design::field_box(
             Input::new("name", &self.name, "Name of the new agent"),

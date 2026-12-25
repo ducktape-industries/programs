@@ -109,3 +109,23 @@ fn a_ruled_screens_bars_are_of_one_tone_and_its_tables_columns_share_its_width()
         );
     }
 }
+
+#[test]
+fn a_ruled_table_says_how_much_it_holds_and_a_cell_its_columns_name() {
+    let mut cx = TestAppContext::new();
+    cx.open::<Stands>();
+    cx.run_until_parked();
+    let heard = |key: &str| {
+        let at = cx.interactivity(&format!("ruled-counts-table-grid{key}"));
+        (
+            at.role.unwrap(),
+            at.aria.label.as_deref().map(str::to_owned),
+        )
+    };
+    let said = |words: &str| Some(words.to_owned());
+    assert_eq!(heard(""), (Role::Table, said("What, Before")));
+    assert_eq!(heard("-0-1-cell").0, Role::ColumnHeader);
+    assert_eq!(heard("-1-1-cell"), (Role::Cell, said("Before: 25.7ms")));
+    assert_eq!(heard("-2-1-cell"), (Role::Cell, said("Before: empty")));
+    assert!(cx.interactivity("ruled-counts-table").role.is_none());
+}

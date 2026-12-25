@@ -107,6 +107,11 @@ impl Tasks {
         cx.measure(move |size| panes.sessions_fit(size.width))
     }
 
+    pub(crate) fn draws_the_list(&self, cx: &App) -> bool {
+        let panes = Panes::of(self);
+        !panes.has_a_task() || cx.measure(move |size| panes.beside(size.width))
+    }
+
     pub(crate) fn placement(&self, cx: &App) -> Placement {
         let fit = self.sessions_fit(cx);
         match (fit, self.sessions_folded, self.sessions_pinned) {

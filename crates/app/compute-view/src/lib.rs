@@ -19,6 +19,8 @@ pub struct Compute {
     place: Place,
     #[serde(skip)]
     accounts: Accounts,
+    #[serde(skip)]
+    told: design::Told,
 }
 
 /// The page shown, each with the one its Back leads to.
@@ -82,6 +84,7 @@ impl Default for Compute {
             shown: PAGE,
             place: Place::Home,
             accounts: Accounts::default(),
+            told: design::Told::default(),
         }
     }
 }
@@ -233,6 +236,11 @@ impl Compute {
     fn place(&self) -> Place {
         let board = self.board.ready();
         board.map_or_else(|| self.place.clone(), |board| self.place.on(board))
+    }
+
+    fn gone(&self) -> Option<u64> {
+        let (board, id) = (self.board.ready()?, self.place.run()?);
+        board.run(id).is_none().then_some(id)
     }
 
     fn show_more(&mut self, cx: &mut Context<Self>) {

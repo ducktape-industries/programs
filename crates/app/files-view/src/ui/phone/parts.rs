@@ -66,12 +66,35 @@ pub(super) fn opening_row(
     k: &Kit,
     press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let row = lined(id, glyph, k.theme.muted, title, caption, k)
-        .child(design::chevron(&k.ladder, &k.theme));
-    design::pressed(row, &k.ladder)
+    opening_look(id, glyph, title, caption, k)
         .role(Role::Button)
         .focusable()
         .on_click(press)
+}
+
+pub(super) fn opening_look(
+    id: impl Into<ElementId>,
+    glyph: &'static str,
+    title: impl Into<SharedString>,
+    caption: impl Into<SharedString>,
+    k: &Kit,
+) -> Stateful<Div> {
+    let row = lined(id, glyph, k.theme.muted, title, caption, k)
+        .child(design::chevron(&k.ladder, &k.theme));
+    design::pressed(row, &k.ladder)
+}
+
+pub(super) fn listed_row(
+    id: impl Into<ElementId>,
+    glyph: &'static str,
+    (title, caption): (String, String),
+    is_lit: bool,
+    k: &Kit,
+) -> Stateful<Div> {
+    let said = design::heard([title.clone(), caption.clone()]);
+    opening_look(id, glyph, title, caption, k)
+        .aria_label(said)
+        .when(is_lit, |row| row.bg(k.theme.surface))
 }
 
 pub(super) fn still_row(

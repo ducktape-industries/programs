@@ -1,5 +1,5 @@
 //! The phone's chat: the Expo app's chat stack, one screen at a time, chosen
-//! at the view's root by `window.touch()`, on [`design::TOUCH`]. Writes nothing itself: Back pops
+//! at the view's root by `window.touch()`, on its pane's ladder. Writes nothing itself: Back pops
 //! the stack through [`Chat::back`] on a page chat pushed, and is the window's on a page landed on.
 use view::prelude::*;
 
@@ -25,9 +25,8 @@ fn face_key(room: &str) -> String {
     format!("chat-room-{room}-face")
 }
 
-pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
+pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::TOUCH;
     let page = page(chat);
     let sheet = details::sheet(chat, cx, &theme, ladder)
         .or_else(|| crate::settings::sheet(chat, cx, &theme, ladder))
@@ -53,6 +52,7 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
         .aria_label(words::CHAT)
         .child(screen(chat, page, cx, &theme, ladder))
         .children(covered(chat, page, cx, &theme, ladder))
+        .children(crate::heard::told(chat, "view", cx))
         .children(sheet)
         .into_any_element();
     let fits = matches!(page, Page::Room) && chat.inline;

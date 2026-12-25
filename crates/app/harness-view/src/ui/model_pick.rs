@@ -4,12 +4,13 @@
 use harness_contract::Thinking;
 use model_wire::{naming, sign_in};
 use view::FontWeight;
-use view::design::{Ladder, space};
+use view::design::{Ladder, Presses, space};
 use view::prelude::*;
 
-use super::{caption, pick, placeholders, thinking_picker, waiting_as};
+use super::{caption, picked_row, placeholders, thinking_picker, waiting_as};
 use crate::Agents;
-use crate::read::Offered;
+use crate::read::{Offered, Provided};
+use crate::walked::List;
 use crate::words::serving_words;
 
 const PROVIDER_HINT: &str = "Its accounts answer the agent: Models lists them.";
@@ -126,26 +127,30 @@ fn providers(
         return shown;
     }
     let providers = offers.providers.ready().map_or(&[][..], Vec::as_slice);
-    let rows: Vec<_> = view::keyed(providers, |held| format!("{id}-{}", held.provider))
-        .map(|(row_id, held)| {
+    let row_id = |held: &Provided| SharedString::from(format!("{id}-{}", held.provider));
+    let accounts = |held: &Provided| design::plural(held.accounts as u64, "account", "accounts");
+    let presses = providers.iter().map(|held| {
+        let (chose, set) = (held.provider.clone(), set.clone());
+        let choose = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+            set(view, Picked::Provider(chose.clone()), cx);
+        });
+        Presses::of(row_id(held)).press(choose)
+    });
+    let presses: Vec<Presses> = presses.collect();
+    let rows = (!presses.is_empty()).then(|| {
+        let (list, made) = view.walks(List::Providers, "Provider", presses, cx);
+        let rows = providers.iter().enumerate().map(|(at, held)| {
             let (now, tone) = serving_words(held.serving, theme);
-            let chose = held.provider.clone();
-            let set = set.clone();
-            let choose = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-                set(view, Picked::Provider(chose.clone()), cx);
-            });
+            let named = provider_name(&held.provider);
+            let heard = design::heard([named.to_owned(), accounts(held), now.clone()]);
             let picked = asked.provider == Some(held.provider.as_str());
-            pick(row_id, picked, theme, ladder)
-                .on_click(choose)
-                .child(name(provider_name(&held.provider), ladder))
+            let row = picked_row(row_id(held), picked, theme, ladder)
+                .child(name(named, ladder))
                 .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
+                    design::one_line(design::beside(div()), ladder)
                         .text_type(ladder.caption)
                         .text_color(theme.muted)
-                        .child(design::plural(held.accounts as u64, "account", "accounts")),
+                        .child(accounts(held)),
                 )
                 .child(
                     div()
@@ -153,9 +158,12 @@ fn providers(
                         .text_type(ladder.caption)
                         .text_color(tone)
                         .child(now),
-                )
-        })
-        .collect();
+                );
+            made.option(at, row, picked).aria_label(heard)
+        });
+        let rows: Vec<_> = rows.collect();
+        list.flex().flex_col().gap(space::XS).children(rows)
+    });
     let unheld = asked
         .provider
         .filter(|provider| !providers.iter().any(|held| held.provider == *provider))
@@ -194,7 +202,7 @@ pub(crate) fn off_the_list(provider: &str) -> String {
 
 fn name(words: &str, ladder: &Ladder) -> view::Div {
     div()
-        .flex_none()
+        .when(!ladder.narrow, Styled::flex_none)
         .text_type(ladder.small)
         .font_weight(FontWeight::MEDIUM)
         .child(words.to_owned())
@@ -240,26 +248,37 @@ fn models(
         Named::Chosen(model) => model.unwrap_or_default().to_owned(),
     };
     let alike = |label: &str| shown.iter().filter(|row| row.label == label).count() > 1;
-    let rows: Vec<_> = view::keyed(&shown, |row| format!("{id}-{}", row.model.id))
-        .map(|(row_id, row)| {
-            let chose = row.model.id.to_owned();
-            let set = set.clone();
-            let choose = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-                set(view, Picked::Model(chose.clone()), cx);
-            });
-            pick(row_id, picked == row.model.id, theme, ladder)
-                .on_click(choose)
+    let row_id = |row: &naming::Shown<'_>| SharedString::from(format!("{id}-{}", row.model.id));
+    let presses = shown.iter().map(|row| {
+        let (chose, set) = (row.model.id.to_owned(), set.clone());
+        let choose = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+            set(view, Picked::Model(chose.clone()), cx);
+        });
+        Presses::of(row_id(row)).press(choose)
+    });
+    let presses: Vec<Presses> = presses.collect();
+    let rows = (!presses.is_empty()).then(|| {
+        let (list, made) = view.walks(List::Models, "Model", presses, cx);
+        let rows = shown.iter().enumerate().map(|(at, row)| {
+            let picked = picked == row.model.id;
+            let known_by = alike(&row.label).then(|| row.model.id.to_owned());
+            let heard = design::heard(
+                [Some(row.label.clone()), known_by.clone()]
+                    .into_iter()
+                    .flatten(),
+            );
+            let row = picked_row(row_id(row), picked, theme, ladder)
                 .child(name(&row.label, ladder))
-                .children(alike(&row.label).then(|| {
-                    design::mono(row.model.id.to_owned())
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
+                .children(known_by.map(|known_by| {
+                    design::one_line(design::beside(design::mono(known_by)), ladder)
                         .text_type(ladder.caption)
                         .text_color(theme.muted)
-                }))
-        })
-        .collect();
+                }));
+            made.option(at, row, picked).aria_label(heard)
+        });
+        let rows: Vec<_> = rows.collect();
+        list.flex().flex_col().gap(space::XS).children(rows)
+    });
     let typed = matches!(asked.model, Named::Typed(_)) & !shown.is_empty();
     let list = div()
         .flex()

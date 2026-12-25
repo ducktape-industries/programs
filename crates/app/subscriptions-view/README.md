@@ -40,6 +40,10 @@ acted lately. The reader's own line is here, though the Desk leaves it out: it i
   what the reader watched plays, and only the rims and faces of those at work go on moving.
 - **The list.** One row an account, newest first, and no log: an account's next act takes the place of its last. An
   account not seen before comes in; a first drawing and a scroll move nothing.
+- **Keys and a screen reader.** Everyone at rest is one Tab stop (`src/walk.rs`): the arrows, Home and End go from row
+  to row, each heard as all it shows, and Enter opens what was done. The cards of an agent at several things, and the
+  faces of those asleep, are one stop each whose arrows pick. Nothing here is told by itself: who begins, ends or acts
+  would never let a reader speak.
 - **How long ago** is counted from the time of the activity's block, which subscriptions keeps with it, to the
   chain's newest block (`chain.heads`). A head draws the screen again only when a line would read otherwise, and
   no timer runs. An activity kept before subscriptions recorded its time says it by its height.
@@ -50,6 +54,7 @@ acted lately. The reader's own line is here, though the Desk leaves it out: it i
 - **Width** (`src/ui/measures.rs`). Under a finger, or in a pane under 560, the cards stand under the title, not beside
   it, and there is more air between two agents. The room the cards have is measured there too, so a pane that is dragged
   draws again only while they do not all fit. The rows reach under a pointer's scroll bar, so both sides are as wide. The
-  window's bar says `Now`, so only a phone's page has a title.
+  window's bar says `Now`, so only a phone's page has a title. In large letters a row's words go under its face and none
+  of them are cut.
 - Nobody did anything yet: the duck by its fire. A refused read says why, with Try again: in the rows' place
   where nothing was read, and under them where the next page was refused.

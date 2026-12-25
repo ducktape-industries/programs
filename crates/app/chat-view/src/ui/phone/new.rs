@@ -96,7 +96,7 @@ fn create_button(
             usize::from(create.busy),
         ));
     let button = match create.busy {
-        true => design::spinner_after(button.aria_busy(true), label, theme),
+        true => design::spinner_after(button.aria_busy(true), theme),
         false => button,
     };
     match enabled {

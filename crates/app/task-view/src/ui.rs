@@ -1,11 +1,11 @@
 //! How tasks read on screen: the list, a section per status under the time axis, each head its
 //! status and count and each row its item over its river, and beside it (or in its place on a
 //! narrow body) the opened task, which `detail` draws.
-use view::design::{Ladder, Nav, Page, Tone};
+use view::design::{Ladder, Nav, Page, Presses, Rows, Tone};
 use view::prelude::*;
 use view::{Div, Paged, Stateful, relative};
 
-use crate::list::{Began, Line, List};
+use crate::list::{Began, Line, List, Shown};
 use crate::panes::Panes;
 use crate::read::status_word;
 use crate::river::{Axis, Bar, Period};
@@ -48,7 +48,7 @@ pub(crate) fn quiet_line(text: &'static str, theme: &Theme) -> Div {
 const READING: &str = "Reading";
 
 pub(crate) fn reading_line(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
-    design::spinner_after(quiet_line(READING, theme).id(id), READING, theme)
+    design::spinner_after(quiet_line(READING, theme).id(id), theme)
 }
 
 pub(crate) fn more_button(
@@ -161,7 +161,7 @@ fn axis_head(
         .children((across.into_iter().enumerate()).map(|(n, time)| {
             caption(when(time, axis), ladder, theme)
                 .id(format!("tick-{n}"))
-                .whitespace_nowrap()
+                .when(!ladder.narrow, Styled::whitespace_nowrap)
         }));
     div()
         .flex()
@@ -174,21 +174,16 @@ fn axis_head(
 fn item(line: &Line, ladder: &Ladder, theme: &Theme, cx: &mut Context<List>) -> Div {
     let shown = &line.shown;
     let row = &shown.row;
-    let state = waits::state(row, shown.place.clone(), theme);
+    let state = waits::state(row, shown.place.clone(), ladder, theme);
     let title = design::row_title(task_title(row.id, &row.title), ladder, theme);
     let title = design::goes_on(title_key(row.id), title);
-    let first = div()
-        .flex()
+    let line_of = || design::wraps(div().flex().gap(design::space::SM), ladder).min_w(px(0.));
+    let first = line_of()
         .items_center()
-        .gap(design::space::SM)
-        .min_w(px(0.))
-        .child(title.flex_1())
+        .child(design::beside(title))
         .child(line.age.clone());
-    let second = div()
-        .flex()
+    let second = line_of()
         .items_center()
-        .gap(design::space::SM)
-        .min_w(px(0.))
         .child(state)
         .child(shown.people.line(row, shown.spread, ladder, theme, cx));
     div()
@@ -200,18 +195,46 @@ fn item(line: &Line, ladder: &Ladder, theme: &Theme, cx: &mut Context<List>) -> 
         .child(second)
 }
 
-fn task_row(
-    id: String,
-    (line, bar, turn): &Drawn,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<List>,
-) -> Stateful<Div> {
-    let (task, picked) = (line.shown.row.id, line.shown.picked);
+fn heard(shown: &Shown) -> String {
+    let row = &shown.row;
+    let (word, _) = waits::stands(row.status, row.wait.as_ref());
+    let on = shown.place.as_deref().unwrap_or_default();
+    let people = shown.people.said();
+    design::heard([
+        task_title(row.id, &row.title),
+        format!("{word} {on}"),
+        match people.is_empty() {
+            true => String::new(),
+            false => format!("With {people}"),
+        },
+        row.now.clone(),
+        format!("Opened {}", design::day(row.opened)),
+        format!("Updated {}", moment(row.updated)),
+    ])
+}
+
+pub(crate) fn moment(time: u64) -> String {
+    format!("{}, {}", design::day(time), design::clock(time))
+}
+
+fn opens(task: u32, cx: &Context<List>) -> Presses {
     let pressed = cx.listener(move |view: &mut List, click: &ClickEvent, window, cx| {
         let in_a_new_window = window.secondary_held(click.modifiers());
         view.pick(task, in_a_new_window, cx)
     });
+    Presses::of(task.to_string()).press(pressed)
+}
+
+fn task_row(
+    id: String,
+    (line, bar, turn): &Drawn,
+    (at, made): (usize, &Rows),
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<List>,
+) -> Stateful<Div> {
+    let picked = line.shown.picked;
+    let lit = made.is_lit(at) && !picked;
     let item = item(line, ladder, theme, cx);
     let element = design::row(id, ladder, theme)
         .min_h(ladder.row_tall)
@@ -221,14 +244,11 @@ fn task_row(
         .items_stretch()
         .gap(design::space::SM)
         .when(picked, |element| element.bg(theme.accent_soft))
+        .when(lit, |element| element.bg(theme.hover))
         .child(item)
         .child(river_track(&line.shown.row, *bar, theme));
-    design::pressed(element, ladder)
-        .role(Role::ListBoxOption)
-        .aria_label(format!("Open task {task}"))
-        .aria_selected(picked)
-        .focusable()
-        .on_click(pressed)
+    made.option(at, design::pressed(element, ladder), picked)
+        .aria_label(heard(&line.shown))
         .motion(design::appears_in_turn(*turn, design::reorders()))
 }
 
@@ -259,9 +279,9 @@ pub(crate) fn fold_head(
     theme: &Theme,
     pressed: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let action = match folded {
-        true => "Show",
-        false => "Hide",
+    let said = match &count {
+        Some(count) => format!("{named}, {count}"),
+        None => named.to_owned(),
     };
     let end = div()
         .flex()
@@ -276,11 +296,19 @@ pub(crate) fn fold_head(
         .border_b_1()
         .border_color(theme.border)
         .child(end);
-    design::pressed_row(head, ladder)
+    let press = design::pressed_row(head, ladder)
         .role(Role::Button)
-        .aria_label(format!("{action} the {named} tasks"))
+        .aria_label(said)
+        .aria_expanded(!folded)
         .focusable()
-        .on_click(pressed)
+        .on_click(pressed);
+    heading(format!("section-{id}-head"), 2)
+        .flex_none()
+        .child(press)
+}
+
+pub(crate) fn heading(id: impl Into<ElementId>, level: usize) -> Stateful<Div> {
+    div().id(id).role(Role::Heading).aria_level(level)
 }
 
 fn more_id(word: Word) -> &'static str {
@@ -330,25 +358,24 @@ fn list(view: &List, ladder: &Ladder, theme: &Theme, cx: &mut Context<List>) -> 
         if let Some(state) = listing_state(&listing.pages, named, &theme) {
             grid = grid.child(state);
         }
-        let mut options = (div()
-            .id(format!("tasks-{named}"))
-            .flex()
-            .flex_col()
-            .flex_none())
-        .role(Role::ListBox)
-        .aria_label(named);
         let listed = listing.lines.iter().map(|line| line.shown.row.id);
-        let came = listing.came.turns(listed, cx);
-        for line in &listing.lines {
+        let came = listing.came.turns(listed.clone(), cx);
+        let held: Vec<Presses> = listed.map(|task| opens(task, cx)).collect();
+        let has_rows = !held.is_empty();
+        let (options, made) = view.walks(named, named, held, cx);
+        let mut options = options.flex().flex_col().flex_none();
+        for (at, line) in listing.lines.iter().enumerate() {
             let row = &line.shown.row;
             let bar = axis.bar(row.opened, row.finished);
             let drawn: Drawn = (line.clone(), bar, came.get(&row.id).copied());
             let id = format!("task-{}", row.id);
-            options = options.child(cx.memo(id.clone(), drawn.clone(), move |_, _, cx| {
-                task_row(id, &drawn, &ladder, &theme, cx)
+            let kept = (drawn.clone(), at, made.met(at), made.is_lit(at));
+            let made = made.clone();
+            options = options.child(cx.memo(id.clone(), kept, move |_, _, cx| {
+                task_row(id, &drawn, (at, &made), &ladder, &theme, cx)
             }));
         }
-        grid = grid.child(options);
+        grid = grid.children(has_rows.then_some(options));
         if listing.pages.goes_on() {
             let more =
                 cx.listener(move |view: &mut List, _: &ClickEvent, _, cx| view.more_in(word, cx));
@@ -384,17 +411,28 @@ fn listing(view: &List, ladder: &Ladder, theme: &Theme, cx: &mut Context<List>) 
                 retry,
             ))
         }
-        (None, false) => page.child(design::empty_scene(
-            "tasks-empty",
-            scene_view::in_a_hammock(),
-            "No tasks",
-            match makes {
-                true => NO_TASKS_YET,
-                false => "A task shows here once someone opens one.",
-            },
-            ladder,
-            theme,
-        )),
+        (None, false) => {
+            let nothing = design::empty_scene(
+                "tasks-empty",
+                scene_view::in_a_hammock(),
+                "No tasks",
+                match makes {
+                    true => NO_TASKS_YET,
+                    false => "A task shows here once someone opens one.",
+                },
+                ladder,
+                theme,
+            );
+            page.child(match ladder.narrow {
+                true => div()
+                    .id("tasks-nothing")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(nothing),
+                false => nothing,
+            })
+        }
         (None, true) => page.child(list(view, ladder, theme, cx)),
     }
 }
@@ -402,7 +440,7 @@ fn listing(view: &List, ladder: &Ladder, theme: &Theme, cx: &mut Context<List>) 
 impl Render for List {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         listing(self, &ladder, &theme, cx)
     }
 }
@@ -410,7 +448,7 @@ impl Render for List {
 impl Render for Tasks {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = &design::ladder(window.touch());
+        let ladder = &window.ladder();
         let panes = Panes::of(self);
         let beside = cx.measure(move |size| panes.beside(size.width));
         let list_beside = beside && panes.has_a_task();
@@ -448,23 +486,29 @@ impl Render for Tasks {
         let drafting = self.drafted().is_some();
         let pushed = !beside && (drafting || (self.opened.is_some() && self.visits.pops(1)));
         let whom = whom::list(self, ladder, &theme, cx);
+        let (told_at, told) = self.tells();
         div()
             .id("tasks")
+            .relative()
             .size_full()
             .flex()
             .bg(theme.background)
             .text_color(theme.foreground)
             .when(pushed, |root| {
-                root.on_back(cx.listener(move |view: &mut Tasks, _: &BackEvent, _, cx| {
-                    match drafting {
-                        true => view.leave_the_new_one(cx),
-                        false => view.back(cx),
-                    }
-                }))
+                root.on_back(
+                    cx.listener(move |view: &mut Tasks, _: &BackEvent, window, cx| {
+                        match drafting {
+                            true => view.leave_the_new_one(cx),
+                            false => view.back(cx),
+                        }
+                        view.gives_the_list_the_keys(window, cx);
+                    }),
+                )
             })
             .children(list_pane)
             .children(list_edge)
             .children(task_pane)
             .children(whom)
+            .child(self.told.tells(told_at, told, cx))
     }
 }

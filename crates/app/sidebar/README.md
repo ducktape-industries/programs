@@ -423,7 +423,8 @@ there is, which takes the row last, and Take out of its group, which leaves the 
 
 Every row a pointer can carry, here and in Workspace, is
 carried by the view SDK's `design::CarriedRows`, which draws it and clicks under the hand
-(`Haptic::Tick`) at each new place it would land. Desk's head folds it (kept in the store) and, while an
+(`Haptic::Tick`) at each new place it would land. Keys carry the same rows to the same places
+(Keys and a screen reader, below). Desk's head folds it (kept in the store) and, while an
 unstarred row is there, offers Clear and, while quickchat runs, Tidy; Tidy also stands while the last tidy
 can be taken back. Until its height is set it takes at most half the column's
 height and scrolls inside it past that. The line under it sets that height: pressed and dragged it
@@ -509,10 +510,27 @@ refusal with Try again; only a press on it asks again.
 A thing made from a folder's menu is filed there: when `slot.create` answers `Made`, the view files
 the item's address last in that folder.
 
-Desk and the list are each one keyboard stop: ↑ ↓ pick a row, and Enter presses it. Workspace
+### Keys and a screen reader
+
+Desk and the list are each one keyboard stop, a `Tree` whose rows say their depth and whether they are
+unfolded: ↑ ↓ pick a row, and Enter presses it. Workspace
 and Resources walk their lines the same way: → unfolds a program's list or a folder and, on an unfolded one, picks
 its first line; ← and Escape fold an unfolded line, and on any other pick the line it sits under.
-On Desk they do the same with a group.
+On Desk they do the same with a group. Whatever a row's own press does has a key of the list, so none of
+them (star, ×, gear, a program's arrow) is a keyboard stop of its own:
+
+| A person wants | Keys on the picked row |
+|---|---|
+| its menu: star it, put it on Desk or in a group, rename a folder or a group, open a program that folds its list | the Menu key or Shift+F10; a screen reader's own menu action |
+| it off Desk | Delete or Backspace; the keys go to the row after it, else the one before |
+| it somewhere else | Alt+↑ or Alt+↓ takes it up, ↑ and ↓ go from place to place, Enter or Space lets it go, any other key leaves it; a screen reader's actions Move up and Move down move it one place, on a phone too |
+
+What is drawn as a dot, an icon or a star is said: a row's name ends in `unread`, a folded group's in
+`unread inside`, and a row's description is its program, the folder it is in and that it is starred. A
+line of Now says who, what and where. What happens while the person is elsewhere in the sidebar is told
+once by `told.rs` (`design::Told`): a change the network refused, where Tidy stands, a note of Desk's and
+each place a carried row comes to. A press that goes away with what it did (Clear, a tidy's Undo, a note's
+Dismiss) leaves the keys on Desk's rows, or on the list below while Desk has none.
 
 A row shows its program's icon, as that program's view manifest names it, its title, Star and ✕. The
 icon is the one `slot.rail` tells with the program: the app keeps each program's face on the device,
@@ -526,7 +544,9 @@ Under the pointer, the row it is on shows its preview beside it, in the view's d
 which the host draws over the whole window for the sidebar's slot: the card
 its program answers for the row's link (`link_preview`, read by the view SDK's `preview`), its title,
 its caption and its words or lines. It follows the row the pointer moves to at once, letting the
-read before go, and closes when the pointer leaves the sidebar or a row is opened.
+read before go, and closes when the pointer leaves the sidebar or a row is opened. A row of Desk the
+arrows come to shows its own too, until Escape or the keys leave Desk: `on_focus_within` says so, and
+under a host that never tells it (wire level below 104) the arrows open none, since none would close.
 
 `slot.windows` says which row is in front and which copy files notices: the copy in the focused
 window, else, while no window of this network is focused, the copy in its lowest-numbered window.
@@ -591,6 +611,8 @@ app's dock.
   Now stands above them, one row until it is pressed, then three, each as tall as a finger, under a head
   that opens Now's own screen.
 - Workspace is the same tree. A tap opens a line for a look, which puts nothing on Desk.
+- In large letters a line's words take the next line rather than end in "…", each place's buttons stand
+  under its name, and the tiles go two and then one across, so a program's name is always whole.
 - Resources is every program with a door, by name, each on its tile (`theme.tile` of its manifest's
   tint), All or only those with something new, and found by name, with a cross that
   clears the words. A tap on a program with a list
@@ -608,7 +630,8 @@ app's dock.
   the way to try again, and when there is no agent to ask. What
   Tidy is doing and, until the person went on from it, how it ended, with See chat, its Undo and its ×,
   stand on the line under them, over All and Unread both, also when nothing is left on Desk.
-- Dragging, the preview and Desk's height stay on a computer; a group is moved from its menu.
+- Dragging, the preview and Desk's height stay on a computer; a group is moved from its menu, and a
+  screen reader moves any row by its actions Move up and Move down.
 
 A network that seats no such view, or whose view names no places, keeps the app's own list of
 programs on the phone.

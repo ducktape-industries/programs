@@ -69,6 +69,10 @@ impl Day {
     pub(crate) fn alone(&self) -> Option<&Row> {
         self.rows.first().filter(|_| self.pieces.all() == 1)
     }
+
+    pub(crate) fn is_of_many(&self) -> bool {
+        self.pieces.all() > 1
+    }
 }
 
 /// A piece of the day's work and the calls it made in each hour.

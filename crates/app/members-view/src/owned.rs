@@ -120,7 +120,7 @@ fn count<T: 'static, V: 'static>(listing: &Paged<T, V>) -> String {
 }
 
 pub(crate) fn more<V: 'static, T: PartialEq + 'static>(
-    id: &'static str,
+    (id, what): (&'static str, &str),
     goes_on: bool,
     listing: &Entity<V>,
     slot: fn(&mut V) -> Option<&mut Paged<T, V>>,
@@ -135,16 +135,17 @@ pub(crate) fn more<V: 'static, T: PartialEq + 'static>(
             }
         });
     };
-    goes_on.then(|| more_button(id, press, ladder, theme))
+    goes_on.then(|| more_button((id, what), press, ladder, theme))
 }
 
 pub(crate) fn more_button(
-    id: &'static str,
+    (id, what): (&'static str, &str),
     press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     let button = design::button(id, page::MORE, ladder, theme, press)
+        .named(words::more(what))
         .kind(Kind::Outline)
         .small();
     div()
@@ -197,7 +198,7 @@ pub(crate) fn policy_rows(
         .map(|policy| policy_row(policy, names, reader.as_ref(), cx, ladder, theme))
         .collect();
     rows.extend(more(
-        "members-policies-more",
+        ("members-policies-more", "policies"),
         read.listed.goes_on(),
         policies,
         listed,
@@ -226,26 +227,24 @@ fn policy_row(
             theme.surface,
         )
     });
-    design::pressed(
-        design::row(format!("members-policy-{id}"), ladder, theme),
-        ladder,
-    )
-    .min_h(ladder.row_tall)
-    .role(Role::Button)
-    .aria_label(policy.name.clone())
-    .aria_description(writers.clone())
-    .focusable()
-    .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.open_page(Page::Policy(id), cx)))
-    .child(design::lead(
-        design::icon("shield", ladder.icon_row).text_color(theme.muted),
-    ))
-    .child(
-        design::row_words(div().truncate().child(policy.name.clone()))
-            .child(design::row_caption(writers, ladder, theme)),
-    )
-    .children(retired)
-    .child(design::chevron(ladder, theme))
-    .into_any_element()
+    let words = design::row_words(design::one_line(div(), ladder).child(policy.name.clone()));
+    let row = design::row(format!("members-policy-{id}"), ladder, theme);
+    design::pressed(row, ladder)
+        .min_h(ladder.row_tall)
+        .role(Role::Button)
+        .aria_label(policy.name.clone())
+        .aria_description(writers.clone())
+        .focusable()
+        .on_click(
+            cx.listener(move |view, _: &ClickEvent, _, cx| view.open_page(Page::Policy(id), cx)),
+        )
+        .child(design::lead(
+            design::icon("shield", ladder.icon_row).text_color(theme.muted),
+        ))
+        .child(words.child(design::row_caption(writers, ladder, theme)))
+        .children(retired)
+        .child(design::chevron(ladder, theme))
+        .into_any_element()
 }
 
 fn section(
@@ -419,18 +418,15 @@ fn member_rows(
                 view.open_page(Page::Member(number), cx)
             }))
             .child(
-                design::row_words(div().truncate().child(name)).child(design::row_caption(
-                    words::account(number),
-                    ladder,
-                    theme,
-                )),
+                design::row_words(design::one_line(div(), ladder).child(name))
+                    .child(design::row_caption(words::account(number), ladder, theme)),
             )
             .child(design::chevron(ladder, theme))
             .into_any_element()
         })
         .collect();
     rows.extend(more(
-        "members-group-members-more",
+        ("members-group-members-more", "members"),
         read.members.goes_on(),
         open,
         members,

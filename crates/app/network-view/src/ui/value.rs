@@ -2,6 +2,7 @@
 //! the press that proposes another.
 use valset_contract::{Limits, Motion, QueryPolicy, Setting as Voted};
 use view::Div;
+use view::accesskit::Invalid;
 use view::design::Kind;
 use view::prelude::*;
 
@@ -121,7 +122,12 @@ fn field(
             cx.notify();
         },
     );
-    let input = Input::new(id, entry, label).on_change(changed);
+    let wrong = on.view.wrong.as_ref().filter(|wrong| wrong.field == id);
+    let input = Input::new(id, entry, label)
+        .on_change(changed)
+        .when_some(wrong, |input, wrong| {
+            input.invalid(Invalid::True).description(wrong.why.clone())
+        });
     let field = design::field(input, on.ladder, on.theme).into_element();
     let entry = match on.ladder.touch {
         true => div().w_full(),
@@ -140,14 +146,14 @@ fn fields(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> Vec<Di
     match setting {
         Setting::MostMembers => vec![field(
             on,
-            "network-members",
+            values::MEMBERS,
             "New computer limit",
             &entries.members,
             cx,
         )],
         Setting::BlockTime => vec![field(
             on,
-            "network-seconds",
+            values::SECONDS,
             "New time between blocks, in seconds",
             &entries.seconds,
             cx,
@@ -155,21 +161,21 @@ fn fields(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> Vec<Di
         Setting::Limits => vec![
             field(
                 on,
-                "network-run-work",
+                values::RUN_WORK,
                 "Work in one run, in millions",
                 &entries.run_work,
                 cx,
             ),
             field(
                 on,
-                "network-run-memory",
+                values::RUN_MEMORY,
                 "Memory in one run, in MB",
                 &entries.run_memory,
                 cx,
             ),
             field(
                 on,
-                "network-block-work",
+                values::BLOCK_WORK,
                 "Work in one block, in millions",
                 &entries.block_work,
                 cx,
@@ -177,7 +183,7 @@ fn fields(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> Vec<Di
         ],
         Setting::Preparing => vec![field(
             on,
-            "network-preparing-memory",
+            values::PREPARING_MEMORY,
             "Memory for one, in MB",
             &entries.preparing_memory,
             cx,
@@ -187,9 +193,11 @@ fn fields(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> Vec<Di
 }
 
 fn entered(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> AnyElement {
-    let pressed = cx.listener(move |view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
-        view.propose_what_is_entered(setting, cx);
-    });
+    let pressed = cx.listener(
+        move |view: &mut NetworkSettings, _: &ClickEvent, window, cx| {
+            view.propose_what_is_entered(setting, window, cx);
+        },
+    );
     let busy = on.view.busy;
     design::button(
         "network-propose",
@@ -249,9 +257,11 @@ fn another(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> Optio
         let head = heading("Propose something else", on);
         return Some(group().child(head).child(proposes(on, setting, cx)));
     }
-    let pressed = cx.listener(|view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
-        view.propose_another(cx);
-    });
+    let pressed = cx.listener(
+        move |view: &mut NetworkSettings, _: &ClickEvent, window, cx| {
+            view.propose_another(setting, window, cx);
+        },
+    );
     let label = "Propose something else";
     let verb =
         design::button("network-another", label, on.ladder, on.theme, pressed).kind(Kind::Outline);

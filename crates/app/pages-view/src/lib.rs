@@ -1,6 +1,7 @@
 //! Pages: the program's pages, edited block by block, with history, versions and conversations.
 //! The page shown is its words (`doc.rs`, sent by `unsent.rs`) and all else of it (`open_page.rs`);
 //! `settle` brings what follows from them up to date, and a drawing only reads.
+mod aloud;
 mod block;
 mod blocks;
 mod byline;
@@ -57,8 +58,9 @@ use crate::doc::Doc;
 
 pub(crate) type Cx<'a, 'b> = &'a mut Context<'b, Pages>;
 
-/// What a drawing takes with it, measured as it begins: the look, whether the pane has room for the
-/// lane beside the words, and whether what just happened may play its light and words.
+/// What a drawing takes with it, measured as it begins: the look, whether the pane is narrower than
+/// any at the default text size, whether it has room for the lane beside the words, and whether what
+/// just happened may play its light and words.
 #[derive(Clone, Copy)]
 pub(crate) struct Kit {
     pub(crate) theme: Theme,
@@ -160,6 +162,8 @@ pub struct Pages {
     #[serde(default)]
     pub(crate) unfolded: BTreeSet<pages_contract::PageId>,
     #[serde(skip)]
+    pub(crate) tree_pick: Option<tree::Pick>,
+    #[serde(skip)]
     pub(crate) unfolding: Option<pages_contract::PageId>,
     #[serde(skip)]
     pub(crate) carrying: view::design::Carrying<pages_contract::PageId>,
@@ -173,6 +177,8 @@ pub struct Pages {
     pub(crate) comments_h: Option<f32>,
     #[serde(skip)]
     pub(crate) note: Option<String>,
+    #[serde(skip)]
+    pub(crate) aloud: aloud::Aloud,
     #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
     #[serde(skip)]
@@ -221,6 +227,7 @@ impl Default for Pages {
             heads: None,
             wide: false,
             unfolded: BTreeSet::new(),
+            tree_pick: None,
             unfolding: None,
             carrying: view::design::Carrying::default(),
             moved: Vec::new(),
@@ -228,6 +235,7 @@ impl Default for Pages {
             side_w: 0.,
             comments_h: None,
             note: None,
+            aloud: Default::default(),
             labels: view::labels::Labels::default(),
             embeds: BTreeMap::new(),
             fences: Default::default(),
@@ -321,9 +329,10 @@ impl Pages {
 
 impl Render for Pages {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        match window.touch() {
-            true => ui::phone::render(self, cx),
-            false => ui::render(self, cx),
+        let ladder = window.ladder();
+        match ladder.touch {
+            true => ui::phone::render(self, ladder, cx),
+            false => ui::render(self, ladder, cx),
         }
     }
 }

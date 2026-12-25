@@ -596,3 +596,76 @@ fn what_the_attach_button_opened_closes_with_a_press_outside_back_or_the_compose
     assert!(cx.find(DEVICE).is_none());
     view.read(|chat| assert!(chat.picking.is_none()));
 }
+
+#[test]
+fn the_files_already_here_are_one_stop_the_arrows_walk_and_enter_puts_on() {
+    let files = [
+        (picture(4, "tape.png"), FIRST),
+        (picture(4, "reel.png"), SECOND),
+    ];
+    let (mut cx, view, _) = opened_on(carrying(&files), false);
+    let target = under(&view, None);
+    opens_the_picker(&mut cx, &target);
+    let presses = |cx: &mut TestAppContext, key: &str| {
+        cx.simulate_key_down("chat-attach-files", key);
+        cx.run_until_parked();
+    };
+    presses(&mut cx, "enter");
+    let first = names(&view, &target);
+    assert_eq!(first.len(), 1);
+    presses(&mut cx, "right");
+    presses(&mut cx, "enter");
+    assert_eq!(names(&view, &target).len(), 2);
+    assert!(files.iter().all(|(file, _)| is_taken(&cx, file)));
+    presses(&mut cx, "home");
+    presses(&mut cx, "enter");
+    let left = names(&view, &target);
+    assert_eq!(left.len(), 1);
+    assert_ne!(left, first, "the first one is off again");
+}
+
+#[test]
+fn a_file_that_is_gone_says_so_where_it_is_offered_and_is_not_put_on() {
+    for touch in [false, true] {
+        let tape = picture(4, "tape.png");
+        let (talk, _) = carrying(&[(tape.clone(), FIRST)]);
+        let (mut cx, view, _) = opened_on((talk, Kept::default()), touch);
+        let target = under(&view, None);
+        opens_the_picker(&mut cx, &target);
+        let offered = &cx.interactivity(&tile(&tape)).aria;
+        let heard = words::with_state(&tape.name, Some(words::FILE_MISSING));
+        assert_eq!(offered.label.as_deref(), Some(&*heard));
+        assert_eq!(offered.disabled, Some(true));
+        clicks(&mut cx, &tile(&tape));
+        assert!(names(&view, &target).is_empty());
+    }
+}
+
+#[test]
+fn why_a_file_is_not_offered_is_read_whole_in_a_phones_large_letters() {
+    let (talk, _) = carrying(&[(picture(4, "tape.png"), FIRST)]);
+    let (mut cx, view, _) = opened_on((talk, Kept::default()), true);
+    let target = under(&view, None);
+    opens_the_picker(&mut cx, &target);
+    for ((wide, tall), is_cut) in [((390., 640.), true), ((125., 271.), false)] {
+        cx.simulate_resize(wide, tall);
+        cx.run_until_parked();
+        assert!(cx.has_text(words::FILE_MISSING), "{:?}", cx.texts());
+        let cut = cx.cut().iter().any(|said| said == words::FILE_MISSING);
+        assert_eq!(cut, is_cut, "{wide}: {:?}", cx.cut());
+    }
+}
+
+#[test]
+fn the_files_already_here_stand_in_as_many_lines_as_the_window_is_narrow() {
+    let files = [
+        (picture(4, "tape.png"), FIRST),
+        (picture(4, "reel.png"), SECOND),
+    ];
+    let (mut cx, view, _) = opened_on(carrying(&files), true);
+    opens_the_picker(&mut cx, &under(&view, None));
+    assert!(cx.find("chat-attach-row-1").is_none());
+    cx.simulate_resize(125., 271.);
+    cx.run_until_parked();
+    assert!(cx.find("chat-attach-row-1").is_some());
+}

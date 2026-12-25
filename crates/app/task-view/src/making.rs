@@ -57,6 +57,13 @@ impl Making {
         matches!(self.stands, Stands::Sent { aside: true, .. })
     }
 
+    pub(crate) fn tells(&self) -> Option<design::Said> {
+        match &self.stands {
+            Stands::Typed { refused } => refused.clone().map(design::Said::alert),
+            Stands::Sent { .. } => Some(design::Said::polite("Making the task")),
+        }
+    }
+
     fn can_go(&self, account: Option<u64>) -> bool {
         account.is_some() && self.named && !self.is_sent()
     }
@@ -206,7 +213,10 @@ pub(crate) fn page(
         true => Nav::Child,
         false => Nav::back(
             1,
-            cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.leave_the_new_one(cx)),
+            cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
+                view.leave_the_new_one(cx);
+                view.gives_the_list_the_keys(window, cx);
+            }),
         ),
     };
     let submit = cx.listener(|view: &mut Tasks, _: &(), _, cx| view.create(cx));
@@ -267,7 +277,10 @@ fn buttons(
     cx: &mut Context<Tasks>,
 ) -> Div {
     let create = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.create(cx));
-    let cancel = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.leave_the_new_one(cx));
+    let cancel = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
+        view.leave_the_new_one(cx);
+        view.gives_the_list_the_keys(window, cx);
+    });
     let create = design::button("task-new-create", "Create", ladder, theme, create)
         .kind(Kind::Primary)
         .enabled(making.can_go(view.account));

@@ -3,7 +3,7 @@
 //! written into it; Grida's diffs applied to it, taken between two of them, and laid over others'.
 mod laid;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde::de::Error as _;
@@ -208,6 +208,15 @@ struct LaidOut {
     layout_target_height: Option<f32>,
 }
 
+/// What a node writes on the canvas: only a text has words, and one that is off shows none.
+#[derive(Default, Deserialize)]
+struct Lettered {
+    #[serde(default)]
+    active: Option<bool>,
+    #[serde(default)]
+    text: Value,
+}
+
 /// The document as a Grida file, written from its nodes' texts.
 #[derive(Debug, PartialEq)]
 pub struct Grida1<'a>(&'a Document);
@@ -219,8 +228,34 @@ struct Grida1Document<'a>(&'a Document);
 struct Grida1Nodes<'a>(&'a Document);
 
 impl Document {
+    fn links(&self) -> Map<String, Value> {
+        (self.nodes.get(META)).map_or_else(Map::new, |meta| meta.read::<Meta>().links)
+    }
+
+    pub fn words_on(&self, frame: &str) -> Vec<String> {
+        let links = self.links();
+        let mut words = Vec::new();
+        let mut read = BTreeSet::new();
+        let mut unread = vec![frame.to_owned()];
+        while let Some(id) = unread.pop() {
+            let Some(node) = self.nodes.get(&id) else {
+                continue;
+            };
+            let node: Lettered = node.read();
+            let is_off = node.active == Some(false);
+            if is_off | !read.insert(id.clone()) {
+                continue;
+            }
+            words.extend(node.text.as_str().map(str::to_owned));
+            let children = links.get(&id).and_then(Value::as_array);
+            let children = children.into_iter().flatten().filter_map(Value::as_str);
+            unread.extend(children.rev().map(str::to_owned));
+        }
+        words
+    }
+
     pub fn frames(&self) -> Vec<Frame> {
-        let links = (self.nodes.get(META)).map_or_else(Map::new, |meta| meta.read::<Meta>().links);
+        let links = self.links();
         let mut frames = Vec::new();
         for scene in &self.scenes {
             let children = links.get(scene).and_then(Value::as_array);

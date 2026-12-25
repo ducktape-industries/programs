@@ -11,6 +11,7 @@ pub(crate) const CLOSE_FILTER: &str = "Close filter";
 pub(crate) const FILTER_LABEL: &str = "Filter members";
 pub(crate) const FILTER_HINT: &str = "Filter by name or number";
 pub(crate) const READING_ROSTER: &str = "Reading the roster";
+pub(crate) const ACCOUNT: &str = "Account";
 pub(crate) const NO_ACCOUNTS: &str = "No accounts";
 pub(crate) const NO_ACCOUNTS_WHY: &str = "People and agents show here once they join.";
 pub(crate) const NOTHING_MATCHES: &str = "Nothing matches";
@@ -56,6 +57,25 @@ pub(crate) fn no_match(needle: &str, only: Option<&str>) -> String {
 
 pub(crate) fn accounts(count: u64) -> String {
     design::plural(count, "account", "accounts")
+}
+
+pub(crate) fn matching(found: usize, goes_on: bool) -> String {
+    match (found, goes_on) {
+        (1, false) => "1 account matches".to_owned(),
+        (found, false) => format!("{found} accounts match"),
+        (found, true) => format!("{found} or more accounts match"),
+    }
+}
+
+pub(crate) fn device_key(short: &str) -> String {
+    format!("Key {}", design::spelled(short))
+}
+
+pub(crate) const STATUS_SAVED: &str = "Status saved";
+pub(crate) const STATUS_CLEARED: &str = "Status cleared";
+
+pub(crate) fn more(what: &str) -> String {
+    format!("More {what}")
 }
 
 pub(crate) fn account_title(number: u64) -> String {

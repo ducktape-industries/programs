@@ -1,5 +1,7 @@
 use borsh::BorshSchema;
 use borsh::schema::BorshSchemaContainer;
+use serde::{Deserialize, Serialize};
+use view::testing::TestAppContext;
 
 use super::*;
 
@@ -26,6 +28,7 @@ enum Named {
 #[derive(BorshSchema)]
 struct Block {
     text: String,
+    by: Named,
 }
 
 #[allow(dead_code, reason = "a type exists for its schema alone")]
@@ -107,16 +110,105 @@ fn bytes_that_are_no_record_read_as_none() {
     assert!(Record::read(b"not json").is_none());
 }
 
+fn flips(key: &str) -> Turn {
+    Turn::Flips {
+        key: key.to_owned(),
+        by_keys: false,
+    }
+}
+
 #[test]
 fn a_flip_opens_and_closes_a_field_of_one_file_at_a_time() {
     let mut folds = Folds::default();
-    folds.flip("/a.schema", "Op/Post/1");
-    assert!(folds.open_in("/a.schema").contains("Op/Post/1"));
-    assert!(folds.open_in("/b.schema").is_empty());
-    folds.flip("/a.schema", "Op/Post/1");
-    assert!(folds.open_in("/a.schema").is_empty());
-    folds.flip("/a.schema", "Op/Post/2");
-    folds.flip("/b.schema", "Op/Seats/0");
-    assert!(folds.open_in("/a.schema").is_empty());
-    assert!(folds.open_in("/b.schema").contains("Op/Seats/0"));
+    folds.turns("/a.schema", &flips("Op/Post/1"));
+    assert!(folds.held_in("/a.schema").is_open("Op/Post/1"));
+    assert!(!folds.held_in("/b.schema").is_open("Op/Post/1"));
+    folds.turns("/a.schema", &flips("Op/Post/1"));
+    assert!(!folds.held_in("/a.schema").is_open("Op/Post/1"));
+    folds.turns("/a.schema", &flips("Op/Post/2"));
+    folds.turns("/b.schema", &flips("Op/Seats/0"));
+    assert!(!folds.held_in("/a.schema").is_open("Op/Post/2"));
+    assert!(folds.held_in("/b.schema").is_open("Op/Seats/0"));
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Shown {
+    #[serde(skip)]
+    folds: Folds,
+}
+
+impl View for Shown {
+    const NAME: &'static str = "Shown";
+}
+
+impl Render for Shown {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let record = Record::read(&record_of::<(Op, Answer)>()).unwrap();
+        let turns: OnTurn = Rc::new(cx.listener(|shown: &mut Self, turn: &Turn, _, cx| {
+            shown.folds.turns("/a.schema", turn);
+            cx.notify();
+        }));
+        let held = self.folds.held_in("/a.schema");
+        let (ladder, theme) = (&design::POINTER, &Theme::light());
+        draw("record", &record, held, &turns, ladder, theme)
+    }
+}
+
+fn shown() -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    cx.open::<Shown>();
+    cx.run_until_parked();
+    cx
+}
+
+fn met_by(cx: &mut TestAppContext, key: &str) -> Vec<&'static str> {
+    cx.simulate_key_down("record", key);
+    cx.run_until_parked();
+    let fields = ["Op/Post/1", "Op/Post/2", "Op/Post/2/1"];
+    let is_met = |field: &&str| {
+        let row = format!("record-{field}");
+        cx.find(&row).is_some() && cx.interactivity(&row).aria.active_descendant
+    };
+    fields.into_iter().filter(is_met).collect()
+}
+
+#[test]
+fn a_record_is_one_tab_stop_and_the_arrows_open_a_field_go_into_it_and_come_out() {
+    let mut cx = shown();
+    cx.simulate_tab(true);
+    assert_eq!(cx.focused().and_then(|node| node.key()), Some("record"));
+    assert_eq!(met_by(&mut cx, "down"), ["Op/Post/2"]);
+    assert_eq!(met_by(&mut cx, "right"), ["Op/Post/2"], "it opens");
+    assert!(cx.find("record-Op/Post/2-opened").is_some());
+    assert_eq!(met_by(&mut cx, "right"), ["Op/Post/2/1"], "into it");
+    assert_eq!(met_by(&mut cx, "left"), ["Op/Post/2"], "out of it");
+    assert_eq!(met_by(&mut cx, "enter"), ["Op/Post/2"], "it shuts");
+    assert!(!cx.interactivity("record-Op/Post/2").aria.expanded.unwrap());
+}
+
+#[test]
+fn a_field_met_alone_says_its_type_and_where_it_stands_and_each_variant_is_a_heading() {
+    let cx = shown();
+    let heard = |key: &str| {
+        let at = cx.interactivity(key);
+        (
+            at.role,
+            at.aria.label.clone().unwrap_or_default().to_string(),
+        )
+    };
+    assert_eq!(
+        heard("record-Op/Post/2"),
+        (
+            Some(Role::TreeItem),
+            "blocks: Vec<Block>, in Post".to_owned()
+        )
+    );
+    assert_eq!(
+        heard("record-Op/Post/0"),
+        (Some(Role::Label), "room: String".to_owned())
+    );
+    assert_eq!(
+        heard("record-Op/Ping-head"),
+        (Some(Role::Heading), "Ping, 2, no fields".to_owned())
+    );
 }

@@ -6,7 +6,7 @@ use view::prelude::*;
 use crate::block::OpenBlock;
 use crate::chain::block_row;
 use crate::state::{Here, Linked, Note, Route, hash_of};
-use crate::{BlockRow, Explorer};
+use crate::{BlockRow, Explorer, LEAST_LIST};
 
 pub(crate) const COPY_LINK: &str = "explorer-copy-link";
 pub(crate) const COPY_CODE: &str = "explorer-copy-code";
@@ -22,7 +22,7 @@ impl Explorer {
         if route.listed() {
             self.pages = Pages::root(route);
         } else {
-            if !cx.touch() {
+            if !design::one_page(LEAST_LIST, cx) {
                 self.pages = Pages::root(self.pages.first().clone());
             }
             self.pages.push(route);

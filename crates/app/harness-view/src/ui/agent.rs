@@ -2,24 +2,24 @@
 //! folded (its front matter, read or edited in place, whom it answers, its file and who may change
 //! it), its prompt folded, what its turns used. Its head, each tab and each conversation draw apart.
 use harness_contract::AgentSetup;
-use view::design::Ladder;
-use view::design::{space, text};
+use view::design::{Ladder, Presses, Rows, space, text};
 use view::prelude::*;
-use view::{FontWeight, Memo};
+use view::{FontWeight, Memo, Stateful};
 
 use super::create::input;
-use super::list::{ROW, pressable};
+use super::list::{ROW, walked_row};
 use super::setup::editor;
 use super::{
-    BOUND_WORDS, agent_gone, agent_to_come, back, bound_badge, caption, closed_badge,
-    current_badge, docked, fact, fold, is_said_by_its_day, meter, no_node, opened, panel,
-    sessions_more, sessions_toggle, state_badge,
+    agent_gone, agent_to_come, back, bound_badge, caption, closed_badge, current_badge, docked,
+    fact, fold, folded_head, is_said_by_its_day, meter, no_node, opened, panel, sessions_more,
+    sessions_toggle, state_badge,
 };
 use crate::detail::Session;
 use crate::policies::{CLAIM, CLAIM_HINT};
 use crate::read::{Card, Detail};
 use crate::setup::Press;
 use crate::usage::Tab;
+use crate::walked::List;
 use crate::words::{
     PROBLEM_CAPTION, about, agent_sentence, answers, compacts_words, context_short, file_link,
     full, may_change, model_more, no_sessions, prompt, prompt_words, reach, read_at, removes,
@@ -153,12 +153,11 @@ fn head(agent: u64, is_a_line: bool, cx: &Context<Agents>, theme: &Theme, ladder
         let acts = actions(view, setup, detail, card, cx, &theme, &ladder);
         match is_a_line {
             true => {
-                let name = design::heading("agent-name", view.agent_name(agent), 1, &theme)
-                    .text_size(design::rem(15.))
-                    .flex_1()
-                    .min_w_0()
-                    .truncate();
+                let name = design::heading("agent-name", view.agent_name(agent), 1, &theme);
+                let name =
+                    design::one_line(design::beside(name), &ladder).text_size(design::rem(15.));
                 let line = head.items_center().gap(space::SM);
+                let line = design::wraps(line, &ladder);
                 line.child(back).child(name).child(acts)
             }
             false => {
@@ -214,7 +213,8 @@ fn who(
         .child(
             div()
                 .flex_1()
-                .min_w(px(240.))
+                .flex_basis(px(240.))
+                .min_w_0()
                 .flex()
                 .flex_col()
                 .gap(space::HAIR)
@@ -251,8 +251,9 @@ fn actions(
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.edit(&edit_name, cx));
     let acts = setup.standing != identity_contract::Standing::Revoked;
     let edits = runs_here(&setup.configured);
-    let rename =
-        cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.begin_rename(agent, cx));
+    let rename = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
+        view.arm(Arm::Rename(agent), window, cx)
+    });
     let opens = |id: &'static str, opened: Option<(String, String)>| {
         opened.map(|(label, link)| {
             design::button(id, label, ladder, theme, move |_, _, cx: &mut App| {
@@ -319,6 +320,7 @@ fn setup_fold(
         theme,
         ladder,
     );
+    let head = folded_head(head, "setup");
     let theme = *theme;
     let muted = |words: String| div().text_color(theme.muted).child(words);
     let mut facts = div().flex().flex_wrap().gap_x(space::XL).gap_y(space::MD);
@@ -452,6 +454,7 @@ fn prompt_fold(
         theme,
         ladder,
     );
+    let head = folded_head(head, "system");
     div()
         .flex()
         .flex_col()
@@ -481,10 +484,8 @@ fn removing(
     }
     let confirm = cx
         .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.act(Arm::Remove(agent), cx));
-    let cancel = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
-        view.arming = None;
-        cx.notify();
-    });
+    let cancel =
+        cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| view.disarm(window, cx));
     Some(
         panel("agent-removing", theme.danger_soft, theme)
             .child(removes(name))
@@ -602,10 +603,8 @@ fn renaming(
     }
     let save = cx
         .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.act(Arm::Rename(agent), cx));
-    let cancel = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
-        view.arming = None;
-        cx.notify();
-    });
+    let cancel =
+        cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| view.disarm(window, cx));
     Some(
         panel("agent-renaming", theme.surface, theme)
             .child(renames(name))
@@ -643,10 +642,8 @@ fn revoking(
     }
     let confirm = cx
         .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.act(Arm::Revoke(agent), cx));
-    let cancel = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
-        view.arming = None;
-        cx.notify();
-    });
+    let cancel =
+        cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| view.disarm(window, cx));
     Some(
         panel("agent-revoking", theme.danger_soft, theme)
             .child(revokes(name))
@@ -711,20 +708,73 @@ fn sessions(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     })
 }
 
-fn session(row: Session, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
-    let (theme, ladder) = (*theme, *ladder);
-    cx.memo(row.row_id(), row.clone(), move |_, _, cx| {
-        session_row(row, cx, &theme, &ladder)
+fn walked(
+    view: &Agents,
+    sessions: Vec<Session>,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Stateful<view::Div>> {
+    if sessions.is_empty() {
+        return None;
+    }
+    let presses = sessions.iter().map(|row| {
+        let id = row.id;
+        let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+            view.enter(Screen::Thread(id), cx)
+        });
+        Presses::of(row.row_id()).press(open)
+    });
+    let presses = presses.collect();
+    let (list, made) = view.walks(List::Conversations, "Conversations", presses, cx);
+    let fits = super::side_fits(view, px(SESSION_ROW), cx);
+    let rows = sessions.into_iter().enumerate();
+    let rows: Vec<Memo> = rows
+        .map(|(at, row)| session(row, fits, at, &made, cx, theme, ladder))
+        .collect();
+    Some(list.flex().flex_col().children(rows))
+}
+
+const LABELLED: f32 = 220.;
+const LABELLED_LEAST: f32 = 140.;
+const STANDING: f32 = 260.;
+const STANDING_LEAST: f32 = 160.;
+const FRAMES: f32 = 90.;
+const FILL: f32 = 140.;
+const AGO: f32 = 64.;
+const SESSION_ROW: f32 = LABELLED_LEAST + STANDING_LEAST + FRAMES + FILL + AGO + 112.;
+
+fn session(
+    row: Session,
+    fits: bool,
+    at: usize,
+    made: &Rows,
+    cx: &Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Memo {
+    let (theme, ladder, made) = (*theme, *ladder, made.clone());
+    let lit = made.is_lit(at);
+    let shown = (row.clone(), fits, at, made.met(at), lit);
+    cx.memo(row.row_id(), shown, move |_, _, _| {
+        let heard = row.heard();
+        let drawn = session_row(row, fits, lit, &theme, &ladder);
+        made.option(at, drawn, false).aria_label(heard)
     })
 }
 
 fn session_row(
     row: Session,
-    cx: &mut Context<Agents>,
+    fits: bool,
+    lit: bool,
     theme: &Theme,
     ladder: &Ladder,
-) -> impl IntoElement + use<> {
+) -> Stateful<view::Div> {
     let id = row.id;
+    let column = |wide: f32, least: f32| match fits {
+        true => div().w(px(wide)).min_w(px(least)),
+        false => div().flex_1().flex_basis(px(least)).min_w_0(),
+    };
     let named = |part: &str| SharedString::from(format!("thread-{id}-{part}"));
     let state = match row.closed {
         true => closed_badge(named("state"), theme, ladder),
@@ -772,17 +822,12 @@ fn session_row(
             label.child(bound_badge(named("bound"), theme, ladder))
         })
         .children(failing);
-    let open = cx
-        .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.go(Screen::Thread(id), cx));
     let words = row.words.clone();
-    pressable(row.row_id(), theme)
+    walked_row(row.row_id(), lit, theme)
+        .when(!fits, |row| row.flex_wrap())
         .when(row.closed, |row| row.text_color(theme.muted))
-        .when(row.is_bound, |row| row.aria_description(BOUND_WORDS))
-        .on_click(open)
         .child(
-            div()
-                .flex_none()
-                .w(px(220.))
+            column(LABELLED, LABELLED_LEAST)
                 .flex()
                 .flex_col()
                 .child(label)
@@ -790,20 +835,19 @@ fn session_row(
                 .children(topic),
         )
         .child(
-            div()
-                .flex_none()
-                .w(px(260.))
+            column(STANDING, STANDING_LEAST)
                 .flex()
                 .items_center()
                 .gap(space::SM)
                 .child(state)
                 .children(words.map(|words| caption(words, theme).truncate())),
         )
-        .child(caption(row.frames.clone(), theme).flex_none().w(px(90.)))
-        .child(div().flex_none().w(px(140.)).child(fill))
+        .child(caption(row.frames.clone(), theme).flex_none().w(px(FRAMES)))
+        .child(div().flex_none().w(px(FILL)).child(fill))
         .child(
             caption(format!("{} ago", row.ago), theme)
                 .flex_1()
+                .min_w(px(AGO))
                 .text_right(),
         )
         .child(design::chevron(ladder, theme))
@@ -822,8 +866,7 @@ fn listed(
     let toggle = sessions_toggle(detail, cx, theme, ladder);
     let more = sessions_more(&view.detail(), cx, theme, ladder);
     let current = detail.setup.as_ref().and_then(|setup| setup.current);
-    let rows = sessions.into_iter();
-    let rows: Vec<Memo> = rows.map(|row| session(row, cx, theme, ladder)).collect();
+    let rows = walked(view, sessions, cx, theme, ladder);
     let agent = detail.setup.as_ref().map(|setup| setup.agent);
     let actions = agent.filter(|_| detail.may_start).map(|agent| {
         let renew = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {

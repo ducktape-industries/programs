@@ -130,6 +130,8 @@ fn block_element(
         }
         Block::Quote(body) => div()
             .id(id(format!("{key}-quote")))
+            .role(Role::Blockquote)
+            .aria_label("Quote")
             .pl(design::space::LG)
             .border_l_1()
             .border_color(theme.border_strong)
@@ -247,11 +249,12 @@ fn table(
     theme: &Theme,
 ) -> AnyElement {
     let width = rows.iter().map(Vec::len).max().unwrap_or(0);
-    let blank = Text::default();
     let cells = rows.iter().enumerate().flat_map(|(r, row)| {
-        let blank = &blank;
         (0..width).map(move |c| {
-            div()
+            let text = crate::cell(row, c);
+            let drawn = div().id(id(format!("{key}-{r}-{c}-cell")));
+            let head = &crate::cell(&rows[0], c).text;
+            design::table_cell(drawn, (r, c), head, &text.text)
                 .px(design::space::SM)
                 .py(design::space::XXS)
                 .whitespace_nowrap()
@@ -260,12 +263,7 @@ fn table(
                 .when(r == 0, |cell| {
                     cell.bg(theme.surface).font_weight(FontWeight::MEDIUM)
                 })
-                .child(runs(
-                    &format!("{key}-{r}-{c}"),
-                    row.get(c).unwrap_or(blank),
-                    on_link,
-                    theme,
-                ))
+                .child(runs(&format!("{key}-{r}-{c}"), text, on_link, theme))
         })
     });
     let grid = div()
@@ -273,8 +271,7 @@ fn table(
         .grid()
         .grid_cols_max_content(width as u16)
         .children(cells.collect::<Vec<_>>());
-    div()
-        .id(id(format!("{key}-table")))
+    design::table(div().id(id(format!("{key}-table"))), rows.len(), width)
         .flex()
         .overflow_x_scroll()
         .border_1()
@@ -313,6 +310,8 @@ pub fn code_box_with(
     let source = StyledText::new(text.trim_end_matches('\n').to_owned()).language(lang);
     let scrolled = div()
         .id(id(format!("{key}-code")))
+        .role(Role::Group)
+        .aria_label(crate::code_said(lang))
         .flex_1()
         .min_w_0()
         .flex()

@@ -77,17 +77,14 @@ fn changed(row: &SnapshotRow, changes: &[DiffEntry], k: &Kit) -> AnyElement {
         .children(
             view::keyed(changes, |entry| format!("files/change:{}", entry.path)).map(
                 |(id, entry)| {
+                    let path = design::one_line(data(entry.path.clone(), k), &k.ladder);
                     design::row(id, &k.ladder, &k.theme)
                         .min_h(k.ladder.row_tall)
-                        .child(
-                            design::row_words(data(entry.path.clone(), k).truncate()).child(
-                                design::row_caption(
-                                    words::diff_kind(entry.kind),
-                                    &k.ladder,
-                                    &k.theme,
-                                ),
-                            ),
-                        )
+                        .child(design::row_words(path).child(design::row_caption(
+                            words::diff_kind(entry.kind),
+                            &k.ladder,
+                            &k.theme,
+                        )))
                 },
             ),
         )

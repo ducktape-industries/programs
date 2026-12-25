@@ -17,6 +17,7 @@ use crate::focus::Focus;
 use crate::hand;
 use crate::inline::Inline;
 use crate::open_page::Picture;
+use crate::page_lines::line_of;
 use crate::pointer::{Pointer, Selection};
 use crate::{Menu, MenuKind, Pages, Side, words};
 
@@ -70,6 +71,7 @@ impl Pages {
         if !answers {
             let line = self.line_block(Place::Cell(table, cell));
             self.open_page.focus.types_in(table, line);
+            self.shows_the_cell(Place::Cell(table, cell));
         }
         let Some(doc) = &mut self.doc else { return };
         let (moved, ask) = doc.cell_changed(table, cell, change);
@@ -161,13 +163,10 @@ impl Pages {
             Act::Split => doc.split(id, selection.start),
             Act::JoinBack => doc.join_back(id),
             Act::JoinForward => doc.join_forward(id),
-            Act::Up => doc.above(id).map(|above| {
-                let at = doc.row(above).map_or(0, |row| row.field.text().len());
-                (Caret { row: above, at }, Vec::new())
-            }),
-            Act::Down => doc
-                .below(id)
-                .map(|below| (Caret { row: below, at: 0 }, Vec::new())),
+            Act::Up | Act::Down => {
+                self.open_page.menu = None;
+                return self.step_words(Place::Block(id), act == Act::Down, window, cx);
+            }
             Act::Mark(mark) => {
                 doc.toggle_mark(id, mark, selection);
                 None
@@ -210,7 +209,7 @@ impl Pages {
             Act::Escape if self.open_page.talk.open == Some(id) => return self.close_comments(cx),
             Act::Escape => {
                 self.open_page.menu = None;
-                self.open_page.selected = Selection::new(id, id, vec![id]);
+                self.open_page.selected = Selection::new(id, id, vec![id]).by_keys();
                 self.focus_off("pages-paper", window);
                 return cx.notify();
             }
@@ -247,6 +246,31 @@ impl Pages {
         }
         self.open_page.menu = None;
         cx.notify();
+    }
+
+    fn step_words(&mut self, from: Place, down: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let next = (self.doc.as_ref()).and_then(|doc| doc.words_beside(from, down));
+        if let Some(next) = next {
+            self.focus_words(next, window);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn cell_keyed(
+        &mut self,
+        cell: Place,
+        key: &wire::keyboard::KeyState,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::keys::{Act, MenuKeys};
+        match crate::keys::act(key, MenuKeys::Shut) {
+            Some(act @ (Act::Up | Act::Down)) => {
+                self.step_words(cell, act == Act::Down, window, cx)
+            }
+            Some(act @ (Act::Escape | Act::Comment)) => self.act(cell.row(), act, window, cx),
+            _ => {}
+        }
     }
 
     fn pasted(&mut self, id: u64, text: String, cx: &mut Context<Self>) {
@@ -543,10 +567,92 @@ impl Pages {
 
     pub(crate) fn move_selected(&mut self, down: bool, cx: &mut Context<Self>) {
         let Some(doc) = &mut self.doc else { return };
-        if doc.shift(self.open_page.selected.ids(), down) {
-            self.edited(cx);
-            cx.notify();
+        if !doc.shift(self.open_page.selected.ids(), down) {
+            return;
         }
+        self.edited(cx);
+        let above = self.above_the_selected();
+        let above = above.map(|above| self.block_called(above));
+        let selected = &mut self.open_page.selected;
+        selected.lands(words::moved_under(above.as_deref()));
+        self.aim_at_selected();
+        cx.notify();
+    }
+
+    fn above_the_selected(&self) -> Option<u64> {
+        let doc = self.doc.as_ref()?;
+        let order = doc.order();
+        let selected = &self.open_page.selected;
+        let first = order.iter().position(|id| selected.contains(id))?;
+        order[..first].last().copied()
+    }
+
+    fn aim_at_selected(&mut self) {
+        let Some(head) = self.open_page.selected.head() else {
+            return;
+        };
+        let line = (self.doc.as_ref()).and_then(|doc| line_of(&doc.rows, head));
+        self.open_page.reveal = None;
+        if let Some(line) = line {
+            self.open_page.listed.aim(line);
+        }
+    }
+
+    pub(crate) fn block_called(&self, id: u64) -> String {
+        let row = self.doc.as_ref().and_then(|doc| doc.row(id));
+        let Some(row) = row else {
+            return String::new();
+        };
+        let kind = &row.block.kind;
+        let text = match kind {
+            Kind::Embed { link, .. } => self.labels.label(link).unwrap_or_default().to_owned(),
+            Kind::Image { .. } => row.block.inline.text.clone(),
+            _ => row.field.text(),
+        };
+        words::block(&words::kind(kind), &text)
+    }
+
+    pub(crate) fn step_selected(
+        &mut self,
+        down: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = &self.doc else { return };
+        let next = match self.open_page.selected.head() {
+            Some(head) => doc.beside(head, down),
+            None => {
+                let in_hand = self.open_page.focus.row();
+                let in_hand = in_hand.filter(|id| doc.row(*id).is_some());
+                in_hand.or_else(|| doc.order().first().copied())
+            }
+        };
+        if let Some(next) = next {
+            self.select_by_keys(next, next, window, cx);
+        }
+    }
+
+    fn select_by_keys(&mut self, from: u64, to: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_span(from, to, window, cx);
+        self.open_page.selected = std::mem::take(&mut self.open_page.selected).by_keys();
+        self.aim_at_selected();
+        cx.notify();
+    }
+
+    pub(crate) fn enter_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = &self.doc else { return };
+        let Some(row) = (self.open_page.selected.head()).and_then(|head| doc.row(head)) else {
+            return;
+        };
+        if let Kind::Embed { link, .. } = &row.block.kind {
+            return self.follow(link.clone(), cx);
+        }
+        let Some(words) = doc.words_of(row.id, true) else {
+            return;
+        };
+        self.open_page.selected.clear();
+        self.focus_words(words, window);
+        cx.notify();
     }
 
     pub(crate) fn select_more(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -562,7 +668,7 @@ impl Pages {
             false => doc.above(head),
         };
         if let Some(next) = next {
-            self.select_span(anchor, next, window, cx);
+            self.select_by_keys(anchor, next, window, cx);
         }
     }
 
@@ -728,7 +834,7 @@ impl Pages {
         cx.notify();
     }
 
-    pub(crate) fn turn_into_menu(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn turn_into_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(row) = self.open_page.focus.row() else {
             return;
         };
@@ -740,6 +846,7 @@ impl Pages {
             from: caret,
             highlight: Default::default(),
         });
+        self.focus_row(row, window);
         cx.notify();
     }
 

@@ -3,9 +3,10 @@
 The Apps page: the one place a network's apps are managed. It lists every app the connected node's
 pack offers (`chain.catalog`) beside what the network runs (programs `Roster`) and what is scheduled
 to change (programs `Scheduled`), and each app takes its one act in its own pane: adding it, updating
-it, or taking either back before it lands. On a desktop the shelf (one button for every update that
-waits, search, a Running / To add filter, the apps in groups) sits beside the picked app; on a phone
-the shelf is a page and each app opens one of its own.
+it, or taking either back before it lands. The shelf (one button for every update that
+waits, search, a Running / To add filter, the apps in groups) sits beside the picked app; under a
+finger, and where the two do not fit (`design::one_page`), the shelf is a page and each app opens one
+of its own.
 
 The view rides the updates program (crates/app/updates), which the founding and the catalog name as
 `ducktape-industries/updates` and title Apps.
@@ -359,6 +360,17 @@ stands under "Not allowed yet" until a newer page allows it.
 
 The lanes that part of an app answers on need no vote: its code opens them itself once a node runs it
 (`halo_contract::placed_opens`).
+
+## By the keys and by ear
+
+The list is one Tab stop (`design::composite`): an arrow picks the next app and its pane follows
+beside the list, so the next Tab is the pane's own act. Where the page covers the list an arrow
+only moves and Enter opens: the keys go to the page's Back, and Back gives them to the list, at the app it left. A row is named by its app and describes itself by its state
+and its words, and a search says how many apps it leaves.
+
+A press says what was sent as it is taken (`Apps::sent`), since the pane that then changes may be out
+of sight, and what it was refused for is an alert. What a check found is the pane's own line, said as
+it comes. A code is drawn whole and read in letters (`design::spelled`).
 
 ## What the pane says
 

@@ -287,7 +287,7 @@ mod tests {
     use serde::{Deserialize, Serialize};
 
     use super::*;
-    use crate::design::{ladder, rem, space};
+    use crate::design::{rem, space};
     use crate::testing::TestAppContext;
     use crate::{ScrollDelta, ScrollSource};
 
@@ -306,7 +306,7 @@ mod tests {
     impl Render for Hours {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let theme = Theme::light();
-            let ladder = ladder(window.touch());
+            let ladder = window.ladder();
             let heard = cx.listener(|hours: &mut Self, hand: &Hand, _, _| hours.heard.push(*hand));
             let row = under_hand("hours", "Hours", &self.over, &ladder, &theme, heard);
             (0..4).fold(row.gap(space::XS), |row, hour| {
@@ -456,7 +456,7 @@ mod tests {
     impl Render for Cards {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let theme = Theme::light();
-            let ladder = ladder(window.touch());
+            let ladder = window.ladder();
             let on_hand = cx.listener(|cards: &mut Self, hand: &Hand, _, cx| {
                 let place = match *hand {
                     Hand::Over(place) => place,

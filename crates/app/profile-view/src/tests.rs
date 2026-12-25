@@ -306,3 +306,30 @@ fn a_session_the_host_refuses_leaves_a_save_under_way() {
     cx.run_until_parked();
     assert!(cx.has_text("Saving"), "{:?}", cx.texts());
 }
+
+#[test]
+fn the_logo_is_named_and_what_became_of_it_is_said() {
+    let mut cx = opened(true, true);
+    let mark = cx.interactivity("profile-mark");
+    assert_eq!(mark.role, Some(Role::Image));
+    assert_eq!(mark.aria.label.as_deref(), Some("The logo of lab"));
+    let remove = cx.interactivity("remove").aria.label.clone();
+    assert_eq!(remove.as_deref(), Some("Remove the network logo"));
+    cx.simulate_focus("remove");
+    cx.simulate_click("remove");
+    cx.run_until_parked();
+    let says = |cx: &TestAppContext, words: &str| cx.heard().iter().any(|said| said == words);
+    assert!(says(&cx, "The logo is removed."), "{:?}", cx.heard());
+
+    let mut cx = opened(true, true);
+    cx.host().handle::<FilePick>(|_| {
+        Ok(vec![Picked {
+            name: "notes.txt".into(),
+            file: 7,
+            size: 42,
+        }])
+    });
+    cx.simulate_click("change");
+    cx.run_until_parked();
+    assert!(says(&cx, "Choose an image file."), "{:?}", cx.heard());
+}

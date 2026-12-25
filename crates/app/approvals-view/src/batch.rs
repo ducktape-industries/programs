@@ -76,6 +76,10 @@ impl Batch {
         self.each.iter().all(|each| each.stood == Stood::Landed)
     }
 
+    pub(crate) fn stopped_short(&self) -> bool {
+        !self.is_out() && !self.all_landed()
+    }
+
     pub(crate) fn landed(&self, verb: Verb) -> usize {
         let landed = |each: &&Each| each.verb == verb && each.stood == Stood::Landed;
         self.each.iter().filter(landed).count()

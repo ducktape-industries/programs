@@ -72,7 +72,7 @@ impl Conversation {
     }
 
     fn pulled(&mut self, seq: u64, event: &ScrollEvent, window: &Window, cx: &mut Context<Self>) {
-        let reach = design::ladder(window.touch()).hit.0;
+        let reach = window.ladder().hit.0;
         let moved = f32::from(event.delta.pixel_delta(px(1.)).x);
         let by = -moved / f32::from(window.rem_size());
         let phase = event.touch_phase;

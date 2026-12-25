@@ -21,6 +21,7 @@ use view::testing::TestAppContext;
 use super::*;
 use crate::call::{CHANNEL, HUDDLE, NEVER_OPENED, Stage};
 
+mod heard;
 mod screens;
 
 const ME: u64 = 18;
@@ -1863,8 +1864,7 @@ fn a_post_that_lands_between_two_reads_is_no_problem_and_one_that_failed_is() {
     }
 }
 
-#[test]
-fn a_huddle_in_a_room_that_hasnt_seated_the_agent_offers_no_talk() {
+fn kept_out_of_the_room() -> (TestAppContext, Entity<Voice>) {
     let (mut cx, voice) = rigged_view();
     cx.host().handle::<Asked<chat::Chat>>(|query| {
         Ok(match query {
@@ -1878,6 +1878,12 @@ fn a_huddle_in_a_room_that_hasnt_seated_the_agent_offers_no_talk() {
     cx.run_until_parked();
     cx.simulate_click("room-dm-17-18");
     cx.run_until_parked();
+    (cx, voice)
+}
+
+#[test]
+fn a_huddle_in_a_room_that_hasnt_seated_the_agent_offers_no_talk() {
+    let (mut cx, voice) = kept_out_of_the_room();
     let barred = cx.update(&voice, |voice, _, _| voice.barred_words());
     let barred = barred.expect("the agent can't post there");
     assert!(barred.starts_with("chief can't answer here"), "{barred}");

@@ -3,6 +3,7 @@
 use identity_contract::Op as Moderate;
 use view::methods::{ChainHeads, ChainTx, Head, NamedChanges, Submit, Submitted};
 use view::testing::TestAppContext;
+use view::wire::Node;
 
 use super::*;
 
@@ -72,7 +73,7 @@ fn asked(press: &str) -> Asking {
 impl Render for Screen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         let trust = self.trust.as_ref().unwrap();
         let buttons = PRESSES.map(|press| {
             let on = trust.clone();
@@ -100,8 +101,9 @@ impl Render for Screen {
             .children(buttons)
             .children(show)
             .child(unblock)
-            .children(problem);
-        over(trust, screen, ("duckpond#0a1b", false), &ladder, &theme)
+            .children(problem)
+            .children(told(trust, cx));
+        over(trust, screen, ("duckpond#0a1b", false), &ladder, &theme, cx)
     }
 }
 
@@ -159,6 +161,26 @@ fn a_reported_message_carries_the_note_and_then_offers_to_block_who_wrote_it() {
         assert_eq!(blocked, [block]);
         assert!(cx.find("trust-dialog").is_none());
     }
+}
+
+fn told_at<'a>(cx: &'a TestAppContext, place: &str) -> Option<&'a str> {
+    let told = cx.find(place)?.children().first()?;
+    told.interactivity()?.aria.label.as_deref()
+}
+
+#[test]
+fn what_an_act_did_is_told_once_in_the_dialog_that_stands_or_in_the_views_root() {
+    let mut cx = opened(false);
+    press(&mut cx, "report-account");
+    press(&mut cx, CONFIRM);
+    assert_eq!(told_at(&cx, "trust-told-over"), Some("Report sent"));
+    press(&mut cx, CONFIRM);
+    assert_eq!(told_at(&cx, "trust-told"), None, "the dialog told it");
+    press(&mut cx, "block");
+    press(&mut cx, CONFIRM);
+    assert_eq!(told_at(&cx, "trust-told"), Some("Blocked Mina"));
+    press(&mut cx, "unblock");
+    assert_eq!(told_at(&cx, "trust-told"), Some("Unblocked"));
 }
 
 #[test]
@@ -303,4 +325,34 @@ fn an_act_in_doubt_is_under_way_until_a_block_tells() {
     });
     cx.run_until_parked();
     assert!(cx.find("trust-refused").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_dialogs_verbs_stay_inside_it_at_large_letters() {
+    fn wraps_around(cx: &TestAppContext, node: &Node, key: &str) -> bool {
+        let holds = |node: &Node| {
+            let mut seen = vec![node];
+            while let Some(node) = seen.pop() {
+                if node.key() == Some(key) {
+                    return true;
+                }
+                seen.extend(node.children());
+            }
+            false
+        };
+        let Some(within) = node.children().iter().find(|child| holds(child)) else {
+            return false;
+        };
+        let wraps = (node.style()).is_some_and(|row| cx.styles()[row].flex_wrap.is_some());
+        wraps || wraps_around(cx, within, key)
+    }
+    let mut cx = opened(true);
+    cx.simulate_resize(125., 271.);
+    press(&mut cx, "report");
+    let dialog = cx.find("trust-dialog").expect("the dialog");
+    assert!(
+        [CANCEL, CONFIRM]
+            .iter()
+            .all(|verb| wraps_around(&cx, dialog, verb))
+    );
 }

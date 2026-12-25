@@ -41,11 +41,8 @@ pub(super) fn render(
     }
 }
 
-fn body(key: &str) -> Stateful<Div> {
-    div()
-        .id(id(key.to_owned()))
-        .flex_1()
-        .min_h(px(0.))
+fn body(key: &str, ladder: &Ladder) -> Stateful<Div> {
+    parts::rest(div().id(id(key.to_owned())), ladder)
         .flex()
         .flex_col()
 }
@@ -80,7 +77,7 @@ fn unresolved(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Option<AnyElemen
 }
 
 fn readme(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let page = body("forge-readme").overflow_y_scroll();
+    let page = body("forge-readme", ladder).overflow_y_scroll();
     if let Some(state) = unresolved(forge, ladder, theme) {
         return page.child(state).into_any_element();
     }
@@ -226,7 +223,7 @@ pub(super) fn folder_body(
         .is_empty()
         .then(|| recent(forge, cx, ladder, theme))
         .flatten();
-    let page = body("forge-code")
+    let page = body("forge-code", ladder)
         .child(bar)
         .child(
             div()
@@ -296,14 +293,16 @@ fn recent(
                         .id(id(format!("forge-recent-open-{index}")))
                         .flex_1()
                         .min_w(px(0.))
+                        .min_h(ladder.hit)
+                        .flex()
+                        .items_center()
                         .role(Role::Button)
                         .aria_label(format!("Open {name}"))
                         .focusable()
                         .on_click(pick)
                         .font_family(design::fonts::FAMILY_MONO)
                         .text_type(ladder.secondary)
-                        .truncate()
-                        .child(name.clone()),
+                        .child(design::one_line(div().min_w(px(0.)), ladder).child(name.clone())),
                 )
                 .child(design::icon_button(
                     id(format!("forge-recent-close-{index}")),
@@ -328,6 +327,9 @@ fn recent(
                     .py(design::space::XS)
                     .text_size(design::text::CAPTION)
                     .text_color(theme.muted)
+                    .id("title")
+                    .role(Role::Heading)
+                    .aria_level(2)
                     .child("Recent files"),
             )
             .children(rows)
@@ -359,11 +361,11 @@ fn tree_list(
     };
     parts::virtual_list(
         ("forge-tree-list", "Files"),
-        count,
-        &forge.tree_scroll,
+        (count, &forge.tree_scroll),
         move |forge, index, _, cx| press_entry(forge, &opened[index], cx),
         paint,
         forge,
+        &ladder,
         cx,
     )
 }
@@ -387,19 +389,23 @@ fn tree_row(
         }
         Slot::Entry { .. } if row.is_dir() => Row::titled(key, format!("{}/", row.name))
             .lead(parts::lead_icon("folder", ladder, theme))
-            .chevron(),
+            .chevron()
+            .says(design::heard([row.name.clone(), words::FOLDER.to_owned()])),
         Slot::Entry { .. } => {
             Row::data(key, row.name.clone()).lead(parts::lead_icon("file-text", ladder, theme))
         }
     };
     let inset = design::space::BLOCK + design::space::LG * row.depth as f32;
-    let line = line.press(ladder, theme).pl(inset);
-    parts::option(items, index, line, active).into_any_element()
+    parts::option((items, index, active), line, ladder, theme)
+        .pl(inset)
+        .into_any_element()
 }
 
 fn commits(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
     if let Some(state) = unresolved(forge, ladder, theme) {
-        return body("forge-commits").child(state).into_any_element();
+        return body("forge-commits", ladder)
+            .child(state)
+            .into_any_element();
     }
     let ids = ("forge-log", "forge-log-list");
     log(forge, &forge.log_query(), ids, cx, ladder, theme)
@@ -452,14 +458,15 @@ pub(super) fn log(
         },
     );
     let paint = log_rows(query.clone(), list_id, items, forge, cx, ladder, theme);
-    list.child(list::window(
-        element_id,
+    let rows = parts::window(
+        (list_id, element_id),
         count,
-        None,
-        Some(&forge.log_scroll),
+        &forge.log_scroll,
         paint,
-    ))
-    .into_any_element()
+        forge,
+        ladder,
+    );
+    parts::long(list, ladder, cx).child(rows).into_any_element()
 }
 
 fn log_rows(
@@ -487,9 +494,9 @@ fn log_rows(
                     Some(commit) => {
                         let turn = opening.turn(&query, index, cx);
                         let place = Place::of(index, count, turn);
-                        let row = parts::commit_row(commit, place, &ladder, &theme)
-                            .press(&ladder, &theme);
-                        parts::option(&items, index, row, walked && index == at).into_any_element()
+                        let row = parts::commit_row(commit, place, &ladder, &theme);
+                        let at = (&items, index, walked & (index == at));
+                        parts::option(at, row, &ladder, &theme).into_any_element()
                     }
                     None => parts::reading_on(&more, words::READING_HISTORY, &ladder, &theme),
                 })
@@ -526,19 +533,15 @@ fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         start,
     )
     .enabled(forge.me_principal().is_some());
-    let page = body("forge-changes")
+    let page = body("forge-changes", ladder)
         .child(filter_chips(forge, cx, ladder, theme))
         .child(
-            div()
-                .flex()
+            design::wraps(div().flex().gap(design::space::SM), ladder)
                 .items_center()
-                .gap(design::space::SM)
                 .px(design::space::BLOCK)
                 .pb(design::space::SM)
                 .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.))
+                    design::beside(div())
                         .child(design::field(search, ladder, theme).lead("search")),
                 )
                 .child(new_change),
@@ -627,7 +630,8 @@ fn filter_chips(
         .position(|filter| *filter == forge.filter)
         .unwrap_or(0);
     let pick = cx.processor(|forge, index: usize, _, cx| forge.set_filter(FILTERS[index], cx));
-    parts::chips("forge-filters", chips, chosen, ladder, theme, pick)
+    let named = ("forge-filters", words::FILTER_CHANGES);
+    parts::chips(named, chips, chosen, ladder, theme, pick)
 }
 
 fn no_changes(filter: Filter, ladder: &Ladder, theme: &Theme) -> AnyElement {
@@ -668,10 +672,7 @@ fn change_list(
         cx,
         (ladder, theme),
     );
-    div()
-        .id(id("forge-change-rows"))
-        .flex_1()
-        .min_h(px(0.))
+    parts::rest(div().id(id("forge-change-rows")), ladder)
         .overflow_y_scroll()
         .flex()
         .flex_col()
@@ -697,9 +698,9 @@ fn refs(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
     let pick = cx.processor(|forge, index: usize, _, cx| {
         forge.list_refs(index == 1, cx);
     });
-    let page = body("forge-refs")
+    let page = body("forge-refs", ladder)
         .child(parts::chips(
-            "forge-refs-kind",
+            ("forge-refs-kind", words::BRANCHES_OR_TAGS),
             chips,
             usize::from(forge.refs_tags),
             ladder,
@@ -808,13 +809,15 @@ fn ref_list(
             range.map(row).collect::<Vec<AnyElement>>()
         },
     );
-    list.child(list::window(
-        "forge-refs-list-rows",
+    let rows = parts::window(
+        (LIST, "forge-refs-list-rows"),
         listed.count(),
-        None,
-        Some(&forge.refs_scroll),
+        &forge.refs_scroll,
         paint,
-    ))
+        forge,
+        &ladder,
+    );
+    parts::long(list, &ladder, cx).child(rows)
 }
 
 struct RefLine {
@@ -842,6 +845,15 @@ impl RefLine {
             branch: name.starts_with(b"refs/heads/"),
         }
     }
+
+    fn said(&self) -> String {
+        let browsing = self.browsing.then(|| words::BROWSING.to_owned());
+        design::heard([
+            words::ref_said(&self.label, self.default),
+            browsing.unwrap_or_default(),
+            self.facts.clone(),
+        ])
+    }
 }
 
 struct RefRoutes {
@@ -860,7 +872,8 @@ fn ref_row(
     let mut row = Row::titled(id(format!("forge-ref-row-{label}")), label.clone())
         .lead(parts::lead_icon("git-branch", ladder, theme))
         .caption(parts::caption(line.facts.clone(), ladder, theme))
-        .chosen(line.browsing);
+        .chosen(line.browsing)
+        .says(line.said());
     if line.default {
         row = row.tail(design::badge(
             id(format!("forge-ref-default-{label}")),
@@ -882,16 +895,16 @@ fn ref_row(
                 theme,
                 start,
             )
+            .named(format!("Compare {label}"))
             .small()
             .enabled(routes.may_compare),
         );
     }
-    let row = row.press(ladder, theme);
-    parts::option(items, index, row, active).into_any_element()
+    parts::option((items, index, active), row, ladder, theme).into_any_element()
 }
 
 fn settings(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let page = body("forge-settings")
+    let page = body("forge-settings", ladder)
         .overflow_y_scroll()
         .children(parts::pending(
             forge,
@@ -966,16 +979,21 @@ fn default_head(
     if owner {
         row = row.chevron();
     }
-    let row = row.draw(ladder, theme);
-    match owner && !forge.busy(&forge.settings_scope()) {
-        true => design::pressed(row, ladder)
-            .role(Role::Button)
+    let said = format!("{}: {}", words::DEFAULT_HEAD, ref_label(head));
+    let row = row.draw(ladder, theme).when(owner, |row| {
+        row.role(Role::Button)
+            .aria_label(said)
+            .aria_has_popup(view::accesskit::HasPopup::Menu)
+    });
+    match (owner, forge.busy(&forge.settings_scope())) {
+        (true, false) => design::pressed(row, ladder)
             .focusable()
             .on_click(cx.listener(|forge, event: &ClickEvent, window, cx| {
                 forge.open_dropdown(Menu::Head, event, window, cx)
             }))
             .into_any_element(),
-        false => row.into_any_element(),
+        (true, true) => row.aria_disabled(true).into_any_element(),
+        (false, _) => row.into_any_element(),
     }
 }
 
@@ -1089,6 +1107,7 @@ fn writer_rows(
                         theme,
                         revoke,
                     )
+                    .named(words::revoke(&name))
                     .small()
                     .kind(Kind::Quiet)
                     .enabled(!busy),
@@ -1114,9 +1133,11 @@ fn writer_rows(
             .caption(parts::caption(words::PICK_A_WRITER, ladder, theme))
             .chevron()
             .draw(ladder, theme)
-            .role(Role::Button)
-            .focusable()
-            .when(!busy, |row| design::pressed(row, ladder).on_click(grant));
+            .role(Role::Button);
+        let row = match busy {
+            true => row.aria_disabled(true),
+            false => design::pressed(row, ladder).focusable().on_click(grant),
+        };
         rows.push(row.into_any_element());
     }
     rows

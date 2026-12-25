@@ -13,6 +13,7 @@ use view::FontWeight;
 use view::design::Ladder;
 
 const NOTICE_ICON: Rems = design::rem(18.);
+const BAND: f32 = 0.35;
 const NOTICE_ACTION_HEIGHT: Rems = design::rem(30.);
 
 pub(super) fn quiet(
@@ -66,22 +67,41 @@ pub(super) fn notice(
         .flex()
         .items_center()
         .gap(design::space::MD)
+        .map(|strip| design::wraps(strip, ladder))
         .py(design::space::MD)
         .px(design::space::BLOCK)
         .bg(ground)
         .when(kind == NoticeKind::Quiet, |strip| {
             strip.border_b_1().border_color(theme.border)
         })
-        .when(kind == NoticeKind::Danger, |strip| {
-            strip
-                .role(Role::Alert)
-                .aria_live(view::accesskit::Live::Assertive)
-        })
         .text_type(ladder.secondary)
         .text_color(tone)
         .children(icon.map(|icon| design::icon(icon, NOTICE_ICON).text_color(tone)))
-        .child(div().flex_1().min_w(px(0.)).child(words.into()))
+        .child(design::beside(div()).child(words.into()))
         .children(action)
+}
+
+pub(super) fn band(
+    id: &'static str,
+    held: impl IntoIterator<Item = AnyElement>,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let held: Vec<AnyElement> = held.into_iter().collect();
+    let as_they_are = !ladder.narrow || held.is_empty();
+    if as_they_are {
+        return held;
+    }
+    let held = div()
+        .id(id)
+        .flex_none()
+        .overflow_y_scroll()
+        .role(Role::Group)
+        .aria_label(words::NOTICES)
+        .flex()
+        .flex_col()
+        .children(held);
+    let held = fitted(held, |size, style| style.max_h(size.height * BAND));
+    vec![held.into_any_element()]
 }
 
 pub(super) fn notice_action(
@@ -92,7 +112,7 @@ pub(super) fn notice_action(
 ) -> AnyElement {
     div()
         .relative()
-        .h(NOTICE_ACTION_HEIGHT)
+        .map(|action| design::tall(action, NOTICE_ACTION_HEIGHT, ladder))
         .flex()
         .items_center()
         .pl(design::space::SM)
@@ -226,8 +246,6 @@ fn dismissed(
         theme,
         ladder,
     )
-    .role(Role::Status)
-    .aria_live(view::accesskit::Live::Polite)
     .motion(view::design::appears())
     .into_any_element()
 }

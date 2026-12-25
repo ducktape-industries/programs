@@ -4,7 +4,6 @@
 //! `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx` (its rows). Reads
 //! the history and the authors' names; writes the route.
 use files_contract::SnapshotRow;
-use view::{Div, Stateful};
 
 use super::*;
 use crate::state::SNAPSHOT_GLYPH;
@@ -42,38 +41,25 @@ fn listed(view: &Files, history: &Paged<SnapshotRow, Files>, cx: Cx, k: &Kit) ->
         let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.older_snapshots(cx));
         design::button("files-older", words::OLDER, &k.ladder, &k.theme, press)
     });
+    let (list, made) = view.snapshots_list(history.rows(), cx);
+    let rows = view::keyed(history.rows(), |snapshot| {
+        format!("files/snapshot/{}", snapshot.seq)
+    });
+    let rows = rows.enumerate().map(|(at, (id, snapshot))| {
+        let author = words::author(&snapshot.author, view.accounts.names());
+        let caption = words::byline(author, snapshot.time);
+        let words = (
+            words::message_or_none(&snapshot.message).to_owned(),
+            caption,
+        );
+        let row = listed_row(id, SNAPSHOT_GLYPH, words, made.is_lit(at), k);
+        made.option(at, row, false)
+    });
+    let rows: Vec<_> = rows.collect();
     div()
         .flex()
         .flex_col()
-        .children(
-            view::keyed(history.rows(), |snapshot| {
-                format!("files/snapshot/{}", snapshot.seq)
-            })
-            .map(|(id, snapshot)| snapshot_row(view, id, snapshot, cx, k)),
-        )
+        .child(list.flex().flex_col().children(rows))
         .children(older)
         .into_any_element()
-}
-
-fn snapshot_row(
-    view: &Files,
-    row_id: ElementId,
-    snapshot: &SnapshotRow,
-    cx: Cx,
-    k: &Kit,
-) -> Stateful<Div> {
-    let id = snapshot.id;
-    let open = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
-        view.open(Route::Snapshot(id), cx)
-    });
-    let author = words::author(&snapshot.author, view.accounts.names());
-    let caption = words::byline(author, snapshot.time);
-    opening_row(
-        row_id,
-        SNAPSHOT_GLYPH,
-        words::message_or_none(&snapshot.message).to_owned(),
-        caption,
-        k,
-        open,
-    )
 }

@@ -36,13 +36,7 @@ pub(super) fn page(
         .p(space::BLOCK)
         .child(fields(view, cx, theme, ladder))
         .children(draft.problem.clone().map(|problem| {
-            div()
-                .id("create-problem")
-                .text_type(ladder.secondary)
-                .text_color(theme.danger)
-                .role(Role::Alert)
-                .aria_live(view::accesskit::Live::Assertive)
-                .child(problem)
+            crate::ui::refusal("create-problem", problem, theme).text_type(ladder.secondary)
         }))
         .child(
             div().flex().flex_col().child(

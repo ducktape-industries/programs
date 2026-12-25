@@ -1,4 +1,4 @@
-//! The phone's conversation, on [`design::TOUCH`], chosen at the view's root by
+//! The phone's conversation, on the pane's ladder, chosen at the view's root by
 //! `window.touch()`: the open conversation and the sheets over it. Back lets go
 //! of the sheet on top through [`Chat::back`].
 use view::prelude::*;
@@ -24,7 +24,7 @@ mod timeline;
 
 pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::TOUCH;
+    let ladder = &chat.layout.ladder;
     let sheet = crate::ui::emoji_add::sheet(chat, cx, &theme, ladder)
         .or_else(|| actions::reactors(chat, cx, &theme, ladder))
         .or_else(|| card::sheet(chat, cx, &theme, ladder))
@@ -63,11 +63,13 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
         .children(sheet)
         .children(lifted::frame_heard(chat, cx, &theme, ladder))
         .children(crate::ui::voice::pieces(chat, cx))
+        .children(crate::heard::told_of_the_room(chat, cx))
+        .children(trust_view::told(chat.trust_held(), cx))
         .into_any_element();
     let screen = lifted::over(chat, screen, cx, &theme, ladder);
     let screen = actions::with_confirm(chat, screen, confirm, cx, &theme);
     let screen = crate::ui::attachment::over(chat, screen, cx, &theme, ladder);
-    let screen = crate::trust::over(chat, screen, ladder, &theme);
+    let screen = crate::trust::over(chat, screen, ladder, &theme, cx);
     div()
         .id("chat")
         .map(|root| chat.frame_box(root))

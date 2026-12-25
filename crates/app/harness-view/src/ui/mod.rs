@@ -116,9 +116,8 @@ fn split(list: AnyElement, side: AnyElement, docked: bool, theme: &Theme) -> Any
     .into_any_element()
 }
 
-pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
+pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::POINTER;
     let docked = docked(view, cx);
     let active = view.active_screen();
     let home = matches!(active, Screen::Stats | Screen::Work);
@@ -152,6 +151,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
     };
     let root = div()
         .id("agents")
+        .relative()
         .size_full()
         .when(!panes, |root| root.overflow_y_scroll())
         .flex()
@@ -180,7 +180,11 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
                 .child(caption("sent · waiting for the block", &theme))
         }))
         .child(screen)
-        .children(crate::policies::sheet(view, ladder, &theme));
+        .children(crate::policies::sheet(view, ladder, &theme))
+        .child(view.told.tells(TOLD, view.tells(), cx))
+        .role(Role::Group)
+        .aria_label(Agents::NAME);
+    let root = view.keys.ends_at_an_act(root, |view| &mut view.keys, cx);
     agent::over(view, root.into_any_element(), cx, &theme, ladder)
 }
 
@@ -276,20 +280,29 @@ pub(crate) fn fact(label: &'static str, value: impl Into<SharedString>, theme: &
         .child(div().font_weight(FontWeight::MEDIUM).child(value.into()))
 }
 
+pub(crate) fn state_words(state: State) -> &'static str {
+    match state {
+        State::Idle => "Idle",
+        State::Working => "Working",
+        State::Stuck => "Stuck",
+        State::NoNode => "No node",
+        State::Unconfigured => "Not configured",
+    }
+}
+
 pub(crate) fn state_badge(
     id: impl Into<ElementId>,
     state: State,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let (label, foreground, background) = match state {
-        State::Idle => ("Idle", theme.muted, theme.surface_raised),
-        State::Working => ("Working", theme.success, theme.success_soft),
-        State::Stuck => ("Stuck", theme.warning, theme.warning_soft),
-        State::NoNode => ("No node", theme.danger, theme.danger_soft),
-        State::Unconfigured => ("Not configured", theme.danger, theme.danger_soft),
+    let (foreground, background) = match state {
+        State::Idle => (theme.muted, theme.surface_raised),
+        State::Working => (theme.success, theme.success_soft),
+        State::Stuck => (theme.warning, theme.warning_soft),
+        State::NoNode | State::Unconfigured => (theme.danger, theme.danger_soft),
     };
-    dotted(id, label, foreground, background, ladder)
+    dotted(id, state_words(state), foreground, background, ladder)
 }
 
 const DOT: Pixels = px(6.);
@@ -356,10 +369,8 @@ pub(crate) fn failing_badge(
 ) -> Option<Stateful<Div>> {
     let failing = failing.filter(|_| !closed)?;
     let badge = design::badge(id, "Failing", ladder, theme.danger, theme.surface_raised)
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
-        .aria_label("Failing")
-        .aria_description(crate::words::failing_words(failing));
+        .role(Role::Image)
+        .aria_label(format!("Failing. {}", crate::words::failing_words(failing)));
     Some(badge)
 }
 
@@ -562,13 +573,11 @@ pub(crate) fn fold(
         .aria_expanded(open)
         .focusable()
         .on_click(toggle)
-        .map(|row| design::pressed_row(row, ladder))
+        .map(|row| design::pressed_row(design::wraps(row, ladder), ladder))
         .child(design::fold_mark(open, ladder.icon_row).text_color(theme.faint))
         .child(label)
         .children(caption.map(|caption| {
-            div()
-                .min_w_0()
-                .truncate()
+            design::one_line(div().min_w_0(), ladder)
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
                 .child(caption)
@@ -576,6 +585,18 @@ pub(crate) fn fold(
 }
 
 pub(crate) fn pick(
+    id: impl Into<ElementId>,
+    picked: bool,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    picked_row(id, picked, theme, ladder)
+        .role(Role::Button)
+        .aria_toggled(picked.into())
+        .focusable()
+}
+
+fn picked_row(
     id: impl Into<ElementId>,
     picked: bool,
     theme: &Theme,
@@ -593,14 +614,31 @@ pub(crate) fn pick(
             true => theme.foreground,
             false => theme.border,
         });
-    design::pressed_row(row, ladder)
-        .role(Role::Button)
-        .aria_toggled(picked.into())
-        .focusable()
+    design::pressed_row(design::wraps(row, ladder), ladder)
 }
+
+fn refusal(id: &'static str, why: String, theme: &Theme) -> Stateful<Div> {
+    div()
+        .id(id)
+        .text_color(theme.danger)
+        .role(Role::Alert)
+        .aria_live(view::accesskit::Live::Assertive)
+        .child(why)
+}
+
+const TOLD: &str = "agents-told";
 
 fn flow() -> Div {
     div().min_w_0().max_w_full().whitespace_normal()
+}
+
+fn part_head(id: impl Into<ElementId>, line: Div) -> Stateful<Div> {
+    line.id(id).role(Role::Heading).aria_level(2)
+}
+
+fn folded_head(fold: Stateful<Div>, key: &str) -> Stateful<Div> {
+    let id = SharedString::from(format!("{key}-head"));
+    part_head(id, div()).child(fold)
 }
 
 pub(crate) fn copy_chip(

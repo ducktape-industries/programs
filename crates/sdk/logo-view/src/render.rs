@@ -6,7 +6,7 @@ use view::{Div, Stateful};
 impl Render for Logo {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         self.body(&ladder, &theme, cx)
     }
 }
@@ -15,13 +15,16 @@ impl Logo {
     fn body(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let page = div()
             .id("logo")
+            .relative()
             .flex()
             .flex_col()
             .items_start()
-            .gap(space::BLOCK);
+            .gap(space::BLOCK)
+            .child(self.results.told(cx));
         let error = self.shown.failed().or_else(|| self.access.failed());
         if let Some(error) = error {
-            return page.child(design::quiet(design::sentence(error), theme));
+            let line = design::quiet(design::sentence(error), theme).id("profile-unread");
+            return page.child(design::announced(line));
         }
         let (Some(logo), Some(access)) = (self.shown.ready(), self.access.ready()) else {
             return page.child(design::waiting("profile-loading", "Reading", theme));
@@ -50,23 +53,33 @@ impl Logo {
                     design::button("cancel", "Cancel", ladder, theme, cancel).kind(Kind::Outline),
                 );
         }
+        let name = self.network();
         let tile = match logo {
-            Some(id) => tile.child(
-                blob_img(vec![format!("sha256:{}", abi::hex(id))])
-                    .size_full()
-                    .object_fit(ObjectFit::Contain),
-            ),
-            None => tile.child(
-                self.network()
-                    .chars()
-                    .take(1)
+            Some(id) => tile
+                .role(Role::Image)
+                .aria_label(format!("The logo of {name}"))
+                .child(
+                    blob_img(vec![format!("sha256:{}", abi::hex(id))])
+                        .size_full()
+                        .object_fit(ObjectFit::Contain),
+                ),
+            None => {
+                let letter = (name.chars().take(1))
                     .flat_map(char::to_uppercase)
-                    .collect::<String>(),
-            ),
+                    .collect::<String>();
+                tile.role(Role::Image)
+                    .aria_label(format!(
+                        "{name} has no logo, and the letter {letter} stands for it"
+                    ))
+                    .child(letter)
+            }
         };
         let mut page = page.child(tile);
         match &self.edit {
-            Edit::Failed(message) => page = page.child(design::quiet(message.clone(), theme)),
+            Edit::Failed(message) => {
+                let line = design::quiet(message.clone(), theme).id("profile-problem");
+                page = page.child(design::alerted(line));
+            }
             Edit::Picking { .. } => {
                 return page.child(design::waiting(
                     "profile-picking",
@@ -93,10 +106,9 @@ impl Logo {
         }
         let pick = cx.listener(|editor, _: &ClickEvent, _, cx| editor.pick(cx));
         let clear = cx.listener(|editor, _: &ClickEvent, _, cx| editor.save(None, cx));
-        let label = if logo.is_some() {
-            "Change…"
-        } else {
-            "Choose image…"
+        let (label, named) = match logo {
+            Some(_) => ("Change…", "Change the network logo"),
+            None => ("Choose image…", "Choose image for the network logo"),
         };
         page.child(design::quiet(
             "Everyone on this network sees this logo.",
@@ -107,10 +119,15 @@ impl Logo {
                 .flex()
                 .flex_wrap()
                 .gap(space::SM)
-                .child(design::button("change", label, ladder, theme, pick).kind(Kind::Outline))
+                .child(
+                    design::button("change", label, ladder, theme, pick)
+                        .named(named)
+                        .kind(Kind::Outline),
+                )
                 .when(logo.is_some(), |row| {
                     row.child(
                         design::button("remove", "Remove", ladder, theme, clear)
+                            .named("Remove the network logo")
                             .kind(Kind::Outline),
                     )
                 }),

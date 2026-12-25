@@ -147,6 +147,8 @@ pub(crate) fn faces(
     });
     div()
         .id("participants")
+        .role(Role::Group)
+        .aria_label("People in it")
         .flex()
         .flex_wrap()
         .items_center()
@@ -169,22 +171,21 @@ pub(crate) fn whose(
         let had = view.who(moved.from);
         (SharedString::from(had), moved.times)
     });
-    let owner = div().id("task-owner").whitespace_nowrap().child(owner);
-    let name = design::rolled_line(owner, before, FLIGHT.duration_ms).flex_none();
+    let owner = div()
+        .id("task-owner")
+        .when(!ladder.narrow, Styled::whitespace_nowrap)
+        .child(owner);
+    let name = design::rolled_line(owner, before, FLIGHT.duration_ms)
+        .when(!ladder.narrow, Styled::flex_none);
     let gives_way = Timing {
         delay_ms: FLIGHT.duration_ms,
         ..CHANGE
     };
-    let rest = div()
-        .id("task-asked")
-        .min_w_0()
-        .truncate()
+    let rest = design::one_line(div().id("task-asked").min_w_0(), ladder)
         .motion(design::slides_in(gives_way))
         .child(asked);
-    div()
-        .flex()
+    design::wraps(div().flex().gap(design::space::XS), ladder)
         .min_w_0()
-        .gap(design::space::XS)
         .text_type(ladder.caption)
         .text_color(theme.muted)
         .child("owner")

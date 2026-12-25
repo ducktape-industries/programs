@@ -10,6 +10,7 @@ const LOW: f64 = 3.;
 const OVER_IT: f64 = 18.;
 const LABEL: f64 = 160.;
 const CLOCKS_AT_REST: usize = 4;
+const CLOCKS_IN_LARGE_LETTERS: usize = 2;
 const CLOCKS_FROM_THE_EDGE: usize = 1;
 
 /// One column: how much it stands for, what is told of it under a hand, and the name it goes by.
@@ -18,7 +19,8 @@ pub struct Column {
     pub much: u64,
     pub said: String,
     pub name: String,
-    /// Its amount, over it at all times: then every column has its name under it too.
+    /// Its amount, over it at all times: then every column has its name under it too. In large letters
+    /// neither has the room, and it is told under a hand as an hour's is.
     pub amount: Option<String>,
 }
 
@@ -51,10 +53,10 @@ pub struct Day<'a> {
     pub apart: f64,
 }
 
-fn marks(hours: usize) -> Vec<usize> {
+fn marks(hours: usize, clocks: usize) -> Vec<usize> {
     let last = hours.saturating_sub(1 + CLOCKS_FROM_THE_EDGE);
-    let between = last.saturating_sub(CLOCKS_FROM_THE_EDGE) / (CLOCKS_AT_REST - 1);
-    (0..CLOCKS_AT_REST)
+    let between = last.saturating_sub(CLOCKS_FROM_THE_EDGE) / (clocks - 1);
+    (0..clocks)
         .map(|mark| CLOCKS_FROM_THE_EDGE + mark * between.max(1))
         .filter(|hour| *hour < hours)
         .collect()
@@ -96,7 +98,8 @@ impl Day<'_> {
             .h(rem(high))
             .bg(colour)
             .motion(design::changes());
-        let amount = column.amount.clone().map(|amount| {
+        let amount = column.amount.clone().filter(|_| !look.ladder.narrow);
+        let amount = amount.map(|amount| {
             let ink = match self.is_lit(at) {
                 true => look.theme.foreground,
                 false => look.theme.faint,
@@ -127,7 +130,11 @@ impl Day<'_> {
 
     fn names(&self, look: &Look) -> Vec<Div> {
         let count = self.columns.len();
-        let is_each_named = self.columns.iter().any(|column| column.amount.is_some());
+        let has_amounts = self.columns.iter().any(|column| column.amount.is_some());
+        let (is_each_named, clocks) = match look.ladder.narrow {
+            true => (false, CLOCKS_IN_LARGE_LETTERS),
+            false => (has_amounts, CLOCKS_AT_REST),
+        };
         let name = |at: usize, ink| label(at, count, self.columns[at].name.clone(), ink);
         if is_each_named {
             let named = (0..count).map(|at| match self.told {
@@ -138,13 +145,19 @@ impl Day<'_> {
             return named.collect();
         }
         match self.told.filter(|at| *at < count) {
+            Some(at) if look.ladder.narrow => {
+                let said = div()
+                    .text_color(self.ink.0)
+                    .child(self.columns[at].said.clone());
+                vec![said.font_weight(FontWeight::MEDIUM)]
+            }
             Some(at) => {
                 let within_the_edges = at.max(2).min(count.saturating_sub(3));
                 let said = self.columns[at].said.clone();
                 let said = label(within_the_edges, count, said, self.ink.0);
                 vec![said.font_weight(FontWeight::MEDIUM)]
             }
-            None => (marks(count).into_iter())
+            None => (marks(count, clocks).into_iter())
                 .map(|at| name(at, look.theme.faint))
                 .collect(),
         }
@@ -177,7 +190,7 @@ pub fn day<V: 'static>(
     }
     let under = div()
         .relative()
-        .h(rem(24.))
+        .min_h(rem(24.))
         .pt(rem(4.))
         .text_type(sizes.small)
         .children(day.names(look));
@@ -194,8 +207,9 @@ mod tests {
     use super::marks;
 
     #[test]
-    fn four_clocks_stand_under_a_day_as_far_from_one_edge_as_from_the_other() {
-        assert_eq!(marks(24), [1, 8, 15, 22]);
-        assert!(marks(0).is_empty());
+    fn the_clocks_stand_under_a_day_as_far_from_one_edge_as_from_the_other() {
+        assert_eq!(marks(24, 4), [1, 8, 15, 22]);
+        assert_eq!(marks(24, 2), [1, 22]);
+        assert!(marks(0, 4).is_empty());
     }
 }

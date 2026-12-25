@@ -103,11 +103,10 @@ fn strip(
             on,
         )
     });
-    strip
-        .build()
+    design::wraps(strip.build(), ladder)
         .flex_none()
         .flex()
-        .h(ladder.strip)
+        .min_h(ladder.strip)
         .px(design::space::SM)
         .border_b_1()
         .border_color(theme.border)
@@ -140,7 +139,7 @@ fn account_pane(
         }
         Loadable::Idle | Loadable::Loading(_) => {
             let line = quiet("settings/account/loading", words::READING, ladder, theme);
-            design::spinner_after(line, words::READING, theme).into_any_element()
+            design::spinner_after(line, theme).into_any_element()
         }
     }
 }
@@ -262,7 +261,7 @@ fn who(
         .p(design::space::BLOCK)
         .child(named(
             design::face(wearer, ladder.avatar_detail, theme),
-            name_line(name, ladder.big_title).id("settings/who/name"),
+            name_line(name, ladder.big_title, ladder).id("settings/who/name"),
             about,
             ladder,
             theme,
@@ -310,6 +309,9 @@ fn create_account(
         .p(design::space::BLOCK)
         .child(
             div()
+                .id("settings/account/create/title")
+                .role(Role::Heading)
+                .aria_level(2)
                 .text_type(ladder.body)
                 .font_weight(FontWeight::MEDIUM)
                 .child(words::CREATE_ACCOUNT_TITLE),

@@ -53,6 +53,7 @@ pub(crate) struct Member {
     pub(crate) policies: Entity<Policies>,
     pub(crate) status: Reread<Option<identity_contract::Status>>,
     pub(crate) draft: Option<Draft>,
+    pub(crate) results: view::design::Results,
     pub(crate) activity: Reread<Recent>,
     // the keys `activity` was read for: it is read again once the account holds others
     signs: Option<Vec<Vec<u8>>>,
@@ -89,6 +90,7 @@ impl Member {
             policies: Policies::of(Party::Account(number), cx),
             status: Reread::default(),
             draft: None,
+            results: Default::default(),
             activity: Reread::default(),
             signs: None,
             is_titled: cx.touch(),

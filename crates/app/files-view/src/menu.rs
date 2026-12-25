@@ -11,6 +11,7 @@ use view::methods::ClipboardWrite;
 use view::prelude::*;
 
 use crate::actions::link;
+use crate::keys::ENTRIES;
 use crate::state::{Note, Route, Sheet, name_of};
 use crate::write::Write;
 use crate::{Files, words};
@@ -77,6 +78,9 @@ impl Files {
         if at.is_some() {
             window.focus(MENU);
         }
+        if let On::Entry(path) = &on {
+            self.stands_on(path);
+        }
         self.show_sheet(Some(Sheet::Menu(Menu { on, at, active: 0 })), cx);
         cx.notify();
     }
@@ -108,27 +112,31 @@ impl Files {
         let Some(Sheet::Menu(menu)) = &self.sheet else {
             return;
         };
-        let back = match &menu.on {
-            On::Entry(path) => Some(entry_key(path)),
-            On::Place { back, .. } => Some(back.clone()),
-            On::Folder(_) => None,
+        let back = match menu.on.clone() {
+            On::Place { back, .. } => back,
+            On::Entry(_) | On::Folder(_) => ENTRIES.to_owned(),
         };
-        if let Some(back) = back {
-            window.focus(back);
-        }
+        window.focus(back);
         self.show_sheet(None, cx);
         cx.notify();
     }
 
     pub(crate) fn run(&mut self, item: Item, window: &mut Window, cx: &mut Context<Self>) {
         match item {
-            Item::Open(route) => self.open(route, cx),
-            Item::Place(path) => self.open_from_places(Route::Folder(path), cx),
+            Item::Open(route) => {
+                self.keys_go_to_the_list();
+                self.open(route, cx)
+            }
+            Item::Place(path) => {
+                self.keys_go_to_the_list();
+                self.open_from_places(Route::Folder(path), cx)
+            }
             Item::CopyLink(link) => {
                 self.close_menu(window, cx);
                 self.copy(link, cx);
             }
             Item::Write(write) => {
+                self.opens_a_form_from_a_row();
                 self.show_sheet(None, cx);
                 self.begin(write, cx);
             }

@@ -1,22 +1,38 @@
-//! How Crosspond reads on screen: its links, with an opened packet beside them on a desktop and as
-//! a page of its own over them on a phone.
+//! How Crosspond reads on screen: its links, with an opened packet beside them, or as a page of its
+//! own over them on a phone and where the two do not fit.
 use view::design::{self, Ladder, Nav};
 use view::prelude::*;
-use view::{AnyElement, Div};
+use view::{AnyElement, Div, Rems};
 
 use crate::link::OpenLink;
 use crate::{Links, crossing};
 
+pub(crate) const PACKET: Rems = design::rem(320.);
+const FIGURE: Rems = design::rem(140.);
+
 pub(crate) fn render(links: &Links, window: &mut Window, cx: &mut Context<Links>) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let ladder = design::ladder(window.touch());
-    let root = div().id("crosspond").size_full().flex();
+    let ladder = window.ladder();
+    let one_page = design::one_page(PACKET, cx);
+    let told = (links.open.as_ref()).map(|open| open.get().results.told(cx));
+    let root = div()
+        .id("crosspond")
+        .relative()
+        .size_full()
+        .flex()
+        .children(told);
     let beside = (links.open.as_ref()).and_then(|open| open.get().packet.clone());
-    let packet = beside.map(|packet| crossing::packet(&packet.get(), &ladder, &theme, cx));
-    match (packet, ladder.touch) {
+    let row = (beside.as_ref()).map(|packet| crossing::packet_key(packet.get().packet.seq));
+    let packet =
+        beside.map(|packet| crossing::packet(&packet.get(), !one_page, &ladder, &theme, cx));
+    match (packet, one_page) {
         (Some((title, packet)), true) => {
-            let step = cx.listener(|links: &mut Links, _: &ClickEvent, _, cx| {
+            let step = cx.listener(move |links: &mut Links, _: &ClickEvent, window, cx| {
                 links.in_open(cx, OpenLink::close_packet);
+                let row = row.clone().filter(|_| !window.touch());
+                if let Some(row) = row {
+                    window.focus(row);
+                }
             });
             let back = cx.listener(|links: &mut Links, _: &BackEvent, _, cx| {
                 links.in_open(cx, OpenLink::close_packet);
@@ -43,7 +59,7 @@ pub(crate) fn render(links: &Links, window: &mut Window, cx: &mut Context<Links>
             .child(crossing::page(links, &ladder, &theme, cx))
             .child(
                 packet
-                    .w(design::rem(320.))
+                    .w(PACKET)
                     .flex_none()
                     .border_l_1()
                     .border_color(theme.border),
@@ -67,7 +83,7 @@ pub(crate) fn figures(cells: Vec<design::Figure>, ladder: &Ladder, theme: &Theme
         return cells
             .into_iter()
             .fold(frame.flex_wrap().gap(design::space::XL), |row, figure| {
-                row.child(div().flex_1().min_w(design::rem(140.)).child(figure))
+                row.child(design::room(div(), FIGURE).child(figure))
             });
     }
     let mut column = frame.flex_col().gap(design::space::LG);

@@ -37,10 +37,14 @@ use view::design::Ladder;
 const DOCK_W: Pixels = px(300.);
 pub(crate) const PAGE_X: Rems = design::space::BLOCK;
 pub(crate) const TAB_BAR_H: Pixels = px(38.);
+const PAGE_LEAST_H: Pixels = px(420.);
 
-pub(crate) fn render(forge: &Forge, cx: &mut Context<Forge>) -> impl IntoElement {
+pub(crate) fn render(
+    forge: &Forge,
+    ladder: &Ladder,
+    cx: &mut Context<Forge>,
+) -> impl IntoElement + use<> {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::POINTER;
     let is_wide = !is_narrow(cx);
     let mut columns = div()
         .id(id("forge-columns"))
@@ -66,6 +70,12 @@ pub(crate) fn render(forge: &Forge, cx: &mut Context<Forge>) -> impl IntoElement
     }
     let root = div()
         .id(id("forge"))
+        .role(Role::Group)
+        .aria_label(<Forge as View>::NAME);
+    let root = forge
+        .turned
+        .ends_at_an_act(root, |forge| &mut forge.turned, cx)
+        .relative()
         .flex()
         .flex_col()
         .size_full()
@@ -74,7 +84,8 @@ pub(crate) fn render(forge: &Forge, cx: &mut Context<Forge>) -> impl IntoElement
         .text_size(design::text::BODY)
         .child(columns)
         .children(crate::policies::sheet(forge, ladder, &theme))
-        .children(editor::commit_sheet(forge, cx, ladder, &theme));
+        .children(editor::commit_sheet(forge, cx, ladder, &theme))
+        .child(forge.told(cx));
     let (label, floating) = match forge.dropdown() {
         None => match editor::choices(forge, cx, &theme) {
             Some(choices) => ("Definitions", Some(choices)),
@@ -106,13 +117,20 @@ pub(crate) fn render(forge: &Forge, cx: &mut Context<Forge>) -> impl IntoElement
 }
 
 fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let is_short = cx.measure(|size| size.height < PAGE_LEAST_H);
     let mut column = div()
         .id(id("forge-main"))
         .flex_1()
         .min_w(px(0.))
         .flex()
         .flex_col()
-        .min_h(px(0.));
+        .min_h(px(0.))
+        .when(is_short, |column| {
+            column
+                .role(Role::Group)
+                .aria_label("The page")
+                .overflow_y_scroll()
+        });
     if is_narrow(cx) && forge.nav().repo.is_some() {
         column = column.child(narrow_bar(forge, cx, theme, ladder));
     }
@@ -136,7 +154,18 @@ fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         (Some(_), Some(_)) => change::render(forge, cx, theme, ladder),
         (Some(_), None) => repo(forge, cx, theme, ladder),
     };
-    column.child(body).into_any_element()
+    let page = match is_short {
+        true => div()
+            .id(id("forge-page"))
+            .flex_none()
+            .h(PAGE_LEAST_H)
+            .flex()
+            .flex_col()
+            .child(body)
+            .into_any_element(),
+        false => body,
+    };
+    column.child(page).into_any_element()
 }
 
 fn no_account(theme: &Theme) -> AnyElement {
@@ -156,9 +185,13 @@ fn no_account(theme: &Theme) -> AnyElement {
 
 fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let name = forge.repo_name();
+    let is_tight = is_narrow(cx);
     let mut tabs = div()
         .id(id("forge-tabs"))
-        .h(TAB_BAR_H)
+        .map(|bar| match is_tight {
+            true => bar.min_h(TAB_BAR_H).flex_none().flex_wrap(),
+            false => bar.h(TAB_BAR_H),
+        })
         .flex()
         .items_center()
         .gap(design::space::XL)
@@ -187,7 +220,10 @@ fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
     let items = list.items();
     let mut list = list
         .build()
-        .h_full()
+        .map(|list| match is_tight {
+            true => list.h(TAB_BAR_H).flex_none(),
+            false => list.h_full(),
+        })
         .flex()
         .items_center()
         .gap(design::space::XL);
@@ -206,7 +242,12 @@ fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
             items.click(index),
         ));
     }
-    let about = cx.listener(|forge, _: &ClickEvent, _, cx| forge.toggle_dock(Dock::About, cx));
+    let about = cx.listener(|forge, _: &ClickEvent, window, cx| {
+        forge.toggle_dock(Dock::About, cx);
+        if forge.nav().dock.is_some() {
+            window.focus(id("forge-dock-close"));
+        }
+    });
     tabs = tabs.child(list).child(div().flex_1()).child(
         button(id("forge-dock-about"), "About", ladder, theme, about)
             .selected(forge.nav().dock == Some(Dock::About))
@@ -329,7 +370,7 @@ fn ref_picker(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> AnyEleme
         false => components::ref_label(&head),
     };
     components::dropdown(
-        Menu::Ref.key(),
+        (Menu::Ref.key(), words::BRANCH_OR_TAG),
         label,
         forge.menu() == Some(Menu::Ref),
         theme,
@@ -383,7 +424,10 @@ fn panel(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let close = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.toggle_dock(dock, cx));
+    let close = cx.listener(move |forge, _: &ClickEvent, window, cx| {
+        forge.toggle_dock(dock, cx);
+        window.focus(id("forge-dock-about"));
+    });
     let body: AnyElement = match dock {
         Dock::About => about(forge, theme),
     };

@@ -1,0 +1,211 @@
+//! The view for a person who holds no pointer or does not see the screen: where the keys go, what a
+//! row says, and what is told as it happens.
+use super::*;
+
+fn holds_the_keys(cx: &TestAppContext) -> Option<&str> {
+    cx.focused()?.key()
+}
+
+fn is_met(cx: &TestAppContext, key: &str) -> bool {
+    cx.interactivity(key).aria.active_descendant
+}
+
+fn named(cx: &TestAppContext, key: &str) -> String {
+    let label = cx.interactivity(key).aria.label.as_deref();
+    label.expect("a name").to_owned()
+}
+
+fn keys(cx: &mut TestAppContext, list: &str, pressed: &[&str]) {
+    for key in pressed {
+        cx.simulate_key_down(list, key);
+        cx.run_until_parked();
+    }
+}
+
+pub(super) fn told(cx: &TestAppContext, place: &str) -> Option<(view::Role, String)> {
+    let told = cx.find(place)?.children().first()?.interactivity()?;
+    let words = told.aria.label.as_deref()?;
+    Some((told.role?, words.to_owned()))
+}
+
+pub(super) fn politely(words: &str) -> Option<(view::Role, String)> {
+    Some((view::Role::Status, words.to_owned()))
+}
+
+fn of_width(width: f32) -> (TestAppContext, Shared) {
+    let (mut cx, shared) = seated(Net::default(), EDDY);
+    cx.simulate_resize(width, 800.);
+    cx.run_until_parked();
+    (cx, shared)
+}
+
+#[test]
+fn a_group_of_agents_is_one_stop_and_its_rows_say_what_they_show() {
+    let (mut cx, _) = of_width(1280.);
+    cx.simulate_focus("agents-mine-rows");
+    assert!(is_met(&cx, "agent-12"));
+    let row = named(&cx, "agent-12");
+    assert!(row.starts_with("Scout. "), "{row}");
+    assert!(row.contains("Last moved "), "{row}");
+    cx.simulate_tab(true);
+    assert_eq!(holds_the_keys(&cx), Some("agents-others-rows"));
+}
+
+#[test]
+fn an_agent_opened_beside_the_list_leaves_the_keys_on_it() {
+    let (mut cx, _) = of_width(1280.);
+    cx.simulate_focus("agents-mine-rows");
+    keys(&mut cx, "agents-mine-rows", &["enter"]);
+    assert!(cx.find("agent-name").is_some(), "{:?}", cx.texts());
+    assert_eq!(holds_the_keys(&cx), Some("agents-mine-rows"));
+}
+
+#[test]
+fn a_page_opened_from_a_list_takes_the_keys_and_gives_them_back() {
+    let (mut cx, _) = of_width(1280.);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
+    cx.simulate_focus("agent-conversations-rows");
+    let row = named(&cx, "thread-7");
+    assert!(row.contains("Current"), "{row}");
+    keys(&mut cx, "agent-conversations-rows", &["enter"]);
+    assert_eq!(holds_the_keys(&cx), Some("thread-back"));
+    keys(&mut cx, "thread-back", &["enter"]);
+    assert_eq!(holds_the_keys(&cx), Some("agent-conversations-rows"));
+    assert!(is_met(&cx, "thread-7"));
+}
+
+#[test]
+fn the_agents_of_stats_are_one_stop_and_the_presses_of_one_are_walked_from_its_line() {
+    const AGENTS: &str = "stats-agents-rows";
+    let (mut cx, _) = of_width(1280.);
+    cx.simulate_focus(AGENTS);
+    assert!(is_met(&cx, "stats-agent-12"));
+    let line = named(&cx, "stats-agent-12");
+    assert_eq!(line, "Scout. 117 tokens. 100% of all");
+    keys(&mut cx, AGENTS, &["right"]);
+    assert!(is_met(&cx, "stats-figures"));
+    let figures = named(&cx, "stats-figures");
+    assert!(figures.contains("1 request."), "{figures}");
+    keys(&mut cx, AGENTS, &["enter"]);
+    assert!(cx.find("agent-tab-metrics").is_some(), "{:?}", cx.texts());
+    assert_eq!(holds_the_keys(&cx), Some("agent-back"));
+    keys(&mut cx, "agent-back", &["enter"]);
+    assert_eq!(holds_the_keys(&cx), Some(AGENTS));
+    assert!(is_met(&cx, "stats-figures"));
+    keys(&mut cx, AGENTS, &["left", "enter"]);
+    assert!(cx.find("stats-figures").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_press_asked_for_again_says_what_it_does_and_keeps_the_keys() {
+    let (mut cx, _) = of_width(1280.);
+    cx.host()
+        .handle::<Submit<harness::Harness>>(|_| Ok(applied(Vec::new())));
+    identity_takes(&cx);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    assert_eq!(told(&cx, "agents-told"), None);
+    from_menu(&mut cx, "remove");
+    assert_eq!(holds_the_keys(&cx), Some("agent-remove-cancel"));
+    let asked = "Take Scout back from harness? Its script is cleared, so harness stops answering for it. Its conversations and its configuration file stay.";
+    assert_eq!(told(&cx, "agents-told"), politely(asked));
+    cx.simulate_click("agent-remove-cancel");
+    cx.run_until_parked();
+    assert_eq!(holds_the_keys(&cx), Some("agent-more"));
+    assert_eq!(told(&cx, "agents-told"), None);
+    from_menu(&mut cx, "remove");
+    cx.simulate_click("agent-remove-confirm");
+    cx.run_until_parked();
+    let done = politely("Taking Scout back: done");
+    assert_eq!(told(&cx, "agents-told"), done);
+}
+
+#[test]
+fn a_refused_write_is_told_at_once() {
+    let (mut cx, _) = of_width(1280.);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-rename");
+    cx.run_until_parked();
+    assert_eq!(holds_the_keys(&cx), Some("agent-rename-name"));
+    cx.simulate_input("agent-rename-name", "");
+    cx.simulate_click("agent-rename-save");
+    cx.run_until_parked();
+    let why = Some((view::Role::Alert, "Name the agent.".to_owned()));
+    assert_eq!(told(&cx, "agents-told"), why);
+}
+
+#[test]
+fn an_answer_that_lands_on_the_open_conversation_is_told() {
+    let (mut cx, shared) = of_width(1280.);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
+    cx.simulate_click("thread-7");
+    cx.run_until_parked();
+    assert_eq!(told(&cx, "thread-told-7"), None);
+    let entry = named(&cx, "entry-1");
+    assert!(entry.contains("User"), "{entry}");
+    {
+        let mut net = shared.borrow_mut();
+        let said = vec![Said::Text("The timeout went down to 0.8 seconds.".into())];
+        let body = Body::Turn {
+            model: SONNET.into(),
+            config: SNAPSHOT,
+            said,
+            stop: Stop::EndTurn,
+            usage: Usage::default(),
+        };
+        net.frames.push((7, frame(4, body)));
+        net.threads[0].frames = 4;
+        net.threads[0].asking = Asking::Idle;
+    }
+    cx.host().stand::<harness::Harness>().moved();
+    cx.run_until_parked();
+    let answer = "Scout answered. The timeout went down to 0.8 seconds";
+    let said = told(&cx, "thread-told-7").map(|(_, words)| words);
+    assert!(said.is_some_and(|said| said.starts_with(answer)));
+}
+
+#[test]
+fn a_charts_columns_are_walked_and_each_says_its_figures() {
+    let (mut cx, _) = of_width(1280.);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-metrics");
+    cx.run_until_parked();
+    const CHART: &str = "usage-tokens-rows";
+    cx.simulate_focus(CHART);
+    keys(&mut cx, CHART, &["home", "right"]);
+    let columns = cx.find(CHART).expect("the chart").children();
+    let columns = columns.iter().filter_map(view::wire::Node::interactivity);
+    let columns: Vec<_> = columns.map(|column| column.aria.clone()).collect();
+    let met = columns.iter().position(|column| column.active_descendant);
+    assert_eq!(met, Some(1), "the second column");
+    let named =
+        |column: &view::wire::Aria| column.label.as_ref().is_some_and(|name| !name.is_empty());
+    assert!(columns.iter().all(named), "each says its figures");
+}
+
+#[test]
+fn on_a_phone_an_entrys_facts_open_by_a_press_that_no_finger_made() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    let row = named(&cx, "agent-12");
+    assert!(row.starts_with("Scout. "), "{row}");
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
+    cx.simulate_click("thread-7");
+    cx.run_until_parked();
+    cx.simulate_focus("entry-1");
+    keys(&mut cx, "entry-1", &["enter"]);
+    assert!(cx.find("frame-sheet").is_some(), "{:?}", cx.texts());
+}

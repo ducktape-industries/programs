@@ -57,10 +57,10 @@ impl View for Settings {
 
 impl Render for Settings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if window.touch() {
-            ui::phone::render(self, cx).into_any_element()
-        } else {
-            ui::render(self, cx).into_any_element()
+        let ladder = &window.ladder();
+        match ladder.touch {
+            true => ui::phone::render(self, ladder, cx),
+            false => ui::render(self, ladder, cx),
         }
     }
 }

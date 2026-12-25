@@ -957,3 +957,58 @@ fn a_picked_picture_shows_itself_while_it_goes_up_and_its_cover_leaves_once_it_i
     assert!(cx.has_text("too large"), "{:?}", cx.texts());
     assert_eq!(shows_itself(&cx), 1);
 }
+
+#[test]
+fn a_gallery_says_which_file_it_shows_how_large_it_is_and_what_was_saved() {
+    use super::heard::told;
+    use view::methods::FileSave;
+    let (mut cx, view, _) = opened_with_a_picture();
+    cx.update(&view, |chat, _, cx| {
+        chat.open_gallery("post".into(), two_pictures(), 0, None, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
+    cx.run_until_parked();
+    let says = |cx: &TestAppContext, words: &str| {
+        let told = told(cx);
+        assert!(told.iter().any(|said| said == words), "{words}: {told:?}");
+    };
+    cx.simulate_key_down("chat-gallery", "right");
+    cx.run_until_parked();
+    says(&cx, "other.png, 2 of 2");
+    cx.simulate_click("chat-gallery/grow");
+    cx.run_until_parked();
+    says(&cx, "Zoom 200%");
+    cx.host().handle::<FileSave>(|_| Ok(true));
+    cx.simulate_click("chat-gallery/save");
+    cx.run_until_parked();
+    says(&cx, "Saved other.png");
+    let refusal = Error::new("host_fault", "the disk is full");
+    let why = view::design::sentence(&refusal);
+    cx.host().handle::<FileSave>(move |_| Err(refusal.clone()));
+    cx.simulate_click("chat-gallery/save");
+    cx.run_until_parked();
+    says(&cx, &why);
+}
+
+#[test]
+fn a_phones_screen_reader_turns_a_gallery_a_file_at_a_time() {
+    use view::wire::Action;
+    let (mut cx, view, _) = opened_with_a_picture();
+    on_a_phone(&mut cx);
+    cx.update(&view, |chat, _, cx| {
+        chat.open_gallery("post".into(), two_pictures(), 0, None, cx);
+    });
+    cx.run_until_parked();
+    let place = |cx: &TestAppContext| {
+        let value = cx.interactivity("chat-gallery/place").aria.value.clone();
+        value.expect("where it stands").to_string()
+    };
+    assert_eq!(place(&cx), "1 of 2");
+    cx.simulate_a11y_action("chat-gallery/place", Action::Increment, None);
+    cx.run_until_parked();
+    assert_eq!(place(&cx), "2 of 2");
+    cx.simulate_a11y_action("chat-gallery/place", Action::Decrement, None);
+    cx.run_until_parked();
+    assert_eq!(place(&cx), "1 of 2");
+}

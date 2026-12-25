@@ -295,6 +295,7 @@ impl Agents {
         let is_open = sends::ends(&mut self.setup_draft.sending, sent);
         match written {
             Ok(()) => {
+                self.is_done(sent);
                 if is_open {
                     self.setup_draft = SetupDraft::default();
                 }

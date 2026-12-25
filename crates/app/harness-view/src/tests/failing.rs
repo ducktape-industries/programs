@@ -28,7 +28,7 @@ fn a_conversation_in_final_errors_wears_a_failing_badge_on_its_row_and_its_heade
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     let badge = cx.interactivity("thread-7-failing");
-    assert_eq!(badge.role, Some(view::Role::Status));
+    assert_eq!(badge.role, Some(view::Role::Image));
     assert!(
         cx.find("thread-3-failing").is_none(),
         "a closed conversation wears Closed alone"

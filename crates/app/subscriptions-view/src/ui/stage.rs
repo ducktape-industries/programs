@@ -19,6 +19,7 @@ use crate::Now;
 const ICON: view::Rems = rem(14.);
 const AN_ICON_FITS: view::Rems = rem(16.);
 const ROLLS_IN: view::Rems = rem(16.);
+const PRESS: f64 = 24.;
 const TITLE_LINES: usize = 2;
 
 fn title(work: &Work) -> String {
@@ -107,9 +108,7 @@ impl Now {
         let is_alone = hands.works.len() == 1;
         let is_laid = !is_alone & held.is_some_and(|held| held.is_laid);
         let who = self.accounts.names().spoken(&Principal::Account(agent));
-        let words = div()
-            .flex_1()
-            .min_w_0()
+        let words = design::beside(div())
             .flex()
             .flex_col()
             .child(self.who_works(&hands, is_laid, look, cx));
@@ -158,8 +157,7 @@ impl Now {
         } = look;
         let agent = hands.agent;
         let name = self.accounts.names().member(&Principal::Account(agent));
-        let name = div()
-            .truncate()
+        let name = design::one_line(div(), &look.ladder)
             .text_type(measures.name)
             .font_weight(FontWeight::SEMIBOLD)
             .child(name);
@@ -168,7 +166,10 @@ impl Now {
             .text_color(theme.muted)
             .min_w_0();
         let head = div()
-            .h(rem(measures.head))
+            .map(|head| match look.ladder.narrow {
+                true => head.min_h(rem(measures.head)).flex_wrap(),
+                false => head.h(rem(measures.head)),
+            })
             .flex()
             .items_center()
             .gap(space::SM)
@@ -176,7 +177,7 @@ impl Now {
         if let [(work, _)] = hands.works.as_slice() {
             return head.children(
                 self.who_asked(work)
-                    .map(|asked| small.truncate().child(asked)),
+                    .map(|asked| design::one_line(small, &look.ladder).child(asked)),
             );
         }
         let does = match is_laid {
@@ -189,6 +190,7 @@ impl Now {
         let count = small
             .id(format!("now-count-{agent}"))
             .flex_none()
+            .min_h(rem(PRESS))
             .flex()
             .items_center()
             .gap(space::XXS)
@@ -227,12 +229,14 @@ impl Now {
         let is_over_the_cards = measures.is_narrow & (hands.works.len() > 1);
         let held = self.hands.get(&agent).filter(|_| is_over_the_cards);
         let keeps = held.and_then(|held| held.title_keeps());
-        let lines = keeps.map_or(TITLE_LINES, |room| room.lines);
         let words = |said: String| {
-            div()
+            let words = match keeps {
+                Some(room) => div().line_clamp(room.lines),
+                None => look.lines(div(), TITLE_LINES),
+            };
+            words
                 .text_type(measures.title)
                 .font_weight(FontWeight::MEDIUM)
-                .line_clamp(lines)
                 .child(said)
         };
         let (work, _) = &hands.works[hands.place];
@@ -249,6 +253,8 @@ impl Now {
         let picked = div()
             .id(format!("now-title-{agent}"))
             .min_w_0()
+            .pt(rem(1.))
+            .mt(rem(-1.))
             .role(Role::Group)
             .aria_label(now.clone());
         let rolled = design::rolled_words(room, was, words(now));
@@ -263,7 +269,7 @@ impl Now {
                 let rolled = sensor(id, rolled).on_bounds(stands).w_full();
                 picked.pb(rem(8. + CARD_RISES)).child(rolled)
             }
-            false => picked.child(rolled),
+            false => picked.pb(rem(1.)).mb(rem(-1.)).child(rolled),
         };
         match &work.link {
             Some(link) => {
@@ -293,7 +299,8 @@ impl Now {
             .flex()
             .items_center()
             .gap(rem(10.))
-            .w(cards_and_their_words_across(measures.card().wide));
+            .w(cards_and_their_words_across(measures.card().wide))
+            .max_w_full();
         match measures.is_narrow {
             true => hand.child(card).child(said),
             false => hand.justify_end().child(said).child(card),
@@ -352,7 +359,7 @@ impl Now {
         let said = div()
             .id(format!("now-under-{agent}"))
             .w_full()
-            .h(rem(UNDER_THE_CARDS))
+            .map(|said| design::tall(said, rem(UNDER_THE_CARDS), &look.ladder))
             .flex()
             .items_center()
             .child(along(middle).id("before").motion(eased()))
@@ -408,10 +415,9 @@ impl Now {
                 .size(rem(CARD_LAID))
         });
         let mut cards: Vec<_> = cards.collect();
-        let title = div()
-            .min_w_0()
+        let title = look
+            .lines(div().min_w_0(), 2)
             .text_type(measures.laid)
-            .line_clamp(2)
             .child(title(work));
         let (name, head, words) = match cards.len() {
             1 => {
@@ -537,8 +543,7 @@ impl Now {
 }
 
 fn small_words(doing: &Doing, look: &Look) -> Div {
-    div()
-        .truncate()
+    design::one_line(div(), &look.ladder)
         .text_type(look.measures.small)
         .font_weight(FontWeight::MEDIUM)
         .text_color(look.theme.agent)

@@ -7,11 +7,12 @@ const TITLE: &str = "Network logo";
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         let name = self.logo.as_ref().map(|logo| logo.read(Logo::network));
         let name = name.unwrap_or_default();
         let body = div()
             .id("profile")
+            .relative()
             .size_full()
             .overflow_y_scroll()
             .flex()

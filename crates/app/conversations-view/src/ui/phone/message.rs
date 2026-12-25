@@ -36,7 +36,7 @@ pub(super) fn row(
     chat: &Conversation,
     message: &ChatMessage,
     pane: Pane,
-    set: (usize, usize),
+    (set, heard): ((usize, usize), SharedString),
     shared: &std::rc::Rc<Shared>,
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
@@ -92,11 +92,11 @@ pub(super) fn row(
             pointed == crate::state::Pointed::Clicked || chat.message_focused(pane, seq),
             |row| row.bg(theme.accent_soft),
         )
-        .role(Role::Group)
+        .role(Role::Article)
         .when(chat.message_focused(pane, seq), |row| {
             row.aria_description("Linked message")
         })
-        .aria_label(format!("{}: {}", message.author, message.body))
+        .aria_label(heard)
         .aria_position_in_set(set.0)
         .aria_size_of_set(set.1)
         .focusable()
@@ -306,6 +306,7 @@ fn kept_content(
         shared: shared.clone(),
         ladder: *ladder,
         face: worn.clone(),
+        heard: None,
     };
     let id = format!("chat-message-{}-drawn", message.id);
     let (shown, theme, ladder) = (message.clone(), *theme, *ladder);

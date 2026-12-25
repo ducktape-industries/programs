@@ -327,6 +327,71 @@ fn an_owner_s_move_up_is_sent_as_the_account_it_passes() {
     assert_eq!(*sent.borrow(), vec![ahead]);
 }
 
+fn told(cx: &TestAppContext) -> Option<(Role, String)> {
+    let told = cx
+        .find("models-told")?
+        .children()
+        .first()?
+        .interactivity()?;
+    let words = told.aria.label.as_deref()?;
+    Some((told.role?, words.to_owned()))
+}
+
+fn politely(words: &str) -> Option<(Role, String)> {
+    Some((Role::Status, words.to_owned()))
+}
+
+#[test]
+fn a_row_is_a_group_that_says_whose_its_buttons_are_and_where_it_stands() {
+    let accounts = ["claude-18-1", "claude-18-2"].map(|name| held(name, None, State::Ready));
+    let (cx, _) = seated(accounts.to_vec());
+    let row = cx.interactivity("account-anthropic-claude-18-2");
+    assert_eq!(row.role, Some(Role::Group));
+    assert_eq!(row.aria.label.as_deref(), Some("claude-18-2, 2 of 2"));
+}
+
+#[test]
+fn an_account_moved_from_its_menu_is_told_where_it_stands_now() {
+    let accounts = ["claude-18-1", "claude-18-2"].map(|name| held(name, None, State::Ready));
+    let (mut cx, _) = seated(accounts.to_vec());
+    cx.simulate_touch(true);
+    in_the_owners_group(&cx, true);
+    cx.host().stand::<ownership_contract::Contract>().moved();
+    cx.run_until_parked();
+    assert_eq!(told(&cx), None);
+    let [first, second] = accounts;
+    holding(&cx, vec![second, first]);
+    tap(&mut cx, "account-more-anthropic-claude-18-2");
+    tap(&mut cx, "account-sheet-up");
+    assert_eq!(told(&cx), politely("claude-18-2 is now 1 of 2"));
+}
+
+#[test]
+fn how_a_write_ended_is_told_whether_it_landed_or_was_refused() {
+    let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    renamed(&mut cx, "Eddy's Max");
+    assert_eq!(told(&cx), politely("Account renamed"));
+    cx.host().handle::<Submit<model::Model>>(|_| {
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 9,
+            refusal: Error::new("unauthorized", "only its registrant names it"),
+        })
+    });
+    renamed(&mut cx, "Work");
+    let (role, why) = told(&cx).expect("why it was refused");
+    assert_eq!(role, Role::Alert);
+    assert!(why.contains("only its registrant names it"), "{why}");
+}
+
+#[test]
+fn the_login_asked_for_is_told_as_its_node_answers() {
+    let (mut cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    names_the_login(&cx);
+    tap(&mut cx, &format!("account-email-{ROW}"));
+    assert_eq!(told(&cx), politely("eddy@example.com · only you see this"));
+}
+
 fn renamed(cx: &mut TestAppContext, to: &str) {
     tap(cx, &format!("account-rename-{ROW}"));
     cx.simulate_input("account-rename-name", to);
@@ -562,6 +627,20 @@ fn under_a_finger_a_rows_head_holds_its_name_and_menu_and_sign_in_again_goes_und
         "{:?}",
         cx.texts()
     );
+}
+
+#[test]
+fn under_a_finger_in_large_letters_a_rows_menu_goes_under_its_name() {
+    let (mut cx, _) = seated(vec![held("claude-18-1", Some("Eddy's Max"), State::Ready)]);
+    cx.simulate_touch(true);
+    for (width, is_wrapped) in [(320., false), (319., true)] {
+        cx.simulate_resize(width, 600.);
+        cx.run_until_parked();
+        let account = cx.find("account-anthropic-claude-18-1").expect("its row");
+        let head = account.children()[0].style().expect("its head");
+        let wraps = cx.styles()[head].flex_wrap;
+        assert_eq!(wraps.is_some(), is_wrapped, "{width}");
+    }
 }
 
 fn open_picker(cx: &mut TestAppContext, picker: &str) {

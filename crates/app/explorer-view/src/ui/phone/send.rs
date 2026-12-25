@@ -21,7 +21,11 @@ pub(super) fn row(cx: Cx, k: &Look) -> Stateful<Div> {
         .aria_label(words::SEND_AN_OP)
         .focusable()
         .on_click(open)
-        .child(div().flex_1().truncate().child(words::SEND_AN_OP))
+        .child(
+            design::one_line(div(), &k.ladder)
+                .flex_1()
+                .child(words::SEND_AN_OP),
+        )
 }
 
 pub(super) fn sheet(view: &Explorer, sending: &Sending, cx: Cx, k: &Look) -> AnyElement {
@@ -34,8 +38,7 @@ pub(super) fn sheet(view: &Explorer, sending: &Sending, cx: Cx, k: &Look) -> Any
         .label(words::OP)
         .mono();
     let problem = sending.problem.as_ref().map(|problem| {
-        div()
-            .id("explorer-send-problem")
+        design::alerted(div().id("explorer-send-problem"))
             .text_type(k.ladder.secondary)
             .text_color(k.theme.danger)
             .child(problem.clone())
@@ -96,8 +99,7 @@ pub(super) fn sheet(view: &Explorer, sending: &Sending, cx: Cx, k: &Look) -> Any
 
 fn said(view: &Explorer, sending: &Sending, cx: Cx, k: &Look) -> Option<AnyElement> {
     let quiet = |text: String, color: Hsla| {
-        div()
-            .id("explorer-send-read")
+        design::announced(div().id("explorer-send-read"))
             .text_type(k.ladder.secondary)
             .text_color(color)
             .child(text)
@@ -135,7 +137,7 @@ fn described(view: &Explorer, said: &Description, cx: Cx, k: &Look) -> AnyElemen
         .gap(space::SM)
         .bg(k.theme.surface)
         .text_type(k.ladder.small)
-        .child(said.title.clone())
+        .child(design::announced(div().id("explorer-send-title-read")).child(said.title.clone()))
         .children(fields)
         .into_any_element()
 }

@@ -28,6 +28,8 @@ const COLUMN: f32 = 272.;
 
 /// Below this the room is one tile with its controls over it.
 const COMPACT: (f32, f32) = (480., 320.);
+const CHECK_STACKS: f32 = 560.;
+const RING_ROOM: Pixels = px(2.);
 /// Your own face over the stage, and alone in the compact room.
 const THUMBNAIL_FACE: f32 = 24.;
 const COMPACT_FACE: f32 = 48.;
@@ -189,9 +191,12 @@ impl BarFit {
     }
 }
 
-/// The room is one tile with its controls over it: below 480 by 320.
-fn compact(cx: &App) -> bool {
+fn cramped(cx: &App) -> bool {
     cx.measure(|size| size.width < px(COMPACT.0) || size.height < px(COMPACT.1))
+}
+
+fn compact(view: &Huddle, cx: &App) -> bool {
+    view.placement.floating && cramped(cx)
 }
 
 /// Into the room, the keys in it.
@@ -233,6 +238,7 @@ fn closed(menu: Option<Menu>, window: &mut Window) {
 // the desktop's own glyphs, by the Lucide names `design::icon` draws (the
 // ones the phone draws too are `look`'s)
 const CARET: &str = "chevron-down";
+const CARET_WIDTH: Pixels = px(18.);
 const MIRROR: &str = "flip-horizontal-2";
 const PIN: &str = "pin";
 const PIN_OFF: &str = "pin-off";
@@ -245,7 +251,7 @@ pub(crate) fn f(length: view::Rems) -> f32 {
 pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let screen = match (view.no_support(), view.screen, &view.door) {
-        (_, Screen::Entry, _) => entry::screen(view, cx, &theme, false).into_any_element(),
+        (_, Screen::Entry, _) => entry::screen(view, cx, &design::POINTER, &theme),
         (true, ..) => unsupported(&theme).into_any_element(),
         (false, Screen::Check, Some(door)) => {
             door::screen(view, door, cx, &theme).into_any_element()
@@ -255,6 +261,7 @@ pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
     };
     let base = div()
         .id("huddle")
+        .relative()
         .size_full()
         .bg(theme.background)
         .text_color(theme.foreground)
@@ -266,7 +273,8 @@ pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
         .when(view.screen == Screen::Check, |root| {
             root.child(entry::header(cx, &theme))
         })
-        .child(div().flex_1().min_h(px(0.)).child(screen));
+        .child(div().flex_1().min_h(px(0.)).child(screen))
+        .children(crate::heard::told(view, false, cx));
     let open = view.menu.filter(|_| !view.no_support());
     let (label, floating) = match open {
         Some(open) => (words::menu(open.which), Some(menu(view, open, cx, &theme))),
@@ -284,19 +292,46 @@ pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
 // ---------- the device check ----------
 
 fn check(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
-    let picture = fitted(preview(view, cx, theme), |size, style| {
-        let (w, h) = picture_size(size.width.into(), size.height.into());
+    let stacks = cx.measure(|size| size.width < px(CHECK_STACKS));
+    let picture = fitted(preview(view, cx, theme), move |size, style| {
+        let (w, h) = match stacks {
+            true => stacked_size(size.width.into()),
+            false => picture_size(size.width.into(), size.height.into()),
+        };
         style.w(px(w)).h(px(h))
     });
-    div()
+    let check = div()
         .id("huddle-check")
         .size_full()
         .flex()
-        .items_start()
         .p(design::space::BLOCK)
-        .gap(design::space::BLOCK)
-        .child(div().flex_1().min_w(px(0.)).child(picture))
-        .child(settings(view, cx, theme))
+        .gap(design::space::BLOCK);
+    let settings = settings(view, cx, theme);
+    match stacks {
+        true => check
+            .flex_col()
+            .overflow_y_scroll()
+            .child(div().flex_none().child(picture))
+            .child(settings.w_full()),
+        false => check
+            .items_start()
+            .child(div().flex_1().min_w(px(0.)).child(picture))
+            .child(
+                settings
+                    .w(px(COLUMN) + RING_ROOM * 2.)
+                    .px(RING_ROOM)
+                    .mx(-RING_ROOM)
+                    .pb(RING_ROOM)
+                    .mb(-RING_ROOM)
+                    .self_stretch()
+                    .overflow_y_scroll(),
+            ),
+    }
+}
+
+fn stacked_size(width: f32) -> (f32, f32) {
+    let w = (width - 2. * f(design::space::BLOCK)).max(0.);
+    (w, w * 9. / 16.)
 }
 
 /// The picture's own shape, 16:9, as wide as the column leaves; a short
@@ -416,7 +451,7 @@ fn glass_toggle(
         .cursor_pointer()
         .role(Role::Button)
         .aria_label(name)
-        .aria_toggled(off.into())
+        .aria_toggled((!off).into())
         .focusable()
         .on_click(click)
         .motion(design::eases(design::CHANGE))
@@ -427,7 +462,7 @@ fn mic_toggle(muted: bool, danger: Hsla, cx: &mut Context<Huddle>) -> Stateful<D
     glass_toggle(
         "huddle-mic",
         MIC,
-        words::mute_microphone(muted),
+        words::MICROPHONE,
         muted,
         danger,
         cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx)),
@@ -438,7 +473,7 @@ fn camera_toggle(off: bool, danger: Hsla, cx: &mut Context<Huddle>) -> Stateful<
     glass_toggle(
         "huddle-camera",
         VIDEO,
-        words::camera_toggle(off),
+        words::CAMERA,
         off,
         danger,
         cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx)),
@@ -526,8 +561,6 @@ fn settings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<
     let theme = *theme;
     div()
         .id("huddle-settings")
-        .w(px(COLUMN))
-        .h_full()
         .flex_none()
         .flex()
         .flex_col()
@@ -679,6 +712,7 @@ fn meter(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> AnyElement {
         .bg(theme.surface_raised)
         .role(Role::Meter)
         .aria_label(words::MICROPHONE_LEVEL)
+        .aria_value(words::level(view.speaking()))
         .when(view.mic_placed(), |meter| {
             meter.child(
                 mic_piece(view, cx)
@@ -775,7 +809,6 @@ fn record(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
             div()
                 .id("huddle-playback-line")
                 .child(caption(words::PLAYING_BACK, theme)),
-            words::PLAYING_BACK,
             theme,
         )
         .into_any_element(),
@@ -982,10 +1015,12 @@ fn actions(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Them
                 theme,
                 open_settings,
             );
+            let open = open.named(words::open_settings(device));
             row.child(open.kind(design::Kind::Outline))
         })
         .child(
             design::button(id("retry"), words::TRY_AGAIN, pointer, theme, try_again)
+                .named(words::try_again(device))
                 .kind(design::Kind::Outline),
         )
         .when(view.can_do_without(device), |row| {
@@ -1003,7 +1038,7 @@ fn actions(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Them
 // ---------- the room ----------
 
 fn room(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
-    let compact = compact(cx);
+    let compact = compact(view, cx);
     let network = view.network();
     div()
         .id(ROOM)
@@ -1013,6 +1048,7 @@ fn room(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div>
         // M mutes, V turns the camera off: from anywhere in the room
         .role(Role::Group)
         .aria_label(words::HUDDLE)
+        .aria_description(words::ROOM_KEYS)
         .focusable()
         .focus_visible(|style| style)
         .consumes_keys(["m", "v"])
@@ -1284,7 +1320,7 @@ fn tile(
                         .child(room_chip(view, speaking)),
                 );
         }
-        Shown::Alone if compact(cx) => return tile,
+        Shown::Alone if compact(view, cx) => return tile,
         Shown::Alone => {}
     }
     // the chip and the line share the tile's foot: the line centred
@@ -1405,8 +1441,10 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
         true => title.flex_none(),
         false => title.min_w(px(0.)),
     };
+    let wraps = cramped(cx);
     let controls = div()
         .flex()
+        .when(wraps, |controls| controls.flex_wrap().justify_center())
         .items_center()
         .gap(match worded {
             true => design::space::LG,
@@ -1446,10 +1484,16 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
         .children(pin_back(view, false, cx, theme));
     let row = div()
         .id("huddle-bar")
-        .h(BAR)
+        .map(|bar| match wraps {
+            true => bar
+                .min_h(BAR)
+                .py(design::space::SM)
+                .gap_y(design::space::SM)
+                .flex_wrap(),
+            false => bar.h(BAR).overflow_hidden(),
+        })
         .flex()
         .items_center()
-        .overflow_hidden()
         .border_t_1()
         .border_color(theme.border)
         .bg(theme.background)
@@ -1457,6 +1501,7 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
         .child(
             bar_part(BarPart::Controls, controls, cx)
                 .flex_none()
+                .when(wraps, |controls| controls.max_w_full())
                 .ml_auto(),
         )
         .child(
@@ -1509,9 +1554,15 @@ fn leave_button(worded: bool, cx: &mut Context<Huddle>, theme: &Theme) -> Statef
 fn share_toggle(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> impl IntoElement {
     let glyph = sharing::mark(view, design::rem(16.));
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_sharing(cx));
-    let name = words::share(view.sharing);
-    design::icon_button("huddle-share", glyph, name, &design::POINTER, theme, toggle)
-        .toggled(view.sharing)
+    design::icon_button(
+        "huddle-share",
+        glyph,
+        words::SHARE,
+        &design::POINTER,
+        theme,
+        toggle,
+    )
+    .toggled(view.sharing)
 }
 
 /// The pin and back after the bar's count, or at the float strip's end:
@@ -1646,13 +1697,14 @@ fn float_strip(
                     "huddle-mic",
                     design::struck_icon(MIC, mic_off(view), SMALL_GLYPH),
                 ),
-                words::mute(view.muted),
+                words::MICROPHONE,
                 true,
                 mic_off(view),
                 &theme_,
                 cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx)),
             )
-            .aria_toggled(view.muted.into()),
+            .aria_keyshortcuts("M")
+            .aria_toggled((!view.muted).into()),
         )
         .child(
             small(
@@ -1660,18 +1712,19 @@ fn float_strip(
                     "huddle-camera",
                     design::struck_icon(VIDEO, view.camera_off, SMALL_GLYPH),
                 ),
-                words::camera_toggle(view.camera_off),
+                words::CAMERA,
                 true,
                 view.camera_off,
                 &theme_,
                 cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx)),
             )
-            .aria_toggled(view.camera_off.into()),
+            .aria_keyshortcuts("V")
+            .aria_toggled((!view.camera_off).into()),
         )
         .children(view.screen_hosted.then(|| {
             small(
                 ("huddle-share", sharing::mark(view, SMALL_GLYPH)),
-                words::share(view.sharing),
+                words::SHARE,
                 true,
                 view.sharing,
                 &theme_,
@@ -1758,6 +1811,7 @@ fn retry(device: Device, cx: &mut Context<Huddle>, theme: &Theme) -> impl IntoEl
     };
     let try_again = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.retry(cx));
     design::button(id, words::TRY_AGAIN, &design::POINTER, theme, try_again)
+        .named(words::try_again(device))
         .kind(design::Kind::Quiet)
 }
 
@@ -1814,10 +1868,11 @@ fn no_keep_on_top_line(cx: &mut Context<Huddle>) -> Div {
 /// its tile's card).
 fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
     let theme = *theme;
-    let (id, name, off, alarm, which, caret_id, caret_name) = match device {
+    let (id, name, key, off, alarm, which, caret_id, caret_name) = match device {
         Device::Microphone => (
             "huddle-mic",
-            words::mute(view.muted),
+            words::MICROPHONE,
+            "M",
             view.muted,
             mic_off(view),
             Which::Sound,
@@ -1826,7 +1881,8 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
         ),
         Device::Camera => (
             "huddle-camera",
-            words::camera_toggle(view.camera_off),
+            words::CAMERA,
+            "V",
             view.camera_off,
             view.camera_off,
             Which::Kind(Kind::Camera),
@@ -1841,9 +1897,8 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
     let trouble = (device == Device::Microphone && view.troubled(device))
         .then(|| words::trouble(device, &view.mic_state).0);
     let expanded = view.menu.is_some_and(|menu| menu.which == which);
-    let caret = div()
-        .id(caret_id)
-        .w(px(18.))
+    let drawn = div()
+        .w(CARET_WIDTH)
         .h_full()
         .flex()
         .items_center()
@@ -1851,8 +1906,19 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
         .border_l_1()
         .border_color(theme.border_strong)
         .text_color(theme.muted)
+        .group_hover(caret_id, move |style| style.bg(theme.surface))
+        .child(design::icon(CARET, design::rem(12.)));
+    let caret = div()
+        .id(caret_id)
+        .group(caret_id)
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .right_0()
+        .w(design::POINTER.hit)
+        .flex()
+        .justify_end()
         .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface))
         .role(Role::Button)
         .aria_label(caret_name)
         .aria_has_popup(MENU_POPUP)
@@ -1863,8 +1929,10 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
                 open(view, which, caret_id, window, cx)
             }),
         )
-        .child(design::icon(CARET, design::rem(12.)));
+        .child(drawn);
     let split = div()
+        .relative()
+        .pr(CARET_WIDTH)
         .flex()
         .flex_none()
         .h(px(32.))
@@ -1888,7 +1956,8 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
                 .role(Role::Button)
                 .aria_label(name)
                 .when_some(trouble, |main, trouble| main.aria_description(trouble))
-                .aria_toggled(off.into())
+                .aria_keyshortcuts(key)
+                .aria_toggled((!off).into())
                 .focusable()
                 .on_click(cx.listener(
                     move |view: &mut Huddle, _: &ClickEvent, _, cx| match device {

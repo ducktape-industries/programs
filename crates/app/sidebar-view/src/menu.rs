@@ -104,13 +104,14 @@ pub(crate) struct Menu {
     pub(crate) active: usize,
 }
 
-/// What a menu is opened on: a workspace folder (none for the + menu), an item's line, a row of
-/// Desk, a group's head there, the groups a row of Desk may go in, or a line let go out of a
+/// What a menu is opened on: a workspace folder (none for the + menu), an item's line, a program
+/// that folds its list in Resources, a row of Desk, a group's head there, the groups a row of Desk may go in, or a line let go out of a
 /// Personal Workspace with where.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Folder(Option<u64>),
     Item(Picked),
+    Program(String),
     Row(Picked),
     Group(String),
     Into { row: Picked, groups: Vec<String> },
@@ -123,6 +124,7 @@ impl Target {
             Target::Folder(Some(_)) => "Folder",
             Target::Folder(None) => "New",
             Target::Item(_) | Target::Row(_) => "Item",
+            Target::Program(_) => "App",
             Target::Group(_) => "Group",
             Target::Into { .. } => "Put in a group",
             Target::Leaving(..) => "Leave Personal Workspace",
@@ -132,7 +134,7 @@ impl Target {
     fn list(&self) -> &'static str {
         match self {
             Target::Row(_) | Target::Group(_) | Target::Into { .. } => DESK,
-            Target::Folder(_) | Target::Item(_) | Target::Leaving(..) => LIST,
+            Target::Folder(_) | Target::Item(_) | Target::Program(_) | Target::Leaving(..) => LIST,
         }
     }
 }
@@ -146,6 +148,7 @@ pub(crate) enum Offer {
     Rename,
     Describe,
     Delete,
+    Open,
     Desk,
     Star,
     File,
@@ -259,6 +262,19 @@ impl Sidebar {
         cx.notify();
     }
 
+    pub(crate) fn open_line_menu(
+        &mut self,
+        line: &str,
+        target: Target,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let drawn = self.carrying.drawn(&line.to_owned());
+        let drawn = drawn.filter(|_| !self.phone.held);
+        let at = drawn.map(|bounds| bounds.bottom_left());
+        self.open_menu(target, at, window, cx);
+    }
+
     pub(crate) fn place_menu(
         &mut self,
         bounds: Bounds<Pixels>,
@@ -337,6 +353,7 @@ impl Sidebar {
                     .chain(out)
                     .collect();
             }
+            Target::Program(_) => return vec![Offer::Open],
             Target::Leaving(..) => return vec![Offer::Leave, Offer::Stay],
         };
         let held =
@@ -438,6 +455,10 @@ impl Sidebar {
             }
             (Offer::Star, Target::Item(item) | Target::Row(item)) => {
                 self.star(&item.program, &item.item, &item.title, cx);
+                self.focus_list(list, window);
+            }
+            (Offer::Open, Target::Program(program)) => {
+                self.open_program(&program, cx);
                 self.focus_list(list, window);
             }
             (Offer::Leave, Target::Leaving(held, landing)) => {

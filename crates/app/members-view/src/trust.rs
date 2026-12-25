@@ -261,7 +261,8 @@ pub(crate) fn over(
     screen: impl IntoElement,
     ladder: &Ladder,
     theme: &Theme,
+    cx: &App,
 ) -> AnyElement {
     let frame = (view.chain.as_str(), false);
-    trust_view::over(view.trust_held(), screen, frame, ladder, theme)
+    trust_view::over(view.trust_held(), screen, frame, ladder, theme, cx)
 }

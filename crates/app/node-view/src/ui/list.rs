@@ -1,10 +1,10 @@
-//! The list beside the pane (on a phone, the root page): the network, then every validator and
+//! The list beside the pane (where one page stands, the root): the network, then every validator and
 //! resident, each a row that picks it, with its state, where it is reached and how it signs. A block
 //! draws again the rows whose words it moved.
 use view::Stateful;
 use view::design::{Ladder, Tone};
 use view::prelude::*;
-use view::{Div, Toggled};
+use view::{Div, Rems, Toggled};
 
 use super::{network, parts};
 use crate::queries::Node;
@@ -14,14 +14,28 @@ use crate::tip::Tip;
 use crate::words::{self, EpochPlace};
 use crate::{Nodes, Pick, Unheard};
 
+pub(super) const WIDTH: Rems = design::rem(300.);
+
+pub(super) fn row_key(view: &Nodes, pick: &Pick) -> String {
+    let Pick::Member(key) = pick else {
+        return "nodes-network".to_owned();
+    };
+    let nodes = view.nodes.ready();
+    let index = nodes.and_then(|nodes| nodes.iter().position(|node| node.key == *key));
+    index.map_or("nodes-network".to_owned(), |index| {
+        format!("nodes-row-{index}")
+    })
+}
+
 pub(super) fn render(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Memo {
     let (ladder, theme) = (*ladder, *theme);
     cx.part("nodes-list", move |view, _, cx| {
-        let pane = drawn(view, &ladder, &theme, cx);
-        match ladder.touch {
+        let one_page = design::one_page(WIDTH, cx);
+        let pane = drawn(view, one_page, &ladder, &theme, cx);
+        match one_page {
             true => pane,
             false => pane
-                .w(design::rem(300.))
+                .w(WIDTH)
                 .flex_none()
                 .border_r_1()
                 .border_color(theme.border),
@@ -29,7 +43,13 @@ pub(super) fn render(ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) ->
     })
 }
 
-fn drawn(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Stateful<Div> {
+fn drawn(
+    view: &Nodes,
+    one_page: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Stateful<Div> {
     let mut pane = div()
         .id("nodes-list")
         .flex()
@@ -37,7 +57,7 @@ fn drawn(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) 
         .flex_1()
         .min_h(px(0.))
         .overflow_y_scroll();
-    if ladder.touch {
+    if one_page {
         pane = pane.children(summary(view, ladder, theme));
     }
     pane.child(design::section_head(
@@ -46,8 +66,8 @@ fn drawn(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) 
         ladder,
         theme,
     ))
-    .child(network_row(view, ladder, theme, cx))
-    .children(members(view, ladder, theme, cx))
+    .child(network_row(view, one_page, ladder, theme, cx))
+    .children(members(view, one_page, ladder, theme, cx))
 }
 
 fn summary(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
@@ -118,7 +138,7 @@ fn row(
     under: Vec<AnyElement>,
     picked: Option<bool>,
     pick: Pick,
-    label: String,
+    (name, says): (String, String),
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
@@ -131,19 +151,22 @@ fn row(
         Some(true) => row.bg(theme.accent_soft),
         _ => row,
     };
-    let head = div()
-        .flex()
+    let head = design::wraps(div().flex().gap_x(design::space::SM), ladder)
         .items_center()
         .justify_between()
-        .gap(design::space::SM)
-        .child(div().min_w_0().truncate().child(title))
+        .child(design::one_line(div().min_w_0(), ladder).child(title))
         .child(status);
     let words = design::row_words(head)
         .min_w(px(0.))
         .child(design::row_caption(caption, ladder, theme))
         .children(under);
-    let pressed =
-        cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| view.choose(pick.clone(), cx));
+    let opens_a_page = picked.is_none();
+    let pressed = cx.listener(move |view: &mut Nodes, _: &ClickEvent, window, cx| {
+        view.choose(pick.clone(), cx);
+        if opens_a_page & !window.touch() {
+            window.focus("nodes-picked-back");
+        }
+    });
     let row = row
         .child(design::lead(
             design::icon(icon, ladder.icon_row).text_color(theme.muted),
@@ -151,7 +174,8 @@ fn row(
         .child(words);
     let row = design::pressed(row, ladder)
         .role(Role::Button)
-        .aria_label(label)
+        .aria_label(name)
+        .aria_description(says)
         .focusable()
         .on_click(pressed);
     match picked {
@@ -161,12 +185,13 @@ fn row(
     }
 }
 
-fn picked(view: &Nodes, ladder: &Ladder, pick: &Pick) -> Option<bool> {
-    (!ladder.touch).then(|| view.pick == *pick)
+fn picked(view: &Nodes, one_page: bool, pick: &Pick) -> Option<bool> {
+    (!one_page).then(|| view.pick == *pick)
 }
 
 fn network_row(
     view: &Nodes,
+    one_page: bool,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
@@ -208,8 +233,15 @@ fn network_row(
             theme,
         ))
     });
-    let silent = (!answering).then(|| {
-        let said = words::live_updates(tip.silent.as_ref());
+    let said = (!answering).then(|| words::live_updates(tip.silent.as_ref()));
+    let pulse = words::pulse(answering);
+    let says = [Some(pulse.to_string()), Some(caption.join(", "))];
+    let says = says
+        .into_iter()
+        .chain([said.clone().map(|said| said.to_string())]);
+    let says: Vec<String> = says.flatten().collect();
+    let says = says.join(". ");
+    let silent = said.map(|said| {
         design::row_caption(said, ladder, theme)
             .whitespace_normal()
             .into_any_element()
@@ -221,9 +253,9 @@ fn network_row(
         design::status("nodes-pulse", words::pulse(answering), tone, theme).into_any_element(),
         caption.join(" · "),
         silent.into_iter().chain(meter).collect(),
-        picked(view, ladder, &Pick::Network),
+        picked(view, one_page, &Pick::Network),
         Pick::Network,
-        format!("Show {}", status.chain_id),
+        (status.chain_id.clone(), says),
         ladder,
         theme,
         cx,
@@ -233,6 +265,7 @@ fn network_row(
 
 fn members(
     view: &Nodes,
+    one_page: bool,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
@@ -299,7 +332,7 @@ fn members(
             );
         }
         for (index, node) in group {
-            let member = Member::of(view, &tip, index, node, ladder);
+            let member = Member::of(view, &tip, index, node, one_page);
             shown.push(member.row(ladder, theme, cx).into_any_element());
         }
     }
@@ -319,7 +352,7 @@ struct Member {
 }
 
 impl Member {
-    fn of(view: &Nodes, tip: &Tip, index: usize, node: &Node, ladder: &Ladder) -> Member {
+    fn of(view: &Nodes, tip: &Tip, index: usize, node: &Node, one_page: bool) -> Member {
         let this = tip.is_this(node);
         let cells = tip.cells(node);
         let (status, tone) = match node.validator {
@@ -356,7 +389,7 @@ impl Member {
             caption: caption.join(" · "),
             operator: view.operator(node),
             disk_percent: disk_percent.flatten(),
-            picked: picked(view, ladder, &Pick::Member(node.key.clone())),
+            picked: picked(view, one_page, &Pick::Member(node.key.clone())),
         }
     }
 
@@ -370,6 +403,15 @@ impl Member {
 
     fn drawn(self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Stateful<Div> {
         let index = self.index;
+        let disk = self.disk_percent;
+        let says = [
+            Some(self.status.clone()),
+            self.operator.clone(),
+            Some(self.caption.replace(" · ", ", ")),
+            disk.map(|percent| format!("{} {percent}%", words::STORAGE)),
+        ];
+        let says: Vec<String> = says.into_iter().flatten().collect();
+        let says = says.join(". ");
         let status = design::status(
             ElementId::named_usize("nodes-status-word", index),
             self.status,
@@ -394,7 +436,7 @@ impl Member {
             operator.into_iter().chain(disk).collect(),
             self.picked,
             Pick::Member(self.key),
-            format!("Show {short}"),
+            (short, says),
             ladder,
             theme,
             cx,

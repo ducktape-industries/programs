@@ -1,6 +1,6 @@
 //! The keys a block's field hears instead of the engine, and what each asks of the page: Enter
 //! splits, Backspace at the start and Delete at the end join, ↑ ↓ on the first and last row move
-//! between blocks, the chords mark, link, save, paste and copy, and the menu's own keys.
+//! between blocks and a table's cells, the chords mark, link, save, paste and copy, and the menu's own keys.
 use view::Modifiers;
 use view::wire::keyboard::{Key, KeyState, Named};
 use view::wire::{Edge, KeyClaim, Mark};
@@ -54,19 +54,35 @@ fn chord(key: &str) -> KeyClaim {
     }
 }
 
-const CHORDS: [&str; 7] = ["b", "i", "e", "k", "s", "v", "c"];
-
-pub(crate) fn claims(kind: &Kind, menu: MenuKeys) -> (Vec<KeyClaim>, Vec<(Edge, KeyClaim)>) {
-    let mut anywhere: Vec<KeyClaim> = CHORDS.iter().map(|key| chord(key)).collect();
-    anywhere.push(KeyClaim {
+fn comment() -> KeyClaim {
+    KeyClaim {
         key: Key::Character("m".into()),
         modifiers: Modifiers {
             shift: true,
             ..Modifiers::default()
         },
         command: true,
-    });
-    anywhere.push(bare(Named::Escape));
+    }
+}
+
+const OF_THE_BLOCK: [fn() -> KeyClaim; 2] = [comment, || bare(Named::Escape)];
+
+fn past_the_words() -> [(Edge, KeyClaim); 2] {
+    [
+        (Edge::FirstRow, bare(Named::ArrowUp)),
+        (Edge::LastRow, bare(Named::ArrowDown)),
+    ]
+}
+
+pub(crate) fn cell_claims() -> ([KeyClaim; 2], [(Edge, KeyClaim); 2]) {
+    (OF_THE_BLOCK.map(|claim| claim()), past_the_words())
+}
+
+const CHORDS: [&str; 7] = ["b", "i", "e", "k", "s", "v", "c"];
+
+pub(crate) fn claims(kind: &Kind, menu: MenuKeys) -> (Vec<KeyClaim>, Vec<(Edge, KeyClaim)>) {
+    let mut anywhere: Vec<KeyClaim> = CHORDS.iter().map(|key| chord(key)).collect();
+    anywhere.extend(OF_THE_BLOCK.map(|claim| claim()));
     let code = matches!(kind, Kind::Code { .. } | Kind::Raw);
     if !code {
         anywhere.push(bare(Named::Enter));
@@ -84,10 +100,7 @@ pub(crate) fn claims(kind: &Kind, menu: MenuKeys) -> (Vec<KeyClaim>, Vec<(Edge, 
                 }
             }
         }
-        MenuKeys::Shut | MenuKeys::Empty => edges.extend([
-            (Edge::FirstRow, bare(Named::ArrowUp)),
-            (Edge::LastRow, bare(Named::ArrowDown)),
-        ]),
+        MenuKeys::Shut | MenuKeys::Empty => edges.extend(past_the_words()),
     }
     (anywhere, edges)
 }

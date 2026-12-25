@@ -13,7 +13,7 @@ use harness_contract::{AgentSetup, BlobId, Config, Configured, Pin, Thinking};
 use identity_contract::{Contract as Identity, Ownership, Party, Script};
 use policy_view::link::{self, Act, Change};
 
-use crate::read::{self, Detail};
+use crate::read::{self, Detail, Roster};
 use crate::sends::{self, Sent};
 use crate::{Agents, Screen};
 
@@ -590,7 +590,17 @@ impl Agents {
     pub(crate) fn start_create(&mut self, cx: &mut Context<Self>) {
         self.draft = Draft::default();
         self.show_unsent_prompt();
-        self.go(Screen::Create, cx);
+        self.enter(Screen::Create, cx);
+    }
+
+    pub(crate) fn opens_the_form(&self) -> &'static str {
+        match self.draft.again {
+            true => "agent-edit",
+            false if self.roll().roster.ready().is_some_and(Roster::is_empty) => {
+                "agents-empty-create"
+            }
+            false => "agents-create",
+        }
     }
 
     pub(crate) fn resume(&mut self, agent: u64, name: &str, cx: &mut Context<Self>) {
@@ -615,7 +625,7 @@ impl Agents {
         };
         self.draft = draft;
         self.show_unsent_prompt();
-        self.go(Screen::Create, cx);
+        self.enter(Screen::Create, cx);
     }
 
     pub(crate) fn advance(&mut self, cx: &mut Context<Self>) {
@@ -669,6 +679,7 @@ impl Agents {
         let is_in_sight = is_open && self.screen == sent.from;
         match agent {
             Ok(agent) => {
+                self.is_done(sent);
                 match is_open {
                     true => {
                         self.end_prompt();

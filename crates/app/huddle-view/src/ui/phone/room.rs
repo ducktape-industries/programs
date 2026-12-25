@@ -28,6 +28,7 @@ use crate::call::COPY_LINK;
 use crate::look::{self, LEAVE, MIC, SPEAKER, VIDEO, black, glass, white};
 use crate::people;
 use crate::sharing;
+use crate::ui::f;
 use crate::words::{self, Device};
 use crate::{Huddle, Kind, Which};
 
@@ -42,6 +43,7 @@ const THUMBNAIL_FACE: Pixels = px(24.);
 
 /// The bar's buttons, square in the thumb's reach (SPEC §2).
 const BAR_BUTTON: Pixels = px(56.);
+const BAR_MOST: f32 = 0.4;
 
 /// How far over the tile's foot the solo line sits, and how wide it runs
 /// (SPEC §2.1).
@@ -69,10 +71,34 @@ pub(super) fn screen(
     .trailing(link_or_start(view, cx, ladder, theme))
     .trailing(invite(cx, ladder, theme))
     .children(people::voices(view, cx))
-    .children(people::agents(view, false, cx, theme))
-    .children(knocks(view, cx, ladder, theme))
-    .child(stage(view, cx, ladder, theme))
+    .children(over_the_bar(view, cx, ladder, theme))
     .child(bar(view, cx, ladder, theme))
+}
+
+fn over_the_bar(
+    view: &Huddle,
+    cx: &mut Context<Huddle>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Vec<AnyElement> {
+    let agents = people::agents(view, false, cx, theme);
+    let knocks = knocks(view, cx, ladder, theme);
+    let held = (agents.into_iter())
+        .chain(knocks)
+        .chain([stage(view, cx, ladder, theme)])
+        .map(IntoElement::into_any_element);
+    if !ladder.narrow {
+        return held.collect();
+    }
+    let body = div()
+        .id("huddle-room-body")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .children(held);
+    vec![body.into_any_element()]
 }
 
 /// Invite, at the title row's end: the people to ring, in a sheet.
@@ -161,10 +187,11 @@ fn knocks(
             .flex()
             .items_center()
             .gap(design::space::SM)
+            .map(|knock| design::wraps(knock, ladder))
             .px(design::space::BLOCK)
             .py(design::space::SM)
-            .role(Role::Alert)
-            .aria_live(view::accesskit::Live::Polite)
+            .role(Role::Group)
+            .aria_label(words::asking_to_join(&name))
             .child(design::face(
                 view.accounts.faces().of(who),
                 ladder.avatar,
@@ -172,9 +199,7 @@ fn knocks(
             ))
             .child(
                 // wraps: a long name keeps its words
-                div()
-                    .flex_1()
-                    .min_w_0()
+                design::beside(div())
                     .text_type(ladder.secondary)
                     .font_weight(FontWeight::MEDIUM)
                     .child(words::asking_to_join(&name)),
@@ -187,6 +212,7 @@ fn knocks(
                     theme,
                     admit,
                 )
+                .named(words::let_in(&name))
                 .small()
                 .kind(design::Kind::Primary),
             )
@@ -198,6 +224,7 @@ fn knocks(
                     theme,
                     turn_away,
                 )
+                .named(words::turn_away(&name))
                 .small(),
             )
     });
@@ -227,11 +254,14 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         .as_ref()
         .map(|call| call.order())
         .unwrap_or_default();
+    let least = parts::least_picture(ladder, cx);
     let stage = div()
         .id("huddle-stage")
         .relative()
-        .flex_1()
-        .min_h_0()
+        .map(|stage| match least {
+            Some(least) => stage.flex_none().min_h(least),
+            None => stage.flex_1().min_h_0(),
+        })
         .flex()
         .flex_col()
         .children(sharing::own_screen(view, cx))
@@ -239,7 +269,7 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         .children(network(view, cx, ladder, theme));
     if let Some(shared) = sharing::shown(view, true, cx) {
         return stage
-            .child(shared.flex_1().min_h_0())
+            .child(shared.flex_1().min_h(least.unwrap_or_default()))
             .child(thumbnail(tile(view, false, cx, ladder, theme)));
     }
     if sharing::yours_shown(view) {
@@ -255,7 +285,7 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         .child(
             people::tile(view, main, face, cx, ladder, theme)
                 .flex_1()
-                .min_h_0(),
+                .min_h(least.unwrap_or_default()),
         )
         .child(thumbnail(tile(view, false, cx, ladder, theme)))
         .children((others.len() > 1).then(|| {
@@ -298,12 +328,11 @@ fn network(
             .flex()
             .items_center()
             .gap(design::space::SM)
+            .map(|line| design::wraps(line, ladder))
             .px(design::space::BLOCK)
             .py(design::space::SM)
             .text_type(ladder.secondary)
             .text_color(theme.warning)
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
             .child(design::icon(look::line_glyph(view), ladder.icon_row))
             .child(div().min_w_0().child(line.clone()))
             .when(view.waits(), |row| {
@@ -316,9 +345,6 @@ fn network(
 }
 
 /// The microphone's trouble, in the danger tone over the stage: its line
-/// (the check's Sound row's), and what fixes it under the line. An alert,
-/// said at once (the SDK notice's shape): a microphone failing mid-call is
-/// heard, not only seen.
 fn mic_trouble(
     view: &Huddle,
     cx: &mut Context<Huddle>,
@@ -336,9 +362,6 @@ fn mic_trouble(
         .bg(theme.danger_soft)
         .border_b_1()
         .border_color(theme.danger)
-        .role(Role::Alert)
-        .aria_live(view::accesskit::Live::Assertive)
-        .aria_live(view::accesskit::Live::Assertive)
         .child(
             div()
                 .text_type(ladder.secondary)
@@ -361,10 +384,14 @@ fn tile(
 ) -> Stateful<Div> {
     let off = view.camera_off;
     let speaking = view.speaking();
+    let least = parts::least_picture(ladder, cx);
     div()
         .id("huddle-tile-you")
         .relative()
-        .when(alone, |tile| tile.flex_1().min_h_0())
+        .when(alone, |tile| match least {
+            Some(least) => tile.flex_1().min_h(least).flex().flex_col(),
+            None => tile.flex_1().min_h_0(),
+        })
         .overflow_hidden()
         .role(Role::Group)
         .aria_label(words::YOU)
@@ -373,7 +400,8 @@ fn tile(
             false => black(),
         })
         .when(view.camera_placed(), |tile| {
-            tile.child(parts::camera_piece(view, cx).size_full())
+            let piece = parts::camera_piece(view, cx);
+            tile.child(piece.absolute().inset_0().size_full())
         })
         // the microphone has nothing to draw in the room: it is there to
         // be heard, and to say who is speaking
@@ -384,7 +412,11 @@ fn tile(
             let side = if alone { FACE } else { THUMBNAIL_FACE };
             let yours = look::face(side, theme);
             let voiced = people::voiced(yours, view.speaks(), theme);
-            tile.child(look::middle(voiced))
+            let face = look::middle(voiced);
+            tile.child(match ladder.narrow {
+                true => face.relative().flex_1(),
+                false => face,
+            })
         })
         .when(alone, |tile| {
             tile.children(parts::state_card(view, cx, ladder, theme))
@@ -399,10 +431,14 @@ fn tile(
 /// The room says when no one else is in it.
 fn solo(view: &Huddle, ladder: &Ladder) -> Div {
     div()
-        .absolute()
-        .left(design::space::LG)
-        .right(design::space::LG)
-        .bottom(SOLO_ABOVE)
+        .map(|line| match ladder.narrow {
+            true => line.relative().mt_auto().p(design::space::SM),
+            false => line
+                .absolute()
+                .left(design::space::LG)
+                .right(design::space::LG)
+                .bottom(SOLO_ABOVE),
+        })
         .flex()
         .justify_center()
         .child(
@@ -419,27 +455,41 @@ fn solo(view: &Huddle, ladder: &Ladder) -> Div {
         )
 }
 
-fn bar(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+fn bar(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let squares = 5. + f32::from(u8::from(view.screen_hosted));
+    let (hit, gap) = (f(ladder.hit), f(design::space::SM));
+    let least = squares * hit + (squares - 1.) * gap + 2. * f(design::space::BLOCK);
+    let wraps = cx.measure(move |size| size.width < px(least));
+    let mic = mic_toggle(view, cx, ladder, theme).into_any_element();
+    let camera = camera_toggle(view, cx, ladder, theme).into_any_element();
+    let flip = flip(view, cx, ladder, theme).into_any_element();
+    let sound = sound(view, cx, ladder, theme).into_any_element();
+    let share =
+        (view.screen_hosted).then(|| share_toggle(view, cx, ladder, theme).into_any_element());
+    let leave = leave(cx, ladder, theme).into_any_element();
+    let rest = [camera, flip, sound].into_iter().chain(share);
+    let squares: Vec<AnyElement> = match ladder.narrow {
+        true => [mic, leave].into_iter().chain(rest).collect(),
+        false => [mic].into_iter().chain(rest).chain([leave]).collect(),
+    };
     // the host lays the view out above the home bar: nothing under the bar
-    div()
+    let bar = div()
         .id("huddle-bar")
         .flex_none()
         .flex()
+        .when(wraps, |bar| bar.flex_wrap().justify_center())
         .gap(design::space::SM)
         .pt(design::space::LG)
         .px(design::space::BLOCK)
         .border_t_1()
         .border_color(theme.border)
         .bg(theme.background)
-        .child(mic_toggle(view, cx, ladder, theme))
-        .child(camera_toggle(view, cx, ladder, theme))
-        .child(flip(view, cx, ladder, theme))
-        .child(sound(view, cx, ladder, theme))
-        .children(
-            view.screen_hosted
-                .then(|| share_toggle(view, cx, ladder, theme)),
-        )
-        .child(leave(cx, ladder, theme))
+        .children(squares);
+    if !ladder.narrow {
+        return bar.into_any_element();
+    }
+    let bar = bar.overflow_y_scroll();
+    fitted(bar, |size, style| style.max_h(size.height * BAR_MOST)).into_any_element()
 }
 
 fn share_toggle(
@@ -450,7 +500,7 @@ fn share_toggle(
 ) -> impl IntoElement {
     let glyph = sharing::mark(view, ladder.icon);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_sharing(cx));
-    let name = words::share(view.sharing);
+    let name = words::SHARE;
     let button = design::icon_button("huddle-share", glyph, name, ladder, theme, toggle);
     square(button.toggled(view.sharing), false, ladder, theme)
 }
@@ -480,9 +530,9 @@ fn mic_toggle(
     let off = view.muted || view.troubled(Device::Microphone);
     let glyph = design::struck_icon(MIC, off, ladder.icon);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx));
-    let name = words::mute(view.muted);
+    let name = words::MICROPHONE;
     let button = design::icon_button("huddle-mic", glyph, name, ladder, theme, toggle);
-    square(button.toggled(view.muted), off, ladder, theme)
+    square(button.toggled(!view.muted), off, ladder, theme)
 }
 
 fn camera_toggle(
@@ -494,9 +544,9 @@ fn camera_toggle(
     let off = view.camera_off;
     let glyph = design::struck_icon(VIDEO, off, ladder.icon);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx));
-    let name = words::camera_toggle(off);
+    let name = words::CAMERA;
     let button = design::icon_button("huddle-camera", glyph, name, ladder, theme, toggle);
-    square(button.toggled(off), off, ladder, theme)
+    square(button.toggled(!off), off, ladder, theme)
 }
 
 /// The flip to the camera on the other side; standing still while the

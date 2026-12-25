@@ -1,5 +1,5 @@
-//! The explorer's pages under a pointer, which the root picks when the device is not touch first
-//! (`lib.rs`; the phone's are `ui/phone/`). Square corners, rows split by one-pixel rules, hashes
+//! The explorer's pages under a pointer, which the root picks where a list and its page fit
+//! (`lib.rs`; the rest are `ui/phone/`). Square corners, rows split by one-pixel rules, hashes
 //! and numbers in the data face.
 use std::ops::Range;
 use std::rc::Rc;
@@ -15,7 +15,7 @@ use crate::chain::{Line, lines};
 use crate::decode::{ago, date, grouped, plural, short};
 use crate::state::landed;
 use crate::words::{self, unindexed};
-use crate::{BlockRow, Cx, Explorer, Route, TxList, TxRow};
+use crate::{BlockRow, Cx, Explorer, Note, Route, TxList, TxRow};
 use design::{empty_state, mono};
 
 pub(crate) const LATEST: usize = 12;
@@ -64,12 +64,12 @@ pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
-        .child(bar(view, cx, &theme, ladder));
+        .relative()
+        .child(bar(view, cx, &theme, ladder))
+        .child(view.arrived.tells("explorer-arrived", arrived(view), cx));
     if let Some(note) = &view.here.note {
-        let note = words::note(note);
         root = root.child(
-            div()
-                .id("explorer-note")
+            heard(div().id("explorer-note"), note)
                 .motion(design::appears())
                 .px(design::space::BLOCK)
                 .py(design::space::SM)
@@ -78,7 +78,7 @@ pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
                 .bg(theme.surface)
                 .text_size(design::text::SECONDARY)
                 .text_color(theme.muted)
-                .child(note),
+                .child(words::note(note)),
         );
     }
     let scroller = div().id("explorer-page").flex_1().flex().flex_col();
@@ -90,6 +90,42 @@ pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
     };
     root.child(scroller.child(page(view, cx, &theme, ladder)))
         .into_any_element()
+}
+
+fn heard(line: Stateful<Div>, note: &Note) -> Stateful<Div> {
+    match note {
+        Note::Refused(_) => design::alerted(line),
+        Note::Sent(_) | Note::NotFound(_) | Note::NoSuchHash { .. } | Note::Unlinked(_) => {
+            design::announced(line)
+        }
+    }
+}
+
+fn arrived(view: &Explorer) -> Option<design::Said> {
+    let words = match view.pages.top() {
+        Route::Block(height) => format!("Block {}", grouped(*height)),
+        Route::Tx { height, position } => {
+            format!("Transaction {position} of block {}", grouped(*height))
+        }
+        Route::Transactions(Some(program)) => format!("Transactions to {program}"),
+        Route::Account(number) => format!("Account {}", view.name_of(*number)),
+        Route::Program(name) => name.clone(),
+        Route::Overview
+        | Route::Blocks
+        | Route::Transactions(None)
+        | Route::Accounts
+        | Route::Programs => return None,
+    };
+    Some(design::Said::polite(words))
+}
+
+fn digest(id: impl Into<ElementId>, drawn: Div, shown: &str) -> Stateful<Div> {
+    design::read_as(drawn.id(id), design::spelled(shown))
+}
+
+fn hash(id: &'static str, bytes: &[u8]) -> Stateful<Div> {
+    let hex = abi::hex(bytes);
+    digest(id, mono(hex.clone()), &hex)
 }
 
 fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElement {
@@ -176,7 +212,8 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
                 .items_center()
                 .child(
                     design::field_box(
-                        Input::new("explorer-search", &view.search, words::SEARCH),
+                        Input::new("explorer-search", &view.search, words::SEARCH)
+                            .walks(SUGGESTIONS),
                         &design::POINTER,
                         theme,
                     )
@@ -187,7 +224,12 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
                     .on_submit(submit)
                     .on_change(changed),
                 )
-                .children(suggested(view, cx, theme)),
+                .children(suggested(view, cx, theme))
+                .child((view.suggesting).tells(
+                    "explorer-suggested",
+                    view.told_of_suggestions(),
+                    cx,
+                )),
         )
 }
 
@@ -279,7 +321,7 @@ fn link(id: String, text: String, route: Route, cx: Cx, theme: &Theme) -> Statef
         .child(text)
 }
 
-fn row(id: ElementId, label: String, theme: &Theme) -> Stateful<Div> {
+fn row(id: ElementId, label: String, says: String, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
         .flex()
@@ -292,6 +334,7 @@ fn row(id: ElementId, label: String, theme: &Theme) -> Stateful<Div> {
         .border_color(theme.border)
         .hover(|s| s.bg(theme.hover))
         .aria_label(label)
+        .aria_description(says)
         .aria_selected(false)
 }
 
@@ -451,11 +494,15 @@ impl Rows {
     }
 }
 
+fn signer_name(view: &Explorer, key: &[u8]) -> String {
+    let account = view.holder(key).map(Principal::Account);
+    let name = account.and_then(|account| view.accounts.names().name(&account));
+    name.map_or_else(|| short(key), str::to_owned)
+}
+
 fn signer(view: &Explorer, key: &[u8], theme: &Theme) -> impl IntoElement {
     let number = view.holder(key);
-    let account = number.map(Principal::Account);
-    let name = account.and_then(|account| view.accounts.names().name(&account));
-    let name = name.map_or_else(|| short(key), str::to_owned);
+    let name = signer_name(view, key);
     div()
         .flex()
         .items_center()
@@ -473,7 +520,12 @@ fn signer(view: &Explorer, key: &[u8], theme: &Theme) -> impl IntoElement {
 
 fn block_row(block: &BlockRow, now: u64, theme: &Theme) -> Stateful<Div> {
     let id = SharedString::from(format!("explorer-block-{}", block.height)).into();
-    row(id, format!("Block {}", block.height), theme)
+    let says = format!(
+        "{}, {}",
+        words::tx_count(block.txs as u64),
+        ago(now, block.time)
+    );
+    row(id, format!("Block {}", block.height), says, theme)
         .when(block.txs == 0, |row| row.text_color(theme.muted))
         .child(
             mono(grouped(block.height))
@@ -512,6 +564,7 @@ fn line_row(line: &Line, now: u64, theme: &Theme) -> Stateful<Div> {
             row(
                 SharedString::from(format!("explorer-empty-{newest}")).into(),
                 text.clone(),
+                String::new(),
                 theme,
             )
             .text_color(theme.muted)
@@ -577,6 +630,11 @@ fn tx_row(view: &Explorer, tx: &TxRow, theme: &Theme) -> Stateful<Div> {
         None => format!("{}, block {place}", abi::shown_name(&tx.target)),
     };
     let color = applied.map(|applied| verdict(applied, theme).1);
+    let says = format!(
+        "by {}, {}",
+        signer_name(view, &tx.signer),
+        ago(view.now(), tx.time)
+    );
     let mark = div()
         .size(MARK)
         .flex_shrink_0()
@@ -588,7 +646,7 @@ fn tx_row(view: &Explorer, tx: &TxRow, theme: &Theme) -> Stateful<Div> {
                 .size_full()
                 .bg(color)
         }));
-    row(ElementId::Name(id), label, theme)
+    row(ElementId::Name(id), label, says, theme)
         .child(mark)
         .child(
             div()
@@ -677,7 +735,8 @@ fn frame_rows(list: Rows, page: &OpenAccount) -> Rows {
 }
 
 fn newer(cx: Cx, theme: &Theme) -> impl IntoElement {
-    let show = |view: &mut Explorer, cx: &mut Context<Explorer>| view.show_newest(cx);
+    let show =
+        |view: &mut Explorer, _: &mut Window, cx: &mut Context<Explorer>| view.show_newest(cx);
     div()
         .id("explorer-newer")
         .flex()
@@ -689,7 +748,11 @@ fn newer(cx: Cx, theme: &Theme) -> impl IntoElement {
         .border_color(theme.border)
         .bg(theme.surface)
         .text_color(theme.muted)
-        .child(div().flex_1().child(words::NEWER))
+        .child(
+            design::announced(div().id("explorer-newer-words"))
+                .flex_1()
+                .child(words::NEWER),
+        )
         .child(press(
             "explorer-show-newest",
             words::SHOW_NEWEST,
@@ -719,6 +782,11 @@ fn frame_row(view: &Explorer, frame: &activity_contract::Frame, theme: &Theme) -
     let (_, color, _) = verdict(frame.applied, theme);
     let label =
         activity_contract::view::label(&frame.target, frame.applied, &grouped(height), position);
+    let says = format!(
+        "by {}, {}",
+        signer_name(view, &frame.signer),
+        ago(now, frame.time)
+    );
     let mark = div()
         .id(SharedString::from(format!(
             "explorer-tx-mark-{height}-{position}"
@@ -726,7 +794,7 @@ fn frame_row(view: &Explorer, frame: &activity_contract::Frame, theme: &Theme) -
         .size(MARK)
         .flex_shrink_0()
         .bg(color);
-    row(ElementId::Name(id), label, theme)
+    row(ElementId::Name(id), label, says, theme)
         .child(mark)
         .child(
             div()
@@ -784,9 +852,20 @@ fn press(
     label: &str,
     cx: Cx,
     theme: &Theme,
-    pressed: impl Fn(&mut Explorer, &mut Context<Explorer>) + 'static,
+    pressed: impl Fn(&mut Explorer, &mut Window, &mut Context<Explorer>) + 'static,
 ) -> AnyElement {
-    let click = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| pressed(view, cx));
+    press_named(id, (label, label), cx, theme, pressed)
+}
+
+fn press_named(
+    id: impl Into<SharedString>,
+    (label, named): (&str, &str),
+    cx: Cx,
+    theme: &Theme,
+    pressed: impl Fn(&mut Explorer, &mut Window, &mut Context<Explorer>) + 'static,
+) -> AnyElement {
+    let click = cx
+        .listener(move |view: &mut Explorer, _: &ClickEvent, window, cx| pressed(view, window, cx));
     div()
         .id(id.into())
         .flex_shrink_0()
@@ -801,6 +880,7 @@ fn press(
         .text_color(theme.foreground)
         .hover(|s| s.bg(theme.hover))
         .role(Role::Button)
+        .aria_label(named.to_owned())
         .focusable()
         .on_click(click)
         .consumes_click()

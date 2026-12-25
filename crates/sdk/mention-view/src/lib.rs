@@ -13,8 +13,8 @@ use view::{ElementId, TextField, design, wire};
 
 pub use highlight::{Highlight, Step};
 pub use menu::{
-    Click, Head, Item, MENU_ROWS, MenuRow, Pick, drawn, height, mention_style, menu, menu_claims,
-    menu_row_of, menu_rows, picture, popup,
+    Head, Item, MENU_ROWS, MenuRow, Pick, drawn, height, list, mention_style, menu, menu_claims,
+    menu_row_of, menu_rows, offered, picture, popup,
 };
 pub use roster::{mention_token, mentioned};
 

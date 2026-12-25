@@ -142,6 +142,10 @@ impl FormField {
         }
     }
 
+    pub(crate) fn is_required(self) -> bool {
+        self != FormField::Params
+    }
+
     pub(crate) fn label(self) -> &'static str {
         match self {
             FormField::Name => "Name",
@@ -363,6 +367,19 @@ impl Explorer {
         };
         self.form = Some(cx.new(|_| Form::open(edit, path, height)));
         cx.notify();
+    }
+
+    pub(crate) fn keys_to_the_form(&self, window: &mut Window) {
+        let Some(form) = &self.form else {
+            return;
+        };
+        let field = form.get().asks().into_iter().find_map(|asked| match asked {
+            Asked::Field(field) => Some(field),
+            Asked::Kind => None,
+        });
+        if let Some(field) = field {
+            window.focus(field.id());
+        }
     }
 
     pub(crate) fn close_form(&mut self, cx: &mut Context<Self>) {

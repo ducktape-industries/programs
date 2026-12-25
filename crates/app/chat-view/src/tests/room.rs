@@ -23,7 +23,11 @@ fn the_panes_clamp_to_the_viewport_and_the_dividers_keep_their_behavior_routes()
             ..
         })
     ));
-    assert!(cx.find("chat-side-over").is_none());
+    let is_over = |cx: &TestAppContext| {
+        let over = cx.find("chat-side-over");
+        matches!(over, Some(wire::Node::Overlay { label: Some(label), .. }) if label == words::CHANNEL_DETAILS)
+    };
+    assert!(!is_over(&cx));
 
     let renders = cx.renders();
     for width in [1200., 1100., 900., 700., 640.] {
@@ -33,13 +37,7 @@ fn the_panes_clamp_to_the_viewport_and_the_dividers_keep_their_behavior_routes()
     cx.simulate_resize(560., 480.);
     assert_eq!(cx.renders(), renders + 1, "the pane goes over the room");
     assert!(cx.find("chat-details-resize").is_none());
-    let Some(wire::Node::Container(view::wire::ContainerNode { style, .. })) =
-        cx.find("chat-side-over")
-    else {
-        panic!("the side pane floats")
-    };
-    let style = &cx.styles()[*style];
-    assert_eq!(style.inset, StyleRefinement::default().inset_0().inset);
+    assert!(is_over(&cx), "the side pane is a dialog over the room");
     let Some(wire::Node::Container(view::wire::ContainerNode { style, .. })) =
         cx.find("chat-details-pane")
     else {
@@ -48,7 +46,7 @@ fn the_panes_clamp_to_the_viewport_and_the_dividers_keep_their_behavior_routes()
     let style = &cx.styles()[*style];
     assert_eq!(style.size, full.size, "the pane's own width gives way");
     cx.simulate_click("chat-details-close");
-    assert!(cx.find("chat-side-over").is_none());
+    assert!(!is_over(&cx));
 }
 
 #[test]

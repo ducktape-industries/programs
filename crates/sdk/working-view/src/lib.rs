@@ -293,7 +293,6 @@ pub fn mark(
         .text_color(theme.agent)
         .text_type(ladder.caption)
         .cursor_pointer()
-        .aria_live(view::accesskit::Live::Polite)
         .aria_label(shown.said())
         .child(div().flex_none().child(format!("{} ·", shown.name)))
         .children(

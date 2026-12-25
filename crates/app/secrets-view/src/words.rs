@@ -38,6 +38,10 @@ pub(crate) const ASK_HERE: &str = "Get it on this device";
 pub(crate) const ASKED_HERE: &str = "Waiting for your approval on another device";
 pub(crate) const DECLINED_HERE: &str = "Declined";
 pub(crate) const APPROVED_HERE: &str = "Approved. Waiting for the vault";
+pub(crate) const CAME_HERE: &str = "Its value came to this device";
+pub(crate) const MASKED: &str = "The value, not shown";
+pub(crate) const SHOWN: &str = "The value is shown";
+pub(crate) const COPIED: &str = "The value is copied";
 pub(crate) const SHOW: &str = "Show";
 pub(crate) const COPY: &str = "Copy";
 pub(crate) const DONE: &str = "Done";
@@ -48,6 +52,10 @@ pub(crate) const NO_ASK_HINT: &str = "Its asker closed it, or the secret was rem
 
 pub(crate) fn asks_here(who: &str, name: &str) -> String {
     format!("{who} asks for {name} on a device")
+}
+
+pub(crate) fn asked_for(name: &str) -> String {
+    format!("{name} is asked for on a device")
 }
 
 pub(crate) fn unread(what: &str, why: &str) -> String {

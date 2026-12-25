@@ -58,7 +58,12 @@ pub(super) fn pointed(element: Stateful<Div>, on: On, cx: Cx) -> Stateful<Div> {
 }
 
 pub(super) fn row(row: Stateful<Div>, path: &str, view: &Files, cx: Cx) -> Stateful<Div> {
-    opens(row, On::Entry(path.to_owned()), view, cx)
+    offers(row, On::Entry(path.to_owned()), view, cx).block_mouse_except_scroll()
+}
+
+pub(super) fn room(list: Stateful<Div>, on: On, view: &Files, cx: Cx) -> Stateful<Div> {
+    let waits = waits(view, &on);
+    offers(list, on, view, cx).when(waits, |list| list.relative().child(anchor(cx).h(px(1.))))
 }
 
 pub(super) fn opens(row: Stateful<Div>, on: On, view: &Files, cx: Cx) -> Stateful<Div> {
@@ -68,29 +73,37 @@ pub(super) fn opens(row: Stateful<Div>, on: On, view: &Files, cx: Cx) -> Statefu
             view.open_menu(keyed.clone(), None, window, cx)
         }
     });
+    offers(row, on, view, cx)
+        .block_mouse_except_scroll()
+        .on_key_down(keys)
+}
+
+fn waits(view: &Files, on: &On) -> bool {
+    matches!(
+        &view.sheet,
+        Some(Sheet::Menu(Menu { on: waiting, at: None, .. })) if waiting == on
+    )
+}
+
+fn anchor(cx: Cx) -> impl IntoElement + Styled {
+    let placed = cx.listener(|view: &mut Files, bounds: &Bounds<Pixels>, window, cx| {
+        view.place_menu(*bounds, window, cx)
+    });
+    sensor("files-menu-anchor", div().size_full())
+        .absolute()
+        .inset_0()
+        .on_bounds(placed)
+}
+
+fn offers(row: Stateful<Div>, on: On, view: &Files, cx: Cx) -> Stateful<Div> {
     let asked = on.clone();
     let show = cx.listener(move |view: &mut Files, _: &(), window, cx| {
         view.open_menu(asked.clone(), None, window, cx)
     });
-    let waits = matches!(
-        &view.sheet,
-        Some(Sheet::Menu(Menu { on: waiting, at: None, .. })) if *waiting == on
-    );
-    let placed = cx.listener(|view: &mut Files, bounds: &Bounds<Pixels>, window, cx| {
-        view.place_menu(*bounds, window, cx)
-    });
+    let is_waiting = waits(view, &on) && matches!(on, On::Entry(_) | On::Place { .. });
     pointed(row, on, cx)
-        .block_mouse_except_scroll()
-        .on_key_down(keys)
         .on_a11y_action(Action::ShowContextMenu, move |_, window, app| {
             show(&(), window, app)
         })
-        .when(waits, |row| {
-            row.relative().child(
-                sensor("files-menu-anchor", div().size_full())
-                    .absolute()
-                    .inset_0()
-                    .on_bounds(placed),
-            )
-        })
+        .when(is_waiting, |row| row.relative().child(anchor(cx)))
 }

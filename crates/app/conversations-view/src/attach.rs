@@ -124,6 +124,17 @@ pub(crate) enum Tile {
     NoPicture,
 }
 
+impl Tile {
+    pub(crate) fn said(&self) -> Option<&'static str> {
+        match self {
+            Self::Opening => Some(words::OPENING),
+            Self::Missing => Some(words::FILE_MISSING),
+            Self::Failed => Some(words::FILE_FAILED),
+            Self::Picture(_) | Self::Video(_) | Self::NoPicture => None,
+        }
+    }
+}
+
 /// The object an attachment is kept as, and the blobs its bytes are in.
 #[derive(Clone, Debug, PartialEq)]
 struct Located {
@@ -828,6 +839,7 @@ impl Conversation {
             name: file.name.clone(),
             blobs,
         };
+        let name = file.name.clone();
         let ask = cx.host().ask::<FileSave>(save);
         let saving = cx.spawn(async move |this, cx| {
             let answer = ask.await;
@@ -839,8 +851,16 @@ impl Conversation {
                 if opened {
                     chat.opening = None;
                 }
-                if let Err(refusal) = answer {
-                    chat.notice = design::sentence(&refusal);
+                match answer {
+                    Ok(true) => chat.telling.files.say(words::file_saved(&name)),
+                    Ok(false) => {}
+                    Err(refusal) => {
+                        let why = design::sentence(&refusal);
+                        if chat.enlarged.is_some() {
+                            chat.telling.files.say(why.clone());
+                        }
+                        chat.notice = why;
+                    }
                 }
                 cx.notify();
             });

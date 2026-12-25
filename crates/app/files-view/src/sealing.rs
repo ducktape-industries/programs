@@ -101,6 +101,7 @@ pub(crate) struct SealForm {
     pub(crate) layout: Layout,
     pub(crate) sending: bool,
     pub(crate) refused: Option<String>,
+    refusal_told: design::Told,
     pub(crate) holdings: Loadable<Arc<Holdings>>,
     device: Device,
     whose: Whose,
@@ -182,6 +183,7 @@ impl SealForm {
             layout: Layout::Company,
             sending: false,
             refused: None,
+            refusal_told: Default::default(),
             holdings: Loadable::Idle,
             device,
             whose,
@@ -852,6 +854,12 @@ fn lost(view: &Files, path: &str, seal: &Seal, key: &[u8], reads: bool) -> Card 
     }
 }
 
+pub(crate) fn stands_said(view: &Files, path: &str) -> Option<String> {
+    let seal = view.folder_at(path)?.sealed.as_ref()?;
+    let card = card(view, path, seal)?;
+    Some(design::heard([card.title, card.caption]))
+}
+
 pub(crate) fn boxed(
     view: &Files,
     path: &str,
@@ -882,6 +890,7 @@ pub(crate) fn boxed(
             .kind(design::Kind::Danger)
             .small()
     });
+    let named = card.title.clone();
     let title = div()
         .text_type(ladder.body)
         .font_weight(view::FontWeight::MEDIUM)
@@ -891,9 +900,7 @@ pub(crate) fn boxed(
         .text_type(ladder.secondary)
         .text_color(theme.muted)
         .child(card.caption);
-    let words = div()
-        .flex_1()
-        .min_w_0()
+    let words = design::beside(div())
         .flex()
         .flex_col()
         .gap(space::XS)
@@ -914,14 +921,15 @@ pub(crate) fn boxed(
             .w_full()
             .flex_none()
             .flex()
+            .when(ladder.narrow, |stands| stands.flex_wrap())
             .items_start()
             .gap(space::LG)
             .py(space::LG)
             .px(space::BLOCK)
             .border_b_1()
             .border_color(theme.border)
-            .role(Aria::Status)
-            .aria_live(view::accesskit::Live::Polite)
+            .role(Aria::Group)
+            .aria_label(named)
             .child(design::lead(lead))
             .child(words.child(acts))
             .into_any_element(),
@@ -988,9 +996,10 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
         div()
             .id("files/seal/refused")
             .text_color(theme.danger)
-            .role(Aria::Alert)
             .child(why.clone())
     });
+    let refusal = form.refused.clone().map(design::Said::alert);
+    let told = (form.refusal_told).tells("files/seal/refused-told", refusal, cx);
     let cancel = design::button(
         "files/seal/cancel",
         words::CANCEL,
@@ -1019,6 +1028,7 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
         .child(layout)
         .child(design::quiet(words::SEALED_EMPTY_ONLY, theme))
         .children(refused)
+        .child(told)
         .child(design::form_verbs(cancel, seal));
     Some(
         design::sheet("files/seal", title, ladder, theme)

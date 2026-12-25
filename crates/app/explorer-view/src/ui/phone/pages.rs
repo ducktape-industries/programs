@@ -8,7 +8,7 @@ use std::ops::Range;
 
 use view::design::space;
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Rems, Stateful};
 
 use crate::accounts::AccountList;
 use crate::decode::{grouped, plural};
@@ -18,12 +18,13 @@ use crate::{Cx, Explorer, Route, TxList};
 
 use super::Look;
 use super::parts::{
-    Fact, Who, aside, block_lines, caption, chevron, column, facts, list_row, more_link, opens,
-    quiet, refused, scroller, section, tail, title_and_caption, tx_line, tx_window,
+    Fact, Who, aside, block_lines, caption, chevron, column, ends_with, facts, list_row, more_link,
+    opens, quiet, refused, scroller, section, tail, title_and_caption, tx_line, tx_window,
 };
 
 const LATEST: usize = 12;
 const LIST_ROWS: usize = 50;
+const ACCOUNT_DOWN: Rems = design::rem(76.);
 
 pub(super) fn body(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
     match view.pages.first() {
@@ -151,7 +152,7 @@ fn blocks(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         .child(section(
             "explorer-blocks-heading",
             "Blocks",
-            Some(aside(words::last_blocks(held(view)))),
+            Some(aside(words::last_blocks(held(view)), k)),
             k,
         ))
         .child(column(
@@ -208,10 +209,10 @@ pub(super) fn transactions(view: &Explorer, program: Option<&str>, cx: Cx, k: &L
                 true => {
                     let line = div()
                         .id("explorer-transactions-reading")
-                        .child(aside(count.clone()));
-                    design::spinner_after(line, count, &k.theme).into_any_element()
+                        .child(aside(count.clone(), k));
+                    design::spinner_after(line, &k.theme).into_any_element()
                 }
-                false => aside(count),
+                false => aside(count, k),
             }),
             k,
         ))
@@ -232,7 +233,8 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
             return super::parts::waiting("explorer-accounts-loading", words::READING_ACCOUNTS, k);
         }
     };
-    let counted = view.counts.all().map(words::tx_recorded).map(aside);
+    let counted = view.counts.all().map(words::tx_recorded);
+    let counted = counted.map(|counted| aside(counted, k));
     let look = *k;
     let rows = uniform_list(
         "explorer-accounts-list",
@@ -244,7 +246,7 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
             list.show(range.clone());
             let row = |index| match list.accounts.rows().get(index) {
                 Some(account) => account_line(view, &list, account, cx, &look),
-                None => list_row("explorer-accounts-more", &look)
+                None => account_row("explorer-accounts-more".into(), &look)
                     .child(caption(words::READING_ACCOUNTS, &look)),
             };
             range.map(row).collect::<Vec<_>>()
@@ -264,6 +266,11 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         .into_any_element()
 }
 
+fn account_row(id: String, k: &Look) -> Stateful<Div> {
+    list_row(SharedString::from(id), k)
+        .when(k.ladder.narrow, |row| row.flex_nowrap().h(ACCOUNT_DOWN))
+}
+
 fn account_line(
     view: &Explorer,
     list: &AccountList,
@@ -278,26 +285,28 @@ fn account_line(
         view.kind_of(account),
         plural(account.keys().len() as u64, "device", "devices")
     );
-    let row = list_row(SharedString::from(format!("explorer-account-{number}")), k);
-    opens(
+    let says = about.replace(" · ", ", ");
+    let row = account_row(format!("explorer-account-{number}"), k);
+    let row = opens(
         row,
         account.card.name.clone(),
         Route::Account(number),
         cx,
         k,
     )
+    .aria_description(says)
     .child(design::lead(design::face(
         view.wearer(account),
         k.ladder.avatar,
         &k.theme,
-    )))
-    .child(title_and_caption(
+    )));
+    let words = title_and_caption(
         div().truncate().child(account.card.name.clone()),
-        caption(about, k),
-    ))
-    .child(tail(
+        caption(about, k).truncate(),
+    );
+    let sent = tail(
         sent.map_or_else(|| words::NO_COUNT.to_owned(), words::tx_count),
         k,
-    ))
-    .child(chevron(k))
+    );
+    ends_with(row, words, sent, k).child(chevron(k))
 }

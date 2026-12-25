@@ -95,8 +95,13 @@ impl Forge {
         let Some(op) = self.pending.iter_mut().find(|op| op.id == id) else {
             return false;
         };
+        let is_mine = op.by == by;
         let Some(why) = design::ended(ended) else {
+            let done = words::done(&op.label);
             self.pending.retain(|op| op.id != id);
+            if is_mine {
+                self.telling.act(design::Said::polite(done));
+            }
             return true;
         };
         let (progress, why) = match ended {
@@ -104,10 +109,11 @@ impl Forge {
             _ => (Progress::Refused(why.clone()), why),
         };
         op.progress = progress;
-        let is_mine = op.by == by;
         let (scope, said) = (op.scope.clone(), format!("{} · {why}", op.label));
-        if is_mine & !self.draws(&scope) {
-            self.notice = said;
+        match (is_mine, self.draws(&scope)) {
+            (true, true) => self.telling.act(design::Said::alert(said)),
+            (true, false) => self.notice = said,
+            (false, _) => {}
         }
         false
     }

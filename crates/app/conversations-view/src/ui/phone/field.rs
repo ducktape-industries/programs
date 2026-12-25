@@ -18,6 +18,7 @@ pub(super) struct Parts {
     pub(super) tick: Option<Stateful<Div>>,
     pub(super) attach: Option<AnyElement>,
     pub(super) send: AnyElement,
+    pub(super) stacked: bool,
 }
 
 pub(super) fn soft(
@@ -48,6 +49,24 @@ pub(super) fn soft(
     };
     let holds_files = parts.files.is_some();
     let text = text_and_files(key, field, parts.strip, parts.files, files_stand, ladder);
+    if parts.stacked {
+        let share = parts.tick.map(|tick| {
+            tick.px(space::SM)
+                .py(space::XS)
+                .text_type(ladder.small)
+                .text_color(theme.muted)
+        });
+        let acts = div()
+            .flex()
+            .items_center()
+            .child(div().flex_1().children(parts.attach))
+            .child(parts.send);
+        let card = card
+            .child(div().px(space::SM).child(text))
+            .children(share)
+            .child(acts);
+        return placed(card, edge, space::SM);
+    }
     let Some(tick) = parts.tick else {
         let card = card.child(
             div()
@@ -58,7 +77,7 @@ pub(super) fn soft(
                 .child(text.flex_1().min_w_0())
                 .child(parts.send),
         );
-        return placed(card, edge);
+        return placed(card, edge, space::BLOCK);
     };
     let holds = [
         draft.holds_something(),
@@ -87,9 +106,9 @@ pub(super) fn soft(
             design::field_focus_within(one_line, theme, |lit| lit.h_auto().px(space::LG))
         }
     };
-    placed(card, edge)
+    placed(card, edge, space::BLOCK)
 }
 
-fn placed(card: Stateful<Div>, edge: Rems) -> Div {
-    div().pl(edge).pr(space::BLOCK).py(space::XS).child(card)
+fn placed(card: Stateful<Div>, near: Rems, far: Rems) -> Div {
+    div().pl(near).pr(far).py(space::XS).child(card)
 }

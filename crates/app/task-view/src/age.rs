@@ -47,7 +47,7 @@ pub(crate) fn told<V: 'static>(
 impl Render for Age {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let ladder = design::ladder(window.touch());
+        let ladder = window.ladder();
         caption(self.words(), &ladder, &theme).id("ago").flex_none()
     }
 }

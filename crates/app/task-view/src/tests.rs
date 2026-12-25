@@ -17,9 +17,11 @@ use super::*;
 use crate::river::Period;
 
 mod making;
+mod narrow;
 mod parts;
 mod stages;
 mod two_writers;
+mod unseen;
 mod waits;
 
 const DAY: u64 = 86_400_000;
@@ -1544,6 +1546,11 @@ fn the_pencil_renames_the_tasks_own_title_and_the_field_closes_once_it_lands() {
         cx.find("task-rename").is_some(),
         "the head shows its title's field"
     );
+    let has_the_keys = |cx: &TestAppContext, id: &str| {
+        let held = cx.focused().and_then(|node| node.key());
+        held.is_some_and(|held| held == id)
+    };
+    assert!(has_the_keys(&cx, "task-rename"), "the title can be typed");
     cx.simulate_input("task-rename", "A clearer title");
     cx.simulate_click("task-rename-save");
     cx.run_until_parked();
@@ -1553,6 +1560,10 @@ fn the_pencil_renames_the_tasks_own_title_and_the_field_closes_once_it_lands() {
         "{sent:?}"
     );
     assert!(cx.find("task-rename").is_none(), "the title shows again");
+    assert!(
+        has_the_keys(&cx, "task-rename-start"),
+        "the pencil has them again"
+    );
 }
 
 #[test]

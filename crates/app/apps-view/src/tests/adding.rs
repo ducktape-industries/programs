@@ -337,6 +337,10 @@ fn an_app_on_no_node_says_what_it_asks_there_and_its_reader_runs_it_on_theirs() 
         ] {
             assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
         }
+        let named = cx.interactivity(&press_id()).aria.label.clone();
+        let spoken = "Run it on your node: a1a1 · this app's node";
+        assert_eq!(named.as_deref(), Some(spoken));
+        cx.simulate_focus(&press_id());
         cx.simulate_click(&press_id());
         cx.run_until_parked();
         let place = halo::Op::PlaceOn {

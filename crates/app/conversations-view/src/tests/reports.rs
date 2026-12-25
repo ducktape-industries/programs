@@ -86,6 +86,58 @@ fn on_the_desk_the_first_report_stands_beside_the_list_and_another_is_picked_fro
 }
 
 #[test]
+fn the_reports_are_walked_by_arrows_and_each_says_what_who_and_when() {
+    let (mut cx, view, _) = operating("reports", false, vec![reported(2, 2), settled(1)]);
+    let heard = |cx: &TestAppContext, row: &str| {
+        let label = cx.interactivity(row).aria.label.as_ref();
+        label.map(ToString::to_string).unwrap_or_default()
+    };
+    let new = heard(&cx, "report-2");
+    assert!(new.starts_with("Message by ada, New, eddy, "), "{new}");
+    assert_eq!(cx.interactivity("report-2").aria.selected, Some(true));
+    cx.simulate_key_down("reports-walked", "down");
+    cx.run_until_parked();
+    assert!(cx.interactivity("report-1").aria.active_descendant);
+    cx.simulate_key_down("reports-walked", "enter");
+    cx.run_until_parked();
+    let shown = view.read(|chat| chat.reports.shown().map(|row| row.number));
+    assert_eq!(shown, Some(1));
+}
+
+#[test]
+fn an_answer_to_a_report_says_what_it_did() {
+    let (mut cx, _view, _) = operating("reports", false, vec![reported(2, 2)]);
+    let told = |cx: &TestAppContext, place: &str| {
+        let said = cx.find(place).and_then(|told| told.children().first());
+        let said = said.and_then(|said| said.interactivity());
+        let label = said.and_then(|said| said.aria.label.as_ref());
+        label.map(ToString::to_string).unwrap_or_default()
+    };
+    cx.simulate_click("report-delete");
+    cx.run_until_parked();
+    cx.simulate_slide_to("report-delete-it");
+    assert_eq!(told(&cx, "results"), "Message deleted");
+    cx.simulate_click("report-settle");
+    cx.run_until_parked();
+    assert_eq!(told(&cx, "results"), "Settled");
+    cx.simulate_click("report-suspend");
+    cx.run_until_parked();
+    cx.simulate_click("trust-confirm");
+    cx.run_until_parked();
+    assert_eq!(told(&cx, "trust-told"), "Suspended ada");
+}
+
+#[test]
+fn a_window_small_from_large_letters_stacks_the_reports_over_the_picked_one() {
+    let (mut cx, _view, _) = operating("reports", false, vec![reported(2, 2)]);
+    assert!(cx.style("reports-list").border_widths.right.is_some());
+    cx.simulate_resize(449., 289.);
+    cx.run_until_parked();
+    assert!(cx.style("reports-list").border_widths.right.is_none());
+    assert!(cx.find("report-settle").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_reports_link_opens_that_one() {
     for touch in [false, true] {
         let (cx, view, _) = operating(&link_of(1), touch, vec![reported(2, 2), settled(1)]);

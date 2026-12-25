@@ -8,16 +8,17 @@ use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
 use crate::account::OpenAccount;
-use crate::decode::{grouped, plural, scheme, short};
+use crate::decode::{grouped, plural};
 use crate::state::landed;
+use crate::ui::accounts::key_id;
 use crate::ui::days;
 use crate::words;
 use crate::{Cx, Explorer, Route};
 
 use super::Look;
 use super::parts::{
-    Fact, Who, aside, column, copy_link, empty, facts, list_row, over, quiet, refused, scroller,
-    section, tail, title_and_caption, tx_line,
+    Fact, Who, aside, column, copy_link, empty, ends_with, facts, list_row, over, quiet, refused,
+    scroller, section, tail, title_and_caption, tx_line,
 };
 
 const DAY_SIDE: f32 = 17.;
@@ -102,9 +103,8 @@ fn head(account: &identity_contract::Account, wearer: Wearer, kind: &str, k: &Lo
                 .flex()
                 .flex_col()
                 .child(
-                    div()
+                    design::one_line(div(), &k.ladder)
                         .id("explorer-title")
-                        .truncate()
                         .text_type(k.ladder.heading)
                         .font_weight(FontWeight::MEDIUM)
                         .child(account.card.name.clone()),
@@ -151,28 +151,27 @@ fn devices(
     let head = section(
         "explorer-devices-heading",
         "Devices",
-        Some(aside(grouped(keys.len() as u64))),
+        Some(aside(grouped(keys.len() as u64), k)),
         k,
     );
     let rows = keys.iter().enumerate().map(|(index, key)| {
         let last = page.last_signed(&key.key);
         let label = key.label.clone().unwrap_or_else(|| words::device(index));
         let used = words::last_used(now, last);
-        list_row(
+        let row = list_row(
             SharedString::from(format!("explorer-device-{}", abi::hex(&key.key))),
             k,
         )
         .child(design::lead(
             design::icon("key-round", k.ladder.icon_row).text_color(k.theme.muted),
-        ))
-        .child(title_and_caption(
-            div().truncate().child(label),
-            mono(format!("{} {}", scheme(key.scheme), short(&key.key)))
+        ));
+        let words = title_and_caption(
+            design::one_line(div(), &k.ladder).child(label),
+            key_id(("explorer-device-key", index), key)
                 .text_type(k.ladder.caption)
                 .text_color(k.theme.muted),
-        ))
-        .child(tail(used, k))
-        .into_any_element()
+        );
+        ends_with(row, words, tail(used, k), k).into_any_element()
     });
     std::iter::once(head.into_any_element())
         .chain(rows)
@@ -205,8 +204,9 @@ fn programs_used(page: &OpenAccount, cx: Cx, k: &Look) -> Option<Div> {
 
 fn chip(program: String, count: u64, cx: Cx, k: &Look) -> Div {
     let route = Route::Transactions(Some(program.clone()));
-    let go =
-        cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| view.go(route.clone(), cx));
+    let go = cx.listener(move |view: &mut Explorer, _: &ClickEvent, window, cx| {
+        view.go_in(route.clone(), window, cx)
+    });
     let count = words::tx_count(count);
     div()
         .relative()
@@ -245,7 +245,7 @@ fn activity(view: &Explorer, page: &OpenAccount, cx: Cx, k: &Look) -> Vec<AnyEle
     let head = section(
         "explorer-activity-heading",
         "Activity",
-        recorded.map(aside),
+        recorded.map(|recorded| aside(recorded, k)),
         k,
     );
     let rows = match landed(&page.acted) {

@@ -139,10 +139,7 @@ fn blocked(
         let id = format!("settings/blocked/{account}/unblock");
         let face = view.blocked_face(card);
         let refused = trust.problem(account).map(|problem| {
-            div()
-                .id(format!("settings/blocked/{account}/refused"))
-                .role(Role::Alert)
-                .aria_live(view::accesskit::Live::Assertive)
+            design::alerted(div().id(format!("settings/blocked/{account}/refused")))
                 .py(space::SM)
                 .when(ladder.touch, |line| line.px(space::BLOCK))
                 .text_type(ladder.small)
@@ -159,6 +156,7 @@ fn blocked(
             )))
             .child(
                 design::button(id, trust_view::words::UNBLOCK, ladder, theme, unblock)
+                    .named(words::acts_on(trust_view::words::UNBLOCK, &card.name))
                     .kind(Kind::Outline)
                     .enabled(!trust.is_busy(account)),
             )
@@ -174,6 +172,7 @@ fn blocked(
             theme,
             show,
         )
+        .named("Show more blocked accounts")
         .small()
         .busy(blocked.is_reading_more());
         section.push(div().flex().p(space::BLOCK).child(show).into_any_element());

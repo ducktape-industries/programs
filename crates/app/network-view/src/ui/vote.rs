@@ -132,7 +132,7 @@ pub fn verbs(
     on: On,
     id: &str,
     motions: Vec<Motion>,
-    label: &'static str,
+    (label, about): (&'static str, &str),
     votes: [bool; 2],
     cx: &mut Context<NetworkSettings>,
 ) -> Option<Div> {
@@ -148,6 +148,7 @@ pub fn verbs(
             view.vote(motions.clone(), cx);
         });
         design::button(name("agree"), label, on.ladder, on.theme, pressed)
+            .named(format!("{label}: {about}"))
             .kind(Kind::Primary)
             .enabled(busy.is_none())
             .busy(busy == Some(Busy::Voting))
@@ -156,16 +157,12 @@ pub fn verbs(
         let pressed = cx.listener(move |view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
             view.take_back(motions.clone(), cx);
         });
-        design::button(
-            name("take-back"),
-            "Take back my vote",
-            on.ladder,
-            on.theme,
-            pressed,
-        )
-        .kind(Kind::Outline)
-        .enabled(busy.is_none())
-        .busy(busy == Some(Busy::TakingBack))
+        let label = "Take back my vote";
+        design::button(name("take-back"), label, on.ladder, on.theme, pressed)
+            .named(format!("{label}: {about}"))
+            .kind(Kind::Outline)
+            .enabled(busy.is_none())
+            .busy(busy == Some(Busy::TakingBack))
     });
     let row = div().flex().flex_wrap().gap(design::space::SM);
     Some(row.children(agree).children(take_back))
@@ -195,8 +192,9 @@ pub fn block(on: On, vote: &Vote, begins: Begins, cx: &mut Context<NetworkSettin
     });
     let offers_no_press = has_all || vouched.is_some();
     let votes = [offers_no_press, has_any];
-    what.children(to_run)
-        .children(verbs(on, &vote.id, vec![motion], "Agree", votes, cx))
+    let about = words::title(on.network, vote);
+    let verbs = verbs(on, &vote.id, vec![motion], ("Agree", &about), votes, cx);
+    what.children(to_run).children(verbs)
 }
 
 pub fn titled(on: On, vote: &Vote, cx: &mut Context<NetworkSettings>) -> Div {

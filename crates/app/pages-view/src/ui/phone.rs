@@ -13,8 +13,8 @@ const DETENTS: [f32; 2] = [0.5, 1.0];
 
 type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
-    let k = &super::kit(view, design::TOUCH, cx);
+pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement {
+    let k = &super::kit(view, ladder, cx);
     let screen = match view.doc.is_some() {
         true => page(view, cx, k),
         false => places(view, cx, k),
@@ -63,6 +63,7 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
         .text_type(k.ladder.body)
         .child(screen)
         .children(sheet)
+        .children(view.aloud(cx))
         .when_some(back, |root, back| root.on_back(back))
         .into_any_element()
 }
@@ -118,6 +119,7 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         ))
         .children(mine);
     page.child(design::carried_within(view, list, cx).flex_1())
+        .child(design::carried_said(view, cx))
         .children(super::note(view, cx, k))
         .into_any_element()
 }
@@ -222,6 +224,7 @@ fn keyboard_bar(cx: Cx, k: &Kit) -> AnyElement {
         Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.start_comment(cx)));
     div()
         .id("pages-keyboard-bar")
+        .overflow_x_scroll()
         .flex_none()
         .h(k.ladder.control)
         .flex()

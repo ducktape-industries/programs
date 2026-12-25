@@ -51,10 +51,19 @@ impl Says {
         }
     }
 
-    pub(crate) fn drawn(self, worded: impl Fn(String) -> Div) -> Div {
+    pub(crate) fn told(&self) -> String {
+        match &self.removed {
+            Some(removed) => format!("{}, {removed}", self.stands),
+            None => self.stands.clone(),
+        }
+    }
+
+    pub(crate) fn drawn(self, wraps: bool, worded: impl Fn(String) -> Div) -> Div {
         let stands_alone = self.said.is_none() & self.removed.is_none();
-        if stands_alone {
-            return worded(self.stands);
+        if stands_alone | wraps {
+            let parts = [Some(self.stands), self.removed, self.said];
+            let parts: Vec<String> = parts.into_iter().flatten().collect();
+            return worded(parts.join(" · "));
         }
         let after = |words: String| worded(format!("· {words}")).whitespace_nowrap();
         div()

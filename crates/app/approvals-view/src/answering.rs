@@ -8,7 +8,7 @@ use crate::batch::{Batch, Stood};
 use crate::lists::Waited;
 use crate::read::Asked;
 use crate::send::{self, Sent, Stands, Stop, Verb};
-use crate::{Lists, Requests, Screen};
+use crate::{Lists, Requests, Screen, words};
 
 pub(crate) enum Gathered {
     Ticked(BTreeSet<u64>),
@@ -62,6 +62,16 @@ impl Answering {
         match &self.gathered {
             Gathered::Ticked(ticked) => ticked.len(),
             Gathered::Sent(_) => 0,
+        }
+    }
+
+    pub(crate) fn tells(&self) -> Option<design::Said> {
+        let ticked = self.ticked();
+        match self.batch() {
+            Some(batch) if batch.stopped_short() => Some(design::Said::alert(batch.title())),
+            Some(batch) => Some(design::Said::polite(batch.title())),
+            None if ticked > 0 => Some(design::Said::polite(words::selected(ticked))),
+            None => None,
         }
     }
 
@@ -135,22 +145,25 @@ impl Requests {
         self.go(Screen::Gathered, cx);
     }
 
-    pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(ticked) = self.answering.ticks() {
             ticked.clear();
         }
-        self.leave_gathered(cx);
+        self.leave_gathered(window, cx);
     }
 
-    pub(crate) fn done(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn done(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.answering.put_away();
-        self.leave_gathered(cx);
+        self.leave_gathered(window, cx);
     }
 
-    fn leave_gathered(&mut self, cx: &mut Context<Self>) {
+    fn leave_gathered(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.screen {
-            Screen::Gathered => self.step_back(cx),
-            _ => cx.notify(),
+            Screen::Gathered => self.step_back(window, cx),
+            _ => {
+                self.gives_the_list_the_keys(window);
+                cx.notify()
+            }
         }
     }
 

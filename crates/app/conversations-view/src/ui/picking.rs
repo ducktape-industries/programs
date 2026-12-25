@@ -1,13 +1,16 @@
 //! What the attach button opens, drawn: the row to this device's files over a grid of the files the
 //! conversation already has, in a card over the button under a pointer and in a sheet under a finger.
+use std::rc::Rc;
+
 use conversations_contract::AttachedIn;
+use conversations_contract::message::Attachment;
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, Edges, Point, Rems, Stateful, Toggled};
 
 use crate::attach::Tile;
 use crate::attach::gallery::pictured;
-use crate::attach::picking::{DEVICE, Picking};
+use crate::attach::picking::{DEVICE, Lines, Picking};
 use crate::{Conversation, words};
 
 const TILE: f64 = 84.;
@@ -15,7 +18,8 @@ const GAP: f64 = design::spacing::XS;
 const INSET: f64 = design::spacing::SM;
 const ACROSS: usize = 4;
 const ACROSS_A_PHONE: usize = 3;
-const CARD: Rems = design::rem(TILE * 4. + GAP * 3. + INSET * 2. + 2.);
+const HAIRLINES: f64 = 2.;
+const TILE_ON_A_PHONE: Rems = design::rem(64.);
 const SEEN: Rems = design::rem((TILE + GAP) * 2.4);
 const OVER_THE_BUTTON: Rems = design::rem(design::height::CONTROL / 2.);
 const DETENTS: [f32; 2] = [0.6, 1.0];
@@ -23,10 +27,15 @@ const TAKEN: Rems = design::rem(20.);
 const TAKEN_MARK: Rems = design::rem(13.);
 const NAMED: Rems = design::rem(22.);
 
+#[derive(Clone, Copy)]
 struct Fit {
     across: usize,
     side: Pixels,
     gap: Pixels,
+}
+
+fn across(room: f32, side: f32, gap: f32, most: usize) -> usize {
+    (((room + gap) / (side + gap)).floor().max(1.) as usize).min(most)
 }
 
 pub(super) fn over(
@@ -54,14 +63,24 @@ fn card(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let picking = chat.picking.as_ref()?;
+    let pixels = |size: f64| chat.layout.pixels(design::rem(size));
+    let (side, gap) = (pixels(TILE), pixels(GAP));
+    let around = pixels(INSET * 2.) + pixels(HAIRLINES);
+    let margins = pixels(INSET * 2.);
+    let across = cx.measure(move |size| {
+        let room = f32::from(size.width) - margins - around;
+        across(room, side, gap, ACROSS)
+    });
+    let wide = (side + gap) * across as f32 - gap + around;
     let fit = Fit {
-        across: ACROSS,
-        side: px(chat.layout.pixels(design::rem(TILE))),
-        gap: px(chat.layout.pixels(design::space::XS)),
+        across,
+        side: px(side),
+        gap: px(gap),
     };
     let grid = grid(chat, picking, &fit, cx, theme, ladder)
         .px(design::space::SM)
         .pb(design::space::SM)
+        .min_h_0()
         .max_h(SEEN);
     let device = div()
         .id(DEVICE)
@@ -69,7 +88,7 @@ fn card(
         .items_center()
         .gap(design::space::SM)
         .w_full()
-        .h(design::size::CONTROL)
+        .min_h(design::size::CONTROL)
         .px(design::space::XS)
         .role(Role::Button)
         .aria_label(words::FROM_THIS_DEVICE)
@@ -81,6 +100,7 @@ fn card(
         .child(words::FROM_THIS_DEVICE);
     let device = design::focus_shown(device, theme, |row| row);
     let top = div()
+        .flex_none()
         .p(design::space::SM)
         .border_b_1()
         .border_color(theme.border)
@@ -89,7 +109,7 @@ fn card(
         .id("chat-attach-card")
         .flex()
         .flex_col()
-        .w(CARD)
+        .w(px(wide))
         .border_1()
         .border_color(theme.border)
         .bg(theme.background)
@@ -99,6 +119,9 @@ fn card(
         .child(top)
         .child(heading(theme, ladder).px(design::space::SM))
         .child(grid);
+    let card = fitted(card, move |screen, style| {
+        style.max_h(screen.height - px(margins))
+    });
     let beside = px(chat.layout.pixels(OVER_THE_BUTTON));
     let above = beside + px(chat.layout.pixels(design::space::XS));
     let (x, y) = picking.at;
@@ -127,11 +150,13 @@ pub(super) fn sheet(
     });
     let gap = chat.layout.pixels(design::space::XS);
     let inset = chat.layout.pixels(design::space::BLOCK);
-    let gaps = gap * (ACROSS_A_PHONE - 1) as f32;
-    let room = cx.measure(move |size| f32::from(size.width) - 2. * inset - gaps);
+    let least = chat.layout.pixels(TILE_ON_A_PHONE);
+    let room = cx.measure(move |size| f32::from(size.width) - 2. * inset);
+    let across = across(room, least, gap, ACROSS_A_PHONE);
+    let gaps = gap * across.saturating_sub(1) as f32;
     let fit = Fit {
-        across: ACROSS_A_PHONE,
-        side: px((room / ACROSS_A_PHONE as f32).floor()),
+        across,
+        side: px(((room - gaps) / across as f32).floor()),
         gap: px(gap),
     };
     let device = design::sheet_row(
@@ -190,14 +215,7 @@ fn grid(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let contents = picking.contents();
-    let rows: Vec<_> = (contents.chunks(fit.across))
-        .map(|row| {
-            let tiles: Vec<_> = (row.iter())
-                .map(|kept| tile(chat, picking, kept, fit, cx, theme, ladder))
-                .collect();
-            div().flex().flex_none().gap(fit.gap).children(tiles)
-        })
-        .collect();
+    let files = files(chat, picking, &contents, *fit, cx, theme, ladder);
     let listed = &picking.kept;
     let refused = listed.failed().or(listed.refused());
     let nothing = contents.is_empty() & !listed.goes_on() & !listed.is_loading();
@@ -209,7 +227,7 @@ fn grid(
             .child(words)
     };
     let said = match refused {
-        Some(refusal) => Some(said(design::sentence(refusal))),
+        Some(refusal) => Some(design::alerted(said(design::sentence(refusal)))),
         None if listed.is_loading() => Some(
             design::waiting("chat-attach-said", words::OPENING, theme).text_type(ladder.secondary),
         ),
@@ -228,9 +246,87 @@ fn grid(
         .flex_col()
         .gap(fit.gap)
         .overflow_y_scroll()
-        .children(rows)
+        .track_scroll(&picking.scroll)
+        .children(files)
         .children(said)
         .children(more)
+}
+
+fn files(
+    chat: &Conversation,
+    picking: &Picking,
+    contents: &[&AttachedIn],
+    fit: Fit,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Stateful<Div>> {
+    let lines = Lines {
+        count: contents.len(),
+        across: fit.across,
+    };
+    if lines.count == 0 {
+        return None;
+    }
+    let active = lines.stands(picking.cursor);
+    let offered: Rc<[Attachment]> = contents.iter().map(|kept| kept.file.clone()).collect();
+    let grid = design::composite("chat-attach-files", Role::Grid, words::ALREADY_HERE)
+        .active(active.0, lines.len())
+        .cells(active.1)
+        .on_move(cx.processor(move |chat, line: usize, _, cx| {
+            if let Some(picking) = &mut chat.picking {
+                picking.moves_to(line, fit.side + fit.gap);
+                cx.notify();
+            }
+        }))
+        .on_move_cell(cx.processor(move |chat, step: design::CellStep, _, cx| {
+            if let Some(picking) = &mut chat.picking {
+                let (line, cell) = lines.stands(picking.cursor);
+                picking.cursor = (line, step.land(cell, lines.last(line)));
+                cx.notify();
+            }
+        }))
+        .on_press(cx.listener(move |chat, press: &design::Press, _, cx| {
+            let Some(picking) = &mut chat.picking else {
+                return;
+            };
+            let cell = press.cell.unwrap_or(lines.stands(picking.cursor).1);
+            picking.cursor = (press.index, cell);
+            if let Some(file) = offered.get(press.index * lines.across + cell) {
+                chat.toggle_kept(file, cx);
+            }
+            cx.notify();
+        }));
+    let items = grid.items();
+    let mut rows = Vec::new();
+    for (line, row) in contents.chunks(fit.across).enumerate() {
+        let tiles: Vec<_> = (row.iter().enumerate())
+            .map(|(cell, kept)| {
+                let face = tile(chat, picking, kept, &fit, theme, ladder);
+                let face = items.cell(line, cell, face, Role::Button);
+                div()
+                    .id(("chat-attach-cell", line * fit.across + cell))
+                    .role(Role::GridCell)
+                    .child(design::pressed(face, ladder))
+            })
+            .collect();
+        let row = div()
+            .id(("chat-attach-row", line))
+            .role(Role::Row)
+            .flex()
+            .flex_none()
+            .gap(fit.gap)
+            .children(tiles);
+        rows.push(row);
+    }
+    Some(
+        grid.children(rows)
+            .build()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap(fit.gap),
+    )
 }
 
 fn tile(
@@ -238,10 +334,9 @@ fn tile(
     picking: &Picking,
     kept: &AttachedIn,
     fit: &Fit,
-    cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
+) -> Stateful<Div> {
     let file = &kept.file;
     let is_taken = chat.on_the_draft(&picking.target, file).is_some();
     let files = chat.files();
@@ -252,7 +347,7 @@ fn tile(
         (false, true) => "film",
         (false, false) => "file",
     };
-    let named = |said: String| {
+    let named = |said: String, is_whole: bool| {
         div()
             .size_full()
             .flex()
@@ -265,7 +360,10 @@ fn tile(
             .child(
                 div()
                     .max_w_full()
-                    .truncate()
+                    .map(|said| match is_whole {
+                        true => said.text_center(),
+                        false => said.truncate(),
+                    })
                     .text_type(ladder.caption)
                     .child(said),
             )
@@ -273,7 +371,7 @@ fn tile(
     };
     let content = match files.tile(file) {
         Tile::Picture(picture) => pictured(None, Some(&picture)).map_or_else(
-            || named(file.name.clone()),
+            || named(file.name.clone(), false),
             |(picture, _)| {
                 picture
                     .size_full()
@@ -282,10 +380,11 @@ fn tile(
             },
         ),
         Tile::Opening => div().into_any_element(),
-        Tile::Missing => named(words::FILE_MISSING.to_owned()),
-        Tile::Failed => named(words::FILE_FAILED.to_owned()),
-        Tile::Video(_) | Tile::NoPicture => named(file.name.clone()),
+        Tile::Missing => named(words::FILE_MISSING.to_owned(), ladder.narrow),
+        Tile::Failed => named(words::FILE_FAILED.to_owned(), ladder.narrow),
+        Tile::Video(_) | Tile::NoPicture => named(file.name.clone(), false),
     };
+    let heard = words::with_state(&file.name, files.tile(file).said());
     let mark = is_taken.then(|| {
         div()
             .absolute()
@@ -311,20 +410,14 @@ fn tile(
         abi::hex(&file.snapshot),
         file.path
     );
-    let pressed = file.clone();
-    let press = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        chat.toggle_kept(&pressed, cx);
-        cx.notify();
-    });
-    let tile = div()
+    div()
         .id(ElementId::Name(name.into()))
         .relative()
         .flex_none()
         .size(fit.side)
         .overflow_hidden()
         .bg(theme.surface_raised)
-        .role(Role::Button)
-        .aria_label(file.name.clone())
+        .aria_label(heard)
         .aria_toggled(toggled)
         .aria_disabled(!is_known)
         .when(is_taken, |tile| {
@@ -333,11 +426,7 @@ fn tile(
                 .p(design::space::HAIR)
                 .bg(theme.background)
         })
-        .when(is_known, |tile| {
-            tile.focusable().cursor_pointer().on_click(press)
-        })
+        .when(is_known, |tile| tile.cursor_pointer())
         .child(content)
-        .children(mark);
-    let tile = design::focus_shown(tile, theme, |tile| tile);
-    design::pressed(tile, ladder).into_any_element()
+        .children(mark)
 }

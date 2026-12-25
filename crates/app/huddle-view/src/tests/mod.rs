@@ -1172,8 +1172,8 @@ fn the_float_is_one_tile_with_its_controls_and_the_pieces_stay() {
         assert!(cx.find("huddle-solo").is_none(), "{size:?}: no solo line");
         assert!(cx.find("huddle-float-strip").is_some());
         for (id, name) in [
-            ("huddle-mic", "Mute"),
-            ("huddle-camera", "Turn camera off"),
+            ("huddle-mic", "Microphone"),
+            ("huddle-camera", "Camera"),
             ("huddle-leave", "Leave"),
             ("huddle-pin", "Keep on top"),
             ("huddle-back", "Back to the full window"),
@@ -1370,10 +1370,10 @@ fn the_float_says_muted_speaking_off_and_gone() {
     );
     cx.simulate_click("huddle-mic");
     assert!(mic_piece(&cx).is_none(), "muted: the microphone let go");
-    assert_eq!(toggled(&cx, "huddle-mic"), Some(true));
+    assert_eq!(toggled(&cx, "huddle-mic"), Some(false));
     assert_eq!(
         cx.interactivity("huddle-mic").aria.label.as_deref(),
-        Some("Unmute")
+        Some("Microphone")
     );
     assert!(cx.find("huddle-mark-muted").is_some());
     let (first, ..) = camera_piece(&cx).unwrap();
@@ -1385,10 +1385,10 @@ fn the_float_says_muted_speaking_off_and_gone() {
     assert_ne!(camera_piece(&cx).unwrap().0, first, "a new piece");
     cx.simulate_click("huddle-camera");
     assert!(camera_piece(&cx).is_none());
-    assert_eq!(toggled(&cx, "huddle-camera"), Some(true));
+    assert_eq!(toggled(&cx, "huddle-camera"), Some(false));
     assert_eq!(
         cx.interactivity("huddle-camera").aria.label.as_deref(),
-        Some("Turn camera on")
+        Some("Camera")
     );
 }
 

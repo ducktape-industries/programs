@@ -18,8 +18,17 @@ pub(crate) fn saved_ago(ago: &str) -> String {
     format!("Saved {ago}")
 }
 
-pub(crate) fn saved_label(author: &str, place: &str) -> String {
-    format!("{author} in {place}")
+pub(crate) fn saved_label(
+    author: &str,
+    place: &str,
+    said: &str,
+    file: Option<&str>,
+    ago: &str,
+) -> String {
+    let said = (!said.is_empty()).then(|| said.to_owned());
+    let file = file.map(|name| format!("File {name}"));
+    let said = said.into_iter().chain(file).collect::<Vec<_>>().join(", ");
+    format!("{author} in {place}: {said}, {}", saved_ago(ago))
 }
 
 pub(crate) fn open_in(place: &str) -> String {

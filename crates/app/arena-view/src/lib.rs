@@ -13,6 +13,7 @@ use arena_contract::practice::{self, Practice};
 use arena_contract::{CADENCE, COURT, Contract as Arena, Court, Lobby, RELAYS, ROOM, RUSH};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use view::design::{Said, Told};
 use view::prelude::*;
 use view::{AnimationFrame, AnimationFrameRequest};
 
@@ -30,6 +31,8 @@ struct Ui {
     opening: Option<Task<()>>,
     stage: Stage,
     warning: Option<String>,
+    scores: Told,
+    outcomes: Told,
     keys: controls::Keys,
     field: paint::Field,
     frame: Option<AnimationFrameRequest>,

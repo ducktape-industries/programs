@@ -1,7 +1,7 @@
 //! Workspace: the network's one hierarchy as the sidebar shows it, the same for everyone, then the
 //! reader's own direct rooms; each level unfolded on this device is read live from hierarchy, as is
 //! each program's Ungrouped that Resources shows. Dropping a row files it, moves it or unfiles it.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use error::code;
@@ -653,20 +653,25 @@ impl Sidebar {
     }
 
     pub(crate) fn held_in_the_tree(&self, id: &str) -> Option<Holding> {
+        self.rows_in_the_tree().remove(id)
+    }
+
+    pub(crate) fn rows_in_the_tree(&self) -> HashMap<String, Holding> {
         if self.mode != Mode::Workspace {
-            return None;
+            return HashMap::new();
         }
         (self.drawn_under().into_iter())
             .filter(|(_, level)| level.parent().is_some())
-            .find_map(|(child, _)| match child {
+            .filter_map(|(child, _)| match child {
                 Holder::Folder(folder) => {
-                    (resources::folder_id(folder) == id).then_some(Holding::Folder(folder))
+                    Some((resources::folder_id(folder), Holding::Folder(folder)))
                 }
                 Holder::Entry(address) => {
-                    (resources::filed_id(&address) == id).then_some(Holding::Resource(address))
+                    Some((resources::filed_id(&address), Holding::Resource(address)))
                 }
                 Holder::Top | Holder::Direct | Holder::Ungrouped(_) => None,
             })
+            .collect()
     }
 
     pub(crate) fn ungrouped_lines(

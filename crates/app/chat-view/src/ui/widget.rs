@@ -8,7 +8,7 @@ use std::rc::Rc;
 use serde_json::Value;
 use view::design::Ladder;
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Rems, Stateful};
 
 use crate::widget::{Kind, Scope, Shape, Shown, Slot, Text, fill, holds};
 use crate::{Chat, words};
@@ -22,6 +22,8 @@ fn scope(chat: &Chat, count: Option<usize>) -> Scope<'_> {
         room: chat.room.as_ref().map(|room| room.id.as_str()),
     }
 }
+
+const SIDE_BUTTON: &str = "chat-room-widget";
 
 fn key(slot: Slot, part: impl std::fmt::Display) -> String {
     format!("chat-widget-{}-{part}", slot.name())
@@ -46,10 +48,10 @@ pub(crate) fn line(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyEle
         .id(key(Slot::Header, "line"))
         .text_type(ladder.secondary)
         .text_color(theme.muted)
-        .truncate()
+        .map(|words| design::one_line(words, ladder))
         .child(format!("{}: {said}", shown.title()));
     Some(match shown {
-        Shown::Loading => design::spinner_after(line, said, theme).into_any_element(),
+        Shown::Loading => design::spinner_after(line, theme).into_any_element(),
         _ => line.into_any_element(),
     })
 }
@@ -140,6 +142,8 @@ pub(crate) fn pinned(
         .cursor_pointer()
         .aria_expanded(open)
         .on_click(fold)
+        .py(design::space::XXS)
+        .my(Rems(0.) - design::space::XXS)
         .map(|head| design::pressed_row(head, ladder))
         .child(design::fold_mark(open, ladder.icon_row))
         .child(
@@ -180,13 +184,20 @@ pub(crate) fn side_button(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     chat.widget_path(Slot::Side)?;
-    let title = chat.widget(Slot::Side).map_or(words::WIDGET, Shown::title);
-    let toggle = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+    let title = side_title(chat);
+    let toggle = cx.listener(|chat, _: &ClickEvent, window, cx| {
         chat.toggle_widget_side(cx);
+        if chat.widget_side_shown() {
+            window.focus(key(Slot::Side, "close"));
+        }
         cx.notify();
     });
-    let button = design::button("chat-room-widget", title.to_owned(), ladder, theme, toggle);
+    let button = design::button(SIDE_BUTTON, title.to_owned(), ladder, theme, toggle);
     Some(button.into_any_element())
+}
+
+pub(crate) fn side_title(chat: &Chat) -> &str {
+    chat.widget(Slot::Side).map_or(words::WIDGET, Shown::title)
 }
 
 pub(crate) fn side(
@@ -195,11 +206,12 @@ pub(crate) fn side(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let close = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+    let close = cx.listener(|chat, _: &ClickEvent, window, cx| {
         chat.toggle_widget_side(cx);
+        window.focus(SIDE_BUTTON);
         cx.notify();
     });
-    let title = chat.widget(Slot::Side).map_or(words::WIDGET, Shown::title);
+    let title = side_title(chat);
     div()
         .id(key(Slot::Side, "pane"))
         .h_full()
@@ -289,7 +301,7 @@ pub(crate) fn body(
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
                 .child(words::WIDGET_LOADING);
-            return design::spinner_after(line, words::WIDGET_LOADING, theme).into_any_element();
+            return design::spinner_after(line, theme).into_any_element();
         }
         Shown::Failed { why, .. } => return quiet("failed", why.clone(), theme.danger),
         Shown::Ready {

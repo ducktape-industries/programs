@@ -54,6 +54,19 @@ asleep, it reads the year again. Only
 today's square moves: it pops when its depth changes, never for each
 transaction. A network whose activity has no `Days` shows none of it.
 
+## By the keys and by ear
+
+Under a pointer the desktop's pages stand where a list and its page fit (`LEAST_LIST`), and the phone's
+where they do not, as larger letters or a small pane make it. A page takes the place of the list it was
+opened from, so its name is told as it comes
+(`ui/mod.rs` `arrived`), as is what a search, a link or a press came to. The search field says how many
+names it suggests (`told_of_suggestions`) and names their list (`walks`), so the row its arrows stand on
+is heard while the field keeps the keys. A row is named by what it
+opens and describes itself by what its cells hold. On the phone's pages the keys go to the page's Back
+instead, and Back gives them to what stands under it. The form that changes a program opens away from the
+button pressed: the keys go to its first field, and Close gives them back. A hash, a key and a code are
+drawn as they are and read in letters (`digest`), and the days' picture says the last seven of them.
+
 ## Send an op
 
 A program's page has **Send an op**: any op of that program, signed by the

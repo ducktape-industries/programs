@@ -13,6 +13,7 @@ use crate::words::Device;
 
 mod call;
 mod entry;
+mod heard;
 mod look;
 mod people;
 mod pointing;
@@ -156,6 +157,8 @@ pub struct Huddle {
     #[serde(skip)]
     pub(crate) sharing: bool,
     #[serde(skip)]
+    pub(crate) shared: bool,
+    #[serde(skip)]
     pub(crate) sharing_trouble: Option<String>,
     /// Bumped by a retry: a piece under a new id is a new one, so the host
     /// opens its device again.
@@ -230,6 +233,8 @@ pub struct Huddle {
     /// press in the float.
     #[serde(skip)]
     pub(crate) no_keep_on_top_line: bool,
+    #[serde(skip)]
+    pub(crate) telling: heard::Telling,
 }
 
 impl View for Huddle {
@@ -644,6 +649,7 @@ impl Huddle {
         self.muted = !self.muted;
         self.monitor = false;
         self.recording_since = None;
+        self.telling.results.say(words::muted_now(self.muted));
         // in a call the piece stays, muted: what it tells still holds
         if self.call.is_none() {
             self.mic_state = MediaState::default();
@@ -654,15 +660,24 @@ impl Huddle {
     pub(crate) fn toggle_camera(&mut self, cx: &mut Context<Self>) {
         self.acted();
         self.camera_off = !self.camera_off;
+        self.telling.results.say(words::camera_now(self.camera_off));
         self.camera_state = MediaState::default();
         cx.notify();
     }
 
     pub(crate) fn toggle_sharing(&mut self, cx: &mut Context<Self>) {
         self.acted();
+        self.sharing_stops();
         self.sharing = !self.sharing;
         self.sharing_trouble = None;
         cx.notify();
+    }
+
+    fn sharing_stops(&mut self) {
+        let was_shared = std::mem::take(&mut self.shared) & self.sharing;
+        if was_shared {
+            self.telling.results.say(words::SHARING_STOPPED);
+        }
     }
 
     pub(crate) fn heard_sharing(&mut self, state: &MediaState, cx: &mut Context<Self>) {
@@ -684,8 +699,10 @@ impl Huddle {
         if let Some(call) = &mut self.call {
             call.pointing.yours = state.picture;
         }
+        self.shared |= state.status == MediaStatus::Live;
         let ends = refused || stopped_from_the_system;
         if ends {
+            self.sharing_stops();
             self.sharing = false;
         }
         let track = match state.audio {
@@ -1127,7 +1144,7 @@ impl Render for Huddle {
         // one wasm, two designs, the model shared: a finger gets the
         // phone's screens, a pointer the desktop's
         if window.touch() {
-            ui::phone::render(self, cx)
+            ui::phone::render(self, &window.ladder(), cx)
         } else {
             ui::render(self, cx)
         }

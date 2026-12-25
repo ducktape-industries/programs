@@ -261,11 +261,27 @@ pub(crate) fn field(
 }
 
 fn said(id: &'static str, sentence: String, theme: &Theme) -> AnyElement {
-    design::quiet(sentence, theme)
-        .id(id)
-        .role(Aria::Status)
-        .aria_live(view::accesskit::Live::Polite)
-        .into_any_element()
+    design::quiet(sentence, theme).id(id).into_any_element()
+}
+
+pub(crate) fn found_said(view: &Files) -> Option<String> {
+    let searching = view.searching.as_ref()?.get();
+    let found = searching.found.as_ref()?;
+    match found.hits.as_ref()? {
+        Err(refusal) => Some(refusal.clone()),
+        Ok(searched) => Some(match &searched.refused {
+            Some(refusal) => refusal.clone(),
+            None => counted(found, searched),
+        }),
+    }
+}
+
+fn counted(found: &Found, searched: &Searched) -> String {
+    match (searched.hits.len(), searched.on_node) {
+        (0, _) => words::nothing_matches(&found.asked),
+        (hits, true) => words::found_on(hits, searched.next.is_some()),
+        (hits, false) => words::found(hits),
+    }
 }
 
 fn found_rows(
@@ -282,21 +298,14 @@ fn found_rows(
         }
         Some(Err(refusal)) => return said("files/found/state", refusal.clone(), theme),
         Some(Ok(searched)) if searched.hits.is_empty() => {
-            return said(
-                "files/found/state",
-                words::nothing_matches(&found.asked),
-                theme,
-            );
+            return said("files/found/state", counted(found, searched), theme);
         }
         Some(Ok(searched)) => searched,
     };
     let hits = &searched.hits;
     let rows = (hits.iter().enumerate()).map(|(n, hit)| hit_row(found, n, hit, cx, ladder, theme));
     let rows: Vec<_> = rows.collect();
-    let count = match searched.on_node {
-        true => words::found_on(hits.len(), searched.next.is_some()),
-        false => words::found(hits.len()),
-    };
+    let count = counted(found, searched);
     let refusal = searched.refused.clone();
     let refusal = refusal.map(|why| said("files/found/refused", why, theme));
     let more = searched.next.is_some().then(|| {
@@ -349,7 +358,8 @@ fn hit_row(
         (false, true) => "file-text",
         (false, false) => "file",
     };
-    let words = design::row_words(design::row_title(name.clone(), ladder, theme))
+    let said = design::heard([name.clone(), caption.clone()]);
+    let words = design::row_words(design::row_title(name, ladder, theme))
         .child(design::row_caption(caption, ladder, theme));
     design::row(
         ElementId::Name(format!("files/found/{n}").into()),
@@ -359,7 +369,7 @@ fn hit_row(
     .cursor_pointer()
     .role(Aria::Button)
     .focusable()
-    .aria_label(name)
+    .aria_label(said)
     .child(design::lead(
         design::icon(glyph, ladder.icon_row).text_color(theme.muted),
     ))

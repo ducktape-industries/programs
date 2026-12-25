@@ -62,7 +62,8 @@ pub(crate) fn replies(
     for (at, reply) in replies.iter().enumerate() {
         let set = (at + 1, count);
         let look = (theme, ladder);
-        let row = super::message::row(chat, reply, pane, set, &shared, cx, look);
+        let heard = crate::heard::line(chat, pane, reply, Vec::new());
+        let row = super::message::row(chat, reply, pane, (set, heard), &shared, cx, look);
         rows.push(crate::listing::edged(
             chat, pane, at, &reply.id, row, cx, look,
         ));
@@ -71,6 +72,8 @@ pub(crate) fn replies(
         .w_full()
         .flex()
         .flex_col()
+        .relative()
         .children(rows)
+        .children(crate::heard::told(chat, pane, cx))
         .into_any_element()
 }

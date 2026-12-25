@@ -13,8 +13,7 @@ use crate::{DoorStage, Huddle};
 /// The caller's face.
 const FACE: Pixels = px(56.);
 
-/// What takes the keys when the door opens.
-pub(super) const ASK: &str = "huddle-ask";
+const ASK: &str = "huddle-ask";
 
 pub(super) fn screen(
     view: &Huddle,
@@ -50,8 +49,6 @@ pub(super) fn screen(
         .gap(design::space::SM)
         .p(design::space::BLOCK)
         .text_center()
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
         .child(design::face(
             view.accounts.faces().of(door.caller),
             FACE,
@@ -62,9 +59,9 @@ pub(super) fn screen(
                 .id("huddle-door-title")
                 .text_size(design::text::BODY)
                 .font_weight(FontWeight::MEDIUM)
-                .child(title.clone())
+                .child(title)
                 .when(matches!(door.stage, DoorStage::Waiting), |line| {
-                    design::dots_after(line, title, theme)
+                    design::dots_after(line, theme)
                 }),
         )
         .when(!line.is_empty(), |door| {

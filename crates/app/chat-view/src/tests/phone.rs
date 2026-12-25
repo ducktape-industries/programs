@@ -706,3 +706,38 @@ fn the_channels_owner_on_record_decides_not_the_owner_the_row_names() {
 // On the phone too, a typed table and heading draw as the shared ones.
 
 // `CHAT_SCREEN_EXPORT=1` writes the same room as the phone draws it.
+
+fn scrolls(cx: &TestAppContext, key: &str) -> bool {
+    format!("{:?}", cx.style(key).overflow.y) == "Some(Scroll)"
+}
+
+#[test]
+fn what_stands_over_a_room_leaves_the_messages_their_place_in_a_narrow_pane() {
+    let (mut cx, view) = in_general();
+    cx.update(&view, |chat, _, cx| {
+        chat.notice = "Nothing was sent".to_owned();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-notice").is_some());
+    assert!(cx.find("chat-room-over").is_none(), "a phone has the room");
+    cx.simulate_resize(125., 271.);
+    cx.run_until_parked();
+    assert!(scrolls(&cx, "chat-room-over"));
+    assert!(cx.find("chat-room-notice").is_some());
+}
+
+#[test]
+fn rooms_that_do_not_read_can_be_asked_again_in_a_narrow_pane() {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    channels_answer(&cx, || Err("no".to_owned()));
+    let _view = cx.open::<Chat>();
+    cx.simulate_touch(true);
+    cx.simulate_resize(125., 271.);
+    cx.run_until_parked();
+    seat(&mut cx);
+    cx.run_until_parked();
+    assert!(scrolls(&cx, "chat-rooms-unread"));
+    assert!(cx.find("chat-rooms-retry").is_some());
+}

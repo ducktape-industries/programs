@@ -6,7 +6,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Sidebar;
-use crate::render::pressable;
+use crate::render::{pressable, widely};
 
 const STARTED_AGAIN: Note = Note {
     id: "desk-started-again",
@@ -71,11 +71,18 @@ impl Note {
     fn block(&self) -> Stateful<Div> {
         div()
             .id(self.id)
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
+            .role(Role::Group)
+            .aria_label(self.says)
             .flex()
             .flex_none()
             .gap(space::SM)
+    }
+
+    pub(crate) fn words(&self) -> String {
+        match self.more {
+            Some(more) => format!("{}. {more}", self.says),
+            None => self.says.to_owned(),
+        }
     }
 
     fn turns(&self) -> bool {
@@ -102,21 +109,25 @@ impl Sidebar {
         (started_again.into_iter().chain(behind)).filter(move |_| is_this_readers)
     }
 
-    pub(crate) fn note(&self, note: Note, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(crate) fn note(
+        &self,
+        note: Note,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let turning = note
             .turns()
             .then(|| design::spinner_toned("desk-coming-turns", note.says, theme.sidebar_muted));
-        let words = div()
-            .flex_1()
-            .min_w_0()
+        let words = design::beside(div())
             .flex()
             .flex_col()
             .text_size(design::text::CAPTION)
             .text_color(theme.sidebar_muted)
             .child(div().text_color(theme.sidebar_foreground).child(note.says))
             .children(note.more);
-        let block = note
-            .block()
+        let block = design::wraps(note.block(), ladder)
+            .when(ladder.narrow, |block| block.justify_end())
             .items_start()
             .px(space::SM)
             .py(space::XS)
@@ -132,8 +143,11 @@ impl Sidebar {
             .text_size(design::text::CAPTION)
             .text_color(theme.sidebar_foreground)
             .child(act.says)
-            .on_click(cx.listener(move |view, _, _, cx| (act.run)(view, cx)));
-        block.child(pressable(pressed, act.does))
+            .on_click(cx.listener(move |view, _, window, cx| {
+                (act.run)(view, cx);
+                view.focus_desk(window);
+            }));
+        block.child(pressable(widely(pressed), act.does))
     }
 
     pub(crate) fn phone_note(
@@ -146,9 +160,7 @@ impl Sidebar {
         let turning = note
             .turns()
             .then(|| design::spinner("desk-coming-turns", note.says, theme));
-        let words = div()
-            .flex_1()
-            .min_w_0()
+        let words = design::beside(div())
             .text_type(ladder.secondary)
             .child(note.says)
             .children(
@@ -157,6 +169,8 @@ impl Sidebar {
             );
         let block = note
             .block()
+            .flex_wrap()
+            .justify_end()
             .items_center()
             .px(space::BLOCK)
             .py(space::SM)

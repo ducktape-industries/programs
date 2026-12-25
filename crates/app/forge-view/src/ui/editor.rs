@@ -20,7 +20,9 @@ use crate::Forge;
 use crate::blob::Lines;
 use crate::editor::{Definition, Destination, Editor, Found, Pointed, Saving, found};
 use crate::resolve::Opened;
+use crate::turned::Turned;
 use crate::ui::components::{button, heading, id, path_text, quiet, ref_label, short_hex};
+use crate::words;
 use symbols::Item;
 
 const TAB_H: Pixels = px(34.);
@@ -84,7 +86,10 @@ pub(crate) fn tabs(
         .pr(space::XXS)
         .text_size(design::text::SECONDARY)
         .font_weight(view::FontWeight::NORMAL)
-        .when(!tab.pinned, |label| label.italic());
+        .when(!tab.pinned, |label| label.italic())
+        .when(edited, |label| {
+            label.aria_label(design::heard([name.clone(), "edited".to_owned()]))
+        });
         let cell = div()
             .id(id(format!("forge-editor-file-{index}")))
             .flex()
@@ -171,13 +176,17 @@ pub(crate) fn toolbar(
         )
         .child(
             heading(id("forge-blob-title"), path_text(path), 2, theme)
+                .min_w(px(0.))
                 .ml(space::XS)
                 .text_size(design::text::BODY),
         )
         .child(quiet(short_hex(oid), theme))
         .child(div().flex_1());
     if editing {
-        let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| forge.cancel_edit(cx));
+        let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| {
+            forge.cancel_edit(cx);
+            forge.turns(Turned::Code);
+        });
         let commit = cx.listener(|forge, _: &ClickEvent, _, cx| forge.open_commit_form(cx));
         return bar
             .child(quiet("Editing", theme))
@@ -193,7 +202,10 @@ pub(crate) fn toolbar(
             );
     }
     if let Some(rev) = edited_on {
-        let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| forge.cancel_edit(cx));
+        let cancel = cx.listener(|forge, _: &ClickEvent, _, cx| {
+            forge.cancel_edit(cx);
+            forge.turns(Turned::Code);
+        });
         return bar.child(quiet(format!("Edited on {rev}"), theme)).child(
             button(
                 id("forge-edit-cancel"),
@@ -206,9 +218,14 @@ pub(crate) fn toolbar(
             .small(),
         );
     }
-    let find = cx.listener(|forge, _: &ClickEvent, _, cx| forge.in_editor(cx, Editor::open_find));
+    let find = cx.listener(|forge, _: &ClickEvent, window, cx| forge.find_in_file(window, cx));
     let outline = cx.listener(|forge, _: &ClickEvent, _, cx| forge.toggle_outline(cx));
-    let edit = cx.listener(|forge, _: &ClickEvent, _, cx| forge.edit_file(cx));
+    let edit = cx.listener(|forge, _: &ClickEvent, window, cx| {
+        forge.edit_file(cx);
+        if forge.open_edit().is_some() {
+            window.focus(id("forge-edit-text"));
+        }
+    });
     let is_text = forge.open_is_text();
     let bar = bar
         .child(design::icon_button(
@@ -254,7 +271,7 @@ fn claimed(key: Named) -> wire::KeyClaim {
 pub(crate) fn find_bar(
     field: &TextField,
     found_lines: Rc<Vec<usize>>,
-    at: usize,
+    (oid, at): (&str, usize),
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
@@ -270,16 +287,24 @@ pub(crate) fn find_bar(
     let up = cx.listener(move |forge, _: &ClickEvent, _, cx| up_step(forge, cx));
     let down = cx.listener(move |forge, _: &ClickEvent, _, cx| down_step(forge, cx));
     let next = cx.listener(move |forge, _: &(), _, cx| next_step(forge, cx));
-    let escape = cx.listener(|forge, event: &KeyDownEvent, _, cx| {
+    let leaves = |of: String, lines: Rc<Vec<usize>>| {
+        move |forge: &mut Forge, cx: &mut Context<Forge>| {
+            forge.in_editor(cx, |editor, cx| editor.leave_find(&of, &lines, cx));
+            forge.turns(Turned::Code);
+        }
+    };
+    let escapes = leaves(oid.to_owned(), found_lines.clone());
+    let escape = cx.listener(move |forge, event: &KeyDownEvent, _, cx| {
         if event.keystroke.key == "escape" {
-            forge.in_editor(cx, Editor::close_find);
+            escapes(forge, cx);
         }
     });
-    let close = cx.listener(|forge, _: &ClickEvent, _, cx| forge.in_editor(cx, Editor::close_find));
+    let closes = leaves(oid.to_owned(), found_lines);
+    let close = cx.listener(move |forge, _: &ClickEvent, _, cx| closes(forge, cx));
     let said = match (count, field.is_blank()) {
         (_, true) => String::new(),
-        (0, false) => "No results".to_owned(),
-        (count, false) => format!("{} of {count}", at % count + 1),
+        (0, false) => words::NO_RESULTS.to_owned(),
+        (count, false) => words::found_at(at, count),
     };
     div()
         .id(id("forge-find"))
@@ -422,6 +447,30 @@ pub(crate) fn code(
         items,
     });
     let theme = *theme;
+    let at = editor.stands_in(oid).clamp(1, count.max(1)) - 1;
+    let names_there = named.get(at).cloned().unwrap_or_default();
+    let (stands, looks_up) = (oid.to_owned(), opened.clone());
+    let left = forge.layout.tree + forge.layout.files;
+    let grid = design::composite(id("forge-code-lines"), Role::Grid, path_text(path))
+        .active(at, count)
+        .cells(editor.name_on(at + 1, &names_there))
+        .track_scroll(&editor.scroll)
+        .on_move(cx.processor(move |forge, index: usize, _, cx| {
+            forge.in_editor(cx, |editor, cx| editor.stand(&stands, index + 1, cx));
+        }))
+        .on_move_cell(
+            cx.processor(move |forge, step: design::CellStep, window, cx| {
+                let foot = (left, f32::from(window.viewport_size().height));
+                let browsed = forge.head_oid();
+                forge.in_editor(cx, |editor, cx| {
+                    editor.step_name(step, &names_there, &looks_up, browsed, foot, cx);
+                });
+            }),
+        )
+        .on_press(cx.listener(|forge, _: &design::Press, _, cx| {
+            forge.turns(Turned::Code);
+            forge.in_editor(cx, Editor::follow);
+        }));
     let list = crate::ui::components::rows(
         "forge-blob-lines",
         count,
@@ -481,7 +530,10 @@ pub(crate) fn code(
                             editor.follow(cx);
                         }
                     };
-                    let _ = this.update(app, |forge, cx| forge.in_editor(cx, follow));
+                    let _ = this.update(app, |forge, cx| {
+                        forge.turns(Turned::Code);
+                        forge.in_editor(cx, follow);
+                    });
                 }
             };
             let hover = {
@@ -517,17 +569,18 @@ pub(crate) fn code(
             let marked_here =
                 marked.is_some_and(|(first, last)| (first..=last).contains(&(index + 1)));
             let lit = target == Some(index + 1) || marked_here;
-            div()
-                .id(id(format!("forge-blob-line-{}", index + 1)))
+            let cell = div()
+                .id(id(format!("forge-blob-cell-{}", index + 1)))
+                .flex_1()
+                .min_w(px(0.))
                 .flex()
                 .gap(space::MD)
-                .when(lit, |row| row.bg(theme.accent_soft))
+                .aria_label(words::code_line(index as u64 + 1, row))
                 .child(
                     div()
                         .id(id(format!("forge-blob-number-{}", index + 1)))
                         .w(gutter)
                         .flex_none()
-                        .role(Role::ListMarker)
                         .pr(space::SM)
                         .flex()
                         .justify_end()
@@ -555,15 +608,17 @@ pub(crate) fn code(
                             .on_click(names.clone(), click)
                             .on_hover(hover),
                         ),
-                )
+                );
+            div()
+                .id(id(format!("forge-blob-line-{}", index + 1)))
+                .flex()
+                .when(lit, |row| row.bg(theme.accent_soft))
+                .role(Role::Row)
+                .child(design::item(cell, Role::GridCell, index == at))
                 .into_any_element()
         },
     );
-    div()
-        .id(id("forge-code-lines"))
-        .role(Role::Document)
-        .aria_label(path_text(path))
-        .focusable()
+    grid.build()
         .relative()
         .flex_1()
         .min_w(px(0.))
@@ -574,30 +629,82 @@ pub(crate) fn code(
         .into_any_element()
 }
 
+/// What is known of the name pointed at: its signature, what is written on it, and where it is
+/// defined with what a press there does.
+struct Known {
+    signature: String,
+    doc: Option<String>,
+    stands: String,
+    presses: Option<&'static str>,
+}
+
+fn known(name: &str, found: &Found) -> Known {
+    let unsaid = |stands: String| Known {
+        signature: name.to_owned(),
+        doc: None,
+        stands,
+        presses: None,
+    };
+    match found {
+        Found::Asking => unsaid(format!("Looking up {name}")),
+        Found::Failed(why) => unsaid(format!("Could not look {name} up: {why}")),
+        Found::Defined(found) => match found.as_slice() {
+            [] => unsaid("No definition in this repository".to_owned()),
+            [first, more @ ..] => Known {
+                signature: first.signature.clone(),
+                doc: first.doc.clone(),
+                stands: match more.len() {
+                    0 => format!("{}:{}", path_text(&first.path), first.line),
+                    more => format!("{} definitions", more + 1),
+                },
+                presses: Some(match more.is_empty() {
+                    true => "Click to open",
+                    false => "Click to choose",
+                }),
+            },
+        },
+    }
+}
+
+pub(crate) fn tells(forge: &Forge, lines: &[String]) -> Option<design::Said> {
+    let editor = forge.editor()?;
+    if let Some((name, found)) = editor.aimed() {
+        let known = known(&name, &found);
+        let said = match found {
+            Found::Asking => vec![name],
+            _ => (std::iter::once(known.signature))
+                .chain(known.doc)
+                .chain([known.stands])
+                .collect(),
+        };
+        return Some(design::Said::polite(design::heard(said)));
+    }
+    let wanted = editor.find.as_ref().filter(|field| !field.is_blank())?;
+    let matches = found(lines, &wanted.text());
+    let said = match matches.len() {
+        0 => words::NO_RESULTS.to_owned(),
+        count => {
+            let line = matches[editor.found_at % count].0;
+            let text = words::code_line(line as u64 + 1, &lines[line]);
+            design::heard([words::found_at(editor.found_at, count), text])
+        }
+    };
+    Some(design::Said::polite(said))
+}
+
 pub(crate) fn card(forge: &Forge, theme: &Theme) -> Option<AnyElement> {
     let editor = forge.editor()?;
     let pointed = editor.pointed.as_ref()?;
     let (name, found) = editor.aimed()?;
-    let (signature, doc, caption) = match &found {
-        Found::Asking => (name.clone(), None, format!("Looking up {name}")),
-        Found::Failed(why) => (
-            name.clone(),
-            None,
-            format!("Could not look {name} up: {why}"),
-        ),
-        Found::Defined(found) if found.is_empty() => (
-            name.clone(),
-            None,
-            "No definition in this repository".to_owned(),
-        ),
-        Found::Defined(found) => {
-            let first = &found[0];
-            let caption = match found.len() {
-                1 => format!("{}:{} · Click to open", path_text(&first.path), first.line),
-                many => format!("{many} definitions · Click to choose"),
-            };
-            (first.signature.clone(), first.doc.clone(), caption)
-        }
+    let Known {
+        signature,
+        doc,
+        stands,
+        presses,
+    } = known(&name, &found);
+    let caption = match presses {
+        Some(presses) => format!("{stands} · {presses}"),
+        None => stands,
     };
     let frame = div()
         .id(id("forge-definition-card"))
@@ -630,9 +737,9 @@ pub(crate) fn card(forge: &Forge, theme: &Theme) -> Option<AnyElement> {
                 .pt(space::XXS)
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
-                .child(caption.clone());
+                .child(caption);
             match found {
-                Found::Asking => design::spinner_after(line, caption, theme),
+                Found::Asking => design::spinner_after(line, theme),
                 _ => line,
             }
         });
@@ -664,12 +771,18 @@ pub(crate) fn choices(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> 
             )
         })
         .collect();
+    let (at, _) = crate::ui::components::cursor(forge, DEFINITIONS);
+    let walked = crate::ui::components::walked(forge, DEFINITIONS);
     let menu = design::composite(
-        id("forge-definitions"),
+        id(DEFINITIONS),
         Role::Menu,
         format!("Definitions of {}", choices.name),
     )
-    .active(0, targets.len())
+    .active(at.min(targets.len().saturating_sub(1)), targets.len())
+    .on_move(cx.processor(|forge, index: usize, _, cx| {
+        forge.on_page.list_cursor = Some((DEFINITIONS, index, 0));
+        cx.notify();
+    }))
     .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {
         if let Some((path, oid, line)) = targets.get(press.index).cloned() {
             forge.jump(path, oid, line, cx);
@@ -680,7 +793,7 @@ pub(crate) fn choices(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> 
         .definitions
         .iter()
         .enumerate()
-        .map(|(index, definition)| choice(index, definition, &made, theme))
+        .map(|(index, definition)| choice(index, definition, walked && index == at, &made, theme))
         .collect();
     let frame = menu
         .build()
@@ -720,9 +833,12 @@ pub(crate) fn choices(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> 
     )
 }
 
+const DEFINITIONS: &str = "forge-definitions";
+
 fn choice(
     index: usize,
     definition: &Definition,
+    walked: bool,
     made: &design::Items,
     theme: &Theme,
 ) -> AnyElement {
@@ -734,6 +850,7 @@ fn choice(
         .py(space::XXS)
         .cursor_pointer()
         .hover(|row| row.bg(theme.surface_raised))
+        .when(walked, |row| row.bg(theme.surface_raised))
         .child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)
@@ -755,6 +872,8 @@ fn choice(
     made.item(index, row, Role::MenuItem).into_any_element()
 }
 
+const OUTLINE: &str = "forge-outline-rows";
+
 pub(crate) fn outline(
     forge: &Forge,
     items: &[Item],
@@ -769,15 +888,25 @@ pub(crate) fn outline(
     let at = items
         .iter()
         .rposition(|item| item.first <= line && line <= item.last);
+    let walked = crate::ui::components::walked(forge, OUTLINE);
+    let on = match walked {
+        true => crate::ui::components::cursor(forge, OUTLINE).0,
+        false => at.unwrap_or_default(),
+    };
     let targets: Vec<usize> = items
         .iter()
         .map(|item| item.keyword_line as usize)
         .collect();
-    let list = design::composite(id("forge-outline-rows"), Role::ListBox, "Outline")
-        .active(at.unwrap_or_default(), items.len())
+    let list = design::composite(id(OUTLINE), Role::ListBox, "Outline")
+        .active(on.min(items.len().saturating_sub(1)), items.len())
+        .on_move(cx.processor(|forge, index: usize, _, cx| {
+            forge.on_page.list_cursor = Some((OUTLINE, index, 0));
+            cx.notify();
+        }))
         .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {
             if let Some(line) = targets.get(press.index) {
                 forge.jump(path.clone(), oid.clone(), *line, cx);
+                forge.turns(Turned::Code);
             }
         }));
     let made = list.items();
@@ -811,6 +940,13 @@ pub(crate) fn outline(
                         .text_color(theme.accent_foreground)
                 })
                 .when(!chosen, |row| row.hover(|row| row.bg(theme.surface_raised)))
+                .when(walked && index == on && !chosen, |row| {
+                    row.bg(theme.surface_raised)
+                })
+                .aria_label(design::heard([
+                    format!("{} {}", item.kind.keyword(), item.name),
+                    format!("line {}", item.keyword_line),
+                ]))
                 .child(
                     div()
                         .w(design::rem(40.))
@@ -821,7 +957,7 @@ pub(crate) fn outline(
                         .child(item.kind.keyword().trim_end_matches("_rules!")),
                 )
                 .child(div().min_w(px(0.)).truncate().child(shown));
-            design::item(row.aria_selected(chosen), Role::ListBoxOption, chosen)
+            design::item(row.aria_selected(chosen), Role::ListBoxOption, index == on)
                 .on_click(made.click(index))
                 .into_any_element()
         })

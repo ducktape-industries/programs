@@ -1,4 +1,5 @@
 //! Every word Pages shows, in one place.
+use pages_contract::Kind;
 use view::design;
 use view::host::Ended;
 
@@ -37,7 +38,6 @@ pub(crate) const SINCE: &str = "Changes since";
 pub(crate) const MORE: &str = "Older edits";
 pub(crate) const NEW: &str = "New";
 pub(crate) const EDITING: &str = "Editing";
-pub(crate) const OPEN_RUN: &str = "Show what changed";
 pub(crate) const VIEW: &str = "View";
 pub(crate) const BACK: &str = "Back";
 pub(crate) const TURN_INTO: &str = "Turn into";
@@ -54,9 +54,7 @@ pub(crate) const PAGES_TO_LINK: &str = "Pages to link";
 pub(crate) const PEOPLE: &str = "People";
 pub(crate) const NO_MATCH: &str = "Nothing matches";
 pub(crate) const TYPE_HERE: &str = "Type / for blocks, @ for people, [[ for pages";
-pub(crate) const HEADING: &str = "Heading";
 pub(crate) const TITLE: &str = "Title";
-pub(crate) const TABLE_CELL: &str = "Table cell";
 pub(crate) const RESIZE_COLUMN: &str = "Resize the column";
 pub(crate) const GONE: &str = "This page no longer exists";
 pub(crate) const NEVER_LANDED: &str = "The last edit never reached the network";
@@ -76,7 +74,10 @@ pub(crate) fn not_done(ended: &Ended) -> Option<String> {
     }
 }
 
-pub(crate) const OPEN_PAGE: &str = "Open page";
+pub(crate) fn opens(name: &str) -> String {
+    format!("Open {name}")
+}
+
 pub(crate) const SUB_PAGE: &str = "Sub-page";
 pub(crate) const EMBED: &str = "Embed";
 pub(crate) const COPY_MARKDOWN: &str = "Copy as markdown";
@@ -92,7 +93,65 @@ pub(crate) const SLIDE_TO_DELETE: &str = "Slide to delete";
 pub(crate) const DELETING: &str = "Deleting";
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const PAGE_DELETED: &str = "The page was deleted";
-pub(crate) const BLOCK: &str = "Block";
+
+pub(crate) fn kind(kind: &Kind) -> String {
+    match kind {
+        Kind::Title => TITLE.to_owned(),
+        Kind::Paragraph => "Text".to_owned(),
+        Kind::Heading(level) => format!("Heading {level}"),
+        Kind::Bullet { .. } => LIST.to_owned(),
+        Kind::Numbered { number, .. } => format!("Numbered list, {number}"),
+        Kind::Todo { .. } => TODO.to_owned(),
+        Kind::Quote => "Quote".to_owned(),
+        Kind::Callout(kind) if kind == "NOTE" => "Callout".to_owned(),
+        Kind::Callout(kind) => format!("Callout, {}", kind.to_lowercase()),
+        Kind::Toggle { .. } => "Toggle".to_owned(),
+        Kind::Code { lang } if lang.is_empty() => CODE.to_owned(),
+        Kind::Code { lang } => format!("{CODE}, {lang}"),
+        Kind::Divider => "Divider".to_owned(),
+        Kind::Table { .. } | Kind::SizedTable { .. } | Kind::Row | Kind::Cell => TABLE.to_owned(),
+        Kind::Image { .. } => IMAGE.to_owned(),
+        Kind::Raw => "Markdown".to_owned(),
+        Kind::Embed { .. } => EMBED.to_owned(),
+    }
+}
+
+const TABLE: &str = "Table";
+pub(crate) const IMAGE: &str = "Image";
+
+pub(crate) fn block(kind: &str, text: &str) -> String {
+    match text.trim() {
+        "" => kind.to_owned(),
+        text => format!("{kind}, {text}"),
+    }
+}
+
+pub(crate) fn or_kind(text: &str, kind: &Kind) -> String {
+    match text.trim() {
+        "" => self::kind(kind),
+        text => text.to_owned(),
+    }
+}
+
+pub(crate) fn table_row(line: usize, lines: usize) -> String {
+    format!("{TABLE}, row {} of {lines}", line + 1)
+}
+
+pub(crate) fn cell(line: usize, column: usize, head: &str) -> String {
+    let (row, column) = (line + 1, column + 1);
+    match (line, head.trim()) {
+        (0, _) => format!("Head of column {column}"),
+        (_, "") => format!("Row {row}, column {column}"),
+        (_, head) => format!("{head}, row {row}"),
+    }
+}
+
+pub(crate) fn moved_under(above: Option<&str>) -> String {
+    match above {
+        Some(above) => format!("Moved under {above}"),
+        None => "Moved to the top".to_owned(),
+    }
+}
 pub(crate) const WRITE_AT_END: &str = "Write at the end of the page";
 
 pub(crate) fn pages_under(title: &str) -> String {
@@ -114,6 +173,10 @@ pub(crate) fn byline(author: &str, changer: Option<&str>) -> String {
         Some(changer) => format!("Written by {author} · changed by {changer}"),
         None => written_by(author),
     }
+}
+
+pub(crate) fn said_on(name: &str, block: &str, opening: &str) -> String {
+    format!("{name} commented on {block}: {opening}")
 }
 
 pub(crate) fn commented(name: &str) -> String {
@@ -139,8 +202,39 @@ pub(crate) fn count(n: usize) -> String {
     n.to_string()
 }
 
+pub(crate) fn comments(n: usize) -> String {
+    match n {
+        1 => "1 comment".to_owned(),
+        n => format!("{n} comments"),
+    }
+}
+
+pub(crate) fn new_page_in(place: &str) -> String {
+    format!("{NEW_PAGE} in {place}")
+}
+
+pub(crate) fn again_in(place: &str) -> String {
+    format!("{TRY_AGAIN} to read {place}")
+}
+
+pub(crate) fn on(says: &str, block: &str) -> String {
+    format!("{says} on {block}")
+}
+
 pub(crate) fn version(n: u64) -> String {
     format!("v{n}")
+}
+
+pub(crate) fn view_version(n: u64) -> String {
+    format!("{VIEW} {}", version(n))
+}
+
+pub(crate) fn since_version(n: u64) -> String {
+    format!("{SINCE} {}", version(n))
+}
+
+pub(crate) fn open_run(who: &str, blocks: &str) -> String {
+    format!("{who}, {blocks}: show what changed")
 }
 
 pub(crate) fn freeze(n: u64) -> String {

@@ -11,6 +11,8 @@
   const status = document.querySelector('#status');
   const dialogue = document.querySelector('#dialogue');
   const choices = document.querySelector('#choices');
+  const told = document.querySelector('#told');
+  const STEP = 64;
   let socket, state = null, scene = null, menuKey = '';
   let hostReady = false;
   const controls = new Map([
@@ -86,7 +88,36 @@
       status.textContent = state.ready ? (state.touch ? 'Hold a direction to walk · approach an agent' : 'WASD / arrows to walk · approach an agent') : state.status;
       scene?.project(state);
       drawDialogue();
+      tell();
     };
+  }
+  function steps(by, before, after) {
+    const count = Math.round(Math.abs(by) / STEP);
+    return count ? [`${count} ${count === 1 ? 'step' : 'steps'} ${by < 0 ? before : after}`] : [];
+  }
+  // Said once the walker stands, for someone who does not see the field: who answers here, or the
+  // way to the nearest agent.
+  function whereabouts() {
+    const {players, residents, dialogue: here, me, ready, touch} = state;
+    const walker = players.find(pose => pose.id === me);
+    if (!ready || !walker || walker.moving) return null;
+    if (here) {
+      const talks = here.choices.length && !touch ? ' Press E to talk.' : '';
+      return `${here.name} is here. ${here.text}${talks}`;
+    }
+    let near = null;
+    for (const {name, x, y} of residents) {
+      const [across, down] = [x - walker.x, y - walker.y];
+      const far = Math.hypot(across, down);
+      if (!near || far < near.far) near = {name, across, down, far};
+    }
+    if (!near) return 'No agent is in the village.';
+    const way = [...steps(near.across, 'left', 'right'), ...steps(near.down, 'up', 'down')];
+    return `Nearest agent: ${near.name}, ${way.join(' and ') || 'right beside you'}.`;
+  }
+  function tell() {
+    const words = whereabouts();
+    if (words && words !== told.textContent) told.textContent = words;
   }
   function talk(choice) {
     release();

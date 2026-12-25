@@ -54,7 +54,7 @@ pub(crate) fn pane(
         }
         Loadable::Idle | Loadable::Loading(_) => {
             let line = line("settings/policies/loading", READING, ladder, theme);
-            design::spinner_after(line, READING, theme).into_any_element()
+            design::spinner_after(line, theme).into_any_element()
         }
     }
 }
@@ -434,6 +434,7 @@ fn people(
     })
     .map(|(row_id, party)| {
         let id = party_id(party);
+        let name = policy_view::party(party, view.accounts.names());
         let removed = party.clone();
         let remove = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
             v.remove_policy_person(&removed, cx)
@@ -448,7 +449,7 @@ fn people(
                     .flex_1()
                     .min_w_0()
                     .text_type(ladder.body)
-                    .child(policy_view::party(party, view.accounts.names())),
+                    .child(name.clone()),
             )
             .child(
                 design::button(
@@ -458,6 +459,7 @@ fn people(
                     theme,
                     remove,
                 )
+                .named(words::acts_on(words::REMOVE, &name))
                 .kind(ButtonKind::Quiet)
                 .small(),
             )
@@ -519,17 +521,16 @@ fn party_id(party: &Party) -> String {
 }
 
 fn items(open: &OpenSheet, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    let said = match &*open.items {
+    let line = |said: String| note(said, theme.foreground, ladder).id("items");
+    match &*open.items {
         Loadable::Ready(items) | Loadable::Reloading(items, _) => {
-            format!("On it now: {}.", items.said())
+            design::announced(line(format!("On it now: {}.", items.said())))
         }
-        Loadable::Failed(refusal) => design::sentence(refusal),
+        Loadable::Failed(refusal) => design::alerted(line(design::sentence(refusal))),
         Loadable::Idle | Loadable::Loading(_) => {
-            let line = note(COUNTING, theme.foreground, ladder).id("items");
-            return design::spinner_after(line, COUNTING, theme);
+            design::spinner_after(line(COUNTING.to_owned()), theme)
         }
-    };
-    note(said, theme.foreground, ladder).id("items")
+    }
 }
 
 fn remove(
@@ -632,7 +633,7 @@ fn switch(
                 ))
                 .when(busy, |about| {
                     let line = note(words::WORKING, theme.muted, ladder).id("working");
-                    about.child(design::spinner_after(line, words::WORKING, theme))
+                    about.child(design::spinner_after(line, theme))
                 }),
         )
         .children(targets)
@@ -722,10 +723,10 @@ fn note(text: impl Into<SharedString>, tone: Hsla, ladder: &Ladder) -> Div {
         .child(text.into())
 }
 
-fn refused(form: &Form, ladder: &Ladder, theme: &Theme) -> Option<Div> {
+fn refused(form: &Form, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
     let said = problem_text(form, "")?;
     Some(
-        div()
+        design::alerted(div().id("refused"))
             .px(design::space::BLOCK)
             .pb(design::space::SM)
             .child(note(said, theme.danger, ladder)),

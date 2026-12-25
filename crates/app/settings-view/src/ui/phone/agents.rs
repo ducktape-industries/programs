@@ -16,13 +16,13 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::parts::{
-    column, mono, muted_icon, name_input, name_line, named, note, problem_of, quiet,
+    column, mono, muted_icon, name_input, name_line, named, note, problem_of, quiet, refusal,
 };
 use crate::Settings;
 use crate::queries::HARNESS;
 use crate::queries::{Agent, Seat};
 use crate::state::{Choice, Form, Sheet};
-use crate::ui::shared::ownership_choices;
+use crate::ui::shared::{WORDS, ownership_choices};
 use crate::words;
 
 const CREATE_NAME: &str = "settings/agents/create/name";
@@ -222,7 +222,7 @@ fn agent_sheet(
     let face = design::face(view.agent_face(agent), ladder.avatar_sheet, theme);
     let head = design::sheet_head(format!("settings/agents/{number}/head"), theme).child(named(
         face,
-        name_line(&agent.name, ladder.body),
+        name_line(&agent.name, ladder.body, ladder),
         about,
         ladder,
         theme,
@@ -289,11 +289,8 @@ fn actions(
         .photo_stopped(number)
         .and_then(|form| form.problem.as_ref())
         .map(|problem| {
-            div().px(design::space::BLOCK).child(note(
-                words::problem_text(problem, ""),
-                theme.danger,
-                ladder,
-            ))
+            let why = words::problem_text(problem, "");
+            refusal("photo-refused", why, ladder, theme).px(design::space::BLOCK)
         });
     let chain = view.session.chain_id.clone();
     let agent_id = number.to_string();
@@ -376,11 +373,8 @@ fn actions(
             .danger(),
         )
         .children(view.agent_standing.problem.as_ref().map(|problem| {
-            div().px(design::space::BLOCK).child(note(
-                words::problem_text(problem, ""),
-                theme.danger,
-                ladder,
-            ))
+            let why = words::problem_text(problem, "");
+            refusal("standing-refused", why, ladder, theme).px(design::space::BLOCK)
         }))
         .children(photo_refused)
         .into_any_element()
@@ -489,7 +483,7 @@ fn answers_form(
             let said = format!("{}{saving}", words::WHO_IT_ANSWERS);
             let line = note(said, theme.muted, ladder).id("answering-note");
             match writing {
-                true => design::spinner_after(line, words::SAVING, theme),
+                true => design::spinner_after(line, theme),
                 false => line,
             }
         })
@@ -497,7 +491,7 @@ fn answers_form(
         .when(agent.ownership == Ownership::Anyone, |block| {
             block.child(note(words::ANYONE_WARNING, theme.warning, ladder))
         })
-        .children(refused.map(|refused| note(refused, theme.danger, ladder)))
+        .children(refused.map(|why| refusal("answers-refused", why, ladder, theme)))
         .children(people)
         .child(
             div().flex().child(
@@ -593,17 +587,16 @@ fn person_row(
     let remove = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
         v.remove_listed_person(number, &removed, cx)
     });
-    div()
+    design::wraps(div(), ladder)
         .id(row_id)
         .flex()
         .items_center()
         .gap(design::space::SM)
         .child(
-            div()
-                .flex_1()
+            design::room(div(), WORDS)
                 .flex()
                 .flex_col()
-                .child(div().text_type(ladder.body).child(name))
+                .child(div().text_type(ladder.body).child(name.clone()))
                 .child(mono(words::party(party), ladder, theme)),
         )
         .child(
@@ -614,6 +607,7 @@ fn person_row(
                 theme,
                 remove,
             )
+            .named(words::acts_on(words::REMOVE, &name))
             .kind(ButtonKind::Quiet)
             .small()
             .enabled(!busy),

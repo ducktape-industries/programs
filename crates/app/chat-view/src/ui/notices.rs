@@ -1,6 +1,7 @@
 //! What a room's details offer for its notices, alike on the desktop's pane and the phone's page:
 //! the reader's own radio group, then a row for each agent they manage (and one for all of them)
 //! whose button names its choice and opens the four, a menu at it or, under a finger, a sheet.
+use view::accesskit::HasPopup;
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -115,18 +116,23 @@ fn agent_row(
     });
     let button = div()
         .id(pick_id(whose))
-        .flex_none()
+        .when(!ladder.narrow, |button| {
+            button.flex_none().whitespace_nowrap()
+        })
         .flex()
         .items_center()
         .gap(design::space::XS)
-        .h(ladder.control)
+        .map(|button| design::tall(button, ladder.control, ladder))
         .px(design::space::SM)
         .border_1()
         .border_color(theme.border_strong)
         .bg(theme.background)
         .text_type(ladder.secondary)
-        .whitespace_nowrap()
         .role(Role::Button)
+        .aria_has_popup(match phone {
+            true => HasPopup::Dialog,
+            false => HasPopup::Menu,
+        })
         .aria_label(format!("{}: {said}", heard(chat, whose)))
         .aria_expanded(open)
         .focusable()
@@ -215,10 +221,7 @@ fn popup(
         });
         let id = format!("{MENU}/{}", slug(choice));
         let item = design::menu_item(id, words::managed_choice(choice).0, ladder, theme, pick);
-        popup.item(match held == Some(choice) {
-            true => item.icon("check"),
-            false => item,
-        })
+        popup.item(item.picked(held == Some(choice)))
     });
     Some(popup)
 }
@@ -242,7 +245,10 @@ pub(crate) fn sheet_rows(
             let id = format!("chat-details-notices-sheet/{}", slug(choice));
             let row = design::sheet_row(id, label, ladder, theme, pick).hint(about);
             match held == Some(choice) {
-                true => row.icon("check").into_any_element(),
+                true => {
+                    let heard = words::held_choice(label, about);
+                    row.icon("check").named(heard).into_any_element()
+                }
                 false => row.into_any_element(),
             }
         })

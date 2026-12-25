@@ -673,10 +673,12 @@ fn chained_spawns_finish_in_one_tick() {
 mod avatars;
 mod drawing;
 mod felt;
+mod keyboard;
 mod lifecycle;
 mod looks;
 mod measured;
 mod memo;
+mod narrow;
 mod parts;
 mod phone;
 mod pictures;

@@ -10,7 +10,7 @@ use crate::state::{
     Answering, COPY_DEVICE_INVITE, COPY_INVITE, Choice, DeviceInviting, Form, InviteWrite,
     MadeInvite, Problem, Section, Sheet, TTL,
 };
-use crate::{Settings, queries};
+use crate::{Settings, queries, words};
 use identity_contract::{Contract as Identity, Op, Ownership, PageRequest, Party, ask};
 
 pub(crate) async fn ended(host: Host, op: Op) -> Ended {
@@ -63,6 +63,7 @@ impl Settings {
             reads_files: self.reads_files,
             shows_add_device: self.shows_add_device,
             harness: std::mem::take(&mut self.harness),
+            results: std::mem::take(&mut self.results),
             ..Self::default()
         };
     }
@@ -203,10 +204,12 @@ impl Settings {
             key: key.clone(),
         };
         let removed = key.clone();
+        let landed = self.key_removed(&key);
         self.send(
             op,
             move |v| v.remove_key.entry(key.clone()).or_default(),
             self.sheet,
+            landed,
             move |view, _| {
                 if view.key_sheet.as_ref() == Some(&removed) {
                     view.key_sheet = None;
@@ -214,6 +217,19 @@ impl Settings {
             },
             cx,
         );
+    }
+
+    fn key_removed(&self, key: &[u8]) -> String {
+        let Some(Some(queries::Seat::Account(account))) = self.account.ready() else {
+            return String::new();
+        };
+        let held = (account.keys.iter().enumerate()).find(|(_, held)| held.key == key);
+        held.map_or_else(String::new, |(index, held)| {
+            words::removed(
+                held.removal,
+                &words::key_label(held.label.as_deref(), index),
+            )
+        })
     }
 
     pub(crate) fn begin_rename(&mut self, number: u64, cx: &mut Context<Self>) {
@@ -237,6 +253,7 @@ impl Settings {
         if name == form.opened {
             return self.cancel_rename_agent(number, cx);
         }
+        let landed = words::renamed(&name);
         let op = Op::SetName {
             account: number,
             name,
@@ -245,6 +262,7 @@ impl Settings {
             op,
             move |v| v.rename_agent.entry(number).or_default(),
             self.sheet,
+            landed,
             move |view, _| {
                 view.rename_agent.remove(&number);
             },
@@ -404,10 +422,17 @@ impl Settings {
         }
         answering.pick.problem = None;
         answering.form.problem = None;
+        let landed = match &op {
+            Op::AnswerParty {
+                party, answered, ..
+            } => words::answers_party(party, self.accounts.names(), *answered),
+            _ => words::SAVED.to_owned(),
+        };
         self.send(
             op,
             move |v| which(v.answering.entry(number).or_default()),
             from,
+            landed,
             move |v, _| {
                 if let Some(answering) = v.answering.get_mut(&number) {
                     answering.form.text.reset("");
@@ -424,10 +449,12 @@ impl Settings {
             cx.notify();
             return;
         }
+        let landed = words::created(&name);
         self.send(
             Op::CreateAgent { name },
             |v| &mut v.create_agent,
             self.sheet,
+            landed,
             Self::created,
             cx,
         );
@@ -479,13 +506,16 @@ impl Settings {
             op,
             |v| &mut v.agent_key,
             self.sheet,
+            words::KEY_ADDED,
             |v, _| v.key_for = None,
             cx,
         );
     }
 
     pub(crate) fn set_standing(&mut self, op: Op, cx: &mut Context<Self>) {
-        self.send(op, |v| &mut v.agent_standing, self.sheet, |_, _| {}, cx);
+        let landed = words::standing_changed(&op);
+        let from = self.sheet;
+        self.send(op, |v| &mut v.agent_standing, from, landed, |_, _| {}, cx);
     }
 
     fn send(
@@ -493,6 +523,7 @@ impl Settings {
         op: Op,
         form: impl Fn(&mut Settings) -> &mut Form + Clone + 'static,
         from: Option<Sheet>,
+        landed: impl Into<SharedString>,
         then: impl FnOnce(&mut Settings, &[u8]) + 'static,
         cx: &mut Context<Self>,
     ) {
@@ -500,6 +531,7 @@ impl Settings {
             return;
         }
         let of = form.clone();
+        let landed = landed.into();
         let sending = cx.hear(ended(cx.host(), op), move |view: &mut Self, ended, cx| {
             let sent = of(view);
             sent.sending = None;
@@ -508,6 +540,7 @@ impl Settings {
                 Some(said) => sent.problem = Some(Problem::Refused(said)),
             }
             if let Ended::Applied(output) = &ended {
+                view.results.say(landed);
                 then(view, output);
                 if view.sheet == from {
                     view.sheet = from.and_then(Sheet::after_landing);
@@ -526,7 +559,16 @@ impl Settings {
             ttl_days: TTL[self.ttl],
         });
         self.invite = Loadable::Idle;
-        cx.load(self, ask, |view| &mut view.invite);
+        cx.load_then(
+            self,
+            ask,
+            |view| &mut view.invite,
+            |view, _| {
+                if view.invite.ready().is_some() {
+                    view.results.say(words::NODE_INVITE_MADE);
+                }
+            },
+        );
     }
 
     pub(crate) fn make_device_invite(&mut self, cx: &mut Context<Self>) {
@@ -536,7 +578,10 @@ impl Settings {
         let making = cx.hear(device_invite(cx.host()), |view: &mut Self, made, cx| {
             view.device.out = None;
             match made {
-                Ok(made) => view.device.made = Some(Self::made_invite(made, cx)),
+                Ok(made) => {
+                    view.device.made = Some(Self::made_invite(made, cx));
+                    view.results.say(words::INVITE_MADE);
+                }
                 Err(said) => view.device.problem = Some(said),
             }
             cx.notify();
@@ -603,6 +648,9 @@ impl Settings {
             view.device.out = None;
             view.device.problem = design::ended(&ended);
             let is_gone = view.device.problem.is_none();
+            if is_gone {
+                view.results.say(words::INVITE_WITHDRAWN);
+            }
             let was_made =
                 (view.device.made.as_ref()).is_some_and(|made| made.invite.key == withdrawn);
             if is_gone && was_made {

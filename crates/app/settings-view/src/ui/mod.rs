@@ -1,5 +1,5 @@
-//! The Account screen: a left menu (Account, My agents, Policies, Invites) and the one
-//! pane it has open. `render` reads the state and changes nothing; presses
+//! The Account screen: a menu (Account, My agents, Policies, Invites) at the left, or on top where
+//! the body is narrow, and the one pane it has open. `render` reads the state and changes nothing; presses
 //! land in `actions.rs`.
 use view::prelude::*;
 use view::{Div, FontWeight, Paged, Stateful};
@@ -10,7 +10,7 @@ use crate::state::{
     COPY_DEVICE_INVITE, COPY_INVITE, DeviceInviting, Form, MadeInvite, Section, TTL,
 };
 use crate::words;
-use view::design::Ladder;
+use view::design::{Ladder, Orientation};
 
 mod account;
 pub(crate) mod keys;
@@ -20,9 +20,8 @@ mod policies;
 mod shared;
 pub(crate) mod trust;
 
-pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> AnyElement {
+pub(crate) fn render(view: &Settings, ladder: &Ladder, cx: &mut Context<Settings>) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::POINTER;
     let section = view.shown();
     let body = match section {
         Section::Account => account::account(view, cx, &theme, ladder),
@@ -36,19 +35,23 @@ pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> AnyElement 
     let sheet = photo::sheet(view, cx, ladder, &theme)
         .or_else(|| keys::sheet(view, cx, ladder, &theme))
         .or_else(|| policies::sheet(view, cx, ladder, &theme));
+    let is_on_top = design::one_page(design::widths::COLUMN, cx);
     let screen = div()
         .id("settings")
+        .relative()
         .flex()
+        .when(is_on_top, |screen| screen.flex_col())
         .size_full()
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
-        .child(nav(view, section, cx, &theme))
+        .child(nav(view, section, is_on_top, cx, &theme))
         .child(
             div()
                 .id("settings/scroll")
                 .flex_1()
-                .min_w(px(0.))
+                .min_w_0()
+                .min_h_0()
                 .overflow_y_scroll()
                 .px(design::space::BLOCK)
                 .py(design::space::BLOCK)
@@ -62,13 +65,20 @@ pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> AnyElement 
                         .child(body),
                 ),
         )
-        .children(sheet);
+        .children(sheet)
+        .child(view.results.told(cx))
+        .children(told_of_the_blocked(view, cx));
     trust::over(view, screen, cx, ladder, &theme)
+}
+
+pub(crate) fn told_of_the_blocked(view: &Settings, cx: &App) -> Option<Stateful<Div>> {
+    trust_view::told(view.governed.trust.as_ref()?, cx)
 }
 
 fn nav(
     view: &Settings,
     shown: Section,
+    is_on_top: bool,
     cx: &mut Context<Settings>,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -80,6 +90,10 @@ fn nav(
         .unwrap_or_default();
     let picked = sections.clone();
     let nav = design::composite("settings/nav", Role::TabList, "Settings")
+        .orientation(match is_on_top {
+            true => Orientation::Horizontal,
+            false => Orientation::Vertical,
+        })
         .active(at, sections.len())
         .wrap()
         .on_move(cx.processor(move |v: &mut Settings, index: usize, _, cx| {
@@ -87,14 +101,18 @@ fn nav(
         }));
     let items = nav.items();
     nav.build()
-        .w(design::widths::COLUMN)
         .flex_none()
         .flex()
-        .flex_col()
+        .map(|nav| match is_on_top {
+            true => nav.flex_wrap().py(design::space::SM).border_b_1(),
+            false => nav
+                .w(design::widths::COLUMN)
+                .flex_col()
+                .py(design::space::LG)
+                .border_r_1(),
+        })
         .gap(design::space::HAIR)
         .px(design::space::SM)
-        .py(design::space::LG)
-        .border_r_1()
         .border_color(theme.border)
         .children(
             sections
@@ -218,13 +236,12 @@ fn node_invite(
                 .child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .items_start()
                         .gap(design::space::SM)
                         .child(
-                            div()
+                            design::room(div(), shared::WORDS)
                                 .id("settings/invite/blob")
-                                .flex_1()
-                                .min_w(px(0.))
                                 .p(design::space::LG)
                                 .bg(theme.surface)
                                 .border_1()
@@ -240,7 +257,7 @@ fn node_invite(
                         ),
                 )
                 .children(refused.map(|why| {
-                    secondary("settings/invite/copied", why, theme)
+                    design::alerted(secondary("settings/invite/copied", why, theme))
                         .text_color(theme.danger)
                         .motion(view::design::appears())
                 }))
@@ -274,6 +291,7 @@ const DEVICE_INVITE_SEND: &str =
 const DEVICE_INVITE_USED: &str = "A device came in with it, or it was withdrawn on another device. Make another for the next one.";
 
 const DEVICE_INVITE_CODE: f32 = 336.;
+const DEVICE_INVITE_WORDS: view::Rems = design::rem(260.);
 
 /// Invites' device invite: make one, and the one made with its copy and its withdraw.
 pub(crate) fn device_invite(
@@ -391,12 +409,10 @@ fn made_invite(
             .child(code.drawn(
                 "settings/device-invite/code",
                 "The invite as a QR code",
-                px(DEVICE_INVITE_CODE),
+                px(shared::side(DEVICE_INVITE_CODE, cx)),
             ))
             .child(
-                column("settings/device-invite/words")
-                    .flex_1()
-                    .min_w(design::rem(260.))
+                design::room(column("settings/device-invite/words"), DEVICE_INVITE_WORDS)
                     .child(title("Scan with a phone"))
                     .child(line("settings/device-invite/scan", DEVICE_INVITE_SCAN))
                     .child(once)
@@ -426,7 +442,7 @@ fn made_invite(
         .py(design::space::MD)
         .child(shown)
         .children(refused.map(|why| {
-            secondary("settings/device-invite/copied", why, theme)
+            design::alerted(secondary("settings/device-invite/copied", why, theme))
                 .text_color(theme.danger)
                 .motion(view::design::appears())
         }))
@@ -449,10 +465,7 @@ fn used_invite(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
             ladder,
             theme,
         ));
-    div()
-        .id("settings/device-invite/used")
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
+    design::announced(div().id("settings/device-invite/used"))
         .flex()
         .items_start()
         .gap(design::space::SM)
@@ -475,14 +488,20 @@ fn standing_invites(
     let rows: Vec<Stateful<Div>> = (standing.rows().iter())
         .map(|key| {
             let shown: String = key.iter().take(6).map(|b| format!("{b:02x}")).collect();
+            let invite = format!("invite {}", design::spelled(&shown));
             let withdrawn = key.clone();
             let withdraw = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
                 v.withdraw_device_invite(withdrawn.clone(), cx)
             });
             let id = format!("settings/device-invites/{shown}");
+            let verb = match device.withdraws(key) {
+                true => "Withdrawing",
+                false => "Withdraw",
+            };
             div()
                 .id(id.clone())
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .justify_between()
                 .gap(design::space::SM)
@@ -493,19 +512,11 @@ fn standing_invites(
                         .child(format!("{shown}…")),
                 )
                 .child(
-                    design::button(
-                        format!("{id}/withdraw"),
-                        match device.withdraws(key) {
-                            true => "Withdrawing",
-                            false => "Withdraw",
-                        },
-                        ladder,
-                        theme,
-                        withdraw,
-                    )
-                    .kind(design::Kind::Outline)
-                    .turns(["Withdraw", "Withdrawing"])
-                    .busy(device.out.is_some()),
+                    design::button(format!("{id}/withdraw"), verb, ladder, theme, withdraw)
+                        .named(words::acts_on(verb, &invite))
+                        .kind(design::Kind::Outline)
+                        .turns(["Withdraw", "Withdrawing"])
+                        .busy(device.out.is_some()),
                 )
         })
         .collect();
@@ -515,6 +526,7 @@ fn standing_invites(
     let more = standing.goes_on().then(|| {
         let more = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.more_device_invites(cx));
         design::button("settings/device-invites/more", "More", ladder, theme, more)
+            .named("More unused invites")
             .kind(design::Kind::Outline)
             .busy(standing.is_reading_more())
     });
@@ -568,8 +580,7 @@ fn problem(key: &str, form: &Form, empty: &str, theme: &Theme) -> Option<Statefu
 }
 
 fn refusal_line(key: &str, sentence: &str, theme: &Theme) -> Stateful<Div> {
-    div()
-        .id(format!("settings/{key}/refused"))
+    design::alerted(div().id(format!("settings/{key}/refused")))
         .w_full()
         .text_size(design::text::SECONDARY)
         .text_color(theme.danger)
@@ -604,6 +615,8 @@ fn field(id: &str, name: &str, hint: &str, form: &Form, theme: &Theme) -> Input 
         theme,
     )
     .w(design::widths::SIDE)
+    .max_w_full()
+    .required(true)
     .placeholder(hint.to_owned())
     .disabled(form.busy())
 }
@@ -617,11 +630,23 @@ fn submit(
     theme: &Theme,
     pressed: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
-    let turns = [label, busy_label];
+    submits(id, [label, busy_label], busy, kind, theme, pressed).into_any_element()
+}
+
+fn submits<F>(
+    id: &str,
+    turns: [&'static str; 2],
+    busy: bool,
+    kind: design::Kind,
+    theme: &Theme,
+    pressed: F,
+) -> design::Button<F>
+where
+    F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+{
     let label = turns[usize::from(busy)];
     design::button(id.to_owned(), label, &design::POINTER, theme, pressed)
         .turns(turns)
         .kind(kind)
         .busy(busy)
-        .into_any_element()
 }

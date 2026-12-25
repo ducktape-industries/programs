@@ -87,7 +87,7 @@ pub(super) fn block(
         .child(
             design::section(theme)
                 .gap(design::space::XXS)
-                .child(field("Hash", mono(abi::hex(&block.id)), theme))
+                .child(field("Hash", hash("explorer-block-hash", &block.id), theme))
                 .child(field("Parent", parent(&block, cx, theme), theme))
                 .child(field(
                     "Time",
@@ -155,7 +155,8 @@ fn step(
 }
 
 fn parent(block: &BlockRow, cx: Cx, theme: &Theme) -> impl IntoElement {
-    let hash = mono(short(&block.parent)).text_color(theme.muted);
+    let short = short(&block.parent);
+    let hash = digest("explorer-parent-hash", mono(short.clone()), &short).text_color(theme.muted);
     let Some(previous) = block.height.checked_sub(1) else {
         return div().child(hash);
     };

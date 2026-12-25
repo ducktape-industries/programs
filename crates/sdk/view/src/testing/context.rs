@@ -99,6 +99,8 @@ pub struct TestAppContext {
     rem: Option<f32>,
     sensors: HashMap<Vec<wire::ElementIdWire>, [f32; 4]>,
     touch: bool,
+    by_key: bool,
+    focused_within: Vec<Vec<wire::ElementIdWire>>,
     undrawn: bool,
     command_keys: bool,
     keys_unsaid: bool,
@@ -388,6 +390,10 @@ impl TestAppContext {
         let host = driver.host();
         let dialog_with_focus =
             (self.tree.as_ref()).and_then(|root| focus::trap(root, self.focus.as_ref()));
+        let stood = match (&self.tree, &self.focus) {
+            (Some(root), Some(_)) => focus::order(root, &self.styles),
+            _ => Vec::new(),
+        };
         let mut hosted = Frame {
             styles: frame.styles.clone(),
             root: frame.root.clone(),
@@ -434,9 +440,10 @@ impl TestAppContext {
             encode,
             whole,
         };
-        self.move_focus(&frame, dialog_with_focus);
+        self.move_focus(&frame, dialog_with_focus, &stood);
         let mut told = self.adopt();
         told.extend(self.replace(&frame));
+        told.extend(self.focus_told());
         self.forget_sensors();
         self.host.owe(told);
         self.frame = frame;
@@ -512,11 +519,21 @@ impl TestAppContext {
         }
         self.sensors.retain(|path, _| shown.contains(path));
     }
-    fn move_focus(&mut self, frame: &Frame, dialog_with_focus: Option<Vec<wire::ElementIdWire>>) {
+    fn move_focus(
+        &mut self,
+        frame: &Frame,
+        dialog_with_focus: Option<Vec<wire::ElementIdWire>>,
+        stood: &[focus::Stand],
+    ) {
         let Some(root) = self.tree.as_ref() else {
             return;
         };
         let open = focus::open_dialogs(root);
+        for opener in self.dialog_openers.values_mut() {
+            if let Some(lost) = opener.take_if(|opener| opener.chain(root).is_none()) {
+                *opener = focus::left_to(stood, &lost, root, &self.styles);
+            }
+        }
         if let Some(closed) = dialog_with_focus.filter(|dialog| !open.contains(dialog)) {
             self.focus = self.dialog_openers.remove(&closed).flatten();
         }
@@ -530,20 +547,25 @@ impl TestAppContext {
                 .insert(dialog.clone(), self.focus.clone());
         }
         for request in &frame.requests {
-            if request.kind == <crate::methods::HostWidget as crate::methods::Method>::KIND
-                && let Ok(command) = wire::decode::<wire::WidgetCommand>(&request.payload)
-                && let Some(focus) = Focus::moved_by(&command, root, self.focus.as_ref())
-            {
-                self.focus = Some(focus);
-            }
+            let is_a_widgets =
+                request.kind == <crate::methods::HostWidget as crate::methods::Method>::KIND;
+            let command = is_a_widgets
+                .then(|| wire::decode::<wire::WidgetCommand>(&request.payload).ok())
+                .flatten();
+            let moved = command.and_then(|command| {
+                Focus::moved_by(&command, root, &self.styles, self.focus.as_ref())
+            });
+            self.focus = moved.or(self.focus.take());
         }
         for dialog in &opened {
-            if let Some(entered) = focus::entered(root, dialog, self.focus.as_ref(), self.touch) {
+            let held = self.focus.as_ref();
+            if let Some(entered) = focus::entered(root, &self.styles, dialog, held, self.touch) {
                 self.focus = Some(entered);
             }
         }
-        if self.focus.as_ref().is_some_and(|f| f.chain(root).is_none()) {
-            self.focus = None;
+        if let Some(lost) = self.focus.take_if(|focus| focus.chain(root).is_none()) {
+            let heir = focus::left_to(stood, &lost, root, &self.styles);
+            self.focus = heir.filter(|heir| self.by_key || !heir.is_field(root));
         }
     }
 
@@ -557,6 +579,12 @@ impl TestAppContext {
     }
     pub fn has_text(&self, text: &str) -> bool {
         self.texts().iter().any(|shown| shown == text)
+    }
+    pub fn heard(&self) -> Vec<String> {
+        super::heard(self.root(), &self.styles)
+    }
+    pub fn cut(&self) -> Vec<String> {
+        super::cut(self.root(), &self.styles)
     }
     /// What presses were answered with in place ([`design::Answers`](crate::design::Answers)): the
     /// words of each mark the host plays once over its control, and which of the view's answers it
@@ -659,12 +687,15 @@ impl TestAppContext {
              no text field"
         );
         self.focus = Some(Focus::at(&chain));
+        self.tell_focus();
     }
     /// Tab (`forward`) or Shift-Tab, as the host moves the keyboard for
     /// it: to the next Tab stop in document order, kept inside an open
     /// dialog.
     pub fn simulate_tab(&mut self, forward: bool) {
-        self.focus = focus::tab(self.root(), self.focus.as_ref(), forward);
+        self.by_key = true;
+        self.focus = focus::tab(self.root(), &self.styles, self.focus.as_ref(), forward);
+        self.tell_focus();
     }
     /// `keystroke` (gpui's words: `"shift-left"`) goes down while `key`
     /// holds the keyboard or contains the node that does. The host sends
@@ -674,6 +705,7 @@ impl TestAppContext {
     /// into its dismiss there. A node off the focus path never hears it,
     /// and the test fails instead.
     pub fn simulate_key_down(&mut self, key: &str, keystroke: &str) {
+        self.by_key = true;
         let at_micros = micros(self.input_clock);
         let key_os = match self.command_keys {
             true => gpui::OperatingSystem::Mac,
@@ -801,6 +833,13 @@ impl TestAppContext {
         });
         self.click_named(name, click);
     }
+    pub fn simulate_enter(&mut self, name: &str) {
+        let press = gpui::KeyboardClickEvent {
+            button: gpui::KeyboardButton::Enter,
+            bounds: gpui::Bounds::default(),
+        };
+        self.click_named(name, gpui::ClickEvent::Keyboard(press));
+    }
     pub fn simulate_clicks(&mut self, name: &str, count: usize) {
         let click = gpui::ClickEvent::Mouse(gpui::MouseClickEvent {
             down: gpui::MouseDownEvent {
@@ -820,6 +859,7 @@ impl TestAppContext {
         };
         let events = clicks(&chain, &click);
         let pressed = focus::pressed(&chain);
+        self.by_key = matches!(click, gpui::ClickEvent::Keyboard(_));
         self.press(pressed);
         self.run(events);
     }
@@ -995,7 +1035,24 @@ impl TestAppContext {
     fn press(&mut self, pressed: Option<Focus>) {
         if pressed.is_some() {
             self.focus = pressed;
+            let told = self.focus_told();
+            self.host.owe(told);
         }
+    }
+    fn tell_focus(&mut self) {
+        let told = self.focus_told();
+        if !told.is_empty() {
+            self.run(told);
+        }
+    }
+    fn focus_told(&mut self) -> Vec<Event> {
+        let Some(root) = &self.tree else {
+            return Vec::new();
+        };
+        let within = focus::within(root, self.focus.as_ref());
+        let told = focus::told(root, &self.focused_within, &within);
+        self.focused_within = within;
+        told
     }
 
     /// The text the host holds in the field with key or placeholder `name`:

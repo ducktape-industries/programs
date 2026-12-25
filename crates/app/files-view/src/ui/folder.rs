@@ -64,6 +64,7 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
             .flatten();
         let refusal = view.folder.refused();
         let again = refusal.map(|why| refused("files-folder", why, cx, k));
+        let goes_on = folder.goes_on & !folder.shown().is_empty();
         return page
             .children(badge)
             .children(stands)
@@ -73,25 +74,26 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
             .children(policy)
             .children(again)
             .child(entries(view, folder, &listing, cx, k))
+            .children(goes_on.then(|| more(cx, k)))
             .into_any_element();
     }
     let waiting = match view.folder.failed() {
         Some(refusal) => refused("files-folder", refusal, cx, k),
-        None => reading("files-folder-reading", words::READING_FOLDER, k),
+        None => {
+            let reading = reading("files-folder-reading", words::READING_FOLDER, k);
+            let (list, _) = view.entries_list(path, &[], cx);
+            list.child(reading).into_any_element()
+        }
     };
     page.child(waiting).into_any_element()
 }
 
 fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) -> Stateful<Div> {
-    let list = div()
-        .id("files-entries")
-        .flex_1()
-        .flex()
-        .flex_col()
-        .role(Role::Group)
-        .aria_label(words::ENTRIES);
-    let list = menu::pointed(list, On::Folder(folder.path.clone()), cx);
-    if folder.sealed.as_ref().is_some_and(|seal| seal.shut()) {
+    let is_shut = folder.sealed.as_ref().is_some_and(|seal| seal.shut());
+    let (list, made) = view.entries_list(&folder.path, folder.shown(), cx);
+    let list = list.flex_1().flex().flex_col();
+    let list = menu::room(list, On::Folder(folder.path.clone()), view, cx);
+    if is_shut {
         return list;
     }
     if folder.entries.is_empty() {
@@ -105,18 +107,20 @@ fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) ->
             &k.theme,
         ));
     }
-    let rows =
-        view::keyed(folder.entries.iter(), |entry| entry_key(&entry.path)).map(|(id, entry)| {
-            let marked = listing.marked == Some(entry.path.as_str());
-            let sealed = folder.sealed.is_some();
-            entry_row(view, id, entry, (listing.columns, marked, sealed), cx, k)
-        });
+    let rows = view::keyed(folder.entries.iter(), |entry| entry_key(&entry.path));
+    let rows = rows.enumerate().map(|(at, (id, entry))| {
+        let marked = listing.marked == Some(entry.path.as_str());
+        let row = entry_row(id, entry, (listing.columns, folder.sealed.is_some()), k)
+            .when(made.is_lit(at), |row| row.bg(k.theme.surface));
+        let row = menu::row(made.option(at, row, marked), &entry.path, view, cx);
+        mark(row, marked, k)
+    });
+    let rows: Vec<_> = rows.collect();
     list.mt(space::SM)
         .border_t_1()
         .border_color(k.theme.border)
         .children(listing.columns.then(|| heads(k)))
         .children(rows)
-        .children(folder.goes_on.then(|| more(cx, k)))
 }
 
 pub(super) fn more(cx: Cx, k: &Kit) -> AnyElement {
@@ -152,16 +156,11 @@ fn cells(kind: &'static str, size: String) -> Div {
 }
 
 fn entry_row(
-    view: &Files,
     id: ElementId,
     entry: &EntryRow,
-    (columns, marked, sealed): (bool, bool, bool),
-    cx: Cx,
+    (columns, sealed): (bool, bool),
     k: &Kit,
 ) -> Stateful<Div> {
-    let route = Route::of(entry);
-    let open =
-        cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.open(route.clone(), cx));
     let name = name_of(&entry.path).to_owned();
     let aside = match columns {
         true => cells(
@@ -171,6 +170,7 @@ fn entry_row(
         .into_any_element(),
         false => words::shown_caption(&entry.node, sealed).into_any_element(),
     };
-    let row = row(id, entry_glyph(entry), name, aside, k, open);
-    mark(menu::row(row, &entry.path, view, cx), marked, k)
+    let caption = words::shown_caption(&entry.node, sealed);
+    let said = design::heard([name.clone(), caption]);
+    pointed_row(row_look(id, entry_glyph(entry), name, aside, k), k).aria_label(said)
 }

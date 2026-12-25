@@ -37,12 +37,20 @@ pub(super) fn render(
         ));
     }
     let archived = forge.archived().then(|| archived_row(ladder, theme));
-    page.children(archived)
-        .children(parts::notices(forge, ladder, theme))
-        .child(ref_row(forge, &name, cx, ladder, theme))
-        .child(strip(forge, cx, ladder, theme))
-        .child(tabs::render(forge, cx, ladder, theme))
-        .into_any_element()
+    let mut under: Vec<AnyElement> = archived
+        .into_iter()
+        .map(IntoElement::into_any_element)
+        .collect();
+    under.extend(parts::notices(forge, ladder, theme));
+    under.push(ref_row(forge, &name, cx, ladder, theme).into_any_element());
+    under.push(strip(forge, cx, ladder, theme).into_any_element());
+    under.push(tabs::render(forge, cx, ladder, theme));
+    page.children(parts::under_the_title(
+        ("forge-repo-whole", "The repository"),
+        under,
+        ladder,
+    ))
+    .into_any_element()
 }
 
 fn archived_row(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
@@ -105,28 +113,27 @@ fn ref_row(
     let open = cx.listener(|forge, event: &ClickEvent, window, cx| {
         forge.open_dropdown(Menu::Ref, event, window, cx)
     });
-    let address = parts::caption(forge.repo_link(name), ladder, theme)
+    let address = design::beside(parts::caption(forge.repo_link(name), ladder, theme))
         .font_family(design::fonts::FAMILY_MONO)
-        .flex_1()
-        .min_w(px(0.))
-        .text_ellipsis_middle();
-    div()
+        .when(!ladder.narrow, Styled::text_ellipsis_middle);
+    design::wraps(div().flex().gap(design::space::LG), ladder)
         .id(id("forge-repo-picker-row"))
-        .flex()
         .flex_none()
         .items_center()
-        .gap(design::space::LG)
         .px(design::space::BLOCK)
         .pt(design::space::LG)
         .pb(design::space::XS)
-        .child(parts::small_button(
-            id(Menu::Ref.key()),
-            label,
-            "git-branch",
-            ladder,
-            theme,
-            open,
-        ))
+        .child(
+            parts::small_button(
+                id(Menu::Ref.key()),
+                label,
+                "git-branch",
+                ladder,
+                theme,
+                open,
+            )
+            .picks(words::BRANCH_OR_TAG),
+        )
         .child(address)
 }
 

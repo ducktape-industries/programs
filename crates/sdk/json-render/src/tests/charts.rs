@@ -171,8 +171,38 @@ fn a_chart_says_every_name_in_full_and_what_it_reads_to_someone_who_does_not_see
     assert!(shown.holds("Building") & shown.holds("this week"));
     let people = shown.told("doc-people-plot");
     assert_eq!(people, "Closed: Bartholomew Featherstone 18, Ada 9");
-    assert_eq!(shown.told("doc-hours-plot"), "Busy hours: Tue 01");
+    let hours = "Busy hours: Tue 01. Mon most at 01, 1. Tue most at 01, 8";
+    assert_eq!(shown.told("doc-hours-plot"), hours);
     assert!(shown.holds("Tue 01"), "the deepest cell is named");
+    let split = shown.told("doc-split-plot");
+    assert_eq!(split, "60h this week, Building 75%, Review 25%");
+    let days = shown.told("doc-days-read");
+    assert_eq!(days, "Ada: Mon 4, Tue 6. Rae: Mon 5, Tue 3");
+    let shown = Shown::new(BOTH_WAYS);
+    assert_eq!(shown.told("doc-stands-plot"), "Mon 12, Tue 24");
+}
+
+#[test]
+fn a_cell_says_the_head_it_stands_under_and_a_pressed_head_says_the_new_order() {
+    let mut shown = Shown::new(TABLE);
+    assert_eq!(shown.told("doc-team-cell-1-1"), "Hours: 18h");
+    assert_eq!(shown.told("doc-team-cell-1-0"), "", "a name needs no head");
+    let quiet = shown.cx.heard();
+    for order in ["greatest first", "least first"] {
+        shown.cx.simulate_focus("Order by Hours");
+        shown.cx.simulate_click("Order by Hours");
+        shown.cx.run_until_parked();
+        let said = shown.cx.heard();
+        let news = said.iter().filter(|said| !quiet.contains(said));
+        let news: Vec<&String> = news.collect();
+        assert_eq!(news, [&format!("Ordered by Hours, {order}")]);
+        let head = shown.cx.interactivity("Order by Hours");
+        assert_eq!(head.aria.description.as_deref(), Some(order));
+    }
+    let plain = TABLE.replace(r#""bars":{"Hours":[7,18,4]},"#, "");
+    let shown = Shown::new(&plain);
+    assert_eq!(shown.told("doc-team-cell-2-1"), "Hours: 18h");
+    assert_eq!(shown.told("doc-team-cell-2-0"), "");
 }
 
 #[test]
@@ -295,7 +325,8 @@ fn a_row_with_fewer_cells_than_the_longest_leaves_their_place_empty() {
     let shown = Shown::new(today);
     let three_of_four = Some(gpui::Length::from(gpui::relative(0.75)));
     assert_eq!(shown.cx.style("rest").size.width, three_of_four);
-    assert_eq!(shown.told("doc-hours-plot"), "Tue 00");
+    let read = "Tue 00. Mon most at 03, 4. Tue most at 00, 5";
+    assert_eq!(shown.told("doc-hours-plot"), read);
 }
 
 fn cells(node: &wire::Node) -> Vec<wire::StyleId> {

@@ -4,7 +4,7 @@ use crate::ChannelInfo;
 use chat_contract::Op;
 use view::prelude::*;
 
-use crate::Chat;
+use crate::{Chat, words};
 
 pub(crate) struct Browsed<'a> {
     pub(crate) info: &'a ChannelInfo,
@@ -47,7 +47,8 @@ impl Chat {
         if unready {
             return;
         }
-        self.submit(Op::Join { channel_id, joined }, cx);
+        let done = words::has_joined(&self.room_name(&channel_id), joined);
+        self.submit(Op::Join { channel_id, joined }, done, cx);
     }
 
     pub(crate) fn join_room(&mut self, joined: bool, cx: &mut Context<Self>) {

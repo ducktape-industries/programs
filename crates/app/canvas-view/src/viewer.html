@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
@@ -25,7 +25,7 @@ body.touch #stage { display: block; }
 </style>
 </head>
 <body>
-<iframe id="grida"></iframe>
+<iframe id="grida" title="The canvas, drawn by grida.co"></iframe>
 <div id="stage"></div>
 <div id="said"></div>
 <script>
@@ -54,6 +54,7 @@ body.touch #stage { display: block; }
   let failed = null;
   let asked = 0;
   let pictures = [];
+  let names = [];
   let urls = [];
   let column = false;
   let looked_at = null;
@@ -121,9 +122,11 @@ body.touch #stage { display: block; }
     const round = asked;
     const drawn_for = looked_at;
     for (const url of urls) URL.revokeObjectURL(url);
-    urls = pictures.filter(Boolean).map((data) => URL.createObjectURL(new Blob([data], { type: "image/png" })));
-    const images = urls.map((url) => {
+    const painted = pictures.map((data, at) => [data, names[at]]).filter(([data]) => data);
+    urls = painted.map(([data]) => URL.createObjectURL(new Blob([data], { type: "image/png" })));
+    const images = urls.map((url, at) => {
       const image = new Image();
+      image.alt = painted[at][1];
       image.src = url;
       return image;
     });
@@ -145,6 +148,7 @@ body.touch #stage { display: block; }
     column = !focused;
     looked_at = focused ? `frame:${focused.frame}` : `scene:${scene}`;
     pictures = frames.map(() => null);
+    names = frames.map((frame) => ((shown.nodes || {})[frame] || {}).name || "");
     if (!frames.length) return drawn();
     frames.forEach((frame, at) => tell({
       type: "grida:export",

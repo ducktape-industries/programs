@@ -19,8 +19,7 @@ pub(crate) fn mark(id: &str, names: &[String], theme: &Theme) -> Option<Stateful
     let lit = div().id("doing").child(doing);
     let mark = div()
         .id(format!("chat-message-{id}-answering"))
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
+        .role(Role::Group)
         .aria_label(format!("{names} {doing}"))
         .flex()
         .gap(design::space::XXS)
@@ -39,7 +38,7 @@ pub(crate) fn row(
 ) -> AnyElement {
     let name = name(chat, &draft.author);
     let doing = words::TYPING;
-    let label = format!("{name} {doing}");
+    let label = words::typing(&name);
     let key = format!("chat-{}", answering_key(draft));
     let typing = design::dots_after(
         div()
@@ -48,7 +47,6 @@ pub(crate) fn row(
             .map(|said| design::on_baseline(said, ladder.caption.size, ladder.body.size))
             .text_color(theme.muted)
             .child(doing),
-        doing,
         theme,
     );
     let author = div()
@@ -77,8 +75,7 @@ pub(crate) fn row(
         .flex()
         .gap(design::space::MD)
         .py(design::space::SM)
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
+        .role(Role::Group)
         .aria_label(label);
     frame(row).child(face).child(column).into_any_element()
 }
@@ -115,8 +112,7 @@ pub(crate) fn hold(
         .items_center()
         .gap(design::space::SM)
         .py(design::space::SM)
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
+        .role(Role::Group)
         .aria_label(said.clone())
         .child(
             div()

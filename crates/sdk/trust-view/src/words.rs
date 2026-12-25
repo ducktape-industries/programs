@@ -10,6 +10,8 @@ pub const BLOCKED: &str = "Blocked";
 pub const SUSPENDED: &str = "Suspended";
 pub const CANCEL: &str = "Cancel";
 
+pub(crate) const UNBLOCKED: &str = "Unblocked";
+pub(crate) const RESUMED: &str = "Resumed";
 pub(crate) const REPORT_THIS_MESSAGE: &str = "Report this message";
 pub(crate) const NOTE: &str = "What is wrong with it? (optional)";
 pub(crate) const SEND: &str = "Send report";
