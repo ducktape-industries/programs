@@ -8,10 +8,10 @@ use view::{Div, Stateful};
 use crate::{Board, Compute, Offer, Placed, Run};
 
 const NUMBER: Column = Column::Fixed(design::widths::NUMBER);
-const STATE: Column = Column::Fixed(design::widths::LABEL);
+const STATE: Column = Column::Fixed(design::widths::NUMBER);
 const WHO: Column = Column::Share(1.3);
 const WHAT: Column = Column::Share(2.);
-const SINCE: Column = Column::Share(0.8);
+const SINCE: Column = Column::Fixed(design::widths::NUMBER);
 
 const GUIDE: &str = "https://ducktape.industries/start.html#compute";
 const RUNS_ON: &str = "Builds and checks run on a Linux computer or a Mac.";

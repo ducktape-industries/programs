@@ -523,6 +523,18 @@ fn the_offer_row_says_which_is_picked() {
 }
 
 #[test]
+fn a_run_keeps_its_number_state_and_time_whole_however_narrow_the_table() {
+    let cx = opened(false);
+    let width = |cell: &view::wire::Node| {
+        let style = cell.style().expect("a cell has its width");
+        view::testing::drawn_px(cx.styles()[style].size.width)
+    };
+    let widths: Vec<_> = cx.node("run-41").children().iter().map(width).collect();
+    let kept = Some(64.);
+    assert_eq!(widths, [kept, kept, None, None, kept]);
+}
+
+#[test]
 fn a_run_whose_ask_does_not_read_says_so() {
     let what = run_of(5, "harness".into(), b"\x01", Placed::Queued, 3);
     assert_eq!(what.account, None);
