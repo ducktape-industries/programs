@@ -1883,7 +1883,8 @@ part is `view::Visits`, one field of its state:
   page is where the link landed. Named without the mark it is a second visit, and every link
   followed from there adds two.
 - **Return.** `Visits::follow(cx, |view| &mut view.visits, |view, place, cx| ..)` in `attach`
-  hands the view the place the window's Back leads to: show it and settle, marked `returned()`.
+  hands the view the place the window's Back or Forward leads to: show it and settle, marked
+  `returned()`.
   A place the view can no longer show settles on what it shows instead, and a place an earlier
   build of the view named still opens: a window's history outlives a view's code.
 - **Scroll.** The app stands each scroller of the page where it stood as the reader left that
@@ -1911,8 +1912,8 @@ part is `view::Visits`, one field of its state:
   its sidebar and in a phone's Workspace (its notifier answers `notify.lists`).
 
 A step up names the place it lands on with the bytes the view named it by when the reader was
-there. The host finds that visit in the view's unbroken run of visits and drops every visit made
-since, however many places the page left took (a tab pressed, a thread opened over it); a place
+there. The host finds that visit in the view's unbroken run of visits and returns to it past every
+visit made since, however many places the page left took (a tab pressed, a thread opened over it); a place
 the view did not name there only rewrites the current visit.
 
 A route that is an act and not a place (joining a call) names nothing.

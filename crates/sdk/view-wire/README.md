@@ -176,7 +176,7 @@ Only the app knows its windows, who is signed in, and what the person came from.
 | `host.title` | The name of the view's window. |
 | `host.badge` | How much is unread in it, on its tab. |
 | `host.navigate` | A step in the window's history: a visit, a place replaced, or Back. |
-| `host.return` | The places Back returns the view to. |
+| `host.return` | The places Back or Forward returns the view to. |
 | `host.before` | Whether there is a visit to go back to. |
 | `host.float` | The view's pane in a window of its own, over others. |
 | `host.unfloat` | The pane back where it was. |
@@ -189,10 +189,12 @@ view takes part with two methods. `host.navigate` says the view's step: `Visit(p
 shows a place, `Replace(place)` when the place it showed is gone or it stepped up from it, and
 `Back` to return to the visit before this one, in whichever view that was. On a `Replace` the
 host looks through the view's unbroken run of visits in the window: where the view named
-`place` earlier there, the host returns to that visit and drops every visit made after it,
-however many; otherwise it rewrites the current visit. Either way Back never returns to the
-place left. A place is bytes only the view that names it reads, and the empty place is the
-view's root, where a view that has named no place stands; the host never reads one. `host.return` is the subscription the host answers `Back` on: each item
+`place` earlier there, the host returns to that visit, past every visit made after it, however
+many; otherwise it rewrites the current visit. Either way Back never returns to the place left.
+A window may have a Forward of its own, which leads to what Back or such a return left until the
+reader goes somewhere new. A place is bytes only the view that names it reads, and the empty
+place is the view's root, where a view that has named no place stands; the host never reads one.
+`host.return` is the subscription the host answers `Back` and Forward on, both alike: each item
 is a place this view named, to show again. `Back` needs a press or key (`needs_gesture`), as
 `link.visit` does. With the place, and on a `Replace` that returns to an earlier visit, a host may
 stand the page's scrollers where they stood as that visit was left, unless the reader or the view's

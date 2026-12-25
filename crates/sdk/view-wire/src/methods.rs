@@ -2768,7 +2768,7 @@ pub enum Haptic {
 pub enum Navigation {
     /// The view shows this place now: a new visit when the view is in front and showed another place.
     Visit(Vec<u8>),
-    /// This place stands where the view's visit was: the place it showed is gone (a thread closed, an item removed) or the view stepped up from it. Where the view named this place earlier in its unbroken run of visits in the window, the host returns to that visit and drops every visit made after it; otherwise it rewrites the current visit. Back never returns to the place left.
+    /// This place stands where the view's visit was: the place it showed is gone (a thread closed, an item removed) or the view stepped up from it. Where the view named this place earlier in its unbroken run of visits in the window, the host returns to that visit, past every visit made after it; otherwise it rewrites the current visit. Back never returns to the place left; a window's Forward may lead there until the person goes somewhere new.
     Replace(Vec<u8>),
     /// The visit before this one in the window, in whichever view it was. With none (`host.before`), the view's root.
     Back,
