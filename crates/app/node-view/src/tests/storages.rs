@@ -350,6 +350,14 @@ fn fill(cx: &mut TestAppContext) {
     }
 }
 
+/// The picker opens over where it stands, and its choice `index` is pressed.
+fn pick(cx: &mut TestAppContext, picker: &str, index: usize) {
+    click(cx, picker);
+    cx.simulate_bounds(&format!("{picker}-anchor"), (24., 120.), (420., 28.));
+    cx.run_until_parked();
+    click(cx, &format!("{picker}-{index}"));
+}
+
 fn add(cx: &mut TestAppContext) {
     fill(cx);
     click(cx, "nodes-storage-send");
@@ -371,11 +379,11 @@ fn a_program_that_would_lose_the_files_is_named_and_updated_before_a_storage_is_
         readers: vec!["ducktape-industries/harness".into()],
         ..empty()
     };
-    let (mut cx, _) = shown(reads);
+    let (cx, _) = shown(reads);
     let first = words::update_first(&["harness".into()]);
     assert!(first.starts_with("harness still reads") && cx.has_text(&first));
-    click(&mut cx, "nodes-storage-add");
-    assert!(cx.find("nodes-storage-send").is_none(), "no form opens");
+    let add = cx.interactivity("nodes-storage-add");
+    assert!(add.aria.disabled == Some(true) && add.on_click.is_none());
 }
 
 #[test]
@@ -512,8 +520,7 @@ fn a_place_tried_on_one_node_before_another_was_listed_is_taken_back() {
     add(&mut cx);
     assert_eq!(world.borrow().slots, BTreeSet::from([node_key()]));
     world.borrow_mut().finds = State::Works;
-    click(&mut cx, "nodes-storage-node");
-    click(&mut cx, "nodes-storage-node-1");
+    pick(&mut cx, "nodes-storage-node", 1);
     cx.simulate_input("nodes-storage-field-address", "https://r2.example.com");
     cx.simulate_input("nodes-storage-field-secret_key", "hunter2");
     click(&mut cx, "nodes-storage-send");
@@ -745,8 +752,7 @@ fn a_second_that_still_fills_does_not_stand_in() {
 #[test]
 fn bringing_every_file_back_is_asked_first_and_shows_them_come() {
     let (mut cx, _) = shown(listing(1, 10, 10));
-    click(&mut cx, "nodes-storage-copies");
-    click(&mut cx, "nodes-storage-copies-0");
+    pick(&mut cx, "nodes-storage-copies", 0);
     assert!(cx.has_text(words::BRING_BACK_ASKED) && cx.has_text(&words::fetches(10 * GB)));
     assert!(submitted(&cx).is_empty());
     click(&mut cx, "nodes-storage-yes");
@@ -836,8 +842,7 @@ fn the_room_there_is_to_bring_files_back_to_is_what_the_newest_block_found() {
     has_free(&cx, 20 * GB);
     heads.send(head());
     cx.run_until_parked();
-    click(&mut cx, "nodes-storage-copies");
-    click(&mut cx, "nodes-storage-copies-0");
+    pick(&mut cx, "nodes-storage-copies", 0);
     assert!(cx.has_text(words::BRING_BACK_ASKED) && !cx.has_text(&short));
     has_free(&cx, 5 * GB);
     heads.send(head());

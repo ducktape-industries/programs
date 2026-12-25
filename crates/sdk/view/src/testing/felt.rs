@@ -115,13 +115,16 @@ impl Looked<'_> {
         !held_narrow(own_place.or(above.and_then(|style| style.align_items)))
     }
 
-    /// A press that is one of a list's rows: not a tab, a link, a form's box or button, or what a
-    /// finger slides (`design::slide_to`).
+    /// A press that is one of a list's rows: not a tab, a link, a form's field, box or button, or
+    /// what a finger slides (`design::slide_to`).
     fn picks(&self, node: &Node) -> bool {
         let Some(press) = node.interactivity().filter(|i| i.on_click.is_some()) else {
             return false;
         };
-        let is_a_control = matches!(press.role, Some(Role::Tab | Role::Link | Role::CheckBox));
+        let is_a_control = matches!(
+            press.role,
+            Some(Role::Tab | Role::Link | Role::CheckBox | Role::ComboBox)
+        );
         let is_slid = press.pans.is_some();
         !is_a_control && !is_slid && !self.is_a_button(node)
     }

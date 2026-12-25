@@ -72,6 +72,13 @@ fn a_forms_button_as_wide_as_what_scrolls_is_no_row_of_it() {
 }
 
 #[test]
+fn a_forms_picker_as_wide_as_what_scrolls_is_a_field_and_no_row_of_it() {
+    let theme = Theme::light();
+    let who = || picker("who", "Who", "Ada", &TOUCH, &theme, |_, _| {});
+    passed(|| who().into_any_element());
+}
+
+#[test]
 fn a_chart_that_points_at_what_is_pressed_is_read_and_no_row() {
     passed(|| bare().role(Role::Figure).into_any_element());
 }

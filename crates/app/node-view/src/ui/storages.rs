@@ -358,6 +358,7 @@ fn row(
         .flex()
         .flex_col()
         .gap(design::space::XXS)
+        .min_h(ladder.row_tall)
         .py(design::space::XS)
         .child(line)
         .child(design::row_caption(
@@ -366,7 +367,7 @@ fn row(
             theme,
         ))
         .children(held);
-    let row = design::pressed(row, ladder)
+    let row = design::pressed_row(row, ladder)
         .role(Role::Button)
         .aria_label(format!("Storage {}", storage.name))
         .focusable()
