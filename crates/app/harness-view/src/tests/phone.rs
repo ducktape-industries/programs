@@ -65,6 +65,15 @@ fn an_empty_network_says_so_and_offers_create() {
 }
 
 #[test]
+fn an_agent_page_says_the_name_once_and_leads_with_what_the_agent_is_at() {
+    let (mut cx, _) = phone(Net::default(), EDDY);
+    tap(&mut cx, &["agent-12", "agent-tab-conversations"]);
+    let named = cx.texts().iter().filter(|text| *text == "Scout").count();
+    assert_eq!(named, 1, "{:?}", cx.texts());
+    assert!(cx.find("agent-state").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn an_agent_page_says_what_it_does_and_opens_each_part_of_its_setup() {
     let (mut cx, _) = phone(Net::default(), EDDY);
     tap(&mut cx, &["agent-12", "agent-tab-conversations"]);

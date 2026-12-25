@@ -10,10 +10,10 @@ use identity_contract::Face;
 use view::design::{self, Ladder, space};
 use view::faces::Wearer;
 use view::prelude::*;
-use view::{Div, FontWeight, Rems, Stateful};
+use view::{Div, Rems, Stateful};
 
 use super::over_the_roster;
-use super::parts::{face_key, name_key, name_line, quiet, waiting};
+use super::parts::{face_key, name_key, quiet, waiting, you};
 use crate::activity::{Recent, Signed};
 use crate::member::Member;
 use crate::ui::WORDS;
@@ -75,6 +75,10 @@ pub(super) fn page(
         ladder,
         theme,
     )
+    .goes_on(name_key(number))
+    .when(view.me == Some(number), |page| {
+        page.mark(you(ladder, theme))
+    })
     .caption(words::account(number))
     .trailing(design::icon_button(
         "members-explorer-open",
@@ -129,12 +133,6 @@ fn head(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    let me = view.me == Some(row.number);
-    let title = name_line(row, me, ladder.big_title, ladder, theme)
-        .font_weight(FontWeight::MEDIUM)
-        .id("members-detail-title")
-        .role(Role::Heading)
-        .aria_level(2);
     design::wraps(div(), ladder)
         .flex()
         .gap(space::LG)
@@ -149,7 +147,6 @@ fn head(
                 .flex()
                 .flex_col()
                 .gap(space::XXS)
-                .child(design::goes_on(name_key(row.number), title))
                 .child(account_line(view, row, cx, ladder, theme))
                 .child(badges(view, row, ladder, theme)),
         )
@@ -162,7 +159,7 @@ fn account_line(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let what = format!("{} · {}", words::account(row.number), row.kind_word());
+    let what = row.kind_word();
     let devices = words::devices(row.devices.len());
     let line = div()
         .id("members-account-line")

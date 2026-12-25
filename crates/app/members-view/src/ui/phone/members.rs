@@ -12,7 +12,7 @@ use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use super::parts::{face_key, name_key, name_line, waiting};
+use super::parts::{face_key, name_key, waiting, you};
 use crate::ui::{found_more, list_more};
 use crate::{Group, Members, Roster, Told, name_or_number, standing_badge, words};
 
@@ -298,11 +298,27 @@ fn member_row(
         .child(
             design::row_words(design::goes_on(
                 name_key(number),
-                name_line(row, me, ladder.body, ladder, theme),
+                name_line(row, me, ladder, theme),
             ))
             .children(managed_by.map(|words| design::row_caption(words, ladder, theme))),
         )
         .child(tail)
         .child(design::chevron(ladder, theme));
     items.item(place.index, element, Role::ListBoxOption)
+}
+
+fn name_line(row: &Face, me: bool, ladder: &Ladder, theme: &Theme) -> Div {
+    design::wraps(div().flex().gap(space::SM), ladder)
+        .items_baseline()
+        .min_w_0()
+        .text_type(ladder.body)
+        .when(design::note(&row.kind).is_some(), |line| {
+            line.text_color(theme.muted)
+        })
+        .child(
+            design::one_line(div(), ladder)
+                .min_w_0()
+                .child(row.name.clone()),
+        )
+        .when(me, |line| line.child(you(ladder, theme)))
 }

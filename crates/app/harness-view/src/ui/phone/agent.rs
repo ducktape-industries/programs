@@ -180,7 +180,6 @@ fn who(
 ) -> Stateful<view::Div> {
     let agent = setup.agent;
     let called = view.called();
-    let name = called.name(agent);
     let state = card.map_or(State::Idle, agent_state);
     let sentence = card.map(|card| design::capital(&agent_sentence(card, called, &view.waits)));
     let mut about = Vec::new();
@@ -214,13 +213,6 @@ fn who(
                 .child(
                     div()
                         .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(space::SM)
-                        .child(
-                            design::heading("agent-name", name.clone(), 1, theme)
-                                .text_type(ladder.heading),
-                        )
                         .child(state_badge("agent-state", state, theme, ladder)),
                 )
                 .children(sentence.map(|sentence| div().id("agent-sentence").child(sentence)))

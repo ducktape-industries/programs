@@ -89,7 +89,7 @@ fn the_phone_roster_groups_people_agents_and_programs_and_says_what_each_is() {
     assert!(at("relay") < at("Programs") && at("Programs") < at("chat"));
     for text in [
         "testnet · 5 accounts",
-        "  you",
+        "you",
         "User",
         "Program",
         "managed by eddy",
@@ -215,7 +215,7 @@ fn the_phone_arrows_move_a_cursor_and_open_nothing() {
     assert_eq!(cx.interactivity("members-row-11").aria.selected, Some(true));
     cx.simulate_key_down("members-list", "enter");
     cx.run_until_parked();
-    assert!(cx.has_text("account 11 · User · 1 device"));
+    assert!(cx.has_text("User · 1 device"));
 }
 
 #[test]
@@ -228,7 +228,7 @@ fn a_phone_row_opens_its_member_and_back_returns() {
     for text in [
         "eddy",
         "account 7",
-        "account 7 · User · 1 device",
+        "User · 1 device",
         "Validator",
         "eddy's bio",
         "Explorer",
@@ -252,6 +252,20 @@ fn a_phone_row_opens_its_member_and_back_returns() {
     cx.simulate_back();
     assert!(cx.find("members-list").is_some());
     assert_eq!(cx.back_handler(), None);
+}
+
+#[test]
+fn a_member_page_says_the_name_and_the_number_once_and_marks_the_reader() {
+    for (number, name, me) in [(7, "eddy", 1), (11, "ada", 0)] {
+        let mut cx = phone();
+        cx.simulate_click(&format!("members-row-{number}"));
+        cx.run_until_parked();
+        let account = format!("account {number}");
+        for (said, times) in [(name, 1), (account.as_str(), 1), ("you", me)] {
+            let found = cx.texts().iter().filter(|text| *text == said).count();
+            assert_eq!(found, times, "{said}: {:?}", cx.texts());
+        }
+    }
 }
 
 #[test]
@@ -307,7 +321,7 @@ fn an_agent_opens_over_its_manager_and_its_manager_over_that() {
     cx.simulate_click("members-manages-9");
     cx.run_until_parked();
     for text in [
-        "account 9 · Agent · external · managed by ",
+        "Agent · external · managed by ",
         "eddy",
         " · 1 device",
         "Active",
@@ -317,11 +331,11 @@ fn an_agent_opens_over_its_manager_and_its_manager_over_that() {
     }
     cx.simulate_click("members-manager");
     cx.run_until_parked();
-    assert!(cx.has_text("account 7 · User · 1 device"));
+    assert!(cx.has_text("User · 1 device"));
     cx.simulate_back();
-    assert!(cx.has_text("account 9 · Agent · external · managed by "));
+    assert!(cx.has_text("Agent · external · managed by "));
     cx.simulate_back();
-    assert!(cx.has_text("account 7 · User · 1 device"));
+    assert!(cx.has_text("User · 1 device"));
 }
 
 #[test]
@@ -329,7 +343,7 @@ fn a_program_page_has_no_devices_and_opens_a_dm() {
     let mut cx = phone();
     cx.simulate_click("members-row-8");
     cx.run_until_parked();
-    assert!(cx.has_text("account 8 · Program") && cx.has_text("No devices"));
+    assert!(cx.has_text("account 8") && cx.has_text("Program") && cx.has_text("No devices"));
     assert!(!cx.has_text("Recent activity"));
     assert!(cx.find("members-open-dm").is_some());
 }
@@ -395,7 +409,7 @@ fn a_member_page_says_why_the_roster_was_refused_and_retry_reads_it_again() {
     respond(&mut cx);
     cx.simulate_click("members-retry");
     cx.run_until_parked();
-    assert!(cx.has_text("account 11 · User · 1 device"));
+    assert!(cx.has_text("User · 1 device"));
 }
 
 #[test]
@@ -509,7 +523,7 @@ fn a_program_named_apart_from_its_program_says_which_it_runs() {
     assert!(cx.has_text("Program") && !cx.has_text("Program · relay"));
     cx.simulate_click("members-row-12");
     cx.run_until_parked();
-    assert!(cx.has_text("account 12 · Program · relay"));
+    assert!(cx.has_text("Program · relay"));
 }
 
 fn parent<'a>(node: &'a Node, key: &str) -> Option<&'a Node> {
