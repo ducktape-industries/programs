@@ -11,7 +11,8 @@ use crate::registered::{
 };
 use crate::rules::{
     arrivals, create_folder, create_kept, delete_folder, describe_folder, file, file_by_path,
-    folder, holding, level, migrate_order, move_folder, rename_folder, trails, unfile, where_filed,
+    file_kept, folder, holding, level, migrate_order, move_folder, rename_folder, trails, unfile,
+    unfile_kept, where_filed,
 };
 use crate::{Arrivals, Op, PROGRAM, Query, Reply};
 
@@ -70,7 +71,9 @@ impl Program for Hierarchy {
             } => move_folder(ctx, folder, parent, &spot),
             Op::DeleteFolder { folder } => delete_folder(ctx, folder),
             Op::File { filings } => file(ctx, &filings),
+            Op::FileKept { filings } => file_kept(ctx, &filings),
             Op::Unfile { addresses } => unfile(ctx, &addresses),
+            Op::UnfileKept { addresses } => unfile_kept(ctx, &addresses),
             Op::FileByPath { address, folders } => file_by_path(ctx, &address, &folders),
             Op::MigrateOrder => migrate_order(),
             Op::Register { resources } => register(ctx, &resources),

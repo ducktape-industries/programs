@@ -80,7 +80,7 @@ pub enum Bytes {
 pub enum Op {
     #[tool_op(description = "Refused: the group that owns the network is ownership's one fact (its NameOwners, the validators' vote), and the profile asks it.", example = crate::examples::set_owners)]
     SetOwners { group: GroupId },
-    #[tool_op(description = "Set one entry: a name the profile takes (kinds lists them) and a value of its kind. A blob value names a blob the network holds, which the profile then holds on that entry's line, letting go of the one it replaces; its id is a sha256 one, the only kind a linked network can ask for. A member of the owners group alone; a name the profile does not take, a value of another kind, a blob by a sha1 id and a blob the network does not hold are refused.", example = crate::examples::set)]
+    #[tool_op(description = "Set one entry: a name the profile takes (kinds lists them) and a value of its kind. A blob value names a blob the network holds, which the profile then holds on that entry's line, letting go of the one it replaces; its id is a sha256 one, the only kind a linked network can ask for. A member of the owners group alone; a name the profile does not take, a value of another kind, a blob by a sha1 id and a blob the network does not hold are refused. Of two that set it the later stands; one that names the value it holds writes nothing.", example = crate::examples::set)]
     Set { name: String, value: Value },
     #[tool_op(description = "Clear one entry, letting go of its blob. A member of the owners group alone; a name the profile does not take is refused, and an entry with no value writes nothing.", example = crate::examples::clear)]
     Clear { name: String },

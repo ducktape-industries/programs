@@ -4,14 +4,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
+use error::code;
 use hierarchy_contract::{Child, Filing, Parent, Placed, Spot as Place};
 use serde::{Deserialize, Serialize};
 use view::Task;
 use view::design::Lands;
-use view::methods::Submit;
+use view::methods::{Submit, Submitted};
 use view::prelude::*;
 
 use crate::carried::Holding;
+use crate::menu::Writing;
 use crate::resources::{self, Line, Picked};
 use crate::{Longer, Mode, Node, Sidebar, fits, shape};
 
@@ -77,6 +79,10 @@ impl Rows {
             page: page.map(Row::Entry),
             asked,
         }
+    }
+
+    fn row(&self, child: &Holder) -> Option<&Row> {
+        (self.page.items.iter()).find(|row| as_holder(row) == *child)
     }
 
     fn entries(&self) -> Vec<String> {
@@ -162,6 +168,14 @@ pub(crate) struct Moved {
     unread: Option<BTreeSet<Holder>>,
 }
 
+/// What an op of the tree was sent from, which a refusal of it goes back to: a press alone, a line
+/// let go, or a name written.
+pub(crate) enum SentFrom {
+    Press,
+    Line(Moved),
+    Name(Writing),
+}
+
 /// What the sidebar holds of the hierarchy: each level it reads, the lines let go and not yet read
 /// there, each act begun and not yet answered, and what the network refused of them, kept until
 /// it is pressed away or the next act begins.
@@ -189,6 +203,11 @@ impl Workspace {
             levels: BTreeMap::new(),
             ..self
         }
+    }
+
+    pub(crate) fn refuses(&mut self, why: String) {
+        let is_news = !self.refused.contains(&why);
+        self.refused.extend(is_news.then_some(why));
     }
 
     pub(crate) fn refusal_heard(&mut self) {
@@ -313,6 +332,31 @@ impl Sidebar {
         drawn_under
     }
 
+    pub(crate) fn draws(&self, child: &Holder) -> bool {
+        self.drawn_under().contains_key(child)
+    }
+
+    pub(crate) fn reads(&self, level: &Holder) -> bool {
+        (self.workspace.levels.get(level).and_then(Held::shown)).is_some()
+    }
+
+    pub(crate) fn folder_row(&self, folder: u64) -> Option<&hierarchy_contract::Folder> {
+        match self.newest_row(&Holder::Folder(folder))? {
+            Row::Folder(row) => Some(row),
+            Row::Entry(_) => None,
+        }
+    }
+
+    fn newest_row(&self, child: &Holder) -> Option<&Row> {
+        let read = (self.workspace.levels.values())
+            .filter_map(Held::shown)
+            .filter_map(|rows| Some((rows.page.height, rows.row(child)?)))
+            .max_by_key(|(height, _)| *height);
+        let let_go = || (self.workspace.moved.iter()).find(|moved| as_holder(&moved.row) == *child);
+        read.map(|(_, row)| row)
+            .or_else(|| let_go().map(|moved| &moved.row))
+    }
+
     fn rows_drawn_in<'a>(
         &'a self,
         holder: &Holder,
@@ -333,7 +377,8 @@ impl Sidebar {
                 Place::After(sibling) => beside(sibling).map(|before| before + 1),
                 Place::Last => None,
             };
-            drawn.insert(at.unwrap_or(drawn.len()), &moved.row);
+            let as_read = self.newest_row(&row).unwrap_or(&moved.row);
+            drawn.insert(at.unwrap_or(drawn.len()), as_read);
         }
         drawn
     }
@@ -766,21 +811,33 @@ impl Sidebar {
     }
 
     pub(crate) fn send_op(&mut self, op: hierarchy_contract::Op, cx: &mut Context<Self>) {
-        self.send(op, None, cx);
+        self.send(op, SentFrom::Press, cx);
     }
 
-    fn send(&mut self, op: hierarchy_contract::Op, moves: Option<Moved>, cx: &mut Context<Self>) {
+    pub(crate) fn send(
+        &mut self,
+        op: hierarchy_contract::Op,
+        from: SentFrom,
+        cx: &mut Context<Self>,
+    ) {
         self.workspace.refused.clear();
         let begun = self.workspace.begins();
         let asked = cx.host().ask::<Submit<hierarchy_contract::Contract>>(op);
         let sending = cx.land(asked, move |view, sent, cx| {
             view.workspace.out.remove(&begun);
-            let refused = view::design::failure(&sent);
-            if let Some(moved) = &moves {
+            let refused = refused_words(&sent);
+            if let SentFrom::Line(moved) = &from {
                 view.move_answered(moved, refused.is_none());
             }
-            let news = refused.filter(|refused| !view.workspace.refused.contains(refused));
-            view.workspace.refused.extend(news);
+            let said = match (refused, from) {
+                (Some(why), SentFrom::Name(writing)) => {
+                    Some(view.name_refused(writing, may_go_again(&sent), why))
+                }
+                (refused, _) => refused,
+            };
+            if let Some(said) = said {
+                view.workspace.refuses(said);
+            }
             cx.notify();
         });
         self.workspace.out.insert(begun, sending);
@@ -898,26 +955,69 @@ impl Sidebar {
     }
 
     pub(crate) fn landed(&mut self, held: Holding, landing: Landing, cx: &mut Context<Self>) {
-        let Some(op) = landing_op(&held, &landing) else {
+        let stays_kept = self.is_kept(&held) & !self.leaves_kept(&held, &landing);
+        let Some(op) = landing_op(&held, &landing, stays_kept) else {
             return;
         };
-        let moves = self.moves(&held, &landing);
-        self.send(op, moves, cx);
+        let moved = self.moves(&held, &landing);
+        self.send(op, moved.map_or(SentFrom::Press, SentFrom::Line), cx);
+    }
+
+    fn is_kept(&self, held: &Holding) -> bool {
+        match held {
+            Holding::Resource(address) => {
+                self.kept_at(&Holder::Entry(address.clone()), &self.drawn_under())
+            }
+            Holding::Folder(_) | Holding::Row(_) | Holding::Group(_) => false,
+        }
     }
 }
 
-fn landing_op(held: &Holding, landing: &Landing) -> Option<hierarchy_contract::Op> {
+fn refusal(sent: &Result<Submitted, Error>) -> Option<&Error> {
+    match sent {
+        Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => Some(refusal),
+        Ok(Submitted::Applied { .. } | Submitted::InDoubt { .. }) => None,
+    }
+}
+
+fn refused_words(sent: &Result<Submitted, Error>) -> Option<String> {
+    let said = view::design::failure(sent)?;
+    Some(match refusal(sent).map(|refusal| refusal.code.as_str()) {
+        Some(code::NOT_FOUND) => "That didn’t go through: that folder was deleted.".into(),
+        Some(code::STALE) => {
+            "That didn’t go through: where you put it has just changed. Put it there again.".into()
+        }
+        _ => said,
+    })
+}
+
+fn may_go_again(sent: &Result<Submitted, Error>) -> bool {
+    refusal(sent).is_some_and(|refusal| {
+        let has_a_folder = refusal.code != code::NOT_FOUND;
+        has_a_folder & view::host::did_not_go(refusal)
+    })
+}
+
+fn landing_op(
+    held: &Holding,
+    landing: &Landing,
+    stays_kept: bool,
+) -> Option<hierarchy_contract::Op> {
     Some(match (held, landing) {
         (Holding::Resource(address), Landing::Ungrouped) => hierarchy_contract::Op::Unfile {
             addresses: vec![address.clone()],
         },
-        (Holding::Resource(address), Landing::In(level, spot)) => hierarchy_contract::Op::File {
-            filings: vec![Filing {
+        (Holding::Resource(address), Landing::In(level, spot)) => {
+            let filings = vec![Filing {
                 address: address.clone(),
                 parent: level.parent()?,
                 spot: spot.clone(),
-            }],
-        },
+            }];
+            match stays_kept {
+                true => hierarchy_contract::Op::FileKept { filings },
+                false => hierarchy_contract::Op::File { filings },
+            }
+        }
         (Holding::Folder(folder), Landing::In(level, spot)) => hierarchy_contract::Op::MoveFolder {
             folder: *folder,
             parent: match level {

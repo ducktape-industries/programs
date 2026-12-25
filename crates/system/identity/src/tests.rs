@@ -24,6 +24,7 @@ mod renames;
 mod resources;
 mod revoke;
 mod status;
+mod two_writers;
 
 use ::program::{Env, Origin, Principal, Scheme, code};
 use ::program::{MockHost, Program};
@@ -652,16 +653,12 @@ fn an_agent_is_suspended_resumed_or_revoked_and_its_manager_owns_it() {
         );
     }
     assert_eq!(owner_of(&store, agent), Some(Party::Account(1)));
-    let already = refused(&store, &signed(&store, ALICE), resume());
-    assert_eq!(already.code, code::WRONG_STATE);
 
     run(&store, &signed(&store, ALICE), suspend()).unwrap();
     let refused_key = signed_at(&store, BOT, 100).unwrap_err();
     assert_eq!(refused_key.code, code::UNAUTHORIZED);
     assert_eq!(keys_of(&get(&store, agent)), [BOT.to_vec()]);
     assert_eq!(design::note(&get(&store, agent).kind()), Some("suspended"));
-    let again = refused(&store, &signed(&store, ALICE), suspend());
-    assert_eq!(again.code, code::WRONG_STATE);
     run(
         &store,
         &signed(&store, ALICE),
@@ -692,7 +689,6 @@ fn an_agent_is_suspended_resumed_or_revoked_and_its_manager_owns_it() {
     let ops = [
         suspend(),
         resume(),
-        revoke(),
         agent_key(agent, b"third-bot", 0),
         Op::RemoveKey {
             account: agent,

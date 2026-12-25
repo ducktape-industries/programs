@@ -150,8 +150,6 @@ fn an_operator_suspends_a_user_whose_keys_then_act_for_no_one() {
     let stopped = signed_at(&store, BOB, 100).unwrap_err();
     assert_eq!(stopped.code, code::UNAUTHORIZED);
     assert!(get(&store, bob).holds(BOB), "its keys stay");
-    let again = refused(&store, &operator, suspend(bob));
-    assert_eq!(again.code, code::WRONG_STATE);
 
     run(&store, &operator, resume(bob)).unwrap();
     assert_eq!(standing(&store, bob), Some(Standing::Active));
@@ -159,8 +157,6 @@ fn an_operator_suspends_a_user_whose_keys_then_act_for_no_one() {
         query(&store, Query::OfKey { key: BOB.to_vec() }),
         Reply::Number(Some(bob))
     );
-    let active = refused(&store, &operator, resume(bob));
-    assert_eq!(active.code, code::WRONG_STATE);
 }
 
 #[test]

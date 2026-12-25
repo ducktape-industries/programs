@@ -8,6 +8,7 @@ use abi::BlobId;
 use abi::open::Open;
 use store::{Item, Map, Renamed, Set};
 
+use crate::devices::STOPPED;
 use crate::finding::keep;
 use crate::{
     Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control,
@@ -1023,6 +1024,9 @@ pub(crate) fn add_key(
             life: Life::Active { keys },
             ..
         } => match consenting(keys) {
+            Some(_) if managing(ctx, *manager, consent.account).is_ok() => {
+                return Err(already_exists("that key is already on this account"));
+            }
             Some(consenting_scheme) => (keys, env.signer()?, consenting_scheme),
             None => {
                 managing(ctx, *manager, consent.account)?;
@@ -1053,6 +1057,9 @@ pub(crate) fn add_key(
         }
         Control::Foreign { .. } => return Err(holds_no_keys()),
     };
+    if keys.iter().any(|held| held.key == key) {
+        return Ok(());
+    }
     if env.time > consent.expires_at {
         return Err(unauthorized("the consent has expired"));
     }
@@ -1087,12 +1094,24 @@ pub(crate) fn add_key(
     save(ctx, account)
 }
 
-/// Whether a removal takes the key now or waits for more of the account's keys to agree.
+/// Whether a removal takes the key now, finds it taken already or waits for more of the account's
+/// keys to agree.
 enum Removal {
     /// The key goes now.
     Now,
+    /// The key was on the account and went before.
+    Gone,
     /// A senior key stays until enough junior keys have asked to remove it.
     AwaitingAgreement,
+}
+
+fn gone_before(ctx: &QueryCtx, number: AccountNumber, key: &[u8]) -> Result<Removal, Error> {
+    match STOPPED.has(ctx, &(number, key.to_vec())) {
+        true => Ok(Removal::Gone),
+        false => Err(not_found(
+            "that key is not on this account: read the account's keys and choose one it holds",
+        )),
+    }
 }
 
 fn remove_own(
@@ -1103,12 +1122,10 @@ fn remove_own(
     key: &[u8],
 ) -> Result<Removal, Error> {
     let held = |wanted: &[u8]| keys.iter().find(|held| held.key == wanted);
-    let removed = held(key).ok_or_else(|| {
-        not_found(
-            "that key is not on this account: read the account's keys and choose one it holds",
-        )
-    })?;
     let remover = held(signer).ok_or_else(|| unauthorized("the signer is not on this account"))?;
+    let Some(removed) = held(key) else {
+        return gone_before(ctx, number, key);
+    };
     if keys.len() == 1 {
         return Err(wrong_state(
             "an account keeps its last key: add another key before removing this one",
@@ -1160,14 +1177,12 @@ fn remove_managed(
     number: AccountNumber,
     keys: &[Key],
     key: &[u8],
-) -> Result<(), Error> {
+) -> Result<Removal, Error> {
     managing(ctx, manager, number)?;
-    if !keys.iter().any(|held| held.key == key) {
-        return Err(not_found(
-            "that key is not on this account: read the account's keys and choose one it holds",
-        ));
+    match keys.iter().any(|held| held.key == key) {
+        true => Ok(Removal::Now),
+        false => gone_before(ctx, number, key),
     }
-    Ok(())
 }
 
 pub(crate) fn add_reader_key(
@@ -1289,10 +1304,7 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
             let by_itself = acting(ctx)? == number;
             let removal = match by_itself {
                 true => remove_own(ctx, number, keys, &env.signer()?, key)?,
-                false => {
-                    remove_managed(ctx, *manager, number, keys, key)?;
-                    Removal::Now
-                }
+                false => remove_managed(ctx, *manager, number, keys, key)?,
             };
             (keys, removal)
         }
@@ -1301,8 +1313,8 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
             life: Life::Suspended { keys },
             ..
         } => {
-            remove_managed(ctx, *manager, number, keys, key)?;
-            (keys, Removal::Now)
+            let removal = remove_managed(ctx, *manager, number, keys, key)?;
+            (keys, removal)
         }
         Control::Program {
             manager,
@@ -1317,8 +1329,9 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
         }
         Control::Foreign { .. } => return Err(holds_no_keys()),
     };
-    if let Removal::AwaitingAgreement = removal {
-        return Ok(());
+    match removal {
+        Removal::Now => {}
+        Removal::Gone | Removal::AwaitingAgreement => return Ok(()),
     }
     keys.retain(|held| &held.key != key);
     leaves(ctx, number, key)?;
@@ -1355,7 +1368,9 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::Revoke { account }
         | Op::SetScript { account, .. }
         | Op::SetOwnership { account, .. }
-        | Op::AnswerParty { account, .. } => vec![Need::write(account_key(*account))],
+        | Op::AnswerParty { account, .. }
+        | Op::SetBio { account, .. }
+        | Op::NarrowTo { account, .. } => vec![Need::write(account_key(*account))],
         Op::RevokeMany { accounts } => accounts
             .iter()
             .map(|account| Need::write(account_key(*account)))
@@ -1448,15 +1463,22 @@ fn stewarded(ctx: &QueryCtx, account: &Account) -> Result<(), Error> {
     if ctx.env().kernel().is_ok() {
         return Ok(());
     }
+    let number = account.number;
     let (owner, default) = stewards(ctx, account)?;
-    let actor = ctx.env().actor();
-    if default.allows(Some(&owner), &actor) {
+    if default.allows(Some(&owner), &ctx.env().actor()) {
         return Ok(());
     }
-    Err(unauthorized(format!(
-        "account {} is changed by {owner:?} or whom {default:?} names, not by {actor:?}",
-        account.number
-    )))
+    Err(unauthorized(match owner {
+        Party::Account(owner) if owner == number => {
+            format!("account {number} is changed by itself alone")
+        }
+        Party::Account(manager) => {
+            format!("account {number} is changed by its manager, account {manager}, or by itself")
+        }
+        Party::Program(_) => {
+            format!("account {number} is changed by the validators' vote or by itself")
+        }
+    }))
 }
 
 pub(crate) fn foreign_named(
@@ -1490,10 +1512,30 @@ fn card_editable(ctx: &ExecCtx, number: AccountNumber) -> Result<Account, Error>
     Ok(account)
 }
 
+fn set_card(
+    ctx: &ExecCtx,
+    number: AccountNumber,
+    set: impl FnOnce(&mut Account) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let was = card_editable(ctx, number)?;
+    let mut account = was.clone();
+    set(&mut account)?;
+    match account.card == was.card {
+        true => Ok(()),
+        false => save(ctx, account),
+    }
+}
+
+fn written(text: Option<String>) -> Option<String> {
+    text.map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+}
+
 pub(crate) fn set_name(ctx: &ExecCtx, number: AccountNumber, name: String) -> Result<(), Error> {
-    let mut account = card_editable(ctx, number)?;
-    account.card.name = named(name)?;
-    save(ctx, account)
+    set_card(ctx, number, |account| {
+        account.card.name = named(name)?;
+        Ok(())
+    })
 }
 
 pub(crate) fn set_profile(
@@ -1502,12 +1544,22 @@ pub(crate) fn set_profile(
     avatar: Option<abi::BlobId>,
     bio: Option<String>,
 ) -> Result<(), Error> {
-    let mut account = card_editable(ctx, number)?;
-    set_picture(ctx, &mut account, avatar)?;
-    account.card.bio = bio
-        .map(|bio| bio.trim().to_owned())
-        .filter(|bio| !bio.is_empty());
-    save(ctx, account)
+    set_card(ctx, number, |account| {
+        set_picture(ctx, account, avatar)?;
+        account.card.bio = written(bio);
+        Ok(())
+    })
+}
+
+pub(crate) fn set_bio(
+    ctx: &ExecCtx,
+    number: AccountNumber,
+    bio: Option<String>,
+) -> Result<(), Error> {
+    set_card(ctx, number, |account| {
+        account.card.bio = written(bio);
+        Ok(())
+    })
 }
 
 pub(crate) fn set_avatar(
@@ -1515,9 +1567,7 @@ pub(crate) fn set_avatar(
     number: AccountNumber,
     avatar: Option<BlobId>,
 ) -> Result<(), Error> {
-    let mut account = card_editable(ctx, number)?;
-    set_picture(ctx, &mut account, avatar)?;
-    save(ctx, account)
+    set_card(ctx, number, |account| set_picture(ctx, account, avatar))
 }
 
 fn set_picture(ctx: &ExecCtx, account: &mut Account, avatar: Option<BlobId>) -> Result<(), Error> {
@@ -1564,16 +1614,6 @@ pub(crate) fn looks(ctx: &QueryCtx, number: AccountNumber) -> Result<Vec<Open<Sh
     Ok(shown.map(|shown| Open::of(&shown)).collect())
 }
 
-fn already_suspended(number: AccountNumber) -> Error {
-    wrong_state(format!("account {number} is already suspended"))
-}
-
-fn already_active(number: AccountNumber) -> Error {
-    wrong_state(format!(
-        "account {number} is active: use the active account without resuming it"
-    ))
-}
-
 /// The account, and whether the sender runs it: a program account's manager or itself. Refused
 /// for anyone who neither runs it nor moderates the network.
 fn suspendable(
@@ -1604,7 +1644,7 @@ pub(crate) fn suspend(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error>
     let (account, run) = suspendable(ctx, number)?;
     if run.is_err() {
         if SUSPENDED.has(ctx, &number) {
-            return Err(already_suspended(number));
+            return Ok(());
         }
         let before = card_told(ctx, number)?;
         SUSPENDED.put(ctx, &number, &ctx.env().height);
@@ -1615,7 +1655,7 @@ pub(crate) fn suspend(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error>
         ..
     } = &account.control
     else {
-        return Err(already_suspended(number));
+        return Ok(());
     };
     let keys = keys.clone();
     live(ctx, account, Life::Suspended { keys })
@@ -1639,10 +1679,7 @@ pub(crate) fn resume(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> 
         (Some(keys), Ok(())) => live(ctx, account, Life::Active { keys })?,
         (Some(_), Err(refusal)) if !lifted => return Err(refusal),
         _ if lifted => save_told_before(ctx, account, before)?,
-        _ => {
-            not_suspended(ctx, &account)?;
-            return Err(already_active(number));
-        }
+        _ => not_suspended(ctx, &account)?,
     }
     Ok(())
 }
@@ -1657,7 +1694,7 @@ pub(crate) fn revoke_many(ctx: &ExecCtx, accounts: Vec<AccountNumber>) -> Result
         .into_iter()
         .map(|number| revocation(ctx, number))
         .collect::<Result<Vec<_>, Error>>()?;
-    for (mut account, keys) in revocations {
+    for (mut account, keys) in revocations.into_iter().flatten() {
         drop_keys_preserving_generations(ctx, account.number, &keys)?;
         for key in &keys {
             drop_reader_keys_added_by(ctx, &key.key)?;
@@ -1677,7 +1714,7 @@ pub(crate) fn revoke_many(ctx: &ExecCtx, accounts: Vec<AccountNumber>) -> Result
     Ok(())
 }
 
-fn revocation(ctx: &QueryCtx, number: AccountNumber) -> Result<(Account, Vec<Key>), Error> {
+fn revocation(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<(Account, Vec<Key>)>, Error> {
     let mut account = account(ctx, number)?;
     let voted = ctx.env().authority().is_ok();
     if !voted {
@@ -1685,15 +1722,15 @@ fn revocation(ctx: &QueryCtx, number: AccountNumber) -> Result<(Account, Vec<Key
         stewarded(ctx, &account)?;
     }
     let keys = match &mut account.control {
-        Control::User { keys } if keys.is_empty() => return Err(revoked(number)),
+        Control::User { keys } if keys.is_empty() => return Ok(None),
         Control::User { keys } => std::mem::take(keys),
         Control::Program { life, .. } => match std::mem::replace(life, Life::Revoked) {
             Life::Active { keys } | Life::Suspended { keys } => keys,
-            Life::Revoked => return Err(revoked(number)),
+            Life::Revoked => return Ok(None),
         },
         Control::System { .. } | Control::Foreign { .. } => return Err(not_managed(number)),
     };
-    Ok((account, keys))
+    Ok(Some((account, keys)))
 }
 
 pub(crate) fn set_script(
@@ -1784,16 +1821,35 @@ pub(crate) fn answer_party(
     let Control::Program { manager, .. } = editable(ctx, number)?.control else {
         return Err(not_managed(number));
     };
-    let mut listed = match narrowed_to(ctx, number)?.unwrap_or(Ownership::Anyone) {
-        Ownership::Anyone => return Ok(()),
-        Ownership::Owner => Vec::new(),
-        Ownership::Listed(parties) => parties,
+    let Some(mut listed) = narrowed_to(ctx, number)?.and_then(listing) else {
+        return Ok(());
     };
     let party = NAMES.party_now(ctx, party)?;
     listed.retain(|held| *held != party);
     if answered {
         listed.push(party);
     }
+    let settled = Ownership::Listed(listed).settled(Some(&Party::Account(manager)));
+    answer(ctx, number, settled);
+    Ok(())
+}
+
+fn listing(answers: Ownership) -> Option<Vec<Party>> {
+    match answers {
+        Ownership::Anyone => None,
+        Ownership::Owner => Some(Vec::new()),
+        Ownership::Listed(parties) => Some(parties),
+    }
+}
+
+pub(crate) fn narrow_to(ctx: &ExecCtx, number: AccountNumber, party: Party) -> Result<(), Error> {
+    let Control::Program { manager, .. } = editable(ctx, number)?.control else {
+        return Err(not_managed(number));
+    };
+    let mut listed = narrowed_to(ctx, number)?
+        .and_then(listing)
+        .unwrap_or_default();
+    listed.push(NAMES.party_now(ctx, party)?);
     let settled = Ownership::Listed(listed).settled(Some(&Party::Account(manager)));
     answer(ctx, number, settled);
     Ok(())
@@ -1847,14 +1903,14 @@ pub(crate) fn set_manager(
         return Err(not_managed(number));
     };
     let was = *current;
-    managing(ctx, was, number)?;
-    if *life == Life::Revoked {
-        return Err(revoked(number));
-    }
-    if manager == was {
-        return Err(wrong_state(format!(
-            "account {manager} already manages account {number}"
-        )));
+    let stands_already = manager == was;
+    match (life, stands_already) {
+        (Life::Revoked, _) => {
+            managing(ctx, was, number)?;
+            return Err(revoked(number));
+        }
+        (_, true) => return Ok(()),
+        (_, false) => managing(ctx, was, number)?,
     }
     let named = ACCOUNTS
         .get(ctx, &manager)?
@@ -1896,9 +1952,11 @@ pub(crate) fn set_status(
     text: Option<String>,
 ) -> Result<(), Error> {
     editable(ctx, number)?;
-    let text = text
-        .map(|text| text.trim().to_owned())
-        .filter(|text| !text.is_empty());
+    let text = written(text);
+    let stands = STATUSES.get(ctx, &number)?.map(|status| status.text);
+    if text == stands {
+        return Ok(());
+    }
     match text {
         Some(text) => STATUSES.put(
             ctx,

@@ -136,6 +136,7 @@ fn a_name_being_written_goes_with_the_group_it_was_for() {
     let Workspace { mut cx, view, .. } = three_put_together_and_two_opened_after();
     clicked(&mut cx, GEAR);
     chosen(&mut cx, "rename");
+    cx.simulate_input(NAMING, "Networks");
     cx.update(&view, |sidebar, _, cx| {
         for item in PUT_THERE {
             sidebar.remove(&open_key("chat", item), cx);
@@ -143,6 +144,9 @@ fn a_name_being_written_goes_with_the_group_it_was_for() {
     });
     cx.run_until_parked();
     assert!(view.read(|sidebar| sidebar.over.naming().is_none()));
+    let said = "That isn’t on Desk any more. You wrote: “Networks”.";
+    let texts = cx.texts();
+    assert!(texts.iter().any(|text| text.contains(said)), "{texts:?}");
     tidied_into(&mut cx, &view, LINKED, &OPENED_AFTER);
     assert!(cx.find(NAMING).is_none(), "a later group of that name");
     assert!(cx.find(HEAD).is_some());

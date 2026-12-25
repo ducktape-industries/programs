@@ -202,6 +202,22 @@ fn a_member_of_the_owners_sets_and_clears_an_entry_and_no_one_else_does() {
 }
 
 #[test]
+fn an_entry_set_to_what_already_stands_writes_nothing() {
+    let host = host_of(Some(OWNERS_GROUP));
+    set(&host, ORTHORY, "bio", text("A pond of ducks")).unwrap();
+    set(&host, EDDY, "bio", text("A pond of ducks")).unwrap();
+    let set_by_orthory = Entry {
+        value: text("A pond of ducks"),
+        set_by: ORTHORY,
+        height: 9,
+    };
+    assert_eq!(
+        entries(&host, &["bio"]),
+        [("bio".to_owned(), Some(set_by_orthory))]
+    );
+}
+
+#[test]
 fn a_name_the_profile_does_not_take_and_a_value_of_another_kind_are_refused() {
     let host = host_of(Some(OWNERS_GROUP));
     for name in ["Logo", "logo ", "banner", ""] {

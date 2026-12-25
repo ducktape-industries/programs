@@ -87,7 +87,34 @@ struct Plan {
     /// what becomes of who may change the configuration file
     keep: Option<Act>,
     script: bool,
-    answer: Option<Ownership>,
+    answers: Vec<Answering>,
+}
+
+/// One step of whom an agent answers: who may picked anew, or one party come or gone.
+enum Answering {
+    Anew(Ownership),
+    Party { party: Party, answered: bool },
+    Narrowed(Party),
+}
+
+impl Answering {
+    fn op(&self, account: u64) -> identity_contract::Op {
+        match self {
+            Self::Anew(ownership) => identity_contract::Op::SetOwnership {
+                account,
+                ownership: ownership.clone(),
+            },
+            Self::Party { party, answered } => identity_contract::Op::AnswerParty {
+                account,
+                party: party.clone(),
+                answered: *answered,
+            },
+            Self::Narrowed(party) => identity_contract::Op::NarrowTo {
+                account,
+                party: party.clone(),
+            },
+        }
+    }
 }
 
 struct Made {
@@ -236,10 +263,6 @@ impl Draft {
         let relisted = self.again
             && now.changers.is_some()
             && (now.changers, &now.changers_listed) != (was.changers, &was.changers_listed);
-        let answers_more = match self.again {
-            true => (now.answers, &now.listed) != (was.answers, &was.listed),
-            false => form.ownership != Ownership::Anyone,
-        };
         let listed_on = (!moved && was.changers == Some(Changers::Listed))
             .then(|| parse_listed_parties(&was.changers_listed).unwrap_or_default());
         let keep = match (listed_on, form.changers.clone().unwrap_or(Ownership::Owner)) {
@@ -249,7 +272,10 @@ impl Draft {
         Plan {
             keep: (moved || relisted).then_some(keep),
             script: moved,
-            answer: answers_more.then(|| form.ownership.clone()),
+            answers: match self.again {
+                true => answers_changed(&was, &form.ownership),
+                false => answers_of_a_new_agent(&form.ownership),
+            },
         }
     }
 }
@@ -297,6 +323,35 @@ impl Draft {
             base: base_of(&setup.configured),
             script_path: Some(setup.path.clone()),
             ..Draft::default()
+        }
+    }
+}
+
+fn answers_of_a_new_agent(ownership: &Ownership) -> Vec<Answering> {
+    match ownership {
+        Ownership::Anyone => Vec::new(),
+        Ownership::Owner | Ownership::Listed(_) => vec![Answering::Anew(ownership.clone())],
+    }
+}
+
+fn answers_changed(was: &Lists, now: &Ownership) -> Vec<Answering> {
+    match (was.answers, now) {
+        (Answers::Manager, Ownership::Owner) | (Answers::Anyone, Ownership::Anyone) => Vec::new(),
+        (_, Ownership::Owner | Ownership::Anyone) => vec![Answering::Anew(now.clone())],
+        (Answers::Anyone, Ownership::Listed(now)) => {
+            now.iter().cloned().map(Answering::Narrowed).collect()
+        }
+        (Answers::Manager | Answers::Listed, Ownership::Listed(now)) => {
+            let was = parse_listed_parties(&was.listed).unwrap_or_default();
+            let come = now.iter().filter(|party| !was.contains(party));
+            let gone = was.iter().filter(|party| !now.contains(party));
+            (come.map(|party| (party, true)))
+                .chain(gone.map(|party| (party, false)))
+                .map(|(party, answered)| Answering::Party {
+                    party: party.clone(),
+                    answered,
+                })
+                .collect()
         }
     }
 }
@@ -449,13 +504,8 @@ async fn bundle(host: &Host, made: &Made, form: Form, plan: Plan) -> Result<Vec<
             }
         })?);
     }
-    if let Some(ownership) = plan.answer {
-        steps.push(for_agent(made.account, |account| {
-            identity_contract::Op::SetOwnership {
-                account,
-                ownership: ownership.clone(),
-            }
-        })?);
+    for answering in &plan.answers {
+        steps.push(for_agent(made.account, |account| answering.op(account))?);
     }
     Ok(steps)
 }

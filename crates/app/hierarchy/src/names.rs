@@ -144,7 +144,16 @@ impl<'a> Kept<'a> {
                     filings: filings.collect::<Result<_, _>>()?,
                 }
             }
+            Op::FileKept { filings } => {
+                let filings = filings.into_iter().map(|filing| self.filing(filing));
+                Op::FileKept {
+                    filings: filings.collect::<Result<_, _>>()?,
+                }
+            }
             Op::Unfile { addresses } => Op::Unfile {
+                addresses: self.addresses(addresses)?,
+            },
+            Op::UnfileKept { addresses } => Op::UnfileKept {
                 addresses: self.addresses(addresses)?,
             },
             Op::FileByPath { address, folders } => Op::FileByPath {
@@ -195,13 +204,6 @@ pub(crate) fn shown(ctx: &QueryCtx, kept: String) -> Result<String, Error> {
         return Ok(kept);
     }
     address::spelled(&now, &read.rest).ok_or_else(|| address::refused(&kept))
-}
-
-pub(crate) fn shown_child(ctx: &QueryCtx, child: Child) -> Result<Child, Error> {
-    Ok(match child {
-        Child::Entry(kept) => Child::Entry(shown(ctx, kept)?),
-        other => other,
-    })
 }
 
 pub(crate) fn shown_parent(ctx: &QueryCtx, parent: Parent) -> Result<Parent, Error> {

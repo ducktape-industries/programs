@@ -476,7 +476,9 @@ shows. A place's top is its pages by number and title (`Titles`), a hundred at a
 the hierarchy program's `Where` puts under a page; the level under an unfolded page is that
 program's `Level`, titled by `LinkPreviews`, and `Holds` says which pages unfold. "Show more pages"
 reads the rest of a level. A page opened by its link is unfolded to by the pages `Trails` names
-above it. An edit to a page's blocks leaves those answers as they were, to the byte, so nothing is
+above it. A page let go elsewhere in the side is filed there with that program's `FileKept`, or
+taken to the top with `UnfileKept`, so a drop never shows a page of a Personal Workspace to others:
+it goes back with the reason, or to the top of that workspace. An edit to a page's blocks leaves those answers as they were, to the byte, so nothing is
 sent or drawn for an edit of another page. On a network with no hierarchy every page is listed at
 the top. The sidebar notifier reads the first pages of a place, as many as the widest list open
 shows, and the title of each page asked for. A `[[` menu lists the first pages of the places, then

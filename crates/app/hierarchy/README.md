@@ -50,14 +50,23 @@ Every op but `keep` is for any account of this network, and within a kept folder
   nothing.
 - `move_folder {folder, parent, spot}`: never into itself or a folder it holds.
 - `delete_folder {folder}`: refused while it holds a folder. The entries it held are taken out, so
-  they are Ungrouped, and filing one again places it anew.
+  they are Ungrouped, and filing one again places it anew. A folder already deleted writes nothing,
+  so of two people who delete one folder neither is refused; a number no folder ever had is refused.
 - `file {filings}`: each `{address, parent, spot}` in order, the parent the top, a folder or an
   entry; an address already filed moves. An address not in its one spelling, a folder that does not
   exist, an entry put under itself or an entry it holds, a resource registered for its members
   alone, or, of a program that registers every resource, an address or an entry parent that no
   registration for everyone covers (its own or one of an address above it, as a page covers its
   blocks' addresses) refuses the whole op.
+- `file_kept {filings}`: files as `file` does, and refuses the whole as stale where it would take
+  something out of the sender's kept folder. A person who moves a private page under another means
+  it to stay private, and another device of theirs may have taken that other page out a moment
+  before: `file` cannot tell that from showing it to everyone on purpose, so the sender says which.
 - `unfile {addresses}`: each is Ungrouped again; the entries under it stay under it.
+- `unfile_kept {addresses}`: as `unfile`, but one within the sender's kept folder goes last to the
+  top of that folder with what is under it, so a page dragged out from under another stays as
+  private as it was. A drop nobody was asked about sends one of these two for anything that may be
+  private: `file` and `unfile` show it to everyone.
 - `file_by_path {address, folders}`: files the address last in the folder the names lead to from
   the top, making each missing folder last among its siblings, where a name taken twice leads to
   the folder made first. With no names it files at the top. A view's create dialog and an agent use
@@ -101,8 +110,23 @@ Every op but `keep` is for any account of this network, and within a kept folder
 - `keep {hooks}`: from a program, as itself: the hooks by which its resources go into kept folders.
 
 A `spot` is `first`, `last`, `after` a sibling or `before` one, a folder or an entry alike, under
-the same parent; a sibling under another parent is refused. `last` is after everything there, so a
-new folder made last goes after the entries already there.
+the same parent; a sibling that sits under another parent now, or nowhere, is refused as stale
+(`program::stale`), since where the sender saw it is no longer there. `last` is after everything
+there, so a new folder made last goes after the entries already there.
+
+## Two at once
+
+Ops run one after another, and each says only what it changes, judged by what stands as it runs, so
+a level read a moment ago is never written back.
+
+- Two rename or describe one folder: the later stands. One renames while the other describes or
+  moves it: both stand.
+- Two move one folder or file one entry: the later place stands, and it sits in that one place.
+- One moves A into B and the other B into A: the first stands and the second is refused, in either
+  order, so nothing leaves the tree.
+- One deletes a folder and the other puts something in it: a folder put in first refuses the
+  deletion, an entry put in first is Ungrouped with the others, and whatever comes after the
+  deletion is refused by the folder being deleted.
 
 ## Kept folders
 

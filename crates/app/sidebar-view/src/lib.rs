@@ -296,7 +296,7 @@ impl Sidebar {
         self.tell_place(cx);
         self.take_openings(cx);
         self.judge_items(cx);
-        self.settle_naming();
+        self.settle_naming(cx);
         self.settle_ask();
         self.follow_lists(cx);
         self.follow_workspace(cx);

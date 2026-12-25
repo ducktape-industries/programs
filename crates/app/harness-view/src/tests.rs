@@ -2450,6 +2450,50 @@ fn an_edit_sends_who_may_change_the_file_and_whom_it_answers_only_when_they_chan
 }
 
 #[test]
+fn an_edit_of_the_people_an_agent_answers_sends_only_who_came_and_who_went() {
+    let of = |number| identity::Party::Account(number);
+    let step = |party, answered| identity::Op::AnswerParty {
+        account: SCOUT,
+        party,
+        answered,
+    };
+    let forge = || identity::Party::Program("forge".into());
+    let answered = |before: identity::Ownership, typed: &str| {
+        let net = Net {
+            answers: vec![(SCOUT, before)],
+            ..Net::default()
+        };
+        let (mut cx, _) = seated(net, EDDY);
+        identity_takes(&cx);
+        files_take(&cx);
+        editing_scout(&mut cx);
+        cx.simulate_click("create-answers-2");
+        cx.simulate_input("create-accounts", typed);
+        cx.simulate_click("create-next");
+        cx.run_until_parked();
+        cx.host().requests::<Submit<Identity>>()
+    };
+    let listed = || identity::Ownership::Listed(vec![of(ADA), of(9)]);
+    assert_eq!(
+        answered(listed(), "9, forge"),
+        [step(forge(), true), step(of(ADA), false)]
+    );
+    assert_eq!(answered(listed(), "9 8"), []);
+    assert_eq!(
+        answered(identity::Ownership::Owner, "9"),
+        [step(of(9), true)]
+    );
+    let narrowed = |party| identity::Op::NarrowTo {
+        account: SCOUT,
+        party,
+    };
+    assert_eq!(
+        answered(identity::Ownership::Anyone, "9, forge"),
+        [narrowed(of(9)), narrowed(forge())]
+    );
+}
+
+#[test]
 fn an_empty_network_says_so_and_offers_create() {
     let net = Net {
         accounts: vec![person(EDDY, "Eddy")],

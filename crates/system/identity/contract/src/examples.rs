@@ -226,6 +226,20 @@ pub(crate) fn answer_party() -> Op {
     }
 }
 
+pub(crate) fn narrow_to() -> Op {
+    Op::NarrowTo {
+        account: 40,
+        party: Party::Account(17),
+    }
+}
+
+pub(crate) fn set_bio() -> Op {
+    Op::SetBio {
+        account: 40,
+        bio: Some("Answers questions about the pond".into()),
+    }
+}
+
 pub(crate) fn set_script() -> Op {
     let script = Script {
         calls: "ducktape-industries/harness".into(),

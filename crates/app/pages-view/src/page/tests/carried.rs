@@ -97,7 +97,7 @@ fn the_third_carried_above_the_second(
     carry(cx, ("pages-tree-3", 75.), "pages-tree-2", (100., 32.));
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
-        [hierarchy::Op::File {
+        [hierarchy::Op::FileKept {
             filings: vec![Filing {
                 address: entry(3),
                 parent: Parent::Entry(entry(1)),
@@ -193,6 +193,54 @@ fn a_page_whose_move_is_refused_goes_back_and_says_why() {
     cx.run_until_parked();
     assert_eq!(drawn(&cx), ["page 1", "page 2", "page 3"]);
     assert!(shown(&mut cx, &pages).0.is_some());
+}
+
+#[test]
+fn a_private_page_let_go_where_everyone_reads_goes_back_and_says_so_by_its_title() {
+    let mut cx = TestAppContext::new();
+    let filed = Filed::default();
+    let (pages, _node) = the_tree_drawn(&mut cx, &filed);
+    carry(&mut cx, ("pages-tree-3", 75.), "pages-tree-1", (100., 15.));
+    assert_eq!(
+        cx.host().requests::<Submit<Hierarchy>>(),
+        [hierarchy::Op::FileKept {
+            filings: vec![Filing {
+                address: entry(3),
+                parent: Parent::Entry(entry(1)),
+                spot: Spot::Last,
+            }]
+        }]
+    );
+    let said = format!("{} is in your Personal Workspace", entry(3));
+    cx.host().handle::<Submit<Hierarchy>>(move |_| {
+        Ok(Submitted::Refused {
+            frame: FRAME,
+            until: UNTIL,
+            refusal: view::host::Error::new("stale", said.clone()),
+        })
+    });
+    cx.host().answer_held::<Submit<Hierarchy>>();
+    cx.run_until_parked();
+    assert_eq!(drawn(&cx), ["page 1", "page 2", "page 3"]);
+    let note = shown(&mut cx, &pages).0;
+    assert_eq!(
+        note.as_deref(),
+        Some("“page 3” is in your Personal Workspace")
+    );
+}
+
+#[test]
+fn a_page_let_go_at_the_top_is_taken_out_with_what_is_private_kept_so() {
+    let mut cx = TestAppContext::new();
+    let filed = under_the_first(vec![2]);
+    let _opened = the_tree_drawn(&mut cx, &filed);
+    carry(&mut cx, ("pages-tree-2", 45.), "pages-tree-3", (100., 85.));
+    assert_eq!(
+        cx.host().requests::<Submit<Hierarchy>>(),
+        [hierarchy::Op::UnfileKept {
+            addresses: vec![entry(2)]
+        }]
+    );
 }
 
 #[test]

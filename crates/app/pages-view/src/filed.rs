@@ -1,5 +1,6 @@
 //! A page's address in the workspace, which says what page sits under which, and a page moved by
-//! filing it there: drawn where it was let go until the workspace answers and is read again.
+//! filing it there: drawn where it was let go until the workspace answers and is read again. A drop
+//! never takes a page out of a Personal Workspace, which the workspace itself refuses.
 use std::collections::BTreeSet;
 
 use hierarchy_contract::{Child, Filing, Parent, Spot};
@@ -69,11 +70,11 @@ impl Pages {
                     parent: Parent::Entry(above),
                     spot,
                 };
-                hierarchy_contract::Op::File {
+                hierarchy_contract::Op::FileKept {
                     filings: vec![filing],
                 }
             }
-            None => hierarchy_contract::Op::Unfile {
+            None => hierarchy_contract::Op::UnfileKept {
                 addresses: vec![moved],
             },
         };
@@ -158,6 +159,18 @@ impl Pages {
         });
     }
 
+    fn by_title(&self, said: &str) -> String {
+        let named = |word: &str| {
+            let title = page_of(word).and_then(|page| self.places.title_of(page));
+            match title {
+                Some(title) => format!("“{}”", words::shown_title(title)),
+                None => word.to_owned(),
+            }
+        };
+        let said: Vec<String> = said.split(' ').map(named).collect();
+        said.join(" ")
+    }
+
     fn send_filing(&mut self, op: hierarchy_contract::Op, moved: Moved, cx: Cx) {
         let host = cx.host();
         let sent = async move {
@@ -167,7 +180,8 @@ impl Pages {
         cx.hear(sent, move |view, ended, cx| {
             let is_moved = matches!(ended, Ended::Applied(_));
             view.move_answered(&moved, is_moved, cx);
-            view.note = words::not_done(&ended).or(view.note.take());
+            let refused = words::not_done(&ended).map(|said| view.by_title(&said));
+            view.note = refused.or(view.note.take());
             cx.notify();
         })
         .detach();

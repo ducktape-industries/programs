@@ -123,6 +123,9 @@ one a form: Back, another pane and the next run of the app find it there. Where 
 was changed since they began, the form says so and theirs still stands in it. The rest of the form,
 its name and choices, starts from what stands.
 
+An edit of the people an agent answers sends identity one `AnswerParty` for each who came or went, or
+`NarrowTo` for each named in place of anyone, so a list changed elsewhere meanwhile keeps that change.
+
 ## A network with no agents
 
 While harness runs no agent, the list, and on a phone the Work page too, offers "Set up the team":

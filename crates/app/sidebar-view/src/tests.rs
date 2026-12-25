@@ -31,6 +31,7 @@ mod devices;
 mod groups;
 mod phone;
 mod screens;
+mod two_writers;
 
 fn windows(here: u32, front: u32, panes: &[(u32, &str, &str)]) -> SlotWindows {
     let mut windows: Vec<SlotWindow> = Vec::new();
@@ -1002,7 +1003,7 @@ fn a_tidys_groups_draw_under_their_names_on_every_device_and_a_row_dragged_into_
     .unwrap();
     let sent = vec![key("a"), key("b"), key("c")];
     cx.update(&view, |sidebar, _, cx| {
-        let writes = sidebar.desk.rows.tidied(&sent, &tidy);
+        let writes = sidebar.desk.rows.tidied(&sent, &[], &tidy);
         sidebar.write(writes, cx);
         cx.notify();
     });

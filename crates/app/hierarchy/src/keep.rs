@@ -4,7 +4,7 @@
 use std::cell::OnceCell;
 
 use ::program::{
-    AccountNumber, Error, ExecCtx, Origin, QueryCtx, Reply as Answer, invalid, unauthorized,
+    AccountNumber, Error, ExecCtx, Origin, QueryCtx, Reply as Answer, invalid, stale, unauthorized,
     wrong_state,
 };
 use identity_contract::{Reading, ReadingAccount as _};
@@ -132,6 +132,24 @@ pub(crate) fn filing(ctx: &QueryCtx, by: AccountNumber, filing: &Filing) -> Resu
     writes_in(by, to)?;
     if from != to {
         crossing(ctx, &filing.address, to)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn everyone_would_read(ctx: &QueryCtx, address: &str) -> Result<Error, Error> {
+    let address = shown(ctx, address.to_owned())?;
+    Ok(stale(format!(
+        "{address} is in your Personal Workspace, and everyone would read it where it goes: take it out of there first"
+    )))
+}
+
+pub(crate) fn stays_kept(ctx: &QueryCtx, filing: &Filing) -> Result<(), Error> {
+    let from = kept(ctx, &Child::Entry(filing.address.clone()))?;
+    if from.is_none() {
+        return Ok(());
+    }
+    if from != keeper(ctx, &filing.parent)? {
+        return Err(everyone_would_read(ctx, &filing.address)?);
     }
     Ok(())
 }

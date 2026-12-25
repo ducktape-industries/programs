@@ -18,6 +18,8 @@ mod tests_kept;
 mod tests_levels;
 #[cfg(test)]
 mod tests_registered;
+#[cfg(test)]
+mod two_writers;
 mod upgrade;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -56,8 +58,16 @@ pub fn describe(op: &Op) -> describe::Description {
             "File in the workspace".to_owned(),
             vec![field("resources", Value::count(filings.len() as u64))],
         ),
+        Op::FileKept { filings } => (
+            "File in the workspace, private things staying private".to_owned(),
+            vec![field("resources", Value::count(filings.len() as u64))],
+        ),
         Op::Unfile { addresses } => (
             "Take out of the workspace".to_owned(),
+            vec![field("resources", Value::count(addresses.len() as u64))],
+        ),
+        Op::UnfileKept { addresses } => (
+            "Take out of the workspace, private things staying private".to_owned(),
             vec![field("resources", Value::count(addresses.len() as u64))],
         ),
         Op::FileByPath { address, folders } => (

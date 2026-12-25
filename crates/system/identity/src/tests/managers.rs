@@ -134,12 +134,6 @@ fn a_move_is_refused_where_nothing_would_move() {
             "no such account",
         ),
         (
-            &by_alice,
-            hand(agent, alice),
-            code::WRONG_STATE,
-            "already its manager",
-        ),
-        (
             &by_bob,
             hand(agent, bob),
             code::UNAUTHORIZED,

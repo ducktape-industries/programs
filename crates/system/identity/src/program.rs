@@ -9,10 +9,11 @@ use crate::devices::{device, devices_of, publish, removals, retire};
 use crate::rules::{
     ACCOUNTS, FOUNDER, MANAGED, NAMES, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_key,
     add_reader_key, answer_party, answers, as_now, create, create_agent, foreign, foreign_named,
-    generation, hears, narrowed, needs, of_key, profiles, reader_keys, reads_as, register_program,
-    removal_agreements, remove_key, rename_program, resolve, resource, resource_account, resume,
-    revoke, revoke_many, runs, set_avatar, set_look, set_manager, set_name, set_ownership,
-    set_profile, set_script, set_status, shown, suspend, told,
+    generation, hears, narrow_to, narrowed, needs, of_key, profiles, reader_keys, reads_as,
+    register_program, removal_agreements, remove_key, rename_program, resolve, resource,
+    resource_account, resume, revoke, revoke_many, runs, set_avatar, set_bio, set_look,
+    set_manager, set_name, set_ownership, set_profile, set_script, set_status, shown, suspend,
+    told,
 };
 use crate::{Op, Query, Reply};
 
@@ -60,6 +61,7 @@ impl Program for Identity {
                 bio,
             } => set_profile(ctx, account, avatar, bio),
             Op::SetAvatar { account, avatar } => set_avatar(ctx, account, avatar),
+            Op::SetBio { account, bio } => set_bio(ctx, account, bio),
             Op::SetLook {
                 account,
                 look,
@@ -74,6 +76,7 @@ impl Program for Identity {
                 party,
                 answered,
             } => answer_party(ctx, account, party, answered),
+            Op::NarrowTo { account, party } => narrow_to(ctx, account, party),
             Op::SetScript { account, script } => set_script(ctx, account, script),
             Op::Migrate { .. } => store::Renamed::migrate(),
             Op::SetManager { account, manager } => set_manager(ctx, account, manager),

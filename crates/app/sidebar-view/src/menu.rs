@@ -1,17 +1,17 @@
 //! What is over the lines, one at a time: the menu a line, a head or a button opened, the name
 //! being written or what Tidy asks, and what each offer of a menu does.
-use hierarchy_contract::{Filing, Op, Parent, Spot as Place};
+use hierarchy_contract::{Filing, Folder, Op, Parent, Spot as Place};
 use view::methods::{Created, SlotCreate};
 use view::prelude::*;
-use view::{Point, TextField};
+use view::{Point, Task, TextField};
 
 use crate::asking::Ask;
 use crate::carried::Holding;
 use crate::groups::{self, Way};
 use crate::model::{Rows, Writes};
 use crate::resources::{self, Picked};
-use crate::workspace::{self, Held, Holder, Landing};
-use crate::{DESK, LIST, MENU, NAMING, Sidebar, Spot};
+use crate::workspace::{self, Holder, Landing, SentFrom};
+use crate::{DESK, LIST, MENU, Mode, NAMING, Sidebar, Spot};
 
 #[derive(Default)]
 pub(crate) enum Over {
@@ -38,6 +38,13 @@ impl Over {
     }
 
     pub(crate) fn naming(&self) -> Option<&Writing> {
+        match self {
+            Over::Naming(writing) => Some(writing),
+            Over::Nothing | Over::Menu(_) | Over::Asking(_) => None,
+        }
+    }
+
+    fn naming_mut(&mut self) -> Option<&mut Writing> {
         match self {
             Over::Naming(writing) => Some(writing),
             Over::Nothing | Over::Menu(_) | Over::Asking(_) => None,
@@ -175,6 +182,14 @@ impl Naming {
         }
     }
 
+    fn folder(&self) -> Option<u64> {
+        match self {
+            Naming::NewFolder(folder) => *folder,
+            Naming::Rename(folder) | Naming::Describe(folder) => Some(*folder),
+            Naming::NewKept | Naming::Group(_) | Naming::NewGroup(_) => None,
+        }
+    }
+
     fn list(&self) -> &'static str {
         match self {
             Naming::Group(_) | Naming::NewGroup(_) => DESK,
@@ -185,13 +200,35 @@ impl Naming {
     }
 }
 
-/// The name being written and the field it is written in.
+/// The name being written and the field it is written in, the folder it is about as it stood when
+/// the writing began, and what is asked of that folder once no level shows it.
 pub(crate) struct Writing {
     pub(crate) naming: Naming,
     pub(crate) field: TextField,
+    about: Option<Folder>,
+    looked_up: Option<Task<()>>,
 }
 
 impl Writing {
+    fn opened_with(&self) -> Option<&str> {
+        match &self.naming {
+            Naming::Rename(_) => Some(&self.about.as_ref()?.name),
+            Naming::Describe(_) => Some(&self.about.as_ref()?.description),
+            Naming::Group(group) => Some(group),
+            Naming::NewFolder(_) | Naming::NewKept | Naming::NewGroup(_) => None,
+        }
+    }
+
+    fn changes_nothing(&self) -> bool {
+        self.opened_with() == Some(self.field.text().trim())
+    }
+
+    fn words_lost(&self) -> Option<String> {
+        let words = self.field.text();
+        let has_words = !(words.trim().is_empty() | self.changes_nothing());
+        has_words.then_some(words)
+    }
+
     pub(crate) fn new_in(&self, holder: &Holder) -> bool {
         match (&self.naming, holder) {
             (Naming::NewFolder(None), Holder::Top) => true,
@@ -413,15 +450,6 @@ impl Sidebar {
         cx.notify();
     }
 
-    pub(crate) fn folder_row(&self, folder: u64) -> Option<&hierarchy_contract::Folder> {
-        let rows = self.workspace.levels.values().filter_map(Held::shown);
-        rows.flat_map(|rows| rows.page.items.iter())
-            .find_map(|row| match row {
-                workspace::Row::Folder(row) if row.id == folder => Some(row),
-                _ => None,
-            })
-    }
-
     fn create(&mut self, at: usize, folder: Option<u64>, cx: &mut Context<Self>) {
         let Some(creatable) = self.slot.creatables.rows.get(at).cloned() else {
             return;
@@ -459,6 +487,14 @@ impl Sidebar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let folder = naming.folder();
+        let about = folder.map(|folder| self.folder_row(folder).cloned());
+        if about == Some(None) {
+            let why = "That folder isn’t there any more.";
+            self.workspace.refuses(why.into());
+            self.focus_list(LIST, window);
+            return;
+        }
         match &naming {
             Naming::Rename(folder) | Naming::Describe(folder) => {
                 self.picked = Some(Spot::Folder(*folder));
@@ -469,6 +505,8 @@ impl Sidebar {
         self.over = Over::Naming(Writing {
             naming,
             field: TextField::new(text),
+            about: about.flatten(),
+            looked_up: None,
         });
         window.focus(NAMING);
         cx.notify();
@@ -479,16 +517,18 @@ impl Sidebar {
             return;
         };
         let text = writing.field.text();
-        let list = writing.naming.list();
-        let op = match writing.naming {
+        self.focus_list(writing.naming.list(), window);
+        if writing.changes_nothing() {
+            cx.notify();
+            return;
+        }
+        let op = match writing.naming.clone() {
             Naming::Group(group) => {
                 self.name_group(&text, |rows, name| rows.regrouped(&group, Some(name)), cx);
-                self.focus_list(list, window);
                 return;
             }
             Naming::NewGroup(row) => {
                 self.name_group(&text, |rows, name| rows.put_in(&row, Some(name)), cx);
-                self.focus_list(list, window);
                 return;
             }
             Naming::NewFolder(parent) => Op::CreateFolder {
@@ -508,9 +548,38 @@ impl Sidebar {
                 description: text,
             },
         };
-        self.send_op(op, cx);
-        self.focus_list(list, window);
+        self.send(op, SentFrom::Name(writing), cx);
         cx.notify();
+    }
+
+    pub(crate) fn name_refused(
+        &mut self,
+        writing: Writing,
+        may_go_again: bool,
+        why: String,
+    ) -> String {
+        let is_free = matches!(self.over, Over::Nothing);
+        let goes_back = may_go_again & is_free & self.shows_where_it_is_named(&writing.naming);
+        match (goes_back, writing.words_lost()) {
+            (_, None) => why,
+            (true, Some(_)) => {
+                self.over = Over::Naming(writing);
+                why
+            }
+            (false, Some(words)) => with_the_words(&why, &words),
+        }
+    }
+
+    fn shows_where_it_is_named(&self, naming: &Naming) -> bool {
+        let shows = |folder: &u64| self.draws(&Holder::Folder(*folder));
+        match naming {
+            Naming::NewFolder(None) | Naming::NewKept => self.mode == Mode::Workspace,
+            Naming::NewFolder(Some(parent)) => {
+                shows(parent) & self.opened.contains(&Holder::Folder(*parent))
+            }
+            Naming::Rename(folder) | Naming::Describe(folder) => shows(folder),
+            Naming::Group(_) | Naming::NewGroup(_) => false,
+        }
     }
 
     fn name_group(
@@ -533,7 +602,62 @@ impl Sidebar {
         }
     }
 
-    pub(crate) fn settle_naming(&mut self) {
+    fn settle_folder_named(&mut self, cx: &mut Context<Self>) {
+        let about = self.over.naming().and_then(|writing| writing.about.clone());
+        let Some(about) = about else {
+            return;
+        };
+        let left_its_level =
+            self.reads(&level_of(about.parent)) & !self.draws(&Holder::Folder(about.id));
+        let Some(writing) = self.over.naming_mut() else {
+            return;
+        };
+        if !left_its_level {
+            writing.looked_up = None;
+            return;
+        }
+        if writing.looked_up.is_some() {
+            return;
+        }
+        let asked = (cx.host()).query(hierarchy_contract::ask::Folder { folder: about.id });
+        writing.looked_up = Some(cx.land(asked, Self::folder_looked_up));
+    }
+
+    fn folder_looked_up(&mut self, now: Result<Option<Folder>, Error>, cx: &mut Context<Self>) {
+        let why = match now {
+            Ok(None) => "That folder was deleted.",
+            Ok(Some(now)) if self.reads(&level_of(now.parent)) => {
+                let about = self
+                    .over
+                    .naming_mut()
+                    .and_then(|writing| writing.about.as_mut());
+                if let Some(about) = about {
+                    about.parent = now.parent;
+                }
+                return;
+            }
+            Ok(Some(_)) => "That folder was moved.",
+            Err(refusal) => {
+                cx.log_refused("the folder being named", &refusal);
+                return;
+            }
+        };
+        if let Some(writing) = self.over.close_naming() {
+            self.say_the_words(why, &writing);
+        }
+        cx.notify();
+    }
+
+    fn say_the_words(&mut self, why: &str, writing: &Writing) {
+        let said = match writing.words_lost() {
+            Some(words) => with_the_words(why, &words),
+            None => why.to_owned(),
+        };
+        self.workspace.refuses(said);
+    }
+
+    pub(crate) fn settle_naming(&mut self, cx: &mut Context<Self>) {
+        self.settle_folder_named(cx);
         let is_of_these_rows = self.desk_ready() & (self.reader.account == self.whose.account());
         if !is_of_these_rows {
             return;
@@ -543,8 +667,20 @@ impl Sidebar {
             Some(Naming::NewGroup(row)) => self.desk.rows.unit_of_row(row),
             _ => return,
         };
-        if unit.is_none() {
-            self.over.close_naming();
+        if unit.is_some() {
+            return;
+        }
+        let closed = self.over.close_naming();
+        if let Some(writing) = closed.filter(|writing| writing.words_lost().is_some()) {
+            self.say_the_words("That isn’t on Desk any more.", &writing);
         }
     }
+}
+
+fn level_of(parent: Option<u64>) -> Holder {
+    parent.map_or(Holder::Top, Holder::Folder)
+}
+
+fn with_the_words(why: &str, words: &str) -> String {
+    format!("{why} You wrote: “{words}”.")
 }

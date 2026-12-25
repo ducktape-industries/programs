@@ -9,13 +9,13 @@ use programs_contract::mock::Renamer;
 
 use crate::*;
 
-const ORTHORY: u64 = 15;
-const TECH: u64 = 21;
+pub(crate) const ORTHORY: u64 = 15;
+pub(crate) const TECH: u64 = 21;
 const PAGES: &str = "ducktape-industries/pages";
-const MINE: &str = "@ducktape-industries/pages/7";
-const SHARED: &str = "@ducktape-industries/pages/8";
+pub(crate) const MINE: &str = "@ducktape-industries/pages/7";
+pub(crate) const SHARED: &str = "@ducktape-industries/pages/8";
 const UNDER_MINE: &str = "@ducktape-industries/pages/71";
-const BESIDE_IT: &str = "@ducktape-industries/pages/72";
+pub(crate) const BESIDE_IT: &str = "@ducktape-industries/pages/72";
 const UNDER_THAT: &str = "@ducktape-industries/pages/711";
 const AFTER_MINE: &str = "@ducktape-industries/pages/79";
 const ROOM: &str = "chat/general";
@@ -39,7 +39,7 @@ fn orthorys_page_alone(request: &[u8]) -> Result<Vec<u8>, Error> {
     Ok(answer)
 }
 
-fn host() -> MockHost {
+pub(crate) fn host() -> MockHost {
     let host = MockHost::default();
     let renamer = MockHost::default();
     host.sibling::<Renamer>(MockHost::role(abi::role::PROGRAMS), &renamer);
@@ -53,7 +53,7 @@ fn host() -> MockHost {
     host
 }
 
-fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {
+pub(crate) fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {
     let env = MockHost::env(PROGRAM).signed(key(account), Some(account));
     host.attempt(|| Hierarchy::execute(&host.exec(env), op))
 }
@@ -63,7 +63,7 @@ fn ask(host: &MockHost, account: u64, query: Query) -> Result<Reply, Error> {
     Hierarchy::query(&host.query(env), query)
 }
 
-fn pages_keeps(host: &MockHost) {
+pub(crate) fn pages_keeps(host: &MockHost) {
     let env = MockHost::env(PROGRAM).from_program(PAGES, None);
     let hooks = Hooks {
         alone: ALONE,
@@ -78,7 +78,7 @@ fn made(host: &MockHost, account: u64, op: Op) -> FolderId {
     abi::decode(&host.borrow().output).unwrap()
 }
 
-fn kept_folder(host: &MockHost, account: u64) -> FolderId {
+pub(crate) fn kept_folder(host: &MockHost, account: u64) -> FolderId {
     let op = Op::CreateKept {
         name: "Personal Workspace".into(),
         description: String::new(),
@@ -97,7 +97,12 @@ fn shared(host: &MockHost, name: &str) -> FolderId {
     made(host, TECH, op)
 }
 
-fn file(host: &MockHost, account: u64, address: &str, parent: Parent) -> Result<(), Error> {
+pub(crate) fn file(
+    host: &MockHost,
+    account: u64,
+    address: &str,
+    parent: Parent,
+) -> Result<(), Error> {
     let filings = vec![Filing {
         address: address.into(),
         parent,
@@ -125,7 +130,7 @@ fn pages_ended(host: &MockHost, address: &str) -> Result<(), Error> {
     from_pages(host, Op::End { addresses })
 }
 
-fn kept_for(host: &MockHost, address: &str) -> Option<u64> {
+pub(crate) fn kept_for(host: &MockHost, address: &str) -> Option<u64> {
     let children = vec![Child::Entry(address.into())];
     match ask(host, TECH, Query::Kept { children }).unwrap() {
         Reply::Kept(answers) => answers.into_iter().next().unwrap().1,
@@ -164,7 +169,7 @@ fn held_by(host: &MockHost, account: u64, parent: Parent) -> Vec<Child> {
     }
 }
 
-fn filed(host: &MockHost, account: u64, address: &str) -> Option<Parent> {
+pub(crate) fn filed(host: &MockHost, account: u64, address: &str) -> Option<Parent> {
     let addresses = vec![address.into()];
     match ask(host, account, Query::Where { addresses }).unwrap() {
         Reply::Where(answers) => answers.into_iter().next().unwrap().1,

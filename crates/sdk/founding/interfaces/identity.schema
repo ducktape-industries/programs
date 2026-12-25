@@ -1682,6 +1682,16 @@
               45,
               "ResourceAccount",
               "Op__ResourceAccount"
+            ],
+            [
+              46,
+              "SetBio",
+              "Op__SetBio"
+            ],
+            [
+              47,
+              "NarrowTo",
+              "Op__NarrowTo"
             ]
           ]
         }
@@ -2098,6 +2108,25 @@
       }
     ],
     [
+      "Op__NarrowTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "party",
+                "Party"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__NodeAccount",
       {
         "struct": {
@@ -2393,6 +2422,25 @@
               [
                 "avatar",
                 "Option<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetBio",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "bio",
+                "Option<String>"
               ]
             ]
           }

@@ -733,33 +733,33 @@ pub enum Op {
     Create { name: String, scheme: Scheme } = 1,
     #[tool_op(description = "Create a program account of the Agent category that you manage, with no key and no script yet. Any account that acts may. Returns its number.", returns = AccountNumber, example = examples::create_agent)]
     CreateAgent { name: String },
-    #[tool_op(description = "Add the signing key to consent.account: a key already on it signs the consent (Admission under ducktape:identity:consent). Or a program account's manager signs and the new key consents to itself. Never a system account's or a revoked one's. For an account that manages itself or whose manager is revoked, a key already on it consents as for any account; otherwise only the validators' vote, as its manager.", example = examples::add_key)]
+    #[tool_op(description = "Add the signing key to consent.account: a key already on it signs the consent (Admission under ducktape:identity:consent). Or a program account's manager signs and the new key consents to itself. Never a system account's or a revoked one's. For an account that manages itself or whose manager is revoked, a key already on it consents as for any account; otherwise only the validators' vote, as its manager. A key that is on the account already and sends this again changes nothing.", example = examples::add_key)]
     AddKey {
         scheme: Scheme,
         label: Option<String>,
         consent: Consent,
     },
-    #[tool_op(description = "Remove a key: an account's own key removes itself or a junior one. A junior key asking to remove a senior key records its agreement; the senior key goes once two of the account's other keys have agreed, or one where the account holds only two keys (RemovalAgreements reads what is recorded). Never the last key. A program account's manager removes any of its keys.", example = examples::remove_key)]
+    #[tool_op(description = "Remove a key: an account's own key removes itself or a junior one. A junior key asking to remove a senior key records its agreement; the senior key goes once two of the account's other keys have agreed, or one where the account holds only two keys (RemovalAgreements reads what is recorded). Never the last key. A program account's manager removes any of its keys. A key that was on the account and went before changes nothing.", example = examples::remove_key)]
     RemoveKey {
         account: AccountNumber,
         key: Vec<u8>,
     },
-    #[tool_op(description = "Rename an account: a user or a system account itself, a program account's manager or the account itself; not a revoked account.", example = examples::set_name)]
+    #[tool_op(description = "Rename an account: a user or a system account itself, a program account's manager or the account itself; not a revoked account. The name it has already changes nothing.", example = examples::set_name)]
     SetName {
         account: AccountNumber,
         name: String,
     },
-    #[tool_op(description = "Set an account's avatar (a blob) and bio. Whoever may rename it. identity holds the avatar while the account shows it, so whoever put it may end their own upload once this applies; an avatar no one holds is refused.", example = examples::set_profile)]
+    #[tool_op(description = "Set an account's avatar (a blob) and bio, both at once, as an account just made does. To change one of them use SetAvatar or SetBio: the other, read a moment ago and sent back here, undoes what someone else set since. Whoever may rename it. identity holds the avatar while the account shows it, so whoever put it may end their own upload once this applies; an avatar no one holds is refused.", example = examples::set_profile)]
     SetProfile {
         account: AccountNumber,
         avatar: Option<BlobId>,
         bio: Option<String>,
     },
-    #[tool_op(description = "Stop an account acting; its keys stay for Resume. From a program account's manager or the account itself it is that account's pause (for an account that manages itself or whose manager is revoked, the validators' vote pauses it). From an operator of the network (Operates) or the vote, for any other user or program account, it is the network's suspension: every account it manages stops with it, and no manager lifts it.", example = examples::suspend)]
+    #[tool_op(description = "Stop an account acting; its keys stay for Resume. From a program account's manager or the account itself it is that account's pause (for an account that manages itself or whose manager is revoked, the validators' vote pauses it). From an operator of the network (Operates) or the vote, for any other user or program account, it is the network's suspension: every account it manages stops with it, and no manager lifts it. One stopped already the same way stays as it is.", example = examples::suspend)]
     Suspend { account: AccountNumber },
-    #[tool_op(description = "Let a suspended account act again. A program account's manager or the account itself lifts its pause; an operator of the network or the validators' vote lifts the network's suspension. An account that was both paused and suspended acts once both are lifted.", example = examples::resume)]
+    #[tool_op(description = "Let a suspended account act again. A program account's manager or the account itself lifts its pause; an operator of the network or the validators' vote lifts the network's suspension. An account that was both paused and suspended acts once both are lifted. One that acts already stays as it is.", example = examples::resume)]
     Resume { account: AccountNumber },
-    #[tool_op(description = "Stop an account for good: its keys are dropped and its avatar, looks, bio and status cleared; its number, name and history stay. The account itself, a program account's manager, and the validators' vote for any user or program account; only the vote revokes another user's account, one that manages itself or one whose manager is revoked.", example = examples::revoke)]
+    #[tool_op(description = "Stop an account for good: its keys are dropped and its avatar, looks, bio and status cleared; its number, name and history stay. The account itself, a program account's manager, and the validators' vote for any user or program account; only the vote revokes another user's account, one that manages itself or one whose manager is revoked. One revoked already stays as it is.", example = examples::revoke)]
     Revoke { account: AccountNumber },
     #[tool_op(description = "Set whom a program account answers: Anyone (the default), Owner (its manager only) or Listed (its manager and these accounts or programs). Its manager or the account itself, not once revoked.", example = examples::set_ownership)]
     SetOwnership {
@@ -777,17 +777,17 @@ pub enum Op {
         first: Option<AccountNumber>,
         last: Option<AccountNumber>,
     } = 13,
-    #[tool_op(description = "Move a program account to a new manager at once, dropping every reader key it has (whoever reads as it for the new manager gets one of theirs), and, while a program fills the access role, clear the list on its key there. Its signing keys stay, whoever added them: a key the old manager holds still signs as the account until the new manager takes it off (RemoveKey). Its manager sends it; for an account that manages itself or whose manager is revoked, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes or moves it, or adds a key to it that no key of its own consents to. Not a user's, a system account's or a revoked one's, and never to a revoked account or one the network suspended.", example = examples::set_manager)]
+    #[tool_op(description = "Move a program account to a new manager at once, dropping every reader key it has (whoever reads as it for the new manager gets one of theirs), and, while a program fills the access role, clear the list on its key there. Its signing keys stay, whoever added them: a key the old manager holds still signs as the account until the new manager takes it off (RemoveKey). Its manager sends it; for an account that manages itself or whose manager is revoked, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes or moves it, or adds a key to it that no key of its own consents to. Not a user's, a system account's or a revoked one's, and never to a revoked account or one the network suspended. Naming the manager it has already changes nothing.", example = examples::set_manager)]
     SetManager {
         account: AccountNumber,
         manager: AccountNumber,
     },
-    #[tool_op(description = "Set or clear an account's custom status, under the same authority as profile editing. The execution actor is recorded as its setter. Blank or null clears it.", example = examples::set_status)]
+    #[tool_op(description = "Set or clear an account's custom status, under the same authority as profile editing. The execution actor is recorded as its setter. Blank or null clears it. The text that stands already changes nothing, its setter included.", example = examples::set_status)]
     SetStatus {
         account: AccountNumber,
         text: Option<String>,
     },
-    #[tool_op(description = "Revoke each of accounts as Revoke does, all or none: one validators' vote revokes a whole list.", example = examples::revoke_many)]
+    #[tool_op(description = "Revoke each of accounts as Revoke does, all or none, passing over those revoked already: one validators' vote revokes a whole list.", example = examples::revoke_many)]
     RevokeMany { accounts: Vec<AccountNumber> },
     #[tool_op(description = "Add a reader key to an account: a query it signs reads as the account while the account acts, and it signs nothing for it, so a frame it signs is one of a key on no account. What a device hands a server that reads the account's notices for it. The account itself, or a program account's manager; never a system account's or a revoked one's, nor an empty key or one that already belongs to an account. The key itself is not asked, so its own signature outranks this op: it stops being a reader key once it joins an account or gets one of its own (Create, AddKey, NodeAccount). It keeps the key that signed this op (added_by) and goes when that key leaves its account. RemoveKey takes it away, and revoking the account or moving it to a new manager (SetManager) drops it.", example = examples::add_reader_key)]
     AddReaderKey {
@@ -928,7 +928,7 @@ pub enum Op {
         look: Look,
         picture: Option<BlobId>,
     },
-    #[tool_op(description = "Have a program account answer one more account or program (party), or with answered false stop it answering that one. Everyone else it answers stays as they are now, so nothing you read earlier is sent back. A party that is there already, or gone already, changes nothing, and its manager is always answered. An account that answers Owner comes to answer party beside its manager. One that answers Anyone answers party already and goes on answering Anyone whichever is asked: SetOwnership narrows it. Its manager or the account itself, not once revoked.", example = examples::answer_party)]
+    #[tool_op(description = "Have a program account answer one more account or program (party), or with answered false stop it answering that one. Everyone else it answers stays as they are now, so nothing you read earlier is sent back. A party that is there already, or gone already, changes nothing, and its manager is always answered. An account that answers Owner comes to answer party beside its manager. One that answers Anyone answers party already and goes on answering Anyone whichever is asked: NarrowTo narrows it to a party and SetOwnership to its manager. Its manager or the account itself, not once revoked.", example = examples::answer_party)]
     AnswerParty {
         account: AccountNumber,
         party: Party,
@@ -944,6 +944,16 @@ pub enum Op {
         kind: String,
         id: String,
         name: String,
+    },
+    #[tool_op(description = "Set an account's bio, or clear it with null, and leave its avatar as it is now. Whoever may rename it; not a revoked account. The bio it has already changes nothing.", example = examples::set_bio)]
+    SetBio {
+        account: AccountNumber,
+        bio: Option<String>,
+    },
+    #[tool_op(description = "Have a program account that answers Anyone answer its manager and this account or program (party) alone from now on. One narrowed already, by you or by someone at the same moment, keeps everyone it names and answers party too, so of two people who each name one neither is dropped. Its manager or the account itself, not once revoked.", example = examples::narrow_to)]
+    NarrowTo {
+        account: AccountNumber,
+        party: Party,
     },
 }
 
@@ -1669,6 +1679,8 @@ fn op_variants_only_append() {
             "AnswerParty",
             "SetAvatar",
             "ResourceAccount",
+            "SetBio",
+            "NarrowTo",
         ]
     );
 }

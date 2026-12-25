@@ -2,13 +2,14 @@
 //! in one order among their siblings, within a kept folder its owner alone (keep.rs); a folder
 //! holding a folder is not deleted, and a deleted folder's entries answer Ungrouped.
 use ::program::{
-    AccountNumber, Error, ExecCtx, QueryCtx, Range, invalid, not_found, unauthorized, wrong_state,
+    AccountNumber, Error, ExecCtx, QueryCtx, Range, invalid, not_found, stale, unauthorized,
+    wrong_state,
 };
 
 use crate::address::{self, Address};
 use crate::keep::{self, Reader, begins_again, keeper, kept, taking_out, tell, writes_in};
 use crate::levels;
-use crate::names::{shown, shown_child};
+use crate::names::shown;
 use crate::order::between;
 use crate::registered::{moved_rest, unplaceable};
 use crate::state::{
@@ -49,12 +50,28 @@ fn named(name: &str) -> Result<String, Error> {
     Ok(name.to_owned())
 }
 
+fn standing_folder(ctx: &QueryCtx, folder: FolderId) -> Result<Option<Folder>, Error> {
+    let row = FOLDERS.get(ctx, &folder)?;
+    row.map(|row| as_it_stands(ctx, row)).transpose()
+}
+
 fn stored_folder(ctx: &QueryCtx, folder: FolderId) -> Result<Folder, Error> {
-    FOLDERS
-        .get(ctx, &folder)?
-        .map(|row| as_it_stands(ctx, row))
-        .transpose()?
-        .ok_or_else(|| not_found(format!("there is no workspace folder {folder}")))
+    match standing_folder(ctx, folder)? {
+        Some(row) => Ok(row),
+        None => Err(gone(ctx, folder)?),
+    }
+}
+
+fn was_made(ctx: &QueryCtx, folder: FolderId) -> Result<bool, Error> {
+    let next = NEXT.get(ctx)?.unwrap_or(1);
+    Ok((1..next).contains(&folder))
+}
+
+fn gone(ctx: &QueryCtx, folder: FolderId) -> Result<Error, Error> {
+    Ok(not_found(match was_made(ctx, folder)? {
+        true => format!("workspace folder {folder} was deleted"),
+        false => format!("there is no workspace folder {folder}"),
+    }))
 }
 
 fn as_it_stands(ctx: &QueryCtx, row: Folder) -> Result<Folder, Error> {
@@ -93,20 +110,28 @@ pub(crate) fn holder(parent: &Parent) -> Result<Holder, Error> {
     })
 }
 
-fn placed_at(ctx: &QueryCtx, child: &Child) -> Result<(Parent, Vec<u8>), Error> {
-    match child {
+fn sits_at(ctx: &QueryCtx, child: &Child) -> Result<Option<(Parent, Vec<u8>)>, Error> {
+    Ok(match child {
         Child::Folder(folder) => {
-            let row = stored_folder(ctx, *folder)?;
-            Ok((under(row.parent), row.position))
+            standing_folder(ctx, *folder)?.map(|row| (under(row.parent), row.position))
         }
         Child::Entry(address) => {
-            let Some(row) = stored_entry(ctx, &address::read(address)?.key())? else {
-                let address = shown(ctx, address.clone())?;
-                return Err(not_found(format!("{address} is not filed")));
-            };
-            Ok((row.parent, row.position))
+            stored_entry(ctx, &address::read(address)?.key())?.map(|row| (row.parent, row.position))
         }
-    }
+    })
+}
+
+fn said_from(ctx: &QueryCtx, parent: &Parent, child: &Child) -> Result<String, Error> {
+    let folder = match child {
+        Child::Folder(folder) => *folder,
+        Child::Entry(address) => return shown(ctx, address.clone()),
+    };
+    let kept_for = kept(ctx, child)?;
+    let is_read_there = kept_for.is_none() || kept_for == keeper(ctx, parent)?;
+    Ok(match standing_folder(ctx, folder)? {
+        Some(row) if is_read_there => format!("\"{}\"", row.name),
+        _ => format!("workspace folder {folder}"),
+    })
 }
 
 fn first_key(ctx: &QueryCtx, held_by: &Holder, range: Range) -> Result<Option<Vec<u8>>, Error> {
@@ -115,15 +140,24 @@ fn first_key(ctx: &QueryCtx, held_by: &Holder, range: Range) -> Result<Option<Ve
 }
 
 fn sibling_here(ctx: &QueryCtx, parent: &Parent, sibling: &Child) -> Result<Vec<u8>, Error> {
-    let (sibling_parent, sibling_position) = placed_at(ctx, sibling)?;
-    let is_elsewhere = sibling_parent != *parent;
-    if is_elsewhere {
-        let sibling = shown_child(ctx, sibling.clone())?;
-        return Err(invalid(format!(
-            "{sibling:?} does not sit where this goes, so nothing goes next to it there"
-        )));
+    match sits_at(ctx, sibling)? {
+        Some((at, position)) if at == *parent => Ok(position),
+        _ => {
+            let sibling = said_from(ctx, parent, sibling)?;
+            Err(stale(format!(
+                "{sibling} does not sit there now, so nothing goes next to it"
+            )))
+        }
     }
-    Ok(sibling_position)
+}
+
+fn spot_stands(ctx: &QueryCtx, parent: &Parent, spot: &Spot) -> Result<(), Error> {
+    match spot {
+        Spot::First | Spot::Last => Ok(()),
+        Spot::After(sibling) | Spot::Before(sibling) => {
+            sibling_here(ctx, parent, sibling).map(drop)
+        }
+    }
 }
 
 fn position(ctx: &QueryCtx, parent: &Parent, spot: &Spot) -> Result<Vec<u8>, Error> {
@@ -209,6 +243,7 @@ fn make_folder(
     if let Some(parent) = parent {
         stored_folder(ctx, parent)?;
     }
+    spot_stands(ctx, &under(parent), spot)?;
     let id = NEXT.get(ctx)?.unwrap_or(1);
     NEXT.put(ctx, &(id + 1));
     let position = place(ctx, &under(parent), spot, &Child::Folder(id))?;
@@ -327,9 +362,11 @@ pub(crate) fn move_folder(
     moves_within_its_keeping(ctx, by, folder, parent)?;
     if folder_holds(ctx, folder, parent)? {
         return Err(invalid(format!(
-            "workspace folder {folder} does not go into itself or a folder it holds"
+            "\"{}\" does not go into itself or a folder it holds",
+            row.name
         )));
     }
+    spot_stands(ctx, &under(parent), spot)?;
     let child = Child::Folder(folder);
     lift(ctx, &under(row.parent), &row.position, &child)?;
     let position = place(ctx, &under(parent), spot, &child)?;
@@ -344,7 +381,11 @@ pub(crate) fn move_folder(
 
 pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error> {
     let by = writer(ctx)?;
-    let row = stored_folder(ctx, folder)?;
+    let row = match standing_folder(ctx, folder)? {
+        Some(row) => row,
+        None if was_made(ctx, folder)? => return Ok(()),
+        None => return Err(gone(ctx, folder)?),
+    };
     let kept = keeper(ctx, &Parent::Folder(folder))?;
     writes_in(by, kept)?;
     let held_by_it = Holder::Folder(folder);
@@ -353,14 +394,16 @@ pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error
     let would_show_what_it_holds = kept.is_some() && holds_anything;
     if would_show_what_it_holds {
         return Err(wrong_state(format!(
-            "workspace folder {folder} sits in a Personal Workspace and still holds something: move or delete that first, so nothing in it is shown to others"
+            "\"{}\" sits in a Personal Workspace and still holds something: move or delete that first, so nothing in it is shown to others",
+            row.name
         )));
     }
     let subfolders = NAMED.prefix_of(&Some(folder));
     let holds_a_folder = !NAMED.scan(ctx, subfolders.limit(1))?.is_empty();
     if holds_a_folder {
         return Err(wrong_state(format!(
-            "workspace folder {folder} holds folders: move or delete them first"
+            "\"{}\" holds folders: move or delete them first",
+            row.name
         )));
     }
     for (_, _, child) in levels::held(ctx, &held_by_it)? {
@@ -397,8 +440,10 @@ fn refusal_there(
     }
     match &filing.parent {
         Parent::Top => Ok(None),
-        Parent::Folder(folder) => Ok((!FOLDERS.has(ctx, folder))
-            .then(|| not_found(format!("there is no workspace folder {folder}")))),
+        Parent::Folder(folder) => match FOLDERS.has(ctx, folder) {
+            true => Ok(None),
+            false => gone(ctx, *folder).map(Some),
+        },
         Parent::Entry(holder) => {
             if let Some(refused) = unplaceable(ctx, holder)? {
                 return Ok(Some(refused));
@@ -448,6 +493,7 @@ pub(crate) fn file_where_it_may(ctx: &ExecCtx, filing: &Filing) -> Result<(), Er
 }
 
 fn put_in_place(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(), Error> {
+    spot_stands(ctx, &filing.parent, &filing.spot)?;
     let key = address::read(&filing.address)?.key();
     let child = Child::Entry(filing.address.clone());
     let was = stored_entry(ctx, &key)?;
@@ -481,11 +527,57 @@ pub(crate) fn file(ctx: &ExecCtx, filings: &[Filing]) -> Result<(), Error> {
         .try_for_each(|filing| file_one(ctx, by, filing))
 }
 
+pub(crate) fn file_kept(ctx: &ExecCtx, filings: &[Filing]) -> Result<(), Error> {
+    let by = writer(ctx)?;
+    filings.iter().try_for_each(|filing| {
+        if let Some(refused) = refusal(ctx, by, filing)? {
+            return Err(refused);
+        }
+        keep::stays_kept(ctx, filing)?;
+        put_in_place(ctx, by, filing)
+    })
+}
+
 pub(crate) fn unfile(ctx: &ExecCtx, addresses: &[String]) -> Result<(), Error> {
     let by = writer(ctx)?;
     addresses.iter().try_for_each(|filed| {
         taking_out(ctx, by, filed)?;
         take_out(ctx, filed)
+    })
+}
+
+pub(crate) fn unfile_kept(ctx: &ExecCtx, addresses: &[String]) -> Result<(), Error> {
+    let by = writer(ctx)?;
+    addresses
+        .iter()
+        .try_for_each(|filed| out_of_what_holds_it(ctx, by, filed))
+}
+
+fn out_of_what_holds_it(ctx: &ExecCtx, by: AccountNumber, filed: &str) -> Result<(), Error> {
+    let owner = kept(ctx, &Child::Entry(filed.to_owned()))?;
+    writes_in(by, owner)?;
+    let (Some(_), Some(from)) = (owner, filed_under(ctx, filed)?) else {
+        return take_out(ctx, filed);
+    };
+    let Some(kept_folder) = kept_folder_over(ctx, filed)? else {
+        return Err(keep::everyone_would_read(ctx, filed)?);
+    };
+    let filing = Filing {
+        address: filed.to_owned(),
+        parent: Parent::Folder(kept_folder),
+        spot: Spot::Last,
+    };
+    match filing.parent == from {
+        true => Ok(()),
+        false => file_one(ctx, by, &filing),
+    }
+}
+
+fn kept_folder_over(ctx: &QueryCtx, filed: &str) -> Result<Option<FolderId>, Error> {
+    let top = trail(ctx, filed)?.and_then(|steps| steps.into_iter().next());
+    Ok(match top {
+        Some(Step::Folder { folder, .. }) => KEPT_FOLDERS.has(ctx, &folder).then_some(folder),
+        Some(Step::Entry(_)) | None => None,
     })
 }
 

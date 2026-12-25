@@ -21,7 +21,7 @@ fn env() -> Env {
     }
 }
 
-fn host() -> MockHost {
+pub(crate) fn host() -> MockHost {
     let host = MockHost::default();
     renamed(&host, &[]);
     host
@@ -37,7 +37,7 @@ pub(crate) fn renamed(host: &MockHost, renames: &[(&str, &str)]) {
     Renamer::execute(&renamer.exec(MockHost::env("programs")), renames).unwrap();
 }
 
-fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {
+pub(crate) fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {
     let key = format!("key-{account}").into_bytes();
     let env = env().signed(key, Some(account));
     host.attempt(|| Hierarchy::execute(&host.exec(env), op))
@@ -47,7 +47,7 @@ fn ask(host: &MockHost, query: Query) -> Reply {
     Hierarchy::query(&host.query(env()), query).unwrap()
 }
 
-fn make(host: &MockHost, name: &str, parent: Option<FolderId>, spot: Spot) -> FolderId {
+pub(crate) fn make(host: &MockHost, name: &str, parent: Option<FolderId>, spot: Spot) -> FolderId {
     let op = Op::CreateFolder {
         name: name.into(),
         description: String::new(),
@@ -58,7 +58,12 @@ fn make(host: &MockHost, name: &str, parent: Option<FolderId>, spot: Spot) -> Fo
     abi::decode(&host.borrow().output).unwrap()
 }
 
-fn file(host: &MockHost, address: &str, parent: Parent, spot: Spot) -> Result<(), Error> {
+pub(crate) fn file(
+    host: &MockHost,
+    address: &str,
+    parent: Parent,
+    spot: Spot,
+) -> Result<(), Error> {
     let filings = vec![Filing {
         address: address.into(),
         parent,
@@ -67,7 +72,7 @@ fn file(host: &MockHost, address: &str, parent: Parent, spot: Spot) -> Result<()
     send(host, TECH, Op::File { filings })
 }
 
-fn level(host: &MockHost, parent: Parent) -> Vec<String> {
+pub(crate) fn level(host: &MockHost, parent: Parent) -> Vec<String> {
     let page = PageRequest {
         after: None,
         limit: Some(50),
@@ -85,7 +90,7 @@ fn level(host: &MockHost, parent: Parent) -> Vec<String> {
     }
 }
 
-fn filed(host: &MockHost, address: &str) -> Option<Parent> {
+pub(crate) fn filed(host: &MockHost, address: &str) -> Option<Parent> {
     match ask(
         host,
         Query::Where {
@@ -97,7 +102,7 @@ fn filed(host: &MockHost, address: &str) -> Option<Parent> {
     }
 }
 
-fn the_folder(host: &MockHost, folder: FolderId) -> Option<Folder> {
+pub(crate) fn the_folder(host: &MockHost, folder: FolderId) -> Option<Folder> {
     match ask(host, Query::Folder { folder }) {
         Reply::Folder(row) => row,
         other => panic!("{other:?}"),

@@ -427,6 +427,16 @@
               17,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              18,
+              "FileKept",
+              "Op__FileKept"
+            ],
+            [
+              19,
+              "UnfileKept",
+              "Op__UnfileKept"
             ]
           ]
         }
@@ -567,6 +577,21 @@
               [
                 "folders",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__FileKept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "filings",
+                "Vec<Filing>"
               ]
             ]
           }
@@ -720,6 +745,21 @@
     ],
     [
       "Op__Unfile",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "addresses",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__UnfileKept",
       {
         "struct": {
           "fields": {

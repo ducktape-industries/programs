@@ -219,7 +219,8 @@ impl Settings {
     pub(crate) fn begin_rename(&mut self, number: u64, cx: &mut Context<Self>) {
         let name = self.agent_name(number).unwrap_or_default();
         self.rename_agent.entry(number).or_insert_with(|| Form {
-            text: TextField::new(name),
+            text: TextField::new(name.clone()),
+            opened: name,
             ..Form::default()
         });
         cx.notify();
@@ -232,6 +233,9 @@ impl Settings {
             form.problem = Some(Problem::Empty);
             cx.notify();
             return;
+        }
+        if name == form.opened {
+            return self.cancel_rename_agent(number, cx);
         }
         let op = Op::SetName {
             account: number,
@@ -352,9 +356,9 @@ impl Settings {
         let problem = match found {
             Ok(Found::Party(party)) => {
                 let op = match answers_anyone {
-                    true => Op::SetOwnership {
+                    true => Op::NarrowTo {
                         account: number,
-                        ownership: Ownership::Listed(vec![party]),
+                        party,
                     },
                     false => Op::AnswerParty {
                         account: number,

@@ -17,6 +17,12 @@ pub(crate) fn set(ctx: &ExecCtx, name: String, value: Value) -> Result<(), Error
     if !is_of_its_kind {
         return Err(invalid(format!("{name} takes {kind:?}, not {value:?}")));
     }
+    let already_stands = ENTRIES
+        .get(ctx, &name)?
+        .is_some_and(|entry| entry.value == value);
+    if already_stands {
+        return Ok(());
+    }
     if let Value::Blob { id, .. } = &value {
         crate::linked::crosses(id)?;
         ctx.blob_hold_on(*id, blob_line(&name))?;

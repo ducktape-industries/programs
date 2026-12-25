@@ -73,7 +73,8 @@ fn a_user_revokes_itself_and_keeps_only_its_number_and_name() {
     );
     assert!(!get(&store, alice).revoked());
 
-    assert_eq!(refused(&store, &vote, revoke()).code, code::WRONG_STATE);
+    run(&store, &vote, revoke()).unwrap();
+    assert_eq!(get(&store, bob), gone, "revoked already, it stays as it is");
     let agent = create_agent(&store, ALICE, "Scout");
     let to_the_revoked = Op::SetManager {
         account: agent,

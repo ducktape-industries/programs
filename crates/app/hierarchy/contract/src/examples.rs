@@ -54,9 +54,25 @@ pub(crate) fn file() -> Op {
     }
 }
 
+pub(crate) fn file_kept() -> Op {
+    Op::FileKept {
+        filings: vec![Filing {
+            address: "@ducktape-industries/pages/9".into(),
+            parent: Parent::Entry("@ducktape-industries/pages/7".into()),
+            spot: Spot::Last,
+        }],
+    }
+}
+
 pub(crate) fn unfile() -> Op {
     Op::Unfile {
         addresses: vec!["@ducktape-industries/pages/7".into()],
+    }
+}
+
+pub(crate) fn unfile_kept() -> Op {
+    Op::UnfileKept {
+        addresses: vec!["@ducktape-industries/pages/9".into()],
     }
 }
 

@@ -128,6 +128,16 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Set look · {look:?}"),
             vec![account(number), field("picture", picture_shown(picture))],
         ),
+        Op::SetBio {
+            account: number,
+            bio,
+        } => (
+            "Set bio".into(),
+            vec![
+                account(number),
+                field("bio", Value::text(bio.as_deref().unwrap_or("—"))),
+            ],
+        ),
         Op::Suspend { account: number } => ("Suspend".into(), vec![account(number)]),
         Op::Resume { account: number } => ("Resume".into(), vec![account(number)]),
         Op::Revoke { account: number } => ("Revoke".into(), vec![account(number)]),
@@ -154,6 +164,13 @@ pub fn describe(op: &Op) -> describe::Description {
                 true => "Answer one more".into(),
                 false => "Stop answering".into(),
             },
+            vec![account(number), field("party", party(asked))],
+        ),
+        Op::NarrowTo {
+            account: number,
+            party: asked,
+        } => (
+            "Answer only whom it is told".into(),
             vec![account(number), field("party", party(asked))],
         ),
         Op::SetScript {

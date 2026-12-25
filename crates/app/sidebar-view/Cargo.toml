@@ -16,6 +16,7 @@ abi.workspace = true
 view = { path = "../../sdk/view" }
 programs-contract = { path = "../../system/programs/contract" }
 ducklink = { workspace = true }
+error = { path = "../../sdk/error" }
 sidebar-contract = { path = "../sidebar/contract" }
 hierarchy-contract = { path = "../hierarchy/contract" }
 notifications-contract = { path = "../attribution/contract" }
@@ -35,7 +36,6 @@ quickchat-ask = { path = "../../lib/quickchat-ask" }
 harness-contract = { path = "../harness/contract" }
 
 [dev-dependencies]
-error = { path = "../../sdk/error" }
 newest-view = { path = "../../sdk/newest-view", features = ["testing"] }
 programs = { path = "../../system/programs" }
 sidebar = { path = "../sidebar" }

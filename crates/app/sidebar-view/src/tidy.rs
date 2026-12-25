@@ -39,14 +39,16 @@ pub(crate) fn fields() -> [Field; 4] {
     ]
 }
 
-/// A tidy asked and not yet applied or stopped: its ask's message id, agent, quickchat, rows and
-/// the person's words.
+/// A tidy asked and not yet applied or stopped: its ask's message id, agent, quickchat, rows with
+/// the group each stood in, and the person's words.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Tidying {
     pub(crate) ask: String,
     pub(crate) agent: u64,
     pub(crate) quickchat: Option<u64>,
     pub(crate) sent: Vec<String>,
+    #[serde(default)]
+    pub(crate) groups: Vec<Option<String>>,
     #[serde(default)]
     pub(crate) said: Option<String>,
 }
@@ -253,11 +255,18 @@ impl Rows {
             .collect()
     }
 
-    pub(crate) fn tidied(&self, sent: &[String], answer: &Answer) -> Writes {
+    pub(crate) fn tidied(
+        &self,
+        sent: &[String],
+        groups: &[Option<String>],
+        answer: &Answer,
+    ) -> Writes {
         let standing = |number: &usize| {
-            let key = sent.get(number.checked_sub(1)?)?;
-            let unstarred = self.open.get(key).is_some_and(|row| !row.favourite);
-            unstarred.then_some(key)
+            let at = number.checked_sub(1)?;
+            let (key, row) = self.open.get_key_value(sent.get(at)?)?;
+            let regrouped = groups.get(at).is_some_and(|group| *group != row.group);
+            let is_the_persons = row.favourite | regrouped;
+            (!is_the_persons).then_some(key)
         };
         let removed: BTreeSet<&String> = answer.remove.iter().filter_map(&standing).collect();
         let mut writes = Writes {
@@ -659,11 +668,15 @@ impl Sidebar {
             match random {
                 Ok(bytes) => {
                     let ask = format!("tidy-{}", hex(&bytes));
+                    let open = &view.desk.rows.open;
+                    let group = |key| open.get(key).and_then(|row| row.group.clone());
+                    let groups = sent.iter().map(group).collect();
                     let tidying = Tidying {
                         ask,
                         agent,
                         quickchat: None,
                         sent,
+                        groups,
                         said,
                     };
                     view.ask_tidy(tidying.clone(), cx);
@@ -705,10 +718,10 @@ impl Sidebar {
 
     fn ask_tidy(&mut self, tidying: Tidying, cx: &mut Context<Self>) {
         let rows: Vec<(String, Option<String>)> = (tidying.sent.iter())
-            .map(|key| {
+            .zip(tidying.groups)
+            .map(|(key, group)| {
                 let link =
                     item_of(key).and_then(|(program, item)| self.listed_link(&program, &item));
-                let group = (self.desk.rows.open.get(key)).and_then(|row| row.group.clone());
                 (link.unwrap_or_default(), group)
             })
             .collect();
@@ -803,7 +816,7 @@ impl Sidebar {
     }
 
     fn apply_tidy(&mut self, tidying: &Tidying, answer: &Answer, cx: &mut Context<Self>) {
-        let writes = self.desk.rows.tidied(&tidying.sent, answer);
+        let writes = (self.desk.rows).tidied(&tidying.sent, &tidying.groups, answer);
         let undo = Undo::of(&self.desk.rows, &writes);
         let closed: Vec<OpenItem> = (writes.dropped.iter())
             .filter_map(|key| self.desk.rows.open.get(key).cloned())

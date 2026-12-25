@@ -3,8 +3,8 @@
 identity holds every account that acts, `Account { number, card, control }`: a user's (a
 person holding their own keys), a program account's (managed by the account that created
 it, which suspends, resumes and revokes it and sets the script that runs its actions;
-whom it answers is its `SetOwnership`, or `AnswerParty` for one party more or fewer, which harness
-asks with `Hears`), the account of a resource (given to the program that keeps the resource, which
+whom it answers is its `SetOwnership`, `NarrowTo` for one that answers anyone, or `AnswerParty` for
+one party more or fewer, which harness asks with `Hears`), the account of a resource (given to the program that keeps the resource, which
 alone acts as it) and each program's own system account (registered by the kernel as it admits the
 program).
 The kernel alone registers and renames these accounts. A direct system request carrying the
@@ -64,8 +64,8 @@ identity holds the avatar each account shows, on that account's own picture line
 when `SetProfile` or `SetAvatar` names another or none, or the account is revoked. So the upload
 that brought it ends there: whoever put the blob sends the blobs program `Taken` and nothing else
 keeps it. An avatar no one holds is refused; one the account already shows never stops a change of
-its bio. `SetAvatar` leaves the bio as it is, so whoever changes the picture sends no bio they read
-earlier. An upgrade holds the pictures set before identity did this, by itself (`src/upgrade.rs`),
+its bio. `SetAvatar` leaves the bio as it is and `SetBio` the picture, so whoever changes one sends
+back nothing of the other they read earlier. An upgrade holds the pictures set before identity did this, by itself (`src/upgrade.rs`),
 as `Migrate` does.
 
 ## Looks
@@ -134,6 +134,24 @@ at the place writes over them.
 
 The key is public from the moment it asks, and anyone may then say it is their reader key. That
 never keeps the device out ("Reader keys").
+
+## Two at once
+
+Two people run one agent, and one person holds several devices, so two of them change one account at
+the same moment.
+
+- **Each op names one thing.** A name, a picture, a bio, a look, a status and each party an account
+  answers is an op of its own, so two who change two of them keep both. `SetProfile` alone carries
+  two, for an account just made. Of one thing, the later op stands.
+- **What stands already is no failure.** Setting what is set, suspending what is suspended, resuming
+  what acts, revoking what is revoked, naming the manager it has, adding a key that is on the account
+  and removing one that went before all apply and write nothing: the card keeps when it last changed,
+  a status who set it. So the second of two who ask the same is told it is done, and a list that
+  `RevokeMany` revokes passes over an account another device revoked a moment before. A key that was
+  never on the account is still refused, so a mistyped key is never told as removed.
+- **Whom an account answers grows by one.** Two who narrow an account that answers anyone, each to
+  one party, are both kept by `NarrowTo`; `SetOwnership` replaces the whole list with the one sent.
+- **A refusal names who may.** One who has just handed an account on is told who manages it now.
 
 ## Custom status
 

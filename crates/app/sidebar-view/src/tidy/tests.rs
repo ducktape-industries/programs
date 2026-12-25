@@ -121,7 +121,7 @@ fn an_answer_in_the_shape_before_groups_still_reads_and_only_removes() {
     );
     let mut rows = grouped(&[("a", 1, None), ("b", 2, Some("Release")), ("c", 3, None)]);
     let old = answer(r#"{"order": [3, 2], "remove": [1]}"#);
-    let writes = rows.tidied(&sent(&["a", "b", "c"]), &old);
+    let writes = rows.tidied(&sent(&["a", "b", "c"]), &[], &old);
     rows.apply(&writes);
     assert_eq!(
         groups_of(&rows),
@@ -219,6 +219,7 @@ fn the_record_reads_back_as_it_was_kept() {
         agent: 17,
         quickchat: Some(9),
         sent: sent(&["a", "b"]),
+        groups: vec![None, Some("Release".into())],
         said: Some("Releases only".into()),
     };
     let value = tidying.value().expect("a record encodes");
@@ -266,7 +267,7 @@ fn an_answer_removes_rows_and_groups_the_rest_keeping_desks_order() {
     let tidy = answer(
         r#"{"groups": [{"name": "Release", "rows": [4, 1]}, {"name": "Review", "rows": [2]}], "remove": [3]}"#,
     );
-    let writes = rows.tidied(&sent(&["a", "b", "c", "d"]), &tidy);
+    let writes = rows.tidied(&sent(&["a", "b", "c", "d"]), &[], &tidy);
     applied(&mut rows, &writes);
     assert_eq!(
         groups_of(&rows),
@@ -281,6 +282,27 @@ fn an_answer_removes_rows_and_groups_the_rest_keeping_desks_order() {
 }
 
 #[test]
+fn a_row_the_person_grouped_after_asking_stays_as_they_left_it() {
+    let mut rows = grouped(&[
+        ("a", 1, None),
+        ("b", 2, Some("Mine")),
+        ("c", 3, Some("Mine")),
+    ]);
+    let tidy = answer(r#"{"groups": [{"name": "Release", "rows": [1, 2]}], "remove": [3]}"#);
+    let as_asked = [None, None, None];
+    let writes = rows.tidied(&sent(&["a", "b", "c"]), &as_asked, &tidy);
+    applied(&mut rows, &writes);
+    assert_eq!(
+        groups_of(&rows),
+        [
+            in_group("a", Some("Release")),
+            in_group("b", Some("Mine")),
+            in_group("c", Some("Mine")),
+        ]
+    );
+}
+
+#[test]
 fn groups_are_the_whole_new_grouping_of_the_rows_sent() {
     let mut rows = grouped(&[
         ("a", 1, Some("Old")),
@@ -288,7 +310,7 @@ fn groups_are_the_whole_new_grouping_of_the_rows_sent() {
         ("new", 3, Some("Kept")),
     ]);
     let tidy = answer(r#"{"groups": [{"name": "Release", "rows": [2]}]}"#);
-    let writes = rows.tidied(&sent(&["a", "b"]), &tidy);
+    let writes = rows.tidied(&sent(&["a", "b"]), &[], &tidy);
     applied(&mut rows, &writes);
     assert_eq!(
         groups_of(&rows),
@@ -307,7 +329,7 @@ fn a_group_whose_name_is_blank_or_runs_over_lines_is_ignored_whole() {
     let tidy = answer(
         r#"{"groups": [{"name": "  ", "rows": [1]}, {"name": "two\nlines", "rows": [2]}, {"name": "  Release ", "rows": [3, 2]}]}"#,
     );
-    let writes = rows.tidied(&sent(&["a", "b", "c"]), &tidy);
+    let writes = rows.tidied(&sent(&["a", "b", "c"]), &[], &tidy);
     applied(&mut rows, &writes);
     assert_eq!(
         groups_of(&rows),
@@ -326,7 +348,7 @@ fn an_answer_never_touches_a_row_starred_removed_or_unsent_since_the_ask() {
     let tidy = answer(
         r#"{"groups": [{"name": "Release", "rows": [2, 5, 4, 1]}], "remove": [1, 2, 9, 0]}"#,
     );
-    let writes = rows.tidied(&sent(&["a", "b", "c"]), &tidy);
+    let writes = rows.tidied(&sent(&["a", "b", "c"]), &[], &tidy);
     assert_eq!(
         writes.dropped,
         Vec::<String>::new(),
@@ -349,7 +371,7 @@ fn undo_puts_back_what_the_tidy_changed() {
     let mut rows = grouped(&[("a", 1, None), ("b", 2, Some("Old")), ("c", 3, None)]);
     let before = groups_of(&rows);
     let tidy = answer(r#"{"groups": [{"name": "Release", "rows": [3]}], "remove": [1]}"#);
-    let writes = rows.tidied(&sent(&["a", "b", "c"]), &tidy);
+    let writes = rows.tidied(&sent(&["a", "b", "c"]), &[], &tidy);
     let undo = Undo::of(&rows, &writes);
     applied(&mut rows, &writes);
     assert_eq!(undo.removed, 1);
@@ -375,7 +397,7 @@ fn an_answer_folds_the_groups_it_names_and_undo_puts_every_fold_back() {
             {"name": "Gone", "rows": [4], "folded": true}
         ], "remove": [4]}"#,
     );
-    let writes = rows.tidied(&sent(&["a", "b", "c", "d"]), &tidy);
+    let writes = rows.tidied(&sent(&["a", "b", "c", "d"]), &[], &tidy);
     let undo = Undo::of(&rows, &writes);
     applied(&mut rows, &writes);
     assert_eq!(
@@ -392,7 +414,7 @@ fn a_group_whose_fold_the_answer_leaves_out_stays_as_it_was() {
     let mut rows = grouped(&[("a", 1, Some("Shut")), ("b", 2, None)]);
     rows.folded_groups = ["Shut".to_owned()].into();
     let tidy = answer(r#"{"groups": [{"name": "Shut", "rows": [1, 2]}]}"#);
-    let writes = rows.tidied(&sent(&["a", "b"]), &tidy);
+    let writes = rows.tidied(&sent(&["a", "b"]), &[], &tidy);
     applied(&mut rows, &writes);
     assert!(rows.folded_groups.contains("Shut"));
 }
@@ -401,7 +423,7 @@ fn a_group_whose_fold_the_answer_leaves_out_stays_as_it_was() {
 fn undo_stands_through_retitles_but_not_a_row_added_moved_or_regrouped_since() {
     let mut rows = desk(&[("a", 1, false), ("b", 2, false)]);
     let tidy = answer(r#"{"groups": [{"name": "Release", "rows": [2, 1]}]}"#);
-    let writes = rows.tidied(&sent(&["a", "b"]), &tidy);
+    let writes = rows.tidied(&sent(&["a", "b"]), &[], &tidy);
     let undo = Undo::of(&rows, &writes);
     applied(&mut rows, &writes);
     assert!(undo.stands(&rows), "Desk as the tidy left it");

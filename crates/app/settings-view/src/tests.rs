@@ -809,6 +809,32 @@ fn a_rename_in_doubt_is_under_way_until_a_block_tells() {
 }
 
 #[test]
+fn a_name_left_as_it_opened_sends_nothing_and_a_refused_one_stays_with_why() {
+    let mut cx = fixture("ready", false);
+    cx.host().handle::<Submit<Identity>>(|_| {
+        Ok(Submitted::Refused {
+            frame: [7; 32],
+            until: 5,
+            refusal: view::host::Error::new("invalid_input", "a name is one line"),
+        })
+    });
+    cx.simulate_click("settings/nav/agents");
+    cx.simulate_click("settings/agents/12/rename");
+    cx.simulate_click("settings/agents/12/rename");
+    cx.run_until_parked();
+    assert!(cx.host().requests::<Submit<Identity>>().is_empty());
+    assert!(cx.find("settings/agents/12/name").is_none());
+    cx.simulate_click("settings/agents/12/rename");
+    cx.simulate_input("settings/agents/12/name", "Pager");
+    cx.simulate_click("settings/agents/12/rename");
+    cx.run_until_parked();
+    let typed = cx.field_text("settings/agents/12/name");
+    assert_eq!(typed.as_deref(), Some("Pager"));
+    let said = "That didn’t go through: a name is one line";
+    assert!(cx.has_text(said), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_rename_that_lands_leaves_the_field_open_for_another_agent() {
     let mut cx = fixture("ready", false);
     cx.host().handle::<Query<Identity>>(|q| {
@@ -1452,6 +1478,11 @@ fn answering(ownership: identity::Ownership) -> (TestAppContext, Answers) {
                 account: 12,
                 ownership,
             } => ownership,
+            identity::Op::NarrowTo { account: 12, party } => {
+                let mut listed = answers.listed().to_vec();
+                listed.push(party);
+                identity::Ownership::Listed(listed)
+            }
             identity::Op::AnswerParty {
                 account: 12,
                 party,
@@ -1493,7 +1524,9 @@ fn answers_sent(cx: &TestAppContext) -> Vec<identity::Op> {
     let answers = |op: &identity::Op| {
         matches!(
             op,
-            identity::Op::SetOwnership { .. } | identity::Op::AnswerParty { .. }
+            identity::Op::SetOwnership { .. }
+                | identity::Op::AnswerParty { .. }
+                | identity::Op::NarrowTo { .. }
         )
     };
     sent(cx).into_iter().filter(answers).collect()
@@ -1722,7 +1755,11 @@ fn naming_one_person_narrows_an_agent_that_answers_anyone() {
     cx.simulate_input("settings/agents/12/answers/name", "#9");
     cx.simulate_click("settings/agents/12/answers/add");
     cx.run_until_parked();
-    assert_eq!(answers_sent(&cx), [scout_answers(listed(&[9]))]);
+    let narrowed = identity::Op::NarrowTo {
+        account: 12,
+        party: identity::Party::Account(9),
+    };
+    assert_eq!(answers_sent(&cx), [narrowed]);
     assert_eq!(*answers.borrow(), listed(&[9]));
 }
 

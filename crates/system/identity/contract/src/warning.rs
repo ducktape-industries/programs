@@ -63,6 +63,8 @@ pub fn warning(op: &Op) -> Description {
         | Op::Resume { .. }
         | Op::SetOwnership { .. }
         | Op::AnswerParty { .. }
+        | Op::SetBio { .. }
+        | Op::NarrowTo { .. }
         | Op::Migrate { .. }
         | Op::SetManager { .. }
         | Op::SetStatus { .. }

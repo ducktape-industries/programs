@@ -262,11 +262,13 @@ impl Section {
     }
 }
 
-/// What is typed for one write, the write while it is out, and why the last one stopped. A form let
-/// go of lets its write's answer go with it.
+/// What is typed for one write, the text it opened with, the write while it is out, and why the last
+/// one stopped. A form let go of lets its write's answer go with it.
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Form {
     pub(crate) text: TextField,
+    #[serde(default)]
+    pub(crate) opened: String,
     #[serde(skip)]
     pub(crate) sending: Option<Task<()>>,
     pub(crate) problem: Option<Problem>,

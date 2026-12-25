@@ -45,7 +45,7 @@ The profile carries no version number. What keeps every app and every network re
 ## Ops
 
 - `SetOwners { group }`: refused. The group that owns the network is ownership's one fact, named by the validators' vote with ownership's `NameOwners`, and the profile asks it at each write. While ownership names none, the group the vote named here before still writes it; where none was, no one does, and the refusal says which vote is missing.
-- `Set { name, value }`, a member of the owners group: sets one entry. A name the profile does not take, or a value not of its kind, is refused. A blob value names a blob the network holds, which the profile holds on the entry's line, letting go of the blob that line held; a blob the network does not hold is refused.
+- `Set { name, value }`, a member of the owners group: sets one entry; of two that set it the later stands, and one that names the value it holds writes nothing. A name the profile does not take, or a value not of its kind, is refused. A blob value names a blob the network holds, which the profile holds on the entry's line, letting go of the blob that line held; a blob the network does not hold is refused.
 - `Clear { name }`, a member of the owners group: removes one entry and lets go of the blob on its line. A name the profile does not take is refused, and an entry with no value writes nothing.
 - `Exchange { after }`, anyone: tells each link the logo it lacks, asks again for a picture that did not come, and answers the page's links whose other end speaks no version of the role yet.
 - `Answered` and `Carried`, crosspond alone: how a told logo was answered, and how a picture's request ended.
