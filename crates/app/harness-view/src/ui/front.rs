@@ -103,6 +103,7 @@ fn drawn(line: &Line, each: &str, look: &Look, cx: &Context<Front>) -> Memo {
             .motion(design::slides())
             .aria_label(line.title.clone())
             .aria_description(line.heard())
+            .when_some(line.link.clone(), |row, link| row.resource(link))
             .on_click(leaves(way, Wants::Open(line.key.clone()), cx));
         pressable(row, &look)
             .child(design::face(line.wearer.clone(), sizes.face, theme))
@@ -252,6 +253,7 @@ impl Front {
                 .id(OPENS)
                 .aria_label(format!("{} stopped", line.title))
                 .aria_description(line.heard())
+                .when_some(line.link.clone(), |row, link| row.resource(link))
                 .on_click(leaves(stop.way(), Wants::Open(line.key.clone()), cx));
             let under_the_words = match sizes.narrow {
                 true => rem(sizes.side),
@@ -326,6 +328,7 @@ impl Front {
                 .motion(design::slides())
                 .aria_label(piece.title.clone())
                 .aria_description(piece.does.clone())
+                .when_some(piece.link.clone(), |row, link| row.resource(link))
                 .on_click(leaves(way, Wants::At(piece.conversation), cx));
             let row = pressable(row, &look).child(card);
             match sizes.wide {

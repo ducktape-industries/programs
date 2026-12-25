@@ -688,7 +688,7 @@ fn opened_link(request: &Request) -> Option<String> {
     link.ok()
 }
 
-fn the_app_reads(link: &str) -> bool {
+pub(super) fn the_app_reads(link: &str) -> bool {
     let Some(rest) = link.strip_prefix("duck://") else {
         return true;
     };

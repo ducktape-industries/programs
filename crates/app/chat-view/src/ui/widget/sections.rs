@@ -298,10 +298,12 @@ impl Draw<'_> {
             return element.into_any_element();
         };
         let theme = self.theme;
+        let address = self.chat.widget_address(&target);
         let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             chat.open_widget_target(target.clone(), cx);
         });
         element
+            .when_some(address, |element, address| element.resource(address))
             .role(Role::Link)
             .focusable()
             .cursor_pointer()

@@ -461,11 +461,23 @@ impl Quickchats {
         cx.notify();
     }
 
+    pub(crate) fn agents_link(&self) -> Option<String> {
+        ducklink::mint(self.chain.as_deref()?, harness_contract::PROGRAM, &[])
+    }
+
     pub(crate) fn show_agents(&self, cx: &mut Context<Self>) {
-        let chain = self.chain.as_deref().unwrap_or_default();
-        if let Some(link) = ducklink::mint(chain, harness_contract::PROGRAM, &[]) {
+        if let Some(link) = self.agents_link() {
             cx.host().open_link(&link);
         }
+    }
+
+    fn link_to(&self, quickchat: u64) -> Option<String> {
+        let chain = self.chain.as_ref()?;
+        ducklink::mint(
+            chain,
+            quickchat_contract::PROGRAM,
+            &[&quickchat.to_string()],
+        )
     }
 
     fn talk_link(&self) -> Option<String> {

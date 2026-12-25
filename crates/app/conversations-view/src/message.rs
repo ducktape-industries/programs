@@ -699,6 +699,17 @@ pub(crate) struct Run {
 }
 
 impl Run {
+    fn marks(&self, range: &std::ops::Range<usize>) -> impl Iterator<Item = view::wire::TextMark> {
+        use view::wire::Mark;
+        let code = self.code.then_some(Mark::Code);
+        let link = self.target.clone().map(Mark::Link);
+        let range = range.clone();
+        (code.into_iter().chain(link)).map(move |mark| view::wire::TextMark {
+            range: range.clone().into(),
+            mark,
+        })
+    }
+
     pub(crate) fn of(span: &ChatSpan, style: HighlightStyle, target: Option<&String>) -> Run {
         Run {
             text: span.text.clone(),
@@ -843,13 +854,9 @@ fn word(
 ) -> InteractiveText {
     let range = 0..text.len();
     let highlights = found.marks(&text, vec![(range.clone(), drawn.style)]);
-    let code = match drawn.code {
-        true => vec![code_mark(range.clone())],
-        false => Vec::new(),
-    };
     let styled = StyledText::new(text)
         .with_highlights(highlights)
-        .with_marks(code);
+        .with_marks(drawn.marks(&range));
     let word = InteractiveText::new(id, styled);
     let Some(target) = drawn.target.clone() else {
         return word;
@@ -883,25 +890,23 @@ pub(crate) fn marked_line(
     let mut highlights = Vec::new();
     let mut clickable = Vec::new();
     let mut targets = Vec::new();
-    let mut code = Vec::new();
+    let mut marks = Vec::new();
     for span in &styled {
         let start = text.len();
         let drawn = run(span);
         text.push_str(&drawn.text);
         let range = start..text.len();
+        marks.extend(drawn.marks(&range));
         if let Some(target) = drawn.target {
             clickable.push(range.clone());
             targets.push(target);
-        }
-        if drawn.code {
-            code.push(code_mark(range.clone()));
         }
         highlights.push((range, drawn.style));
     }
     let highlights = found.marks(&text, highlights);
     let styled = StyledText::new(text)
         .with_highlights(highlights)
-        .with_marks(code);
+        .with_marks(marks);
     let open = cx.processor(move |chat, index: usize, _window, cx| {
         if let Some(target) = targets.get(index) {
             cx.notify();
@@ -911,13 +916,6 @@ pub(crate) fn marked_line(
     InteractiveText::new(id, styled)
         .w_full()
         .on_click(clickable, open)
-}
-
-fn code_mark(range: std::ops::Range<usize>) -> view::wire::TextMark {
-    view::wire::TextMark {
-        range: range.into(),
-        mark: view::wire::Mark::Code,
-    }
 }
 
 pub(crate) fn citation_spans(

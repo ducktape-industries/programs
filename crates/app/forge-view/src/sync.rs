@@ -157,12 +157,14 @@ impl Forge {
         }
     }
 
-    /// A search looks through the whole list, so what it has not read yet is read on.
-    pub(crate) fn settle_searches(&self) {
+    /// A search looks through the whole list, and a link is told apart from every ref past the one it
+    /// names, so what such a list has not read yet is read on.
+    pub(crate) fn settle_whole_lists(&self) {
         let repositories = (!self.search.is_blank()).then(repos_query);
         let changes =
             (!self.change_search.is_blank()).then(|| self.changes_query(&self.repo_name()));
-        for query in repositories.into_iter().chain(changes.flatten()) {
+        let searched = repositories.into_iter().chain(changes.flatten());
+        for query in searched.chain(self.refs_past_browsed()) {
             self.read_on(&query);
         }
     }
@@ -390,7 +392,7 @@ impl Forge {
         wanted.push(self.card_query());
         wanted.extend(self.head_query());
         wanted.extend(self.linked_refs_query());
-        wanted.extend(self.routed_refs_query());
+        wanted.extend(self.refs_past_browsed());
         wanted.extend(self.menu_query());
         if self.touch {
             wanted.extend(self.form_compare_query());

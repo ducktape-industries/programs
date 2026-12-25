@@ -8,7 +8,7 @@ use crate::members::{Line, Seatable};
 use crate::ui::{Sides, button, empty_state};
 use crate::ui::{dialogs, notices, room};
 use crate::words;
-use crate::{ChannelInfo, Chat, Details, Press};
+use crate::{ChannelInfo, Chat, Details, Press, links};
 use chat_contract::Principal;
 use view::design::Ladder;
 
@@ -566,10 +566,12 @@ fn member(
     let label = match &principal {
         Principal::Account(account) => {
             let account = account.to_string();
+            let address = links::pressed_link(account.clone(), &chat.session.chain_id);
             let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
                 chat.open_link(account.clone(), cx);
             });
             label
+                .when_some(address, |label, address| label.resource(address))
                 .role(Role::Link)
                 .aria_label(words::profile_of(&spoken))
                 .focusable()

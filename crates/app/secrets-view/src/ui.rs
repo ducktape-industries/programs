@@ -319,6 +319,9 @@ fn list_pane(
             theme,
         )
         .aria_label(design::heard([listed.name.clone(), listed.label.clone()]))
+        .when_some(view.link_to(&listed.name), |row, address| {
+            row.resource(address)
+        })
         .cursor_pointer()
         .when(selected, |row| row.bg(theme.sidebar_raised))
         .when(made.is_lit(at), |row| row.bg(theme.hover))
@@ -564,9 +567,8 @@ fn ask_card(
     });
     let put = put.filter(|_| waiting.lost);
     let approvals = view.approvals().map(|link| {
-        let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
         let id = SharedString::from(format!("ask-{}-approvals", waiting.id));
-        design::button(id, words::OPEN_APPROVALS, ladder, theme, open).kind(design::Kind::Outline)
+        design::open_button(id, words::OPEN_APPROVALS, link, ladder, theme)
     });
     div()
         .flex()

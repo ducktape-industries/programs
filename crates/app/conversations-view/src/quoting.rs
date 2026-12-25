@@ -48,9 +48,11 @@ pub(crate) fn card(
         Some(row) => chat.names().author(&row.author),
         None => "Quoted message · unavailable".to_owned(),
     };
+    let address = link.clone();
     let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_link(link.clone(), cx));
     let header = div()
         .id(format!("{key}-source"))
+        .resource(address)
         .role(view::Role::Link)
         .aria_label(format!("Open the quoted message by {source}"))
         .focusable()

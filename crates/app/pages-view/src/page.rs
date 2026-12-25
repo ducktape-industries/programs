@@ -1,6 +1,6 @@
 //! The open page against the pages program: follows the session, links and the program; lists each
 //! place's pages, opens, makes and removes them. What is typed in them is `unsent.rs`.
-use pages_contract::{PageId, Place};
+use pages_contract::{BlockId, PageId, Place};
 use view::accounts::Accounts;
 use view::host::Ended;
 use view::prelude::*;
@@ -156,6 +156,14 @@ impl Pages {
 
     pub(crate) fn link(&self, page: PageId) -> Option<String> {
         ducklink::mint(&self.chain, pages_contract::PROGRAM, &[&page.to_string()])
+    }
+
+    /// The link of a page a search found, at the block its words are in.
+    pub(crate) fn link_to_hit(&self, page: PageId, block: Option<BlockId>) -> Option<String> {
+        let (page, block) = (page.to_string(), block.map(|block| block.to_string()));
+        let mut path = vec![page.as_str()];
+        path.extend(block.as_deref());
+        ducklink::mint(&self.chain, pages_contract::PROGRAM, &path)
     }
 
     pub(crate) fn shown_page(&self) -> Option<PageId> {

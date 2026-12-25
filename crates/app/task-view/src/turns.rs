@@ -312,9 +312,11 @@ fn cell(view: &Tasks, turn: &Turn, look: &OpenedLook, cx: &mut Context<Tasks>) -
     let Some(link) = turn.opens.clone() else {
         return cell.role(Role::Group);
     };
+    let address = link.clone();
     let open =
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));
     design::pressed_row(cell.cursor_pointer(), ladder)
+        .resource(address)
         .role(Role::Link)
         .focusable()
         .on_click(open)
@@ -414,7 +416,9 @@ fn next(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -
     let link = elsewhere.link.clone();
     let open =
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));
-    let answer = design::button("task-answer", "Answer", ladder, theme, open).kind(Kind::Primary);
+    let answer = design::button("task-answer", "Answer", ladder, theme, open)
+        .kind(Kind::Primary)
+        .leads_to(Some(elsewhere.link.clone()));
     Some(div().flex().child(answer))
 }
 

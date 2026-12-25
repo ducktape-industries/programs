@@ -313,6 +313,7 @@ pub(super) fn program(
     });
     let transactions = (!listed).then(|| {
         line("explorer-program-transactions".into(), theme).child(link(
+            view,
             "explorer-program-txs".into(),
             words::TO_TRANSACTIONS.into(),
             Route::Transactions(Some(name.to_owned())),

@@ -427,9 +427,7 @@ fn small_button(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    design::button(id, label, ladder, theme, opens(link))
-        .kind(design::Kind::Outline)
-        .small()
+    design::open_button(id, label, link, ladder, theme).small()
 }
 
 fn inline_link(

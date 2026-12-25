@@ -177,10 +177,8 @@ fn acts(view: &Agents, shown: &Transcript, look: &Look, cx: &mut Context<Agents>
     let id = row.id;
     let opening = shown.opening.as_ref();
     let open = opening.and_then(|opening| opening.offered(&view.chain));
-    let open = open.map(|(label, link)| {
-        let opens = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
-        design::button("thread-open", label, ladder, theme, opens).kind(design::Kind::Outline)
-    });
+    let open =
+        open.map(|(label, link)| design::open_button("thread-open", label, link, ladder, theme));
     let link = links::work_link(&view.chain, row.agent, &row.place);
     let copy = link.map(|link| {
         let copied = link.clone();

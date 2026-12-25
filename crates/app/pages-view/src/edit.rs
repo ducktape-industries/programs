@@ -932,11 +932,13 @@ impl Pages {
     pub(crate) fn follow(&mut self, url: String, cx: &mut Context<Self>) {
         match link_target(&url, &self.stored()) {
             Some(target) => self.go(target, cx),
-            None => {
-                let file = file_link(&self.chain, &url);
-                cx.host().open_link(&file.unwrap_or(url));
-            }
+            None => cx.host().open_link(&self.leads_to(&url)),
         }
+    }
+
+    /// The address a link written in a page leads to: a path of files is written without one.
+    pub(crate) fn leads_to(&self, url: &str) -> String {
+        file_link(&self.chain, url).unwrap_or_else(|| url.to_owned())
     }
 
     pub(crate) fn embed_open(&self, row: u64, link: &str) -> bool {

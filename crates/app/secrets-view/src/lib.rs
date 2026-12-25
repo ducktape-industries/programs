@@ -305,6 +305,17 @@ impl Secrets {
         cx.notify();
     }
 
+    fn link_to(&self, name: &str) -> Option<String> {
+        let reader = self.reader.as_ref()?;
+        let secret = Route::Secret {
+            owner: reader.account?,
+            name: name.to_owned(),
+        };
+        let path = secret.path();
+        let tail: Vec<&str> = path.split('/').collect();
+        ducklink::mint(&reader.chain, secrets_contract::PROGRAM, &tail)
+    }
+
     fn approvals(&self) -> Option<String> {
         let chain = &self.reader.as_ref()?.chain;
         ducklink::mint(chain, approvals_contract::PROGRAM, &[])

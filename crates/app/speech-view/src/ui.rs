@@ -254,14 +254,20 @@ impl Voice {
             Step::Asked { ask, .. } => {
                 let open =
                     cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.open_thread(cx));
-                let thread = div().flex_none().child(design::icon_button(
+                let thread = design::icon_button(
                     SharedString::from(format!("voice-thread-{at}")),
                     design::icon("arrow-up-right", ladder.icon_row),
                     "Open in thread",
                     ladder,
                     theme,
                     open,
-                ));
+                );
+                let leads = self.thread_link();
+                let thread = div()
+                    .id(SharedString::from(format!("voice-thread-{at}-at")))
+                    .flex_none()
+                    .child(thread)
+                    .when_some(leads, |thread, link| thread.resource(link));
                 let body = div()
                     .flex()
                     .items_start()

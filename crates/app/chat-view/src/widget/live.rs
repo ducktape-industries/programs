@@ -16,7 +16,7 @@ use super::{
     Scope, Shape, Slot, TextSource, Widget, at, check, fill, next_beside, parse, put, with_me,
     with_room,
 };
-use crate::{Chat, words};
+use crate::{Chat, links, words};
 
 // Every widget the open room names, by file path, and what they read.
 #[derive(Default)]
@@ -171,8 +171,16 @@ impl Chat {
 
     // A pressed row's target: a `duck://` or `https://` link opens through
     // the host, anything else is a room here.
+    /// What a pressed target opens, as an address: a link as it stands, a room by its own.
+    pub(crate) fn widget_address(&self, target: &str) -> Option<String> {
+        match is_link(target) {
+            true => Some(target.to_owned()),
+            false => links::channel_link(&self.session.chain_id, target, None),
+        }
+    }
+
     pub(crate) fn open_widget_target(&mut self, target: String, cx: &mut Context<Self>) {
-        if target.starts_with("duck://") || target.starts_with("https://") {
+        if is_link(&target) {
             cx.host().open_link(&target);
             return;
         }
@@ -422,4 +430,10 @@ async fn ask(
 // A refusal as the card says it.
 fn said(refusal: &view::host::Error) -> String {
     design::sentence(refusal)
+}
+
+fn is_link(target: &str) -> bool {
+    ["duck://", "https://"]
+        .iter()
+        .any(|scheme| target.starts_with(scheme))
 }

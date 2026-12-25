@@ -17,6 +17,7 @@ const MARK: f64 = 18.;
 #[derive(Clone, PartialEq)]
 pub(crate) struct Drawn {
     pub(crate) id: String,
+    pub(crate) address: Option<String>,
     pub(crate) shown: Shown,
     pub(crate) age: Entity<Age>,
     pub(crate) is_lit: bool,
@@ -68,6 +69,7 @@ pub(crate) fn row(drawn: &Drawn, items: &Items, look: &Look) -> Stateful<Div> {
     let raised = theme.surface;
     let element = div()
         .id(drawn.id.clone())
+        .when_some(drawn.address.clone(), |row, address| row.resource(address))
         .flex()
         .flex_none()
         .items_start()

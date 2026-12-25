@@ -172,6 +172,7 @@ fn parent(view: &Explorer, block: &BlockRow, cx: Cx, theme: &Theme) -> impl Into
         .gap(design::space::SM)
         .child(
             link(
+                view,
                 "explorer-parent".into(),
                 grouped(previous),
                 Route::Block(previous),

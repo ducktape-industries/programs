@@ -228,9 +228,12 @@ impl Inbox {
         }
     }
 
+    pub(crate) fn saved_link(&self, room: &str, seq: u64) -> Option<String> {
+        crate::links::channel_link(&self.chain, room, Some(seq))
+    }
+
     pub(crate) fn copy_saved_link(&mut self, room: &str, seq: u64, cx: &mut Context<Self>) {
-        let seq = seq.to_string();
-        let Some(link) = ducklink::mint(&self.chain, chat_contract::PROGRAM, &[room, &seq]) else {
+        let Some(link) = self.saved_link(room, seq) else {
             return;
         };
         let copy = cx.host().ask::<ClipboardWrite>(link);

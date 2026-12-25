@@ -10,6 +10,7 @@ use view::prelude::*;
 use view::wire::Timing;
 use view::{Div, Stateful};
 
+use crate::links::page_link;
 use crate::read::{Card, page};
 use crate::roll::{Roll, Whom};
 use crate::tokens::HOUR;
@@ -40,6 +41,7 @@ pub(crate) struct Listed {
     pub ago: Option<String>,
     pub worn: Worn,
     pub rim: Option<Rim>,
+    pub link: Option<String>,
     lately: Option<Lately>,
 }
 
@@ -170,6 +172,7 @@ impl Agents {
             ago: last_moved(card).map(|then| design::ago(roll.now, then)),
             worn: self.faces().stirring(agent, stirs),
             rim,
+            link: page_link(&self.chain, &agent.to_string()),
             lately: roll.lately.of(card, place, cx),
         }
     }

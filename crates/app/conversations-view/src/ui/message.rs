@@ -552,7 +552,9 @@ fn marks(
         };
         let active = cells.on(&control);
         let open = acts(pane, message.seq, control, cx);
+        let link = chat.work_link(shown.agent, shown.conversation);
         let face = working_view::mark(id.clone(), shown, theme, ladder)
+            .when_some(link, |face, link| face.resource(link))
             .on_click(open)
             .consumes_click();
         faces.push(cell(
@@ -794,8 +796,10 @@ fn said(
 ) -> Vec<(Part, AnyElement)> {
     let press: crate::ui::story::Press = &mut |id, control, drawn, cx| {
         let active = cells.on(&control);
+        let link = super::story::leads_to(chat, &control);
         let click = acts(pane, message.seq, control, cx);
         let drawn = drawn.cursor_pointer().on_click(click).consumes_click();
+        let drawn = drawn.when_some(link, |drawn, link| drawn.resource(link));
         cell(&id, true, design::item(drawn, view::Role::Button, active))
     };
     let story = super::story::over_the_words(chat, message, press, cx, (theme, ladder));
@@ -1449,6 +1453,7 @@ fn program_post(
         .text_color(theme.muted)
         .child(design::mono(post.said.clone()));
     if let Some(link) = program_door(chat, message, post) {
+        let address = link.clone();
         let active = cells.on(&Control::ProgramOpen(link.clone()));
         let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             chat.open_link(link.clone(), cx);
@@ -1457,6 +1462,7 @@ fn program_post(
         let id = format!("chat-message-{}-program-open", message.id);
         let open = div()
             .id(id.clone())
+            .resource(address)
             .text_color(theme.accent)
             .cursor_pointer()
             .hover(move |style| style.text_decoration_1())

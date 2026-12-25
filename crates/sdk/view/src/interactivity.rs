@@ -110,6 +110,7 @@ pub(crate) struct Interactions {
     detent: bool,
     full_bleed: Option<wire::FullBleed>,
     stays: bool,
+    resource: Option<SharedString>,
 }
 
 /// Add GPUI's stateless and stateful interactivity declarations to an element.
@@ -823,6 +824,14 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     }
     fn stays(mut self) -> Self {
         self.interactivity().interactions().stays = true;
+        self
+    }
+    /// What the element stands for, by its `duck://` address: a row of a file its file, a card of a
+    /// page its page. An app that shows more than one thing at once lets the person take it from
+    /// here to where it should open. Say it of what is pressed to open that thing, never of what
+    /// holds words to be read, which are chosen by the same drag.
+    fn resource(mut self, address: impl Into<SharedString>) -> Self {
+        self.interactivity().interactions().resource = Some(address.into());
         self
     }
     fn hover_listener_mode(mut self, mode: gpui::HoverListenerMode) -> Self {

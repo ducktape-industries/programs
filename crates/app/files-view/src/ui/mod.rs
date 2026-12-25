@@ -25,6 +25,8 @@ mod menu;
 pub(crate) mod phone;
 mod places;
 
+pub(crate) use menu::carries;
+
 const BAR_H: Pixels = px(44.);
 const ROW_H: Pixels = px(40.);
 
@@ -266,7 +268,7 @@ fn crumbs(view: &Files, path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
                 .child(label);
             match here {
                 true => crumb.text_color(k.theme.foreground),
-                false => crumb
+                false => menu::carries(crumb, &folder, view)
                     .px(CRUMB_REACHES)
                     .mx(-CRUMB_REACHES)
                     .text_color(k.theme.muted)

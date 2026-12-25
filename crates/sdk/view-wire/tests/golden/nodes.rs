@@ -208,6 +208,7 @@ fn full_interactivity() -> Interactivity {
         full_bleed: Some(view_wire::FullBleed { dark: true }),
         stays: true,
         on_focus_within: Some(27),
+        resource: Some("duck://net-0a1b2c3d/music/song/7".into()),
     }
 }
 

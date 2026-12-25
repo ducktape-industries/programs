@@ -48,6 +48,20 @@ impl Sidebar {
         }
     }
 
+    /// What a row stands for, and none for one that only holds others.
+    pub(crate) fn address_of(&self, spot: &Spot) -> Option<String> {
+        match spot {
+            Spot::Row(key) => self.item_link(self.desk.rows.open.get(key)?),
+            Spot::Filed(address) => match workspace::resource(address) {
+                Some((program, item)) if names_an_app(&item) => self.app_link(&program),
+                _ => ducklink::on_chain(&self.reader.chain, address),
+            },
+            Spot::Program(program) => self.app_link(program),
+            Spot::Entry(program, item) => self.listed_link(program, item),
+            _ => None,
+        }
+    }
+
     pub(crate) fn press(&mut self, spot: &Spot, cx: &mut Context<Self>) {
         self.picked = Some(spot.clone());
         match spot {
@@ -55,8 +69,7 @@ impl Sidebar {
                 if let Some(item) = self.desk.rows.open.get(key).cloned() {
                     self.read_notices(&item.program, &item.item);
                 }
-                let link = (self.desk.rows.open.get(key)).and_then(|item| self.item_link(item));
-                self.open(link, cx);
+                self.open(self.address_of(spot), cx);
             }
             Spot::Group(group) => {
                 let folded = !self.desk.rows.folded_groups.contains(group);
@@ -64,15 +77,10 @@ impl Sidebar {
             }
             Spot::Folder(folder) => self.toggle_held(Holder::Folder(*folder), cx),
             Spot::Filed(address) => {
-                let named = workspace::resource(address);
-                if let Some((program, item)) = &named {
-                    self.read_notices(program, item);
+                if let Some((program, item)) = workspace::resource(address) {
+                    self.read_notices(&program, &item);
                 }
-                let link = match named {
-                    Some((program, item)) if names_an_app(&item) => self.app_link(&program),
-                    _ => ducklink::on_chain(&self.reader.chain, address),
-                };
-                self.look(link, cx);
+                self.look(self.address_of(spot), cx);
             }
             Spot::Held(holder) => self.stand_again(holder),
             Spot::Program(program) if self.slot.by_level(program).is_none() => {
@@ -83,10 +91,7 @@ impl Sidebar {
                     self.toggle(node, cx);
                 }
             }
-            Spot::Entry(program, item) => {
-                let link = self.listed_link(program, item);
-                self.look(link, cx);
-            }
+            Spot::Entry(..) => self.look(self.address_of(spot), cx),
             Spot::End(level) => self.follow_again(level),
             Spot::Refused => self.workspace.refusal_heard(),
         }

@@ -256,6 +256,7 @@ fn line(
     };
     let link = (view.chain.as_deref())
         .and_then(|chain| working_view::work_link(chain, row.agent, row.conversation));
+    let address = link.clone();
     let open = cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| {
         if let Some(link) = &link {
             cx.host().open_link_beside(link);
@@ -293,6 +294,7 @@ fn line(
         .child(said)
         .child(design::chevron(ladder, theme));
     design::pressed_row(line, ladder)
+        .when_some(address, |line, address| line.resource(address))
         .role(Role::Link)
         .aria_label(heard)
         .focusable()

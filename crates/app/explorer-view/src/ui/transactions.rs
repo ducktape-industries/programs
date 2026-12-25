@@ -127,6 +127,7 @@ pub(super) fn tx(
                 .child(field(
                     "Block",
                     link(
+                        view,
                         "explorer-tx-block".into(),
                         words::in_block(tx.height),
                         Route::Block(tx.height),
@@ -150,6 +151,7 @@ pub(super) fn tx(
                 .child(field(
                     "Anchor",
                     link(
+                        view,
                         "explorer-tx-anchor".into(),
                         words::block(tx.anchor),
                         Route::Block(tx.anchor),
@@ -194,7 +196,7 @@ fn program(view: &Explorer, target: &str, cx: Cx, theme: &Theme) -> AnyElement {
     match view.runs(target) {
         Some(_) => {
             let route = Route::Program(target.to_owned());
-            link("explorer-tx-program".into(), shown, route, cx, theme).into_any_element()
+            link(view, "explorer-tx-program".into(), shown, route, cx, theme).into_any_element()
         }
         None => mono(shown).into_any_element(),
     }
@@ -305,6 +307,7 @@ fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, theme: &Theme) -> Di
         .child(face)
         .child(
             link(
+                view,
                 "explorer-from".into(),
                 view.name_of(number),
                 Route::Account(number),
@@ -370,6 +373,7 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Th
         },
         Value::Program(name) => match view.runs(name) {
             Some(_) => link(
+                view,
                 format!("explorer-value-{at}"),
                 name.clone(),
                 Route::Program(name.clone()),
@@ -410,6 +414,7 @@ fn account(view: &Explorer, number: u64, at: &str, cx: Cx, theme: &Theme) -> Any
         .child(face)
         .child(
             link(
+                view,
                 format!("explorer-value-{at}"),
                 shown,
                 Route::Account(number),

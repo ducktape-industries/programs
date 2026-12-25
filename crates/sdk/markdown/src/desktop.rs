@@ -19,7 +19,7 @@ const LIST_MARKER_W: Pixels = px(18.);
 fn rich(element_id: String, text: &Text, theme: &Theme, on_link: &OnLink) -> AnyElement {
     let mut links = Vec::new();
     let mut targets = Vec::new();
-    let mut code = Vec::new();
+    let mut said = Vec::new();
     let highlights: Vec<(Range<usize>, HighlightStyle)> = text
         .runs
         .iter()
@@ -41,7 +41,7 @@ fn rich(element_id: String, text: &Text, theme: &Theme, on_link: &OnLink) -> Any
                 style.color = Some(theme.muted);
             }
             if marks.code {
-                code.push(TextMark {
+                said.push(TextMark {
                     range: range.clone().into(),
                     mark: Mark::Code,
                 });
@@ -55,18 +55,22 @@ fn rich(element_id: String, text: &Text, theme: &Theme, on_link: &OnLink) -> Any
                 });
                 links.push(range.clone());
                 targets.push(target.clone());
+                said.extend((on_link.leads)(target).map(|address| TextMark {
+                    range: range.clone().into(),
+                    mark: Mark::Link(address),
+                }));
             }
             (range.clone(), style)
         })
         .collect();
     let styled = StyledText::new(text.text.clone())
         .with_highlights(highlights)
-        .with_marks(code);
+        .with_marks(said);
     let on_link = on_link.clone();
     InteractiveText::new(id(element_id), styled)
         .on_click(links, move |index, window, cx| {
             if let Some(target) = targets.get(index) {
-                on_link(target, window, cx);
+                (on_link.press)(target, window, cx);
             }
         })
         .into_any_element()
@@ -340,7 +344,7 @@ mod view_tests {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let theme = *cx.global::<view::Theme>();
             let doc = cx.weak_entity();
-            let on_link: crate::OnLink = std::rc::Rc::new(move |dest, _, cx| {
+            let on_link = crate::OnLink::new(move |dest, _, cx| {
                 doc.update(cx, |doc, cx| {
                     doc.pressed.push(dest.clone());
                     cx.notify();
@@ -375,6 +379,33 @@ mod view_tests {
         );
     }
 
+    #[test]
+    fn a_links_words_are_marked_with_what_it_leads_to() {
+        let mut cx = TestAppContext::new();
+        cx.open::<Doc>();
+        cx.run_until_parked();
+        let view::wire::Node::RichText { text, marks, .. } = cx.node("doc-1") else {
+            panic!("a paragraph is one run of words");
+        };
+        let marked = |link: &view::wire::TextMark| {
+            let words = link.range.start as usize..link.range.end as usize;
+            match &link.mark {
+                view::wire::Mark::Link(leads) => Some((text[words].to_owned(), leads.clone())),
+                _ => None,
+            }
+        };
+        let links: Vec<_> = marks.iter().filter_map(marked).collect();
+        let link = |words: &str, leads: &str| (words.to_owned(), leads.to_owned());
+        assert_eq!(
+            links,
+            [
+                link("rfcs", "duck://net-1/forge/rfcs"),
+                link("local", "../a.md"),
+                link("https://x.example", "https://x.example"),
+            ]
+        );
+    }
+
     #[derive(Default, serde::Serialize, serde::Deserialize)]
     struct Nested;
 
@@ -385,7 +416,7 @@ mod view_tests {
     impl Render for Nested {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let theme = *cx.global::<view::Theme>();
-            let on_link: crate::OnLink = std::rc::Rc::new(|_, _, _| {});
+            let on_link = crate::OnLink::new(|_, _, _| {});
             super::render(
                 "nested",
                 "- a\n  - b\n\n  more about a",
@@ -426,7 +457,7 @@ mod view_tests {
     impl Render for Sheet {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let theme = *cx.global::<view::Theme>();
-            let on_link: crate::OnLink = std::rc::Rc::new(|_, _, _| {});
+            let on_link = crate::OnLink::new(|_, _, _| {});
             super::render(
                 "sheet",
                 "| # | Prefer this shape |\n|---|---|\n| 1 | A feature kind has one home; the registry only collects |",
@@ -501,7 +532,7 @@ mod view_tests {
     impl Render for Shapes {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let theme = *cx.global::<view::Theme>();
-            let on_link: crate::OnLink = std::rc::Rc::new(|_, _, _| {});
+            let on_link = crate::OnLink::new(|_, _, _| {});
             let doc = "```rust\nfn a() {}\n```\n\n> said once";
             let blocks = crate::parse(doc);
             let desktop =
@@ -545,7 +576,7 @@ mod view_tests {
     impl Render for Fenced {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let theme = *cx.global::<view::Theme>();
-            let on_link: crate::OnLink = std::rc::Rc::new(|_, _, _| {});
+            let on_link = crate::OnLink::new(|_, _, _| {});
             let mut fence = |key: &str, lang: &str, text: &str| {
                 let drawn = || view::div().child(format!("{key} drawn from {text}"));
                 (lang == "mermaid").then(|| drawn().into_any_element())

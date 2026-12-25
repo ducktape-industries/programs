@@ -121,6 +121,7 @@ pub(super) fn chip(view: &Pages, row: BlockId, leads: &str, cx: Cx, k: &Kit) -> 
         .role(Role::Button)
         .focusable()
         .on_click(follow)
+        .resource(view.leads_to(leads))
         .aria_label(words::opens(&shown))
         .child(design::icon("arrow-up-right", ladder.icon_row).text_color(theme.link))
         .child(

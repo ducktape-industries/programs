@@ -205,8 +205,10 @@ fn line(view: &List, at: usize, painting: &Painting, cx: &mut Context<List>) -> 
             row,
             age,
         } => {
+            let chain = view.around.chain.as_deref();
             let drawn = Drawn {
                 id: section.row_id(row.id),
+                address: chain.and_then(|chain| crate::task_link(chain, row.id)),
                 shown: view.shown(*section, row),
                 age: age.clone(),
                 is_lit: view.laid.is_lit(*place),

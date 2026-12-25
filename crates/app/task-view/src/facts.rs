@@ -145,11 +145,13 @@ fn wait_line(
     if view.is_in_the_flow(task.id, wait) {
         return line;
     }
+    let address = wait.link.clone();
     let link = wait.link.clone();
     let open =
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));
     let line = line.cursor_pointer().child(design::chevron(ladder, theme));
     design::pressed_row(line, ladder)
+        .resource(address)
         .role(Role::Link)
         .aria_label(heard)
         .focusable()

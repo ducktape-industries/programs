@@ -7,7 +7,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::room_menu::{ROOM_MENU, RoomItem};
-use crate::{Chat, RoomMenu, words};
+use crate::{Chat, RoomMenu, links, words};
 
 pub fn over(
     chat: &Chat,
@@ -79,7 +79,9 @@ pub fn row(row: Stateful<Div>, room: &str, chat: &Chat, cx: &mut Context<Chat>) 
     let placed = cx.listener(|chat, bounds: &Bounds<Pixels>, window, cx| {
         chat.place_room_menu(*bounds, window, cx)
     });
-    row.on_mouse_down(MouseButton::Right, open)
+    let address = links::channel_link(&chat.session.chain_id, room, None);
+    row.when_some(address, |row, address| row.resource(address))
+        .on_mouse_down(MouseButton::Right, open)
         .on_a11y_action(Action::ShowContextMenu, move |_, window, app| {
             show(&(), window, app)
         })

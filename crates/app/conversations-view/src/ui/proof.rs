@@ -232,6 +232,7 @@ fn bytes(
     });
     let block = div()
         .id(BLOCK)
+        .resource(crate::links::block_link(height))
         .role(Role::Link)
         .aria_label(format!(
             "Open block {} in Explorer",

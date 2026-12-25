@@ -154,10 +154,12 @@ impl Sidebar {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let address = alone.clone();
         let opens = cx.listener(move |view, _: &ClickEvent, _, cx| {
             view.open(Some(alone.clone()), cx);
         });
         let row = design::sidebar_row("now-all", false, ladder, theme)
+            .resource(address)
             .cursor_pointer()
             .on_click(opens)
             .child(in_a_row(head).flex_1())
@@ -288,6 +290,7 @@ impl Sidebar {
                 true => row.h_auto().min_h(each(ladder)).flex_wrap(),
                 false => row.h(each(ladder)),
             })
+            .resource(did.link.clone())
             .cursor_pointer()
             .on_click(opens)
             .motion(rolls(came, each(ladder)))

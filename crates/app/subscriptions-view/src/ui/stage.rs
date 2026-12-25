@@ -281,7 +281,8 @@ impl Now {
         };
         match &work.link {
             Some(link) => {
-                let picked = picked.cursor_pointer().role(Role::Button).focusable();
+                let picked = picked.resource(link.clone()).cursor_pointer();
+                let picked = picked.role(Role::Button).focusable();
                 design::pressed_row(picked.on_click(opens(link, cx)), &look.ladder)
             }
             None => picked,
@@ -470,6 +471,7 @@ impl Now {
         };
         let line = div()
             .id(format!("now-line-{}", work.conversation))
+            .when_some(work.link.clone(), |line, address| line.resource(address))
             .flex()
             .items_start()
             .gap(space::LG)
@@ -534,6 +536,7 @@ impl Now {
         };
         div()
             .id(card_id(work))
+            .when_some(work.link.clone(), |card, address| card.resource(address))
             .flex()
             .items_center()
             .justify_center()

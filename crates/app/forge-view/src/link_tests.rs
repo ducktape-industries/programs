@@ -13,7 +13,11 @@ const V1_TAG: &str = "0000000000000000000000000000000000000006";
 const V1_BRANCH: &str = "0000000000000000000000000000000000000007";
 
 fn with_refs(cx: &mut TestAppContext) {
-    cx.host().handle::<Ask>(|query| {
+    with_refs_and(cx, |_| None);
+}
+
+fn with_refs_and(cx: &mut TestAppContext, said: impl Fn(&Query) -> Option<Reply> + 'static) {
+    cx.host().handle::<Ask>(move |query| {
         let more = [
             ("refs/heads/j-177/manual", MANUAL),
             ("refs/tags/j-177", TAGGED),
@@ -31,7 +35,7 @@ fn with_refs(cx: &mut TestAppContext) {
         held.extend(more);
         Ok(match &query {
             Query::RefsUnder { .. } | Query::RefsNamed { .. } => of_refs(held, &query),
-            _ => answer(&query, "default"),
+            _ => said(&query).unwrap_or_else(|| answer(&query, "default")),
         })
     });
 }
@@ -215,6 +219,112 @@ fn a_copied_link_that_would_name_another_ref_names_the_commit() {
         route(&mut cx, &view, &copied);
         view.read(|forge| assert_eq!(forge.nav().rev.as_deref(), Some(rev.as_bytes())));
     }
+}
+
+fn carries(cx: &TestAppContext, key: &str) -> Option<String> {
+    let address = cx.interactivity(key).resource.as_deref();
+    address.map(|address| {
+        let of_forge = "duck://testnet-0a1b2c3d/@ducktape-industries/forge/";
+        address.replacen(of_forge, "", 1)
+    })
+}
+
+fn leads_to(cx: &TestAppContext, key: &str) -> Vec<String> {
+    let wire::Node::RichText { marks, .. } = cx.node(key) else {
+        panic!("{key} is no rich text");
+    };
+    let links = marks.iter().filter_map(|mark| match &mark.mark {
+        wire::Mark::Link(to) => Some(to.clone()),
+        _ => None,
+    });
+    links.collect()
+}
+
+#[test]
+fn a_file_carried_off_a_page_names_the_commit_where_its_copied_link_does() {
+    let (mut cx, view) = desktop();
+    route(&mut cx, &view, "project/tree/feature");
+    press(&mut cx, "forge-tree-src");
+    let named = |cx: &TestAppContext, row: &str| carries(cx, &format!("forge-tree-{row}"));
+    assert_eq!(
+        named(&cx, "empty.txt").as_deref(),
+        Some("project/blob/feature/empty.txt")
+    );
+    assert_eq!(
+        named(&cx, "src"),
+        Some(format!("project/tree/{FEATURE}/src")),
+        "feature/src is a branch of its own"
+    );
+    assert_eq!(
+        named(&cx, "src/lib.rs"),
+        Some(format!("project/blob/{FEATURE}/src/lib.rs"))
+    );
+    cx.update(&view, |forge, _, cx| {
+        forge.pick_ref(b"refs/tags/v1".to_vec(), cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        named(&cx, "empty.txt"),
+        Some(format!("project/blob/{V1_TAG}/empty.txt")),
+        "branch v1 would take the tag's name"
+    );
+    route(&mut cx, &view, "project/tree/v1");
+    assert_eq!(
+        named(&cx, "empty.txt").as_deref(),
+        Some("project/blob/v1/empty.txt")
+    );
+    route(&mut cx, &view, "project/tree/main");
+    assert_eq!(
+        named(&cx, "empty.txt").as_deref(),
+        Some("project/empty.txt")
+    );
+}
+
+#[test]
+fn a_document_s_link_leads_to_the_file_at_the_commit_where_a_ref_would_take_its_name() {
+    let (mut cx, view) = booted("default");
+    with_refs_and(&mut cx, |query| match query {
+        Query::Blob { oid, .. } => Some(text_blob(oid, "[a](empty.txt) [b](src/lib.rs)")),
+        _ => None,
+    });
+    route(&mut cx, &view, "project");
+    cx.update(&view, |forge, _, cx| {
+        forge.pick_ref(b"refs/heads/feature".to_vec(), cx)
+    });
+    cx.run_until_parked();
+    let at = |path: &str| format!("duck://testnet-0a1b2c3d/@ducktape-industries/forge/{path}");
+    assert_eq!(
+        leads_to(&cx, "forge-readme-body-0"),
+        [
+            at("project/blob/feature/empty.txt"),
+            at(&format!("project/blob/{FEATURE}/src/lib.rs")),
+        ]
+    );
+}
+
+#[test]
+fn a_listed_tag_a_branch_shares_its_name_with_is_carried_by_its_commit() {
+    let (mut cx, view) = desktop();
+    route(&mut cx, &view, "project");
+    press(&mut cx, "forge-tab-refs");
+    let listed = view.read(|forge| forge.refs[&forge.refs_query()].rows().to_vec());
+    let rows = cx.find("forge-refs-rows").expect("the refs").children();
+    let mut carried = std::collections::BTreeMap::new();
+    for (info, slot) in listed.iter().zip(rows) {
+        let row = slot.children().first().expect("a drawn ref");
+        let address = row.interactivity().and_then(|own| own.resource.clone());
+        let (_, tail) = address
+            .as_deref()
+            .and_then(|address| address.split_once("/forge/"))
+            .expect("an address");
+        carried.insert(info.name.clone(), tail.to_owned());
+    }
+    let of = |name: &str| carried[name.as_bytes()].as_str();
+    assert_eq!(of("refs/heads/main"), "project");
+    assert_eq!(of("refs/heads/feature/src"), "project/tree/feature/src");
+    assert_eq!(of("refs/heads/v1"), "project/tree/v1");
+    assert_eq!(of("refs/tags/v1"), format!("project/tree/{V1_TAG}"));
+    assert_eq!(of("refs/tags/j-177"), "project/tree/j-177");
 }
 
 #[test]

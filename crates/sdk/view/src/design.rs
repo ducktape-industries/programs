@@ -1798,6 +1798,7 @@ where
     result: Option<(SharedString, Option<u64>)>,
     turns: Vec<&'static str>,
     opens: Option<Opens>,
+    leads: Option<SharedString>,
     click: F,
 }
 
@@ -1831,8 +1832,24 @@ where
         result: None,
         turns: Vec::new(),
         opens: None,
+        leads: None,
         click,
     }
+}
+
+type OpenClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// A button that opens what stands at `link` in the app.
+pub fn open_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    link: String,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Button<OpenClick> {
+    let address = link.clone();
+    let open: OpenClick = Box::new(move |_, _, cx| cx.host().open_link(&link));
+    button(id, label, ladder, theme, open).leads_to(Some(address))
 }
 
 impl<F> Button<F>
@@ -1902,6 +1919,11 @@ where
     /// The button drops a panel or a menu over the page: [`Self::folds`]'s sign, pointing down.
     pub fn drops(mut self, open: bool) -> Self {
         self.opens = Some((open, drop_mark));
+        self
+    }
+    /// What a press opens, by its `duck://` address, for a person to carry it from the button as well.
+    pub fn leads_to(mut self, address: Option<String>) -> Self {
+        self.leads = address.map(SharedString::from);
         self
     }
     pub fn result(mut self, said: impl Into<SharedString>, answer: Option<u64>) -> Self {
@@ -2069,6 +2091,7 @@ where
         let (across, over) = (space::SM, space::XXS);
         let mut element = div()
             .id(self.id)
+            .when_some(self.leads, |element, address| element.resource(address))
             .when_some(named, |element, named| element.aria_label(named))
             .relative()
             .px(across)
@@ -3862,6 +3885,7 @@ pub fn link(
         .cursor_pointer()
         .hover(move |style| style.text_color(theme.foreground).text_decoration_1())
         .role(Role::Link)
+        .resource(href.clone())
         .focusable()
         .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&href))
         .consumes_click()
@@ -3983,6 +4007,7 @@ pub fn link_card(
     let opens = pressed(opens, ladder)
         .role(Role::Link)
         .aria_label(name)
+        .resource(card.link.to_owned())
         .focusable()
         .on_click(open);
     let head = div()

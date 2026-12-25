@@ -9,7 +9,7 @@ use view::design::{Hand, HandOver, Moves, Stand};
 use view::faces::Wearer;
 use view::prelude::*;
 use working_view::asks::{self, Ask, Asked, AskedHand, Pressed, icon_of};
-use working_view::{AtWork, Busy, Hold, On, SaysWork, follow_work};
+use working_view::{AtWork, Busy, Hold, On, SaysWork, follow_work, work_link};
 
 use crate::Agents;
 use crate::places::Opening;
@@ -39,6 +39,7 @@ pub(crate) struct Line {
     pub title: String,
     pub ago: Option<String>,
     pub words: String,
+    pub link: Option<String>,
 }
 
 impl Line {
@@ -106,7 +107,6 @@ pub(crate) struct Read {
     pub stopped: Vec<Stop>,
     pub asks: Vec<Ask>,
     pub asked_ago: Vec<String>,
-    pub answered_at: Vec<Option<String>>,
     pub again: Vec<Line>,
     pub others: Vec<Person>,
     pub waits_on_others: usize,
@@ -134,6 +134,7 @@ pub(crate) struct Piece {
     pub title: String,
     pub icon: String,
     pub does: String,
+    pub link: Option<String>,
 }
 
 impl Piece {
@@ -284,11 +285,13 @@ impl Front {
             let title = work.on.as_ref().map(|on| on.words().to_owned());
             let title = title.unwrap_or_else(|| format!("Conversation {}", work.conversation));
             let (icon, does) = self.does(work.conversation);
+            let leads = work_link(&self.read.chain, busy.agent, work.conversation);
             let piece = Piece {
                 conversation: work.conversation,
                 title,
                 icon,
                 does,
+                link: leads,
             };
             pieces.push((link, 1, piece));
         }
@@ -337,6 +340,7 @@ impl Front {
                 title: line.title.clone(),
                 icon,
                 does,
+                link: work_link(&self.read.chain, line.agent, line.conversation),
             };
             match groups.iter_mut().find(|group| group.agent == line.agent) {
                 Some(group) => {
@@ -435,7 +439,8 @@ impl Front {
                 }
             }
             Pressed::Answer(at) => {
-                match (self.read.answered_at.get(at).cloned().flatten(), key(at)) {
+                let ask = self.read.asks.get(at);
+                match (ask.and_then(|ask| ask.answers.clone()), key(at)) {
                     (Some(link), _) => cx.host().open_link_beside(&link),
                     (None, Some(key)) => {
                         self.leaves_by_the_ask(&key);
@@ -467,6 +472,7 @@ impl Agents {
             title,
             ago: row.ago.clone(),
             words: says(self, shelf, row),
+            link: self.link_to_work(&row.about),
         }
     }
 
@@ -488,7 +494,7 @@ impl Agents {
         })
     }
 
-    fn front_ask(&self, row: &Row) -> (Ask, (String, Option<String>)) {
+    fn front_ask(&self, row: &Row) -> (Ask, String) {
         let lead = &row.lead;
         let names = self.called();
         let (title, topic) = called(self, &row.about, lead);
@@ -539,8 +545,10 @@ impl Agents {
             said: said.unwrap_or_default(),
             icon,
             place,
+            opens: self.link_to_work(&row.about),
+            answers: link,
         };
-        (ask, (ago.unwrap_or_default(), link))
+        (ask, ago.unwrap_or_default())
     }
 
     fn front_read(&self) -> Read {
@@ -559,7 +567,7 @@ impl Agents {
             None => Listed::default(),
         };
         let asks = rows(Shelf::Yours).map(|row| self.front_ask(row));
-        let (asks, (asked_ago, answered_at)) = asks.unzip();
+        let (asks, asked_ago) = asks.unzip();
         let others = shows.others.iter().map(|waited| Person {
             account: waited.account,
             name: self.called().name(waited.account),
@@ -588,7 +596,6 @@ impl Agents {
                 .collect(),
             asks,
             asked_ago,
-            answered_at,
             again: (rows(Shelf::Again))
                 .map(|row| self.front_line(Shelf::Again, row))
                 .collect(),

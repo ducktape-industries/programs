@@ -86,7 +86,9 @@ impl Sidebar {
             Some(target) => shows_its_menu(row, shown.line.id(), target.clone(), cx),
             None => row,
         };
-        row.cursor_pointer().on_click(presses(spot, target, cx))
+        row.when_some(self.address_of(&spot), |row, address| row.resource(address))
+            .cursor_pointer()
+            .on_click(presses(spot, target, cx))
     }
 
     pub(crate) fn desk_row(
@@ -179,6 +181,9 @@ impl Sidebar {
                 shown.wears.unread,
             ))
             .aria_description(shown.described.clone())
+            .when_some(self.item_link(&shown.item), |row, address| {
+                row.resource(address)
+            })
             .aria_level(shown.stands.depth + 1);
         let target = Target::Row(shown.item.picked());
         let row = shows_its_menu(row, shown.key.clone(), target.clone(), cx);

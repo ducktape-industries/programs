@@ -75,6 +75,7 @@ pub(crate) struct Row {
     controls: Vec<AnyElement>,
     made: Option<(design::Items, usize)>,
     said: Option<String>,
+    address: Option<String>,
 }
 
 pub(crate) fn row(key: impl Into<String>, theme: &Theme) -> Row {
@@ -89,10 +90,17 @@ pub(crate) fn row(key: impl Into<String>, theme: &Theme) -> Row {
         controls: Vec::new(),
         made: None,
         said: None,
+        address: None,
     }
 }
 
 impl Row {
+    /// What the row opens, by its address.
+    pub fn leads_to(mut self, address: Option<String>) -> Self {
+        self.address = address;
+        self
+    }
+
     pub fn said(mut self, said: String) -> Self {
         self.said = Some(said);
         self
@@ -150,6 +158,7 @@ impl RenderOnce for Row {
             .gap(design::space::SM)
             .min_h(design::size::CONTROL)
             .px(design::space::SM)
+            .when_some(self.address, |item, address| item.resource(address))
             .when(self.selected, |item| item.bg(chosen))
             .when(
                 self.walked && self.active.is_some() && !self.selected,

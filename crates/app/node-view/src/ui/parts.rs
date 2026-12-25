@@ -142,8 +142,7 @@ pub(super) fn opens(
         ),
     };
     let link = ducklink::mint(view.chain.as_deref()?, program, &[])?;
-    let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
-    Some(design::button(id, label, ladder, theme, open).kind(design::Kind::Outline))
+    Some(design::open_button(id, label, link, ladder, theme))
 }
 
 const FIRST: f32 = 1.6;

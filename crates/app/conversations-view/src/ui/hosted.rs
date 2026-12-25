@@ -153,6 +153,7 @@ fn opens(row: &Row, heard: &str, theme: &Theme) -> Option<AnyElement> {
     let when = design::date(row.time);
     let opens = div()
         .id(format!("{}-open", key(row)))
+        .resource(link.clone())
         .absolute()
         .inset_0()
         .cursor_pointer()

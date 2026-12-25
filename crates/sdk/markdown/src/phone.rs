@@ -343,7 +343,7 @@ pub fn code_box_with(
 fn runs(element_id: &str, text: &Text, on_link: &OnLink, theme: &Theme) -> AnyElement {
     let mut links = Vec::new();
     let mut targets = Vec::new();
-    let mut code = Vec::new();
+    let mut said = Vec::new();
     let highlights: Vec<(Range<usize>, HighlightStyle)> = text
         .runs
         .iter()
@@ -364,7 +364,7 @@ fn runs(element_id: &str, text: &Text, on_link: &OnLink, theme: &Theme) -> AnyEl
                 ..Default::default()
             };
             if marks.code {
-                code.push(TextMark {
+                said.push(TextMark {
                     range: range.clone().into(),
                     mark: Mark::Code,
                 });
@@ -372,18 +372,22 @@ fn runs(element_id: &str, text: &Text, on_link: &OnLink, theme: &Theme) -> AnyEl
             if let Some(target) = &marks.link {
                 links.push(range.clone());
                 targets.push(target.clone());
+                said.extend((on_link.leads)(target).map(|address| TextMark {
+                    range: range.clone().into(),
+                    mark: Mark::Link(address),
+                }));
             }
             (range.clone(), style)
         })
         .collect();
     let styled = StyledText::new(text.text.clone())
         .with_highlights(highlights)
-        .with_marks(code);
+        .with_marks(said);
     let on_link = on_link.clone();
     InteractiveText::new(id(element_id.to_owned()), styled)
         .on_click(links, move |index, window, cx| {
             if let Some(target) = targets.get(index) {
-                on_link(target, window, cx);
+                (on_link.press)(target, window, cx);
             }
         })
         .into_any_element()

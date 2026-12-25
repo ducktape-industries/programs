@@ -292,7 +292,7 @@ fn body(
             .into_any_element(),
         (None, true) => {
             let blocks = forge.labelled(&forge.blob_cache.doc(oid, &blob.bytes));
-            let links = crate::markdown::links(dir.as_bytes().to_vec(), cx);
+            let links = crate::markdown::links(dir.as_bytes().to_vec(), forge, cx);
             div()
                 .id(id("forge-blob-document"))
                 .map(|part| parts::rest(part, ladder))

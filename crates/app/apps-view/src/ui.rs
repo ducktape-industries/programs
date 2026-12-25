@@ -60,8 +60,7 @@ fn to_network_settings(id: &'static str, on: On) -> Option<Div> {
     let mut roles = on.shelf.pack.roles.iter();
     let (_, settings) = roles.find(|(role, _)| role == abi::role::VALIDATORS)?;
     let link = ducklink::mint(&on.view.chain, settings, &[])?;
-    let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
-    let verb = design::button(id, "Open Network settings", on.ladder, on.theme, open);
+    let verb = design::open_button(id, "Open Network settings", link, on.ladder, on.theme);
     Some(div().flex().child(verb))
 }
 

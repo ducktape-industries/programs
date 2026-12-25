@@ -138,6 +138,9 @@ fn repo_row(
         .role(Role::GridCell)
         .child(items.cell(index, 0, press, Role::Button));
     design::table_row(id(format!("forge-repo-{name}")), ladder, theme)
+        .when_some(forge.whole_link(&name), |row, address| {
+            row.resource(address)
+        })
         .group(group.clone())
         .relative()
         .mx(design::space::BLOCK)
@@ -631,6 +634,9 @@ pub(crate) fn rail(
         let selected = forge.nav().repo.as_deref() == Some(name.as_str());
         let row = div()
             .id(id(format!("forge-rail-repo-{name}")))
+            .when_some(forge.whole_link(&name), |row, address| {
+                row.resource(address)
+            })
             .h(design::size::CONTROL)
             .px(design::space::LG)
             .flex()

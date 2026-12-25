@@ -3,6 +3,7 @@
 use std::rc::Rc;
 use view::prelude::*;
 
+use crate::navigate::branch_over;
 use crate::queries::{PAGE, SCREEN};
 use crate::state::{
     self, Anchor, ChangeTab, Dropdown, Forge, Menu, Nav, Progress, RepoTab, Scope, SettingsForm,
@@ -247,12 +248,19 @@ impl Forge {
     /// id (`<label>#<salt>`) and forge's contract id; a placeholder
     /// `duck://<network>/…` while no chain is known.
     pub(crate) fn repo_link(&self, name: &str) -> String {
-        let segments = forge_contract::repo_segments(name);
-        self.link(forge_contract::PROGRAM, &segments)
-            .unwrap_or_else(|| {
-                let path = ducklink::path(forge_contract::PROGRAM, &segments).unwrap_or_default();
-                format!("duck://<network>/{path}")
-            })
+        self.whole_link(name).unwrap_or_else(|| {
+            let segments = forge_contract::repo_segments(name);
+            let path = ducklink::path(forge_contract::PROGRAM, &segments).unwrap_or_default();
+            format!("duck://<network>/{path}")
+        })
+    }
+
+    /// A whole repository's link; `None` while no chain is known.
+    pub(crate) fn whole_link(&self, name: &str) -> Option<String> {
+        self.link(
+            forge_contract::PROGRAM,
+            &forge_contract::repo_segments(name),
+        )
     }
 
     /// `duck://<chain>/<program>/<segments…>`, minted by ducklink from the
@@ -260,6 +268,18 @@ impl Forge {
     /// link has nothing to copy.
     pub(crate) fn link(&self, program: &str, segments: &[&str]) -> Option<String> {
         ducklink::mint(&self.session.chain_id, program, segments)
+    }
+
+    pub(crate) fn change_link(&self, n: u64) -> Option<String> {
+        let path = forge_contract::change_path(&self.repo_name(), n);
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        self.link(forge_contract::PROGRAM, &path)
+    }
+
+    pub(crate) fn commit_link(&self, commit: &str) -> Option<String> {
+        let path = forge_contract::commit_path(&self.repo_name(), commit);
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        self.link(forge_contract::PROGRAM, &path)
     }
 
     pub(crate) fn check_log(&self, status: &CommitStatus) -> Option<String> {
@@ -318,9 +338,10 @@ impl Forge {
 
     pub(crate) fn head_query(&self) -> Option<Query> {
         let name = self.head_name();
+        let over = branch_over(&name);
         name.starts_with(b"refs/").then(|| Query::RefsNamed {
             repo: self.repo_name(),
-            names: vec![name],
+            names: std::iter::once(name).chain(over).collect(),
         })
     }
 
@@ -514,7 +535,10 @@ impl Forge {
             return Some(String::from_utf8_lossy(&name).into_owned());
         }
         match self.ready(&self.head_query()?)? {
-            Reply::RefsNamed(found) => found.first().map(|info| info.target.clone()),
+            Reply::RefsNamed(found) => {
+                let head = found.iter().find(|info| info.name == name);
+                head.map(|info| info.target.clone())
+            }
             _ => None,
         }
     }

@@ -267,12 +267,7 @@ fn actions(
         view.arm(Arm::Rename(agent), window, cx)
     });
     let opens = |id: &'static str, opened: Option<(String, String)>| {
-        opened.map(|(label, link)| {
-            design::button(id, label, ladder, theme, move |_, _, cx: &mut App| {
-                cx.host().open_link(&link)
-            })
-            .kind(design::Kind::Outline)
-        })
+        opened.map(|(label, link)| design::open_button(id, label, link, ladder, theme))
     };
     div()
         .flex()

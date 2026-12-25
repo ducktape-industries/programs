@@ -277,8 +277,14 @@ commit. A ref with `/` in it is asked for by every name its path may begin with
 and a first segment of the repository's oid length in lowercase hex is a commit.
 A ref that names nothing says the branch doesn't exist (it may have merged) and
 offers the same path on the default branch, split where the default branch's
-root holds the path's first name. A file's Copy link mints `<repo>/<path>` on the
-default branch and `<repo>/blob/<ref>/<path>` on any other.
+root holds the path's first name.
+
+`Browsed::route` names a path at a revision for everything that leads there: the route on screen,
+Copy link, and the address a tree row, a link in a document and a listed ref are carried by. It is
+`<repo>/<path>` on the default branch and `<repo>/blob/<ref>/<path>` on any other, or
+`<repo>/blob/<commit>/<path>` where the ref and the path would be read as another ref by the rule
+above: a longer name, or the branch of a tag's own name. Those are read once for a revision
+(`Forge::refs_past_browsed`, `Forge::head_query`), and not while no link of it names a ref.
 
 A `blob` or `tree` link may end in `L<a>` or `L<a>-L<b>` (`forge_contract::line_range`), a
 segment of its own since a duck link carries no fragment:

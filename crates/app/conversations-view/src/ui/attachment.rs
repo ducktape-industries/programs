@@ -296,6 +296,12 @@ fn itself(
     }
 }
 
+/// The link to a file in Files, once the network's files hold it.
+fn link_to(chat: &Conversation, file: &Attachment) -> Option<String> {
+    let link = crate::links::file_link(&chat.session.chain_id, &file.path);
+    link.filter(|_| !is_on_its_way(file))
+}
+
 /// The block of a file's name and the line under it, which opens the file beside the room once the
 /// network's files hold it.
 pub(crate) fn opens(
@@ -307,13 +313,14 @@ pub(crate) fn opens(
     theme: &Theme,
 ) -> Stateful<Div> {
     let named = div().id(ElementId::Name(format!("{id}/named").into()));
-    let link = crate::links::file_link(&chat.session.chain_id, &file.path);
-    let Some(link) = link.filter(|_| !is_on_its_way(file)) else {
+    let Some(link) = link_to(chat, file) else {
         return named;
     };
+    let address = link.clone();
     let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_in_pane(link.clone(), cx));
     let raised = theme.surface_raised;
     let named = named
+        .resource(address)
         .role(Role::Link)
         .aria_label(format!("{}, {said}", words::open(&file.name)))
         .focusable()

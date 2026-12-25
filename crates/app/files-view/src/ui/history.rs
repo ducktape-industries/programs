@@ -215,7 +215,10 @@ fn changes(view: &Files, row: &SnapshotRow, snapshot: &Snapshot, cx: Cx, k: &Kit
                     .text_ellipsis_middle(),
             );
         let opens = entry.kind != DiffKind::Removed;
-        made.option(at, row.when(opens, |row| pointed_row(row, k)), false)
+        let row = row.when(opens, |row| {
+            pointed_row(menu::carries(row, &entry.path, view), k)
+        });
+        made.option(at, row, false)
     });
     let lines: Vec<_> = lines.collect();
     div()

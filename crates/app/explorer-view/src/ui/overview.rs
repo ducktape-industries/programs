@@ -80,6 +80,7 @@ fn stats(view: &Explorer, theme: &Theme) -> impl IntoElement {
 
 fn latest_blocks(view: &Explorer, side: bool, cx: Cx, theme: &Theme) -> impl IntoElement {
     let all = link(
+        view,
         "explorer-all-blocks".into(),
         words::ALL_BLOCKS.into(),
         Route::Blocks,
@@ -111,6 +112,7 @@ fn latest_blocks(view: &Explorer, side: bool, cx: Cx, theme: &Theme) -> impl Int
 
 fn latest_txs(view: &Explorer, side: bool, cx: Cx, theme: &Theme) -> impl IntoElement {
     let all = link(
+        view,
         "explorer-all-txs".into(),
         words::ALL_TRANSACTIONS.into(),
         Route::Transactions(None),

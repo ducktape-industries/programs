@@ -12,12 +12,17 @@ use crate::sealing::At;
 use crate::state::{Note, Route, Sheet, name_of, parent_of};
 use crate::{Files, queries};
 
-// What a markdown file at `path` hands a pressed link to: its folder's.
-pub(crate) fn links(path: &str, cx: &mut Context<Files>) -> markdown::OnLink {
+// What a markdown file at `path` hands a pressed link to, its folder's, and what each leads to.
+pub(crate) fn links(path: &str, chain: &str, cx: &mut Context<Files>) -> markdown::OnLink {
     let dir = path[..path.len() - name_of(path).len()].to_owned();
-    std::rc::Rc::new(
-        cx.listener(move |view, dest: &String, _, cx| view.follow_link(&dir, dest, cx)),
-    )
+    let (from, chain) = (dir.clone(), chain.to_owned());
+    let press = cx.listener(move |view, dest: &String, _, cx| view.follow_link(&dir, dest, cx));
+    markdown::OnLink::new(press).leading(move |dest| {
+        match markdown::links::target(from.as_bytes(), dest)? {
+            markdown::links::Target::Web(url) => Some(url),
+            markdown::links::Target::Path(path) => link(&chain, &String::from_utf8_lossy(&path)),
+        }
+    })
 }
 
 pub(crate) const DONE: &str = "files-note";

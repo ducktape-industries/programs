@@ -200,6 +200,9 @@ impl Quickchats {
                                     is_walked: view.walked == Some(row.id),
                                 };
                                 quickchat_row(&row, stands, &items, &ladder, &theme)
+                                    .when_some(view.link_to(row.id), |row, address| {
+                                        row.resource(address)
+                                    })
                                     .into_any_element()
                             }
                             None => div()
@@ -289,6 +292,7 @@ impl Quickchats {
                 open,
             )
             .small()
+            .leads_to(self.agents_link())
         });
         let said = self.composer_line(named.as_deref());
         let said = said.filter(|(_, alarm)| *alarm | has_none | !ladder.narrow);

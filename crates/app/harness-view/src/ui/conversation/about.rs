@@ -125,10 +125,11 @@ impl About {
                 .font_weight(FontWeight::SEMIBOLD)
         };
         let press = |label: String, link: &str| {
-            let link = link.to_owned();
+            let (address, link) = (link.to_owned(), link.to_owned());
             let opens =
                 move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
             design::pressed_row(div().id(PRESS).absolute().inset_0(), ladder)
+                .resource(address)
                 .role(Role::Link)
                 .aria_label(label)
                 .focusable()

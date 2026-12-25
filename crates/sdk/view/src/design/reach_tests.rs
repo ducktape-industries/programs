@@ -220,3 +220,32 @@ fn a_link_cards_fold_says_whether_it_is_open() {
         assert_eq!(fold.aria.expanded, Some(unfolded));
     }
 }
+
+#[test]
+fn what_opens_a_link_is_carried_by_that_link_and_a_cards_fold_by_none() {
+    const PLAN: &str = "duck://net/@a/pages/1";
+    let theme = Theme::light();
+    let carried = |node: &wire::Node, role: Role| -> Vec<Option<String>> {
+        let address = |own: &wire::Interactivity| own.resource.as_ref().map(ToString::to_string);
+        all(node, role).into_iter().map(address).collect()
+    };
+    let leads = [Some(PLAN.to_owned())];
+    let button = heard(|| open_button("open", "Open the plan", PLAN.to_owned(), &POINTER, &theme));
+    assert_eq!(carried(&button, Role::Button), leads);
+    let link = heard(|| link("plan", "Plan", PLAN, &POINTER, &theme));
+    assert_eq!(carried(&link, Role::Link), leads);
+    let card = LinkCard {
+        link: PLAN,
+        label: Some("Plan"),
+        caption: None,
+        standing: None,
+        unfolded: true,
+        whole: false,
+        arriving: false,
+        slim: false,
+        frame_h: |size| size.height,
+    };
+    let card = heard(|| link_card("plan", card, &POINTER, &theme, |_, _, _| {}, |_, _, _| {}));
+    assert_eq!(carried(&card, Role::Link), leads);
+    assert_eq!(carried(&card, Role::Button), [None]);
+}

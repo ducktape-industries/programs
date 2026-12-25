@@ -237,6 +237,9 @@ fn saved_row(
         unsave,
     );
     let row = design::row(key.clone(), ladder, theme)
+        .when_some(desk.saved_link(&room, seq), |row, address| {
+            row.resource(address)
+        })
         .items_start()
         .gap(design::space::MD)
         .py(design::space::MD)

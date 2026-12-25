@@ -3,8 +3,6 @@
 //! section of its details. Reads the widgets the open room names; writes the fold and the pane.
 mod sections;
 
-use std::rc::Rc;
-
 use serde_json::Value;
 use view::design::Ladder;
 use view::prelude::*;
@@ -355,7 +353,7 @@ fn markdown_view(
     let parsed = conversations_contract::parse_message(said);
     let mentions = conversations_contract::document::Mentions::NameOnly;
     let document = conversations_contract::document::read(&parsed, names, mentions);
-    let on_link: markdown::OnLink = Rc::new(cx.listener(|chat, link: &String, _, cx| {
+    let on_link = markdown::OnLink::new(cx.listener(|chat, link: &String, _, cx| {
         chat.open_link(link.clone(), cx);
     }));
     let name = key(slot, "text");
@@ -405,6 +403,7 @@ impl Draw<'_> {
         let Some(target) = self.shape.target(row, &scope(self.chat, None)) else {
             return entry.into_any_element();
         };
+        let address = self.chat.widget_address(&target);
         let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             chat.open_widget_target(target.clone(), cx);
         });
@@ -412,6 +411,7 @@ impl Draw<'_> {
             .when(self.ladder.touch, |entry| {
                 entry.min_h(self.ladder.hit).flex().items_center()
             })
+            .when_some(address, |entry, address| entry.resource(address))
             .role(Role::Link)
             .focusable()
             .cursor_pointer()

@@ -289,6 +289,10 @@ impl View for Tasks {
 
 export_view!(Tasks);
 
+pub(crate) fn task_link(chain: &str, task: u32) -> Option<String> {
+    ducklink::mint(chain, ::task_contract::PROGRAM, &[&task.to_string()])
+}
+
 impl Tasks {
     /// The opened task on screen: a new one being made stands over it.
     pub(crate) fn shown(&self) -> Option<u32> {
@@ -402,9 +406,7 @@ impl Tasks {
     }
 
     fn link_of(&self, task: u32) -> Option<String> {
-        let chain = self.chain.as_ref()?;
-        let number = task.to_string();
-        ducklink::mint(chain, ::task_contract::PROGRAM, &[number.as_str()])
+        task_link(self.chain.as_ref()?, task)
     }
 
     fn pick(&mut self, picked: &Picked, cx: &mut Context<Self>) {

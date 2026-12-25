@@ -559,6 +559,7 @@ pub(crate) fn by_with_its_origin(
         .hover(move |style| style.text_color(hovered).text_decoration_1())
         .child(design::one_line(div().min_w_0(), ladder).child(origin.to_owned()));
     let from = design::pressed(from, ladder)
+        .resource(link.to_owned())
         .role(Role::Link)
         .aria_label(words::open_origin(origin))
         .focusable()

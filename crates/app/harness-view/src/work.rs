@@ -12,6 +12,7 @@ use view::prelude::*;
 use working_view::Hold;
 
 use crate::day;
+use crate::links::page_link;
 use crate::places::Opening;
 use crate::read::{Card, Rooms, Roster, name_rooms, room_of};
 use crate::shelves::{self, Shelves, Top, Work, leave};
@@ -27,6 +28,13 @@ pub(crate) const ROUTE: &str = "work";
 
 pub(crate) fn route(subject: &str) -> String {
     format!("{ROUTE}/{subject}")
+}
+
+impl Agents {
+    /// The link of the page of what `about` names.
+    pub(crate) fn link_to_work(&self, about: &About) -> Option<String> {
+        page_link(&self.chain, &route(&about.key()))
+    }
 }
 
 pub(crate) const DRAWN: usize = 5;

@@ -876,6 +876,16 @@ its items types its own keys.
 
 ### Presses, drags and scrolling
 
+`Interactivity.resource` (wire level 106) is the `duck://` address of what a node stands for: a row of
+a file says the file, a card of a page the page, a song in a music player the song. A host that shows
+more than one thing at once lets the person take hold of the node and let it go where that thing should
+open, and shows by itself where it may land. The view hears none of it. A press that does not move is
+the view's as before, a node with a press of its own inside this one keeps it, and an address this
+network cannot open is not taken hold of. Words inside a paragraph or a field say theirs with
+`Mark::Link`, which a host reads the same way. A node that follows the pointer itself, hearing both
+`on_mouse_move` and `on_mouse_up`, goes on carrying its own rows while the pointer is over it. A host
+below 106 skips the field.
+
 At wire level 78 a node handling a long press can supply `Interactivity.on_press_cancel`.
 A platform cancellation then ends that press with `Event::PressCancel` instead of a release.
 A real release, even at the original point, is still `MouseUp`. Without the listener the

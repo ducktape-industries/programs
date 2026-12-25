@@ -278,13 +278,17 @@ impl NetworkSettings {
         }
     }
 
+    fn nodes_link(&self) -> Option<String> {
+        let chain: ducklink::ChainId = self.chain.parse().ok()?;
+        let (chain, nodes) = (chain.authority(), halo_contract::PROGRAM);
+        Some(format!("duck://{chain}/{nodes}/{NODES_ROUTE}"))
+    }
+
     fn go_to_nodes(&mut self, cx: &mut Context<Self>) {
-        let Ok(chain) = self.chain.parse::<ducklink::ChainId>() else {
+        let Some(link) = self.nodes_link() else {
             return;
         };
         self.offers_nodes = false;
-        let (chain, nodes) = (chain.authority(), halo_contract::PROGRAM);
-        let link = format!("duck://{chain}/{nodes}/{NODES_ROUTE}");
         cx.host().open_link(&link);
         cx.notify();
     }

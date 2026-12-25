@@ -86,7 +86,7 @@ fn place_menu(view: &Files, row: Stateful<Div>, key: &str, path: &str, cx: Cx) -
         path: path.to_owned(),
         back: format!("files/place/{key}"),
     };
-    menu::opens(row, on, view, cx)
+    menu::opens(menu::carries(row, path, view), on, view, cx)
 }
 
 fn latest(view: &Files, cx: Cx, k: &Kit) -> AnyElement {

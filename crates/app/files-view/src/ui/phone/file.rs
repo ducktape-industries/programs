@@ -163,7 +163,7 @@ fn text_block(view: &Files, text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyEl
     });
     let shown = match &file.doc {
         Some(doc) => {
-            let links = crate::actions::links(&file.path, cx);
+            let links = crate::actions::links(&file.path, &view.chain, cx);
             let doc = view.labelled(doc);
             let mut fence = (view.fences).in_document(
                 screen_key(&file.path),

@@ -9,7 +9,7 @@ use files_sealed::settings::Shared;
 
 use crate::ui::{Sides, badge, button, empty_state};
 use crate::words;
-use crate::{Chat, Hits, Room};
+use crate::{Chat, Hits, Room, links};
 use view::design::Ladder;
 
 pub(super) const DETAILS: &str = "chat-room-details";
@@ -514,8 +514,10 @@ fn room_matches(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme) -> Vec<AnyEl
             chat.open_found(room.clone(), cx)
         });
         let name = format!("#{}", info.channel.name);
+        let address = links::channel_link(&chat.session.chain_id, &info.channel.id, None);
         let row = div()
             .id(format!("chat-search-room-{}", info.channel.id))
+            .when_some(address, |row, address| row.resource(address))
             .p(design::space::SM)
             .bg(theme.surface)
             .cursor_pointer()
@@ -593,12 +595,14 @@ fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyE
         .join(" · ");
     let seq = row.seq;
     let key = format!("chat-search-hit-{at}-{seq}");
+    let address = links::channel_link(&chat.session.chain_id, &at, Some(seq));
     let open = cx.listener(move |chat, _: &ClickEvent, _, cx| {
         cx.notify();
         chat.open_hit(at.clone(), seq, cx)
     });
     div()
         .id(key)
+        .when_some(address, |hit, address| hit.resource(address))
         .flex()
         .flex_col()
         .gap(design::space::XXS)

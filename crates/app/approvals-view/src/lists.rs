@@ -553,6 +553,7 @@ fn waiting_row(
     let place = usize::from(tick.is_some());
     let row = div()
         .id(format!("approval-row-{n}"))
+        .when_some(alone(view, n, group), |row, address| row.resource(address))
         .when(ladder.touch, Stateful::detent)
         .w_full()
         .flex()
@@ -741,6 +742,11 @@ fn history_list(
         .into_any_element()
 }
 
+// The address of the one request a row stands for; none for a row of several.
+fn alone(view: &Requests, n: u64, group: &Group) -> Option<String> {
+    group.is_alone().then(|| view.link_of(n))?
+}
+
 fn opens(first: &Given, group: &Group) -> Screen {
     match group.is_alone() {
         true => Screen::Picked(first.asked.n),
@@ -820,7 +826,9 @@ fn answered_row(
     let row = design::pressed_row(row, ladder)
         .aria_label(spoken)
         .when(opened, |row| row.aria_current(AriaCurrent::True));
-    let place = div().id(format!("approval-answered-row-{n}-at-{height}"));
+    let place = div()
+        .id(format!("approval-answered-row-{n}-at-{height}"))
+        .when_some(alone(view, n, group), |row, address| row.resource(address));
     let place = place.w_full().child(made.press(at, 0, row, Role::Button));
     made.row(at, place)
 }

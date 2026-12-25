@@ -25,6 +25,10 @@ pub struct Ask {
     pub said: String,
     pub icon: &'static str,
     pub place: String,
+    /// What waits, by its address.
+    pub opens: Option<String>,
+    /// Where the answer goes, by its address.
+    pub answers: Option<String>,
 }
 
 pub fn icon_of(program: &str) -> &'static str {
@@ -311,6 +315,7 @@ fn words<V: 'static>(
         .pb(look.sizes.under_asked)
         .cursor_pointer();
     design::pressed_row(told, &look.ladder)
+        .when_some(ask.opens.clone(), |told, address| told.resource(address))
         .role(Role::Button)
         .aria_label(ask.title.clone())
         .aria_description(ask.said.clone())
@@ -337,8 +342,10 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
         })
     };
     let goes = answer();
-    let answer = design::button("asks-answer", "Answer", ladder, theme, answer());
-    let answer = answer.kind(Kind::Primary);
+    let leads = shown.asks[at].answers.clone();
+    let answer = design::button("asks-answer", "Answer", ladder, theme, answer())
+        .kind(Kind::Primary)
+        .leads_to(leads.clone());
     let answer = div()
         .flex_none()
         .w(sizes.answer)
@@ -356,6 +363,7 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.warning)
         .cursor_pointer()
+        .when_some(leads, |waits, address| waits.resource(address))
         .role(Role::Button)
         .aria_label(answers)
         .focusable()
@@ -432,6 +440,7 @@ fn cards<V: 'static>(
         let rises = f64::from(design::rises(place, Some(at))) * CARD_RISES;
         let card = div()
             .id("card")
+            .when_some(ask.answers.clone(), |card, address| card.resource(address))
             .relative()
             .top(rem(-rises))
             .w_full()
@@ -518,6 +527,7 @@ fn line<V: 'static>(
         .child(words)
         .child(design::chevron(ladder, theme));
     design::pressed_row(line, ladder)
+        .when_some(ask.answers.clone(), |line, address| line.resource(address))
         .role(Role::Button)
         .aria_label(format!("Answer {}", ask.title))
         .aria_description(place)

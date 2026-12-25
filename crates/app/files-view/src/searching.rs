@@ -245,7 +245,7 @@ pub(crate) fn field(
     .on_submit(submit);
     let found = (searching.found.as_ref())
         .filter(|found| found.folder == seal.folder)
-        .map(|found| found_rows(shown, found, cx, ladder, theme));
+        .map(|found| found_rows(view, (shown, found), cx, ladder, theme));
     Some(
         div()
             .px(design::space::BLOCK)
@@ -284,8 +284,8 @@ fn counted(found: &Found, searched: &Searched) -> String {
 }
 
 fn found_rows(
-    searching: &Entity<Searching>,
-    found: &Found,
+    view: &Files,
+    (searching, found): (&Entity<Searching>, &Found),
     cx: Cx,
     ladder: &Ladder,
     theme: &Theme,
@@ -302,7 +302,11 @@ fn found_rows(
         Some(Ok(searched)) => searched,
     };
     let hits = &searched.hits;
-    let rows = (hits.iter().enumerate()).map(|(n, hit)| hit_row(found, n, hit, cx, ladder, theme));
+    let rows = (hits.iter().enumerate()).map(|(n, hit)| {
+        let path = format!("{}/{}", found.folder, hit.names.join("/"));
+        let row = hit_row(&found.folder, (n, &path), hit, cx, ladder, theme);
+        crate::ui::carries(row, &path, view)
+    });
     let rows: Vec<_> = rows.collect();
     let count = counted(found, searched);
     let goes_on = searched.next.is_some();
@@ -322,17 +326,16 @@ fn found_rows(
 }
 
 fn hit_row(
-    found: &Found,
-    n: usize,
+    folder: &str,
+    (n, path): (usize, &str),
     hit: &Hit,
     cx: Cx,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let path = format!("{}/{}", found.folder, hit.names.join("/"));
     let route = match hit.dir {
-        true => Route::Folder(path),
-        false => Route::File(path),
+        true => Route::Folder(path.to_owned()),
+        false => Route::File(path.to_owned()),
     };
     let open =
         cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.open(route.clone(), cx));
@@ -340,7 +343,7 @@ fn hit_row(
     let parents = hit.names[..hit.names.len().saturating_sub(1)]
         .iter()
         .map(String::as_str);
-    let place = std::iter::once(name_of(&found.folder))
+    let place = std::iter::once(name_of(folder))
         .chain(parents)
         .collect::<Vec<_>>()
         .join(" / ");

@@ -94,8 +94,7 @@ fn opens(on: On, place: Elsewhere) -> Option<Div> {
         ),
     };
     let link = ducklink::mint(&on.view.chain, program, &[])?;
-    let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
-    let open = design::button(id, label, on.ladder, on.theme, open).kind(kind);
+    let open = design::open_button(id, label, link, on.ladder, on.theme).kind(kind);
     Some(div().flex().child(open))
 }
 
@@ -194,6 +193,7 @@ fn shown(on: On, one_page: bool, cx: &mut Context<NetworkSettings>) -> AnyElemen
         });
         design::button("network-to-nodes", TO_NODES, ladder, theme, press)
             .kind(design::Kind::Outline)
+            .leads_to(view.nodes_link())
             .small()
     });
     let page = design::page("network-page", TITLE, Nav::Child, ladder, theme)

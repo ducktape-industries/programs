@@ -44,8 +44,12 @@ impl Pages {
             .collect()
     }
 
+    pub(crate) fn work_link(&self, agent: u64, conversation: u64) -> Option<String> {
+        working_view::work_link(&self.chain, agent, conversation)
+    }
+
     pub(crate) fn open_work(&self, agent: u64, conversation: u64, cx: &mut Context<Self>) {
-        match working_view::work_link(&self.chain, agent, conversation) {
+        match self.work_link(agent, conversation) {
             Some(link) => cx.host().open_link_beside(&link),
             None => cx.host().log("no link to open: the session names no chain"),
         }

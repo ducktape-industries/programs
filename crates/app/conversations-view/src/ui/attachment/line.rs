@@ -105,6 +105,9 @@ fn tile(
     let heard = words::with_state(&words::open(&file.name), shows.said());
     let tile = div()
         .id(line.tile(at))
+        .when_some(super::link_to(chat, file), |tile, address| {
+            tile.resource(address)
+        })
         .flex_none()
         .w(px(chat.files().wide_in_line(file)))
         .h(px(HIGH))

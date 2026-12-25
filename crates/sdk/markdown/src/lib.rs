@@ -100,8 +100,32 @@ impl Text {
 
 pub const NESTED_LIST_STEP: view::Rems = design::space::LG;
 
-// What a pressed link does, given its raw destination.
-pub type OnLink = Rc<dyn Fn(&String, &mut Window, &mut App)>;
+type PressLink = Rc<dyn Fn(&String, &mut Window, &mut App)>;
+type LeadsTo = Rc<dyn Fn(&str) -> Option<String>>;
+
+/// What a document's links do, each given its raw destination: a press on one, and the `duck://`
+/// address of what it leads to, which is the destination itself unless the caller reads it otherwise.
+#[derive(Clone)]
+pub struct OnLink {
+    press: PressLink,
+    leads: LeadsTo,
+}
+
+impl OnLink {
+    pub fn new(press: impl Fn(&String, &mut Window, &mut App) + 'static) -> Self {
+        Self {
+            press: Rc::new(press),
+            leads: Rc::new(|destination| Some(destination.to_owned())),
+        }
+    }
+
+    pub fn leading(self, leads: impl Fn(&str) -> Option<String> + 'static) -> Self {
+        Self {
+            leads: Rc::new(leads),
+            ..self
+        }
+    }
+}
 
 /// The caller's own drawing of a fenced block, given its element key, its language and its text; with
 /// none, the block draws as its code.

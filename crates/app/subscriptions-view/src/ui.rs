@@ -282,6 +282,7 @@ impl Now {
             .hover(move |style| style.bg(hovered))
             .role(Role::Button)
             .aria_label(spoken.clone())
+            .resource(did.link.clone())
             .on_click(opens(&did.link, cx))
             .child(face)
             .child(told);

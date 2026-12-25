@@ -242,6 +242,7 @@ fn row(
         let row = row.when(chosen, |row| row.bg(theme.surface_raised));
         made.option(at, drawn(row, &listed, &theme, &ladder), chosen)
             .aria_label(heard(&listed))
+            .when_some(listed.link.clone(), |row, link| row.resource(link))
     })
 }
 

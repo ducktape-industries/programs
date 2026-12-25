@@ -585,13 +585,16 @@ impl Voice {
         cx.notify();
     }
 
-    pub(crate) fn open_thread(&mut self, cx: &mut Context<Self>) {
-        let thread = (self.shown()).and_then(|call| Some((call.with.room.clone(), call.root?)));
-        let Some((room, root)) = thread else {
-            return;
+    pub(crate) fn thread_link(&self) -> Option<String> {
+        let (room, root) = {
+            let call = self.shown()?;
+            (call.with.room.clone(), call.root?.to_string())
         };
-        let root = root.to_string();
-        if let Some(link) = ducklink::mint(&self.chain, chat_contract::PROGRAM, &[&room, &root]) {
+        ducklink::mint(&self.chain, chat_contract::PROGRAM, &[&room, &root])
+    }
+
+    pub(crate) fn open_thread(&mut self, cx: &mut Context<Self>) {
+        if let Some(link) = self.thread_link() {
             cx.host().open_link(&link);
         }
     }

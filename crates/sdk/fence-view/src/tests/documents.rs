@@ -1,7 +1,5 @@
 //! One document drawn under two names at once, as a file is in two panes: its screen is the same one
 //! in both, and each pane has its own drawing of its diagram and its own Copy of its code.
-use std::rc::Rc;
-
 use view::methods::ClipboardWrite;
 
 use super::*;
@@ -40,7 +38,7 @@ impl Render for Panes {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<view::Theme>();
         let plan = PLAN.map(|(lang, text)| markdown::Block::Code(lang.into(), text.into()));
-        let on_link: markdown::OnLink = Rc::new(|_, _, _| {});
+        let on_link = markdown::OnLink::new(|_, _, _| {});
         let panes = ["left", "right"].map(|name| {
             let fences = &self.fences;
             let mut fence = fences.in_document("plan".into(), name, &design::POINTER, &theme, cx);

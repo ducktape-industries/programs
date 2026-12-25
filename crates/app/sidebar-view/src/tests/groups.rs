@@ -3,6 +3,7 @@
 use super::*;
 use crate::{DESK, Spot};
 use view::design::Lands;
+use view::methods::LinkVisit;
 
 pub(super) const LINKED: &str = "Linked networks";
 pub(super) const HEAD: &str = "desk-group-Linked networks";
@@ -64,6 +65,23 @@ pub(super) fn folds_shared(cx: &TestAppContext) -> Vec<String> {
         .filter_map(|key| values.value(&declared, key))
         .filter_map(|group| view::methods::decode(&group).ok())
         .collect()
+}
+
+#[test]
+fn a_row_is_carried_by_the_address_its_press_opens() {
+    let Workspace { mut cx, .. } = three_put_together_and_two_opened_after();
+    for item in PUT_THERE.iter().chain(&OPENED_AFTER) {
+        let carried = cx.interactivity(&row(item)).resource.clone();
+        cx.simulate_click(&row(item));
+        cx.run_until_parked();
+        let opened = cx.host().requests::<LinkVisit>().pop();
+        assert_eq!(
+            carried.as_deref(),
+            opened.as_ref().map(|visit| visit.link.as_str())
+        );
+        assert!(carried.is_some(), "{item}");
+    }
+    assert_eq!(cx.interactivity(HEAD).resource, None);
 }
 
 #[test]

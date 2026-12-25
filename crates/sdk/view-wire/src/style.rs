@@ -149,6 +149,11 @@ pub struct Interactivity {
     pub stays: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on_focus_within: Option<u32>,
+    /// The `duck://` address of what the node stands for, as a row stands for a file or a card for
+    /// a page. A host that shows more than one thing at once lets the person carry it from here and
+    /// open it where they let it go; the view hears nothing of it, and its own press stays its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resource: Option<SharedString>,
 }
 
 /// An [`Overlay`](crate::Node::Overlay)'s modal that is the whole screen; `dark` where its top is.

@@ -172,7 +172,7 @@ fn readme_body(
         .into_any_element();
     }
     let blocks = forge.blob_cache.doc(oid, &blob.bytes);
-    let links = crate::markdown::links(Vec::new(), cx);
+    let links = crate::markdown::links(Vec::new(), forge, cx);
     let mut fence = forge.fences_of_the_blob(oid, "forge-readme-body", ladder, theme, cx);
     document::markdown(
         "forge-readme-body",

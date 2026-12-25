@@ -129,6 +129,20 @@ pub(crate) fn assert_frame_accessible(root: Option<&Node>, tooltips: &[TooltipRe
         .iter()
         .filter_map(|response| response.content.as_deref());
     root.into_iter().chain(tooltips).for_each(assert_accessible);
+    root.into_iter().for_each(assert_leads_somewhere);
+}
+
+/// Panics on a node carried by an address the app cannot open where the person lets it go.
+fn assert_leads_somewhere(node: &Node) {
+    let carried = node.interactivity().and_then(|own| own.resource.as_deref());
+    let unread = carried.filter(|address| !fake_host::the_app_reads(address));
+    assert_eq!(
+        unread,
+        None,
+        "a resource the app cannot read, at {:?}",
+        node.key()
+    );
+    node.children().iter().for_each(assert_leads_somewhere);
 }
 
 /// Lowers the one element `build` makes under a view's context, with no

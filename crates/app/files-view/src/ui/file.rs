@@ -144,7 +144,7 @@ fn body(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElem
         return body.child(shapes).into_any_element();
     }
     if let Some(doc) = &file.doc {
-        let links = crate::actions::links(&file.path, cx);
+        let links = crate::actions::links(&file.path, &view.chain, cx);
         let edit = view.edits_in.runs().then(|| {
             let path = file.path.clone();
             let edit = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {

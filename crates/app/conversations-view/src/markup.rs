@@ -2,7 +2,6 @@
 //! `conversations_contract::document` reads out of the paragraphs that spell one (a mention in it pressing through
 //! to its account).
 use std::collections::BTreeSet;
-use std::rc::Rc;
 
 use chat_contract::Principal;
 use conversations_contract::document::{self, Mentions};
@@ -321,7 +320,7 @@ pub(crate) fn standing<'p, 'a>(
 // A press on a link or a mention in a markdown block, opened as one in a
 // paragraph is (`message::drawn_line`).
 pub(crate) fn opens(cx: &mut Context<Conversation>) -> OnLink {
-    Rc::new(cx.listener(|chat, target: &String, _, cx| {
+    OnLink::new(cx.listener(|chat, target: &String, _, cx| {
         cx.notify();
         chat.press_link(target.clone(), cx);
     }))

@@ -64,6 +64,7 @@ pub(crate) fn list(
             Line::Page(found) => {
                 let shown = Shown {
                     found: found.clone(),
+                    link: view.link(found.page),
                     here: view
                         .doc
                         .as_ref()
@@ -168,6 +169,7 @@ fn hit_row(view: &Pages, hit: &Hit, terms: &[String], cx: Cx, k: &Kit) -> AnyEle
             .child(StyledText::new(line).with_highlights(marks))
     });
     let title = design::one_line(div(), &k.ladder).child(words::shown_title(&hit.title));
+    let leads = view.link_to_hit(page, block);
     let opens =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open_hit(page, block, cx));
     div()
@@ -192,6 +194,7 @@ fn hit_row(view: &Pages, hit: &Hit, terms: &[String], cx: Cx, k: &Kit) -> AnyEle
         .focusable()
         .cursor_pointer()
         .hover(move |style| style.bg(theme.surface))
+        .when_some(leads, |row, link| row.resource(link))
         .on_click(opens)
         .into_any_element()
 }
@@ -258,6 +261,7 @@ fn rest_row(
 #[derive(PartialEq)]
 struct Shown {
     found: Found,
+    link: Option<String>,
     here: bool,
     open: bool,
     is_picked: bool,
@@ -268,6 +272,7 @@ fn tree_row(shown: &Shown, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let Shown {
         found,
+        link,
         here,
         open,
         is_picked,
@@ -333,6 +338,7 @@ fn tree_row(shown: &Shown, cx: Cx, k: &Kit) -> Stateful<Div> {
         .aria_level(found.depth + 1)
         .aria_selected(here)
         .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface));
+        .hover(move |style| style.bg(theme.surface))
+        .when_some(link.clone(), |row, link| row.resource(link));
     design::item(row, Role::TreeItem, *is_active).on_click(opens)
 }

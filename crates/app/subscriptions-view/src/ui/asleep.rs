@@ -71,6 +71,7 @@ impl Now {
             let rises = f64::from(design::rises(at, Some(place))) * RISES;
             let stands = div()
                 .id(format!("now-asleep-{agent}-stands"))
+                .resource(line.did.link.clone())
                 .relative()
                 .top(rem(-rises))
                 .size(rem(SLEEPER))
@@ -134,6 +135,7 @@ impl Now {
             );
         let said = div()
             .id("now-asleep-said")
+            .resource(line.did.link.clone())
             .min_w_0()
             .cursor_pointer()
             .role(Role::Button)

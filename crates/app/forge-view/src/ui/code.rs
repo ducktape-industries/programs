@@ -154,7 +154,12 @@ fn tree_rows(forge: &Forge, rows: Vec<Row>, cx: &mut Context<Forge>, theme: &The
         Slot::Loading => {}
     }));
     let count = rows.len();
-    let paint = move |index: usize| tree_row(&rows[index], &marks, press.clone(), &theme);
+    let browsed = forge.browsed();
+    let paint = move |index: usize| {
+        let row = &rows[index];
+        let address = kind_of(row).and_then(|kind| browsed.link(kind, &row.path));
+        tree_row(row, address, &marks, press.clone(), &theme)
+    };
     let list = uniform_list(
         id("forge-tree-list"),
         count,
@@ -178,8 +183,21 @@ fn tree_rows(forge: &Forge, rows: Vec<Row>, cx: &mut Context<Forge>, theme: &The
         .into_any_element()
 }
 
+// What a row's link says it is; none for a row that opens nothing.
+fn kind_of(row: &Row) -> Option<&'static str> {
+    let Slot::Entry { kind, .. } = &row.slot else {
+        return None;
+    };
+    match kind {
+        EntryKind::Directory => Some("tree"),
+        EntryKind::Gitlink => None,
+        EntryKind::Symlink | EntryKind::Executable | EntryKind::File => Some("blob"),
+    }
+}
+
 fn tree_row(
     entry: &Row,
+    address: Option<String>,
     marks: &Marks,
     press: Rc<impl Fn(&Row, &mut Window, &mut App) + 'static>,
     theme: &Theme,
@@ -234,6 +252,7 @@ fn tree_row(
     let claimed = marks.claimed.as_deref() == Some(&entry.path[..]);
     let mut line = div()
         .id(id(format!("forge-tree-{}", path_text(&entry.path))))
+        .when_some(address, |line, address| line.resource(address))
         .w_full()
         .flex()
         .items_center()
@@ -492,7 +511,7 @@ fn blob_content(
                 "forge-blob-markdown",
                 &forge.labelled(&forge.blob_cache.doc(oid, &blob.bytes)),
                 theme,
-                &crate::markdown::links(dir, cx),
+                &crate::markdown::links(dir, forge, cx),
                 &mut forge.fences_of_the_blob(oid, "forge-blob-markdown", ladder, theme, cx),
             ))
             .into_any_element(),

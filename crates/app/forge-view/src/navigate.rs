@@ -13,7 +13,7 @@ use crate::state::{
 use crate::turned::Turned;
 use crate::ui::code::folder_of;
 use crate::words;
-use forge_contract::{Query, Reply};
+use forge_contract::{Query, RefInfo, Reply};
 
 type Lines = (usize, usize);
 
@@ -216,10 +216,32 @@ impl Forge {
         Some(self.refs_named(&segments))
     }
 
-    pub(crate) fn routed_refs_query(&self) -> Option<Query> {
-        let (_, path) = self.code_path()?;
-        let named = self.named_route(&path)?;
-        Some(self.refs_named(&named))
+    /// The refs whose names go on from the browsed one's, any of which a link that names it may be
+    /// read as; none while no link of it names it.
+    pub(crate) fn refs_past_browsed(&self) -> Vec<Query> {
+        let rev = self.head_name();
+        let label = rev.strip_prefix(BRANCHES).or(rev.strip_prefix(TAGS));
+        let Some(label) = label.filter(|_| self.links_name_browsed()) else {
+            return Vec::new();
+        };
+        [BRANCHES, TAGS]
+            .map(|kind| self.refs_under(&[kind, label, b"/"].concat()))
+            .to_vec()
+    }
+
+    fn links_name_browsed(&self) -> bool {
+        if self.head_name() != self.default_head() {
+            return true;
+        }
+        let root = self.tree_query(Vec::new());
+        match root.and_then(|query| self.ready(&query)) {
+            Some(Reply::Tree { page, .. }) => page.items.iter().any(|entry| {
+                let name = words::path_text(&entry.name);
+                bare_path_reads_otherwise(std::slice::from_ref(&name))
+                    || bare_path_reads_otherwise(&[name, String::new()])
+            }),
+            _ => false,
+        }
     }
 
     pub(crate) fn land_link(&mut self, cx: &mut Context<Self>) {
@@ -281,39 +303,42 @@ impl Forge {
     }
 
     pub(crate) fn blob_route(&self, path: &str) -> Vec<String> {
-        self.route_at_head("blob", path.split('/').map(str::to_owned).collect())
+        self.browsed().route("blob", parts(path.as_bytes()))
     }
 
-    fn named_route(&self, path: &[String]) -> Option<Vec<String>> {
+    pub(crate) fn browsed(&self) -> Browsed {
         let rev = self.head_name();
-        let unnamed = rev == self.default_head() && !bare_path_reads_otherwise(path);
-        if unnamed {
-            return None;
+        let over = branch_over(&rev);
+        let held = match self.head_query().and_then(|query| self.ready(&query)) {
+            Some(Reply::RefsNamed(refs)) => refs.as_slice(),
+            _ => &[],
+        };
+        let over = held.iter().filter(|info| Some(&info.name) == over.as_ref());
+        let past = self.refs_past_browsed();
+        let past = past.iter().filter_map(|query| self.refs.get(query));
+        let read_first = over.chain(past.flat_map(|list| list.rows()));
+        self.browsing(&rev, self.head_oid(), read_first.cloned().collect())
+    }
+
+    /// Where the tree stands at a listed ref. The list holds every branch before its first tag.
+    pub(crate) fn ref_link(&self, info: &RefInfo, listed: &[RefInfo]) -> Option<String> {
+        let over = branch_over(&info.name)
+            .and_then(|over| listed.binary_search_by(|held| held.name.cmp(&over)).ok())
+            .map(|at| listed[at].clone());
+        let commit = Some(info.target.clone());
+        self.browsing(&info.name, commit, over.into_iter().collect())
+            .link("tree", &[])
+    }
+
+    fn browsing(&self, rev: &[u8], commit: Option<String>, read_first: Vec<RefInfo>) -> Browsed {
+        Browsed {
+            chain: self.session.chain_id.clone(),
+            repo: self.repo_name(),
+            is_default: rev == self.default_head(),
+            label: words::ref_label(rev),
+            commit,
+            read_first,
         }
-        let label = words::ref_label(&rev);
-        let named = label.split('/').map(str::to_owned);
-        Some(named.chain(path.iter().cloned()).collect())
-    }
-
-    fn route_at_head(&self, kind: &str, path: Vec<String>) -> Vec<String> {
-        let Some(whole) = self.named_route(&path) else {
-            return path;
-        };
-        let rev = self.head_name();
-        let hex = self.repo().map_or(40, |(info, _)| oid_hex(info.repo.hash));
-        let back = match self.ready(&self.refs_named(&whole)) {
-            Some(Reply::RefsNamed(refs)) => linked(&whole, refs, hex),
-            _ => Some((rev.clone(), path.join("/"))),
-        };
-        let round = back == Some((rev, path.join("/")));
-        let first = match (round, self.head_oid()) {
-            (false, Some(oid)) => vec![oid],
-            _ => whole[..whole.len() - path.len()].to_vec(),
-        };
-        std::iter::once(kind.to_owned())
-            .chain(first)
-            .chain(path)
-            .collect()
     }
 
     pub(crate) fn shown_route(&self) -> String {
@@ -331,14 +356,10 @@ impl Forge {
 
     fn code_route(&self) -> Vec<String> {
         self.code_path()
-            .map_or_else(Vec::new, |(kind, path)| self.route_at_head(kind, path))
+            .map_or_else(Vec::new, |(kind, path)| self.browsed().route(kind, path))
     }
 
     fn code_path(&self) -> Option<(&'static str, Vec<String>)> {
-        let parts = |path: &[u8]| -> Vec<String> {
-            let path = String::from_utf8_lossy(path);
-            path.split('/').map(str::to_owned).collect()
-        };
         let off_default = self.head_name() != self.default_head();
         if self.nav.tab == RepoTab::Readme && off_default {
             return Some(match self.readme() {
@@ -352,8 +373,8 @@ impl Forge {
         if let Some((path, _)) = &self.nav.blob {
             return Some(("blob", parts(path)));
         }
-        let folder = self.nav.folder.as_ref().filter(|folder| !folder.is_empty());
-        Some(("tree", folder.map_or_else(Vec::new, |folder| parts(folder))))
+        let folder = self.nav.folder.as_deref().unwrap_or_default();
+        Some(("tree", parts(folder)))
     }
 
     fn land_path(&mut self, path: String, lines: Option<Lines>, cx: &mut Context<Self>) {
@@ -757,18 +778,23 @@ fn names_of(label: &[String]) -> [Vec<u8>; 2] {
     [BRANCHES, TAGS].map(|kind| [kind, label.as_bytes()].concat())
 }
 
-fn linked(
-    segments: &[String],
-    refs: &[forge_contract::RefInfo],
-    hex: usize,
-) -> Option<(Vec<u8>, String)> {
-    let named = (1..=segments.len()).rev().find_map(|at| {
+/// The branch of a tag's own name, which a link that names the tag is read as.
+pub(crate) fn branch_over(name: &[u8]) -> Option<Vec<u8>> {
+    name.strip_prefix(TAGS)
+        .map(|label| [BRANCHES, label].concat())
+}
+
+fn ref_named(segments: &[String], refs: &[RefInfo]) -> Option<(Vec<u8>, String)> {
+    (1..=segments.len()).rev().find_map(|at| {
         names_of(&segments[..at])
             .into_iter()
             .find(|full| refs.iter().any(|info| info.name == *full))
             .map(|full| (full, segments[at..].join("/")))
-    });
-    named.or_else(|| {
+    })
+}
+
+fn linked(segments: &[String], refs: &[RefInfo], hex: usize) -> Option<(Vec<u8>, String)> {
+    ref_named(segments, refs).or_else(|| {
         let first = segments.first()?;
         let commit = first.len() == hex
             && first
@@ -783,6 +809,50 @@ fn oid_hex(hash: abi::HashKind) -> usize {
         abi::HashKind::Sha1 => 40,
         abi::HashKind::Sha256 => 64,
     }
+}
+
+/// A revision as every link to a path of it names it: the default branch by nothing where the bare
+/// path is read as itself, any other by its label, and by its commit where the label and the path
+/// would be read as one of `read_first`, the refs a reader takes them for before it.
+pub(crate) struct Browsed {
+    chain: String,
+    repo: String,
+    is_default: bool,
+    label: String,
+    commit: Option<String>,
+    read_first: Vec<RefInfo>,
+}
+
+impl Browsed {
+    pub(crate) fn route(&self, kind: &str, path: Vec<String>) -> Vec<String> {
+        let is_bare = self.is_default && !bare_path_reads_otherwise(&path);
+        if is_bare {
+            return path;
+        }
+        let label = self.label.split('/').map(str::to_owned);
+        let labelled: Vec<String> = label.chain(path.iter().cloned()).collect();
+        let is_another = ref_named(&labelled, &self.read_first).is_some();
+        let named = match self.commit.as_ref().filter(|_| is_another) {
+            Some(commit) => std::iter::once(commit.clone()).chain(path).collect(),
+            None => labelled,
+        };
+        std::iter::once(kind.to_owned()).chain(named).collect()
+    }
+
+    pub(crate) fn link(&self, kind: &str, path: &[u8]) -> Option<String> {
+        let route = self.route(kind, parts(path));
+        let mut segments = forge_contract::repo_segments(&self.repo);
+        segments.extend(route.iter().map(String::as_str));
+        ducklink::mint(&self.chain, forge_contract::PROGRAM, &segments)
+    }
+}
+
+fn parts(path: &[u8]) -> Vec<String> {
+    if path.is_empty() {
+        return Vec::new();
+    }
+    let path = String::from_utf8_lossy(path);
+    path.split('/').map(str::to_owned).collect()
 }
 
 fn bare_path_reads_otherwise(path: &[String]) -> bool {

@@ -750,11 +750,7 @@ fn actions(
     });
     let chain = view.session.chain_id.clone();
     let opens = move |id: String, label: String, link: Option<String>| {
-        link.map(|link| {
-            let open =
-                move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
-            design::button(id, label, &design::POINTER, theme, open)
-        })
+        link.map(|link| design::open_button(id, label, link, &design::POINTER, theme))
     };
     if let Some(script) = agent.harnessed() {
         let agent_id = number.to_string();

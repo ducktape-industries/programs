@@ -6,7 +6,7 @@ use identity_contract::Look as Wears;
 use view::design::{Face, Rim, Stirs, rem, space};
 use view::faces::{Picture, Wearer, Worn};
 use view::prelude::*;
-use view::{Div, FontWeight, Memo, Stateful, Window};
+use view::{Div, FontWeight, Memo, Stateful};
 use working_view::Hold;
 use working_view::lists::tool_card;
 
@@ -249,9 +249,8 @@ impl Stood {
             return Some(button.kind(design::Kind::Outline).into_any_element());
         }
         let (label, link) = self.write.clone()?;
-        let opens = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
-        let button = design::button("conversation-write-to", label, ladder, theme, opens);
-        Some(button.kind(design::Kind::Outline).into_any_element())
+        let button = design::open_button("conversation-write-to", label, link, ladder, theme);
+        Some(button.into_any_element())
     }
 
     fn drawn(&self, look: &Look, cx: &mut Context<Agents>) -> Stateful<Div> {

@@ -37,6 +37,12 @@ pub(crate) fn work_target(route: &str) -> Option<Option<&str>> {
     }
 }
 
+/// The link of a page of this view, by the route it is on.
+pub(crate) fn page_link(chain: &str, route: &str) -> Option<String> {
+    let tail: Vec<&str> = route.split('/').collect();
+    ducklink::mint(chain, harness_contract::PROGRAM, &tail)
+}
+
 pub fn create_target(route: &str) -> Option<u64> {
     route.strip_prefix("create/")?.parse().ok()
 }

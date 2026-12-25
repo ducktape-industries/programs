@@ -352,6 +352,7 @@ fn piece(piece: &Piece, unit: Unit, is_lit: bool, look: &Look) -> Stateful<Div> 
     let amount = worded(sizes.now, theme.muted, amount).flex_none();
     design::pressed_row(design::wraps(row, ladder), ladder)
         .aria_label(heard)
+        .when_some(piece.link.clone(), |row, link| row.resource(link))
         .child(div().flex_none().pt(rem(2.)).child(icon))
         .child(title)
         .child(amount.max_w(AMOUNT).text_right())

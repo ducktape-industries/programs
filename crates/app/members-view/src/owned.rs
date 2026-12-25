@@ -3,7 +3,6 @@
 //! a time as far as Show more reaches.
 use ownership_contract::{Group, PageRequest, Party, Policy, PolicyId, ask};
 use policy_view::page::{self, PolicyPage};
-use view::accounts::Names;
 use view::design::{self, Further, Ladder, space};
 use view::prelude::*;
 use view::{Div, Paged, Reading, Stateful};
@@ -194,11 +193,10 @@ pub(crate) fn policy_rows(
             vec![quiet("members-no-policies", words::NO_POLICIES, theme)],
         );
     }
-    let names = view.names();
     let reader = view.me.map(Party::Account);
     let owned = read.listed.rows().iter();
     let mut rows: Vec<AnyElement> = owned
-        .map(|policy| policy_row(policy, names, reader.as_ref(), cx, ladder, theme))
+        .map(|policy| policy_row(policy, view, reader.as_ref(), cx, ladder, theme))
         .collect();
     rows.extend(more(
         ("members-policies-more", "policies"),
@@ -213,14 +211,14 @@ pub(crate) fn policy_rows(
 
 fn policy_row(
     policy: &Policy,
-    names: &Names,
+    view: &Members,
     reader: Option<&Party>,
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     let id: PolicyId = policy.id;
-    let writers = policy_view::writers(&policy.write, &policy.owner, reader, names);
+    let writers = policy_view::writers(&policy.write, &policy.owner, reader, view.names());
     let retired = policy.retired.then(|| {
         design::badge(
             format!("members-policy-{id}-retired"),
@@ -233,6 +231,9 @@ fn policy_row(
     let words = design::row_words(design::one_line(div(), ladder).child(policy.name.clone()));
     let row = design::row(format!("members-policy-{id}"), ladder, theme);
     design::pressed(row, ladder)
+        .when_some(view.link_to(Page::Policy(id)), |row, address| {
+            row.resource(address)
+        })
         .min_h(ladder.row_tall)
         .role(Role::Button)
         .aria_label(policy.name.clone())
@@ -378,6 +379,7 @@ fn manager(
         );
     match opens {
         Some(page) => design::pressed(row, ladder)
+            .when_some(view.link_to(page), |row, address| row.resource(address))
             .role(Role::Button)
             .focusable()
             .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.open_page(page, cx)))
@@ -421,6 +423,9 @@ fn member_rows(
                 design::row(format!("members-group-member-{number}"), ladder, theme),
                 ladder,
             )
+            .when_some(view.link_to(Page::Member(number)), |row, address| {
+                row.resource(address)
+            })
             .min_h(ladder.row_tall)
             .role(Role::Button)
             .aria_label(spoken(names, number))

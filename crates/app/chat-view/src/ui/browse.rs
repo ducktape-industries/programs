@@ -4,7 +4,7 @@
 use view::prelude::*;
 
 use crate::joining::Browsed;
-use crate::{Chat, words};
+use crate::{Chat, links, words};
 use view::design::Ladder;
 
 pub(crate) const FIELD: &str = "chat-browse-search";
@@ -159,8 +159,10 @@ fn browsed_row(
             .child(members)
     });
     let join_named = format!("{label} {name}");
+    let address = links::channel_link(&chat.session.chain_id, &id, None);
     let named = div()
         .id(format!("chat-browse-{id}-open"))
+        .when_some(address, |named, address| named.resource(address))
         .map(design::beside)
         .min_h(ladder.hit)
         .flex()

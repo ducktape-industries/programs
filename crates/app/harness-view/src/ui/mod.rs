@@ -559,11 +559,7 @@ pub(crate) fn opens(
     theme: &Theme,
     ladder: &Ladder,
 ) -> design::Button<impl Fn(&ClickEvent, &mut view::Window, &mut App) + 'static + use<>> {
-    let open = move |_: &ClickEvent, _: &mut view::Window, cx: &mut App| {
-        cx.host().open_link(&link);
-    };
-    let button = design::button(SharedString::from(id), words, ladder, theme, open);
-    button.kind(design::Kind::Outline)
+    design::open_button(SharedString::from(id), words, link, ladder, theme)
 }
 
 /// The way to Models, where a provider's accounts are added and mended.

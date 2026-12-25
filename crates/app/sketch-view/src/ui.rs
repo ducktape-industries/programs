@@ -438,6 +438,9 @@ impl Sketches {
             let lines = boards.iter().enumerate().map(|(at, board)| {
                 let id = format!("board-{}", board.id);
                 k.line(&made, at, id, title(board), None)
+                    .when_some(self.session.link(board.id), |line, address| {
+                        line.resource(address)
+                    })
             });
             pane = pane.child(list.flex().flex_col().gap(space::SM).children(lines));
         }

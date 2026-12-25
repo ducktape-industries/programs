@@ -144,9 +144,12 @@ impl Conversation {
         }
     }
 
+    pub(crate) fn work_link(&self, agent: u64, conversation: u64) -> Option<String> {
+        working_view::work_link(&self.session.chain_id, agent, conversation)
+    }
+
     pub(crate) fn open_work(&mut self, agent: u64, conversation: u64, cx: &mut Context<Self>) {
-        let Some(link) = working_view::work_link(&self.session.chain_id, agent, conversation)
-        else {
+        let Some(link) = self.work_link(agent, conversation) else {
             return cx.host().log("no link to open: the session names no chain");
         };
         self.open_in_pane(link, cx);
@@ -260,6 +263,7 @@ pub(crate) fn under_way(chat: &Conversation, pane: Pane, cx: &App) -> Vec<Shown>
 }
 
 pub(crate) fn pressable(
+    chat: &Conversation,
     id: String,
     shown: &Shown,
     cx: &mut Context<Conversation>,
@@ -270,9 +274,11 @@ pub(crate) fn pressable(
     let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| {
         chat.open_work(agent, conversation, cx);
     });
+    let link = chat.work_link(agent, conversation);
     working_view::mark(id, shown, theme, ladder)
         .role(Role::Button)
         .focusable()
+        .when_some(link, |mark, link| mark.resource(link))
         .on_click(opens)
         .consumes_click()
 }
@@ -298,7 +304,7 @@ pub(crate) fn draw_end(
     let faces: Vec<_> = (marks.iter())
         .map(|shown| {
             let id = format!("chat-working-{}", shown.key);
-            pressable(id, shown, cx, theme, ladder)
+            pressable(chat, id, shown, cx, theme, ladder)
         })
         .collect();
     frame(

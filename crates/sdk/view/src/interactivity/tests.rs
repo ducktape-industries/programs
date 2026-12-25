@@ -55,6 +55,15 @@ fn a_div_that_declares_no_interaction_carries_no_interactivity() {
     }
 }
 
+#[test]
+fn an_element_says_the_address_of_what_it_stands_for() {
+    const SONG: &str = "duck://net-0a1b2c3d/music/song/7";
+    let row = lower(div().id("song").resource(SONG));
+    assert_eq!(interactivity(&row).resource.as_deref(), Some(SONG));
+    let row = lower(div().id("song").focusable());
+    assert_eq!(interactivity(&row).resource, None);
+}
+
 fn named(names: &[&'static str]) -> Vec<wire::ElementIdWire> {
     names
         .iter()

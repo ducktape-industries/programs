@@ -94,7 +94,8 @@ fn running(
         .child(lines)
         .child(
             design::button("settings/running/open", words::REPORTS, ladder, theme, open)
-                .kind(Kind::Outline),
+                .kind(Kind::Outline)
+                .leads_to(view.reports_link()),
         );
     vec![
         head(

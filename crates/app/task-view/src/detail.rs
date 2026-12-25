@@ -26,6 +26,7 @@ fn gone(view: &Tasks, id: u32, look: &OpenedLook, cx: &mut Context<Tasks>) -> An
 }
 
 fn title(
+    view: &Tasks,
     task: &Head,
     is_a_phones: bool,
     look: &OpenedLook,
@@ -48,6 +49,9 @@ fn title(
         .cursor_pointer()
         .child(task.title.clone());
     let said = design::pressed_row(said, &look.ladder)
+        .when_some(view.link_of(task.id), |said, address| {
+            said.resource(address)
+        })
         .role(Role::Button)
         .aria_label(task.title.clone())
         .aria_description("Opens the task separately")
@@ -90,7 +94,7 @@ fn head(
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
-    let title = title(task, is_a_phones, look, cx);
+    let title = title(view, task, is_a_phones, look, cx);
     let row = div().flex().items_start().gap(space::MD).child(title);
     let row = match is_a_phones {
         true => row,

@@ -45,7 +45,7 @@ pub(crate) fn render(
                     "forge-change-body-text",
                     &forge.labelled(&markdown::parse(&change.body)),
                     theme,
-                    &crate::markdown::links(Vec::new(), cx),
+                    &crate::markdown::links(Vec::new(), forge, cx),
                     &mut forge.fences_of_the_change(
                         "body",
                         "forge-change-body-text",
@@ -128,7 +128,7 @@ fn review_card(
             &drawn_as,
             &forge.labelled(&markdown::parse(&review.draft.body)),
             theme,
-            &crate::markdown::links(Vec::new(), cx),
+            &crate::markdown::links(Vec::new(), forge, cx),
             &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),
         )));
     }
@@ -254,7 +254,7 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
                     &drawn_as,
                     &forge.labelled(&forge.said(message)),
                     theme,
-                    &crate::markdown::links(Vec::new(), cx),
+                    &crate::markdown::links(Vec::new(), forge, cx),
                     &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),
                 ))),
         );

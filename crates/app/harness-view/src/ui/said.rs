@@ -1,7 +1,6 @@
 //! What somebody said, as it is drawn: on one line or whole, with whom it mentions and what it links
 //! by name. Whole, it takes the size its place gives it.
 use std::collections::BTreeMap;
-use std::rc::Rc;
 
 use conversations_contract::document::{self, Mentions};
 use conversations_contract::message::{Block, Mark, every_block};
@@ -59,8 +58,9 @@ impl Text {
     ) -> Stateful<Div> {
         let id = id.into();
         let document = self.document(names);
-        let on_link: markdown::OnLink =
-            Rc::new(|link: &String, _: &mut Window, cx: &mut App| cx.host().open_link(link));
+        let on_link = markdown::OnLink::new(|link: &String, _: &mut Window, cx: &mut App| {
+            cx.host().open_link(link)
+        });
         let mut fence = fences.in_document(id.clone(), &id, ladder, theme, cx);
         let said = div()
             .id(SharedString::from(id.clone()))

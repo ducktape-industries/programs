@@ -737,7 +737,7 @@ fn over_its_box(
     let card = (view.open_page.talk.open == Some(id))
         .then(|| super::discussion::bubble(view, id, cx, k))
         .flatten();
-    let working = working_marks(id, marks, cx, k);
+    let working = working_marks(view, id, marks, cx, k);
     let indent = row.block.kind.indent() as usize + depth;
     let under = (!working.is_empty()).then(|| {
         let key = ElementId::Name(format!("pages-row-{id}-working").into());
@@ -767,7 +767,7 @@ fn over_its_box(
         .into_any_element()
 }
 
-fn working_marks(id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Vec<Stateful<Div>> {
+fn working_marks(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Vec<Stateful<Div>> {
     let shown = marks.working.get(&id).map_or(&[][..], Vec::as_slice);
     (shown.iter())
         .map(|shown| {
@@ -776,9 +776,11 @@ fn working_marks(id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Vec<Stateful<Div>> 
                 view.open_work(agent, conversation, cx)
             });
             let key = format!("pages-row-{id}-working-{}", shown.key);
+            let leads = view.work_link(agent, conversation);
             working_view::mark(ElementId::Name(key.into()), shown, &k.theme, &k.ladder)
                 .role(Role::Button)
                 .focusable()
+                .when_some(leads, |mark, link| mark.resource(link))
                 .on_click(opens)
                 .consumes_click()
         })
@@ -1679,6 +1681,7 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: Cx, k: &Kit) -> AnyElement {
     };
     let said = words::opens(&words::or_kind(&alt, &row.block.kind));
     let link = url.to_owned();
+    let leads = view.leads_to(url);
     let opens =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(link.clone(), cx));
     let quiet = move |words: String| {
@@ -1700,6 +1703,7 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: Cx, k: &Kit) -> AnyElement {
                 .aria_label(said)
                 .focusable()
                 .cursor_pointer()
+                .resource(leads)
                 .on_click(opens),
         };
         return match is_being_read(view, url) {
@@ -1720,6 +1724,7 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: Cx, k: &Kit) -> AnyElement {
         .aria_label(said)
         .focusable()
         .cursor_pointer()
+        .resource(leads)
         .on_click(opens)
         .w(rem(f64::from(width)))
         .h(rem(f64::from(height)))

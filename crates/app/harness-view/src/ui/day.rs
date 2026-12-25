@@ -7,6 +7,7 @@ use view::faces::Worn;
 use view::motion::{Motion, Timing};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Rems, Stateful, relative};
+use working_view::work_link;
 
 use super::tokens::short;
 use super::work::called;
@@ -478,6 +479,7 @@ struct Line {
     calls: u64,
     ran: Vec<Option<Ran>>,
     read: Option<usize>,
+    link: Option<String>,
 }
 
 fn stands(view: &Agents, row: &Row, theme: &Theme) -> (String, Hsla) {
@@ -510,7 +512,14 @@ impl Line {
                 percent: depth(*calls, day.deepest),
             })
         });
+        let link = match view.look {
+            Look::Work => view.link_to_work(&row.about),
+            Look::Log | Look::Activity => {
+                work_link(&view.chain, row.lead.agent, row.lead.conversation)
+            }
+        };
         Line {
+            link,
             about: row.about.clone(),
             conversation: row.lead.conversation,
             title: called(view, &row.about, &row.lead).0,
@@ -641,9 +650,10 @@ fn lines(
         let (made, lit) = (made.clone(), made.is_lit(at));
         let deps = (line.clone(), sizes, made.kept(at));
         row.child(cx.memo(id, deps, move |_, _, _| {
-            let heard = line.heard();
+            let (heard, link) = (line.heard(), line.link.clone());
             let line = line.drawn(lit, &sizes, &theme, &ladder);
-            made.option(at, line, false).aria_label(heard)
+            let line = made.option(at, line, false).aria_label(heard);
+            line.when_some(link, |line, link| line.resource(link))
         }))
     });
     let lines: Vec<_> = lines.collect();

@@ -439,10 +439,13 @@ impl Requests {
     }
 
     pub(crate) fn link(&self) -> Option<String> {
-        let chain = self.chain.as_deref()?;
         let card = self.card.as_ref()?.get();
-        let n = card.shown()?.asked.n.to_string();
-        ducklink::mint(chain, approvals_contract::PROGRAM, &[&n])
+        self.link_of(card.shown()?.asked.n)
+    }
+
+    pub(crate) fn link_of(&self, n: u64) -> Option<String> {
+        let chain = self.chain.as_deref()?;
+        ducklink::mint(chain, approvals_contract::PROGRAM, &[&n.to_string()])
     }
 
     pub(crate) fn copy_link(&mut self, cx: &mut Context<Self>) {

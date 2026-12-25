@@ -161,12 +161,13 @@ impl Next {
         let next = look.inset(div().id(NEXT)).pt(space::LG);
         match self {
             Next::Answers { link } => {
-                let link = link.clone();
+                let (address, link) = (link.clone(), link.clone());
                 let open = cx.listener(move |_: &mut Agents, _: &ClickEvent, _, cx| {
                     cx.host().open_link_beside(&link);
                 });
                 let answer = design::button("conversation-answer", "Answer", ladder, theme, open);
-                next.flex().child(answer.kind(design::Kind::Primary))
+                let answer = answer.kind(design::Kind::Primary).leads_to(Some(address));
+                next.flex().child(answer)
             }
             Next::TriesAgain {
                 conversation,

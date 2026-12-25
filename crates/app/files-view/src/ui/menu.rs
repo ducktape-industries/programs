@@ -7,6 +7,7 @@
 use view::accesskit::Action;
 
 use super::*;
+use crate::actions::link;
 use crate::menu::{Item, MENU, Menu, On};
 use crate::state::Sheet;
 use crate::write::Write;
@@ -58,7 +59,16 @@ pub(super) fn pointed(element: Stateful<Div>, on: On, cx: Cx) -> Stateful<Div> {
 }
 
 pub(super) fn row(row: Stateful<Div>, path: &str, view: &Files, cx: Cx) -> Stateful<Div> {
-    offers(row, On::Entry(path.to_owned()), view, cx).block_mouse_except_scroll()
+    carries(row, path, view)
+        .map(|row| offers(row, On::Entry(path.to_owned()), view, cx))
+        .block_mouse_except_scroll()
+}
+
+/// A row of what is at `path`, carried out of the list by its address.
+pub(crate) fn carries(row: Stateful<Div>, path: &str, view: &Files) -> Stateful<Div> {
+    row.when_some(link(&view.chain, path), |row, address| {
+        row.resource(address)
+    })
 }
 
 pub(super) fn room(list: Stateful<Div>, on: On, view: &Files, cx: Cx) -> Stateful<Div> {

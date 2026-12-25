@@ -72,7 +72,7 @@ pub(crate) fn render(
         .bg(theme.border);
     let lane = div().id(id("forge-line-lane"));
     let lane = match ladder.narrow {
-        true => in_words(lane, (&forge.line.waiting, change.n), ladder, theme, cx),
+        true => in_words(lane, (forge, change.n), ladder, theme, cx),
         false => lane
             .relative()
             .h(design::rem(HEIGHT))
@@ -93,13 +93,19 @@ pub(crate) fn render(
     )
 }
 
-fn opens(line: Stateful<Div>, change: &Waiting, cx: &mut Context<Forge>) -> Stateful<Div> {
+fn opens(
+    line: Stateful<Div>,
+    change: &Waiting,
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+) -> Stateful<Div> {
     let n = change.n;
     let open = cx.listener(move |forge, _: &ClickEvent, _, cx| {
         forge.open_change(Some(n), cx);
         forge.turns(Turned::Into, cx);
     });
-    line.cursor_pointer()
+    line.when_some(forge.change_link(n), |line, address| line.resource(address))
+        .cursor_pointer()
         .role(Role::Link)
         .aria_label(named(change))
         .focusable()
@@ -112,19 +118,19 @@ fn named(change: &Waiting) -> String {
 
 fn in_words(
     lane: Stateful<Div>,
-    (waiting, mine): (&[Waiting], u64),
+    (forge, mine): (&Forge, u64),
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Forge>,
 ) -> Stateful<Div> {
-    let lines = waiting.iter().map(|change| {
+    let lines = forge.line.waiting.iter().map(|change| {
         let line = div()
             .id(id(format!("forge-line-{}", change.n)))
             .text_type(ladder.secondary)
             .child(named(change));
         match change.n == mine {
             true => line.text_color(theme.agent),
-            false => opens(line, change, cx)
+            false => opens(line, change, forge, cx)
                 .min_h(ladder.hit)
                 .text_color(theme.link),
         }
@@ -162,7 +168,7 @@ fn cards(
             .left(left(place));
         match is_mine {
             true => card,
-            false => opens(card, change, cx).hover(|style| style.bg(theme.hover)),
+            false => opens(card, change, forge, cx).hover(|style| style.bg(theme.hover)),
         }
     });
     div()

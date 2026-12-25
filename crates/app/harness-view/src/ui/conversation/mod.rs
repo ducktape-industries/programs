@@ -405,9 +405,11 @@ fn write(cx: &Context<Agents>, look: Look) -> Memo {
         let Some((label, link)) = writes_to(view) else {
             return foot;
         };
+        let address = link.clone();
         let opens = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
         let field = div()
             .id("conversation-write-to")
+            .resource(address)
             .min_h(ladder.hit)
             .px(space::LG)
             .flex()

@@ -126,13 +126,16 @@ impl Settings {
         );
     }
 
-    pub(crate) fn open_reports(&mut self, cx: &mut Context<Self>) {
-        let link = ducklink::mint(
+    pub(crate) fn reports_link(&self) -> Option<String> {
+        ducklink::mint(
             &self.session.chain_id,
             conversations_contract::PROGRAM,
             &[conversations_contract::link::REPORTS],
-        );
-        if let Some(link) = link {
+        )
+    }
+
+    pub(crate) fn open_reports(&mut self, cx: &mut Context<Self>) {
+        if let Some(link) = self.reports_link() {
             cx.host().open_link(&link);
         }
     }

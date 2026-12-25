@@ -12,6 +12,15 @@ pub(crate) const COPY_LINK: &str = "explorer-copy-link";
 pub(crate) const COPY_CODE: &str = "explorer-copy-code";
 pub(crate) const COPY_SENT: &str = "explorer-send-link";
 
+pub(crate) fn address(chain: &str, route: &Route) -> Option<String> {
+    let path = route.path();
+    let tail: Vec<&str> = path
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect();
+    ducklink::mint(chain, "explorer", &tail)
+}
+
 enum Found {
     Block(BlockRow),
     Tx(Located),
@@ -228,12 +237,7 @@ impl Explorer {
     }
 
     pub(crate) fn link(&self, route: &Route) -> Option<String> {
-        let path = route.path();
-        let tail: Vec<&str> = path
-            .split('/')
-            .filter(|segment| !segment.is_empty())
-            .collect();
-        ducklink::mint(&self.session_chain, "explorer", &tail)
+        address(&self.session_chain, route)
     }
 
     pub(crate) fn dm_link(&self, account: &identity_contract::Account) -> Option<String> {

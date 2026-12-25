@@ -192,6 +192,7 @@ impl Interactions {
             detent,
             full_bleed: self.full_bleed,
             stays: self.stays,
+            resource: self.resource,
             on_focus_within: self
                 .on_focus_within
                 .map(|listener| lowering.route(Kind::FocusWithin, listener)),

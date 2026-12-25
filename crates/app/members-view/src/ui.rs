@@ -18,7 +18,7 @@ use crate::member::Member;
 use crate::owned::Owned;
 use crate::roster::{Instead, Line};
 use crate::{
-    Device, Group, Members, Row, Told, explorer_account, explorer_tx, name_or_number, opens,
+    Device, Group, Members, Page, Row, Told, explorer_account, explorer_tx, name_or_number,
     refused, spoken, standing_badge, valset_badge, words,
 };
 use view::design::Ladder;
@@ -373,6 +373,9 @@ fn member_row(
     let me = view.me == Some(number);
     let row = design::wraps(div(), ladder)
         .id(format!("members-row-{number}"))
+        .when_some(view.link_to(Page::Member(number)), |row, address| {
+            row.resource(address)
+        })
         .flex()
         .items_center()
         .gap(space::MD)
@@ -516,6 +519,9 @@ fn head(
             let label = name_or_number(view.names(), manager);
             let link = div()
                 .id("members-manager")
+                .when_some(view.link_to(Page::Member(manager)), |link, address| {
+                    link.resource(address)
+                })
                 .text_color(theme.foreground)
                 .text_decoration_1()
                 .cursor_pointer()
@@ -651,7 +657,7 @@ fn outline_button(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    design::button(id, label, ladder, theme, opens(link)).kind(design::Kind::Outline)
+    design::open_button(id, label, link, ladder, theme)
 }
 
 fn section(

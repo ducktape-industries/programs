@@ -122,6 +122,7 @@ pub(crate) fn log(
                             let turn = opening.turn(&shown, index, cx);
                             let place = Place::of(index, count, turn);
                             let row = row(commit, place, &theme, &ladder)
+                                .leads_to(forge.commit_link(&commit.oid))
                                 .active((index == at).then_some(0))
                                 .walked(walked)
                                 .made_by(&items, index);
@@ -226,6 +227,7 @@ pub(crate) fn hashes<'a>(
 }
 
 pub(crate) fn parents(
+    forge: &Forge,
     commit: &CommitInfo,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
@@ -242,6 +244,9 @@ pub(crate) fn parents(
             forge.turns(Turned::Into, cx);
         });
         way_to(key, short_hex(parent), ladder, theme, open)
+            .when_some(forge.commit_link(parent), |way, address| {
+                way.resource(address)
+            })
             .font_family(design::fonts::FAMILY_MONO)
             .aria_label(words::open_commit(&short_hex(parent)))
     });
@@ -255,7 +260,7 @@ fn facts(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let parents = parents(commit, cx, ladder, theme);
+    let parents = parents(forge, commit, cx, ladder, theme);
     let [made, tree] = hashes(commit, ladder, theme).map(|value| copied(value, forge, cx));
     let author = format!(
         "{} <{}> · {}",

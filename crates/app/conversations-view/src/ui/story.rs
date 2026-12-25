@@ -224,7 +224,7 @@ pub(crate) fn at_work(
         Doing::Stopped => (words::STOPPED.to_owned(), theme.danger),
         _ => (words::working_since(now.since), theme.agent),
     };
-    let press: Press = &mut |_, control, drawn, cx| pressed(control, drawn, cx);
+    let press: Press = &mut |_, control, drawn, cx| pressed(chat, control, drawn, cx);
     let steps = match under_way {
         true => Some(steps_under_way(&id, shown, &now, press, cx, look)),
         false => folded(chat, &id, &now.led, press, cx, look),
@@ -324,11 +324,24 @@ fn as_wide_as_it_is(pressed: AnyElement) -> Div {
     div().flex().max_w_full().child(pressed)
 }
 
+/// The agent's work a press of a story opens.
+pub(crate) fn leads_to(chat: &Conversation, control: &Control) -> Option<String> {
+    match control {
+        Control::Work {
+            agent,
+            conversation,
+        } => chat.work_link(*agent, *conversation),
+        _ => None,
+    }
+}
+
 pub(crate) fn pressed(
+    chat: &Conversation,
     control: Control,
     drawn: Stateful<Div>,
     cx: &mut Context<Conversation>,
 ) -> AnyElement {
+    let link = leads_to(chat, &control);
     let press = cx.listener(move |chat, _: &ClickEvent, _, cx| match &control {
         Control::Unfold(key) => chat.toggle_opened(key, cx),
         Control::Work {
@@ -342,6 +355,7 @@ pub(crate) fn pressed(
         .cursor_pointer()
         .role(Role::Button)
         .focusable()
+        .when_some(link, |drawn, link| drawn.resource(link))
         .on_click(press)
         .consumes_click()
         .into_any_element()

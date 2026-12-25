@@ -6,8 +6,8 @@ use store::standings::Stage;
 use view::design::{Ladder, Presses, Rows, Type, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Rems, Stateful};
-use working_view::Hold;
 use working_view::asks::icon_of;
+use working_view::{Hold, work_link};
 
 use super::conversation::Ink;
 use super::said::Text;
@@ -81,6 +81,7 @@ pub(crate) struct Way {
     ink: Ink,
     aside: Aside,
     line: String,
+    link: Option<String>,
 }
 
 struct Told {
@@ -164,6 +165,7 @@ impl Way {
         };
         Way {
             to: To::Work(row.about.key()),
+            link: view.link_to_work(&row.about),
             icon: icon(link, is_a_room(lead.place.as_ref())),
             title,
             said,
@@ -220,6 +222,7 @@ impl Way {
         let line = line.or_else(|| Some(on_a_line(view, record, answer?)));
         Some(Way {
             to: To::Conversation(conversation),
+            link: work_link(&view.chain, row.agent, conversation),
             icon: icon(link, is_a_room(place.as_ref())),
             title: title.unwrap_or_else(|| conversation_label(row, view.called())),
             said,
@@ -262,6 +265,7 @@ impl Way {
         let line = why.or_else(|| said_of(record, link));
         Way {
             to: To::Conversation(session.id),
+            link: work_link(&view.chain, session.agent, session.id),
             icon: icon(link, is_a_room(place.as_ref())),
             title: named.map_or_else(|| session.label.clone(), str::to_owned),
             said,
@@ -300,7 +304,8 @@ impl Way {
         let shown = (self.clone(), made.kept(at));
         cx.memo(self.id(), shown, move |_, _, _| {
             let row = self.drawn(lit, &theme, &ladder);
-            made.option(at, row, false).aria_label(self.heard())
+            let row = made.option(at, row, false).aria_label(self.heard());
+            row.when_some(self.link.clone(), |row, link| row.resource(link))
         })
     }
 

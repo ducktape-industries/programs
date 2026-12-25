@@ -169,6 +169,8 @@ impl List {
             said: row.now.clone(),
             icon: place.icon,
             place: place.said(),
+            opens: (self.around.chain.as_deref()).and_then(|chain| crate::task_link(chain, row.id)),
+            answers: row.wait.as_ref().map(|wait| wait.link.clone()),
         }
     }
 

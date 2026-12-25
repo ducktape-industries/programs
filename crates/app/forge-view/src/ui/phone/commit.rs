@@ -137,7 +137,7 @@ fn facts(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    let parents = commits::parents(commit, cx, ladder, theme);
+    let parents = commits::parents(forge, commit, cx, ladder, theme);
     let hashes = commits::hashes(commit, ladder, theme);
     let [made, tree] = hashes.map(|value| copied(value, forge, cx));
     let author = format!(

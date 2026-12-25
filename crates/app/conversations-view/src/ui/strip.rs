@@ -130,6 +130,16 @@ fn work_item(chat: &Conversation, pane: Pane, at: usize, work: Unfinished) -> It
 }
 
 impl Opens {
+    fn link(&self, chat: &Conversation) -> Option<String> {
+        match self {
+            Opens::Agent {
+                agent,
+                conversation,
+            } => chat.work_link(*agent, *conversation),
+            Opens::Work(link) => Some(link.clone()),
+        }
+    }
+
     fn press(
         self,
         cx: &mut Context<Conversation>,
@@ -220,6 +230,7 @@ fn folded(
         None => {
             let open = press(first.id, ladder)
                 .aria_label(format!("Open {says}"))
+                .when_some(first.opens.link(chat), |open, link| open.resource(link))
                 .on_click(first.opens.press(cx));
             line.child(open)
         }
@@ -244,7 +255,11 @@ fn unfolded(
         .child(fold);
     let edge = full::edge(chat, pane);
     let rows: Vec<_> = (items.into_iter())
-        .map(|item| row(item, edge, cx, theme, ladder))
+        .map(|item| {
+            let link = item.opens.link(chat);
+            let row = row(item, edge, cx, theme, ladder);
+            row.when_some(link, |row, link| row.resource(link))
+        })
         .collect();
     let more = (crate::working::more(chat)).then(|| the_rest(chat, pane, cx, (theme, ladder)));
     let rows = div()

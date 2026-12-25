@@ -323,6 +323,7 @@ fn side(
         (!used.is_empty()).then(|| heading("explorer-used-heading", "Programs used", None, theme));
     let programs = used.into_iter().map(|(program, count)| {
         let sent = link(
+            view,
             format!("explorer-used-{program}"),
             abi::shown_name(program).to_owned(),
             Route::Transactions(Some(program.to_owned())),

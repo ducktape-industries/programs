@@ -210,7 +210,7 @@ fn marks(
     let faces: Vec<_> = (marks.iter())
         .map(|shown| {
             let id = format!("chat-message-{}-mark-{}", message.id, shown.key);
-            crate::working::pressable(id, shown, cx, theme, ladder)
+            crate::working::pressable(chat, id, shown, cx, theme, ladder)
         })
         .collect();
     let id = format!("chat-message-{}-marks", message.id);
@@ -373,7 +373,7 @@ pub(super) fn said(
     ladder: &Ladder,
 ) -> Vec<(Part, AnyElement)> {
     let press: crate::ui::story::Press =
-        &mut |_, control, drawn, cx| crate::ui::story::pressed(control, drawn, cx);
+        &mut |_, control, drawn, cx| crate::ui::story::pressed(chat, control, drawn, cx);
     let story = crate::ui::story::over_the_words(chat, message, press, cx, (theme, ladder));
     let body = body(chat, message, pane, cx, theme, ladder);
     let controls = proposal_controls(chat, message, pane, cx, theme, ladder);

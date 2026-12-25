@@ -158,7 +158,7 @@ impl Forge {
         self.settle_choices(window);
         self.follow_the_turn(window);
         self.drop_answered_records();
-        self.settle_searches();
+        self.settle_whole_lists();
         self.settle_people(cx);
         cx.set_title(self.title());
         self.settle_showing(cx);

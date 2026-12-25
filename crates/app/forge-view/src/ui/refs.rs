@@ -116,6 +116,7 @@ pub(crate) fn render(
             let row = |index: usize| match listed.rows().get(index) {
                 Some(info) => {
                     let standing = forge.standing(&info.name);
+                    let info = (info, forge.ref_link(info, listed.rows()));
                     let at = (index, standing);
                     ref_row(info, at, &marks, &items, &start, &theme, &ladder)
                 }
@@ -150,7 +151,7 @@ struct Marks {
 }
 
 fn ref_row(
-    info: &RefInfo,
+    (info, address): (&RefInfo, Option<String>),
     (index, standing): (usize, Option<String>),
     marks: &Marks,
     items: &design::Items,
@@ -167,6 +168,7 @@ fn ref_row(
         move |_: &ClickEvent, window: &mut Window, app: &mut App| route(&name, window, app)
     };
     let mut line = row(format!("forge-ref-row-{label}"), theme)
+        .leads_to(address)
         .in_grid()
         .made_by(items, index)
         .active(active)

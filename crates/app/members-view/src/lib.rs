@@ -664,6 +664,12 @@ impl Members {
             .map_or(self.chain.as_str(), |(label, _)| label)
     }
 
+    pub(crate) fn link_to(&self, page: Page) -> Option<String> {
+        let place = place_of(page);
+        let tail: Vec<&str> = place.split('/').collect();
+        ducklink::mint(&self.chain, identity_contract::PROGRAM, &tail)
+    }
+
     /// Open DM's link to `row`: any account but the reader and one they block,
     /// while chat runs.
     fn dm_link(&self, row: &Row) -> Option<String> {

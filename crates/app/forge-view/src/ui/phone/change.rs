@@ -288,7 +288,7 @@ fn timeline(
         .unwrap_or_default();
     let body = (!change.body.trim().is_empty()).then(|| {
         let blocks = forge.labelled(&::markdown::parse(&change.body));
-        let links = markdown::links(Vec::new(), cx);
+        let links = markdown::links(Vec::new(), forge, cx);
         div().p(design::space::BLOCK).child(document::markdown(
             "forge-change-body",
             &blocks,
@@ -481,7 +481,7 @@ fn review_line(
         document::markdown(
             &drawn_as,
             &forge.labelled(&::markdown::parse(&review.draft.body)),
-            &markdown::links(Vec::new(), cx),
+            &markdown::links(Vec::new(), forge, cx),
             &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),
             ladder,
             theme,
@@ -598,7 +598,7 @@ fn reply_line(
     let body = document::markdown(
         &drawn_as,
         &said,
-        &markdown::links(Vec::new(), cx),
+        &markdown::links(Vec::new(), forge, cx),
         &mut forge.fences_of_the_change(&part, &drawn_as, ladder, theme, cx),
         ladder,
         theme,

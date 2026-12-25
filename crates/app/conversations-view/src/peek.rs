@@ -1,7 +1,6 @@
 //! A press on a link in a message previews it: a message of this chain's chat as chat draws it, any
 //! other link as the program it names answers for it; only Open in the preview leaves the room.
 //! The secondary modifier still opens a pane at once.
-use std::rc::Rc;
 
 use fence_view::Key;
 use futures::future::OptionFuture;
@@ -387,7 +386,7 @@ fn said_body(
         names,
         conversations_contract::document::Mentions::NameOnly,
     );
-    let on_link: markdown::OnLink = Rc::new(cx.listener(|chat, link: &String, _, cx| {
+    let on_link = markdown::OnLink::new(cx.listener(|chat, link: &String, _, cx| {
         chat.press_link(link.clone(), cx);
     }));
     let mut blocks = code_keys(&message_key(&said.message_id), &said.blocks).into_iter();

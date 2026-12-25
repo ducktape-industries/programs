@@ -638,8 +638,7 @@ fn no_node_yet(
 
 fn open_nodes(view: &Models, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
     let link = ducklink::mint(&view.chain, halo_contract::PROGRAM, &[])?;
-    let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
-    let open = design::button("account-open-nodes", "Open Nodes", ladder, theme, open);
+    let open = design::open_button("account-open-nodes", "Open Nodes", link, ladder, theme);
     Some(open.kind(design::Kind::Primary).into_any_element())
 }
 

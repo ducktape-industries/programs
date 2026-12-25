@@ -360,11 +360,20 @@ fn caption(text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-fn link(id: String, text: String, route: Route, cx: Cx, theme: &Theme) -> Stateful<Div> {
+fn link(
+    view: &Explorer,
+    id: String,
+    text: String,
+    route: Route,
+    cx: Cx,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let address = view.link(&route);
     let go =
         cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| view.go(route.clone(), cx));
     div()
         .id(SharedString::from(id))
+        .when_some(address, |link, address| link.resource(address))
         .min_w(PRESS_TARGET)
         .min_h(PRESS_TARGET)
         .flex()
@@ -395,6 +404,7 @@ fn row(id: ElementId, label: String, says: String, theme: &Theme) -> Stateful<Di
 }
 
 struct Rows {
+    chain: String,
     id: &'static str,
     label: &'static str,
     active: usize,
@@ -418,6 +428,7 @@ fn rows(id: &'static str, label: &'static str, view: &Explorer) -> Rows {
         _ => 0,
     };
     Rows {
+        chain: view.session_chain.clone(),
         id,
         label,
         active,
@@ -436,9 +447,10 @@ fn option(
     items: &design::Items,
     index: usize,
     active: usize,
-    row: Stateful<Div>,
+    (row, address): (Stateful<Div>, Option<String>),
     theme: &Theme,
 ) -> AnyElement {
+    let row = row.when_some(address, |row, address| row.resource(address));
     items
         .item(index, row, Role::ListBoxOption)
         .when(index == active, |row| row.bg(theme.surface_raised))
@@ -490,6 +502,7 @@ impl Rows {
     }
     fn build(self, cx: Cx) -> Stateful<Div> {
         let Self {
+            chain,
             id,
             label,
             active,
@@ -504,6 +517,15 @@ impl Rows {
         } = self;
         let count = count.unwrap_or(routes.len());
         let active = active.min(count.saturating_sub(1));
+        let addresses: Vec<_> = (routes.iter())
+            .map(|route| crate::actions::address(&chain, route))
+            .collect();
+        let held = move |_: &Explorer, index: usize| routes.get(index).cloned();
+        let route_at: RouteAt = match route_at {
+            Some(route_at) => route_at,
+            None => Rc::new(held),
+        };
+        let pressed = route_at.clone();
         let mut list = design::composite(id, Role::ListBox, label).active(active, count);
         if paint.is_some() {
             list = list.track_scroll(&scroll);
@@ -517,11 +539,7 @@ impl Rows {
             )
             .on_press(
                 cx.listener(move |view: &mut Explorer, press: &design::Press, _, cx| {
-                    let route = match &route_at {
-                        Some(route_at) => route_at(view, press.index),
-                        None => routes.get(press.index).cloned(),
-                    };
-                    if let Some(route) = route {
+                    if let Some(route) = pressed(view, press.index) {
                         view.go(route, cx)
                     }
                 }),
@@ -530,6 +548,7 @@ impl Rows {
         let theme = *cx.global::<Theme>();
         let options = children
             .into_iter()
+            .zip(addresses)
             .enumerate()
             .map(|(index, row)| option(&items, index, active, row, &theme));
         let list = list.build().children(options);
@@ -546,7 +565,10 @@ impl Rows {
                 paint(view, range.clone(), cx, &theme)
                     .into_iter()
                     .zip(range)
-                    .map(|(row, index)| option(&items, index, active, row, &theme))
+                    .map(|(row, index)| {
+                        let address = route_at(view, index).and_then(|route| view.link(&route));
+                        option(&items, index, active, (row, address), &theme)
+                    })
                     .collect::<Vec<AnyElement>>()
             }),
         )

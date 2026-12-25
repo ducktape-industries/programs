@@ -145,7 +145,8 @@ pub(crate) fn render(
                 }
                 let summary = shown.get(index).and_then(|at| listed.get(*at));
                 let row = summary.map(|summary| {
-                    change_row(summary, asked, index, &marks, &items, &theme, &ladder)
+                    let opened = (summary, forge.change_link(summary.n));
+                    change_row(opened, asked, index, &marks, &items, &theme, &ladder)
                 });
                 row.unwrap_or_else(|| div().into_any_element())
             };
@@ -175,7 +176,7 @@ const SEARCH_W: Pixels = px(220.);
 const DOT: Pixels = px(6.);
 
 fn change_row(
-    summary: &ChangeSummary,
+    (summary, address): (&ChangeSummary, Option<String>),
     asked: bool,
     index: usize,
     marks: &Marks,
@@ -198,6 +199,7 @@ fn change_row(
     let theme_ = *theme;
     let mut line = div()
         .id(id(format!("forge-change-{n}")))
+        .when_some(address, |line, address| line.resource(address))
         .w_full()
         .flex()
         .items_center()

@@ -92,7 +92,7 @@ fn document(
             "forge-readme-body",
             &forge.labelled(&forge.blob_cache.doc(oid, &blob.bytes)),
             theme,
-            &links(Vec::new(), cx),
+            &links(Vec::new(), forge, cx),
             &mut forge.fences_of_the_blob(oid, "forge-readme-body", &design::POINTER, theme, cx),
         )
     } else {
