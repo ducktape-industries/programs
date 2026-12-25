@@ -287,7 +287,7 @@ async fn answered(ctx: &Ctx, link: LinkId, ask: Ask) -> Result<Told, Error> {
         Ask::Spoken { role } => carried::spoken(ctx, &role).await,
         Ask::Carry { .. } => Ok(Told::Carrying(Err(Refusal::new(
             reason::UNAUTHORIZED,
-            "a request is served once, as the first ask of its stream that is a Carry",
+            "a request is served as the first ask of its stream that is a Carry",
         )))),
         Ask::Changes { after } => hosted::changes(ctx, after).await.map(Told::Changes),
         Ask::Meeting { known } => proven_meeting(ctx, known).await.map(Told::Meeting),

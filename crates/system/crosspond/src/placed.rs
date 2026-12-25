@@ -1,22 +1,27 @@
 //! What crosspond's placed relay reads of crosspond: the rows a member proves, read as the queries
-//! of the same names read them on chain, and whether crosspond admits a Join over those rows.
+//! of the same names read them on chain, whether crosspond admits a Join over those rows, and which
+//! blob offered to a link a request proven there asks for.
 use std::collections::BTreeMap;
 
-use ::program::{Error, QueryCtx, wrong_state};
+use ::program::{Error, QueryCtx, invalid, not_found, stale, unauthorized, wrong_state};
+use abi::BlobId;
 
 use crate::admit::{Held, Joining, admitted, pinned};
+use crate::rules::carriage::offer_key;
+use crate::rules::{peer_of, proven, unlapsed};
 use crate::{Op, Place, Rows, light};
 
 use crate::queries::{Owed, Relays, Waits, link_of, owed_page, page, waits};
 use crate::state::{
     AWAITED, BEGINNING, CARRIAGES, CLAIMS, CLOSED, DOOR, FORMATS, GENESIS, HALOS, HEARD, HEARING,
-    HOME, JOINED, LETTERS, LINKS, LOWS, MEETING, MEETS, NAMED, OPEN_TO, OPENED, OUTBOX, PAIRED,
-    PEER_READS, PORTS, READS, RECEIPTS, RECORDING, RELAYS, REPEATED, REPORTED, SETTLED_AT, SPOKE,
-    SPOKEN, STANDS, STANDS_FROM, STOOD, TAKEN, UNCLAIMED, UNTOLD, WRITTEN, WROTE, Wrote,
+    HOME, JOINED, LETTERS, LINKS, LOWS, LinkRow, MEETING, MEETS, NAMED, OFFERS, OPEN_TO, OPENED,
+    OUTBOX, PAIRED, PEER_READS, PERIODS, PORTS, READS, RECEIPTS, RECORDING, RELAYS, REPEATED,
+    REPORTED, SETTLED_AT, SINCE, SPOKE, SPOKEN, STANDS, STANDS_FROM, STOOD, TAKEN, UNCLAIMED,
+    UNTOLD, WRITTEN, WROTE, Wrote,
 };
 use crate::{
-    AccountNumber, Beginning, Carriage, Door, Genesis, Header, Link, LinkId, MAX_PAGE, NetworkId,
-    Opened, Relay, Taken, Version,
+    AccountNumber, Beginning, Carriage, Carrying, Door, Genesis, Header, Link, LinkId, MAX_PAGE,
+    NetworkId, Opened, Relay, Row, Taken, Version,
 };
 
 pub fn introduction_key() -> Vec<u8> {
@@ -508,29 +513,91 @@ pub fn moved(
         rows,
     } = rows;
     let told_there = untold(ctx, program, link)?;
-    let mut row = LINKS
+    let row = LINKS
         .row_of(ctx, program, &link)?
         .filter(|row| told_there || !row.closed)
-        .ok_or_else(|| ::program::not_found(format!("no open link {link}")))?;
-    for header in headers.iter().chain(header) {
-        let checked = light::check(ctx, &row, header)?;
-        row.trusted = checked.trusted;
-        row.header = Some(checked.header);
-    }
-    let held = row.header.filter(|held| held.height == *height);
-    let root = held.map(|held| held.root).ok_or_else(|| {
-        ::program::stale(format!("no header of height {height} came with its proofs"))
-    })?;
+        .ok_or_else(|| no_open(link))?;
+    let root = root_at(ctx, row, headers.iter().chain(header), *height)?;
     let halos = rows
         .iter()
         .find(|row| Place::of(&row.key) == Some(Place::Halos))
-        .ok_or_else(|| ::program::invalid("a relay proves it is one with its network's Halos"))?;
+        .ok_or_else(|| invalid("a relay proves it is one with its network's Halos"))?;
     light::held(&root, &halos.key, &halos.value, &halos.proof, Place::Halos)?;
     let halos: Vec<Relay> = abi::open::read(&halos.value).unwrap_or_default();
     match relays_news(ctx, program, link, *height, &halos)? {
         true => crate::admit::named(halos),
         false => relays_of(ctx, program, link),
     }
+}
+
+fn no_open(link: LinkId) -> Error {
+    not_found(format!("no open link {link}"))
+}
+
+fn root_at<'a>(
+    ctx: &QueryCtx,
+    mut row: LinkRow,
+    headers: impl IntoIterator<Item = &'a Header>,
+    height: u64,
+) -> Result<[u8; 32], Error> {
+    for header in headers {
+        let checked = light::check(ctx, &row, header)?;
+        row.trusted = checked.trusted;
+        row.header = Some(checked.header);
+    }
+    let held = row.header.filter(|held| held.height == height);
+    held.map(|held| held.root)
+        .ok_or_else(|| stale(format!("no header of height {height} came with its proofs")))
+}
+
+pub fn offered(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+    fetcher: &[u8],
+    request: u64,
+    asking: &Rows,
+) -> Result<BlobId, Error> {
+    let ours = LINKS
+        .row_of(ctx, program, &link)?
+        .filter(|row| !row.closed)
+        .ok_or_else(|| no_open(link))?;
+    let period = PERIODS.row_of(ctx, program, &link)?;
+    let since = SINCE.row_of(ctx, program, &link)?;
+    unlapsed(&ours, period, since, ctx.env().time)?;
+    let peer = peer_of(link, &ours)?;
+    let root = root_at(ctx, ours, &asking.header, asking.height)?;
+    let place = Place::Carriage { request };
+    let row = |row: &&Row| Place::of(&row.key).as_ref() == Some(&place);
+    let Some(Row { key, value, proof }) = asking.rows.iter().find(row) else {
+        return Err(invalid(format!(
+            "the ask proves no row of request {request}"
+        )));
+    };
+    light::held(&root, key, value, proof, &place)?;
+    let asked: Carriage = proven::read(&place, value)?;
+    if asked.link != peer {
+        return Err(invalid(format!(
+            "request {request} asks over link {} of the other network, not over link {peer}, the other end of link {link}",
+            asked.link
+        )));
+    }
+    let claimed_by_fetcher =
+        matches!(&asked.state, Carrying::Claimed { key } if key.as_slice() == fetcher);
+    if !claimed_by_fetcher {
+        return Err(unauthorized(format!(
+            "request {request} is {:?}, not claimed by the halo whose stream asks",
+            asked.state
+        )));
+    }
+    let offer = OFFERS.row_of(ctx, program, &offer_key(link, &asked.port, &asked.blob))?;
+    if offer != Some((asked.blob, asked.len)) {
+        return Err(not_found(format!(
+            "this network offers no {:?} of {} bytes to link {link} for {}",
+            asked.blob, asked.len, asked.port
+        )));
+    }
+    Ok(asked.blob)
 }
 
 pub fn admits(ctx: &QueryCtx, program: &str, op: Op, ours: &[Vec<u8>]) -> Result<(), Error> {

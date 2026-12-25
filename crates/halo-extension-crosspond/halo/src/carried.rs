@@ -2,9 +2,11 @@
 //! program speaks them, each blob asked of a link claimed (letters carry the asking and the blob),
 //! and an older relay's Spoken and Carry asks answered.
 use abi::prove::Found;
-use abi::{BLOCK_BYTES, BlobId};
+use abi::{BLOCK_BYTES, Blob};
 use crosspond::placed;
-use crosspond_contract::{Asking, LinkId, Op, Query, Reply, Version, is_protocol_role, spoken_key};
+use crosspond_contract::{
+    Asking, LinkId, Op, Query, Reply, Rows, Version, is_protocol_role, older, spoken_key,
+};
 use program::{Ctx, Error};
 
 use crate::hosted;
@@ -131,6 +133,18 @@ pub fn part_bytes() -> usize {
     BLOCK_BYTES - abi::encode(&Told::Part(Vec::new())).len()
 }
 
+pub(crate) fn offered(
+    ctx: &Ctx,
+    link: LinkId,
+    from: &[u8],
+    request: u64,
+    asking: &Rows,
+) -> Result<Blob, Error> {
+    let blob = placed::offered(ctx, &hosted::crosspond(ctx)?, link, from, request, asking)?;
+    ctx.blob_get(blob)
+        .ok_or_else(|| program::not_found(format!("this node holds no {blob:?} to serve")))
+}
+
 pub(crate) async fn serve(
     ctx: &Ctx,
     stream: &Stream,
@@ -138,21 +152,13 @@ pub(crate) async fn serve(
     from: &[u8],
     asking: Asking,
 ) -> Result<(), Error> {
-    let blob: BlobId = asking.carriage.blob;
-    let Some(held) = ctx.blob_get(blob) else {
-        let unheld = program::not_found(format!("this node holds no {blob:?} to serve"));
-        let told = Told::Carrying(Err(program::kernel::refusal_from(unheld)));
-        return stream.send(ctx, &told).await;
+    let held = match offered(ctx, link, from, asking.request, &older::asked(&asking)) {
+        Ok(held) => held,
+        Err(refused) => {
+            let told = Told::Carrying(Err(program::kernel::refusal_from(refused)));
+            return stream.send(ctx, &told).await;
+        }
     };
-    let op = Op::Serve {
-        link,
-        fetcher: from.to_vec(),
-        asking,
-    };
-    if let Err(refused) = hosted::land(ctx, &op).await {
-        let told = Told::Carrying(Err(program::kernel::refusal_from(refused)));
-        return stream.send(ctx, &told).await;
-    }
     let told = Told::Carrying(Ok((held.kind.clone(), held.body.len() as u64)));
     stream.send(ctx, &told).await?;
     for part in held.body.chunks(part_bytes()) {

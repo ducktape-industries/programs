@@ -2,7 +2,6 @@
 //! (`prove`, `prove.from`), the set changes its node kept (`prove.changes`), other programs' answers
 //! (`query`), the rows it hears of (`follow`), the node's own ops (`submit`, `land`), its node, locks
 //! and blobs.
-use abi::BlobId;
 use abi::prove::{Changes, Prove, ProveChanges, Proved};
 use abi::role;
 use abi::role::halo::{
@@ -209,9 +208,9 @@ pub(crate) async fn alone(
     ran
 }
 
-pub(crate) async fn put(ctx: &Ctx, kind: String, body: Vec<u8>) -> Result<Vec<BlobId>, Error> {
+pub(crate) async fn put(ctx: &Ctx, kind: String, body: Vec<u8>) -> Result<(), Error> {
     let ask = BlobsAsk {
         blobs: vec![(kind, body)],
     };
-    decoded(&ctx.call_raw(BLOBS, abi::encode(&ask)).await?)
+    ctx.call_raw(BLOBS, abi::encode(&ask)).await.map(drop)
 }

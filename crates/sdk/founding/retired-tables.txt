@@ -12,6 +12,8 @@ activity n/ which rows name each program, asked by nobody since a rename moves n
 activity named-walk how far the walk that filled n/ had come: cleared by the walk "walk of that index let go"
 blobs indexed how far the walk over bundles by putter had come: cleared by the walk "walk of bundles by putter let go"
 conversations posted/ the newest post of each writer, which wrote/ answers: cleared by the walk "newest post of each writer let go"
+crosspond served/ which requests of a linked network were served, asked by nobody since a request is served as often as it is asked: cleared by the walk "requests served let go"
+crosspond servings/ the same requests by the offer they were served under: cleared by the walk "requests served let go"
 forge merge-staging/ the line each merge step forge sent itself was for: put as the step was sent and removed as it ended, in the same frame, so no network holds a row between blocks
 forge telling-ci/ the commit each message to the program in the role ci was about: put as the message was sent and removed as its answer came, in the same block, so no network holds a row between blocks
 harness sealed-for/ the account each conversation's parts were last written for, asked by nobody since the model's node alone judges what an account reads: cleared by the walk "accounts of sealed parts let go"

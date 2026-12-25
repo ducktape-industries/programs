@@ -432,6 +432,24 @@ impl Side {
         id
     }
 
+    fn offers(&mut self, body: &[u8]) -> BlobId {
+        let blob = self.holds("pack", body);
+        let offer = Op::Offer {
+            link: LINK,
+            port: PACKS.into(),
+            blobs: vec![(blob, body.len() as u64)],
+        };
+        self.by_board(&offer).unwrap();
+        blob
+    }
+
+    fn received(&self) -> usize {
+        let told = self.posts();
+        let received = |told: &String| told.contains("Received");
+        assert!(told.iter().all(received), "{told:?}");
+        told.len()
+    }
+
     fn held(&self, asked: &[u8]) -> Vec<u8> {
         let blob::contract::Query::Held { blob } = abi::decode(asked).unwrap() else {
             panic!("a relay asks blobs only whether one is held");
@@ -538,6 +556,7 @@ struct Rig {
     waits: BTreeSet<usize>,
     loses: BTreeSet<usize>,
     breaks: BTreeSet<usize>,
+    keeps_none: BTreeSet<usize>,
     wrote: Vec<(usize, Letter)>,
     sent: Vec<usize>,
     failed: Vec<(usize, Error)>,
@@ -564,6 +583,7 @@ impl Rig {
             waits: BTreeSet::new(),
             loses: BTreeSet::new(),
             breaks: BTreeSet::new(),
+            keeps_none: BTreeSet::new(),
             wrote: Vec::new(),
             sent: Vec::new(),
             failed: Vec::new(),
@@ -970,6 +990,9 @@ impl Rig {
                     (program, _) => side.chain.query_bytes(program, &asked.query),
                 }
             }
+            halo::BLOBS if self.keeps_none.contains(&of) => {
+                Err(program::wrong_state("the node keeps no blob"))
+            }
             halo::BLOBS => {
                 let ask: halo::BlobsAsk = abi::decode(payload).unwrap();
                 let put: Vec<BlobId> = ask
@@ -1191,6 +1214,16 @@ impl Rig {
         self.other(stream).inbox.push_back(framed);
     }
 
+    fn brings(&mut self, stream: halo::StreamId, request: u64, body: &[u8], sent: usize) {
+        let blob = Letter::Blob {
+            request,
+            kind: "pack".into(),
+            len: body.len() as u64,
+        };
+        self.says(stream, &blob);
+        self.says(stream, &Letter::Part(body[..sent].to_vec()));
+    }
+
     fn waiting(&self, at: usize) -> usize {
         let of = self.runs.iter().filter(|run| run.side == at);
         of.filter(|run| run.parked.is_some()).count()
@@ -1242,6 +1275,10 @@ impl Rig {
             assert!(refused.is_empty(), "{} refused {refused:#?}", side.name);
         }
     }
+}
+
+fn asks_for_blobs((_, letter): &(usize, Letter)) -> bool {
+    matches!(letter, Letter::Carries(_))
 }
 
 fn scanned(state: &State, scan: abi::Scan) -> halo::Rows {
@@ -2232,19 +2269,12 @@ fn a_letter_is_taken_while_a_blob_asked_of_its_link_is_still_coming() {
         rig.beats(2).await;
         rig.loses.clear();
         let coming = rig.opens(THERE, HERE).await;
-        let (first, rest) = body.split_at(7);
-        let blob = Letter::Blob {
-            request,
-            kind: "pack".into(),
-            len: body.len() as u64,
-        };
-        rig.says(coming, &blob);
-        rig.says(coming, &Letter::Part(first.to_vec()));
+        rig.brings(coming, request, &body, 7);
         rig.pump().await;
         rig.sides[THERE].post(LINK, "beside the pack");
         rig.beats(3).await;
         assert_eq!(rig.sides[HERE].posts(), ["beside the pack"]);
-        rig.says(coming, &Letter::Part(rest.to_vec()));
+        rig.says(coming, &Letter::Part(body[7..].to_vec()));
         rig.other(coming).finished = true;
         rig.pump().await;
         let told = rig.sides[HERE].posts();
@@ -2321,33 +2351,17 @@ fn a_packet_the_newest_close_lacks_is_not_sought_through_the_log_before_it() {
 fn a_blob_asked_again_while_it_is_on_its_way_arrives_and_is_not_failed() {
     run(async |mut rig: Rig| {
         rig.rounds(4).await;
-        let body = b"a pack on its way".to_vec();
-        let blob = rig.sides[THERE].holds("pack", &body);
-        let len = body.len() as u64;
-        let offer = Op::Offer {
-            link: LINK,
-            port: PACKS.into(),
-            blobs: vec![(blob, len)],
-        };
-        rig.sides[THERE].by_board(&offer).unwrap();
-        let ask = Op::Request {
-            link: LINK,
-            port: PACKS.into(),
-            blob,
-            len,
-            told: Some(vec![1]),
-        };
-        rig.sides[HERE].by_board(&ask).unwrap();
+        let body = b"a pack on its way";
+        let blob = rig.sides[THERE].offers(body);
+        rig.sides[HERE].asks(LINK, blob, body.len());
         let here = rig.sides[HERE].key.clone();
         rig.silent.insert(here);
         rig.rounds(3).await;
         assert!(rig.letters(HERE) > 1);
-        assert_eq!(rig.sides[HERE].posts(), Vec::<String>::new());
+        assert_eq!(rig.sides[HERE].received(), 0);
         rig.silent.clear();
         rig.rounds(3).await;
-        let told = rig.sides[HERE].posts();
-        assert_eq!(told.len(), 1, "{told:?}");
-        assert!(told[0].contains("Received"), "{told:?}");
+        assert_eq!(rig.sides[HERE].received(), 1);
     });
 }
 
@@ -2356,18 +2370,10 @@ fn a_long_blob_arrives_though_each_writer_lets_its_letter_go_once_written() {
     run(async |mut rig: Rig| {
         rig.rounds(4).await;
         let body = vec![7; 200_000];
-        let blob = rig.sides[THERE].holds("pack", &body);
-        let offer = Op::Offer {
-            link: LINK,
-            port: PACKS.into(),
-            blobs: vec![(blob, body.len() as u64)],
-        };
-        rig.sides[THERE].by_board(&offer).unwrap();
+        let blob = rig.sides[THERE].offers(&body);
         rig.sides[HERE].asks(LINK, blob, body.len());
         rig.rounds(3).await;
-        let told = rig.sides[HERE].posts();
-        assert_eq!(told.len(), 1, "{told:?}");
-        assert!(told[0].contains("Received"), "{told:?}");
+        assert_eq!(rig.sides[HERE].received(), 1);
         assert_eq!(rig.outlived, 0);
         rig.unrefused();
     });
@@ -2377,36 +2383,137 @@ fn a_long_blob_arrives_though_each_writer_lets_its_letter_go_once_written() {
 fn a_blob_whose_stream_is_cut_on_its_way_is_asked_for_again() {
     run(async |mut rig: Rig| {
         rig.settles().await;
-        let body = b"a pack cut on its way".to_vec();
-        let blob = rig.sides[THERE].holds("pack", &body);
-        let len = body.len() as u64;
-        let offer = Op::Offer {
-            link: LINK,
-            port: PACKS.into(),
-            blobs: vec![(blob, len)],
-        };
-        rig.sides[THERE].by_board(&offer).unwrap();
+        let body = b"a pack cut on its way";
+        let blob = rig.sides[THERE].offers(body);
         rig.settles().await;
         rig.loses.insert(THERE);
         let request = rig.sides[HERE].asks(LINK, blob, body.len());
         rig.beats(2).await;
         rig.loses.clear();
         let coming = rig.opens(THERE, HERE).await;
-        let blob = Letter::Blob {
-            request,
-            kind: "pack".into(),
-            len,
-        };
-        rig.says(coming, &blob);
-        rig.says(coming, &Letter::Part(body[..7].to_vec()));
+        rig.brings(coming, request, body, 7);
         rig.pump().await;
         rig.beats(2).await;
         rig.outlives(coming ^ 1);
         assert_eq!(rig.outlived, 1);
         rig.rounds(3).await;
-        let told = rig.sides[HERE].posts();
-        assert_eq!(told.len(), 1, "{told:?}");
-        assert!(told[0].contains("Received"), "{told:?}");
+        assert_eq!(rig.sides[HERE].received(), 1);
+    });
+}
+
+#[test]
+fn a_blob_cut_after_it_was_served_is_served_again_and_arrives() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let body = vec![7; 200_000];
+        let blob = rig.sides[THERE].offers(&body);
+        rig.breaks.insert(HERE);
+        rig.sides[HERE].asks(LINK, blob, body.len());
+        rig.rounds(3).await;
+        let served = |(by, letter): &(usize, Letter)| match letter {
+            Letter::Blob { .. } => *by == THERE,
+            _ => false,
+        };
+        assert!(rig.wrote.iter().any(served));
+        assert_eq!(rig.sides[HERE].received(), 0);
+        rig.breaks.clear();
+        rig.rounds(3).await;
+        assert_eq!(rig.sides[HERE].received(), 1);
+    });
+}
+
+#[test]
+fn a_letter_cut_among_its_blobs_keeps_those_that_came_and_the_rest_are_asked_for_again() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let bodies: [&[u8]; 3] = [b"the first pack", b"the second pack", b"the third pack"];
+        let blobs = bodies.map(|body| rig.sides[THERE].offers(body));
+        rig.loses.insert(THERE);
+        let requests = [0, 1, 2].map(|at| rig.sides[HERE].asks(LINK, blobs[at], bodies[at].len()));
+        rig.beats(2).await;
+        rig.loses.clear();
+        let coming = rig.opens(THERE, HERE).await;
+        rig.brings(coming, requests[0], bodies[0], bodies[0].len());
+        rig.brings(coming, requests[1], bodies[1], 7);
+        rig.other(coming).finished = true;
+        rig.pump().await;
+        assert_eq!(rig.sides[HERE].received(), 1);
+        rig.rounds(3).await;
+        assert_eq!(rig.sides[HERE].received(), 3);
+    });
+}
+
+#[test]
+fn a_link_is_asked_for_no_blob_while_it_is_still_bringing_one() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let (first, second) = (b"the first pack", b"the second pack");
+        let blobs = [
+            rig.sides[THERE].offers(first),
+            rig.sides[THERE].offers(second),
+        ];
+        rig.loses.insert(THERE);
+        let request = rig.sides[HERE].asks(LINK, blobs[0], first.len());
+        rig.sides[HERE].asks(LINK, blobs[1], second.len());
+        rig.beats(2).await;
+        rig.loses.clear();
+        let coming = rig.opens(THERE, HERE).await;
+        rig.brings(coming, request, first, 7);
+        rig.pump().await;
+        rig.forgets_what_was_said();
+        rig.rounds(2).await;
+        assert!(!rig.wrote.iter().any(asks_for_blobs));
+        rig.says(coming, &Letter::Part(first[7..].to_vec()));
+        rig.other(coming).finished = true;
+        rig.pump().await;
+        assert_eq!(rig.sides[HERE].received(), 1);
+        rig.rounds(2).await;
+        assert_eq!(rig.sides[HERE].received(), 2);
+    });
+}
+
+#[test]
+fn an_ask_proven_in_an_epoch_the_other_end_left_is_not_answered_and_the_next_one_is() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let body = b"a pack asked for late";
+        let blob = rig.sides[THERE].offers(body);
+        rig.loses.insert(HERE);
+        rig.sides[HERE].asks(LINK, blob, body.len());
+        rig.beats(3).await;
+        let asked = rig.wrote.iter().find(|wrote| asks_for_blobs(wrote));
+        let (_, late) = asked.cloned().expect("the blob was asked for");
+        rig.sides[HERE].post(LINK, "proven in a later epoch");
+        rig.rounds(2).await;
+        rig.loses.clear();
+        rig.forgets_what_was_said();
+        rig.failed.clear();
+        let stream = rig.opens(HERE, THERE).await;
+        rig.says(stream, &late);
+        rig.other(stream).finished = true;
+        rig.pump().await;
+        assert_eq!(rig.letters(THERE), 0);
+        let (at, why) = rig.failed.pop().expect("the run names what it left unsaid");
+        assert_eq!(at, THERE);
+        assert!(why.message.contains("refused as stale"), "{why:?}");
+        rig.rounds(2).await;
+        assert_eq!(rig.sides[HERE].received(), 1);
+    });
+}
+
+#[test]
+fn a_blob_its_node_could_not_keep_is_asked_for_again() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let body = b"a pack with nowhere to go";
+        let blob = rig.sides[THERE].offers(body);
+        rig.keeps_none.insert(HERE);
+        rig.sides[HERE].asks(LINK, blob, body.len());
+        rig.rounds(3).await;
+        assert_eq!(rig.sides[HERE].received(), 0);
+        rig.keeps_none.clear();
+        rig.rounds(3).await;
+        assert_eq!(rig.sides[HERE].received(), 1);
     });
 }
 

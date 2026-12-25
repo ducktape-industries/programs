@@ -330,19 +330,10 @@ impl Awaiting for Crosspond {
                 crate::rules::carriage::request(&ctx, requesting)
             }
             Op::Claim { request } => crate::rules::carriage::claim(&ctx, request),
-            Op::Serve {
-                link,
-                fetcher,
-                asking,
-            } => {
-                let rows = crate::older::asked(&asking);
-                crate::rules::carriage::serve(&ctx, link, &fetcher, rows)
-            }
-            Op::ServeRows {
-                link,
-                fetcher,
-                rows,
-            } => crate::rules::carriage::serve(&ctx, link, &fetcher, rows),
+            Op::Serve { .. } | Op::ServeRows { .. } => crate::rules::carriage::unkept(
+                "record of a blob served",
+                "a relay judges each ask by its own network's rows and writes the blob back with no op",
+            ),
             Op::CarryOn => crate::upgrade::carry_on(&ctx),
             Op::Received { request } => crate::rules::carriage::received(&ctx, request),
             Op::Failed { request, why } => crate::rules::carriage::failed(&ctx, request, why),

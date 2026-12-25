@@ -275,7 +275,8 @@ pub fn describe(op: &Op) -> describe::Description {
                 .collect(),
         ),
         Op::ServeRows { link: id, rows, .. } => (
-            "Serve another network's blob requests, each once".to_owned(),
+            "Keep that another network's blob requests were served, as an earlier build did"
+                .to_owned(),
             vec![
                 link(id),
                 field("requests", Value::count(rows.rows.len() as u64)),
@@ -352,7 +353,8 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Serve {
             link: id, asking, ..
         } => (
-            "Serve another network's blob request once".to_owned(),
+            "Keep that another network's blob request was served, as an earlier build did"
+                .to_owned(),
             vec![link(id), field("request", Value::count(asking.request))],
         ),
         Op::Received { request } => (

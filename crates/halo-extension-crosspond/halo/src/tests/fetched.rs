@@ -1,15 +1,18 @@
 //! The fetching end of a blob asked of a link, run call by call over a host that serves only what a
 //! halo's host serves a placed run.
 use abi::BlobId;
-use abi::prove::Prove;
-use abi::role::halo::{LAND, LOCK, Lock, PLACEMENT, PROVE, Placement, QUERY, QueryAsk, Row, Rows};
+use abi::prove::{Changes, Prove};
+use abi::role::halo::{
+    LAND, LOCK, Lock, PLACEMENT, PROVE, PROVE_CHANGES, Placement, QUERY, QueryAsk, Row, Rows,
+};
 use blob::contract::Holding;
-use crosspond_contract::{Carriage, Carrying, Op, Relay, carriage_key};
+use crosspond_contract::{Carriage, Carrying, Op, Relay, Taken, carriage_key};
 use program::awaiting::{Step, resume, start};
 use program::{Awaiting, Ctx, Env, Error, MockHost, Program, QueryCtx};
 use store::{Item, Map, Set};
 
-use super::FAR;
+use super::{FAR, change, seats, under};
+use crate::wire::Letter;
 
 const OURS: [u8; 32] = [7; 32];
 const REQUEST: u64 = 1;
@@ -58,6 +61,41 @@ impl Awaiting for Wants {
         crate::owed::asking(&ctx, None, &wanted.carriages)
             .await
             .map(drop)
+    }
+}
+
+struct Leads;
+
+impl Program for Leads {
+    const NAME: &'static str = "leads";
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl Awaiting for Leads {
+    async fn execute(ctx: Ctx, (): ()) -> Result<(), Error> {
+        let theirs = Taken {
+            next_in: 0,
+            epoch: 3,
+            validators: seats(&[1, 2]),
+            header: None,
+            low_out: 0,
+            at: 0,
+            reported: None,
+        };
+        let mut letters = crate::owed::Letters::default();
+        letters.after.push(Letter::Carries(vec![under(&[1, 3])]));
+        let told = letters.told(&ctx, FAR, Some(&theirs)).await?;
+        assert!(matches!(
+            told.as_slice(),
+            [Letter::Land(_), Letter::Carries(_)]
+        ));
+        Ok(())
     }
 }
 
@@ -198,4 +236,20 @@ fn a_claimed_blob_is_asked_of_its_link_until_blobs_holds_it() {
     let (brought, ended) = calls_until_a_proof_or_the_end::<Wants>(held(LEN));
     assert_eq!(ended, Ok(()));
     assert_eq!(targets(&brought), [PLACEMENT, QUERY]);
+}
+
+#[test]
+fn a_blob_is_asked_for_behind_the_headers_that_lead_to_its_proof() {
+    let host = a_halo_with_a_claimed_request();
+    let Step::Parked(parked) = start::<Leads>(host.exec(env()), &[]) else {
+        panic!("the ask is proven under validators the other end does not trust");
+    };
+    let called = host.take_calls().remove(0);
+    assert_eq!(called.target, PROVE_CHANGES);
+    let since = Changes {
+        changes: vec![change(5, &[1, 3])],
+        next: None,
+    };
+    let step = resume(parked, env(), called.ticket, Ok(abi::encode(&since)));
+    assert!(matches!(step, Step::Done(Ok(_))));
 }

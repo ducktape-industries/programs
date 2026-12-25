@@ -22,7 +22,7 @@ pub(super) struct Taking {
     pub(super) people: People,
 }
 
-pub(super) fn read<T: BorshDeserialize>(place: &Place, value: &[u8]) -> Result<T, Error> {
+pub(crate) fn read<T: BorshDeserialize>(place: &Place, value: &[u8]) -> Result<T, Error> {
     abi::open::read(value).ok_or_else(|| {
         invalid(format!(
             "{place} is written in a form this network doesn't read"

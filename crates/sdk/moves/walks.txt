@@ -40,6 +40,7 @@ conversations: words in packs
 conversations: words of a room in packs
 crosspond: open links by network
 crosspond: the id its genesis block gives
+crosspond: requests served let go
 egress: nodes that said they serve let go
 egress: who serves a service let go
 egress: when a node last served let go

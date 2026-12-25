@@ -117,7 +117,7 @@ pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     let offers = OFFERS.scan(ctx, OFFERS.prefix_of(&id).limit(page))?;
     most = most.max(offers.len());
     for (key, _) in offers {
-        carriage::unoffered(ctx, &key)?;
+        OFFERS.remove(ctx, &key);
     }
     let hearing = HEARING.scan(ctx, HEARING.prefix_of(&id).limit(page))?;
     most = most.max(hearing.len());

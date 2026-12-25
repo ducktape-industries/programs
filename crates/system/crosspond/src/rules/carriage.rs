@@ -1,30 +1,26 @@
 //! Protocol roles across links: the versions each protocol role speaks here with the height they
 //! changed at, those a link proved it speaks, and the blobs a protocol role's program offers or asks for over a
-//! link, each request claimed by one halo here, served once there, and ended Received, Failed or
+//! link, each request claimed by one halo here and ended Received, Failed or
 //! Cancelled: the row goes once the program that asked takes the news, or cancels it. Beside them,
 //! what this network's halos keep of the letters they write and read: the letter written last, the
 //! newest format they read and why a way is stuck.
 use ::program::{
-    Error, ExecCtx, Origin, Outcome, ProgramId, QueryCtx, Reply as Wanted, already_exists, code,
-    invalid, not_found, stale, unauthorized, wrong_state,
+    Error, ExecCtx, Origin, Outcome, ProgramId, QueryCtx, Reply as Wanted, code, invalid,
+    not_found, stale, unauthorized, wrong_state,
 };
 
 use awaits_contract::WorkEnd;
 
 use super::ends::{Work, ends, starts};
-use super::{not_yet, open_link, open_or_untold, peer_of, proving_root, put_link};
+use super::{not_yet, open_link, open_or_untold, peer_of};
 use crate::hosts;
-use crate::light;
 use crate::queries::speaking;
 use crate::state::{
     ASKED, ASKED_WHOLE, CARRIAGES, CLAIMS, FORMATS, HEARD, HEARING, Heard, JOINED, NEXT_CARRIAGE,
-    OFFERS, PORTS, REPEATED, SAID, SERVED, SERVINGS, SPOKE, SPOKEN, STUCK, TELLING, UNCLAIMED,
-    UNSPOKEN, UNWRITTEN, WRITTEN, WRITTEN_AT, WROTE, Wrote, written_now,
+    OFFERS, PORTS, REPEATED, SAID, SPOKE, SPOKEN, STUCK, TELLING, UNCLAIMED, UNSPOKEN, UNWRITTEN,
+    WRITTEN, WRITTEN_AT, WROTE, Wrote, written_now,
 };
-use crate::{
-    Carriage, Carried, Carrying, LinkId, Place, Relay, Row, Rows, Stood, Version, Way,
-    is_protocol_role,
-};
+use crate::{Carriage, Carried, Carrying, LinkId, Relay, Stood, Version, Way, is_protocol_role};
 use abi::BlobId;
 
 pub(super) fn protocol_role(role: &str) -> Result<(), Error> {
@@ -151,7 +147,7 @@ pub(super) fn our_halo(ctx: &QueryCtx) -> Result<Vec<u8>, Error> {
     Ok(key)
 }
 
-fn offer_key(link: LinkId, port: &str, blob: &BlobId) -> (LinkId, String, Vec<u8>) {
+pub(crate) fn offer_key(link: LinkId, port: &str, blob: &BlobId) -> (LinkId, String, Vec<u8>) {
     (link, port.to_owned(), abi::encode(blob))
 }
 
@@ -298,17 +294,8 @@ pub(crate) fn withdraw(
 ) -> Result<(), Error> {
     sent_by_port(ctx, &port)?;
     for blob in blobs {
-        unoffered(ctx, &offer_key(link, &port, &blob))?;
+        OFFERS.remove(ctx, &offer_key(link, &port, &blob));
     }
-    Ok(())
-}
-
-pub(super) fn unoffered(ctx: &ExecCtx, offer: &(LinkId, String, Vec<u8>)) -> Result<(), Error> {
-    for serving in SERVINGS.scan(ctx, SERVINGS.prefix_of(offer))? {
-        SERVED.remove(ctx, &(serving.0, serving.3));
-        SERVINGS.remove(ctx, &serving);
-    }
-    OFFERS.remove(ctx, offer);
     Ok(())
 }
 
@@ -371,71 +358,6 @@ pub(crate) fn claim(ctx: &ExecCtx, request: u64) -> Result<(), Error> {
     CLAIMS.insert(ctx, &(key, request));
     CARRIAGES.put(ctx, &request, &taken);
     written_now(ctx, CARRIAGES.key(&request));
-    Ok(())
-}
-
-pub(crate) fn serve(ctx: &ExecCtx, link: LinkId, fetcher: &[u8], asked: Rows) -> Result<(), Error> {
-    our_halo(ctx)?;
-    if fetcher.is_empty() {
-        return Err(unauthorized(
-            "a relayed stream names no opener: a request is served only on the stream its claiming halo opened",
-        ));
-    }
-    let Rows {
-        height,
-        header,
-        rows,
-    } = asked;
-    let mut row = open_link(ctx, link)?;
-    let peer = peer_of(link, &row)?;
-    let root = proving_root(ctx, link, &mut row, height, header.as_ref())?;
-    for Row { key, value, proof } in rows {
-        let Some(place @ Place::Carriage { request }) = Place::of(&key) else {
-            continue;
-        };
-        light::held(&root, &key, &value, &proof, &place)?;
-        let asked: Carriage = super::proven::read(&place, &value)?;
-        if asked.link != peer {
-            return Err(invalid(format!(
-                "request {request} asks over link {} of the other network, not over link {peer}, the other end of link {link}",
-                asked.link
-            )));
-        }
-        served(ctx, link, fetcher, request, &asked)?;
-    }
-    put_link(ctx, link, &row)
-}
-
-fn served(
-    ctx: &ExecCtx,
-    link: LinkId,
-    fetcher: &[u8],
-    request: u64,
-    asked: &Carriage,
-) -> Result<(), Error> {
-    let claimed_by_fetcher =
-        matches!(&asked.state, Carrying::Claimed { key } if key.as_slice() == fetcher);
-    if !claimed_by_fetcher {
-        return Err(unauthorized(format!(
-            "request {request} is {:?}, not claimed by the halo whose stream asks",
-            asked.state
-        )));
-    }
-    let offered = OFFERS.get(ctx, &offer_key(link, &asked.port, &asked.blob))?;
-    if offered != Some((asked.blob, asked.len)) {
-        return Err(not_found(format!(
-            "this network offers no {:?} of {} bytes to link {link} for {}",
-            asked.blob, asked.len, asked.port
-        )));
-    }
-    if SERVED.has(ctx, &(link, request)) {
-        return Err(already_exists(format!(
-            "request {request} over link {link} is served already: a request is served once"
-        )));
-    }
-    let (link, port, blob) = offer_key(link, &asked.port, &asked.blob);
-    SERVED.insert(ctx, &(link, request));
-    SERVINGS.insert(ctx, &(link, port, blob, request));
     Ok(())
 }
 

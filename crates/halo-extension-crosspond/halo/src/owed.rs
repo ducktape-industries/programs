@@ -1,7 +1,6 @@
 //! What this end owes the other end of a link, read from its own rows, and the letter that tells it:
 //! each row proven under the newest close and only what that close held counted as told, so no halo
 //! writes the same letter twice in an epoch of this network.
-use abi::role::halo::Lock;
 use abi::{AccountNumber, BlobId};
 use crosspond::placed::{self, Answered};
 use crosspond_contract::{
@@ -266,7 +265,12 @@ impl Letters {
     ) -> Result<Vec<Letter>, Error> {
         let due = std::mem::take(&mut self.due);
         let standing = self.standing.take();
-        let mut told = trusted(ctx, peer, theirs, due.iter().chain(&standing)).await?;
+        let asks = self.after.iter().flat_map(|letter| match letter {
+            Letter::Carries(asks) => asks.as_slice(),
+            _ => &[],
+        });
+        let proven = due.iter().chain(&standing).chain(asks);
+        let mut told = trusted(ctx, peer, theirs, proven).await?;
         let rows = |rows| Letter::rows(peer, rows);
         told.extend(due.into_iter().map(rows));
         told.extend(self.pictures.drain(..).map(Letter::land));
@@ -400,6 +404,7 @@ pub(crate) async fn wanted(ctx: &Ctx, link: LinkId) -> Result<Wanted, Error> {
     }
     wanted.hearing = placed::hearing(ctx, &crosspond, link)?;
     let key = hosted::placement(ctx).await?.node;
+    let mut lacked = Vec::new();
     for request in placed::claims(ctx, &crosspond, &key)? {
         let Some(carriage) = placed::carriage(ctx, &crosspond, request)? else {
             continue;
@@ -407,21 +412,29 @@ pub(crate) async fn wanted(ctx: &Ctx, link: LinkId) -> Result<Wanted, Error> {
         if carriage.link != link {
             continue;
         }
-        if hosted::holds(ctx, &carriage).await? {
-            continue;
+        if !hosted::holds(ctx, &carriage).await? {
+            lacked.push(request);
         }
-        let name = format!("carriage/{request}").into_bytes();
-        if hosted::lock(ctx, name.clone()).await? == Lock::Busy {
-            wanted.one_is_coming = true;
-            continue;
+    }
+    if lacked.is_empty() {
+        return Ok(wanted);
+    }
+    let mut coming = blobs_coming(link);
+    match coming.take(ctx).await? {
+        true => {
+            coming.leave(ctx).await?;
+            wanted.carriages = lacked;
         }
-        hosted::unlock(ctx, name).await?;
-        wanted.carriages.push(request);
+        false => wanted.one_is_coming = true,
     }
     Ok(wanted)
 }
 
-fn blob_asked(rows: &Rows) -> Option<u64> {
+pub(crate) fn blobs_coming(link: LinkId) -> Hold {
+    Hold::on(format!("coming/{link}"))
+}
+
+pub(crate) fn blob_asked(rows: &Rows) -> Option<u64> {
     let request = |row: &Row| match Place::of(&row.key) {
         Some(Place::Carriage { request }) => Some(request),
         _ => None,

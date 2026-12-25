@@ -17,6 +17,10 @@ pub(crate) const MOVES: &[Move] = &[
         take_home(ctx)?;
         Ok(moves::more(false))
     }),
+    Move::new("requests served let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["served/", "servings/"], after, 200))
+    })
+    .out_of(&["served/", "servings/"]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

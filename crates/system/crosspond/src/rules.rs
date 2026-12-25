@@ -284,7 +284,7 @@ fn open_or_untold(ctx: &QueryCtx, id: LinkId) -> Result<LinkRow, Error> {
     }
 }
 
-fn peer_of(id: LinkId, row: &LinkRow) -> Result<LinkId, Error> {
+pub(crate) fn peer_of(id: LinkId, row: &LinkRow) -> Result<LinkId, Error> {
     row.peer.ok_or_else(|| {
         not_yet(format!(
             "link {id} to {} is not confirmed yet: the other network has yet to link back, by its own Open or an open door, or the two do not reach each other, which Link's refused then says",
@@ -355,10 +355,19 @@ fn ours(ctx: &QueryCtx) -> Result<[u8; 32], Error> {
 }
 
 fn fresh(ctx: &QueryCtx, id: LinkId, row: &LinkRow) -> Result<(), Error> {
-    let (Some(period), Some(since)) = (PERIODS.get(ctx, &id)?, SINCE.get(ctx, &id)?) else {
+    let (period, since) = (PERIODS.get(ctx, &id)?, SINCE.get(ctx, &id)?);
+    unlapsed(row, period, since, ctx.env().time)
+}
+
+pub(crate) fn unlapsed(
+    row: &LinkRow,
+    period: Option<u64>,
+    since: Option<u64>,
+    now: u64,
+) -> Result<(), Error> {
+    let (Some(period), Some(since)) = (period, since) else {
         return Ok(());
     };
-    let now = ctx.env().time;
     let lapsed = now.saturating_sub(since) > period;
     if lapsed {
         return Err(wrong_state(format!(

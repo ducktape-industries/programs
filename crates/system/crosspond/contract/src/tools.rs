@@ -374,7 +374,7 @@ impl Described for Ops {
             ),
             op(
                 "ServeRows",
-                "Serve the blobs a linked network asks for, each request once, to the halo that claimed it and opened the stream asking: each carriages/ row is proven under that network's crosspond root, claimed by fetcher, for a blob offered to that link for its role, and served by no frame before. Only a halo this network names in Halos.",
+                "Refused wrong_state: an earlier build kept here that each request of a linked network was served, and served no request twice, so one whose bytes were cut on their way was lost. A relay now judges each ask by its own network's rows, as often as it is asked, and lands nothing.",
                 Op::ServeRows {
                     link: LINK,
                     fetcher: vec![5; 32],
@@ -475,7 +475,7 @@ impl Described for Ops {
             ),
             op(
                 "Serve",
-                "Serve a linked network's request once, to the halo that claimed it and opened the stream asking: the request is proven under that network's crosspond root, claimed by fetcher, for a blob offered to that link for its role, and served by no frame before. Only a halo this network names in Halos.",
+                "Refused wrong_state: an earlier build kept here that a linked network's request was served, and served no request twice, so one whose bytes were cut on their way was lost. A relay now judges each ask by its own network's rows, as often as it is asked, and lands nothing.",
                 Op::Serve {
                     link: LINK,
                     fetcher: vec![5; 32],

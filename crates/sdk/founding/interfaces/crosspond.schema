@@ -6232,10 +6232,6 @@
                 "()"
               ],
               [
-                "served/",
-                "()"
-              ],
-              [
                 "trust-period/",
                 "u64"
               ],
@@ -6338,10 +6334,6 @@
               [
                 "telling/",
                 "u64"
-              ],
-              [
-                "servings/",
-                "()"
               ],
               [
                 "moves/",
@@ -6857,6 +6849,10 @@
               ],
               [
                 "the id its genesis block gives",
+                "()"
+              ],
+              [
+                "requests served let go",
                 "()"
               ]
             ]

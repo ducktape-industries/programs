@@ -155,13 +155,48 @@ fn theirs(blob: BlobId, len: u64, state: Carrying) -> Carriage {
     }
 }
 
-fn served(chain: &MockChain, fetcher: &[u8], asking: Asking) -> Result<Vec<u8>, Error> {
-    let op = Op::Serve {
-        link: LINK,
-        fetcher: fetcher.to_vec(),
-        asking,
+fn claimed_there(blob: BlobId, len: u64) -> Carriage {
+    let key = FETCHER.to_vec();
+    theirs(blob, len, Carrying::Claimed { key })
+}
+
+fn asking(built: &Built, carriage: &Carriage) -> Rows {
+    let row = Row {
+        key: carriage_key(THEIR_REQUEST),
+        value: abi::encode(carriage),
+        proof: built.rows[0].clone(),
     };
-    submit(chain, OTHER_HALO, &op)
+    Rows {
+        height: built.height,
+        header: Some(built.header.clone()),
+        rows: vec![row],
+    }
+}
+
+fn proven_there(carriage: &Carriage) -> Rows {
+    let row = (carriage_key(THEIR_REQUEST), abi::encode(carriage));
+    asking(&proving(vec![row]), carriage)
+}
+
+fn asked(chain: &MockChain, fetcher: &[u8], asking: &Rows) -> Result<BlobId, String> {
+    let relay = join::relay(chain);
+    let ctx = relay.query(MockHost::env("relay"));
+    crate::placed::offered(&ctx, PROGRAM, LINK, fetcher, THEIR_REQUEST, asking)
+        .map_err(|refused| refused.code)
+}
+
+fn offering(blob: BlobId, len: u64) -> Op {
+    Op::Offer {
+        link: LINK,
+        port: PROTOCOL.into(),
+        blobs: vec![(blob, len)],
+    }
+}
+
+fn offered(chain: &MockChain, body: &[u8]) -> (BlobId, u64) {
+    let (blob, len) = (held(chain, body), body.len() as u64);
+    by_board(chain, &offering(blob, len)).unwrap();
+    (blob, len)
 }
 
 #[test]
@@ -437,73 +472,111 @@ fn a_request_an_earlier_build_took_ends_with_its_link() {
 }
 
 #[test]
-fn a_request_from_a_link_is_served_once_to_the_halo_that_claimed_it_of_a_blob_offered_there() {
+fn a_blob_offered_to_a_link_goes_to_the_halo_that_claimed_it_as_often_as_it_asks() {
     let chain = linked();
     let body = b"release bytes";
     let blob = held(&chain, body);
     let len = body.len() as u64;
-    let carriage = theirs(
-        blob,
-        len,
-        Carrying::Claimed {
-            key: FETCHER.to_vec(),
-        },
-    );
-    let built = proving(vec![(carriage_key(THEIR_REQUEST), abi::encode(&carriage))]);
-    let asking = Asking {
-        request: THEIR_REQUEST,
-        carriage,
-        height: built.height,
-        header: Some(built.header.clone()),
-        proof: built.rows[0].clone(),
-    };
-    assert_eq!(
-        code_of(served(&chain, &[], asking.clone())),
-        code::UNAUTHORIZED
-    );
-    let unclaimed_by = served(&chain, OTHER_HALO, asking.clone());
-    assert_eq!(code_of(unclaimed_by), code::UNAUTHORIZED);
-    let unoffered = served(&chain, FETCHER, asking.clone());
-    assert_eq!(code_of(unoffered), code::NOT_FOUND);
-    let offer = Op::Offer {
-        link: LINK,
-        port: PROTOCOL.into(),
-        blobs: vec![(blob, len)],
-    };
+    let asking = proven_there(&claimed_there(blob, len));
+    let unclaimed_by = asked(&chain, OTHER_HALO, &asking);
+    assert_eq!(unclaimed_by.unwrap_err(), code::UNAUTHORIZED);
+    let unoffered = asked(&chain, FETCHER, &asking);
+    assert_eq!(unoffered.unwrap_err(), code::NOT_FOUND);
+    let offer = offering(blob, len);
     assert_eq!(
         code_of(submit(&chain, STRANGER, &offer)),
         code::UNAUTHORIZED
     );
-    let unheld_offer = Op::Offer {
-        link: LINK,
-        port: PROTOCOL.into(),
-        blobs: vec![(unheld(), len)],
-    };
-    assert_eq!(code_of(by_board(&chain, &unheld_offer)), code::NOT_FOUND);
-    by_board(&chain, &offer).unwrap();
-    served(&chain, FETCHER, asking.clone()).unwrap();
     assert_eq!(
-        code_of(served(&chain, FETCHER, asking.clone())),
-        code::ALREADY_EXISTS
+        code_of(by_board(&chain, &offering(unheld(), len))),
+        code::NOT_FOUND
     );
-    assert_eq!(kept(&chain), (1, 1));
+    by_board(&chain, &offer).unwrap();
+    for _ in 0..2 {
+        assert_eq!(asked(&chain, FETCHER, &asking), Ok(blob));
+    }
     let withdraw = Op::Withdraw {
         link: LINK,
         port: PROTOCOL.into(),
         blobs: vec![blob],
     };
     by_board(&chain, &withdraw).unwrap();
-    assert_eq!(kept(&chain), (0, 0));
-    assert_eq!(code_of(served(&chain, FETCHER, asking)), code::NOT_FOUND);
+    let withdrawn = asked(&chain, FETCHER, &asking);
+    assert_eq!(withdrawn.unwrap_err(), code::NOT_FOUND);
 }
 
-fn kept(chain: &MockChain) -> (usize, usize) {
-    let state = chain.host(PROGRAM).borrow();
-    let rows = |table: &str| {
-        let ours = |key: &&Vec<u8>| key.starts_with(table.as_bytes());
-        state.state.keys().filter(ours).count()
+#[test]
+fn an_ask_for_a_blob_is_only_as_good_as_the_row_its_network_proves() {
+    let chain = linked();
+    let (blob, len) = offered(&chain, b"release bytes");
+    let carriage = claimed_there(blob, len);
+    let mut forged = proven_there(&Carriage {
+        state: Carrying::Open,
+        ..carriage.clone()
+    });
+    forged.rows[0].value = abi::encode(&carriage);
+    assert_eq!(
+        asked(&chain, FETCHER, &forged).unwrap_err(),
+        code::INVALID_INPUT
+    );
+    let of_another_link = proven_there(&Carriage {
+        link: THERE_LINK + 1,
+        ..carriage
+    });
+    assert_eq!(
+        asked(&chain, FETCHER, &of_another_link).unwrap_err(),
+        code::INVALID_INPUT
+    );
+}
+
+#[test]
+fn an_ask_a_link_cannot_judge_yet_is_refused_for_a_reason_that_passes() {
+    let chain = linked();
+    let (blob, len) = offered(&chain, b"release bytes");
+    let carriage = claimed_there(blob, len);
+    let epoch = |validators: &[u64]| Epoch {
+        rows: vec![(carriage_key(THEIR_REQUEST), abi::encode(&carriage))],
+        ..Epoch::seated(validators, Vec::new())
     };
-    (rows("served/"), rows("servings/"))
+    let built = there(vec![epoch(&[1, 2, 3, 4]), epoch(&[1, 2, 3, 4])]);
+    let (late, next) = (asking(&built[0], &carriage), asking(&built[1], &carriage));
+    let moved_on = there(vec![epoch(&[5, 6, 7, 8])]);
+    let ahead = asked(&chain, FETCHER, &asking(&moved_on[0], &carriage));
+    assert_eq!(ahead.unwrap_err(), code::NOT_YET);
+    header(&chain, &built[1]).unwrap();
+    assert_eq!(asked(&chain, FETCHER, &late).unwrap_err(), code::STALE);
+    assert_eq!(asked(&chain, FETCHER, &next), Ok(blob));
+    let under_the_header_held = Rows {
+        header: None,
+        ..next
+    };
+    assert_eq!(asked(&chain, FETCHER, &under_the_header_held), Ok(blob));
+}
+
+#[test]
+fn an_upgrade_lets_go_of_which_requests_were_served_and_nothing_notes_one_again() {
+    let chain = linked();
+    let (blob, len) = offered(&chain, b"release bytes");
+    let asking = proven_there(&claimed_there(blob, len));
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let let_go = ["served/", "servings/"];
+    for table in let_go {
+        run().set(format!("{table}one").into_bytes(), Vec::new());
+    }
+    moves::walked(run, crate::upgrade::MOVES);
+    for table in let_go {
+        assert!(run().scan(::program::Range::prefix(table)).is_empty());
+    }
+    assert_eq!(asked(&chain, FETCHER, &asking), Ok(blob));
+    let serve = Op::ServeRows {
+        link: LINK,
+        fetcher: FETCHER.to_vec(),
+        rows: asking,
+    };
+    assert_eq!(
+        code_of(submit(&chain, OTHER_HALO, &serve)),
+        code::WRONG_STATE
+    );
 }
 
 #[test]
